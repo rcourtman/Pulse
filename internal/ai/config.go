@@ -15,8 +15,3 @@ const (
 	ProviderDeepSeek   = config.AIProviderDeepSeek
 	ProviderGemini     = config.AIProviderGemini
 )
-
-// NewDefaultConfig returns a new AI config with sensible defaults
-func NewDefaultConfig() *Config {
-	return config.NewDefaultAIConfig()
-}

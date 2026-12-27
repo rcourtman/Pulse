@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, within } from '@solidjs/testing-library';
 
+import { markSystemSettingsLoadedWithDefaults } from '@/stores/systemSettings';
 import type { Resource } from '@/types/resource';
 import { ResourceDetailDrawer } from '@/components/Infrastructure/ResourceDetailDrawer';
 
@@ -386,6 +387,7 @@ describe('ResourceDetailDrawer service cards', () => {
   });
 
   it('keeps docker update controls behind a secondary reveal', () => {
+    markSystemSettingsLoadedWithDefaults();
     const resource = baseResource({
       id: 'docker-host-1',
       type: 'docker-host',
@@ -425,7 +427,10 @@ describe('ResourceDetailDrawer service cards', () => {
     expect(queryByText('Show update controls')).toBeNull();
     fireEvent.click(getByRole('button', { name: 'Show actions' }));
     expect(getByText('Check now')).toBeInTheDocument();
-    expect(getByText('Update all (4)')).toBeInTheDocument();
+    expect(queryByText(/Update all/)).toBeNull();
+    expect(
+      getByText('To update a container, select Update on its row in the Containers table.'),
+    ).toBeInTheDocument();
     expect(queryByText('Updates Available')).toBeNull();
     expect(queryByText('Last Check')).toBeNull();
   });

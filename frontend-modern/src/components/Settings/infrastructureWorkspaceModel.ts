@@ -164,9 +164,3 @@ export function deriveAgentDoctorScopeFromLocation(pathname: string, search: str
     ),
   ).sort((left, right) => left.localeCompare(right));
 }
-
-/** @deprecated Use deriveAgentDoctorFromLocation. */
-export const deriveAgentUpdatesFromLocation = deriveAgentDoctorFromLocation;
-
-/** @deprecated Use deriveAgentDoctorScopeFromLocation. */
-export const deriveAgentUpdateScopeFromLocation = deriveAgentDoctorScopeFromLocation;

@@ -8,7 +8,7 @@ import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { getSourceLastReadingMs } from '@/features/platformPage/staleSourceSummary';
 import { COLLECTION_ERROR_NODE_CONNECTIONS } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
-import { isProxmoxChildOfNode } from './proxmoxPageModel';
+import { buildProxmoxNodeResolver } from './proxmoxPageModel';
 
 // Which Proxmox VE nodes the Overview stale notice is about, and when Proxmox
 // last delivered each one. The notice alone said only that "some" readings
@@ -112,18 +112,7 @@ const sortProxmoxVeNodes = (items: StaleProxmoxVeNode[]): void => {
   });
 };
 
-export const summarizeProxmoxVeReadings = (
-  nodes: readonly Resource[],
-  guests: readonly Resource[],
-  getIssue: (resource: Resource) => ProxmoxVeReadingIssue | null,
-): ProxmoxVeReadingSummary => {
-  let hasCollectionError = false;
-  const collectionErrorNodes: StaleProxmoxVeNode[] = [];
-  let collectionErrorGuestCount = 0;
-  const offline: Resource[] = [];
-  const staleNodes: StaleProxmoxVeNode[] = [];
-  let guestCount = 0;
-
+export const buildProxmoxNodeLabel = (nodes: readonly Resource[]) => {
   // Count every VE node: a current or failed namesake can already make a
   // stale or failed node's bare name ambiguous. Count each context only once per row.
   const names = new Map<string, { count: number; contexts: Map<string, number> }>();
@@ -139,7 +128,7 @@ export const summarizeProxmoxVeReadings = (
       entry.contexts.set(context, (entry.contexts.get(context) ?? 0) + 1);
     }
   }
-  const toNamedNode = (node: Resource): StaleProxmoxVeNode => {
+  return (node: Resource) => {
     const name = nodeName(node);
     const entry = names.get(name.toLowerCase());
     const context =
@@ -147,11 +136,27 @@ export const summarizeProxmoxVeReadings = (
         ? nodeContexts(node).find((label) => entry.contexts.get(label.toLowerCase()) === 1) ||
           `ID: ${node.id}`
         : null;
-    return {
-      name: context ? `${name} (${context})` : name,
-      lastReadingMs: getProxmoxVeLastReadingMs(node),
-    };
+    return context ? `${name} (${context})` : name;
   };
+};
+
+export const summarizeProxmoxVeReadings = (
+  nodes: readonly Resource[],
+  guests: readonly Resource[],
+  getIssue: (resource: Resource) => ProxmoxVeReadingIssue | null,
+): ProxmoxVeReadingSummary => {
+  let hasCollectionError = false;
+  const collectionErrorNodes: StaleProxmoxVeNode[] = [];
+  let collectionErrorGuestCount = 0;
+  const offline: Resource[] = [];
+  const staleNodes: StaleProxmoxVeNode[] = [];
+  let guestCount = 0;
+
+  const label = buildProxmoxNodeLabel(nodes);
+  const toNamedNode = (node: Resource): StaleProxmoxVeNode => ({
+    name: label(node),
+    lastReadingMs: getProxmoxVeLastReadingMs(node),
+  });
   const connection = (node: Resource) => asTrimmedString(node.proxmox?.instance);
   const workingConnections = new Set(
     nodes.filter((node) => node.status !== 'offline' && !getIssue(node)).map(connection),
@@ -172,16 +177,13 @@ export const summarizeProxmoxVeReadings = (
       staleNodes.push(toNamedNode(node));
     }
   }
-  const nodeIds = new Set(nodes.map((node) => node.id));
-  // Match by name only when the guest does not say which listed node it is on.
-  // Two connections can each have a node with the same name.
-  const isOnNode = (guest: Resource, node: Resource) =>
-    guest.parentId && nodeIds.has(guest.parentId)
-      ? guest.parentId === node.id
-      : isProxmoxChildOfNode(guest, node);
+  const resolveNode = buildProxmoxNodeResolver(nodes);
+  const offlineNodesById = new Set(offline.map((node) => node.id));
   for (const guest of guests) {
     const issue = getIssue(guest);
-    if (!issue || offline.some((node) => isOnNode(guest, node))) continue;
+    if (!issue) continue;
+    const parent = resolveNode(guest);
+    if (parent && offlineNodesById.has(parent.id)) continue;
     if (issue === 'collection-error') {
       hasCollectionError = true;
       collectionErrorGuestCount++;

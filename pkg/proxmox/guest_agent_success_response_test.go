@@ -254,7 +254,7 @@ func TestGuestAgentSuccessEnvelopePreservesSupportedPayloads(t *testing.T) {
 		"whitespace":       " \n{\"data\":{\"result\":[]}}\r\n\t ",
 	} {
 		t.Run(name, func(t *testing.T) {
-			if !guestAgentSuccessResponse([]byte(body)) {
+			if _, ok := guestAgentSuccessData([]byte(body)); !ok {
 				t.Fatal("valid envelope rejected before method-specific decoding")
 			}
 		})

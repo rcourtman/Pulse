@@ -3,7 +3,11 @@ import type { LucideIcon } from 'lucide-solid';
 import LayoutListIcon from 'lucide-solid/icons/layout-list';
 import MapIcon from 'lucide-solid/icons/map';
 import { Show } from 'solid-js';
-import { INFRASTRUCTURE_MAP_PATH, SUMMARY_PATH } from '@/routing/resourceLinks';
+import {
+  INFRASTRUCTURE_MAP_PATH,
+  SOFTWARE_UPDATES_PATH,
+  SUMMARY_PATH,
+} from '@/routing/resourceLinks';
 import { ESTATE_VIEW_PATHS, chosenEstateView } from './estateView';
 import { preloadRouteModule } from '@/routing/routePreload';
 import { isFeatureAvailable } from '@/utils/featureReleases';
@@ -14,9 +18,7 @@ import { isFeatureAvailable } from '@/utils/featureReleases';
  * Summary has only the map. On desktop (`lg` and above) it sits at the leftmost position of the
  * primary navigation bar so whole-estate overview leads into individual
  * platforms. On narrower screens (`< lg`, where bottom navigation takes over) it
- * stays as a compact button in the top-left header slot so it remains one tap
- * away without crowding the mobile bottom bar or turning a single-platform
- * install into a two-item switcher.
+ * is the first entry in the page switcher, named like every other page.
  */
 
 interface EstatePage {
@@ -26,7 +28,7 @@ interface EstatePage {
   label: string;
   title: string;
   icon: LucideIcon;
-  testId: string;
+  id: 'summary' | 'infrastructure-map';
 }
 
 const MAP: EstatePage = {
@@ -35,16 +37,17 @@ const MAP: EstatePage = {
   label: 'Map',
   title: 'Map of everything Pulse monitors',
   icon: MapIcon,
-  testId: 'infrastructure-map',
+  id: 'infrastructure-map',
 };
 
 const SUMMARY: EstatePage = {
   path: () => ESTATE_VIEW_PATHS[chosenEstateView()],
-  paths: [SUMMARY_PATH, INFRASTRUCTURE_MAP_PATH],
+  // Software updates has no tab of its own. Summary leads to it.
+  paths: [SUMMARY_PATH, INFRASTRUCTURE_MAP_PATH, SOFTWARE_UPDATES_PATH],
   label: 'Summary',
   title: 'Everything Pulse monitors, and what needs you',
   icon: LayoutListIcon,
-  testId: 'summary',
+  id: 'summary',
 };
 
 const entryPage = () => (isFeatureAvailable('summary') ? SUMMARY : MAP);
@@ -61,7 +64,7 @@ const DESKTOP_TAB_BASE_CLASSES =
 
 function EstateNavTab(props: { page: EstatePage }) {
   // The page a control opens never changes while it is mounted.
-  const { path, label, title, icon: Icon, testId } = props.page;
+  const { path, label, title, icon: Icon, id } = props.page;
   const current = useCurrent(props.page);
   return (
     <A
@@ -75,32 +78,9 @@ function EstateNavTab(props: { page: EstatePage }) {
       title={title}
       onMouseEnter={() => warm(path())}
       onFocus={() => warm(path())}
-      data-testid={`${testId}-nav-tab`}
+      data-testid={`${id}-nav-tab`}
     >
       <Icon class="tab-icon w-4 h-4 shrink-0" aria-hidden="true" />
-      <span>{label}</span>
-    </A>
-  );
-}
-
-function EstateHeaderButton(props: { page: EstatePage }) {
-  const { path, label, title, icon: Icon, testId } = props.page;
-  const current = useCurrent(props.page);
-  return (
-    <A
-      href={path()}
-      class={`inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap shadow-xs transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:px-3 sm:text-sm ${
-        current()
-          ? 'border-blue-300 bg-blue-100 text-blue-700 hover:bg-blue-200/70 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300 dark:hover:bg-blue-900/60'
-          : 'border-border bg-surface text-base-content hover:bg-surface-hover'
-      }`}
-      aria-current={current()}
-      title={title}
-      onMouseEnter={() => warm(path())}
-      onFocus={() => warm(path())}
-      data-testid={`${testId}-header-button`}
-    >
-      <Icon class="h-4 w-4 shrink-0" aria-hidden="true" />
       <span>{label}</span>
     </A>
   );
@@ -111,8 +91,8 @@ export const EstateNavEntry = () => (
     {(page) => <EstateNavTab page={page} />}
   </Show>
 );
-export const EstateHeaderEntry = () => (
-  <Show when={entryPage()} keyed>
-    {(page) => <EstateHeaderButton page={page} />}
-  </Show>
-);
+/** The same page for the phone's page switcher, which lists it before the systems. */
+export const estateSwitcherEntry = () => {
+  const { path, paths, label, title, icon, id } = entryPage();
+  return { id, label, title, icon, route: path(), paths };
+};

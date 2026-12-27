@@ -408,5 +408,3 @@ export const DockerImagesTable: Component<
     </Show>
   );
 };
-
-export default DockerImagesTable;

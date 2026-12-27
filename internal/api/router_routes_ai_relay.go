@@ -1132,21 +1132,6 @@ func (u *patrolConfigUpdateAdapter) ReloadConfig(ctx context.Context) error {
 // Pure helper functions (used by adapters)
 // ---------------------------------------------------------------------------
 
-// cleanTargetHost extracts just the hostname from a target host string.
-// Handles cases like "pve-node (The container's host is 'pve-node')" → "pve-node".
-func cleanTargetHost(targetHost string) string {
-	if targetHost == "" {
-		return ""
-	}
-	if idx := strings.Index(targetHost, " ("); idx > 0 {
-		return strings.TrimSpace(targetHost[:idx])
-	}
-	if idx := strings.Index(targetHost, " "); idx > 0 {
-		return strings.TrimSpace(targetHost[:idx])
-	}
-	return strings.TrimSpace(targetHost)
-}
-
 func newAIAlertAnalysisRuntime(r *Router) extensions.AIAlertAnalysisRuntime {
 	return extensions.AIAlertAnalysisRuntime{
 		HasLicenseFeature: func(req *http.Request, feature string) bool {

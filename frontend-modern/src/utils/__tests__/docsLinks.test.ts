@@ -5,10 +5,8 @@ import { fileURLToPath } from 'node:url';
 import {
   API_TOKEN_SCOPES_DOC_URL,
   CONFIGURATION_DOC_URL,
-  MIGRATION_GUIDE_DOC_URL,
   PRIVACY_DOC_URL,
   PROXY_AUTH_DOC_URL,
-  README_DOC_URL,
   SECURITY_DOC_URL,
   TERMS_DOC_URL,
   TROUBLESHOOTING_DOC_URL,
@@ -319,6 +317,7 @@ describe('docsLinks', () => {
   it('documents alert configuration saves as replacing only the keys they send', () => {
     const api = apiReference();
     expect(api).toContain('`PUT /api/alerts/config` — replaces only the top-level keys the body');
+    expect(api).toContain('as `guestDefaults.memroy`, returns `400` and saves nothing.');
     expect(api).toContain('a key left out keeps its stored value');
   });
 
@@ -540,8 +539,6 @@ describe('docsLinks', () => {
     expect(SHIPPED_DOCS_ROOT).toBe('/docs');
     expect(getShippedDocUrl('PRIVACY.md')).toBe('/docs/PRIVACY');
     expect(PRIVACY_DOC_URL).toBe('/docs/PRIVACY');
-    expect(README_DOC_URL).toBe('/docs/README');
-    expect(MIGRATION_GUIDE_DOC_URL).toBe('/docs/MIGRATION_UNIFIED_NAV');
     expect(TROUBLESHOOTING_DOC_URL).toBe('/docs/TROUBLESHOOTING');
     expect(CONFIGURATION_DOC_URL).toBe('/docs/CONFIGURATION');
     expect(PROXY_AUTH_DOC_URL).toBe('/docs/PROXY_AUTH');

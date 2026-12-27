@@ -45,8 +45,8 @@ func TestAlertTypesAndReadingsReadAsWords(t *testing.T) {
 		alert.ResourceName, alert.Node, alert.StartTime = "disk one", "nas", time.Now()
 
 		texts := builtInText(t, &alert)
-		_, texts["email html"], texts["email"] = EmailTemplate([]*alerts.Alert{&alert}, true, "")
-		_, texts["group email html"], texts["group email"] = EmailTemplate([]*alerts.Alert{&alert, &alert}, false, "")
+		_, texts["email html"], texts["email"] = EmailTemplateWithBranding([]*alerts.Alert{&alert}, true, "", EmailBranding{})
+		_, texts["group email html"], texts["group email"] = EmailTemplateWithBranding([]*alerts.Alert{&alert, &alert}, false, "", EmailBranding{})
 		_, _, texts["resolved"] = buildResolvedNotificationContent([]*alerts.Alert{&alert}, time.Now(), "")
 		for channel, text := range texts {
 			switch channel {

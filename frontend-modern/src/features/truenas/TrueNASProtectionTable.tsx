@@ -232,7 +232,7 @@ const getTrueNASProtectionSortValue = (
       return artifactLabel(point);
     case 'target': {
       const target = targetLabel(point);
-      return target === '-' ? null : target;
+      return target === '—' ? null : target;
     }
     case 'completed':
       return parseBackupTimestampMs(completionTimestamp(point)) ?? null;
@@ -308,6 +308,12 @@ const buildProtectionDetailSections = (
       : [detailRow('Outcome', outcomeLabel, { tone: outcomeTone(point) })]),
     detailRow('Dataset', datasetLabel(point)),
     detailRow('Host', hostLabel(point)),
+    // TrueNAS's own reason. The outcome alone does not say what to fix.
+    detailRow('Error', detailString(point, 'lastError'), {
+      tone: outcomeTone(point),
+      layout: 'stacked',
+      wrap: true,
+    }),
     detailRow('Started', detailDateTime(point.startedAt)),
     detailRow('Completed', detailDateTime(completionTimestamp(point))),
     detailRow('Size', sizeLabel(point)),
@@ -472,7 +478,7 @@ export const TrueNASProtectionTable: Component<{
         fallback={
           <PlatformErrorState
             title="Could not load TrueNAS protection"
-            description="Refresh the recovery point snapshot or check the API connection state."
+            description="Check that the Pulse server is running, then refresh."
             onRefresh={() => props.onRefresh?.()}
           />
         }

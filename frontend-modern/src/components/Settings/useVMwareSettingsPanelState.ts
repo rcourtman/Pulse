@@ -144,13 +144,21 @@ const buildConnectionInput = (form: VMwareConnectionFormState): VMwareConnection
   const name = form.name.trim();
   const host = form.host.trim();
   const username = form.username.trim();
+  const password = form.password.trim() || (form.hasStoredPassword ? REDACTED_SECRET : '');
+
+  if (!host) {
+    throw new Error('Enter the vCenter host name or IP address.');
+  }
+  if (!username || !password) {
+    throw new Error('Enter the username and password Pulse should use for vCenter.');
+  }
 
   return {
     ...(name ? { name } : {}),
     host,
     ...(port !== undefined ? { port } : {}),
     username,
-    password: form.password.trim() || (form.hasStoredPassword ? REDACTED_SECRET : ''),
+    password,
     insecureSkipVerify: form.insecureSkipVerify,
     enabled: form.enabled,
     monitorVms: form.monitorVms,
@@ -433,6 +441,16 @@ export function useVMwareSettingsPanelState({
     setConnectionFailure(null);
     try {
       const payload = buildConnectionInput(form());
+      // Pulse reads an empty scope as "collect everything", so refuse it here.
+      if (
+        payload.monitorVms === false &&
+        payload.monitorHosts === false &&
+        payload.monitorDatastores === false
+      ) {
+        throw new Error(
+          'Choose at least one of VMs, Hosts, or Datastores. To stop collecting, turn the connection off instead.',
+        );
+      }
       const editingID = editingConnectionId();
       if (editingID) await VMwareAPI.updateConnection(editingID, payload, requestOptions(accepted));
       else await VMwareAPI.createConnection(payload, requestOptions(accepted));
@@ -520,5 +538,3 @@ export function useVMwareSettingsPanelState({
 }
 
 export type VMwareSettingsPanelState = ReturnType<typeof useVMwareSettingsPanelState>;
-
-export default useVMwareSettingsPanelState;

@@ -786,7 +786,7 @@ func TestMonitor_GetConfiguredHostIPs_ResolvesOutsideMonitorLock(t *testing.T) {
 
 	done := make(chan []string, 1)
 	go func() {
-		done <- m.getConfiguredHostIPs()
+		done <- m.discoveryConfigSnapshot().IPBlocklist
 	}()
 
 	select {

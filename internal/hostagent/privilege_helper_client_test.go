@@ -182,7 +182,7 @@ func TestCollectSMARTDataDoesNotWidenPrivilegeAfterHelperFailure(t *testing.T) {
 	agent := &Agent{
 		collector:             collector,
 		privilegedTelemetry:   helper,
-		privilegeHelperHealth: newPrivilegeHelperStatus(),
+		privilegeHelperHealth: NewPrivilegeHelperStatus(),
 		logger:                zerolog.Nop(),
 	}
 
@@ -222,7 +222,7 @@ func TestCollectProxmoxLXCFilesystemsDoesNotWidenPrivilegeAfterHelperFailure(t *
 		cfg:                   Config{EnableProxmox: true},
 		collector:             collector,
 		privilegedTelemetry:   helper,
-		privilegeHelperHealth: newPrivilegeHelperStatus(),
+		privilegeHelperHealth: NewPrivilegeHelperStatus(),
 		logger:                zerolog.Nop(),
 	}
 
@@ -255,7 +255,7 @@ func TestCollectProxmoxLXCFilesystemsDoesNotDegradeNonProxmoxHost(t *testing.T) 
 	agent := &Agent{
 		collector:             collector,
 		privilegedTelemetry:   helper,
-		privilegeHelperHealth: newPrivilegeHelperStatus(),
+		privilegeHelperHealth: NewPrivilegeHelperStatus(),
 		logger:                zerolog.Nop(),
 	}
 
@@ -277,7 +277,7 @@ func TestCollectProxmoxLXCFilesystemsDegradesWhenConfiguredProviderReturnsNoInve
 		cfg:                   Config{EnableProxmox: true},
 		collector:             &mockCollector{goos: "linux"},
 		privilegedTelemetry:   &fakePrivilegedTelemetry{proxmoxErr: errPrivilegeHelperProxmoxInventoryUnavailable},
-		privilegeHelperHealth: newPrivilegeHelperStatus(),
+		privilegeHelperHealth: NewPrivilegeHelperStatus(),
 		logger:                zerolog.Nop(),
 	}
 
@@ -292,14 +292,14 @@ func TestCollectProxmoxLXCFilesystemsDegradesWhenConfiguredProviderReturnsNoInve
 
 func TestPrivilegeHelperStatusTracksIndependentOperationsAndRecovery(t *testing.T) {
 	t.Parallel()
-	status := newPrivilegeHelperStatus()
+	status := NewPrivilegeHelperStatus()
 	fixed := time.Date(2026, 8, 31, 11, 30, 0, 0, time.UTC)
 	status.now = func() time.Time { return fixed }
 
-	status.record(privilegeHelperOperationProxmoxFilesystems, errors.New("inventory unavailable"))
-	status.record(privilegeHelperOperationSMART, errors.New("smart unavailable"))
+	status.Record(privilegeHelperOperationProxmoxFilesystems, errors.New("inventory unavailable"))
+	status.Record(privilegeHelperOperationSMART, errors.New("smart unavailable"))
 	status.Record(privilegeHelperOperationContainerInventory, errors.New("container inventory unavailable"))
-	module := status.moduleStatus()
+	module := status.ModuleStatus()
 	if module.Name != agentshost.ModuleNameTypedPrivilegeHelper || module.State != "degraded" || !module.Enabled {
 		t.Fatalf("degraded helper module = %+v", module)
 	}
@@ -312,15 +312,15 @@ func TestPrivilegeHelperStatusTracksIndependentOperationsAndRecovery(t *testing.
 		t.Fatalf("updatedAt = %v, want %v", module.UpdatedAt, fixed)
 	}
 
-	status.record(privilegeHelperOperationSMART, nil)
-	module = status.moduleStatus()
+	status.Record(privilegeHelperOperationSMART, nil)
+	module = status.ModuleStatus()
 	if module.State != "degraded" || strings.Contains(module.LastError, privilegeHelperOperationSMART) ||
 		!strings.Contains(module.LastError, privilegeHelperOperationProxmoxFilesystems) {
 		t.Fatalf("partial helper recovery = %+v", module)
 	}
 
-	status.record(privilegeHelperOperationProxmoxFilesystems, nil)
-	module = status.moduleStatus()
+	status.Record(privilegeHelperOperationProxmoxFilesystems, nil)
+	module = status.ModuleStatus()
 	if module.State != "degraded" || !strings.Contains(module.LastError, privilegeHelperOperationContainerInventory) {
 		t.Fatalf("container helper failure cleared with unrelated operations = %+v", module)
 	}
@@ -348,12 +348,12 @@ func TestSharedPrivilegeHelperStatusReportsContainerFailureWithoutHostHelperCall
 
 func TestPrivilegeHelperStatusNeverPersistsRawErrorDetails(t *testing.T) {
 	t.Parallel()
-	status := newPrivilegeHelperStatus()
-	status.record(
+	status := NewPrivilegeHelperStatus()
+	status.Record(
 		privilegeHelperOperationSMART,
 		errors.New("request failed token=must-not-leak path=/private/helper.sock"),
 	)
-	status.record(privilegeHelperOperationProxmoxFilesystems, &agenthelper.RemoteError{
+	status.Record(privilegeHelperOperationProxmoxFilesystems, &agenthelper.RemoteError{
 		Code:      agenthelper.ErrorProviderUnavailable,
 		Message:   "provider failed bearer=remote-secret path=/root/private",
 		RequestID: "secret-request-id",
@@ -364,7 +364,7 @@ func TestPrivilegeHelperStatusNeverPersistsRawErrorDetails(t *testing.T) {
 		RequestID: "container-request-id",
 	})
 
-	module := status.moduleStatus()
+	module := status.ModuleStatus()
 	if module.State != "degraded" || !strings.Contains(module.LastError, "helper operation failed") {
 		t.Fatalf("classified helper status = %+v", module)
 	}
@@ -390,25 +390,25 @@ func TestPrivilegeHelperStatusNeverPersistsRawErrorDetails(t *testing.T) {
 
 func TestPrivilegeHelperStatusConcurrentRecordAndSnapshot(t *testing.T) {
 	t.Parallel()
-	status := newPrivilegeHelperStatus()
+	status := NewPrivilegeHelperStatus()
 	var group sync.WaitGroup
 	for i := 0; i < 32; i++ {
 		group.Add(2)
 		go func(iteration int) {
 			defer group.Done()
 			if iteration%2 == 0 {
-				status.record(privilegeHelperOperationSMART, errors.New("temporary failure"))
+				status.Record(privilegeHelperOperationSMART, errors.New("temporary failure"))
 				return
 			}
-			status.record(privilegeHelperOperationSMART, nil)
+			status.Record(privilegeHelperOperationSMART, nil)
 		}(i)
 		go func() {
 			defer group.Done()
-			_ = status.moduleStatus()
+			_ = status.ModuleStatus()
 		}()
 	}
 	group.Wait()
-	module := status.moduleStatus()
+	module := status.ModuleStatus()
 	if module.State != "running" && module.State != "degraded" {
 		t.Fatalf("concurrent helper state = %+v", module)
 	}

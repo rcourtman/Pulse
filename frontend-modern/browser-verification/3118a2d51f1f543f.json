@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "base_sha": "5f79416fef1f2748f7db0de1cc67710a55e04739",
+  "verified_at": "2026-12-27T13:18:02Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerServiceModel.ts",
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts",
+    "frontend-modern/src/components/Settings/NodeModalSetupGuideSection.tsx",
+    "frontend-modern/src/components/Storage/EnhancedStorageBar.tsx",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts",
+    "frontend-modern/src/components/Workloads/useGuestRowState.ts",
+    "frontend-modern/src/content/help/updates.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxRecoverableTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupInventory.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupRecoveryModel.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupServerJobs.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts",
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storageBarPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolDrawerPresentation.ts",
+    "frontend-modern/src/features/storageBackups/zfsPresentation.ts",
+    "frontend-modern/src/hooks/useUnifiedResources.ts",
+    "frontend-modern/src/types/api.ts",
+    "frontend-modern/src/types/resource.ts",
+    "frontend-modern/src/utils/proxmoxUpdateEvidence.ts",
+    "frontend-modern/src/utils/status.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx": "10f5e318bf0891d5e075c63891946fc14eba65dc7a9589ba2db7ab6082749454",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerServiceModel.ts": "712330604e2635286e3465b5f86acd03e1cc032928247447fff2350d8fcff9cb",
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts": "7baeddf662a886574437e0f556f4d0c78dce28b3eff3496ea88fd41975aae27d",
+    "frontend-modern/src/components/Settings/NodeModalSetupGuideSection.tsx": "bcde7c8236d13de8fc8b0ccd5ee5340ab248d81dca2d7bee02c3430a032beef8",
+    "frontend-modern/src/components/Storage/EnhancedStorageBar.tsx": "6271a847dd0e0ba23f08aca30a1cfc5c3cc856bc6640b07669cf3c042b859175",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts": "083287dbcb25de78e1d593fa535b6a76fddf8f3e8056a08816f936dee67b3369",
+    "frontend-modern/src/components/Workloads/useGuestRowState.ts": "e2bad282f11e3897ca550f763ec5489fb1e3f0bae056696678fb6222911e0f64",
+    "frontend-modern/src/content/help/updates.ts": "5c013c97ce15867e4bd322981585c357ec32bf0739e91e2405fd0dec24f7278e",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "e283ec206776a6a45500e047a732f95aa802b3384fa2f76adafadebd2b834add",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx": "024d6a00461c124d00c10feed686701c43faa3c4eccb2f320a2ef7ab2968b24b",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx": "cf35036809e8eed8dfdedd239610f3708b4963898e061c5034b53b8258f1aafe",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "7d97b75523d43f4c6fff00ca0ab2748305f99c2a588487ef123f60158bcfaebf",
+    "frontend-modern/src/features/proxmox/ProxmoxRecoverableTable.tsx": "175c72e066491b013f5fcabc4cb782f625f3be1adf3011d74a6b597e3ff202e4",
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "28f1aeb51b42516e213a54625f8f0e7f6f1af6bf0e07076f849c0e4c716d075e",
+    "frontend-modern/src/features/proxmox/proxmoxBackupInventory.ts": "40f5e9aaccec3d1054b8dc20316209ccf10e699384b2fcb560d93c22f52cddf3",
+    "frontend-modern/src/features/proxmox/proxmoxBackupRecoveryModel.ts": "4ab19f9d4eb4cfef37f97c3351f14cbbac9a68e14c6d89e34956d848443ee4d3",
+    "frontend-modern/src/features/proxmox/proxmoxBackupServerJobs.ts": "b91ad9fff188026f485a981f01ddc20b98c06c2de563d5dbc763f6d39c46eae6",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts": "17015f773759df7aaf8dd994200400da420a45d5fbd72185b26aa64bc02d036f",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx": "b5e65c3f7bc68922e608145321bf64fa05bd73e5b80eeb9916945e52f5674eaa",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts": "4c10e4692b861d69f368128532755bf6b07ea6cf8dc783e73c701a0912e6ae54",
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts": "17343f91a34cd8e17f25704b0b0cde8c0187b65312a969a6c7dc85a41ead3db8",
+    "frontend-modern/src/features/storageBackups/storageBarPresentation.ts": "14805102fd57095c6bc305e34513e95241142b6e81782ee795d47e46df93c79f",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts": "3d53d00d9486a3766d32b317c544ea1b3d2eeb4edfb36b2e1b09b62ef9597696",
+    "frontend-modern/src/features/storageBackups/storagePoolDrawerPresentation.ts": "646d16a556576facf64551bc89b7b9b3bcf4ecf0cd5b3c30630bc4f468a77374",
+    "frontend-modern/src/features/storageBackups/zfsPresentation.ts": "cfffdfe8f5d962af577929173a1f80d4941f039fd356eeb28ff51054f9c522d0",
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "ed139b0b7c2feeec2bced624854e9cddeb3c5d2e349a662109dfb155266a7f47",
+    "frontend-modern/src/types/api.ts": "62a88b8afd155f0791194d8c029b411cebfca991ef5f0b2a139bef5bf4ccc779",
+    "frontend-modern/src/types/resource.ts": "e8e47ddad87f05ec3df88d5afbeccedf2e1552f37f02e7d293386ac916cd4701",
+    "frontend-modern/src/utils/proxmoxUpdateEvidence.ts": "52c45b397744fd8ea2a11c70ca3030e7433a615f52cef85ee5e255d58a953244",
+    "frontend-modern/src/utils/status.ts": "d73c6dd4eeb5b8f8dab0bb4061a423709fea7dd1e1518b3a1630dd0f32f9abf3"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/proxmox/storage",
+    "/proxmox/replication",
+    "/proxmox/backups/coverage",
+    "/proxmox/backups/date",
+    "/proxmox/ceph",
+    "/proxmox/mail",
+    "/settings/infrastructure?add=pbs"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build on the simulated 50-node estate, with API and live replies altered in the browser to show the states below. No real Proxmox server was used. No console errors.",
+    "A node without a CPU reading shows a dash. Its updates row says Proxmox could not refresh its package lists, or that access was denied.",
+    "A VM halted by a disk I/O error has a red mark named 'Halted by a disk I/O error'.",
+    "ZFS pools: DEGRADED is amber and SUSPENDED red in the usage tooltip, a finished scrub is not shown as running, and disks that failed SMART are listed on the pool.",
+    "Replication: a running job says syncing, one without a next time says pending, and a removed one shows a dash.",
+    "Backup Servers: a read-only datastore with reserved space reads 94.7% with 466 GB free and an amber mark. A server that failed its poll keeps its row, dimmed and marked as failed. An unfinished snapshot says Deleting and explains it cannot be rolled back to.",
+    "Mail Gateway: an unread queue shows a dash and 'Queue not reported', an unreachable cluster node is red with no figures, and other rejected mail has its own segment. Ceph pools without an object count leave it out."
+  ],
+  "interactions": [
+    "Searched nodes, guests, storage and restore points, expanded node, pool, replication, datastore, restore point, Ceph and Mail Gateway rows, and hovered storage usage.",
+    "Opened the Mail tab and the update-check help. In the Backup Server form, entered an address, opened Manual Token Setup and pressed copy on a new RemoteAudit command. Checked wrapping at both widths."
+  ]
+}

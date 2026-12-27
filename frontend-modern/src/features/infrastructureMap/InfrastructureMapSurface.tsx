@@ -56,6 +56,7 @@ import {
 import { buildPatrolWorkspacePath } from '@/features/patrol/patrolWorkspaceRouting';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
+import { REDUCED_MOTION_QUERY } from '@/components/shared/animatedNumberModel';
 import { useResources } from '@/hooks/useResources';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { patrolWatchStore } from '@/stores/patrolWatches';
@@ -123,7 +124,7 @@ import {
   MAP_RINGS_ATTRIBUTE,
   renderMapLinkRings,
   renderMapNetworkRings,
-  renderMapSceneBody,
+  renderMapSceneMarkup,
   renderMapTappedTile,
   type MapPatrolTone,
 } from './infrastructureMapRender';
@@ -201,6 +202,7 @@ const MAP_SCROLL_AREA_SLACK = 1.5;
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.25;
+const MAX_WHEEL_STEP = 22;
 const DRAG_THRESHOLD_PX = 4;
 
 // The name a new check for the gateway starts with. The owner can change it.
@@ -707,6 +709,9 @@ const formatSampleAge = (sampleAtMs: number, nowMs: number): string => {
   return `${Math.floor(diffSeconds / 86400)}d ago`;
 };
 
+// The least time between two redraws that are only for samples that expired.
+const MAP_EXPIRY_REDRAW_INTERVAL_MS = 5_000;
+
 // The layouts the page last settled on (`FitMemory`). Kept outside the
 // component so coming back to the map does not search for its layout again.
 const fitChoices: FitMemory['choices'] = new Map();
@@ -727,7 +732,7 @@ export function InfrastructureMapSurface(
   const navigation = props.navigation;
   const visit = navigation?.visit();
   const saved = visit?.filters;
-  const { resources, snapshot, loading, error, refetch } = useResources();
+  const { snapshot, loading, error, refetch } = useResources();
   const loadError = () => error?.();
   const darkMode = useDarkMode();
   const kioskMode = useKioskMode();
@@ -822,7 +827,8 @@ export function InfrastructureMapSurface(
   );
   const wsContext = useContext(WebSocketContext);
   const resourceById = createMemo(
-    () => new Map(resources().map((resource) => [resource.id, resource] as const)),
+    // Plain rows: the map asks this about everything it draws, on every update.
+    () => new Map(snapshot().map((resource) => [resource.id, resource] as const)),
   );
   const attentionLabel = () => {
     const count = liveModel().attentionCount;
@@ -892,12 +898,24 @@ export function InfrastructureMapSurface(
   const isEstateStale = createMemo(() => Boolean(liveModel().liveSamplesExpired));
   // Schedule the next single-shot expiry transition only when the earliest unexpired deadline
   // or the synced server clock offset changes.
+  let expiredAtMs = 0;
   createEffect(() => {
     serverClockOffsetMs();
     const deadline = nextExpiryDeadlineMs();
     if (deadline === undefined) return;
-    const delay = Math.max(50, deadline - getServerNow() + 50);
-    const timer = setTimeout(() => setFreshnessNowMs(getServerNow()), delay);
+    // When a large estate stops reporting, its samples expire one after another,
+    // and each expiry works out and draws the whole map again. Those that follow
+    // soon after another are taken together.
+    const sinceLastMs = Math.max(0, Date.now() - expiredAtMs);
+    const delay = Math.max(
+      50,
+      deadline - getServerNow() + 50,
+      MAP_EXPIRY_REDRAW_INTERVAL_MS - sinceLastMs,
+    );
+    const timer = setTimeout(() => {
+      expiredAtMs = Date.now();
+      setFreshnessNowMs(getServerNow());
+    }, delay);
     onCleanup(() => clearTimeout(timer));
   });
   // Keep the stale-sample age badge ticking undisturbed across metadata updates while the estate stays stale.
@@ -1348,14 +1366,22 @@ export function InfrastructureMapSurface(
       { defer: true },
     ),
   );
+  const motionQuery = window.matchMedia?.(REDUCED_MOTION_QUERY);
+  const [reducedMotion, setReducedMotion] = createSignal(Boolean(motionQuery?.matches));
+  onMount(() => {
+    const read = () => setReducedMotion(Boolean(motionQuery?.matches));
+    motionQuery?.addEventListener?.('change', read);
+    onCleanup(() => motionQuery?.removeEventListener?.('change', read));
+  });
   const body = createMemo(() => {
     const current = scene();
     return current
-      ? renderMapSceneBody(current, palette(), hrefForHit, {
+      ? renderMapSceneMarkup(current, palette(), hrefForHit, {
           anonymizeTileIds: namesHidden(),
           patrolFor,
+          reducedMotion: reducedMotion(),
         })
-      : '';
+      : null;
   });
 
   const hoveredHit = createMemo<MapHit | null>(() => {
@@ -1410,10 +1436,34 @@ export function InfrastructureMapSurface(
       y: Math.min(80, Math.max(-maxY, next.y)),
     };
   };
-  const setZoomClamped = (nextZoom: number) => {
-    const clamped = Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom)) * 100) / 100;
-    setZoom(clamped);
-    setPan((current) => clampPan(current, clamped));
+  // The middle of the part of the map that is on the screen.
+  const visibleCentre = () => {
+    const box = viewportRef?.getBoundingClientRect();
+    if (!box) return undefined;
+    const top = Math.max(box.top, 0);
+    const bottom = Math.min(box.bottom, window.innerHeight);
+    return {
+      x: (box.left + box.right) / 2,
+      y: bottom > top ? (top + bottom) / 2 : (box.top + box.bottom) / 2,
+    };
+  };
+  /** Zooms, leaving what is drawn at `at` (window coordinates) where it is. */
+  const setZoomClamped = (nextZoom: number, at = visibleCentre()) => {
+    const was = zoom();
+    let next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
+    // A pinch ends near the full view, not exactly on it.
+    if (next < was && next < MIN_ZOOM + 0.01) next = MIN_ZOOM;
+    if (next === was) return;
+    const box = viewportRef?.getBoundingClientRect();
+    // The drawing grows from the middle of its top edge.
+    const x = box && at ? at.x - (box.left + box.right) / 2 : 0;
+    const y = box && at ? at.y - box.top : 0;
+    const ratio = next / was;
+    const from = pan();
+    batch(() => {
+      setZoom(next);
+      setPan(clampPan({ x: x - (x - from.x) * ratio, y: y - (y - from.y) * ratio }, next));
+    });
   };
   const resetZoom = () => {
     clearSuppressedClick();
@@ -1469,6 +1519,11 @@ export function InfrastructureMapSurface(
   };
   const handleViewportPointerMove = (event: PointerEvent) => {
     if (!dragStart || event.pointerId !== dragStart.pointerId) return;
+    // Released before the drag began, somewhere the map could not hear it.
+    if (event.pointerType === 'mouse' && event.buttons === 0) {
+      endViewportDrag(event);
+      return;
+    }
     const dx = event.clientX - dragStart.x;
     const dy = event.clientY - dragStart.y;
     if (!dragging() && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
@@ -1478,6 +1533,13 @@ export function InfrastructureMapSurface(
       setHoveredNetwork(null);
       setHoveredInspectLabel(null);
       suppressNextClick = true;
+      // Keep hearing the pointer outside the map, or a button released out
+      // there leaves the map stuck to the pointer when it comes back.
+      try {
+        viewportRef?.setPointerCapture?.(event.pointerId);
+      } catch {
+        // The pointer went away between the browser's event and this one.
+      }
     }
     setPan(clampPan({ x: dragStart.panX + dx, y: dragStart.panY + dy }, zoom()));
   };
@@ -1498,10 +1560,14 @@ export function InfrastructureMapSurface(
     }
   };
   const handleViewportWheel = (event: WheelEvent) => {
-    if (!event.ctrlKey && !event.metaKey) return;
+    // A phone-width map does not zoom, so the browser's own zoom is left alone.
+    if ((!event.ctrlKey && !event.metaKey) || space()?.phone) return;
     event.preventDefault();
-    const delta = event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
-    setZoomClamped(zoom() + delta);
+    // A trackpad pinch arrives as dozens of small steps and a mouse wheel as
+    // a few large ones. Follow the pinch, and hold a notch to about a quarter.
+    const moved = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * 16;
+    const step = Math.min(MAX_WHEEL_STEP, Math.max(-MAX_WHEEL_STEP, moved));
+    setZoomClamped(zoom() * Math.exp(-step / 100), { x: event.clientX, y: event.clientY });
   };
 
   const [svgElement, setSvgElement] = createSignal<SVGSVGElement>();
@@ -1618,7 +1684,7 @@ export function InfrastructureMapSurface(
     applyMapSpotlight(svg, null, spotlightOptions);
   };
 
-  // The drawing is put in again on every refresh. A tile's target stays the
+  // The drawing is brought up to date on every refresh. A tile's target stays the
   // element it was where the same resource is still drawn in the same place
   // (`drawMapSceneBody`), and is a new one where the map has changed shape.
   // Either way a keyboard user's place is kept by handing focus back to the
@@ -2840,6 +2906,7 @@ export function InfrastructureMapSurface(
                     onPointerMove={handleViewportPointerMove}
                     onPointerUp={endViewportDrag}
                     onPointerCancel={endViewportDrag}
+                    onLostPointerCapture={endViewportDrag}
                     onWheel={handleViewportWheel}
                   >
                     <div
@@ -2980,7 +3047,11 @@ export function InfrastructureMapSurface(
                   <li
                     class="inline-flex items-center gap-1.5"
                     data-testid="infrastructure-map-legend-traffic"
-                    title="Blue glow, line width, and moving packets scale with live transfer rate on active network links"
+                    title={
+                      body()?.still
+                        ? 'Blue glow and line width scale with live transfer rate on active network links'
+                        : 'Blue glow, line width, and moving packets scale with live transfer rate on active network links'
+                    }
                   >
                     <span class="inline-flex items-center gap-1" aria-hidden="true">
                       <span class="inline-block w-3 shrink-0 border-t-[1.5px] border-dashed border-blue-600/50 dark:border-blue-400/50" />
@@ -3153,5 +3224,3 @@ export function InfrastructureMapSurface(
     </div>
   );
 }
-
-export default InfrastructureMapSurface;

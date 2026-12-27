@@ -185,4 +185,56 @@ describe('BackupGuestFreshnessOverridesCard', () => {
     expect(screen.getByLabelText('Fresh Hours for weekly-archive')).toBeDisabled();
     expect(screen.getByLabelText('Stale Hours for weekly-archive')).toBeDisabled();
   });
+
+  it('keeps the guest options in the page through updates that change nothing in them', () => {
+    const [guests, setGuests] = createSignal([
+      makeGuest('cluster1:pve1:101', 'app', 101),
+      makeGuest('cluster1:pve2:102', 'db', 102, 'pve2'),
+    ]);
+    render(() => (
+      <BackupGuestFreshnessOverridesCard
+        globalFreshHours={24}
+        globalStaleHours={72}
+        rows={[]}
+        availableCandidates={
+          resolveGuestBackupFreshnessState({
+            guests: guests(),
+            overrides: [],
+            rawOverridesConfig: {},
+            backupDefaults: defaultBackupConfig,
+          }).availableCandidates
+        }
+        onAddDraft={vi.fn()}
+        onUpdateFreshness={vi.fn()}
+        onResetFreshness={vi.fn()}
+      />
+    ));
+    const options = () => screen.getAllByRole('option') as HTMLOptionElement[];
+    const before = options();
+    expect(before.map((option) => option.textContent)).toEqual(['app (VM 101)', 'db (VM 102)']);
+
+    setGuests([
+      makeGuest('cluster1:pve1:101', 'app', 101),
+      makeGuest('cluster1:pve2:102', 'db', 102, 'pve2'),
+    ]);
+    expect(options()[0]).toBe(before[0]);
+    expect(options()[1]).toBe(before[1]);
+
+    setGuests([
+      makeGuest('cluster1:pve1:101', 'app', 101),
+      makeGuest('cluster1:pve2:102', 'database', 102, 'pve2'),
+      makeGuest('cluster1:pve2:103', 'mail', 103, 'pve2'),
+    ]);
+    expect(options()[0]).toBe(before[0]);
+    expect(options().map((option) => option.textContent)).toEqual([
+      'app (VM 101)',
+      'database (VM 102)',
+      'mail (VM 103)',
+    ]);
+    expect(options().map((option) => option.value)).toEqual([
+      'guest:cluster1:101',
+      'guest:cluster1:102',
+      'guest:cluster1:103',
+    ]);
+  });
 });

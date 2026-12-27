@@ -213,9 +213,11 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 				}
 				m.checkGuestPoweredOffWithThresholdsAndIntentAndTags(guestID, name, node, instanceName, guestType, thresholds, monitorOnly, backupContext, snapshot.Tags)
 			}
-		} else if status != "unknown" {
+		} else if status != "unknown" && status != "prelaunch" {
 			// For paused/suspended, clear powered-off alert. A guest whose
-			// state could not be read has neither stopped nor come back.
+			// state could not be read has neither stopped nor come back, and
+			// neither has one in prelaunch: Proxmox backs up a stopped VM by
+			// starting QEMU without starting the guest.
 			m.clearGuestPoweredOffAlert(guestID, name)
 		}
 
@@ -568,15 +570,7 @@ func (m *Manager) checkGuestPoweredOff(guestID, name, node, instanceName, guestT
 	m.mu.RLock()
 	thresholds := m.getGuestThresholds(guestSnapshotFromIdentity(guestID, name, node, instanceName, guestType, "stopped"), guestID)
 	m.mu.RUnlock()
-	m.checkGuestPoweredOffWithThresholds(guestID, name, node, instanceName, guestType, thresholds, monitorOnly)
-}
-
-func (m *Manager) checkGuestPoweredOffWithThresholds(guestID, name, node, instanceName, guestType string, thresholds ThresholdConfig, monitorOnly bool) {
-	m.checkGuestPoweredOffWithThresholdsAndIntent(guestID, name, node, instanceName, guestType, thresholds, monitorOnly, BackupIntentContext{})
-}
-
-func (m *Manager) checkGuestPoweredOffWithThresholdsAndIntent(guestID, name, node, instanceName, guestType string, thresholds ThresholdConfig, monitorOnly bool, backupContext BackupIntentContext) {
-	m.checkGuestPoweredOffWithThresholdsAndIntentAndTags(guestID, name, node, instanceName, guestType, thresholds, monitorOnly, backupContext, nil)
+	m.checkGuestPoweredOffWithThresholdsAndIntentAndTags(guestID, name, node, instanceName, guestType, thresholds, monitorOnly, BackupIntentContext{}, nil)
 }
 
 func (m *Manager) checkGuestPoweredOffWithThresholdsAndIntentAndTags(guestID, name, node, instanceName, guestType string, thresholds ThresholdConfig, monitorOnly bool, backupContext BackupIntentContext, tags []string) {

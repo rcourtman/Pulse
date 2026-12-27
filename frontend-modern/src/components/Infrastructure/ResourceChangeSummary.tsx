@@ -171,5 +171,3 @@ export const ResourceChangeSummary: Component<ResourceChangeSummaryProps> = (pro
     </section>
   );
 };
-
-export default ResourceChangeSummary;

@@ -2364,6 +2364,17 @@ choice and does not wait. `TelemetryChoiceOffered` in
 telemetry on: effective consent still decides, and it is read again before
 every send.
 
+Overview and Notifications omit their introductory descriptions in every
+supported catalog. The translated page names and delivery switch remain.
+The delivery warning keeps queue actions restricted to instance administrators
+with settings write access. Use that same permission to offer recovery
+steps. Viewers retain the counts, cause and retention period, with direction
+to an administrator for queue changes. A failed health read hides stale
+counts and actions. Recent activity still uses server-filtered diagnostic text and
+settings links only when the reader can access the destination. Removing the
+two static descriptions leaves security terms, token names, identifiers and
+privacy disclosures unchanged.
+
 The Alerts overview control for external notification delivery is labelled
 **Send notifications** in every state, so an off switch is never described
 with a word that reads as "on". Turning it off still pauses only outbound
@@ -6501,3 +6512,10 @@ unit, race, and doc-contract tests, not external SIEM delivery).
 The router gives each organisation's Patrol action broker the severity of the finding
 behind a proposal, so Safe auto-fix waits for a person when that finding is critical.
 Proof: `internal/api/patrol_action_broker_test.go`.
+
+### A misspelled privacy or security setting is refused (27 December 2026)
+
+A system settings update with an unknown name, for example a misspelled `telemetryEnabled` or
+`allowedOrigins`, returns an error and saves nothing. Before, it reported success and left the setting as
+it was. The reply names the unknown key and repeats no value.
+Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.

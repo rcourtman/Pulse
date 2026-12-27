@@ -126,12 +126,6 @@ func lineStartsWithDecorativeAssistantSymbol(line string) bool {
 	return false
 }
 
-// containsToolCallMarker checks if content contains any known LLM-internal tool call markers.
-// Used during streaming to detect when to stop forwarding content chunks.
-func containsToolCallMarker(content string) bool {
-	return toolCallArtifactIndex(content) >= 0
-}
-
 // toolCallArtifactIndex returns the byte offset of the first known tool-call
 // artifact in content, or -1 if no artifact is present.
 func toolCallArtifactIndex(content string) int {

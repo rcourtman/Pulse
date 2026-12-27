@@ -2119,10 +2119,6 @@ func pendingUpdateAge(hours int) string {
 	}
 }
 
-func (m *Manager) cleanupDockerContainerAlerts(host models.DockerHost, seen map[string]struct{}) {
-	m.cleanupDockerContainerAlertsWithTracking(host, seen, nil, nil)
-}
-
 // isLegacyDockerHostContainerAlert reports an alert that a container without
 // an ID on this host raised under the host's own reference, before such
 // containers had a reference of their own. Only the host's connectivity alert

@@ -8,66 +8,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 )
 
-func TestEmailBrandingDefaultMatchesExistingTemplate(t *testing.T) {
-	t.Parallel()
-	alert := &alerts.Alert{
-		ID:           "a1",
-		Type:         "cpu",
-		Level:        alerts.AlertLevelCritical,
-		ResourceID:   "pve1-vm-101",
-		ResourceName: "web-01",
-		Node:         "pve1",
-		Instance:     "prod",
-		Message:      "CPU above threshold",
-		Value:        95.4,
-		Threshold:    90,
-		StartTime:    time.Now().Add(-5 * time.Minute),
-	}
-
-	defaultSubj, defaultHTML, defaultText := EmailTemplate([]*alerts.Alert{alert}, true, "https://pulse.example.com")
-	emptySubj, emptyHTML, emptyText := EmailTemplateWithBranding([]*alerts.Alert{alert}, true, "https://pulse.example.com", EmailBranding{})
-
-	if defaultSubj != emptySubj {
-		t.Fatalf("single subject drift: got %q want %q", emptySubj, defaultSubj)
-	}
-	if defaultHTML != emptyHTML {
-		t.Fatalf("single HTML drift between default and empty branding")
-	}
-	if defaultText != emptyText {
-		t.Fatalf("single text drift between default and empty branding")
-	}
-
-	group := []*alerts.Alert{
-		alert,
-		{
-			ID:           "a2",
-			Type:         "memory",
-			Level:        alerts.AlertLevelWarning,
-			ResourceID:   "pve1-vm-102",
-			ResourceName: "db-01",
-			Node:         "pve1",
-			Instance:     "prod",
-			Message:      "Memory above threshold",
-			Value:        88.2,
-			Threshold:    85,
-			StartTime:    time.Now().Add(-2 * time.Minute),
-		},
-	}
-
-	gDefaultSubj, gDefaultHTML, gDefaultText := EmailTemplate(group, false, "https://pulse.example.com")
-	gEmptySubj, gEmptyHTML, gEmptyText := EmailTemplateWithBranding(group, false, "https://pulse.example.com", EmailBranding{})
-
-	if gDefaultSubj != gEmptySubj {
-		t.Fatalf("grouped subject drift: got %q want %q", gEmptySubj, gDefaultSubj)
-	}
-	if gDefaultHTML != gEmptyHTML {
-		t.Fatalf("grouped HTML drift between default and empty branding")
-	}
-	if gDefaultText != gEmptyText {
-		t.Fatalf("grouped text drift between default and empty branding")
-	}
-}
-
 func TestEmailBrandingAppliesCustomSubjectBrandAndFooter(t *testing.T) {
 	t.Parallel()
 	branding := EmailBranding{

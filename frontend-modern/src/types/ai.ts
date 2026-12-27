@@ -314,25 +314,6 @@ export interface ChatGPTSignInStatus {
   email?: string;
 }
 
-// Provider descriptions
-export const PROVIDER_DESCRIPTIONS: Record<AIProvider, string> = {
-  anthropic: 'Claude models from Anthropic',
-  openai: 'GPT models from OpenAI',
-  openrouter: 'Unified gateway for OpenAI-compatible models',
-  ollama: 'Local models via Ollama',
-  deepseek: 'DeepSeek V4 models',
-  gemini: 'Gemini models from Google',
-  zai: 'GLM models from Z.ai',
-  groq: 'Hosted models from Groq',
-  mistral: 'Mistral models',
-  cerebras: 'Cerebras Inference models',
-  together: 'Together AI hosted models',
-  fireworks: 'Fireworks AI hosted models',
-  chatgpt: 'OpenAI models on your own ChatGPT plan',
-  'codex-subscription': 'Models through a locally authenticated Codex CLI',
-  'claude-subscription': 'Models through a locally authenticated Claude CLI',
-};
-
 // Tool execution info
 interface AIToolExecution {
   name: string; // "run_command", "read_file"

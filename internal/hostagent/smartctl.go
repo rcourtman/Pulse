@@ -1609,11 +1609,6 @@ func matchesDeviceExclude(name, devicePath string, excludePatterns []string) boo
 	return false
 }
 
-// collectDeviceSMART runs smartctl on a single device and parses the result.
-func collectDeviceSMART(ctx context.Context, device string) (*DiskSMART, error) {
-	return collectSMARTTarget(ctx, smartctlTarget{Path: device})
-}
-
 func collectSMARTTarget(ctx context.Context, target smartctlTarget) (*DiskSMART, error) {
 	cmdCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()

@@ -19,17 +19,13 @@ import {
   resolveCanonicalSelfHostedBillingHref,
   resolveSelfHostedBillingSection,
   resolveSelfHostedPurchaseStartDestination,
-  scopeSelfHostedBillingDestination,
   SELF_HOSTED_PRO_BILLING_COUNTING_RULES_DETAIL,
   SELF_HOSTED_PRO_BILLING_PLAN_HREF,
   SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_HREF,
-  SELF_HOSTED_PRO_BILLING_PLAN_RECOVERY_HREF,
   SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_INTENT,
   SELF_HOSTED_PRO_BILLING_PURCHASE_ACTIVATED,
   SELF_HOSTED_PRO_BILLING_PURCHASE_UNAVAILABLE,
   SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL,
-  SELF_HOSTED_PRO_BILLING_ROUTE,
-  SELF_HOSTED_PRO_BILLING_USAGE_COUNTING_RULES_HREF,
   SELF_HOSTED_PRO_BILLING_USAGE_HREF,
   SELF_HOSTED_PURCHASE_START_PATH,
 } from '@/utils/pricingHandoff';
@@ -141,7 +137,7 @@ describe('pricingHandoff', () => {
       getSelfHostedBillingHref('usage', {
         detail: SELF_HOSTED_PRO_BILLING_COUNTING_RULES_DETAIL,
       }),
-    ).toBe(SELF_HOSTED_PRO_BILLING_USAGE_COUNTING_RULES_HREF);
+    ).toBe('/settings/pulse-intelligence/billing/usage?details=counting-rules');
     expect(
       getSelfHostedBillingHref('plan', {
         intent: SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_INTENT,
@@ -172,7 +168,7 @@ describe('pricingHandoff', () => {
         '',
         '#pulse-pro-recovery',
       ),
-    ).toBe(SELF_HOSTED_PRO_BILLING_PLAN_RECOVERY_HREF);
+    ).toBe('/settings/pulse-intelligence/billing/plan?details=recovery');
     expect(resolveCanonicalSelfHostedBillingHref(LEGACY_SELF_HOSTED_PRO_BILLING_ROUTE)).toBe(
       SELF_HOSTED_PRO_BILLING_PLAN_HREF,
     );
@@ -218,34 +214,8 @@ describe('pricingHandoff', () => {
     ).toBe(SELF_HOSTED_PRO_BILLING_PURCHASE_UNAVAILABLE);
   });
 
-  it('scopes in-product billing destinations to canonical routes and leaves external ones alone', () => {
-    expect(
-      scopeSelfHostedBillingDestination(
-        { href: SELF_HOSTED_PRO_BILLING_ROUTE, external: false },
-        'usage',
-        { detail: SELF_HOSTED_PRO_BILLING_COUNTING_RULES_DETAIL },
-      ),
-    ).toEqual({
-      href: SELF_HOSTED_PRO_BILLING_USAGE_COUNTING_RULES_HREF,
-      external: false,
-    });
-    expect(
-      scopeSelfHostedBillingDestination(
-        { href: SELF_HOSTED_PRO_BILLING_PLAN_HREF, external: false },
-        'plan',
-        { intent: SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_INTENT },
-      ),
-    ).toEqual({
-      href: SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_HREF,
-      external: false,
-    });
-    expect(
-      scopeSelfHostedBillingDestination(
-        resolveSelfHostedPurchaseStartDestination('relay'),
-        'usage',
-        { detail: SELF_HOSTED_PRO_BILLING_COUNTING_RULES_DETAIL },
-      ),
-    ).toEqual({
+  it('opens the purchase start in a new tab that keeps its opener', () => {
+    expect(resolveSelfHostedPurchaseStartDestination('relay')).toEqual({
       href: getSelfHostedPurchaseStartUrl('relay'),
       external: false,
       hardNavigation: true,

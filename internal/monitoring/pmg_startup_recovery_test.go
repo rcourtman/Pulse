@@ -189,7 +189,7 @@ func TestPMGStartupRecoveryKeepsTrustAndFirstPollBoundary(t *testing.T) {
 		case "/api2/json/config/domains":
 			fmt.Fprint(w, `{"data":[{"domain":"example.com","comment":"Primary relay"}]}`)
 		case "/api2/json/statistics/domains":
-			fmt.Fprint(w, `{"data":[{"domain":"example.com","count":100,"spamcount":5,"viruscount":1,"bytes":12345}]}`)
+			fmt.Fprint(w, `{"data":[{"domain":"example.com","count_in":60,"count_out":40,"spamcount_in":5,"spamcount_out":0,"viruscount_in":1,"viruscount_out":0,"bytes_in":12000,"bytes_out":345}]}`)
 		default:
 			fmt.Fprint(w, `{"data":[]}`)
 		}

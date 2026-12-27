@@ -56,6 +56,42 @@ describe('Pulse system-alert overview scope', () => {
     expect(toggleTimeline).toHaveBeenCalledWith(alert.id, alert.id, alert.startTime);
   });
 
+  it.each([
+    { status: 'would_send', reason: '' },
+    { status: 'suppressed', reason: 'cooldown' },
+  ])(
+    'keeps the original warning and its $status dispatch in More with the live banner',
+    (diagnosis) => {
+      const alert = makeSystemAlert('notification-delivery');
+      const deliveryState = {
+        ...state,
+        deliveryDiagnoses: () => ({
+          [alert.id]: { ...diagnosis, lastNotified: new Date().toISOString() },
+        }),
+      } as unknown as AlertOverviewState;
+      render(() => (
+        <AlertOverviewAlertCard
+          alert={alert}
+          state={deliveryState}
+          timelineState={timelineState}
+          deliveryWarningVisible
+        />
+      ));
+      expect(screen.queryByText(alert.message)).toBeNull();
+      expect(screen.queryByText(/Notification queued/)).toBeNull();
+      expect(screen.getByRole('link', { name: 'Review delivery activity' })).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: 'More' }));
+      expect(screen.getByText(alert.message)).toBeVisible();
+      expect(screen.getByText(/Notification queued/)).toBeVisible();
+      expect(screen.getByRole('link', { name: 'Review delivery activity' })).toHaveAttribute(
+        'href',
+        '/alerts/notifications#notification-delivery-activity',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Less' }));
+      expect(screen.queryByText(alert.message)).toBeNull();
+    },
+  );
+
   it('ignores conflicting metric and resource hints on a marked system alert', () => {
     const alert = makeSystemAlert('future-system-condition', {
       id: 'legacy-id',
@@ -228,8 +264,34 @@ describe('Pulse system-alert overview scope', () => {
       screen.getByText('Clears after 5 minutes at 75°C or lower, 2 minutes so far.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('Node temperature at 80.0°C')).toBeNull();
-    expect(screen.getByText('Alert level 80°C')).toBeInTheDocument();
-    expect(screen.getByText('Clear level 75°C')).toBeInTheDocument();
+    expect(screen.queryByText(/Alert level|Clear level/)).toBeNull();
+    expect(screen.queryByText('on minipc')).toBeNull();
+    expect(screen.queryByText('(Temperature)')).toBeNull();
+  });
+
+  it('retains the trigger and a distinct parent node when a stale reading omits the trigger', () => {
+    const alert = makeSystemAlert('cpu', {
+      id: 'vm-101::metric-threshold:cpu',
+      resourceId: 'vm-101',
+      resourceName: 'files',
+      node: 'pve1',
+      metadata: { resourceType: 'vm' },
+      metricStatus: {
+        phase: 'breaching',
+        value: 95,
+        unit: '%',
+        trigger: 90,
+        recovery: 80,
+        observedAt: new Date(Date.now() - 86_400_000).toISOString(),
+      },
+    });
+    render(() => (
+      <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
+    ));
+    expect(screen.getByText(/Last reading/)).toBeVisible();
+    expect(screen.getByText('on pve1')).toBeVisible();
+    expect(screen.getByText('Alert level 90%')).toBeVisible();
+    expect(screen.getByText(/Clears once it drops to 80%/)).toBeVisible();
   });
 
   it('labels a rate alert level in its own unit, not a guessed percent', () => {
@@ -254,7 +316,7 @@ describe('Pulse system-alert overview scope', () => {
       <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
     ));
     expect(screen.getByText('Disk Write 240 MB/s, above the 200 MB/s alert level')).toBeVisible();
-    expect(screen.getByText('Alert level 200 MB/s')).toBeInTheDocument();
+    expect(screen.queryByText('Alert level 200 MB/s')).toBeNull();
     // Clearing at the trigger itself needs no second level.
     expect(screen.queryByText(/Clear level/)).toBeNull();
   });

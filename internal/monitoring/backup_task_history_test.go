@@ -108,7 +108,7 @@ func TestBackupHistoryTruncationDoesNotHideAnotherNodesFailure(t *testing.T) {
 	t.Parallel()
 	m := &Monitor{}
 	client := &historyPVEClient{history: proxmox.BackupTaskHistory{Nodes: []proxmox.BackupTaskHistoryNode{{Node: "failed", Reason: "collection_failed"}, {Node: "capped", Reason: "history_truncated"}}}}
-	_, collection, err := m.readBackupTaskHistory(context.Background(), "site", client)
+	_, collection, err := m.readBackupTaskHistoryWithNodes(context.Background(), "site", client, m.getInstanceConfig("site"), nil, false)
 	require.NoError(t, err)
 	require.False(t, collection.Complete)
 	require.Equal(t, "collection_failed", collection.Reason)

@@ -191,12 +191,6 @@ func (b EmailBranding) effectiveBrandName() string {
 	return DefaultEmailBrandName
 }
 
-// EmailTemplate generates a professional HTML email template for alerts using
-// default Pulse branding. With a public URL, each alert links to its page in Pulse.
-func EmailTemplate(alertList []*alerts.Alert, isSingle bool, publicURL string) (subject, htmlBody, textBody string) {
-	return EmailTemplateWithBranding(alertList, isSingle, publicURL, EmailBranding{})
-}
-
 // EmailTemplateWithBranding generates a professional HTML and plain-text alert
 // email applying optional normalized structured branding overrides.
 func EmailTemplateWithBranding(alertList []*alerts.Alert, isSingle bool, publicURL string, branding EmailBranding) (subject, htmlBody, textBody string) {
@@ -443,10 +437,6 @@ This is an automated notification from %s.
 	)
 
 	return subject, htmlBody, textBody
-}
-
-func groupedAlertTemplate(alertList []*alerts.Alert, publicURL string) (subject, htmlBody, textBody string) {
-	return groupedAlertTemplateWithBranding(alertList, publicURL, EmailBranding{})
 }
 
 func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL string, branding EmailBranding) (subject, htmlBody, textBody string) {

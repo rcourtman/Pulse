@@ -622,6 +622,20 @@ coalescing or the stored format, and it is not a shutdown flush.
 `TestIncidentStoreFlushJoinsQueuedSave` proves the join covers a queued save
 that has not started.
 
+### Learned pattern and correlation checkpoints
+
+The pattern and correlation detectors write their whole file for every save, so
+`internal/ai/spacedsave` saves the first new alert at once and later ones at most
+once a minute. `PatrolService.Stop` flushes what still waits, also when Patrol was
+not running. A crash can lose up to a minute of learned alert events; alert history
+itself has its own store. Alerts on many machines at once make a pair of every two, so
+the correlation detector keeps at most 50,000 pairs in memory and 8,000 in
+`ai_correlations.json`: the ones seen most often, then the most recent. That keeps
+the file below the 10 MiB above which it is not read at all. Proof:
+`internal/ai/spacedsave/saver_test.go`,
+`internal/ai/correlation/detector_storm_test.go` and
+`internal/ai/patterns/detector_save_test.go`.
+
 ### Process-wide memory ID ownership
 
 `internal/ai/memory` preserves random UUID incident and incident-event IDs from
@@ -2170,7 +2184,7 @@ component-local required-scope list.
 ## Extension Points
 
 The `softwareUpdates` route in `frontend-modern/src/App.tsx` and its
-`frontend-modern/src/AppLayout.tsx` header entry use the shared feature
+links from Summary and the platform pages use the shared feature
 release check independently of Patrol admission. Package reports and
 image digests are read-only observations. A reported update grants no
 command permission and cannot initiate a Patrol action or an approval.
@@ -9398,6 +9412,9 @@ turned off separately.
 - "This is fine" lasts until the check passes again, so a problem that returns is
   shown again. The first good report without a pending restart closes an overdue
   restart in the log and ends its acceptance. A missing report leaves it open.
+  For a backup it covers what it was said of. A failure is remembered as `backup-failed`,
+  apart from an old backup, so accepting one never hides the other. An answer saved
+  before that counts for an old backup. A good backup ends both, from any source.
 - An agent inside a guest is the same thing as the guest and is counted once.
 - The last round, what was accepted and a log of at most 300 entries are stored in
   `ai_patrol_rounds.enc`. Update schedules write what they installed to the same
@@ -9690,6 +9707,8 @@ timeouts and error classification are unchanged. Proof: `key_masking_test.go`.
   hours used to do both.
 - The backup check reads `ProtectionPosture`. `source-failed` needs somebody at once, and an
   excluded guest is not checked. A history that can't be read never ends an open problem.
+  Such a check carries `Failed`. A good backup after `LatestFailureAt`, from any source, ends
+  the problem and leaves a note.
 - Restarting a guest after updates stays with a person. `reboot` has no automatic authorization
   class and only runs through a separate action runner.
 
@@ -9697,7 +9716,8 @@ Proofs: `patrol_update_month_test.go`, `patrol_rounds_test.go`, `patrol_update_m
 
 ### What somebody set aside, and new containers (25 December 2026)
 
-A round reads the operator state that findings read, through `OperatorStateProjectionFor`. Muted,
+A round reads the operator state that findings read, through `OperatorStateProjectionFor`, and only for a
+resource with a note or a problem, because nothing else can be quieted. Muted,
 retired and maintenance cover every check, expected offline covers `running`. Such a check is `ok`
 and its summary starts with the reason. The log neither opens nor closes a problem from it, and
 what a person accepted stays accepted. `LookAgainSoon` makes the next round due after a change.

@@ -371,6 +371,49 @@ export function getAlertsForUnifiedResource(
 }
 
 /**
+ * `getAlertsForUnifiedResource` for a page that asks it of every resource. The
+ * alerts are read once, so a resource costs a few lookups instead of a pass
+ * over all of them.
+ */
+export function createUnifiedResourceAlertLookup(
+  activeAlerts: Record<string, Alert>,
+): (resource: Resource) => Alert[] {
+  const alerts = Object.values(activeAlerts);
+  if (alerts.length === 0) return () => [];
+  const byId = new Map<string, number[]>();
+  const index = (id: unknown, at: number) => {
+    if (typeof id !== 'string') return;
+    const known = byId.get(id);
+    if (known) known.push(at);
+    else byId.set(id, [at]);
+  };
+  const targets = alerts.map((alert) => alert.resourceId);
+  alerts.forEach((alert, at) => {
+    index(targets[at], at);
+    index(alert.metadata?.guestResourceId, at);
+  });
+  return (resource) => {
+    const { exact, componentPrefixes, localStorage } = getUnifiedResourceAlertKeys(resource);
+    const found = new Set<number>();
+    for (const id of exact) byId.get(id)?.forEach((at) => found.add(at));
+    // Only machines have these, so few resources look at every alert.
+    if (componentPrefixes.length > 0 || localStorage) {
+      alerts.forEach((alert, at) => {
+        if (
+          componentPrefixes.some((prefix) => targets[at]?.startsWith(prefix)) ||
+          isLocalStorageAlert(alert, localStorage)
+        ) {
+          found.add(at);
+        }
+      });
+    }
+    if (found.size === 0) return [];
+    // Alerts that sort alike keep the order they came in.
+    return sortAlertsBySeverity([...found].sort((a, b) => a - b).map((at) => alerts[at]));
+  };
+}
+
+/**
  * Alerts raised on the resource itself, not on anything nested under it (a
  * Docker host's containers and services, a machine's disks). A drawer chart
  * draws only these: a container's memory trigger is not its host's.

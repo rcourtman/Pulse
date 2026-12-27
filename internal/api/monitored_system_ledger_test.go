@@ -205,7 +205,7 @@ func TestMonitoredSystemLedgerEntryDoesNotEmitCompatibilityAliases(t *testing.T)
 }
 
 func TestMonitoredSystemLedgerResponseEmptyState(t *testing.T) {
-	resp := EmptyMonitoredSystemLedgerResponse()
+	resp := MonitoredSystemLedgerResponse{}.NormalizeCollections()
 	data, err := json.Marshal(resp)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)

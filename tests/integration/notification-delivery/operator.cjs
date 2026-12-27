@@ -74,6 +74,62 @@ module.exports = ({ page, activity, record, label, url, open }) => {
     return r;
   };
   return {
+    async refreshWithHealthPending() {
+      const refresh = button(activity, 'Refresh delivery status');
+      const response = page.waitForResponse(
+        (r) => new URL(r.url()).pathname === '/api/notifications/delivery-log' && r.ok(),
+      );
+      await pending(
+        '/api/notifications/health',
+        () => refresh.press('Enter'),
+        async () => {
+          await response;
+          assert.equal(await refresh.getAttribute('aria-busy'), 'true');
+          assert.equal(await refresh.getAttribute('aria-disabled'), 'true');
+          assert(await trigger('retry').isDisabled());
+          assert(await trigger('dismiss').isDisabled());
+          await waitFocused(refresh);
+          await record('checking-status', refresh);
+        },
+      );
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector('button[aria-label="Refresh delivery status"]')
+            ?.getAttribute('aria-busy') === 'false',
+      );
+      assert(await trigger('retry').isEnabled());
+      assert(await trigger('dismiss').isEnabled());
+      await waitFocused(refresh);
+    },
+    async details(health) {
+      assert.equal(await button(page, 'Refresh delivery status').count(), 1);
+      const about = activity.getByTestId('delivery-log-about');
+      const panel = health.getByTestId('delivery-health-details');
+      for (const [element, name] of [
+        [about, 'log'],
+        [panel, 'queue'],
+      ]) {
+        if (name === 'queue' && !(await element.count())) continue;
+        const summary = element.locator('summary');
+        await summary.hover();
+        await summary.focus();
+        assert.equal(await element.getAttribute('open'), null);
+        await summary.press('Enter');
+        assert.notEqual(await element.getAttribute('open'), null);
+        if (name === 'log') {
+          assert.match(await element.innerText(), /completed attempts for 7 days/);
+          assert.match(await element.innerText(), /stopped retries for 30 days/);
+        } else if (await trigger('retry').count()) {
+          assert.match(await element.innerText(), /original settings/);
+        }
+        await record(name + '-details', summary);
+        await fit(element);
+        await summary.press('Space');
+        assert.equal(await element.getAttribute('open'), null);
+        await waitFocused(summary);
+      }
+    },
     async empty() {
       const empty = activity.getByText('No alert deliveries were attempted in this window.');
       await empty.waitFor();
@@ -136,9 +192,17 @@ module.exports = ({ page, activity, record, label, url, open }) => {
       await problemsButton.click();
       const filter = activity.getByTestId('delivery-log-destination-filters');
       const cause = activity.getByTestId('delivery-log-cause-filters');
-      const byDest = button(filter, /^Local generic/);
-      await byDest.click();
-      await button(cause, /^Rejected by destination/).click();
+      const authCause = page.getByTestId('delivery-health-cause-filter-authentication');
+      await authCause.hover();
+      await authCause.press('Enter');
+      assert.equal(await authCause.getAttribute('aria-pressed'), 'true');
+      assert.equal(await cause.inputValue(), 'authentication');
+      await record('queue-filter', cause);
+      await authCause.press('Space');
+      assert.equal(await cause.inputValue(), '');
+      const byDest = filter.getByRole('option', { name: /^Local generic/ });
+      await filter.selectOption({ label: await byDest.innerText() });
+      await cause.selectOption('rejected');
       const all = button(activity, 'Show all activity');
       await all.waitFor();
       await record('no-match', all);
@@ -146,14 +210,21 @@ module.exports = ({ page, activity, record, label, url, open }) => {
       await all.press('Enter');
       await firstItem.waitFor();
       await problemsButton.press('Enter');
-      const auth = button(cause, /^Authentication failure/);
-      await auth.click();
-      await byDest.click();
+      await cause.selectOption('authentication');
+      assert.equal(await authCause.getAttribute('aria-pressed'), 'true');
+      await filter.selectOption({ label: await byDest.innerText() });
       assert.match(await attempts.innerText(), /Check the login, token and permissions/);
-      assert.equal(await byDest.getAttribute('aria-pressed'), 'true');
+      assert.equal(await filter.inputValue(), await byDest.getAttribute('value'));
       await record('auth-destination', firstItem);
-      await byDest.press('Space');
-      await auth.press('Space');
+      await filter.focus();
+      await filter.press('Home');
+      await waitFocused(filter);
+      assert.equal(await filter.inputValue(), '');
+      await cause.focus();
+      await cause.press('Home');
+      await waitFocused(cause);
+      assert.equal(await cause.inputValue(), '');
+      assert.equal(await authCause.getAttribute('aria-pressed'), 'false');
       await button(activity, /^All \(/)
         .first()
         .click();
@@ -180,8 +251,18 @@ module.exports = ({ page, activity, record, label, url, open }) => {
         await control.press('Enter');
         await confirmation.waitFor();
         assert.equal(await control.getAttribute('aria-expanded'), 'true');
+        await control.press('Escape');
+        await confirmation.waitFor({ state: 'detached' });
+        await waitFocused(control);
+        await control.press('Space');
+        await confirmation.waitFor();
+        assert.match(
+          await confirmation.innerText(),
+          /(?:Retry|Dismiss) all \d+ failed deliveries\?/,
+        );
         if (action === 'retry') {
           assert.match(await confirmation.innerText(), /may receive a duplicate/i);
+          assert.match(await confirmation.innerText(), /original settings/);
         }
         const submit = confirmationButton(action);
         await submit.focus();
@@ -229,7 +310,7 @@ module.exports = ({ page, activity, record, label, url, open }) => {
       assert.doesNotMatch(await health.innerText(), /retained|most common failure/i);
       await record('automatic-summary', health);
       await this.overview();
-      await health.getByText(/check the error beside each destination marked Retrying/).waitFor();
+      await health.getByText(/Check the errors marked Retrying/).waitFor();
       assert.doesNotMatch(await health.innerText(), /retained|dismiss|send a test|failure causes/i);
       await record('automatic-detail', health);
     },
@@ -275,7 +356,7 @@ module.exports = ({ page, activity, record, label, url, open }) => {
           const changed = action === 'retry' ? /^(Retry queued|Sent later)/ : /^Cancelled later/;
           return (
             rows.filter((row) => changed.test(row.innerText)).length >= count &&
-            !rows.some((row) => row.innerText.includes('Failed, retries stopped'))
+            !rows.some((row) => /Failed, retries stopped|Not retried/.test(row.innerText))
           );
         },
         { action, count: Number(json.affected) },

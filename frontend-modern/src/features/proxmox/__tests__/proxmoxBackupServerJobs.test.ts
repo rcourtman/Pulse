@@ -152,6 +152,38 @@ describe('summarizeDatastoreJobs', () => {
     expect(summary.label).toBe('Prune unknown');
   });
 
+  it('lets a later success of the same job settle its older failed run', () => {
+    // PBS worker ids end in the job id: "store:job" for verify, and
+    // "remote:remote-store:store:namespace:job" for sync.
+    const oldFailure = (family: string, workerId: string, endtime: number) =>
+      job({
+        id: `${family}:${workerId}`,
+        family,
+        store: undefined,
+        'worker-id': workerId,
+        evidenceScope: 'observed-task',
+        posture: 'critical',
+        postureReason: 'last-run-failed',
+        'task-endtime': endtime,
+      });
+    const configured = [
+      job({ id: 'v-1', family: 'verify', 'last-run-endtime': 2_000 }),
+      job({ id: 's-1', family: 'sync', 'last-run-endtime': 2_000 }),
+    ];
+    const settled = [
+      oldFailure('verify', 'main:v-1', 1_000),
+      oldFailure('sync', 'dr:remote-store:main::s-1', 1_000),
+    ];
+    expect(summarizeDatastoreJobs([...configured, ...settled], 'main').label).toBe('OK');
+    // A run of some other job, or a newer one, is not settled.
+    for (const open of [
+      oldFailure('verify', 'main:v-2', 1_000),
+      oldFailure('verify', 'main:v-1', 3_000),
+    ]) {
+      expect(summarizeDatastoreJobs([...configured, open], 'main').label).toBe('Verify unknown');
+    }
+  });
+
   it('still treats a storeless partial read as an unread family', () => {
     const summary = summarizeDatastoreJobs(
       [

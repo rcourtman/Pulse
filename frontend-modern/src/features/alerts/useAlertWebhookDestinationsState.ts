@@ -15,7 +15,6 @@ import {
 } from '@/utils/alertDestinationsPresentation';
 import {
   getAlertWebhookMutationFailure,
-  getAlertWebhookMutationSuccess,
   getAlertWebhookTestFailure,
   getAlertWebhookTestSuccess,
 } from '@/utils/alertWebhookPresentation';
@@ -138,6 +137,8 @@ export function useAlertWebhookDestinationsState(
     }
   };
 
+  // The editor reports the result of a whole action. Several writes can
+  // belong to one bulk change, and a refused draft already has an inline error.
   const addWebhook = async (webhook: Omit<Webhook, 'id'>) => {
     if (!isCurrentReader()) return false;
     try {
@@ -145,15 +146,10 @@ export function useAlertWebhookDestinationsState(
       if (!isCurrentReader()) return false;
       clearWebhookTestResult('temp-new-webhook');
       setWebhooks((current) => [...current, normalizeWebhook(created)]);
-      notificationStore.success(getAlertWebhookMutationSuccess('add'));
       return true;
     } catch (error) {
       if (!isCurrentReader()) return false;
       logger.error('Failed to add webhook:', error);
-      notificationStore.error(
-        error instanceof Error ? error.message : getAlertWebhookMutationFailure('add'),
-      );
-      // The editor shows why the server refused; anything else is unconfirmed.
       if (getAPIWriteRefusalReason(error)) throw error;
       return false;
     }
@@ -168,14 +164,10 @@ export function useAlertWebhookDestinationsState(
       setWebhooks((current) =>
         current.map((entry) => (entry.id === webhook.id ? normalizeWebhook(updated) : entry)),
       );
-      notificationStore.success(getAlertWebhookMutationSuccess('update'));
       return true;
     } catch (error) {
       if (!isCurrentReader()) return false;
       logger.error('Failed to update webhook:', error);
-      notificationStore.error(
-        error instanceof Error ? error.message : getAlertWebhookMutationFailure('update'),
-      );
       if (getAPIWriteRefusalReason(error)) throw error;
       return false;
     }
@@ -191,14 +183,10 @@ export function useAlertWebhookDestinationsState(
       }
       clearWebhookTestResult(id);
       setWebhooks((current) => current.filter((entry) => entry.id !== id));
-      notificationStore.success(getAlertWebhookMutationSuccess('delete'));
       return true;
     } catch (error) {
       if (!isCurrentReader()) return false;
       logger.error('Failed to delete webhook:', error);
-      notificationStore.error(
-        error instanceof Error ? error.message : getAlertWebhookMutationFailure('delete'),
-      );
       if (getAPIWriteRefusalReason(error)) throw error;
       return false;
     }

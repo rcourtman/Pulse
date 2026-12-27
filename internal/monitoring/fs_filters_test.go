@@ -1,6 +1,10 @@
 package monitoring
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/pkg/fsfilters"
+)
 
 func TestReadOnlyFilesystemReason(t *testing.T) {
 	t.Parallel()
@@ -131,15 +135,15 @@ func TestReadOnlyFilesystemReason(t *testing.T) {
 
 func TestShouldIgnoreReadOnlyFilesystem(t *testing.T) {
 	t.Parallel()
-	if !shouldIgnoreReadOnlyFilesystem("erofs", 100, 10) {
+	if !fsfilters.ShouldIgnoreReadOnlyFilesystem("erofs", 100, 10) {
 		t.Fatalf("expected erofs to be ignored")
 	}
 
-	if !shouldIgnoreReadOnlyFilesystem("squashfs", 100, 100) {
+	if !fsfilters.ShouldIgnoreReadOnlyFilesystem("squashfs", 100, 100) {
 		t.Fatalf("expected squashfs to be ignored")
 	}
 
-	if shouldIgnoreReadOnlyFilesystem("ext4", 100, 10) {
+	if fsfilters.ShouldIgnoreReadOnlyFilesystem("ext4", 100, 10) {
 		t.Fatalf("expected ext4 to be included")
 	}
 }

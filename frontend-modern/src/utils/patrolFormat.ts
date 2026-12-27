@@ -1,14 +1,6 @@
 // Pure formatting helpers for Patrol run data — no SolidJS dependencies.
 import { formatIdentifierLabel } from '@/utils/textPresentation';
 
-interface ModelInfo {
-  id: string;
-  name: string;
-  description?: string;
-  notable?: boolean;
-  provider?: string;
-}
-
 interface PartialRunRecord {
   scope_resource_ids?: string[];
   effective_scope_resource_ids?: string[];
@@ -194,18 +186,4 @@ export function formatPatrolRuntimeFailureSummary(input: {
     return `${errorCount} Patrol runtime error${errorCount === 1 ? '' : 's'} recorded`;
   }
   return undefined;
-}
-
-export function groupModelsByProvider(models: ModelInfo[]): Map<string, ModelInfo[]> {
-  const groups = new Map<string, ModelInfo[]>();
-  for (const model of models) {
-    // Prefer the server-supplied provider; fall back to the id prefix for
-    // models that predate the provider field or have an opaque id (#1320).
-    const provider = model.provider?.trim() || model.id.split(':')[0];
-    if (!groups.has(provider)) {
-      groups.set(provider, []);
-    }
-    groups.get(provider)!.push(model);
-  }
-  return groups;
 }

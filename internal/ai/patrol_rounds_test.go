@@ -412,6 +412,41 @@ func roundDocker(state string, exit int) unifiedresources.Resource {
 	}
 }
 
+func TestPatrolRoundNeedsTheLocalDigestToCallAnImageCurrent(t *testing.T) {
+	container := roundDocker("running", 0)
+	container.ID, container.Name, container.Status = "web", "web", unifiedresources.StatusOnline
+	h := newRoundHarness(t, container)
+	for _, check := range h.round(0).Resources[0].Checks {
+		if check.ID == PatrolRoundImage {
+			t.Fatalf("image check without a report: %+v", check)
+		}
+	}
+
+	for _, test := range []struct {
+		name   string
+		report unifiedresources.DockerUpdateStatusMeta
+		want   PatrolRoundState
+	}{
+		{"no digest", unifiedresources.DockerUpdateStatusMeta{}, PatrolRoundUnknown},
+		{"blank digest", unifiedresources.DockerUpdateStatusMeta{CurrentDigest: " \t "}, PatrolRoundUnknown},
+		{"only registry digest", unifiedresources.DockerUpdateStatusMeta{LatestDigest: "sha256:new"}, PatrolRoundUnknown},
+		{"current", unifiedresources.DockerUpdateStatusMeta{CurrentDigest: "sha256:local"}, PatrolRoundOK},
+		{"update without local digest", unifiedresources.DockerUpdateStatusMeta{UpdateAvailable: true}, PatrolRoundNote},
+		{"failed comparison", unifiedresources.DockerUpdateStatusMeta{CurrentDigest: "sha256:local", Error: "timeout"}, PatrolRoundUnknown},
+		{"error overrides update", unifiedresources.DockerUpdateStatusMeta{UpdateAvailable: true, Error: "timeout"}, PatrolRoundUnknown},
+	} {
+		test.report.LastChecked = h.now.Add(time.Minute)
+		container.Docker.UpdateStatus = &test.report
+		round := h.round(time.Minute)
+		if check := h.check("web", PatrolRoundImage); check.State != test.want {
+			t.Errorf("%s: %+v, want %s", test.name, check, test.want)
+		}
+		if round.Resources[0].State() != PatrolRoundOK || round.Attention != 0 {
+			t.Errorf("%s changed the running container's state: %+v", test.name, round.Resources[0])
+		}
+	}
+}
+
 func TestPatrolOSRelease(t *testing.T) {
 	tests := []struct{ name, version, want string }{
 		{"debian", "11", "Debian 11 2026-08-31"},
@@ -749,7 +784,7 @@ func TestPatrolRoundNoticesAFailedBackup(t *testing.T) {
 		t.Fatalf("nothing known against it: %+v", check)
 	}
 	postures["pihole"] = recoverymodel.ProtectionPosture{State: recoverymodel.ProtectionStateAttention, Reason: recoverymodel.ProtectionReasonSourceFailed}
-	if check := look(); check.State != PatrolRoundAttention || check.Summary != "Its last backup failed. The last good one is 24 hours old." {
+	if check := look(); check.State != PatrolRoundAttention || !check.Failed || check.Summary != "Its last backup failed. The last good one is 24 hours old." {
 		t.Fatalf("a failed backup: %+v", check)
 	}
 	// Not being able to look doesn't mean that it is over.
@@ -769,6 +804,92 @@ func TestPatrolRoundNoticesAFailedBackup(t *testing.T) {
 	if check := look(); check.Summary != "Its last backup failed, and Pulse can't see an earlier good one." {
 		t.Fatalf("none ever worked: %+v", check)
 	}
+}
+
+func TestPatrolRoundForgetsAFailedBackupOnceOneWorks(t *testing.T) {
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	ago := func(age time.Duration) *time.Time { at := now.Add(-age); return &at }
+	const day = 24 * time.Hour
+	failure := recoverymodel.ProtectionPosture{Reason: recoverymodel.ProtectionReasonSourceFailed, LatestBackupFailed: true, LatestFailureAt: ago(5 * time.Hour)}
+	hidden := failure
+	hidden.Reason = recoverymodel.ProtectionReasonHistoryPartial
+	for name, test := range map[string]struct {
+		good    time.Time
+		posture recoverymodel.ProtectionPosture
+		state   PatrolRoundState
+		failed  bool
+	}{
+		"the last one failed":                   {*ago(2 * day), failure, PatrolRoundAttention, true},
+		"it failed behind a partial history":    {*ago(2 * day), hidden, PatrolRoundAttention, true},
+		"the same job worked since":             {*ago(time.Hour), recoverymodel.ProtectionPosture{Reason: recoverymodel.ProtectionReasonRecent}, PatrolRoundOK, false},
+		"another job worked since":              {*ago(time.Hour), failure, PatrolRoundNote, false},
+		"only old":                              {*ago(40 * day), recoverymodel.ProtectionPosture{Reason: recoverymodel.ProtectionReasonStale}, PatrolRoundAttention, false},
+		"none that Pulse can see":               {time.Time{}, recoverymodel.ProtectionPosture{}, PatrolRoundNote, false},
+		"left out of the checks, though failed": {*ago(2 * day), recoverymodel.ProtectionPosture{State: recoverymodel.ProtectionStateExcluded, LatestBackupFailed: true}, PatrolRoundOK, false},
+	} {
+		if check := patrolRoundBackup(test.good, test.posture, now); check.State != test.state || check.Failed != test.failed {
+			t.Errorf("%s: %+v", name, check)
+		}
+	}
+}
+
+func TestPatrolRoundAcceptingAnOldBackupDoesNotCoverAFailure(t *testing.T) {
+	const day = 24 * time.Hour
+	h := newRoundHarness(t, roundContainer())
+	postures, complete := map[string]recoverymodel.ProtectionPosture{}, true
+	h.patrol.SetBackupPostures(func(context.Context, []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+		return postures, complete
+	})
+	fail := func() {
+		at := h.now
+		postures = map[string]recoverymodel.ProtectionPosture{"pihole": {Reason: recoverymodel.ProtectionReasonSourceFailed, LatestBackupFailed: true, LatestFailureAt: &at}}
+	}
+	fine := func(accepted bool) {
+		t.Helper()
+		if err := h.patrol.AcceptRoundCheck("pihole", PatrolRoundBackup, accepted); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(when string, state PatrolRoundState, failed, accepted bool) {
+		t.Helper()
+		h.round(patrolRoundInterval)
+		if check := h.check("pihole", PatrolRoundBackup); check.State != state || check.Failed != failed || check.Accepted != accepted {
+			t.Fatalf("%s: %+v", when, check)
+		}
+	}
+
+	h.resources[0].Proxmox.LastBackup = h.now.Add(-40 * day)
+	expect("old", PatrolRoundAttention, false, false)
+	fine(true)
+	expect("old, and that is fine", PatrolRoundAttention, false, true)
+	fail()
+	expect("then one fails", PatrolRoundAttention, true, false)
+	fine(true)
+	expect("the failure is fine too", PatrolRoundAttention, true, true)
+	postures, complete = nil, false
+	expect("Pulse can't read the history", PatrolRoundAttention, false, true)
+	fail()
+	complete = true
+	expect("the same failure", PatrolRoundAttention, true, true)
+	fine(false)
+	expect("ask me again about the failure", PatrolRoundAttention, true, false)
+	postures = nil
+	expect("old again, which was fine", PatrolRoundAttention, false, true)
+
+	// A good backup ends both answers, also when another job made it.
+	fail()
+	h.round(patrolRoundInterval)
+	fine(true)
+	h.resources[0].Proxmox.LastBackup = h.now.Add(time.Minute)
+	expect("another job works", PatrolRoundNote, false, false)
+	if entry := h.patrol.Log()[0]; entry.Kind != PatrolLogCleared {
+		t.Fatalf("log: %+v", entry)
+	}
+	fail()
+	expect("a new failure", PatrolRoundAttention, true, false)
+	postures = nil
+	h.resources[0].Proxmox.LastBackup = h.now.Add(-40 * day)
+	expect("old once more", PatrolRoundAttention, false, false)
 }
 
 func TestPatrolRoundLeavesAloneWhatSomebodySetAside(t *testing.T) {
@@ -833,6 +954,21 @@ func TestPatrolRoundStillChecksWhatIsExpectedToBeOff(t *testing.T) {
 	h.patrol.leaveAlone("vm-1", checks, h.now)
 	if checks[0].State != PatrolRoundOK || checks[1].State != PatrolRoundAttention {
 		t.Fatalf("checks = %+v", checks)
+	}
+}
+
+func TestPatrolRoundOnlyAsksWhatWasSetWhereSomethingIsWrong(t *testing.T) {
+	asked := map[string]int{}
+	h := newRoundHarness(t)
+	h.patrol.findings.SetResourceOperatorStateProvider(ResourceOperatorStateProviderFunc(func(id string, _ time.Time) (ResourceOperatorStateProjection, bool) {
+		asked[id]++
+		return ResourceOperatorStateProjection{MonitoringMode: "muted"}, true
+	}))
+	for id, state := range map[string]PatrolRoundState{"fine": PatrolRoundOK, "unseen": PatrolRoundUnknown, "note": PatrolRoundNote, "wrong": PatrolRoundAttention} {
+		h.patrol.leaveAlone(id, []PatrolRoundCheck{{ID: PatrolRoundRunning, State: PatrolRoundOK}, {ID: PatrolRoundDisk, State: state}}, h.now)
+	}
+	if len(asked) != 2 || asked["note"] != 1 || asked["wrong"] != 1 {
+		t.Fatalf("asked %v, want once each for note and wrong", asked)
 	}
 }
 

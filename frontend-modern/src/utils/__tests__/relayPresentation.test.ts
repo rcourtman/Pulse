@@ -9,13 +9,11 @@ import {
   RELAY_ENABLE_HELP_TEXT,
   RELAY_INFO_MESSAGE_CLASS,
   RELAY_INFO_TITLE_CLASS,
-  RELAY_INLINE_ACTION_CLASS,
   RELAY_LAST_ERROR_CLASS,
   RELAY_LICENSE_REQUIRED_MESSAGE,
   RELAY_PAIRING_AVAILABILITY_MESSAGE,
   RELAY_PAIRING_AVAILABILITY_TITLE,
   RELAY_PRIMARY_BUTTON_CLASS,
-  RELAY_PRIMARY_LINK_CLASS,
   RELAY_QR_IMAGE_CLASS,
   RELAY_READONLY_NOTICE_CLASS,
   RELAY_SECONDARY_BUTTON_CLASS,
@@ -87,9 +85,7 @@ describe('relayPresentation', () => {
   it('centralizes relay action and diagnostics styling', () => {
     expect(RELAY_READONLY_NOTICE_CLASS).toContain('border-blue-200');
     expect(RELAY_PRIMARY_BUTTON_CLASS).toContain('bg-blue-600');
-    expect(RELAY_PRIMARY_LINK_CLASS).toContain('text-center');
     expect(RELAY_SECONDARY_BUTTON_CLASS).toContain('bg-surface-hover');
-    expect(RELAY_INLINE_ACTION_CLASS).toContain('hover:underline');
     expect(RELAY_INFO_TITLE_CLASS).toContain('font-medium');
     expect(RELAY_INFO_MESSAGE_CLASS).toContain('text-muted');
     expect(RELAY_LAST_ERROR_CLASS).toContain('text-red-600');

@@ -152,6 +152,24 @@ const cells = (id: string) =>
   [...checkRow(id).querySelectorAll('td')].map((cell) => cell.textContent);
 
 describe('what needs you', () => {
+  it('puts a backup that failed ahead of what can wait, apart from one that is old', () => {
+    const backups = (id: string, failed: boolean) => ({
+      ...{ resource_id: id, name: id, type: 'vm', state: 'attention' as const },
+      issues: [
+        issue('security_updates', 'Waiting.'),
+        { ...issue('backup', failed ? 'Failed.' : 'Old.'), failed },
+      ],
+    });
+    const needs = listPatrolNeeds(
+      round({ resources: [backups('a', true), backups('b', true), backups('c', false)] }),
+      [],
+    );
+    expect(needs.map((need) => need.key)).toEqual(['backup-failed', 'security_updates', 'backup']);
+    expect(needs[0]).toMatchObject({
+      group: { id: 'backup', title: 'The last backup of 2 systems failed' },
+    });
+  });
+
   it('groups the same problem and puts security ahead of backups', async () => {
     await show(PatrolRoundsPanel);
     const panel = screen.getByTestId('patrol-rounds');
@@ -481,7 +499,7 @@ describe('what Patrol checks', () => {
 
   it('says what a finding found where the check itself saw nothing', () => {
     const found = patrolCheckFound(round(), [finding('plex')] as never, 'running');
-    expect(found).toEqual([{ summary: 'Problem on plex', resource_ids: ['plex'] }]);
+    expect(found).toMatchObject([{ summary: 'Problem on plex', resource_ids: ['plex'] }]);
     // The check's own words win where both noticed it, and what somebody called fine is left out.
     const updates = patrolCheckFound(round(), [], 'security_updates');
     expect(updates.map((reason) => reason.resource_ids)).toEqual([['pihole'], ['plex']]);
@@ -554,6 +572,36 @@ describe('where Summary lists what needs you', () => {
     expect(checks.queryByText('When you have time')).toBeNull();
     fireEvent.click(checks.getByRole('button', { name: 'System still supported' }));
     expect(checks.getByText('When you have time')).toBeInTheDocument();
+  });
+
+  it('counts a backup that failed as something to fix, and one that is old as able to wait', async () => {
+    const failed = { ...issue('backup', 'Its last backup failed.'), failed: true };
+    const guest = (id: string, problem: PatrolRoundCheck) => ({
+      ...{ resource_id: id, name: id, type: 'vm', state: 'attention' as const },
+      issues: [problem],
+    });
+    const old = issue('backup', 'Its last backup is 40 days old.');
+    await show(
+      PatrolChecksPanel,
+      round({
+        checks: [{ id: 'backup', ok: 5, notes: 0, attention: 3, unknown: 2 }],
+        resources: [
+          guest('mail', failed),
+          guest('web', old),
+          guest('db', old),
+          guest('test', { ...failed, accepted: true }),
+        ],
+      }),
+    );
+    const checks = within(screen.getByTestId('patrol-checks'));
+    const cellsOf = () => cells('backup').slice(1, 4);
+    expect(cellsOf()).toEqual(['1 to fix2 can wait2 not checked', '1', '2']);
+    fireEvent.click(checks.getByRole('button', { name: 'Backups' }));
+    const section = (title: string) =>
+      within(checks.getByRole('heading', { name: new RegExp(`^${title}`) }).parentElement!);
+    expect(section('To fix').getByText('Its last backup failed.')).toBeInTheDocument();
+    expect(section('To fix').queryByText(/40 days/)).toBeNull();
+    expect(section('When you have time').getByText(/40 days/)).toBeInTheDocument();
   });
 
   it('leads to Summary instead of counting', async () => {
@@ -702,6 +750,21 @@ describe('more Patrol can do', () => {
     access.canManage = false;
     await show(more(false));
     expect(screen.queryByTestId('patrol-more')).toBeNull();
+  });
+});
+
+describe('a log that could not be read', () => {
+  it('is not called nothing, and can be read again', async () => {
+    api.getPatrolLog.mockRejectedValueOnce(Object.assign(new Error('boom'), { status: 500 }));
+    await show(PatrolHandledPanel);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This does not mean it did nothing.',
+    );
+    api.getPatrolLog.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    // An empty log takes no room, so the whole card goes with the notice.
+    await waitFor(() => expect(screen.queryByTestId('patrol-handled')).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

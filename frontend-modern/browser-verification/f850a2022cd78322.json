@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "b93d39360e25c52a3a23d2e72c0ea7cbeae3bfcc",
+  "verified_at": "2026-12-26T10:29:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxPageModel.ts",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "292d49602eada537b25b33d4dacb538b725baac8337938f158d10583778cf6b9",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "4b48ab29da7aeae0321224838183f50f438ad141ef209a5502d8196441882f1a",
+    "frontend-modern/src/features/proxmox/proxmoxPageModel.ts": "4ca3107ce10b363598490b22971c87eb8a927b2b043e7a43cc0df1eb6c63f3f0",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts": "d56f2b6fff251cdc1253c72629f8edbf4973424997d19285eddde87a8561873e"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop light and phone dark, Chromium. Synthetic resource list: same node and cluster names, east offline, west online with two VMs and one container. One explicit parent and two stale guests with connection but no parent ID.",
+    "Both layouts identify each connection and retain the separate two-guest stale warning. Desktop count badges show 0/0 east and 2/1 west. Narrow layout keeps its existing metrics."
+  ],
+  "interactions": [
+    "Search for orders, verify west rather than the offline namesake stays visible, then clear search. Select west with Enter on desktop and touch on phone, inspect guest scope, then use Show all nodes.",
+    "Compare matching before/after Overview, search and filtered screenshots at both widths; check accessible labels, pressed state, page errors and horizontal fit."
+  ]
+}

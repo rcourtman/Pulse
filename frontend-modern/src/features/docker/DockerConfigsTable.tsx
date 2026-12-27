@@ -300,5 +300,3 @@ export const DockerConfigsTable: Component<DockerNativeTableProps> = (props) => 
     </Show>
   );
 };
-
-export default DockerConfigsTable;

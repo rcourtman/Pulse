@@ -239,6 +239,37 @@ describe('SummarySurface', () => {
     expect(review.getByRole('link', { name: /payroll.*63 days/ })).toBeVisible();
   });
 
+  it('lists a failed backup with the issues, and an old one with the backups', () => {
+    state.alerts = {};
+    state.resources = () => estate().slice(0, 2);
+    state.postures = [{ subjectResourceId: 'vm-1', state: 'unprotected', reason: 'source-failed' }];
+    const check = { id: 'backup', state: 'attention' };
+    state.rounds = {
+      enabled: true,
+      checks: [],
+      total: 2,
+      attention: 2,
+      resources: [
+        { ...check, failed: true, summary: 'Its last backup failed.' },
+        { ...check, summary: 'Its last backup is 35 days old.' },
+      ].map((issue, i) => ({
+        resource_id: `vm-${i + 1}`,
+        name: ['payroll', 'wiki'][i],
+        type: 'vm',
+        state: 'attention',
+        issues: [issue],
+      })),
+    };
+    open();
+    expect(screen.getByRole('heading', { name: '1 warning' })).toBeInTheDocument();
+    const issues = within(screen.getByRole('list', { name: 'Issues' }));
+    expect(issues.getByRole('link', { name: /payroll.*backup failed/ })).toBeVisible();
+    const review = within(screen.getByTestId('summary-backup-review'));
+    expect(review.getByText('Last backup failed: payroll')).toBeVisible();
+    expect(review.getByText('Review backups for 1 system')).toBeVisible();
+    expect(screen.queryByTestId('summary-upkeep')).toBeNull();
+  });
+
   it('puts upkeep below, in one line that opens to the things it is about', () => {
     const issues = [{ id: 'os_support', state: 'attention', summary: 'Debian 10 is too old.' }];
     state.rounds = {
@@ -543,6 +574,25 @@ describe('SummarySurface', () => {
     expect(screen.getByTestId('summary-running')).toHaveTextContent('running well');
   });
 
+  it('counts one of something as one, and never counts none', () => {
+    state.alerts = {};
+    const running = () => screen.getByTestId('summary-running');
+    state.resources = () => [estate()[0], estate()[2]];
+    open();
+    expect(running()).toHaveTextContent('1 guest or app is running well.');
+    cleanup();
+    state.resources = () => [estate()[0]];
+    open();
+    expect(running()).toHaveTextContent('Your system is fine.');
+    cleanup();
+    state.resources = () => [
+      resource({ id: 'check-1', type: 'network-endpoint', name: 'router' } as Partial<Resource>),
+    ];
+    open();
+    expect(running()).toHaveTextContent(/^$/);
+    expect(screen.getByTestId('summary-facts')).toHaveTextContent('Checks Answering');
+  });
+
   it('says how many disks are healthy', () => {
     const disk = (id: string, health: string) =>
       resource({
@@ -559,6 +609,31 @@ describe('SummarySurface', () => {
     state.resources = () => [...estate(), disk('d-1', 'PASSED'), disk('d-2', 'UNKNOWN')];
     open();
     expect(screen.getByTestId('summary-facts')).toHaveTextContent('Health not reported: 1');
+  });
+
+  it('says how many updates wait, and opens them', () => {
+    const machine = {
+      ...estate()[0],
+      agent: {
+        agentId: 'node-1',
+        hostname: 'alpha',
+        aptCheckState: 'enabled',
+        packageUpdates: {
+          supported: true,
+          manager: 'apt',
+          checkedAt: new Date(now).toISOString(),
+          pendingCount: 3,
+          securityCount: 0,
+        },
+      },
+    } as unknown as Resource;
+    state.resources = () => [machine];
+    open();
+    const updates = within(screen.getByTestId('summary-facts')).getByRole('link', {
+      name: /Updates/,
+    });
+    expect(updates).toHaveTextContent('1 waiting');
+    expect(updates).toHaveAttribute('href', '/software-updates');
   });
 
   it('introduces itself once, with the start page as the thing to try', () => {

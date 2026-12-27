@@ -6,7 +6,7 @@ import {
   markAlertDestinationTestResultEdited,
   normalizeAlertDestinationTestFailureClass,
   ALERT_DESTINATION_CRITICAL_ONLY_LABEL,
-  ALERT_DESTINATION_MINIMUM_SEVERITY_HELP,
+  getAlertDestinationSeverityHelp,
   ALERT_DESTINATION_MINIMUM_SEVERITY_LABEL,
   compareDeliveryFailureClasses,
   getAlertDestinationsDeliveryConfirmCancelLabel,
@@ -26,7 +26,6 @@ import {
   ALERT_DESTINATIONS_APPRISE_ENABLE_FOR_TEST_ERROR,
   ALERT_DESTINATIONS_APPRISE_MISSING_TARGETS_ERROR,
   ALERT_DESTINATIONS_APPRISE_MISSING_SERVER_URL_ERROR,
-  ALERT_DESTINATIONS_APPRISE_MODE_HELP,
   ALERT_DESTINATIONS_APPRISE_OFF_MESSAGE,
   ALERT_DESTINATIONS_APPRISE_PANEL_TITLE,
   ALERT_DESTINATIONS_APPRISE_TARGETS_PLACEHOLDER,
@@ -113,32 +112,25 @@ describe('alertDestinationsPresentation', () => {
     expect(ALERT_DESTINATIONS_EMAIL_PANEL_TITLE).toBe('Email notifications');
     expect(ALERT_DESTINATIONS_APPRISE_PANEL_TITLE).toBe('Apprise notifications');
     // A switched-off destination says what turning it on does, in one line.
-    expect(ALERT_DESTINATIONS_EMAIL_OFF_MESSAGE).toBe(
-      'Off. Turn it on to send alerts by email through your SMTP server.',
-    );
+    expect(ALERT_DESTINATIONS_EMAIL_OFF_MESSAGE).toBe('Send alerts through your SMTP server.');
     expect(ALERT_DESTINATIONS_APPRISE_OFF_MESSAGE).toBe(
-      'Off. Turn it on to relay alerts through the Apprise CLI or an Apprise API server.',
+      'Send grouped alerts through the local CLI or an Apprise server.',
     );
     expect(getAlertDestinationsStatusLabel(true)).toBe('Enabled');
     expect(getAlertDestinationsStatusLabel(false)).toBe('Disabled');
     expect(getAlertDestinationsAppriseTestLabel(false)).toBe('Send test');
     expect(getAlertDestinationsAppriseTestLabel(true)).toBe('Testing…');
-    expect(ALERT_DESTINATIONS_APPRISE_MODE_HELP).toBe(
-      'Choose how Pulse should execute Apprise notifications.',
-    );
     expect(getAlertDestinationsAppriseTargetsHelp('cli')).toBe(
-      'Enter one Apprise URL per line. Commas are also supported. For Telegram forum topics, append :topic to the chat ID.',
+      'Separate URLs with commas or new lines. For Telegram topics, add :topic to the chat ID.',
     );
     expect(getAlertDestinationsAppriseTargetsHelp('http')).toBe(
-      'Optional: override the URLs defined on your Apprise API instance. Leave blank to use the server defaults.',
+      'Leave blank to use the server’s targets.',
     );
     expect(ALERT_DESTINATIONS_APPRISE_TARGETS_PLACEHOLDER).toContain(
       'tgram://bot-token/-1001234567890:42',
     );
     expect(ALERT_DESTINATIONS_APPRISE_TARGETS_PLACEHOLDER).toContain('discord://token');
-    expect(ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_HELP).toBe(
-      'Defaults to X-API-KEY for Apprise API deployments.',
-    );
+    expect(ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_HELP).toBe('Defaults to X-API-KEY.');
     expect(getAlertDestinationsAppriseTestError('disabled')).toBe(
       ALERT_DESTINATIONS_APPRISE_ENABLE_FOR_TEST_ERROR,
     );
@@ -165,11 +157,13 @@ describe('alertDestinationsPresentation', () => {
     expect(getAlertDestinationSeverityLabel('all')).toBe('All alerts');
     expect(getAlertDestinationSeverityLabel('critical')).toBe('Critical alerts only');
     expect(getAlertDestinationSeverityLabel('warning-only')).toBe('Warning alerts only');
-    expect(ALERT_DESTINATION_MINIMUM_SEVERITY_HELP).toContain(
-      'Warning alerts only excludes critical alerts',
-    );
-    expect(ALERT_DESTINATION_MINIMUM_SEVERITY_HELP).toContain(
-      'Recoveries follow the destination that received the original alert',
+    for (const severity of ['all', 'warning', 'critical'] as const) {
+      expect(getAlertDestinationSeverityHelp(severity)).toBe(
+        'Recoveries use the same destinations as the original alert.',
+      );
+    }
+    expect(getAlertDestinationSeverityHelp('warning-only')).toBe(
+      'This excludes critical alerts. Recoveries use the same destinations as the original alert.',
     );
   });
 
@@ -202,20 +196,8 @@ describe('alertDestinationsPresentation', () => {
         deadLetter: 2,
         completedRetentionDays: 7,
         deadLetterRetentionDays: 30,
-        failureClasses7d: {
-          authentication: 3,
-          rate_limited: 0,
-          connectivity: 0,
-          tls: 0,
-          configuration: 0,
-          rejected: 0,
-          unknown: 0,
-        },
-        failureClassesAvailable: true,
       }),
-    ).toBe(
-      '1 failed delivery retained for 7 days and 2 failed deliveries retained for 30 days. Pulse has stopped retrying. Most common terminal failure (7d): Authentication failure (3). Check destination credentials, tokens, and account permissions. Pulse does not retry these on its own, and retrying without a fix gets the same answer. Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. The first few retries of a delivery do not trigger this warning.',
-    );
+    ).toBe('3 deliveries failed. Retries stopped.');
     expect(
       getAlertDestinationsDeliveryHealthDescription({
         status: 'unavailable',
@@ -252,7 +234,7 @@ describe('alertDestinationsPresentation', () => {
         deadLetterRetentionDays: 30,
       });
       expect(mixed).toContain('Restore a configuration backup and restart Pulse');
-      expect(mixed).toContain('trustworthy current alert state');
+      expect(mixed).toContain('until Pulse can verify active alerts');
       expect(mixed).toContain('waiting to save notification delivery records');
       expect(mixed).toContain('2 failed deliveries');
     }
@@ -270,6 +252,21 @@ describe('alertDestinationsPresentation', () => {
     );
   });
 
+  it('names only the stopped deliveries in the dismissal confirmation', () => {
+    for (const [count, question, pronoun] of [
+      [1, 'Dismiss 1 failed delivery?', 'it'],
+      [3, 'Dismiss all 3 failed deliveries?', 'them'],
+    ] as const) {
+      const effect = `${question} Pulse will not resend ${pronoun}.`;
+      expect(getAlertDestinationsDeliveryDismissConfirmation(count)).toBe(
+        `${effect} Delivery history remains available.`,
+      );
+      expect(getAlertDestinationsDeliveryDismissConfirmation(count, 1)).toBe(
+        `${effect} Other retries will continue. Delivery history remains available.`,
+      );
+    }
+  });
+
   it('separates deliveries that stopped from others still retrying on both pages', () => {
     for (const describe of [
       getAlertDestinationsDeliveryHealthDescription,
@@ -284,19 +281,38 @@ describe('alertDestinationsPresentation', () => {
         deadLetterRetentionDays: 30,
       };
       expect(describe(health)).toContain(
-        '1 failed delivery retained for 30 days. Pulse has stopped retrying this delivery. It is retrying 1 other notification.',
+        '1 delivery failed. Retries stopped. Retrying 1 other notification.',
       );
       expect(describe({ ...health, failed: 1, retrying: 2 })).toContain(
-        'Pulse has stopped retrying these deliveries. It is retrying 2 other notifications.',
+        '2 deliveries failed. Retries stopped. Retrying 2 other notifications.',
       );
       const pending = describe({
         ...health,
         deadLetter: 0,
-        failureClasses7d: { authentication: 3 },
-        failureClassesAvailable: true,
       });
       expect(pending).toContain('1 delivery has failed repeatedly. Pulse is still trying.');
       expect(pending).not.toMatch(/retained|dismiss|send a test|authentication failure/i);
+    }
+  });
+
+  it('keeps retained counts without offering unavailable actions to a viewer', () => {
+    const viewer = {
+      status: 'unavailable' as const,
+      failed: 0,
+      deadLetter: 1,
+      completedRetentionDays: 7,
+      deadLetterRetentionDays: 30,
+      canManageQueue: false,
+    };
+    for (const describe of [
+      getAlertDestinationsDeliveryHealthDescription,
+      getAlertDestinationsDeliveryHealthSummary,
+      getAlertDestinationsDeliveryRecoveryNote,
+    ]) {
+      const message = describe(viewer);
+      expect(message).toContain('1 failed delivery retained for 30 days');
+      expect(message).toContain('Ask an administrator');
+      expect(message).not.toMatch(/you can retry|dismiss|send a test|test your fix/i);
     }
   });
 
@@ -308,12 +324,8 @@ describe('alertDestinationsPresentation', () => {
         deadLetter: 2,
         completedRetentionDays: 7,
         deadLetterRetentionDays: 30,
-        failureClasses7d: { connectivity: 3 },
-        failureClassesAvailable: true,
       }),
-    ).toBe(
-      '1 failed delivery retained for 7 days and 2 failed deliveries retained for 30 days. Pulse has stopped retrying. Most common failure (7d): Connectivity failure (3). Review delivery activity for timestamps, destinations, alerts, and errors.',
-    );
+    ).toBe('3 deliveries failed. Retries stopped.');
 
     expect(
       getAlertDestinationsDeliveryHealthSummary({
@@ -322,12 +334,10 @@ describe('alertDestinationsPresentation', () => {
         deadLetter: 2,
         completedRetentionDays: 7,
         deadLetterRetentionDays: 30,
-        failureClasses7d: { connectivity: 3 },
-        failureClassesAvailable: true,
         canReviewDeliveryActivity: false,
       }),
     ).toBe(
-      '1 failed delivery retained for 7 days and 2 failed deliveries retained for 30 days. Pulse has stopped retrying. Most common failure (7d): Connectivity failure (3). An administrator with notification settings access can review delivery activity and retry or dismiss retained failures.',
+      '3 deliveries failed. Retries stopped. Ask an administrator to check delivery activity.',
     );
 
     expect(
@@ -340,7 +350,7 @@ describe('alertDestinationsPresentation', () => {
         canReviewDeliveryActivity: false,
       }),
     ).toBe(
-      'Pulse could not verify the notification queue. Ask an administrator with notification settings access to review notification delivery before relying on it.',
+      'Pulse could not verify the notification queue. Ask an administrator to check delivery activity.',
     );
   });
 
@@ -446,25 +456,12 @@ describe('alert destinations delivery log copy', () => {
   });
 
   it('gives destination availability guidance for terminal server errors', () => {
-    const description = getAlertDestinationsDeliveryHealthDescription({
-      status: 'degraded',
-      failed: 1,
-      deadLetter: 0,
-      completedRetentionDays: 7,
-      deadLetterRetentionDays: 30,
-      failureClasses7d: { server_error: 1 },
-      failureClassesAvailable: true,
-    });
-    expect(description).toContain(
-      'Most common terminal failure (7d): Destination server error (1).',
+    const [serverError] = getAlertDestinationsDeliveryFailureBreakdown({ server_error: 1 }, true);
+    expect(serverError.label).toBe('Destination server error');
+    expect(serverError.guidance).toContain(
+      'Check the destination service status and server logs. Wait for service to resume before retrying.',
     );
-    expect(description).toContain(
-      'Check the destination service status and server logs. Retry retained deliveries once the service is available.',
-    );
-    expect(description).not.toContain('Review the local notification audit details');
-    expect(description).toContain(
-      'The first few retries of a delivery do not trigger this warning',
-    );
+    expect(serverError.guidance).not.toContain('Review the local notification audit details');
   });
 
   it('points unclassified failures at the per-entry errors shown below the card', () => {
@@ -541,9 +538,20 @@ describe('alert destinations delivery log copy', () => {
     // Queued deliveries replay their snapshotted destination config, so the
     // note must steer users to a test rather than an immediate retry.
     for (const retrying of [0, 1]) {
-      const note = getAlertDestinationsDeliveryRecoveryNote(retrying);
-      expect(note).toContain('keep the destination settings saved when they were queued');
-      expect(note).toContain('send a test');
+      const note = getAlertDestinationsDeliveryRecoveryNote({
+        retrying,
+        failed: 1,
+        deadLetter: 2,
+        completedRetentionDays: 4,
+        deadLetterRetentionDays: 14,
+      });
+      expect(note).toContain('1 failed delivery retained for 4 days');
+      expect(note).toContain('2 failed deliveries retained for 14 days');
+      expect(note).toContain(
+        retrying ? 'leaves other retries running' : 'clear the warning and keep the history',
+      );
+      expect(note).toContain('Retrying uses the original settings');
+      expect(note).toContain('Test your fix first');
       expect(note).not.toContain('After correcting the destination');
       expect(note).not.toContain('safely redacted');
       expect(note).not.toContain('in Notifications');
@@ -553,11 +561,9 @@ describe('alert destinations delivery log copy', () => {
   it('names the retention window and the test-send caveat so absence is not read as failure', () => {
     expect(getAlertDestinationsDeliveryLogTitle()).toBe('Recent delivery activity');
     const description = getAlertDestinationsDeliveryLogDescription(7, 30);
-    expect(description).toContain('retained for 7 days');
-    expect(description).toContain('remain available for 30 days');
-    expect(description).toContain('held notifications');
-    expect(description).toContain('not confirmed receipt');
-    expect(description).toContain('Test sends skip the queue');
+    expect(description).toContain('completed attempts for 7 days');
+    expect(description).toContain('stopped retries for 30 days');
+    expect(description).toContain('Test messages bypass the queue');
     expect(getAlertDestinationsDeliveryLogEmpty()).toContain('No alert deliveries were attempted');
     // An unreadable log must never present itself as an empty one.
     expect(getAlertDestinationsDeliveryLogUnavailable()).toContain(
@@ -664,10 +670,10 @@ describe('alert destinations delivery paused copy', () => {
     ]);
 
     expect(getAlertDestinationsDeliveryRetryConfirmation(2, { hasNotRetried: true })).toContain(
-      'causes marked Not retried will fail again',
+      'fix the cause at the destination first',
     );
     expect(getAlertDestinationsDeliveryRetryConfirmation(2, { hasRateLimited: true })).toContain(
-      'Wait until provider rate limits clear',
+      'Wait for any rate limits to clear',
     );
     expect(
       getAlertDestinationsDeliveryRetryConfirmation(2, {

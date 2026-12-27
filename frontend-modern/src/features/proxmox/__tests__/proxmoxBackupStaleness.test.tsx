@@ -247,6 +247,21 @@ describe('proxmoxBackupStaleness pure model', () => {
     expect(getPBSServerPollStaleness(agentOnlyStaleWithoutPBSSource)).toBeNull();
     expect(collectStaleBackupSources([agentOnlyStaleWithoutPBSSource])).toEqual([]);
 
+    // Until its last reading ages out, a lost server's source still says online.
+    const justLostPBS: Resource = {
+      ...makePBSServer('pbs-just-lost'),
+      status: 'offline',
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: {
+        pbs: { status: 'online', lastSeen: new Date(nowMs - 60_000).toISOString() },
+      },
+      pbs: { connectionHealth: 'error', datastores: [] },
+    };
+    expect(getPBSServerPollStaleness(justLostPBS, nowMs)).toMatchObject({
+      kind: 'collection-error',
+      badge: 'PBS collection failed · 1m',
+    });
+
     const lastSeen19m = new Date(nowMs - 19 * 60_000).toISOString();
     const lastSeenOnlyPBS: Resource = {
       ...makePBSServer('pbs-edge'),

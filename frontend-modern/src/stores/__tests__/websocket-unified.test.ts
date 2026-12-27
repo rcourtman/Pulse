@@ -260,6 +260,38 @@ describe('websocket store unified resource contract', () => {
     }
   });
 
+  it('forgets tag colours and styles that Proxmox no longer sends', async () => {
+    const { createWebSocketStore } = await import('@/stores/websocket');
+
+    await createRoot(async (dispose) => {
+      const store = createWebSocketStore('ws://localhost/ws');
+      await waitForOpenTick();
+
+      emitMessage({
+        type: 'rawData',
+        data: {
+          resources: [],
+          connectionHealth: { pve1: true, old: true },
+          pveTagColors: { prod: 'ff0000', test: '00ff00' },
+          pveTagStyles: { prod: { shape: 'full' } },
+        },
+      });
+      emitMessage({
+        type: 'rawData',
+        data: {
+          connectionHealth: { pve1: true },
+          pveTagColors: { test: '00ff00' },
+          pveTagStyles: {},
+        },
+      });
+
+      expect(store.state.pveTagColors).toEqual({ test: '00ff00' });
+      expect(store.state.pveTagStyles).toEqual({});
+      expect(store.state.connectionHealth).toEqual({ pve1: true });
+      dispose();
+    });
+  });
+
   it('processes mixed payload (resources + legacy arrays) with resources as canonical state', async () => {
     const { store, dispose } = await createStoreHarness();
     try {
@@ -1179,6 +1211,96 @@ describe('websocket store unified resource contract', () => {
     } finally {
       dispose();
     }
+  });
+
+  describe('a large tick', () => {
+    const ids = Array.from({ length: 500 }, (_, index) => `vm-${index}`);
+    const largeTick = (cpu: number, lastUpdate: number) => ({
+      type: 'rawData',
+      data: {
+        lastUpdate,
+        resourceDelta: { upserts: ids.map((id) => ({ id, cpu: { current: cpu } })) },
+      },
+    });
+    const startLargeStore = async () => {
+      const harness = await createStoreHarness();
+      await waitForOpenTick();
+      emitMessage({
+        type: 'initialState',
+        data: {
+          lastUpdate: 1,
+          resources: ids.map((id) => ({ id, type: 'vm', name: id, cpu: { current: 1 } })),
+        },
+      });
+      return harness;
+    };
+
+    it('takes in its rows at once and redraws the pages in a task of its own', async () => {
+      const { store, dispose } = await startLargeStore();
+      const before = store.resourceChange().version;
+      expect(store.state.lastUpdate).toBe(1);
+
+      emitMessage(largeTick(50, 2));
+      expect(store.state.resources[499].cpu?.current).toBe(50);
+      expect(store.resourceChange().version).toBe(before);
+      expect(store.state.lastUpdate).toBe(1);
+      // A page that reads the rows in between can already catch up on them.
+      expect(store.changedResourceIdsSince(before)?.size).toBe(500);
+
+      vi.advanceTimersByTime(0);
+      expect(store.resourceChange().version).toBe(before + 1);
+      expect(store.resourceChange().changedIds?.size).toBe(500);
+      expect(store.state.lastUpdate).toBe(2);
+      dispose();
+    });
+
+    it('goes out with a small tick that lands before its redraw', async () => {
+      const { store, dispose } = await startLargeStore();
+      const before = store.resourceChange().version;
+      emitMessage(largeTick(50, 2));
+      emitMessage({
+        type: 'rawData',
+        data: {
+          lastUpdate: 3,
+          resourceDelta: { upserts: [{ id: 'vm-7', cpu: { current: 70 } }] },
+        },
+      });
+      expect(store.resourceChange().version).toBe(before + 2);
+      expect(store.state.lastUpdate).toBe(3);
+      expect(store.changedResourceIdsSince(before)?.size).toBe(500);
+
+      const published = store.resourceChange();
+      vi.advanceTimersByTime(1000);
+      expect(store.resourceChange()).toBe(published);
+      expect(store.state.lastUpdate).toBe(3);
+      dispose();
+    });
+
+    it('waits with the redraw while the operator types', async () => {
+      const { store, dispose } = await startLargeStore();
+      const before = store.resourceChange().version;
+      emitMessage(largeTick(50, 2));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+      vi.advanceTimersByTime(100);
+      expect(store.resourceChange().version).toBe(before);
+
+      vi.advanceTimersByTime(700);
+      expect(store.resourceChange().version).toBe(before + 1);
+      expect(store.state.lastUpdate).toBe(2);
+      dispose();
+    });
+
+    it('is dropped with the organization it belongs to', async () => {
+      const { store, dispose } = await startLargeStore();
+      emitMessage(largeTick(50, 2));
+      store.switchUrl('ws://localhost/ws', { organizationChanged: true });
+      const cleared = store.resourceChange();
+      expect(cleared.changedIds).toBeNull();
+      vi.advanceTimersByTime(1000);
+      expect(store.resourceChange()).toBe(cleared);
+      expect(store.state.lastUpdate).not.toBe(2);
+      dispose();
+    });
   });
 
   it('defers resource deltas while the operator types and flushes at input idle', async () => {

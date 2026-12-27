@@ -114,5 +114,3 @@ export const NodeCandidateImportPlan: Component<NodeCandidateImportPlanProps> = 
     </section>
   );
 };
-
-export default NodeCandidateImportPlan;

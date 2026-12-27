@@ -18,7 +18,7 @@ import { showError, showSuccess } from '@/utils/toast';
 import { formatBackupAge } from '../InfrastructureMapDrawer';
 import { EstateViewTabs } from '../EstateViewTabs';
 import { chooseEstateView, chosenEstateView } from '../estateView';
-import { EstateHeaderEntry, EstateNavEntry } from '../InfrastructureMapEntry';
+import { EstateNavEntry, estateSwitcherEntry } from '../InfrastructureMapEntry';
 import { buildInfrastructureMapModel } from '../infrastructureMapModel';
 import {
   fitServiceDiagram,
@@ -131,18 +131,9 @@ describe('Ways into the pages about the whole estate', () => {
     window.history.replaceState(null, '', path);
     render(() => (
       <Router>
-        <Route
-          path="*"
-          component={() => (
-            <>
-              <EstateNavEntry />
-              <EstateHeaderEntry />
-            </>
-          )}
-        />
+        <Route path="*" component={EstateNavEntry} />
       </Router>
     ));
-    // The tab bar's entry and the phone's.
     return screen
       .getAllByRole('link')
       .map((link) => [
@@ -154,18 +145,20 @@ describe('Ways into the pages about the whole estate', () => {
   it.each([
     ['/summary', 'page'],
     ['/map', 'page'],
+    ['/software-updates', 'page'],
     ['/other', null],
   ])('has one entry for Summary with its map, and marks it on %s', (path, current) => {
-    const entry = ['Summary', '/summary', current];
-    expect(enter(path)).toEqual([entry, entry]);
+    expect(enter(path)).toEqual([['Summary', '/summary', current]]);
+    expect(estateSwitcherEntry()).toMatchObject({ label: 'Summary', route: '/summary' });
+    expect(estateSwitcherEntry().paths.includes(path)).toBe(current === 'page');
   });
 
   it('opens the view last chosen', () => {
     chooseEstateView('map');
     onTestFinished(() => chooseEstateView('cards'));
     expect(localStorage.getItem('pulse-summary-view')).toBe('map');
-    const entry = ['Summary', '/map', null];
-    expect(enter('/other')).toEqual([entry, entry]);
+    expect(enter('/other')).toEqual([['Summary', '/map', null]]);
+    expect(estateSwitcherEntry().route).toBe('/map');
   });
 });
 
@@ -738,9 +731,13 @@ describe('InfrastructureMapSurface connections', () => {
       const before = tiles(container);
       const sonarr = tile(container, 'sonarr');
       const read = sonarr.getAttribute('aria-label');
-      const marks = container.querySelector(
-        'svg[aria-label="Infrastructure map"] > g[aria-hidden="true"] > rect',
-      );
+      const marks = () => [
+        ...container.querySelectorAll(
+          'svg[aria-label="Infrastructure map"] > g[aria-hidden="true"]:first-child > *',
+        ),
+      ];
+      const drawnBefore = marks();
+      const artwork = drawnBefore.map((mark) => mark.outerHTML).join('');
       (tile(container, 'qbittorrent') as SVGElement).focus();
 
       // The same estate with one container stopped: a refresh like most.
@@ -764,8 +761,16 @@ describe('InfrastructureMapSurface connections', () => {
       expect(sonarr.getAttribute('aria-label')).not.toBe(read);
       expect(document.activeElement).toBe(tile(container, 'qbittorrent'));
       expect(stops(container)).toEqual([tile(container, 'qbittorrent')]);
-      // What is drawn under the targets is new.
-      expect(marks?.isConnected).toBe(false);
+      // Under the targets the stopped container is drawn anew, and the rest of
+      // the artwork is left where it is.
+      const kept = drawnBefore.filter((mark) => mark.isConnected);
+      expect(
+        marks()
+          .map((mark) => mark.outerHTML)
+          .join(''),
+      ).not.toBe(artwork);
+      expect(kept.length).toBeLessThan(drawnBefore.length);
+      expect(kept.length).toBeGreaterThan(drawnBefore.length / 2);
     });
 
     it('gives a place on the map a new element when a different resource is drawn there', () => {
@@ -2734,6 +2739,52 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     expect(zoomReset).toHaveTextContent('100%');
   });
 
+  it('zooms around the pointer in steps that follow a pinch, and lets go of a drag released elsewhere', () => {
+    resourcesMock.value = lab();
+    render(() => <InfrastructureMapSurface />);
+    const viewport = screen.getByTestId('infrastructure-map-viewport');
+    viewport.getBoundingClientRect = () => new DOMRect(0, 0, 950, 600);
+    const drawing = viewport.firstElementChild as HTMLElement;
+    const view = () => {
+      const [x, y, , scale] = drawing.style.transform.match(/-?[\d.]+(?=px|\)|,)/g)!.map(Number);
+      return { x, y, scale };
+    };
+    const wheel = (deltaY: number, more: WheelEventInit = {}) =>
+      fireEvent.wheel(viewport, { deltaY, ctrlKey: true, clientX: 575, clientY: 200, ...more });
+
+    // One step of a trackpad pinch is a small step here too.
+    wheel(-4);
+    expect(view().scale).toBeLessThan(1.05);
+    for (let step = 0; step < 6; step += 1) wheel(-120);
+    const { x, y, scale } = view();
+    expect(scale).toBeGreaterThan(3);
+    // The point 100px right of the middle and 200px down is still under the pointer.
+    expect(100 * scale + x).toBeCloseTo(100, 1);
+    expect(200 * scale + y).toBeCloseTo(200, 1);
+
+    // jsdom has no PointerEvent, so a mouse event carries the pointer's fields.
+    const pointer = (type: string, buttons: number, clientX: number) =>
+      fireEvent(
+        viewport,
+        Object.assign(
+          new MouseEvent(type, { bubbles: true, button: 0, buttons, clientX, clientY: 100 }),
+          { pointerId: 1, pointerType: 'mouse' },
+        ),
+      );
+    pointer('pointerdown', 1, 100);
+    pointer('pointermove', 1, 110);
+    const dragged = view().x;
+    expect(dragged).toBeCloseTo(x + 10, 1);
+    // The button came up where the map could not hear it.
+    pointer('pointermove', 0, 300);
+    pointer('pointermove', 0, 320);
+    expect(view().x).toBe(dragged);
+
+    for (let step = 0; step < 8; step += 1) wheel(120);
+    expect(screen.getByTestId('infrastructure-map-zoom-reset')).toHaveTextContent('100%');
+    expect(drawing.style.transform).toBe('');
+  });
+
   it('surfaces uptime, backup recency, pending updates, and ZFS pool anomalies in hover tooltips and drawer rows', async () => {
     const threeHoursAgo = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
     resourcesMock.value = [
@@ -3129,6 +3180,44 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
       expect(screen.getByTestId('infrastructure-map-stale-samples')).toHaveTextContent(
         'Last sample 10m ago',
       );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('redraws at most every few seconds while the readings of a silent estate expire', () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.now();
+      // Sixty guests that all stopped reporting, last seen half a second apart.
+      resourcesMock.read = () => [
+        resource({ id: 'pve-silent', type: 'agent', name: 'silent', lastSeen: now }),
+        ...Array.from({ length: 60 }, (_, index) =>
+          resource({
+            id: `vm-${index}`,
+            type: 'vm',
+            name: `guest-${index}`,
+            parentId: 'pve-silent',
+            status: 'running',
+            lastSeen: now - 60_000 + index * 500,
+            network: { rxBytes: 0, txBytes: 40 * 1024 * 1024 },
+          }),
+        ),
+      ];
+      const { container } = render(() => <InfrastructureMapSurface />);
+      const active = () => container.querySelectorAll('.pulse-map-active').length;
+      const first = active();
+      expect(first).toBeGreaterThan(0);
+      let redraws = 0;
+      let shown = first;
+      for (let elapsed = 0; elapsed < 100_000; elapsed += 250) {
+        vi.advanceTimersByTime(250);
+        if (active() !== shown) redraws += 1;
+        shown = active();
+      }
+      expect(shown).toBe(0);
+      expect(redraws).toBeGreaterThan(1);
+      expect(redraws).toBeLessThanOrEqual(8);
     } finally {
       vi.useRealTimers();
     }

@@ -17,6 +17,10 @@ import (
 // permission so it takes the same path as a refused read.
 var errPVEBackupsHidden = errors.New("no permission to list the backups on this storage")
 
+// errPVEStoragesHidden marks a storage list that PVE answered successfully
+// after leaving out every storage. Like errPVEBackupsHidden it is a refusal.
+var errPVEStoragesHidden = errors.New("no permission to list the storages on this node")
+
 // pveBackupsHidden returns errPVEBackupsHidden when an empty backup listing is
 // down to missing rights, nil when it can be believed, and another error
 // when PVE could not say. That error leaves out the request's URL, whose path
@@ -43,7 +47,7 @@ func pveBackupsHidden(ctx context.Context, client PVEClientInterface, storage st
 
 func listsBackup(contents []proxmox.StorageContent) bool {
 	for _, content := range contents {
-		if content.Content != "vztmpl" && content.Content != "iso" {
+		if content.Content != "vztmpl" && content.Content != "iso" && content.Content != "images" {
 			return true
 		}
 	}

@@ -11,7 +11,7 @@ import {
   renderShareAccess,
   renderShareRequested,
   renderShareResource,
-  renderShareStatus,
+  renderOutgoingShareStatus,
   SharingPeerCell,
 } from './organizationSharingCells';
 import type { useOrganizationSharingPanelState } from './useOrganizationSharingPanelState';
@@ -55,7 +55,7 @@ export const OrganizationOutgoingSharesSection: Component<
           {
             key: 'status',
             label: 'Status',
-            render: renderShareStatus,
+            render: renderOutgoingShareStatus,
           },
           {
             key: 'createdAt',

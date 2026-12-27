@@ -399,22 +399,24 @@ test.describe('Alert operator qualification', () => {
 
     await page.goto('/alerts/notifications', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Delivery activity' })).toBeVisible();
-    await expect(
-      page.getByText(
-        /Dismiss retained failures to clear this warning without deleting delivery history/,
-      ),
-    ).toBeVisible();
-    await expect(
-      page.getByText(
-        'Completed attempts are retained for 7 days. Deliveries Pulse has stopped retrying remain available for 30 days.',
-        { exact: false },
-      ),
-    ).toBeVisible();
     const activity = page.locator('#notification-delivery-activity');
+    await expect(activity.getByRole('heading', { name: 'Recent delivery activity' })).toBeVisible();
+    await expect(page.getByText('3 deliveries failed. Retries stopped.')).toBeVisible();
+    const details = page.getByTestId('delivery-health-details');
+    const dismissal = details.getByText(/Dismiss failures to clear the warning and keep the history/);
+    await expect(dismissal).toBeHidden();
+    await details.locator('summary').click();
+    await expect(dismissal).toBeVisible();
+    await details.locator('summary').click();
+    const about = activity.getByTestId('delivery-log-about');
+    const retention = about.getByText(/completed attempts for 7 days and stopped retries for 30 days/);
+    await expect(retention).toBeHidden();
+    await about.locator('summary').press('Enter');
+    await expect(retention).toBeVisible();
+    await about.locator('summary').press('Space');
     const deferred = activity.getByText('Deferred', { exact: true });
     const sent = activity.getByText('Sent', { exact: true });
-    await expect(activity.getByText(/not confirmed receipt/)).toBeVisible();
+    await expect(activity.getByText(/Sent doesn’t guarantee arrival/)).toBeVisible();
     const heldWarning = activity.getByRole('alert').filter({
       hasText: 'Pulse could not read held or deferred notifications. Refresh to try again.',
     });

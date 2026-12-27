@@ -142,17 +142,6 @@ func patrolRunCancelled(ctx context.Context, err error) bool {
 	return ctx != nil && errors.Is(ctx.Err(), context.Canceled)
 }
 
-func ClassifyPatrolRuntimeFailure(err error) PatrolRuntimeFailureDiagnostic {
-	failure := patrolRuntimeFailureFromError(err)
-	return PatrolRuntimeFailureDiagnostic{
-		Title:          failure.Title,
-		Summary:        failure.Summary,
-		Cause:          failure.Cause,
-		Description:    failure.Description,
-		Recommendation: failure.Recommendation,
-	}
-}
-
 func ClassifyProviderConnectionFailure(err error) PatrolRuntimeFailureDiagnostic {
 	if setup, ok := subscriptionAgentSetupFailure(err); ok {
 		return PatrolRuntimeFailureDiagnostic{

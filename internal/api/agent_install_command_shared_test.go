@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/agenttokens"
+	"github.com/rcourtman/pulse-go-rewrite/internal/api/configapi"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/stretchr/testify/require"
 )
@@ -347,7 +348,7 @@ func TestRenderSetupScript_UsesSharedInstallArtifactShape(t *testing.T) {
 	)
 
 	script := renderSetupScript("pve", setupScriptRenderContext{
-		ServerName:       deriveSetupScriptServerName("https://pve1.local:8006"),
+		ServerName:       configapi.DeriveSetupScriptServerName("https://pve1.local:8006"),
 		PulseURL:         "https://pulse.example",
 		ServerHost:       "https://pve1.local:8006",
 		SetupToken:       "setup-token-123",
@@ -386,10 +387,10 @@ func TestResolveConfigAgentInstallBaseURL(t *testing.T) {
 	req.Host = "127.0.0.1:7655"
 	req.Header.Set("X-Forwarded-Proto", "https")
 
-	require.Equal(t, "https://agents.example.com", resolveConfigAgentInstallBaseURL(req, cfg, false))
+	require.Equal(t, "https://agents.example.com", resolveConfiguredPublicBaseURL(req, cfg, false))
 
 	cfg.AgentConnectURL = ""
-	require.Equal(t, "https://public.example.com", resolveConfigAgentInstallBaseURL(req, cfg, false))
+	require.Equal(t, "https://public.example.com", resolveConfiguredPublicBaseURL(req, cfg, false))
 }
 
 func TestResolveConfigAgentInstallBaseURL_PreservesConfiguredPublicSchemeOnLoopback(t *testing.T) {
@@ -400,7 +401,7 @@ func TestResolveConfigAgentInstallBaseURL_PreservesConfiguredPublicSchemeOnLoopb
 	req := httptest.NewRequest("POST", "/api/agent-install-command", nil)
 	req.Host = "127.0.0.1:7655"
 
-	require.Equal(t, "https://public.example.com/base", resolveConfigAgentInstallBaseURL(req, cfg, false))
+	require.Equal(t, "https://public.example.com/base", resolveConfiguredPublicBaseURL(req, cfg, false))
 }
 
 func TestResolveConfigAgentInstallBaseURL_UsesConfiguredPublicURLForIPv6Loopback(t *testing.T) {
@@ -411,7 +412,7 @@ func TestResolveConfigAgentInstallBaseURL_UsesConfiguredPublicURLForIPv6Loopback
 	req := httptest.NewRequest("POST", "/api/agent-install-command", nil)
 	req.Host = "[::1]:7655"
 
-	require.Equal(t, "https://public.example.com", resolveConfigAgentInstallBaseURL(req, cfg, false))
+	require.Equal(t, "https://public.example.com", resolveConfiguredPublicBaseURL(req, cfg, false))
 }
 
 func TestIssueAndPersistAgentInstallToken(t *testing.T) {

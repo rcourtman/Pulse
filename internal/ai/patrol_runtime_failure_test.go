@@ -205,9 +205,9 @@ func TestPatrolRuntimeFailureFromError_ClassifiesInvalidProviderModel(t *testing
 	}
 }
 
-func TestClassifyPatrolRuntimeFailureOmitsRawProviderEvidence(t *testing.T) {
+func TestPatrolRuntimeFailureOmitsRawProviderEvidence(t *testing.T) {
 	t.Parallel()
-	diagnostic := ClassifyPatrolRuntimeFailure(errors.New(`API error (401): {"error":"raw upstream credential body"}`))
+	diagnostic := patrolRuntimeFailureFromError(errors.New(`API error (401): {"error":"raw upstream credential body"}`))
 
 	if diagnostic.Summary != "Provider authentication issue" {
 		t.Fatalf("unexpected summary %q", diagnostic.Summary)

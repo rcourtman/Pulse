@@ -285,6 +285,28 @@ describe('workloadMetricHistoryModel', () => {
     ).toBe('M1.00,16.00 L48.00,9.00 L95.00,2.00');
   });
 
+  it('breaks the line where nothing reported instead of drawing a steady value across it', () => {
+    const minute = 60_000;
+    const readings = (from: number, count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        timestamp: (from + index * 2) * minute,
+        value: 50,
+      }));
+    const scale = { minValue: 0, maxValue: 100 };
+    const starts = (points: { timestamp: number; value: number }[]) =>
+      buildMetricMiniSparklinePath(points, scale).match(/M/g)?.length;
+
+    expect(starts(readings(1, 12))).toBe(1);
+    expect(starts([...readings(1, 6), ...readings(40, 6)])).toBe(2);
+    // A lone reading between two silences is still drawn.
+    expect(
+      buildMetricMiniSparklinePath(
+        [...readings(1, 6), ...readings(40, 1), ...readings(70, 6)],
+        scale,
+      ),
+    ).toMatch(/ M[\d.]+,9\.00h0 M/);
+  });
+
   it('lifts low-domain percent sparklines off the axis instead of pinning them to a 0-100 window', () => {
     const hostMemoryShare = [
       {

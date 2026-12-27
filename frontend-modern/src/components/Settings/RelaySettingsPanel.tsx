@@ -63,107 +63,122 @@ export const RelaySettingsPanel: Component<RelaySettingsPanelProps> = (props) =>
           <p class={RELAY_INFO_MESSAGE_CLASS}>{RELAY_PAIRING_AVAILABILITY_MESSAGE}</p>
         </Card>
 
-        {/* Connection Status */}
-        <Card padding="md">
-          <div class="flex items-center gap-3">
-            <StatusDot
-              variant={state.connectionPresentation().variant}
-              size="md"
-              pulse={state.connectionPresentation().pulse}
-            />
-            <div class="flex-1">
-              <p class="text-sm font-medium text-base-content">
-                {state.connectionPresentation().label}
-              </p>
-              <Show when={state.status()?.instance_id}>
-                <p class="text-xs text-muted mt-0.5">Instance: {state.status()!.instance_id}</p>
-              </Show>
-              <Show when={state.status()?.connected && state.status()!.active_channels > 0}>
-                <p class="text-xs text-muted">
-                  {state.status()!.active_channels} active{' '}
-                  {state.status()!.active_channels === 1 ? 'channel' : 'channels'}
+        <Show
+          when={!state.configLoadFailed()}
+          fallback={
+            <InlineNotice
+              tone="warning"
+              role="alert"
+              actionLabel="Try again"
+              actionOnClick={() => void state.loadInitialConfig()}
+            >
+              Pulse could not load your Pulse Mobile settings, so it cannot say whether connections
+              are on.
+            </InlineNotice>
+          }
+        >
+          {/* Connection Status */}
+          <Card padding="md">
+            <div class="flex items-center gap-3">
+              <StatusDot
+                variant={state.connectionPresentation().variant}
+                size="md"
+                pulse={state.connectionPresentation().pulse}
+              />
+              <div class="flex-1">
+                <p class="text-sm font-medium text-base-content">
+                  {state.connectionPresentation().label}
                 </p>
+                <Show when={state.status()?.instance_id}>
+                  <p class="text-xs text-muted mt-0.5">Instance: {state.status()!.instance_id}</p>
+                </Show>
+                <Show when={state.status()?.connected && state.status()!.active_channels > 0}>
+                  <p class="text-xs text-muted">
+                    {state.status()!.active_channels} active{' '}
+                    {state.status()!.active_channels === 1 ? 'channel' : 'channels'}
+                  </p>
+                </Show>
+              </div>
+            </div>
+            <Show when={state.statusErrorMessage()}>
+              {(message) => <div class={RELAY_LAST_ERROR_CLASS}>{message()}</div>}
+            </Show>
+          </Card>
+
+          {/* Enable/Disable Toggle */}
+          <div class={formField}>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <span class={labelClass()}>Allow Pulse Mobile connections</span>
+                <p class={formHelpText}>{RELAY_ENABLE_HELP_TEXT}</p>
+              </div>
+              <Toggle
+                ariaLabel="Allow Pulse Mobile connections"
+                checked={state.config()?.enabled ?? false}
+                onChange={(e) => void state.handleToggleEnabled(e.currentTarget.checked)}
+                disabled={!state.canManage() || state.saving()}
+                containerClass="self-end sm:self-auto"
+              />
+            </div>
+          </div>
+
+          {/* Server URL */}
+          <div class={formField}>
+            <label for="relay-server-url" class={labelClass()}>
+              Relay Server URL
+            </label>
+            <div class="flex flex-col gap-2 sm:flex-row">
+              <input
+                id="relay-server-url"
+                type="text"
+                class={controlClass()}
+                value={state.serverUrl()}
+                onInput={(e) => state.setServerUrl(e.currentTarget.value)}
+                placeholder="wss://relay.example.com/ws/instance"
+                disabled={!state.canManage() || state.saving()}
+              />
+              <Show when={state.canManage() && state.serverUrl() !== state.config()?.server_url}>
+                <button
+                  class={`${RELAY_PRIMARY_BUTTON_CLASS} sm:self-auto self-end`}
+                  onClick={() => void state.handleSaveServerUrl()}
+                  disabled={state.saving()}
+                >
+                  Save
+                </button>
               </Show>
             </div>
-          </div>
-          <Show when={state.statusErrorMessage()}>
-            {(message) => <div class={RELAY_LAST_ERROR_CLASS}>{message()}</div>}
-          </Show>
-        </Card>
-
-        {/* Enable/Disable Toggle */}
-        <div class={formField}>
-          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <span class={labelClass()}>Allow Pulse Mobile connections</span>
-              <p class={formHelpText}>{RELAY_ENABLE_HELP_TEXT}</p>
-            </div>
-            <Toggle
-              ariaLabel="Allow Pulse Mobile connections"
-              checked={state.config()?.enabled ?? false}
-              onChange={(e) => void state.handleToggleEnabled(e.currentTarget.checked)}
-              disabled={!state.canManage() || state.saving()}
-              containerClass="self-end sm:self-auto"
-            />
-          </div>
-        </div>
-
-        {/* Server URL */}
-        <div class={formField}>
-          <label for="relay-server-url" class={labelClass()}>
-            Relay Server URL
-          </label>
-          <div class="flex flex-col gap-2 sm:flex-row">
-            <input
-              id="relay-server-url"
-              type="text"
-              class={controlClass()}
-              value={state.serverUrl()}
-              onInput={(e) => state.setServerUrl(e.currentTarget.value)}
-              placeholder="wss://relay.example.com/ws/instance"
-              disabled={!state.canManage() || state.saving()}
-            />
-            <Show when={state.canManage() && state.serverUrl() !== state.config()?.server_url}>
-              <button
-                class={`${RELAY_PRIMARY_BUTTON_CLASS} sm:self-auto self-end`}
-                onClick={() => void state.handleSaveServerUrl()}
-                disabled={state.saving()}
-              >
-                Save
-              </button>
-            </Show>
-          </div>
-          <p class={formHelpText}>
-            The WebSocket URL of the relay server. Only change this for self-hosted relay servers.
-          </p>
-        </div>
-
-        {/* Identity Fingerprint */}
-        <Show when={state.config()?.identity_fingerprint}>
-          <div class={formField}>
-            <span class={labelClass()}>Instance Fingerprint</span>
-            <code class="block text-xs font-mono text-base-content bg-surface-alt rounded-sm px-3 py-2 select-all break-all">
-              {state.config()!.identity_fingerprint}
-            </code>
             <p class={formHelpText}>
-              This fingerprint uniquely identifies your Pulse instance. Mobile clients verify this
-              fingerprint to prevent man-in-the-middle attacks.
+              The WebSocket URL of the relay server. Only change this for self-hosted relay servers.
             </p>
           </div>
-        </Show>
 
-        <Show when={state.canShowPairing()}>
-          <RelayPairingSection
-            canManage={state.canManage()}
-            pairingLoading={state.pairingLoading()}
-            pairingPayload={state.pairingPayload()}
-            pairingQRCode={state.pairingQRCode()}
-            saving={state.saving()}
-            showPairing={state.showPairing()}
-            onCopyPairingPayload={() => void state.handleCopyPairingPayload()}
-            onHidePairing={() => void state.handleHidePairing()}
-            onPairNewDevice={() => void state.handlePairNewDevice()}
-          />
+          {/* Identity Fingerprint */}
+          <Show when={state.config()?.identity_fingerprint}>
+            <div class={formField}>
+              <span class={labelClass()}>Instance Fingerprint</span>
+              <code class="block text-xs font-mono text-base-content bg-surface-alt rounded-sm px-3 py-2 select-all break-all">
+                {state.config()!.identity_fingerprint}
+              </code>
+              <p class={formHelpText}>
+                This fingerprint uniquely identifies your Pulse instance. Mobile clients verify this
+                fingerprint to prevent man-in-the-middle attacks.
+              </p>
+            </div>
+          </Show>
+
+          <Show when={state.canShowPairing()}>
+            <RelayPairingSection
+              canManage={state.canManage()}
+              pairingLoading={state.pairingLoading()}
+              pairingPayload={state.pairingPayload()}
+              pairingQRCode={state.pairingQRCode()}
+              saving={state.saving()}
+              showPairing={state.showPairing()}
+              onCopyPairingPayload={() => void state.handleCopyPairingPayload()}
+              onHidePairing={() => void state.handleHidePairing()}
+              onPairNewDevice={() => void state.handlePairNewDevice()}
+            />
+          </Show>
         </Show>
       </Show>
     </SettingsPanel>

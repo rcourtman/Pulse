@@ -833,11 +833,6 @@ func (e *EnhancedEmailManager) checkRateLimit() error {
 	return nil
 }
 
-// sendEmailOnce sends a single email.
-func (e *EnhancedEmailManager) sendEmailOnce(subject, htmlBody, textBody string) error {
-	return e.sendEmailOnceWithOptions(subject, htmlBody, textBody, nil, "")
-}
-
 func (e *EnhancedEmailManager) sendEmailOnceWithOptions(subject, htmlBody, textBody string, attachments []EmailAttachment, threadID string) error {
 	addresses, err := e.resolveEmailAddresses()
 	if err != nil {
@@ -850,15 +845,6 @@ func (e *EnhancedEmailManager) sendEmailOnceWithOptions(subject, htmlBody, textB
 	}
 
 	// Send based on provider configuration
-	return e.sendViaProviderWithAddresses(msg, addresses)
-}
-
-// sendViaProvider sends email using provider-specific settings
-func (e *EnhancedEmailManager) sendViaProvider(msg []byte) error {
-	addresses, err := e.resolveEmailAddresses()
-	if err != nil {
-		return err
-	}
 	return e.sendViaProviderWithAddresses(msg, addresses)
 }
 

@@ -250,10 +250,6 @@ func writeLengthPrefixedString(dst *bytes.Buffer, value string) {
 	dst.WriteString(value)
 }
 
-func (s *Signer) signCanonical(canonical string) string {
-	return hex.EncodeToString(s.mac([]byte(canonical)))
-}
-
 // legacyZeroOneCanonicalForm is the last unversioned representation emitted
 // before v2. It is ambiguous when string values contain pipe characters.
 func (s *Signer) legacyZeroOneCanonicalForm(event Event) string {

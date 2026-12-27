@@ -1,4 +1,3 @@
-import type { Storage } from '@/types/api';
 import { getAllFilterOptionLabel } from '@/components/shared/filterOptionPresentation';
 import {
   getSourcePlatformLabel,
@@ -29,22 +28,6 @@ const STORAGE_SOURCE_TONES: Record<string, StorageSourceTone> = {
   truenas: 'blue',
   kubernetes: 'cyan',
 };
-
-const CEPH_TYPES = new Set(['ceph', 'cephfs', 'rbd']);
-
-const PROXMOX_STORAGE_TYPES = new Set([
-  'dir',
-  'nfs',
-  'cifs',
-  'lvm',
-  'lvmthin',
-  'zfspool',
-  'zfs',
-  'iscsi',
-  'nvmeof',
-  'glusterfs',
-  'btrfs',
-]);
 
 const STORAGE_SOURCE_ORDER = [
   'proxmox-pve',
@@ -86,51 +69,6 @@ export const storageSourceMatchesFilter = (
   const sourceKey = normalizeStorageSourceKey(source);
   const filterKey = normalizeStorageSourceKey(filter);
   return sourcePlatformScopeMatchesFilter(sourceKey, filterKey);
-};
-
-export const resolveStorageSourceKey = (storage: Storage): string => {
-  // Prefer the explicit canonical platform tag when the storage adapter
-  // already declared it (TrueNAS, VMware, Hyper-V, etc. set
-  // `storage.platform` to the canonical platform key). Falling through to
-  // raw `storage.type` here would otherwise collapse a vSAN/NFS/VMFS
-  // datastore to its on-disk technology and miss every platform-scoped
-  // filter (`forcedSourceFilter=vmware-vsphere` against a vSAN row, etc.).
-  const platform = normalizeStorageSourceKey(storage.platform || '');
-  if (
-    platform === 'truenas' ||
-    platform === 'vmware-vsphere' ||
-    platform === 'proxmox-pbs' ||
-    platform === 'proxmox-pmg' ||
-    platform === 'kubernetes' ||
-    platform === 'microsoft-hyperv'
-  ) {
-    return platform;
-  }
-
-  const type = normalizeStorageSourceKey(storage.type);
-
-  if (
-    type === 'proxmox-pbs' ||
-    type === 'ceph' ||
-    type === 'kubernetes' ||
-    type === 'proxmox-pmg'
-  ) {
-    return type;
-  }
-
-  if (CEPH_TYPES.has(type)) {
-    return 'ceph';
-  }
-
-  if (PROXMOX_STORAGE_TYPES.has(type) || type === '' || type === 'storage') {
-    return 'proxmox-pve';
-  }
-
-  if (type.includes('k8s') || type.includes('kubernetes') || type.includes('csi')) {
-    return 'kubernetes';
-  }
-
-  return type || 'proxmox-pve';
 };
 
 export const getStorageSourceOption = (value: string | null | undefined): StorageSourceOption => {

@@ -21,12 +21,10 @@ describe('useResourceDetailDrawerDockerActionsState', () => {
 
     const scope = createRoot((dispose) => {
       const [dockerHostSourceId] = createSignal<string | null>('host-1');
-      const [dockerUpdatesAvailable] = createSignal(3);
       return {
         dispose,
         state: useResourceDetailDrawerDockerActionsState({
           dockerHostSourceId,
-          dockerUpdatesAvailable,
         }),
       };
     });
@@ -35,29 +33,6 @@ describe('useResourceDetailDrawerDockerActionsState', () => {
 
     expect(monitoringMock.checkDockerUpdates).toHaveBeenCalledWith('host-1');
     expect(scope.state.dockerActionNote()).toBe('Check queued.');
-    expect(scope.state.confirmUpdateAll()).toBe(false);
-    scope.dispose();
-  });
-
-  it('points update-all at the reviewed per-container action flow', async () => {
-    const scope = createRoot((dispose) => {
-      const [dockerHostSourceId] = createSignal<string | null>('host-1');
-      const [dockerUpdatesAvailable] = createSignal(4);
-      return {
-        dispose,
-        state: useResourceDetailDrawerDockerActionsState({
-          dockerHostSourceId,
-          dockerUpdatesAvailable,
-        }),
-      };
-    });
-
-    const queued = await scope.state.queueDockerUpdateAll();
-
-    expect(queued).toBe(false);
-    expect(scope.state.confirmUpdateAll()).toBe(false);
-    expect(scope.state.dockerActionNote()).toContain('per-container actions');
-    expect(scope.state.dockerActionError()).toBe('');
     scope.dispose();
   });
 });

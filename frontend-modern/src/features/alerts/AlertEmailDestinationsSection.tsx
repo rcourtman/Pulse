@@ -7,7 +7,6 @@ import type { UIEmailConfig } from './types';
 import { AlertDestinationOffSummary } from './AlertDestinationOffSummary';
 import {
   ALERT_DESTINATIONS_EMAIL_OFF_MESSAGE,
-  ALERT_DESTINATIONS_EMAIL_PANEL_DESCRIPTION,
   ALERT_DESTINATIONS_EMAIL_PANEL_TITLE,
   getAlertDestinationsStatusLabel,
   type AlertDestinationTestResult,
@@ -41,7 +40,6 @@ export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSecti
       id="email-notifications"
       titleId={titleId}
       title={ALERT_DESTINATIONS_EMAIL_PANEL_TITLE}
-      description={ALERT_DESTINATIONS_EMAIL_PANEL_DESCRIPTION}
       action={
         <Toggle
           checked={props.config.enabled}

@@ -270,7 +270,7 @@ func TestServiceStatusUsesLicensePeriodEndForActivationGrantDisplay(t *testing.T
 	grantExpiresAt := now.Add(72 * time.Hour).Unix()
 	periodEnd := now.Add(365 * 24 * time.Hour).Unix()
 
-	lic := grantClaimsToLicense(&GrantClaims{
+	lic := grantClaimsToLicenseWithContinuity(&GrantClaims{
 		LicenseID:        "lic_period_display",
 		Tier:             "pro",
 		State:            "active",
@@ -282,7 +282,7 @@ func TestServiceStatusUsesLicensePeriodEndForActivationGrantDisplay(t *testing.T
 		LicenseVersion:   1,
 		InstallationID:   "inst_period_display",
 		JTI:              "grant_period_display",
-	}, "header.payload.signature")
+	}, "header.payload.signature", ActivationContinuity{})
 	if lic.Claims.ExpiresAt != grantExpiresAt {
 		t.Fatalf("grant expiry changed: got %d want %d", lic.Claims.ExpiresAt, grantExpiresAt)
 	}

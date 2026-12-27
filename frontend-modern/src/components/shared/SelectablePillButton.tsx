@@ -30,5 +30,3 @@ export function SelectablePillButton(props: SelectablePillButtonProps) {
     </button>
   );
 }
-
-export default SelectablePillButton;

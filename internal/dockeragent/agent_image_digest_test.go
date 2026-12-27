@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/moby/moby/api/types/image"
@@ -21,7 +22,8 @@ func TestAgent_getImageRepoDigest_Error(t *testing.T) {
 		logger: zerolog.New(io.Discard),
 	}
 
-	got, _, _, _ := agent.getImageRepoDigest(context.Background(), "image-id", "nginx:latest")
+	digests, _, _, _ := agent.getImageRepoDigests(context.Background(), "image-id", "nginx:latest")
+	got := strings.Join(digests, ",")
 	if got != "" {
 		t.Fatalf("expected empty digest on error, got %q", got)
 	}
@@ -38,7 +40,8 @@ func TestAgent_getImageRepoDigest_NoRepoDigests(t *testing.T) {
 		logger: zerolog.New(io.Discard),
 	}
 
-	got, _, _, _ := agent.getImageRepoDigest(context.Background(), "image-id", "nginx:latest")
+	digests, _, _, _ := agent.getImageRepoDigests(context.Background(), "image-id", "nginx:latest")
+	got := strings.Join(digests, ",")
 	if got != "" {
 		t.Fatalf("expected empty digest for no RepoDigests, got %q", got)
 	}
@@ -55,7 +58,8 @@ func TestAgent_getImageRepoDigest_Match(t *testing.T) {
 		logger: zerolog.New(io.Discard),
 	}
 
-	got, _, _, _ := agent.getImageRepoDigest(context.Background(), "image-id", "nginx:latest")
+	digests, _, _, _ := agent.getImageRepoDigests(context.Background(), "image-id", "nginx:latest")
+	got := strings.Join(digests, ",")
 	if got != "sha256:abc" {
 		t.Fatalf("expected matching digest, got %q", got)
 	}
@@ -75,9 +79,9 @@ func TestAgent_getImageRepoDigest_FallbackToFirst(t *testing.T) {
 		logger: zerolog.New(io.Discard),
 	}
 
-	got, _, _, _ := agent.getImageRepoDigest(context.Background(), "image-id", "custom:latest")
-	if got != "sha256:first" {
-		t.Fatalf("expected fallback digest, got %q", got)
+	digests, _, _, _ := agent.getImageRepoDigests(context.Background(), "image-id", "custom:latest")
+	if len(digests) == 0 || digests[0] != "sha256:first" {
+		t.Fatalf("expected fallback digest first, got %v", digests)
 	}
 }
 
@@ -113,9 +117,6 @@ func TestAgent_getImageRepoDigests_MultipleDigestsForOneImage(t *testing.T) {
 	if arch != "amd64" || os != "linux" || variant != "" {
 		t.Fatalf("platform = %q/%q/%q, want amd64/linux/", arch, os, variant)
 	}
-	if got, _, _, _ := agent.getImageRepoDigest(context.Background(), "image-id", "postgres:16.15-alpine3.24"); got != "sha256:44c4" {
-		t.Fatalf("primary digest = %q, want sha256:44c4", got)
-	}
 }
 
 func TestAgent_getImageRepoDigest_InvalidRepoDigest(t *testing.T) {
@@ -129,7 +130,8 @@ func TestAgent_getImageRepoDigest_InvalidRepoDigest(t *testing.T) {
 		logger: zerolog.New(io.Discard),
 	}
 
-	got, _, _, _ := agent.getImageRepoDigest(context.Background(), "image-id", "nginx:latest")
+	digests, _, _, _ := agent.getImageRepoDigests(context.Background(), "image-id", "nginx:latest")
+	got := strings.Join(digests, ",")
 	if got != "" {
 		t.Fatalf("expected empty digest for invalid repo digest, got %q", got)
 	}

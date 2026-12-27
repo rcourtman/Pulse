@@ -31,12 +31,13 @@ func TestSampleMetricSeriesMatchesCanonicalPointSampler(t *testing.T) {
 		{resourceClass: "dockerContainer", resourceID: "api-service", metric: "netin"},
 	} {
 		t.Run(tc.resourceClass+"/"+tc.metric, func(t *testing.T) {
-			got := SampleMetricSeries(tc.resourceClass, tc.resourceID, tc.metric, timestamps)
+			sampler := MetricSampler{}
+			got := sampler.SampleMetricSeries(tc.resourceClass, tc.resourceID, tc.metric, timestamps)
 			if len(got) != len(timestamps) {
 				t.Fatalf("series length = %d, want %d", len(got), len(timestamps))
 			}
 			for i, at := range timestamps {
-				want := SampleMetric(tc.resourceClass, tc.resourceID, tc.metric, at)
+				want := sampler.SampleMetric(tc.resourceClass, tc.resourceID, tc.metric, at)
 				if math.Abs(got[i]-want) > 1e-12 {
 					t.Fatalf("point %d at %v = %v, want %v", i, at, got[i], want)
 				}
@@ -47,7 +48,7 @@ func TestSampleMetricSeriesMatchesCanonicalPointSampler(t *testing.T) {
 
 func TestSampleMetricSeriesEmptyInput(t *testing.T) {
 	t.Parallel()
-	if got := SampleMetricSeries("vm", "vm-1", "cpu", nil); got != nil {
+	if got := (MetricSampler{}).SampleMetricSeries("vm", "vm-1", "cpu", nil); got != nil {
 		t.Fatalf("empty series = %#v, want nil", got)
 	}
 }

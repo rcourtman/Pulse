@@ -11,13 +11,13 @@ vi.mock('@solidjs/router', () => ({
 }));
 
 describe('NotFound', () => {
-  it('renders a single PageHeader heading, matched path note, and workspace link', () => {
+  it('renders a single PageHeader heading, the address, and a way back', () => {
     render(() => <NotFound />);
 
     expect(screen.getAllByRole('heading')).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
-    expect(screen.getByText('No route matched /missing?from=test.')).toBeInTheDocument();
-    const action = screen.getByRole('button', { name: 'Go to workspace' });
+    expect(screen.getByText('/missing?from=test')).toBeInTheDocument();
+    const action = screen.getByRole('button', { name: 'Back to Pulse' });
     expect(action).toHaveClass('min-h-11');
 
     action.click();

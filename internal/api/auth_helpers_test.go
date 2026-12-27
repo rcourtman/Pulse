@@ -324,12 +324,13 @@ func TestGetCookieSettings(t *testing.T) {
 				req.TLS = &tls.ConnectionState{}
 			}
 
-			gotSecure, gotSameSite := getCookieSettings(req)
+			policy := getBrowserCookiePolicy(req)
+			gotSecure, gotSameSite := policy.secure, policy.sameSite
 			if gotSecure != tt.wantSecure {
-				t.Errorf("getCookieSettings() secure = %v, want %v", gotSecure, tt.wantSecure)
+				t.Errorf("getBrowserCookiePolicy() secure = %v, want %v", gotSecure, tt.wantSecure)
 			}
 			if gotSameSite != tt.wantSameSite {
-				t.Errorf("getCookieSettings() sameSite = %v, want %v", gotSameSite, tt.wantSameSite)
+				t.Errorf("getBrowserCookiePolicy() sameSite = %v, want %v", gotSameSite, tt.wantSameSite)
 			}
 		})
 	}

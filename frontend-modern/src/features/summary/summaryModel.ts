@@ -17,7 +17,6 @@ import {
 import { patrolChecksOfFinding } from '@/features/patrol/patrolNeeds';
 import {
   groupPatrolRoundIssues,
-  isPressingPatrolCheck,
   namePatrolThings,
 } from '@/features/patrol/patrolRoundsPresentation';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
@@ -160,7 +159,7 @@ interface SummaryUnread {
 
 export interface SummaryModel {
   needs: SummaryNeed[];
-  /** Backup checks stay together, separate from routine maintenance. */
+  /** Backups that didn't fail but need a look, separate from routine maintenance. */
   backupReview?: SummaryUpkeep;
   /** Nothing here is broken. It never raises the alarm and never sends one. */
   upkeep: SummaryUpkeep[];
@@ -756,7 +755,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
         href: hrefFor(resource),
       };
     });
-    if (group.id === 'backup') {
+    if (!group.pressing && group.id === 'backup') {
       backupReview = {
         id: group.id,
         text: `Review backups for ${plural(things.length, 'system', 'systems')}`,
@@ -764,7 +763,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       };
       continue;
     }
-    if (!isPressingPatrolCheck(group.id)) {
+    if (!group.pressing) {
       upkeep.push({ id: group.id, text: group.title, things });
       continue;
     }
@@ -773,7 +772,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       add(id, {
         tone: 'warning',
         source: 'Patrol',
-        harm: group.id === 'disk' ? FILLING : BROKEN,
+        harm: group.id === 'disk' ? FILLING : group.id === 'backup' ? AT_RISK : BROKEN,
         subject: name,
         ...(where ? { where } : {}),
         text: withoutSubject(text.replace(/^It /, `${name} `), name),

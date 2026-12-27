@@ -12,12 +12,12 @@ import {
 describe('formatPowerOnHours', () => {
   it('returns hours for less than 24 hours', () => {
     expect(formatPowerOnHours(0)).toBe('0 hours');
-    expect(formatPowerOnHours(1)).toBe('1 hours');
+    expect(formatPowerOnHours(1)).toBe('1 hour');
     expect(formatPowerOnHours(23)).toBe('23 hours');
   });
 
   it('returns days for 24+ hours', () => {
-    expect(formatPowerOnHours(24)).toBe('1 days');
+    expect(formatPowerOnHours(24)).toBe('1 day');
     expect(formatPowerOnHours(48)).toBe('2 days');
     expect(formatPowerOnHours(168)).toBe('7 days');
   });
@@ -131,6 +131,10 @@ describe('formatAnomalyRatio', () => {
   it('returns ↑ for less than 1.5x ratio', () => {
     expect(formatAnomalyRatio({ baseline_mean: 100, current_value: 140 })).toBe('↑');
     expect(formatAnomalyRatio({ baseline_mean: 100, current_value: 120 })).toBe('↑');
+  });
+
+  it('points down when the reading is below its usual level', () => {
+    expect(formatAnomalyRatio({ baseline_mean: 95, current_value: 88 })).toBe('↓');
   });
 });
 
@@ -343,5 +347,17 @@ describe('normalizeDiskArray', () => {
     expect(formatBytes(Number.NaN)).toBe('0 B');
     expect(formatBytes(0.5, 1)).toBe('0.5 B');
     expect(formatBytes(1024 ** 6, 0)).toBe('1024 PB');
+  });
+
+  it('moves up a unit instead of showing 1024 of the smaller one', () => {
+    expect(formatBytes(1024 ** 2 - 1)).toBe('1.00 MB');
+    expect(formatBytes(1024 ** 4 - 1)).toBe('1.00 TB');
+    expect(formatBytes(1023.6)).toBe('1.00 KB');
+    expect(formatBytes(1023 * 1024)).toBe('1023 KB');
+  });
+
+  it('shows whole bytes without decimals', () => {
+    expect(formatBytes(5)).toBe('5 B');
+    expect(formatBytes(42)).toBe('42 B');
   });
 });

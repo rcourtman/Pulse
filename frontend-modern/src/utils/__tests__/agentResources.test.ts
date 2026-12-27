@@ -8,7 +8,6 @@ import {
   getExplicitAgentIdFromResource,
   getExplicitResourceClusterName,
   getPreferredResourceClusterName,
-  hasDockerWorkloadsScope,
   hasDockerRuntimeHostEvidence,
   hasAgentFacet,
   hasPulseAgentSourceEvidence,
@@ -254,43 +253,6 @@ describe('agentResources', () => {
         }),
       ),
     ).toBe('Core Fabric');
-  });
-
-  it('detects docker workloads scope from explicit docker facets instead of source lists', () => {
-    expect(
-      hasDockerWorkloadsScope(
-        makeResource({
-          type: 'agent',
-          platformData: {
-            docker: { hostname: 'tower' },
-          },
-        }),
-      ),
-    ).toBe(true);
-
-    expect(
-      hasDockerWorkloadsScope(
-        makeResource({
-          type: 'agent',
-          platformData: {
-            agent: { hostname: 'tower' },
-          },
-        }),
-      ),
-    ).toBe(false);
-
-    expect(
-      hasDockerWorkloadsScope(
-        makeResource({
-          type: 'agent',
-          docker: {},
-          platformData: {
-            docker: {},
-            agent: { hostname: 'tower' },
-          },
-        }),
-      ),
-    ).toBe(false);
   });
 
   it('detects agent facets without relying on node-only typing', () => {

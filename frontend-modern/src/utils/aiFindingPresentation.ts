@@ -10,7 +10,6 @@ import { formatAbsoluteTime, formatBytes, formatTimeUntil } from '@/utils/format
 import { getServerNow } from '@/utils/relativeTimeClock';
 
 const DEFAULT_BADGE_CLASSES = 'border-border bg-surface-alt text-muted';
-const DEFAULT_LOOP_STATE_CLASSES = 'border-border bg-surface-alt text-muted';
 const DEFAULT_FINDING_STATUS_LABEL = 'Dismissed';
 const DEFAULT_BADGE_TONE: MetadataBadgeTone = 'muted';
 
@@ -21,21 +20,6 @@ const FINDING_SOURCE_LABELS: Record<string, string> = {
   'ai-chat': 'Pulse Assistant',
   correlation: 'Correlation',
   forecast: 'Forecast',
-};
-
-const FINDING_SOURCE_CLASSES: Record<string, string> = {
-  threshold:
-    'border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-800 dark:bg-orange-900 dark:text-orange-300',
-  'ai-patrol':
-    'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-300',
-  anomaly:
-    'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-300',
-  'ai-chat':
-    'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-800 dark:bg-teal-900/25 dark:text-teal-300',
-  correlation:
-    'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-900/25 dark:text-sky-300',
-  forecast:
-    'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/25 dark:text-emerald-300',
 };
 
 const FINDING_SOURCE_TONES: Record<string, MetadataBadgeTone> = {
@@ -63,25 +47,6 @@ const FINDING_SEVERITY_TONES: Record<string, MetadataBadgeTone> = {
   watch: 'neutral',
 };
 
-const FINDING_SEVERITY_TONE_CLASSES: Record<string, string> = {
-  critical: 'bg-red-100 text-red-700 dark:bg-red-900/25 dark:text-red-300',
-  warning: 'bg-amber-100 text-amber-700 dark:bg-amber-900/25 dark:text-amber-300',
-  info: 'bg-blue-100 text-blue-700 dark:bg-blue-900/25 dark:text-blue-300',
-  watch: 'bg-surface-alt text-base-content',
-};
-
-const INVESTIGATION_STATUS_CLASSES: Record<InvestigationStatus, string> = {
-  pending: 'border-border bg-surface-alt text-muted',
-  running:
-    'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-300',
-  completed:
-    'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/25 dark:text-green-300',
-  failed:
-    'border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-900/25 dark:text-red-300',
-  needs_attention:
-    'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/25 dark:text-amber-300',
-};
-
 const INVESTIGATION_STATUS_TONES: Record<InvestigationStatus, MetadataBadgeTone> = {
   pending: 'muted',
   running: 'info',
@@ -96,28 +61,6 @@ const INVESTIGATION_STATUS_LABELS: Record<InvestigationStatus, string> = {
   completed: 'Completed',
   failed: 'Failed',
   needs_attention: 'Needs Attention',
-};
-
-const FINDING_LOOP_STATE_CLASSES: Record<string, string> = {
-  detected:
-    'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-300',
-  investigating:
-    'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-900/25 dark:text-indigo-300',
-  remediation_planned:
-    'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/25 dark:text-amber-300',
-  remediating:
-    'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/25 dark:text-amber-300',
-  remediation_failed:
-    'border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-900/25 dark:text-red-300',
-  needs_attention:
-    'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/25 dark:text-amber-300',
-  timed_out: 'border-border bg-surface-alt text-base-content',
-  resolved:
-    'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/25 dark:text-green-300',
-  dismissed: 'border-border bg-surface-alt text-muted',
-  snoozed:
-    'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-300',
-  suppressed: 'border-border bg-surface-alt text-muted',
 };
 
 const FINDING_LOOP_STATE_TONES: Record<string, MetadataBadgeTone> = {
@@ -155,14 +98,6 @@ const FINDING_LIFECYCLE_LABELS: Record<string, string> = {
   content_replaced: 'Re-detected with different details',
 };
 
-const FINDING_STATUS_BADGE_CLASSES: Record<string, string> = {
-  resolved:
-    'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/25 dark:text-green-300',
-  snoozed:
-    'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-300',
-  dismissed: DEFAULT_BADGE_CLASSES,
-};
-
 const FINDING_STATUS_BADGE_TONES: Record<string, MetadataBadgeTone> = {
   resolved: 'success',
   snoozed: 'info',
@@ -189,32 +124,6 @@ const INVESTIGATION_OUTCOME_LABELS: Record<InvestigationOutcome, string> = {
   fix_verified: 'Fix verified',
   fix_verification_failed: 'Verification failed',
   fix_verification_unknown: 'Verification unknown',
-};
-
-const INVESTIGATION_OUTCOME_CLASSES: Record<InvestigationOutcome, string> = {
-  resolved:
-    'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/25 dark:text-green-300',
-  fix_queued:
-    'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-300',
-  fix_executed:
-    'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/25 dark:text-emerald-300',
-  fix_failed:
-    'border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-900/25 dark:text-red-300',
-  fix_rejected:
-    'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/25 dark:text-amber-300',
-  needs_attention:
-    'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/25 dark:text-amber-300',
-  cannot_fix: 'border-border bg-surface-alt text-muted',
-  timed_out: 'border-border bg-surface-alt text-base-content',
-  unclassified:
-    'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/25 dark:text-amber-300',
-  interrupted: 'border-border bg-surface-alt text-base-content',
-  fix_verified:
-    'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/25 dark:text-green-300',
-  fix_verification_failed:
-    'border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-900/25 dark:text-red-300',
-  fix_verification_unknown:
-    'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/25 dark:text-amber-300',
 };
 
 const INVESTIGATION_OUTCOME_TONES: Record<InvestigationOutcome, MetadataBadgeTone> = {
@@ -245,13 +154,6 @@ const FINDING_RESOURCE_CRITICALITY_SORT_ORDER: Record<string, number> = {
   medium: 1,
   '': 2,
   low: 3,
-};
-
-const FINDING_SEVERITY_COMPACT_LABELS: Record<string, string> = {
-  critical: 'CRIT',
-  warning: 'WARN',
-  watch: 'WATCH',
-  info: 'INFO',
 };
 
 const INVESTIGATION_OUTCOME_SORT_ORDER: Record<string, number> = {
@@ -290,12 +192,6 @@ interface FindingCountdownPresentation {
   title: string;
 }
 
-interface PatrolFindingClassification {
-  kind: 'runtime' | 'infrastructure';
-  label: string;
-  badgeClasses: string;
-}
-
 interface FindingSubjectPresentation {
   label: string;
 }
@@ -313,10 +209,6 @@ interface FindingManualControlsPresentation {
   acknowledge: boolean;
   snooze: boolean;
   dismiss: boolean;
-}
-
-interface PatrolFindingsBadgePresentation {
-  tone: 'danger' | 'warning' | 'info' | 'muted';
 }
 
 export interface PatrolFindingDisplayGroup<TFinding> {
@@ -348,9 +240,6 @@ interface FindingPatrolWorkflowPresentation {
 
 export const getFindingSourceLabel = (source: UnifiedFinding['source'] | string): string =>
   FINDING_SOURCE_LABELS[source] || source;
-
-export const getFindingSourceBadgeClasses = (source: UnifiedFinding['source'] | string): string =>
-  FINDING_SOURCE_CLASSES[source] || FINDING_SOURCE_CLASSES['ai-patrol'];
 
 export const getFindingSourceBadgeTone = (
   source: UnifiedFinding['source'] | string,
@@ -395,18 +284,11 @@ export const getFindingSeverityPresentation = (
   };
 };
 
-export const getFindingStatusBadgeClasses = (status: string): string =>
-  FINDING_STATUS_BADGE_CLASSES[status] || DEFAULT_BADGE_CLASSES;
-
 export const getFindingStatusBadgeTone = (status: string): MetadataBadgeTone =>
   FINDING_STATUS_BADGE_TONES[status] || DEFAULT_BADGE_TONE;
 
 export const getFindingStatusLabel = (status: string): string =>
   FINDING_STATUS_LABELS[status] || DEFAULT_FINDING_STATUS_LABEL;
-
-export const getFindingSeverityToneClasses = (
-  severity: UnifiedFinding['severity'] | string,
-): string => FINDING_SEVERITY_TONE_CLASSES[severity] || 'bg-surface-alt text-muted';
 
 export const getFindingSeveritySortOrder = (
   severity: UnifiedFinding['severity'] | string,
@@ -424,46 +306,6 @@ export const getFindingResourceCriticalitySortOrder = (
 export const getFindingActiveRuntimeSortOrder = (
   finding: Pick<UnifiedFinding, 'status' | 'resourceId' | 'resourceName' | 'title'>,
 ): number => (finding.status === 'active' && isPatrolRuntimeFinding(finding) ? 0 : 1);
-
-export const getPatrolFindingsBadgePresentation = (
-  findings: Pick<UnifiedFinding, 'status' | 'severity' | 'resourceId' | 'resourceName' | 'title'>[],
-): PatrolFindingsBadgePresentation => {
-  const activeFindings = findings.filter((finding) => finding.status === 'active');
-  if (
-    activeFindings.some(
-      (finding) => finding.severity === 'critical' && !isPatrolRuntimeFinding(finding),
-    )
-  ) {
-    return { tone: 'danger' };
-  }
-  if (
-    activeFindings.some(
-      (finding) => finding.severity === 'critical' && isPatrolRuntimeFinding(finding),
-    )
-  ) {
-    return { tone: 'info' };
-  }
-  if (
-    activeFindings.some(
-      (finding) => finding.severity === 'warning' && !isPatrolRuntimeFinding(finding),
-    )
-  ) {
-    return { tone: 'warning' };
-  }
-  if (
-    activeFindings.some(
-      (finding) => finding.severity === 'warning' && isPatrolRuntimeFinding(finding),
-    )
-  ) {
-    return { tone: 'info' };
-  }
-
-  return { tone: 'muted' };
-};
-
-export const getFindingSeverityCompactLabel = (
-  severity: UnifiedFinding['severity'] | string,
-): string => FINDING_SEVERITY_COMPACT_LABELS[severity] || String(severity).toUpperCase();
 
 export const isPatrolRuntimeFinding = (
   finding: Pick<UnifiedFinding, 'resourceId' | 'resourceName' | 'title'>,
@@ -495,22 +337,6 @@ export const normalizePatrolRuntimeFindingLabel = (title: string | undefined): s
 
   return normalizedTitle || rawTitle;
 };
-
-export const getPatrolFindingClassification = (
-  finding: Pick<UnifiedFinding, 'resourceId' | 'resourceName' | 'title'>,
-): PatrolFindingClassification =>
-  isPatrolRuntimeFinding(finding)
-    ? {
-        kind: 'runtime',
-        label: 'Patrol runtime',
-        badgeClasses:
-          'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-900/25 dark:text-sky-300',
-      }
-    : {
-        kind: 'infrastructure',
-        label: 'Infrastructure',
-        badgeClasses: DEFAULT_BADGE_CLASSES,
-      };
 
 export const getFindingSubjectPresentation = (
   finding: Pick<UnifiedFinding, 'resourceId' | 'resourceName' | 'resourceType' | 'title'>,
@@ -1196,9 +1022,6 @@ export const getFindingSnoozePresentation = (
   return { label: `snoozed, returns ${formatTimeUntil(until, { compact: true, now })}`, title };
 };
 
-export const getInvestigationStatusBadgeClasses = (status: InvestigationStatus): string =>
-  INVESTIGATION_STATUS_CLASSES[status] || DEFAULT_BADGE_CLASSES;
-
 export const getInvestigationStatusBadgeTone = (
   status: InvestigationStatus | string,
 ): MetadataBadgeTone =>
@@ -1206,11 +1029,6 @@ export const getInvestigationStatusBadgeTone = (
 
 export const getInvestigationStatusLabel = (status: InvestigationStatus | string): string =>
   INVESTIGATION_STATUS_LABELS[status as InvestigationStatus] || String(status);
-
-export const getInvestigationOutcomeBadgeClasses = (
-  outcome: InvestigationOutcome | string,
-): string =>
-  INVESTIGATION_OUTCOME_CLASSES[outcome as InvestigationOutcome] || DEFAULT_BADGE_CLASSES;
 
 export const getInvestigationOutcomeBadgeTone = (
   outcome: InvestigationOutcome | string,
@@ -1505,9 +1323,6 @@ export const getFindingPatrolWorkflowPresentation = (
       return undefined;
   }
 };
-
-export const getFindingLoopStateBadgeClasses = (loopState: string): string =>
-  FINDING_LOOP_STATE_CLASSES[loopState] || DEFAULT_LOOP_STATE_CLASSES;
 
 export const getFindingLoopStateBadgeTone = (loopState: string): MetadataBadgeTone =>
   FINDING_LOOP_STATE_TONES[loopState] || DEFAULT_BADGE_TONE;

@@ -107,6 +107,29 @@ func stabilizeGuestLowTrustMemory(
 	return currentUsed, currentSource, nil
 }
 
+// lockedVMKeepsProxmoxMemory reports whether a locked VM's status memory is the
+// reading it had anyway. Proxmox measures memory the same way whatever the
+// config lock says. The value is withheld only where it would stand in for the
+// guest-agent reading the lock defers.
+func lockedVMKeepsProxmoxMemory(status *proxmox.VMStatus, source string, previous *GuestMemorySnapshot) bool {
+	if status == nil || !isProxmoxStatusMemorySource(source) {
+		return false
+	}
+	if !status.Agent.IsEnabled() {
+		return true
+	}
+	return previous != nil && previous.Status == "running" && isProxmoxStatusMemorySource(previous.MemorySource)
+}
+
+func isProxmoxStatusMemorySource(source string) bool {
+	switch CanonicalMemorySource(source) {
+	case "status-mem", "status-freemem":
+		return true
+	default:
+		return false
+	}
+}
+
 // A retained snapshot is a wrapper around an original observation, not a
 // downgrade of that observation's origin. The caller still checks its original
 // age and capacity; neither this wrapper nor RetrievedAt can renew the sample.

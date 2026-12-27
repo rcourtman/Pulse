@@ -144,7 +144,7 @@ func TestCleanToolCallArtifactsCleansDecorativeOperationalSymbols(t *testing.T) 
 	}
 }
 
-func TestContainsToolCallMarker(t *testing.T) {
+func TestToolCallArtifactIndexDetectsMarkers(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name     string
@@ -185,9 +185,9 @@ func TestContainsToolCallMarker(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := containsToolCallMarker(tt.input)
+			got := toolCallArtifactIndex(tt.input) >= 0
 			if got != tt.expected {
-				t.Errorf("containsToolCallMarker(%q) = %v, want %v", tt.input, got, tt.expected)
+				t.Errorf("toolCallArtifactIndex(%q) >= 0 = %v, want %v", tt.input, got, tt.expected)
 			}
 		})
 	}

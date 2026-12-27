@@ -80,6 +80,16 @@ func pbsDatastoreStatus(ds pbs.Datastore) string {
 	return "available"
 }
 
+// pbsDatastoreUsage matches the PBS dashboard, which divides by used plus
+// available. The filesystem total also counts blocks reserved for root (5% by
+// default on ext4), which backups can never use.
+func pbsDatastoreUsage(total, used, avail int64) float64 {
+	if total <= 0 {
+		return 0
+	}
+	return safePercentage(float64(used), float64(used)+float64(avail))
+}
+
 func pbsJobHealthEvidenceFromFacts(facts []pbs.JobHealthEvidence, observedAt time.Time) []models.PBSJobHealthEvidence {
 	if len(facts) == 0 {
 		return []models.PBSJobHealthEvidence{}
@@ -163,6 +173,10 @@ func pbsJobHealthPosture(fact pbs.JobHealthEvidence, freshness models.PBSJobHeal
 	}
 	switch outcome {
 	case "":
+		// PBS names the run in progress but has no result for it yet.
+		if fact.LastRunUPID != "" && fact.LastRunEndtime == 0 && fact.TaskEndTime == 0 {
+			return "healthy", "running"
+		}
 		return "unknown", "no-run-observed"
 	case "ok":
 		return "healthy", "last-run-success"
@@ -705,7 +719,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 					Total:               total,
 					Used:                used,
 					Free:                avail,
-					Usage:               safePercentage(float64(used), float64(total)),
+					Usage:               pbsDatastoreUsage(total, used, avail),
 					Status:              pbsDatastoreStatus(ds),
 					Error:               ds.Error,
 					DeduplicationFactor: ds.DeduplicationFactor,
@@ -1061,18 +1075,40 @@ func (m *Monitor) publishPBSConnectionOutcome(instance models.PBSInstance, pollE
 	}
 
 	m.setProviderConnectionHealth(InstanceTypePBS, instance.Name, connected)
-	m.state.UpdatePBSInstance(instance)
+	stored := instance
+	if !connected {
+		stored = m.keepLastPBSReading(instance)
+	}
+	m.state.UpdatePBSInstance(stored)
 	log.Info().
 		Str("instance", instance.Name).
 		Str("id", instance.ID).
 		Bool("connected", connected).
-		Int("datastores", len(instance.Datastores)).
+		Int("datastores", len(stored.Datastores)).
 		Msg("PBS instance updated in state")
 
 	if m.alertManager != nil {
 		m.ensurePBSInstancePublishedForAlerts(instance)
 		m.alertManager.CheckPBS(instance)
 	}
+}
+
+// keepLastPBSReading carries the last datastores, version and reading time into
+// a failed poll. A server that does not answer has not lost its datastores, and
+// moving LastSeen forward would present the old figures as current.
+func (m *Monitor) keepLastPBSReading(instance models.PBSInstance) models.PBSInstance {
+	previous, ok := m.state.PBSInstanceByID(instance.ID)
+	if !ok {
+		return instance
+	}
+	instance.LastSeen = previous.LastSeen
+	if len(instance.Datastores) == 0 {
+		instance.Datastores = previous.Datastores
+	}
+	if instance.Version == "" || instance.Version == "unknown" {
+		instance.Version = previous.Version
+	}
+	return instance
 }
 
 // replacePMGClient installs or clears a PMG client under the monitor lock so
@@ -1123,6 +1159,10 @@ func (m *Monitor) publishPMGStartupFailure(pmgInst config.PMGInstance, monErr er
 		m.alertManager.CheckPMGWithNodeQueueObservations(offline, nil)
 	}
 }
+
+// pmgMailCountHours is how many full hours /statistics/mailcount covers when
+// asked without a start or end time.
+const pmgMailCountHours = 24
 
 // pmgPollClient is the existing read-only PMG collection boundary.
 type pmgPollClient interface {
@@ -1324,14 +1364,14 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 	if len(cluster) > 0 {
 		nodes := make([]models.PMGNodeStatus, 0, len(cluster))
 		for _, entry := range cluster {
-			status := strings.ToLower(strings.TrimSpace(entry.Type))
-			if status == "" {
-				status = "online"
-			}
 			node := models.PMGNodeStatus{
 				Name:   entry.Name,
-				Status: status,
+				Status: entry.Status(),
 				Role:   entry.Type,
+				Uptime: entry.Uptime.Int64(),
+			}
+			if len(entry.LoadAvg) > 0 {
+				node.LoadAvg = fmt.Sprintf("%.2f", entry.LoadAvg[0].Float64())
 			}
 
 			backupNodes[entry.Name] = struct{}{}
@@ -1483,7 +1523,9 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 			}
 		}
 
-		if counts, err := client.GetMailCount(ctx, 86400); err != nil {
+		// timespan is the width of one bucket; the window defaults to the last
+		// 24 full hours.
+		if counts, err := client.GetMailCount(ctx, 3600); err != nil {
 			recordReadError("pmg_mail_count", err)
 			if debugEnabled {
 				logger.Debug().Err(err).Str("instance", instanceName).Msg("failed to fetch PMG mail count data")
@@ -1491,6 +1533,11 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 		} else if len(counts) > 0 {
 			points := make([]models.PMGMailCountPoint, 0, len(counts))
 			for _, entry := range counts {
+				// PMG closes the series with an always-empty bucket for the
+				// hour in progress. It is not a reading of zero mail.
+				if entry.Index.Int() >= pmgMailCountHours {
+					continue
+				}
 				ts := time.Unix(entry.Time.Int64(), 0)
 				points = append(points, models.PMGMailCountPoint{
 					Timestamp:   ts,
@@ -1579,10 +1626,10 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 				}
 				domainStats = append(domainStats, models.PMGDomainStat{
 					Domain:     d,
-					MailCount:  entry.Count.Float64(),
-					SpamCount:  entry.SpamCount.Float64(),
-					VirusCount: entry.VirusCount.Float64(),
-					Bytes:      entry.Bytes.Float64(),
+					MailCount:  entry.CountIn.Float64() + entry.CountOut.Float64(),
+					SpamCount:  entry.SpamIn.Float64() + entry.SpamOut.Float64(),
+					VirusCount: entry.VirusIn.Float64() + entry.VirusOut.Float64(),
+					Bytes:      entry.BytesIn.Float64() + entry.BytesOut.Float64(),
 				})
 			}
 			pmgInst.DomainStats = domainStats

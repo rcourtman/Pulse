@@ -125,7 +125,14 @@ func TestSwarmClusterScopedDedupe_NoChangeEmissionAcrossLastSeenJitter(t *testin
 		for id := range union {
 			before, beforeOK := beforeByID[id]
 			after, afterOK := afterByID[id]
-			change := buildResourceChange(before, beforeOK, after, afterOK, base.Add(offset), nil, SourcePulseDiff, "")
+			var beforeResource, afterResource *Resource
+			if beforeOK {
+				beforeResource = &before
+			}
+			if afterOK {
+				afterResource = &after
+			}
+			change := buildResourceChangePtr(beforeResource, afterResource, base.Add(offset), nil, SourcePulseDiff, "")
 			if change != nil {
 				t.Fatalf("poll %d: unexpected %s change for %s: from=%q to=%q reason=%q",
 					poll, change.Kind, id, change.From, change.To, change.Reason)

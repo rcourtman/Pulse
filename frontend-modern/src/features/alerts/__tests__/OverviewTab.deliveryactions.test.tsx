@@ -136,9 +136,7 @@ describe('OverviewTab delivery health actions', () => {
     expect(screen.getByRole('button', { name: 'Retry retained deliveries' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Dismiss retained failures' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Refresh delivery status' })).toBeNull();
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Most common failure (7d): Connectivity failure (1).',
-    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Connectivity failure (1)');
   });
   for (const action of [
     {

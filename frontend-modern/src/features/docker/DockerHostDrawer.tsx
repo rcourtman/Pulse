@@ -145,7 +145,7 @@ export const DockerHostDrawer: Component<DockerHostDrawerProps> = (props) => {
             <WebInterfaceUrlField
               metadataKind="docker-host"
               metadataId={metadataId()}
-              targetLabel={displayName()}
+              targetLabel="host"
               customUrl={customUrl()}
               onCustomUrlChange={props.onCustomUrlChange}
             />

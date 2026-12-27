@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"sync"
 	"time"
 
@@ -823,11 +822,4 @@ func minFloat(a, b float64) float64 {
 		return a
 	}
 	return b
-}
-
-// SortEventsByTimestamp sorts events by timestamp (newest first)
-func SortEventsByTimestamp(events []ProxmoxEvent) {
-	sort.Slice(events, func(i, j int) bool {
-		return events[i].Timestamp.After(events[j].Timestamp)
-	})
 }

@@ -323,7 +323,7 @@ func TestUpdateDetectionHandlers_WithMonitorState(t *testing.T) {
 
 	monitor := &monitoring.Monitor{}
 	setUnexportedField(t, monitor, "state", state)
-	handler := NewUpdateDetectionHandlers(monitor, registry)
+	handler := &UpdateDetectionHandlers{monitor: monitor, readState: registry}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/infra-updates?agentId=host-1", nil)
 	rr := httptest.NewRecorder()

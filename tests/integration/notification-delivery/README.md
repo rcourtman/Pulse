@@ -31,7 +31,8 @@ bash tests/integration/notification-delivery/run.sh ./pulse ./delivery-all all
 
 Allow over two hours for the full run. The outage uses wall time. Run the
 offline tests for the fixtures from `tests/integration/notification-delivery`
-with `python3 -B -m unittest discover -s __tests__`.
+with `python3 -B -m unittest discover -s __tests__` and
+`node --test __tests__/browser.test.cjs`.
 
 The runner clears the process environment, mounts only the executable, system
 dependencies, test files, browser and evidence directory, and starts a private

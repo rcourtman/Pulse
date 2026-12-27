@@ -2,6 +2,7 @@ import { A } from '@solidjs/router';
 import { For, Show, createEffect, createMemo, createSignal, on, type Component } from 'solid-js';
 import { getPatrolLog, type PatrolLogEntry } from '@/api/patrol';
 import { Button } from '@/components/shared/Button';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { SelectablePillButton } from '@/components/shared/SelectablePillButton';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
@@ -9,6 +10,7 @@ import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { PatrolCard, PatrolDisclosure } from './PatrolCard';
+import { isPatrolReadUnavailable } from './patrolReadAccess';
 import { patrolRoundCheckLabel } from './patrolRoundsPresentation';
 import { buildPatrolWorkspacePath } from './patrolWorkspaceRouting';
 import { usePatrolResourceName } from './usePatrolResourceName';
@@ -110,18 +112,37 @@ const LogEntry: Component<{
 /** Reads the log now, and again whenever Patrol finishes a round. */
 function usePatrolLog() {
   const [entries, setEntries] = createSignal<PatrolLogEntry[]>([]);
+  // An empty log and one that never arrived are different things to say.
+  const [state, setState] = createSignal<'reading' | 'read' | 'failed' | 'hidden'>('reading');
+  const load = async () => {
+    try {
+      setEntries(await getPatrolLog());
+      setState('read');
+    } catch (cause) {
+      // Without permission, or on an older server, there is no log to speak of.
+      setState(isPatrolReadUnavailable(cause) ? 'hidden' : 'failed');
+    }
+  };
   createEffect(
     on(
       () => patrolRoundsStore.rounds()?.completed_at,
-      () => {
-        void getPatrolLog()
-          .then(setEntries)
-          .catch(() => undefined);
-      },
+      () => void load(),
     ),
   );
-  return entries;
+  return { entries, state, load };
 }
+
+const LogUnread: Component<{ onRetry: () => void; class?: string }> = (props) => (
+  <InlineNotice
+    tone="warning"
+    role="alert"
+    class={props.class}
+    actionLabel="Try again"
+    actionOnClick={props.onRetry}
+  >
+    Pulse could not load what Patrol did. This does not mean it did nothing.
+  </InlineNotice>
+);
 
 const RECENT_MS = 7 * 24 * 60 * 60_000;
 const HANDLED = 4;
@@ -129,7 +150,7 @@ const HANDLED = 4;
 /** What Patrol did by itself this week. */
 export const PatrolHandledPanel: Component = () => {
   const now = useRelativeTimeNow();
-  const entries = usePatrolLog();
+  const { entries, state, load } = usePatrolLog();
   const Name = usePatrolResourceName();
   const handled = createMemo(() =>
     entries().filter(
@@ -140,7 +161,7 @@ export const PatrolHandledPanel: Component = () => {
   );
 
   return (
-    <Show when={patrolRoundsStore.on() && handled().length > 0}>
+    <Show when={patrolRoundsStore.on() && (handled().length > 0 || state() === 'failed')}>
       <PatrolCard
         id="patrol-handled-title"
         title="Done for you this week"
@@ -154,6 +175,9 @@ export const PatrolHandledPanel: Component = () => {
           </A>
         }
       >
+        <Show when={state() === 'failed'}>
+          <LogUnread class="m-3" onRetry={() => void load()} />
+        </Show>
         <ol class="divide-y divide-border">
           <For each={handled().slice(0, HANDLED)}>
             {(entry) => <LogEntry entry={entry} Name={Name} />}
@@ -166,7 +190,7 @@ export const PatrolHandledPanel: Component = () => {
 
 /** What Patrol noticed and did, newest first. */
 export const PatrolLogPanel: Component = () => {
-  const entries = usePatrolLog();
+  const { entries, state, load } = usePatrolLog();
   const Name = usePatrolResourceName();
   const [showsAll, setShowsAll] = createSignal(false);
   const [onlyUpdates, setOnlyUpdates] = createSignal(false);
@@ -175,7 +199,7 @@ export const PatrolLogPanel: Component = () => {
   const visible = createMemo(() => (showsAll() ? listed() : listed().slice(0, PREVIEW)));
 
   return (
-    <Show when={entries().length > 0}>
+    <Show when={entries().length > 0 || state() === 'failed'}>
       <PatrolCard
         id="patrol-log-title"
         title="What Patrol noticed and did"
@@ -201,6 +225,9 @@ export const PatrolLogPanel: Component = () => {
           </Show>
         }
       >
+        <Show when={state() === 'failed'}>
+          <LogUnread class="m-3" onRetry={() => void load()} />
+        </Show>
         <ol class="divide-y divide-border">
           <For each={visible()}>{(entry) => <LogEntry entry={entry} Name={Name} />}</For>
         </ol>

@@ -509,15 +509,14 @@ export function DockerApplications(props: {
       ),
   );
 
-  const applicationsByPath = createMemo(
-    () => new Map(appEntries().map((entry) => [entry.path, entry.app])),
+  const entriesByPath = createMemo(
+    () => new Map(appEntries().map((entry) => [entry.path, entry] as const)),
   );
 
   const selection = createMemo(() => {
     if (typeof params.runtime !== 'string' || typeof params.project !== 'string') return undefined;
-    return applicationsByPath().get(
-      applicationPath({ hostId: params.runtime, project: params.project }),
-    );
+    return entriesByPath().get(applicationPath({ hostId: params.runtime, project: params.project }))
+      ?.app;
   });
 
   const filterEntries = (filter: DockerApplicationStatusFilter) => {
@@ -530,6 +529,9 @@ export function DockerApplications(props: {
   };
 
   const filteredEntries = createMemo(() => filterEntries(statusFilter()));
+  // Every live update builds new entries. Rows key on the path, so a row and
+  // the keyboard focus inside it survive the update.
+  const filteredPaths = createMemo(() => filteredEntries().map((entry) => entry.path));
   const hasStaleDisplayedApplications = createMemo(() =>
     filteredEntries().some((entry) => Boolean(entry.staleness)),
   );
@@ -669,106 +671,115 @@ export function DockerApplications(props: {
                   </>
                 }
                 body={
-                  <For each={filteredEntries()}>
-                    {(entry) => (
-                      <TableRow
-                        class="cursor-pointer text-[11px] sm:text-xs"
-                        data-docker-application-row={entry.app.project}
-                        onClick={(event) => {
-                          if ((event.target as HTMLElement | null)?.closest('a,button')) return;
-                          navigate(entry.path);
-                        }}
-                      >
-                        <TableCell class={getPlatformTableCellClassForKind('name')}>
-                          <div class="flex min-w-0 items-start gap-2 sm:items-center">
-                            <StatusDot
-                              size="sm"
-                              variant={entry.variant}
-                              title={entry.statusDetail}
-                              class="mt-1 sm:mt-0"
-                              ariaHidden
-                            />
-                            <div class="flex min-w-0 flex-1 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-2">
-                              <A
-                                href={entry.path}
-                                class="block max-w-full truncate rounded-xs font-semibold text-base-content hover:text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:hover:text-blue-400"
-                                title={entry.app.project}
-                              >
-                                {entry.app.project}
-                              </A>
-                              <Show when={entry.attentionCount > 0 && entry.staleness}>
-                                <DockerStaleDataCue notice={entry.staleness} scope="application" />
-                              </Show>
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell class={getPlatformTableCellClassForKind('text')}>
-                          <span class="block truncate text-muted" title={entry.hostLabel}>
-                            {entry.hostLabel}
-                          </span>
-                        </TableCell>
-                        <TableCell
-                          class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content tabular-nums sm:table-cell`}
+                  <For each={filteredPaths()}>
+                    {(path) => {
+                      const entry = createMemo<ReturnType<typeof appEntries>[number]>(
+                        (previous) => entriesByPath().get(path) ?? previous,
+                        entriesByPath().get(path)!,
+                      );
+                      return (
+                        <TableRow
+                          class="cursor-pointer text-[11px] sm:text-xs"
+                          data-docker-application-row={entry().app.project}
+                          onClick={(event) => {
+                            if ((event.target as HTMLElement | null)?.closest('a,button')) return;
+                            navigate(entry().path);
+                          }}
                         >
-                          <Show when={entry.serviceCount > 0} fallback="—">
+                          <TableCell class={getPlatformTableCellClassForKind('name')}>
+                            <div class="flex min-w-0 items-start gap-2 sm:items-center">
+                              <StatusDot
+                                size="sm"
+                                variant={entry().variant}
+                                title={entry().statusDetail}
+                                class="mt-1 sm:mt-0"
+                                ariaHidden
+                              />
+                              <div class="flex min-w-0 flex-1 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-2">
+                                <A
+                                  href={entry().path}
+                                  class="block max-w-full truncate rounded-xs font-semibold text-base-content hover:text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:hover:text-blue-400"
+                                  title={entry().app.project}
+                                >
+                                  {entry().app.project}
+                                </A>
+                                <Show when={entry().attentionCount > 0 && entry().staleness}>
+                                  <DockerStaleDataCue
+                                    notice={entry().staleness}
+                                    scope="application"
+                                  />
+                                </Show>
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell class={getPlatformTableCellClassForKind('text')}>
+                            <span class="block truncate text-muted" title={entry().hostLabel}>
+                              {entry().hostLabel}
+                            </span>
+                          </TableCell>
+                          <TableCell
+                            class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content tabular-nums sm:table-cell`}
+                          >
+                            <Show when={entry().serviceCount > 0} fallback="—">
+                              <span
+                                class={entry().staleness ? 'opacity-50' : undefined}
+                                title={entry().staleness?.detail}
+                                data-services-reading={entry().staleness ? 'last-known' : 'current'}
+                              >
+                                {entry().serviceCount}
+                                <Show when={entry().staleness}>
+                                  <span class="sr-only">, last known</span>
+                                </Show>
+                              </span>
+                            </Show>
+                          </TableCell>
+                          <TableCell
+                            class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content tabular-nums sm:table-cell`}
+                          >
                             <span
-                              class={entry.staleness ? 'opacity-50' : undefined}
-                              title={entry.staleness?.detail}
-                              data-services-reading={entry.staleness ? 'last-known' : 'current'}
+                              class={entry().staleness ? 'opacity-50' : undefined}
+                              title={entry().staleness?.detail}
+                              data-containers-reading={entry().staleness ? 'last-known' : 'current'}
                             >
-                              {entry.serviceCount}
-                              <Show when={entry.staleness}>
+                              {entry().app.containers.length}
+                              <Show when={entry().staleness}>
                                 <span class="sr-only">, last known</span>
                               </Show>
                             </span>
-                          </Show>
-                        </TableCell>
-                        <TableCell
-                          class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content tabular-nums sm:table-cell`}
-                        >
-                          <span
-                            class={entry.staleness ? 'opacity-50' : undefined}
-                            title={entry.staleness?.detail}
-                            data-containers-reading={entry.staleness ? 'last-known' : 'current'}
-                          >
-                            {entry.app.containers.length}
-                            <Show when={entry.staleness}>
-                              <span class="sr-only">, last known</span>
+                          </TableCell>
+                          <TableCell class={getPlatformTableCellClassForKind('text')}>
+                            <Show
+                              when={entry().attentionCount === 0 && entry().staleness}
+                              fallback={
+                                <span
+                                  class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${APPLICATION_STATUS_PILL_CLASSES[entry().variant]}`}
+                                  title={entry().statusDetail}
+                                  data-docker-application-attention-pill={
+                                    entry().attentionCount > 0 ? '' : undefined
+                                  }
+                                >
+                                  {entry().statusLabel}
+                                </span>
+                              }
+                            >
+                              {(stale) => (
+                                <DockerStaleCueBadge
+                                  notice={stale()}
+                                  class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${APPLICATION_STATUS_PILL_CLASSES[entry().variant]}`}
+                                  pillAttr
+                                />
+                              )}
                             </Show>
-                          </span>
-                        </TableCell>
-                        <TableCell class={getPlatformTableCellClassForKind('text')}>
-                          <Show
-                            when={entry.attentionCount === 0 && entry.staleness}
-                            fallback={
-                              <span
-                                class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${APPLICATION_STATUS_PILL_CLASSES[entry.variant]}`}
-                                title={entry.statusDetail}
-                                data-docker-application-attention-pill={
-                                  entry.attentionCount > 0 ? '' : undefined
-                                }
-                              >
-                                {entry.statusLabel}
-                              </span>
-                            }
-                          >
-                            {(stale) => (
-                              <DockerStaleCueBadge
-                                notice={stale()}
-                                class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${APPLICATION_STATUS_PILL_CLASSES[entry.variant]}`}
-                                pillAttr
-                              />
-                            )}
-                          </Show>
-                        </TableCell>
-                        <TableCell class="platform-table-phone-hidden text-right text-muted">
-                          <ChevronRightIcon
-                            class="ml-auto h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:text-base-content"
-                            aria-hidden="true"
-                          />
-                        </TableCell>
-                      </TableRow>
-                    )}
+                          </TableCell>
+                          <TableCell class="platform-table-phone-hidden text-right text-muted">
+                            <ChevronRightIcon
+                              class="ml-auto h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:text-base-content"
+                              aria-hidden="true"
+                            />
+                          </TableCell>
+                        </TableRow>
+                      );
+                    }}
                   </For>
                 }
               />

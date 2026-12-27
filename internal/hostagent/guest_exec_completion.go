@@ -107,8 +107,3 @@ func decodeGuestExecOutcome(stdout string) (guestExecOutcome, bool) {
 	}
 	return outcome, true
 }
-
-func guestExecCompleted(stdout string) bool {
-	_, terminal := decodeGuestExecOutcome(stdout)
-	return terminal
-}

@@ -9,7 +9,7 @@ import (
 
 func TestResolveResource_NilReadState(t *testing.T) {
 	t.Parallel()
-	loc := ResolveResource(nil, "anything")
+	loc := ResolveResourceContext(nil, "anything").Location
 	if loc.Found {
 		t.Fatal("expected not found for nil ReadState")
 	}
@@ -22,7 +22,7 @@ func TestResolveResource_TrimmedLookupName(t *testing.T) {
 		Hosts: []models.Host{{ID: "host1", Hostname: "myserver", Platform: "linux"}},
 	})
 
-	loc := ResolveResource(rr, "  myserver  ")
+	loc := ResolveResourceContext(rr, "  myserver  ").Location
 	if !loc.Found || loc.ResourceType != "agent" {
 		t.Fatalf("expected trimmed lookup to find agent, got found=%v type=%q", loc.Found, loc.ResourceType)
 	}
@@ -36,7 +36,7 @@ func TestResolveResource_TrimmedLookupName(t *testing.T) {
 
 func TestResolveResource_WhitespaceOnlyInput(t *testing.T) {
 	t.Parallel()
-	loc := ResolveResource(nil, "   ")
+	loc := ResolveResourceContext(nil, "   ").Location
 	if loc.Found {
 		t.Fatal("expected whitespace-only lookup to be not found")
 	}
@@ -51,7 +51,7 @@ func TestResolveResource_Node(t *testing.T) {
 	rr.IngestSnapshot(models.StateSnapshot{
 		Nodes: []models.Node{{ID: "n1", Name: "pve-node"}},
 	})
-	loc := ResolveResource(rr, "pve-node")
+	loc := ResolveResourceContext(rr, "pve-node").Location
 	if !loc.Found {
 		t.Fatal("expected node to be found")
 	}
@@ -69,7 +69,7 @@ func TestResolveResource_VM(t *testing.T) {
 	rr.IngestSnapshot(models.StateSnapshot{
 		VMs: []models.VM{{ID: "vm-1", Name: "alpha", VMID: 101, Node: "node1"}},
 	})
-	loc := ResolveResource(rr, "alpha")
+	loc := ResolveResourceContext(rr, "alpha").Location
 	if !loc.Found || loc.ResourceType != "vm" {
 		t.Fatalf("expected vm, got found=%v type=%q", loc.Found, loc.ResourceType)
 	}
@@ -84,7 +84,7 @@ func TestResolveResource_Container(t *testing.T) {
 	rr.IngestSnapshot(models.StateSnapshot{
 		Containers: []models.Container{{ID: "lxc-1", Name: "beta", VMID: 201, Node: "node1", Type: "lxc"}},
 	})
-	loc := ResolveResource(rr, "beta")
+	loc := ResolveResourceContext(rr, "beta").Location
 	if !loc.Found || loc.ResourceType != "system-container" {
 		t.Fatalf("expected system-container, got found=%v type=%q", loc.Found, loc.ResourceType)
 	}
@@ -109,7 +109,7 @@ func TestResolveResource_DockerContainer(t *testing.T) {
 			}},
 		}},
 	})
-	loc := ResolveResource(rr, "homepage")
+	loc := ResolveResourceContext(rr, "homepage").Location
 	if !loc.Found || loc.ResourceType != "app-container" {
 		t.Fatalf("expected app-container, got found=%v type=%q", loc.Found, loc.ResourceType)
 	}
@@ -146,7 +146,7 @@ func TestResolveResource_DockerContainerTargetHostRewrite(t *testing.T) {
 			}},
 		}},
 	})
-	loc := ResolveResource(rr, "myapp")
+	loc := ResolveResourceContext(rr, "myapp").Location
 	if !loc.Found || loc.ResourceType != "app-container" {
 		t.Fatalf("expected app-container, got found=%v type=%q", loc.Found, loc.ResourceType)
 	}
@@ -158,7 +158,7 @@ func TestResolveResource_DockerContainerTargetHostRewrite(t *testing.T) {
 	}
 
 	// Docker HOST lookup must NOT rewrite TargetHost.
-	locHost := ResolveResource(rr, "docker-host-lxc")
+	locHost := ResolveResourceContext(rr, "docker-host-lxc").Location
 	if !locHost.Found || locHost.ResourceType != "docker-host" || locHost.DockerHostType != "system-container" || locHost.DockerHostVMID != 100 {
 		t.Fatalf("expected the registered Docker host source reference to keep its current guest parent, got %+v", locHost)
 	}
@@ -189,7 +189,7 @@ func TestResolveResource_DockerHostNamedLikeAGuest(t *testing.T) {
 		if name == "" {
 			return ResolveResourceReferenceContext(rr, id).Location
 		}
-		return ResolveResource(rr, name)
+		return ResolveResourceContext(rr, name).Location
 	}
 
 	t.Run("no shared address", func(t *testing.T) {
@@ -220,7 +220,7 @@ func TestResolveResource_DockerHost(t *testing.T) {
 			Hostname: "standalone1",
 		}},
 	})
-	loc := ResolveResource(rr, "standalone1")
+	loc := ResolveResourceContext(rr, "standalone1").Location
 	if !loc.Found || loc.ResourceType != "docker-host" {
 		t.Fatalf("expected docker-host, got found=%v type=%q", loc.Found, loc.ResourceType)
 	}
@@ -241,10 +241,10 @@ func TestResolveResource_DockerLocationNamesItsOwnAgent(t *testing.T) {
 			ID: "dh-1", AgentID: "agent-1", Hostname: "dock", MachineID: "machine-1",
 			Containers: []models.DockerContainer{container},
 		}}})
-		if loc := ResolveResource(rr, "dock"); loc.ResourceType != "docker-host" || loc.AgentID != "agent-1" {
+		if loc := ResolveResourceContext(rr, "dock").Location; loc.ResourceType != "docker-host" || loc.AgentID != "agent-1" {
 			t.Fatalf("host location: %+v", loc)
 		}
-		if loc := ResolveResource(rr, "web"); loc.ResourceType != "app-container" || loc.AgentID != "agent-1" {
+		if loc := ResolveResourceContext(rr, "web").Location; loc.ResourceType != "app-container" || loc.AgentID != "agent-1" {
 			t.Fatalf("container location: %+v", loc)
 		}
 	})
@@ -255,7 +255,7 @@ func TestResolveResource_DockerLocationNamesItsOwnAgent(t *testing.T) {
 			Hosts:       []models.Host{{ID: "host-1", Hostname: "dock", MachineID: "machine-1", Status: "online"}},
 			DockerHosts: []models.DockerHost{{ID: "dh-1", AgentID: "docker-module", Hostname: "dock", MachineID: "machine-1", Containers: []models.DockerContainer{container}}},
 		})
-		if loc := ResolveResource(rr, "web"); loc.AgentID != "host-1" {
+		if loc := ResolveResourceContext(rr, "web").Location; loc.AgentID != "host-1" {
 			t.Fatalf("container location: %+v", loc)
 		}
 	})
@@ -265,7 +265,7 @@ func TestResolveResource_DockerLocationNamesItsOwnAgent(t *testing.T) {
 		snapshot.DockerHosts = []models.DockerHost{{ID: "proxmox-lxc-docker:lab:pve1:200", AgentID: "proxmox-lxc-docker:lab:pve1:200", Hostname: "dock", Containers: []models.DockerContainer{container}}}
 		rr := NewRegistry(nil)
 		rr.IngestSnapshot(snapshot)
-		return ResolveResource(rr, "web")
+		return ResolveResourceContext(rr, "web").Location
 	}
 
 	t.Run("a backing guest answers with its node's agent", func(t *testing.T) {
@@ -290,7 +290,7 @@ func TestResolveResource_TrueNASAppDoesNotUseDockerRouting(t *testing.T) {
 	t.Parallel()
 	rr := newTrueNASAppRegistryFixture()
 
-	loc := ResolveResource(rr, "Nextcloud")
+	loc := ResolveResourceContext(rr, "Nextcloud").Location
 	if !loc.Found || loc.ResourceType != "app-container" {
 		t.Fatalf("expected TrueNAS app-container, got found=%v type=%q", loc.Found, loc.ResourceType)
 	}
@@ -325,7 +325,7 @@ func TestResolveResource_VMwareStorage(t *testing.T) {
 		},
 	}})
 
-	loc := ResolveResource(rr, "nvme-primary")
+	loc := ResolveResourceContext(rr, "nvme-primary").Location
 	if !loc.Found || loc.ResourceType != "storage" {
 		t.Fatalf("expected storage resource, got found=%v type=%q", loc.Found, loc.ResourceType)
 	}
@@ -428,7 +428,7 @@ func TestResolveResource_Host(t *testing.T) {
 	rr.IngestSnapshot(models.StateSnapshot{
 		Hosts: []models.Host{{ID: "host1", Hostname: "myserver", Platform: "linux"}},
 	})
-	loc := ResolveResource(rr, "myserver")
+	loc := ResolveResourceContext(rr, "myserver").Location
 	if !loc.Found || loc.ResourceType != "agent" {
 		t.Fatalf("expected agent, got found=%v type=%q", loc.Found, loc.ResourceType)
 	}
@@ -440,7 +440,7 @@ func TestResolveResource_Host(t *testing.T) {
 	}
 
 	// Lookup by agent/source ID should also work.
-	loc2 := ResolveResource(rr, "host1")
+	loc2 := ResolveResourceContext(rr, "host1").Location
 	if !loc2.Found || loc2.ResourceType != "agent" {
 		t.Fatalf("expected agent lookup by agent ID, got found=%v type=%q", loc2.Found, loc2.ResourceType)
 	}
@@ -456,7 +456,7 @@ func TestResolveResource_K8sCluster(t *testing.T) {
 			AgentID: "agent-1",
 		}},
 	})
-	loc := ResolveResource(rr, "prod")
+	loc := ResolveResourceContext(rr, "prod").Location
 	if !loc.Found || loc.ResourceType != "k8s-cluster" {
 		t.Fatalf("expected k8s-cluster, got found=%v type=%q", loc.Found, loc.ResourceType)
 	}
@@ -479,7 +479,7 @@ func TestResolveResource_K8sPod(t *testing.T) {
 			}},
 		}},
 	})
-	loc := ResolveResource(rr, "nginx-abc")
+	loc := ResolveResourceContext(rr, "nginx-abc").Location
 	if !loc.Found || loc.ResourceType != "k8s-pod" {
 		t.Fatalf("expected k8s-pod, got found=%v type=%q", loc.Found, loc.ResourceType)
 	}
@@ -505,7 +505,7 @@ func TestResolveResource_K8sDeployment(t *testing.T) {
 			}},
 		}},
 	})
-	loc := ResolveResource(rr, "web-deploy")
+	loc := ResolveResourceContext(rr, "web-deploy").Location
 	if !loc.Found || loc.ResourceType != "k8s-deployment" {
 		t.Fatalf("expected k8s-deployment, got found=%v type=%q", loc.Found, loc.ResourceType)
 	}
@@ -518,7 +518,7 @@ func TestResolveResource_NotFound(t *testing.T) {
 	t.Parallel()
 	rr := NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{})
-	loc := ResolveResource(rr, "nonexistent")
+	loc := ResolveResourceContext(rr, "nonexistent").Location
 	if loc.Found {
 		t.Fatal("expected not found")
 	}

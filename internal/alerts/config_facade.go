@@ -110,14 +110,6 @@ func NormalizeAlertLevel(level AlertLevel) AlertLevel {
 	return alertconfig.NormalizeAlertLevel(level)
 }
 
-func normalizePoweredOffSeverity(level AlertLevel) AlertLevel {
-	return alertconfig.NormalizePoweredOffSeverity(level)
-}
-
-func ensureValidHysteresis(threshold *HysteresisThreshold, metricName string) {
-	alertconfig.EnsureValidHysteresis(threshold, metricName)
-}
-
 // NormalizeDockerDefaults fills unset Docker container thresholds with their
 // factory values and stores an Off count threshold as 0.
 func NormalizeDockerDefaults(config *AlertConfig) { alertconfig.NormalizeDockerDefaults(config) }
@@ -125,9 +117,6 @@ func NormalizeDockerDefaults(config *AlertConfig) { alertconfig.NormalizeDockerD
 // NormalizePMGDefaults fills unset PMG thresholds with their factory values
 // and stores an Off threshold as 0.
 func NormalizePMGDefaults(config *AlertConfig) { alertconfig.NormalizePMGDefaults(config) }
-
-func normalizeSnapshotDefaults(config *AlertConfig) { alertconfig.NormalizeSnapshotDefaults(config) }
-func normalizeBackupDefaults(config *AlertConfig)   { alertconfig.NormalizeBackupDefaults(config) }
 
 // NormalizeRecoveryOverrides converts per-guest backup/snapshot overrides that
 // are exact threshold copies of the current global defaults into sparse

@@ -109,7 +109,8 @@ export function useAlertIncidentTimelineState() {
       const incidentId = incidentTimelines()[key]?.id;
       await AlertsAPI.addIncidentNote({ alertIdentifier, incidentId, note });
       if (disposed) return;
-      setIncidentNoteDraft(key, '');
+      // Text typed while the note was saving is a new draft; keep it.
+      if ((incidentNoteDrafts()[key] || '').trim() === note) setIncidentNoteDraft(key, '');
       await loadIncidentTimeline(key, alertIdentifier, startedAt);
       if (disposed) return;
       notificationStore.success(getAlertResourceIncidentNoteSavedLabel());

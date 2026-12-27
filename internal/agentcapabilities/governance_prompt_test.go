@@ -203,7 +203,13 @@ func TestPulseQuestionToolGovernancePromptLineNamesInteractiveBoundary(t *testin
 }
 
 func TestBuildPulseIntelligenceOperatingInstructionsNamesGovernedActionPosture(t *testing.T) {
-	instructions := BuildPulseIntelligenceOperatingInstructions()
+	instructions := BuildPulseIntelligenceOperatingInstructionsForSurface(PulseIntelligenceOperatingInstructionOptions{
+		SurfaceName:                "Pulse Intelligence",
+		SupportsTools:              true,
+		SupportsResources:          true,
+		SupportsPrompts:            true,
+		SupportsCapabilityMetadata: true,
+	})
 
 	for _, expected := range []string{
 		"## PULSE INTELLIGENCE OPERATING MODEL",

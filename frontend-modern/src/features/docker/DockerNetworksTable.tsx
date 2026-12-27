@@ -466,12 +466,18 @@ const AttachmentDetail: Component<{ rows: readonly DockerNetworkAttachmentRow[] 
   const visibleRows = createMemo(() =>
     showAll() ? tableState.filtered() : tableState.filtered().slice(0, ATTACHMENT_DETAIL_ROW_LIMIT),
   );
-  const groupedRows = createMemo(() =>
-    ATTACHMENT_GROUPS.map((group) => ({
-      ...group,
-      rows: visibleRows().filter((row) => attachmentGroupKey(row) === group.key),
-    })).filter((group) => group.rows.length > 0),
+  // Every live update builds new rows. Groups and cards key on stable values,
+  // so a card and the keyboard focus on its link survive the update.
+  const rowsById = createMemo(() => new Map(visibleRows().map((row) => [row.id, row] as const)));
+  const visibleGroups = createMemo(() =>
+    ATTACHMENT_GROUPS.filter((group) =>
+      visibleRows().some((row) => attachmentGroupKey(row) === group.key),
+    ),
   );
+  const rowIdsInGroup = (key: AttachmentGroupKey): string[] =>
+    visibleRows()
+      .filter((row) => attachmentGroupKey(row) === key)
+      .map((row) => row.id);
   const hiddenRowCount = createMemo(() =>
     Math.max(tableState.filtered().length - visibleRows().length, 0),
   );
@@ -538,7 +544,7 @@ const AttachmentDetail: Component<{ rows: readonly DockerNetworkAttachmentRow[] 
           }
         >
           <div class="space-y-3">
-            <For each={groupedRows()}>
+            <For each={visibleGroups()}>
               {(group) => (
                 <section class="space-y-1.5">
                   <div class="flex items-center justify-between gap-2 text-[11px]">
@@ -546,10 +552,20 @@ const AttachmentDetail: Component<{ rows: readonly DockerNetworkAttachmentRow[] 
                       <span class="font-semibold text-base-content">{group.label}</span>
                       <span class="truncate text-muted">{group.description}</span>
                     </div>
-                    <span class="text-muted">{attachmentPlainCountLabel(group.rows.length)}</span>
+                    <span class="text-muted">
+                      {attachmentPlainCountLabel(rowIdsInGroup(group.key).length)}
+                    </span>
                   </div>
                   <div class="space-y-1.5">
-                    <For each={group.rows}>{(row) => <AttachmentRowCard row={row} />}</For>
+                    <For each={rowIdsInGroup(group.key)}>
+                      {(id) => {
+                        const row = createMemo<DockerNetworkAttachmentRow>(
+                          (previous) => rowsById().get(id) ?? previous,
+                          rowsById().get(id)!,
+                        );
+                        return <AttachmentRowCard row={row()} />;
+                      }}
+                    </For>
                   </div>
                 </section>
               )}
@@ -917,5 +933,3 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
     </Show>
   );
 };
-
-export default DockerNetworksTable;

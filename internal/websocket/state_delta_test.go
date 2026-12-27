@@ -508,16 +508,16 @@ func TestClientStateBaselineAdvancesOnlyAfterDeltaIsQueued(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, attempted, sent, err := client.queueStateDelta(currentSnapshot); err != nil || !attempted || sent {
-		t.Fatalf("full-channel queueStateDelta() attempted=%v sent=%v error=%v", attempted, sent, err)
+	if _, attempted, sent, err := client.queueStateDeltaForDispatch(currentSnapshot, nil); err != nil || !attempted || sent {
+		t.Fatalf("full-channel queueStateDeltaForDispatch() attempted=%v sent=%v error=%v", attempted, sent, err)
 	}
 	if client.stateSnapshot != initialBaseline {
 		t.Fatal("client baseline advanced after the delta queue rejected the payload")
 	}
 
 	<-client.send
-	if _, attempted, sent, err := client.queueStateDelta(currentSnapshot); err != nil || !attempted || !sent {
-		t.Fatalf("retry queueStateDelta() attempted=%v sent=%v error=%v", attempted, sent, err)
+	if _, attempted, sent, err := client.queueStateDeltaForDispatch(currentSnapshot, nil); err != nil || !attempted || !sent {
+		t.Fatalf("retry queueStateDeltaForDispatch() attempted=%v sent=%v error=%v", attempted, sent, err)
 	}
 	if client.stateSnapshot != currentSnapshot {
 		t.Fatal("client baseline did not advance after the delta was queued")

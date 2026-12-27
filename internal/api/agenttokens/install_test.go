@@ -530,7 +530,7 @@ func TestCancelPendingActionRunnerAndPersistSerializesWithActivationInBothOrders
 
 	t.Run("cancel wins", func(t *testing.T) {
 		cfg, persistence, first, second := seed(t)
-		removed, err := CancelPendingActionRunnerAndPersist(cfg, persistence, second.ID, "org-a", "machine-123", "NODE")
+		removed, err := CancelPendingActionRunnerAndPersistForHash(cfg, persistence, second.ID, "", "org-a", "machine-123", "NODE")
 		if err != nil || removed == nil || removed.ID != second.ID {
 			t.Fatalf("cancel = (%#v, %v)", removed, err)
 		}
@@ -547,7 +547,7 @@ func TestCancelPendingActionRunnerAndPersistSerializesWithActivationInBothOrders
 		if _, _, changed, err := ActivateActionRunnerAndPersist(cfg, persistence, second.ID, "machine-123", "node.example"); err != nil || !changed {
 			t.Fatalf("activation = changed %v, error %v", changed, err)
 		}
-		if removed, err := CancelPendingActionRunnerAndPersist(cfg, persistence, second.ID, "org-a", "machine-123", "node.example"); !errors.Is(err, ErrActionRunnerAlreadyActivated) || removed != nil {
+		if removed, err := CancelPendingActionRunnerAndPersistForHash(cfg, persistence, second.ID, "", "org-a", "machine-123", "node.example"); !errors.Is(err, ErrActionRunnerAlreadyActivated) || removed != nil {
 			t.Fatalf("post-commit cancel = (%#v, %v)", removed, err)
 		}
 		if len(cfg.APITokens) != 1 || cfg.APITokens[0].ID != second.ID || cfg.APITokens[0].ExpiresAt != nil {
@@ -598,7 +598,7 @@ func TestCancelPendingActionRunnerAndPersistContendsUnderOneDurableTransaction(t
 		persistence.SetFileSystem(fs)
 		cancelResult := make(chan error, 1)
 		go func() {
-			_, err := CancelPendingActionRunnerAndPersist(cfg, persistence, pending.ID, "org-a", "machine-123", "node.example")
+			_, err := CancelPendingActionRunnerAndPersistForHash(cfg, persistence, pending.ID, "", "org-a", "machine-123", "node.example")
 			cancelResult <- err
 		}()
 		waitSignal(t, fs.entered, "cancel persistence")
@@ -631,7 +631,7 @@ func TestCancelPendingActionRunnerAndPersistContendsUnderOneDurableTransaction(t
 		waitSignal(t, fs.entered, "activation persistence")
 		cancelResult := make(chan error, 1)
 		go func() {
-			_, err := CancelPendingActionRunnerAndPersist(cfg, persistence, pending.ID, "org-a", "machine-123", "node.example")
+			_, err := CancelPendingActionRunnerAndPersistForHash(cfg, persistence, pending.ID, "", "org-a", "machine-123", "node.example")
 			cancelResult <- err
 		}()
 		close(fs.release)
@@ -655,13 +655,13 @@ func TestCancelPendingActionRunnerAndPersistFailureNeverAuthorizesRollback(t *te
 	}
 	persistence := config.NewConfigPersistence(t.TempDir())
 	persistence.SetFileSystem(&actionRunnerTestFS{writeErr: errors.New("injected persistence failure")})
-	if removed, err := CancelPendingActionRunnerAndPersist(cfg, persistence, pending.ID, "org-a", "machine-123", "node.example"); !errors.Is(err, ErrPersist) || removed != nil {
+	if removed, err := CancelPendingActionRunnerAndPersistForHash(cfg, persistence, pending.ID, "", "org-a", "machine-123", "node.example"); !errors.Is(err, ErrPersist) || removed != nil {
 		t.Fatalf("persistence failure = (%#v, %v)", removed, err)
 	}
 	if len(cfg.APITokens) != 1 || cfg.APITokens[0].ID != pending.ID || cfg.APITokens[0].Metadata[ActionRunnerActivationPendingMetadataKey] != "true" {
 		t.Fatalf("failed cancel changed inventory = %#v", cfg.APITokens)
 	}
-	if removed, err := CancelPendingActionRunnerAndPersist(cfg, nil, pending.ID, "org-a", "machine-123", "node.example"); !errors.Is(err, ErrPersist) || removed != nil {
+	if removed, err := CancelPendingActionRunnerAndPersistForHash(cfg, nil, pending.ID, "", "org-a", "machine-123", "node.example"); !errors.Is(err, ErrPersist) || removed != nil {
 		t.Fatalf("nil persistence = (%#v, %v)", removed, err)
 	}
 }

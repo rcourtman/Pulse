@@ -1,7 +1,7 @@
 import type { Alert } from '@/types/api';
 import type { Resource, ResourceType } from '@/types/resource';
 import { getDiskPercent, getMemoryPercent } from '@/types/resource';
-import { getAlertsForUnifiedResource } from '@/utils/alerts';
+import { createUnifiedResourceAlertLookup } from '@/utils/alerts';
 import { formatBytes } from '@/utils/format';
 import { isCacheInclusiveMemorySource } from '@/utils/memoryObservation';
 import { getServerNow } from '@/utils/relativeTimeClock';
@@ -1438,7 +1438,7 @@ const deriveAttentionPill = (
 const collectResourceAttention = (
   resource: Resource,
   health: MapHealth,
-  activeAlerts?: Record<string, Alert>,
+  alertsFor?: (resource: Resource) => Alert[],
   pools?: readonly MapPool[],
 ): {
   attentionReasons?: string[];
@@ -1446,12 +1446,8 @@ const collectResourceAttention = (
   hasActiveAlert?: boolean;
   hasCollectionError?: boolean;
 } => {
-  const matchedAlerts =
-    activeAlerts && Object.keys(activeAlerts).length > 0
-      ? [...getAlertsForUnifiedResource(resource, activeAlerts, true)].sort(
-          (a, b) => Number(b.level === 'critical') - Number(a.level === 'critical'),
-        )
-      : [];
+  // Most severe first.
+  const matchedAlerts = alertsFor?.(resource) ?? [];
   const collectionError = getMapCollectionError(resource);
   const hasProblem = health === 'attention' || health === 'critical' || matchedAlerts.length > 0;
   if (!hasProblem) {
@@ -1788,7 +1784,7 @@ const resolveKubernetesPodExposures = (resources: readonly Resource[]): PodExpos
 interface MapSnapshot {
   nowMs: number;
   liveSamplesExpired: boolean;
-  activeAlerts?: Record<string, Alert>;
+  alertsFor?: (resource: Resource) => Alert[];
   resting?: ReadonlySet<string>;
   /** Docker networks whose containers sit straight on the LAN (macvlan, ipvlan). */
   lanNetworks: ReadonlySet<string>;
@@ -1821,12 +1817,12 @@ const toItem = (
   onBridge?: boolean,
   parentGuestId?: string,
 ): MapItem => {
-  const { nowMs, activeAlerts } = snapshot;
+  const { nowMs, alertsFor } = snapshot;
   const attached = attachments.get(resource.id) ?? [];
   const health = snapshot.resting?.has(resource.id)
     ? 'off'
     : resolveMapHealth(resource, snapshot.liveSamplesExpired);
-  const attention = collectResourceAttention(resource, health, activeAlerts);
+  const attention = collectResourceAttention(resource, health, alertsFor);
   const rates = networkRatesOf(resource, health, nowMs);
   const nic = interfaceTelemetryOf(resource, health);
   const uptimeSeconds = uptimeSecondsOf(resource, health);
@@ -2003,7 +1999,7 @@ const isBackupTarget = (resource: Resource): boolean => {
 };
 
 const toPool = (resource: Resource, snapshot: MapSnapshot): MapPool => {
-  const { activeAlerts } = snapshot;
+  const { alertsFor } = snapshot;
   const total = positiveFinite(resource.disk?.total);
   const used = finiteNonNegative(resource.disk?.used);
   const vdevLayout = clean(resource.storage?.vdevLayout) || undefined;
@@ -2018,7 +2014,7 @@ const toPool = (resource: Resource, snapshot: MapSnapshot): MapPool => {
   const { attentionReasons, hasCollectionError } = collectResourceAttention(
     resource,
     health,
-    activeAlerts,
+    alertsFor,
   );
   return {
     id: resource.id,
@@ -2170,7 +2166,7 @@ export function buildInfrastructureMapModel(
   },
 ): InfrastructureMapModel {
   const nowMs = options?.nowMs ?? getServerNow();
-  const activeAlerts = options?.activeAlerts;
+  const alertsFor = options?.activeAlerts && createUnifiedResourceAlertLookup(options.activeAlerts);
   let latestSampleAtMs: number | undefined;
   const byId = new Map<string, Resource>();
   for (const resource of resources) {
@@ -2186,7 +2182,7 @@ export function buildInfrastructureMapModel(
   const snapshot: MapSnapshot = {
     nowMs,
     liveSamplesExpired,
-    activeAlerts,
+    alertsFor,
     resting: options?.resting,
     lanNetworks: lanDockerNetworkNames(resources),
   };
@@ -2446,7 +2442,7 @@ export function buildInfrastructureMapModel(
     const hostAttention = collectResourceAttention(
       draft.resource,
       host.health,
-      activeAlerts,
+      alertsFor,
       host.pools,
     );
     if (hostAttention.hasActiveAlert) host.hasActiveAlert = true;

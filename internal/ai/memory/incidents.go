@@ -1689,28 +1689,6 @@ func incidentFromShell(shell *incidentShell) *Incident {
 	return incident
 }
 
-func cloneIncident(src *Incident) *Incident {
-	if src == nil {
-		return nil
-	}
-	clone := *src
-	if src.AckTime != nil {
-		t := *src.AckTime
-		clone.AckTime = &t
-	}
-	if src.ClosedAt != nil {
-		t := *src.ClosedAt
-		clone.ClosedAt = &t
-	}
-	clone.Events = cloneIncidentEvents(src.Events)
-	if src.History != nil {
-		history := *src.History
-		clone.History = &history
-	}
-
-	return &clone
-}
-
 func cloneIncidentShell(src *incidentShell) *incidentShell {
 	if src == nil {
 		return nil

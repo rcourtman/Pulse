@@ -18,7 +18,7 @@ func TestStateAlertEmailsLeaveOutReadings(t *testing.T) {
 	disk := &alerts.Alert{ID: "disk", Type: "usage", Level: alerts.AlertLevelWarning, ResourceName: "backups", Node: "pve1",
 		Message: "Storage at 88.0%", Value: 88, Threshold: 85, StartTime: time.Now()}
 
-	subject, html, text := EmailTemplate([]*alerts.Alert{offlineNodeAlert()}, true, "")
+	subject, html, text := EmailTemplateWithBranding([]*alerts.Alert{offlineNodeAlert()}, true, "", EmailBranding{})
 	if subject != "[Pulse Alert] Critical: Offline on pve1" {
 		t.Errorf("subject = %q", subject)
 	}
@@ -26,7 +26,7 @@ func TestStateAlertEmailsLeaveOutReadings(t *testing.T) {
 		t.Errorf("offline alert shows a reading:\n%s", text)
 	}
 
-	_, html, text = EmailTemplate([]*alerts.Alert{offlineNodeAlert(), disk}, false, "")
+	_, html, text = EmailTemplateWithBranding([]*alerts.Alert{offlineNodeAlert(), disk}, false, "", EmailBranding{})
 	if strings.Contains(html, "of 0<") || strings.Contains(text, "Threshold: 0)") {
 		t.Errorf("offline alert shows a reading:\n%s", text)
 	}

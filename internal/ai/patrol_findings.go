@@ -226,10 +226,6 @@ func (p *PatrolService) RejectManualActionForRuntimeFinding(findingID string, ac
 	return nil
 }
 
-func (p *PatrolService) setBlockedReason(reason string) {
-	p.setBlockedReasonWithCause(reason, "")
-}
-
 func (p *PatrolService) setBlockedReasonWithCause(reason string, cause PatrolFailureCause) {
 	if reason == "" {
 		return

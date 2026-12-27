@@ -588,7 +588,22 @@ describe('guestDrawerModel (branch coverage)', () => {
       ]);
     });
 
-    it('appends a Balloon row only when balloon>0 and differs from total', () => {
+    it('omits the Balloon row when the guest total is below its full allocation', () => {
+      // 8 GiB VM, not ballooned; the guest's own MemTotal is smaller.
+      const rows = getGuestDrawerMemoryRows(
+        makeGuest({
+          memory: {
+            total: 8326938624,
+            used: 2081734656,
+            usage: 25,
+            balloon: 8589934592,
+          } as unknown as WorkloadGuest['memory'],
+        }),
+      );
+      expect(rows.map((row) => row.label)).toEqual(['Usage', 'Total']);
+    });
+
+    it('appends a Balloon row only when balloon>0 and is below total', () => {
       expect(
         getGuestDrawerMemoryRows(
           makeGuest({

@@ -17,6 +17,7 @@ import BellIcon from 'lucide-solid/icons/bell';
 import CheckIcon from 'lucide-solid/icons/check';
 import HardDriveIcon from 'lucide-solid/icons/hard-drive';
 import LayoutListIcon from 'lucide-solid/icons/layout-list';
+import PackageSearchIcon from 'lucide-solid/icons/package-search';
 import PlugIcon from 'lucide-solid/icons/plug';
 import ShieldCheckIcon from 'lucide-solid/icons/shield-check';
 import TriangleAlertIcon from 'lucide-solid/icons/triangle-alert';
@@ -43,7 +44,11 @@ import {
   PROXMOX_BACKUPS_PATH,
   SUMMARY_PATH,
   buildProxmoxPath,
+  SOFTWARE_UPDATES_PATH,
 } from '@/routing/resourceLinks';
+import { softwareUpdateRows } from '@/features/softwareUpdates/model';
+import { isFeatureAvailable } from '@/utils/featureReleases';
+import { updatesFact } from './updatesFact';
 import { actionInboxStore } from '@/stores/actionInbox';
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
@@ -138,6 +143,12 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
   const [model, setModel] = createStore<SummaryModel>({ ...EMPTY_SUMMARY });
   createComputed(() => setModel(reconcile(compute(), { key: 'id' })));
 
+  const updates = createMemo(() =>
+    isFeatureAvailable('softwareUpdates')
+      ? updatesFact(softwareUpdateRows(resources(), now()))
+      : undefined,
+  );
+
   const nothingListed = () =>
     !model.backupReview &&
     model.needs.length + model.upkeep.length + model.acknowledgedAlerts + model.minorFindings === 0;
@@ -214,11 +225,11 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
       const failed = postures
         .postures()
         .filter((item) => item.reason === 'source-failed' && item.state !== 'excluded');
+      const failedId = failed.length === 1 ? failed[0].subjectResourceId : undefined;
+      // Patrol lists a failed backup with the issues, and an older server with the other backups.
       const failedName =
-        failed.length === 1
-          ? model.backupReview?.things.find((thing) => thing.id === failed[0].subjectResourceId)
-              ?.name
-          : undefined;
+        model.needs.find((need) => need.id === failedId)?.subject ??
+        model.backupReview?.things.find((thing) => thing.id === failedId)?.name;
       return {
         text: verdict.headline,
         tone:
@@ -297,9 +308,15 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
     const running = model.hosts.flatMap((host) => host.guests.filter((guest) => !guest.off));
     const well = running.filter((guest) => guest.tone === 'ok').length;
     if (running.length === 0) {
+      const total = model.hosts.length;
       const up = model.hosts.filter((host) => host.tone === 'ok').length;
-      return `${up.toLocaleString()} of ${model.hosts.length.toLocaleString()} systems are fine.`;
+      // With checks alone there are no systems to count. The checks say how they are.
+      if (total === 0) return '';
+      if (total === 1) return up === 1 ? 'Your system is fine.' : '';
+      if (up === total) return `All ${total.toLocaleString()} systems are fine.`;
+      return `${up.toLocaleString()} of ${total.toLocaleString()} systems are fine.`;
     }
+    if (running.length === 1) return well === 1 ? '1 guest or app is running well.' : '';
     return well === running.length
       ? `All ${well.toLocaleString()} guests and apps are running well.`
       : `${well.toLocaleString()} of ${running.length.toLocaleString()} guests and apps are running well.`;
@@ -661,7 +678,9 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
                     text={
                       model.checks.answering < model.checks.total
                         ? `${model.checks.answering} of ${model.checks.total} answering`
-                        : `All ${model.checks.total} answering`
+                        : model.checks.total === 1
+                          ? 'Answering'
+                          : `All ${model.checks.total} answering`
                     }
                   />
                 </Show>
@@ -693,6 +712,18 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
                       name="Alerts"
                       tone={line().tone}
                       text={line().text}
+                    />
+                  )}
+                </Show>
+                <Show when={updates()}>
+                  {(fact) => (
+                    <FactRow
+                      href={SOFTWARE_UPDATES_PATH}
+                      icon={PackageSearchIcon}
+                      name="Updates"
+                      tone={fact().tone}
+                      text={fact().text}
+                      exceptions={fact().exceptions}
                     />
                   )}
                 </Show>

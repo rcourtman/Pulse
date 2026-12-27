@@ -662,9 +662,17 @@ type authHTTPError struct {
 // HTTPStatusCode is the status the server answered the login with.
 func (e *authHTTPError) HTTPStatusCode() int { return e.status }
 
+// answered reports whether the login itself was judged. The web server hands
+// logins to a separate daemon and refuses bad credentials with 401. While that
+// daemon is down it answers 595 to 599 on its own, which says nothing about them.
+func (e *authHTTPError) answered() bool { return e.status < 595 || e.status > 599 }
+
 func (e *authHTTPError) Error() string {
 	if e.status == http.StatusUnauthorized || e.status == http.StatusForbidden {
 		return fmt.Sprintf("authentication failed (status %d): %s", e.status, e.body)
+	}
+	if !e.answered() {
+		return fmt.Sprintf("sign-in service unavailable (status %d): %s", e.status, e.body)
 	}
 	return fmt.Sprintf("authentication failed: %s", e.body)
 }
@@ -805,7 +813,7 @@ func (c *Client) requestWithRetryUsingClient(ctx context.Context, method, path s
 			apiErr = fmt.Errorf("authentication error: %w", apiErr)
 		}
 
-		guestFailureReason := guestAgentTerminalFailureReason(path, body)
+		guestFailureReason := guestAgentTerminalFailureReason(path, guestAgentFailureBody(resp.Status, body))
 		return nil, &apiResponseError{
 			statusCode:           resp.StatusCode,
 			guestCommandRejected: resp.StatusCode == http.StatusInternalServerError && guestFailureReason != "",
@@ -891,6 +899,11 @@ type Node struct {
 	MaxDisk uint64  `json:"maxdisk"`
 	Uptime  uint64  `json:"uptime"`
 	Level   string  `json:"level"`
+
+	// CPUMissing marks a row without a cpu reading. Proxmox leaves every
+	// reading out when the node's pvestatd has gone quiet (status "unknown"),
+	// when the node is offline, and when the token lacks Sys.Audit on it.
+	CPUMissing bool `json:"-"`
 }
 
 // NodeRRDPoint represents a single RRD datapoint for a node.
@@ -1066,7 +1079,8 @@ type RootFS struct {
 // CPUInfo represents CPU information
 type CPUInfo struct {
 	Model   string      `json:"model"`
-	Cores   int         `json:"cores"`
+	Cores   int         `json:"cores"` // Physical cores
+	CPUs    int         `json:"cpus"`  // Logical CPUs
 	Sockets int         `json:"sockets"`
 	MHz     interface{} `json:"mhz"` // Can be string or number
 }
@@ -1292,6 +1306,7 @@ type ContainerInterface struct {
 	Name        string                      `json:"name"`
 	HWAddr      string                      `json:"hwaddr"`
 	Inet        string                      `json:"inet,omitempty"`
+	Inet6       string                      `json:"inet6,omitempty"`
 	IPAddresses []ContainerInterfaceAddress `json:"ip-addresses,omitempty"`
 }
 
@@ -1375,6 +1390,9 @@ type Snapshot struct {
 	Parent      string `json:"parent"`
 	VMID        int    `json:"vmid"`
 	VMState     int    `json:"vmstate"` // 1 only when the snapshot includes VM memory.
+	// SnapState is "prepare" or "delete" while a snapshot is unfinished, and
+	// stays that way when the task was interrupted. Proxmox won't roll back to it.
+	SnapState string `json:"snapstate"`
 }
 
 // GetVMs returns all VMs on a specific node
@@ -1591,10 +1609,31 @@ func (c *Client) GetTaskLog(ctx context.Context, node, upid string) ([]TaskLogLi
 
 // GetContainerInterfaces returns the network interfaces (with IPs) for a container.
 func (c *Client) GetContainerInterfaces(ctx context.Context, node string, vmid int) ([]ContainerInterface, error) {
-	return getInterfaces[ContainerInterface](ctx, c, fmt.Sprintf("/nodes/%s/lxc/%d/interfaces", node, vmid), "container interfaces")
+	interfaces, err := getInterfaces[ContainerInterface](ctx, c, fmt.Sprintf("/nodes/%s/lxc/%d/interfaces", node, vmid), "container interfaces")
+	if err != nil {
+		return nil, err
+	}
+
+	// pve-container before 5.2.6 sends one inet and one inet6 value per
+	// interface instead of the ip-addresses list.
+	for i := range interfaces {
+		iface := &interfaces[i]
+		if len(iface.IPAddresses) > 0 {
+			continue
+		}
+		if iface.Inet != "" {
+			iface.IPAddresses = append(iface.IPAddresses, ContainerInterfaceAddress{Address: iface.Inet, Type: "inet"})
+		}
+		if iface.Inet6 != "" {
+			iface.IPAddresses = append(iface.IPAddresses, ContainerInterfaceAddress{Address: iface.Inet6, Type: "inet6"})
+		}
+	}
+
+	return interfaces, nil
 }
 
-// GetStorageContent returns the backups and container templates in a storage listing.
+// GetStorageContent returns the backups, container templates and saved VM memory
+// in a storage listing.
 func (c *Client) GetStorageContent(ctx context.Context, node, storage string) ([]StorageContent, error) {
 	// Storage content queries can take longer on large storages, especially PBS
 	// with encrypted backups which can take 10-20+ seconds to enumerate.
@@ -1640,6 +1679,19 @@ type HAStatusEntry struct {
 	Status    string `json:"status"` // Human-readable status string (e.g. "pve1 (maintenance mode, ...)")
 	State     string `json:"state"`  // Structured state when present (e.g. "maintenance", "active", "idle")
 	Timestamp int64  `json:"timestamp"`
+	// MaintenanceRequested is 1 when an operator asked for maintenance mode and 0
+	// when nobody did. pve-ha-manager before 5.2.7 does not send it.
+	MaintenanceRequested *int `json:"maintenance-requested,omitempty"`
+}
+
+// IsLeftoverMaintenance reports whether a maintenance LRM entry that nobody
+// requested was last updated before cutoff. The "migrate" shutdown policy puts a
+// node in maintenance until it is back online, and Proxmox keeps reporting the
+// mode for as long as the node stays down.
+func (e HAStatusEntry) IsLeftoverMaintenance(cutoff time.Time) bool {
+	return e.IsLRMMaintenance() &&
+		e.MaintenanceRequested != nil && *e.MaintenanceRequested == 0 &&
+		e.Timestamp > 0 && time.Unix(e.Timestamp, 0).Before(cutoff)
 }
 
 // NodeName returns the Proxmox node name associated with this HA status entry.
@@ -2741,6 +2793,42 @@ type ClusterOptions struct {
 	TagStyle string `json:"tag-style,omitempty"`
 }
 
+// UnmarshalJSON accepts tag-style as Proxmox returns it: GET /cluster/options
+// answers with the parsed datacenter.cfg, where tag-style is an object of its
+// properties. TagStyle keeps the property string form of the configuration file.
+func (o *ClusterOptions) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		TagStyle json.RawMessage `json:"tag-style"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	o.TagStyle = ""
+	if len(raw.TagStyle) == 0 || raw.TagStyle[0] != '{' {
+		if len(raw.TagStyle) == 0 {
+			return nil
+		}
+		return json.Unmarshal(raw.TagStyle, &o.TagStyle)
+	}
+	var style struct {
+		ColorMap      string      `json:"color-map"`
+		CaseSensitive interface{} `json:"case-sensitive"`
+	}
+	if err := json.Unmarshal(raw.TagStyle, &style); err != nil {
+		return err
+	}
+	var parts []string
+	if style.ColorMap != "" {
+		parts = append(parts, "color-map="+style.ColorMap)
+	}
+	switch fmt.Sprint(style.CaseSensitive) {
+	case "1", "true":
+		parts = append(parts, "case-sensitive=1")
+	}
+	o.TagStyle = strings.Join(parts, ",")
+	return nil
+}
+
 // TagStyle captures the Proxmox tag presentation settings Pulse needs to
 // reproduce Proxmox tag colors in other surfaces.
 type TagStyle struct {
@@ -2857,6 +2945,35 @@ type ZFSPoolDevice struct {
 	Msg      string          `json:"msg"`
 	Leaf     int             `json:"leaf"` // 1 for leaf devices, 0 for vdevs
 	Children []ZFSPoolDevice `json:"children,omitempty"`
+}
+
+// UnmarshalJSON reads error counts that Proxmox cut short. It takes them from
+// "zpool status", which prints 1229 as "1.20K", and the conversion to a number
+// drops the letter. One such count must not lose the whole pool's details.
+func (d *ZFSPoolDevice) UnmarshalJSON(data []byte) error {
+	type plain ZFSPoolDevice
+	wire := struct {
+		*plain
+		Read  float64 `json:"read"`
+		Write float64 `json:"write"`
+		Cksum float64 `json:"cksum"`
+	}{plain: (*plain)(d)}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	d.Read = zfsErrorCount(wire.Read)
+	d.Write = zfsErrorCount(wire.Write)
+	d.Cksum = zfsErrorCount(wire.Cksum)
+	return nil
+}
+
+// zfsErrorCount returns the errors a reported count stands for. zpool only
+// prints a fraction from 1024 up, so a fraction means thousands at the least.
+func zfsErrorCount(value float64) int64 {
+	if value != math.Trunc(value) {
+		value *= 1024
+	}
+	return int64(value)
 }
 
 // VMStatus represents detailed VM status
@@ -3099,6 +3216,13 @@ func (d *Disk) UnmarshalJSON(data []byte) error {
 	// Handle wearout field which can be int, string ("N/A"), or null
 	switch v := aux.Wearout.(type) {
 	case float64:
+		// PVE computes 100 minus the percentage used, which passes 100 on a
+		// drive beyond its rated life. A negative number is a spent drive;
+		// PVE says "N/A" when nothing was reported.
+		if v < 0 {
+			d.Wearout = 0
+			break
+		}
 		parsed, err := floatToIntTrunc(v)
 		if err != nil {
 			d.Wearout = wearoutUnknown
@@ -3249,6 +3373,7 @@ type AptPackage struct {
 	NewVersion  string `json:"Version"`     // Available version
 	Priority    string `json:"Priority"`    // Update priority (e.g., "important", "optional")
 	Section     string `json:"Section"`     // Package section
+	Arch        string `json:"Arch"`        // Package architecture
 	Origin      string `json:"Origin"`      // Repository origin
 }
 
@@ -3270,5 +3395,17 @@ func (c *Client) GetNodePendingUpdates(ctx context.Context, node string) ([]AptP
 		return nil, err
 	}
 
-	return result.Data, nil
+	// Proxmox adds a package that isn't installed yet once for every update that
+	// needs it. Its own Updates page shows such a package once.
+	type identity struct{ name, arch, version string }
+	seen := make(map[identity]bool, len(result.Data))
+	packages := make([]AptPackage, 0, len(result.Data))
+	for _, pkg := range result.Data {
+		id := identity{pkg.Package, pkg.Arch, pkg.NewVersion}
+		if !seen[id] {
+			seen[id] = true
+			packages = append(packages, pkg)
+		}
+	}
+	return packages, nil
 }

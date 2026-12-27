@@ -4,6 +4,8 @@ import { NotificationsAPI, type EmailProvider } from '@/api/notifications';
 import type { UIEmailConfig } from '@/features/alerts/types';
 import { logger } from '@/utils/logger';
 
+const SENDGRID_USERNAME = 'apikey';
+
 export interface EmailProviderSelectStateProps {
   config: UIEmailConfig;
   onChange: (config: UIEmailConfig) => void;
@@ -53,6 +55,13 @@ export function useEmailProviderSelectState(props: EmailProviderSelectStateProps
       return;
     }
 
+    // SendGrid's fixed login must not carry over to the next provider.
+    const username =
+      provider.name === 'SendGrid'
+        ? SENDGRID_USERNAME
+        : props.config.provider === 'SendGrid' && props.config.username === SENDGRID_USERNAME
+          ? ''
+          : props.config.username;
     props.onChange({
       ...props.config,
       provider: provider.name,
@@ -60,7 +69,7 @@ export function useEmailProviderSelectState(props: EmailProviderSelectStateProps
       port: provider.smtpPort,
       tls: provider.tls,
       startTLS: provider.startTLS,
-      username: provider.name === 'SendGrid' ? 'apikey' : props.config.username,
+      username,
     });
     setShowInstructions(true);
   };

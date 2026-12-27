@@ -95,5 +95,3 @@ export const ResourceNameWithWebInterfaceLink: Component<ResourceNameWithWebInte
     </WebInterfaceLink>
   </span>
 );
-
-export default ResourceNameWithWebInterfaceLink;

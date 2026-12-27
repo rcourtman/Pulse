@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   getSelfHostedPlanEntitlementSummary,
   getSelfHostedPlanDefinitionForBillingTier,
-  SELF_HOSTED_COMMERCIAL_PRESENTATION,
-  SELF_HOSTED_FEATURE_ROWS,
   SELF_HOSTED_PLAN_BY_TIER,
   SELF_HOSTED_PLAN_DEFINITIONS,
 } from '../selfHostedPlans';
@@ -25,62 +23,6 @@ describe('selfHostedPlans', () => {
       'Business',
       'Cloud Companion',
     ]);
-
-    const monitoringScopeRow = SELF_HOSTED_FEATURE_ROWS.find(
-      (row) => row.key === 'core_monitoring_scope',
-    );
-    expect(monitoringScopeRow).toEqual({
-      key: 'core_monitoring_scope',
-      name: 'Core Monitoring',
-      community: 'Included',
-      relay: 'Included',
-      pro: 'Included',
-    });
-
-    expect(SELF_HOSTED_FEATURE_ROWS).toEqual(
-      expect.arrayContaining([
-        {
-          key: 'update_alerts',
-          name: 'Update Alerts',
-          community: true,
-          relay: true,
-          pro: true,
-        },
-        {
-          key: 'relay',
-          name: 'Pulse Relay (Mobile Connection)',
-          community: false,
-          relay: true,
-          pro: true,
-        },
-      ]),
-    );
-    expect(SELF_HOSTED_FEATURE_ROWS.find((row) => row.key === 'kubernetes_ai')).toBeUndefined();
-  });
-
-  it('keeps shared self-hosted commercial copy in the common contract', () => {
-    expect(SELF_HOSTED_COMMERCIAL_PRESENTATION).toEqual({
-      pageTitle: 'Pricing',
-      pageDescription: 'Self-hosted plans and included capabilities.',
-      currentPlanLabel: 'Current Plan',
-      includedLabel: 'Included',
-      freeLabel: 'Free',
-      buyRelayLabel: 'Buy Relay',
-      upgradeToProLabel: 'Choose Pro',
-      featureComparisonHeading: 'Feature Comparison',
-      footerLinks: [
-        {
-          preface: 'Need managed hosting?',
-          label: 'Request managed hosting',
-          href: 'mailto:support@pulserelay.pro?subject=Pulse%20Managed%20Hosting',
-        },
-        {
-          preface: 'Managing clients?',
-          label: 'See MSP plans',
-          href: 'mailto:hello@pulserelay.pro?subject=Pulse%20MSP%20Inquiry',
-        },
-      ],
-    });
   });
 
   it('keeps Community copy free-first and Pro copy focused on operational extras', () => {
@@ -220,11 +162,8 @@ describe('selfHostedPlans', () => {
       { tier: 'business', extras: 'Unlimited seats, custom branding, and team controls' },
       { tier: 'companion', extras: 'Off-site outage watchdog and HTTPS remote access' },
     ]);
-    // Metric history is free on every plan, so it is not a comparison row.
-    expect(SELF_HOSTED_FEATURE_ROWS.find((row) => row.key === 'history')).toBeUndefined();
 
     const paidClaimText = [
-      SELF_HOSTED_COMMERCIAL_PRESENTATION.pageDescription,
       SELF_HOSTED_PLAN_BY_TIER.relay.entitlementSummary,
       SELF_HOSTED_PLAN_BY_TIER.relay.comparisonSummary,
       ...SELF_HOSTED_PLAN_BY_TIER.relay.entitlementHighlights,

@@ -93,6 +93,7 @@ func TestClient_ListRunningDataTasks(t *testing.T) {
 			)
 		case "syncjob":
 			data = append(data, map[string]any{"worker-type": "syncjob", "worker-id": "offsite", "start-time": 1800000100})
+		case "sync", "tape-restore":
 		default:
 			t.Fatalf("unexpected typefilter: %q", workerType)
 		}
@@ -111,8 +112,8 @@ func TestClient_ListRunningDataTasks(t *testing.T) {
 	if len(tasks) != 2 {
 		t.Fatalf("running data tasks = %#v, want backup and sync only", tasks)
 	}
-	if !slices.Equal(requests, []string{"backup", "syncjob"}) {
-		t.Fatalf("type-filtered requests = %v, want backup then syncjob", requests)
+	if !slices.Equal(requests, []string{"backup", "syncjob", "sync", "tape-restore"}) {
+		t.Fatalf("type-filtered requests = %v, want one per writer type", requests)
 	}
 	if tasks[0].WorkerType != "backup" || tasks[0].WorkerID != "main:vm/117" || tasks[0].StartTime != 1800000000 {
 		t.Fatalf("backup task = %#v", tasks[0])
@@ -1748,5 +1749,102 @@ func TestClient_GetJobHealthEvidence_KeepsAFailedSyncReadPartial(t *testing.T) {
 	}
 	if err == nil && len(evidence) == 0 {
 		t.Fatal("a failed sync read left no trace")
+	}
+}
+
+// PBS before 3.2 answers the gc endpoint without any run result, and PBS 3.2
+// and later leave the result out until one garbage collection has succeeded
+// (garbage_collection_status in api2/admin/datastore.rs). The task list holds
+// the failure, with the datastore name as the worker id.
+func TestClient_GetJobHealthEvidence_ReadsGarbageCollectionFailureFromTasks(t *testing.T) {
+	now := time.Now().Unix()
+	for name, gc := range map[string]string{
+		"pbs2":                 `{"upid":null,"index-file-count":0,"index-data-bytes":0,"disk-bytes":0}`,
+		"pbs3-never-succeeded": fmt.Sprintf(`{"store":"main","schedule":"daily","next-run":%d,"upid":null,"index-file-count":0}`, now+3600),
+	} {
+		t.Run(name, func(t *testing.T) {
+			client, server := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api2/json/admin/datastore/main/gc":
+					_, _ = fmt.Fprintf(w, `{"data":%s}`, gc)
+				case "/api2/json/nodes/localhost/tasks":
+					_, _ = fmt.Fprintf(w, `{"data":[
+						{"upid":"UPID:gc:3","worker_type":"garbage_collection","worker_id":"main","starttime":%d},
+						{"upid":"UPID:gc:2","worker_type":"garbage_collection","worker_id":"main","starttime":%d,"endtime":%d,"status":"unable to open chunk store"},
+						{"upid":"UPID:gc:1","worker_type":"garbage_collection","worker_id":"main","starttime":%d,"endtime":%d,"status":"OK"}]}`,
+						now-10, now-100, now-90, now-1000, now-990)
+				default:
+					t.Errorf("unexpected path %s", r.URL.Path)
+				}
+			})
+			defer server.Close()
+			evidence, err := client.GetJobHealthEvidence(context.Background(), []string{"main"}, JobHealthOptions{MonitorGarbageJobs: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var configured *JobHealthEvidence
+			for i, item := range evidence {
+				if item.Store != "main" {
+					t.Errorf("garbage collection run is not pinned to its datastore: %+v", item)
+				}
+				if item.EvidenceScope == JobEvidenceScopeConfiguredJob {
+					configured = &evidence[i]
+				}
+			}
+			if configured == nil || configured.TaskStatus != "unable to open chunk store" || configured.TaskEndTime != now-90 {
+				t.Fatalf("garbage collection job does not report its newest finished run: %+v", configured)
+			}
+		})
+	}
+}
+
+// Backup worker ids are "<datastore>:<type>/<id>" (api2/backup/mod.rs), so the
+// datastore's name must not decide which kind of job a task was.
+func TestClient_GetJobHealthEvidence_KeepsBackupsIntoASyncNamedDatastore(t *testing.T) {
+	for _, store := range []string{"offsite-sync", "gc-pool", "verified", "pruned"} {
+		client, server := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = fmt.Fprintf(w, `{"data":[{"upid":"UPID:1","worker_type":"backup","worker_id":"%s:vm/100","starttime":1700000000,"endtime":1700000060,"status":"connection error"}]}`, store)
+		})
+		evidence, err := client.GetJobHealthEvidence(context.Background(), []string{store}, JobHealthOptions{MonitorBackups: true})
+		server.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(evidence) != 1 || evidence[0].Family != "backup" {
+			t.Errorf("failed backup into %s is not reported as a backup: %+v", store, evidence)
+		}
+	}
+}
+
+// "proxmox-backup-manager pull" and the pull API run as worker type "sync"
+// (api2/pull.rs), a tape restore as "tape-restore" (api2/tape/restore.rs).
+// Both write snapshots and rename the manifest into place last.
+func TestClient_ListRunningDataTasksIncludesManualSyncAndTapeRestore(t *testing.T) {
+	client, server := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		filter := r.URL.Query().Get("typefilter")
+		rows := []map[string]any{}
+		for _, row := range []map[string]any{
+			{"worker_type": "syncjob", "worker_id": "-:src:main::s-1"},
+			{"worker_type": "sync", "worker_id": "main"},
+			{"worker_type": "realm-sync", "worker_id": "ldap"},
+			{"worker_type": "tape-restore", "worker_id": "main"},
+		} {
+			if strings.Contains(row["worker_type"].(string), filter) {
+				rows = append(rows, row)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": rows})
+	})
+	defer server.Close()
+	tasks, err := client.ListRunningDataTasks(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var types []string
+	for _, task := range tasks {
+		types = append(types, task.WorkerType)
+	}
+	if !slices.Equal(types, []string{"syncjob", "sync", "tape-restore"}) {
+		t.Fatalf("running writers = %v, want each sync and tape restore once", types)
 	}
 }

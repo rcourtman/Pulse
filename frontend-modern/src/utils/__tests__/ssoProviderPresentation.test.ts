@@ -5,8 +5,6 @@ import {
   getSSOProviderAddButtonLabel,
   getSSOCertificatePresentation,
   getSSOConnectionTestErrorMessage,
-  getSSOConnectionTestFailureMessage,
-  getSSOConnectionTestSuccessMessage,
   getSSOAdminAccessNotice,
   getSSODraftTestFinding,
   getSSOEndpointUnavailableHint,
@@ -28,7 +26,6 @@ import {
   getSSOProviderToggleSuccessMessage,
   getSSOProviderTypeBadgeClass,
   getSSOProviderTypeLabel,
-  getSSOSamlFeatureGateCopy,
   getSSOTestResultPresentation,
 } from '../ssoProviderPresentation';
 
@@ -60,15 +57,6 @@ describe('ssoProviderPresentation', () => {
     ).toBe('https://idp.example.com/entity');
   });
 
-  it('returns capability-focused SAML feature gate copy', () => {
-    expect(getSSOSamlFeatureGateCopy()).toMatchObject({
-      title: 'Single Sign-On',
-      subtitle: 'Single Sign-On',
-      body: expect.stringContaining('included with Community'),
-    });
-    expect(getSSOSamlFeatureGateCopy().body).not.toContain('Pro');
-  });
-
   it('formats provider card and test result tones canonically', () => {
     expect(getSSOProviderCardClass(true)).toContain('bg-surface');
     expect(getSSOProviderCardClass(false)).toContain('bg-surface-alt');
@@ -92,10 +80,6 @@ describe('ssoProviderPresentation', () => {
     expect(getSSOProviderToggleErrorMessage()).toBe('Unable to update the SSO provider.');
     expect(getSSOCopyErrorMessage('Callback URL')).toContain('Select and copy the URL manually.');
     expect(getSSOCopySuccessMessage('XML')).toBe('XML has been copied to the clipboard.');
-    expect(getSSOConnectionTestSuccessMessage()).toBe('Connection test completed successfully.');
-    expect(getSSOConnectionTestFailureMessage('Bad certificate')).toBe(
-      'Connection test failed: Bad certificate',
-    );
     expect(getSSOConnectionTestErrorMessage()).toBe('Unable to run the connection test.');
     expect(getSSOMetadataUrlRequiredMessage()).toBe('Enter an IdP metadata URL.');
     expect(getSSOMetadataFetchErrorMessage('timeout')).toBe(

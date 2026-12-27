@@ -119,8 +119,8 @@ func TestMobileProofBaseDomainFromURL(t *testing.T) {
 
 	for input, want := range tests {
 		t.Run(input, func(t *testing.T) {
-			if got := mobileProofBaseDomainFromURL(input); got != want {
-				t.Fatalf("mobileProofBaseDomainFromURL(%q) = %q, want %q", input, got, want)
+			if got := baseDomainFromURL(input); got != want {
+				t.Fatalf("baseDomainFromURL(%q) = %q, want %q", input, got, want)
 			}
 		})
 	}
@@ -139,20 +139,20 @@ func TestMobileProofCommandExposesAccountAndWorkspaceLifecycle(t *testing.T) {
 	}
 }
 
-func TestSafeMobileProofTenantDataDir(t *testing.T) {
+func TestSafeProofTenantDataDir(t *testing.T) {
 	root := t.TempDir()
-	got, err := safeMobileProofTenantDataDir(root, "t-TEST00001")
+	got, err := safeProofTenantDataDir(root, "t-TEST00001")
 	if err != nil {
-		t.Fatalf("safeMobileProofTenantDataDir: %v", err)
+		t.Fatalf("safeProofTenantDataDir: %v", err)
 	}
 	want := filepath.Join(root, "t-TEST00001")
 	if got != want {
-		t.Fatalf("safeMobileProofTenantDataDir = %q, want %q", got, want)
+		t.Fatalf("safeProofTenantDataDir = %q, want %q", got, want)
 	}
 
 	for _, tenantID := range []string{"", "../escape", "nested/t-TEST00001", `nested\t-TEST00001`} {
 		t.Run(tenantID, func(t *testing.T) {
-			if _, err := safeMobileProofTenantDataDir(root, tenantID); err == nil {
+			if _, err := safeProofTenantDataDir(root, tenantID); err == nil {
 				t.Fatalf("expected unsafe tenant id %q to fail", tenantID)
 			}
 		})

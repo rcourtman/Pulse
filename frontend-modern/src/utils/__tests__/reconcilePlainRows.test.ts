@@ -1,7 +1,7 @@
 import { createEffect, createRoot } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { describe, expect, it } from 'vitest';
-import { reconcilePlainRows } from '@/utils/reconcilePlainRows';
+import { reconcilePlain, reconcilePlainRows } from '@/utils/reconcilePlainRows';
 
 type Row = { id: string; status: string; tags?: string[]; metrics?: { cpu: { used: number } } };
 
@@ -83,5 +83,43 @@ describe('reconcilePlainRows', () => {
     walks = 0;
     setRows(reconcilePlainRows(rows, [held]));
     expect(walks).toBe(0);
+  });
+});
+
+describe('reconcilePlain', () => {
+  it('leaves a row as reconcile does, without walking what the row still holds', () => {
+    let walks = 0;
+    const kept = new Proxy(
+      { cpu: { used: 1 } },
+      {
+        ownKeys: (target) => {
+          walks += 1;
+          return Reflect.ownKeys(target);
+        },
+      },
+    );
+    const start = (): Row[] => [{ ...row('a'), metrics: kept }, row('b')];
+    const [plain, setPlain] = createStore<Row[]>(start());
+    const [solid, setSolid] = createStore<Row[]>(start());
+    const next: Row = { id: 'a', status: 'offline', metrics: kept };
+
+    setSolid(0, reconcile({ ...next }, { key: 'id' }));
+    const [first] = plain;
+    walks = 0;
+    setPlain(0, reconcilePlain({ ...next }));
+    expect(walks).toBe(0);
+    expect(plain[0]).toBe(first);
+    expect(unwrap(plain)).toEqual(unwrap(solid));
+    expect(plain[0].tags).toBeUndefined();
+  });
+
+  it('writes one field, and one the row did not have yet', () => {
+    const [rows, setRows] = createStore<Row[]>([{ id: 'a', status: 'online' }]);
+    setRows(0, 'metrics', reconcilePlain<Row['metrics']>({ cpu: { used: 3 } }));
+    expect(rows[0].metrics?.cpu.used).toBe(3);
+    const { metrics } = rows[0];
+    setRows(0, 'metrics', reconcilePlain<Row['metrics']>({ cpu: { used: 4 } }));
+    expect(rows[0].metrics).toBe(metrics);
+    expect(rows[0].metrics?.cpu.used).toBe(4);
   });
 });

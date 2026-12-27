@@ -246,6 +246,12 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
     return ADD_STEP_TO_INSTALLER_FOCUS[step as ManagedAddTypeStep] ?? 'agent';
   });
   const editingConnection = createMemo<Connection | null>(() => editingRow()?.connection ?? null);
+  // The editor keeps the connection it opened with so polls cannot remount it.
+  // Pausing changes that connection, so the pause control reads the live copy.
+  const currentConnection = (connection: Connection): Connection => {
+    const live = editingConnection();
+    return live?.id === connection.id ? live : connection;
+  };
   const attachedAgentConnections = createMemo(() =>
     (editingRow()?.attachedConnections ?? []).filter((connection) => connection.type === 'agent'),
   );
@@ -644,12 +650,12 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
         onToggleEnabled={
           editingRow
             ? () => {
-                void rowActions.togglePause(editingRow);
+                void rowActions.togglePause(currentConnection(editingRow));
               }
             : undefined
         }
         togglePending={connectionId ? rowActions.pendingAction(connectionId) === 'pause' : false}
-        connectionEnabled={editingRow?.enabled}
+        connectionEnabled={editingRow ? currentConnection(editingRow).enabled : undefined}
         onDelete={
           editingRow
             ? () => {
@@ -684,6 +690,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
             type="button"
             variant="outline"
             size="xs"
+            aria-expanded={showAgentProfiles()}
             onClick={() => setShowAgentProfiles((value) => !value)}
           >
             {showAgentProfiles() ? 'Hide agent profiles' : 'Manage agent profiles'}
@@ -1212,9 +1219,9 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
                   editingConnection={editableConnection()}
                   onCancel={context.onCancel}
                   onSaved={context.onSaved}
-                  onToggleEnabled={() => void rowActions.togglePause(connection)}
+                  onToggleEnabled={() => void rowActions.togglePause(currentConnection(connection))}
                   togglePending={rowActions.pendingAction(connection.id) === 'pause'}
-                  connectionEnabled={connection.enabled}
+                  connectionEnabled={currentConnection(connection).enabled}
                   onDelete={() => void rowActions.requestRemove(connection)}
                   deletePending={rowActions.pendingAction(connection.id) === 'remove'}
                   deleteConfirming={rowActions.confirmingRemove(connection.id)}
@@ -1240,9 +1247,9 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
                   editingConnection={editableConnection()}
                   onCancel={context.onCancel}
                   onSaved={context.onSaved}
-                  onToggleEnabled={() => void rowActions.togglePause(connection)}
+                  onToggleEnabled={() => void rowActions.togglePause(currentConnection(connection))}
                   togglePending={rowActions.pendingAction(connection.id) === 'pause'}
-                  connectionEnabled={connection.enabled}
+                  connectionEnabled={currentConnection(connection).enabled}
                   onDelete={() => void rowActions.requestRemove(connection)}
                   deletePending={rowActions.pendingAction(connection.id) === 'remove'}
                   deleteConfirming={rowActions.confirmingRemove(connection.id)}

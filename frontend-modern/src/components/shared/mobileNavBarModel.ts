@@ -50,6 +50,9 @@ type MobileNavBarLayout = {
 };
 
 const MOBILE_NAV_PRIMARY_PRIORITY = [
+  'first-system',
+  'summary',
+  'infrastructure-map',
   'proxmox',
   'docker',
   'kubernetes',

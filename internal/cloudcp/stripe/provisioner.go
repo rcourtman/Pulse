@@ -930,13 +930,6 @@ func applyStripeAccountGraceWindow(sa *registry.StripeAccount, subState pkglicen
 	sa.GraceStartedAt = nil
 }
 
-func planVersionFromMetadata(metadata map[string]string, fallback string) string {
-	if derived := DerivePlanVersion(metadata, ""); derived != "" && derived != "stripe" {
-		return pkglicensing.CanonicalizePlanVersion(derived)
-	}
-	return canonicalizeProvisionedPlanVersion(fallback)
-}
-
 // resolveUpdatedPlanVersion prefers a known Stripe price ID over checkout-era
 // subscription metadata so plan upgrades and downgrades in Stripe Customer
 // Portal update plan_version and workspace limits immediately.

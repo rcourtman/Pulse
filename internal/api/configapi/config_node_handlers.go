@@ -1406,8 +1406,6 @@ func normalizePBSUser(user string) string {
 	return user + "@pbs"
 }
 
-func NormalizePBSUser(user string) string { return normalizePBSUser(user) }
-
 func normalizePMGUser(user string) string {
 	user = strings.TrimSpace(user)
 	if user == "" || strings.Contains(user, "@") {
@@ -1415,8 +1413,6 @@ func normalizePMGUser(user string) string {
 	}
 	return user + "@pmg"
 }
-
-func NormalizePMGUser(user string) string { return normalizePMGUser(user) }
 
 // HandleUpdateNode updates an existing node
 // normalizeClusterEndpointIPOverride validates a user-supplied per-member

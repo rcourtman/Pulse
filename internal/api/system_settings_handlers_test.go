@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -677,6 +678,37 @@ func TestHandleUpdateSystemSettings_ValidatesPublicURL(t *testing.T) {
 	}
 	if rec := post(`{"publicURL":"pulse.local","pvePollingInterval":60}`); rec.Code != http.StatusOK {
 		t.Errorf("unchanged older address: status = %d, body %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestHandleUpdateSystemSettings_RefusesUnknownSettings(t *testing.T) {
+	tempDir := t.TempDir()
+	hash, err := internalauth.HashPassword("synthetic-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{DataPath: tempDir, ConfigPath: tempDir, AuthUser: "admin", AuthPass: hash}
+	persistence := config.NewConfigPersistence(tempDir)
+	handler := newTestSystemSettingsHandler(cfg, persistence, &mockMonitor{}, func() {}, func() error { return nil })
+	post := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/system-settings", bytes.NewBufferString(body))
+		req.SetBasicAuth("admin", "synthetic-password")
+		rec := httptest.NewRecorder()
+		handler.HandleUpdateSystemSettings(rec, req)
+		return rec
+	}
+
+	rec := post(`{"theme":"dark","pvePolingInterval":60}`)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "pvePolingInterval") {
+		t.Fatalf("misspelled setting: status = %d, body %s, want 400 naming it", rec.Code, rec.Body.String())
+	}
+	if saved, err := persistence.LoadSystemSettings(); err != nil || (saved != nil && saved.Theme == "dark") {
+		t.Fatalf("a refused update was saved: %+v, %v", saved, err)
+	}
+
+	// Clients send back what GET returned, in the casing they like.
+	if rec := post(`{"Theme":"dark","envOverrides":{},"autoUpdateCapability":{"supported":true}}`); rec.Code != http.StatusOK {
+		t.Fatalf("settings read from GET: status = %d, body %s", rec.Code, rec.Body.String())
 	}
 }
 

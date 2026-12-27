@@ -4,10 +4,6 @@ import {
   BACKUP_INTERVAL_OPTIONS,
   COMMON_DISCOVERY_SUBNETS,
   DOCKER_UPDATE_ACTIONS_ENV_VAR,
-  DOCKER_UPDATE_ACTIONS_SECTION_DESCRIPTION,
-  DOCKER_UPDATE_ACTIONS_SECTION_TITLE,
-  DOCKER_UPDATE_ACTIONS_TOGGLE_DESCRIPTION,
-  DOCKER_UPDATE_ACTIONS_TOGGLE_LABEL,
   formatPvePollingDuration,
   getBackupIntervalSelectValue,
   getBackupIntervalSummary,
@@ -64,14 +60,6 @@ describe('systemSettingsPresentation', () => {
 
   it('exports canonical Docker and Podman update-action settings copy', () => {
     expect(DOCKER_UPDATE_ACTIONS_ENV_VAR).toBe('PULSE_DISABLE_DOCKER_UPDATE_ACTIONS');
-    expect(DOCKER_UPDATE_ACTIONS_SECTION_TITLE).toBe('Docker / Podman updates');
-    expect(DOCKER_UPDATE_ACTIONS_SECTION_DESCRIPTION).toBe(
-      'Control how Docker / Podman update actions appear across Pulse.',
-    );
-    expect(DOCKER_UPDATE_ACTIONS_TOGGLE_LABEL).toBe('Hide update buttons');
-    expect(DOCKER_UPDATE_ACTIONS_TOGGLE_DESCRIPTION).toBe(
-      'When enabled, Docker / Podman "Update" actions are hidden across Pulse. Update detection still runs, so available updates remain visible.',
-    );
   });
 
   it('localizes migrated general settings polling copy without changing machine units', () => {
@@ -94,7 +82,7 @@ describe('systemSettingsPresentation', () => {
   it('localizes Docker update-action copy while preserving product and command tokens', () => {
     expect(getDockerUpdateActionsPresentation('de')).toMatchObject({
       sectionTitle: 'Docker / Podman-Updates',
-      toggleLabel: 'Update-Schaltflaechen ausblenden',
+      toggleLabel: 'Update-Schaltflächen ausblenden',
     });
     expect(getDockerUpdateActionsPresentation('es').toggleDescription).toContain(
       'acciones "Update" de Docker / Podman',
