@@ -32,6 +32,7 @@ import { getMetricAlertPresentation } from './metricAlertPresentation';
 import type { AlertIncidentTimelineState } from './useAlertIncidentTimelineState';
 import type { AlertOverviewState } from './useAlertOverviewState';
 import { ResourceMonitoringPolicyAction } from './ResourceMonitoringPolicyAction';
+import { AlertRemoveDockerHostAction } from './AlertRemoveDockerHostAction';
 import { AlertSnoozeAction } from './AlertSnoozeAction';
 import { isAlertSnoozed } from './useAlertSnoozeState';
 import { isPulseSystemAlert } from '@/utils/alertScope';
@@ -783,6 +784,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
           >
             {getAlertOverviewTimelineActionLabel(timelineOpen())}
           </button>
+          <AlertRemoveDockerHostAction alert={props.alert} />
           <Show when={hasResource()}>
             <ResourceMonitoringPolicyAction
               resourceId={props.alert.resourceId}

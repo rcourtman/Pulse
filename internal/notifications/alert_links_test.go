@@ -122,8 +122,8 @@ func TestWebhookPayloadsCarryTheAlertLink(t *testing.T) {
 	bare := NewNotificationManager("")
 	defer bare.Stop()
 	alert.Instance = "https://pve.example:8006"
-	if got := bare.prepareWebhookData(alert, nil).AlertURL; got != alert.Instance {
-		t.Fatalf("AlertURL without a public URL = %q, want the Instance fallback", got)
+	if got := bare.prepareWebhookData(alert, nil).AlertURL; got != "" {
+		t.Fatalf("AlertURL without a public URL = %q, want no link", got)
 	}
 
 	// Every built-in template that links back to Pulse links to the alert.

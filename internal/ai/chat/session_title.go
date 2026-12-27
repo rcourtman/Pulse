@@ -103,6 +103,15 @@ func (s *Service) generateSessionTitle(ctx context.Context, sessionID string) er
 		requestModel = strings.TrimSpace(cfgSnapshot.GetChatModel())
 	}
 
+	// The model that answered also names the chat. The default can be a hosted
+	// provider while the user picked a local model for this conversation.
+	if answeredBy := firstAnswerModel(messages); answeredBy != "" && answeredBy != requestModel {
+		if provider, err = s.createProviderForModel(answeredBy); err != nil {
+			return fmt.Errorf("provider for the chat's model: %w", err)
+		}
+		requestModel = answeredBy
+	}
+
 	titleRequest := providers.ChatRequest{
 		System:      sessionTitleSystemPrompt,
 		ExecutionID: "session-title:" + normalizedSessionID,
@@ -118,8 +127,8 @@ func (s *Service) generateSessionTitle(ctx context.Context, sessionID string) er
 	}
 
 	// Persisted prompts carry raw resource identifiers; run the same
-	// model-boundary sanitizer as a normal turn (local providers unaffected).
-	if sanitizer := modelboundary.RequestSanitizerForModel(requestModel, unifiedResourceProvider); sanitizer != nil {
+	// model-boundary sanitizer as a normal turn (models on the local network unaffected).
+	if sanitizer := modelboundary.RequestSanitizerForModel(requestModel, cfgSnapshot, unifiedResourceProvider); sanitizer != nil {
 		titleRequest = sanitizer(titleRequest)
 	}
 
@@ -162,7 +171,7 @@ func (s *Service) generateSessionTitle(ctx context.Context, sessionID string) er
 	if _, err := sessions.Rename(normalizedSessionID, title); err != nil {
 		return err
 	}
-	log.Debug().Str("session_id", normalizedSessionID).Str("title", title).Msg("[ChatService] Session title generated")
+	log.Debug().Str("session_id", normalizedSessionID).Int("title_length", len(title)).Msg("[ChatService] Session title generated")
 	return nil
 }
 
@@ -218,4 +227,15 @@ func normalizeGeneratedSessionTitle(raw string) string {
 		return ""
 	}
 	return generateTitle(line)
+}
+
+// firstAnswerModel returns the model recorded on the first assistant message
+// that names one.
+func firstAnswerModel(messages []Message) string {
+	for _, message := range messages {
+		if model := strings.TrimSpace(message.Model); message.Role == "assistant" && model != "" {
+			return model
+		}
+	}
+	return ""
 }

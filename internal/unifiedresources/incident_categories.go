@@ -33,7 +33,7 @@ func IncidentCategoryForResource(resource *Resource, incident ResourceIncident) 
 		return IncidentCategoryRecoverability
 	case "disk_failed", "disk_unavailable", "disk_smart_failed", "disk_wearout", "disk_health", "zfs_pool_errors", "zfs_device_errors", "zfs_scan_errors", "zfs_scan_failed":
 		return IncidentCategoryDiskHealth
-	case "availability_unreachable", "zfs_dataset_locked", "zfs_dataset_unmounted":
+	case "availability_unreachable", VMHaltedIncidentCode, "zfs_dataset_locked", "zfs_dataset_unmounted":
 		return IncidentCategoryAvailability
 	case "truenas_app_crashed", "truenas_app_stopped", "truenas_app_container_failed":
 		return IncidentCategoryWorkloadHealth

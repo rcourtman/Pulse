@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -1633,5 +1635,13 @@ func TestTrueNASHandlers_SavedProbeAndPollingSurviveUnrelatedMetadata(t *testing
 				t.Fatal("connected runtime summary disclosed stored credentials")
 			}
 		})
+	}
+}
+
+func TestTrueNASConnectionTestErrorOmitsTheResolver(t *testing.T) {
+	err := fmt.Errorf("dial: %w", &net.DNSError{Err: "no such host", Name: "nas.example", Server: "10.0.0.53:53", IsNotFound: true})
+	got := trueNASConnectionTestError(err)
+	if strings.Contains(got, "10.0.0.53") || !strings.Contains(got, "nas.example") || !strings.Contains(got, "no such host") {
+		t.Fatalf("message = %q", got)
 	}
 }

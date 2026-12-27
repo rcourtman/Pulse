@@ -134,10 +134,37 @@ describe('PatrolUpdateSchedule', () => {
     vi.useRealTimers();
   });
 
+  it('explains an APT hold without offering to install it', async () => {
+    const card = await show({ status: { waiting: 0, kept_back: 1 }, plan });
+    expect(card).toHaveTextContent('APT kept 1 update back.');
+    expect(card).not.toHaveTextContent('No updates are waiting');
+    expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull();
+  });
+
+  it('counts only installable updates as waiting', async () => {
+    const card = await show({ status: { waiting: 1, kept_back: 2 } });
+    expect(card).toHaveTextContent('1 update is waiting. APT kept 2 updates back.');
+  });
+
   it('does not call old package lists up to date', async () => {
     const card = await show({ status: { waiting: 0, stale_lists: true } });
     expect(card).toHaveTextContent("Pulse can't tell which updates are waiting");
     expect(card).not.toHaveTextContent('No updates are waiting');
+  });
+
+  it('limits an unconfirmed count to the local package lists', async () => {
+    const card = await show({ status: { waiting: 0, local_lists: true } });
+    expect(card).toHaveTextContent("Pulse can't tell when they were last refreshed.");
+    expect(card).not.toHaveTextContent('No updates are waiting');
+  });
+
+  it('gives a missed check priority over an empty local list', async () => {
+    const card = await show({
+      status: { waiting: 0, local_lists: true, check_missed: true },
+      plan,
+    });
+    expect(card).toHaveTextContent("Pulse can't tell which updates are waiting.");
+    expect(card).not.toHaveTextContent('show no updates');
   });
 
   it('keeps at least one day', async () => {
@@ -180,10 +207,41 @@ describe('PatrolUpdateSchedule', () => {
   });
 
   it('does not claim to install updates once Pro has ended', async () => {
-    const card = await show({ status: { waiting: 2, needs_pro: true }, plan });
+    const card = await show({ status: { waiting: 2, needs_pro: true, due: true }, plan });
     expect(card).toHaveTextContent("Patrol isn't installing updates now");
+    expect(card).not.toHaveTextContent('in a few minutes');
     expect(screen.getByRole('link', { name: /Get Pro/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Turn off' })).toBeInTheDocument();
+  });
+
+  it('keeps the hours without promising to install on a different machine', async () => {
+    const card = await show({
+      status: { waiting: 1, due: true, changed: true, blocked: 'This may be another machine.' },
+      plan,
+    });
+    expect(card).toHaveTextContent('Patrol installs nothing here. This may be another machine.');
+    expect(card).toHaveTextContent('every Saturday and Sunday between 03:00 and 05:00');
+    expect(card).toHaveTextContent('1 update is waiting.');
+    expect(card).not.toHaveTextContent('in a few minutes');
+    expect(card).not.toHaveTextContent('Patrol installs updates');
+    expect(screen.getByRole('button', { name: 'Carry on installing updates' })).toBeInTheDocument();
+  });
+
+  it('distinguishes a retry from an install while the window is open', async () => {
+    const last_run = {
+      at: new Date().toISOString(),
+      state: 'skipped' as const,
+      summary: 'Pulse has not seen a backup of this guest.',
+    };
+    const card = await show({ status: { waiting: 1, due: true }, plan: { ...plan, last_run } });
+    expect(card).toHaveTextContent('Patrol tries again in a few minutes.');
+    expect(card).toHaveTextContent(last_run.summary);
+    expect(card).not.toHaveTextContent('Patrol installs it');
+  });
+
+  it('keeps the next step on a machine that can proceed', async () => {
+    const card = await show({ status: { waiting: 1, due: true }, plan });
+    expect(card).toHaveTextContent('Patrol installs it in a few minutes.');
   });
 
   it.each([

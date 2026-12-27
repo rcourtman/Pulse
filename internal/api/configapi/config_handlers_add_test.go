@@ -255,6 +255,10 @@ func TestHandleAddNode_PBSTurnkeyTokenCreationUsesCanonicalPulseURL(t *testing.T
 		case "/api2/json/access/users":
 			w.WriteHeader(http.StatusOK)
 		case "/api2/json/access/acl":
+			if r.Method != http.MethodPut {
+				http.Error(w, "Path not found", http.StatusNotFound)
+				return
+			}
 			w.WriteHeader(http.StatusOK)
 		case "/api2/json/access/users/pulse-monitor@pbs/token/pulse-public-example-com":
 			createdTokenPath = r.URL.Path

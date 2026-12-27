@@ -2,12 +2,22 @@ import type { PatrolUpdateSubject, PatrolUpdateView } from '@/api/patrol';
 
 export const PATROL_CHECKS_UPDATE = 'Patrol is checking that everything still works.';
 export const PATROL_STOPPED_UPDATES = 'Patrol stopped installing updates here.';
-export const PATROL_WAITS_FOR_ANOTHER =
+const PATROL_WAITS_FOR_ANOTHER =
   'Something else gets the same updates first. Patrol waits until it knows how that went.';
 
 /** Whether an update is held back only until Patrol has seen it work somewhere else. */
 export const patrolWaitsForAnother = (view: Pick<PatrolUpdateView, 'plan' | 'status'>) =>
   Boolean(view.status.due && view.status.waiting > 0 && view.plan?.progress?.waited);
+
+/** An open window means there are tries left, even when Patrol may not install. */
+export function patrolUpdateNextStep(view: PatrolUpdateView, allStopped = false) {
+  const { plan, status } = view;
+  if (allStopped || !status.due || !status.waiting) return '';
+  if (status.changed || status.blocked || status.needs_pro) return '';
+  if (patrolWaitsForAnother(view)) return PATROL_WAITS_FOR_ANOTHER;
+  if (plan?.last_run?.state === 'skipped') return 'Patrol tries again in a few minutes.';
+  return `Patrol installs ${status.waiting === 1 ? 'it' : 'them'} in a few minutes.`;
+}
 
 /** What Patrol decided about something's updates, for the pages that also offer them. */
 export interface PatrolUpdateHold {

@@ -35,6 +35,11 @@ func extractAutoUpdateAdmissionFunction(t *testing.T, name string) string {
 	if match == nil {
 		t.Fatalf("cannot find actual unattended-update function %s", name)
 	}
+	for _, helper := range []string{"probe_pulse_version", "fill_binary_stage", "pin_staging_dir", "run_as_pulse"} {
+		if name != helper && strings.Contains(string(match), helper+" ") {
+			match = []byte(extractAutoUpdateAdmissionFunction(t, helper) + "\n" + string(match))
+		}
+	}
 	return string(match)
 }
 

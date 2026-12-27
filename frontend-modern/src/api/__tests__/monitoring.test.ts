@@ -110,6 +110,17 @@ describe('MonitoringAPI', () => {
 
       expect(result).toEqual({ success: true, message: 'queued' });
     });
+
+    it('keeps the status of a refusal, so callers can explain it', async () => {
+      vi.mocked(apiFetch).mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: 'The host is online' }), { status: 410 }),
+      );
+
+      await expect(MonitoringAPI.deleteDockerRuntime('agent-1')).rejects.toMatchObject({
+        message: 'The host is online',
+        status: 410,
+      });
+    });
   });
 
   describe('unhideDockerRuntime', () => {

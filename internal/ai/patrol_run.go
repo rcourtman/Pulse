@@ -429,7 +429,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 			p.recordAcceptedRunFailure(acceptedStart, trigger,
 				"Patrol disabled before execution",
 				"Pulse accepted the run, but Patrol was disabled before execution began.")
-			p.endRun()
+			p.endRun(acceptedStart.id)
 		}
 		return
 	}
@@ -438,7 +438,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 			p.recordAcceptedRunFailure(acceptedStart, trigger,
 				"Patrol runtime became unavailable",
 				reason)
-			p.endRun()
+			p.endRun(acceptedStart.id)
 		}
 		p.setBlockedReasonWithCause(reason, cfg.RuntimeBlockedCause)
 		p.raiseBlockedRunFinding(reason, cfg.RuntimeBlockedCause)
@@ -454,7 +454,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 			return
 		}
 	}
-	defer p.endRun()
+	defer p.endRun(runStart.id)
 
 	start := runStart.startedAt
 	runID := runStart.id
@@ -800,6 +800,12 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 		}
 	}
 
+	// The run filed nothing, but an alert is still firing. That is not healthy.
+	activeAlertName := patrolAlertsSummaryName(patrolAlertsWorstFirst(p.currentPatrolRuntimeState().ActiveAlerts))
+	if activeAlertName != "" && findingsSummaryStr == "All healthy" {
+		findingsSummaryStr = "No findings, alert still active"
+	}
+
 	// Create run record
 	runRecord := PatrolRunRecord{
 		ID:                runID,
@@ -851,6 +857,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 			ResolvedFindings:  resolvedCount,
 			UncertainFindings: patrolUncertainAssessmentCount(runStats.aiAnalysis.Assessments),
 			ErrorCount:        runStats.errors,
+			FiringAlert:       activeAlertName,
 		})
 		runRecord.FindingAssessments = append([]PatrolFindingAssessment(nil), runStats.aiAnalysis.Assessments...)
 		runRecord.InputTokens = runStats.aiAnalysis.InputTokens
@@ -959,7 +966,7 @@ func (p *PatrolService) runScopedPatrolWithStart(ctx context.Context, scope Patr
 				PatrolScopeResolution{RequestedResourceIDs: append([]string(nil), scope.ResourceIDs...)},
 				"Scoped Patrol is unavailable in demo mode",
 				"Pulse accepted the scoped run, but the demo runtime cannot execute event-driven scoped checks.")
-			p.endRun()
+			p.endRun(acceptedStart.id)
 		}
 		return
 	}
@@ -970,7 +977,7 @@ func (p *PatrolService) runScopedPatrolWithStart(ctx context.Context, scope Patr
 				PatrolScopeResolution{RequestedResourceIDs: append([]string(nil), scope.ResourceIDs...)},
 				"Patrol disabled before scoped execution",
 				"Pulse accepted the scoped run, but Patrol was disabled before execution began.")
-			p.endRun()
+			p.endRun(acceptedStart.id)
 		}
 		return
 	}
@@ -980,7 +987,7 @@ func (p *PatrolService) runScopedPatrolWithStart(ctx context.Context, scope Patr
 				PatrolScopeResolution{RequestedResourceIDs: append([]string(nil), scope.ResourceIDs...)},
 				"Patrol runtime became unavailable",
 				reason)
-			p.endRun()
+			p.endRun(acceptedStart.id)
 		}
 		p.setBlockedReasonWithCause(reason, cfg.RuntimeBlockedCause)
 		log.Info().Str("reason", reason).Str("cause", string(cfg.RuntimeBlockedCause)).Msg("AI Patrol: Skipping scoped run - runtime readiness blocked")
@@ -1018,7 +1025,7 @@ func (p *PatrolService) runScopedPatrolWithStart(ctx context.Context, scope Patr
 			return
 		}
 	}
-	defer p.endRun()
+	defer p.endRun(runStart.id)
 
 	start := runStart.startedAt
 	runID := runStart.id
@@ -2049,10 +2056,10 @@ func collectPatrolScopedResolvedAlerts(state patrolRuntimeState, alerts []models
 	return filtered
 }
 
-func collectPatrolScopedConnectionHealth(connectionHealth map[string]bool, includedResourceIDs map[string]bool) map[string]bool {
+func collectPatrolScopedConnectionHealth(connectionHealth map[string]bool, includedResourceIDs, connectionKeys map[string]bool) map[string]bool {
 	filtered := make(map[string]bool, len(connectionHealth))
 	for resourceID, healthy := range connectionHealth {
-		if includedResourceIDs[resourceID] {
+		if includedResourceIDs[resourceID] || connectionKeys[resourceID] {
 			filtered[resourceID] = healthy
 		}
 	}
@@ -2117,7 +2124,7 @@ func copyScopedPatrolMetadata(dst *patrolRuntimeState, snap patrolRuntimeState, 
 		dst.RecentlyResolved = collectPatrolScopedResolvedAlerts(snap, snap.RecentlyResolved, includedResourceIDs)
 	}
 	if len(snap.ConnectionHealth) > 0 {
-		dst.ConnectionHealth = collectPatrolScopedConnectionHealth(snap.ConnectionHealth, includedResourceIDs)
+		dst.ConnectionHealth = collectPatrolScopedConnectionHealth(snap.ConnectionHealth, includedResourceIDs, patrolConnectionKeys(*dst))
 	}
 	if len(includedGuestVMIDs) == 0 {
 		return
@@ -3349,11 +3356,16 @@ func (p *PatrolService) tryStartRun(kind string) bool {
 	return accepted
 }
 
-func (p *PatrolService) endRun() {
+// endRun gives the execution slot back. A run that went on for so long that
+// beginRun let a newer one start no longer owns the slot, and must leave it to
+// the newer run.
+func (p *PatrolService) endRun(runID string) {
 	p.mu.Lock()
-	p.runInProgress = false
-	p.currentRunID = ""
-	p.runStartedAt = time.Time{}
+	if p.currentRunID == runID {
+		p.runInProgress = false
+		p.currentRunID = ""
+		p.runStartedAt = time.Time{}
+	}
 	orch := p.investigationOrchestrator
 	p.mu.Unlock()
 

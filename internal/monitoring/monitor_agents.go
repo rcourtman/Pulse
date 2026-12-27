@@ -3437,6 +3437,13 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 	// Legacy container fields remain numeric. Carry the current calculation's
 	// validity through to history so warmup and clock faults cannot become idle.
 	containerNetworkValidity := make([]models.IORateValidity, 0, len(report.Containers))
+	// Containers beyond the limit are listed and alerted on, without rates or charts.
+	containerFollowed := make([]bool, 0, len(report.Containers))
+	seriesTokenID := ""
+	if tokenRecord != nil {
+		seriesTokenID = strings.TrimSpace(tokenRecord.ID)
+	}
+	seriesOwner := reportedSeriesOwnerKey("docker", seriesTokenID, identifier)
 	seenContainerIDs := make(map[string]struct{}, len(report.Containers))
 	for _, payload := range report.Containers {
 		cid := strings.TrimSpace(payload.ID)
@@ -3563,7 +3570,10 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		if strings.TrimSpace(containerIdentifier) == "" {
 			containerIdentifier = payload.Name
 		}
-		if strings.TrimSpace(containerIdentifier) != "" {
+		followed := strings.TrimSpace(containerIdentifier) != "" &&
+			m.reportedSeries.admit(seriesOwner, identifier+"/"+containerIdentifier, maxDockerSeriesPerAgent, receivedAt)
+		containerFollowed = append(containerFollowed, followed)
+		if followed {
 			readPresent, writePresent := payload.BlockIO.CounterPresence()
 			metrics := models.IOMetrics{
 				NetworkIn:  clampToInt64(payload.NetworkRXBytes),
@@ -3891,7 +3901,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		// the host's own report, so a series keyed by it alone would also
 		// take the points of any other host that reports the same ID.
 		for i, container := range containers {
-			if container.ID == "" {
+			if container.ID == "" || !containerFollowed[i] {
 				continue
 			}
 			metricID := unifiedresources.DockerContainerMetricID(host.ID, container.ID)
@@ -5016,6 +5026,13 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	if linkedNodeID != "" && host.NodeLinkSource != "manual" &&
 		((m.hostContinuityStore != nil && m.hostContinuityStore.NodeLinkReservedByOther(host.ID, linkedNodeID)) ||
 			m.nodeLinkHeldByOtherAgent(linkedNodeID, host.ID, receivedAt)) {
+		linkedNodeID = ""
+	}
+	// The node's page drops a link the agent's own addresses contradict at every
+	// poll. Linking here on the name alone would still hand the node's alerts to
+	// a machine that only shares its name.
+	if linkedNodeID != "" && host.NodeLinkSource == "automatic" &&
+		m.state.HostContradictsNodeEndpoint(linkedNodeID, host) {
 		linkedNodeID = ""
 	}
 	// The operator split this node from the agent (resources API unlink or
@@ -6724,6 +6741,7 @@ func (m *Monitor) cleanupRRDCache(now time.Time) {
 // cleanupMetricsHistory removes stale entries from the metrics history.
 // This prevents unbounded memory growth when containers/VMs are deleted.
 func (m *Monitor) cleanupMetricsHistory() {
+	m.reportedSeries.prune(time.Now())
 	if m.metricsHistory != nil {
 		m.metricsHistory.Cleanup()
 	}

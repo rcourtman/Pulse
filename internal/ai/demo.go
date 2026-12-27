@@ -71,7 +71,7 @@ func (p *PatrolService) runDemoPatrolCycleWithStart(trigger TriggerReason, accep
 			return false
 		}
 	}
-	defer p.endRun()
+	defer p.endRun(runStart.id)
 
 	p.mu.Lock()
 	// Mock mode can enable after the boot-time config snapshot was taken

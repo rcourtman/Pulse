@@ -4757,3 +4757,6 @@ Proof: `useAppShellScrollMemory.test.tsx`, `83-product-trust-layout-scroll.spec.
 Provider MSP onboarding telemetry stays off when `DO_NOT_TRACK` opts the control
 plane or a workspace runtime out, unless a valid `PULSE_TELEMETRY` value says
 otherwise. `CP_MSP_ONBOARDING_TELEMETRY=true` does not override that opt-out.
+
+The hosted entitlement refresh route reads at most 16 KiB of request body.
+A larger body is answered as an invalid request before any token is looked up.

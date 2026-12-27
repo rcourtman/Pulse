@@ -3,6 +3,7 @@ package system
 import (
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
@@ -510,4 +511,22 @@ func TestDetectLXCCTID(t *testing.T) {
 			t.Fatalf("expected empty CTID, got %q", got)
 		}
 	})
+}
+
+func TestOwnContainerID(t *testing.T) {
+	previous := readFileFn
+	t.Cleanup(func() { readFileFn = previous })
+	id := strings.Repeat("0123456789abcdef", 4)
+	other := strings.Repeat("f", 64)
+	for name, tc := range map[string]struct{ mounts, want string }{
+		"docker":                   {"812 790 8:1 /var/lib/docker/containers/" + id + "/hostname /etc/hostname rw,relatime - ext4 /dev/sda1 rw", id},
+		"podman":                   {"812 790 0:25 /containers/storage/overlay-containers/" + id + "/userdata/hosts /etc/hosts rw - tmpfs tmpfs rw", id},
+		"another container's file": {"812 790 8:1 /var/lib/docker/containers/" + other + "/hostname /data/x rw - ext4 /dev/sda1 rw", ""},
+		"not in a container":       {"25 1 8:1 / / rw,relatime - ext4 /dev/sda1 rw", ""},
+	} {
+		readFileFn = func(string) ([]byte, error) { return []byte(tc.mounts), nil }
+		if got := OwnContainerID(); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
 }

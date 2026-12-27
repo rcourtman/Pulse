@@ -163,3 +163,20 @@ func TestCriticalDropsWarningStillWaitingForSendSlot(t *testing.T) {
 	require.Len(t, due, 2)
 	require.Equal(t, 2, pending(), "the waiting warning must not follow the critical alert")
 }
+
+// Quiet hours hold a return to critical, and the reminders that refresh it keep
+// it news: the last message people got said warning.
+func TestHeldReturnToCriticalStaysNews(t *testing.T) {
+	now := time.Now()
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	until := now.Add(time.Hour)
+	for _, back := range []bool{true, false} {
+		alert := quietReplayAlert("disk", alerts.AlertLevelCritical, now)
+		alert.BackToCritical = back
+		require.NoError(t, q.enqueueHeldFiring(&QueuedNotification{Type: "webhook", Status: QueueStatusPending,
+			Alerts: []*alerts.Alert{alert}, Config: []byte(`{}`), MaxAttempts: 3, NextRetryAt: &until}))
+	}
+	rows := quietReplayRows(t, q)
+	require.Len(t, rows, 1)
+	require.True(t, rows[0].Alerts[0].BackToCritical)
+}
