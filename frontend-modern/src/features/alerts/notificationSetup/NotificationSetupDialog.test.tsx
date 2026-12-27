@@ -1,0 +1,176 @@
+import { MemoryRouter, Route } from '@solidjs/router';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { NotificationSetupDialog } from './NotificationSetupDialog';
+
+const api = vi.hoisted(() => ({
+  getHealth: vi.fn(),
+  getEmailConfig: vi.fn(),
+  getEmailProviders: vi.fn(),
+  testWebhook: vi.fn(),
+  testNotification: vi.fn(),
+  createWebhook: vi.fn(),
+  updateEmailConfig: vi.fn(),
+}));
+const activation = vi.hoisted(() => ({
+  detection: true,
+  delivering: false,
+  activate: vi.fn(),
+}));
+const session = vi.hoisted(() => ({ allowed: true }));
+
+vi.mock('@/api/notifications', () => ({ NotificationsAPI: api }));
+vi.mock('@/stores/alertsActivation', () => ({
+  useAlertsActivation: () => ({
+    detectionEnabled: () => activation.detection,
+    notificationDeliveryEnabled: () => activation.delivering,
+    activate: activation.activate,
+  }),
+}));
+vi.mock('@/stores/sessionSettingsCapabilities', () => ({
+  sessionCanAccessAlertDestinations: () => session.allowed,
+  sessionCanWriteAlertPolicy: () => session.allowed,
+}));
+
+const open = (openAlerts = 0) => {
+  const onClose = vi.fn();
+  render(() => (
+    <MemoryRouter>
+      <Route
+        path="*"
+        component={() => <NotificationSetupDialog openAlerts={openAlerts} onClose={onClose} />}
+      />
+    </MemoryRouter>
+  ));
+  return onClose;
+};
+const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const type = (label: string, value: string) =>
+  fireEvent.input(screen.getByLabelText(label), { target: { value } });
+
+describe('NotificationSetupDialog', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    activation.detection = true;
+    activation.delivering = false;
+    session.allowed = true;
+    api.getHealth.mockResolvedValue({ destinations: { available: true, enabledCount: 0 } });
+    api.testWebhook.mockResolvedValue({ deliveryPaused: true });
+    api.createWebhook.mockResolvedValue({ id: '1' });
+    activation.activate.mockResolvedValue(true);
+  });
+  afterEach(cleanup);
+
+  it('tests a place before saving it, then turns alerts on', async () => {
+    open(2);
+    press('ntfy');
+    type('Topic', 'my-topic');
+    press('Send a test');
+    await screen.findByText(/Test sent/);
+    expect(api.testWebhook.mock.calls[0][0]).toMatchObject({
+      url: 'https://ntfy.sh/my-topic',
+      service: 'ntfy',
+      headers: { 'Content-Type': 'text/plain' },
+    });
+    expect(api.createWebhook).not.toHaveBeenCalled();
+
+    press('It arrived');
+    expect(screen.getByText(/2 problems are open now/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Only critical ones'));
+    press('Turn alerts on');
+    await screen.findByText('Alerts are on');
+    expect(api.createWebhook.mock.calls[0][0]).toMatchObject({
+      enabled: true,
+      minimumSeverity: 'critical',
+    });
+    expect(activation.activate).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not send anything until every value is there', () => {
+    open();
+    press('Telegram');
+    type('Bot token', '123:abc');
+    press('Send a test');
+    expect(screen.getByRole('alert')).toHaveTextContent('Fill in “Chat ID”.');
+    expect(api.testWebhook).not.toHaveBeenCalled();
+  });
+
+  it('shows why a test failed and keeps what was typed', async () => {
+    api.testWebhook.mockRejectedValue(new Error('404 Not Found'));
+    open();
+    press('Discord');
+    type('Webhook link', 'https://discord.com/api/webhooks/1/abc');
+    press('Send a test');
+    await screen.findByText(/404 Not Found/);
+    expect(screen.getByLabelText('Webhook link')).toHaveValue(
+      'https://discord.com/api/webhooks/1/abc',
+    );
+    expect(screen.getByRole('button', { name: 'Skip the test' })).toBeTruthy();
+  });
+
+  it('does not add the place twice when only turning on failed', async () => {
+    activation.activate.mockResolvedValueOnce(false);
+    open();
+    press('Gotify');
+    type('Gotify address', 'https://gotify.example.com/');
+    type('Application token', 'abc');
+    press('Skip the test');
+    press('Turn alerts on');
+    await screen.findByText(/That is saved/);
+    press('Turn alerts on');
+    await screen.findByText('Alerts are on');
+    expect(api.createWebhook).toHaveBeenCalledTimes(1);
+    expect(api.createWebhook.mock.calls[0][0].url).toBe(
+      'https://gotify.example.com/message?token=abc',
+    );
+  });
+
+  it('turns on places that are already set up without adding another', async () => {
+    api.getHealth.mockResolvedValue({ destinations: { available: true, enabledCount: 1 } });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Use it' }));
+    press('Turn alerts on');
+    await screen.findByText('Alerts are on');
+    expect(api.createWebhook).not.toHaveBeenCalled();
+    expect(api.updateEmailConfig).not.toHaveBeenCalled();
+  });
+
+  it('keeps email settings it does not show', async () => {
+    api.getEmailProviders.mockResolvedValue([]);
+    api.getEmailConfig.mockResolvedValue({
+      enabled: false,
+      provider: '',
+      server: 'smtp.example.com',
+      port: 587,
+      username: 'me',
+      hasPassword: true,
+      from: 'pulse@example.com',
+      to: [],
+      tls: false,
+      startTLS: true,
+      tagFilter: ['prod'],
+      minimumSeverity: 'warning-only',
+    });
+    open();
+    press('Email');
+    await screen.findByLabelText('SMTP server');
+    press('Skip the test');
+    press('Turn alerts on');
+    await waitFor(() => expect(api.updateEmailConfig).toHaveBeenCalledTimes(1));
+    expect(api.updateEmailConfig.mock.calls[0][0]).toMatchObject({
+      enabled: true,
+      server: 'smtp.example.com',
+      tagFilter: ['prod'],
+      minimumSeverity: 'warning-only',
+    });
+  });
+
+  it('offers nothing to change to someone who may not', () => {
+    session.allowed = false;
+    open();
+    expect(screen.getByText(/Ask your Pulse administrator/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Discord' })).toBeNull();
+    expect(api.getHealth).not.toHaveBeenCalled();
+  });
+});

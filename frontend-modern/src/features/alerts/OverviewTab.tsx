@@ -1,5 +1,5 @@
 import { AlertQueueActionFeedback } from './AlertQueueActionFeedback';
-import { createSignal, onCleanup, createEffect, Show } from 'solid-js';
+import { createSignal, onCleanup, createEffect, on, Show } from 'solid-js';
 import { useLocation } from '@solidjs/router';
 
 import type { AlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
@@ -11,6 +11,11 @@ import { AlertDeliveryHealthCard } from './AlertDeliveryHealthCard';
 import { AlertDeliveryPausedCard } from './AlertDeliveryPausedCard';
 import { AlertNoDestinationsCard } from './AlertNoDestinationsCard';
 import { AlertOverviewActiveAlertsSection } from './AlertOverviewActiveAlertsSection';
+import {
+  NOTIFICATION_SETUP_PATH,
+  canSetUpNotifications,
+  notificationSetupRequested,
+} from './notificationSetup/notificationSetupModel';
 import type { Override } from './types';
 import { useAlertDeliveryPausedReason } from './useAlertDeliveryPausedReason';
 import { useAlertIncidentTimelineState } from './useAlertIncidentTimelineState';
@@ -65,6 +70,24 @@ export function OverviewTab(props: {
     if (!canReadDeliveryHealth()) return;
     void deliveryHealthState.loadDeliveryHealth();
   });
+  // The setup steps can add the first destination, so read again when they turn
+  // delivery on or close.
+  createEffect(
+    on(
+      [() => notificationSetupRequested(location.search), deliveryPaused.pausedReason],
+      (_now, before) => {
+        if (before?.[0] && canReadDeliveryHealth()) {
+          void deliveryHealthState.loadDeliveryHealth();
+        }
+      },
+    ),
+  );
+  // With nowhere to send, turning delivery on tells nobody, so setup comes first.
+  const setupNeeded = () =>
+    canSetUpNotifications() &&
+    canReadDeliveryHealth() &&
+    deliveryPaused.pausedReason() !== 'detection_off' &&
+    deliveryHealthState.hasNoEnabledDestinations();
 
   const scrollToAlertHash = () => {
     const hash = location.hash;
@@ -129,7 +152,8 @@ export function OverviewTab(props: {
           <AlertDeliveryPausedCard
             reason={reason()}
             surface="overview"
-            setupHref="/alerts/notifications"
+            setupHref={setupNeeded() ? NOTIFICATION_SETUP_PATH : '/alerts/notifications'}
+            setupFirst={setupNeeded()}
             activating={deliveryPaused.activating()}
             onActivate={() => void deliveryPaused.activate()}
           />
@@ -146,7 +170,7 @@ export function OverviewTab(props: {
         }
       >
         <AlertNoDestinationsCard
-          setupHref="/alerts/notifications"
+          setupHref={canSetUpNotifications() ? NOTIFICATION_SETUP_PATH : '/alerts/notifications'}
           onDismiss={() => setNoDestinationsDismissed(true)}
         />
       </Show>
