@@ -200,30 +200,3 @@ func fillGuestHistory(history *MetricsHistory, id string, start time.Time, polls
 		history.addGuestMetrics(id, at, samples)
 	}
 }
-
-func BenchmarkFullGuestHistoryAppend(b *testing.B) {
-	history := NewMetricsHistory(1000, 24*time.Hour)
-	start := time.Now().Add(-6 * time.Hour)
-	fillGuestHistory(history, "vm", start, 1200)
-	kinds := []string{"cpu", "memory", "memoryused", "disk", "diskread", "diskwrite", "netin", "netout"}
-	samples := make([]guestMetricSample, len(kinds))
-	random := rand.New(rand.NewSource(1))
-	at := start.Add(4 * time.Hour)
-	b.ReportAllocs()
-	for b.Loop() {
-		for i, kind := range kinds {
-			samples[i] = guestMetricSample{kind, random.Float64()}
-		}
-		at = at.Add(time.Millisecond)
-		history.addGuestMetrics("vm", at, samples)
-	}
-}
-
-func BenchmarkFullGuestHistoryRead(b *testing.B) {
-	history := NewMetricsHistory(1000, 24*time.Hour)
-	fillGuestHistory(history, "vm", time.Now().Add(-6*time.Hour), 1200)
-	b.ReportAllocs()
-	for b.Loop() {
-		history.GetAllGuestMetrics("vm", 24*time.Hour)
-	}
-}

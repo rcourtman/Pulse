@@ -50,19 +50,6 @@ func TestGuestSingleMetricHistoryMatchesFullRead(t *testing.T) {
 	}
 }
 
-func BenchmarkPatrolDiskHistory(b *testing.B) {
-	monitor := newGuestHistoryMonitor(b)
-	const guests = 50
-	seedWeekOfGuestHistory(monitor.metricsStore, time.Now().Truncate(time.Second), guests)
-	b.ReportAllocs()
-	for i := 0; b.Loop(); i++ {
-		id := fmt.Sprintf("vm-%d", i%guests)
-		if points := monitor.GetGuestMetricsForChart(id, "vm", id, 7*24*time.Hour, "disk")["disk"]; len(points) < 100 {
-			b.Fatalf("only %d points", len(points))
-		}
-	}
-}
-
 func newGuestHistoryMonitor(tb testing.TB) *Monitor {
 	tb.Helper()
 	config := metrics.DefaultConfig(tb.TempDir())
