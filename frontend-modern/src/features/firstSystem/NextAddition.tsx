@@ -4,8 +4,8 @@ import { NOTIFICATION_SETUP_PATH } from '@/features/alerts/notificationSetup/not
 import { Button } from '@/components/shared/Button';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { showError } from '@/utils/toast';
+import { PAGE_WORDS, setPageAdded } from './addPage';
 import { answerAddition, nextAddition, type Addition } from './additionOffers';
-import { PAGE_WORDS, setPageAdded } from './optionalPages';
 
 const NOTIFICATIONS = {
   name: 'Get told when something breaks',

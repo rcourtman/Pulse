@@ -12732,7 +12732,9 @@ message catalogs. Proof: `firstSystem.test.ts`, `AppLayout.test.tsx` and `i18n.t
 `optionalPages.ts` owns which pages an install that started simple leaves out, and
 `additionOffers.ts` owns which one extra to offer: one at a time, on pages about systems, with a
 day between answers. `NextAddition.tsx` draws the offer and `ExtrasSettingsCard.tsx` lists every
-extra in Settings, General. A page the server does not list always shows, so installs already in
+extra in Settings, General. `addPage.ts` holds their words and saves the choice. `AppLayout.tsx`
+loads the offer only when `offersExtras` says so, which keeps it out of the start-up bundle.
+A page the server does not list always shows, so installs already in
 use keep every page. Proof: `optionalPages.test.ts`, `NextAddition.test.tsx`,
 `AppLayout.test.tsx` and `settingsArchitecture.test.ts`.
 

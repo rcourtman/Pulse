@@ -2,13 +2,12 @@ import { For, Show, createSignal } from 'solid-js';
 import SettingsPanel from '@/components/shared/SettingsPanel';
 import { Toggle } from '@/components/shared/Toggle';
 import { sessionCanApplySystemUpdates } from '@/stores/sessionSettingsCapabilities';
-import { isFeatureAvailable } from '@/utils/featureReleases';
 import { showError } from '@/utils/toast';
+import { PAGE_WORDS, setPageAdded } from './addPage';
 import {
-  PAGE_WORDS,
+  offersExtras,
   optionalPagesHere,
   pageWaitsToBeAdded,
-  setPageAdded,
   type OptionalPage,
 } from './optionalPages';
 
@@ -27,7 +26,7 @@ export function ExtrasSettingsCard() {
   };
 
   return (
-    <Show when={isFeatureAvailable('simpleStart') && optionalPagesHere().length > 0}>
+    <Show when={offersExtras()}>
       <SettingsPanel
         title="Extra pages"
         description="Add these when you want them. Alerts shows serious problems without any of them."

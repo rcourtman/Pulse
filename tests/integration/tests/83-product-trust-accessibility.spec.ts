@@ -233,10 +233,13 @@ for (const theme of ["light", "dark"] as const) {
         },
       });
     });
-    await page.goto("/docker/overview", { waitUntil: "domcontentloaded" });
     const offer = page.getByRole("complementary", {
       name: "Something you can add",
     });
+    // The offer must survive the home page's redirect.
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(offer).toBeVisible({ timeout: 30_000 });
+    await page.goto("/docker/overview", { waitUntil: "domcontentloaded" });
     await expect(offer).toBeVisible({ timeout: 30_000 });
     expect(await scanForWcagViolations(page)).toEqual([]);
     await offer.getByRole("button", { name: /^Not now/ }).click();

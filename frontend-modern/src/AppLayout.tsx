@@ -1,4 +1,14 @@
-import { For, Show, Suspense, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import {
+  ErrorBoundary,
+  For,
+  Show,
+  Suspense,
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  onCleanup,
+} from 'solid-js';
 import type { Component, JSX } from 'solid-js';
 import { A, useLocation, useNavigate } from '@solidjs/router';
 import ArrowLeftIcon from 'lucide-solid/icons/arrow-left';
@@ -94,11 +104,19 @@ import {
   FIRST_SYSTEM_SWITCHER_ENTRY,
   FirstSystemNavEntry,
 } from '@/features/firstSystem/FirstSystemNavEntry';
-import { NextAddition } from '@/features/firstSystem/NextAddition';
 import { startsWithFirstSystem } from '@/features/firstSystem/firstSystem';
-import { pageWaitsToBeAdded, pageWasAdded } from '@/features/firstSystem/optionalPages';
+import {
+  offersExtras,
+  pageWaitsToBeAdded,
+  pageWasAdded,
+} from '@/features/firstSystem/optionalPages';
 import { PreviewTag } from '@/components/FeatureRelease';
 import { isFeatureAvailable } from '@/utils/featureReleases';
+
+// Few installs have an extra to offer, so the rest never download this.
+const NextAddition = lazy(() =>
+  import('@/features/firstSystem/NextAddition').then((m) => ({ default: m.NextAddition })),
+);
 
 const ROOT_PROXMOX_PATH = buildProxmoxPath();
 const ROOT_DOCKER_PATH = buildDockerPath();
@@ -328,8 +346,14 @@ export function AppLayout(props: AppLayoutProps) {
   const firstSystemOnly = createMemo(() => startsWithFirstSystem(props.state().resources) === true);
 
   // Extras are offered where the systems are, one at a time, and never on a wall display.
-  const offersNextAddition = () =>
-    !kioskMode() && !firstSystemOnly() && isPrimaryPlatformNavId(getNavigationActiveTab());
+  // An effect decides, because it waits until the home page has finished redirecting.
+  // Mounted any earlier, the offer can miss the build's answer and never show.
+  const [offersNextAddition, setOffersNextAddition] = createSignal(false);
+  createEffect(() => {
+    const onSystemsPage = isPrimaryPlatformNavId(getNavigationActiveTab());
+    const extras = offersExtras();
+    setOffersNextAddition(onSystemsPage && extras && !kioskMode() && !firstSystemOnly());
+  });
   const showsEstate = () =>
     !firstSystemOnly() &&
     (isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap')) &&
@@ -1165,7 +1189,11 @@ export function AppLayout(props: AppLayoutProps) {
       >
         <div class="pulse-panel">
           <Show when={offersNextAddition()}>
-            <NextAddition />
+            <ErrorBoundary fallback={null}>
+              <Suspense>
+                <NextAddition />
+              </Suspense>
+            </ErrorBoundary>
           </Show>
           <Suspense fallback={<div class="p-6 text-sm text-muted">Loading view...</div>}>
             {props.children}
