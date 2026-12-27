@@ -1,5 +1,5 @@
 import type { ActionAuditRecord } from '@/types/actionAudit';
-import { formatBytes } from '@/utils/format';
+import { formatBytes, formatRelativeTime } from '@/utils/format';
 
 interface APTActionPresentationFact {
   label: string;
@@ -139,6 +139,34 @@ const getFactValue = (facts: APTActionPresentationFact[], label: string): string
 const isAPTAction = (audit: Pick<ActionAuditRecord, 'request'>): boolean =>
   audit.request.capabilityName === 'install_os_updates' ||
   audit.request.capabilityName === 'clean_package_cache';
+
+// As old as a backup may be before Patrol's schedules ask for a newer one.
+const RECENT_BACKUP_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** What someone could go back to if the updates break a Proxmox guest. */
+export const getGuestBackupNote = (
+  audit: ActionAuditRecord,
+  now: number,
+): { recent: boolean; text: string } | undefined => {
+  const backup = audit.resource?.guestBackup;
+  if (!backup) return undefined;
+  const madeAt = Date.parse(backup.lastAt ?? '');
+  // A date ahead of the clock says nothing about how old the backup is.
+  if (!(madeAt > 0) || madeAt > now + 5 * 60 * 1000) {
+    return {
+      recent: false,
+      text: 'Pulse hasn’t seen a backup of this guest. If an update breaks something, there may be nothing to go back to. Consider making a backup in Proxmox first.',
+    };
+  }
+  const recent = now - madeAt <= RECENT_BACKUP_MS;
+  const made = `Last backup: ${formatRelativeTime(madeAt, { now })}.`;
+  return {
+    recent,
+    text: recent
+      ? `${made} If an update breaks something, you can restore it in Proxmox.`
+      : `${made} If an update breaks something, restoring it loses everything since then. Consider making a backup in Proxmox first.`,
+  };
+};
 
 export const getAPTActionPresentation = (
   audit: ActionAuditRecord,
