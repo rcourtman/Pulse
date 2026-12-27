@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test as base, type Page } from "@playwright/test";
 
+import { pageEntry } from "./page-entry";
 import { buildShowsFeature } from "./feature-release";
 import { createAuthenticatedStorageState } from "./helpers";
 
@@ -44,9 +45,6 @@ const TILE = `${MAP} [data-map-hit]`;
 // Which resource a tile is. Its label also carries live readings, a latency
 // or a state, which a refresh changes while the tile stays the same tile.
 const TILE_ID = "data-map-tile";
-const NAV_TAB = "infrastructure-map-nav-tab";
-const HEADER_BUTTON = "infrastructure-map-header-button";
-const DESKTOP_NAV_BREAKPOINT = 1024;
 const FOCUS_RING = "rgb(59, 130, 246)";
 
 const insideSummary = async (page: Page) =>
@@ -55,25 +53,20 @@ const insideSummary = async (page: Page) =>
 // Where the build shows Summary, the map has no entry of its own: it is the
 // other view behind Summary's.
 const mapEntryForViewport = async (page: Page) => {
-  const isDesktopNav =
-    (page.viewportSize()?.width ?? DESKTOP_NAV_BREAKPOINT) >=
-    DESKTOP_NAV_BREAKPOINT;
   const behindSummary = await insideSummary(page);
-  const navTab = behindSummary ? "summary-nav-tab" : NAV_TAB;
-  const headerButton = behindSummary ? "summary-header-button" : HEADER_BUTTON;
   return {
     behindSummary,
-    visibleEntry: page.getByTestId(isDesktopNav ? navTab : headerButton),
-    hiddenEntry: page.getByTestId(isDesktopNav ? headerButton : navTab),
+    visibleEntry: await pageEntry(
+      page,
+      behindSummary ? "summary" : "infrastructure-map",
+    ),
   };
 };
 
 // Opens the map the way a user does, and returns where Back from it leads.
 async function openMapFromNavigation(page: Page, press: "click" | "tap") {
-  const { behindSummary, visibleEntry, hiddenEntry } =
-    await mapEntryForViewport(page);
+  const { behindSummary, visibleEntry } = await mapEntryForViewport(page);
   await expect(visibleEntry).toBeVisible({ timeout: 60_000 });
-  await expect(hiddenEntry).toBeHidden();
   let previous = pathOf(page);
   await visibleEntry[press]();
   if (behindSummary) {
@@ -239,9 +232,8 @@ test.describe("Infrastructure map", () => {
       await openMap(page);
       const heading = page.getByRole("heading", { level: 1, name: "Map" });
       await expect(heading).toBeVisible();
-      const { visibleEntry, hiddenEntry } = await mapEntryForViewport(page);
+      const { visibleEntry } = await mapEntryForViewport(page);
       await expect(visibleEntry).toBeVisible();
-      await expect(hiddenEntry).toBeHidden();
       // A feature in preview says so beside its title.
       const tag = page
         .locator('[data-testid="infrastructure-map"] [data-page-header]')
@@ -271,8 +263,7 @@ test.describe("Infrastructure map", () => {
     ).toBeVisible({ timeout: 60_000 });
     await expect(page.locator(MAP)).toHaveCount(0);
     await expect(page).not.toHaveTitle(/^Map\b/);
-    await expect(page.getByTestId(NAV_TAB)).toHaveCount(0);
-    await expect(page.getByTestId(HEADER_BUTTON)).toHaveCount(0);
+    await expect(page.locator('[data-testid="infrastructure-map-nav-tab"], [data-tab-id="infrastructure-map"]')).toHaveCount(0);
     await expect(page.locator('a[href="/map"]')).toHaveCount(0);
 
     // Its guide is not part of what this build ships.

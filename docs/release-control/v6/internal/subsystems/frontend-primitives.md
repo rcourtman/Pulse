@@ -12506,12 +12506,12 @@ shared primitive changed. Verified by `CommandPaletteModal.test.tsx`.
 The section tabs were replaced on 25 December by a switch in Summary's headline.
 
 Where Summary is shown, it and the Map are two views of the whole estate behind
-one entry named Summary, in the desktop tab bar and in a phone's header
+one entry named Summary, in the desktop tab bar and in a phone's page switcher
 (`InfrastructureMapEntry.tsx`). `EstateViewTabs.tsx` switches between them with
 the section tabs the platform pages use, so both pages name themselves with the
 same visually hidden heading. The entry is marked `aria-current="page"` on
 Summary and `true` on the Map. `/map` and every link to it are unchanged. A build
-without Summary keeps the Map's own tab, button and title. Verified by
+without Summary keeps the Map's own tab, switcher entry and title. Verified by
 `InfrastructureMapSurface.test.tsx`, `AppLayout.test.tsx` and, in a browser, by
 `tests/integration/tests/101-summary.spec.ts`.
 
@@ -12729,6 +12729,17 @@ system. `App.tsx` uses it for the home page and `AppLayout.tsx` for the tabs. A 
 or a waiting approval still shows, so a problem is never hidden. The setup text is in all four
 message catalogs. Proof: `firstSystem.test.ts`, `AppLayout.test.tsx` and `i18n.test.ts`.
 
+### Pages leave the header (27 December 2026)
+
+The header holds the brand and the session controls, never a page. On phones Summary, the Map
+or **Get started** is the first entry of the page switcher (`estateSwitcherEntry`,
+`mobilePrimaryTabs`). Software updates has no tab: Summary's **Updates** fact opens it and marks
+Summary as current. Docker, Proxmox and Machines each have an **Updates** section, which is the
+same page with `page` set and only the rows `updatesPageFor` gives it. All of it follows
+`isFeatureAvailable('softwareUpdates')`. A tab is for a kind of system somebody has connected, or
+for something they come back to most days. Proof: `AppLayout.test.tsx`,
+`SoftwareUpdates.test.tsx`, `updatesFact.test.ts` and `tests/integration/tests/software-updates.spec.ts`.
+
 ### The remote commands dialog names its agent (25 December 2026)
 
 `EnableRemoteCommandsDialog` sends the agent ID of the machine's own record with its token request,
@@ -12775,7 +12786,7 @@ Proof: `features/summary/__tests__/SummarySurface.test.tsx` and
 as". They are links because each view has its own address, so Back, a bookmark and a
 new tab work, and the one on screen is `aria-current="page"`. The view last chosen is
 kept in this browser under `pulse-summary-view` (`estateView.ts`), and the Summary tab,
-the phone's header button and the start page open it. The entry is `aria-current="page"`
+the phone's page switcher and the start page open it. The entry is `aria-current="page"`
 on both addresses.
 
 `MapOptionsMenu.tsx` uses the shared `useMenuButton`. An option that is on or off keeps

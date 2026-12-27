@@ -343,11 +343,19 @@ describe('standalonePageModel', () => {
     const counts = buildStandaloneMachineVmCounts(model.machines, model.vms);
     expect(counts.get('agent:tower')).toBe(1);
     expect(counts.get('agent:mac')).toBeUndefined();
-    expect(getStandaloneTabSpecs(false, 'machines').map((tab) => tab.id)).toEqual(['machines']);
+    expect(getStandaloneTabSpecs(false, 'machines').map((tab) => tab.id)).toEqual([
+      'machines',
+      'updates',
+    ]);
     expect(getStandaloneTabSpecs(true, 'machines').map((tab) => tab.id)).toEqual([
       'machines',
+      'updates',
       'vms',
     ]);
-    expect(getStandaloneTabSpecs(false, 'vms').map((tab) => tab.id)).toEqual(['machines', 'vms']);
+    expect(getStandaloneTabSpecs(false, 'vms').map((tab) => tab.id)).toEqual([
+      'machines',
+      'updates',
+      'vms',
+    ]);
   });
 });

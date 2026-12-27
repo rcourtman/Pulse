@@ -137,6 +137,7 @@ export const ACTIONS_PATH = '/actions';
 export const INFRASTRUCTURE_MAP_PATH = '/map';
 /** Where a new install starts: adding its first system. */
 export const START_PATH = '/start';
+export const SOFTWARE_UPDATES_PATH = '/software-updates';
 export const SUMMARY_PATH = '/summary';
 export const PATROL_CONTROL_ANCHOR = 'patrol-control';
 export const PATROL_CONTROL_STARTER_QUERY_PARAM = 'patrolControlStarter';

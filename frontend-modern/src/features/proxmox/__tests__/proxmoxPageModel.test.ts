@@ -53,6 +53,7 @@ describe('proxmoxPageModel', () => {
   it('keeps the platform-native section set aligned with the legacy Proxmox workspace', () => {
     expect(PROXMOX_TAB_SPECS.map((tab) => tab.id)).toEqual([
       'overview',
+      'updates',
       'storage',
       'replication',
       'backups',
@@ -140,16 +141,16 @@ describe('proxmoxPageModel', () => {
   it('hides Replication for a PVE estate without replication jobs', () => {
     expect(
       buildVisibleProxmoxTabSpecsFromCounts({ agent: 1, vm: 1 }, 0).map((tab) => tab.id),
-    ).toEqual(['overview', 'backups']);
+    ).toEqual(['overview', 'updates', 'backups']);
     expect(
       buildVisibleProxmoxTabSpecsFromCounts({ agent: 1, vm: 1 }, 1).map((tab) => tab.id),
-    ).toEqual(['overview', 'replication', 'backups']);
+    ).toEqual(['overview', 'updates', 'replication', 'backups']);
     expect(
       buildVisibleProxmoxTabSpecsFromCounts(
         { agent: 1, vm: 1, storage: 1, ceph: 1, pbs: 1, pmg: 1 },
         1,
       ).map((tab) => tab.id),
-    ).toEqual(['overview', 'storage', 'replication', 'backups', 'ceph', 'mail']);
+    ).toEqual(['overview', 'updates', 'storage', 'replication', 'backups', 'ceph', 'mail']);
   });
 
   it('keeps same-named clusters and nodes isolated by provider identity', () => {

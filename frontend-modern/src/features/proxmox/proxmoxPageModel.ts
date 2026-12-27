@@ -6,8 +6,10 @@ import {
   matchesSearchTermSplit,
   splitSearchExclusions,
 } from '@/utils/searchQuery';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 
-export type ProxmoxPageTabId = 'overview' | 'storage' | 'replication' | 'backups' | 'ceph' | 'mail';
+export type ProxmoxPageTabId =
+  'overview' | 'updates' | 'storage' | 'replication' | 'backups' | 'ceph' | 'mail';
 
 type ProxmoxPlatformScope = 'proxmox-pve' | 'proxmox-pbs' | 'proxmox-pmg';
 
@@ -80,6 +82,7 @@ const PROXMOX_STORAGE_TYPES = new Set<ResourceType>([
 
 export const PROXMOX_TAB_SPECS: ProxmoxTabSpec[] = [
   { id: 'overview', label: 'Overview', path: '/proxmox/overview' },
+  { id: 'updates', label: 'Updates', path: '/proxmox/updates' },
   { id: 'storage', label: 'Storage', path: '/proxmox/storage' },
   { id: 'replication', label: 'Replication', path: '/proxmox/replication' },
   { id: 'backups', label: 'Backups', path: buildProxmoxBackupsPath() },
@@ -431,6 +434,7 @@ export function buildVisibleProxmoxTabSpecsFromCounts(
   replicationJobCount: number,
 ): ProxmoxTabSpec[] {
   const visible = new Set<ProxmoxPageTabId>(['overview']);
+  if (isFeatureAvailable('softwareUpdates')) visible.add('updates');
   const count = (type: ResourceType): number => Math.max(0, counts[type] ?? 0);
   if (count('storage') + count('physical_disk') > 0) visible.add('storage');
   if (replicationJobCount > 0) visible.add('replication');

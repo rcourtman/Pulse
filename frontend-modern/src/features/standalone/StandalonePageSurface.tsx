@@ -1,4 +1,13 @@
-import { Show, createEffect, createMemo, createSignal, type Component, type JSX } from 'solid-js';
+import {
+  Show,
+  Suspense,
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  type Component,
+  type JSX,
+} from 'solid-js';
 import { useLocation, useNavigate, useSearchParams } from '@solidjs/router';
 import ActivityIcon from 'lucide-solid/icons/activity';
 import CircleAlertIcon from 'lucide-solid/icons/circle-alert';
@@ -149,8 +158,13 @@ const resolveStandaloneTab = (pathname: string, vmsAvailable: boolean): Standalo
   const normalized = pathname.replace(/\/+$/, '');
   if (normalized === buildStandalonePath('availability')) return 'availability';
   if (vmsAvailable && isStandaloneVmsRoute(normalized)) return 'vms';
+  if (normalized === buildStandalonePath('updates') && isFeatureAvailable('softwareUpdates')) {
+    return 'updates';
+  }
   return 'machines';
 };
+
+const SoftwareUpdates = lazy(() => import('@/pages/SoftwareUpdates'));
 
 export function StandalonePageSurface() {
   const location = useLocation();
@@ -351,6 +365,12 @@ export function StandalonePageSurface() {
               emptyTitle="No virtual machines"
               emptyDescription="Virtual machines reported by standalone Pulse Agents (Unraid, Linux libvirt/KVM, and XCP-ng) appear here automatically."
             />
+          </Show>
+
+          <Show when={activeTab() === 'updates'}>
+            <Suspense>
+              <SoftwareUpdates page="standalone" />
+            </Suspense>
           </Show>
 
           <Show when={activeTab() === 'machines'}>
