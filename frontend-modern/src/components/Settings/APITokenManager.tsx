@@ -706,14 +706,14 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
                 Use this link to open Pulse directly in Kiosk mode without logging in. Perfect for
                 wall displays and digital signage.
               </p>
-              <div class="flex items-center gap-2">
-                <code class="flex-1 rounded-sm border border-blue-200 bg-surface px-3 py-2 font-mono text-xs text-blue-800 dark:border-blue-800 dark:bg-black dark:text-blue-200 break-all">
+              <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <code class="min-w-0 flex-1 rounded-sm border border-blue-200 bg-surface px-3 py-2 font-mono text-xs text-blue-800 dark:border-blue-800 dark:bg-black dark:text-blue-200 break-all">
                   {newMonitoringKioskLink()}
                 </code>
                 <button
                   type="button"
                   onClick={() => void copyNewMonitoringKioskLink()}
-                  class="shrink-0 rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-1 dark:bg-blue-600 dark:hover:bg-blue-500"
+                  class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-1 sm:min-h-0 dark:bg-blue-600 dark:hover:bg-blue-500"
                 >
                   Copy Link
                 </button>
