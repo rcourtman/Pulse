@@ -277,20 +277,6 @@ func TestClusterDetection_ResultNotStoredOnConnectionChangedMeanwhile(t *testing
 	}
 }
 
-func TestIsContainerSSHRestricted(t *testing.T) {
-	t.Setenv("PULSE_DOCKER", "true")
-	t.Setenv("PULSE_DEV_ALLOW_CONTAINER_SSH", "")
-
-	if !isContainerSSHRestricted() {
-		t.Fatalf("expected SSH to be restricted in container")
-	}
-
-	t.Setenv("PULSE_DEV_ALLOW_CONTAINER_SSH", "true")
-	if isContainerSSHRestricted() {
-		t.Fatalf("expected SSH restriction to be disabled when override is true")
-	}
-}
-
 func TestResolveHostnameToIP(t *testing.T) {
 	t.Parallel()
 	if got := resolveHostnameToIP("https://127.0.0.1:8006"); got != "127.0.0.1" {

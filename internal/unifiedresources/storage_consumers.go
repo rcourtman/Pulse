@@ -682,17 +682,6 @@ func appendStorageLookupNames(dst []string, resource *Resource) []string {
 	return dst
 }
 
-func storageLookupNames(resource *Resource) []string {
-	var buf [3]string
-	names := appendStorageLookupNames(buf[:0], resource)
-	if len(names) == 0 {
-		return nil
-	}
-	out := make([]string, len(names))
-	copy(out, names)
-	return out
-}
-
 func proxmoxStorageNameFromDevice(device string) string {
 	device = strings.TrimSpace(device)
 	if device == "" {

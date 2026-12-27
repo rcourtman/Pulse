@@ -107,69 +107,6 @@ const formatImpactPreviewCount = (count: number): string =>
 
 const formatImpactPreviewDelta = (delta: number): string => (delta > 0 ? `+${delta}` : `${delta}`);
 
-export function getMonitoredSystemLedgerPresentation() {
-  return MONITORED_SYSTEM_LEDGER_PRESENTATION;
-}
-
-export function getMonitoredSystemBriefSummary(): string {
-  return MONITORED_SYSTEM_LEDGER_PRESENTATION.briefSummary;
-}
-
-export function getMonitoredSystemDisclosureToggleLabel(open: boolean): string {
-  return open
-    ? MONITORED_SYSTEM_LEDGER_PRESENTATION.disclosureHideLabel
-    : MONITORED_SYSTEM_LEDGER_PRESENTATION.disclosureButtonLabel;
-}
-
-export function getMonitoredSystemDisclosureDefinition(): string {
-  return MONITORED_SYSTEM_LEDGER_PRESENTATION.disclosureDefinition;
-}
-
-export function getMonitoredSystemLedgerDescription(): string {
-  return MONITORED_SYSTEM_LEDGER_PRESENTATION.ledgerDescription;
-}
-
-export function getMonitoredSystemLedgerLoadingState() {
-  return MONITORED_SYSTEM_LEDGER_PRESENTATION.loadingState;
-}
-
-export function getMonitoredSystemLedgerErrorState() {
-  return MONITORED_SYSTEM_LEDGER_PRESENTATION.errorState;
-}
-
-export function getMonitoredSystemLedgerUnavailableState() {
-  return MONITORED_SYSTEM_LEDGER_PRESENTATION.unavailableState;
-}
-
-export function getMonitoredSystemLedgerPolicyLoadingState() {
-  return MONITORED_SYSTEM_LEDGER_PRESENTATION.policyLoadingState;
-}
-
-export function getMonitoredSystemLedgerHiddenState() {
-  return MONITORED_SYSTEM_LEDGER_PRESENTATION.hiddenState;
-}
-
-export function formatMonitoredSystemUsageUnavailableMessage(reason?: string | null): string {
-  switch (normalizeMonitoredSystemValue(reason)) {
-    case 'supplemental_inventory_unsettled':
-      return MONITORED_SYSTEM_LEDGER_PRESENTATION.unavailableState.unsettledMessage;
-    case 'supplemental_inventory_rebuild_pending':
-      return MONITORED_SYSTEM_LEDGER_PRESENTATION.unavailableState.rebuildPendingMessage;
-    default:
-      return MONITORED_SYSTEM_LEDGER_PRESENTATION.unavailableState.fallbackMessage;
-  }
-}
-
-export function formatMonitoredSystemLedgerUnavailableMessage(reason?: string | null): string {
-  return formatMonitoredSystemUsageUnavailableMessage(reason);
-}
-
-export function getMonitoredSystemCountingDetailsToggleLabel(expanded: boolean): string {
-  return expanded
-    ? MONITORED_SYSTEM_LEDGER_PRESENTATION.countingDetailsExpandedLabel
-    : MONITORED_SYSTEM_LEDGER_PRESENTATION.countingDetailsCollapsedLabel;
-}
-
 export function getMonitoredSystemExplanationFallbackSummary(): string {
   return MONITORED_SYSTEM_LEDGER_PRESENTATION.fallbackExplanationSummary;
 }
@@ -249,17 +186,6 @@ export function buildMonitoredSystemImpactPreviewUnavailableState(input: {
     title: getMonitoredSystemImpactPreviewUnavailableTitle(),
     message: formatMonitoredSystemImpactPreviewUnavailableMessage(reason ?? undefined),
   };
-}
-
-export function formatMonitoredSystemLatestIncludedSignalSentence(signal: {
-  attribution: string;
-  relative: string;
-}): string {
-  return `${MONITORED_SYSTEM_LEDGER_PRESENTATION.latestIncludedSignalSummaryLabel}: ${signal.attribution}, reported ${signal.relative}.`;
-}
-
-export function formatMonitoredSystemGroupedSourcesLabel(count: number): string {
-  return `${count} grouped ${count === 1 ? 'source' : 'sources'}`;
 }
 
 export function getMonitoredSystemSourceLabel(source: string | undefined): string {

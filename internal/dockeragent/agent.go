@@ -650,10 +650,6 @@ func normalizeTargets(raw []TargetConfig) ([]TargetConfig, error) {
 	return normalized, nil
 }
 
-func normalizeTargetURL(raw string) (string, error) {
-	return normalizeTargetURLWithPolicy(raw, true, false)
-}
-
 func normalizeTargetURLWithPolicy(raw string, authoritative bool, allowPlaintext bool) (string, error) {
 	normalized, err := agenttarget.NormalizePulseURL(raw, authoritative, allowPlaintext)
 	if err != nil {
@@ -1897,10 +1893,6 @@ func (a *Agent) collectManualUpdateCheck(ctx context.Context) (agentsdocker.Repo
 		return a.manualCheckCollect(ctx)
 	}
 	return a.collectOnceWithReport(ctx)
-}
-
-func summarizeManualUpdateCheck(report agentsdocker.Report) string {
-	return summarizeManualUpdateCheckWithDeferred(report, 0)
 }
 
 // summarizeManualUpdateCheckWithDeferred reports registry lookups the cycle's

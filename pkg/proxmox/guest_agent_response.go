@@ -236,11 +236,6 @@ func guestAgentErrorMessage(body []byte) (string, bool) {
 // and partial row admission), but do not treat a proxy response, duplicate
 // envelope or case-insensitive overwrite as a completed reply. This is not
 // payload-to-command provenance or proof of native QGA completion/thaw.
-func guestAgentSuccessResponse(body []byte) bool {
-	_, valid := guestAgentSuccessData(body)
-	return valid
-}
-
 func guestAgentSuccessData(body []byte) (map[string]json.RawMessage, bool) {
 	if !utf8.Valid(body) {
 		return nil, false

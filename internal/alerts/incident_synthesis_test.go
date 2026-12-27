@@ -393,7 +393,7 @@ func TestSupportedInfrastructureSymptomUsesPrimaryNotification(t *testing.T) {
 	}
 
 	manager.mu.Lock()
-	diagnosis := manager.diagnoseActiveAlertLocked(symptom)
+	diagnosis := manager.diagnoseActiveAlertWithDiagnosticsLocked(symptom, nil)
 	manager.mu.Unlock()
 	if diagnosis.Status != AlertDeliveryStatusSuppressed || diagnosis.Reason != AlertDeliveryReasonCorrelatedPrimary {
 		t.Fatalf("diagnosis = %+v, want correlated-primary suppression", diagnosis)

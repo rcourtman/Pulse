@@ -95,7 +95,7 @@ func convertChartBatch(batch []map[string][]monitoring.MetricPoint, reuse bool) 
 		if reuse {
 			chartTimelineBenchmarkSink = selection.convert(source, &oldest, 120)
 		} else {
-			chartTimelineBenchmarkSink = convertMetricsForChart(source, &oldest, 120)
+			chartTimelineBenchmarkSink = new(chartPointSelection).convert(source, &oldest, 120)
 		}
 	}
 }

@@ -1,4 +1,3 @@
-import type { Accessor } from 'solid-js';
 import type { Resource, ResourceType } from '@/types/resource';
 import { hasDockerRuntimeHostEvidence, isPulseAgentPlatformResource } from '@/utils/agentResources';
 import {
@@ -229,10 +228,4 @@ export function createEmptyPlatformNavigationVisibility(): PlatformNavigationVis
     standalone: false,
     availability: false,
   };
-}
-
-export function platformNavigationVisibilityFromResources(
-  resources: Accessor<readonly Resource[]>,
-): PlatformNavigationVisibility {
-  return buildPrimaryPlatformNavigationVisibility(resources());
 }

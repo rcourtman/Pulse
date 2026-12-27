@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 )
 
 // --- statusFromString ---
@@ -125,9 +126,9 @@ func TestStatusFromStorage_ActiveEnabled(t *testing.T) {
 	}
 }
 
-// --- statusFromPhysicalDisk ---
+// --- PhysicalDiskStatus ---
 
-func TestStatusFromPhysicalDisk(t *testing.T) {
+func TestPhysicalDiskStatusWithHealthyAssessment(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		health   string
@@ -141,9 +142,9 @@ func TestStatusFromPhysicalDisk(t *testing.T) {
 		{"", StatusUnknown},
 	}
 	for _, tt := range tests {
-		got := statusFromPhysicalDisk(tt.health)
+		got := PhysicalDiskStatus("", tt.health, storagehealth.Assessment{Level: storagehealth.RiskHealthy})
 		if got != tt.expected {
-			t.Errorf("statusFromPhysicalDisk(%q) = %q, want %q", tt.health, got, tt.expected)
+			t.Errorf("PhysicalDiskStatus(%q) = %q, want %q", tt.health, got, tt.expected)
 		}
 	}
 }

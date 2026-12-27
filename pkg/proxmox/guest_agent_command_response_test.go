@@ -55,7 +55,7 @@ func TestGuestAgentForeignReplyDefersEveryReader(t *testing.T) {
 				continue
 			}
 			t.Run(reader+"/"+family, func(t *testing.T) {
-				if !guestAgentSuccessResponse([]byte(body)) {
+				if _, ok := guestAgentSuccessData([]byte(body)); !ok {
 					t.Fatal("control is not a valid generic reply")
 				}
 				var commands, configs atomic.Int32

@@ -159,5 +159,3 @@ export const useStorageSummaryCharts = (options: UseStorageSummaryChartsOptions)
     fetchFailed,
   };
 };
-
-export default useStorageSummaryCharts;

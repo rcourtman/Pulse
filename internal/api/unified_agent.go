@@ -597,31 +597,6 @@ func (r *Router) proxyAgentRunnerFromGitHub(w http.ResponseWriter, req *http.Req
 	serveProxiedAgentBinaryWithSignatures(w, asset.reader(), asset.checksum, strings.TrimSpace(string(signature)), encodeSSHSignatureForHeader(sshSignature), asset.servedFrom)
 }
 
-// validateUnifiedAgentBinary rejects a local agent binary that this server must
-// not hand out. The endpoint checks catch a binary built against a superseded
-// report contract; the version check catches one that is merely old.
-//
-// Staleness is not cosmetic. The installer generates its wrapper from this
-// server's current template, so a binary predating a flag that template now
-// passes fails to start and crash-loops under the watchdog. `bin/` is a
-// gitignored build output that nothing refreshes on its own, so it goes stale
-// silently. Refusing here turns that into a loud failure at the point of
-// download: a dev server answers 404 with the build command, and a published
-// release falls through to the GitHub proxy and fetches the correct version.
-func validateUnifiedAgentBinary(path, expectedVersion, target string) error {
-	file, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-	if err != nil {
-		return err
-	}
-	_, err = inspectUnifiedAgentBinary(file, info.Size(), expectedVersion, target)
-	return err
-}
-
 // resolveAgentBinaryVersionSource picks the version this server should expect
 // its agent binaries to carry.
 //

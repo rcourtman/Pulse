@@ -267,12 +267,6 @@ func (h *LicenseHandlers) entitlementUsageSnapshot(ctx context.Context) entitlem
 	return usage
 }
 
-// buildEntitlementPayload constructs the normalized payload from LicenseStatus.
-// This provides backward compatibility before the evaluator is wired in.
-func buildEntitlementPayload(status *licenseStatus, subscriptionState string) EntitlementPayload {
-	return buildEntitlementPayloadFromLicensing(status, subscriptionState)
-}
-
 // buildEntitlementPayloadWithUsage constructs the normalized payload from LicenseStatus and observed usage.
 func buildEntitlementPayloadWithUsage(
 	status *licenseStatus,
@@ -291,30 +285,10 @@ func buildRuntimeCapabilitiesPayloadWithUsage(
 	return buildRuntimeCapabilitiesPayloadWithUsageFromLicensing(status, subscriptionState, usage)
 }
 
-func buildCommercialPosturePayloadWithUsage(
-	status *licenseStatus,
-	subscriptionState string,
-	usage entitlementUsageSnapshot,
-	trialEndsAtUnix *int64,
-) CommercialPosturePayload {
-	return buildCommercialPosturePayloadWithUsageFromLicensing(
-		status,
-		subscriptionState,
-		usage,
-		trialEndsAtUnix,
-	)
-}
-
 func commercialPosturePayloadFromEntitlementPayload(
 	payload EntitlementPayload,
 ) CommercialPosturePayload {
 	return commercialPosturePayloadFromEntitlementPayloadFromLicensing(payload)
-}
-
-// limitState returns the over-limit UX state string.
-// Exported for testing.
-func limitState(current, limit int64) string {
-	return limitStateFromLicensing(current, limit)
 }
 
 // ensureOnboardingOverflow lazy-initializes the overflow grant for free-tier workspaces.

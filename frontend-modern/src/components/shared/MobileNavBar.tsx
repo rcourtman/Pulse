@@ -421,5 +421,3 @@ export function MobileNavBar(props: MobileNavBarProps) {
     </nav>
   );
 }
-
-export default MobileNavBar;

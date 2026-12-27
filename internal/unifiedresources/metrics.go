@@ -213,10 +213,6 @@ func metricsFromPMGInstance(instance models.PMGInstance) *ResourceMetrics {
 	return &ResourceMetrics{}
 }
 
-func metricsFromVM(vm models.VM) *ResourceMetrics {
-	return metricsFromVMInto(&vm, nil)
-}
-
 func metricsFromVMInto(vm *models.VM, cpuSlab *vmCPUMetricSlab) *ResourceMetrics {
 	metrics := buildVMMetricPayloadInto(
 		vm.CPU,
@@ -241,10 +237,6 @@ func metricsFromVMInto(vm *models.VM, cpuSlab *vmCPUMetricSlab) *ResourceMetrics
 		}
 	}
 	return metrics
-}
-
-func metricsFromContainer(ct models.Container) *ResourceMetrics {
-	return metricsFromContainerInto(&ct, nil)
 }
 
 func metricsFromContainerInto(ct *models.Container, cpuSlab *vmCPUMetricSlab) *ResourceMetrics {
@@ -308,17 +300,6 @@ func populateVMCoreMetrics(
 type vmCPUMetricSlab struct {
 	metrics ResourceMetrics
 	cpu     MetricValue
-}
-
-func buildVMMetricPayload(
-	cpu float64,
-	memory models.Memory,
-	disk models.Disk,
-	netIn, netOut, diskRead, diskWrite int64,
-	rateValidity models.IORateValidity,
-	source DataSource,
-) *ResourceMetrics {
-	return buildVMMetricPayloadInto(cpu, memory, disk, netIn, netOut, diskRead, diskWrite, rateValidity, source, nil)
 }
 
 func buildVMMetricPayloadInto(

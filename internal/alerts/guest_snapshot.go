@@ -105,10 +105,6 @@ func (g guestSnapshot) metrics() guestMetrics {
 	}
 }
 
-func guestSnapshotFromVM(vm models.VM) guestSnapshot {
-	return guestReadViewFromVM(vm).copyCollections()
-}
-
 // copyCollections preserves the owned disk/tag boundary of model snapshots.
 // Policy reads use a short-lived view instead, since they never change or keep
 // these collections. OnBoot retains the existing pointer semantics.
@@ -143,10 +139,6 @@ func guestReadViewFromVM(vm models.VM) guestSnapshot {
 		Tags:              vm.Tags,
 		OnBoot:            vm.OnBoot,
 	}.normalizeCollections()
-}
-
-func guestSnapshotFromContainer(container models.Container) guestSnapshot {
-	return guestReadViewFromContainer(container).copyCollections()
 }
 
 func guestReadViewFromContainer(container models.Container) guestSnapshot {

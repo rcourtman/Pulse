@@ -163,7 +163,7 @@ func TestRegistryGenerationComparisonIgnoresUnchangedTelemetry(t *testing.T) {
 	updated.Resource.LastSeen = observedAt.Add(time.Minute)
 	after.IngestRecords(SourceProxmox, []IngestRecord{updated})
 
-	recordRegistryChangesBetweenGenerations(before, after, observedAt.Add(time.Minute), nil, SourcePulseDiff, "")
+	recordRegistryChangesBetweenGenerations(before, after, observedAt.Add(time.Minute), nil, SourcePulseDiff, "", nil)
 	if got := len(store.changes); got != 0 {
 		t.Fatalf("telemetry-only generation emitted %d change records, want none", got)
 	}
@@ -188,7 +188,7 @@ func TestRegistryGenerationComparisonTreatsIdentityListsAsSets(t *testing.T) {
 	}
 	after := NewRegistry(store)
 	after.IngestRecords(SourceAgent, []IngestRecord{reordered})
-	recordRegistryChangesBetweenGenerations(before, after, now.Add(time.Minute), nil, SourcePulseDiff, "")
+	recordRegistryChangesBetweenGenerations(before, after, now.Add(time.Minute), nil, SourcePulseDiff, "", nil)
 	if len(store.changes) != 0 {
 		t.Fatalf("equivalent identity lists emitted %d history rows: %+v", len(store.changes), store.changes)
 	}
@@ -197,7 +197,7 @@ func TestRegistryGenerationComparisonTreatsIdentityListsAsSets(t *testing.T) {
 	changed.Identity.IPAddresses = []string{"192.0.2.10"}
 	later := NewRegistry(store)
 	later.IngestRecords(SourceAgent, []IngestRecord{changed})
-	recordRegistryChangesBetweenGenerations(after, later, now.Add(2*time.Minute), nil, SourcePulseDiff, "")
+	recordRegistryChangesBetweenGenerations(after, later, now.Add(2*time.Minute), nil, SourcePulseDiff, "", nil)
 	if len(store.changes) != 1 || !sameStringSet(mustChangedFields(t, &store.changes[0]), []string{"identity"}) {
 		t.Fatalf("real address change not recorded once: %+v", store.changes)
 	}
@@ -220,14 +220,14 @@ func TestRegistryGenerationComparisonRecordsProxmoxUptimeResetOnce(t *testing.T)
 
 	before := generation(86400, polled)
 	rebooted := generation(40, polled.Add(time.Minute))
-	recordRegistryChangesBetweenGenerations(before, rebooted, polled.Add(time.Minute), nil, SourcePulseDiff, "")
+	recordRegistryChangesBetweenGenerations(before, rebooted, polled.Add(time.Minute), nil, SourcePulseDiff, "", nil)
 	if len(store.changes) != 1 || store.changes[0].Kind != ChangeRestart {
 		t.Fatalf("reboot between polls: %+v", store.changes)
 	}
 
 	newer := generation(100, polled.Add(2*time.Minute))
 	stale := generation(70, polled.Add(90*time.Second))
-	recordRegistryChangesBetweenGenerations(newer, stale, polled.Add(2*time.Minute), nil, SourcePulseDiff, "")
+	recordRegistryChangesBetweenGenerations(newer, stale, polled.Add(2*time.Minute), nil, SourcePulseDiff, "", nil)
 	for _, change := range store.changes[1:] {
 		if change.Kind == ChangeRestart {
 			t.Fatalf("older poll published late recorded a restart: %+v", store.changes)
@@ -4418,7 +4418,7 @@ func TestRegistryHasMatchingMonitoredSystemUsesCanonicalHostIdentity(t *testing.
 		},
 	})
 
-	if !HasMatchingMonitoredSystem(rr, MonitoredSystemCandidate{
+	if !candidateMatchesMonitoredSystem(rr, MonitoredSystemCandidate{
 		Type:     ResourceTypeAgent,
 		Hostname: "archive.local",
 		HostURL:  "https://archive.local",
@@ -4426,7 +4426,7 @@ func TestRegistryHasMatchingMonitoredSystemUsesCanonicalHostIdentity(t *testing.
 		t.Fatal("expected candidate to match existing counted system")
 	}
 
-	if HasMatchingMonitoredSystem(rr, MonitoredSystemCandidate{
+	if candidateMatchesMonitoredSystem(rr, MonitoredSystemCandidate{
 		Type:     ResourceTypePBS,
 		Hostname: "other.local",
 		HostURL:  "https://other.local:8007",
@@ -4583,11 +4583,11 @@ func TestRegistryHasMatchingMonitoredSystemRejectsInvalidCandidate(t *testing.T)
 		},
 	})
 
-	if HasMatchingMonitoredSystem(rr, MonitoredSystemCandidate{}) {
+	if candidateMatchesMonitoredSystem(rr, MonitoredSystemCandidate{}) {
 		t.Fatal("expected empty candidate not to match an existing counted system")
 	}
 
-	if HasMatchingMonitoredSystem(rr, MonitoredSystemCandidate{
+	if candidateMatchesMonitoredSystem(rr, MonitoredSystemCandidate{
 		Source:   SourceAgent,
 		Name:     " ",
 		Hostname: " ",
@@ -4618,7 +4618,7 @@ func TestProjectMonitoredSystemRecords_DedupesVMwareHostAgainstExistingAgentCoun
 		},
 	})
 
-	projection := ProjectMonitoredSystemRecords(rr, map[DataSource][]IngestRecord{
+	projection := PreviewMonitoredSystemRecords(rr, map[DataSource][]IngestRecord{
 		SourceVMware: {
 			{
 				SourceID: "vc-1:host:host-101",

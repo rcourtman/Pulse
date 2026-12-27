@@ -121,25 +121,6 @@ export const AGENT_MCP_TOKEN_PLACEHOLDER = '<your-api-token>';
 export const AGENT_SURFACE_ID_PULSE_MCP = 'pulse_mcp';
 export const AGENT_WORKFLOW_PROMPT_OPERATIONS_LOOP = 'pulse_operations_loop';
 
-const AGENT_OPERATIONS_LOOP_CAPABILITY_NAMES = [
-  'get_patrol_control_status',
-  'get_fleet_context',
-  'get_resource_context',
-  'list_findings',
-  'plan_action',
-  'decide_action',
-  'execute_action',
-  'resolve_finding',
-] as const;
-
-interface AgentMCPOperationsLoopReadiness {
-  available: boolean;
-  hasAdapter: boolean;
-  hasPrompt: boolean;
-  hasSurfaceTools: boolean;
-  missingCapabilities: string[];
-}
-
 const DEFAULT_AGENT_MCP_CONFIG_FAMILIES: AgentMCPAdapterConfigFamily[] = [
   {
     id: 'opencode',
@@ -577,34 +558,6 @@ export function getAgentWorkflowPrompts(
     prompts.push(normalizedPrompt);
   }
   return prompts;
-}
-
-export function getAgentMCPOperationsLoopReadiness(
-  manifest: AgentCapabilitiesManifest | undefined,
-): AgentMCPOperationsLoopReadiness {
-  const adapter = normalizeAgentMCPAdapter(manifest?.mcpAdapter);
-  const hasAdapter =
-    Boolean(adapter.command) &&
-    Boolean(adapter.serverName) &&
-    Boolean(adapter.tokenEnv) &&
-    adapter.configFamilies.length > 0;
-  const hasPrompt = getAgentWorkflowPrompts(manifest).some(
-    (prompt) => prompt.name === AGENT_WORKFLOW_PROMPT_OPERATIONS_LOOP,
-  );
-  const contract = getAgentManifestSurfaceToolContract(manifest, AGENT_SURFACE_ID_PULSE_MCP);
-  const toolNames = new Set(contract?.toolNames ?? []);
-  const missingCapabilities = AGENT_OPERATIONS_LOOP_CAPABILITY_NAMES.filter(
-    (name) => !toolNames.has(name),
-  );
-  const hasSurfaceTools = Boolean(contract) && missingCapabilities.length === 0;
-
-  return {
-    available: hasAdapter && hasPrompt && hasSurfaceTools,
-    hasAdapter,
-    hasPrompt,
-    hasSurfaceTools,
-    missingCapabilities,
-  };
 }
 
 export function normalizeAgentSurfaceToolContract(

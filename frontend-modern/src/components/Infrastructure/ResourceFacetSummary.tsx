@@ -118,5 +118,3 @@ export const ResourceFacetSummary: Component<ResourceFacetSummaryProps> = (props
     </Show>
   );
 };
-
-export default ResourceFacetSummary;

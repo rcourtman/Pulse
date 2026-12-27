@@ -78,7 +78,7 @@ func ollamaCloudModel(name string) bool {
 }
 
 func ollamaServerIsLocal(baseURL string) bool {
-	if strings.TrimSpace(baseURL) == "" || providers.IsLocalEndpoint(baseURL) {
+	if strings.TrimSpace(baseURL) == "" || config.IsLocalModelEndpoint(baseURL) {
 		return true
 	}
 	parsed, err := url.Parse(strings.TrimSpace(baseURL))

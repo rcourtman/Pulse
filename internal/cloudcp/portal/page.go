@@ -92,10 +92,6 @@ const (
 
 var errPortalAuthRequired = errors.New("portal auth required")
 
-func HandlePortalPageWithSignupPathAndSetupFacts(sessionSvc *cpauth.Service, reg *registry.TenantRegistry, commercialLookup CommercialIdentityLookup, faviconHref string, signupPath string, setupFacts WorkspaceSetupFactReader) http.HandlerFunc {
-	return HandlePortalPageWithEnvironment(sessionSvc, reg, commercialLookup, faviconHref, DefaultPortalEnvironment(signupPath), setupFacts)
-}
-
 func HandlePortalPageWithEnvironment(sessionSvc *cpauth.Service, reg *registry.TenantRegistry, commercialLookup CommercialIdentityLookup, faviconHref string, env PortalEnvironment, setupFacts WorkspaceSetupFactReader) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -147,10 +143,6 @@ func validatePortalSessionClaims(r *http.Request, sessionSvc *cpauth.Service, re
 		return nil, errPortalAuthRequired
 	}
 	return claims, nil
-}
-
-func loadPortalAccountsForUser(reg *registry.TenantRegistry, userID string) ([]portalPageAccount, error) {
-	return loadPortalAccountsForUserWithSetupFacts(reg, userID, nil)
 }
 
 func loadPortalAccountsForUserWithSetupFacts(reg *registry.TenantRegistry, userID string, setupFacts WorkspaceSetupFactReader) ([]portalPageAccount, error) {

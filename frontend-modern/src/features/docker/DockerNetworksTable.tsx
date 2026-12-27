@@ -933,5 +933,3 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
     </Show>
   );
 };
-
-export default DockerNetworksTable;

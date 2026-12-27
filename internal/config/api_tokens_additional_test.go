@@ -92,36 +92,6 @@ func TestNewAPITokenRecord(t *testing.T) {
 	}
 }
 
-func TestNewHashedAPITokenRecord(t *testing.T) {
-	t.Parallel()
-	if _, err := NewHashedAPITokenRecord("", "name", time.Time{}, nil); err == nil {
-		t.Fatalf("expected error for empty hashed token")
-	}
-
-	record, err := NewHashedAPITokenRecord("hashed-token-1234", "name", time.Time{}, []string{ScopeSettingsRead})
-	if err != nil {
-		t.Fatalf("NewHashedAPITokenRecord error: %v", err)
-	}
-	if record.Hash != "hashed-token-1234" {
-		t.Fatalf("Hash = %q", record.Hash)
-	}
-	if record.Prefix != "hashed" {
-		t.Fatalf("Prefix = %q", record.Prefix)
-	}
-	if record.Suffix != "1234" {
-		t.Fatalf("Suffix = %q", record.Suffix)
-	}
-	if len(record.Scopes) != 1 || record.Scopes[0] != ScopeSettingsRead {
-		t.Fatalf("Scopes = %v", record.Scopes)
-	}
-	if record.CreatedAt.IsZero() {
-		t.Fatalf("expected CreatedAt to be set")
-	}
-	if record.OrgID != "default" {
-		t.Fatalf("OrgID = %q, want default", record.OrgID)
-	}
-}
-
 func TestAPITokenRecord_IsExpired(t *testing.T) {
 	t.Parallel()
 	record := &APITokenRecord{}

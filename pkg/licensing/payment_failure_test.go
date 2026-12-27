@@ -13,14 +13,14 @@ func TestStatusReportsPaymentFailureForServerDeclaredGrace(t *testing.T) {
 	for _, state := range []string{"grace", "past_due"} {
 		t.Run(state, func(t *testing.T) {
 			svc := NewService()
-			svc.license = grantClaimsToLicense(&GrantClaims{
+			svc.license = grantClaimsToLicenseWithContinuity(&GrantClaims{
 				LicenseID:  "lic_payment_failed",
 				State:      state,
 				Tier:       "pro",
 				IssuedAt:   time.Now().Unix(),
 				ExpiresAt:  time.Now().Add(72 * time.Hour).Unix(),
 				GraceUntil: graceUntil,
-			}, "grace.jwt.token")
+			}, "grace.jwt.token", ActivationContinuity{})
 
 			status := svc.Status()
 			if !status.Valid || !status.InGracePeriod {
@@ -51,13 +51,13 @@ func TestStatusReportsPaymentFailureForServerDeclaredGrace(t *testing.T) {
 // with the customer's card. It must not be reported as a failed payment.
 func TestStatusDoesNotReportPaymentFailureForExpiryGrace(t *testing.T) {
 	svc := NewService()
-	svc.license = grantClaimsToLicense(&GrantClaims{
+	svc.license = grantClaimsToLicenseWithContinuity(&GrantClaims{
 		LicenseID: "lic_expired_grant",
 		State:     "active",
 		Tier:      "pro",
 		IssuedAt:  time.Now().Add(-96 * time.Hour).Unix(),
 		ExpiresAt: time.Now().Add(-24 * time.Hour).Unix(),
-	}, "expired.jwt.token")
+	}, "expired.jwt.token", ActivationContinuity{})
 
 	status := svc.Status()
 	if !status.InGracePeriod {
@@ -76,13 +76,13 @@ func TestStatusDoesNotReportPaymentFailureForExpiryGrace(t *testing.T) {
 
 func TestStatusDoesNotReportPaymentFailureForActiveLicence(t *testing.T) {
 	svc := NewService()
-	svc.license = grantClaimsToLicense(&GrantClaims{
+	svc.license = grantClaimsToLicenseWithContinuity(&GrantClaims{
 		LicenseID: "lic_active",
 		State:     "active",
 		Tier:      "pro",
 		IssuedAt:  time.Now().Unix(),
 		ExpiresAt: time.Now().Add(72 * time.Hour).Unix(),
-	}, "active.jwt.token")
+	}, "active.jwt.token", ActivationContinuity{})
 
 	if status := svc.Status(); status.PaymentFailed || status.InGracePeriod {
 		t.Fatalf("expected an active licence with no grace, got %+v", status)

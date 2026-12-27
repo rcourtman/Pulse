@@ -860,10 +860,6 @@ func (r *Router) agentCommandSessionConnected(organizationID, tokenID, agentID s
 	return strings.TrimSpace(agentID) != "" && r.agentExecServer.IsAgentConnectedForOrganization(organizationID, agentID)
 }
 
-func canBindAgentInstallExecToken(record *config.APITokenRecord, agentID string, hostname string) bool {
-	return agentbinding.CanBindInstallToken(record, agentID, hostname)
-}
-
 // admitProxmoxProxyToken authenticates a strictly read-only Proxmox/PBS API
 // proxy WebSocket session on /api/agent/proxmox-proxy/ws. Unlike /api/agent/ws,
 // monitoring-collector tokens carrying agent:report (without agent:exec) are

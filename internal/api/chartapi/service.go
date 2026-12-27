@@ -655,10 +655,6 @@ func systemContainerChartRequest(container *unifiedresources.ContainerView) (str
 	}, true
 }
 
-func SystemContainerChartRequest(container *unifiedresources.ContainerView) (string, monitoring.GuestChartRequest, bool) {
-	return systemContainerChartRequest(container)
-}
-
 func capMetricPointSeriesByIndex(points []MetricPoint, maxPoints int) []MetricPoint {
 	if len(points) <= maxPoints || maxPoints <= 0 {
 		return points
@@ -1152,15 +1148,6 @@ func parseInfrastructureSummaryRequestedMetrics(
 		return nil, nil, fmt.Errorf("infrastructure metrics filter must include at least one valid metric")
 	}
 	return requestedList, requestedSet, nil
-}
-
-func convertMetricsForChart(
-	metrics map[string][]monitoring.MetricPoint,
-	oldestTimestamp *int64,
-	maxPoints int,
-) VMChartData {
-	var selection chartPointSelection
-	return selection.convert(metrics, oldestTimestamp, maxPoints)
 }
 
 const chartPointSelectionChunkSize = 4096

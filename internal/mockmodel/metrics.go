@@ -16,13 +16,6 @@ const (
 	StyleFlat
 )
 
-type StorageCapacitySeries struct {
-	Usage []float64
-	Used  []float64
-	Avail []float64
-	Total []float64
-}
-
 type metricProfile int
 
 const (
@@ -102,10 +95,6 @@ func NormalizeBlendWeight(weight float64, step, reference time.Duration) float64
 	return clampFloat(normalized, 0.0005, 0.999)
 }
 
-func ValueAtMetric(seed uint64, min, max float64, metric string, speed float64, at time.Time) float64 {
-	return ValueAtMetricWithRole(seed, min, max, metric, speed, "", at)
-}
-
 func ValueAtMetricWithRole(
 	seed uint64,
 	min, max float64,
@@ -121,18 +110,6 @@ func SeriesForTimestamps(current float64, timestamps []time.Time, seed uint64, m
 	return seriesForProfile(current, timestamps, seed, min, max, profileFromStyle(style))
 }
 
-func SeriesForMetricTimestamps(
-	current float64,
-	timestamps []time.Time,
-	seed uint64,
-	min float64,
-	max float64,
-	metric string,
-	style SeriesStyle,
-) []float64 {
-	return SeriesForMetricTimestampsWithRole(current, timestamps, seed, min, max, metric, style, "")
-}
-
 func SeriesForMetricTimestampsWithRole(
 	current float64,
 	timestamps []time.Time,
@@ -144,65 +121,6 @@ func SeriesForMetricTimestampsWithRole(
 	role string,
 ) []float64 {
 	return seriesForProfileWithRole(current, timestamps, seed, min, max, profileFromMetric(metric, profileFromStyle(style)), role)
-}
-
-func StorageCapacitySeriesForTimestamps(
-	currentUsed float64,
-	currentTotal float64,
-	timestamps []time.Time,
-	seed uint64,
-) StorageCapacitySeries {
-	return StorageCapacitySeriesForTimestampsWithRole(currentUsed, currentTotal, timestamps, seed, "")
-}
-
-func StorageCapacitySeriesForTimestampsWithRole(
-	currentUsed float64,
-	currentTotal float64,
-	timestamps []time.Time,
-	seed uint64,
-	role string,
-) StorageCapacitySeries {
-	if len(timestamps) == 0 {
-		return StorageCapacitySeries{}
-	}
-
-	total := math.Max(0, currentTotal)
-	if total <= 0 {
-		zeros := make([]float64, len(timestamps))
-		return StorageCapacitySeries{
-			Usage: zeros,
-			Used:  append([]float64(nil), zeros...),
-			Avail: append([]float64(nil), zeros...),
-			Total: append([]float64(nil), zeros...),
-		}
-	}
-
-	used := clampFloat(currentUsed, 0, total)
-	currentUsage := clampFloat((used/total)*100, 0, 100)
-	usageSeries := SeriesForMetricTimestampsWithRole(currentUsage, timestamps, seed, 0, 100, "usage", StyleFlat, role)
-
-	usedSeries := make([]float64, len(timestamps))
-	availSeries := make([]float64, len(timestamps))
-	totalSeries := make([]float64, len(timestamps))
-	for i, usage := range usageSeries {
-		totalSeries[i] = total
-		occupancy := clampFloat(usage/100, 0, 1)
-		usedSeries[i] = total * occupancy
-		availSeries[i] = total - usedSeries[i]
-	}
-
-	last := len(timestamps) - 1
-	usageSeries[last] = currentUsage
-	usedSeries[last] = used
-	availSeries[last] = total - used
-	totalSeries[last] = total
-
-	return StorageCapacitySeries{
-		Usage: usageSeries,
-		Used:  usedSeries,
-		Avail: availSeries,
-		Total: totalSeries,
-	}
 }
 
 func seriesForProfile(

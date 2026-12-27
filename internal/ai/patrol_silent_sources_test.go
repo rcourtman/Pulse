@@ -94,7 +94,7 @@ func TestPatrolRunIsToldWhichReadingsAreOld(t *testing.T) {
 
 	// A check of one guest is told the same about that guest, and that the
 	// connection it is read through is down.
-	scope := ManualPatrolScope([]string{"home:pve1:100"}, PatrolDepthNormal)
+	scope := PatrolScope{ResourceIDs: []string{"home:pve1:100"}, Depth: PatrolDepthNormal, Reason: TriggerReasonManual, Context: "Manual request"}
 	lost.run(&scope)
 	lost.wantPrompt(true, "- vm (1), last report 25m ago: guest100\n", "Disconnected: home\nConnected: 0/1", "| home | — | node | Connectivity | critical | Instance disconnected |")
 	lost.wantPrompt(false, "office", "guest101", "(home, home:pve1:100")

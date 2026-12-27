@@ -37,13 +37,6 @@ type OIDCConfig struct {
 	EnvOverrides      map[string]bool   `json:"-"`
 }
 
-// NewOIDCConfig returns an instance populated with sensible defaults.
-func NewOIDCConfig() *OIDCConfig {
-	cfg := &OIDCConfig{}
-	cfg.ApplyDefaults("")
-	return cfg
-}
-
 // Clone returns a deep copy of the configuration.
 func (c *OIDCConfig) Clone() *OIDCConfig {
 	if c == nil {

@@ -207,8 +207,9 @@ func TestFilterResolvedJobsAlignsSeverityPerDestinationAndHandlesLegacyAndMemory
 		}
 
 		nm.destinationMu.Lock()
-		bound := nm.bindDeliveryEpochsLocked(jobs)
+		bound, bindErrs := nm.bindDeliveryEpochsLockedWithErrors(jobs)
 		nm.destinationMu.Unlock()
+		require.Empty(t, bindErrs)
 
 		// dest-a was notified at critical, dest-b at warning, dest-legacy has legacy unknown severity (0).
 		require.NoError(t, q.recordDeliveryReceipt(demoted.ID, demoted.StartTime, notificationDeliveryDestinationKey(bound[0]), start.Add(time.Second), notificationSeverityRank(alerts.AlertLevelCritical), bound[0].ReceiptEpoch))

@@ -16,10 +16,6 @@ export interface ContainerUpdateBadgeProps {
   touchTarget?: boolean;
 }
 
-export interface UpdateIconProps {
-  updateStatus?: DockerContainerUpdateStatus;
-}
-
 export interface UpdateButtonProps {
   updateStatus?: DockerContainerUpdateStatus;
   agentId: string;
@@ -244,21 +240,6 @@ export function getContainerUpdateBadgeTooltip(
   const latest = getDigestPreview(updateStatus?.latestDigest, 19);
   return withCheckedLine(
     `Image update available\nCurrent: ${current}...\nLatest: ${latest}...`,
-    updateStatus,
-    now,
-  );
-}
-
-export function getUpdateIconTooltip(
-  updateStatus?: DockerContainerUpdateStatus,
-  now?: number,
-): string {
-  if (!updateStatus) return 'Image update available';
-
-  const current = getDigestPreview(updateStatus.currentDigest, 12);
-  const latest = getDigestPreview(updateStatus.latestDigest, 12);
-  return withCheckedLine(
-    `Update available\nCurrent: ${current}...\nLatest: ${latest}...`,
     updateStatus,
     now,
   );

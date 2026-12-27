@@ -52,11 +52,6 @@ func TestIssue1640ContextCanceledClassifiedAsInterrupted(t *testing.T) {
 			t.Fatalf("error %q under a cancelled run classified as %q, want %q", err, failure.Cause, PatrolFailureCauseInterrupted)
 		}
 	}
-
-	diagnostic := ClassifyPatrolRuntimeFailure(context.Canceled)
-	if diagnostic.Cause != PatrolFailureCauseInterrupted {
-		t.Fatalf("diagnostic cause = %q, want %q", diagnostic.Cause, PatrolFailureCauseInterrupted)
-	}
 }
 
 // A provider is free to put "context canceled" in its own error body when it

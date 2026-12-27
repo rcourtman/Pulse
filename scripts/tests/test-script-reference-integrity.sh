@@ -2,12 +2,12 @@
 #
 # Validates repository script references:
 # 1) `./scripts/*.sh` references inside tracked shell scripts resolve.
-# 2) `scripts/bundle.manifest` source entries exist.
+# 2) `scripts/standalone.manifest` entries are tracked, and every unreferenced
+#    script is declared there.
 
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BUNDLE_MANIFEST="${ROOT_DIR}/scripts/bundle.manifest"
 STANDALONE_MANIFEST="${ROOT_DIR}/scripts/standalone.manifest"
 
 failures=0
@@ -44,36 +44,6 @@ check_script_refs() {
 
   if (( failures == 0 )); then
     record_pass "tracked script references resolve (${checked} references scanned)"
-  fi
-}
-
-check_bundle_manifest() {
-  local checked=0
-  local line source_path
-
-  if [[ ! -f "${BUNDLE_MANIFEST}" ]]; then
-    record_failure "missing bundle manifest (${BUNDLE_MANIFEST})"
-    return 1
-  fi
-
-  while IFS= read -r line; do
-    [[ -z "${line}" || "${line}" =~ ^[[:space:]]*# ]] && continue
-    [[ "${line}" =~ ^output:[[:space:]]+ ]] && continue
-
-    source_path="${ROOT_DIR}/${line}"
-    ((checked += 1))
-    if [[ ! -f "${source_path}" ]]; then
-      record_failure "bundle manifest entry missing: ${line}"
-    fi
-  done < "${BUNDLE_MANIFEST}"
-
-  if (( checked == 0 )); then
-    record_failure "bundle manifest contains no source entries"
-    return 1
-  fi
-
-  if (( failures == 0 )); then
-    record_pass "bundle manifest source entries resolve (${checked} entries checked)"
   fi
 }
 
@@ -172,7 +142,6 @@ check_unreferenced_scripts_are_declared() {
 
 main() {
   check_script_refs
-  check_bundle_manifest
   load_standalone_manifest
   check_unreferenced_scripts_are_declared
 

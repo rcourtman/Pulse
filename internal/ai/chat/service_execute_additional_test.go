@@ -3172,7 +3172,7 @@ func TestBuildHandoffResourceTimelineContextResolvesCanonicalResourceReferences(
 	}
 }
 
-func TestRefreshHandoffActionApprovalStatusRejectsCrossOrgApproval(t *testing.T) {
+func TestRefreshHandoffActionStatusRejectsCrossOrgApproval(t *testing.T) {
 	installTestApprovalStore(t, &approval.ApprovalRequest{
 		ID:         "approval-cross-org",
 		OrgID:      "org-a",
@@ -3184,13 +3184,13 @@ func TestRefreshHandoffActionApprovalStatusRejectsCrossOrgApproval(t *testing.T)
 		ExpiresAt:  time.Now().Add(10 * time.Minute),
 	})
 
-	actions := refreshHandoffActionApprovalStatus([]HandoffAction{{
+	actions := refreshHandoffActionStatus([]HandoffAction{{
 		ApprovalID:          "approval-cross-org",
 		ApprovalStatus:      "pending",
 		ApprovalRequestedAt: "2026-01-01T00:00:00Z",
 		FixID:               "fix-123",
 		Description:         "Restart the workload service",
-	}}, "org-b")
+	}}, "org-b", nil)
 
 	if len(actions) != 1 {
 		t.Fatalf("actions = %#v, want one retained action reference", actions)

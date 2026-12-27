@@ -277,5 +277,3 @@ export const ResourceCorrelationSummary: Component<ResourceCorrelationSummaryPro
     </Show>
   );
 };
-
-export default ResourceCorrelationSummary;

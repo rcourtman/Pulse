@@ -78,11 +78,6 @@ func HandleReadyz(reg *registry.TenantRegistry) http.HandlerFunc {
 	}
 }
 
-// HandleStatus returns a handler that reports aggregate tenant status.
-func HandleStatus(reg *registry.TenantRegistry, version string) http.HandlerFunc {
-	return HandleStatusWithRuntime(reg, version, RuntimeStatus{})
-}
-
 // HandleStatusWithRuntime returns a handler that reports aggregate tenant and
 // runtime status.
 func HandleStatusWithRuntime(reg *registry.TenantRegistry, version string, runtime RuntimeStatus) http.HandlerFunc {

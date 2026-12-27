@@ -1,12 +1,6 @@
 import type { Alert } from '@/types/api';
 import type { StatusIndicator, StatusIndicatorVariant } from '@/utils/status';
 
-const ALERT_SEVERITY_COMPACT_LABELS: Record<string, string> = {
-  critical: 'CRIT',
-  warning: 'WARN',
-  info: 'INFO',
-};
-
 const normalizeAlertSeverity = (level?: Alert['level'] | string | null): string =>
   String(level ?? '')
     .trim()
@@ -88,11 +82,6 @@ export function getAlertSeverityTextClass(level: Alert['level'] | string): strin
     default:
       return 'text-blue-600 dark:text-blue-400';
   }
-}
-
-export function getAlertSeverityCompactLabel(level: Alert['level'] | string): string {
-  const normalized = normalizeAlertSeverity(level);
-  return ALERT_SEVERITY_COMPACT_LABELS[normalized] || String(level).toUpperCase();
 }
 
 // One fill per severity, so a legend dot and the chart segment it names match.

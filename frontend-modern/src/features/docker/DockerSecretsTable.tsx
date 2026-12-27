@@ -316,5 +316,3 @@ export const DockerSecretsTable: Component<DockerNativeTableProps> = (props) => 
     </Show>
   );
 };
-
-export default DockerSecretsTable;

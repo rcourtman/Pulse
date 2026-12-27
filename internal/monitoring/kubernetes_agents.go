@@ -40,7 +40,7 @@ func normalizeKubernetesClusterIdentifier(report agentsk8s.Report) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// resolveKubernetesClusterIdentifier keeps a report off a cluster record that
+// resolveKubernetesClusterIdentifierWithActiveTokens keeps a report off a cluster record that
 // another API token owns. The cluster ID is only what the report states, and it
 // is neither secret nor unique: an in-cluster agent derives it from the API
 // service address, so every cluster on a default service range computes the
@@ -53,15 +53,6 @@ func normalizeKubernetesClusterIdentifier(report agentsk8s.Report) string {
 //
 // A report without a token record comes from a session or from an instance
 // with no API tokens and keeps the reported ID, as in findMatchingDockerHost.
-func resolveKubernetesClusterIdentifier(identifier string, tokenRecord *config.APITokenRecord, clusters []models.KubernetesCluster) string {
-	return resolveKubernetesClusterIdentifierWithActiveTokens(identifier, tokenRecord, clusters, nil)
-}
-
-func tokenScopedKubernetesClusterID(identifier, tokenID string) string {
-	sum := sha256.Sum256([]byte(identifier + "|token|" + tokenID))
-	return hex.EncodeToString(sum[:])
-}
-
 func resolveKubernetesClusterIdentifierWithActiveTokens(identifier string, tokenRecord *config.APITokenRecord, clusters []models.KubernetesCluster, activeTokens map[string]struct{}) string {
 	if tokenRecord == nil {
 		return identifier
@@ -100,6 +91,11 @@ func resolveKubernetesClusterIdentifierWithActiveTokens(identifier string, token
 		return tokenScopedID
 	}
 	return identifier
+}
+
+func tokenScopedKubernetesClusterID(identifier, tokenID string) string {
+	sum := sha256.Sum256([]byte(identifier + "|token|" + tokenID))
+	return hex.EncodeToString(sum[:])
 }
 
 // ApplyKubernetesReport ingests a Kubernetes agent report into state.

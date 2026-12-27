@@ -7,7 +7,6 @@ import {
   formatScope,
   getCanonicalScopeResourceIds,
   sanitizeAnalysis,
-  groupModelsByProvider,
 } from '@/utils/patrolFormat';
 
 describe('patrolFormat', () => {
@@ -248,45 +247,6 @@ describe('patrolFormat', () => {
       expect(detail).not.toContain('sk-live-secret');
       expect(detail).not.toContain('token=abc');
       expect(detail).not.toContain('user_abc123');
-    });
-  });
-
-  describe('groupModelsByProvider', () => {
-    it('groups models by provider prefix', () => {
-      const models = [
-        { id: 'openai:gpt-4', name: 'GPT-4', description: '', notable: false },
-        { id: 'openai:gpt-3.5', name: 'GPT-3.5', description: '', notable: false },
-        { id: 'anthropic:claude', name: 'Claude', description: '', notable: false },
-      ];
-
-      const groups = groupModelsByProvider(models);
-      expect(groups.get('openai')).toHaveLength(2);
-      expect(groups.get('anthropic')).toHaveLength(1);
-    });
-
-    it('returns empty map for empty array', () => {
-      const groups = groupModelsByProvider([]);
-      expect(groups.size).toBe(0);
-    });
-
-    it('handles models without provider prefix', () => {
-      const models = [{ id: 'no-provider', name: 'Model', description: '', notable: false }];
-
-      const groups = groupModelsByProvider(models);
-      expect(groups.get('no-provider')).toHaveLength(1);
-    });
-
-    it('prefers the server-supplied provider over the id prefix (#1320)', () => {
-      const models = [
-        // The id prefix/heuristic would mis-group these; provider must win.
-        { id: 'gpt-oss-20b', name: 'GPT-OSS 20B', provider: 'ollama' },
-        { id: 'my-claude-clone', name: 'Clone', provider: 'ollama' },
-      ];
-
-      const groups = groupModelsByProvider(models);
-      expect(groups.get('ollama')).toHaveLength(2);
-      expect(groups.has('gpt-oss-20b')).toBe(false);
-      expect(groups.has('my-claude-clone')).toBe(false);
     });
   });
 });

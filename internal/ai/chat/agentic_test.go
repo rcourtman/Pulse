@@ -606,28 +606,6 @@ func TestAgenticLoop_RepeatedCallsRemainAvailableWithinExplicitBudget(t *testing
 	}
 }
 
-func TestTruncateForLog(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name     string
-		input    string
-		maxLen   int
-		expected string
-	}{
-		{"short string", "hello", 10, "hello"},
-		{"exact length", "hello", 5, "hello"},
-		{"needs truncation", "hello world", 5, "hello..."},
-		{"empty string", "", 10, ""},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := truncateForLog(tt.input, tt.maxLen)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
-}
-
 func TestSummarizeForNegativeMarker(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

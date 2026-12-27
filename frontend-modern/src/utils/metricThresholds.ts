@@ -28,7 +28,6 @@ import {
 
 export type MetricType = 'cpu' | 'memory' | 'disk';
 export type DisplayMetricType = MetricType | 'temperature' | 'diskTemperature' | 'usage';
-type DisplayMetricBarType = MetricType | 'generic';
 export type AlertThresholdScope =
   'guest' | 'node' | 'pbs' | 'agent' | 'docker' | 'storage' | 'kubernetes' | 'truenas' | 'vmware';
 
@@ -305,19 +304,6 @@ const resolveThreshold = (
   };
 };
 
-export const getDefaultMetricDisplayThresholds = (
-  metric: DisplayMetricBarType,
-): MetricDisplayThresholds => {
-  if (metric === 'generic') {
-    return DEFAULT_GENERIC_THRESHOLDS;
-  }
-
-  return (
-    resolveThreshold(undefined, SCOPE_DEFAULTS.guest[metric], DEFAULT_HYSTERESIS_MARGIN) ??
-    METRIC_THRESHOLDS[metric]
-  );
-};
-
 export const getDefaultDisplayMetricThresholds = (
   metric: DisplayMetricType,
   scope: AlertThresholdScope = DISPLAY_METRIC_DEFAULT_SCOPES[metric],
@@ -541,20 +527,6 @@ export function getMetricColorRgba(
 }
 
 // -- Hex colors (sparkline canvas) --
-
-const HEX_COLORS: Record<MetricSeverity, string> = {
-  critical: '#ef4444',
-  warning: '#eab308',
-  normal: '#22c55e',
-};
-
-export function getMetricColorHex(
-  value: number,
-  metric: DisplayMetricType,
-  thresholds?: MetricDisplayThresholds | null,
-): string {
-  return HEX_COLORS[getMetricSeverity(value, metric, thresholds)];
-}
 
 // -- Text color classes (labels, percentage text) --
 

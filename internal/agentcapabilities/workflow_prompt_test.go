@@ -83,7 +83,7 @@ func TestProjectPulseWorkflowPromptsRequiresFullLoopCapabilitiesForOperationsLoo
 }
 
 func TestBuildPulseWorkflowPromptRendersSharedWorkflowText(t *testing.T) {
-	got, err := BuildPulseWorkflowPrompt([]Capability{{Name: FleetContextCapabilityName}}, PulseWorkflowPromptParams{Name: PulseWorkflowPromptTriageFleet})
+	got, err := BuildPulseWorkflowPromptFromManifest(Manifest{Capabilities: []Capability{{Name: FleetContextCapabilityName}}}, PulseWorkflowPromptParams{Name: PulseWorkflowPromptTriageFleet})
 	if err != nil {
 		t.Fatalf("BuildPulseWorkflowPrompt: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestBuildPulseWorkflowPromptRendersSharedWorkflowText(t *testing.T) {
 		t.Fatalf("fleet workflow prompt = %+v", got)
 	}
 
-	resource, err := BuildPulseWorkflowPrompt([]Capability{{Name: ResourceContextCapabilityName}}, PulseWorkflowPromptParams{
+	resource, err := BuildPulseWorkflowPromptFromManifest(Manifest{Capabilities: []Capability{{Name: ResourceContextCapabilityName}}}, PulseWorkflowPromptParams{
 		Name:      PulseWorkflowPromptInvestigateResource,
 		Arguments: map[string]string{ResourceIDArgumentName: " vm:101 "},
 	})
@@ -104,8 +104,8 @@ func TestBuildPulseWorkflowPromptRendersSharedWorkflowText(t *testing.T) {
 		}
 	}
 
-	loop, err := BuildPulseWorkflowPrompt(
-		[]Capability{
+	loop, err := BuildPulseWorkflowPromptFromManifest(
+		Manifest{Capabilities: []Capability{
 			{Name: OperationsLoopStatusCapabilityName},
 			{Name: FleetContextCapabilityName},
 			{Name: ResourceContextCapabilityName},
@@ -114,7 +114,7 @@ func TestBuildPulseWorkflowPromptRendersSharedWorkflowText(t *testing.T) {
 			{Name: DecideActionCapabilityName},
 			{Name: ExecuteActionCapabilityName},
 			{Name: ResolveFindingCapabilityName},
-		},
+		}},
 		PulseWorkflowPromptParams{Name: PulseWorkflowPromptOperationsLoop},
 	)
 	if err != nil {
@@ -162,7 +162,7 @@ func TestBuildPulseWorkflowPromptFromManifestHonorsWorkflowPrompts(t *testing.T)
 }
 
 func TestBuildPulseWorkflowPromptSupportsSurfaceResourceInstructions(t *testing.T) {
-	got, err := BuildPulseWorkflowPromptWithOptions([]Capability{{Name: ResourceContextCapabilityName}}, PulseWorkflowPromptParams{
+	got, err := BuildPulseWorkflowPromptFromManifestWithOptions(Manifest{Capabilities: []Capability{{Name: ResourceContextCapabilityName}}}, PulseWorkflowPromptParams{
 		Name:      PulseWorkflowPromptInvestigateResource,
 		Arguments: map[string]string{ResourceIDArgumentName: "vm:101"},
 	}, PulseWorkflowPromptRenderOptions{
@@ -171,7 +171,7 @@ func TestBuildPulseWorkflowPromptSupportsSurfaceResourceInstructions(t *testing.
 		},
 	})
 	if err != nil {
-		t.Fatalf("BuildPulseWorkflowPromptWithOptions: %v", err)
+		t.Fatalf("BuildPulseWorkflowPromptFromManifestWithOptions: %v", err)
 	}
 	if !strings.Contains(got.Text, "Use resources/read for vm:101") {
 		t.Fatalf("surface resource instruction missing from prompt: %q", got.Text)
@@ -179,17 +179,17 @@ func TestBuildPulseWorkflowPromptSupportsSurfaceResourceInstructions(t *testing.
 }
 
 func TestBuildPulseWorkflowPromptValidatesAvailabilityAndArguments(t *testing.T) {
-	_, err := BuildPulseWorkflowPrompt([]Capability{{Name: ResourceContextCapabilityName}}, PulseWorkflowPromptParams{Name: PulseWorkflowPromptInvestigateResource})
+	_, err := BuildPulseWorkflowPromptFromManifest(Manifest{Capabilities: []Capability{{Name: ResourceContextCapabilityName}}}, PulseWorkflowPromptParams{Name: PulseWorkflowPromptInvestigateResource})
 	if err == nil || err.Error() != "prompt argument "+ResourceIDArgumentName+" is required" {
 		t.Fatalf("missing resourceId error = %v", err)
 	}
 
-	_, err = BuildPulseWorkflowPrompt(nil, PulseWorkflowPromptParams{Name: PulseWorkflowPromptTriageFleet})
+	_, err = BuildPulseWorkflowPromptFromManifest(Manifest{}, PulseWorkflowPromptParams{Name: PulseWorkflowPromptTriageFleet})
 	if err == nil || err.Error() != "unknown prompt: pulse_triage_fleet" {
 		t.Fatalf("unknown prompt error = %v", err)
 	}
 
-	finding, err := BuildPulseWorkflowPrompt([]Capability{{Name: ListFindingsCapabilityName}}, PulseWorkflowPromptParams{
+	finding, err := BuildPulseWorkflowPromptFromManifest(Manifest{Capabilities: []Capability{{Name: ListFindingsCapabilityName}}}, PulseWorkflowPromptParams{
 		Name:      PulseWorkflowPromptReviewFinding,
 		Arguments: map[string]string{FindingIDArgumentName: " finding-1 "},
 	})

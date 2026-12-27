@@ -39,7 +39,7 @@ func TestCalculatePatrolThresholds_Default(t *testing.T) {
 		Storage:   95,
 	}
 
-	thresholds := CalculatePatrolThresholds(provider)
+	thresholds := CalculatePatrolThresholdsWithMode(provider, false)
 
 	// In exact mode (default):
 	// Warning level should match the alert threshold exactly

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   getInfrastructureSettingsLocationLabel,
-  getInfrastructureSettingsTarget,
   getInfrastructureSourceStrategyDescription,
   getDiscoveryScanStartErrorMessage,
   getDiscoverySettingUpdateErrorMessage,
@@ -21,10 +20,6 @@ import {
 
 describe('infrastructureSettingsPresentation', () => {
   it('returns canonical Settings Infrastructure target copy', () => {
-    expect(getInfrastructureSettingsTarget()).toEqual({
-      href: '/settings/infrastructure',
-      label: 'Settings → Infrastructure',
-    });
     expect(getInfrastructureSettingsLocationLabel()).toBe('Settings → Infrastructure');
     expect(getInfrastructureSourceStrategyDescription()).toBe(
       'Start in Settings → Infrastructure by choosing a source strategy. Connect a platform API for inventory and health, install Pulse Agent for host telemetry, or use both when you want full coverage.',

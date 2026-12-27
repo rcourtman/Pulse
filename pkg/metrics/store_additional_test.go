@@ -596,10 +596,10 @@ func TestStoreFlushLockedLogsStructuredContextWhenWriteChannelFull(t *testing.T)
 		tier:         TierRaw,
 	}}}
 
-	store.flushLocked()
+	store.enqueueWrite(writeRequest{metrics: store.detachBufferLocked()})
 
 	if len(store.buffer) != 0 {
-		t.Fatalf("expected flushLocked to clear in-memory buffer, got %d items", len(store.buffer))
+		t.Fatalf("expected the flush to clear in-memory buffer, got %d items", len(store.buffer))
 	}
 
 	logOutput := buf.String()

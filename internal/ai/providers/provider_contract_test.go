@@ -10,7 +10,7 @@ import (
 )
 
 func TestProviderContracts_UseCanonicalEmptyCollections(t *testing.T) {
-	payload, err := json.Marshal(EmptyMessage())
+	payload, err := json.Marshal(Message{}.NormalizeCollections())
 	if err != nil {
 		t.Fatalf("marshal empty provider message: %v", err)
 	}
@@ -18,7 +18,7 @@ func TestProviderContracts_UseCanonicalEmptyCollections(t *testing.T) {
 		t.Fatalf("expected empty provider message to retain tool_calls array, got %s", payload)
 	}
 
-	payload, err = json.Marshal(EmptyToolCall())
+	payload, err = json.Marshal(ToolCall{}.NormalizeCollections())
 	if err != nil {
 		t.Fatalf("marshal empty provider tool call: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestProviderContracts_UseCanonicalEmptyCollections(t *testing.T) {
 		t.Fatal("expected normalized provider tool input_schema to be initialized")
 	}
 
-	payload, err = json.Marshal(EmptyTool())
+	payload, err = json.Marshal(Tool{}.NormalizeCollections())
 	if err != nil {
 		t.Fatalf("marshal empty provider tool: %v", err)
 	}
@@ -149,9 +149,9 @@ func TestProviderToolCallAndResultUseSharedAgentCapabilitiesShape(t *testing.T) 
 		t.Fatalf("provider tool call alias must retain shared no-alias input normalization: source=%#v normalized=%#v", input, toolCall.Input)
 	}
 
-	emptyToolCall := EmptyToolCall()
+	emptyToolCall := ToolCall{}.NormalizeCollections()
 	if emptyToolCall.Input == nil {
-		t.Fatal("EmptyToolCall must return the shared initialized provider tool-call shape")
+		t.Fatal("NormalizeCollections must return the shared initialized provider tool-call shape")
 	}
 
 	var sharedResult agentcapabilities.ProviderToolResult = ToolResult{

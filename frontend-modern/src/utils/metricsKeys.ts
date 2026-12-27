@@ -20,14 +20,6 @@ export function buildMetricKey(kind: MetricResourceKind, id: string): string {
   return `${kind}:${id}`;
 }
 
-/**
- * Extract the prefix from a metric resource kind
- * Used for bulk operations on a specific resource type
- */
-export function getMetricKeyPrefix(kind: MetricResourceKind): string {
-  return `${kind}:`;
-}
-
 function toMetricResourceKind(
   resource: Pick<Resource, 'type' | 'metricsTarget'>,
 ): MetricResourceKind {

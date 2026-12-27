@@ -42,5 +42,3 @@ export const KubernetesScopeText: Component<{
     </span>
   );
 };
-
-export default KubernetesScopeText;

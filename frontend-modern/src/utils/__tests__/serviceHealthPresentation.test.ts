@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  getServiceHealthPresentation,
-  getServiceHealthSummaryPresentation,
-} from '@/utils/serviceHealthPresentation';
+import { getServiceHealthPresentation } from '@/utils/serviceHealthPresentation';
 
 describe('getServiceHealthPresentation', () => {
   it('treats healthy and online states as healthy', () => {
@@ -24,7 +21,6 @@ describe('getServiceHealthPresentation', () => {
       label: 'Unhealthy',
       dot: 'bg-red-500',
     });
-    expect(getServiceHealthSummaryPresentation('online', health).tone).toBe('warning');
   });
 
   it.each(['not healthy', 'healthy-but-stale', 'previously healthy'])(
@@ -34,7 +30,6 @@ describe('getServiceHealthPresentation', () => {
         label: health,
         dot: 'bg-slate-400',
       });
-      expect(getServiceHealthSummaryPresentation('online', health).tone).toBe('muted');
     },
   );
 
@@ -79,21 +74,6 @@ describe('getServiceHealthPresentation', () => {
       bg: 'bg-surface-alt',
       text: 'text-muted',
       dot: 'bg-slate-400',
-    });
-  });
-
-  it('returns shared summary tone classes for compact service tables', () => {
-    expect(getServiceHealthSummaryPresentation('online')).toEqual({
-      tone: 'ok',
-      textClass: 'text-emerald-600 dark:text-emerald-400',
-    });
-    expect(getServiceHealthSummaryPresentation(undefined, 'warning')).toEqual({
-      tone: 'warning',
-      textClass: 'text-amber-600 dark:text-amber-400',
-    });
-    expect(getServiceHealthSummaryPresentation('syncing')).toEqual({
-      tone: 'muted',
-      textClass: 'text-muted',
     });
   });
 });

@@ -2283,39 +2283,6 @@ func contains(slice []string, str string) bool {
 	return false
 }
 
-func containsFold(slice []string, candidate string) bool {
-	target := strings.ToLower(strings.TrimSpace(candidate))
-	if target == "" {
-		return false
-	}
-
-	for _, s := range slice {
-		if strings.ToLower(strings.TrimSpace(s)) == target {
-			return true
-		}
-	}
-	return false
-}
-
-func interfaceToStringSlice(value interface{}) []string {
-	switch v := value.(type) {
-	case []string:
-		out := make([]string, len(v))
-		copy(out, v)
-		return out
-	case []interface{}:
-		result := make([]string, 0, len(v))
-		for _, item := range v {
-			if str, ok := item.(string); ok {
-				result = append(result, str)
-			}
-		}
-		return result
-	default:
-		return nil
-	}
-}
-
 func buildAIChatDiagnostic(cfg *config.Config, aiHandler *AIHandler) *AIChatDiagnostic {
 	if cfg == nil {
 		return nil

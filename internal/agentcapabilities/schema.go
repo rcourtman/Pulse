@@ -45,11 +45,6 @@ type AssistantProviderToolOptions struct {
 	IncludeQuestionTool bool
 }
 
-// EmptyProviderTool returns a provider tool with initialized collection fields.
-func EmptyProviderTool() ProviderTool {
-	return ProviderTool{}.NormalizeCollections()
-}
-
 // NormalizeCollections keeps provider tool JSON stable by preserving an empty
 // input_schema object instead of marshaling it as null.
 func (t ProviderTool) NormalizeCollections() ProviderTool {
@@ -73,12 +68,6 @@ type ProviderToolCall struct {
 	Name             string                 `json:"name"`
 	Input            map[string]interface{} `json:"input"`
 	ThoughtSignature json.RawMessage        `json:"thought_signature,omitempty"`
-}
-
-// EmptyProviderToolCall returns a provider tool call with initialized
-// collection fields.
-func EmptyProviderToolCall() ProviderToolCall {
-	return ProviderToolCall{}.NormalizeCollections()
 }
 
 // NormalizeCollections keeps provider tool-call JSON stable by preserving an
@@ -156,14 +145,6 @@ func NewProviderToolResultContextProjection(toolUseID, content string, isError b
 		Model:      NewProviderToolResult(toolUseID, modelContent, isError),
 		Truncation: truncation,
 	}
-}
-
-// NewProviderToolResultContextProjectionFromToolResult projects a shared tool
-// result into the paired transcript/model provider results used by native
-// Assistant execution and external adapters with provider context.
-func NewProviderToolResultContextProjectionFromToolResult(toolUseID string, result ToolResult, opts ProviderToolResultContextOptions) ProviderToolResultContextProjection {
-	interpreted := InterpretToolResult(result)
-	return NewProviderToolResultContextProjection(toolUseID, interpreted.Text, interpreted.IsError, opts)
 }
 
 // ProviderToolResultModelContent applies the shared provider tool-result

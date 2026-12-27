@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rs/zerolog/log"
 )
@@ -81,39 +81,6 @@ var openAICompatibleOutboundHTTPOptions = securityutil.RestrictedOutboundHTTPOpt
 	AllowedSchemes:  []string{"http", "https"},
 	AllowPrivateIPs: true,
 	AllowLoopback:   true,
-}
-
-// isLocalOpenAIEndpoint reports whether raw points at a local/private host an
-// operator runs themselves (loopback, RFC1918, link-local, single-label, or
-// local DNS suffixes). This syntactic check never resolves DNS or opens a
-// connection, keeping local model listing free of external models.dev requests.
-func isLocalOpenAIEndpoint(raw string) bool {
-	return IsLocalEndpoint(raw)
-}
-
-// IsLocalEndpoint reports whether a model server's address is on a host or
-// network the operator runs, by the syntactic check described above.
-func IsLocalEndpoint(raw string) bool {
-	parsed, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil {
-		return false
-	}
-	host := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
-	if host == "" {
-		return false
-	}
-	if ip := net.ParseIP(host); ip != nil {
-		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()
-	}
-	if host == "localhost" || !strings.Contains(host, ".") {
-		return true
-	}
-	for _, suffix := range []string{".local", ".localdomain", ".lan", ".internal", ".home", ".home.arpa", ".localhost"} {
-		if strings.HasSuffix(host, suffix) {
-			return true
-		}
-	}
-	return false
 }
 
 // NewOpenAIClient creates a new OpenAI API client
@@ -1675,7 +1642,7 @@ func (c *OpenAIClient) ListModels(ctx context.Context) ([]ModelInfo, error) {
 				description = strings.TrimSpace(m.OwnedBy)
 			}
 			notable := true
-			if !isLocalOpenAIEndpoint(c.baseURL) {
+			if !config.IsLocalModelEndpoint(c.baseURL) {
 				notable = cache.IsNotable(c.Name(), m.ID, m.Created)
 			}
 			models = append(models, ModelInfo{
@@ -1698,7 +1665,7 @@ func (c *OpenAIClient) ListModels(ctx context.Context) ([]ModelInfo, error) {
 				description = strings.TrimSpace(m.OwnedBy)
 			}
 			notable := true
-			if !isLocalOpenAIEndpoint(c.baseURL) {
+			if !config.IsLocalModelEndpoint(c.baseURL) {
 				notable = cache.IsNotable(c.Name(), m.ID, m.Created)
 			}
 			models = append(models, ModelInfo{

@@ -35,9 +35,9 @@ func TestProbeAvailabilityTargetUDPResponseRequired(t *testing.T) {
 	port := listener.LocalAddr().(*net.UDPAddr).Port
 	target := udpTestTarget("127.0.0.1", port)
 	target.UDPExpected = "PONG"
-	outcome, err := ProbeAvailabilityTargetResult(context.Background(), target)
-	if err != nil || outcome != AvailabilityProbeReachable {
-		t.Fatalf("UDP outcome = %q, error = %v", outcome, err)
+	result, err := ProbeAvailabilityTargetDetailedResult(context.Background(), target)
+	if err != nil || result.Outcome != AvailabilityProbeReachable {
+		t.Fatalf("UDP outcome = %q, error = %v", result.Outcome, err)
 	}
 }
 
@@ -58,9 +58,9 @@ func TestProbeAvailabilityTargetUDPOpenOrFilteredIsIndeterminate(t *testing.T) {
 	target.UDPMode = config.AvailabilityUDPOpenOrFiltered
 	target.UDPRequest = ""
 	started := time.Now()
-	outcome, err := ProbeAvailabilityTargetResult(context.Background(), target)
-	if err != nil || outcome != AvailabilityProbeIndeterminate {
-		t.Fatalf("UDP outcome = %q, error = %v", outcome, err)
+	result, err := ProbeAvailabilityTargetDetailedResult(context.Background(), target)
+	if err != nil || result.Outcome != AvailabilityProbeIndeterminate {
+		t.Fatalf("UDP outcome = %q, error = %v", result.Outcome, err)
 	}
 	if time.Since(started) < 200*time.Millisecond {
 		t.Fatalf("indeterminate result returned before the response deadline")
@@ -90,7 +90,7 @@ func TestAvailabilityUDPIndeterminateDoesNotClaimReachabilityOrAccumulateFailure
 	}}
 
 	checkedAt := time.Now().UTC()
-	monitor.setAvailabilityStatus(target, checkedAt, 250*time.Millisecond, AvailabilityProbeIndeterminate, nil, "", time.Time{})
+	monitor.setAvailabilityStatusWithDetails(target, checkedAt, 250*time.Millisecond, AvailabilityProbeIndeterminate, AvailabilityProbeIndeterminate, nil, nil, nil, "", time.Time{})
 	status := monitor.AvailabilityStatusSnapshot()[target.ID]
 	if status.Available {
 		t.Fatal("indeterminate UDP result must not be reported as reachable")

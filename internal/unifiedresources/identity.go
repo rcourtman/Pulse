@@ -502,47 +502,6 @@ func (m *IdentityMatcher) collectIDSet(index map[string]identityBucket, values [
 	return ids
 }
 
-func (m *IdentityMatcher) collectIDs(index map[string]identityBucket, values []string, normalize func(string) string) map[string]struct{} {
-	ids := make(map[string]struct{})
-	for _, value := range values {
-		norm := normalize(value)
-		if norm == "" {
-			continue
-		}
-		bucket, ok := index[norm]
-		if !ok {
-			continue
-		}
-		if bucket.set != nil {
-			for id := range bucket.set {
-				ids[id] = struct{}{}
-			}
-		} else if bucket.first != "" {
-			ids[bucket.first] = struct{}{}
-			for _, id := range bucket.extra {
-				ids[id] = struct{}{}
-			}
-		}
-	}
-	return ids
-}
-
-func intersectIDs(a, b map[string]struct{}) map[string]struct{} {
-	out := make(map[string]struct{})
-	if len(a) == 0 || len(b) == 0 {
-		return out
-	}
-	if len(a) > len(b) {
-		a, b = b, a
-	}
-	for id := range a {
-		if _, ok := b[id]; ok {
-			out[id] = struct{}{}
-		}
-	}
-	return out
-}
-
 func promoteCandidate(existing MatchCandidate, incoming MatchCandidate) MatchCandidate {
 	if existing.ID == "" {
 		return incoming

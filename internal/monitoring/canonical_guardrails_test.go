@@ -598,7 +598,7 @@ func TestMetricsStoreRuntimeOverridesStayOnMonitorBoundary(t *testing.T) {
 			for _, orgID := range []string{"org-a", "org-b"} {
 				t.Run(orgID, func(t *testing.T) {
 					persistence := config.NewConfigPersistence(t.TempDir())
-					tenant, err := loadTenantRuntimeConfig(base, persistence)
+					tenant, _, _, err := loadTenantRuntimeConfigWithTokenMeta(base, persistence)
 					if err != nil {
 						t.Fatalf("load tenant configuration: %v", err)
 					}
@@ -1372,7 +1372,7 @@ func TestTelemetrySnapshotAggregationUsesProvisionedTenantSet(t *testing.T) {
 		2,
 	)
 
-	counts := rm.AggregateInstallSnapshotCounts()
+	counts := rm.AggregateInstallSnapshotCountsReadOnly()
 	if counts.VMs != 2 {
 		t.Fatalf("VMs = %d, want 2 across provisioned tenants", counts.VMs)
 	}

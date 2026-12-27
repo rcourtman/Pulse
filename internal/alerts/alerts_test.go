@@ -533,11 +533,11 @@ func TestShouldSuppressNotificationTreatsQuietHoursEndMinuteAsInclusive(t *testi
 		},
 	)
 
-	suppressed, reason := m.shouldSuppressNotification(&Alert{
+	suppressed, reason := m.shouldSuppressNotificationWithDiagnostics(&Alert{
 		ID:    "warn",
 		Type:  "cpu",
 		Level: AlertLevelWarning,
-	})
+	}, nil)
 	if !suppressed || reason != "non-critical" {
 		t.Fatalf("expected warning alert to stay inside quiet hours through 23:59, got suppressed=%t reason=%q", suppressed, reason)
 	}
@@ -7702,7 +7702,7 @@ func TestCleanupDockerContainerAlerts(t *testing.T) {
 			prefix + "container2": {},
 		}
 
-		m.cleanupDockerContainerAlerts(host, seen)
+		m.cleanupDockerContainerAlertsWithTracking(host, seen, nil, nil)
 
 		m.mu.RLock()
 		_, c1Exists := testLookupActiveAlert(t, m, "container1-alert")
@@ -7749,7 +7749,7 @@ func TestCleanupDockerContainerAlerts(t *testing.T) {
 
 		seen := map[string]struct{}{} // Empty seen set
 
-		m.cleanupDockerContainerAlerts(host, seen)
+		m.cleanupDockerContainerAlertsWithTracking(host, seen, nil, nil)
 
 		m.mu.RLock()
 		_, exists := testLookupActiveAlert(t, m, "other-host-alert")
@@ -7775,7 +7775,7 @@ func TestCleanupDockerContainerAlerts(t *testing.T) {
 		m.core.ApplyDiscrete(reducer.DiscreteSignal{ResourceID: prefix + "container1", Key: canonicalDiscreteStateSpecID(prefix+"container1", "runtime-state"), Matched: true, Severity: reducer.SeverityWarning, ObservedAt: time.Now()}, reducer.DiscreteRule{Confirmations: 3})
 		m.mu.Unlock()
 
-		m.cleanupDockerContainerAlerts(host, map[string]struct{}{})
+		m.cleanupDockerContainerAlertsWithTracking(host, map[string]struct{}{}, nil, nil)
 
 		m.mu.RLock()
 		_, alertExists := testLookupActiveAlert(t, m, "to-clear")

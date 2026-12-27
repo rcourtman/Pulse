@@ -124,18 +124,6 @@ func (a *Agent) recordPrivilegeHelperOperation(operation string, err error) {
 	a.privilegeHelperHealth.Record(operation, err)
 }
 
-func newPrivilegeHelperStatus() *PrivilegeHelperStatus {
-	return NewPrivilegeHelperStatus()
-}
-
-func (s *PrivilegeHelperStatus) record(operation string, err error) {
-	s.Record(operation, err)
-}
-
-func (s *PrivilegeHelperStatus) moduleStatus() agentshost.ModuleStatus {
-	return s.ModuleStatus()
-}
-
 const (
 	privilegeHelperOperationSMART              = agenthelper.OperationSMARTSnapshot
 	privilegeHelperOperationProxmoxFilesystems = agenthelper.OperationProxmoxLXCFilesystems

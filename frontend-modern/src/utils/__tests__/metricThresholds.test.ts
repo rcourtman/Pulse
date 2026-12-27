@@ -3,10 +3,8 @@ import {
   getMetricSeverity,
   getMetricColorClass,
   getMetricColorRgba,
-  getMetricColorHex,
   getMetricTextColorClass,
   getDefaultDisplayMetricThresholds,
-  getDefaultMetricDisplayThresholds,
   getPulseRelaxedGuestTrigger,
   hasPulseRelaxedGuestTag,
   resolveBackupDisplayThresholds,
@@ -133,23 +131,6 @@ describe('metricThresholds', () => {
     });
   });
 
-  describe('getMetricColorHex', () => {
-    it('returns green for normal severity', () => {
-      const result = getMetricColorHex(50, 'cpu');
-      expect(result).toBe('#22c55e');
-    });
-
-    it('returns yellow for warning severity', () => {
-      const result = getMetricColorHex(85, 'cpu');
-      expect(result).toBe('#eab308');
-    });
-
-    it('returns red for critical severity', () => {
-      const result = getMetricColorHex(95, 'cpu');
-      expect(result).toBe('#ef4444');
-    });
-  });
-
   describe('getMetricTextColorClass', () => {
     it('returns muted for normal severity', () => {
       const result = getMetricTextColorClass(50, 'cpu');
@@ -183,9 +164,6 @@ describe('metricThresholds', () => {
 
   describe('alert-backed display thresholds', () => {
     it('derives guest display thresholds from alert trigger and clear defaults', () => {
-      expect(getDefaultMetricDisplayThresholds('cpu')).toEqual({ warning: 75, critical: 80 });
-      expect(getDefaultMetricDisplayThresholds('memory')).toEqual({ warning: 80, critical: 85 });
-      expect(getDefaultMetricDisplayThresholds('disk')).toEqual({ warning: 85, critical: 90 });
       expect(getDefaultDisplayMetricThresholds('temperature', 'node')).toEqual({
         warning: 75,
         critical: 80,
@@ -193,10 +171,6 @@ describe('metricThresholds', () => {
       expect(getDefaultDisplayMetricThresholds('diskTemperature')).toEqual({
         warning: 50,
         critical: 55,
-      });
-      expect(getDefaultMetricDisplayThresholds('generic')).toEqual({
-        warning: 75,
-        critical: 90,
       });
     });
 

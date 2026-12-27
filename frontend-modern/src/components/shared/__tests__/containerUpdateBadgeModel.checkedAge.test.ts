@@ -6,7 +6,6 @@ import {
   getContainerUpdateCurrentTooltip,
   getContainerUpdateErrorTooltip,
   getUpdateButtonTooltip,
-  getUpdateIconTooltip,
 } from '@/components/shared/containerUpdateBadgeModel';
 
 // The agent serves cached registry results for up to 6 hours, with the time
@@ -76,9 +75,6 @@ describe('verdict tooltips carry the check age', () => {
     const available = status({ updateAvailable: true });
     expect(getContainerUpdateBadgeTooltip(available, NOW)).toBe(
       'Image update available\nCurrent: sha256:0123456789ab...\nLatest: sha256:fedcba987654...\nChecked 3 hours ago',
-    );
-    expect(getUpdateIconTooltip(available, NOW)).toBe(
-      'Update available\nCurrent: sha256:01234...\nLatest: sha256:fedcb...\nChecked 3 hours ago',
     );
   });
 

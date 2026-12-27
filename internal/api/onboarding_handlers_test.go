@@ -266,7 +266,7 @@ func TestOnboardingResponsesUseCanonicalEmptyCollections(t *testing.T) {
 		t.Fatalf("expected empty onboarding QR response to retain diagnostics array, got %s", qrJSON)
 	}
 
-	deepLinkJSON, err := json.Marshal(emptyOnboardingDeepLinkResponse())
+	deepLinkJSON, err := json.Marshal(onboardingDeepLinkResponse{}.normalizeCollections())
 	if err != nil {
 		t.Fatalf("marshal empty onboarding deep-link response: %v", err)
 	}
@@ -274,7 +274,7 @@ func TestOnboardingResponsesUseCanonicalEmptyCollections(t *testing.T) {
 		t.Fatalf("expected empty onboarding deep-link response to retain diagnostics array, got %s", deepLinkJSON)
 	}
 
-	validationJSON, err := json.Marshal(emptyOnboardingValidationResponse())
+	validationJSON, err := json.Marshal(onboardingValidationResponse{}.normalizeCollections())
 	if err != nil {
 		t.Fatalf("marshal empty onboarding validation response: %v", err)
 	}

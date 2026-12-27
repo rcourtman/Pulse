@@ -26,8 +26,8 @@ func TestRecordRegistryChangesBetweenGenerationsMatchesListComparison(t *testing
 	})
 
 	observedAt := time.Date(2026, 9, 24, 6, 0, 0, 0, time.UTC)
-	recordRegistryChanges(referenceStore, before.List(), after.List(), observedAt, nil, SourcePulseDiff, "")
-	recordRegistryChangesBetweenGenerations(before, after, observedAt, nil, SourcePulseDiff, "")
+	recordRegistryChanges(referenceStore, before.List(), after.List(), observedAt, nil, SourcePulseDiff, "", nil)
+	recordRegistryChangesBetweenGenerations(before, after, observedAt, nil, SourcePulseDiff, "", nil)
 
 	if got := len(referenceStore.changes); got != 3 {
 		t.Fatalf("reference changes = %d, want changed, removed and added", got)
@@ -54,7 +54,7 @@ func TestBuildResourceChange_ReturnsNilWhenUnchanged(t *testing.T) {
 		Status: StatusOnline,
 	}
 
-	if change := buildResourceChange(before, true, before, true, time.Now().UTC(), nil, SourcePulseDiff, ""); change != nil {
+	if change := buildResourceChangePtr(&before, &before, time.Now().UTC(), nil, SourcePulseDiff, ""); change != nil {
 		t.Fatalf("expected nil change for identical resources, got %+v", change)
 	}
 }
@@ -99,7 +99,7 @@ func TestBuildResourceChange_IgnoresVolatileRelationshipFields(t *testing.T) {
 		},
 	}
 
-	if change := buildResourceChange(before, true, after, true, rebuiltTime, nil, SourcePulseDiff, ""); change != nil {
+	if change := buildResourceChangePtr(&before, &after, rebuiltTime, nil, SourcePulseDiff, ""); change != nil {
 		t.Fatalf("expected nil change for rebuilt-but-identical relationships, got %+v", change)
 	}
 }
@@ -135,7 +135,7 @@ func TestBuildResourceChange_DetectsRealRelationshipChanges(t *testing.T) {
 	for _, tc := range cases {
 		after := before
 		after.Relationships = tc.after
-		change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePulseDiff, "")
+		change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePulseDiff, "")
 		if change == nil {
 			t.Fatalf("%s: expected relationship change, got nil", tc.name)
 		}
@@ -156,7 +156,7 @@ func TestBuildResourceChange_ClassifiesStateTransition(t *testing.T) {
 	after := before
 	after.Status = StatusWarning
 
-	change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePlatformEvent, "")
+	change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePlatformEvent, "")
 	if change == nil {
 		t.Fatal("expected state transition change, got nil")
 	}
@@ -185,7 +185,7 @@ func TestBuildResourceChange_IncludesRelatedResourcesOnCreation(t *testing.T) {
 		},
 	}
 
-	change := buildResourceChange(Resource{}, false, after, true, time.Now().UTC(), nil, SourcePlatformEvent, "")
+	change := buildResourceChangePtr(nil, &after, time.Now().UTC(), nil, SourcePlatformEvent, "")
 	if change == nil {
 		t.Fatal("expected creation change, got nil")
 	}
@@ -211,7 +211,7 @@ func TestBuildResourceChange_IncludesRelatedResourcesOnRemoval(t *testing.T) {
 		},
 	}
 
-	change := buildResourceChange(before, true, Resource{}, false, time.Now().UTC(), nil, SourcePlatformEvent, "")
+	change := buildResourceChangePtr(&before, nil, time.Now().UTC(), nil, SourcePlatformEvent, "")
 	if change == nil {
 		t.Fatal("expected removal change, got nil")
 	}
@@ -239,7 +239,7 @@ func TestBuildResourceChange_ClassifiesRelationshipChangeAndIncludesEndpoints(t 
 		{SourceID: "vm:1", TargetID: "db:2", Type: RelDependsOn, Confidence: 1},
 	}
 
-	change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePulseDiff, "")
+	change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePulseDiff, "")
 	if change == nil {
 		t.Fatal("expected relationship change, got nil")
 	}
@@ -273,7 +273,7 @@ func TestBuildResourceChange_ClassifiesCapabilityChange(t *testing.T) {
 	after := before
 	after.Capabilities = []ResourceCapability{{Name: "restart", Type: CapabilityTypeCommon}}
 
-	change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePulseDiff, "")
+	change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePulseDiff, "")
 	if change == nil {
 		t.Fatal("expected capability change, got nil")
 	}
@@ -310,7 +310,7 @@ func TestBuildResourceChange_ClassifiesDockerRestartChange(t *testing.T) {
 		UpdateStatus:  &DockerUpdateStatusMeta{UpdateAvailable: false},
 	}
 
-	change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePlatformEvent, "")
+	change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePlatformEvent, "")
 	if change == nil {
 		t.Fatal("expected docker restart change, got nil")
 	}
@@ -349,7 +349,7 @@ func TestBuildResourceChange_IgnoresUpdateStatusLastCheckedOnly(t *testing.T) {
 	afterDocker.UpdateStatus = &refreshed
 	after.Docker = &afterDocker
 
-	if change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePulseDiff, ""); change != nil {
+	if change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePulseDiff, ""); change != nil {
 		t.Fatalf("expected no change for LastChecked-only refresh, got %+v", change)
 	}
 
@@ -358,7 +358,7 @@ func TestBuildResourceChange_IgnoresUpdateStatusLastCheckedOnly(t *testing.T) {
 	available.LatestDigest = "sha256:bbb"
 	afterDocker.UpdateStatus = &available
 
-	change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePulseDiff, "")
+	change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePulseDiff, "")
 	if change == nil {
 		t.Fatal("expected update-status change when digest/availability changed, got nil")
 	}
@@ -394,7 +394,7 @@ func TestBuildResourceChange_TracksAvailabilityEditsWithoutRecordingPollChurn(t 
 	polledAvailability.LastChecked = &nextCheckedAt
 	polledAvailability.LatencyMillis = 18
 	polled.Availability = &polledAvailability
-	if change := buildResourceChange(before, true, polled, true, nextCheckedAt, nil, SourcePulseDiff, ""); change != nil {
+	if change := buildResourceChangePtr(&before, &polled, nextCheckedAt, nil, SourcePulseDiff, ""); change != nil {
 		t.Fatalf("poll-only observation emitted history churn: %+v", change)
 	}
 
@@ -404,7 +404,7 @@ func TestBuildResourceChange_TracksAvailabilityEditsWithoutRecordingPollChurn(t 
 	editedAvailability.Protocol = "http"
 	editedAvailability.Port = 8080
 	edited.Availability = &editedAvailability
-	change := buildResourceChange(before, true, edited, true, nextCheckedAt, nil, SourcePulseDiff, "")
+	change := buildResourceChangePtr(&before, &edited, nextCheckedAt, nil, SourcePulseDiff, "")
 	if change == nil || change.Kind != ChangeConfigUpdate {
 		t.Fatalf("availability edit change = %+v, want config update", change)
 	}
@@ -447,7 +447,7 @@ func TestBuildResourceChange_ClassifiesKubernetesRestartChange(t *testing.T) {
 		ContainerRuntimeVersion: "containerd://1.7.0",
 	}
 
-	change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePlatformEvent, "")
+	change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePlatformEvent, "")
 	if change == nil {
 		t.Fatal("expected kubernetes restart change, got nil")
 	}
@@ -476,7 +476,7 @@ func TestBuildResourceChange_ClassifiesProxmoxUptimeResetAsRestart(t *testing.T)
 	after := before
 	after.Proxmox = &ProxmoxData{NodeName: "pve1", VMID: 101, Uptime: 40}
 
-	change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePulseDiff, "")
+	change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePulseDiff, "")
 	if change == nil || change.Kind != ChangeRestart {
 		t.Fatalf("change = %+v, want a restart", change)
 	}
@@ -500,7 +500,7 @@ func TestBuildResourceChange_ClassifiesAgentUptimeResetAsRestart(t *testing.T) {
 	after := before
 	after.Agent = &AgentData{AgentID: "agent-1", UptimeSeconds: 95}
 
-	change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePulseDiff, "")
+	change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePulseDiff, "")
 	if change == nil || change.Kind != ChangeRestart {
 		t.Fatalf("change = %+v, want a restart", change)
 	}
@@ -528,7 +528,7 @@ func TestBuildResourceChange_UptimeDropsThatAreNotRestarts(t *testing.T) {
 		{"older reading published late", seenAt(withAgent(host, "agent-1", 1030), SourceAgent, 30), seenAt(withAgent(host, "agent-1", 1000), SourceAgent, 0)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if change := buildResourceChange(tc.before, true, tc.after, true, time.Now().UTC(), nil, SourcePulseDiff, ""); change != nil && change.Kind == ChangeRestart {
+			if change := buildResourceChangePtr(&tc.before, &tc.after, time.Now().UTC(), nil, SourcePulseDiff, ""); change != nil && change.Kind == ChangeRestart {
 				t.Fatalf("recorded a restart: %+v", change)
 			}
 		})
@@ -544,7 +544,7 @@ func TestBuildResourceChange_RebootWhileOfflineRecordsTheRecovery(t *testing.T) 
 	after := withAgent(Resource{ID: "agent:host-1", Type: ResourceTypeAgent, Status: StatusOnline}, "agent-1", 95)
 	before, after = seenAt(before, SourceAgent, 0), seenAt(after, SourceAgent, 600)
 
-	change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePulseDiff, "")
+	change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePulseDiff, "")
 	if change == nil || change.Kind != ChangeStateTransition {
 		t.Fatalf("change = %+v, want the recovery as a state transition", change)
 	}
@@ -558,7 +558,7 @@ func TestBuildResourceChange_NewerUptimeResetIsARestart(t *testing.T) {
 	host := Resource{ID: "agent:host-1", Type: ResourceTypeAgent, Status: StatusOnline}
 	before := seenAt(withAgent(host, "agent-1", 604800), SourceAgent, 0)
 	after := seenAt(withAgent(host, "agent-1", 95), SourceAgent, 30)
-	if change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePulseDiff, ""); change == nil || change.Kind != ChangeRestart {
+	if change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePulseDiff, ""); change == nil || change.Kind != ChangeRestart {
 		t.Fatalf("change = %+v, want a restart", change)
 	}
 }
@@ -598,7 +598,7 @@ func TestBuildResourceChange_ClassifiesIncidentAnomalyChange(t *testing.T) {
 	}}
 	refreshResourceIncidentRollup(&after)
 
-	change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePulseDiff, "")
+	change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePulseDiff, "")
 	if change == nil {
 		t.Fatal("expected incident anomaly change, got nil")
 	}
@@ -631,7 +631,7 @@ func TestBuildResourceChange_ClassifiesConfigUpdate(t *testing.T) {
 	after.Name = "vm-1-renamed"
 	after.CustomURL = "https://example.invalid/vm-1"
 
-	change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePulseDiff, "")
+	change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePulseDiff, "")
 	if change == nil {
 		t.Fatal("expected config update, got nil")
 	}
@@ -667,19 +667,19 @@ func TestResourceChangeIdentityIgnoresSetOrderAndEmptySlices(t *testing.T) {
 		MachineID: "serial-1", Hostnames: []string{"node.example", "node"},
 		IPAddresses: []string{}, MACAddresses: []string{},
 	}
-	if change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePulseDiff, ""); change != nil {
+	if change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePulseDiff, ""); change != nil {
 		t.Fatalf("unchanged identity set emitted history: %+v", change)
 	}
 
 	after.Identity.MachineID = "serial-2"
-	change := buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePulseDiff, "")
+	change := buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePulseDiff, "")
 	if change == nil || !sameStringSet(mustChangedFields(t, change), []string{"identity"}) {
 		t.Fatalf("real identity change not recorded: %+v", change)
 	}
 
 	after.Identity.MachineID = before.Identity.MachineID
 	after.Identity.IPAddresses = []string{"192.0.2.10"}
-	change = buildResourceChange(before, true, after, true, time.Now().UTC(), nil, SourcePulseDiff, "")
+	change = buildResourceChangePtr(&before, &after, time.Now().UTC(), nil, SourcePulseDiff, "")
 	if change == nil || !sameStringSet(mustChangedFields(t, change), []string{"identity"}) {
 		t.Fatalf("new identity set member not recorded: %+v", change)
 	}

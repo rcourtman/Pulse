@@ -19,6 +19,18 @@ type unifiedAgentValidationEntry struct {
 	version, target, checksum string
 }
 
+// openValidatedUnifiedAgent rejects a local agent binary that this server must
+// not hand out. The endpoint checks catch a binary built against a superseded
+// report contract; the version check catches one that is merely old.
+//
+// Staleness is not cosmetic. The installer generates its wrapper from this
+// server's current template, so a binary predating a flag that template now
+// passes fails to start and crash-loops under the watchdog. `bin/` is a
+// gitignored build output that nothing refreshes on its own, so it goes stale
+// silently. Refusing here turns that into a loud failure at the point of
+// download: a dev server answers 404 with the build command, and a published
+// release falls through to the GitHub proxy and fetches the correct version.
+//
 // Cache only artifact facts, including inode and filesystem change time. Expected release and
 // target are part of the admission key. Authentication decisions are not cached.
 func (r *Router) openValidatedUnifiedAgent(path, version, target string) (*os.File, os.FileInfo, string, error) {

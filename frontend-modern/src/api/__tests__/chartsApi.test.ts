@@ -9,7 +9,6 @@ import {
   asMetricsHistoryResourceType,
   canonicalizeMetricsHistoryTargetType,
   ChartsAPI,
-  mapUnifiedTypeToHistoryResourceType,
   toMetricsHistoryAPIResourceType,
 } from '@/api/charts';
 import { apiFetchJSON } from '@/utils/apiClient';
@@ -174,12 +173,6 @@ describe('ChartsAPI', () => {
     expect(asMetricsHistoryResourceType('agent')).toBe('agent');
     expect(asMetricsHistoryResourceType('disk')).toBe('disk');
     expect(asMetricsHistoryResourceType('host')).toBeNull();
-
-    expect(mapUnifiedTypeToHistoryResourceType('truenas')).toBe('agent');
-    expect(mapUnifiedTypeToHistoryResourceType('node')).toBe('node');
-    expect(mapUnifiedTypeToHistoryResourceType('k8s-deployment')).toBe('k8s-deployment');
-    expect(mapUnifiedTypeToHistoryResourceType('pod')).toBe('pod');
-    expect(mapUnifiedTypeToHistoryResourceType('container')).toBeNull();
 
     expect(canonicalizeMetricsHistoryTargetType('node', 'agent')).toBe('node');
     expect(canonicalizeMetricsHistoryTargetType('k8s', 'k8s-node')).toBe('k8s-node');

@@ -634,34 +634,34 @@ func TestResolveKubernetesClusterIdentifier(t *testing.T) {
 	}
 
 	for _, id := range []string{"new", "unowned", "mine"} {
-		if got := resolveKubernetesClusterIdentifier(id, token, clusters); got != id {
+		if got := resolveKubernetesClusterIdentifierWithActiveTokens(id, token, clusters, nil); got != id {
 			t.Fatalf("resolve(%q) = %q, want the reported ID", id, got)
 		}
 	}
 	// Reports without a token record are not scoped.
-	if got := resolveKubernetesClusterIdentifier("theirs", nil, clusters); got != "theirs" {
+	if got := resolveKubernetesClusterIdentifierWithActiveTokens("theirs", nil, clusters, nil); got != "theirs" {
 		t.Fatalf("resolve without token = %q, want the reported ID", got)
 	}
-	if got := resolveKubernetesClusterIdentifier("theirs", &config.APITokenRecord{}, clusters); got != "theirs" {
+	if got := resolveKubernetesClusterIdentifierWithActiveTokens("theirs", &config.APITokenRecord{}, clusters, nil); got != "theirs" {
 		t.Fatalf("resolve with blank token ID = %q, want the reported ID", got)
 	}
 
-	scoped := resolveKubernetesClusterIdentifier("theirs", token, clusters)
+	scoped := resolveKubernetesClusterIdentifierWithActiveTokens("theirs", token, clusters, nil)
 	if scoped == "theirs" || len(scoped) != sha256.Size*2 {
 		t.Fatalf("resolve(theirs) = %q, want a token-scoped digest", scoped)
 	}
-	if other := resolveKubernetesClusterIdentifier("theirs", &config.APITokenRecord{ID: "token-3"}, clusters); other == scoped || other == "theirs" {
+	if other := resolveKubernetesClusterIdentifierWithActiveTokens("theirs", &config.APITokenRecord{ID: "token-3"}, clusters, nil); other == scoped || other == "theirs" {
 		t.Fatalf("a third token resolved to %q, want its own record", other)
 	}
 
 	// Once the token has its own record it keeps it, whether or not the
 	// reported ID is still held by the other token.
 	clusters = []models.KubernetesCluster{{ID: scoped, TokenID: "token-1"}}
-	if got := resolveKubernetesClusterIdentifier("theirs", token, clusters); got != scoped {
+	if got := resolveKubernetesClusterIdentifierWithActiveTokens("theirs", token, clusters, nil); got != scoped {
 		t.Fatalf("resolve after owner removal = %q, want %q", got, scoped)
 	}
 	// Naming another token's derived record directly does not reach it.
-	if got := resolveKubernetesClusterIdentifier(scoped, &config.APITokenRecord{ID: "token-3"}, clusters); got == scoped {
+	if got := resolveKubernetesClusterIdentifierWithActiveTokens(scoped, &config.APITokenRecord{ID: "token-3"}, clusters, nil); got == scoped {
 		t.Fatal("a foreign token reached another token's derived record")
 	}
 

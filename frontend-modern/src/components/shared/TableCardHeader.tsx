@@ -56,5 +56,3 @@ export const TableCardHeader: Component<TableCardHeaderProps> = (props) => {
     </Show>
   );
 };
-
-export default TableCardHeader;

@@ -11,8 +11,8 @@ func TestValueAtMetric_CPUTracksActivityWindows(t *testing.T) {
 	day := time.Date(2026, time.March, 31, 10, 30, 0, 0, time.UTC)
 	night := time.Date(2026, time.March, 31, 3, 30, 0, 0, time.UTC)
 
-	dayValue := ValueAtMetric(seed, 0, 100, "cpu", 1.0, day)
-	nightValue := ValueAtMetric(seed, 0, 100, "cpu", 1.0, night)
+	dayValue := ValueAtMetricWithRole(seed, 0, 100, "cpu", 1.0, "", day)
+	nightValue := ValueAtMetricWithRole(seed, 0, 100, "cpu", 1.0, "", night)
 	if dayValue <= nightValue+8 {
 		t.Fatalf("expected office-hour cpu value to exceed overnight value, got day=%f night=%f", dayValue, nightValue)
 	}
@@ -26,9 +26,9 @@ func TestSeriesForMetricTimestamps_AnchorsTailWithoutRebasingHistory(t *testing.
 	}
 
 	seed := uint64(42)
-	baseCurrent := ValueAtMetric(seed, 0, 100, "cpu", 1.0, now)
-	baseline := SeriesForMetricTimestamps(baseCurrent, timestamps, seed, 0, 100, "cpu", StyleSpiky)
-	anchored := SeriesForMetricTimestamps(baseCurrent+24, timestamps, seed, 0, 100, "cpu", StyleSpiky)
+	baseCurrent := ValueAtMetricWithRole(seed, 0, 100, "cpu", 1.0, "", now)
+	baseline := SeriesForMetricTimestampsWithRole(baseCurrent, timestamps, seed, 0, 100, "cpu", StyleSpiky, "")
+	anchored := SeriesForMetricTimestampsWithRole(baseCurrent+24, timestamps, seed, 0, 100, "cpu", StyleSpiky, "")
 
 	if anchored[len(anchored)-1] != baseCurrent+24 {
 		t.Fatalf("expected anchored tail to match current, got %f want %f", anchored[len(anchored)-1], baseCurrent+24)
@@ -55,13 +55,13 @@ func TestSeriesForMetricTimestamps_MemoryAndCapacityStaySmootherThanCPU(t *testi
 	memSeed := uint64(11)
 	diskSeed := uint64(23)
 
-	cpuCurrent := ValueAtMetric(cpuSeed, 0, 100, "cpu", 1.0, now)
-	memCurrent := ValueAtMetric(memSeed, 0, 100, "memory", 0.5, now)
-	diskCurrent := ValueAtMetric(diskSeed, 0, 100, "usage", 0.12, now)
+	cpuCurrent := ValueAtMetricWithRole(cpuSeed, 0, 100, "cpu", 1.0, "", now)
+	memCurrent := ValueAtMetricWithRole(memSeed, 0, 100, "memory", 0.5, "", now)
+	diskCurrent := ValueAtMetricWithRole(diskSeed, 0, 100, "usage", 0.12, "", now)
 
-	cpuSeries := SeriesForMetricTimestamps(cpuCurrent, timestamps, cpuSeed, 0, 100, "cpu", StyleSpiky)
-	memSeries := SeriesForMetricTimestamps(memCurrent, timestamps, memSeed, 0, 100, "memory", StylePlateau)
-	diskSeries := SeriesForMetricTimestamps(diskCurrent, timestamps, diskSeed, 0, 100, "usage", StyleFlat)
+	cpuSeries := SeriesForMetricTimestampsWithRole(cpuCurrent, timestamps, cpuSeed, 0, 100, "cpu", StyleSpiky, "")
+	memSeries := SeriesForMetricTimestampsWithRole(memCurrent, timestamps, memSeed, 0, 100, "memory", StylePlateau, "")
+	diskSeries := SeriesForMetricTimestampsWithRole(diskCurrent, timestamps, diskSeed, 0, 100, "usage", StyleFlat, "")
 
 	cpuStep := averageAdjacentDelta(cpuSeries)
 	memStep := averageAdjacentDelta(memSeries)
@@ -79,39 +79,6 @@ func TestSeriesForMetricTimestamps_MemoryAndCapacityStaySmootherThanCPU(t *testi
 	}
 }
 
-func TestStorageCapacitySeriesForTimestamps_KeepsStorageMetricsAligned(t *testing.T) {
-	now := time.Date(2026, time.March, 31, 12, 0, 0, 0, time.UTC)
-	timestamps := make([]time.Time, 0, 7*24+1)
-	for ts := now.Add(-7 * 24 * time.Hour); !ts.After(now); ts = ts.Add(time.Hour) {
-		timestamps = append(timestamps, ts)
-	}
-
-	total := 10.0 * 1024 * 1024 * 1024 * 1024
-	used := 6.2 * 1024 * 1024 * 1024 * 1024
-	series := StorageCapacitySeriesForTimestamps(used, total, timestamps, 77)
-
-	if len(series.Usage) != len(timestamps) || len(series.Used) != len(timestamps) || len(series.Avail) != len(timestamps) {
-		t.Fatalf("expected aligned storage series lengths, got usage=%d used=%d avail=%d", len(series.Usage), len(series.Used), len(series.Avail))
-	}
-
-	last := len(timestamps) - 1
-	if math.Abs(series.Used[last]-used) > 0.5 {
-		t.Fatalf("expected tail used bytes to match current value, got %f want %f", series.Used[last], used)
-	}
-	if math.Abs(series.Avail[last]-(total-used)) > 0.5 {
-		t.Fatalf("expected tail available bytes to complement used bytes, got %f want %f", series.Avail[last], total-used)
-	}
-
-	for i := range timestamps {
-		if math.Abs((series.Used[i]+series.Avail[i])-series.Total[i]) > 0.5 {
-			t.Fatalf("expected used+avail to equal total at index %d", i)
-		}
-		if math.Abs(series.Usage[i]-((series.Used[i]/series.Total[i])*100)) > 0.001 {
-			t.Fatalf("expected usage percent to match used/total at index %d", i)
-		}
-	}
-}
-
 func TestSeriesForMetricTimestamps_SmartTempUsesThermalProfile(t *testing.T) {
 	now := time.Date(2026, time.March, 31, 12, 0, 0, 0, time.UTC)
 	timestamps := make([]time.Time, 0, 7*24+1)
@@ -119,7 +86,7 @@ func TestSeriesForMetricTimestamps_SmartTempUsesThermalProfile(t *testing.T) {
 		timestamps = append(timestamps, ts)
 	}
 
-	series := SeriesForMetricTimestamps(42, timestamps, 19, 25, 95, "smart_temp", StyleFlat)
+	series := SeriesForMetricTimestampsWithRole(42, timestamps, 19, 25, 95, "smart_temp", StyleFlat, "")
 	if got := seriesRange(series); got > 10 {
 		t.Fatalf("expected thermal history to remain gentle, got range %f", got)
 	}

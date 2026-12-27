@@ -3,7 +3,7 @@ import type { Resource } from '@/types/resource';
 import {
   PROXMOX_TAB_SPECS,
   buildProxmoxPageModel,
-  buildVisibleProxmoxTabSpecs,
+  buildVisibleProxmoxTabSpecsFromCounts,
   filterProxmoxNodes,
   getResourceVersion,
   resolveProxmoxPlatformScope,
@@ -136,41 +136,21 @@ describe('proxmoxPageModel', () => {
       storage: [expect.objectContaining({ id: 'local-zfs' })],
     });
     expect(model.resources.map((resource) => resource.id)).not.toContain('docker-host');
-    // Replication is gated on the fetched job count, not on anything in the
-    // resource model: the jobs bypass the unified-resource pipeline.
-    expect(buildVisibleProxmoxTabSpecs(model, 1).map((tab) => tab.id)).toEqual([
-      'overview',
-      'updates',
-      'storage',
-      'replication',
-      'backups',
-      'ceph',
-      'mail',
-    ]);
   });
 
   it('hides Replication for a PVE estate without replication jobs', () => {
-    const model = buildProxmoxPageModel([
-      makeResource({
-        id: 'pve-node-1',
-        type: 'agent',
-        displayName: 'pve-node-1',
-        proxmox: { nodeName: 'pve-node-1', clusterName: 'alpha' },
-      }),
-      makeResource({
-        id: 'vm-101',
-        type: 'vm',
-        displayName: 'database',
-        parentName: 'pve-node-1',
-        status: 'running',
-        proxmox: { vmid: 101, nodeName: 'pve-node-1' },
-      }),
-    ]);
-
-    expect(buildVisibleProxmoxTabSpecs(model, 0).map((tab) => tab.id)).toEqual([
-      'overview',
-      'updates',
-    ]);
+    expect(
+      buildVisibleProxmoxTabSpecsFromCounts({ agent: 1, vm: 1 }, 0).map((tab) => tab.id),
+    ).toEqual(['overview', 'updates', 'backups']);
+    expect(
+      buildVisibleProxmoxTabSpecsFromCounts({ agent: 1, vm: 1 }, 1).map((tab) => tab.id),
+    ).toEqual(['overview', 'updates', 'replication', 'backups']);
+    expect(
+      buildVisibleProxmoxTabSpecsFromCounts(
+        { agent: 1, vm: 1, storage: 1, ceph: 1, pbs: 1, pmg: 1 },
+        1,
+      ).map((tab) => tab.id),
+    ).toEqual(['overview', 'updates', 'storage', 'replication', 'backups', 'ceph', 'mail']);
   });
 
   it('keeps same-named clusters and nodes isolated by provider identity', () => {

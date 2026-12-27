@@ -57,9 +57,9 @@ func TestNormalizePoweredOffSeverity(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			result := normalizePoweredOffSeverity(tc.input)
+			result := NormalizePoweredOffSeverity(tc.input)
 			if result != tc.expected {
-				t.Errorf("normalizePoweredOffSeverity(%q) = %q, want %q", tc.input, result, tc.expected)
+				t.Errorf("NormalizePoweredOffSeverity(%q) = %q, want %q", tc.input, result, tc.expected)
 			}
 		})
 	}

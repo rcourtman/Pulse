@@ -14,15 +14,10 @@ import (
 
 // recordRegistryChanges persists the changes between two resource lists and
 // returns the ones the store accepted, so the caller can announce exactly what
-// was recorded.
-func recordRegistryChanges(store ResourceStore, before, after []Resource, observedAt time.Time, occurredAt *time.Time, sourceType ChangeSourceType, sourceAdapterHint ChangeSourceAdapter) []ResourceChange {
-	return recordRegistryChangesSkipping(store, before, after, observedAt, occurredAt, sourceType, sourceAdapterHint, nil)
-}
-
-// recordRegistryChangesSkipping is recordRegistryChanges with a filter: a
-// change skip reports true for is neither persisted nor returned, and skip may
-// rewrite a change it keeps. A nil skip keeps every change unchanged.
-func recordRegistryChangesSkipping(store ResourceStore, before, after []Resource, observedAt time.Time, occurredAt *time.Time, sourceType ChangeSourceType, sourceAdapterHint ChangeSourceAdapter, skip func(*ResourceChange) bool) []ResourceChange {
+// was recorded. A change skip reports true for is neither persisted nor
+// returned, and skip may rewrite a change it keeps. A nil skip keeps every
+// change unchanged.
+func recordRegistryChanges(store ResourceStore, before, after []Resource, observedAt time.Time, occurredAt *time.Time, sourceType ChangeSourceType, sourceAdapterHint ChangeSourceAdapter, skip func(*ResourceChange) bool) []ResourceChange {
 	if store == nil {
 		return nil
 	}
@@ -73,16 +68,9 @@ func recordRegistryChangesSkipping(store ResourceStore, before, after []Resource
 // persistence happens after releasing them so a slow store cannot block
 // registry readers. The caller must keep the old generation stable until this
 // returns (MonitorAdapter's mutationMu does so during a replacement). It
-// returns the changes the store accepted.
-func recordRegistryChangesBetweenGenerations(before, after *ResourceRegistry, observedAt time.Time, occurredAt *time.Time, sourceType ChangeSourceType, sourceAdapterHint ChangeSourceAdapter) []ResourceChange {
-	return recordRegistryChangesBetweenGenerationsSkipping(before, after, observedAt, occurredAt, sourceType, sourceAdapterHint, nil)
-}
-
-// recordRegistryChangesBetweenGenerationsSkipping is
-// recordRegistryChangesBetweenGenerations with the same skip filter as
-// recordRegistryChangesSkipping. skip runs after both registry locks are
-// released.
-func recordRegistryChangesBetweenGenerationsSkipping(before, after *ResourceRegistry, observedAt time.Time, occurredAt *time.Time, sourceType ChangeSourceType, sourceAdapterHint ChangeSourceAdapter, skip func(*ResourceChange) bool) []ResourceChange {
+// returns the changes the store accepted. skip filters as it does for
+// recordRegistryChanges and runs after both registry locks are released.
+func recordRegistryChangesBetweenGenerations(before, after *ResourceRegistry, observedAt time.Time, occurredAt *time.Time, sourceType ChangeSourceType, sourceAdapterHint ChangeSourceAdapter, skip func(*ResourceChange) bool) []ResourceChange {
 	if before == nil || after == nil || before.store == nil {
 		return nil
 	}
@@ -135,17 +123,6 @@ func registryResourcesIndexedByID(resources map[string]*Resource) map[string]*Re
 		}
 	}
 	return resources
-}
-
-func buildResourceChange(before Resource, beforeOK bool, after Resource, afterOK bool, observedAt time.Time, occurredAt *time.Time, sourceType ChangeSourceType, sourceAdapterHint ChangeSourceAdapter) *ResourceChange {
-	var beforePtr, afterPtr *Resource
-	if beforeOK {
-		beforePtr = &before
-	}
-	if afterOK {
-		afterPtr = &after
-	}
-	return buildResourceChangePtr(beforePtr, afterPtr, observedAt, occurredAt, sourceType, sourceAdapterHint)
 }
 
 func buildResourceChangePtr(before, after *Resource, observedAt time.Time, occurredAt *time.Time, sourceType ChangeSourceType, sourceAdapterHint ChangeSourceAdapter) *ResourceChange {

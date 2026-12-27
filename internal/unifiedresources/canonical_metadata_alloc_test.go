@@ -232,7 +232,7 @@ func TestRefreshPolicyMetadataParityAndIdempotence(t *testing.T) {
 	for _, tc := range cases {
 		r := tc.resource
 		RefreshPolicyMetadata(&r)
-		wantSummary := buildAISafeSummary(r, r.Policy.Sensitivity)
+		wantSummary := string(appendAISafeSummaryPtr(nil, &r, r.Policy.Sensitivity))
 		if r.AISafeSummary != wantSummary {
 			t.Fatalf("%s: AISafeSummary = %q, want %q", tc.name, r.AISafeSummary, wantSummary)
 		}

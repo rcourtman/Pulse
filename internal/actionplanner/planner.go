@@ -49,14 +49,6 @@ func (e *ValidationError) Error() string {
 	return e.Field + ": " + e.Message
 }
 
-func AsValidationError(err error) (*ValidationError, bool) {
-	var target *ValidationError
-	if errors.As(err, &target) {
-		return target, true
-	}
-	return nil, false
-}
-
 type Planner struct {
 	Now func() time.Time
 	TTL time.Duration
@@ -64,13 +56,6 @@ type Planner struct {
 
 func (p Planner) Plan(req unified.ActionRequest, resource unified.Resource) (unified.ActionPlan, error) {
 	return p.PlanWithPolicyFactors(req, resource, unified.ApprovalRequirement{}, nil)
-}
-
-// PlanWithRequirement lets trusted policy resolution strengthen the
-// capability-owned floor while keeping the resulting requirement inside the
-// deterministic action identity and plan hash.
-func (p Planner) PlanWithRequirement(req unified.ActionRequest, resource unified.Resource, requested unified.ApprovalRequirement) (unified.ActionPlan, error) {
-	return p.PlanWithPolicyFactors(req, resource, requested, nil)
 }
 
 // PlanWithPolicyFactors captures trusted server-side tenant and resource

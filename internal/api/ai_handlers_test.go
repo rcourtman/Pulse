@@ -1350,7 +1350,7 @@ func TestAISettingsHandler_GetAIService_TenantPatrolUsesCanonicalProviders(t *te
 }
 
 func TestAISettingsResponse_UsesCanonicalEmptyCollections(t *testing.T) {
-	payload, err := json.Marshal(EmptyAISettingsResponse())
+	payload, err := json.Marshal(AISettingsResponse{}.NormalizeCollections())
 	if err != nil {
 		t.Fatalf("marshal empty AI settings response: %v", err)
 	}
@@ -1733,7 +1733,7 @@ func TestAISettingsHandler_Execute_Ollama(t *testing.T) {
 }
 
 func TestAIExecuteResponse_UsesCanonicalEmptyCollections(t *testing.T) {
-	payload, err := json.Marshal(EmptyAIExecuteResponse())
+	payload, err := json.Marshal(AIExecuteResponse{}.NormalizeCollections())
 	if err != nil {
 		t.Fatalf("marshal empty AI execute response: %v", err)
 	}

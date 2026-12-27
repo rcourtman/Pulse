@@ -207,7 +207,7 @@ func TestConvertMetricsForChart_PreservesMillisecondTimestamps(t *testing.T) {
 	oldest := time.Now().UnixMilli()
 	ts := time.Date(2026, time.March, 31, 12, 0, 0, 789_000_000, time.UTC)
 
-	converted := convertMetricsForChart(
+	converted := new(chartPointSelection).convert(
 		map[string][]monitoring.MetricPoint{
 			"memory": {
 				{Timestamp: ts, Value: 42},
@@ -811,7 +811,7 @@ func TestChartPointSelectionMatchesOriginalCap(t *testing.T) {
 					}
 				}
 				oldest := int64(math.MaxInt64)
-				got := convertMetricsForChart(map[string][]monitoring.MetricPoint{
+				got := new(chartPointSelection).convert(map[string][]monitoring.MetricPoint{
 					"cpu": source, "not-a-sparkline": {{Timestamp: time.UnixMilli(math.MinInt64), Value: -999}},
 				}, &oldest, cap)
 				if len(got) != 1 || !reflect.DeepEqual(got["cpu"], want) || oldest != wantOldest {

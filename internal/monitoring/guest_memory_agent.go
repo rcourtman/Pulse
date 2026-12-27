@@ -88,11 +88,6 @@ func (m *Monitor) deferredVMGuestMemory(instanceName, node string, vmid int, tot
 	return previous.Memory, true
 }
 
-func (m *Monitor) getVMAgentMemAvailable(ctx context.Context, client PVEClientInterface, instanceName, node string, vmid int) (uint64, error) {
-	info, err := m.getVMAgentMemoryAvailability(ctx, client, instanceName, node, vmid)
-	return info.EffectiveAvailable, err
-}
-
 func (m *Monitor) getVMAgentMemoryAvailability(ctx context.Context, client PVEClientInterface, instanceName, node string, vmid int) (proxmox.LinuxMemoryAvailability, error) {
 	if node == "" || vmid <= 0 {
 		return proxmox.LinuxMemoryAvailability{}, fmt.Errorf("invalid arguments for guest agent meminfo lookup")

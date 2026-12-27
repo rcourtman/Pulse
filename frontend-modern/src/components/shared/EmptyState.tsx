@@ -91,5 +91,3 @@ export function EmptyState(props: EmptyStateProps) {
     </div>
   );
 }
-
-export default EmptyState;

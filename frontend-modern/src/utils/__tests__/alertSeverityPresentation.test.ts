@@ -4,7 +4,6 @@ import {
   getAlertSeverityDetailTone,
   getAlertSeverityIndicator,
   getAlertSeverityBadgeClass,
-  getAlertSeverityCompactLabel,
   getAlertSeverityDotClass,
   getAlertSeverityFillClass,
   getAlertSeverityIndicatorVariant,
@@ -72,11 +71,5 @@ describe('alertSeverityPresentation', () => {
       expect(getAlertSeverityDotClass(level)).toContain(getAlertSeverityFillClass(level));
     }
     expect(getAlertSeverityFillClass('CRITICAL')).toBe('bg-red-500');
-  });
-
-  it('maps compact severity labels canonically', () => {
-    expect(getAlertSeverityCompactLabel('critical')).toBe('CRIT');
-    expect(getAlertSeverityCompactLabel('warning')).toBe('WARN');
-    expect(getAlertSeverityCompactLabel('info')).toBe('INFO');
   });
 });

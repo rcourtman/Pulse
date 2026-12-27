@@ -845,7 +845,7 @@ func TestProxmoxDiskAlertReferenceReadUsesIndexes(t *testing.T) {
 		ChangeAlertSnoozed, ChangeAlertUnsnoozed, ChangeCommandExecuted, ChangeRunbookExecuted,
 	}}
 	ref := ProxmoxPhysicalDiskAlertResourceID("lab", "pve1", "/dev/sda")
-	query, args := buildRecentChangeCountQuery([]string{ref}, before.Add(-resourceChangesRetention), filters, "EXPLAIN QUERY PLAN SELECT id FROM resource_changes", store.resourceChangesObservedAtExpr(), store.resourceChangesSourceTypeExpr(), store.resourceChangesSourceAdapterExpr())
+	query, args := store.buildRecentChangeCountQuery([]string{ref}, before.Add(-resourceChangesRetention), filters, "EXPLAIN QUERY PLAN SELECT id FROM resource_changes", store.resourceChangesObservedAtExpr(), store.resourceChangesSourceTypeExpr(), store.resourceChangesSourceAdapterExpr())
 	rows, err := store.db.Query(query, args...)
 	require.NoError(t, err)
 	defer rows.Close()

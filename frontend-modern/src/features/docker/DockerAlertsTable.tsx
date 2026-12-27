@@ -167,5 +167,3 @@ export const DockerAlertsTable: Component<{
     />
   );
 };
-
-export default DockerAlertsTable;

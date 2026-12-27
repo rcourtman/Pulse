@@ -3,11 +3,7 @@ import { createSignal, Show, type JSX } from 'solid-js';
 import { ContainerUpdateReviewProvider } from '../ContainerUpdateReviewProvider';
 import NetworkUpdateDialog from '../NetworkUpdateDialog';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
-import {
-  ContainerUpdateBadge,
-  UpdateButton,
-  UpdateIcon,
-} from '@/components/shared/ContainerUpdateBadge';
+import { ContainerUpdateBadge, UpdateButton } from '@/components/shared/ContainerUpdateBadge';
 import {
   getUpdatePlanErrorMessage,
   hasContainerUpdateCheckedTime,
@@ -507,7 +503,7 @@ describe('ContainerUpdateBadge', () => {
       expect(tooltipText()).toContain('Image pull timed out.');
     });
 
-    it('shows Check failed, Current, Pinned, read-only Update, and UpdateIcon details on tap without toggling a parent row', () => {
+    it('shows Check failed, Current, Pinned, and read-only Update details on tap without toggling a parent row', () => {
       const checkedAt = Date.now() - 3 * 3_600_000 - 60_000;
       const onRowClick = vi.fn();
       renderOnTouchScreen(() => (
@@ -542,14 +538,6 @@ describe('ContainerUpdateBadge', () => {
               lastChecked: checkedAt,
             }}
           />
-          <UpdateIcon
-            updateStatus={{
-              updateAvailable: true,
-              currentDigest: 'sha256:0123456789abcdef',
-              latestDigest: 'sha256:fedcba9876543210',
-              lastChecked: checkedAt,
-            }}
-          />
         </div>
       ));
 
@@ -572,11 +560,6 @@ describe('ContainerUpdateBadge', () => {
       const readOnlyUpdate = screen.getByLabelText(/Image update available/);
       fireEvent.click(readOnlyUpdate);
       expect(tooltipText()).toContain('Image update available');
-      expect(tooltipText()).toContain('Checked 3 hours ago');
-
-      const iconBadge = screen.getByLabelText(/^Update available Current:/);
-      fireEvent.click(iconBadge);
-      expect(tooltipText()).toContain('Update available');
       expect(tooltipText()).toContain('Checked 3 hours ago');
 
       expect(onRowClick).not.toHaveBeenCalled();

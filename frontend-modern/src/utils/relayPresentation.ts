@@ -14,12 +14,8 @@ export const RELAY_READONLY_NOTICE_CLASS =
   'border border-blue-200 text-xs text-blue-800 dark:border-blue-800 dark:text-blue-200';
 export const RELAY_PRIMARY_BUTTON_CLASS =
   'min-h-10 sm:min-h-10 px-3 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md disabled:opacity-50';
-export const RELAY_PRIMARY_LINK_CLASS =
-  'w-full sm:w-auto min-h-10 text-center sm:min-h-9 px-5 py-2.5 text-sm font-semibold bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors';
 export const RELAY_SECONDARY_BUTTON_CLASS =
   'min-h-10 sm:min-h-10 px-3 py-2 text-sm font-medium text-base-content bg-surface-hover hover:bg-surface-hover rounded-md disabled:opacity-50';
-export const RELAY_INLINE_ACTION_CLASS =
-  'text-sm text-indigo-500 hover:underline disabled:opacity-50';
 export const RELAY_INFO_TITLE_CLASS = 'text-sm font-medium text-base-content';
 export const RELAY_INFO_MESSAGE_CLASS = 'text-xs text-muted mt-1';
 export const RELAY_LAST_ERROR_CLASS =

@@ -13,8 +13,6 @@ import {
   getPatrolInboxEmptyStatePresentation,
   resolvePatrolCheckReadinessState,
   getPatrolProtectionProviderLabels,
-  getMonitorContextPatrolProtectionPosture,
-  getPatrolReadyWorkDetail,
   getPatrolSetupIssueReason,
   getPatrolWorkspaceSetupDescription,
   getPatrolWorkspaceWorkGroups,
@@ -178,39 +176,19 @@ describe('patrolControlPresentation', () => {
   });
 
   it.each([
-    [
-      'monitor',
-      'Patrol is ready to check infrastructure and list current issues.',
-      'Current Patrol issues appear here.',
-    ],
-    [
-      'approval',
-      'Patrol is ready to check, investigate, and ask before any change.',
-      'Current issues, investigations, and approvals appear here.',
-    ],
-    [
-      'assisted',
-      'Patrol is ready to check, investigate, and fix safe issues when policy allows it.',
-      'Current issues, fixes, and approvals appear here.',
-    ],
-    [
-      'full',
-      'Patrol is ready to check, investigate, and act automatically within your policy.',
-      'Current issues, automatic work, and approvals appear here.',
-    ],
-  ] satisfies Array<[PatrolAutonomyLevel, string, string]>)(
+    ['monitor', 'Current Patrol issues appear here.'],
+    ['approval', 'Current issues, investigations, and approvals appear here.'],
+    ['assisted', 'Current issues, fixes, and approvals appear here.'],
+    ['full', 'Current issues, automatic work, and approvals appear here.'],
+  ] satisfies Array<[PatrolAutonomyLevel, string]>)(
     'describes %s mode without generic control-level wording',
-    (autonomyLevel, currentWorkDetail, workspaceDescription) => {
+    (autonomyLevel, workspaceDescription) => {
       expect(PATROL_WORKSPACE_QUEUE_TITLE).toBe('What Patrol found');
-      expect(getPatrolReadyWorkDetail({ autonomyLevel })).toBe(currentWorkDetail);
       expect(getPatrolQueueWorkspaceDescription({ autonomyLevel })).toBe(workspaceDescription);
     },
   );
 
   it('does not advertise investigation or fixes while Patrol mode is locked', () => {
-    expect(getPatrolReadyWorkDetail({ autonomyLevel: 'full', autonomyLocked: true })).toBe(
-      'Patrol is ready to check infrastructure and list current issues.',
-    );
     expect(
       getPatrolQueueWorkspaceDescription({
         autonomyLevel: 'full',
@@ -494,115 +472,6 @@ describe('patrolControlPresentation', () => {
           next_patrol_at: '2026-06-30T14:05:00Z',
           running: true,
         },
-      }),
-    ).toEqual([]);
-  });
-
-  it('surfaces monitor-context posture without reusing the Patrol empty-work labels', () => {
-    expect(
-      getMonitorContextPatrolProtectionPosture({
-        findingCount: 0,
-        latestRun: {
-          error_count: 0,
-          resources_checked: 4,
-          status: 'healthy',
-        },
-        monitoredResourceCount: 4,
-        nowMs: Date.parse('2026-06-30T13:00:00Z'),
-        patrolStatus: {
-          enabled: true,
-          error_count: 0,
-          findings_count: 0,
-          healthy: true,
-          next_patrol_at: '2026-06-30T14:05:00Z',
-          resources_checked: 4,
-          running: false,
-          runtime_state: 'active',
-        },
-        pendingApprovalCount: 0,
-        workTypeComposition: {
-          total: 0,
-          approval: 0,
-          failed: 0,
-          inProgress: 0,
-          recurring: 0,
-          newIssues: 0,
-        },
-      }),
-    ).toEqual([
-      {
-        detail: 'Latest Patrol evidence is available while you review this monitor view.',
-        id: 'coverage',
-        label: 'Patrol checked 4 resources',
-        tone: 'success',
-      },
-      {
-        detail: 'Current Patrol findings and approvals stay in Patrol. None are waiting now.',
-        id: 'open-work',
-        label: 'No Patrol work waiting',
-        tone: 'success',
-      },
-      {
-        detail: 'Patrol is scheduled to check monitored resources again.',
-        id: 'schedule',
-        label: 'Next check scheduled',
-        tone: 'info',
-      },
-    ]);
-  });
-
-  it('does not surface monitor-context posture without monitor resources or when Patrol has work', () => {
-    const baseInput = {
-      latestRun: {
-        error_count: 0,
-        resources_checked: 4,
-        status: 'healthy',
-      },
-      nowMs: Date.parse('2026-06-30T13:00:00Z'),
-      patrolStatus: {
-        enabled: true,
-        error_count: 0,
-        findings_count: 0,
-        healthy: true,
-        next_patrol_at: '2026-06-30T14:05:00Z',
-        resources_checked: 4,
-        running: false,
-        runtime_state: 'active',
-      },
-    } as const;
-
-    expect(
-      getMonitorContextPatrolProtectionPosture({
-        ...baseInput,
-        monitoredResourceCount: 0,
-      }),
-    ).toEqual([]);
-
-    expect(
-      getMonitorContextPatrolProtectionPosture({
-        ...baseInput,
-        findingCount: 1,
-        monitoredResourceCount: 4,
-      }),
-    ).toEqual([]);
-
-    expect(
-      getMonitorContextPatrolProtectionPosture({
-        ...baseInput,
-        monitoredResourceCount: 4,
-        pendingApprovalCount: 1,
-      }),
-    ).toEqual([]);
-
-    expect(
-      getMonitorContextPatrolProtectionPosture({
-        ...baseInput,
-        latestRun: {
-          error_count: 1,
-          resources_checked: 4,
-          status: 'error',
-        },
-        monitoredResourceCount: 4,
       }),
     ).toEqual([]);
   });
