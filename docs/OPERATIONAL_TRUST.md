@@ -505,8 +505,8 @@ change to a workload, notification queue or alert lifecycle.
    one-minute rate window resets rather than dead-lettered immediately), while
    using **Alerts → History** (`/alerts/history`) for fired and resolved
    alert timelines. Non-retryable failed delivery rows also carry a per-row
-   **Not retried** badge, **Failure causes (last 7 days)** and the synchronized
-   **Cause (recent list)** filter chips narrow matching attempts, and **Retry
+   **Not retried** badge. Select a cause in **Failure causes (last 7 days)**
+   or the **All causes** menu to narrow matching attempts. **Retry
    retained deliveries** warns when active non-retryable failures still use the
    settings saved when queued. Compare the original alert, queued attempt and
    recipient's actual message separately: Test success does not establish

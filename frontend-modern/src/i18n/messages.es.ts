@@ -139,14 +139,10 @@ export const ES_MESSAGE_OVERRIDES = {
   'alerts.page.default.description':
     'Revisa incidentes activos, el historial de alertas, umbrales, notificaciones y programaciones.',
   'alerts.page.default.title': 'Alertas',
-  'alerts.page.destinations.description':
-    'Enruta notificaciones de alerta a destinos de email, Apprise, webhook y push móvil.',
   'alerts.page.destinations.title': 'Notificaciones',
   'alerts.page.history.description':
     'Busca alertas anteriores, revisa lineas de tiempo de incidentes e inspecciona la frecuencia de alertas.',
   'alerts.page.history.title': 'Historial de alertas',
-  'alerts.page.overview.description':
-    'Revisa incidentes activos y confirma la cobertura actual de alertas en los recursos monitorizados.',
   'alerts.page.overview.title': 'Resumen de alertas',
   'alerts.page.schedule.description':
     'Define horas de silencio, agrupacion, enfriamiento, recuperacion y escalado para la entrega de alertas.',

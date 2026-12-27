@@ -90,8 +90,11 @@ presentation tests own these transitions; the browser receipt binds final bytes.
 
 ### Shared delivery warnings distinguish unavailable status from retained failures
 
-`AlertDeliveryHealthCard` keeps review and refresh available when notification
-queue status cannot be verified. It shows retry and dismiss controls for fresh known terminal failures,
+The Overview card offers review and refresh when queue status is unavailable.
+On Notifications, the single refresh in Recent delivery activity also reloads
+the warning. The retry and dismiss controls keep their full accessible names
+and use short visible labels. Each confirmation states the total affected.
+The shared card shows queue actions for fresh known terminal failures,
 including alongside unavailable local settlement. A failed follow-up read hides
 stale actions without retracting the accepted mutation. The same card serves Overview and Notifications; its transition and
 destination editing tests preserve drafts and restore actions after a fresh read.
@@ -10350,7 +10353,13 @@ plain-language labels from `alertDestinationsPresentation` rather than queue
 vocabulary. Current failures pair an emphasized cause with a short next step.
 Apprise rows identify the server or command and timeout for connection
 problems. A service error calls out possible delivery to some targets.
-Neither explanation requires opening the diagnostic disclosure.
+The first relevant attempt shows its instruction. An identical instruction on
+the next row moves into its native diagnostic disclosure. Filtering makes
+the first visible correction readable again. Keep the sent and test-message
+caveats in the log summary and the retention windows inside the disclosure.
+One compact `FormSelect` presents the destinations and their counts. Its
+accessible label stays constant as options change. The overview and
+notifications headers omit generic instructions in every locale.
 A later send or cancellation takes precedence over stale instructions, with
 the earlier cause still readable. Technical details use native disclosure
 and wrap long diagnostics. Batch toggles own distinct controls per attempt.

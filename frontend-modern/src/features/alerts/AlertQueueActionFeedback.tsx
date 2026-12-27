@@ -7,7 +7,13 @@ import { Button } from '@/components/shared/Button';
 export function AlertQueueActionFeedback(props: { message: string | null; onClear: () => void }) {
   let region!: HTMLDivElement;
   return (
-    <div ref={region} role="region" aria-label="Notification recovery feedback" tabIndex={-1}>
+    <div
+      ref={region}
+      role="region"
+      aria-label="Notification recovery feedback"
+      tabIndex={-1}
+      classList={{ 'sr-only': !props.message }}
+    >
       <div role="status" aria-live="polite" aria-atomic="true">
         <Show when={props.message}>
           <Card tone="warning" padding="sm">
