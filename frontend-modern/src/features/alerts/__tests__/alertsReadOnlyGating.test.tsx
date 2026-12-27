@@ -399,7 +399,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
       screen.queryByRole('link', { name: 'Review delivery activity' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Set up where alerts go' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Manage destinations' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Set up alerts' })).not.toBeInTheDocument();
   });
 
   it('gates AlertDeliveryHealthCard and AlertNoDestinationsCard links and queue mutations by read-only, settings:read, and settings:write', () => {
@@ -448,7 +448,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
       screen.queryByRole('link', { name: 'Review delivery activity' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Set up where alerts go' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Manage destinations' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Set up alerts' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Retry retained deliveries' }),
     ).not.toBeInTheDocument();
@@ -548,7 +548,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
     ));
     expect(screen.getByRole('link', { name: 'Review delivery activity' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Set up where alerts go' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Manage destinations' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Set up alerts' })).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Retry retained deliveries' }),
     ).not.toBeInTheDocument();
@@ -741,7 +741,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
       screen.queryByRole('link', { name: 'Review delivery activity' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Set up where alerts go' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Manage destinations' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Set up alerts' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Turn on delivery' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Clear All History' })).not.toBeInTheDocument();
     viewerView.unmount();
@@ -791,7 +791,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
       screen.queryByRole('link', { name: 'Review delivery activity' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Set up where alerts go' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Manage destinations' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Set up alerts' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Turn on delivery' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Clear All History' })).toBeInTheDocument();
   });

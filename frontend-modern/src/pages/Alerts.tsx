@@ -71,9 +71,13 @@ import { ACTIONS_PATH } from '@/routing/resourceLinks';
 import { AlertsConfigurationSurface } from '@/features/alerts/AlertsConfigurationSurface';
 import { OverviewTab } from '@/features/alerts/OverviewTab';
 import { HistoryTab } from '@/features/alerts/tabs/HistoryTab';
+import { notificationSetupRequested } from '@/features/alerts/notificationSetup/notificationSetupModel';
 import { pathForTab, tabFromPath, type AlertTab, type Override } from '@/features/alerts/types';
 
 const ActionsSection = lazy(() => import('@/pages/Actions'));
+const NotificationSetupDialog = lazy(
+  () => import('@/features/alerts/notificationSetup/NotificationSetupDialog'),
+);
 
 export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
   const {
@@ -177,6 +181,9 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
   const canRenderActiveAlertTruth = createMemo(
     () => !alertsActivation.detectionEnabled() || activeAlertsHydrationStatus() === 'ready',
   );
+
+  const openAlertCount = () =>
+    Object.values(activeAlerts).filter((alert) => !alert.acknowledged).length;
 
   const headerMeta = () => alertsPageHeaderMeta()[activeTab()] ?? alertsPageHeaderMeta().default;
 
@@ -568,6 +575,15 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
           </div>
         </div>
       </Card>
+
+      <Show when={activeTab() === 'overview' && notificationSetupRequested(location.search)}>
+        <Suspense>
+          <NotificationSetupDialog
+            openAlerts={openAlertCount()}
+            onClose={() => navigate(pathForTab('overview'), { replace: true })}
+          />
+        </Suspense>
+      </Show>
     </div>
   );
 }

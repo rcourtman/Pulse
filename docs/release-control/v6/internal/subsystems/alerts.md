@@ -6708,6 +6708,22 @@ card is active.
 `OverviewTab.emptystate.test.tsx` verifies showing, dismissing, persistence,
 enabled/unavailable suppression, and non-stacking with `AlertDeliveryPausedCard`.
 
+### Setup steps for the first destination (27 December 2026)
+
+New installs start with delivery off, so an operator can configure a destination and
+never hear from it. `NotificationSetupDialog` (`notificationSetup/`) picks a place, sends a
+test, then saves the destination and activates delivery together. It opens only at
+`/alerts/overview?setup=notifications`, never by itself, and only its last step saves. If
+activation fails after the save, a retry activates without saving again. Email starts from
+the saved configuration, so fields the steps don't show are kept. It uses the same
+endpoints, validators and capabilities as the Notifications tab. A workspace switch closes it.
+
+While no destination is enabled, both Overview cards link to these steps for a session that
+may write destinations and alert policy, and the paused card leaves out **Turn on delivery**,
+which would tell nobody. Other sessions keep the link to `/alerts/notifications`.
+
+Proof: `NotificationSetupDialog.test.tsx` and `OverviewTab.emptystate.test.tsx`.
+
 
 ### Host row reasons follow the open alerts (22 December 2026)
 
