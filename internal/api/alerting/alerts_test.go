@@ -785,9 +785,17 @@ func TestSaveAlertIncidentNote(t *testing.T) {
 	body := `{"alertIdentifier": "a1", "note": "test note", "user": "admin"}`
 	req := httptest.NewRequest("POST", "/api/alerts/note", strings.NewReader(body))
 	w := httptest.NewRecorder()
+	w.Header().Set("X-Authenticated-User", "viewer1")
 	h.SaveAlertIncidentNote(w, req)
 
 	assert.Equal(t, 200, w.Code)
+	// The note is signed by whoever signed in, not by the name in the body.
+	timeline := mockStore.GetTimelineByAlertIdentifier("a1")
+	if timeline == nil {
+		t.Fatal("no timeline")
+	}
+	last := timeline.Events[len(timeline.Events)-1]
+	assert.Equal(t, "Note added by viewer1", last.Summary)
 }
 
 func TestGetAlertIncidentTimeline_ExportsCanonicalAlertIdentifier(t *testing.T) {

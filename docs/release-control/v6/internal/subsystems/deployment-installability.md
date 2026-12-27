@@ -265,6 +265,14 @@ start, or unavailable/inactive readback, cannot be softened into a promise that
 the service will start on the next container boot. Boot-time enablement remains
 a separate observation: its failure warns without claiming a known cause.
 
+The installer allows up to one minute for `safe_systemctl` reload and
+enable operations. Enabling a unit also reloads the manager. The manager can
+continue a slow reload after a client times out, so a short enable request
+can expire before it creates a boot link even when the later start succeeds.
+Start and status clients retain their five-second bounds. The confined
+`test_slow_reload_does_not_leave_the_service_disabled_at_boot` models the
+manager finishing a reload after the original client has exited.
+
 Fresh and previously stopped installations wait for an active-state readback
 within the existing bounded polling policy. Only updates that stopped a running
 Pulse keep the existing single explicit recovery-start retry. A confirmed active
@@ -392,6 +400,13 @@ configuration, rejects repeated payload paths across layers, and exercises the
 real isolated server's health, default/custom UID, every bundled download's
 body/signature headers and native agent entrypoint. It publishes nothing.
 
+The shared image must start as the chart's UID and GID 1000, even
+when a private checkout supplies owner-only files. Set both shell
+scripts to mode 0755 on copy. The interpreter must be able to read the
+entrypoint and health check before any user change. The packaging check
+starts a container with `--user 1000:1000` and checks its health, data
+ownership and bundled downloads alongside the two root-start cases.
+
 Receipts distinguish Docker's uncompressed size, uncompressed layer tar bytes,
 reencoded per-layer gzip bytes and fresh merged-rootfs regular-file bytes.
 Reencoding is not the registry's original transfer size; mutable container data
@@ -475,9 +490,12 @@ Minor/beta and historical-line paths gain no new patch gate.
 
 Agent setup/upgrade replaces only complete exact generated top-level go entries.
 Unknown/compound/foreign launches and launch-like data remain untouched and
-require reconciliation. The writer normalises complete CRLF input, stages on
-the boot filesystem, parses without execution, compares the original before
-rename and checks final bytes. Existing modes and unrelated jobs survive.
+require reconciliation. The writer checks the staged bytes for NUL before
+normalising CRLF. It parses the input, each proposed launch boundary and
+the result without execution. A here-document or trailing continuation
+must not consume an inserted launch. The writer compares the original
+before rename on the boot filesystem and checks the final bytes. Existing
+modes and unrelated jobs survive.
 Linked/incomplete/malformed content, pending recovery and failed writes or
 readback cannot be reported as reboot persistence. An initial failed write
 retains its staged candidate; no blind retry overwrites that evidence.
@@ -487,10 +505,11 @@ rc.local consumes go through bash. Existing Unix modes are preserved where
 supported, without inventing FAT permission semantics. The real registration
 caller exits on failure before starting the watchdog or printing success.
 Recovery files remain, but the earlier stop means a running agent is not
-guaranteed. Twenty controls in
-`TestInstallSHUnraidBootReplacementPreservesUnrelatedJobs`, plus the existing
-boot-logger and NAS-removal inventory, qualify this confined source behaviour,
-not native flash, reboot, update, removal or customer recovery.
+guaranteed. `TestInstallSHUnraidBootReplacementPreservesUnrelatedJobs`
+checks a shell that gives no warning about a missing here-document delimiter
+and checks that binary content never reaches a line reader. The fixtures
+cover private boot files. Native flash updates and reboot recovery require
+separate evidence.
 
 ### Manual bootstrap transport remains HTTPS-only
 
@@ -1637,12 +1656,32 @@ installer policies; their existing exact verification obligations remain.
 The server installer's archive path verifies the signature, extracts the
 payload, checks its target architecture, copies the executable to a private
 staging directory on the destination filesystem, sets its permissions/owner,
-and checks its successful, five-second-bounded version result **before**
-stopping Pulse. A missing/unreadable or mismatched version fails admission.
+and checks its successful version result **before** stopping Pulse.
+The installed binary, staged archive and staged source build all use
+`probe_pulse_version`. After five seconds the probe receives TERM.
+After one more second it receives KILL if still running. The executable
+cannot hold the installer open by ignoring the first signal. A missing,
+unreadable or mismatched release version fails admission.
 This applies to downloads and local `--archive` inputs; rejected local archives
 are retained. No failed admission changes installed binary bytes/modes,
 VERSION, source-build marker or persistent configuration. Temporary extraction
 and executable staging are removed. Signed-file checks remain mandatory.
+
+An explicit version, a signed archive or a source checkout cannot install
+a server older than v6 over v6 data. The installer checks the requested
+release before backup or download and the staged executable before stopping
+the service. An archive with no version in its name still goes through the
+executable check. Source builds also check the checkout's VERSION because
+a development executable may omit its release number. Skipping token
+readiness checks does not skip compatibility. An unidentified installed
+release cannot establish that v5 is safe. Restoring v5 requires a matching
+installation, data and keys. Compatible v6 rollback remains available.
+
+`TestRootInstallScriptRejectsIncompatibleRollbackBeforeReplacement` checks
+both directions across the boundary and compatible targets.
+`test_server_installer_stop.py` exercises version selection, a legacy
+archive and source builds. A refusal preserves the running service, the
+installed files and the caller's archive.
 
 Manual version changes, menu updates and reinstalls must not stop the service
 before archive admission or source compilation, so staging failures do not
@@ -1663,7 +1702,7 @@ preserves prior-active attribution for the existing post-update liveness check.
 
 The opt-in source-build path also stages the compiled executable, its mode and
 owner on the destination filesystem before stopping Pulse. It requires a
-successful five-second-bounded, nonblank `--version` result and a nonempty
+successful, bounded, nonblank `--version` result and a nonempty
 source revision before admission; development versions need not match a release
 tag. Build or staging faults preserve the running service and installed bytes,
 modes, VERSION, source-build marker and configuration. Its single atomic rename
@@ -2808,10 +2847,16 @@ is source disclosure, not a release qualification or permission to deploy.
 `whatsNewModel.test.ts` verifies the notice and rollout limits remain in the
 post-update packet. Existing exact-candidate release gates remain unchanged.
 
-The Helm chart's default `strategy.type` is `Recreate`: two Pulse pods must
-never run on one data volume during an upgrade. An operator's explicit
-`RollingUpdate` still applies. A release first installed by Helm 4 with an older
-chart needs `--server-side=false` once for this change (`docs/KUBERNETES.md`).
+The Helm chart requires one server and `Recreate` on persistent storage.
+Old values can include `RollingUpdate` and omit the OpenShift profile.
+Keep one writer even with `--reuse-values`. Check agent image and command
+defaults when the old chart used a retired unpinned image.
+
+A Helm rollback replays the selected revision. Keep a revision with
+`Recreate`, the existing image and its matching data before changing
+versions. Returning to v5 needs the data backup and keys as well.
+An older Helm 4 installation can need `--server-side=false` for the
+first strategy change. See `docs/KUBERNETES.md`.
 
 ## Canonical Files
 
@@ -4527,6 +4572,9 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    `UpdateInfo.dockerUpdate` on the update-check response for Docker
    deployments, behind the same stable/rc channel guard as the binary path,
    failing closed when the broker block is missing or not digest-pinned.
+   Withhold the entire command block when the data directory is on the
+   container layer or a memory mount. A direct consumer of the update
+   check can otherwise replace the container without reading the plan.
    In-app update guidance (the Settings updates surfaces, the update banner,
    and the docker update plan in `internal/updates/adapter_installsh.go`)
    must never show the community `rcourtman/pulse` pull commands when the
@@ -5069,7 +5117,125 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+### Patch publication reads (26 December 2026)
+
+`stable_patch.py` asks GitHub again, up to three more times, when a release read times out
+or GitHub reports a server error. A refusal, a missing release or malformed evidence still
+stops publication at once, and nothing is ever assumed in place of a failed read.
+Proof: `test_brief_github_failures_are_read_again_but_refusals_are_not`.
+
+### Copies that stay root (26 December 2026)
+
+- Without `setpriv` the installer still copies as root. Agent files never open a device or
+  pipe, and the script copy reads the folder that was checked, not whatever has its name.
+- A source build records its version through `write_file_as_pulse`, and a new `.env` is only
+  ever created, never written through a link.
+Proof: `TestAgentFileCopyNeverWritesThroughALink`,
+`TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
+### Install folder hand-over (26 December 2026)
+
+- `pin_install_folder` opens a folder inside the install folder once, refuses a link, and
+  refuses root's own unpacked release under another name. Root hands `bin` and `scripts`
+  over only through that opened folder, before it makes any folder of its own there, and
+  reads nothing from the unpacked release after the final hand-over.
+- `write_file_as_pulse` creates each agent file itself, so a link at that name stops the
+  copy even where the account cannot be switched.
+- Text sent to a model also has a password in a cut-off XML element, short names in nested
+  JSON, escaped `sig` values and URL passwords without a user name masked.
+Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
+`TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Small protections (26 December 2026)
+
+- A client that stops halfway through sending a request body is disconnected after a
+  minute without data. Slow uploads that keep moving and long responses are not limited.
+- Once a host has a saved SSH key, a later scan never adds a key of another type. If none
+  of the scanned keys is the saved one, the connection is refused as a changed key.
+- An agent enrolment token sent over SSH is written to a new file that only root can read.
+- Alert messages link to Pulse only through its own public URL, never through an address
+  that a monitored system reported.
+- The log records the length of a chat message, not its text.
+- The hosted licence refresh reads at most 16 KiB before it checks anything.
+Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
+`TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
+`TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Slow agent downloads no longer hold a place (26 December 2026)
+
+When the server fetches an agent file from GitHub for another platform, at most two
+are in memory at once. Each moves to a private temporary file in the data folder as
+soon as it has been fetched, so a client that reads slowly or stops cannot make other
+downloads wait. At most six are stored at once. Beyond that, or if the file cannot be written, it is served from memory as before.
+Responses now state their length, and the five-minute limit is unchanged.
+Proof: `TestStalledDownloadsLeaveRoomForOtherReleaseAssets`,
+`TestReleaseAssetIsServedWithoutATemporaryFile` in `internal/api/unified_agent_more_test.go`.
+
+### Updates replace a linked agent script (26 December 2026)
+
+The server installer publishes regular files at the agent script and signature
+names, and removes a link or folder that stands there first. The service account
+does the copying and writing, so a folder swapped for a link gives access to nothing
+it could not already read. Root opens only the release's own files and moves the
+finished folder into place.
+Proof: `TestAgentScriptsReplaceLinkedAndRealFolders`,
+`TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
+### Unreleased notes: old role names, agent proxies and Ollama (26 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` says who must be given their roles
+again after single sign-on, how to move a connection to another agent, and which
+Ollama models now get filtered requests. Installing and updating are unchanged.
+
+### Unreleased notes: clusters, joined machines and expiring tokens (26 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` says what to set again after a cluster
+address change, who can join or split machines, and that expiring tokens cannot
+change roles. Installing and updating are unchanged.
+
 The agent installer's APT check option only gives permission to look. Its output and the release notes say that checks install nothing, and that installing from Pulse also needs remote commands on that machine. Release notes describe Software updates as an optional Preview, never as an upgrade warning.
+
+### The server installer treats service-owned files as untrusted (26 December 2026)
+
+The `pulse` account owns the install and data folders and can put a link in
+either at any time. `install.sh` and `scripts/pulse-auto-update.sh` start the
+installed binary only through `run_as_pulse`, which leaves root's rights and
+groups behind whenever that account, `setpriv` and `setsid` exist. New binaries
+are copied by `fill_binary_stage` from inside a checked staging folder, and the
+`bin` folder is made reachable whatever the umask. `pin_staging_dir` keeps the
+download, its extraction and the staged agent scripts on the folder root made,
+even if its name changes. `own_file_for_pulse` leaves a
+link's target alone and says so. Agent files, `VERSION` and the source-build
+marker replace a link instead of following it. `install_auto_update_assets`
+takes the update helper only from the signed download, which is where every
+release already had it.
+Proofs: `TestVersionProbeRunsAsTheServiceAccount`,
+`TestStagedBinaryRunsAsAnotherAccountUnderPrivateUmask`,
+`TestInstallerCopiesDoNotFollowPlantedLinks`, `TestStagingFolderSurvivesANameSwap`,
+`TestAgentScriptStagingSurvivesANameSwap`,
+`TestInstallerDoesNotFollowLinksInServiceAccountFolders`,
+`test_server_update_timer.py` and `test_auto_update_service_state.py`.
+
+### Unreleased notes: availability checks in organisations (26 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` asks organization admins to save their
+checks once, and says those checks do not use a web proxy. `docs/MULTI_TENANT.md`
+says the same.
 
 ### Unreleased notes: browser remote access and deployment logins (26 December 2026)
 
@@ -5156,7 +5322,7 @@ signatures. Every production SignPath request remains gated on manual approval
 in the SignPath UI by an authorized approver and exact `signtool` / signer
 subject verification before candidate assembly.
 
-- Unattended Pulse Pro updates (2026-11-30): Activated Pulse Pro systemd and Proxmox VE installations now support opt-in overnight in-app updates via `internal/updates/pro_auto_update.go` (02:00 to 06:00 local time with deterministic per-install jitter, durable state and failed-version suppression in `<DataPath>/pro-auto-update-state.json`, and startup reconciliation via `ReconcilePendingProAutoUpdate`). `ApplyUpdate` pins `ExpectedVersion`, enforces `RejectMajorUpgrade`, verifies the `Pulse Pro ` version prefix in `selfTestNewBinaryWithOptions`, acquires the shared installation-directory `flock` (`internal/updates/install_lock_unix.go`) also used by `RollbackToBackup` and `scripts/pulse-auto-update.sh`, runs `PreApplyCheck` before backup or binary mutation, and hands off restart through `SetRestartHook` into `pkg/server/server.go`'s graceful shutdown drain while keeping operation admission closed. `PULSE_DISABLE_AUTO_UPDATE` acts as a server-side and script-side host veto.
+- Unattended Pulse Pro updates (2026-11-30): Activated Pulse Pro systemd and Proxmox VE installations now support opt-in overnight in-app updates via `internal/updates/pro_auto_update.go` (02:00 to 06:00 local time with deterministic per-install jitter, durable state and failed-version suppression in `<DataPath>/pro-auto-update-state.json`, and startup reconciliation via `ReconcilePendingProAutoUpdate`). `ApplyUpdate` pins `ExpectedVersion`, enforces `RejectMajorUpgrade`, acquires the shared installation-directory `flock` (`internal/updates/install_lock_unix.go`) also used by `RollbackToBackup` and `scripts/pulse-auto-update.sh`, verifies the `Pulse Pro ` version prefix in `selfTestNewBinaryWithOptions`, runs `PreApplyCheck` before backup or binary replacement, and hands off restart through `SetRestartHook` into `pkg/server/server.go`'s graceful shutdown drain while keeping operation admission closed. `PULSE_DISABLE_AUTO_UPDATE` acts as a server-side and script-side host veto.
 
 ### Opt-in Preview channel automatic updates and host capability detection (30 November 2026)
 
@@ -7098,9 +7264,14 @@ filesystem type) whatever free space the memory-backed root reports, and use a
 memory-backed root only with a logged warning when no disk-backed root fits,
 because a Proxmox LXC's `tmpfs` `/tmp` reports host memory as free space and
 staging there exhausted a 1 GiB container during extraction. The space counted
-for a memory-backed root is capped at available memory minus 256 MiB, so a full
-disk fails with a space error instead of the same stall (#5422;
-`internal/updates/update_temp_root_tmpfs_test.go`), reclaim the downloaded archive immediately
+for a memory-backed root leaves 256 MiB free inside both the host budget and
+every visible cgroup memory limit. `internal/memlimit` walks the same hierarchy
+for the server runtime and for staging. Each limit is compared with its own
+current usage, including shared parent groups. A known cap without a readable
+usage count cannot admit memory-backed staging. The download checks space again
+when opening the file and stops at that budget even for a streamed response
+without a declared size (#5422). See `internal/memlimit/limit_test.go` and
+`internal/updates/update_temp_root_tmpfs_test.go`. Reclaim the downloaded archive immediately
 after extraction, retry transient mid-stream download disconnects and truncated
 transfers with partial-file cleanup, end a download attempt when no data arrives
 for a minute rather than while a slow connection still progresses, clear history references when an old
@@ -7108,6 +7279,14 @@ snapshot ages out of retention, and reject extraction/backup work early with a
 concrete space error instead of drifting into partial update failure on small
 LXC or single-disk installs. Proof: `internal/updates/manager_backup_runtime_test.go`
 and `internal/updates/manager_retry_test.go`.
+
+When staging fails, the update error identifies each checked directory.
+It distinguishes free disk space, usable memory and a path that could not be
+checked. Only describe older agent downloads in the current installation.
+Count the primary file once after checking its identity, platform and release.
+A different version alone does not establish that a file can be removed.
+See `internal/updates/install_files_test.go`.
+
 The root server installer shares that same fail-closed update-space boundary:
 `install.sh` must preflight staging and install-directory filesystem headroom
 before it stops the running Pulse service or downloads/applies a release
@@ -7897,18 +8076,23 @@ its `.sshsig` sidecar against the pinned `pulse-installer` ed25519 key
 proceed if the sidecar is missing, malformed, or fails verification. The
 in-app and unattended paths must share the same trust root so the UI's
 "Update now" button cannot run at a lower bar than the systemd timer.
-The in-app apply pipeline additionally owns pre-install binary validation:
-after extraction and before any backup or file replacement,
-`internal/updates/manager.go::ApplyUpdate` must locate the extracted `pulse`
-binary and prove it executes on this host and reports the apply-target
-version, via the `--version` probe in
-`internal/updates/selftest.go::selfTestNewBinary`. Checksum and signature
-verification prove artifact integrity, not host runnability, so a
-wrong-architecture, truncated-yet-published, or unstamped artifact must fail
-the update with zero changes applied rather than being swapped in for systemd
-to restart into. `internal/updates/selftest_test.go` and the corrupt-binary
-apply subtest in `internal/updates/manager_pro_update_test.go` are the owned
-proof surface for that validation.
+The in-app updater checks the new server after extraction and before
+backing up or replacing the installation. The download and data volumes
+may prohibit execution. Under the installation lock, `ApplyUpdate` calls
+`stageServerUpdate` to write and sync a private copy beside the installed
+server. `selfTestNewBinaryWithOptions` runs that copy with `--version`
+from the extracted release directory so the probe can read `VERSION`.
+The copy must run on this host and identify the expected version and,
+when required, the Pro edition. A valid signature alone cannot establish
+those properties. A failed check or a cancelled installation discards the
+copy and leaves the running server in place.
+
+`TestServerInstallsTheFileItTested` and
+`TestRejectedServerLeavesNoStagedExecutable` cover both package layouts,
+the verification path and cleanup. The tests in
+`internal/updates/selftest_test.go` and the corrupt binary case in
+`internal/updates/manager_pro_update_test.go` cover the probe and the
+signed download path.
 The unattended auto-update path is also fail-closed on prerelease channel
 crossing: `scripts/pulse-auto-update.sh` must refuse to act on any tag that
 carries a semver prerelease suffix (`-rc.N`, `-beta.N`, `-alpha.N`,
@@ -8705,6 +8889,19 @@ error instead of implying recovery succeeded. Explicit update arguments that
 provide only the URL must still run legacy process/service recovery before this
 decision so v5 agents without `connection.env` can recover their token and
 identity.
+
+An update can recover one token of up to 4096 printable ASCII bytes.
+Internal spaces are preserved. HTTP header padding is not part of the
+credential. Both the private file reader and the installer reject NUL
+bytes before shell command substitution can change a token. The
+private curl configuration must send that value unaltered. New tokens
+supplied to the Unix installer still require hexadecimal digits.
+`TestInstallSHManualUpdatePreservesSelectedProxmoxSetup` exercises the
+complete selection and service rendering path with a custom v5 token.
+`TestInstallSHValidatesRecoveredTokensWithoutChangingNewEnrollment` and
+`TestInstallSHLegacyTokenFileMustContainOneValue` cover invalid input.
+`TestInstallSHSavedTokenIsLiteral` checks the header and log redaction.
+
 That same installer ownership now also applies to service lifecycle control:
 upgrade, reinstall, and platform-specific start/restart flows may not each
 carry their own stop/start command sequence for the same agent runtime.
@@ -8998,12 +9195,28 @@ on community and Pro binaries. The rollback tests in
 
 ### In-app updates install each file whole and the server binary last
 
-`applyUpdateFiles` writes and syncs every script, agent binary and signature
-beside its destination and renames it into place, then replaces the running
-server binary the same way as the last step. A file that cannot be written fails
-the update. A kill or full disk therefore leaves the previous version installed
-and retryable, never a new server beside truncated agent downloads, and a failed
-apply does not restore the snapshot. Proof: `internal/updates/install_files_test.go`.
+`applyUpdateFiles` writes and syncs each script, agent executable and
+signature beside its destination and renames it into place. Only then
+does it publish the server copy that passed the pre-install check. It
+never reopens the extracted server for a second copy. A failure before
+the final rename leaves the previous server installed and able to retry
+without restoring a snapshot. The tests in
+`internal/updates/install_files_test.go` cover failed writes, publication
+and startup cleanup under the installation lock.
+
+The installation lock, snapshots, restore targets, version markers and
+agent files must all belong to the running service. `utils.ResolveInstallDir`
+uses an explicit `PULSE_INSTALL_DIR` first. For units that predate this
+setting, it accepts the parent of `bin/pulse` only if it is the same
+directory as the service working directory. Other layouts keep the
+default lookup. A service can have a valid `.env` without being a legacy
+Node.js installation. Check for the legacy runtime in the selected
+installation. A directory error while installing bundled assets stops
+the update before it replaces the server.
+
+`TestInstallDirFollowsTheService`, `TestLegacyCheckOnlyUsesNodeFilesAtTheActiveRoot`
+and `TestBlockedDownloadDirectoryKeepsTheOldServerInstalled` cover the
+selection and these failure cases.
 
 ### Update snapshots never contain or replace the runtime data directory
 
@@ -9017,6 +9230,16 @@ separately mounted directory fails the restore with its files kept. Proof:
 `internal/updates/manager_rollback_test.go`.
 
 ### A rollback backup is complete and runnable, or it is not used
+
+`CheckDataCompatibility` rejects a pre-v6 server before downloading it
+or restoring an installation snapshot. That server cannot read the
+migrated tokens and host metrics. Neither a retained executable nor
+`allowDowngrade` supplies matching state. Both history reads explain the
+restriction without editing the stored event. The UI links to the
+recovery instructions in place of the unsafe action.
+`TestRollbackRejectsAnEarlierDataFormatBeforeChangingTheInstallation` and
+`TestExplicitDowngradeCannotInstallPreV6OnMigratedData` verify the two
+entry points. Compatible v6 downgrades retain their original checks.
 
 `createBackup` assembles a snapshot under a `pulse-update-` staging name, fails
 the update if the server binary cannot be saved, and renames the snapshot to its
@@ -10372,21 +10595,35 @@ at release time. `TestCreateReleasePublishesPrivateProRuntime` pins the run id.
 
 ### In-app Docker ephemeral data directory warning (21 November 2026)
 
-`internal/updates/ephemeral_data.go` mirrors the `/proc/self/mountinfo` check in
-`docker-entrypoint.sh` (`IsDockerDataDirEphemeral` / `DockerEphemeralDataWarning`),
-detecting when a Docker deployment stores its runtime data directory on the
-container's ephemeral root filesystem rather than on a mounted volume or bind
-mount while honoring `PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true` and failing
-safe (no false positives) on non-Docker hosts or unreadable mountinfo. Both
+`internal/updates/ephemeral_data.go` mirrors the `/proc/self/mountinfo` check
+in `docker-entrypoint.sh`. Both honor `PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true`.
+The check skips non-Docker hosts and unreadable mount information. Both
 community (`CheckForUpdatesWithChannel`) and Pro (`checkForProUpdatesWithChannel`)
 update checks append the persistence warning to `UpdateInfo.Warning` when an
 update is available (surfaced in `UpdateBanner`), and `attachUpdateReadiness`
-attaches a `container-data-persistence` warning check to `UpdatePlan.Readiness`
+attaches a `container-data-persistence` blocking check to `UpdatePlan.Readiness`
 (surfaced in `UpdateInstallGuide`).
+
+A blocked storage check replaces installation instructions with data
+recovery steps. For a supported Docker pull, only the first step is a
+command. The remaining instructions describe the operator's saved
+deployment. Preserve an unmounted data directory before container
+replacement, including installations that Docker removes on exit.
+The update banner and Settings withhold replacement steps while the
+container data warning is present and link to the shipped recovery
+procedure. Neither surface may construct a container removal command or
+run an unscoped Compose project update on behalf of a saved deployment.
+For systemd and Proxmox installations, prefer in-app installation when
+supported. A manual installation follows the signed instructions for
+the same edition and architecture, with verification before shutdown.
+`DockerDataDirRisk` and the entrypoint check the filesystem type of the
+closest covering mount. For tmpfs or ramfs, keep the mount live until a
+complete copy has been preserved and verified. A nested persistent volume
+takes precedence over an enclosing temporary mount.
 
 `TestIsDockerDataDirEphemeral`, `TestFormatDockerEphemeralDataWarningAndCombine`
 in `internal/updates/ephemeral_data_test.go`, and
-`TestBuildUpdateReadiness_WarnsOnEphemeralDockerDataDir` in
+`TestBuildUpdateReadiness_BlocksEphemeralDockerReplacement` in
 `internal/api/update_readiness_test.go` verify mountpoint matching, parent-mount
 coverage, suppression, fail-safe handling, and readiness payload output.
 
@@ -10463,6 +10700,20 @@ and API tokens are unaffected, so installers and updates need no change.
 `docs/releases/RELEASE_NOTES_UNRELEASED.md` tells people whose scripts export the configuration with
 a read-only token how to replace it, and says which alert addresses such a token no longer sees. Installers, updates and the backups they take do not use an
 API token for this, so they need no change.
+
+### What's New names the new pages (27 December 2026)
+
+After an update to the first version where somebody can open a new page, the notice in
+`WhatsNewCard.tsx` names it, unless it already introduced itself in this browser.
+`WhatsNewContent.tsx` lists the new pages with a button to each, after Breaking changes and
+before the release's own highlights. A page the build does not show is never named. The list is
+`utils/newFeatures.ts`, not the release notes, so it cannot be left out of a release.
+`stores/featureIntroductions.ts` keeps the version that announced each page under
+`pulse-announced-<feature>`, so a later version does not call it new again.
+
+The notice still yields the session to another low-priority notice. The version then stays
+unseen, so the notice comes in the next session. It used to be marked as seen and never came.
+Proof: `WhatsNewCard.test.tsx`, `featureIntroductions.test.ts` and `newFeatures.test.ts`.
 
 ## Release-body updater ownership (30 September 2026)
 

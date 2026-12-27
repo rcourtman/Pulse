@@ -736,6 +736,15 @@ const updateSignal = (
         detail: 'This agent is verifying and applying an updated binary.',
         tone: 'info',
       };
+    case 'waiting-for-space':
+      return {
+        key: 'updates',
+        label: 'Agent needs disk space',
+        detail:
+          update?.lastError ||
+          'Free disk space on this machine. The agent will retry automatically.',
+        tone: 'warning',
+      };
     case 'failed':
       return {
         key: 'updates',

@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "base_sha": "329308d007f4a7b779122ae0ff742bf1e67c3cbf",
+  "verified_at": "2026-12-27T02:16:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/connections.ts",
+    "frontend-modern/src/components/Settings/InfrastructureAgentDoctorPage.tsx",
+    "frontend-modern/src/components/Settings/connectionsTableModel.ts",
+    "frontend-modern/src/components/Settings/infrastructureAgentUpdateCommandsModel.ts",
+    "frontend-modern/src/types/api.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/connections.ts": "05a5be0e05e0eaf695cd813b42c403e199e6f929c87b019d5ffb9c8302953e88",
+    "frontend-modern/src/components/Settings/InfrastructureAgentDoctorPage.tsx": "7362ec621f533d606608731852c94107f187ce41a5073b537b1a18465848d84e",
+    "frontend-modern/src/components/Settings/connectionsTableModel.ts": "1237a8b8361f43f24ff822e1e496cf0fe259ddc4476e7aabe960a53fa355e571",
+    "frontend-modern/src/components/Settings/infrastructureAgentUpdateCommandsModel.ts": "77bb6dac03756c17dcbf0a3a12954442ef62f74b09dd8f7f66656d4eabd7cc03",
+    "frontend-modern/src/types/api.ts": "c062da287756868c464cf517690d153f22449b5e0a3c7794f331a716f7b62386"
+  },
+  "routes": [
+    "/settings/infrastructure",
+    "/settings/infrastructure/agent-doctor"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 960
+    },
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 900
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 768,
+      "height": 920
+    },
+    {
+      "width": 640,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 360,
+      "height": 800
+    }
+  ],
+  "states": [
+    "A connected older agent with automatic updates disabled, an automatic update needing 43 MiB with 9 MiB available, recovery using its saved credential, and an empty fleet",
+    "Collapsed and expanded evidence, selected and unselected filters, disabled and available update actions",
+    "Diagnostics loading, failure, retry and persisted connection state"
+  ],
+  "interactions": [
+    "Open Agent Doctor from a connected machine, filter by status, expand and collapse with the mouse and keyboard, and reload the page.",
+    "Inspect the connected agent and its disk warning. Read the required and available space and retry guidance. Confirm the absence of an update command or a new token action while waiting for space.",
+    "Check version and badge visibility around the table and sidebar breakpoints. Inspect connection and security disclosures, focus, hover, visible command controls, command scrolling and clipboard contents.",
+    "Retry after a diagnostics failure. Return space on the affected machine and check the recovered version and connection on reload."
+  ]
+}

@@ -639,6 +639,7 @@ class OIDCSessionDocsTest(unittest.TestCase):
             "binds to its original verified issuer",
             "separate issuer-scoped principals rather than inheriting saved roles from the previous identity provider",
             "never migrated from an unverified OIDC address (`email_verified: false`)",
+            "Roles saved under a plain username do not move.",
         ):
             self.assertIn(expected, changing)
 
@@ -670,7 +671,7 @@ class OIDCSessionDocsTest(unittest.TestCase):
 
         oidc_cb = (ROOT / "internal/api/oidc_handlers.go").read_text()
         for marker in (
-            "if emailUnverified {",
+            'if !emailUnverified && strings.Contains(email, "@") {',
             "errors.Is(err, errSSORolesNotReplaced)",
             'err == errSSOCallbackPolicyChanged',
             'r.redirectOIDCError(w, req, entry.ReturnTo, "invalid_state")',

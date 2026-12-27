@@ -194,7 +194,37 @@ describe('InfrastructureAgentDoctorPage updater evidence identity', () => {
     expect(identity.getAllByText('Not reported')).toHaveLength(1);
   });
 
-  it('wraps machine names on a phone so similar names stay distinguishable', () => {
+  it('keeps the prerelease suffixes readable in both version columns', () => {
+    const currentVersion = 'v6.11.99-rc.1';
+    const expectedVersion = 'v6.12.0-beta.1';
+    render(() => (
+      <InfrastructureAgentDoctorPage
+        targets={[targetFixture({ currentVersion, expectedVersion })]}
+      />
+    ));
+
+    const row = screen
+      .getAllByRole('row')
+      .find((item) => item.querySelector('button[aria-expanded]'));
+    if (!row) throw new Error('Missing agent summary row');
+    for (const version of [currentVersion, expectedVersion]) {
+      expect(within(row).getByText(version)).toHaveClass('whitespace-normal', 'wrap-anywhere');
+    }
+  });
+
+  it('reserves room for the status and both version headings with the settings sidebar open', () => {
+    render(() => <InfrastructureAgentDoctorPage targets={[targetFixture()]} />);
+    const columns = screen.getAllByRole('columnheader');
+    const header = (name: string) => columns.find((column) => column.textContent === name);
+
+    expect(header('Status')).toHaveClass('w-32');
+    expect(header('Reported')).toHaveClass('w-28');
+    expect(header('Target')).toHaveClass('w-30');
+    const seen = screen.getByText('Last seen', { selector: 'th span' });
+    expect(seen.closest('th')).toHaveClass('@min-[34rem]:w-28', '@min-[56rem]:w-50');
+  });
+
+  it('wraps machine names in a narrow table so similar names stay distinguishable', () => {
     render(() => (
       <InfrastructureAgentDoctorPage
         targets={[targetFixture({ displayName: 'stage-euw1-k8s-01' })]}
@@ -203,8 +233,8 @@ describe('InfrastructureAgentDoctorPage updater evidence identity', () => {
 
     const name = screen
       .getAllByText('stage-euw1-k8s-01')
-      .find((element) => element.classList.contains('sm:truncate'));
-    expect(name).toHaveClass('max-sm:whitespace-normal');
+      .find((element) => element.classList.contains('@min-[40rem]:truncate'));
+    expect(name).toHaveClass('whitespace-normal', 'wrap-anywhere');
     expect(name).not.toHaveClass('truncate');
   });
 
@@ -349,6 +379,12 @@ describe('InfrastructureAgentDoctorPage action-runner enrollment', () => {
       .parentElement!.querySelector('pre')!;
     apply.focus();
     expect(apply).toHaveFocus();
+    for (const command of [inspection, apply]) {
+      // The scrollable area must stop before the absolutely positioned button.
+      expect(command.parentElement).toHaveClass('pr-14');
+      expect(command).toHaveClass('overflow-x-auto');
+      expect(command.parentElement!.querySelector('button')).toBeInTheDocument();
+    }
   });
 
   it('offers explicit rotation for an issued credential when the runner is disconnected', () => {
@@ -496,6 +532,20 @@ describe('InfrastructureAgentDoctorPage connection options', () => {
     });
     expect(setCustomCaPath).toHaveBeenCalledWith('C:\\Pulse\\ca.cer');
     expect(within(options).getByLabelText('Connection URL (Agent → Pulse)')).toBeInTheDocument();
+  });
+
+  it('does not suggest a shell command or a new token while the agent waits for space', () => {
+    const target = targetFixture({
+      status: 'warning',
+      needsUpdate: true,
+      commandBlockedReason: 'The agent will retry automatically.',
+    });
+    render(() => <InfrastructureAgentDoctorPage targets={[target]} />);
+    expect(screen.getByText('The agent will retry automatically.')).toBeInTheDocument();
+    expect(screen.queryByText(/commands are host-local/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('agent-doctor-connection-options')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /copy update command/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/generate a token/i)).not.toBeInTheDocument();
   });
 
   it('leaves the choices out when there is no host command to change', () => {

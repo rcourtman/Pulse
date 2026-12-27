@@ -38,6 +38,9 @@ type RestrictedOutboundHTTPOptions struct {
 	ResponseHeaderTimeout time.Duration
 	TLSConfig             *tls.Config
 	ResolveIPAddrs        func(ctx context.Context, host string) ([]net.IPAddr, error)
+	// BypassProxy ignores HTTP_PROXY and HTTPS_PROXY. A proxy resolves the name
+	// itself, so the address checked here need not be the one it contacts.
+	BypassProxy bool
 	// MaxResponseHeaderBytes bounds the response headers the client reads,
 	// which is also how much of a malformed response net/http quotes in its
 	// error. Zero keeps the transport default.
@@ -320,6 +323,17 @@ func resolveValidatedOutboundIPs(ctx context.Context, host string, opts Restrict
 	return ips, nil
 }
 
+// ResolveValidatedOutboundIPs is for a probe that hands an address to another
+// program instead of dialing. Use the returned addresses, never the name again:
+// a name can resolve differently the next time.
+func ResolveValidatedOutboundIPs(ctx context.Context, host string, opts RestrictedOutboundHTTPOptions) ([]net.IP, error) {
+	ips, err := resolveValidatedOutboundIPs(ctx, host, opts)
+	if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		return nil, fmt.Errorf("%w: %w", ErrOutboundDestinationValidation, err)
+	}
+	return ips, err
+}
+
 // ErrOutboundDestinationValidation distinguishes a rejected resolution from a
 // failed socket connection to an approved destination. It never wraps caller
 // cancellation/deadline errors or ordinary TCP dial failures.
@@ -422,6 +436,10 @@ func cloneRestrictedTransport(opts RestrictedOutboundHTTPOptions) *http.Transpor
 		clone = transport.Clone()
 	} else {
 		clone = &http.Transport{Proxy: http.ProxyFromEnvironment}
+	}
+
+	if opts.BypassProxy {
+		clone.Proxy = nil
 	}
 
 	switch {

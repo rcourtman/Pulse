@@ -980,7 +980,8 @@ func (r *Router) validateProxmoxProxySession(admission agentexec.AgentAdmission)
 		if boundID := strings.TrimSpace(record.Metadata["bound_agent_id"]); boundID != "" && boundID != requestedID {
 			return false
 		}
-		return true
+		// Another token may have claimed this agent since the session opened.
+		return !r.agentExecIdentityHeldByAnotherToken(organizationID, record, requestedID)
 	}
 	return false
 }

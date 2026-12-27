@@ -269,7 +269,31 @@ class StablePatchTest(unittest.TestCase):
         with mock.patch.object(patch, 'api', side_effect=subprocess.CalledProcessError(1, 'gh')) as api, \
                 self.assertRaises(subprocess.CalledProcessError):
             patch.activation_check(self.root, '6.6.1', self.head())
-        api.assert_called_once()  # no fallback/retry after a failed evidence read
+        api.assert_called_once()  # no fallback after a failed evidence read
+
+    def test_brief_github_failures_are_read_again_but_refusals_are_not(self):
+        def failed(message):
+            return subprocess.CalledProcessError(1, 'gh', stderr=message)
+        done = subprocess.CompletedProcess('gh', 0, stdout='[1]')
+        brief = [failed('gh: HTTP 504: 504 Gateway Timeout'), failed('read: connection reset by peer'),
+                 subprocess.TimeoutExpired('gh', 60)]
+        with mock.patch.object(patch.subprocess, 'run', side_effect=[*brief, done]) as run, \
+                mock.patch.object(patch.time, 'sleep') as sleep:
+            self.assertEqual([1], patch.api('releases'))
+        self.assertEqual(4, run.call_count)
+        self.assertEqual(list(patch.READ_RETRY_DELAYS), [call.args[0] for call in sleep.call_args_list])
+        with mock.patch.object(patch.subprocess, 'run', side_effect=[brief[0]] * 4) as run, \
+                mock.patch.object(patch.time, 'sleep'), self.assertRaises(subprocess.CalledProcessError):
+            patch.api('releases')
+        self.assertEqual(4, run.call_count)
+        for message in ('gh: Not Found (HTTP 404)', 'gh: Forbidden (HTTP 403)', None):
+            with self.subTest(message=message), \
+                    mock.patch.object(patch.subprocess, 'run', side_effect=failed(message)) as run, \
+                    mock.patch.object(patch.time, 'sleep') as sleep, \
+                    self.assertRaises(subprocess.CalledProcessError):
+                patch.api('releases')
+            run.assert_called_once()
+            sleep.assert_not_called()
 
     def test_pagination_cannot_hide_newer_stable_behind_previews(self):
         self.assemble()

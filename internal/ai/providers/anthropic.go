@@ -617,6 +617,8 @@ type anthropicStreamEvent struct {
 	Delta        *anthropicDelta    `json:"delta,omitempty"`
 	Message      *anthropicResponse `json:"message,omitempty"`
 	Usage        *anthropicUsage    `json:"usage,omitempty"`
+
+	Error *anthropicErrorDetail `json:"error,omitempty"`
 }
 
 type anthropicDelta struct {
@@ -749,7 +751,8 @@ func (c *AnthropicClient) ChatStream(ctx context.Context, req ChatRequest, callb
 	}
 
 	// Parse SSE stream
-	reader := resp.Body
+	// The added newline completes a last line the provider left unterminated.
+	reader := io.MultiReader(resp.Body, strings.NewReader("\n"))
 	buf := make([]byte, 4096)
 	var pendingData string
 	var toolCalls []ToolCall
@@ -757,6 +760,7 @@ func (c *AnthropicClient) ChatStream(ctx context.Context, req ChatRequest, callb
 	var currentToolName string
 	var currentToolInput strings.Builder
 	var inputTokens, outputTokens, cacheCreationTokens, cacheReadTokens int
+	var messageStopReason string
 	doneSent := false
 	defer func() {
 		if !doneSent && (inputTokens > 0 || outputTokens > 0 || cacheCreationTokens > 0 || cacheReadTokens > 0) {
@@ -873,6 +877,9 @@ func (c *AnthropicClient) ChatStream(ctx context.Context, req ChatRequest, callb
 					}
 
 				case "message_delta":
+					if event.Delta != nil && event.Delta.StopReason != "" {
+						messageStopReason = event.Delta.StopReason
+					}
 					if event.Usage != nil {
 						// The final message_delta repeats the prompt-side usage
 						// as cumulative values, so this assigns rather than adds.
@@ -883,9 +890,14 @@ func (c *AnthropicClient) ChatStream(ctx context.Context, req ChatRequest, callb
 					}
 
 				case "message_stop":
-					stopReason := "end_turn"
+					if messageStopReason == "refusal" {
+						return ErrProviderRequestRefused
+					}
+					stopReason := messageStopReason
 					if len(toolCalls) > 0 {
 						stopReason = "tool_use"
+					} else if stopReason == "" {
+						stopReason = "end_turn"
 					}
 					doneSent = true
 					callback(StreamEvent{
@@ -905,6 +917,9 @@ func (c *AnthropicClient) ChatStream(ctx context.Context, req ChatRequest, callb
 						Type: "error",
 						Data: ErrorEvent{Message: "Stream error from Anthropic"},
 					})
+					if event.Error != nil && (event.Error.Type != "" || event.Error.Message != "") {
+						return fmt.Errorf("stream error from Anthropic: %s: %s", event.Error.Type, event.Error.Message)
+					}
 					return fmt.Errorf("stream error from Anthropic")
 				}
 			}
@@ -917,5 +932,8 @@ func (c *AnthropicClient) ChatStream(ctx context.Context, req ChatRequest, callb
 		}
 	}
 
+	if !doneSent {
+		return errStreamIncomplete
+	}
 	return nil
 }

@@ -382,6 +382,7 @@ func (r *Router) startPatrolWatches(ctx context.Context, orgID string, aiService
 	})
 
 	if r.resourceHandlers != nil {
+		patrol.SetChangeLocks(patrolChangeLocks{orgID: orgID, resources: r.resourceHandlers})
 		patrol.SetUpdateInstaller(&patrolUpdateInstaller{
 			orgID: orgID, resources: r.resourceHandlers, policy: r.patrolActionPolicy,
 			licensed: func() bool { return aiService.HasLicenseFeature(ai.FeatureAIAutoFix) },

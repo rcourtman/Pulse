@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	recoverymodel "github.com/rcourtman/pulse-go-rewrite/internal/recovery/model"
 	"github.com/rs/zerolog/log"
 )
 
@@ -74,6 +75,7 @@ type PatrolUpdateStatus struct {
 	// NeedsPro is set when the license does not cover installing.
 	NeedsPro       bool `json:"needs_pro,omitempty"`
 	Waiting        int  `json:"waiting"`
+	KeptBack       int  `json:"kept_back,omitempty"`
 	RebootRequired bool `json:"reboot_required,omitempty"`
 	// Packages holds each package that is waiting as "name version", for the
 	// record of what was installed.
@@ -90,6 +92,10 @@ type PatrolUpdateStatus struct {
 	// StaleLists is set when nothing seems to wait, but only because the
 	// package lists are missing or over a month old.
 	StaleLists bool `json:"stale_lists,omitempty"`
+	// LocalLists limits an empty count to what APT found on disk.
+	LocalLists bool `json:"local_lists,omitempty"`
+	// CheckMissed means a scheduled check could not confirm that count.
+	CheckMissed bool `json:"check_missed,omitempty"`
 	// Guest is set when a Proxmox backup could protect the resource.
 	Guest      bool      `json:"guest,omitempty"`
 	LastBackup time.Time `json:"last_backup,omitzero"`
@@ -128,6 +134,8 @@ type PatrolUpdateRequest struct {
 	Planned func(actionID string) error
 	// Allowed is asked right before anything is changed.
 	Allowed func(time.Time) bool
+	// BackupGap rechecks a required backup against the guest at dispatch.
+	BackupGap func(context.Context, PatrolUpdateStatus, time.Time) string
 }
 
 func (p *PatrolService) SetUpdateInstaller(installer PatrolUpdateInstaller) {
@@ -207,6 +215,10 @@ func (p *PatrolService) settledUpdateStatus(status PatrolUpdateStatus, plan *Pat
 	}
 	if plan != nil {
 		status = plan.forItsMachine(status)
+		// A failed refresh leaves the previous local count in place. Keep the
+		// retry available even while we cannot vouch for that count.
+		status.CheckMissed = status.CanCheck && !status.Changed && plan.Progress.Looking &&
+			!plan.Progress.Checked && plan.LastRun != nil && plan.LastRun.State == PatrolUpdateSkipped
 	}
 	status.Due = plan != nil && plan.due(now)
 	status.Installing = plan != nil && plan.Progress.ActionID != "" && !plan.Progress.Looking
@@ -409,6 +421,9 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		}
 	}
 
+	backupGap := func(ctx context.Context, status PatrolUpdateStatus, at time.Time) string {
+		return p.updateBackupGap(ctx, plan, status, at)
+	}
 	checkOnly := false
 	if !resuming {
 		status := installer.UpdateStatus(ctx, plan.ResourceID)
@@ -452,7 +467,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		case status.Blocked != "":
 			reason = "Patrol could not update it. " + status.Blocked
 		case !checkOnly:
-			if reason = plan.backupGap(status, now); reason != "" {
+			if reason = backupGap(ctx, status, now); reason != "" {
 				break
 			}
 			var wait bool
@@ -495,6 +510,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		ID:        progress.RequestID,
 		CheckOnly: checkOnly,
 		ActionID:  progress.ActionID,
+		BackupGap: backupGap,
 		Planned: func(actionID string) error {
 			progress.ActionID = actionID
 			return store.record(plan.ResourceID, func(current *PatrolUpdatePlan) { current.Progress = progress })
@@ -553,7 +569,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 	}
 	if run.State == PatrolUpdateFailed {
 		name := p.updateSubjectName(plan.ResourceID, progress.Name)
-		title := "Updates did not finish"
+		title := "Patrol stopped installing updates"
 		if name != "" {
 			title += " on " + name
 		}
@@ -620,7 +636,8 @@ func (p *PatrolService) updateSubjectName(resourceID, before string) string {
 type patrolPlannedCheck struct {
 	PatrolRoundCheck
 	// behind is set while the machine has not reported since Patrol's update.
-	behind bool
+	behind      bool
+	checkMissed bool
 }
 
 // plannedUpdateChecks says for each schedule whether Patrol can do what it was
@@ -653,7 +670,9 @@ func (p *PatrolService) plannedUpdateChecks(now time.Time) map[string]patrolPlan
 			p.learnMachine(store, *subject.Plan, subject.Status)
 			check.State, check.Summary = subject.Plan.keptUp(subject.Status, now)
 		}
-		checks[canonicalPatrolScopeToken(subject.ResourceID)] = patrolPlannedCheck{check, subject.Status.Behind}
+		checks[canonicalPatrolScopeToken(subject.ResourceID)] = patrolPlannedCheck{
+			PatrolRoundCheck: check, behind: subject.Status.Behind, checkMissed: subject.Status.CheckMissed,
+		}
 	}
 	return checks
 }
@@ -680,6 +699,9 @@ func (p PatrolUpdatePlan) keptUp(status PatrolUpdateStatus, now time.Time) (Patr
 	if status.Gap != "" {
 		return PatrolRoundUnknown, "Patrol can't tell whether it is up to date. " + status.Gap
 	}
+	if status.CheckMissed {
+		return PatrolRoundUnknown, "Patrol couldn't check for new updates last time."
+	}
 	if !open && status.Waiting > 0 && p.missedWindow(now) {
 		return PatrolRoundNote, "Patrol did not get to its updates in the last window. It tries again in the next one. If this keeps happening, choose longer hours."
 	}
@@ -698,6 +720,41 @@ func (p PatrolUpdatePlan) missedWindow(now time.Time) bool {
 
 // patrolBackupClockSkew is how far a Proxmox clock may run ahead.
 const patrolBackupClockSkew = 5 * time.Minute
+
+// LastBackup is the last success. A later failed backup leaves it unchanged.
+func (p *PatrolService) updateBackupGap(ctx context.Context, plan PatrolUpdatePlan, status PatrolUpdateStatus, now time.Time) string {
+	if gap := plan.backupGap(status, now); gap != "" || plan.BackupDays == 0 {
+		return gap
+	}
+	p.mu.RLock()
+	read := p.backupPostures
+	p.mu.RUnlock()
+	const unknown = "Not installed, because Pulse can't check the latest backup of this guest."
+	if read == nil {
+		return unknown
+	}
+	ctx, cancel := context.WithTimeout(ctx, patrolRoundBackupTimeout)
+	defer cancel()
+	postures, complete := read(ctx, []string{plan.ResourceID})
+	latest, found := postures[plan.ResourceID]
+	if !complete || !found || ctx.Err() != nil {
+		return unknown
+	}
+	if latest.LatestBackupFailed || latest.Reason == recoverymodel.ProtectionReasonSourceFailed {
+		return "Not installed, because the latest backup of this guest failed."
+	}
+	switch latest.Reason {
+	case recoverymodel.ProtectionReasonExcluded:
+		// Leaving a guest out of the backup checks does not waive this rule.
+		if latest.LastSuccessfulPointAt == nil {
+			return unknown
+		}
+	case recoverymodel.ProtectionReasonHistoryUnreadable, recoverymodel.ProtectionReasonNoHistory,
+		recoverymodel.ProtectionReasonNoBackup, recoverymodel.ProtectionReasonSnapshotsOnly:
+		return unknown
+	}
+	return ""
+}
 
 // backupGap says which backup is missing before Patrol may change a guest.
 func (p PatrolUpdatePlan) backupGap(status PatrolUpdateStatus, now time.Time) string {

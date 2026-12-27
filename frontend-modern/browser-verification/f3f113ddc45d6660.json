@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "fed0c7223afe32cb9ad75d71fa0d0f7c8f91ae62",
+  "verified_at": "2026-12-27T09:15:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/stores/websocket.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/stores/websocket.ts": "b5e7e486e63440f8a7878eace854b269eb66f94b7329d8a7deca9a6e14e66c18"
+  },
+  "routes": [
+    "/summary",
+    "/docker",
+    "/map",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 664
+    }
+  ],
+  "states": [
+    "Built app of the page freeze fix joined with main, where the discovery messages in the same file had changed, against a mock estate of about 970 guests and apps, in the light theme, with live updates arriving. Each page showed its content, none scrolled sideways, and none logged a console error. Summary was opened as an alpha or beta build shows it. The network discovery screen was not opened. Chromium emulation only."
+  ],
+  "interactions": [
+    "Went from Summary to Docker and back to Summary without reloading at 1440 and 390 px, while live updates kept arriving, and each page filled in.",
+    "Watched each page while live updates changed its readings."
+  ]
+}

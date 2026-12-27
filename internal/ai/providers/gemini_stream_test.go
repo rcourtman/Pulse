@@ -19,7 +19,7 @@ func TestChatStream_ToolResultsConnection(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&capturedBody)
 			// Return a minimal SSE response to complete the request
 			w.Header().Set("Content-Type", "text/event-stream")
-			w.Write([]byte("data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"Response\"}]}}]}\n\n"))
+			w.Write([]byte("data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"Response\"}]}, \"finishReason\": \"STOP\"}]}\n\n"))
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
@@ -98,7 +98,7 @@ func TestChatStream_ToolResults_MultipleMerged(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&capturedBody)
 		w.Header().Set("Content-Type", "text/event-stream")
-		w.Write([]byte("data: {}\n\n"))
+		w.Write([]byte(`data: {"candidates":[{"finishReason":"STOP"}]}` + "\n\n"))
 	}))
 	defer ts.Close()
 
@@ -156,7 +156,7 @@ func TestGeminiClient_ChatStream_ToolChoiceRequiredUsesAnyAndSanitizesSchema(t *
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&capturedBody)
 		w.Header().Set("Content-Type", "text/event-stream")
-		w.Write([]byte("data: {}\n\n"))
+		w.Write([]byte(`data: {"candidates":[{"finishReason":"STOP"}]}` + "\n\n"))
 	}))
 	defer ts.Close()
 

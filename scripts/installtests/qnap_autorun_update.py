@@ -14,10 +14,11 @@ import subprocess
 import tempfile
 import unittest
 
+from nas_boot_fixtures import QNAP_WRITER, writer_definitions
+
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 'scripts/install.sh'
-NAMES = ('portable_path_uid', 'portable_path_mode', 'nas_agent_removal_file_safe',
-         'filter_nas_agent_boot_file', 'render_qnap_autorun_block', 'append_qnap_autorun_block',
+NAMES = (*QNAP_WRITER, 'portable_path_mode',
          'list_proc_processes', 'read_nas_agent_removal_processes', 'stop_qnap_agents')
 
 # Copied from the released v5 installers, not rendered by the current one.
@@ -51,16 +52,6 @@ def v5_entries(wrapper):
     }
 
 
-def definitions(source):
-    result = []
-    for name in NAMES:
-        marker = name + '() {'
-        if source.count(marker) != 1:
-            raise ValueError('missing or ambiguous production function: ' + name)
-        result.append(marker + source.split(marker, 1)[1].split('\n}\n', 1)[0] + '\n}\n')
-    return '\n'.join(result)
-
-
 class QNAPAutorunUpdate(unittest.TestCase):
     source = SOURCE.read_text()
 
@@ -74,7 +65,7 @@ class QNAPAutorunUpdate(unittest.TestCase):
         self.wrapper = self.root / 'state/start-pulse-agent.sh'
         self.state = self.wrapper.parent
         (self.state / 'token').write_text('synthetic-secret-not-for-logs')
-        self.functions = definitions(self.source)
+        self.functions = writer_definitions(self.source, NAMES)
         self.environment = dict(os.environ, PATH=str(self.root / 'tools') + ':' + os.environ['PATH'])
 
     def invoke(self, override=''):
@@ -295,7 +286,7 @@ class QNAPProcesses(unittest.TestCase):
                  + '\nSTATE_DIR=/share/CACHEDEV1_DATA/.pulse-agent INSTALL_DIR=/share/CACHEDEV1_DATA/.pulse-agent\n'
                  + 'sleep() { :; }\nkill() {\n    printf "%s\\n" "$*" >> "$ROOT/signals"\n'
                  + '    case " ' + ignored + ' " in *" $1:$2 "*) return 0 ;; esac\n    rm -r "$ROOT/proc/$2"\n}\n')
-        code = setup + definitions(self.source).replace('/proc/[1-9]*', '"$ROOT"/proc/[1-9]*') + '\n' + call + '\n'
+        code = setup + writer_definitions(self.source, NAMES).replace('/proc/[1-9]*', '"$ROOT"/proc/[1-9]*') + '\n' + call + '\n'
         result = subprocess.run(['bash', '-c', code], capture_output=True, text=True, timeout=20,
                                 env=dict(os.environ, PATH=str(self.root / 'tools') + ':' + os.environ['PATH']))
         signals = self.root / 'signals'

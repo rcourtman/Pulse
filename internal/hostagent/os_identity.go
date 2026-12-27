@@ -9,6 +9,7 @@ import (
 )
 
 var unraidVersionPattern = regexp.MustCompile(`\b\d+(?:\.\d+)+(?:[-+._][A-Za-z0-9]+)*\b|\b\d+\b`)
+var trueNASVersionPattern = regexp.MustCompile(`^(TrueNAS-(?:SCALE-)?)?(\d+(?:\.\d+)+(?:[-+._][A-Za-z0-9]+)*)$`)
 var proxmoxPVEVersionPattern = regexp.MustCompile(`(?i)\bpve-manager/([^/\s]+)`)
 var linuxOSReleaseIDPattern = regexp.MustCompile(`^[a-z0-9._-]+$`)
 
@@ -37,6 +38,23 @@ func resolveHostOSIdentity(collector SystemCollector, osName, osVersion string) 
 
 	if name, version, ok := detectProxmoxVEOSIdentity(collector); ok {
 		return resolvedDetectedHostOSIdentity(name, version, currentVersion, false)
+	}
+
+	// SCALE can report Debian in os-release. Do not depend on Apps being installed.
+	// Only the vendor file can identify it from a bare version number.
+	for _, path := range []string{"/etc/version", "/etc/truenas-version"} {
+		data, err := collector.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		release := strings.TrimSpace(string(data))
+		if release == "TrueNAS-SCALE" {
+			return "TrueNAS SCALE", "" // The Debian version isn't the appliance version.
+		}
+		match := trueNASVersionPattern.FindStringSubmatch(release)
+		if match != nil && (match[1] != "" || path == "/etc/truenas-version") {
+			return "TrueNAS SCALE", match[2]
+		}
 	}
 
 	// Package-presence heuristics can misidentify ordinary distributions: for

@@ -99,14 +99,11 @@ describe('eventBus', () => {
   });
 
   describe('discovery_updated event', () => {
-    it('emits discovery_updated with server list', () => {
+    it('emits discovery_updated without scan details', () => {
       const handler = vi.fn();
       eventBus.on('discovery_updated', handler);
 
-      const data = {
-        scanning: false,
-        servers: [{ ip: '192.168.1.1', port: 8006, type: 'qemu', version: '8.0' }],
-      };
+      const data = { timestamp: 1_700_000_000 };
 
       eventBus.emit('discovery_updated', data);
 

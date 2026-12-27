@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "d8f39b75545b5c551366f4d39a1d654576d6ca07",
+  "verified_at": "2026-12-25T15:57:51.495Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx",
+    "frontend-modern/src/features/patrol/patrolUpdateHold.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx": "08fdc47ccd8f5e9cb72702eb1e31158f9b2767f87a3d67030583a4c60f8d61cf",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "275b89d93f0315f819e406696b12da1eccdaa3bc3d1071942c5b8efea6ebc996",
+    "frontend-modern/src/features/patrol/patrolUpdateHold.ts": "ab8e704e105587425c945701eb51bb9de880d86e7346cb06d89939932eac3c72"
+  },
+  "routes": [
+    "/patrol/protection",
+    "/patrol",
+    "/patrol/activity",
+    "/patrolproof.html (local resource card, update status and log replay)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 960
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A lost installation result leaves the schedule stopped and asks for a check of package history. The machine card, schedule, mark and activity entry agree.",
+    "A failed package configuration still says it failed partway. Reviewed the stop after a service failed, a successful install, both image outcomes, and normal, loading, empty and unavailable views."
+  ],
+  "interactions": [
+    "Replayed the recorded Patrol responses in Chromium. Checked wrapping, focus and accessible names. Hovered the update mark, focused Carry on without invoking it, edited a group and a day, and cancelled both stop confirmations.",
+    "Reloaded and switched to Overview. Opened and closed the check reason with Enter. Filtered Activity to Updates and back to Everything and returned to Your instructions."
+  ]
+}

@@ -41,6 +41,8 @@ func (h *HostedEntitlementHandlers) HandleRefresh(w http.ResponseWriter, r *http
 	}
 
 	var reqBody hostedEntitlementRefreshRequest
+	// The request carries three short strings, and nothing has checked its token yet.
+	r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
 	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return

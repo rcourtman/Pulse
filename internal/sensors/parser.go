@@ -340,6 +340,11 @@ func parseStringTemperature(value string) (float64, bool) {
 		}
 	}
 
+	// "nan" and "inf" parse as numbers but are not readings.
+	if math.IsNaN(parsed) || math.IsInf(parsed, 0) {
+		return 0, false
+	}
+
 	return normalizeTemperatureValue(parsed), true
 }
 

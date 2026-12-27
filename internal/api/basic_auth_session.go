@@ -98,7 +98,7 @@ const maxBasicAuthAudits = 1024
 // basicAuthAuditTracker decides which successful API-client Basic calls are audit
 // events. A password used only over Basic must leave a trace, but recording every
 // poll buries the logins and failures the log exists to show. Failed attempts are
-// always audited and never pass through here.
+// audited too, up to the lockout; lockoutRefusalTracker covers what follows.
 type basicAuthAuditTracker struct {
 	mu   sync.Mutex
 	last map[basicAuthAuditKey]time.Time

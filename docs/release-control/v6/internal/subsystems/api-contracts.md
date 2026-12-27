@@ -1986,6 +1986,9 @@ own `deploy/` folder, and one already there is moved into it.
 1. `internal/api/unified_agent_validation.go` binds validation, digest and serving to one descriptor with inode/version/target-aware caching.
 
 1. `internal/agentidentity/identity.go` owns executable package, release stamp and Go compiler target identity.
+   A verified version mismatch has a typed cause for internal callers.
+   Keep the same rejection text and refuse to serve the wrong agent.
+   The space warning may count only verified downloads older than this server.
 
 1a. `docs/API.md`
 1b. `frontend-modern/public/docs/API.md`
@@ -4036,6 +4039,13 @@ payload shape change when the portal presents compact client rows.
     and answers with the same started-acknowledgement shape as apply;
     conflict responses cover pruned or missing backups and Docker
     deployments, and not-found covers unknown history entries.
+    Both update history reads include `rollback_blocked_reason` for a
+    successful update with a retained pre-v6 backup. This is a read-time
+    decision. The stored entry and its backup path stay intact.
+    `POST /api/updates/rollback` and explicit downgrade requests to
+    `POST /api/updates/apply` reject incompatible data formats with HTTP
+    `409` before restore or download. The same rule protects an install
+    when `allowDowngrade` is set.
     `GET /api/updates/pro-runtime` (admin plus `settings:read`) answers
     whether a community build can switch to the Pulse Pro runtime as
     `{available, reason?, currentVersion, version?, installInPlace, docker?}`,
@@ -4735,6 +4745,11 @@ a new API state machine, queue contract, or verification-accounting field.
    compatibility aggregate only, so clients must not use it to override an
    instance-scoped style.
 8. Route unified-agent installer and binary download headers through `internal/api/unified_agent.go` and `internal/api/contract_test.go` together. Unified-agent BINARY downloads must keep the canonical `X-Checksum-Sha256` plus `X-Signature-Ed25519` contract for updater clients whether the binary is served locally or proxied from the matching GitHub release, instead of leaving callers to infer trust from source location alone. The served install-script endpoints (GET /install.sh and /install.ps1) are governed differently and have NO GitHub fallback at all: they serve the locally bundled AGENT installer or fail closed with 503. The agent installer is a per-build artifact bundled into every release tarball and Docker image, not a release asset, so the endpoint must never fetch the top-level GitHub install.sh release asset (the SERVER installer, which rejects the agent wizard's --url / --token-file, issue #1470). It attaches the base64-encoded `X-Signature-SSHSIG` header when the local detached signatures are present and omits it when they are not; a present-but-unsigned local agent installer is still served, because the agent install path (curl piped into bash) does not verify these headers, so correctness of the served script outranks signature presence.
+   For a managed server, both installer routes read the selected installation's
+   scripts. A missing local installer returns 503 even if another installation
+   has a copy. The binary, helper and runner routes use the same installation
+   for local lookup. `TestAgentDownloadsStayWithTheSelectedServer` covers
+   selection and refusal without changing the response headers.
 9. Route canonical AI intelligence summary and resource-intelligence reads through `frontend-modern/src/api/ai.ts`, `frontend-modern/src/stores/aiIntelligence.ts`, `frontend-modern/src/stores/aiIntelligenceSummaryModel.ts`, `frontend-modern/src/features/patrol/usePatrolIntelligenceState.ts`, `frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx`, the Patrol-owned section files under `frontend-modern/src/features/patrol/`, `frontend-modern/src/pages/AIIntelligence.tsx`, `internal/api/ai_handlers.go`, and `internal/api/contract_test.go` together so the store normalization owner, runtime hook, feature shell, Current work workspace, section owners, route shell, and backend payload stay aligned on one governed surface, including the canonical recent-changes slice
    and the decision-first Patrol projection boundary, where API-owned active
    attention and pending decisions render before retained-objective setup,
@@ -6647,6 +6662,21 @@ auto-register mutation boundary.
     claim missing.
 
 ## Current State
+
+### Sign-in refusals and resource replies (26 December 2026)
+
+A refused sign-in during a lockout keeps its 403 reply, and is logged and audited
+once per address and lockout. After a lockout ends, the full number of attempts is
+available again. `GET /api/resources` leaves out a resource it cannot encode and
+logs it, and `GET /api/resources/{id}` answers 500 for one.
+
+### Role, link and note writes (26 December 2026)
+
+Changing roles or assignments with an API token that expires answers 403. Reads
+stay allowed. `POST /api/resources/{id}/link`, `unlink` and `report-merge` need an
+organization administrator from a signed-in user, and tokens still need only
+`monitoring:write`. `POST /api/alerts/incidents/note` ignores a `user` field and
+signs with the authenticated caller.
 
 `install_os_updates` is refused with `proxmox_full_upgrade_required` on a machine that runs a Proxmox product, before approval and again before dispatch. `package_install_not_started` means APT refused before changing anything, so the action ends as not run. A failed `check_os_updates` explains `package_index_refresh_failed` and `package_manager_busy` in its result summary, and a check that finds updates succeeds without installing them. `linkedVmId` and `linkedContainerId` on a resource's `agent` name the guest that agent runs in. The alert configuration accepts `securityUpdateAlerts`, false when absent.
 
@@ -10125,6 +10155,13 @@ update-available` are maintenance, not source setup attention:
 `useConnectionsLedger.ts` keeps them out of a row's problem and the band's
 needs-attention count, which the row's agent-update count and badge carry
 instead, while `updateStatus: failed` and `disabled` remain row problems.
+The agent report and connection `agentUpdate.state` can be
+`waiting-for-space`. The connections ledger projects that value in
+`fleet.updateStatus` only when the agent is behind the target. It keeps
+the update flag and reports a disk warning. The affected machine needs
+space before the updater can retry automatically. Agent Doctor shows the
+same guidance if the diagnostics request fails or lags behind the
+connection report. No second install or token is needed for this state.
 The `fleet.commandPolicy` object is the canonical desired/applied convergence
 contract for remote command enablement. It must carry the desired server
 policy, the applied agent-reported truth when available, the effective
@@ -15481,14 +15518,31 @@ category and redaction boundary.
 ### Ephemeral Docker data persistence check in update readiness (21 November 2026)
 
 `GET /api/updates/plan` (`internal/api/updates.go` and
-`internal/api/update_readiness.go`) appends an optional `warning` readiness
-check (`id: "container-data-persistence"`) when `updates.IsDockerDataDirEphemeral`
-detects that a Docker container's data directory is not backed by a mounted
-volume or bind mount. Persistent Docker mounts, suppressed installs
-(`PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true`), and non-Docker deployments keep
-the existing four readiness checks unchanged.
+`internal/api/update_readiness.go`) appends an optional `blocked` readiness
+check (`id: "container-data-persistence"`) when `updates.DockerDataDirRisk`
+finds that the container data lives in its writable layer or on a
+memory mount. Persistent Docker mounts, suppressed installs
+(`PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true`), and non-Docker deployments
+keep their existing readiness checks.
 
-`TestBuildUpdateReadiness_WarnsOnEphemeralDockerDataDir` in
+For a retained writable layer, the warning explains how to preserve the
+container, copy its stopped data and verify it on the same version. Its
+details use the resolved data path. A configuration export alone cannot
+restore the agent registration and metric history. The blocked plan
+replaces deployment instructions with recovery steps. Tools outside
+Pulse can still replace the container. The Pro update check also
+withholds `dockerUpdate` commands for a known storage hazard.
+Manual server plans keep the current service running through download
+and signature verification. Retain the edition, architecture, installation
+and data paths. Automatic plans describe the installer's actual order.
+The readiness check also covers memory-backed Docker storage. The
+closest mount enclosing the configured path determines the warning.
+A tmpfs or ramfs directory can vanish at shutdown, so the first copy
+must be verified while that mount is still live.
+The manual update path also respects these blocks. Never advise a
+restart or refer to replacement commands that the plan has withheld.
+
+`TestBuildUpdateReadiness_BlocksEphemeralDockerReplacement` in
 `internal/api/update_readiness_test.go` and
 `internal/updates/ephemeral_data_test.go` verify this contract.
 
@@ -16026,6 +16080,13 @@ with `record.expiresAt` no later than the caller's. In `GET /api/security/status
 `settingsCapabilities` no longer offers token, SSO, role, user or audit pages to a proxy
 user whom their routes refuse. Proof: `internal/api/token_and_role_checks_test.go`.
 
+### When APT stops before installing
+
+For `package_install_not_started`, the Patrol run summary says APT installed
+nothing and points to the agent log. Only that log has the reason from APT,
+which can include private repository addresses. The run remains skipped.
+Proof: `TestPatrolExplainsWhenAPTStoppedBeforeInstalling`.
+
 ### Which refusals pass, and a schedule that is due (23 December 2026)
 
 A host update preflight may take one minute at the agent, and the server waits up
@@ -16033,6 +16094,9 @@ to a minute longer, because a slow machine also needs time to stop APT. Other pr
 `internal/api/patrol_updates.go` also says whether a refusal can end by itself, such
 as an agent that is away. `GET /api/ai/patrol/updates` adds `due`, set while the
 window is open and tries are left.
+An install that requires a backup is skipped if the latest backup failed or
+Pulse cannot check it. The existing run summary explains why. The check is
+repeated at dispatch, including when Pulse resumes a plan after a restart.
 Proof: `patrol_updates_test.go`, `server_websocket_test.go`.
 
 ### Patrol without AI waits for its release (23 December 2026)
@@ -16123,6 +16187,10 @@ Agent deployment and `POST /api/updates/apply` are not covered.
 A machine that is off and has not reported since Pulse started has a `gap` without a `fix`.
 Proofs: `patrol_stop_test.go`, `patrol_updates_test.go`.
 
+`GET /api/ai/patrol/updates` returns `status.kept_back` when APT left updates out.
+That count is separate from `status.waiting` on the list and individual machines.
+See `TestPatrolUpdateScheduleRequests`.
+
 ### Which `fix` an update gap names (24 December 2026)
 
 `GET /api/ai/patrol/updates` answers `fix: "update_checks"` when both update checks and commands
@@ -16150,6 +16218,10 @@ don't know the kind can show it as a plain entry. Proof: `patrol_rounds_test.go`
 `plan.stopped` and the guest the schedule was made for. The audit entry says when it was sent.
 `plan.held` carries `since`, `summary` and `by_other`. A client that leaves out `first` takes it
 off that resource. Proof: `patrol_updates_test.go`.
+
+When the agent loses a package install result, `last_run.state` stays `failed` so the schedule
+stays stopped. Its summary says the outcome is unknown. A reported package failure still
+has its own explanation. Proof: `TestPatrolDoesNotGuessWhatAnInterruptedAgentInstalled`.
 
 ### Update gaps for agents that cannot install (25 December 2026)
 
@@ -16205,6 +16277,10 @@ Proxmox maintenance as a maintenance window with the reason
 `packageUpdates.needsRepair` on hosts and unified resources is true when a package is only partly
 installed. A missing value is not a statement that all is well. `pendingCount` stays as APT
 reports it. `status.gap` of `/api/ai/patrol/updates` covers it. Proof: `patrol_updates_test.go`.
+
+An empty APT result has `status.local_lists` if Pulse cannot tell when those
+lists were refreshed. `status.check_missed` takes priority when a scheduled
+check could not confirm the count. Both fields are optional.
 
 ### A recovery session administers Pulse (25 December 2026)
 
@@ -16285,3 +16361,131 @@ Apprise `targets`, `serverUrl` and `configKey`, and push check `token` are maske
 names and types are unchanged. A saved address that contains the mask gets `400`.
 `GET /api/admin/webhooks/audit` needs `settings:read` and `settings:write`.
 Proof: `internal/api/alerting/destination_masking_test.go`, `internal/api/audit_reporting_scope_test.go`.
+
+### An organisation's availability checks keep its address limits (26 December 2026)
+
+Requests and answers under `/api/availability-targets` are unchanged. A supplied
+`outboundPolicy` is ignored, and the saved value is never returned.
+Proof: `internal/api/availability_outbound_policy_test.go`.
+
+### A failed TrueNAS name lookup omits the server's resolver (26 December 2026)
+
+The connection test reports the name and the reason, without the address of the
+DNS server that Pulse's own machine uses.
+Proof: `internal/api/truenas_handlers_test.go`.
+
+### Slow agent downloads no longer hold a place (26 December 2026)
+
+When the server fetches an agent file from GitHub for another platform, at most two
+are in memory at once. Each moves to a private temporary file in the data folder as
+soon as it has been fetched, so a client that reads slowly or stops cannot make other
+downloads wait. At most six are stored at once. Beyond that, or if the file cannot be written, it is served from memory as before.
+Responses now state their length, and the five-minute limit is unchanged.
+Proof: `TestStalledDownloadsLeaveRoomForOtherReleaseAssets`,
+`TestReleaseAssetIsServedWithoutATemporaryFile` in `internal/api/unified_agent_more_test.go`.
+
+### Patrol messages and secret filter (26 December 2026)
+
+An address in a Patrol finding's title or resource name stays readable in alerts, but
+chat and mail programs no longer open or preview it. Slack is asked for no previews.
+The secret filter also masks `DB_PASS`-style keys, XML elements, indented key blocks,
+kubeconfig client keys, Slack and Discord webhook addresses, and passwords in JSON
+that is itself inside a JSON string.
+Proof: `pkg/secretredact/redact_test.go`,
+`internal/api/patrol_finding_notifications_test.go`, `internal/notifications/chat_text_test.go`.
+
+### Small protections (26 December 2026)
+
+- A client that stops halfway through sending a request body is disconnected after a
+  minute without data. Slow uploads that keep moving and long responses are not limited.
+- Once a host has a saved SSH key, a later scan never adds a key of another type. If none
+  of the scanned keys is the saved one, the connection is refused as a changed key.
+- An agent enrolment token sent over SSH is written to a new file that only root can read.
+- Alert messages link to Pulse only through its own public URL, never through an address
+  that a monitored system reported.
+- The log records the length of a chat message, not its text.
+- The hosted licence refresh reads at most 16 KiB before it checks anything.
+Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
+`TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
+`TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Live readers keep only the access their person still has (26 December 2026)
+
+- A live stream opened by a signed-in person applies its route's administrator rule again
+  while it is open. The log, update and Assistant command streams use the instance
+  administrator rule. Deployment streams use the organisation administrator rule with the
+  organisation's current roles. A granted answer is reused for at most 10 seconds.
+- A live reader that signed in with a username and password ends when the stored password
+  or administrator name changes. This covers event streams, the log stream and `/ws`.
+- The Patrol stream stays open for every signed-in person. It checks again before each
+  event that carries tool output and withholds that output once the permission is gone.
+- API tokens keep their own recheck, and proxy users keep the role their proxy sent.
+- `discovery_update` is the only live message about a network scan, and it carries only a
+  time. Scan results come from `/api/discover`, which needs an instance administrator.
+Proof: `internal/api/stream_sign_in_authority_test.go`,
+`internal/discovery/service_event_tenant_test.go`,
+`TestAutoRegistrationEventsStayWithRequestOrganization`,
+`TestMonitorDiscoveryEventsStayWithOwningOrganization`,
+`useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Install folder hand-over (26 December 2026)
+
+- `pin_install_folder` opens a folder inside the install folder once, refuses a link, and
+  refuses root's own unpacked release under another name. Root hands `bin` and `scripts`
+  over only through that opened folder, before it makes any folder of its own there, and
+  reads nothing from the unpacked release after the final hand-over.
+- `write_file_as_pulse` creates each agent file itself, so a link at that name stops the
+  copy even where the account cannot be switched.
+- Text sent to a model also has a password in a cut-off XML element, short names in nested
+  JSON, escaped `sig` values and URL passwords without a user name masked.
+Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
+`TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Copies that stay root (26 December 2026)
+
+- Without `setpriv` the installer still copies as root. Agent files never open a device or
+  pipe, and the script copy reads the folder that was checked, not whatever has its name.
+- A source build records its version through `write_file_as_pulse`, and a new `.env` is only
+  ever created, never written through a link.
+Proof: `TestAgentFileCopyNeverWritesThroughALink`,
+`TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
+### Pulse's own container waits for a person (26 December 2026)
+
+The Patrol action broker recognises the container this Pulse server runs in
+(`internal/system/container.go`) and withholds automatic authority for it in every mode. The proposal
+stays and needs approval. Request and response fields are unchanged.
+Proof: `internal/api/patrol_action_broker_test.go`.
+
+### A lock follows a recreated container (26 December 2026)
+
+`patrolChangeLocks` reads and writes the existing resource operator state, so a recreated container
+keeps its remediation lock. Routes and fields are unchanged.
+Proof: `internal/api/patrol_updates_safety_test.go`.
+
+### A started container must stay up (26 December 2026)
+
+A Docker start or restart whose agent reports `container keeps restarting` is verified as contradicted
+with reason `container_keeps_restarting`, even if the container reads as running between two crashes.
+Proof: `internal/api/docker_container_action_result_test.go`.
+
+### Patrol's introduction reads the rounds it already has (27 December 2026)
+
+`frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx` shows `PatrolIntroduction.tsx`,
+which reads `enabled`, `completed_at`, `total` and `interval_seconds` from the rounds the page
+already loads. It makes no request and changes no payload. Proof: `PatrolIntroduction.test.tsx`.

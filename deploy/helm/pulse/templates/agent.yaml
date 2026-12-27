@@ -1,5 +1,19 @@
-{{- $openShiftAgent := and .Values.openShift.enabled .Values.openShift.kubernetesAgent.enabled }}
+{{- $openShiftAgent := eq (include "pulse.openShiftAgentEnabled" .) "true" }}
 {{- if or .Values.agent.enabled $openShiftAgent }}
+{{- $repository := .Values.agent.image.repository }}
+{{- $legacyImage := has $repository (list "ghcr.io/rcourtman/pulse-docker-agent" "ghcr.io/rcourtman/pulse-agent") }}
+{{- if and $legacyImage (empty .Values.agent.image.tag) }}
+  {{- $repository = "rcourtman/pulse" }}
+{{- end }}
+{{- $command := .Values.agent.command }}
+{{- $args := .Values.agent.args }}
+{{- if and (eq $repository "rcourtman/pulse") (not $command) }}
+  {{- /* The v5 defaults did not have a command. The new image starts a server without one. */}}
+  {{- $command = list "/usr/local/bin/pulse-agent" }}
+  {{- if not $args }}
+    {{- $args = list "--enable-docker" "--enable-host=false" }}
+  {{- end }}
+{{- end }}
 {{- $kind := ternary "deployment" (default "DaemonSet" .Values.agent.kind | lower) $openShiftAgent }}
 {{- $isDaemon := eq $kind "daemonset" }}
 {{- $dockerSocketEnabled := and .Values.agent.dockerSocket.enabled (not $openShiftAgent) }}
@@ -44,19 +58,19 @@ spec:
       {{- end }}
       containers:
         - name: pulse-agent
-          image: "{{ .Values.agent.image.repository }}:{{ default .Chart.AppVersion .Values.agent.image.tag }}"
+          image: "{{ $repository }}:{{ default .Chart.AppVersion .Values.agent.image.tag }}"
           imagePullPolicy: {{ .Values.agent.image.pullPolicy }}
-          {{- if .Values.agent.command }}
+          {{- if $command }}
           command:
-            {{- toYaml .Values.agent.command | nindent 12 }}
+            {{- toYaml $command | nindent 12 }}
           {{- end }}
           {{- if $openShiftAgent }}
           args:
             - --enable-kubernetes
             - --enable-host=false
-          {{- else if .Values.agent.args }}
+          {{- else if $args }}
           args:
-            {{- toYaml .Values.agent.args | nindent 12 }}
+            {{- toYaml $args | nindent 12 }}
           {{- end }}
           {{- $openShiftSecurityContext := dict
             "allowPrivilegeEscalation" false

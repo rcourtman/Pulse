@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildDockerImageTag,
-  buildLinuxAmd64DownloadCommand,
-  buildLinuxAmd64TarballName,
   buildReleaseNotesUrl,
   formatReleaseTag,
   normalizeReleaseVersion,
@@ -22,22 +19,9 @@ describe('updateVersion helpers', () => {
     expect(formatReleaseTag(undefined)).toBe('');
   });
 
-  it('builds resilient release links and artifact commands', () => {
+  it('links to the release with the normalized version tag', () => {
     expect(buildReleaseNotesUrl('v5.1.0')).toBe(
       'https://github.com/rcourtman/Pulse/releases/tag/v5.1.0',
-    );
-    expect(buildLinuxAmd64TarballName('v5.1.0')).toBe('pulse-v5.1.0-linux-amd64.tar.gz');
-    expect(buildDockerImageTag('v5.1.0')).toBe('5.1.0');
-
-    const command = buildLinuxAmd64DownloadCommand('v5.1.0');
-    expect(command).toContain(
-      'curl -fL --retry 3 --retry-delay 2 -o pulse-v5.1.0-linux-amd64.tar.gz',
-    );
-    expect(command).toContain(
-      'https://github.com/rcourtman/Pulse/releases/download/v5.1.0/pulse-v5.1.0-linux-amd64.tar.gz',
-    );
-    expect(command).toContain(
-      'sudo tar -xzf pulse-v5.1.0-linux-amd64.tar.gz -C /usr/local/bin pulse',
     );
   });
 });

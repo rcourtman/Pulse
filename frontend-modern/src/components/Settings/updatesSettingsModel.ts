@@ -1,4 +1,5 @@
 import type { DockerUpdateCommands, UpdateInfo, UpdatePlan, VersionInfo } from '@/api/updates';
+import { isDockerPullStep, needsDockerDataMove } from '@/utils/updatesPresentation';
 
 export type UpdateChannelOptionValue = 'stable' | 'rc';
 
@@ -23,6 +24,7 @@ export interface UpdateInstallGuide {
   headerSummary: string;
   introText: string;
   steps: UpdateInstallStep[];
+  manualGuide?: boolean;
   registryLogin?: { promptCommand: string | null };
 }
 
@@ -45,14 +47,6 @@ export function getUpdateChannelCardOptions(
       disabled: versionInfo?.isSourceBuild,
     },
   ];
-}
-
-export function buildIdleDockerComposeCommand(): string {
-  return 'docker compose pull && docker compose up -d';
-}
-
-export function buildIdleDockerUpdateCommand(): string {
-  return 'docker pull rcourtman/pulse:latest && docker stop pulse && docker rm pulse';
 }
 
 // Copy shown in the idle Docker box for Pro-runtime containers instead of the
@@ -150,12 +144,10 @@ function buildProDockerUpdateSteps(dockerUpdate: DockerUpdateCommands): UpdateIn
 export function buildUpdateInstallGuide(
   versionInfo: Pick<VersionInfo, 'deploymentType' | 'isDocker'> | null | undefined,
   updateInfo: Pick<UpdateInfo, 'latestVersion' | 'dockerUpdate'> | null | undefined,
-  updatePlan: Pick<UpdatePlan, 'canAutoUpdate'> | null | undefined,
-  dockerImageTag: string,
-  systemdDownloadCommand: string,
+  updatePlan: Pick<UpdatePlan, 'canAutoUpdate' | 'readiness' | 'instructions'> | null | undefined,
   isProRuntime = false,
 ): UpdateInstallGuide | null {
-  if (!versionInfo) {
+  if (!versionInfo || !updateInfo?.latestVersion) {
     return null;
   }
 
@@ -164,6 +156,7 @@ export function buildUpdateInstallGuide(
     : 'Follow these steps to update manually:';
 
   if (versionInfo.deploymentType === 'proxmoxve') {
+    if (!updatePlan) return null;
     const canAutoUpdate = updatePlan?.canAutoUpdate === true;
     return {
       headerTitle: 'Update Available',
@@ -171,6 +164,7 @@ export function buildUpdateInstallGuide(
       introText: canAutoUpdate
         ? 'Use "Install Update" above. It stages and verifies the release before stopping Pulse and preserves rollback.'
         : 'Use the supported signed Pulse installer for this manual update.',
+      ...(!canAutoUpdate && { manualGuide: true }),
       steps: canAutoUpdate
         ? [
             {
@@ -193,6 +187,9 @@ export function buildUpdateInstallGuide(
     versionInfo.deploymentType === 'docker' ||
     (!versionInfo.deploymentType && versionInfo.isDocker)
   ) {
+    if (!updatePlan || updatePlan.readiness?.checks.some(needsDockerDataMove)) {
+      return null;
+    }
     // Pro runtime: only ever show the broker's digest-pinned commands. The
     // community pull below would replace the container with the community
     // build and silently strip Pro features.
@@ -225,38 +222,29 @@ export function buildUpdateInstallGuide(
     return {
       headerTitle: 'Update Available',
       headerSummary: `Version ${updateInfo?.latestVersion} is ready to install`,
-      introText,
-      steps: [
-        {
-          id: 'docker-compose-update',
-          title: 'Pull the new image and recreate the container',
-          command: 'docker compose pull && docker compose up -d',
-        },
-        {
-          id: 'docker-manual-note',
-          title: '',
-          note: `Not using Compose? Run docker pull rcourtman/pulse:${dockerImageTag}, then docker stop pulse && docker rm pulse and re-run your original docker run command. A plain docker restart keeps the old image running.`,
-        },
-      ],
+      introText: updatePlan.instructions?.length
+        ? 'Use your existing Docker deployment. Check the backup and data mount before changing the image.'
+        : 'Check Now to load the instructions for your Docker deployment.',
+      steps: (updatePlan.instructions ?? []).map((instruction, index) =>
+        isDockerPullStep(instruction, index)
+          ? { id: 'docker-pull', title: 'Pull the image', command: instruction }
+          : { id: `docker-step-${index}`, title: '', note: instruction },
+      ),
     };
   }
 
   if (versionInfo.deploymentType === 'systemd' || versionInfo.deploymentType === 'manual') {
+    if (!updatePlan) return null;
     return {
       headerTitle: 'Update Available',
-      headerSummary: `Version ${updateInfo?.latestVersion} is ready to install`,
-      introText,
-      steps: [
-        { id: 'systemd-stop', title: 'Stop the service', command: 'sudo systemctl stop pulse' },
-        {
-          id: 'systemd-download',
-          title: 'Download and extract the new version',
-          command: systemdDownloadCommand,
-          commandCodeClass:
-            'block rounded-md border border-border bg-page p-3 font-mono text-sm text-base-content whitespace-pre-wrap break-all',
-        },
-        { id: 'systemd-start', title: 'Start the service', command: 'sudo systemctl start pulse' },
-      ],
+      headerSummary: `Version ${updateInfo.latestVersion} is available`,
+      introText: updatePlan.canAutoUpdate
+        ? 'The installer downloads and verifies the update before stopping Pulse. Keep a full backup of your data and keys.'
+        : isProRuntime
+          ? 'Use the private Pulse Pro archive for this host. Verify the signature and version before stopping Pulse.'
+          : 'Verify the signature and version of the package for this host before stopping Pulse. Keep your existing service and data paths.',
+      manualGuide: !updatePlan.canAutoUpdate,
+      steps: [],
     };
   }
 

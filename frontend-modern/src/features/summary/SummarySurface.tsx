@@ -23,6 +23,7 @@ import TriangleAlertIcon from 'lucide-solid/icons/triangle-alert';
 import { recordSummaryOpen } from '@/api/summaryActivity';
 import { FeaturePreviewTag } from '@/components/FeatureRelease';
 import { Button, ButtonLink } from '@/components/shared/Button';
+import { FeatureIntroduction, useIntroductionShown } from '@/components/shared/FeatureIntroduction';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { useWebSocket } from '@/contexts/appRuntime';
@@ -90,6 +91,9 @@ const LINES_PER_HOST = 3;
 // The map is a lot of code, and many people never open it.
 const EstateMap = lazy(() => import('@/features/infrastructureMap/EstateMap'));
 
+const counted = (count: number, one: string, many = `${one}s`) =>
+  `${count.toLocaleString()} ${count === 1 ? one : many}`;
+
 const linkClass = 'text-blue-700 hover:underline dark:text-blue-300';
 
 export function SummarySurface(props: { view?: EstateView } = {}) {
@@ -97,6 +101,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
   const { resources, snapshot, loading, error, refetch } = useResources();
   const ws = useWebSocket();
   const kioskMode = useKioskMode();
+  const introducing = useIntroductionShown('summary');
   const { isMobile, isAtLeast } = useBreakpoint();
   const now = useRelativeTimeNow();
   const delivery = useNotificationDeliveryHealth();
@@ -268,6 +273,13 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
     </Button>
   );
 
+  const introductionCount = () => {
+    const systems = `${model.hosts.length === 1 ? 'is' : 'are'} your ${counted(model.hosts.length, 'system')}`;
+    return model.guestCount > 0
+      ? `${systems} with the ${counted(model.guestCount, 'guest or app', 'guests and apps')} on ${model.hosts.length === 1 ? 'it' : 'them'}`
+      : systems;
+  };
+
   /** The worst by name, so the list is still there while the map has the screen. */
   const NeedNames = () => {
     const names = () => model.needs.slice(0, isAtLeast('2xl') ? 4 : isAtLeast('xl') ? 3 : 2);
@@ -363,6 +375,14 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
     <div class="space-y-2" data-testid="summary-page">
       <Show when={!isEmpty()} fallback={<ViewAndTag />}>
         <Headline />
+        <Show when={!onMap()}>
+          <FeatureIntroduction
+            feature="summary"
+            title="Everything Pulse monitors, on one page"
+            lead={`What needs you is at the top, worst first. Below it ${introductionCount()}, then backups, checks, disks and storage.`}
+            action={<StartPageButton />}
+          />
+        </Show>
       </Show>
       <Show
         when={!isEmpty()}
@@ -642,8 +662,8 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
           </div>
         </Show>
       </Show>
-      {/* Asked once, so it does not take room at the top. */}
-      <Show when={!kioskMode() && !onMap()}>
+      {/* The introduction asks first. After that it takes no room at the top. */}
+      <Show when={!kioskMode() && !onMap() && (isEmpty() || !introducing())}>
         <div class="flex justify-center pt-1 lg:justify-end">
           <StartPageButton />
         </div>

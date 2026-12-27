@@ -389,6 +389,57 @@ func TestHandleUpdateNode_ClusterEndpointOverrides(t *testing.T) {
 
 // A stored password or token value may be kept while editing the same origin,
 // but must never follow an address edit to another server.
+// The member list belongs to the address that reported it. After an address
+// change it must not merge into another connection to the new address.
+func TestHandleUpdateNode_AddressChangeForgetsClusterMembers(t *testing.T) {
+	t.Parallel()
+	members := func(prefix string) []config.ClusterEndpoint {
+		return []config.ClusterEndpoint{
+			{NodeID: "node/a", NodeName: "a", Host: "https://" + prefix + "1.local:8006", IP: "10.0.0.1"},
+			{NodeID: "node/b", NodeName: "b", Host: "https://" + prefix + "2.local:8006", IP: "10.0.0.2"},
+		}
+	}
+	for name, tc := range map[string]struct {
+		host        string
+		keepMembers bool
+	}{
+		"main address of another connection": {host: "https://pve1.local:8006"},
+		"member of another connection":       {host: "https://pve2.local:8006"},
+		"equivalent spelling":                {host: "https://OTHER1.local:8006/", keepMembers: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := &config.Config{
+				DataPath: t.TempDir(),
+				PVEInstances: []config.PVEInstance{
+					{Name: "first", Host: "https://pve1.local:8006", TokenName: "root@pam!pulse", TokenValue: "first-secret", IsCluster: true, ClusterName: "homelab", ClusterEndpoints: members("pve")},
+					{Name: "second", Host: "https://other1.local:8006", TokenName: "root@pam!pulse", TokenValue: "second-secret", IsCluster: true, ClusterName: "homelab", ClusterEndpoints: members("other")},
+				},
+			}
+			handler := newTestConfigHandlers(t, cfg)
+			body, _ := json.Marshal(map[string]any{"host": tc.host, "tokenValue": "entered-again"})
+			rec := httptest.NewRecorder()
+			handler.HandleUpdateNode(rec, httptest.NewRequest(http.MethodPut, "/api/config/nodes/pve-1", bytes.NewBuffer(body)))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+			}
+			for _, instance := range cfg.PVEInstances {
+				for _, member := range instance.ClusterEndpoints {
+					if strings.Contains(member.Host, "other") && instance.Host != "https://other1.local:8006" && !tc.keepMembers {
+						t.Fatalf("connection to %s holds member %s of the old address", instance.Host, member.Host)
+					}
+				}
+			}
+			first := cfg.PVEInstances[0]
+			if first.TokenValue != "first-secret" || len(first.ClusterEndpoints) != 2 {
+				t.Fatalf("other connection changed: %d members", len(first.ClusterEndpoints))
+			}
+			if tc.keepMembers && len(cfg.PVEInstances[1].ClusterEndpoints) != 2 {
+				t.Fatal("an equivalent address lost its members")
+			}
+		})
+	}
+}
+
 func TestHandleUpdateNode_StoredSecretDoesNotFollowAddressChange(t *testing.T) {
 	t.Parallel()
 	newConfig := func(t *testing.T) *config.Config {

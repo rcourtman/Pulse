@@ -1,4 +1,5 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import type { NewFeature } from '@/utils/newFeatures';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import AlertTriangleIcon from 'lucide-solid/icons/alert-triangle';
@@ -736,6 +737,7 @@ function VisualLightbox(props: {
  */
 export function WhatsNewContent(props: {
   content: ReleaseContent;
+  newFeatures?: readonly NewFeature[];
   onNavigate?: (route: string) => void;
 }) {
   const [knownIssuesOpen, setKnownIssuesOpen] = createSignal(false);
@@ -862,6 +864,37 @@ export function WhatsNewContent(props: {
             <ReleaseText markdown={breaking()} />
           </section>
         )}
+      </Show>
+
+      <Show when={props.newFeatures?.length}>
+        <section aria-label="New pages" class="space-y-2">
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-muted">New pages</h3>
+          <ul class="divide-y divide-border rounded-lg border border-border">
+            <For each={props.newFeatures}>
+              {(feature) => (
+                <li class="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                  <div class="min-w-0 text-sm">
+                    <p class="font-semibold text-base-content">{feature.name}</p>
+                    <p class="text-muted">{feature.summary}</p>
+                  </div>
+                  <Show when={props.onNavigate}>
+                    {(navigate) => (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        class="min-h-11 shrink-0 self-start sm:min-h-0 sm:self-auto"
+                        onClick={() => navigate()(feature.route)}
+                      >
+                        Open {feature.name}
+                      </Button>
+                    )}
+                  </Show>
+                </li>
+              )}
+            </For>
+          </ul>
+        </section>
       </Show>
 
       <Show when={leadsWithVisualGallery()}>
