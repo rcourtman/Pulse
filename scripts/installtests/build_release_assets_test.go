@@ -1659,16 +1659,16 @@ func TestCurrentPrereleasePacketTracksInstallMetadata(t *testing.T) {
 	if !ok {
 		t.Skip("current prerelease does not have a previous stable patch")
 	}
-	if version == "6.12.0-beta.1" {
-		// v6.11.1 was published after this beta, whose packet correctly
-		// records the stable release that was current at the time.
-		previous = "6.11.0"
-	}
 	if _, _, ok := strings.Cut(version, "-"); !ok {
 		t.Fatalf("current prerelease %q has no stable target", version)
 	}
 	releaseNotesPath := repoFile("docs", "releases", "RELEASE_NOTES_v"+version+".md")
 	changelogPath := repoFile("docs", "releases", "V6_CHANGELOG_v"+version+".md")
+	changelog, err := os.ReadFile(changelogPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", changelogPath, err)
+	}
+	previous = rollbackWhenPrereleaseShipped(string(changelog), previous)
 
 	assertFileContainsAllNormalized(t, releaseNotesPath,
 		"# Pulse v"+version+" Release Notes",
@@ -5572,6 +5572,46 @@ func TestCommittedReleaseVisualSidecarsCarrySelectionEvidence(t *testing.T) {
 
 // Metadata defaults to the previous numbered prerelease. The release train can
 // explicitly select the previous stable for a cumulative changelog instead.
+// rollbackWhenPrereleaseShipped keeps a published prerelease on the stable it
+// recorded when a later patch of that same stable minor has shipped since. The
+// release metadata tool still derives the newest stable for a new prerelease.
+func rollbackWhenPrereleaseShipped(changelog, newest string) string {
+	matches := regexp.MustCompile("(?m)^- Previous stable: `v([^`]+)`$").FindAllStringSubmatch(changelog, -1)
+	if len(matches) != 1 {
+		return newest
+	}
+	recorded := matches[0][1]
+	recordedParts, recordedOK := parseStableVersion(recorded)
+	newestParts, newestOK := parseStableVersion(newest)
+	if recordedOK && newestOK && recordedParts[0] == newestParts[0] && recordedParts[1] == newestParts[1] &&
+		recordedParts[2] < newestParts[2] && !unpublishedStableVersions[recorded] {
+		return recorded
+	}
+	return newest
+}
+
+func TestRollbackWhenPrereleaseShipped(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, changelog, newest, want string
+	}{
+		{"current stable", "- Previous stable: `v6.11.1`", "6.11.1", "6.11.1"},
+		{"patched since", "- Previous stable: `v6.11.0`", "6.11.1", "6.11.0"},
+		{"older minor", "- Previous stable: `v6.10.0`", "6.11.1", "6.11.1"},
+		{"later than newest", "- Previous stable: `v6.11.2`", "6.11.1", "6.11.1"},
+		{"never published", "- Previous stable: `v6.4.3`", "6.4.5", "6.4.5"},
+		{"not recorded", "## Changes", "6.11.1", "6.11.1"},
+		{"conflicting records", "- Previous stable: `v6.11.0`\n- Previous stable: `v6.11.1`", "6.11.1", "6.11.1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := rollbackWhenPrereleaseShipped(tc.changelog, tc.newest); got != tc.want {
+				t.Fatalf("rollbackWhenPrereleaseShipped() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func prereleaseChangelogHasSupportedBase(content, version, previousStable string) bool {
 	matches := regexp.MustCompile("This changelog describes the changes since `v([^`]+)`").FindAllStringSubmatch(normalizedInstallTestWhitespace(content), -1)
 	if len(matches) != 1 {
