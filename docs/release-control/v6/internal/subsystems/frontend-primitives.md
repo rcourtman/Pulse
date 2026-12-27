@@ -12812,10 +12812,10 @@ the button first. No shared primitive changed. Proof: `InfrastructureMapSurface.
 ### New pages introduce themselves (27 December 2026)
 
 `components/shared/FeatureIntroduction.tsx` introduces a new page on the page itself, once in
-each browser: what it does with what it already found, what works already, what waits for a
-choice, one first thing to do, and **Got it**. It composes `Card`, `MetadataBadge` and `Button`.
+each browser: a title, a sentence or two on what it does and what is left to choose, one first
+thing to do, and **Got it**. It stands above the results and stays short enough to leave them on
+the first screen, also on a phone. It composes `Card` and `Button`.
 It is not shown in kiosk or read-only mode, or in a build that does not show the feature.
-Its points are drawn by place, so a new reading changes the text and keeps the elements.
 `stores/featureIntroductions.ts` keeps what was closed under `pulse-introduced-<feature>`.
 Software updates, Patrol and Summary use it. On Summary it holds **Make this my start page**,
 which returns to the foot of the page once it is closed.

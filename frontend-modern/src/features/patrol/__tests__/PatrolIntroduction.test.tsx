@@ -32,11 +32,10 @@ describe('PatrolIntroduction', () => {
   });
   afterEach(cleanup);
 
-  it('says what Patrol has looked at and offers a first instruction', () => {
+  it('says what Patrol does and offers a first instruction', () => {
     open();
     const panel = screen.getByRole('region', { name: 'Meet Patrol' });
-    expect(panel).toHaveTextContent('It has already looked at 47 things Pulse monitors for you.');
-    expect(panel).toHaveTextContent('Every 5 minutes. They use no AI');
+    expect(panel).toHaveTextContent('Its everyday checks use no AI and change nothing.');
     expect(screen.getByRole('link', { name: 'Give Patrol an instruction' })).toHaveAttribute(
       'href',
       '/patrol/protection',
