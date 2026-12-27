@@ -12829,6 +12829,11 @@ entry holds these choices so returning from a detail page restores the view.
 The backup group sits above Maintenance. The other monitoring links share a row
 below the systems and issues. Cards and Map still share the same headline.
 
+Issues, the backup group, Maintenance, storage and the monitoring links are each
+one outlined panel with a line between its rows (`SUMMARY_PANEL_CLASS`,
+`RULED_GRID_CLASS`). A monitoring fact shows its total and its worst problem, and
+a separate button opens the rest.
+
 Proof is in `features/summary/__tests__/SummarySurface.test.tsx` and
 `tests/integration/tests/101-summary.spec.ts`.
 

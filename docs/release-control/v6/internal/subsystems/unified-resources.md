@@ -12226,6 +12226,10 @@ beside coverage and out of maintenance. Only name a single failed backup from
 that list when its resource ID matches the server's failure reason. Preserve
 the alert and stale-reading guards before offering a backup-only headline.
 
+`FactRow` shows the first exception a fact is given and folds the others behind
+"N more". It reads no new field and changes no count, so callers list the worst
+exception first.
+
 Proof is in `features/summary/__tests__/summaryModel.test.ts` and
 `features/summary/__tests__/SummarySurface.test.tsx`.
 
