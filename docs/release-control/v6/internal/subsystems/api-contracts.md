@@ -6689,6 +6689,17 @@ auto-register mutation boundary.
 
 ## Current State
 
+### Setup keys (27 December 2026)
+
+`POST /api/security/tokens` accepts the scope `setup:assist` alone and with an
+`expiresIn` of 24 hours or less. The scope exists from v6.13.0. Earlier versions
+answer `400` for it, so public guides that ask for one name that version. Such a token gets `403` with code
+`setup_key_not_allowed` on a route outside `setupKeyRoutes`, and for a body field
+that its route does not list. With it, `POST /api/config/nodes` answers `409` when
+the node would merge into a saved cluster. For every caller, adding a TrueNAS or
+VMware connection with an ID in use answers `409` (`truenas_duplicate`,
+`vmware_duplicate`) in place of saving a second row that takes over polling.
+
 ### Sign-in refusals and resource replies (26 December 2026)
 
 A refused sign-in during a lockout keeps its 403 reply, and is logged and audited

@@ -4594,6 +4594,12 @@ application resource-provider or WebSocket lifecycle.
 
 ## Current State
 
+### Setup keys read resources (27 December 2026)
+
+A setup key can read `/api/resources` and everything below it. It can't set
+operator state. `AI_SETUP_PATH` in `resourceLinks.ts` is an anchor on the External
+agents settings page, not a resource route.
+
 Guest identity persistence and inventory reconciliation follow the same Software updates stage. When held, preserve canonical slot lookup and avoid reading or creating guest bindings. Host projection suppresses restored APT detail on downgrade while retaining the ordinary count and check time.
 
 Software updates uses `agent.packageUpdates.aptInspectionIssue` to explain a failed development APT check in the machine row and offer local guidance on expansion. Never use a partial inventory as a count. A separate valid Proxmox report can still supply its own count. Consent, identity and connectivity take precedence over inspection guidance.

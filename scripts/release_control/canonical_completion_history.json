@@ -155,6 +155,11 @@
       "incomplete_commit": "b93bb5bdbaa36bd7a6b3d0720daa9f73ed190a2a",
       "completion_commit": "1c0a298671f84a324d69f80e8f181f1cf7c372f8",
       "reason": "Evaluate the zero reduced motion transition, with its frontend-primitives contract, together with the follow-up commit that proves it in the app shell architecture test, as one completion unit. No contract or proof gate is waived."
+    },
+    {
+      "incomplete_commit": "ad39aeb86b3a42d98a6e328664b03dfa3873e03e",
+      "completion_commit": "497b549e4e5a219817bb764c0a9f996ba7fd65d2",
+      "reason": "Evaluate the public guide change for setup keys together with the follow-up commit that records their first version in the api-contracts contract, as one completion unit. No contract or proof gate is waived."
     }
   ]
 }

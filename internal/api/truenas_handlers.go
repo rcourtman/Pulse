@@ -84,6 +84,13 @@ func (h *TrueNASHandlers) HandleAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	for i := range existing {
+		if strings.TrimSpace(existing[i].ID) == instance.ID {
+			writeErrorResponse(w, http.StatusConflict, "truenas_duplicate", "TrueNAS connection ID already exists", nil)
+			return
+		}
+	}
+
 	existing = append(existing, instance)
 	if err := persistence.SaveTrueNASConfig(existing); err != nil {
 		writeErrorResponse(w, http.StatusInternalServerError, "truenas_save_failed", "Failed to save TrueNAS configuration", map[string]string{"error": err.Error()})

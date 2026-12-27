@@ -6414,6 +6414,14 @@ Agent` secondary handoff against the live setup wizard instead of relying
 
 ## Current State
 
+### Agents installed with a setup key (27 December 2026)
+
+A setup key can make a `host` install command, without commands and without
+repairing an agent. Its token carries `proxmox_install_grant_withheld`, so
+`proxmoxInstallGrantEligible` refuses it the Proxmox install grant: the agent
+reports its machine, but can't create or change a Proxmox connection. Agents
+installed by a signed-in administrator keep the grant.
+
 ### A saved connection keeps its proxying agent (26 December 2026)
 
 For a saved PVE or PBS connection, an install grant no longer sets or changes

@@ -377,3 +377,14 @@ export function sessionCanEditOperatorStateRemediation(): boolean {
 }
 
 export { sessionSettingsCapabilities, sessionSettingsCapabilitiesResolved };
+
+/**
+ * Mirrors the gate on creating and revoking API tokens. An unresolved session
+ * withholds it, so nobody is offered a key the server would refuse to make.
+ */
+export function sessionCanManageAPIAccess(): boolean {
+  if (!sessionSettingsCapabilitiesResolved()) {
+    return false;
+  }
+  return !sessionRequiresAuth() || sessionSettingsCapabilities()?.apiAccessWrite === true;
+}

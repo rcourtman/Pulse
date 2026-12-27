@@ -22,6 +22,8 @@ const frontendRoot = path.resolve(__dirname, '..', '..', '..');
 const repoRoot = path.resolve(frontendRoot, '..');
 const runtimeDocsLinkScanTimeoutMs = 15_000;
 
+const installGuide = () => readFileSync(path.join(repoRoot, 'docs', 'INSTALL.md'), 'utf8');
+
 function getRuntimeSourceFiles(dir: string): string[] {
   const entries = readdirSync(dir, { withFileTypes: true });
   const files: string[] = [];
@@ -402,7 +404,7 @@ describe('docsLinks', () => {
   });
 
   it('separates server removal from persistent-data erasure', () => {
-    const installation = readFileSync(path.join(repoRoot, 'docs', 'INSTALL.md'), 'utf8');
+    const installation = installGuide();
     const removal = installation.split('## 🗑️ Uninstall')[1];
     expect(removal).toContain('stops monitoring and alert delivery');
     expect(removal).toContain('Keep persistent\ndata by default');
@@ -436,7 +438,7 @@ describe('docsLinks', () => {
   });
 
   it('bounds container-removal advice to retained persistent mounts', () => {
-    const installation = readFileSync(path.join(repoRoot, 'docs', 'INSTALL.md'), 'utf8');
+    const installation = installGuide();
     const docker = (
       installation.split('### Docker and Compose: retain the data mount')[1] ?? ''
     ).split('### Kubernetes:')[0];
@@ -452,7 +454,7 @@ describe('docsLinks', () => {
   });
 
   it('does not promise Helm retention where the current chart owns the claim', () => {
-    const installation = readFileSync(path.join(repoRoot, 'docs', 'INSTALL.md'), 'utf8');
+    const installation = installGuide();
     const kubernetes = (
       installation.split('### Kubernetes: check claim ownership before uninstalling')[1] ?? ''
     ).split('### Systemd / Proxmox LXC:')[0];
@@ -480,7 +482,7 @@ describe('docsLinks', () => {
   });
 
   it('keeps custom systemd server help on the signed non-root install path', () => {
-    const installation = readFileSync(path.join(repoRoot, 'docs', 'INSTALL.md'), 'utf8');
+    const installation = installGuide();
     const custom = installation
       .split('<summary><strong>Manual or custom systemd services (advanced)</strong></summary>')[1]
       .split('</details>')[0];

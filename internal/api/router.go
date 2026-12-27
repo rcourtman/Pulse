@@ -2596,6 +2596,10 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 				}
 			}
 		}
+		// A setup key reaches only its own list of routes, public ones included.
+		if !admitSetupKeyRequest(w, req) {
+			return
+		}
 		// Check CSRF for state-changing requests.
 		// CSRF is only needed when using session-based auth.
 		skipCSRF := false
