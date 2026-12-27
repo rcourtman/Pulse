@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "bffd7bed994c7dd7697828979410d44dc968b1d5",
+  "verified_at": "2026-12-27T08:23:09Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx": "4947e8d72f5b8a97556d7d89095d1251c0cccd7d0b151196f817113464e900df"
+  },
+  "routes": [
+    "/before/index.html and /after/index.html (AlertSnoozeAction fixture)"
+  ],
+  "viewports": [
+    {
+      "width": 1200,
+      "height": 640
+    },
+    {
+      "width": 390,
+      "height": 640
+    }
+  ],
+  "states": [
+    "Snooze dialog across midnight, callback expiry, reopen after midnight"
+  ],
+  "interactions": [
+    "Select Until tomorrow before clock refresh, inspect submitted date, reopen and select one hour after advancing clock"
+  ],
+  "browsers": [
+    {
+      "engine": "chromium",
+      "version": "141.0.7390.37"
+    }
+  ],
+  "playwright_version": "1.56.1"
+}
