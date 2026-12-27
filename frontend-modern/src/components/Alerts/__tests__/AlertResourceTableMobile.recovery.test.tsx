@@ -54,6 +54,80 @@ const buildTableProps = (overrides: Partial<Parameters<typeof ResourceTable>[0]>
 };
 
 describe('AlertResourceTableMobile recovery and mobile touch targets', () => {
+  it.each(['Backup', 'Snapshot'])('keeps focus on the same guest after a %s edit', (column) => {
+    const [enabled, setEnabled] = createSignal(false);
+    const [visible, setVisible] = createSignal(true);
+    const toggle = (id: string) => {
+      expect(id).toBe(baseResource.id);
+      setEnabled((value) => !value);
+    };
+    const groups = () => ({
+      east: [
+        ...(visible() ? [{ ...baseResource, [column.toLowerCase()]: { enabled: enabled() } }] : []),
+        { ...baseResource, id: '102', name: 'other', displayName: 'other' },
+      ],
+    });
+    render(() => (
+      <ResourceTable
+        {...buildTableProps({ columns: ['Backup', 'Snapshot'] })}
+        groupedResources={groups()}
+        onToggleBackup={toggle}
+        onToggleSnapshot={toggle}
+      />
+    ));
+
+    const button = screen.getByRole('button', { name: column + ' alerts for app-vm-01: Disabled' });
+    button.focus();
+    fireEvent.click(button);
+    expect(button).toHaveFocus();
+    expect(button).toHaveAccessibleName(column + ' alerts for app-vm-01: Enabled');
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+
+    const other = screen.getByRole('button', { name: column + ' alerts for other: Enabled' });
+    other.focus();
+    setEnabled(true);
+    expect(other).toHaveFocus();
+    button.focus();
+    setVisible(false);
+    expect(button).not.toBeInTheDocument();
+    expect(other).not.toHaveFocus();
+  });
+
+  it('does not transfer focus when filtering ambiguous identities down to one card', () => {
+    const peer = { ...baseResource, name: 'peer', displayName: 'peer' };
+    const [rows, setRows] = createSignal([baseResource, peer]);
+    render(() => <ResourceTable {...buildTableProps()} resources={rows()} />);
+    screen.getByRole('button', { name: 'Edit thresholds for app-vm-01' }).focus();
+    setRows([peer]);
+    expect(screen.getByRole('button', { name: 'Edit thresholds for peer' })).not.toHaveFocus();
+  });
+
+  it('refreshes the values on a mounted ungrouped card', () => {
+    const [row, setRow] = createSignal(baseResource);
+    render(() => (
+      <ResourceTable
+        {...buildTableProps()}
+        resources={[row()]}
+        showOfflineAlertsColumn
+        onSetOfflineState={vi.fn()}
+      />
+    ));
+
+    const cpu = screen.getByRole('button', { name: /Edit CPU % threshold for app-vm-01/ });
+    cpu.focus();
+    expect(cpu).toHaveTextContent('92%');
+    setRow({ ...baseResource, thresholds: { cpu: 0 }, disableConnectivity: true });
+    expect(cpu).toHaveFocus();
+    expect(cpu).toHaveTextContent('Off');
+    expect(screen.getByRole('button', { name: 'Offline alerts for app-vm-01: Off' })).toBeEnabled();
+    setRow(baseResource);
+    expect(cpu).toHaveTextContent('92%');
+    expect(
+      screen.getByRole('button', { name: 'Offline alerts for app-vm-01: Warn' }),
+    ).toBeEnabled();
+  });
+
   it('renders an inline Reset filters button in the mobile empty state when onClearFilters is provided', () => {
     const onClearFilters = vi.fn();
     render(() => (

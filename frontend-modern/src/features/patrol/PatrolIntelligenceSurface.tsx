@@ -21,6 +21,7 @@ import { patrolIsOffered } from '@/stores/patrolAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { usePatrolIntelligenceState } from './usePatrolIntelligenceState';
 import { PatrolIntelligenceHeader } from './PatrolIntelligenceHeader';
+import { PatrolIntroduction } from './PatrolIntroduction';
 import { PatrolPageHeader } from './PatrolPageHeader';
 import { PatrolHandledPanel, PatrolLogPanel } from './PatrolLogPanel';
 import { patrolFindingHandoffs } from './patrolFindingHandoffs';
@@ -203,6 +204,7 @@ export function PatrolIntelligenceSurface() {
   return (
     <div class="space-y-3">
       <PatrolPageHeader />
+      <PatrolIntroduction />
       <div role="tablist" aria-label="Patrol workspace" class="flex gap-1 border-b border-border">
         {PATROL_WORKSPACE_VIEWS.map((view) => (
           <button

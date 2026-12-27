@@ -508,6 +508,16 @@ describe('SummarySurface', () => {
     expect(screen.getByTestId('summary-facts')).toHaveTextContent('Health not reported: 1');
   });
 
+  it('introduces itself once, with the start page as the thing to try', () => {
+    open();
+    const introduction = screen.getByTestId('introduction-summary');
+    expect(introduction).toHaveTextContent('your 1 system with the 2 guests and apps on it');
+    expect(screen.getAllByRole('button', { name: 'Make this my start page' })).toHaveLength(1);
+    fireEvent.click(within(introduction).getByRole('button', { name: 'Got it' }));
+    expect(screen.queryByTestId('introduction-summary')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Make this my start page' })).toBeInTheDocument();
+  });
+
   it('is the start page only for someone who asks for it', () => {
     open();
     fireEvent.click(screen.getByRole('button', { name: 'Make this my start page' }));

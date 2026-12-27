@@ -5,6 +5,7 @@ import { Button } from '@/components/shared/Button';
 import { useKioskMode } from '@/hooks/useKioskMode';
 import { sessionCanReadSettings } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { introductionPending } from '@/stores/featureIntroductions';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { patrolWatchStore } from '@/stores/patrolWatches';
 import { formatRelativeTime } from '@/utils/format';
@@ -45,7 +46,11 @@ const PatrolChecksIntroduction: Component = () => {
     }
   };
   return (
-    <Show when={!introduced() && !presentationPolicyIsReadOnly()}>
+    <Show
+      when={
+        !introduced() && introductionPending('patrolWithoutAI') && !presentationPolicyIsReadOnly()
+      }
+    >
       <div
         class="mt-1 flex flex-col gap-2 border-t border-patrol-edge pt-2 max-sm:mt-0 max-sm:pb-2 sm:flex-row sm:items-center sm:gap-4"
         data-testid="patrol-checks-introduction"
