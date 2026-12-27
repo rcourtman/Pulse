@@ -6468,6 +6468,12 @@ Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
 `TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
 `TestTextMasksCredentialsAndLeavesTheRest`.
 
+### Guides state what broader grants allow (27 December 2026)
+
+- `docs/VM_DISK_MONITORING.md` and `docs/AGENT_SECURITY.md` say that `VM.Monitor`
+  on Proxmox VE 8 covers more than reading, and that `--grant-smart` limits the
+  program but not its options. `docs/TRUENAS.md` says why to keep HTTPS on.
+
 ### Install folder hand-over (26 December 2026)
 
 - `pin_install_folder` opens a folder inside the install folder once, refuses a link, and
@@ -6480,6 +6486,15 @@ Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
   JSON, escaped `sig` values and URL passwords without a user name masked.
 Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 `TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Organization addresses are checked at each connection (27 December 2026)
+
+- `PVEInstance`, `PBSInstance`, `PMGInstance` and `EmailConfig` keep the saving
+  person's outbound policy. Clients under a policy resolve a name once, refuse it if any
+  answer is excluded, connect only to the checked addresses and use no web proxy.
+- Addresses a monitored cluster reports are held to the same policy. A member on
+  an excluded address is unavailable, and the rest of the cluster keeps working.
+- `ConsolidatePVEInstances` keeps the narrower policy, so merging never widens one.
 
 ### Copies that stay root (26 December 2026)
 

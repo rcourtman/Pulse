@@ -40,13 +40,13 @@ func TestFetchVerifiedFingerprintRequiresTrustedPeer(t *testing.T) {
 	roots := x509.NewCertPool()
 	roots.AddCert(server.Certificate())
 	trusted := &tls.Config{MinVersion: minimumTLSVersion, RootCAs: roots}
-	if fingerprint, err := fetchFingerprint(context.Background(), server.URL, trusted); err != nil || fingerprint != leaf {
+	if fingerprint, err := fetchFingerprint(context.Background(), server.URL, trusted, nil); err != nil || fingerprint != leaf {
 		t.Fatalf("verified capture of a trusted peer = %q, %v; want %q", fingerprint, err, leaf)
 	}
 	// The fixture certificate names 127.0.0.1 and example.com only.
 	wrongName := strings.Replace(server.URL, "127.0.0.1", "localhost", 1)
 	var hostname x509.HostnameError
-	if fingerprint, err := fetchFingerprint(context.Background(), wrongName, trusted); fingerprint != "" || !errors.As(err, &hostname) {
+	if fingerprint, err := fetchFingerprint(context.Background(), wrongName, trusted, nil); fingerprint != "" || !errors.As(err, &hostname) {
 		t.Fatalf("verified capture accepted a certificate for another name: fingerprint=%q error=%v", fingerprint, err)
 	}
 }

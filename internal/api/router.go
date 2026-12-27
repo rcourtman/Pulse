@@ -733,6 +733,7 @@ func (r *Router) setupRoutes() {
 
 	// Agent execution server for AI tool use
 	r.agentExecServer = agentexec.NewServerWithAdmissionValidator(r.admitAgentExecToken, r.validateAgentExecSession)
+	r.agentExecServer.SetClientIPResolver(GetClientIP)
 	r.agentExecServer.SetProxmoxProxyAdmissionValidator(r.admitProxmoxProxyToken, r.validateProxmoxProxySession)
 	r.agentExecServer.SetCommandAuthorizationVerifier(verifyAndConsumeCommandAuthorization)
 	if r.connectionsHandlers != nil {

@@ -12770,6 +12770,13 @@ secret again once the Issuer URL is a different address, by the rule the server 
 status. The empty sign-in page names `?show_local=true`.
 Proof: `SSOProviderSavedState.test.tsx`, `ssoProviderPresentation.test.ts`.
 
+### TrueNAS connections without HTTPS carry a warning (27 December 2026)
+
+- The TrueNAS editor warns when the saved address would be reached without HTTPS,
+  and never blocks saving. `usesUnencryptedTrueNASConnection` follows the
+  backend's `resolveEndpoint`: a scheme in the host wins over the checkbox, and
+  without a port Pulse uses HTTPS.
+
 ### Summary waits for the alerts, and Back closes an action review (25 December 2026)
 
 `SummarySurface.tsx` reads `activeAlertsHydrationStatus` like the Alerts page. Until the alerts

@@ -2806,6 +2806,10 @@ func (h *ConfigHandlers) handleAutoRegister(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// The setup token has settled the organization by now, whatever the request
+	// named, so this is the first point that knows whose address limits apply.
+	r = r.WithContext(h.runtimeDependencies().RegistrationContext(r.Context()))
+
 	// Resolve the source through the root security policy supplied at wiring time.
 	clientIP := h.runtimeDependencies().ClientIP(r)
 	requestEvent := log.Info()
@@ -3679,6 +3683,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 
 	// Normalize staged PVE config privately before comparing fingerprints or
 	// touching live memory.
+	// getConfig may load the organization, which takes config.Mu itself.
+	savedCfg := h.getConfig(r.Context())
+	config.Mu.RLock()
+	applyRegistrationOutboundPolicy(r.Context(), savedCfg, stagedPVE, stagedPBS)
+	config.Mu.RUnlock()
 	if normalized, changed := config.ConsolidatePVEInstances(stagedPVE); changed {
 		stagedPVE = normalized
 	}

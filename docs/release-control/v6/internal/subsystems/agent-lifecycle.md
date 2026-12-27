@@ -13821,11 +13821,30 @@ Proof: `internal/monitoring/agent_record_owner_test.go`,
 Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 `TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
 
+### Agent connections count against their own client (27 December 2026)
+
+- `internal/agentexec/` counts a command or Proxmox proxy connection against its
+  client address until the agent registers, and against that address and its token
+  afterwards. Connections that never register therefore cannot use up the room
+  registered agents need, and one token still cannot collect unlimited ones.
+- `internal/api/router.go` supplies `GetClientIP`, so agents behind a proxy in
+  `PULSE_TRUSTED_PROXY_CIDRS` no longer share one limit. Forwarded headers from
+  any other peer are ignored.
+- A connection that has not registered within 10 seconds is closed.
+
 ### Pulse's own container waits for a person (26 December 2026)
 
 The Patrol action broker asks for approval before it acts on the container Pulse itself runs in.
 The commands an agent accepts and how it runs them are unchanged.
 Proof: `internal/api/patrol_action_broker_test.go`.
+
+### Registration for an organization follows its address limits (27 December 2026)
+
+- `/api/auto-register` contacts new addresses for an organization under that
+  organization's outbound policy and records it on the connections it adds or
+  moves. The setup token names the organization, so the policy is applied after the
+  token is accepted and not from the request's own header. A registration at a saved connection's own address keeps that
+  connection's policy, so token rotation is unchanged.
 
 ### A lock follows a recreated container (26 December 2026)
 

@@ -174,3 +174,9 @@ This matters only if a script or an AI changes settings through the Pulse API. T
 - **A misspelled setting name returns `400` and saves nothing**, there and in `POST /api/system/settings/update`. Pulse used to report success and ignore it.
 
 If a script has changed single thresholds before, open **Alerts → Thresholds** and check that the others are still there.
+
+### Connections and agents in v6.13.0
+
+- **TrueNAS connections without HTTPS now show a warning.** They keep working. Pulse may send their API key or password unencrypted, so turn on **Use HTTPS** if your TrueNAS supports it.
+- **Agents behind a reverse proxy are limited by their own address.** This applies if the proxy is listed in `PULSE_TRUSTED_PROXY_CIDRS`. Before, all agents behind one proxy shared a single limit on command connections.
+- **Organizations: Proxmox and email connections follow the organization's address limits.** This only matters if you use organizations. It applies when an organization owner or admin adds a connection, changes its address or imports a backup, when a setup script or agent registers a connection for the organization, and when a connection stops going through an agent. Those connections no longer use a web proxy. If one can be reached only through a proxy, ask an instance administrator to save it. These connections also need the Pulse agent to show temperatures, because Pulse no longer reads them over SSH. Connections you already have keep working.

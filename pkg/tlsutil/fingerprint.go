@@ -20,6 +20,9 @@ import (
 
 const minimumTLSVersion = tls.VersionTLS12
 
+// DialContextFunc opens the network connection beneath a TLS or HTTP client.
+type DialContextFunc = func(ctx context.Context, network, address string) (net.Conn, error)
+
 // FingerprintMismatchError identifies a failed local certificate-pin check.
 // Provider response text mentioning a mismatch is not TLS trust evidence.
 type FingerprintMismatchError struct {
@@ -68,9 +71,16 @@ func FetchFingerprint(host string) (string, error) {
 // respecting the caller's cancellation and deadline. The existing five-second
 // capture limit remains an upper bound, not an extension of the caller's budget.
 func FetchFingerprintContext(ctx context.Context, host string) (string, error) {
+	return FetchFingerprintWithDialer(ctx, host, nil)
+}
+
+// FetchFingerprintWithDialer is FetchFingerprintContext over the caller's own
+// dial function, so a connection held to an outbound policy captures its
+// certificate under the same policy. A nil dial uses the ordinary one.
+func FetchFingerprintWithDialer(ctx context.Context, host string, dial DialContextFunc) (string, error) {
 	// Create a TLS connection that explicitly accepts parseable peer certificates
 	// for fingerprint capture without relying on blanket skip-verify alone.
-	return fetchFingerprint(ctx, host, UnverifiedPeerCertificateCaptureTLSConfig())
+	return fetchFingerprint(ctx, host, UnverifiedPeerCertificateCaptureTLSConfig(), dial)
 }
 
 // FetchVerifiedFingerprint captures the same credential-free TLS leaf, but only
@@ -84,10 +94,16 @@ func FetchVerifiedFingerprint(host string) (string, error) {
 // FetchVerifiedFingerprintContext captures a CA-verified TLS leaf while
 // respecting the caller's cancellation and deadline.
 func FetchVerifiedFingerprintContext(ctx context.Context, host string) (string, error) {
-	return fetchFingerprint(ctx, host, &tls.Config{MinVersion: minimumTLSVersion})
+	return FetchVerifiedFingerprintWithDialer(ctx, host, nil)
 }
 
-func fetchFingerprint(ctx context.Context, host string, config *tls.Config) (string, error) {
+// FetchVerifiedFingerprintWithDialer is FetchVerifiedFingerprintContext over
+// the caller's own dial function. A nil dial uses the ordinary one.
+func FetchVerifiedFingerprintWithDialer(ctx context.Context, host string, dial DialContextFunc) (string, error) {
+	return fetchFingerprint(ctx, host, &tls.Config{MinVersion: minimumTLSVersion}, dial)
+}
+
+func fetchFingerprint(ctx context.Context, host string, config *tls.Config, dial DialContextFunc) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -99,15 +115,27 @@ func fetchFingerprint(ctx context.Context, host string, config *tls.Config) (str
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	dialer := &tls.Dialer{
-		NetDialer: &net.Dialer{Timeout: 5 * time.Second},
-		Config:    config,
+	if dial == nil {
+		dial = (&net.Dialer{Timeout: 5 * time.Second}).DialContext
 	}
-	conn, err := dialer.DialContext(ctx, "tcp", targetHost)
+	rawConn, err := dial(ctx, "tcp", targetHost)
 	if err != nil {
 		return "", fmt.Errorf("failed to connect to %s: %w", targetHost, err)
 	}
+	if config.ServerName == "" {
+		serverName, _, splitErr := net.SplitHostPort(targetHost)
+		if splitErr != nil {
+			_ = rawConn.Close()
+			return "", fmt.Errorf("failed to parse host URL: %w", splitErr)
+		}
+		config = config.Clone()
+		config.ServerName = serverName
+	}
+	conn := tls.Client(rawConn, config)
 	defer conn.Close()
+	if err := conn.HandshakeContext(ctx); err != nil {
+		return "", fmt.Errorf("failed to connect to %s: %w", targetHost, err)
+	}
 
 	// Check context wasn't cancelled
 	select {
@@ -117,8 +145,7 @@ func fetchFingerprint(ctx context.Context, host string, config *tls.Config) (str
 	}
 
 	// Get the peer certificates
-	// tls.Dialer.DialContext always returns a *tls.Conn on success.
-	certs := conn.(*tls.Conn).ConnectionState().PeerCertificates
+	certs := conn.ConnectionState().PeerCertificates
 	if len(certs) == 0 {
 		return "", fmt.Errorf("no certificates presented by %s", targetHost)
 	}
@@ -329,6 +356,14 @@ func CreateHTTPClient(verifySSL bool, fingerprint string) *http.Client {
 
 // CreateHTTPClientWithTimeout creates an HTTP client with appropriate TLS configuration and custom timeout
 func CreateHTTPClientWithTimeout(verifySSL bool, fingerprint string, timeout time.Duration) *http.Client {
+	return CreateHTTPClientWithDialer(verifySSL, fingerprint, timeout, nil)
+}
+
+// CreateHTTPClientWithDialer is CreateHTTPClientWithTimeout over the caller's
+// own dial function. The dial function decides which addresses may be reached,
+// so the client then connects directly: a proxy would resolve and contact the
+// destination itself, out of its sight. A nil dial keeps the ordinary behavior.
+func CreateHTTPClientWithDialer(verifySSL bool, fingerprint string, timeout time.Duration, dial DialContextFunc) *http.Client {
 	// Use provided timeout, or default to 60 seconds if not specified
 	if timeout <= 0 {
 		timeout = 60 * time.Second
@@ -349,6 +384,11 @@ func CreateHTTPClientWithTimeout(verifySSL bool, fingerprint string, timeout tim
 		ResponseHeaderTimeout: timeout,          // Honor configured client timeout for slow API response headers
 		ExpectContinueTimeout: 1 * time.Second,
 		TLSClientConfig:       &tls.Config{MinVersion: minimumTLSVersion},
+	}
+
+	if dial != nil {
+		transport.Proxy = nil
+		transport.DialContext = dial
 	}
 
 	if !verifySSL && fingerprint == "" {
