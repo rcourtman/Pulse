@@ -75,12 +75,12 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
     const canWatchdog = canWriteDeadMan();
     if (canDest && canWatchdog) return null;
     if (!canDest && !canWatchdog) {
-      return 'This session can inspect notification destinations, delivery health, and rehearsal results, but changing destinations or running tests requires settings:write, and changing the external watchdog requires monitoring:write.';
+      return 'Read only. Ask an administrator to change destinations, run tests or edit the watchdog.';
     }
     if (!canDest) {
-      return 'This session can update the external watchdog, but changing webhooks, email, Apprise, or sending tests and rehearsals requires settings:write.';
+      return 'You can update the external watchdog. Ask an administrator to change destinations or run tests.';
     }
-    return 'This session can manage webhooks, email, Apprise, and delivery rehearsals, but changing the external watchdog requires monitoring:write.';
+    return 'Ask an administrator to change the external watchdog.';
   };
   const jumpToDestination = (target: DeliveryLogDestinationTarget) => {
     let destinationEl: HTMLElement | null = null;
@@ -193,6 +193,21 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
                 class="rounded-md border border-border bg-surface-alt px-3.5 py-2.5 text-xs leading-5 text-muted"
               >
                 {notice()}
+                <details class="mt-1">
+                  <summary class="min-h-11 w-fit cursor-pointer rounded-xs py-3 text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:py-1 dark:text-blue-300">
+                    Required permissions
+                  </summary>
+                  <Show when={!canWriteDestinations()}>
+                    <p>
+                      Destination changes, tests and rehearsals require <code>settings:write</code>.
+                    </p>
+                  </Show>
+                  <Show when={!canWriteDeadMan()}>
+                    <p>
+                      Watchdog changes require <code>monitoring:write</code>.
+                    </p>
+                  </Show>
+                </details>
               </div>
             )}
           </Show>

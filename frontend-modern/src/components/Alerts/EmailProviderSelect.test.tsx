@@ -137,6 +137,7 @@ describe('EmailProviderSelect', () => {
     render(() => (
       <EmailProviderSelect
         config={makeConfig({
+          minimumSeverity: 'critical',
           tagFilter: ['customer:alpha', 'critical'],
           tagFilterMode: 'all',
         })}
@@ -146,6 +147,12 @@ describe('EmailProviderSelect', () => {
     ));
 
     expect(screen.getByText('Resource tag routing')).toBeInTheDocument();
+    expect(
+      screen.getByText('Leave blank for all resources at the selected severity.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Minimum alert severity' })).toHaveValue(
+      'critical',
+    );
     expect(screen.getByText('customer:alpha')).toBeInTheDocument();
     expect(screen.getByText('critical')).toBeInTheDocument();
 

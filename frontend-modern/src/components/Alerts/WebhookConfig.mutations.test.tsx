@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationsAPI, type Webhook } from '@/api/notifications';
 import { setOrgID } from '@/utils/apiClient';
+import { notificationStore } from '@/stores/notifications';
 import { useAlertWebhookDestinationsState } from '@/features/alerts/useAlertWebhookDestinationsState';
 import { WebhookConfig } from './WebhookConfig';
 
@@ -134,11 +135,14 @@ describe('acknowledged webhook list mutations', () => {
       { expectedOrgID: 'default', retry: false },
     );
     expect(owner.webhooks()).toEqual([{ ...webhook, enabled: false }, secondWebhook, unchanged]);
+    expect(notificationStore.success).not.toHaveBeenCalled();
     expectListLocked();
 
     second.resolve({ ...secondWebhook, enabled: false });
     await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
     expect(owner.webhooks().every((entry) => !entry.enabled)).toBe(true);
+    expect(screen.getByText('0 of 3 webhooks enabled')).toHaveAttribute('aria-live', 'polite');
+    expect(notificationStore.success).not.toHaveBeenCalled();
     expect(NotificationsAPI.updateWebhook).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('button', { name: 'Enable All' })).toBeEnabled();
   });
@@ -195,7 +199,11 @@ describe('acknowledged webhook list mutations', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Some destinations may already have changed',
     );
+    expect(screen.getByRole('alert')).toHaveTextContent('Stopped at Second destination.');
     expect(screen.getByRole('alert')).not.toHaveTextContent('Synthetic receiver detail');
+    expect(notificationStore.success).not.toHaveBeenCalled();
+    expect(notificationStore.error).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').closest('[data-webhook-id]')).toBeNull();
     expect(owner.webhooks()).toEqual([{ ...webhook, enabled: false }, secondWebhook, thirdWebhook]);
     expect(NotificationsAPI.updateWebhook).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
@@ -251,6 +259,11 @@ describe('acknowledged webhook list mutations', () => {
     expect(owner.webhooks()).toEqual([webhook]);
     expect(NotificationsAPI.deleteWebhook).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('alert')).toHaveTextContent('Check the configured destinations');
+    expect(screen.getByRole('alert').closest('[data-webhook-id]')).toHaveAttribute(
+      'data-webhook-id',
+      webhook.id,
+    );
+    expect(notificationStore.error).not.toHaveBeenCalled();
 
     const retry = deferred<{ success: boolean }>();
     vi.mocked(NotificationsAPI.deleteWebhook).mockReturnValueOnce(retry.promise);
@@ -261,6 +274,7 @@ describe('acknowledged webhook list mutations', () => {
     retry.resolve({ success: true });
     await waitFor(() => expect(owner.webhooks()).toEqual([]));
     expect(NotificationsAPI.deleteWebhook).toHaveBeenCalledTimes(2);
+    expect(notificationStore.success).toHaveBeenCalledTimes(1);
   });
 
   it('does not treat an unaccepted deletion response as an acknowledged removal', async () => {

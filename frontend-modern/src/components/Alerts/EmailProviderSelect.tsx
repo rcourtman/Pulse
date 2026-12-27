@@ -61,6 +61,7 @@ import { TagInput } from '@/components/shared/TagInput';
 import { DestinationSeveritySelect } from './DestinationSeveritySelect';
 import { AlertDestinationTestResultBanner } from './AlertDestinationTestResultBanner';
 import {
+  ALERT_DESTINATION_RESOURCE_TAG_HELP,
   getAlertEmailTestGuidance,
   type AlertDestinationTestResult,
 } from '@/utils/alertDestinationsPresentation';
@@ -436,10 +437,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
       <div class="space-y-2 border-t border-border pt-3">
         <div>
           <div class={EMAIL_LABEL_CLASS}>Resource tag routing</div>
-          <p class={formHelpText + ' mt-1'}>
-            Leave empty to receive all alerts. Add tags to deliver only alerts from matching
-            resources.
-          </p>
+          <p class={formHelpText + ' mt-1'}>{ALERT_DESTINATION_RESOURCE_TAG_HELP}</p>
         </div>
         <Show
           when={canWrite()}

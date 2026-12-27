@@ -196,7 +196,7 @@ try {
           await page.waitForFunction(
             () =>
               document.querySelector('input[id^="alert-deadman-url-"]')
-                ?.placeholder === "Configured. Enter a new URL to replace",
+                ?.placeholder === "Replace URL",
           );
           assert.equal(await page.evaluate(() => window.unsaved()), false);
           await pingInput.fill(editedUrl);
@@ -328,7 +328,7 @@ try {
           assert.equal(await pingInput.inputValue(), "");
           assert.equal(
             await pingInput.getAttribute("placeholder"),
-            "Configured. Enter a new URL to replace",
+            "Replace URL",
           );
           assert.equal(
             await page

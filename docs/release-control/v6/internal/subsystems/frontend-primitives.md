@@ -10413,6 +10413,13 @@ Alert feature state owns persistence and entitlement gating; the primitive
 owns presentation only. `alertDestinationsPresentation.test.ts` pins the
 shared vocabulary and the distinct mobile guidance.
 
+The shared selector takes the current severity and attaches the matching
+description through `FormSelect`. Reuse the choices as labels. Avoid listing
+them again below the control. The warning-only exclusion follows that
+selection. The mobile description stays independent. Enabled email and
+Apprise forms use their field labels. A disabled destination has a single
+explanation beside Show settings.
+
 ### Switched-off destinations collapse to one line
 
 `AlertDestinationOffSummary` is the shared off-state body for destination
