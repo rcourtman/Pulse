@@ -2847,10 +2847,16 @@ is source disclosure, not a release qualification or permission to deploy.
 `whatsNewModel.test.ts` verifies the notice and rollout limits remain in the
 post-update packet. Existing exact-candidate release gates remain unchanged.
 
-The Helm chart's default `strategy.type` is `Recreate`: two Pulse pods must
-never run on one data volume during an upgrade. An operator's explicit
-`RollingUpdate` still applies. A release first installed by Helm 4 with an older
-chart needs `--server-side=false` once for this change (`docs/KUBERNETES.md`).
+The Helm chart requires one server and `Recreate` on persistent storage.
+Old values can include `RollingUpdate` and omit the OpenShift profile.
+Keep one writer even with `--reuse-values`. Check agent image and command
+defaults when the old chart used a retired unpinned image.
+
+A Helm rollback replays the selected revision. Keep a revision with
+`Recreate`, the existing image and its matching data before changing
+versions. Returning to v5 needs the data backup and keys as well.
+An older Helm 4 installation can need `--server-side=false` for the
+first strategy change. See `docs/KUBERNETES.md`.
 
 ## Canonical Files
 
