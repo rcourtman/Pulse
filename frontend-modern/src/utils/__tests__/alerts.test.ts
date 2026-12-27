@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createAlertLookup,
   createUnifiedResourceAlertLookup,
   getAlertsForProxmoxNode,
   getAlertsForResource,
@@ -222,6 +223,24 @@ describe('getAlertStyles', () => {
         ),
       ).toEqual(['CPU is hot', 'Disk is full']);
       expect(getAlertsForResource(['resource-1'], alerts, false)).toEqual([]);
+    });
+
+    it('indexes guests once, keeping feed order and counting overlapping IDs once', () => {
+      const alerts = createActiveAlerts(
+        createAlert({
+          id: 'mount',
+          resourceId: 'disk',
+          metadata: { guestResourceId: 'east:pmx:100' },
+        }),
+        createAlert({ id: 'other', resourceId: 'west:pmx:100' }),
+        createAlert({ id: 'cpu', resourceId: 'vm-unified', level: 'critical' }),
+      );
+      const lookup = createAlertLookup(Object.values(alerts));
+      const ids = ['vm-unified', 'east:pmx:100', 'disk', 'disk'];
+      expect(lookup(ids)).toEqual(getAlertsForResource(ids, alerts, true));
+      expect(lookup(['east:pmx:100']).map((alert) => alert.id)).toEqual(['mount']);
+      expect(lookup(['west:pmx:100']).map((alert) => alert.id)).toEqual(['other']);
+      expect(lookup([])).toEqual([]);
     });
 
     it("matches a guest filesystem's alert to the guest it names", () => {
