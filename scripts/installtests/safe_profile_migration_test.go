@@ -1646,7 +1646,7 @@ func TestSafeProfileTrueNASAndImmutableLayoutsRefusedEarly(t *testing.T) {
 					}
 				}
 			}
-			mustWrite(t, filepath.Join(toolsDir, "uname"), "#!/bin/sh\nprintf 'Linux\\n'\n")
+			mustWrite(t, filepath.Join(toolsDir, "uname"), "#!/bin/sh\nif [ \"${1:-}\" = -m ]; then printf 'x86_64\\n'; else printf 'Linux\\n'; fi\n")
 			mustWrite(t, filepath.Join(toolsDir, "hostname"), "#!/bin/sh\nprintf '%s\\n' "+strconv.Quote(tc.hostname)+"\n")
 			mustWrite(t, filepath.Join(toolsDir, "systemctl"), "#!/bin/sh\nif [ \"$1\" = show ]; then exit 0; fi\nprintf 'systemctl %s\\n' \"$*\" >> "+strconv.Quote(filepath.Join(root, "calls.log"))+"\nexit 0\n")
 			mustWrite(t, filepath.Join(toolsDir, "curl"), `#!/bin/sh

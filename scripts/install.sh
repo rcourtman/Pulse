@@ -7344,6 +7344,13 @@ fi
 if [[ "$SAFE_PROFILE_ACTION" == "apply" ]]; then
     safe_profile_platform_supported "$safe_profile_write_probe" ||
         fail "Safe-profile migration is supported only on standard Linux systemd hosts; no broader-privilege fallback was applied" "$EXIT_MISSING_ARGS"
+elif [[ "$UNINSTALL" != "true" ]]; then
+    if [[ "$LEAST_PRIVILEGE" == "true" ]] && ! safe_profile_platform_supported "$safe_profile_write_probe"; then
+        fail "--least-privilege is supported only on standard Linux systemd hosts. This platform keeps the root profile; see docs/AGENT_SECURITY.md for the per-platform privilege model." "$EXIT_MISSING_ARGS"
+    fi
+    if [[ "$PRIVILEGED_HELPER_ENABLED" == "true" ]] && ! safe_profile_platform_supported "$safe_profile_write_probe"; then
+        fail "--enable-privileged-helper is supported only on standard Linux systemd hosts; no broader-privilege fallback was applied" "$EXIT_MISSING_ARGS"
+    fi
 fi
 
 if [[ "$UNINSTALL_ACTION_RUNNER" == "true" ]]; then
