@@ -1,5 +1,8 @@
 import { $RAW, reconcile } from 'solid-js/store';
 
+// Solid takes what `$RAW` returns as already unwrapped.
+const asUnwrapped = <T>(value: T): T => ({ [$RAW]: value }) as unknown as T;
+
 /**
  * `reconcile` by id for rows that hold no store proxies, such as rows just
  * parsed from a response.
@@ -10,11 +13,21 @@ import { $RAW, reconcile } from 'solid-js/store';
  * may have come out of a store still need plain `reconcile`.
  */
 export const reconcilePlainRows = <T extends object>(store: readonly T[], rows: T[]) => {
-  // Solid takes what `$RAW` returns as already unwrapped. The same holds for the
-  // store itself, which it recognizes as the value it already has.
-  const update = reconcile<T[], T[]>({ [$RAW]: rows } as unknown as T[], { key: 'id' });
+  // The store itself is unwrapped too: Solid recognizes it as the value it
+  // already has.
+  const update = reconcile<T[], T[]>(asUnwrapped(rows), { key: 'id' });
   return (current: T[]): T[] => {
     update(current);
     return store as T[];
   };
 };
+
+/**
+ * `reconcile` by id for one row, or one field of a row, that holds no store
+ * proxies. For a path write, `setStore('rows', index, reconcilePlain(row))`,
+ * which has nothing left to unwrap once the row in the store is updated.
+ */
+export const reconcilePlain = <T>(value: T) =>
+  reconcile<T, T>(value !== null && typeof value === 'object' ? asUnwrapped(value) : value, {
+    key: 'id',
+  });

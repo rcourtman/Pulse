@@ -2,15 +2,16 @@ import { createRoot } from 'solid-js';
 import { $RAW, unwrap } from 'solid-js/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-// reconcilePlainRows trusts its rows to hold no store proxy. One that slips
+// reconcilePlainRows and reconcilePlain trust their rows to hold no store proxy. One that slips
 // through can stay inside the raw store, where later updates to it are lost.
 const proxyPaths = (value: unknown, path = 'rows'): string[] => {
   if (value === null || typeof value !== 'object') return [];
   if ((value as Record<symbol, unknown>)[$RAW]) return [path];
   return Object.entries(value).flatMap(([key, child]) => proxyPaths(child, `${path}.${key}`));
 };
-// What each call of reconcilePlainRows was wrongly given.
+// What each call of either one was wrongly given.
 let calls: string[][] = [];
+let plainWrites = 0;
 
 const row = (id: string, cpu: number, extra: object = {}) => ({
   id,
@@ -38,6 +39,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.resetModules();
   calls = [];
+  plainWrites = 0;
   vi.stubGlobal(
     'WebSocket',
     Object.assign(
@@ -67,6 +69,11 @@ const mount = async () => {
       reconcilePlainRows: (store: object[], rows: object[]) => {
         calls.push(proxyPaths(rows));
         return actual.reconcilePlainRows(store, rows);
+      },
+      reconcilePlain: (value: unknown) => {
+        plainWrites += 1;
+        calls.push(proxyPaths(value, 'value'));
+        return actual.reconcilePlain(value);
       },
     };
   });
@@ -185,6 +192,7 @@ it('gives reconcilePlainRows no store proxy from deltas that also change the lis
     snapshot([guest('a', 2), guest('b', 2)]);
     delta({ upserts: [patch('a', 3), patch('b', 3)] });
     delta({ upserts: [patch('a', 4)] });
+    expect(plainWrites).toBeGreaterThan(0);
     expectRows({ a: 4, b: 3 });
     const before = calls.length;
     delta({ upserts: [patch('a', 5), guest('c', 5)] });

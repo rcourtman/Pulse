@@ -1163,6 +1163,14 @@ queued deltas along with the deferral set. Alert application stays live
 mid-gesture. This is a scheduling boundary, not a cost reduction — the
 per-tick reconciliation cost itself remains owned by the
 resource-payload-static-metadata gap.
+A tick that changes 500 rows or more commits its rows first and publishes the
+revision and `lastUpdate` in a task of its own, so input is answered between
+reconciling the rows and redrawing the pages. That second task also waits while
+operator input is active. The revision counter and changed-id history advance
+with the rows, so a consumer that reads in between catches up through them.
+Rows that come out of the delta merge hold no store proxies and must be
+committed through `frontend-modern/src/utils/reconcilePlainRows.ts`, not a plain
+`reconcile`, whose unwrap pass walks every field of every changed row.
 These rules must be proved against a 50-node fixture and may not be replaced by
 blank-row virtualization or a second page-local polling path.
 
