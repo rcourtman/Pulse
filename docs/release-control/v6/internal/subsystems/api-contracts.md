@@ -16334,7 +16334,14 @@ reports it. `status.gap` of `/api/ai/patrol/updates` covers it. Proof: `patrol_u
 
 An empty APT result has `status.local_lists` if Pulse cannot tell when those
 lists were refreshed. `status.check_missed` takes priority when a scheduled
-check could not confirm the count. Both fields are optional.
+check could not confirm the count. Both fields are optional. `status.local_lists`
+is left out when Patrol's own last run fetched the lists, and `status.reboot_required`
+also covers a container that its node's agent looks into.
+
+An action that could not refresh the package lists has the reason code
+`package_index_refresh_failed`, or `package_index_refresh_` followed by `dns_failed`,
+`unreachable`, `rejected`, `untrusted` or `disk_full`. An older agent sends only the
+first.
 
 ### A recovery session administers Pulse (25 December 2026)
 

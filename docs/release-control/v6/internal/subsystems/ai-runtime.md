@@ -9914,3 +9914,10 @@ that instruction to a model. `WaitsForModel` is true while no model is ready for
 node's agent isn't the `pulse-agent` service gets that reason from `PatrolContainerCheckProblem`.
 Proof: `TestPatrolWatchesEverythingWithoutAModel`, `TestPatrolWatchForEverythingNeverWidensTheRequest`,
 `TestPatrolRoundDoesNotVouchForWhatNobodyChecked`.
+
+### What Patrol knows from its own update runs (27 December 2026)
+
+A schedule whose last run looked for updates or installed them has just fetched the package lists, so
+neither the schedule nor the round says that nobody can tell their age. A failed refresh keeps
+`check_missed`, and the run names the cause from the agent's closed reason code. Proof:
+`TestPatrolRoundDoesNotTrustAZeroAfterAFailedRefresh`, `TestPatrolUpdateNamesTheCauseOfAFailedRefresh`.

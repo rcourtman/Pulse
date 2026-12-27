@@ -6525,10 +6525,22 @@ or `package_manager_busy` for a lock, without a started mutation. For the first
 refusal Patrol points to the local agent log. APT output stays there. APT exits 0
 when a repository can't be refreshed, so a refresh with a failed source counts
 as incomplete: updates it did find can still be installed, and an empty result is
-refused as `package_index_refresh_failed`. A complete refresh is recorded in
+refused as `package_index_refresh_failed`, or as one of the codes that name a
+cause APT is known to report: `package_index_refresh_dns_failed`,
+`package_index_refresh_unreachable`, `package_index_refresh_rejected`,
+`package_index_refresh_untrusted` and `package_index_refresh_disk_full`. The code
+is all that leaves the machine, since APT's words can name a private repository.
+A complete refresh is recorded in
 `/var/lib/apt/periodic/update-success-stamp`, which is what the list age is read
 from. `Dir::Bin::ischroot=/bin/false` keeps Ubuntu's phased updates the same
 inside and outside the sandbox.
+
+For a container the node's agent reads `/run/reboot-required` and
+`/run/reboot-required.pkgs` with one fixed `head` command. A list of only kernels
+or microcode asks for nothing, because a container runs the node's kernel. While a
+restart is due that one question is asked again every five minutes, so the note goes
+soon after the restart. No answer keeps the last one. Proof:
+`container_package_updates_test.go`.
 
 The package unit does not name `User=root`. Beside the sandbox properties that
 makes systemd drop CAP_SETUID, APT cannot switch to its `_apt` user, and every

@@ -12210,3 +12210,10 @@ Proof: `TestResourceListLeavesOutOnlyTheResourceItCannotEncode`.
 `SummarySurface.tsx` shows a one-time introduction with the number of systems, guests and apps
 from the model it already builds. It reads no new resource field and does not change what is
 listed. Proof: `features/summary/__tests__/SummarySurface.test.tsx`.
+
+### Restart and refresh facts of a container (27 December 2026)
+
+`proxmox.packageUpdates.rebootRequired` is set from what the node's agent reads inside the container. A
+kernel alone doesn't set it. The action result keeps the agent's reason code for a failed refresh as sent,
+and the cause is worded only where it is shown. Proof: `container_package_updates_test.go` and
+`aptActionPresentation.test.ts`.

@@ -385,6 +385,21 @@ func TestPatrolUpdateSaysPlainlyWhyNothingChanged(t *testing.T) {
 	}
 }
 
+func TestPatrolUpdateNamesTheCauseOfAFailedRefresh(t *testing.T) {
+	for code, want := range map[string]string{
+		agentexec.ActionRefusalPackageRefreshDNS:         "DNS",
+		agentexec.ActionRefusalPackageRefreshUnreachable: "couldn't connect",
+		agentexec.ActionRefusalPackageRefreshRejected:    "refused the request",
+		agentexec.ActionRefusalPackageRefreshUntrusted:   "signature",
+		agentexec.ActionRefusalPackageRefreshDiskFull:    "disk is full",
+	} {
+		got := patrolUpdateRefusal(code, "phase=refresh")
+		if !strings.Contains(got, want) || !strings.Contains(got, "couldn't refresh its package lists") || strings.Contains(got, "agent's log") {
+			t.Errorf("%s: %q", code, got)
+		}
+	}
+}
+
 func TestPatrolUpdateSaysHowToAllowUpdateChecks(t *testing.T) {
 	f := newUpdateInstallerFixture(t, func(resource *unified.Resource) {
 		resource.Agent.PackageUpdates, resource.Agent.APTCheckState = nil, "disabled"
@@ -477,6 +492,7 @@ func TestPatrolLooksForUpdatesWithoutInstallingThem(t *testing.T) {
 func TestPatrolUpdatesAContainerThroughItsNode(t *testing.T) {
 	inside := func(resource *unified.Resource) {
 		updates := resource.Agent.PackageUpdates
+		updates.RebootRequired = true
 		resource.Type, resource.Agent, resource.Name = unified.ResourceTypeSystemContainer, nil, "pihole"
 		resource.Sources = []unified.DataSource{unified.SourceProxmox}
 		resource.SourceStatus = map[unified.DataSource]unified.SourceStatus{unified.SourceProxmox: {Status: "online", LastSeen: resource.LastSeen}}
@@ -492,6 +508,9 @@ func TestPatrolUpdatesAContainerThroughItsNode(t *testing.T) {
 		t.Fatalf("an agent that can't reach into containers: %+v", status)
 	}
 	support(agentexec.HostPackageUpdateSupport{Ready: true, Containers: true})
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); !status.RebootRequired {
+		t.Fatalf("the container needs a restart: %+v", status)
+	}
 	run, _ := f.install(true)
 	if run.State != ai.PatrolUpdateInstalled || len(f.agent.requests) != 1 || f.agent.requests[0].ContainerVMID != 105 || f.agent.agentID != "agent-1" {
 		t.Fatalf("run = %+v, requests %+v to %q", run, f.agent.requests, f.agent.agentID)

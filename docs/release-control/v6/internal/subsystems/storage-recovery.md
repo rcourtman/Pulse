@@ -11290,3 +11290,9 @@ Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.
 without raising anything. Rollups, retention and coverage are only read. Backup-age alerts still judge only
 backups Pulse has found, so a guest without any is listed under Coverage and raises none.
 Proof: `TestPreviewBackupAlerts`, `TestRecoveryAlertPreviewCountsWhatASaveWouldRaise`.
+
+### Reasons for a failed package refresh (27 December 2026)
+
+`packageRefreshCause` in `internal/api/host_update_action_executor.go` words the causes of a failed package
+refresh for both Patrol and the action history. Package cache cleanup and its reason codes are unchanged.
+Proof: `TestHostPackageCheckSaysWhyItFailed`.

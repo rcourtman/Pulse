@@ -113,7 +113,7 @@ func TestPackageInstallIsVerifiedWhenEverythingIsInstalled(t *testing.T) {
 }
 
 func TestPackageRefreshThatMissedARepository(t *testing.T) {
-	missed := packageUpdateCommandResult{stderr: "W: Failed to fetch http://repo/InRelease  Could not connect\n" +
+	missed := packageUpdateCommandResult{stderr: "W: Failed to fetch http://repo/InRelease  Something new\n" +
 		"W: Some index files failed to download. They have been ignored, or old ones used instead.\n"}
 	for name, test := range map[string]struct {
 		before    string
@@ -136,6 +136,27 @@ func TestPackageRefreshThatMissedARepository(t *testing.T) {
 				t.Fatalf("refreshed = %t, result = %#v", refreshed, result)
 			}
 		})
+	}
+}
+
+func TestPackageRefreshSaysWhyItFailed(t *testing.T) {
+	for stderr, want := range map[string]string{
+		"W: Failed to fetch http://deb.example/InRelease  Temporary failure resolving 'deb.example'\n":                                                              agentexec.ActionRefusalPackageRefreshDNS,
+		"W: Failed to fetch http://deb.example/InRelease  Could not connect to deb.example:80 (192.0.2.1), connection timed out\n":                                  agentexec.ActionRefusalPackageRefreshUnreachable,
+		"E: Failed to fetch https://deb.example/InRelease  401  Unauthorized [IP: 192.0.2.1 443]\nE: The repository 'https://deb.example x' is not signed.\n":       agentexec.ActionRefusalPackageRefreshRejected,
+		"W: GPG error: http://deb.example InRelease: The following signatures couldn't be verified because the public key is not available: NO_PUBKEY 0123456789\n": agentexec.ActionRefusalPackageRefreshUntrusted,
+		"E: Write error - write (28: No space left on device)\n":                                                                                                    agentexec.ActionRefusalPackageRefreshDiskFull,
+		"E: Could not get lock /var/lib/apt/lists/lock. It is held by process 12\n":                                                                                 agentexec.ActionRefusalPackageManagerBusy,
+		"E: Something new\n": agentexec.ActionRefusalPackageIndexRefreshFailed,
+	} {
+		script := &aptScript{refresh: packageUpdateCommandResult{stderr: stderr, exitCode: 100, err: errors.New("exit status 100")}}
+		result := script.apply(t, script.manager())
+		if result.Success || result.MutationStarted || result.ReasonCode != want {
+			t.Errorf("%q: %q, want %q", stderr, result.ReasonCode, want)
+		}
+		if strings.Contains(result.Error, "deb.example") {
+			t.Errorf("the repository's name left the machine: %q", result.Error)
+		}
 	}
 }
 

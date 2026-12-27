@@ -29,6 +29,25 @@ var containerPackageCommands = [][]string{
 	{"dpkg", "--audit"},
 	{"cat", "/etc/os-release"},
 	{"ls", "-lan", "--time-style=+%s", aptListsDir},
+	containerRestartCommand,
+}
+
+// containerRestartCommand names each of the two files that is there, also an
+// empty one.
+var containerRestartCommand = []string{"head", "-v", "-c", "8192", "/run/reboot-required", "/run/reboot-required.pkgs"}
+
+// containerNeedsRestart reads which packages asked for a restart. A container
+// runs the node's kernel, so a kernel in that list asks for nothing here.
+func containerNeedsRestart(output string) bool {
+	_, listed, found := strings.Cut(output, "==> /run/reboot-required.pkgs <==")
+	packages := strings.Fields(listed)
+	if !found || len(packages) == 0 {
+		return strings.Contains(output, "==> /run/reboot-required <==")
+	}
+	return slices.ContainsFunc(packages, func(name string) bool {
+		return !strings.HasPrefix(name, "linux-") && !strings.HasPrefix(name, "pve-kernel") &&
+			!strings.HasPrefix(name, "proxmox-kernel") && !strings.HasSuffix(name, "-microcode")
+	})
 }
 
 // isContainerPackageInvocation accepts `pct exec <vmid> -- ` followed by one of
@@ -113,9 +132,16 @@ func (c *containerPackageUpdates) manager(vmid int) *packageUpdateManager {
 	manager.maintenance = c.maintenance
 	manager.logger = c.logger.With().Int("container", vmid).Logger()
 	manager.lookPath = func(name string) (string, error) { return name, nil }
-	// A container runs the node's kernel, so its updates never need a restart
-	// of their own.
+	// The files of the node say nothing about the container.
 	manager.stat = func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
+	manager.restartNeeded = func(ctx context.Context) (bool, bool) {
+		result := manager.run(ctx, nil, containerRestartCommand[0], containerRestartCommand[1:]...)
+		// head answers 1 when one of the files is not there.
+		if result.exitCode != 0 && result.exitCode != 1 {
+			return false, false
+		}
+		return containerNeedsRestart(result.stdout), true
+	}
 	manager.run = func(ctx context.Context, env []string, name string, args ...string) packageUpdateCommandResult {
 		if name == "apt-get" {
 			env = append([]string{"LC_ALL=C"}, env...)
