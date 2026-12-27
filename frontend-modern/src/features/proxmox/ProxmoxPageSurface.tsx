@@ -78,6 +78,7 @@ import type { Resource } from '@/types/resource';
 import { updateStore } from '@/stores/updates';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
+  buildProxmoxNodeLabel,
   describeFailedProxmoxVeReadings,
   describeOfflineProxmoxVeReadings,
   describeStaleProxmoxVeReadings,
@@ -692,8 +693,9 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
   const selectedNodeLabel = createMemo(() => {
     const scope = selectedScope();
     if (!scope) return null;
+    const node = selectedNode();
+    if (node) return buildProxmoxNodeLabel(currentModel().pveNodes)(node);
     return (
-      selectedNode()?.name ||
       workloadsState.hostFilterConfig()?.options.find((option) => option.value === scope)?.label ||
       scope
     );

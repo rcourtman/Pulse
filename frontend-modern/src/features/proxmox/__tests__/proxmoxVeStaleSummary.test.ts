@@ -186,6 +186,19 @@ describe('offline nodes', () => {
     expect(summary.collectionErrorNodes.map((n) => n.name)).toEqual(['pve1']);
   });
 
+  it('only suppresses guest warnings attributable to the offline connection', () => {
+    const nodes = [
+      node('site-a', 'a', 'offline', 'stale', 'pve'),
+      node('site-b', 'b', 'online', 'online', 'pve'),
+    ].map((n) => ({ ...n, clusterId: 'production' }));
+    const guests = ['a', 'b', undefined].map((instance, i) => ({
+      ...guest('vm-' + i, '', 'pve'),
+      clusterId: 'production',
+      proxmox: { instance, nodeName: 'pve' },
+    }));
+    expect(summarizeProxmoxVeReadings(nodes, guests, getIssue).collectionErrorGuestCount).toBe(2);
+  });
+
   it('does not blame an offline node for guests of a namesake on another connection', () => {
     const summary = summarizeProxmoxVeReadings(
       [
