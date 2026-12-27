@@ -80,6 +80,8 @@ vi.mock('../PatrolRoundsPanel', () => ({
       {props.review?.({ id: 'f1' })}
     </div>
   ),
+}));
+vi.mock('../PatrolChecksPanel', () => ({
   PatrolChecksPanel: () => <div>What Patrol checks</div>,
 }));
 
@@ -162,8 +164,8 @@ vi.mock('@/stores/patrolAttention', () => ({
 }));
 
 vi.mock('@/components/shared/Button', () => ({
-  Button: (props: { onClick?: () => void; children?: JSX.Element }) => (
-    <button type="button" onClick={() => props.onClick?.()}>
+  Button: (props: { 'aria-label'?: string; onClick?: () => void; children?: JSX.Element }) => (
+    <button type="button" aria-label={props['aria-label']} onClick={() => props.onClick?.()}>
       {props.children}
     </button>
   ),
@@ -209,13 +211,12 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     vi.restoreAllMocks();
   });
 
-  it('keeps outcome guidance in the opener instead of repeating it above a concrete approval handoff', () => {
+  it('leaves out the general guidance above a concrete approval handoff', () => {
     const [count, setCount] = createSignal(1);
     patrolState.approvalCount = count;
     window.history.replaceState(null, '', '/patrol/activity');
     renderSurface();
     fireEvent.click(screen.getByRole('button', { name: /^Everything Patrol found/ }));
-    expect(screen.getByText(/Mark a problem as solved or expected/)).toBeInTheDocument();
     expect(screen.queryByText(/Finding options on an open problem/)).not.toBeInTheDocument();
     expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
     setCount(0);
@@ -231,7 +232,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     expect(screen.getByTestId('finding-review')).toHaveAttribute('data-only', 'true');
     // One list. The one with filters and history is in Activity.
     expect(screen.queryByTestId('patrol-workspace')).not.toBeInTheDocument();
-    expect(screen.getByText(/58 active alerts are in Alerts\./)).toBeInTheDocument();
+    expect(screen.getByText('Look into 58 active alerts')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Open scoped finding options' }),
     ).not.toBeInTheDocument();
