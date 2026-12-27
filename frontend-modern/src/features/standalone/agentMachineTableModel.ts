@@ -6,6 +6,7 @@ import { isPhysicalDiskTemperatureCurrent } from '@/features/storageBackups/disk
 import { getFullestDiskPercent } from '@/utils/filesystemByteUsage';
 import { formatBytes, normalizeDiskArray } from '@/utils/format';
 import { asTrimmedString } from '@/utils/stringUtils';
+import { compareNatural } from '@/utils/naturalCompare';
 import { getStandaloneMachineStaleness } from './standaloneStaleness';
 
 export type AgentMachineColumnId =
@@ -253,10 +254,10 @@ const getLastKnownSmartTemperatureReadings = (machine: Resource): SmartTemperatu
   );
 
 const byHighestTemperature = (left: TemperatureReading, right: TemperatureReading): number =>
-  right.value - left.value || left.label.localeCompare(right.label, undefined, { numeric: true });
+  right.value - left.value || compareNatural(left.label, right.label);
 
 const byLabel = (left: TemperatureReading, right: TemperatureReading): number =>
-  left.label.localeCompare(right.label, undefined, { numeric: true });
+  compareNatural(left.label, right.label);
 
 const formatTemperatureValue = (reading: TemperatureReading): string =>
   `${Math.round(reading.value)}°C`;
@@ -894,7 +895,7 @@ const compareText = (
   if (!leftValue && !rightValue) return 0;
   if (!leftValue) return 1;
   if (!rightValue) return -1;
-  const result = leftValue.localeCompare(rightValue, undefined, { numeric: true });
+  const result = compareNatural(leftValue, rightValue);
   return direction === 'asc' ? result : -result;
 };
 

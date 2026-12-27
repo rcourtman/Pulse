@@ -622,6 +622,20 @@ coalescing or the stored format, and it is not a shutdown flush.
 `TestIncidentStoreFlushJoinsQueuedSave` proves the join covers a queued save
 that has not started.
 
+### Learned pattern and correlation checkpoints
+
+The pattern and correlation detectors write their whole file for every save, so
+`internal/ai/spacedsave` saves the first new alert at once and later ones at most
+once a minute. `PatrolService.Stop` flushes what still waits, also when Patrol was
+not running. A crash can lose up to a minute of learned alert events; alert history
+itself has its own store. Alerts on many machines at once make a pair of every two, so
+the correlation detector keeps at most 50,000 pairs in memory and 8,000 in
+`ai_correlations.json`: the ones seen most often, then the most recent. That keeps
+the file below the 10 MiB above which it is not read at all. Proof:
+`internal/ai/spacedsave/saver_test.go`,
+`internal/ai/correlation/detector_storm_test.go` and
+`internal/ai/patterns/detector_save_test.go`.
+
 ### Process-wide memory ID ownership
 
 `internal/ai/memory` preserves random UUID incident and incident-event IDs from
@@ -9697,7 +9711,8 @@ Proofs: `patrol_update_month_test.go`, `patrol_rounds_test.go`, `patrol_update_m
 
 ### What somebody set aside, and new containers (25 December 2026)
 
-A round reads the operator state that findings read, through `OperatorStateProjectionFor`. Muted,
+A round reads the operator state that findings read, through `OperatorStateProjectionFor`, and only for a
+resource with a note or a problem, because nothing else can be quieted. Muted,
 retired and maintenance cover every check, expected offline covers `running`. Such a check is `ok`
 and its summary starts with the reason. The log neither opens nor closes a problem from it, and
 what a person accepted stays accepted. `LookAgainSoon` makes the next round due after a change.

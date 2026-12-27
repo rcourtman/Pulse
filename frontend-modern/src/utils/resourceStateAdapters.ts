@@ -1161,7 +1161,7 @@ const FAST_MERGE_PLATFORM_DATA_KEYS = new Set(['diskRead', 'diskWrite', 'network
 // O(1) escape from a Solid store proxy; identity for plain values. Never use
 // store `unwrap` here: it deep-walks plain objects, which is the cost this
 // path exists to avoid.
-const rawStoreValue = <T>(value: T): T =>
+export const rawStoreValue = <T>(value: T): T =>
   (value != null && ((value as { [$RAW]?: T })[$RAW] as T)) || value;
 
 // Display rows the delta merge itself built from a previous display row. Only
@@ -1370,7 +1370,11 @@ const applyFastResourceMergePatch = (
             facet.merge(
               clonePlainValue(incomingMirror),
               asRecord(existingPlatformData?.[key]) ??
-                asRecord(asRecord(canonicalizeLegacyPlatformData(existing))?.[key]),
+                asRecord(
+                  asRecord(canonicalizeLegacyPlatformData(rawExisting as unknown as Resource))?.[
+                    key
+                  ],
+                ),
             ),
           )
         : undefined;

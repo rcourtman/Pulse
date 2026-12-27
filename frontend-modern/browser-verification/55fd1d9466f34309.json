@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "base_sha": "5aa077dfb4b79927778b97048664eea28ce3b3ce",
+  "verified_at": "2026-12-27T10:24:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/BackupGuestFreshnessOverridesCard.tsx",
+    "frontend-modern/src/components/shared/commandPaletteModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/guestBackupFreshnessModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsDockerData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsGuestData.ts",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsResourceModel.ts",
+    "frontend-modern/src/features/standalone/agentMachineTableModel.ts",
+    "frontend-modern/src/features/standalone/standalonePageModel.ts",
+    "frontend-modern/src/hooks/useUnifiedResources.ts",
+    "frontend-modern/src/stores/websocket.ts",
+    "frontend-modern/src/utils/naturalCompare.ts",
+    "frontend-modern/src/utils/reconcilePlainRows.ts",
+    "frontend-modern/src/utils/resourceStateAdapters.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/BackupGuestFreshnessOverridesCard.tsx": "0238afc1504cf5379158362232dba579007d975e17f1040ee3d6796d5189e057",
+    "frontend-modern/src/components/shared/commandPaletteModel.ts": "b34dfa429e65fedfae2f86217b1227dcc1473fc2c8a898c9b0ff26d197d6b28a",
+    "frontend-modern/src/features/alerts/thresholds/guestBackupFreshnessModel.ts": "bf6ec5cef940b4fc47cd69403d4845371d933cfc68ed902d34bad0d68b32cb51",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsDockerData.ts": "b522f035b544007d27a2981abf798c1167700a154f607e3bc5f0e837af50982d",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsGuestData.ts": "7f304d75932ac155e605ebf0ca42babc3960488f1d435a890591484cd2c7ad9d",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsResourceModel.ts": "acf9dfc91a162cc138d02231f3a36c69012a595b0b14f9bcf8313127234614f2",
+    "frontend-modern/src/features/standalone/agentMachineTableModel.ts": "9cf728623616645a8ed12ca032d1bf60b756d8b82f9420a5bd243596dadf86ba",
+    "frontend-modern/src/features/standalone/standalonePageModel.ts": "0c58140c7e7ebf7e4cec1973218ac72c81fabbbe9a0067af4b9259db737b6bf3",
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "330f36bddf1d3a8ad57c1bfa9aa5695ba9e3ac5d8e655b8feaf0541509a2ccda",
+    "frontend-modern/src/stores/websocket.ts": "bff621fbeccca846e592330e0142fa01bd9defb0ff1672144a774df88d656aa6",
+    "frontend-modern/src/utils/naturalCompare.ts": "deff2b1dad88ea7ba8428faf31dda1a09e28e82854ebefcd0eeb6f914a18759f",
+    "frontend-modern/src/utils/reconcilePlainRows.ts": "3d07e9a7f5d42235572bc5c571a7e77d0ff8396effd76e7c143c327e1f658f94",
+    "frontend-modern/src/utils/resourceStateAdapters.ts": "c60058ca2607195609941002ae31f8fd25fe85f3bbe019f846b39c529ee5f64d"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker/overview",
+    "/standalone/machines",
+    "/alerts/overview",
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/docker"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 664
+    }
+  ],
+  "states": [
+    "Built app of these fixes on main against a mock estate of about 2,500 guests, 1,600 containers and 130 machines, with live updates arriving, in the light theme at 1440 px and the dark theme at 390 px. Each page showed its content, none scrolled sideways, and none raised a page error. Chromium emulation only."
+  ],
+  "interactions": [
+    "Watched each page until live updates had changed its readings at both widths.",
+    "Searched Machines, the Proxmox thresholds and the Docker thresholds at both widths. Each list narrowed to the matches and the typed text stayed.",
+    "Searched with Ctrl+K at 1440 px and opened the first match with Enter.",
+    "Chose a guest in the backup freshness picker at both widths and waited through live updates. The choice stayed. Added the guest, typed 48 fresh hours, and the value stayed through more updates. The change was not saved."
+  ]
+}
