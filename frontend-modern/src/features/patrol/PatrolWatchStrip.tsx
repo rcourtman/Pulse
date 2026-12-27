@@ -2,7 +2,6 @@ import { Show, createMemo, createSignal, type Component } from 'solid-js';
 import { A } from '@solidjs/router';
 import { PulsePatrolLogo } from '@/components/Brand/PulsePatrolLogo';
 import { Button } from '@/components/shared/Button';
-import { HelpIcon } from '@/components/shared/HelpIcon';
 import { useKioskMode } from '@/hooks/useKioskMode';
 import { sessionCanReadSettings } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
@@ -54,35 +53,20 @@ const PatrolChecksIntroduction: Component = () => {
       }
     >
       <div
-        class="flex items-center gap-2 border-t border-border sm:mt-1 sm:gap-4 sm:pt-1.5"
+        class="mt-1 flex flex-col gap-2 border-t border-patrol-edge pt-2 max-sm:mt-0 max-sm:pb-2 sm:flex-row sm:items-center sm:gap-4"
         data-testid="patrol-checks-introduction"
       >
-        <p class="min-w-0 flex-1 text-muted max-sm:text-xs">
-          <span class="font-medium text-base-content">
-            New: everyday checks run every few minutes.
-          </span>
-          <span class="max-sm:hidden">
-            {' '}
-            They use no AI, change nothing and send no notifications.
-          </span>
-          <span class="sm:hidden">
-            {' '}
-            <HelpIcon
-              class="-my-4 -ml-3 align-middle"
-              inline={{
-                title: 'Everyday checks',
-                description:
-                  'Patrol looks for problems in everything Pulse monitors. The checks use no AI, change nothing and send no notifications.',
-              }}
-            />
-          </span>
+        <p class="min-w-0 flex-1 text-muted">
+          <span class="font-medium text-base-content">New: everyday checks.</span> Every few
+          minutes, Patrol looks for problems in everything Pulse monitors. This uses no AI, changes
+          nothing and sends no notifications.
         </p>
-        <div class="flex shrink-0 gap-1 sm:gap-2">
+        <div class="flex shrink-0 gap-2">
           <Show when={sessionCanManagePatrolObjectives()}>
             <Button
-              variant="ghost"
+              variant="secondary"
               size="sm"
-              class="min-h-11 px-2! sm:min-h-0"
+              class="min-h-11 sm:min-h-0"
               isLoading={saving()}
               onClick={() => void turnOff()}
             >
@@ -90,9 +74,9 @@ const PatrolChecksIntroduction: Component = () => {
             </Button>
           </Show>
           <Button
-            variant="ghost"
+            variant="primary"
             size="sm"
-            class="min-h-11 px-2! sm:min-h-0"
+            class="min-h-11 sm:min-h-0"
             disabled={saving()}
             onClick={() => setIntroduced(true)}
           >
@@ -142,13 +126,13 @@ export const PatrolWatchStrip: Component<{ resourceIds: readonly string[] }> = (
       >
         <div class="flex items-center gap-2">
           <PulsePatrolLogo class="h-4 w-4 shrink-0" decorative />
-          <p class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-muted max-sm:gap-x-1.5 max-sm:text-xs">
+          <p class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-muted max-sm:py-1">
             <span class="text-base-content">
               <Show
                 when={looked() > 0}
                 fallback={`${describePatrolWatchCount(watches(), 'here')}.`}
               >
-                Patrol checks {looked()} {looked() === 1 ? 'thing' : 'things'}
+                Patrol is looking after {looked()} {looked() === 1 ? 'thing' : 'things'}
                 <span class="max-sm:hidden"> here</span>.
               </Show>
             </span>
@@ -167,9 +151,8 @@ export const PatrolWatchStrip: Component<{ resourceIds: readonly string[] }> = (
           </p>
           {/* AppLayout keeps view-only screens off Patrol's page. */}
           <Show when={!kioskMode() && sessionCanReadSettings()}>
-            <A href={buildPatrolWorkspacePath('inbox')} class={LINK_CLASS} aria-label="Open Patrol">
-              <span class="sm:hidden">Open</span>
-              <span class="max-sm:hidden">Open Patrol</span>
+            <A href={buildPatrolWorkspacePath('inbox')} class={LINK_CLASS}>
+              Open Patrol
             </A>
           </Show>
         </div>

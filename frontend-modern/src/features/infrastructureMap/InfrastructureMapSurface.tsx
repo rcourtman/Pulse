@@ -37,7 +37,7 @@ import { Button, ButtonLink } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { FilterButtonGroup } from '@/components/shared/FilterButtonGroup';
 import { FeaturePreviewTag } from '@/components/FeatureRelease';
-import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { hideTooltip, showPressedTooltip } from '@/components/shared/Tooltip';
@@ -2976,15 +2976,14 @@ export function InfrastructureMapSurface(
               </p>
             }
           >
-            <DisclosureNotice
+            <InlineNotice
               tone="warning"
               role="status"
               icon={<TriangleAlertIcon class="h-4 w-4" aria-hidden="true" />}
               data-testid="infrastructure-map-stale-notice"
-              headline={notice().headline}
             >
-              {notice().detail}
-            </DisclosureNotice>
+              <strong>{notice().headline}</strong> {notice().detail}
+            </InlineNotice>
           </Show>
         )}
       </Show>
