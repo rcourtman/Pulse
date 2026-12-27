@@ -2287,6 +2287,13 @@ with missing, unknown, or unrelated scopes fail closed.
     `remoteControl` or `commandsEnabled` must not be used to imply that a
     desired server state is already enforced on the agent when the applied
     report is missing or divergent.
+    Token conflict advice requires exactly two distinct, unexpired legacy
+    command tokens bound to this agent and scoped exclusively to the
+    current organization. One must be the reporting token. A collector
+    and an action runner can legitimately share an agent. The reason
+    contains no credential identifiers, names or hints. It cannot change
+    bindings or grant access. Revocation requires separate confirmation
+    in API Access.
     Report branding settings are also a trust-surface payload because they
     can carry operator-authored names and logo material into generated PDFs.
     `reportBranding` updates must validate object shape, supported keys,
