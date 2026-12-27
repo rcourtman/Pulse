@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "base_sha": "aeb1de6f7c0b097b9dbb2a6e9d25e7ce520a2c18",
+  "verified_at": "2026-12-26T11:41:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Login.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Login.tsx": "d451086971ba7892a5bfdc6ff666f8466e30cd1c5920152b053a97f46d796367"
+  },
+  "routes": [
+    "/proof.html (isolated Login with synthetic /api/login replies)"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 375,
+      "height": 667
+    }
+  ],
+  "states": [
+    "Desktop Chromium light and narrow WebKit dark: local sign-in, pending, invalid credentials with attempts left, temporary lock, request throttled and simulated success."
+  ],
+  "interactions": [
+    "Submit with Enter twice while waiting; check one request and steady focus. Compare unchanged typed and silently restored inputs against an edit before the reply. Only the rejected value clears. Retry with Enter using the correction without retyping."
+  ]
+}

@@ -2,6 +2,7 @@ package audit
 
 import (
 	"bytes"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -428,4 +429,8 @@ func TestSignerExportKeyDisabled(t *testing.T) {
 	if key != "" {
 		t.Error("ExportKey should return empty string when signing is disabled")
 	}
+}
+
+func (s *Signer) signCanonical(canonical string) string {
+	return hex.EncodeToString(s.mac([]byte(canonical)))
 }

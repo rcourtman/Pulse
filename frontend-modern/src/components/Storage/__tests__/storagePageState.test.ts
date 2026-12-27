@@ -1,7 +1,7 @@
 import { createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import type { Resource } from '@/types/resource';
-import type { StorageHealthFilter, StorageRecord } from '@/features/storageBackups/models';
+import type { StorageHealthFilter } from '@/features/storageBackups/models';
 import type { StorageGroupKey, StorageSortKey } from '@/components/Storage/useStorageModel';
 import {
   buildStorageNodeFilterOptions,
@@ -9,8 +9,6 @@ import {
   buildStorageNodeOptions,
   buildStorageRouteFields,
   coerceSelectedStorageNodeId,
-  countActiveStorageFilters,
-  countVisiblePhysicalDisksForNode,
   DEFAULT_STORAGE_DISK_GROUP_FILTER,
   DEFAULT_STORAGE_DISK_ROLE_FILTER,
   DEFAULT_STORAGE_GROUP_KEY,
@@ -26,7 +24,6 @@ import {
   getStorageNodeFilterLabel,
   getStorageStatusFilterValue,
   hasActiveStorageFilters,
-  isStorageRecordCeph,
   normalizeStorageGroupKey,
   normalizeStorageHealthFilter,
   normalizeStorageSortDirection,
@@ -80,25 +77,6 @@ const makeDisk = (overrides: Partial<Resource> = {}): Resource =>
     },
     ...overrides,
   }) as Resource;
-
-const makeStorageRecord = (overrides: Partial<StorageRecord> = {}): StorageRecord => ({
-  id: 'storage-1',
-  name: 'ceph-pool',
-  category: 'pool',
-  health: 'healthy',
-  location: { label: 'pve1', scope: 'node' },
-  capacity: { totalBytes: 100, usedBytes: 40, freeBytes: 60, usagePercent: 40 },
-  capabilities: ['capacity', 'replication'],
-  source: {
-    platform: 'proxmox-pve',
-    family: 'virtualization',
-    origin: 'resource',
-    adapterId: 'resource-storage',
-  },
-  observedAt: Date.now(),
-  details: { type: 'rbd' },
-  ...overrides,
-});
 
 describe('storagePageState', () => {
   it('resolves exact host IDs and native ownership without matching custom labels or partial names', () => {
@@ -213,7 +191,6 @@ describe('storagePageState', () => {
   });
 
   it('derives canonical ceph and node state helpers', () => {
-    const record = makeStorageRecord();
     const nodes = [
       makeNode(),
       makeNode({ id: 'node-2', name: 'pve2', status: 'offline', uptime: 0 }),
@@ -221,7 +198,6 @@ describe('storagePageState', () => {
     const nodeOptions = buildStorageNodeOptions(nodes);
     const diskNodeOptions = filterStorageDiskNodeOptions(nodeOptions, [makeDisk()]);
 
-    expect(isStorageRecordCeph(record)).toBe(true);
     expect(diskNodeOptions.map((node) => node.label)).toEqual(['pve1']);
     expect(buildStorageNodeOnlineByLabel(nodes)).toEqual(
       new Map([
@@ -229,7 +205,6 @@ describe('storagePageState', () => {
         ['pve2', false],
       ]),
     );
-    expect(countVisiblePhysicalDisksForNode('node-1', nodeOptions, [makeDisk()])).toBe(1);
     expect(coerceSelectedStorageNodeId('node-1', nodeOptions)).toBe('node-1');
     expect(coerceSelectedStorageNodeId('missing', nodeOptions)).toBe('all');
     expect(buildStorageNodeFilterOptions('disks', nodeOptions)).toEqual([
@@ -271,19 +246,6 @@ describe('storagePageState', () => {
 
   it('derives active storage filters canonically', () => {
     expect(
-      countActiveStorageFilters({
-        search: 'tank',
-        sortKey: 'priority',
-        sortDirection: 'desc',
-        groupBy: 'none',
-        statusFilter: 'all',
-        sourceFilter: 'all',
-        diskRoleFilter: 'all',
-        diskGroupFilter: 'all',
-      }),
-    ).toBe(1);
-
-    expect(
       hasActiveStorageFilters({
         search: '',
         sortKey: 'priority',
@@ -308,19 +270,6 @@ describe('storagePageState', () => {
         diskGroupFilter: 'all',
       }),
     ).toBe(true);
-
-    expect(
-      countActiveStorageFilters({
-        search: '',
-        sortKey: 'priority',
-        sortDirection: 'desc',
-        groupBy: 'none',
-        statusFilter: 'all',
-        sourceFilter: 'all',
-        diskRoleFilter: 'nvme-disk',
-        diskGroupFilter: 'all',
-      }),
-    ).toBe(1);
 
     expect(readStorageRouteValue(undefined, 'all')).toBe('all');
     expect(readStorageRouteValue('   ', 'all')).toBe('all');

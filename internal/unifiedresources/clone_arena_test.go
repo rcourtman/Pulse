@@ -13,7 +13,7 @@ import (
 
 func buildAISafeSummaryReference(resource Resource, sensitivity ResourceSensitivity) string {
 	parts := []string{
-		fmt.Sprintf("%s resource", resourceSummaryType(resource)),
+		fmt.Sprintf("%s resource", resourceSummaryTypeForType(resource.Type)),
 	}
 
 	if status := strings.TrimSpace(string(resource.Status)); status != "" {
@@ -107,7 +107,7 @@ func TestBuildAISafeSummaryMatchesReference(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := buildAISafeSummary(tc.resource, tc.sensitivity)
+			got := string(appendAISafeSummaryPtr(nil, &tc.resource, tc.sensitivity))
 			want := buildAISafeSummaryReference(tc.resource, tc.sensitivity)
 			if got != want {
 				t.Fatalf("got %q, want %q", got, want)
@@ -128,7 +128,8 @@ func TestBuildAISafeSummarySingleAlloc(t *testing.T) {
 		IncidentSeverity: "warning",
 	}
 	allocs := testing.AllocsPerRun(100, func() {
-		if s := buildAISafeSummary(resource, ResourceSensitivitySensitive); s == "" {
+		var stack [256]byte
+		if s := string(appendAISafeSummaryPtr(stack[:0], &resource, ResourceSensitivitySensitive)); s == "" {
 			t.Fatal("empty summary")
 		}
 	})

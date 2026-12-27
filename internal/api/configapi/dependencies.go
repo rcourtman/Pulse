@@ -163,14 +163,6 @@ func (h *ConfigHandlers) issueAgentInstallTokenForRequest(ctx context.Context, c
 	return issueAndPersistAgentInstallToken(cfg, persistence, opts)
 }
 
-// validateAgentTokenLocked validates rawToken against the inventories from
-// agentTokenInventories. The caller holds config.Mu for writing, because
-// validation records LastUsedAt.
-func validateAgentTokenLocked(inventories []monitoring.APITokenInventory, rawToken string) (*config.APITokenRecord, bool) {
-	record, _, ok := validateAgentTokenInventoryLocked(inventories, rawToken)
-	return record, ok
-}
-
 func validateAgentTokenInventoryLocked(inventories []monitoring.APITokenInventory, rawToken string) (*config.APITokenRecord, *config.Config, bool) {
 	for _, inventory := range inventories {
 		if inventory.Config == nil || config.HasPendingRootTokensImportForConfig(inventory.Config) {

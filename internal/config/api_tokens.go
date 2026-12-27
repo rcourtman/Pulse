@@ -210,27 +210,6 @@ func NewAPITokenRecord(rawToken, name string, scopes []string) (*APITokenRecord,
 	return record, nil
 }
 
-// NewHashedAPITokenRecord constructs a record from an already hashed token.
-func NewHashedAPITokenRecord(hashedToken, name string, createdAt time.Time, scopes []string) (*APITokenRecord, error) {
-	if hashedToken == "" {
-		return nil, ErrInvalidToken
-	}
-	if createdAt.IsZero() {
-		createdAt = time.Now().UTC()
-	}
-
-	return &APITokenRecord{
-		ID:        uuid.NewString(),
-		Name:      name,
-		Hash:      hashedToken,
-		Prefix:    tokenPrefix(hashedToken),
-		Suffix:    tokenSuffix(hashedToken),
-		CreatedAt: createdAt,
-		Scopes:    normalizeScopes(scopes),
-		OrgID:     "default",
-	}, nil
-}
-
 func bindLegacyAPITokensToDefault(tokens []APITokenRecord) int {
 	migrated := 0
 	for i := range tokens {

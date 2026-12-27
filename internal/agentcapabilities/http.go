@@ -301,16 +301,6 @@ func readBoundedResponseBody(resp *http.Response, limit int64) ([]byte, error) {
 	return io.ReadAll(resp.Body)
 }
 
-// CallCapabilityHTTPByName resolves and executes a named manifest capability
-// through the shared discovery/projection/auth header path.
-func CallCapabilityHTTPByName(ctx context.Context, client HTTPDoer, baseURL, token string, capabilities []Capability, name string, args map[string]any) (HTTPCallResponse, error) {
-	cap, err := ResolveCapability(capabilities, name)
-	if err != nil {
-		return HTTPCallResponse{}, err
-	}
-	return CallCapabilityHTTP(ctx, client, baseURL, token, cap, args)
-}
-
 // CallRequestResponseCapabilityHTTPByName resolves and executes a named
 // manifest capability only when it is eligible for request/response external
 // tool adapters. Streaming capabilities are consumed through the SSE helpers.

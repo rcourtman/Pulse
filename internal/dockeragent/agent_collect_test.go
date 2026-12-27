@@ -93,7 +93,7 @@ func TestCollectContainerHomeAssistantSupervisorUpdateAlias(t *testing.T) {
 			if c.Name != strings.TrimPrefix(tc.containerName, "/") || c.State != "running" || c.ImageDigest != imageID {
 				t.Fatalf("container monitoring lost identity or state: %+v", c)
 			}
-			summary := summarizeManualUpdateCheck(agentsdocker.Report{Containers: []agentsdocker.Container{c}})
+			summary := summarizeManualUpdateCheckWithDeferred(agentsdocker.Report{Containers: []agentsdocker.Container{c}}, 0)
 			if tc.skip {
 				if c.Image != tc.ref || c.UpdateStatus != nil || imageInspects != 0 || manifestRequests != 0 {
 					t.Fatalf("managed alias: image=%q status=%+v image inspects=%d manifest requests=%d", c.Image, c.UpdateStatus, imageInspects, manifestRequests)

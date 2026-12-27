@@ -240,5 +240,3 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
     awaitingSecondKey,
   };
 }
-
-export default useKeyboardShortcuts;

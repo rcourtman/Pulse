@@ -67,5 +67,3 @@ export function ExternalTextLink(props: ExternalTextLinkProps) {
     </a>
   );
 }
-
-export default ExternalTextLink;

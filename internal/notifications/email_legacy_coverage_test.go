@@ -397,10 +397,12 @@ func TestSendEmail_UsesSharedDeliveryExecutor(t *testing.T) {
 		StartTime:    time.Now().Add(-10 * time.Minute),
 	}
 
-	nm.sendEmail(alert)
+	if err := nm.sendSingleEmailWithError(alert, nm.emailConfig); err != nil {
+		t.Fatalf("send alert email: %v", err)
+	}
 
 	if atomic.LoadInt32(&deliveries) != 1 {
-		t.Fatalf("expected shared sendEmail path to deliver 1 message, got %d", deliveries)
+		t.Fatalf("expected shared email path to deliver 1 message, got %d", deliveries)
 	}
 
 	receipt := awaitIsolatedSMTPReceipt(t, receipts)

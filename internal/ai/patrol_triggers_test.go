@@ -561,7 +561,7 @@ func TestTriggerPatrol_RejectsBlockedEventTriggerRuntime(t *testing.T) {
 		t.Fatal("expected alert-driven patrol trigger to be rejected when runtime policy blocks event triggers")
 	}
 	if accepted := tm.TriggerPatrol(PatrolScope{
-		Priority:    triggerPriorityManual,
+		Priority:    100,
 		Reason:      TriggerReasonManual,
 		ResourceIDs: []string{"res-1"},
 	}); !accepted {
@@ -618,7 +618,7 @@ func TestPatrolScopeFactories_IgnoreLegacyResourceTypes(t *testing.T) {
 		t.Fatalf("expected empty resource type filter for legacy alias, got %v", cleared.ResourceTypes)
 	}
 
-	anomaly := AnomalyDetectedPatrolScope("res-host", "host", "cpu", 95, 50)
+	anomaly := AnomalyTriggeredPatrolScope("res-host", "host", "cpu", "high")
 	if len(anomaly.ResourceTypes) != 0 {
 		t.Fatalf("expected empty resource type filter for legacy alias, got %v", anomaly.ResourceTypes)
 	}
@@ -647,21 +647,6 @@ func TestAlertClearedPatrolScope(t *testing.T) {
 	}
 }
 
-func TestAnomalyDetectedPatrolScope(t *testing.T) {
-	t.Parallel()
-	scope := AnomalyDetectedPatrolScope("res-3", "node", "cpu", 95.0, 50.0)
-
-	if scope.Reason != TriggerReasonAnomalyDetected {
-		t.Errorf("expected reason anomaly, got %s", scope.Reason)
-	}
-	if scope.Priority != triggerPriorityAnomaly {
-		t.Errorf("expected priority %d, got %d", triggerPriorityAnomaly, scope.Priority)
-	}
-	if scope.Depth != PatrolDepthNormal {
-		t.Errorf("expected normal depth, got %v", scope.Depth)
-	}
-}
-
 func TestAnomalyTriggeredPatrolScope_SeverityPriority(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -681,54 +666,6 @@ func TestAnomalyTriggeredPatrolScope_SeverityPriority(t *testing.T) {
 				t.Errorf("severity %s: expected priority %d, got %d", tt.severity, tt.expected, scope.Priority)
 			}
 		})
-	}
-}
-
-func TestUserActionPatrolScope(t *testing.T) {
-	t.Parallel()
-	scope := UserActionPatrolScope("f1", "res-4", "dismiss")
-
-	if scope.Reason != TriggerReasonUserAction {
-		t.Errorf("expected reason user_action, got %s", scope.Reason)
-	}
-	if scope.Priority != triggerPriorityUserAction {
-		t.Errorf("expected priority %d, got %d", triggerPriorityUserAction, scope.Priority)
-	}
-	if scope.FindingID != "f1" {
-		t.Errorf("expected findingID f1, got %s", scope.FindingID)
-	}
-}
-
-func TestManualPatrolScope(t *testing.T) {
-	t.Parallel()
-	scope := ManualPatrolScope([]string{"r1", "r2"}, PatrolDepthNormal)
-
-	if scope.Reason != TriggerReasonManual {
-		t.Errorf("expected reason manual, got %s", scope.Reason)
-	}
-	if scope.Priority != triggerPriorityManual {
-		t.Errorf("expected priority %d, got %d", triggerPriorityManual, scope.Priority)
-	}
-	if len(scope.ResourceIDs) != 2 {
-		t.Errorf("expected 2 resource IDs, got %d", len(scope.ResourceIDs))
-	}
-	if scope.Depth != PatrolDepthNormal {
-		t.Errorf("expected normal depth, got %v", scope.Depth)
-	}
-}
-
-func TestScheduledPatrolScope(t *testing.T) {
-	t.Parallel()
-	scope := ScheduledPatrolScope()
-
-	if scope.Reason != TriggerReasonScheduled {
-		t.Errorf("expected reason scheduled, got %s", scope.Reason)
-	}
-	if scope.Priority != triggerPriorityScheduled {
-		t.Errorf("expected priority %d, got %d", triggerPriorityScheduled, scope.Priority)
-	}
-	if scope.Depth != PatrolDepthNormal {
-		t.Errorf("expected normal depth, got %v", scope.Depth)
 	}
 }
 

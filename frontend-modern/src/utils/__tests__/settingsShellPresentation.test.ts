@@ -5,7 +5,6 @@ import {
   getSettingsSearchEmptyState,
   getSettingsShellCopy,
   getSettingsUnsavedChangesBanner,
-  SETTINGS_SHELL_COPY,
 } from '@/utils/settingsShellPresentation';
 
 describe('settingsShellPresentation', () => {
@@ -20,7 +19,6 @@ describe('settingsShellPresentation', () => {
       collapseSidebarLabel: 'Collapse settings navigation',
       expandSidebarLabel: 'Expand settings navigation',
     };
-    expect(SETTINGS_SHELL_COPY).toEqual(expectedEnglishCopy);
     expect(getSettingsShellCopy('en')).toEqual(expectedEnglishCopy);
     expect(getSettingsUnsavedChangesBanner()).toEqual({
       title: 'Unsaved changes',

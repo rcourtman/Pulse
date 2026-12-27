@@ -32,10 +32,6 @@ func IsInfrastructureMapActivity(activity string) bool {
 	return infrastructureMapActivityTally.has(activity)
 }
 
-func (c *ConfigPersistence) infrastructureMapActivityTallyPath() string {
-	return infrastructureMapActivityTally.path(c)
-}
-
 func (c *ConfigPersistence) LoadInfrastructureMapActivityTally() (*InfrastructureMapActivityTallyData, error) {
 	return infrastructureMapActivityTally.load(c), nil
 }

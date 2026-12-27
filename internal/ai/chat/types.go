@@ -69,10 +69,6 @@ type Message struct {
 	Timestamp        time.Time   `json:"timestamp"`
 }
 
-func EmptyMessage() Message {
-	return Message{}.NormalizeCollections()
-}
-
 func (m Message) NormalizeCollections() Message {
 	if m.ToolCalls == nil {
 		m.ToolCalls = []ToolCall{}
@@ -104,10 +100,6 @@ func (m Message) ClientSafe() Message {
 
 // ToolCall is the canonical result-bearing product transcript call.
 type ToolCall = agentcapabilities.TranscriptToolCall
-
-func EmptyToolCall() ToolCall {
-	return ToolCall{}.NormalizeCollections()
-}
 
 // ToolCallFromProvider stores a provider-facing tool call in the richer
 // Assistant transcript shape used for in-app history.

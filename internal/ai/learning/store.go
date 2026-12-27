@@ -126,14 +126,6 @@ type LearningStoreConfig struct {
 	RetentionDays int
 }
 
-// DefaultLearningStoreConfig returns sensible defaults
-func DefaultLearningStoreConfig() LearningStoreConfig {
-	return LearningStoreConfig{
-		MaxRecords:    10000,
-		RetentionDays: 90,
-	}
-}
-
 // NewLearningStore creates a new learning store
 func NewLearningStore(cfg LearningStoreConfig) *LearningStore {
 	if cfg.MaxRecords <= 0 {

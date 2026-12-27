@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -19,7 +18,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
-	"github.com/rcourtman/pulse-go-rewrite/internal/system"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
 	internalauth "github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
@@ -177,14 +175,6 @@ func pulseTokenSlug(raw string) string {
 	}
 
 	return slug
-}
-
-// isPulseAgentToken returns true if the token ID was created by the Pulse agent.
-// Agent tokens follow "pulse-monitor@pve!pulse-<scope>" (PVE) or
-// "pulse-monitor@pbs!pulse-<scope>" (PBS). Legacy tokens may include a timestamp suffix.
-func isPulseAgentToken(tokenID string) bool {
-	return strings.HasPrefix(tokenID, "pulse-monitor@pve!pulse-") ||
-		strings.HasPrefix(tokenID, "pulse-monitor@pbs!pulse-")
 }
 
 // SetupTokenRecord represents a one-time setup token for secure node registration.
@@ -905,30 +895,6 @@ func (h *ConfigHandlers) isRecentlyAutoRegistered(nodeType, nodeName string) boo
 	return true
 }
 
-func (h *ConfigHandlers) findInstanceNameByHost(ctx context.Context, nodeType, host string) string {
-	cfg := h.getConfig(ctx)
-	if cfg == nil {
-		return ""
-	}
-	config.Mu.RLock()
-	defer config.Mu.RUnlock()
-	switch nodeType {
-	case "pve":
-		for _, node := range cfg.PVEInstances {
-			if node.Host == host {
-				return node.Name
-			}
-		}
-	case "pbs":
-		for _, node := range cfg.PBSInstances {
-			if node.Host == host {
-				return node.Name
-			}
-		}
-	}
-	return ""
-}
-
 // sanitizeErrorMessage returns a safe error message for external responses.
 // It logs the detailed error internally and never echoes raw error text,
 // credentials, or internal addresses back to the client. For node connection
@@ -1341,10 +1307,6 @@ type NodeResponse struct {
 	ProxyAgentID                 string                    `json:"proxyAgentId,omitempty"` // Optional connected agent ID for outbound read-only API proxying
 }
 
-func EmptyNodeResponse() NodeResponse {
-	return NodeResponse{}.NormalizeCollections()
-}
-
 func (r NodeResponse) NormalizeCollections() NodeResponse {
 	if r.IncludeNodes == nil {
 		r.IncludeNodes = []string{}
@@ -1434,14 +1396,6 @@ func toClusterEndpointResponses(endpoints []config.ClusterEndpoint, identitySets
 		out = append(out, toClusterEndpointResponse(endpoint, identitySets...))
 	}
 	return out
-}
-
-func isContainerSSHRestricted() bool {
-	isContainer := os.Getenv("PULSE_DOCKER") == "true" || system.InContainer()
-	if !isContainer {
-		return false
-	}
-	return strings.ToLower(strings.TrimSpace(os.Getenv("PULSE_DEV_ALLOW_CONTAINER_SSH"))) != "true"
 }
 
 // deriveSchemeAndPort infers the scheme (without ://) and port from a base host URL.

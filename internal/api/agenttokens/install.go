@@ -659,14 +659,10 @@ func activateActionRunnerAlreadyLocked(cfg *config.Config, persistence *config.C
 	return &activated, revoked, true, nil
 }
 
-// CancelPendingActionRunnerAndPersist atomically makes a prepared replacement
-// unusable before an installer restores its predecessor. A status snapshot is
-// deliberately insufficient: only successful durable removal under the same
-// inventory lock used by activation is rollback authority.
-func CancelPendingActionRunnerAndPersist(cfg *config.Config, persistence *config.ConfigPersistence, tokenID, organizationID, agentID, hostname string) (*config.APITokenRecord, error) {
-	return CancelPendingActionRunnerAndPersistForHash(cfg, persistence, tokenID, "", organizationID, agentID, hostname)
-}
-
+// CancelPendingActionRunnerAndPersistForHash atomically makes a prepared
+// replacement unusable before an installer restores its predecessor. A status
+// snapshot is deliberately insufficient: only successful durable removal under
+// the same inventory lock used by activation is rollback authority.
 func CancelPendingActionRunnerAndPersistForHash(cfg *config.Config, persistence *config.ConfigPersistence, tokenID, expectedHash, organizationID, agentID, hostname string) (*config.APITokenRecord, error) {
 	if cfg == nil || persistence == nil {
 		return nil, fmt.Errorf("%w: config and durable persistence are required", ErrPersist)

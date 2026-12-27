@@ -104,12 +104,6 @@ export interface AttentionListResponse {
   };
 }
 
-interface AttentionEvidenceResponse {
-  evidence: EvidenceEnvelope;
-  freshness: EvidenceFreshness;
-  retained: boolean;
-}
-
 export interface PatrolWorkReceipt {
   actionId: string;
   resourceId: string;
@@ -160,15 +154,6 @@ export async function getPatrolWorkReceipts(limit = 6): Promise<PatrolWorkReceip
 export async function getPatrolAttentionDetail(itemId: string): Promise<AttentionItemDetail> {
   return apiFetchJSON<AttentionItemDetail>(
     `/api/ai/patrol/attention/${encodeURIComponent(itemId)}`,
-  );
-}
-
-export async function getPatrolAttentionEvidence(
-  itemId: string,
-  evidenceId: string,
-): Promise<AttentionEvidenceResponse> {
-  return apiFetchJSON<AttentionEvidenceResponse>(
-    `/api/ai/patrol/attention/${encodeURIComponent(itemId)}/evidence/${encodeURIComponent(evidenceId)}`,
   );
 }
 

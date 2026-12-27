@@ -896,5 +896,3 @@ export const ProxmoxMailGatewayMailFlow: Component<{ resource: Resource }> = (pr
     </div>
   );
 };
-
-export default ProxmoxMailGatewayMailFlow;

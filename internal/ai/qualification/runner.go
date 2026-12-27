@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -820,11 +819,4 @@ func GitEnvironment(ctx context.Context, runner CommandRunner, repo string) (str
 	}
 	status, err := runner.Run(ctx, "git", "-C", repo, "status", "--porcelain")
 	return strings.TrimSpace(sha.Stdout), err != nil || strings.TrimSpace(status.Stdout) != ""
-}
-
-func EnsureArtifactRoot(root string) error {
-	if root == "" {
-		return errors.New("artifact root is empty")
-	}
-	return os.MkdirAll(root, 0o700)
 }

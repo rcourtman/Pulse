@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/api/agentbinding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/agenttokens"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
@@ -62,7 +63,7 @@ func TestHandleAgentInstallCommand_HostWithCommands(t *testing.T) {
 	if got := record.Metadata[agenttokens.CommandPolicyIntentMetadataKey]; got != "enabled" {
 		t.Fatalf("command_policy_intent metadata = %q, want enabled", got)
 	}
-	if !canBindAgentInstallExecToken(&record, "agent-nuc", "nuc") {
+	if !agentbinding.CanBindInstallToken(&record, "agent-nuc", "nuc") {
 		t.Fatalf("expected host install token to be eligible for first-use exec binding")
 	}
 }

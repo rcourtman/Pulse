@@ -47,8 +47,11 @@ func TestRedactSensitiveTextCoversStructuredPromptSecrets(t *testing.T) {
 	}
 }
 
-func TestRedactSensitiveFieldValueUsesKeyContext(t *testing.T) {
-	redacted, count := RedactSensitiveFieldValue("client_secret", "plain-value-without-token-shape")
+func TestSensitiveFieldValueIsRedactedOnKeyContext(t *testing.T) {
+	if !IsSensitiveFieldName("client_secret") {
+		t.Fatal("client_secret must be a sensitive field name")
+	}
+	redacted, count := RedactSensitiveValue("plain-value-without-token-shape")
 	if redacted != "[REDACTED]" {
 		t.Fatalf("redacted value = %q, want marker", redacted)
 	}
@@ -56,7 +59,10 @@ func TestRedactSensitiveFieldValueUsesKeyContext(t *testing.T) {
 		t.Fatal("expected key-context redaction count")
 	}
 
-	unchanged, count := RedactSensitiveFieldValue("display_name", "plain-value-without-token-shape")
+	if IsSensitiveFieldName("display_name") {
+		t.Fatal("display_name must not be a sensitive field name")
+	}
+	unchanged, count := RedactSensitiveText("plain-value-without-token-shape")
 	if unchanged != "plain-value-without-token-shape" || count != 0 {
 		t.Fatalf("non-sensitive field redaction = %q count=%d", unchanged, count)
 	}

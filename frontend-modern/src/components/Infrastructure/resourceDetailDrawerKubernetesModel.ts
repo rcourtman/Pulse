@@ -469,32 +469,6 @@ export const buildKubernetesControllerSection = (
   };
 };
 
-export const buildKubernetesDetailsSummary = (resource: Resource): string | null => {
-  const k = resource.kubernetes;
-  if (!k) return null;
-  if (resource.type === 'pod') {
-    const containers = k.podContainers?.length ?? 0;
-    const parts = [
-      containers > 0 ? `${containers} container${containers === 1 ? '' : 's'}` : null,
-      asString(k.qosClass),
-    ].filter(Boolean);
-    return parts.length > 0 ? parts.join(' · ') : null;
-  }
-  if (isKubernetesNodeResource(resource)) {
-    const parts = [asString(k.osImage), k.unschedulable === true ? 'Cordoned' : null].filter(
-      Boolean,
-    );
-    return parts.length > 0 ? parts.join(' · ') : null;
-  }
-  if (resource.type === 'k8s-cluster') {
-    return asString(k.server);
-  }
-  return null;
-};
-
-export const hasKubernetesDetailSections = (resource: Resource): boolean =>
-  buildKubernetesDetailSections(resource).length > 0;
-
 // The facts line for a pod: where it runs and what owns it. The pods table
 // hides Namespace, Owner and Node on a phone, so the drawer states them.
 export const getKubernetesPodFacts = (resource: Resource): string[] => {

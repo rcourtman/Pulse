@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildSourcePlatformOptions,
-  DEFAULT_INFRASTRUCTURE_SOURCE_OPTIONS,
-  orderSourcePlatformKeys,
-} from '@/utils/sourcePlatformOptions';
+import { buildSourcePlatformOptions, orderSourcePlatformKeys } from '@/utils/sourcePlatformOptions';
 
 describe('sourcePlatformOptions', () => {
   it('orders canonical source platform keys with preferred source ordering', () => {
@@ -27,8 +23,19 @@ describe('sourcePlatformOptions', () => {
     ]);
   });
 
-  it('exports the default infrastructure source options in canonical order', () => {
-    expect(DEFAULT_INFRASTRUCTURE_SOURCE_OPTIONS.map((option) => option.key)).toEqual([
+  it('puts every platform in the default order with its customer-facing label', () => {
+    const options = buildSourcePlatformOptions([
+      'vmware-vsphere',
+      'kubernetes',
+      'docker',
+      'proxmox-pmg',
+      'proxmox-pbs',
+      'proxmox-pve',
+      'truenas',
+      'availability',
+      'agent',
+    ]);
+    expect(options.map((option) => option.key)).toEqual([
       'agent',
       'availability',
       'truenas',
@@ -39,14 +46,6 @@ describe('sourcePlatformOptions', () => {
       'kubernetes',
       'vmware-vsphere',
     ]);
-  });
-
-  it('keeps the Docker runtime discoverable in customer-facing source options', () => {
-    expect(DEFAULT_INFRASTRUCTURE_SOURCE_OPTIONS.find((option) => option.key === 'docker')).toEqual(
-      {
-        key: 'docker',
-        label: 'Docker / Podman',
-      },
-    );
+    expect(options.find((option) => option.key === 'docker')?.label).toBe('Docker / Podman');
   });
 });

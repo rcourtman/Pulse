@@ -191,10 +191,6 @@ func deriveStripePlanVersionFromLicensing(metadata map[string]string, priceID st
 	return pkglicensing.DeriveStripePlanVersion(metadata, priceID)
 }
 
-func buildEntitlementPayloadFromLicensing(status *licenseStatus, subscriptionState string) entitlementPayloadModel {
-	return pkglicensing.BuildEntitlementPayload(status, subscriptionState)
-}
-
 func buildFeatureMapFromLicensing(service *licenseService) map[string]bool {
 	return pkglicensing.BuildFeatureMap(service, nil)
 }
@@ -220,10 +216,6 @@ func communityRuntimeIdentityFromLicensing() runtimeIdentityModel {
 	return pkglicensing.CommunityRuntimeIdentity()
 }
 
-func proRuntimeIdentityFromLicensing() runtimeIdentityModel {
-	return pkglicensing.ProRuntimeIdentity()
-}
-
 func normalizeRuntimeIdentityFromLicensing(identity runtimeIdentityModel) runtimeIdentityModel {
 	return pkglicensing.NormalizeRuntimeIdentity(identity)
 }
@@ -239,28 +231,10 @@ func filterCapabilitiesForRuntimeIdentityFromLicensing(
 	return pkglicensing.FilterCapabilitiesForRuntimeIdentity(capabilities, identity)
 }
 
-func buildCommercialPosturePayloadWithUsageFromLicensing(
-	status *licenseStatus,
-	subscriptionState string,
-	usage entitlementUsageSnapshotModel,
-	trialEndsAtUnix *int64,
-) commercialPosturePayloadModel {
-	return pkglicensing.BuildCommercialPosturePayloadWithUsage(
-		status,
-		subscriptionState,
-		usage,
-		trialEndsAtUnix,
-	)
-}
-
 func commercialPosturePayloadFromEntitlementPayloadFromLicensing(
 	payload entitlementPayloadModel,
 ) commercialPosturePayloadModel {
 	return pkglicensing.CommercialPosturePayloadFromEntitlementPayload(payload)
-}
-
-func limitStateFromLicensing(current, limit int64) string {
-	return pkglicensing.LimitState(current, limit)
 }
 
 func trialActivationPublicKeyFromLicensing() (ed25519.PublicKey, error) {

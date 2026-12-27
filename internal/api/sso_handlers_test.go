@@ -546,7 +546,7 @@ func TestHandleMetadataPreview_FromXML(t *testing.T) {
 }
 
 func TestSSOTestAndMetadataResponsesUseCanonicalEmptyCollections(t *testing.T) {
-	payload, err := json.Marshal(EmptySSOTestResponse())
+	payload, err := json.Marshal(SSOTestResponse{}.NormalizeCollections())
 	if err != nil {
 		t.Fatalf("marshal empty sso test response: %v", err)
 	}

@@ -466,5 +466,3 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
     </Show>
   );
 };
-
-export default DockerSwarmNodesTable;

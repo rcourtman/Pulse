@@ -33,7 +33,7 @@ func TestBuildEntitlementPayload_ActiveLicense(t *testing.T) {
 		Features: append([]string(nil), license.TierFeatures[license.TierPro]...),
 	}
 
-	payload := buildEntitlementPayload(status, "")
+	payload := pkglicensing.BuildEntitlementPayload(status, "")
 
 	if payload.SubscriptionState != string(license.SubStateActive) {
 		t.Fatalf("expected subscription_state %q, got %q", license.SubStateActive, payload.SubscriptionState)
@@ -57,7 +57,7 @@ func TestBuildEntitlementPayload_FreeTier(t *testing.T) {
 		Features: append([]string(nil), license.TierFeatures[license.TierFree]...),
 	}
 
-	payload := buildEntitlementPayload(status, "")
+	payload := pkglicensing.BuildEntitlementPayload(status, "")
 
 	// Upgrade reasons should cover marketed upgrade surfaces, not every
 	// compatibility-only capability that may exist in the Pro feature set.
@@ -135,7 +135,7 @@ func TestBuildEntitlementPayload_Expired(t *testing.T) {
 		InGracePeriod: false,
 	}
 
-	payload := buildEntitlementPayload(status, "")
+	payload := pkglicensing.BuildEntitlementPayload(status, "")
 	if payload.SubscriptionState != string(license.SubStateExpired) {
 		t.Fatalf("expected subscription_state %q, got %q", license.SubStateExpired, payload.SubscriptionState)
 	}
@@ -147,7 +147,7 @@ func TestBuildEntitlementPayload_GracePeriod(t *testing.T) {
 		InGracePeriod: true,
 	}
 
-	payload := buildEntitlementPayload(status, "")
+	payload := pkglicensing.BuildEntitlementPayload(status, "")
 	if payload.SubscriptionState != string(license.SubStateGrace) {
 		t.Fatalf("expected subscription_state %q, got %q", license.SubStateGrace, payload.SubscriptionState)
 	}
@@ -158,7 +158,7 @@ func TestBuildEntitlementPayload_NilCapabilities(t *testing.T) {
 		Features: nil,
 	}
 
-	payload := buildEntitlementPayload(status, "")
+	payload := pkglicensing.BuildEntitlementPayload(status, "")
 	if payload.Capabilities == nil {
 		t.Fatalf("expected capabilities to be an empty slice, got nil")
 	}
@@ -174,7 +174,7 @@ func TestBuildCommercialPosturePayloadWithUsage_CurrentValues(t *testing.T) {
 		Features: append([]string(nil), license.TierFeatures[license.TierFree]...),
 	}
 
-	payload := buildCommercialPosturePayloadWithUsage(status, "", entitlementUsageSnapshot{
+	payload := pkglicensing.BuildCommercialPosturePayloadWithUsage(status, "", entitlementUsageSnapshot{
 		MonitoredSystems:          7,
 		MonitoredSystemsAvailable: true,
 		LegacyConnections: pkglicensing.LegacyConnectionCounts{
@@ -266,9 +266,9 @@ func TestLimitState(t *testing.T) {
 	for _, tc := range tests {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
-			got := limitState(tc.current, tc.limit)
+			got := pkglicensing.LimitState(tc.current, tc.limit)
 			if got != tc.want {
-				t.Fatalf("limitState(%d, %d) = %q, want %q", tc.current, tc.limit, got, tc.want)
+				t.Fatalf("pkglicensing.LimitState(%d, %d) = %q, want %q", tc.current, tc.limit, got, tc.want)
 			}
 		})
 	}
@@ -283,7 +283,7 @@ func TestBuildEntitlementPayload_TrialState(t *testing.T) {
 		ExpiresAt: &expiresAt,
 	}
 
-	payload := buildEntitlementPayload(status, string(license.SubStateTrial))
+	payload := pkglicensing.BuildEntitlementPayload(status, string(license.SubStateTrial))
 
 	if payload.SubscriptionState != string(license.SubStateTrial) {
 		t.Fatalf("expected subscription_state %q, got %q", license.SubStateTrial, payload.SubscriptionState)
@@ -318,7 +318,7 @@ func TestBuildEntitlementPayload_PreservesPlanVersionForSelfHostedJWT(t *testing
 				Features:    append([]string(nil), license.TierFeatures[license.TierPro]...),
 			}
 
-			payload := buildEntitlementPayload(status, string(license.SubStateActive))
+			payload := pkglicensing.BuildEntitlementPayload(status, string(license.SubStateActive))
 
 			if payload.PlanVersion != tc.planVersion {
 				t.Fatalf("plan_version=%q, want %q", payload.PlanVersion, tc.planVersion)
@@ -671,7 +671,7 @@ func TestHandleRuntimeCapabilities_ProRuntimePreservesPrivateProCapabilities(t *
 	}
 
 	h := NewLicenseHandlers(mtp, false)
-	h.SetRuntimeIdentity(proRuntimeIdentityFromLicensing())
+	h.SetRuntimeIdentity(pkglicensing.ProRuntimeIdentity())
 
 	req := httptest.NewRequest(http.MethodGet, "/api/license/runtime-capabilities", nil).
 		WithContext(context.WithValue(context.Background(), OrgIDContextKey, "default"))

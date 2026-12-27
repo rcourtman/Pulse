@@ -62,5 +62,3 @@ export function LoadingSpinner(props: LoadingSpinnerProps): JSX.Element {
     />
   );
 }
-
-export default LoadingSpinner;

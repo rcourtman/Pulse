@@ -112,7 +112,7 @@ func TestPatrolStatusIsNotChangedByLaterRuns(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		ps.recordAcceptedRunFailure(&patrolRunStart{id: "1", startedAt: time.Now()}, TriggerReasonManual, "failed", "")
-		ps.setBlockedReason("circuit breaker is open")
+		ps.setBlockedReasonWithCause("circuit breaker is open", "")
 	}()
 	if _, err := json.Marshal(status); err != nil {
 		t.Fatal(err)

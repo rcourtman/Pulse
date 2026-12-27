@@ -465,7 +465,7 @@ func TestGetHostAgentTemperature(t *testing.T) {
 	m := &Monitor{state: models.NewState()}
 
 	t.Run("no hosts in state", func(t *testing.T) {
-		result := m.getHostAgentTemperature("node1")
+		result := m.getHostAgentTemperatureForNode(models.Node{Name: "node1"})
 		assert.Nil(t, result)
 	})
 
@@ -519,13 +519,13 @@ func TestGetHostAgentTemperature(t *testing.T) {
 		}
 		m.state.UpsertHost(host)
 
-		result := m.getHostAgentTemperature("node2")
+		result := m.getHostAgentTemperatureForNode(models.Node{Name: "node2"})
 		assert.NotNil(t, result)
 		assert.Equal(t, 65.0, result.CPUPackage)
 	})
 
 	t.Run("no matching host", func(t *testing.T) {
-		result := m.getHostAgentTemperature("node-missing")
+		result := m.getHostAgentTemperatureForNode(models.Node{Name: "node-missing"})
 		assert.Nil(t, result)
 	})
 
@@ -535,7 +535,7 @@ func TestGetHostAgentTemperature(t *testing.T) {
 			Hostname: "node3",
 		}
 		m.state.UpsertHost(host)
-		result := m.getHostAgentTemperature("node3")
+		result := m.getHostAgentTemperatureForNode(models.Node{Name: "node3"})
 		assert.Nil(t, result)
 	})
 }

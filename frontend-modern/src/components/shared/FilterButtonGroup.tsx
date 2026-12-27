@@ -132,5 +132,3 @@ export function FilterButtonGroup<T extends string | number>(props: FilterButton
     </div>
   );
 }
-
-export default FilterButtonGroup;

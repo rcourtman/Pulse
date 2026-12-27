@@ -4850,10 +4850,6 @@ func (m *MemoryStore) CountRecentChangesBySourceAdapterFiltered(canonicalID stri
 	return counts, nil
 }
 
-func buildRecentChangeCountQuery(canonicalIDs []string, since time.Time, filters ResourceChangeFilters, selectClause string, observedAtExpr string, sourceTypeExpr string, sourceAdapterExpr string) (string, []any) {
-	return (&SQLiteResourceStore{}).buildRecentChangeCountQuery(canonicalIDs, since, filters, selectClause, observedAtExpr, sourceTypeExpr, sourceAdapterExpr)
-}
-
 func (s *SQLiteResourceStore) buildRecentChangeCountQuery(canonicalIDs []string, since time.Time, filters ResourceChangeFilters, selectClause string, observedAtExpr string, sourceTypeExpr string, sourceAdapterExpr string) (string, []any) {
 	query := selectClause
 	args := []any{}

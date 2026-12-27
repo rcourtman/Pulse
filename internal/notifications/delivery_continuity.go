@@ -1208,14 +1208,6 @@ func (n *NotificationManager) bindDeliveryEpochs(jobs []notificationDeliveryJob)
 	return bound
 }
 
-func (n *NotificationManager) bindDeliveryEpochsLocked(jobs []notificationDeliveryJob) []notificationDeliveryJob {
-	bound, bindErrs := n.bindDeliveryEpochsLockedWithErrors(jobs)
-	for _, err := range bindErrs {
-		log.Error().Err(err).Msg("Failed to bind notification destination generation")
-	}
-	return bound
-}
-
 func (n *NotificationManager) bindDeliveryEpochsLockedWithErrors(jobs []notificationDeliveryJob) ([]notificationDeliveryJob, []error) {
 	n.mu.RLock()
 	queue := n.queue

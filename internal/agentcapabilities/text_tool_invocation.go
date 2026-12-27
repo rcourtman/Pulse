@@ -17,16 +17,6 @@ var currentResourceReferenceAliases = map[string]struct{}{
 	"redacted by policy":  {},
 }
 
-// IsTextToolInvocation reports whether command looks like Pulse's legacy text
-// projection for a tool-call request.
-func IsTextToolInvocation(command string) bool {
-	return strings.HasPrefix(command, "pulse_") ||
-		strings.HasPrefix(command, "default_api:") ||
-		strings.Contains(command, PulseControlGuestToolName) ||
-		strings.Contains(command, PulseRunCommandToolName) ||
-		strings.Contains(command, PulseGetResourceToolName)
-}
-
 // ParseTextToolInvocation converts Pulse's legacy text projection for a
 // tool-call request into the shared tool-call params shape.
 func ParseTextToolInvocation(command string) (ToolCallParams, error) {

@@ -60,5 +60,3 @@ export function StatusIndicatorBadge(props: StatusIndicatorBadgeProps): JSX.Elem
     </span>
   );
 }
-
-export default StatusIndicatorBadge;

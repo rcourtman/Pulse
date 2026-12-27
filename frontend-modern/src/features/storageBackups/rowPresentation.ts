@@ -37,17 +37,6 @@ export function getStoragePoolProtectionTextClass(record: StorageRecord): string
   return 'text-base-content';
 }
 
-export function getStoragePoolIssueTextClass(record: StorageRecord): string {
-  const severity = (record.incidentSeverity || record.health || '').trim().toLowerCase();
-  if (severity === 'critical' || severity === 'offline') {
-    return 'text-red-700 dark:text-red-300';
-  }
-  if (severity === 'warning') {
-    return 'text-amber-700 dark:text-amber-300';
-  }
-  return 'text-base-content';
-}
-
 type StoragePoolStateTone = 'danger' | 'warning' | 'ok' | 'unknown';
 
 // 'unavail', 'suspended' and 'removed' are zpool's own words for a pool that
@@ -235,17 +224,6 @@ export function getCompactStoragePoolProtectionTitle(record: StorageRecord): str
   // When the badge shows a derived word, the platform's full label is the title.
   const fullLabel = (record.protectionLabel || '').trim();
   return fullLabel && fullLabel.toLowerCase() !== label.toLowerCase() ? fullLabel : label;
-}
-
-export function getCompactStoragePoolImpactLabel(record: StorageRecord): string {
-  if (
-    (record.consumerCount || 0) > 0 ||
-    (record.protectedWorkloadCount || 0) > 0 ||
-    (record.affectedDatastoreCount || 0) > 0
-  ) {
-    return (record.impactSummary || '').trim() || '—';
-  }
-  return '—';
 }
 
 export function getCompactStoragePoolIssueLabel(record: StorageRecord): string {

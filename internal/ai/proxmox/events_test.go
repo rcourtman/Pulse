@@ -348,22 +348,6 @@ func TestFormatEventType(t *testing.T) {
 	}
 }
 
-func TestSortEventsByTimestamp(t *testing.T) {
-	now := time.Now()
-	events := []ProxmoxEvent{
-		{ID: "1", Timestamp: now.Add(-2 * time.Hour)},
-		{ID: "2", Timestamp: now},
-		{ID: "3", Timestamp: now.Add(-1 * time.Hour)},
-	}
-
-	SortEventsByTimestamp(events)
-
-	// Should be newest first
-	if events[0].ID != "2" {
-		t.Errorf("Expected newest first, got ID=%s", events[0].ID)
-	}
-}
-
 // Helper
 func containsStr(s, substr string) bool {
 	for i := 0; i <= len(s)-len(substr); i++ {

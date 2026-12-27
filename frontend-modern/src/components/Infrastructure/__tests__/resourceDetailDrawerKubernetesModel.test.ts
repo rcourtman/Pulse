@@ -5,9 +5,7 @@ import type { Resource } from '@/types/resource';
 import {
   buildKubernetesControllerSection,
   buildKubernetesDetailSections,
-  buildKubernetesDetailsSummary,
   getKubernetesPodFacts,
-  hasKubernetesDetailSections,
 } from '../resourceDetailDrawerKubernetesModel';
 import { isDrawerContentCard } from '../resourceDetailDrawerOverviewModel';
 
@@ -35,7 +33,6 @@ const sectionByLabel = (resource: Resource, label: string) =>
 describe('buildKubernetesDetailSections', () => {
   it('returns nothing for resources without kubernetes metadata', () => {
     expect(buildKubernetesDetailSections(makeResource({ id: 'vm-1', type: 'vm' }))).toEqual([]);
-    expect(hasKubernetesDetailSections(makeResource({ id: 'vm-1', type: 'vm' }))).toBe(false);
   });
 
   it('says why a pod is stuck', () => {
@@ -161,44 +158,6 @@ describe('buildKubernetesDetailSections', () => {
       { label: 'Agent version', value: '0.9.1' },
       { label: 'Pending uninstall', value: 'Yes', tone: 'warning' },
     ]);
-  });
-});
-
-describe('buildKubernetesDetailsSummary', () => {
-  it('summarizes pods by container count and QoS', () => {
-    expect(
-      buildKubernetesDetailsSummary(
-        makeResource({
-          id: 'pod-1',
-          type: 'pod',
-          kubernetes: { qosClass: 'Guaranteed', podContainers: [{ name: 'api' }] },
-        }),
-      ),
-    ).toBe('1 container · Guaranteed');
-  });
-
-  it('summarizes nodes by OS image and cordon state', () => {
-    expect(
-      buildKubernetesDetailsSummary(
-        makeResource({
-          id: 'node-1',
-          type: 'k8s-node',
-          kubernetes: { osImage: 'Ubuntu 22.04.5 LTS', unschedulable: true },
-        }),
-      ),
-    ).toBe('Ubuntu 22.04.5 LTS · Cordoned');
-  });
-
-  it('summarizes clusters by API server', () => {
-    expect(
-      buildKubernetesDetailsSummary(
-        makeResource({
-          id: 'cluster-1',
-          type: 'k8s-cluster',
-          kubernetes: { server: 'https://prod.k8s.local:6443' },
-        }),
-      ),
-    ).toBe('https://prod.k8s.local:6443');
   });
 });
 

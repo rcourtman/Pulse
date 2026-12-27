@@ -95,16 +95,6 @@ func PatrolAutopilotContractForVersion(version int) (PatrolAutopilotAcknowledgem
 	}
 }
 
-func CurrentPatrolAutopilotAcceptedScope() []string {
-	contract, _ := PatrolAutopilotContractForVersion(PatrolAutopilotCurrentAcknowledgementVersion)
-	return contract.AcceptedScope
-}
-
-func CurrentPatrolAutopilotAcceptedLimits() PatrolAutopilotAcceptedLimits {
-	contract, _ := PatrolAutopilotContractForVersion(PatrolAutopilotCurrentAcknowledgementVersion)
-	return contract.AcceptedLimits
-}
-
 // PatrolAutopilotServerPolicy is injected by the server boundary. It is never
 // decoded from a public request, which keeps version and lifetime rotation
 // deterministic and server-owned.

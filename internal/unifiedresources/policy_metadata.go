@@ -225,22 +225,6 @@ func classifyResourceSensitivity(resource *Resource) ResourceSensitivity {
 	return ResourceSensitivityInternal
 }
 
-func buildResourceRoutingPolicy(resource Resource, sensitivity ResourceSensitivity) ResourceRoutingPolicy {
-	return buildResourceRoutingPolicyPtr(&resource, sensitivity)
-}
-
-func buildResourceRoutingPolicyPtr(resource *Resource, sensitivity ResourceSensitivity) ResourceRoutingPolicy {
-	var buf [5]ResourceRedactionHint
-	scope, n := computeResourceRoutingPolicy(resource, sensitivity, &buf)
-	policy := ResourceRoutingPolicy{Scope: scope}
-	if n > 0 {
-		out := make([]ResourceRedactionHint, n)
-		copy(out, buf[:n])
-		policy.Redact = out
-	}
-	return policy
-}
-
 func computeResourceRoutingPolicy(resource *Resource, sensitivity ResourceSensitivity, buf *[5]ResourceRedactionHint) (ResourceRoutingScope, int) {
 	var scope ResourceRoutingScope
 	switch sensitivity {
@@ -278,11 +262,6 @@ func computeResourceRoutingPolicy(resource *Resource, sensitivity ResourceSensit
 		n++
 	}
 	return scope, n
-}
-
-func buildAISafeSummary(resource Resource, sensitivity ResourceSensitivity) string {
-	var stack [256]byte
-	return string(appendAISafeSummaryPtr(stack[:0], &resource, sensitivity))
 }
 
 func appendAISafeSummaryPtr(buf []byte, resource *Resource, sensitivity ResourceSensitivity) []byte {
@@ -425,10 +404,6 @@ func resourceAISafeSummaryPolicySuffix(sensitivity ResourceSensitivity) string {
 	default:
 		return ""
 	}
-}
-
-func resourceSummaryType(resource Resource) string {
-	return resourceSummaryTypeForType(resource.Type)
 }
 
 func resourceSummaryTypeForType(resourceType ResourceType) string {

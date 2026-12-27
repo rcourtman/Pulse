@@ -70,22 +70,10 @@ func TestReloadableMonitor_Lifecycle_Coverage(t *testing.T) {
 	m := rm.GetMonitor()
 	require.NotNil(t, m)
 
-	// Test ReadSnapshot (default)
-	state := rm.ReadSnapshot("default")
-	require.NotNil(t, state)
-
-	// Test ReadSnapshot (non-existent) - should not auto-provision an unprovisioned tenant
-	stateMissing := rm.ReadSnapshot("missing-org")
-	assert.Nil(t, stateMissing)
-
-	// Test ReadSnapshot with invalid OrgID (should fail persistence check)
-	// Assuming "../" or similar might be rejected by GetPersistence or underlying path logic
-	// If GetMonitor is robust, checking error branch might require mocking persistence failure.
-	// For now, attempting path traversal char.
-	// If Pulse cleans it, it might pass. Checking code: persistence joins path.
-	// Let's try an error injection if possible, or skip if too complex.
-	// Actually, persistence.GetPersistence returns error if newPersistence fails? No, usually succeeds unless mkdir fails.
-	// We'll skip complex mocking just for this line, accepting high coverage.
+	// A tenant that was never provisioned must not be created on lookup.
+	missing, err := mtm.GetMonitor("missing-org")
+	require.Error(t, err)
+	assert.Nil(t, missing)
 
 	// Start reload in background
 	errChan := make(chan error)
@@ -256,7 +244,7 @@ func TestReloadableMonitorAggregateInstallSnapshotCountsIncludesProvisionedTenan
 		3,
 	)
 
-	counts := rm.AggregateInstallSnapshotCounts()
+	counts := rm.AggregateInstallSnapshotCountsReadOnly()
 
 	assert.Equal(t, 2, counts.PVENodes)
 	assert.Equal(t, 2, counts.PBSInstances)
@@ -294,12 +282,12 @@ func TestAccumulateInstallSnapshotUnifiedResourceCountsUsesCoarseV6AdoptionSigna
 	assert.Equal(t, 1, counts.AvailabilityTargets)
 }
 
-func TestAccumulateAlertOutcomeCountsUsesOnlyContentFreeLifecycleTotals(t *testing.T) {
+func TestAlertQualitySnapshotUsesOnlyContentFreeLifecycleTotals(t *testing.T) {
 	now := time.Now().UTC()
 	recentAck := now.Add(-time.Hour)
 	oldAck := now.Add(-40 * 24 * time.Hour)
-	counts := InstallSnapshotCounts{}
-	accumulateAlertOutcomeCounts(&counts, []alerts.Alert{
+	cutoff := now.Add(-30 * 24 * time.Hour)
+	quality := alerts.CalculateAlertQualitySnapshot([]alerts.Alert{
 		{
 			Level:   alerts.AlertLevelCritical,
 			AckTime: &recentAck,
@@ -308,17 +296,17 @@ func TestAccumulateAlertOutcomeCountsUsesOnlyContentFreeLifecycleTotals(t *testi
 			},
 		},
 		{Level: alerts.AlertLevelWarning, AckTime: &oldAck},
-	}, now.Add(-30*24*time.Hour))
+	}, nil, cutoff, now)
 
-	assert.Equal(t, 2, counts.AlertsFired30d)
-	assert.Equal(t, 1, counts.AlertsAcknowledged30d)
-	assert.Equal(t, 1, counts.AlertsResolved30d)
-	assert.Equal(t, 1, counts.AlertQuality.FiredCritical30d)
-	assert.Equal(t, 1, counts.AlertQuality.FiredWarning30d)
-	assert.Equal(t, 1, counts.AlertQuality.ResolvedCritical30d)
+	assert.Equal(t, 2, quality.Fired30d)
+	assert.Equal(t, 1, quality.Acknowledged30d)
+	assert.Equal(t, 1, quality.Resolved30d)
+	assert.Equal(t, 1, quality.FiredCritical30d)
+	assert.Equal(t, 1, quality.FiredWarning30d)
+	assert.Equal(t, 1, quality.ResolvedCritical30d)
 }
 
-func TestAccumulateAlertOutcomeCountsDeduplicatesOccurrenceSnapshots(t *testing.T) {
+func TestAlertQualitySnapshotDeduplicatesOccurrenceSnapshots(t *testing.T) {
 	now := time.Now().UTC()
 	startedAt := now.Add(-2 * time.Hour)
 	acknowledgedAt := now.Add(-time.Hour)
@@ -334,16 +322,16 @@ func TestAccumulateAlertOutcomeCountsDeduplicatesOccurrenceSnapshots(t *testing.
 		State: operationaltrust.OperationalResolved,
 	}
 
-	counts := InstallSnapshotCounts{}
-	accumulateAlertOutcomeCounts(
-		&counts,
+	quality := alerts.CalculateAlertQualitySnapshot(
 		[]alerts.Alert{open, acknowledged, resolved},
+		nil,
 		now.Add(-30*24*time.Hour),
+		now,
 	)
 
-	assert.Equal(t, 1, counts.AlertsFired30d)
-	assert.Equal(t, 1, counts.AlertsAcknowledged30d)
-	assert.Equal(t, 1, counts.AlertsResolved30d)
+	assert.Equal(t, 1, quality.Fired30d)
+	assert.Equal(t, 1, quality.Acknowledged30d)
+	assert.Equal(t, 1, quality.Resolved30d)
 }
 
 func testTelemetryMonitor(

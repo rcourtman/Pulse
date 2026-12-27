@@ -942,10 +942,6 @@ func (m *Monitor) supplementalProviderSnapshot() map[unifiedresources.DataSource
 	return m.captureResourceStoreBinding().providers.manual
 }
 
-func (m *Monitor) providerOwnedSnapshotSources() []unifiedresources.DataSource {
-	return m.captureResourceStoreBinding().providers.ownedSnapshotSources(m)
-}
-
 func (p supplementalProviderSet) ownedSnapshotSources(m *Monitor) []unifiedresources.DataSource {
 	owned := make(map[string]unifiedresources.DataSource)
 
@@ -1015,10 +1011,6 @@ func (p supplementalProviderSet) ownedSnapshotSources(m *Monitor) []unifiedresou
 		sources = append(sources, owned[key])
 	}
 	return sources
-}
-
-func (m *Monitor) collectSupplementalRecordsBySource() map[unifiedresources.DataSource][]unifiedresources.IngestRecord {
-	return m.captureResourceStoreBinding().providers.recordsBySource(m)
 }
 
 func (p supplementalProviderSet) recordsBySource(m *Monitor) map[unifiedresources.DataSource][]unifiedresources.IngestRecord {

@@ -86,12 +86,8 @@ type createTenantRequest struct {
 	DisplayName string `json:"display_name"`
 }
 
-// HandleCreateTenant creates a new tenant under an account.
+// HandleCreateTenantWithWorkspaceLimitPolicy creates a new tenant under an account.
 // Route: POST /api/accounts/{account_id}/tenants
-func HandleCreateTenant(reg *registry.TenantRegistry, provisioner WorkspaceProvisioner) http.HandlerFunc {
-	return HandleCreateTenantWithWorkspaceLimitPolicy(reg, provisioner, WorkspaceLimitPolicy{})
-}
-
 func HandleCreateTenantWithWorkspaceLimitPolicy(reg *registry.TenantRegistry, provisioner WorkspaceProvisioner, workspaceLimitPolicy WorkspaceLimitPolicy) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -329,12 +325,6 @@ type WorkspaceBillingReconciler interface {
 // TenantMutationPolicy comes only from control-plane configuration. Missing
 // billing data is not evidence that a Stripe-hosted account is locally billed.
 type TenantMutationPolicy struct{ LocalMSPBilling bool }
-
-// HandleUpdateTenant defaults to Stripe-backed authority. Only configured MSP
-// control planes may opt into the existing no-Stripe local billing path.
-func HandleUpdateTenant(reg *registry.TenantRegistry, billing ...WorkspaceBillingReconciler) http.HandlerFunc {
-	return HandleUpdateTenantWithPolicy(reg, TenantMutationPolicy{}, billing...)
-}
 
 // HandleUpdateTenantWithPolicy updates display name and/or state.
 // Route: PATCH /api/accounts/{account_id}/tenants/{tenant_id}

@@ -124,10 +124,6 @@ type MonitoredSystemLedgerPreviewResponse struct {
 	ProjectedSystem  *MonitoredSystemLedgerEntry  `json:"projected_system"`
 }
 
-func EmptyMonitoredSystemLedgerResponse() MonitoredSystemLedgerResponse {
-	return MonitoredSystemLedgerResponse{}.NormalizeCollections()
-}
-
 func (r MonitoredSystemLedgerResponse) NormalizeCollections() MonitoredSystemLedgerResponse {
 	if r.Systems == nil {
 		r.Systems = []MonitoredSystemLedgerEntry{}

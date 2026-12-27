@@ -641,7 +641,7 @@ func TestIsMdadmAvailable(t *testing.T) {
 	})
 }
 
-func TestListArrayDevices(t *testing.T) {
+func TestListMDStatArrays(t *testing.T) {
 	mdstat := `Personalities : [raid1] [raid6]
 md0 : active raid1 sdb1[1] sda1[0]
   md1 : active raid6 sdc1[2] sdb1[1] sda1[0]
@@ -649,12 +649,12 @@ unused devices: <none>`
 	withReadProcMDStat(t, func() ([]byte, error) {
 		return []byte(mdstat), nil
 	})
-	devices, err := listArrayDevices(context.Background())
+	arrays, err := listMDStatArrays(context.Background())
 	if err != nil {
-		t.Fatalf("listArrayDevices error: %v", err)
+		t.Fatalf("listMDStatArrays error: %v", err)
 	}
-	if len(devices) != 2 || devices[0] != "/dev/md0" || devices[1] != "/dev/md1" {
-		t.Fatalf("unexpected devices: %v", devices)
+	if len(arrays) != 2 || arrays[0].Device != "/dev/md0" || arrays[1].Device != "/dev/md1" {
+		t.Fatalf("unexpected arrays: %v", arrays)
 	}
 }
 
@@ -736,12 +736,12 @@ md9 : active raid1 sdb1[25] sda1[24]
 	}
 }
 
-func TestListArrayDevicesError(t *testing.T) {
+func TestListMDStatArraysError(t *testing.T) {
 	withReadProcMDStat(t, func() ([]byte, error) {
 		return nil, errors.New("read failed")
 	})
 
-	_, err := listArrayDevices(context.Background())
+	_, err := listMDStatArrays(context.Background())
 	if err == nil {
 		t.Fatal("expected error")
 	}

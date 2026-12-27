@@ -907,7 +907,7 @@ func newMemberMux(reg *registry.TenantRegistry) *http.ServeMux {
 
 func newPortalMux(reg *registry.TenantRegistry) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.Handle("/api/portal/dashboard", admin.AdminKeyMiddleware("secret-key", portal.HandlePortalDashboard(reg)))
+	mux.Handle("/api/portal/dashboard", admin.AdminKeyMiddleware("secret-key", portal.HandlePortalDashboardWithSetupFacts(reg, nil)))
 	mux.Handle("/api/portal/workspaces/{tenant_id}", admin.AdminKeyMiddleware("secret-key", portal.HandlePortalWorkspaceDetail(reg)))
 	return mux
 }
@@ -915,8 +915,8 @@ func newPortalMux(reg *registry.TenantRegistry) *http.ServeMux {
 func newTenantMux(reg *registry.TenantRegistry, provisioner *Provisioner) *http.ServeMux {
 	mux := http.NewServeMux()
 	listTenants := account.HandleListTenants(reg)
-	createTenant := account.HandleCreateTenant(reg, provisioner)
-	updateTenant := account.HandleUpdateTenant(reg)
+	createTenant := account.HandleCreateTenantWithWorkspaceLimitPolicy(reg, provisioner, account.WorkspaceLimitPolicy{})
+	updateTenant := account.HandleUpdateTenantWithPolicy(reg, account.TenantMutationPolicy{})
 	deleteTenant := account.HandleDeleteTenant(reg, provisioner)
 
 	collection := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

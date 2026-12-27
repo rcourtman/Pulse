@@ -43,14 +43,11 @@ func BackgroundAutomationEventTriggerBlock() PatrolEventTriggerBlock {
 
 // Trigger priority values control which scoped patrol runs first when multiple are queued.
 const (
-	triggerPriorityManual         = 100 // User-initiated patrols run first
-	triggerPriorityAlertFired     = 80  // New alerts are high priority
-	triggerPriorityObjective      = 70  // Retained-objective evidence needs prompt investigation
-	triggerPriorityAnomaly        = 60  // Anomaly detection is medium-high
-	triggerPrioritySustainedAlert = 50  // Alerts that stayed active without a run
-	triggerPriorityAlertCleared   = 40  // Cleared alerts are lower priority
-	triggerPriorityUserAction     = 30  // User finding actions
-	triggerPriorityScheduled      = 20  // Periodic background patrol
+	triggerPriorityAlertFired     = 80 // New alerts are high priority
+	triggerPriorityObjective      = 70 // Retained-objective evidence needs prompt investigation
+	triggerPriorityAnomaly        = 60 // Anomaly detection is medium-high
+	triggerPrioritySustainedAlert = 50 // Alerts that stayed active without a run
+	triggerPriorityAlertCleared   = 40 // Cleared alerts are lower priority
 )
 
 const (
@@ -665,38 +662,8 @@ func slicesEqual(a, b []string) bool {
 	return true
 }
 
-func canonicalPatrolScopeResourceType(resourceType string) string {
-	normalized := canonicalizeAICompatibilityResourceType(resourceType)
-	if normalized == "" {
-		return ""
-	}
-	if isUnsupportedLegacyAIResourceTypeToken(normalized) {
-		return ""
-	}
-	switch normalized {
-	case "vm":
-		return "vm"
-	case "system-container":
-		return "system-container"
-	case "app-container":
-		return "app-container"
-	case "docker-host":
-		return "docker-host"
-	case "k8s-cluster":
-		return "k8s-cluster"
-	case "agent":
-		return "agent"
-	case "node":
-		return "node"
-	case "physical_disk":
-		return "physical_disk"
-	default:
-		return normalized
-	}
-}
-
 func patrolScopeResourceTypes(resourceType string) []string {
-	normalized := canonicalPatrolScopeResourceType(resourceType)
+	normalized := canonicalFindingResourceType(resourceType)
 	if normalized == "" {
 		return nil
 	}
@@ -741,18 +708,6 @@ func AlertClearedPatrolScope(alertIdentifier, resourceID, resourceType string) P
 	}
 }
 
-// AnomalyDetectedPatrolScope creates a patrol scope for an anomaly detection
-func AnomalyDetectedPatrolScope(resourceID, resourceType, metric string, value, baseline float64) PatrolScope {
-	return PatrolScope{
-		ResourceIDs:   []string{resourceID},
-		ResourceTypes: patrolScopeResourceTypes(resourceType),
-		Depth:         PatrolDepthNormal,
-		Reason:        TriggerReasonAnomalyDetected,
-		Context:       "Anomaly: " + metric,
-		Priority:      triggerPriorityAnomaly,
-	}
-}
-
 // AnomalyTriggeredPatrolScope creates a patrol scope for a significant anomaly event
 // This is a simplified version that takes severity as a string for use in callbacks
 func AnomalyTriggeredPatrolScope(resourceID, resourceType, metric, severity string) PatrolScope {
@@ -769,39 +724,6 @@ func AnomalyTriggeredPatrolScope(resourceID, resourceType, metric, severity stri
 		Reason:        TriggerReasonAnomalyDetected,
 		Context:       "Anomaly: " + metric + " (" + severity + ")",
 		Priority:      priority,
-	}
-}
-
-// UserActionPatrolScope creates a patrol scope for a user action on a finding
-func UserActionPatrolScope(findingID, resourceID, action string) PatrolScope {
-	return PatrolScope{
-		ResourceIDs: []string{resourceID},
-		Depth:       PatrolDepthQuick,
-		Reason:      TriggerReasonUserAction,
-		Context:     "User action: " + action,
-		Priority:    triggerPriorityUserAction,
-		FindingID:   findingID,
-	}
-}
-
-// ManualPatrolScope creates a patrol scope for a manual patrol request
-func ManualPatrolScope(resourceIDs []string, depth PatrolDepth) PatrolScope {
-	return PatrolScope{
-		ResourceIDs: resourceIDs,
-		Depth:       depth,
-		Reason:      TriggerReasonManual,
-		Context:     "Manual request",
-		Priority:    triggerPriorityManual,
-	}
-}
-
-// ScheduledPatrolScope creates a patrol scope for a scheduled patrol
-func ScheduledPatrolScope() PatrolScope {
-	return PatrolScope{
-		Depth:    PatrolDepthNormal,
-		Reason:   TriggerReasonScheduled,
-		Context:  "Scheduled patrol",
-		Priority: triggerPriorityScheduled,
 	}
 }
 

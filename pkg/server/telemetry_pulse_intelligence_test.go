@@ -137,7 +137,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_AggregatesContentFreeLoopCounts
 		VerifiedFindingResolutions30d:          1,
 		PatrolAutonomyLevel:                    "assisted",
 	}
-	applyPulseIntelligenceTelemetrySnapshot(&snap, persistence, cfg, actions, now)
+	applyPulseIntelligenceTelemetrySnapshotWithMode(&snap, persistence, cfg, actions, now, false)
 
 	if snap.PulseIntelligenceAssistantAICalls30d != 3 {
 		t.Fatalf("assistant AI calls = %d, want 3", snap.PulseIntelligenceAssistantAICalls30d)
@@ -316,7 +316,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_OperationsLoopStarterIsActiveNo
 	}
 
 	snap := telemetry.Snapshot{AIEnabled: true}
-	applyPulseIntelligenceTelemetrySnapshot(&snap, persistence, nil, telemetry.PulseIntelligenceActionSnapshot{}, now)
+	applyPulseIntelligenceTelemetrySnapshotWithMode(&snap, persistence, nil, telemetry.PulseIntelligenceActionSnapshot{}, now, false)
 
 	if snap.PulseIntelligenceOperationsLoopStarterRequests30d != 1 ||
 		snap.PulseIntelligenceAssistantOperationsLoopStarterRequests30d != 1 ||
@@ -627,7 +627,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_DoesNotPromoteOrdinaryAIToken(t
 	}
 
 	snap := telemetry.Snapshot{}
-	applyPulseIntelligenceTelemetrySnapshot(&snap, nil, cfg, telemetry.PulseIntelligenceActionSnapshot{}, now)
+	applyPulseIntelligenceTelemetrySnapshotWithMode(&snap, nil, cfg, telemetry.PulseIntelligenceActionSnapshot{}, now, false)
 
 	if snap.PulseIntelligenceExternalAgentEnabled || snap.PulseIntelligenceExternalAgentUsed30d {
 		t.Fatalf("ordinary AI token should not be treated as external-agent capable: %#v", snap)
@@ -653,7 +653,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_PromotesReadOnlyMCPTokenAsConfi
 	}
 
 	snap := telemetry.Snapshot{}
-	applyPulseIntelligenceTelemetrySnapshot(&snap, config.NewConfigPersistence(t.TempDir()), cfg, telemetry.PulseIntelligenceActionSnapshot{}, now)
+	applyPulseIntelligenceTelemetrySnapshotWithMode(&snap, config.NewConfigPersistence(t.TempDir()), cfg, telemetry.PulseIntelligenceActionSnapshot{}, now, false)
 
 	if !snap.PulseIntelligenceExternalAgentEnabled {
 		t.Fatalf("read-only MCP-capable token should configure the external-agent surface: %#v", snap)
@@ -686,7 +686,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_PromotesFullMCPTokenAsOperation
 	}
 
 	snap := telemetry.Snapshot{}
-	applyPulseIntelligenceTelemetrySnapshot(&snap, config.NewConfigPersistence(t.TempDir()), cfg, telemetry.PulseIntelligenceActionSnapshot{}, now)
+	applyPulseIntelligenceTelemetrySnapshotWithMode(&snap, config.NewConfigPersistence(t.TempDir()), cfg, telemetry.PulseIntelligenceActionSnapshot{}, now, false)
 
 	if !snap.PulseIntelligenceExternalAgentEnabled ||
 		!snap.PulseIntelligenceExternalAgentOperationsLoopReady {
@@ -709,7 +709,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_DoesNotCombinePartialMCPTokensF
 	}
 
 	snap := telemetry.Snapshot{}
-	applyPulseIntelligenceTelemetrySnapshot(&snap, config.NewConfigPersistence(t.TempDir()), cfg, telemetry.PulseIntelligenceActionSnapshot{}, now)
+	applyPulseIntelligenceTelemetrySnapshotWithMode(&snap, config.NewConfigPersistence(t.TempDir()), cfg, telemetry.PulseIntelligenceActionSnapshot{}, now, false)
 
 	if !snap.PulseIntelligenceExternalAgentEnabled {
 		t.Fatalf("partial Pulse MCP tokens should still configure the external-agent surface: %#v", snap)
@@ -730,7 +730,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_DoesNotInferExternalAgentUsageF
 	}
 
 	snap := telemetry.Snapshot{}
-	applyPulseIntelligenceTelemetrySnapshot(&snap, config.NewConfigPersistence(t.TempDir()), cfg, telemetry.PulseIntelligenceActionSnapshot{}, now)
+	applyPulseIntelligenceTelemetrySnapshotWithMode(&snap, config.NewConfigPersistence(t.TempDir()), cfg, telemetry.PulseIntelligenceActionSnapshot{}, now, false)
 
 	if !snap.PulseIntelligenceExternalAgentEnabled {
 		t.Fatalf("external-agent capable token should configure the surface: %#v", snap)
@@ -759,7 +759,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_DerivesConfiguredWithoutRecentA
 		PatrolEnabled:    true,
 		AIActionsEnabled: true,
 	}
-	applyPulseIntelligenceTelemetrySnapshot(&snap, nil, nil, telemetry.PulseIntelligenceActionSnapshot{}, now)
+	applyPulseIntelligenceTelemetrySnapshotWithMode(&snap, nil, nil, telemetry.PulseIntelligenceActionSnapshot{}, now, false)
 
 	if !snap.PulseIntelligenceLoopConfigured {
 		t.Fatalf("enabled Assistant/Patrol/action settings should configure the Pulse Intelligence loop: %#v", snap)
@@ -1132,7 +1132,7 @@ func TestApplyPulseIntelligencePatrolRunSnapshotIgnoresHistoryCap(t *testing.T) 
 	}
 
 	snap := &telemetry.Snapshot{}
-	applyPulseIntelligencePatrolRunSnapshot(snap, persistence, since)
+	applyPulseIntelligencePatrolRunSnapshotWithMode(snap, persistence, since, false)
 	if snap.PulseIntelligencePatrolRuns30d != total {
 		t.Fatalf("PulseIntelligencePatrolRuns30d = %d, want %d", snap.PulseIntelligencePatrolRuns30d, total)
 	}
@@ -1170,7 +1170,7 @@ func TestApplyPulseIntelligencePatrolRunSnapshotPreservesNewFindingsBeyondHistor
 	}
 
 	snap := &telemetry.Snapshot{}
-	applyPulseIntelligencePatrolRunSnapshot(snap, persistence, since)
+	applyPulseIntelligencePatrolRunSnapshotWithMode(snap, persistence, since, false)
 	if snap.PulseIntelligencePatrolRuns30d != total {
 		t.Fatalf("PulseIntelligencePatrolRuns30d = %d, want %d", snap.PulseIntelligencePatrolRuns30d, total)
 	}
@@ -1189,7 +1189,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshotCarriesPatrolBlockedCause(t *tes
 	actionSnapshot := telemetry.PulseIntelligenceActionSnapshot{
 		PatrolBlockedCause: "provider_not_configured",
 	}
-	applyPulseIntelligenceTelemetrySnapshot(snap, nil, nil, actionSnapshot, time.Now().UTC())
+	applyPulseIntelligenceTelemetrySnapshotWithMode(snap, nil, nil, actionSnapshot, time.Now().UTC(), false)
 	if snap.PulseIntelligencePatrolBlockedCause != "provider_not_configured" {
 		t.Fatalf("PulseIntelligencePatrolBlockedCause = %q, want provider_not_configured", snap.PulseIntelligencePatrolBlockedCause)
 	}
@@ -1198,7 +1198,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshotCarriesPatrolBlockedCause(t *tes
 func TestApplyPulseIntelligenceTelemetrySnapshotSchemaV17DefaultsWithoutPersistence(t *testing.T) {
 	t.Parallel()
 	snap := &telemetry.Snapshot{}
-	applyPulseIntelligenceTelemetrySnapshot(snap, nil, nil, telemetry.PulseIntelligenceActionSnapshot{}, time.Now().UTC())
+	applyPulseIntelligenceTelemetrySnapshotWithMode(snap, nil, nil, telemetry.PulseIntelligenceActionSnapshot{}, time.Now().UTC(), false)
 	if snap.AIProviderClass != telemetry.AIProviderClassNone {
 		t.Fatalf("AIProviderClass = %q, want none", snap.AIProviderClass)
 	}
@@ -1211,7 +1211,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshotSchemaV17DefaultsWithoutPersiste
 	}
 	// A pre-existing provider class from the config pass must survive.
 	snap = &telemetry.Snapshot{AIProviderClass: telemetry.AIProviderClassLocal}
-	applyPulseIntelligenceTelemetrySnapshot(snap, nil, nil, telemetry.PulseIntelligenceActionSnapshot{PatrolAutonomyLevel: "garbage"}, time.Now().UTC())
+	applyPulseIntelligenceTelemetrySnapshotWithMode(snap, nil, nil, telemetry.PulseIntelligenceActionSnapshot{PatrolAutonomyLevel: "garbage"}, time.Now().UTC(), false)
 	if snap.AIProviderClass != telemetry.AIProviderClassLocal || snap.PulseIntelligencePatrolAutonomyLevel != "monitor" {
 		t.Fatalf("provider class/autonomy = %q/%q, want local/monitor", snap.AIProviderClass, snap.PulseIntelligencePatrolAutonomyLevel)
 	}
@@ -1255,7 +1255,7 @@ func TestPatrolInvestigationTelemetryUsesIndependentInstallationLedger(t *testin
 		t.Fatal(err)
 	}
 	var snap telemetry.Snapshot
-	applyPulseIntelligenceTelemetrySnapshot(&snap, p, nil, telemetry.PulseIntelligenceActionSnapshot{}, now)
+	applyPulseIntelligenceTelemetrySnapshotWithMode(&snap, p, nil, telemetry.PulseIntelligenceActionSnapshot{}, now, false)
 	if !snap.PulseIntelligencePatrolInvestigationTelemetryAvailable || snap.PulseIntelligencePatrolInvestigationObservationDays != 2 || snap.PulseIntelligencePatrolInvestigationRuns30d != 1 || snap.PulseIntelligencePatrolInvestigationRunsFixVerified30d != 1 || snap.PulseIntelligencePatrolInvestigations30d != 0 {
 		t.Fatalf("independent counts lost or mixed with findings: %+v", snap)
 	}

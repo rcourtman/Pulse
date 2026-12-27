@@ -33,30 +33,6 @@ func ResolveConfiguredModel(ctx context.Context, cfg *config.AIConfig) (string, 
 	return ResolveConfiguredProviderModel(ctx, cfg, configuredProviders[0])
 }
 
-// ResolveConfiguredChatModel returns the effective model for interactive chat.
-// A chat-specific selection wins; otherwise this follows the same configured
-// provider resolution as the shared AI runtime.
-func ResolveConfiguredChatModel(ctx context.Context, cfg *config.AIConfig) (string, error) {
-	if cfg == nil {
-		return "", fmt.Errorf("Pulse Assistant config is nil")
-	}
-
-	explicit := strings.TrimSpace(cfg.GetChatModel())
-	if explicit != "" && IsModelUsableForChatWithConfig(cfg, explicit) {
-		return explicit, nil
-	}
-	if explicit != "" {
-		return "", selectedChatModelProviderError(cfg, explicit)
-	}
-
-	configuredProviders := cfg.GetConfiguredProviders()
-	if len(configuredProviders) == 0 {
-		return "", fmt.Errorf("no provider configured")
-	}
-
-	return ResolveConfiguredChatProviderModel(ctx, cfg, configuredProviders[0])
-}
-
 // ResolveConfiguredChatModelOffline returns the effective chat model without
 // calling a provider catalog. Interactive chat uses this path so first-token
 // latency is controlled by the selected provider stream, not a preflight
@@ -141,87 +117,6 @@ func ResolveConfiguredChatProviderModelOffline(cfg *config.AIConfig, provider st
 	return "", fmt.Errorf("no chat model configured for %s provider", provider)
 }
 
-type gatewayEquivalentResolver struct {
-	gatewayProvider  string
-	ownerForProvider func(provider string) string
-}
-
-var gatewayEquivalentResolvers = []gatewayEquivalentResolver{
-	{
-		gatewayProvider:  config.AIProviderOpenRouter,
-		ownerForProvider: openRouterOwnerForProvider,
-	},
-}
-
-// GatewayEquivalentChatModels maps a configured direct-provider chat model to
-// equivalent routes through configured gateway providers. Gateway route syntax
-// belongs in this model-resolution registry; chat execution consumes candidates
-// without encoding provider-specific fallback policy.
-func GatewayEquivalentChatModels(cfg *config.AIConfig, model string) []string {
-	if cfg == nil {
-		return nil
-	}
-	routes := make([]string, 0, len(gatewayEquivalentResolvers))
-	seen := make(map[string]struct{}, len(gatewayEquivalentResolvers))
-	for _, resolver := range gatewayEquivalentResolvers {
-		candidate, ok := resolver.resolve(cfg, model)
-		if !ok {
-			continue
-		}
-		candidate = strings.TrimSpace(candidate)
-		if candidate == "" {
-			continue
-		}
-		if _, exists := seen[candidate]; exists {
-			continue
-		}
-		seen[candidate] = struct{}{}
-		routes = append(routes, candidate)
-	}
-	return routes
-}
-
-func (r gatewayEquivalentResolver) resolve(cfg *config.AIConfig, model string) (string, bool) {
-	gatewayProvider := strings.TrimSpace(r.gatewayProvider)
-	if cfg == nil || gatewayProvider == "" || r.ownerForProvider == nil || !cfg.HasProvider(gatewayProvider) {
-		return "", false
-	}
-	provider, modelName := config.ParseModelString(strings.TrimSpace(model))
-	modelName = strings.TrimSpace(modelName)
-	if provider == "" || modelName == "" {
-		return "", false
-	}
-	if provider == gatewayProvider ||
-		provider == config.AIProviderOllama ||
-		provider == config.AIProviderQuickstart {
-		return "", false
-	}
-	gatewayOwner := strings.TrimSpace(r.ownerForProvider(provider))
-	if gatewayOwner == "" {
-		return "", false
-	}
-	candidate := config.FormatModelString(gatewayProvider, gatewayOwner+"/"+strings.TrimPrefix(modelName, gatewayOwner+"/"))
-	if !IsModelUsableForChatWithConfig(cfg, candidate) {
-		return "", false
-	}
-	return candidate, true
-}
-
-func openRouterOwnerForProvider(provider string) string {
-	switch strings.TrimSpace(provider) {
-	case config.AIProviderAnthropic:
-		return "anthropic"
-	case config.AIProviderOpenAI:
-		return "openai"
-	case config.AIProviderDeepSeek:
-		return "deepseek"
-	case config.AIProviderGemini:
-		return "google"
-	default:
-		return ""
-	}
-}
-
 // ResolvePreferredModelForProvider returns the best model to use for the requested
 // provider. Explicit provider-scoped selections win; otherwise Pulse resolves a
 // recommended model from the provider's live catalog.
@@ -240,18 +135,6 @@ func ResolvePreferredModelForProvider(ctx context.Context, cfg *config.AIConfig,
 
 // ResolveConfiguredProviderModel resolves the best current model for a configured provider.
 func ResolveConfiguredProviderModel(ctx context.Context, cfg *config.AIConfig, provider string) (string, error) {
-	return resolveConfiguredProviderModel(ctx, cfg, provider, false)
-}
-
-// ResolveConfiguredChatProviderModel resolves a chat-suitable model for a
-// configured provider. Explicit provider preferences win only when they are
-// suitable for Assistant chat; specialized endpoints such as realtime, audio,
-// moderation, and embedding models are skipped.
-func ResolveConfiguredChatProviderModel(ctx context.Context, cfg *config.AIConfig, provider string) (string, error) {
-	return resolveConfiguredProviderModel(ctx, cfg, provider, true)
-}
-
-func resolveConfiguredProviderModel(ctx context.Context, cfg *config.AIConfig, provider string, chatOnly bool) (string, error) {
 	if cfg == nil {
 		return "", fmt.Errorf("Pulse Assistant config is nil")
 	}
@@ -266,7 +149,7 @@ func resolveConfiguredProviderModel(ctx context.Context, cfg *config.AIConfig, p
 	if !cfg.HasProvider(provider) {
 		return "", fmt.Errorf("%s provider is not configured", provider)
 	}
-	if preferred := strings.TrimSpace(cfg.GetPreferredModelForProvider(provider)); preferred != "" && modelUsableWithConfig(cfg, preferred, chatOnly) {
+	if preferred := strings.TrimSpace(cfg.GetPreferredModelForProvider(provider)); preferred != "" && IsModelUsableWithConfig(cfg, preferred) {
 		return preferred, nil
 	}
 

@@ -67,18 +67,6 @@ func FailWithClass(class NotificationFailureClass, err error) error {
 	return &NotificationFailureError{Class: class, Err: err}
 }
 
-// FailWithClassAndRetryAfter labels err with an authoritative delivery failure
-// class and an optional positive retry delay supplied by the destination.
-func FailWithClassAndRetryAfter(class NotificationFailureClass, retryAfter time.Duration, err error) error {
-	if err == nil {
-		return nil
-	}
-	if retryAfter < 0 {
-		retryAfter = 0
-	}
-	return &NotificationFailureError{Class: class, Err: err, RetryAfter: retryAfter}
-}
-
 // FailfWithClass builds a labelled failure from a format string. The format
 // arguments may include destination response text; that text is preserved for
 // the operator-facing audit row but can no longer influence the class.

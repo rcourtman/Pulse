@@ -55,22 +55,3 @@ func TestPulseTokenSlugTruncatesToMaxLen(t *testing.T) {
 		t.Fatalf("pulseTokenSlug length = %d, want <= 48", len(got))
 	}
 }
-
-func TestIsPulseAgentToken(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		tokenID string
-		want    bool
-	}{
-		{tokenID: "pulse-monitor@pve!pulse-192-168-0-98", want: true},
-		{tokenID: "pulse-monitor@pbs!pulse-server", want: true},
-		{tokenID: "root@pam!pulse-foo", want: false},
-		{tokenID: "pulse-monitor@pve!other-token", want: false},
-	}
-
-	for _, tc := range tests {
-		if got := isPulseAgentToken(tc.tokenID); got != tc.want {
-			t.Fatalf("isPulseAgentToken(%q) = %v, want %v", tc.tokenID, got, tc.want)
-		}
-	}
-}

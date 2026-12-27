@@ -136,14 +136,14 @@ func TestNumericCounterDeltaDoesNotAdvanceRejectedQueue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, attempted, sent, err := client.queueStateDelta(current); err != nil || !attempted || sent {
+	if _, attempted, sent, err := client.queueStateDeltaForDispatch(current, nil); err != nil || !attempted || sent {
 		t.Fatalf("full queue: attempted=%t sent=%t err=%v", attempted, sent, err)
 	}
 	if client.stateSnapshot != baseline {
 		t.Fatal("rejected queue changed exact numeric baseline")
 	}
 	<-client.send
-	if _, attempted, sent, err := client.queueStateDelta(current); err != nil || !attempted || !sent {
+	if _, attempted, sent, err := client.queueStateDeltaForDispatch(current, nil); err != nil || !attempted || !sent {
 		t.Fatalf("accepted queue: attempted=%t sent=%t err=%v", attempted, sent, err)
 	}
 	frame := <-client.send

@@ -31,7 +31,7 @@ func TestCollectDisksKeepsSystemNamedSiblingVolumes(t *testing.T) {
 		calls = append(calls, path)
 		return &godisk.UsageStat{Total: 1000, Used: 950, Free: 50, UsedPercent: 95}, nil
 	}
-	disks := collectDisks(context.Background(), []string{"/snapshots-private"})
+	disks := collectDisksWithIncludes(context.Background(), []string{"/snapshots-private"}, nil)
 	want := []string{"/snapshots", "/runtime", "/var/lib/docker-data", "/var/lib/containers", "/var/lib/docker"}
 	if !reflect.DeepEqual(calls, want) {
 		t.Fatalf("usage probes = %v, want only eligible local volumes %v", calls, want)

@@ -93,23 +93,10 @@ func (m *HostedMetrics) RecordSignup() {
 	m.signupsTotal.Inc()
 }
 
-// RecordProvision increments hosted provisioning attempts by status.
-func (m *HostedMetrics) RecordProvision(status string) {
-	m.RecordProvisionStatus(ParseProvisionMetricStatus(status))
-}
-
 // RecordProvisionStatus increments hosted provisioning attempts by typed status.
 func (m *HostedMetrics) RecordProvisionStatus(status ProvisionMetricStatus) {
 	normalizedStatus := normalizeProvisionMetricStatus(status)
 	m.provisionsTotal.WithLabelValues(string(normalizedStatus)).Inc()
-}
-
-// RecordLifecycleTransition increments hosted lifecycle transitions.
-func (m *HostedMetrics) RecordLifecycleTransition(from, to string) {
-	m.RecordLifecycleTransitionStatus(
-		ParseLifecycleMetricStatus(from),
-		ParseLifecycleMetricStatus(to),
-	)
 }
 
 // RecordLifecycleTransitionStatus increments hosted lifecycle transitions by typed statuses.
@@ -122,10 +109,6 @@ func (m *HostedMetrics) RecordLifecycleTransitionStatus(from, to LifecycleMetric
 // SetActiveTenants sets the active hosted tenant count.
 func (m *HostedMetrics) SetActiveTenants(count float64) {
 	m.activeTenants.Set(count)
-}
-
-func ParseProvisionMetricStatus(status string) ProvisionMetricStatus {
-	return normalizeProvisionMetricStatus(ProvisionMetricStatus(strings.ToLower(strings.TrimSpace(status))))
 }
 
 func ParseLifecycleMetricStatus(status string) LifecycleMetricStatus {

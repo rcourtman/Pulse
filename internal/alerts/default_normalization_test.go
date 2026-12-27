@@ -58,10 +58,10 @@ func TestNormalizeSnapshotDefaults(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &AlertConfig{SnapshotDefaults: tc.in}
-			normalizeSnapshotDefaults(cfg)
+			alertconfig.NormalizeSnapshotDefaults(cfg)
 			got := cfg.SnapshotDefaults
 			if got != tc.want {
-				t.Fatalf("normalizeSnapshotDefaults() = %+v, want %+v", got, tc.want)
+				t.Fatalf("NormalizeSnapshotDefaults() = %+v, want %+v", got, tc.want)
 			}
 		})
 	}
@@ -86,7 +86,7 @@ func TestNormalizeBackupDefaults(t *testing.T) {
 		},
 	}
 
-	normalizeBackupDefaults(cfg)
+	alertconfig.NormalizeBackupDefaults(cfg)
 
 	if cfg.BackupDefaults.WarningDays != 3 {
 		t.Fatalf("WarningDays = %d, want 3", cfg.BackupDefaults.WarningDays)
@@ -121,7 +121,7 @@ func TestNormalizeBackupDefaultsSetsAlertOrphanedDefaultAndClampsNegativeDays(t 
 		},
 	}
 
-	normalizeBackupDefaults(cfg)
+	alertconfig.NormalizeBackupDefaults(cfg)
 
 	if cfg.BackupDefaults.WarningDays != 0 {
 		t.Fatalf("WarningDays = %d, want 0", cfg.BackupDefaults.WarningDays)

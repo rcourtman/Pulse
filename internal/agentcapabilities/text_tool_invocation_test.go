@@ -5,18 +5,6 @@ import (
 	"testing"
 )
 
-func TestIsTextToolInvocation(t *testing.T) {
-	if !IsTextToolInvocation("pulse_control_guest(guest_id='102')") {
-		t.Fatalf("expected Pulse tool invocation to be detected")
-	}
-	if !IsTextToolInvocation("default_api:pulse_get_resource(id='1')") {
-		t.Fatalf("expected default_api-prefixed tool invocation to be detected")
-	}
-	if IsTextToolInvocation("echo hello") {
-		t.Fatalf("expected non-tool command to be false")
-	}
-}
-
 func TestParseTextToolInvocation(t *testing.T) {
 	params, err := ParseTextToolInvocation("default_api:pulse_control_guest(guest_id=\"102\", action='start')")
 	if err != nil {

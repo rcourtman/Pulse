@@ -89,5 +89,3 @@ export function SelectionCardGroup<T extends string | number>(props: SelectionCa
     </div>
   );
 }
-
-export default SelectionCardGroup;

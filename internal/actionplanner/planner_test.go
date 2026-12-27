@@ -190,8 +190,8 @@ func TestPlannerRejectsUndeclaredParams(t *testing.T) {
 	}
 
 	_, err := Planner{}.Plan(req, resource)
-	validationErr, ok := AsValidationError(err)
-	if !ok {
+	var validationErr *ValidationError
+	if !errors.As(err, &validationErr) {
 		t.Fatalf("Plan() error = %v, want validation error", err)
 	}
 	if validationErr.Field != "params.force" {
@@ -225,8 +225,8 @@ func TestPlannerBoundsPersistedRequestText(t *testing.T) {
 		"reason":    request("agent-run-123", strings.Repeat("w", MaxReasonBytes+1)),
 	} {
 		_, err := Planner{}.Plan(req, resource)
-		validationErr, ok := AsValidationError(err)
-		if !ok {
+		var validationErr *ValidationError
+		if !errors.As(err, &validationErr) {
 			t.Fatalf("Plan() with oversized %s error = %v, want validation error", field, err)
 		}
 		if validationErr.Field != field {

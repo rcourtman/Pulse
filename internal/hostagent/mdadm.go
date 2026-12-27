@@ -112,21 +112,6 @@ func isMdadmAvailable(ctx context.Context) bool {
 	return err == nil
 }
 
-// listArrayDevices scans /proc/mdstat to find all md devices
-func listArrayDevices(_ context.Context) ([]string, error) {
-	arrays, err := listMDStatArrays(context.Background())
-	if err != nil {
-		return nil, err
-	}
-
-	devices := make([]string, 0, len(arrays))
-	for _, array := range arrays {
-		devices = append(devices, array.Device)
-	}
-
-	return devices, nil
-}
-
 // listMDStatArrays scans /proc/mdstat and returns a baseline array report for
 // every md device the kernel currently exposes.
 func listMDStatArrays(_ context.Context) ([]agentshost.RAIDArray, error) {

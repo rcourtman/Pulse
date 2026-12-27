@@ -1218,7 +1218,7 @@ func keysDiskCharts(charts map[string]DiskChartEntry) []string {
 
 func TestGenerateSeededSeriesForTimestamps_StableAcrossOverlappingWindows(t *testing.T) {
 	now := time.Date(2026, time.March, 31, 12, 0, 0, 0, time.UTC)
-	seed := HashSeed("dockerContainer", "orion-2-f54579833f9c", "memory")
+	seed := mock.MetricSeed("dockerContainer", "orion-2-f54579833f9c", "memory")
 
 	fullWindow := make([]time.Time, 0, 25)
 	for ts := now.Add(-24 * time.Hour); !ts.After(now); ts = ts.Add(time.Hour) {
@@ -1248,7 +1248,7 @@ func TestGenerateSeededSeriesForTimestamps_StableAcrossOverlappingWindows(t *tes
 
 func TestGenerateSeededMetricSeriesForTimestamps_StableAcrossOverlappingWindows(t *testing.T) {
 	now := time.Date(2026, time.March, 31, 12, 0, 0, 0, time.UTC)
-	seed := HashSeed("dockerContainer", "nebula-1", "netin")
+	seed := mock.MetricSeed("dockerContainer", "nebula-1", "netin")
 
 	fullWindow := make([]time.Time, 0, 25)
 	for ts := now.Add(-24 * time.Hour); !ts.After(now); ts = ts.Add(time.Hour) {
@@ -1256,8 +1256,8 @@ func TestGenerateSeededMetricSeriesForTimestamps_StableAcrossOverlappingWindows(
 	}
 	recentWindow := append([]time.Time(nil), fullWindow[len(fullWindow)-7:]...)
 
-	fullSeries := GenerateSeededMetricSeriesForTimestamps(320, fullWindow, seed, 0, 1200, "netin", styleSpiky)
-	recentSeries := GenerateSeededMetricSeriesForTimestamps(320, recentWindow, seed, 0, 1200, "netin", styleSpiky)
+	fullSeries := GenerateSeededMetricSeriesForTimestampsWithRole(320, fullWindow, seed, 0, 1200, "netin", styleSpiky, "")
+	recentSeries := GenerateSeededMetricSeriesForTimestampsWithRole(320, recentWindow, seed, 0, 1200, "netin", styleSpiky, "")
 
 	if len(recentSeries) != len(recentWindow) {
 		t.Fatalf("expected %d recent points, got %d", len(recentWindow), len(recentSeries))

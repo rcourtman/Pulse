@@ -87,5 +87,3 @@ export function InfoCardKeyValueRow(props: InfoCardKeyValueRowProps): JSX.Elemen
     </div>
   );
 }
-
-export default InfoCardFrame;

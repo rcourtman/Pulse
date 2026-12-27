@@ -3181,11 +3181,6 @@ func cephDiscoveryTarget(resource unified.Resource) *unified.DiscoveryTarget {
 	}
 }
 
-// CephDiscoveryTarget constructs the canonical discovery target for a Ceph resource.
-func CephDiscoveryTarget(resource unified.Resource) *unified.DiscoveryTarget {
-	return cephDiscoveryTarget(resource)
-}
-
 func hostDiscoveryTarget(resource unified.Resource) *unified.DiscoveryTarget {
 	linkedAgentID := ""
 	agentBacked := hasSource(resource.Sources, unified.SourceAgent) || resource.Agent != nil

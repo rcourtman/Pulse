@@ -898,6 +898,30 @@ describe('Login', () => {
     expect(mockFetch.mock.calls.filter(([url]) => url === '/api/login')).toHaveLength(2);
   });
 
+  it.each([401, 403])('clears only the submitted password after a %i reply', async (status) => {
+    render(() => (
+      <Login onLogin={vi.fn()} securityStatus={{ hasAuthentication: true, requiresAuth: true }} />
+    ));
+    const password = screen.getByLabelText<HTMLInputElement>('Password');
+    const submit = screen.getByRole('button', { name: 'Sign in to Pulse' });
+    fireEvent.input(screen.getByLabelText('Username'), { target: { value: 'fixture-operator' } });
+
+    // A browser can restore the field without dispatching input.
+    password.value = 'restored-input';
+    mockFetch.mockResolvedValueOnce(new Response('{}', { status }));
+    fireEvent.click(submit);
+    await screen.findByRole('alert');
+    expect(password).toHaveValue('');
+
+    // The field stays editable while the response is pending.
+    fireEvent.input(password, { target: { value: 'second-input' } });
+    mockFetch.mockResolvedValueOnce(new Response('{}', { status }));
+    fireEvent.click(submit);
+    fireEvent.input(password, { target: { value: 'replacement' } });
+    await screen.findByRole('alert');
+    expect(password).toHaveValue('replacement');
+  });
+
   it('names the attempts left once when the server message already does', async () => {
     const message = 'Invalid username or password. You have 4 attempts remaining.';
     mockFetch.mockResolvedValueOnce(
