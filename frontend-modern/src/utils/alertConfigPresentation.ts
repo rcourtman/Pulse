@@ -14,8 +14,7 @@ const ALERT_CONFIG_LEAVE_CONFIRMATION =
 export const ALERT_CONFIG_SCHEDULING_TITLE = 'Alert scheduling';
 export const ALERT_CONFIG_SCHEDULING_DESCRIPTION = 'Configure when and how alerts are delivered';
 export const ALERT_CONFIG_QUIET_HOURS_TITLE = 'Quiet hours';
-export const ALERT_CONFIG_QUIET_HOURS_DESCRIPTION =
-  'Pause non-critical alerts during specific times.';
+export const ALERT_CONFIG_QUIET_HOURS_DESCRIPTION = 'Hold non-critical notifications.';
 export const ALERT_CONFIG_QUIET_HOURS_START_TIME_LABEL = 'Start time';
 export const ALERT_CONFIG_QUIET_HOURS_END_TIME_LABEL = 'End time';
 export const ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL = 'Timezone';
@@ -52,7 +51,7 @@ const ALERT_CONFIG_QUIET_HOUR_SUPPRESS_OPTIONS = [
   {
     key: 'offline',
     label: 'Offline & power state',
-    description: 'Skip connectivity and powered-off alerts during backups.',
+    description: 'Hold connectivity and power-off notifications even when no backup is running.',
   },
 ] as const;
 export const ALERT_CONFIG_RECOVERY_TITLE = 'Recovery notifications';
@@ -70,8 +69,6 @@ export const ALERT_CONFIG_DELIVERY_HELP =
 export const ALERT_CONFIG_DELIVERY_SWITCH_ALL_LABEL = 'Switch to All channels';
 export const ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL = 'Open Notifications';
 const ALERT_CONFIG_SUMMARY_QUIET_HOURS_PREFIX = '• Quiet hours active from';
-const ALERT_CONFIG_SUMMARY_SUPPRESSING_PREFIX = '• Suppressing';
-const ALERT_CONFIG_SUMMARY_SUPPRESSING_SUFFIX = 'during quiet hours';
 const ALERT_CONFIG_SUMMARY_COOLDOWN_SUFFIX = 'alerts per hour';
 export const ALERT_CONFIG_SUMMARY_GROUPING_PREFIX = '• Grouping alerts within';
 export const ALERT_CONFIG_SUMMARY_RECOVERY = '• Recovery notifications enabled when alerts clear';
@@ -271,7 +268,7 @@ export function getAlertConfigSummaryQuietHours(
 }
 
 export function getAlertConfigSummarySuppressing(items: string[]) {
-  return `${ALERT_CONFIG_SUMMARY_SUPPRESSING_PREFIX} ${items.join(', ')} ${ALERT_CONFIG_SUMMARY_SUPPRESSING_SUFFIX}`;
+  return `• Critical notifications held during quiet hours: ${items.join(', ')}`;
 }
 
 export function getAlertConfigSummaryCooldown(minutes: number, maxAlerts: number) {

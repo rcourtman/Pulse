@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "8cb562172ff29c4fbbfaf5e828bdd344e5584469",
+  "verified_at": "2026-12-27T07:22:13Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx": "bcb5ce291f6e949d30bcd1e43ba312fe45ed0b03ac3310416e0503a39f040242"
+  },
+  "routes": [
+    "/"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "ResourceOperatorStateSection preview with no existing overrides in Europe/London",
+    "One-time window with a skipped start or end on 28 March 2027",
+    "Valid window spanning the clock change, saved and reopened against a simulated API"
+  ],
+  "interactions": [
+    "Opened Schedule window and entered 01:15 to 03:15, checked the start warning and disabled Save window",
+    "Changed to 00:15 to 01:45 and verified Save stayed disabled, corrected end to 03:15 and saved",
+    "Checked UTC request times and reopened via Edit window at both widths"
+  ]
+}
