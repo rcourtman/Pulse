@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
-	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	"github.com/rs/zerolog/log"
 )
 
@@ -254,10 +253,11 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 	// worker snapshots cannot generate a second child for the same partition.
 	sum := sha256.Sum256(append([]byte(current.ID+"\x00"), readyJSON...))
 	childID := current.ID + ":quiet:" + hex.EncodeToString(sum[:8])
-	readyLinks, heldLinks, err := partitionQuietHoursLinks(current.Links, ready, held, childID)
+	parts, err := partitionBatchLinks(current.Links, [][]*alerts.Alert{ready, held}, []string{childID, ""})
 	if err != nil {
 		return false, err
 	}
+	readyLinks, heldLinks := parts[0], parts[1]
 	readyLinksJSON, err := json.Marshal(readyLinks)
 	if err != nil {
 		return false, fmt.Errorf("encode ready quiet-hours links: %w", err)
@@ -405,39 +405,6 @@ func (nq *NotificationQueue) waitingFiringsLocked(notif *QueuedNotification, rea
 		waiting[id] = batch
 	}
 	return waiting, rows.Err()
-}
-
-func partitionQuietHoursLinks(
-	links []operationaltrust.NotificationLink,
-	ready, held []*alerts.Alert,
-	childID string,
-) ([]operationaltrust.NotificationLink, []operationaltrust.NotificationLink, error) {
-	keys := func(batch []*alerts.Alert) map[string]bool {
-		result := make(map[string]bool, len(batch))
-		for _, alert := range batch {
-			if alert != nil && alert.OperationalRecord != nil && alert.LatestTransition != nil {
-				result[alert.OperationalRecord.ID+"\x00"+alert.LatestTransition.ID] = true
-			}
-		}
-		return result
-	}
-	readyKeys, heldKeys := keys(ready), keys(held)
-	var readyLinks, heldLinks []operationaltrust.NotificationLink
-	for _, link := range links {
-		key := link.OperationalRecordID + "\x00" + link.TransitionID
-		switch {
-		case readyKeys[key] && !heldKeys[key]:
-			link = link.Clone()
-			link.NotificationID = childID
-			readyLinks = append(readyLinks, link)
-		case heldKeys[key] && !readyKeys[key]:
-			heldLinks = append(heldLinks, link.Clone())
-		default:
-			// Do not silently discard or misattribute a historical linkage.
-			return nil, nil, fmt.Errorf("quiet-hours partition has an ambiguous operational link")
-		}
-	}
-	return readyLinks, heldLinks, nil
 }
 
 // dropSupersededRecoveries removes from a pending recovery the alerts that a later
