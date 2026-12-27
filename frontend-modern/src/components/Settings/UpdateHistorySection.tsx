@@ -49,9 +49,13 @@ const statusPresentation = (status: string): { label: string; className: string 
 
 // A rollback uses the backup taken before this update was applied, so it
 // is only offered where that backup is still retained on disk (the backend
-// clears backup_path when retention prunes it) and the update actually landed.
+// clears backup_path when retention prunes it) and the update actually landed. The
+// server also checks that the saved version can read the active stores.
 const canRollBack = (entry: UpdateHistoryEntry): boolean =>
-  entry.action === 'update' && entry.status === 'success' && Boolean(entry.backup_path);
+  entry.action === 'update' &&
+  entry.status === 'success' &&
+  Boolean(entry.backup_path) &&
+  !entry.rollback_blocked_reason;
 
 export const UpdateHistorySection: Component = () => {
   const [history, { refetch }] = createResource(() => UpdatesAPI.listUpdateHistory(HISTORY_LIMIT));
@@ -117,7 +121,7 @@ export const UpdateHistorySection: Component = () => {
             <div class="overflow-hidden rounded-md border border-border">
               <div
                 aria-hidden="true"
-                class="hidden grid-cols-[minmax(0,26%)_minmax(0,18%)_minmax(0,26%)_minmax(0,15%)_minmax(0,15%)] border-b border-border bg-surface-alt text-xs font-semibold uppercase text-muted sm:grid"
+                class="hidden md:grid-cols-[minmax(0,1.2fr)_minmax(6.75rem,0.85fr)_minmax(0,1.4fr)_7rem_6.5rem] border-b border-border bg-surface-alt text-xs font-semibold uppercase text-muted md:grid"
               >
                 <div class="px-3 py-2">When</div>
                 <div class="px-3 py-2">Action</div>
@@ -140,34 +144,34 @@ export const UpdateHistorySection: Component = () => {
                     const versionTo = formatVersionLabel(entry.version_to);
                     return (
                       <li class={rowSurfaceClass}>
-                        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2.5 sm:grid-cols-[minmax(0,26%)_minmax(0,18%)_minmax(0,26%)_minmax(0,15%)_minmax(0,15%)] sm:gap-0 sm:p-0">
+                        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2.5 md:grid-cols-[minmax(0,1.2fr)_minmax(6.75rem,0.85fr)_minmax(0,1.4fr)_7rem_6.5rem] md:gap-0 md:p-0">
                           <div
-                            class="col-start-1 row-start-3 text-xs text-muted sm:col-auto sm:row-auto sm:truncate sm:px-3 sm:py-2 sm:text-sm"
+                            class="col-start-1 row-start-3 break-words text-xs text-muted md:col-auto md:row-auto md:px-3 md:py-2 md:text-sm"
                             title={entry.timestamp}
                           >
                             {formatTimestamp(entry.timestamp)}
                           </div>
-                          <div class="col-start-1 row-start-2 text-xs text-base-content sm:col-auto sm:row-auto sm:truncate sm:px-3 sm:py-2 sm:text-sm">
+                          <div class="col-start-1 row-start-2 break-words text-xs text-base-content md:col-auto md:row-auto md:px-3 md:py-2 md:text-sm">
                             {actionLabel(entry)}
                           </div>
                           <div
-                            class="col-start-1 row-start-1 break-words font-medium text-base-content sm:col-auto sm:row-auto sm:truncate sm:px-3 sm:py-2 sm:font-normal sm:text-muted"
+                            class="col-start-1 row-start-1 break-words font-medium text-base-content md:col-auto md:row-auto md:px-3 md:py-2 md:font-normal md:text-muted"
                             title={`${versionFrom} to ${versionTo}`}
                           >
                             {versionFrom} &rarr; {versionTo}
                           </div>
                           <div
-                            class={`col-start-2 row-start-1 justify-self-end whitespace-nowrap font-medium sm:col-auto sm:row-auto sm:justify-self-auto sm:truncate sm:px-3 sm:py-2 sm:font-normal ${status.className}`}
+                            class={`col-start-2 row-start-1 justify-self-end whitespace-nowrap font-medium md:col-auto md:row-auto md:justify-self-auto md:px-3 md:py-2 md:font-normal ${status.className}`}
                           >
                             {status.label}
                           </div>
-                          <div class="col-start-2 row-start-2 row-span-2 self-center justify-self-end sm:col-auto sm:row-auto sm:row-span-1 sm:justify-self-auto sm:px-3 sm:py-2 sm:text-right">
+                          <div class="col-start-2 row-start-2 row-span-2 self-center justify-self-end md:col-auto md:row-auto md:row-span-1 md:justify-self-auto md:px-3 md:py-2 md:text-right">
                             <Show when={canRollBack(entry)}>
                               <Button
                                 variant="dangerOutline"
                                 size="xs"
                                 type="button"
-                                class="min-h-11 whitespace-nowrap sm:min-h-0"
+                                class="min-h-11 whitespace-nowrap md:min-h-0"
                                 onClick={() => setConfirmEntry(entry)}
                               >
                                 Roll back
@@ -175,6 +179,19 @@ export const UpdateHistorySection: Component = () => {
                             </Show>
                           </div>
                         </div>
+                        <Show when={entry.rollback_blocked_reason}>
+                          {(reason) => (
+                            <p class="px-3 pb-2.5 text-sm text-muted">
+                              <span>{reason()}</span>{' '}
+                              <a
+                                class="text-blue-600 underline dark:text-blue-400"
+                                href={`${getShippedDocUrl('AUTO_UPDATE.md')}#manual-rollback`}
+                              >
+                                Read the recovery instructions
+                              </a>
+                            </p>
+                          )}
+                        </Show>
                         <Show when={failure}>
                           {(reason) => (
                             <div class="px-3 pb-2.5 pt-0 text-xs">

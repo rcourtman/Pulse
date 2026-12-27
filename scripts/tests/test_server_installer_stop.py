@@ -254,7 +254,10 @@ class ServerInstallerStopTest(unittest.TestCase):
                 path.chmod(0o600)
             new_binary = b"#!/bin/sh\necho VERSION_PROBE >> \"$FIXTURE/calls\"\n"
             if fault == "version_timeout":
-                new_binary += b"sleep 10\n"
+                # A timeout that sends only TERM waits forever if the executable
+                # ignores it. The marker makes the missed deadline observable
+                # without a test assertion on wall-clock time.
+                new_binary += b"trap '' TERM\nsleep 10\necho PROBE_SURVIVED >> \"$FIXTURE/calls\"\n"
             elif fault == "version_exit":
                 new_binary += b"echo v6.6.0; exit 1\n"
             elif fault == "version_empty":
@@ -285,6 +288,10 @@ class ServerInstallerStopTest(unittest.TestCase):
                    "PATH": str(fixture / "bin") + ":" + os.environ["PATH"]}
             result = subprocess.run(["bash", "-c", script], env=env,
                                     capture_output=True, text=True, timeout=30)
+            if fault == "version_timeout":
+                calls = (fixture / "calls").read_text().splitlines()
+                self.assertIn("VERSION_PROBE", calls)
+                self.assertNotIn("PROBE_SURVIVED", calls)
             return {
                 "result": result,
                 "new_binary": new_binary,

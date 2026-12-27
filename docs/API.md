@@ -2272,13 +2272,13 @@ reading.
   and optional `?channel=stable|rc`. Runs the readiness checks first and
   returns `409` when readiness is `blocked`, an update is already in progress,
   or the target cannot be applied for the current channel, version, or
-  deployment.
+  deployment. Setting `allowDowngrade` cannot override the data format check.
 - `POST /api/updates/rollback` (`settings:write`): restores the retained
   managed backup recorded on an update history entry using a strict JSON body
   up to 8 KiB (`{"eventId": "<event_id>"}`). Returns `400` on missing or
   invalid `eventId`, `404` when the history entry does not exist, and `409`
-  when an update is in progress, no retained managed backup exists, or the
-  server runs in Docker.
+  when an update is in progress, no retained managed backup exists, the
+  server runs in Docker or the older version cannot read the migrated data.
 - `GET /api/updates/status` (`settings:read`): returns current update progress,
   rate-limited per client IP with a 5-second cache (`X-Cache: HIT` or `MISS`).
 - `GET /api/updates/stream` (`settings:read`): Server-Sent Events stream of
@@ -2295,7 +2295,10 @@ reading.
   when update history is unavailable).
 - `GET /api/updates/history/entry?id=<event_id>` (`settings:read`): returns one
   update history entry (`400` without `id`, `404` if not found, `503` if
-  unavailable).
+  unavailable). Both history responses include `rollback_blocked_reason`
+  for a successful update with a retained pre-v6 backup. Preserve the saved
+  installation and restore its matching data and keys. See the
+  [v5 recovery instructions](AUTO_UPDATE.md#manual-rollback).
 - `GET /api/updates/pro-runtime` (`settings:read`): whether this community build
   can switch to the Pulse Pro runtime (used by eligible Pro, Business, and
   Enterprise licenses). The license server decides eligibility;

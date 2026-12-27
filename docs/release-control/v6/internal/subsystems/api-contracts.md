@@ -1986,6 +1986,9 @@ own `deploy/` folder, and one already there is moved into it.
 1. `internal/api/unified_agent_validation.go` binds validation, digest and serving to one descriptor with inode/version/target-aware caching.
 
 1. `internal/agentidentity/identity.go` owns executable package, release stamp and Go compiler target identity.
+   A verified version mismatch has a typed cause for internal callers.
+   Keep the same rejection text and refuse to serve the wrong agent.
+   The space warning may count only verified downloads older than this server.
 
 1a. `docs/API.md`
 1b. `frontend-modern/public/docs/API.md`
@@ -4036,6 +4039,13 @@ payload shape change when the portal presents compact client rows.
     and answers with the same started-acknowledgement shape as apply;
     conflict responses cover pruned or missing backups and Docker
     deployments, and not-found covers unknown history entries.
+    Both update history reads include `rollback_blocked_reason` for a
+    successful update with a retained pre-v6 backup. This is a read-time
+    decision. The stored entry and its backup path stay intact.
+    `POST /api/updates/rollback` and explicit downgrade requests to
+    `POST /api/updates/apply` reject incompatible data formats with HTTP
+    `409` before restore or download. The same rule protects an install
+    when `allowDowngrade` is set.
     `GET /api/updates/pro-runtime` (admin plus `settings:read`) answers
     whether a community build can switch to the Pulse Pro runtime as
     `{available, reason?, currentVersion, version?, installInPlace, docker?}`,
@@ -4735,6 +4745,11 @@ a new API state machine, queue contract, or verification-accounting field.
    compatibility aggregate only, so clients must not use it to override an
    instance-scoped style.
 8. Route unified-agent installer and binary download headers through `internal/api/unified_agent.go` and `internal/api/contract_test.go` together. Unified-agent BINARY downloads must keep the canonical `X-Checksum-Sha256` plus `X-Signature-Ed25519` contract for updater clients whether the binary is served locally or proxied from the matching GitHub release, instead of leaving callers to infer trust from source location alone. The served install-script endpoints (GET /install.sh and /install.ps1) are governed differently and have NO GitHub fallback at all: they serve the locally bundled AGENT installer or fail closed with 503. The agent installer is a per-build artifact bundled into every release tarball and Docker image, not a release asset, so the endpoint must never fetch the top-level GitHub install.sh release asset (the SERVER installer, which rejects the agent wizard's --url / --token-file, issue #1470). It attaches the base64-encoded `X-Signature-SSHSIG` header when the local detached signatures are present and omits it when they are not; a present-but-unsigned local agent installer is still served, because the agent install path (curl piped into bash) does not verify these headers, so correctness of the served script outranks signature presence.
+   For a managed server, both installer routes read the selected installation's
+   scripts. A missing local installer returns 503 even if another installation
+   has a copy. The binary, helper and runner routes use the same installation
+   for local lookup. `TestAgentDownloadsStayWithTheSelectedServer` covers
+   selection and refusal without changing the response headers.
 9. Route canonical AI intelligence summary and resource-intelligence reads through `frontend-modern/src/api/ai.ts`, `frontend-modern/src/stores/aiIntelligence.ts`, `frontend-modern/src/stores/aiIntelligenceSummaryModel.ts`, `frontend-modern/src/features/patrol/usePatrolIntelligenceState.ts`, `frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx`, the Patrol-owned section files under `frontend-modern/src/features/patrol/`, `frontend-modern/src/pages/AIIntelligence.tsx`, `internal/api/ai_handlers.go`, and `internal/api/contract_test.go` together so the store normalization owner, runtime hook, feature shell, Current work workspace, section owners, route shell, and backend payload stay aligned on one governed surface, including the canonical recent-changes slice
    and the decision-first Patrol projection boundary, where API-owned active
    attention and pending decisions render before retained-objective setup,
@@ -10125,6 +10140,13 @@ update-available` are maintenance, not source setup attention:
 `useConnectionsLedger.ts` keeps them out of a row's problem and the band's
 needs-attention count, which the row's agent-update count and badge carry
 instead, while `updateStatus: failed` and `disabled` remain row problems.
+The agent report and connection `agentUpdate.state` can be
+`waiting-for-space`. The connections ledger projects that value in
+`fleet.updateStatus` only when the agent is behind the target. It keeps
+the update flag and reports a disk warning. The affected machine needs
+space before the updater can retry automatically. Agent Doctor shows the
+same guidance if the diagnostics request fails or lags behind the
+connection report. No second install or token is needed for this state.
 The `fleet.commandPolicy` object is the canonical desired/applied convergence
 contract for remote command enablement. It must carry the desired server
 policy, the applied agent-reported truth when available, the effective
@@ -16026,6 +16048,13 @@ with `record.expiresAt` no later than the caller's. In `GET /api/security/status
 `settingsCapabilities` no longer offers token, SSO, role, user or audit pages to a proxy
 user whom their routes refuse. Proof: `internal/api/token_and_role_checks_test.go`.
 
+### When APT stops before installing
+
+For `package_install_not_started`, the Patrol run summary says APT installed
+nothing and points to the agent log. Only that log has the reason from APT,
+which can include private repository addresses. The run remains skipped.
+Proof: `TestPatrolExplainsWhenAPTStoppedBeforeInstalling`.
+
 ### Which refusals pass, and a schedule that is due (23 December 2026)
 
 A host update preflight may take one minute at the agent, and the server waits up
@@ -16033,6 +16062,9 @@ to a minute longer, because a slow machine also needs time to stop APT. Other pr
 `internal/api/patrol_updates.go` also says whether a refusal can end by itself, such
 as an agent that is away. `GET /api/ai/patrol/updates` adds `due`, set while the
 window is open and tries are left.
+An install that requires a backup is skipped if the latest backup failed or
+Pulse cannot check it. The existing run summary explains why. The check is
+repeated at dispatch, including when Pulse resumes a plan after a restart.
 Proof: `patrol_updates_test.go`, `server_websocket_test.go`.
 
 ### Patrol without AI waits for its release (23 December 2026)
@@ -16123,6 +16155,10 @@ Agent deployment and `POST /api/updates/apply` are not covered.
 A machine that is off and has not reported since Pulse started has a `gap` without a `fix`.
 Proofs: `patrol_stop_test.go`, `patrol_updates_test.go`.
 
+`GET /api/ai/patrol/updates` returns `status.kept_back` when APT left updates out.
+That count is separate from `status.waiting` on the list and individual machines.
+See `TestPatrolUpdateScheduleRequests`.
+
 ### Which `fix` an update gap names (24 December 2026)
 
 `GET /api/ai/patrol/updates` answers `fix: "update_checks"` when both update checks and commands
@@ -16150,6 +16186,10 @@ don't know the kind can show it as a plain entry. Proof: `patrol_rounds_test.go`
 `plan.stopped` and the guest the schedule was made for. The audit entry says when it was sent.
 `plan.held` carries `since`, `summary` and `by_other`. A client that leaves out `first` takes it
 off that resource. Proof: `patrol_updates_test.go`.
+
+When the agent loses a package install result, `last_run.state` stays `failed` so the schedule
+stays stopped. Its summary says the outcome is unknown. A reported package failure still
+has its own explanation. Proof: `TestPatrolDoesNotGuessWhatAnInterruptedAgentInstalled`.
 
 ### Update gaps for agents that cannot install (25 December 2026)
 
@@ -16205,6 +16245,10 @@ Proxmox maintenance as a maintenance window with the reason
 `packageUpdates.needsRepair` on hosts and unified resources is true when a package is only partly
 installed. A missing value is not a statement that all is well. `pendingCount` stays as APT
 reports it. `status.gap` of `/api/ai/patrol/updates` covers it. Proof: `patrol_updates_test.go`.
+
+An empty APT result has `status.local_lists` if Pulse cannot tell when those
+lists were refreshed. `status.check_missed` takes priority when a scheduled
+check could not confirm the count. Both fields are optional.
 
 ### A recovery session administers Pulse (25 December 2026)
 

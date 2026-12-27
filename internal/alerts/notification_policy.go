@@ -344,7 +344,7 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 			Str("alertID", alert.ID).
 			Str("trackingKey", trackingKey))
 		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationSuppressed, alert, "",
-			AlertDeliveryReasonFlapping, "Notification suppressed: alert is flapping.",
+			AlertDeliveryReasonFlapping, "Pulse paused notifications because this alert changed state several times. Check Alerts Overview for its current status.",
 			map[string]string{"trackingKey": trackingKey}, diagnostics)
 		return false
 	}
@@ -381,7 +381,7 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 			deferredReason += ":" + reason
 		}
 		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationDeferred, alert, "",
-			deferredReason, "Notification deferred by quiet hours; the queue replays it when they end.",
+			deferredReason, "Quiet hours delayed this notification. When they end, Pulse checks whether the alert is still active.",
 			map[string]string{"replayAt": replayAt.UTC().Format(time.RFC3339)}, diagnostics)
 	} else {
 		clearQuietHoursNotificationReplay(alert)

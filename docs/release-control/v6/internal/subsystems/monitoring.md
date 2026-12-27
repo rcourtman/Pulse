@@ -2847,6 +2847,15 @@ library's figure, which leaves out space they hold in reserve.
 Mac. `TestCollectDisksAccountsForAllOfARealMacDisk` reads the real disk when run
 on a Mac and is skipped elsewhere, CI included.
 
+A filesystem somebody mounted read-only has no writable space to run out of, so
+the agent leaves it out of disk capacity readings unless the owner selected it.
+The root and ZFS datasets always count, because a read-only replica still fills
+its pool. On Linux the mount flag and the filesystem flag must both say
+read-only. The filesystem flag alone means the kernel stopped writes after an
+error, and that disk stays reported. The mount flag alone is a read-only view of
+a writable disk: it is reported only when no writable mount of that disk is seen.
+Proof: `mount_protection_test.go`.
+
 ### Runtime data directories retain real disk capacity
 
 `/var/lib/containers` and `/var/lib/docker` can be independently mounted data
@@ -6743,6 +6752,13 @@ service-history reads plus denial/recovery without fabricated samples.
     drift, but it must remain read-only and must not become a separate
     collector, repair executor, or replacement for the canonical
     `/api/connections` fleet projection.
+    A pending agent update reported as `waiting-for-space` produces one
+    `agent_update_waiting_for_space` warning. Its bounded, redacted evidence
+    includes the volume and space requirement when the agent knows them.
+    Agent Doctor must not turn the same version gap into a second warning
+    or offer a manual upgrade command. Other findings retain their own
+    repair rules. Once the target is no longer newer, a previous disk
+    shortage does not require action.
 19. Add or change unified-resource alert synchronization through
     `internal/monitoring/monitor_alert_sync.go` and the alerts subsystem
     contract together. Monitoring may pass the current unified-resource snapshot
@@ -6783,12 +6799,14 @@ service-history reads plus denial/recovery without fabricated samples.
     run only after the queue has released its database lock, and monitoring
     must still derive the result from the canonical notification verdict rather
     than trusting the transition that triggered the refresh. The warning
-    distinguishes sends that have stopped from those still retrying and
-    points to Recent delivery activity for the destination and cause. A
-    terminal failure can be a first-attempt refusal. A lost acknowledgement
-    does not establish that the notification never arrived. Exhausting
-    retries updates the standing warning in place. A healthy interval
-    ends the incident so a new failure can notify again.
+    distinguishes sends that have stopped from those still retrying.
+    When both counts appear, it identifies the retries as separate sends
+    even if both counts are one. The warning points to Recent delivery
+    activity for the destination and cause. A destination can refuse a
+    message on the first attempt. If the acknowledgement is lost, the
+    notification may still have arrived. Exhausting retries updates
+    the standing warning in place. A healthy interval ends the incident
+    so a new failure can notify again.
     New Monitor struct fields
     added for this must fit the existing field alignment column: a longer name
     makes gofmt re-pad the whole block and breaks the canonical guardrail tests

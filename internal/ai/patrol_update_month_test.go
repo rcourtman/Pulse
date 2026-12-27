@@ -77,6 +77,7 @@ func newUpdateMonth(t *testing.T, machines int) *updateMonth {
 		m.machines = append(m.machines, fmt.Sprintf("guest-%02d", i+1))
 	}
 	m.patrol = NewPatrolService(nil, nil)
+	m.patrol.SetBackupPostures(recentGuestBackups)
 	m.patrol.SetFindingNotifyCallback(func(f *Finding) { m.notified = append(m.notified, f) })
 	m.patrol.SetUnifiedResourceProvider(&mockUnifiedResourceProvider{getAllFunc: func() []unifiedresources.Resource {
 		var all []unifiedresources.Resource

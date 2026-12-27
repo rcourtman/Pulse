@@ -91,6 +91,10 @@ queue status cannot be verified. It shows retry and dismiss controls for fresh k
 including alongside unavailable local settlement. A failed follow-up read hides
 stale actions without retracting the accepted mutation. The same card serves Overview and Notifications; its transition and
 destination editing tests preserve drafts and restore actions after a fresh read.
+The shared delivery summary distinguishes retained failures from other
+notifications still being retried, even if both counts are one.
+Keep the failure breakdown and manual recovery steps with the retained
+deliveries they describe. A dismissal can leave a retry warning active.
 The Notifications tab does not gate this independent health read on destination
 settings success. An unreadable inventory still displays the shared backup/restart
 guidance while the existing settings error withdraws destination details and controls.

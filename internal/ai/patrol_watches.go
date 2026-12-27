@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -711,10 +712,11 @@ func (p *PatrolService) sampleWatch(resource unifiedresources.Resource, spec Pat
 	case PatrolWatchDiskFilling:
 		return p.sampleDiskFilling(resource, name, spec, now)
 	case PatrolWatchDisk:
-		used, where, _ := patrolWatchDiskUse(resource)
+		used, disk, _ := patrolWatchDiskUse(resource)
+		where := patrolDiskLocation(disk)
 		sample := patrolWatchSample{
 			state: PatrolWatchOK, summary: fmt.Sprintf("%.0f%% full%s.", used, where),
-			value: used, mountpoint: strings.TrimPrefix(where, " on "),
+			value: used, mountpoint: disk.Mountpoint,
 		}
 		if used > spec.Threshold {
 			sample.state = PatrolWatchTripped
@@ -784,7 +786,8 @@ func patrolWatchResourceName(resource unifiedresources.Resource) string {
 }
 
 func (p *PatrolService) sampleDiskFilling(resource unifiedresources.Resource, name string, spec PatrolWatchSpec, now time.Time) patrolWatchSample {
-	used, where, _ := patrolWatchDiskUse(resource)
+	used, disk, _ := patrolWatchDiskUse(resource)
+	where := patrolDiskLocation(disk)
 	level := fmt.Sprintf("%.0f%% full%s", used, where)
 	if used >= patrolWatchNearlyFull {
 		return patrolWatchSample{
@@ -801,6 +804,17 @@ func (p *PatrolService) sampleDiskFilling(resource unifiedresources.Resource, na
 		return patrolWatchSample{state: PatrolWatchOK, summary: level + ". Patrol has no history to predict from."}
 	}
 	trend := patrolDiskTrendFrom(history(resource.ID, patrolWatchHistoryWindow), overall)
+	// The history is for the resource metric, not necessarily the fullest
+	// mount. HostDiskUsagePercent records the first reported filesystem.
+	if trend.filling {
+		level = fmt.Sprintf("%.0f%% full", overall)
+		if agent := resource.Agent; resource.Type == unifiedresources.ResourceTypeAgent && agent != nil && len(agent.Disks) > 0 {
+			first := agent.Disks[0]
+			if name := cmp.Or(first.Mountpoint, first.Device); name != "" && first.Usage == overall {
+				level += " on " + name
+			}
+		}
+	}
 	switch {
 	case trend.span < patrolWatchHistoryMin:
 		return patrolWatchSample{state: PatrolWatchOK, summary: level + ". Patrol needs a day of history before it can predict."}
@@ -846,19 +860,27 @@ func patrolDiskTrendFrom(points []MetricPoint, current float64) patrolDiskTrend 
 	}
 	count := float64(len(points))
 	meanX, meanY := sumX/count, sumY/count
-	var covariance, varianceX, varianceY float64
-	for _, point := range points {
+	var covariance, varianceX, varianceY, prefix, stepVariance float64
+	for i, point := range points {
 		dx, dy := point.Timestamp.Sub(start).Hours()/24-meanX, point.Value-meanY
 		covariance += dx * dy
 		varianceX += dx * dx
 		varianceY += dy * dy
+		// A single jump halfway through a flat week fits a line surprisingly
+		// well. Compare it with two flat levels split at each reading. Their
+		// sums relative to the overall mean are prefix and -prefix.
+		prefix += dy
+		left := float64(i + 1)
+		if left < count && prefix < 0 {
+			stepVariance = max(stepVariance, prefix*prefix*(1/left+1/(count-left)))
+		}
 	}
 	if varianceX == 0 || varianceY == 0 {
 		return trend
 	}
 	trend.perDay = covariance / varianceX
-	fit := covariance * covariance / (varianceX * varianceY)
-	if trend.perDay < 0.1 || fit < patrolWatchForecastFit {
+	lineVariance := covariance * covariance / varianceX
+	if trend.perDay < 0.1 || lineVariance/varianceY < patrolWatchForecastFit || lineVariance <= stepVariance {
 		return trend
 	}
 	trend.daysToFull = (100 - current) / trend.perDay
@@ -866,9 +888,19 @@ func patrolDiskTrendFrom(points []MetricPoint, current float64) patrolDiskTrend 
 	return trend
 }
 
-// patrolWatchDiskUse returns the fullest filesystem, which is the one that
-// causes trouble first, and where it is when there are several.
-func patrolWatchDiskUse(resource unifiedresources.Resource) (percent float64, where string, ok bool) {
+func patrolDiskLocation(disk unifiedresources.DiskInfo) string {
+	if disk.Mountpoint != "" {
+		return " on " + disk.Mountpoint
+	}
+	if disk.Device != "" {
+		return " on " + disk.Device
+	}
+	return ""
+}
+
+// Keep the reading and the filesystem it belongs to together. Some devices
+// report a name but no mountpoint.
+func patrolWatchDiskUse(resource unifiedresources.Resource) (percent float64, fullest unifiedresources.DiskInfo, ok bool) {
 	var disks []unifiedresources.DiskInfo
 	if resource.Proxmox != nil {
 		disks = resource.Proxmox.Disks
@@ -887,18 +919,15 @@ func patrolWatchDiskUse(resource unifiedresources.Resource) (percent float64, wh
 			used = max(used, disk.Usage)
 		}
 		if !ok || used > percent {
-			percent, ok = used, true
-			if len(disks) > 1 && disk.Mountpoint != "" {
-				where = " on " + disk.Mountpoint
-			}
+			percent, fullest, ok = used, disk, true
 		}
 	}
 	if ok {
-		return percent, where, true
+		return percent, fullest, true
 	}
 	percent, ok = patrolResourceMetricValue(resource, "disk_percent")
 	// Proxmox reports 0 for a VM whose disks it cannot look inside.
-	return percent, "", ok && percent > 0
+	return percent, fullest, ok && percent > 0
 }
 
 func formatPatrolWatchDays(days float64) string {
