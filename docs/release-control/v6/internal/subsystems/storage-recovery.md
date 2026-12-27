@@ -3121,6 +3121,16 @@ recovery surfaces may observe disconnected command readiness, but they must not
 re-enable command config, reinterpret the suppression as backup or restore
 state, or introduce a recovery-local command-token binding path.
 
+After an agent upgrade, a fresh report can coexist with a blocked command
+session. When two eligible legacy grants are bound to the same agent in
+the current organization and one is reporting, the connections ledger
+directs the operator to check usage in API Access. This advice cannot
+identify which credential is safe to revoke. It never changes a binding,
+authorizes a restore or marks an interrupted backup as recovered.
+`TestConnectionsLedgerExplainsCommandBindingAfterUpgrade` in
+`internal/api/connections_handlers_continuity_test.go` verifies when
+the ledger shows and clears the guidance.
+
 Proxmox VM/LXC lifecycle verification in `internal/api/` is likewise adjacent
 action-governance evidence, not recovery evidence. The node agent may execute a
 governed `qm` / `pct` action while the tenant-scoped server Proxmox client

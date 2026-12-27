@@ -2487,15 +2487,14 @@ func persistedNodeLinkTarget(store *config.HostContinuityStore, host models.Host
 	return linkedNodeID
 }
 
-func (m *Monitor) persistHostContinuity(host models.Host, report agentshost.Report, order hostReportOrder) {
+func (m *Monitor) persistHostContinuity(host models.Host, accepted *agentshost.Report, order hostReportOrder) {
 	if m == nil || m.hostContinuityStore == nil {
 		return
 	}
 
 	entry := config.HostContinuityEntry{
 		HostID:               strings.TrimSpace(host.ID),
-		ReportHostID:         strings.TrimSpace(report.Host.ID),
-		AgentReportedID:      strings.TrimSpace(report.Agent.ID),
+		AgentReportedID:      host.AgentReportedID,
 		Hostname:             strings.TrimSpace(host.Hostname),
 		DisplayName:          strings.TrimSpace(host.DisplayName),
 		MachineID:            strings.TrimSpace(host.MachineID),
@@ -2523,6 +2522,15 @@ func (m *Monitor) persistHostContinuity(host models.Host, report agentshost.Repo
 	}
 	if previous, ok := m.hostContinuityStore.Get(entry.HostID); ok {
 		entry.DeniedTokenIDs = append([]string(nil), previous.DeniedTokenIDs...)
+		// A stale arrival updates the transport watermark only. Preserve the
+		// identifiers from the accepted report across the next restart.
+		if accepted == nil {
+			entry.ReportHostID = previous.ReportHostID
+			entry.AgentReportedID = previous.AgentReportedID
+		}
+	}
+	if accepted != nil {
+		entry.ReportHostID = strings.TrimSpace(accepted.Host.ID)
 	}
 	// Every report reaches here, accepted or rejected. ObserveReport writes
 	// identity and stream changes at once and defers liveness-only changes,
@@ -2606,7 +2614,7 @@ func (m *Monitor) applyRejectedHostReportLiveness(
 	// rejected by the authored-state watermark must not extend Host.LastSeen,
 	// clear an offline alert, or renew the accepted telemetry lease.
 	m.state.SetConnectionHealth(hostConnectionPrefix+host.ID, true)
-	m.persistHostContinuity(host, report, order)
+	m.persistHostContinuity(host, nil, order)
 	m.refreshUnifiedResourceStoreAfterAgentReport()
 
 	log.Debug().
@@ -2642,6 +2650,7 @@ func (m *Monitor) HostReportMatchesKnownIdentity(
 func hostFromContinuityEntry(entry config.HostContinuityEntry) models.Host {
 	return models.Host{
 		ID:                strings.TrimSpace(entry.HostID),
+		AgentReportedID:   strings.TrimSpace(entry.AgentReportedID),
 		Hostname:          strings.TrimSpace(entry.Hostname),
 		DisplayName:       strings.TrimSpace(entry.DisplayName),
 		Status:            "online",
@@ -4917,6 +4926,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		IntervalSeconds:         report.Agent.IntervalSeconds,
 		LastSeen:                observedAt,
 		AgentVersion:            strings.TrimSpace(report.Agent.Version),
+		AgentReportedID:         strings.TrimSpace(report.Agent.ID),
 		MachineID:               strings.TrimSpace(report.Host.MachineID),
 		CommandsEnabled:         report.Agent.CommandsEnabled,
 		OperationReceiptVersion: report.Agent.OperationReceiptVersion,
@@ -5271,7 +5281,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	// Availability results are ingested only once the host identity is
 	// committed, because ownership is checked against that host ID.
 	m.ApplyProbeAvailabilityResults(host.ID, probeAvailabilityResultsFromReport(report.AvailabilityResults))
-	m.persistHostContinuity(host, report, reportOrder)
+	m.persistHostContinuity(host, &report, reportOrder)
 	m.refreshUnifiedResourceStoreAfterAgentReport()
 
 	return host, true, nil

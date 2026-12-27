@@ -3687,6 +3687,11 @@ update, profile rollout, command reachability, or fleet-control authority.
 24. `internal/config/host_continuity.go` shared with `monitoring`: the durable host identity, report-order watermark, and removal tombstone journal is jointly owned by agent lifecycle admission and monitoring report continuity.
 25. `internal/kubernetesagent/agent.go` shared with `monitoring`: the Kubernetes native agent runtime is both a monitoring inventory source and an agent lifecycle Pulse control-plane transport client.
 26. `internal/models/models.go` shared with `monitoring`: removed host-agent identity aliases and tombstone state are both agent lifecycle authority and monitoring runtime report state.
+    The last accepted report's agent ID survives in host continuity and
+    the private host model. It connects the enrolled host to that same
+    agent's Docker report in Agent Doctor. It grants no control or
+    enrollment rights. A rejected report cannot replace either reported
+    ID in continuity.
     The PVE-side PBS guest-backup confirmation evidence the same file carries
     is monitoring-owned attribution state for Proxmox backup freshness: it is
     internal-only, never serialized into state payloads or snapshots, and does
