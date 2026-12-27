@@ -88,6 +88,29 @@ describe('the update marks', () => {
     expect(patrolUpdatesStore.forResource('web')).toBeUndefined();
   });
 
+  it('looks more often while something is being installed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const view = (status: Partial<PatrolUpdateSubject['status']>) => ({
+        subjects: [subject({}, status)],
+        stopped: false,
+      });
+      getPatrolUpdateSubjects.mockResolvedValue(view({ installing: true }));
+      render(() => <Page />);
+      await waitFor(() => expect(patrolUpdatesStore.subjects()).toHaveLength(1));
+      getPatrolUpdateSubjects.mockResolvedValue(view({ due: true }));
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(getPatrolUpdateSubjects).toHaveBeenCalledTimes(2);
+      getPatrolUpdateSubjects.mockResolvedValue(view({}));
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(getPatrolUpdateSubjects).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(getPatrolUpdateSubjects).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('asks for nothing where nobody made a schedule', async () => {
     scheduled.count = 0;
     render(() => <Page />);

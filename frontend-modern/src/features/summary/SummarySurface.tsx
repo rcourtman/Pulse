@@ -68,6 +68,7 @@ import {
   UpkeepRow,
   toneTextClass,
 } from './SummaryRows';
+import { RecentlyUpdatedLine } from './RecentlyUpdatedLine';
 import { SystemCard, hasReadings } from './SummarySystems';
 import { createSummaryFold } from './summaryFolds';
 import {
@@ -421,6 +422,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
             </Show>
             {runningWell()}
           </p>
+          <RecentlyUpdatedLine />
           <Show when={alertsRead() === 'unavailable'}>
             <Button
               variant="secondary"

@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "base_sha": "711f42979c420cb89c9f61c9264a807a15c7c464",
+  "verified_at": "2026-12-27T22:46:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/softwareUpdates/UpdateProgress.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateReview.tsx",
+    "frontend-modern/src/features/softwareUpdates/updateProgress.ts",
+    "frontend-modern/src/features/summary/RecentlyUpdatedLine.tsx",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx",
+    "frontend-modern/src/stores/patrolUpdates.ts",
+    "frontend-modern/src/stores/refreshWhileVisible.ts",
+    "frontend-modern/src/stores/updateActions.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "bb2e955aa1ed32c66fce58105dc8f985932dc8b82a9110f7e5712083c8572925",
+    "frontend-modern/src/features/softwareUpdates/UpdateProgress.tsx": "74c5334335193b16ecce82f623138bafe258627ce1d03ac82e2f33dafafba052",
+    "frontend-modern/src/features/softwareUpdates/UpdateReview.tsx": "0fca243226dd07b62d1c324441f40a421a708e9ecd0427dae0112f553bfa7e86",
+    "frontend-modern/src/features/softwareUpdates/updateProgress.ts": "282c0bbda5ed49d061664feb80149364f5ebf79aa9393d8f6e32e5236a279804",
+    "frontend-modern/src/features/summary/RecentlyUpdatedLine.tsx": "066ed4c564b53004d4109f9f9d04580082318bbe9344289dbdaeb60c0a6da284",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "68074acc85ced9578e28a5fa835178af0aaf293160514415a817060488394e50",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "5e1bd3f7d4451bb2ca6dd705460aab6e165afd3f388815cf38fca9794cab3662",
+    "frontend-modern/src/stores/patrolUpdates.ts": "51470fe3f7c331291934ab2e2fa627593717ebed97dfee3654a3030e1c1fbd50",
+    "frontend-modern/src/stores/refreshWhileVisible.ts": "0d6c303755dab9c0b117b380e9c4f5841b7e52651892382c3f087be0d28d2b1a",
+    "frontend-modern/src/stores/updateActions.ts": "78be8079f3f085cb97760bfba954ac868ca88ad81ca2193c0fb0f63b8caa3804"
+  },
+  "routes": [
+    "/software-updates",
+    "/docker/updates",
+    "/standalone/updates",
+    "/proxmox/updates",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 768,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 700
+    }
+  ],
+  "states": [
+    "Demo estate with 14 update schedules: updating, updated and being checked, failed, waiting its turn, waiting for another, held back and updated, plus one update a person started, dark at 1440 and 390",
+    "One container that finishes while the page is open and one scheduled for tomorrow, light at 1440 and 320, dark at 768",
+    "The same schedules on the Docker page, and no table on the Proxmox and Machines pages, which list none of those containers"
+  ],
+  "interactions": [
+    "Open the updating row with the keyboard at 768 and 1440 and with a tap at 320, let the update finish, and check that the row changes by itself within 5 seconds and stays open.",
+    "Open the failed row and read its reason and image.",
+    "Follow the line on Summary to Software updates at 320, 768 and 1440.",
+    "Check that neither page overflows sideways at any size."
+  ]
+}

@@ -32,6 +32,7 @@ import {
 } from '@/features/softwareUpdates/model';
 import { UpdateReviewProvider } from '@/features/softwareUpdates/UpdateReview';
 import { UpdateGroup } from '@/features/softwareUpdates/UpdateGroup';
+import { UpdateProgress } from '@/features/softwareUpdates/UpdateProgress';
 import { SOFTWARE_UPDATES_PATH } from '@/routing/resourceLinks';
 
 /** Every system, or as a section of a page only the systems that page is about. */
@@ -148,6 +149,11 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
                 </A>
               </Show>
             </div>
+            <UpdateProgress
+              now={now()}
+              query={query()}
+              lists={(id) => !props.page || byId().has(id)}
+            />
             <Card padding="sm" class="space-y-2">
               <div class="flex flex-wrap items-center gap-2">
                 <div class="w-full sm:min-w-80 sm:flex-1">
