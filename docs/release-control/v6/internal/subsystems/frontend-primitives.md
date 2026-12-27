@@ -10834,10 +10834,8 @@ rather than a summary card.
 ### Large platform notices keep the inventory in view
 
 `PlatformOutdatedAgentNotice` is maintenance guidance, not an incident, so it
-renders as one sentence in the info tone: the count, what the update brings,
-a keyboard-operable "Which hosts?" toggle (any count above one) that reveals
-every affected name, and the upgrade link inline in the same line rather than
-on an action row. This keeps the stale-agent notice from pushing the platform
+renders as one info-tone line with the count. Opening it shows what the update
+brings, every affected name and the upgrade link. This keeps the stale-agent notice from pushing the platform
 inventory and Storage search below the fold at desktop and phone widths, and
 from competing with real warnings for attention, while preserving every
 affected name on demand. The component test pins collapsed, expanded and collapsed-again
@@ -11568,6 +11566,9 @@ away, never in the row or beside every setting.
   and inline.
 - `DisclosureNotice` is a page notice: a one-line headline that opens for the
   explanation and links.
+- `PlatformNoticeStack` holds every notice above a platform page's data: older
+  agents, offline or stale sources, and Patrol's line. They share one outlined
+  block with a line between each, one line per notice until it is opened.
 - `SettingsPanelStack` joins related settings panels into one outlined box with
   a line between them. `SettingsPanel` takes `hideTitle` where the page heading
   already says the same words.
@@ -11576,7 +11577,8 @@ away, never in the row or beside every setting.
   does not repeat the reason. Rows stay open across data refreshes.
 - A storage row shows a short fault such as "Sync failed" or "Pool degraded".
   The alert's full text is in the opened row and the cell's title.
-- Summary facts, storage and problems are ruled lists in outlined boxes.
+- Summary facts, storage and problems are ruled lists in outlined boxes. A fact
+  shows its total and its worst problem, and opens for the rest.
 
 ### Configuration transfers retain their confirmed workspace
 

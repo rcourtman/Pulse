@@ -34,6 +34,13 @@ coverage or backup-health verdict changes.
 
 `internal/api/router.go` opens `deploy.db` through `pkg/db.PathInOwnedDir`, so on a volume Pulse does not own it lives in `deploy/`. Recovery storage paths and backup contents are unchanged.
 
+### Proxmox page notices share one block (27 December 2026)
+
+`ProxmoxPageSurface` puts its setup, offline and stale-reading notices and
+Patrol's line in one `PlatformNoticeStack`, one line each until opened. Which
+notices appear, and on which tabs, is unchanged. The stale or offline headline
+always stays visible, so old storage and backup readings never pass as current.
+
 ### Per-workload Recovery Coverage exclusion posture state (21 December 2026)
 
 `ProtectionStateExcluded` (`"excluded"`) and `ProtectionReasonExcluded` (`"excluded"`) represent workloads intentionally excluded from Recovery Coverage via `AlertConfig.Overrides[resourceID].Backup.ExcludeFromCoverage` (`#4909`). `ProtectionPosture.WithCoverageExcluded()` sets `state: "excluded"`, `reason: "excluded"`, and an explicit explanation while preserving observed timestamps, freshness, verification, coverage, provider states, repository IDs, and evidence IDs when backups exist. `Store.ListProtectionPostures`, `RecoveryHandlers.HandleListProtectionPostures`, and `AttentionHandlers.loadProtectionPostures` accept `ProtectionPostureQuery.ExcludedResourceIDs` from the tenant's live `AlertConfig`, so excluded workloads are never reported as `unprotected` or `unknown`. Covered by `TestProtectionPostureWithCoverageExcluded`, `TestStore_ListProtectionPosturesWithCoverageExclusions`, and `TestHandleListProtectionPosturesRespectsCoverageExclusions`.

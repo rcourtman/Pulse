@@ -15,6 +15,13 @@
 
 ## Purpose
 
+### Overview alert rows keep the reason and Acknowledge in view (27 December 2026)
+
+`AlertOverviewAlertCard.tsx` shows the short reason and Acknowledge on the row,
+and the full message and other actions when it is opened. On a phone the severity
+word is read out rather than shown. Critical and warning have different icon
+shapes, so severity never rests on color alone.
+
 ### Alert titles take the shared title style (25 December 2026)
 
 Alert names, section titles and the delivery rehearsal's heading follow "Titles

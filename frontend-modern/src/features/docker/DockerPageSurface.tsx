@@ -18,7 +18,7 @@ import { filterChipStatusDot } from '@/components/shared/FilterBar';
 import { DockerAlertsTable } from './DockerAlertsTable';
 import { DockerConfigsTable } from './DockerConfigsTable';
 import { DockerContainersTable } from './DockerContainersTable';
-import { DockerHostsTable } from './DockerHostsTable';
+import { DockerHostsStaleBanner, DockerHostsTable } from './DockerHostsTable';
 import { createDockerHistoryLens } from './dockerRowHistoryLens';
 import { useDockerStorageFilter } from './DockerNativeTableShared';
 import { DockerImagesTable } from './DockerImagesTable';
@@ -52,6 +52,7 @@ import {
   collectOutdatedAgentHosts,
   formatAgentVersionDisplay,
 } from '@/features/platformPage/agentVersion';
+import { PlatformNoticeStack } from '@/features/platformPage/PlatformNoticeStack';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
 import {
   PlatformHostScopedTableTitle,
@@ -252,13 +253,23 @@ export function DockerPageSurface() {
               }
             >
               <DockerIdentityConflictNotice hosts={identityConflictHosts()} />
-              <PlatformOutdatedAgentNotice
-                hosts={outdatedAgentHosts()}
-                targetVersion={serverVersionDisplay()}
-                missingLabel="images, networks, storage, and Swarm details"
-                actionHref={outdatedAgentUpdatePath()}
-                actionLabel="Open agent upgrade commands"
-              />
+              <PlatformNoticeStack>
+                <PlatformOutdatedAgentNotice
+                  hosts={outdatedAgentHosts()}
+                  targetVersion={serverVersionDisplay()}
+                  missingLabel="images, networks, storage, and Swarm details"
+                  actionHref={outdatedAgentUpdatePath()}
+                  actionLabel="Open agent upgrade commands"
+                />
+                <Show when={activeTab() === 'overview'}>
+                  <DockerHostsStaleBanner hosts={model().hosts} />
+                  <PatrolWatchStrip
+                    resourceIds={[...model().hosts, ...model().containers].map(
+                      (resource) => resource.id,
+                    )}
+                  />
+                </Show>
+              </PlatformNoticeStack>
               <Show when={activeTab() === 'overview'}>
                 <DockerPortChecksNotice
                   containerSignature={containerSignature()}
@@ -552,9 +563,6 @@ function DockerOverview(props: {
 
   return (
     <div class="space-y-4">
-      <PatrolWatchStrip
-        resourceIds={[...props.hosts, ...props.containers].map((resource) => resource.id)}
-      />
       <DockerHostsTable
         resources={props.hosts}
         sourceCount={props.hostSourceCount}
@@ -569,6 +577,7 @@ function DockerOverview(props: {
           </Show>
         }
         showToolbar={false}
+        showStaleBanner={false}
         historyLens={historyLens}
         containerScope={{
           sectionId: DOCKER_CONTAINERS_SECTION_ID,

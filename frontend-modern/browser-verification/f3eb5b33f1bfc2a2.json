@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "base_sha": "55f7cb4a7c9cef80f8a4daec3ba6d486b3ce0827",
+  "verified_at": "2026-12-27T13:06:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx",
+    "frontend-modern/src/features/docker/DockerPageSurface.tsx",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx",
+    "frontend-modern/src/features/platformPage/PlatformNoticeStack.tsx",
+    "frontend-modern/src/features/platformPage/PlatformOutdatedAgentNotice.tsx",
+    "frontend-modern/src/features/platformPage/PlatformOutdatedSensorSetupNotice.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/standalone/StandalonePageSurface.tsx",
+    "frontend-modern/src/features/summary/SummaryRows.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "3b49d4cf438ebd1b3fc4665852e5df3f0d676f01d497064dc20920d1c1690df0",
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx": "5da10fcfc3b94cc723bdf599004a241749910f754721c6fb18f63ed56e20ce1e",
+    "frontend-modern/src/features/docker/DockerPageSurface.tsx": "62f780e5f78d7db741bb8f1c7844b8f90c9b8875fadf2e2a21414afdd20fd5a8",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx": "c5b626e1bf769504328c8c132fd3ad265c6e3bb434733533b7bb929c74e0f595",
+    "frontend-modern/src/features/platformPage/PlatformNoticeStack.tsx": "3736590c0ef36d5a482aa5cb972727c87fafc59069c90567a3ace0949ab8b94f",
+    "frontend-modern/src/features/platformPage/PlatformOutdatedAgentNotice.tsx": "d22931edd4c49559b6715fb9799adede9014305ea9efeb380a6cc6c71495aa92",
+    "frontend-modern/src/features/platformPage/PlatformOutdatedSensorSetupNotice.tsx": "db06ea9da0eaf8bcc94221156cb0730fa32fa611460d4bd414e067535c77fe9d",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "ca2828bddd3f723047be66be071c2bf60d52ce1cad44102c48e3435a9ba0d6f0",
+    "frontend-modern/src/features/standalone/StandalonePageSurface.tsx": "914a690898d70ad996a061c03ed5aa6e455d5a6c5e0d94f4c2b73f23760f475b",
+    "frontend-modern/src/features/summary/SummaryRows.tsx": "dd2e5d17a8ab8b672a5d1920f5fd63070eb4d8553ca49814363caeea7433be40"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/proxmox/storage",
+    "/docker/overview",
+    "/standalone/machines",
+    "/alerts/overview",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Mock data with older agents, an offline node and stale readings",
+    "Notices closed and open",
+    "Everyday checks introduction shown, dismissed and turned off",
+    "Critical and warning alert rows, closed and open",
+    "Summary backups with several exceptions, folded and unfolded",
+    "Dark theme on every route; light theme on Proxmox overview, Alerts and Summary",
+    "No page errors and no sideways page scroll"
+  ],
+  "interactions": [
+    "Opened every page notice by click and closed it with the keyboard",
+    "Read the agent upgrade and Open Patrol link targets",
+    "Opened the everyday checks help on the phone width",
+    "Dismissed the introduction with Got it on desktop and turned everyday checks off on the phone width",
+    "Opened and closed an alert row, and acknowledged the first alert",
+    "Unfolded and folded the remaining backup problems on Summary"
+  ]
+}

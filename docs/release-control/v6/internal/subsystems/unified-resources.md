@@ -36,6 +36,13 @@ runtime and service identity across container replacement.
 
 Docker runtime metadata includes the agent’s local live-log opt-in. The Compose application view requests the selected container from that runtime and discards log text when the selection or organization changes.
 
+### Docker, Machines and Summary fold detail behind the worst fact (27 December 2026)
+
+Docker and Machines overviews put their page notices in one `PlatformNoticeStack`.
+Docker's stale-host notice sits there on the overview and stays with
+`DockerHostsTable` elsewhere, so it shows once. A Summary fact shows its total
+and its first, most important problem. A button that names the fact opens the rest.
+
 ### Summary promises no phone it can't see (25 December 2026)
 
 The relay registers push tokens and never tells Pulse how many phones are paired.

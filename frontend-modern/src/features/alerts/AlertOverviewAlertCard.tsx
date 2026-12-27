@@ -2,6 +2,7 @@ import { Show } from 'solid-js';
 import { A } from '@solidjs/router';
 import BellOffIcon from 'lucide-solid/icons/bell-off';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
+import OctagonAlertIcon from 'lucide-solid/icons/octagon-alert';
 
 import { InvestigateAlertButton } from '@/components/Alerts/InvestigateAlertButton';
 import { IncidentTimelinePanel } from '@/components/Alerts/IncidentTimelinePanel';
@@ -531,14 +532,21 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                   />
                 </svg>
               ) : (
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                  />
-                </svg>
+                <Show
+                  when={props.alert.level === 'critical'}
+                  fallback={
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                        d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                      />
+                    </svg>
+                  }
+                >
+                  <OctagonAlertIcon class="h-4 w-4" aria-hidden="true" />
+                </Show>
               )}
             </div>
             <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 wrap-anywhere">
@@ -580,12 +588,13 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
           </div>
           <div class="flex min-w-0 items-center gap-2">
             <Show when={!props.alert.acknowledged}>
-              <span class={getAlertSeverityBadgeClass(props.alert.level)}>
+              {/* A phone says it with the icon's shape and the edge, so the reason has the room. */}
+              <span class={`max-sm:sr-only ${getAlertSeverityBadgeClass(props.alert.level)}`}>
                 {formatAlertSeverityLabel(props.alert.level)}
               </span>
             </Show>
             <span
-              class={`min-w-0 text-sm text-base-content ${isOpen() ? 'wrap-break-word' : 'line-clamp-2 sm:line-clamp-1'}`}
+              class={`min-w-0 text-sm text-base-content ${isOpen() ? 'wrap-break-word' : 'line-clamp-1 max-sm:text-[13px]'}`}
               title={reason()}
             >
               {reason()}

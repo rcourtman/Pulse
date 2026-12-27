@@ -1,5 +1,5 @@
 import { A } from '@solidjs/router';
-import { For, Show, untrack, type JSX } from 'solid-js';
+import { For, Show, createUniqueId, untrack, type JSX } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { LucideIcon } from 'lucide-solid';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
@@ -180,22 +180,22 @@ export function PoolRow(props: { pool: SummaryPool }) {
   );
 }
 
-/** One whole subject: what it is, and how it stands. */
+/** One whole subject: what it is, how it stands, and the worst of what is not as it should be. */
 export function FactRow(props: {
   href: string | null;
   icon: LucideIcon;
   tone: SummaryTone;
   name: string;
   text: JSX.Element;
-  /** What is not as it should be, one short line each. */
+  /** What is not as it should be, one short line each, worst first. */
   exceptions?: readonly { text: string; tone: SummaryTone }[];
 }) {
+  const [open, setOpen] = createSummaryFold(`fact:${untrack(() => props.name)}`);
+  const restId = createUniqueId();
+  const rest = () => (props.exceptions ?? []).slice(1);
   return (
     <li>
-      <RowLink
-        href={props.href}
-        class="grid min-h-9 grid-cols-[1.5rem_6rem_minmax(0,1fr)] items-baseline gap-x-2.5 px-3 py-1.5 text-[13px] leading-snug"
-      >
+      <RowLink href={props.href} class={`${FACT_GRID} min-h-9 ${rest().length > 0 ? 'pb-0' : ''}`}>
         <span
           class={`grid h-6 w-6 place-items-center self-start rounded-full ${FACT_LOOK[props.tone]}`}
           aria-hidden="true"
@@ -205,19 +205,47 @@ export function FactRow(props: {
         <span class="text-muted">{props.name} </span>
         <span class="min-w-0">
           <span class="block tabular-nums text-base-content">{props.text}</span>
-          <For each={props.exceptions ?? []}>
-            {(exception) => (
-              <span class={`block text-xs tabular-nums ${toneTextClass(exception.tone)}`}>
+          <Show when={props.exceptions?.[0]}>
+            {(worst) => (
+              <span class={`block text-xs tabular-nums ${toneTextClass(worst().tone)}`}>
                 {' '}
-                {exception.text}
+                {worst().text}
               </span>
             )}
-          </For>
+          </Show>
         </span>
       </RowLink>
+      <Show when={rest().length > 0}>
+        <div class={`${FACT_GRID} py-0!`}>
+          <div class="col-start-3 min-w-0">
+            <ul id={restId} class="text-xs tabular-nums" hidden={!open()}>
+              <For each={rest()}>
+                {(exception) => <li class={toneTextClass(exception.tone)}>{exception.text}</li>}
+              </For>
+            </ul>
+            <button
+              type="button"
+              class="inline-flex min-h-11 w-full items-center gap-1 rounded-sm text-xs text-muted hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-6"
+              aria-expanded={open()}
+              aria-controls={restId}
+              onClick={() => setOpen(!open())}
+            >
+              {open() ? 'Show less' : `${rest().length} more`}
+              <span class="sr-only"> about {props.name}</span>
+              <ChevronRightIcon
+                class={`h-3 w-3 transition-transform ${open() ? '-rotate-90' : 'rotate-90'}`}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+        </div>
+      </Show>
     </li>
   );
 }
+
+const FACT_GRID =
+  'grid grid-cols-[1.5rem_6rem_minmax(0,1fr)] items-baseline gap-x-2.5 px-3 py-1.5 text-[13px] leading-snug';
 
 const UPKEEP_ROW = 'flex min-h-9 items-baseline gap-x-2 px-3 py-2 text-[13px] leading-snug';
 

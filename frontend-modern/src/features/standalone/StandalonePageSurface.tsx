@@ -13,6 +13,7 @@ import {
   buildInfrastructureAgentUpdatesPath,
   buildInfrastructureOnboardingPath,
 } from '@/components/Settings/infrastructureWorkspaceModel';
+import { PlatformNoticeStack } from '@/features/platformPage/PlatformNoticeStack';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
 import {
   collectOutdatedAgentHosts,
@@ -367,14 +368,17 @@ export function StandalonePageSurface() {
             >
               <div class="space-y-4">
                 <HostIdentityConflictNotice hosts={identityConflictHosts()} />
-                <PlatformOutdatedAgentNotice
-                  hosts={outdatedAgentHosts()}
-                  targetVersion={serverVersionDisplay()}
-                  missingLabel="fixes and machine details"
-                  copyVariant="latest-detail"
-                  actionHref={outdatedAgentUpdatePath()}
-                  actionLabel="Open agent upgrade commands"
-                />
+                <PlatformNoticeStack>
+                  <PlatformOutdatedAgentNotice
+                    hosts={outdatedAgentHosts()}
+                    targetVersion={serverVersionDisplay()}
+                    missingLabel="fixes and machine details"
+                    copyVariant="latest-detail"
+                    actionHref={outdatedAgentUpdatePath()}
+                    actionLabel="Open agent upgrade commands"
+                  />
+                  <PatrolWatchStrip resourceIds={model().machines.map((machine) => machine.id)} />
+                </PlatformNoticeStack>
                 <Show
                   when={model().machines.length > 0}
                   fallback={
@@ -388,7 +392,6 @@ export function StandalonePageSurface() {
                     </Show>
                   }
                 >
-                  <PatrolWatchStrip resourceIds={model().machines.map((machine) => machine.id)} />
                   <AgentsMachinesTable
                     resources={model().machines}
                     machineMetadata={machineMetadata}
