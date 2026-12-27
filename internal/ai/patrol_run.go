@@ -66,10 +66,21 @@ func (p *PatrolService) IsStarted() bool {
 	return p.running
 }
 
+// flushLearned writes what the detectors learned from alerts since they last
+// saved. They keep learning while Patrol itself is off.
+func (p *PatrolService) flushLearned() {
+	p.mu.RLock()
+	patterns, correlations := p.patternDetector, p.correlationDetector
+	p.mu.RUnlock()
+	patterns.Flush()
+	correlations.Flush()
+}
+
 // Stop stops the patrol service. It signals the patrol loop to exit, then
 // waits up to 15 seconds for in-flight investigations to finish and
 // force-saves findings/investigation state to disk.
 func (p *PatrolService) Stop() {
+	defer p.flushLearned()
 	p.mu.Lock()
 	if !p.running {
 		p.mu.Unlock()

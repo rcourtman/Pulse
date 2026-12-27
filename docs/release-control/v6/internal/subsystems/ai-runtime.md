@@ -622,6 +622,20 @@ coalescing or the stored format, and it is not a shutdown flush.
 `TestIncidentStoreFlushJoinsQueuedSave` proves the join covers a queued save
 that has not started.
 
+### Learned pattern and correlation checkpoints
+
+The pattern and correlation detectors write their whole file for every save, so
+`internal/ai/spacedsave` saves the first new alert at once and later ones at most
+once a minute. `PatrolService.Stop` flushes what still waits, also when Patrol was
+not running. A crash can lose up to a minute of learned alert events; alert history
+itself has its own store. Alerts on many machines at once make a pair of every two, so
+the correlation detector keeps at most 50,000 pairs in memory and 8,000 in
+`ai_correlations.json`: the ones seen most often, then the most recent. That keeps
+the file below the 10 MiB above which it is not read at all. Proof:
+`internal/ai/spacedsave/saver_test.go`,
+`internal/ai/correlation/detector_storm_test.go` and
+`internal/ai/patterns/detector_save_test.go`.
+
 ### Process-wide memory ID ownership
 
 `internal/ai/memory` preserves random UUID incident and incident-event IDs from
