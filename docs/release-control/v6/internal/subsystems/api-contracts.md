@@ -16545,4 +16545,13 @@ error code. Before, it answered `500`. Proof: `internal/api/action_stop_response
 
 `frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx` shows `PatrolIntroduction.tsx`
 at the top of **Overview**. It reads `enabled`, `completed_at` and `total` from the rounds the page
-already loads, to wait for the first round. It makes no request and changes no payload. Proof: `PatrolIntroduction.test.tsx`.
+already loads, to wait for the first round. It makes no request and changes no payload.
+Proof: `PatrolIntroduction.test.tsx`.
+
+### Updates name the backup to go back to (27 December 2026)
+
+`actionResourcePresentation` in `internal/api/actions.go` gains an optional `guestBackup` with an
+optional `lastAt`. It is set for `install_os_updates` on a Proxmox VM or LXC container, or on the one
+agent linked to it, until the updates start. Without `lastAt`, Pulse has not seen a backup. It is
+read-time display data, stays outside the plan identity and blocks nothing.
+Proof: `internal/api/actions_guest_backup_test.go`.
