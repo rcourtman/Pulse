@@ -15518,14 +15518,31 @@ category and redaction boundary.
 ### Ephemeral Docker data persistence check in update readiness (21 November 2026)
 
 `GET /api/updates/plan` (`internal/api/updates.go` and
-`internal/api/update_readiness.go`) appends an optional `warning` readiness
-check (`id: "container-data-persistence"`) when `updates.IsDockerDataDirEphemeral`
-detects that a Docker container's data directory is not backed by a mounted
-volume or bind mount. Persistent Docker mounts, suppressed installs
-(`PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true`), and non-Docker deployments keep
-the existing four readiness checks unchanged.
+`internal/api/update_readiness.go`) appends an optional `blocked` readiness
+check (`id: "container-data-persistence"`) when `updates.DockerDataDirRisk`
+finds that the container data lives in its writable layer or on a
+memory mount. Persistent Docker mounts, suppressed installs
+(`PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true`), and non-Docker deployments
+keep their existing readiness checks.
 
-`TestBuildUpdateReadiness_WarnsOnEphemeralDockerDataDir` in
+For a retained writable layer, the warning explains how to preserve the
+container, copy its stopped data and verify it on the same version. Its
+details use the resolved data path. A configuration export alone cannot
+restore the agent registration and metric history. The blocked plan
+replaces deployment instructions with recovery steps. Tools outside
+Pulse can still replace the container. The Pro update check also
+withholds `dockerUpdate` commands for a known storage hazard.
+Manual server plans keep the current service running through download
+and signature verification. Retain the edition, architecture, installation
+and data paths. Automatic plans describe the installer's actual order.
+The readiness check also covers memory-backed Docker storage. The
+closest mount enclosing the configured path determines the warning.
+A tmpfs or ramfs directory can vanish at shutdown, so the first copy
+must be verified while that mount is still live.
+The manual update path also respects these blocks. Never advise a
+restart or refer to replacement commands that the plan has withheld.
+
+`TestBuildUpdateReadiness_BlocksEphemeralDockerReplacement` in
 `internal/api/update_readiness_test.go` and
 `internal/updates/ephemeral_data_test.go` verify this contract.
 
