@@ -2,31 +2,24 @@ package resourceapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rs/zerolog/log"
 )
 
-// replyBody notes whether any of a reply has been sent. A JSON encoder sends
-// nothing until the whole value is encoded, so an untouched body after an error
-// means the value could not be encoded and another reply can still be given.
-type replyBody struct {
-	http.ResponseWriter
-	started bool
-}
-
-func (b *replyBody) Write(data []byte) (int, error) {
-	b.started = true
-	return b.ResponseWriter.Write(data)
-}
-
-// encodeResources sends value as JSON. It returns an error only when nothing was
-// sent. A client that stopped reading is not an error here.
+// encodeResources sends value as JSON. It returns an error only when value could
+// not be encoded. The encoder sends nothing until the whole value is encoded, so
+// another reply can still be given then. A client that stopped reading is not an
+// error here.
 func encodeResources(w http.ResponseWriter, value any) error {
 	w.Header().Set("Content-Type", "application/json")
-	body := &replyBody{ResponseWriter: w}
-	if err := json.NewEncoder(body).Encode(value); err != nil && !body.started {
+	err := json.NewEncoder(w).Encode(value)
+	var badValue *json.UnsupportedValueError
+	var badType *json.UnsupportedTypeError
+	var badMarshaler *json.MarshalerError
+	if errors.As(err, &badValue) || errors.As(err, &badType) || errors.As(err, &badMarshaler) {
 		return err
 	}
 	return nil
