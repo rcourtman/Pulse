@@ -55,8 +55,11 @@ func safeFloat(val float64) float64 {
 // where 1 is all of them. Proxmox counts a VM's whole QEMU process, including
 // I/O and emulator threads, against the vCPUs alone, so a busy guest can read
 // slightly above 1; every later step takes a number above 1 for a percentage.
+// A container's first reading after a restart is below zero, because Proxmox
+// subtracts the CPU time it had used before; that reads as idle, which is what
+// Proxmox itself reports for a guest it has no earlier CPU time for.
 func pveGuestCPU(share float64) float64 {
-	return min(safeFloat(share), 1)
+	return min(max(safeFloat(share), 0), 1)
 }
 
 // reportedPercent clamps an agent-reported percentage to [0, 100] so extreme
@@ -1077,10 +1080,14 @@ func convertAgentCephToGlobalCluster(ceph *agentshost.CephCluster, hostname, hos
 		if len(cluster.Pools) == maxAgentCephPools {
 			break
 		}
+		stored := pool.StoredBytes
+		if stored == 0 {
+			stored = pool.BytesUsed
+		}
 		cluster.Pools = append(cluster.Pools, models.CephPool{
 			ID:             pool.ID,
 			Name:           pool.Name,
-			StoredBytes:    int64(pool.BytesUsed),
+			StoredBytes:    int64(stored),
 			AvailableBytes: int64(pool.BytesAvailable),
 			Objects:        int64(pool.Objects),
 			PercentUsed:    reportedPercent(pool.PercentUsed),

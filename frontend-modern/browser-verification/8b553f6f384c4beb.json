@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "420bb64cd60ee80462ccd996b54beea2641c05a7",
+  "verified_at": "2026-12-27T15:19:41Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/hooks/useUnifiedResources.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "3bd83b610a7f04380afe9308105afb653348af211344bc1a405b49a58f680bd6"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/proxmox/storage",
+    "/proxmox/replication",
+    "/proxmox/backups/coverage",
+    "/proxmox/ceph",
+    "/proxmox/mail",
+    "/settings/infrastructure?add=pbs"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of the merged branch on the simulated 50-node estate. No real Proxmox server was used. No console errors.",
+    "With unaltered live updates, changed figures reached the Overview rows on desktop and the Mail Gateway rows on a phone, and each checked row stayed the same element while the page refreshed.",
+    "With replies altered in the browser: a node without a CPU reading shows a dash and says why its updates are unavailable, storage shows the free space Proxmox reports, and the halted VM, degraded and suspended pools, failed Backup Server and unread mail queue keep their states."
+  ],
+  "interactions": [
+    "Left Overview, Storage and Mail Gateway open for 12 seconds each and compared the rows before and after.",
+    "Searched nodes, guests and storage, expanded node, guest, pool, replication, datastore, Ceph and Mail Gateway rows, and hovered storage usage.",
+    "Opened the update-check help and the Backup Server setup form, and pressed copy on a new command."
+  ]
+}

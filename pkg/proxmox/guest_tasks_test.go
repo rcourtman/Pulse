@@ -33,7 +33,7 @@ func TestGetGuestTasksSaysWhetherTheWindowIsTheWholeOfIt(t *testing.T) {
 	}{
 		{name: "stop task, auditor", status: 200, body: `{"data":[` + stop + `]}`, audit: `{"data":{"/nodes/member":{"Sys.Audit":1}}}`, wantTasks: 1, wantFull: true},
 		{name: "nothing, auditor", status: 200, body: `{"data":[]}`, audit: `{"data":{"/nodes/member":{"Sys.Audit":1}}}`, wantFull: true},
-		{name: "nothing, not an auditor", status: 200, body: `{"data":[]}`, audit: `{"data":{"/nodes/member":{"Sys.Audit":0}}}`, wantReason: GuestTasksAuditUnconfirmed},
+		{name: "nothing, not an auditor", status: 200, body: `{"data":[]}`, audit: `{"data":{"/nodes/member":{"VM.Audit":1}}}`, wantReason: GuestTasksAuditUnconfirmed},
 		{name: "nothing, permission unreadable", status: 200, body: `{"data":[]}`, audit: `{"data":{}}`, wantReason: GuestTasksAuditUnconfirmed},
 		{name: "another guest's row is dropped", status: 200, body: `{"data":[` + stop + `,` + other + `]}`, audit: `{"data":{"/nodes/member":{"Sys.Audit":1}}}`, wantTasks: 1, wantFull: true},
 		{name: "a full page is cut off", status: 200, body: `{"data":[` + strings.Join(full, ",") + `]}`, audit: `{"data":{"/nodes/member":{"Sys.Audit":1}}}`, wantTasks: guestTaskPageLimit, wantReason: GuestTasksTruncated},

@@ -20,6 +20,12 @@
 
 ## Purpose
 
+### Update evidence names a failed package refresh (26 December 2026)
+
+`refresh_failed` is an unavailable update check with its own wording. It never
+reads as "No pending updates". The help names which Proxmox versions need
+Sys.Modify and which accept Sys.Audit.
+
 ### Titles stand out by size and place, not heavy black type (25 December 2026)
 
 Titles, headings and the names that act as them use medium weight and the

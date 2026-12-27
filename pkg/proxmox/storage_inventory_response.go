@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -107,6 +108,23 @@ func readStorageContentInventory(resp *http.Response) ([]StorageContent, error) 
 	return contents, nil
 }
 
+// VMStateSnapshotName returns the snapshot whose saved memory a volume holds, or
+// "" for any other volume. Proxmox names these vm-<vmid>-state-<snapshot>, with
+// a file extension on file based storage.
+func VMStateSnapshotName(volid string, vmid int) string {
+	_, volume, found := strings.Cut(volid, ":")
+	if !found || vmid <= 0 {
+		return ""
+	}
+	volume = volume[strings.LastIndex(volume, "/")+1:]
+	name, found := strings.CutPrefix(volume, fmt.Sprintf("vm-%d-state-", vmid))
+	if !found {
+		return ""
+	}
+	name, _, _ = strings.Cut(name, ".") // Snapshot names cannot contain a dot.
+	return name
+}
+
 func decodeStorageContentRows(decoder *json.Decoder, body []byte) ([]StorageContent, bool) {
 	if start, err := decoder.Token(); err != nil || start != json.Delim('[') {
 		return nil, false
@@ -124,7 +142,8 @@ func decodeStorageContentRows(decoder *json.Decoder, body []byte) ([]StorageCont
 		seen[content.Volid] = struct{}{}
 		// Uninteresting rows still have to pass admission. Otherwise an
 		// unread listing could incorrectly remove existing backup evidence.
-		if content.Content == "backup" || content.Content == "vztmpl" {
+		if content.Content == "backup" || content.Content == "vztmpl" ||
+			(content.Content == "images" && VMStateSnapshotName(content.Volid, content.VMID) != "") {
 			contents = append(contents, content)
 		}
 	}

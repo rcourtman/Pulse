@@ -115,6 +115,24 @@ func TestDiskPoolAssignmentLookup(t *testing.T) {
 	}
 }
 
+// Proxmox adds a SAS disk to a pool by the link udev names after its WWN,
+// scsi-3<wwn>, and lists the disk itself with wwn 0x<wwn>.
+func TestDiskPoolAssignmentLookupMatchesSASLink(t *testing.T) {
+	t.Parallel()
+	assignment := buildDiskPoolAssignment([]proxmox.ZFSPoolInfo{{
+		Name:    "tank",
+		Devices: []proxmox.ZFSPoolDevice{{Name: "/dev/disk/by-id/scsi-35000c500a0000001-part1", Leaf: 1}},
+	}})
+	disk := models.PhysicalDisk{DevPath: "/dev/sdc", Serial: "ZC10ABCD", WWN: "0x5000c500a0000001"}
+	if got := assignment.lookup(disk); got != "tank" {
+		t.Errorf("lookup = %q, want tank", got)
+	}
+	disk.WWN = "0x5000c500a0000002"
+	if got := assignment.lookup(disk); got != "" {
+		t.Errorf("another disk matched pool %q", got)
+	}
+}
+
 func TestNilAssignmentLookupReturnsEmpty(t *testing.T) {
 	t.Parallel()
 	var a *diskPoolAssignment

@@ -96,6 +96,14 @@ describe('proxmoxCephClusterDrawerModel', () => {
     expect(rows).toEqual([]);
   });
 
+  it('leaves out an object count Proxmox does not report', () => {
+    const pool = { storedBytes: 1024 ** 3, availableBytes: 1024 ** 3, percentUsed: 50 };
+    const [pools] = buildCephClusterContentSections(
+      cluster({ pools: [{ name: 'rbd', objects: 0, ...pool }] }),
+    );
+    expect(pools.rows[0].value).toBe('50.0% used · 1.00 GB stored · 1.00 GB available');
+  });
+
   it('keeps pools and daemons in view as content cards', () => {
     const [pools, services] = buildCephClusterContentSections(cluster());
     expect(pools.label).toBe('Pools (1)');

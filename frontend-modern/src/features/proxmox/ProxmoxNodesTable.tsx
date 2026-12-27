@@ -616,6 +616,8 @@ export const ProxmoxNodesTable: Component<{
                 const diskThresholds = () =>
                   alertsActivation.getMetricThresholds('node', 'disk', alertResourceIds());
                 const cpuPercent = () => getPlatformTableFiniteMetric(node.cpu?.current) ?? 0;
+                const hasCpuReading = () =>
+                  getPlatformTableFiniteMetric(node.cpu?.current) !== undefined;
                 const memoryUsed = () => getPlatformTableFiniteMetric(node.memory?.used) ?? 0;
                 const memoryTotal = () => getPlatformTableFiniteMetric(node.memory?.total) ?? 0;
                 const memoryPercent = () =>
@@ -804,7 +806,10 @@ export const ProxmoxNodesTable: Component<{
                     case 'cpu':
                       return (
                         <TableCell class={getPlatformTableCellClassForKind(column.kind)}>
-                          <Show when={showReadings()} fallback={<PlatformTableMetricFallback />}>
+                          <Show
+                            when={showReadings() && hasCpuReading()}
+                            fallback={<PlatformTableMetricFallback />}
+                          >
                             <MetricBarWithHistory
                               trends={isSparklineMode()}
                               preview={historyLens.visible()}

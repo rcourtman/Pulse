@@ -254,7 +254,7 @@ func heuristicObservations(in NarrativeInput) []NarrativeBullet {
 	}
 
 	for _, disk := range in.Disks {
-		if disk.WearLevel > 0 && disk.WearLevel <= 10 {
+		if disk.lifeReported() && disk.WearLevel <= 10 {
 			obs = append(obs, NarrativeBullet{
 				Text:     fmt.Sprintf("CRITICAL: Disk %s at %d%% life remaining", disk.Device, disk.WearLevel),
 				Severity: NarrativeSeverityCritical,
@@ -289,9 +289,9 @@ func heuristicRecommendations(in NarrativeInput) []string {
 	var recs []string
 
 	for _, disk := range in.Disks {
-		if disk.WearLevel > 0 && disk.WearLevel <= 10 {
+		if disk.lifeReported() && disk.WearLevel <= 10 {
 			recs = append(recs, fmt.Sprintf("Replace disk %s immediately (only %d%% life remaining)", disk.Device, disk.WearLevel))
-		} else if disk.WearLevel > 0 && disk.WearLevel <= 30 {
+		} else if disk.lifeReported() && disk.WearLevel <= 30 {
 			recs = append(recs, fmt.Sprintf("Schedule replacement for disk %s within 3-6 months (%d%% life remaining)", disk.Device, disk.WearLevel))
 		}
 		if disk.Health == "FAILED" {

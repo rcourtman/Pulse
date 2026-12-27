@@ -301,6 +301,7 @@ type Node struct {
 	Status                       string                 `json:"status"`
 	Type                         string                 `json:"type"`
 	CPU                          float64                `json:"cpu"`
+	CPUUnavailable               bool                   `json:"cpuUnavailable,omitempty"` // Proxmox gave no CPU reading; CPU is not a measured zero
 	Memory                       Memory                 `json:"memory"`
 	Disk                         Disk                   `json:"disk"`
 	Uptime                       int64                  `json:"uptime"`
@@ -2971,6 +2972,9 @@ type ZFSPool struct {
 	// DetailsRead says that the error counts and devices were really read. A
 	// healthy pool can have neither a status nor a scan line.
 	DetailsRead bool `json:"-"`
+	// DataErrors counts damaged files or blocks in the pool's error log. It can
+	// be above 0 while the pool is ONLINE and every device counter reads 0.
+	DataErrors int64 `json:"dataErrors,omitempty"`
 }
 
 func (p ZFSPool) NormalizeCollections() ZFSPool {
@@ -3811,6 +3815,7 @@ type GuestSnapshot struct {
 	Parent      string    `json:"parent,omitempty"`
 	VMState     bool      `json:"vmstate"`
 	SizeBytes   int64     `json:"sizeBytes,omitempty"`
+	SnapState   string    `json:"snapState,omitempty"` // "prepare" or "delete": unfinished, no rollback possible
 }
 
 // ReplicationJob represents the status of a Proxmox storage replication job.
@@ -6414,6 +6419,18 @@ func (s *State) PBSJobHealthEvidence(instanceID string) []PBSJobHealthEvidence {
 		}
 	}
 	return nil
+}
+
+// PBSInstanceByID returns a copy of the last stored reading of a PBS instance.
+func (s *State) PBSInstanceByID(instanceID string) (PBSInstance, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, instance := range s.PBSInstances {
+		if instance.ID == instanceID {
+			return clonePBSInstance(instance), true
+		}
+	}
+	return PBSInstance{}, false
 }
 
 // UpdatePMGInstances replaces the entire PMG instance list

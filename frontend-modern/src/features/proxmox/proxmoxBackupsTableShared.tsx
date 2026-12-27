@@ -260,6 +260,7 @@ export const artifactDateRows = (artifact: RecoverableArtifact): Array<DetailRow
 // for colour. Prune retention is not verification or workload protection.
 export function artifactStateLabel(artifact: RecoverableArtifact): string {
   if (artifact.sourceKind === 'snapshot') {
+    if (artifact.running) return artifact.snapState === 'delete' ? 'Deleting' : 'Creating';
     return getProxmoxBackupSourcePresentation('snapshot').stateFallbackLabel;
   }
   // Runtime/terminal incompleteness outranks every completed-artifact state.

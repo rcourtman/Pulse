@@ -493,3 +493,40 @@ func TestApplyPBSWriteActivityMatchesBackupSubjectAndSync(t *testing.T) {
 		t.Fatal("running sync task must account for incomplete snapshots across its PBS instance")
 	}
 }
+
+// A job PBS is running now has a last-run UPID but no result or end time
+// (JobState::Started in server/jobstate.rs). A job that never ran has no UPID.
+func TestPBSJobStatusSaysARunningJobIsRunning(t *testing.T) {
+	observedAt := time.Unix(1700010000, 0)
+	running := pbs.JobHealthEvidence{ID: "s-1", Family: "sync", Enabled: true, LastRunUPID: "UPID:sync:1", NextRun: 1700013600}
+	late := running
+	late.NextRun = 1700009000
+	never := running
+	never.LastRunUPID = ""
+	for name, tc := range map[string]struct {
+		fact            pbs.JobHealthEvidence
+		posture, reason string
+	}{
+		"running":                     {running, "healthy", "running"},
+		"running past its next start": {late, "warning", "job-overdue"},
+		"never ran":                   {never, "unknown", "no-run-observed"},
+	} {
+		got := pbsJobHealthEvidenceFromFacts([]pbs.JobHealthEvidence{tc.fact}, observedAt)[0]
+		if got.Posture != tc.posture || got.PostureReason != tc.reason {
+			t.Errorf("%s: posture = %s/%s, want %s/%s", name, got.Posture, got.PostureReason, tc.posture, tc.reason)
+		}
+		if pbsJobReportsOutcome(got) {
+			t.Errorf("%s: a run without a result must not count as an outcome", name)
+		}
+	}
+}
+
+func TestPBSWriteActivityCountsManualSyncAndTapeRestore(t *testing.T) {
+	for _, workerType := range []string{"sync", "tape-restore"} {
+		backups := []models.PBSBackup{{Datastore: "main", BackupType: "vm", VMID: "117", InProgress: true}}
+		applyPBSWriteActivity(backups, []pbs.RunningDataTask{{WorkerType: workerType, WorkerID: "main"}})
+		if !backups[0].WriteActive {
+			t.Errorf("a running %s task is writing, but its unfinished snapshot reads as abandoned", workerType)
+		}
+	}
+}

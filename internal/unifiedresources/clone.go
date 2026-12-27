@@ -147,6 +147,7 @@ func cloneMetricValue(in *MetricValue) *MetricValue {
 	out := *in
 	out.Used = cloneInt64Ptr(in.Used)
 	out.Total = cloneInt64Ptr(in.Total)
+	out.Free = cloneInt64Ptr(in.Free)
 	return &out
 }
 
@@ -1371,6 +1372,7 @@ func (a *resourceCloneArena) cloneMetricValue(in *MetricValue) *MetricValue {
 	out := cloneArenaPtr(&a.metricValues, in, a.cap(4, 512))
 	out.Used = a.cloneInt64Ptr(in.Used)
 	out.Total = a.cloneInt64Ptr(in.Total)
+	out.Free = a.cloneInt64Ptr(in.Free)
 	return out
 }
 
