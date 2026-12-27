@@ -298,7 +298,9 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                                       }}
                                       class="h-4 w-4 rounded-sm border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
                                     />
-                                    <span class="min-w-0 truncate">{destination().label}</span>
+                                    <span class="min-w-0 [overflow-wrap:anywhere]">
+                                      {destination().label}
+                                    </span>
                                     <Show when={destination().removed}>
                                       <span class="ml-auto shrink-0 rounded-sm border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
                                         {ALERT_CONFIG_ESCALATION_DESTINATION_REMOVED}
