@@ -89,6 +89,8 @@ func tokenStreamSnapshotRevalidator(cfg *config.Config, req *http.Request, scope
 		// Release the global config lock before checking organization
 		// membership, which may read organization metadata from disk.
 		config.Mu.RUnlock()
+		lent := setupKeyRecordForRequest(req, *current)
+		current = &lent
 		// Keep the route's existing scope alternatives (notably mobile chat)
 		// rather than requiring a new grant or pinning one interchangeable scope.
 		hasScope := false

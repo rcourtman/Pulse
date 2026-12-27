@@ -427,7 +427,7 @@ func (s *Server) proxmoxProxyConnectionForOrganization(organizationID, agentID s
 // without ever becoming eligible for command execution or mutating actions.
 func (s *Server) HandleProxmoxProxyWebSocket(w http.ResponseWriter, r *http.Request) {
 	remoteAddr := r.RemoteAddr
-	remoteIP := normalizeWebSocketRemoteIP(remoteAddr)
+	remoteIP := s.webSocketClientIP(r)
 
 	if s.isShuttingDown() {
 		http.Error(w, "agent execution server is shutting down", http.StatusServiceUnavailable)
@@ -437,7 +437,8 @@ func (s *Server) HandleProxmoxProxyWebSocket(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "Too many agent websocket connections from this IP", http.StatusTooManyRequests)
 		return
 	}
-	defer s.releaseWebSocketIPSlot(remoteIP)
+	slotKey := remoteIP
+	defer func() { s.releaseWebSocketIPSlot(slotKey) }()
 
 	rc := http.NewResponseController(w)
 	_ = rc.SetReadDeadline(time.Time{})
@@ -458,7 +459,7 @@ func (s *Server) HandleProxmoxProxyWebSocket(w http.ResponseWriter, r *http.Requ
 		_ = netConn.SetWriteDeadline(time.Time{})
 	}
 
-	_ = conn.SetReadDeadline(time.Now().Add(30 * time.Second))
+	_ = conn.SetReadDeadline(time.Now().Add(s.registrationTimeout))
 	_, msgBytes, err := conn.ReadMessage()
 	if err != nil {
 		_ = conn.Close()
@@ -503,6 +504,14 @@ func (s *Server) HandleProxmoxProxyWebSocket(w http.ResponseWriter, r *http.Requ
 	}
 	if !admitted {
 		if rejMsg, rejErr := NewMessage(MsgTypeRegistered, "", RegisteredPayload{Success: false, Message: "Invalid token"}); rejErr == nil {
+			_ = s.sendMessage(conn, rejMsg)
+		}
+		_ = conn.Close()
+		return
+	}
+	var hasRoom bool
+	if slotKey, hasRoom = s.moveWebSocketSlotToToken(remoteIP, admission.TokenID); !hasRoom {
+		if rejMsg, rejErr := NewMessage(MsgTypeRegistered, "", RegisteredPayload{Success: false, Message: tooManyTokenConnectionsMessage}); rejErr == nil {
 			_ = s.sendMessage(conn, rejMsg)
 		}
 		_ = conn.Close()

@@ -211,13 +211,17 @@ func targetsForPort(port int) []probeTarget {
 // TLS-skip, and cancellation are self-contained. InsecureSkipVerify is on
 // because the whole point of probing is to talk to a server whose cert we
 // haven't trusted yet.
-func probeHTTPClient() *http.Client {
-	return securityutil.NewRestrictedOutboundHTTPClient(probeDialTimeout+time.Second, securityutil.RestrictedOutboundHTTPOptions{
+func probeHTTPClient(policy securityutil.ConnectionOutboundPolicy) (*http.Client, error) {
+	opts, err := policy.Restrict(securityutil.RestrictedOutboundHTTPOptions{
 		AllowedSchemes:  []string{"https"},
 		AllowPrivateIPs: true,
 		AllowLoopback:   true,
 		TLSConfig:       tlsutil.UnverifiedPeerCertificateCaptureTLSConfig(),
 	})
+	if err != nil {
+		return nil, err
+	}
+	return securityutil.NewRestrictedOutboundHTTPClient(probeDialTimeout+time.Second, opts), nil
 }
 
 func validateProbeHost(ctx context.Context, host string) error {

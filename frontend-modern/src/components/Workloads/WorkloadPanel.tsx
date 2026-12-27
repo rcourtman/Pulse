@@ -11,7 +11,7 @@ import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import { NodeGroupHeader } from '@/components/shared/NodeGroupHeader';
 import { buildSummaryDisclosureControlsId } from '@/components/shared/summaryInteractionA11y';
 import { TableBody, TableCell, TableRow } from '@/components/shared/Table';
-import { getAlertsForResource, getAlertStyles } from '@/utils/alerts';
+import { createAlertLookup, getAlertStylesForAlerts } from '@/utils/alerts';
 import { guestOverrideIdCandidates } from '@/features/alerts/guestOverrideIdentity';
 import { getNodeStatusIndicator } from '@/utils/status';
 import { getCanonicalWorkloadId, getWorkloadMetadataIdCandidates } from '@/utils/workloads';
@@ -64,6 +64,9 @@ type WorkloadPanelProps = Pick<
 export function WorkloadPanel(props: WorkloadPanelProps) {
   // Every row shows whether Patrol watches it, from one shared request.
   usePatrolPresence();
+  const alertsFor = createMemo(() =>
+    createAlertLookup(props.alertsEnabled() ? Object.values(props.activeAlerts) : []),
+  );
   return (
     <TableBody ref={props.setTableBodyRef} class="divide-y divide-border">
       <Show when={props.groupedWindowing.isWindowed() && props.topSpacerHeight() > 0}>
@@ -144,6 +147,10 @@ export function WorkloadPanel(props: WorkloadPanelProps) {
                 {(keyedGuestId) => {
                   const guest = () => groupGuestById().get(keyedGuestId)!;
                   const guestId = () => keyedGuestId;
+                  const alertIds = () => [guestId(), ...(guest().alertResourceIds ?? [])];
+                  const alertStyles = createMemo(() =>
+                    getAlertStylesForAlerts(alertsFor()(alertIds())),
+                  );
                   const metadataIdCandidates = createMemo(() =>
                     getWorkloadMetadataIdCandidates(guest()),
                   );
@@ -169,11 +176,7 @@ export function WorkloadPanel(props: WorkloadPanelProps) {
                     <ComponentErrorBoundary name="GuestRow">
                       <GuestRow
                         guest={guest()}
-                        alertStyles={getAlertStyles(
-                          [guestId(), ...(guest().alertResourceIds ?? [])],
-                          props.activeAlerts,
-                          props.alertsEnabled(),
-                        )}
+                        alertStyles={alertStyles()}
                         customUrl={metadata()?.customUrl}
                         ignoredMetrics={metadata()?.ignoredMetrics}
                         onTagClick={props.handleTagClick}
@@ -221,15 +224,10 @@ export function WorkloadPanel(props: WorkloadPanelProps) {
                             parentNodeOnline={parentNodeOnline()}
                             parentMemoryTotal={parentNode()?.memory?.total}
                             memoryDisplayBasis={props.workloadMemoryDisplayBasis()}
-                            alerts={getAlertsForResource(
-                              [
-                                guestId(),
-                                ...(guest().alertResourceIds ?? []),
-                                ...guestOverrideIdCandidates(guest()),
-                              ],
-                              props.activeAlerts,
-                              props.alertsEnabled(),
-                            )}
+                            alerts={alertsFor()([
+                              ...alertIds(),
+                              ...guestOverrideIdCandidates(guest()),
+                            ])}
                           />
                         </InlineDetailTableRow>
                       </Show>

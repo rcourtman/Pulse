@@ -10,7 +10,6 @@ import RotateCcw from 'lucide-solid/icons/rotate-ccw';
 import ShieldAlert from 'lucide-solid/icons/shield-alert';
 import { SearchField } from '@/components/shared/SearchField';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { useIntroductionShown } from '@/components/shared/FeatureIntroduction';
 import { SoftwareUpdatesIntroduction } from '@/features/softwareUpdates/SoftwareUpdatesIntroduction';
 import { UpdateSetup } from '@/features/softwareUpdates/UpdateSetup';
 import { TableCard } from '@/components/shared/TableCard';
@@ -23,7 +22,6 @@ import {
   matchesUpdate,
   primarySections,
   coverageSections,
-  sectionFor,
   softwareUpdateRows,
   updatesHeadline,
   updatesPageFor,
@@ -62,11 +60,6 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
   };
   const visible = createMemo(() => searched().filter((row) => matchesCoverage(row, filter())));
   const groups = createMemo(() => groupUpdates(visible()));
-  const introducing = useIntroductionShown('softwareUpdates');
-  const chooseMachines = () =>
-    introducing() &&
-    setupKind() === 'machines' &&
-    rows().every((row) => ['disabled', 'missingPackages'].includes(sectionFor(row)));
   const hasAptCount = (row: UpdateRow) =>
     row.checks.some((check) => check.source === 'APT' && check.count !== undefined);
   const partial = () => {
@@ -135,6 +128,10 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
         </Match>
         <Match when={rows().length}>
           <UpdateReviewProvider>
+            {/* It is about all of them, so only the full page shows it. */}
+            <Show when={!props.page}>
+              <SoftwareUpdatesIntroduction rows={rows()} />
+            </Show>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p class="text-base" data-testid="updates-headline">
                 {updatesHeadline(rows())}
@@ -189,10 +186,7 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
                     Clear filters
                   </FilterActionButton>
                 </Show>
-                <UpdateSetup
-                  defaultKind={setupKind()}
-                  label={chooseMachines() ? 'Choose machines to check' : undefined}
-                />
+                <UpdateSetup defaultKind={setupKind()} />
               </div>
               <UpdateCoverage coverage={coverage()} filter={filter()} onSelect={select} />
             </Card>
@@ -216,10 +210,6 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
                   <For each={coverageSections.filter((key) => groups().has(key))}>{group}</For>
                 </TableCard>
               </Show>
-            </Show>
-            {/* It is about all of them, so only the full page shows it. */}
-            <Show when={!props.page}>
-              <SoftwareUpdatesIntroduction rows={rows()} />
             </Show>
           </UpdateReviewProvider>
         </Match>

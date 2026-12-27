@@ -4,10 +4,13 @@ import (
 	"net"
 	"net/url"
 	"strings"
+	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pmg"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 )
 
 const (
@@ -23,6 +26,37 @@ const (
 	// DefaultPMGPort reuses the PVE API port.
 	DefaultPMGPort = defaultPVEPort
 )
+
+// connectionDialTimeout bounds one connection attempt to a monitored server.
+const connectionDialTimeout = 10 * time.Second
+
+// ConnectionDialContext returns the dial function a Proxmox client must use
+// under policy, or nil for an instance-managed connection.
+func ConnectionDialContext(policy securityutil.ConnectionOutboundPolicy) tlsutil.DialContextFunc {
+	return policy.DialContext(connectionDialTimeout, nil)
+}
+
+// SamePVEClient reports whether two records connect to the same primary
+// address with the same credentials, trust and outbound policy.
+func SamePVEClient(a, b *PVEInstance) bool {
+	first, second := CreateProxmoxConfig(a), CreateProxmoxConfig(b)
+	return a.OutboundPolicy == b.OutboundPolicy &&
+		first.Host == second.Host && first.User == second.User && first.Password == second.Password &&
+		first.TokenName == second.TokenName && first.TokenValue == second.TokenValue &&
+		first.Fingerprint == second.Fingerprint && first.VerifySSL == second.VerifySSL
+}
+
+// ReportedClusterMemberAddress returns the address a Proxmox server reports for
+// a cluster member, or "" when it is not a plain address. Proxmox reports an IP
+// address there. A value carrying a URL scheme, path or credentials would
+// otherwise choose more than the member's address.
+func ReportedClusterMemberAddress(raw string) string {
+	address := strings.TrimSpace(raw)
+	if strings.ContainsAny(address, "/\\?#@ \t\r\n") {
+		return ""
+	}
+	return address
+}
 
 // normalizeHostPort ensures we always have a scheme and explicit port when talking to
 // Proxmox APIs. It preserves existing ports/schemes and strips any path/query segments.
@@ -85,6 +119,7 @@ func createProxmoxConfigWithHost(node *PVEInstance, host string, normalizeHost b
 		TokenValue:  node.TokenValue,
 		VerifySSL:   node.VerifySSL,
 		Fingerprint: node.Fingerprint,
+		DialContext: ConnectionDialContext(node.OutboundPolicy),
 	}
 }
 
@@ -98,6 +133,7 @@ func CreatePBSConfig(node *PBSInstance) pbs.ClientConfig {
 		TokenValue:  node.TokenValue,
 		VerifySSL:   node.VerifySSL,
 		Fingerprint: node.Fingerprint,
+		DialContext: ConnectionDialContext(node.OutboundPolicy),
 	}
 }
 
@@ -111,6 +147,7 @@ func CreatePMGConfig(node *PMGInstance) pmg.ClientConfig {
 		TokenValue:  node.TokenValue,
 		VerifySSL:   node.VerifySSL,
 		Fingerprint: node.Fingerprint,
+		DialContext: ConnectionDialContext(node.OutboundPolicy),
 	}
 }
 

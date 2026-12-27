@@ -1,14 +1,19 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 )
 
@@ -225,5 +230,170 @@ func TestInstanceAdministratorCanNameLoopbackSMTPServerExplicitly(t *testing.T) 
 	}
 	if accepted.Load() == 0 {
 		t.Fatal("instance administrator test mail never reached the loopback SMTP server")
+	}
+}
+
+// An automatic registration carries a token rather than a signed-in person,
+// so the organization it is made for decides its limits.
+func TestAutomaticRegistrationCarriesOrganizationOutboundPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name, org, hosted string
+		want              securityutil.ConnectionOutboundPolicy
+	}{
+		{"default organization", "default", "", ""},
+		{"no organization", "", "", ""},
+		{"organization", "org-a", "", securityutil.ConnectionOutboundTenantLAN},
+		{"organization on Pulse Cloud", "org-a", "true", securityutil.ConnectionOutboundTenantPublic},
+		{"default organization on Pulse Cloud", "default", "true", securityutil.ConnectionOutboundTenantPublic},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PULSE_HOSTED_MODE", tc.hosted)
+			t.Setenv("PULSE_PROVIDER_HOSTED", "")
+			ctx := context.Background()
+			if tc.org != "" {
+				ctx = context.WithValue(ctx, OrgIDContextKey, tc.org)
+			}
+			if got := securityutil.ConnectionOutboundPolicyForContext(registrationOutboundContext(ctx)); got != tc.want {
+				t.Fatalf("policy = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// The setup script carries only its token, so the token and not the request
+// says which organization a registration is for.
+func TestSetupTokenRegistrationFollowsItsOrganizationsPolicy(t *testing.T) {
+	port, accepted := loopbackListener(t)
+	loopback := fmt.Sprintf("https://127.0.0.1:%d", port)
+	for _, tc := range []struct {
+		user, org, header string
+		want              securityutil.ConnectionOutboundPolicy
+	}{
+		{"org-a-owner", "org-a", "", securityutil.ConnectionOutboundTenantLAN},
+		{"org-a-owner", "org-a", "default", securityutil.ConnectionOutboundTenantLAN},
+		{"org-a-owner", "org-a", "org-a", securityutil.ConnectionOutboundTenantLAN},
+		{"platform-admin", "default", "", ""},
+	} {
+		t.Run(tc.org+" named as "+tc.header, func(t *testing.T) {
+			router := notificationAuthorityRouter(t)
+			rec := notificationAuthorityRequest(t, router, http.MethodPost, "/api/setup-script-url", fmt.Sprintf(`{"type":"pbs","host":%q}`, loopback), tc.user, tc.org)
+			var issued struct {
+				SetupToken string `json:"setupToken"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &issued); err != nil || issued.SetupToken == "" {
+				t.Fatalf("setup token = %d: %s", rec.Code, rec.Body.String())
+			}
+			before := accepted.Load()
+			req := httptest.NewRequest(http.MethodPost, "/api/auto-register", strings.NewReader(fmt.Sprintf(
+				`{"type":"pbs","host":%q,"tokenId":"pulse-monitor@pbs!pulse-backup","tokenValue":"secret","serverName":"backup","authToken":%q,"source":"script"}`, loopback, issued.SetupToken)))
+			req.Header.Set("Content-Type", "application/json")
+			if tc.header != "" {
+				req.Header.Set("X-Pulse-Org-ID", tc.header)
+			}
+			rec = httptest.NewRecorder()
+			router.Handler().ServeHTTP(rec, req)
+			time.Sleep(50 * time.Millisecond)
+			reached := accepted.Load() != before
+
+			monitor, err := router.mtMonitor.GetMonitor(tc.org)
+			if err != nil {
+				t.Fatal(err)
+			}
+			nodes, err := monitor.GetConfigPersistence().LoadNodesConfig()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reached != (tc.want == "") {
+				t.Fatalf("registration reached this server's own address = %v: %d %s", reached, rec.Code, rec.Body.String())
+			}
+			if rec.Code != http.StatusOK || len(nodes.PBSInstances) != 1 {
+				t.Fatalf("registration = %d: %s; saved %d connections", rec.Code, rec.Body.String(), len(nodes.PBSInstances))
+			}
+			if got := nodes.PBSInstances[0].OutboundPolicy; got != tc.want {
+				t.Fatalf("saved policy = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// The probe checks the address first and then connects by name, so the
+// connection itself has to refuse a name that has moved to this server.
+func TestAddressProbeConnectsUnderOutboundPolicy(t *testing.T) {
+	port, accepted := loopbackListener(t)
+	target := "https://localhost:" + strconv.Itoa(port)
+	client, err := probeHTTPClient(securityutil.ConnectionOutboundTenantLAN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response, err := client.Get(target); err == nil {
+		response.Body.Close()
+		t.Fatal("an organization's probe reached this server's own address")
+	}
+	time.Sleep(50 * time.Millisecond)
+	if got := accepted.Load(); got != 0 {
+		t.Fatalf("an organization's probe connected %d times", got)
+	}
+	if _, err := probeHTTPClient("unknown"); err == nil {
+		t.Fatal("an unknown policy was accepted")
+	}
+}
+
+func TestSMTPServerRecordsOutboundPolicyWithoutExposingIt(t *testing.T) {
+	router := notificationAuthorityRouter(t)
+	const body = `{"enabled":false,"server":"192.168.77.10","port":25,"from":"a@example.com","to":["b@example.com"],"outboundPolicy":"%s"}`
+	for _, tc := range []struct {
+		user, org, submitted string
+		want                 securityutil.ConnectionOutboundPolicy
+	}{
+		{"org-a-owner", "org-a", "", securityutil.ConnectionOutboundTenantLAN},
+		{"platform-admin", "default", "tenant-public", ""},
+	} {
+		rec := notificationAuthorityRequest(t, router, http.MethodPut, "/api/notifications/email", fmt.Sprintf(body, tc.submitted), tc.user, tc.org)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s saved SMTP server = %d: %s", tc.user, rec.Code, rec.Body.String())
+		}
+		monitor, err := router.mtMonitor.GetMonitor(tc.org)
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved, err := monitor.GetConfigPersistence().LoadEmailConfig()
+		if err != nil || saved.OutboundPolicy != tc.want {
+			t.Fatalf("%s saved policy = %q, %v; want %q", tc.user, saved.OutboundPolicy, err, tc.want)
+		}
+		if live := monitor.GetNotificationManager().GetEmailConfig().OutboundPolicy; live != tc.want {
+			t.Fatalf("%s live policy = %q, want %q", tc.user, live, tc.want)
+		}
+		rec = notificationAuthorityRequest(t, router, http.MethodGet, "/api/notifications/email", "", tc.user, tc.org)
+		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "outboundPolicy") {
+			t.Fatalf("SMTP settings response = %d: %s", rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestOrganizationKeepsInstanceManagedSMTPServer(t *testing.T) {
+	router := notificationAuthorityRouter(t)
+	monitor, err := router.mtMonitor.GetMonitor("org-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := monitor.GetNotificationManager()
+	for _, tc := range []struct {
+		server      string
+		saved, want securityutil.ConnectionOutboundPolicy
+	}{
+		{"192.168.77.10", "", ""},
+		{"192.168.77.11", "", securityutil.ConnectionOutboundTenantLAN},
+		{"192.168.77.10", securityutil.ConnectionOutboundTenantPublic, securityutil.ConnectionOutboundTenantLAN},
+	} {
+		if err := manager.SetEmailConfig(notifications.EmailConfig{SMTPHost: "192.168.77.10", SMTPPort: 25, From: "a@example.com", To: []string{"b@example.com"}, OutboundPolicy: tc.saved}); err != nil {
+			t.Fatal(err)
+		}
+		body := fmt.Sprintf(`{"enabled":false,"server":%q,"port":25,"from":"a@example.com","to":["c@example.com"]}`, tc.server)
+		if rec := notificationAuthorityRequest(t, router, http.MethodPut, "/api/notifications/email", body, "org-a-owner", "org-a"); rec.Code != http.StatusOK {
+			t.Fatalf("save = %d: %s", rec.Code, rec.Body.String())
+		}
+		if got := manager.GetEmailConfig().OutboundPolicy; got != tc.want {
+			t.Fatalf("%s over %q = %q, want %q", tc.server, tc.saved, got, tc.want)
+		}
 	}
 }

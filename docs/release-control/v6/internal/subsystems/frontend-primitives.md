@@ -5837,6 +5837,14 @@ resolves late` in
 
 ## Current State
 
+### Set up with your own AI (27 December 2026)
+
+External agents shows `AISetupPanel` above the MCP setup where
+`isFeatureAvailable('aiSetup')` is true. It adds no tab. The first-system page
+links to it at `AI_SETUP_PATH`, for people who may manage API access. The prompt
+comes from `buildAISetupPrompt`. The install guide leaves it out until a stable
+release has setup keys, because people on older versions read the same guide.
+
 The command palette offers Software updates only where `isFeatureAvailable('softwareUpdates')` shows the page. `ActionReviewDialog` takes an optional `confirmLabel`. With it, one press approves and runs the reviewed plan, and the label names what will happen. Without it, approving and running stay separate steps.
 
 `stores/patrolUpdates.ts` is the one source for what Patrol decided about an update. Software updates and the Docker table read it, so they share a request, and it asks only where somebody has an update schedule. `features/patrol/patrolUpdateHold.ts` owns the wording. While Patrol holds back, checks or has stopped an update, the page says why and links to Patrol, and its install button is secondary. The button stays available, because installing by hand is the person's own decision.
@@ -12770,6 +12778,13 @@ secret again once the Issuer URL is a different address, by the rule the server 
 status. The empty sign-in page names `?show_local=true`.
 Proof: `SSOProviderSavedState.test.tsx`, `ssoProviderPresentation.test.ts`.
 
+### TrueNAS connections without HTTPS carry a warning (27 December 2026)
+
+- The TrueNAS editor warns when the saved address would be reached without HTTPS,
+  and never blocks saving. `usesUnencryptedTrueNASConnection` follows the
+  backend's `resolveEndpoint`: a scheme in the host wins over the checkbox, and
+  without a port Pulse uses HTTPS.
+
 ### Summary waits for the alerts, and Back closes an action review (25 December 2026)
 
 `SummarySurface.tsx` reads `activeAlertsHydrationStatus` like the Alerts page. Until the alerts
@@ -12797,10 +12812,10 @@ the button first. No shared primitive changed. Proof: `InfrastructureMapSurface.
 ### New pages introduce themselves (27 December 2026)
 
 `components/shared/FeatureIntroduction.tsx` introduces a new page on the page itself, once in
-each browser: what it does with what it already found, what works already, what waits for a
-choice, one first thing to do, and **Got it**. It composes `Card`, `MetadataBadge` and `Button`.
+each browser: a title, a sentence or two on what it does and what is left to choose, one first
+thing to do, and **Got it**. It stands above the results and stays short enough to leave them on
+the first screen, also on a phone. It composes `Card` and `Button`.
 It is not shown in kiosk or read-only mode, or in a build that does not show the feature.
-Its points are drawn by place, so a new reading changes the text and keeps the elements.
 `stores/featureIntroductions.ts` keeps what was closed under `pulse-introduced-<feature>`.
 Software updates, Patrol and Summary use it. On Summary it holds **Make this my start page**,
 which returns to the foot of the page once it is closed.

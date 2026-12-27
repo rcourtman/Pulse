@@ -380,6 +380,15 @@ export function createUnifiedResourceAlertLookup(
 ): (resource: Resource) => Alert[] {
   const alerts = Object.values(activeAlerts);
   if (alerts.length === 0) return () => [];
+  const lookup = createAlertLookup(alerts);
+  return (resource) => {
+    const { exact, componentPrefixes, localStorage } = getUnifiedResourceAlertKeys(resource);
+    return sortAlertsBySeverity(lookup(exact, componentPrefixes, localStorage));
+  };
+}
+
+// Guest rows and drawers need the same exact IDs and filesystem owners, in feed order.
+export function createAlertLookup(alerts: Alert[]) {
   const byId = new Map<string, number[]>();
   const index = (id: unknown, at: number) => {
     if (typeof id !== 'string') return;
@@ -392,10 +401,15 @@ export function createUnifiedResourceAlertLookup(
     index(targets[at], at);
     index(alert.metadata?.guestResourceId, at);
   });
-  return (resource) => {
-    const { exact, componentPrefixes, localStorage } = getUnifiedResourceAlertKeys(resource);
+  return (
+    exact: Iterable<string>,
+    componentPrefixes: string[] = [],
+    localStorage?: ReturnType<typeof getUnifiedResourceAlertKeys>['localStorage'],
+  ): Alert[] => {
     const found = new Set<number>();
-    for (const id of exact) byId.get(id)?.forEach((at) => found.add(at));
+    for (const id of exact) {
+      if (id) byId.get(id)?.forEach((at) => found.add(at));
+    }
     // Only machines have these, so few resources look at every alert.
     if (componentPrefixes.length > 0 || localStorage) {
       alerts.forEach((alert, at) => {
@@ -409,7 +423,7 @@ export function createUnifiedResourceAlertLookup(
     }
     if (found.size === 0) return [];
     // Alerts that sort alike keep the order they came in.
-    return sortAlertsBySeverity([...found].sort((a, b) => a - b).map((at) => alerts[at]));
+    return [...found].sort((a, b) => a - b).map((at) => alerts[at]);
   };
 }
 

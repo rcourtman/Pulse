@@ -442,6 +442,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
         await AlertsAPI.updateConfig(result.alertConfig, requestOptions);
         configSaved = true;
         if (!ownsSave()) return;
+        configurationSnapshotState.rememberSavedThresholds(result.alertConfig);
       }
       if (shouldSaveDestinationsSlice && destinationsSnapshot) {
         await destinationsState.saveDestinations(destinationsSnapshot, ownsSave, {

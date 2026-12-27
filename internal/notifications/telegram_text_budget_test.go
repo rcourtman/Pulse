@@ -320,7 +320,7 @@ func TestTelegramBatchLinkCannotBelongToTwoParts(t *testing.T) {
 	link := operationaltrust.NotificationLink{
 		OperationalRecordID: one.OperationalRecord.ID, TransitionID: one.LatestTransition.ID,
 	}
-	_, err := telegramBatchLinks([]operationaltrust.NotificationLink{link}, [][]*alerts.Alert{{one}, {two}}, []string{"first", "second"})
+	_, err := partitionBatchLinks([]operationaltrust.NotificationLink{link}, [][]*alerts.Alert{{one}, {two}}, []string{"first", "second"})
 	require.ErrorContains(t, err, "ambiguous operational link")
 }
 

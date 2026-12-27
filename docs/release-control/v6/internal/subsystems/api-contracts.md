@@ -6689,6 +6689,17 @@ auto-register mutation boundary.
 
 ## Current State
 
+### Setup keys (27 December 2026)
+
+`POST /api/security/tokens` accepts the scope `setup:assist` alone and with an
+`expiresIn` of 24 hours or less. The scope exists from v6.13.0. Earlier versions
+answer `400` for it, so public guides that ask for one name that version. Such a token gets `403` with code
+`setup_key_not_allowed` on a route outside `setupKeyRoutes`, and for a body field
+that its route does not list. With it, `POST /api/config/nodes` answers `409` when
+the node would merge into a saved cluster. For every caller, adding a TrueNAS or
+VMware connection with an ID in use answers `409` (`truenas_duplicate`,
+`vmware_duplicate`) in place of saving a second row that takes over polling.
+
 ### Sign-in refusals and resource replies (26 December 2026)
 
 A refused sign-in during a lockout keeps its 403 reply, and is logged and audited
@@ -16524,11 +16535,31 @@ The Patrol action broker recognises the container this Pulse server runs in
 stays and needs approval. Request and response fields are unchanged.
 Proof: `internal/api/patrol_action_broker_test.go`.
 
+### Agent connection limits follow the trusted client address (27 December 2026)
+
+- `/api/agent/ws` and `/api/agent/proxmox-proxy/ws` answer 429 when one client
+  address holds too many unregistered connections. A token with too many
+  registered connections from one address gets an unsuccessful `registered`
+  reply instead. `agent_websocket_client_limit_test.go` proves the router wiring.
+
 ### A lock follows a recreated container (26 December 2026)
 
 `patrolChangeLocks` reads and writes the existing resource operator state, so a recreated container
 keeps its remediation lock. Routes and fields are unchanged.
 Proof: `internal/api/patrol_updates_safety_test.go`.
+
+### Proxmox and SMTP saves record an outbound policy (27 December 2026)
+
+- Adding a Proxmox VE, Backup Server or Mail Gateway connection, or changing its
+  address or a cluster member's, records `ConnectionOutboundPolicyForContext` on it. `PUT
+  /api/notifications/email` and an organization administrator's import do the same.
+  An instance administrator who submits the address clears it. Removing
+  `proxyAgentId` counts as a new address, because Pulse connects to it directly from
+  then on. Saving email settings for an unchanged server that has no policy leaves it so.
+- The policy is never read from a request or returned in a response. Organization
+  tests, saved-connection tests, cluster refresh and `/api/connections/probe`
+  connect under it. `/api/auto-register` takes the policy of the organization it
+  registers into. Records saved without a policy behave as before.
 
 ### A started container must stay up (26 December 2026)
 
@@ -16543,9 +16574,10 @@ error code. Before, it answered `500`. Proof: `internal/api/action_stop_response
 
 ### Patrol's introduction reads the rounds it already has (27 December 2026)
 
-`frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx` shows `PatrolIntroduction.tsx`,
-which reads `enabled`, `completed_at`, `total` and `interval_seconds` from the rounds the page
-already loads. It makes no request and changes no payload. Proof: `PatrolIntroduction.test.tsx`.
+`frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx` shows `PatrolIntroduction.tsx`
+at the top of **Overview**. It reads `enabled`, `completed_at` and `total` from the rounds the page
+already loads, to wait for the first round. It makes no request and changes no payload.
+Proof: `PatrolIntroduction.test.tsx`.
 
 ### Updates name the backup to go back to (27 December 2026)
 

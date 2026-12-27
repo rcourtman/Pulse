@@ -37,9 +37,21 @@ import {
   getAlertEmailTestButtonLabel,
   getAlertEmailTransportNotice,
   getAlertEmailUsernamePlaceholder,
+  parseAlertEmailRecipients,
 } from '@/utils/alertEmailPresentation';
 
 describe('alertEmailPresentation', () => {
+  it('preserves named mailboxes when adding more setup recipients', () => {
+    const named = '"Doe, Jane" <jane@example.com>';
+    const team = 'Night Shift <night@example.com>';
+    const recipients = [named, team, 'a@local', 'b@local'];
+    expect(parseAlertEmailRecipients(recipients.join(', '))).toEqual(recipients);
+    expect(parseAlertEmailRecipients(`${named}; ${team}, a@local b@local`)).toEqual(recipients);
+    expect(getAlertEmailRecipientsIssue(recipients)).toBeNull();
+    expect(parseAlertEmailRecipients('  ')).toEqual([]);
+    expect(getAlertEmailRecipientsIssue(parseAlertEmailRecipients('a@local, bad'))).not.toBeNull();
+  });
+
   it('exposes canonical provider vocabulary and option formatting', () => {
     expect(ALERT_EMAIL_PROVIDER_LABEL).toBe('Email provider');
     expect(ALERT_EMAIL_MANUAL_CONFIGURATION_LABEL).toBe('Manual configuration');

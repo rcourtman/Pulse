@@ -1127,6 +1127,13 @@ and other sessions that open the address still get the access-restricted notice.
 
 ## Current State
 
+### External agents holds AI setup (27 December 2026)
+
+`settingsPanelRegistryContext.tsx` renders `AISetupPanel` in the External agents
+panel while the `aiSetup` feature is available. Organization panels and their
+capability checks are unchanged. A setup key keeps its organization binding, and
+instance-wide routes refuse a key bound to another organization.
+
 ### AI Service Context settings panel removed (2026-10-11)
 
 `settingsPanelRegistryContext.tsx` and the settings registry no longer carry

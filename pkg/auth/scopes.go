@@ -23,6 +23,10 @@ const (
 	ScopeActionsPlan       = "actions:plan"
 	ScopeActionsApprove    = "actions:approve"
 	ScopeActionsExecute    = "actions:execute"
+	// ScopeSetupAssist marks a setup key: a short-lived token somebody gives to
+	// their own AI assistant. It grants nothing by itself. The API lends it the
+	// scope a request needs only on the routes setting Pulse up takes.
+	ScopeSetupAssist = "setup:assist"
 )
 
 // AllKnownScopes enumerates canonical scopes, excluding the wildcard sentinel.
@@ -47,4 +51,5 @@ var AllKnownScopes = []string{
 	ScopeActionsPlan,
 	ScopeActionsApprove,
 	ScopeActionsExecute,
+	ScopeSetupAssist,
 }

@@ -12,11 +12,13 @@ import { useAlertsActivation } from '@/stores/alertsActivation';
 import { eventBus } from '@/stores/events';
 import {
   createAlertDestinationTestErrorResult,
+  getAlertDestinationSeverityLabel,
   getAlertEmailTestGuidance,
   type AlertDestinationTestResult,
 } from '@/utils/alertDestinationsPresentation';
 import { getAPIWriteRefusalReason } from '@/utils/apiAccessError';
 import { getOrgID } from '@/utils/apiClient';
+import type { NotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
 import { logger } from '@/utils/logger';
 
 import { buildEmailConfigPayload, normalizeEmailConfigFromAPI } from '../alertDestinationsModel';
@@ -50,7 +52,7 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
   const [email, setEmail] = createSignal<UIEmailConfig>();
   const [providers, setProviders] = createSignal<EmailProvider[]>([]);
   const [existingCount, setExistingCount] = createSignal(0);
-  const [criticalOnly, setCriticalOnly] = createSignal(false);
+  const [severity, setSeverity] = createSignal<NotificationMinimumSeverity>('all');
   const [busy, setBusy] = createSignal(false);
   const [saved, setSaved] = createSignal(false);
   const [testResult, setTestResult] = createSignal<AlertDestinationTestResult>();
@@ -99,7 +101,7 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
     if (place() !== chosen) {
       setPlace(chosen);
       setValues(initialValues(chosen));
-      setCriticalOnly(false);
+      setSeverity('all');
       setTestResult(undefined);
     }
     goTo('connect');
@@ -118,8 +120,9 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
       ]);
       if (!current()) return;
       setProviders(list);
-      setEmail({ ...normalizeEmailConfigFromAPI(config), enabled: true });
-      setCriticalOnly(config.minimumSeverity === 'critical');
+      const normalized = normalizeEmailConfigFromAPI(config);
+      setEmail({ ...normalized, enabled: true });
+      setSeverity(normalized.minimumSeverity ?? 'all');
       setPlace('email');
       setTestResult(undefined);
       goTo('connect');
@@ -152,7 +155,7 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
       const chosen = service();
       if (chosen) {
         await NotificationsAPI.testWebhook(
-          buildSetupWebhook(chosen, values(), criticalOnly()),
+          buildSetupWebhook(chosen, values(), severity() === 'critical'),
           requestOptions,
         );
       } else {
@@ -193,19 +196,12 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
     const chosen = service();
     if (chosen) {
       await NotificationsAPI.createWebhook(
-        buildSetupWebhook(chosen, values(), criticalOnly()),
+        buildSetupWebhook(chosen, values(), severity() === 'critical'),
         requestOptions,
       );
     } else if (place() === 'email') {
-      const config = email()!;
-      // A narrower choice made on the Notifications tab stays unless changed here.
-      const minimumSeverity = criticalOnly()
-        ? 'critical'
-        : config.minimumSeverity === 'critical'
-          ? 'all'
-          : config.minimumSeverity;
       await NotificationsAPI.updateEmailConfig(
-        buildEmailConfigPayload({ ...config, minimumSeverity }),
+        buildEmailConfigPayload({ ...email()!, minimumSeverity: severity() }),
         requestOptions,
       );
     }
@@ -443,21 +439,27 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
                 <fieldset class="space-y-1">
                   <legend class="mb-1 font-medium">Which problems?</legend>
                   <For
-                    each={[
-                      { critical: false, label: 'All of them' },
-                      { critical: true, label: 'Only critical ones' },
-                    ]}
+                    each={
+                      place() === 'email'
+                        ? (['all', 'warning', 'warning-only', 'critical'] as const)
+                        : (['all', 'critical'] as const)
+                    }
                   >
                     {(option) => (
                       <label class="flex min-h-11 cursor-pointer items-center gap-2 sm:min-h-8">
                         <input
                           type="radio"
                           name="alert-setup-severity"
-                          checked={criticalOnly() === option.critical}
+                          value={option}
+                          checked={severity() === option}
                           disabled={busy() || saved()}
-                          onChange={() => setCriticalOnly(option.critical)}
+                          onChange={() => setSeverity(option)}
                         />
-                        {option.label}
+                        {place() === 'email'
+                          ? getAlertDestinationSeverityLabel(option)
+                          : option === 'critical'
+                            ? 'Only critical ones'
+                            : 'All of them'}
                       </label>
                     )}
                   </For>

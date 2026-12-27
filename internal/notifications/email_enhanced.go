@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
@@ -660,6 +661,43 @@ var (
 	smtpTLSDialWithDialer = tls.DialWithDialer
 )
 
+const smtpConnectTimeout = 10 * time.Second
+
+// dialSMTP opens the connection to the SMTP server under the policy its
+// settings were saved with.
+func (e *EnhancedEmailManager) dialSMTP(addr string) (net.Conn, error) {
+	dial := e.config.OutboundPolicy.DialContext(smtpConnectTimeout, nil)
+	if dial == nil {
+		return smtpDialTimeout("tcp", addr, smtpConnectTimeout)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), smtpConnectTimeout)
+	defer cancel()
+	return dial(ctx, "tcp", addr)
+}
+
+// dialSMTPTLS is dialSMTP followed by a TLS handshake.
+func (e *EnhancedEmailManager) dialSMTPTLS(addr string, tlsConfig *tls.Config) (net.Conn, error) {
+	if e.config.OutboundPolicy == "" {
+		conn, err := smtpTLSDialWithDialer(&net.Dialer{Timeout: smtpConnectTimeout}, "tcp", addr, tlsConfig)
+		if err != nil {
+			return nil, err
+		}
+		return conn, nil
+	}
+	rawConn, err := e.dialSMTP(addr)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), smtpConnectTimeout)
+	defer cancel()
+	conn := tls.Client(rawConn, tlsConfig)
+	if err := conn.HandshakeContext(ctx); err != nil {
+		_ = rawConn.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
 // RateLimiter implements a simple rate limiter
 type RateLimiter struct {
 	mu        sync.Mutex
@@ -946,10 +984,7 @@ func (e *EnhancedEmailManager) sendTLS(addr string, msg []byte, addresses resolv
 	}
 
 	// Use DialWithDialer with timeout
-	dialer := &net.Dialer{
-		Timeout: 10 * time.Second,
-	}
-	conn, err := smtpTLSDialWithDialer(dialer, "tcp", addr, tlsConfig)
+	conn, err := e.dialSMTPTLS(addr, tlsConfig)
 	if err != nil {
 		return fmt.Errorf("TLS dial failed: %w", err)
 	}
@@ -959,7 +994,7 @@ func (e *EnhancedEmailManager) sendTLS(addr string, msg []byte, addresses resolv
 // sendStartTLS sends email using STARTTLS
 func (e *EnhancedEmailManager) sendStartTLS(addr string, msg []byte, addresses resolvedEmailAddresses) error {
 	// Use DialTimeout to prevent hanging on unreachable servers
-	conn, err := smtpDialTimeout("tcp", addr, 10*time.Second)
+	conn, err := e.dialSMTP(addr)
 	if err != nil {
 		return fmt.Errorf("TCP dial failed: %w", err)
 	}
@@ -969,7 +1004,7 @@ func (e *EnhancedEmailManager) sendStartTLS(addr string, msg []byte, addresses r
 // sendPlain sends email over plain SMTP connection with timeout
 func (e *EnhancedEmailManager) sendPlain(addr string, msg []byte, addresses resolvedEmailAddresses) error {
 	// Use DialTimeout to prevent hanging on unreachable servers
-	conn, err := smtpDialTimeout("tcp", addr, 10*time.Second)
+	conn, err := e.dialSMTP(addr)
 	if err != nil {
 		return fmt.Errorf("TCP dial failed: %w", err)
 	}
@@ -1085,12 +1120,9 @@ func (e *EnhancedEmailManager) TestConnection() error {
 			ServerName:         e.config.SMTPHost,
 			InsecureSkipVerify: e.config.SkipTLSVerify,
 		}
-		dialer := &net.Dialer{
-			Timeout: 10 * time.Second,
-		}
-		conn, err = smtpTLSDialWithDialer(dialer, "tcp", addr, tlsConfig)
+		conn, err = e.dialSMTPTLS(addr, tlsConfig)
 	} else {
-		conn, err = smtpDialTimeout("tcp", addr, 10*time.Second)
+		conn, err = e.dialSMTP(addr)
 	}
 
 	if err != nil {
