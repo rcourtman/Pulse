@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSignal, Show } from 'solid-js';
 import { HelpIcon } from '@/components/shared/HelpIcon';
 import { HelpNote, helpNoteDescribedBy } from '@/components/shared/HelpNote';
+import SettingsPanel from '@/components/shared/SettingsPanel';
+import { SettingsPanelStack } from '@/components/shared/SettingsPanelStack';
 
 vi.mock('@/content/help', () => ({
   getHelpContent: vi.fn((id: string) =>
@@ -281,5 +283,20 @@ describe('HelpNote', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Help: Allowed origins' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('See the guide.');
     expect(screen.getByRole('link', { name: 'guide' })).toHaveAttribute('href', '/docs');
+  });
+});
+
+describe('SettingsPanelStack', () => {
+  it('holds related settings panels in one box and keeps each heading', () => {
+    const { container } = render(() => (
+      <SettingsPanelStack>
+        <SettingsPanel title="Quiet hours">First</SettingsPanel>
+        <SettingsPanel title="Cooldown">Second</SettingsPanel>
+      </SettingsPanelStack>
+    ));
+    const box = container.firstElementChild as HTMLElement;
+    expect(box.querySelectorAll(':scope > [data-settings-panel]')).toHaveLength(2);
+    expect(screen.getByRole('heading', { name: 'Quiet hours' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cooldown' })).toBeInTheDocument();
   });
 });

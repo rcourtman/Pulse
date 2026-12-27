@@ -39,9 +39,9 @@ describe('ThresholdsTableProxmoxVMMemorySection', () => {
       'x',
     ]);
     expect(screen.getByText('5 VMs send no memory alerts')).toBeInTheDocument();
-    expect(container.textContent).toContain('as used for app, db, mail and 2 more, so');
+    expect(container.textContent).toContain('as used for app, db, mail and 2 more.');
     fireEvent.click(screen.getByRole('button', { name: '2 more' }));
-    expect(container.textContent).toContain('as used for app, db, mail, web and x, so');
+    expect(container.textContent).toContain('as used for app, db, mail, web and x.');
     fireEvent.click(screen.getByRole('button', { name: "Alert on Proxmox's reading" }));
     expect(included()).toBe(true);
     expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
@@ -55,7 +55,7 @@ describe('ThresholdsTableProxmoxVMMemorySection', () => {
 
   it('cannot be changed by a read-only user', () => {
     const { container, included } = renderSection(['app', 'db'], false, false);
-    expect(container.textContent).toContain('as used for app and db, so');
+    expect(container.textContent).toContain('as used for app and db.');
     fireEvent.click(screen.getByRole('button', { name: "Alert on Proxmox's reading" }));
     expect(included()).toBe(false);
   });

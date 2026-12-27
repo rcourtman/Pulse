@@ -7,7 +7,6 @@ import { AlertEscalationSection } from './AlertEscalationSection';
 import { AlertGroupingSection } from './AlertGroupingSection';
 import { AlertQuietHoursSection } from './AlertQuietHoursSection';
 import { AlertRecoverySection } from './AlertRecoverySection';
-import { AlertScheduleSummarySection } from './AlertScheduleSummarySection';
 import type { CooldownConfig, EscalationConfig, GroupingConfig, QuietHoursConfig } from './types';
 
 function makeQuietHours(overrides: Partial<QuietHoursConfig> = {}): QuietHoursConfig {
@@ -234,40 +233,6 @@ describe('Alert schedule sections', () => {
     );
   });
 
-  it('preserves the lg summary span and reports incomplete quiet hours truthfully', () => {
-    const { container } = render(() => (
-      <AlertScheduleSummarySection
-        quietHours={makeQuietHours({
-          days: {
-            monday: false,
-            tuesday: false,
-            wednesday: false,
-            thursday: false,
-            friday: false,
-            saturday: false,
-            sunday: false,
-          },
-        })}
-        cooldown={{ enabled: true, minutes: 30, maxAlerts: 3 }}
-        grouping={{ enabled: true, window: 5, byNode: true, byGuest: false }}
-        initialNotify="all"
-        notifyOnResolve={true}
-        escalation={{ enabled: false, levels: [], repeatCritical: false, repeatEvery: 30 }}
-        quietHourSuppressOptions={[
-          { key: 'performance', label: 'Performance', description: 'CPU and memory alerts' },
-        ]}
-      />
-    ));
-
-    const panel = container.querySelector('.lg\\:col-span-2');
-    expect(panel).not.toBeNull();
-    expect(container.querySelector('.xl\\:col-span-2')).toBeNull();
-    expect(screen.getByText(/Quiet hours incomplete/)).toHaveTextContent(
-      'Select at least one quiet day, or disable quiet hours.',
-    );
-    expect(screen.queryByText(/Quiet hours active from/)).not.toBeInTheDocument();
-  });
-
   it('applies dark-mode contrast, focus rings, and 44px mobile targets to escalation and grouping controls', () => {
     render(() => (
       <>
@@ -313,7 +278,7 @@ describe('Alert schedule sections', () => {
     expect(slider).toHaveClass('min-h-11', 'sm:min-h-0', 'focus-visible:outline-blue-500');
   });
 
-  it('surfaces immediate grouping, escalation empty/disabled warnings, and complete schedule summary details', () => {
+  it('surfaces immediate grouping, escalation empty/and disabled warnings', () => {
     render(() => (
       <>
         <AlertGroupingSection
@@ -340,27 +305,6 @@ describe('Alert schedule sections', () => {
           removeEscalationLevel={vi.fn()}
           addEscalationLevel={vi.fn()}
         />
-        <AlertScheduleSummarySection
-          quietHours={makeQuietHours({
-            days: {
-              monday: true,
-              tuesday: false,
-              wednesday: true,
-              thursday: false,
-              friday: true,
-              saturday: false,
-              sunday: false,
-            },
-          })}
-          cooldown={{ enabled: true, minutes: 30, maxAlerts: 3 }}
-          grouping={{ enabled: true, window: 0, byNode: true, byGuest: false }}
-          initialNotify="all"
-          notifyOnResolve={true}
-          escalation={{ enabled: true, levels: [], repeatCritical: false, repeatEvery: 30 }}
-          quietHourSuppressOptions={[
-            { key: 'performance', label: 'Performance', description: 'CPU and memory alerts' },
-          ]}
-        />
       </>
     ));
 
@@ -370,17 +314,6 @@ describe('Alert schedule sections', () => {
     );
     expect(screen.getByText('Immediate')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('No escalation levels configured yet.');
-    expect(
-      screen.getByText('• Quiet hours active from 22:00 to 07:00 (UTC) · Mon, Wed, Fri'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('• Grouping window set to 0 min — alerts send immediately'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        '• Escalation enabled, but no levels configured — add a level or disable escalation.',
-      ),
-    ).toBeInTheDocument();
 
     cleanup();
 
@@ -409,23 +342,6 @@ describe('Alert schedule sections', () => {
           removeEscalationLevel={vi.fn()}
           addEscalationLevel={vi.fn()}
         />
-        <AlertScheduleSummarySection
-          quietHours={makeQuietHours({ enabled: false })}
-          cooldown={{ enabled: false, minutes: 30, maxAlerts: 3 }}
-          grouping={{ enabled: true, window: 1, byNode: true, byGuest: false }}
-          initialNotify="all"
-          notifyOnResolve={false}
-          escalation={{
-            enabled: true,
-            levels: [
-              { after: 15, notify: 'email', destinationIds: ['email'] },
-              { after: 45, notify: 'webhook', destinationIds: ['webhook:pager'] },
-            ],
-            repeatCritical: true,
-            repeatEvery: 30,
-          }}
-          quietHourSuppressOptions={[]}
-        />
       </>
     ));
 
@@ -435,14 +351,6 @@ describe('Alert schedule sections', () => {
     expect(screen.getByRole('button', { name: 'Remove escalation level 2' })).toBeInTheDocument();
     expect(
       screen.getByText(/All selected destinations for this level are currently disabled/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('• Grouping alerts within 1 minute window by node'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        '• 2 escalation levels configured (after 15 min, 45 min) · repeats critical every 30 min until acknowledged',
-      ),
     ).toBeInTheDocument();
   });
 
@@ -580,27 +488,6 @@ describe('Alert schedule sections', () => {
           toggleQuietDay={vi.fn()}
           setQuietSuppressCategory={vi.fn()}
         />
-        <AlertScheduleSummarySection
-          quietHours={makeQuietHours({ start: '22:00', end: '22:00' })}
-          cooldown={{ enabled: true, minutes: 5, maxAlerts: 1 }}
-          grouping={{ enabled: true, window: 5, byNode: true, byGuest: false }}
-          initialNotify="email"
-          notifyOnResolve={true}
-          escalation={{
-            enabled: true,
-            levels: [
-              { after: 30, notify: 'webhook', destinationIds: ['webhook:pager'] },
-              { after: 15, notify: 'webhook', destinationIds: ['webhook:pager'] },
-            ],
-            repeatCritical: false,
-            repeatEvery: 30,
-          }}
-          quietHourSuppressOptions={[]}
-          destinations={[
-            { id: 'email', label: 'Email', kind: 'email', enabled: false },
-            { id: 'webhook:pager', label: 'Pager', kind: 'webhook', enabled: true },
-          ]}
-        />
       </>
     ));
 
@@ -623,17 +510,7 @@ describe('Alert schedule sections', () => {
     expect(screen.getByText(/Max alerts \/ hour adjusted to 1 alerts/)).toBeInTheDocument();
 
     expect(
-      screen.getAllByText(/Matching times only pause alerts for that single minute/),
-    ).toHaveLength(2);
-    expect(
-      screen.getByText(
-        '• Initial and recovery notifications use Email, which is currently disabled.',
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        '• Escalation levels are out of order — earlier levels with longer delays will be skipped until sorted.',
-      ),
+      screen.getByText(/Matching times only pause alerts for that single minute/),
     ).toBeInTheDocument();
   });
 
@@ -671,7 +548,7 @@ describe('Alert schedule sections', () => {
     expect(screen.queryByText(/Unavailable \(webhook:pager\)/)).not.toBeInTheDocument();
   });
 
-  it('surfaces legacy empty-channel, removed-destination, and summary warnings with one-click recovery actions', () => {
+  it('surfaces legacy empty-channel, and removed-destination warnings with one-click recovery actions', () => {
     const setEscalationDestinationIds = vi.fn();
 
     render(() => (
@@ -703,32 +580,6 @@ describe('Alert schedule sections', () => {
           setEscalationRepeatEvery={vi.fn()}
           removeEscalationLevel={vi.fn()}
           addEscalationLevel={vi.fn()}
-        />
-        <AlertScheduleSummarySection
-          quietHours={makeQuietHours({ enabled: false })}
-          cooldown={{ enabled: false, minutes: 30, maxAlerts: 3 }}
-          grouping={{ enabled: false, window: 5, byNode: true, byGuest: false }}
-          initialNotify="all"
-          notifyOnResolve={false}
-          escalation={{
-            enabled: true,
-            levels: [
-              { after: 15, notify: 'webhook' },
-              { after: 30, notify: 'webhook', destinationIds: ['webhook:deleted'] },
-              {
-                after: 45,
-                notify: 'all',
-                destinationIds: ['apprise', 'webhook:stale-one'],
-              },
-            ],
-            repeatCritical: false,
-            repeatEvery: 30,
-          }}
-          quietHourSuppressOptions={[]}
-          destinations={[
-            { id: 'email', label: 'Email', kind: 'email', enabled: false },
-            { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: true },
-          ]}
         />
       </>
     ));
@@ -762,15 +613,6 @@ describe('Alert schedule sections', () => {
     expect(notificationsLinks.length).toBeGreaterThanOrEqual(2);
     expect(notificationsLinks[0]).toHaveAttribute('href', '/alerts/notifications');
     expect(notificationsLinks[0]).toHaveClass('min-h-11', 'sm:min-h-0');
-
-    expect(
-      screen.getByText(
-        '• Escalation levels 1 and 2 have no enabled destinations and will not send notifications.',
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('• Escalation level 3 still references a removed destination.'),
-    ).toBeInTheDocument();
 
     cleanup();
     setEscalationDestinationIds.mockReset();

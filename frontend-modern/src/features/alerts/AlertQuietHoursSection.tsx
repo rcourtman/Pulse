@@ -79,7 +79,7 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
           }
         />
       }
-      class="space-y-4 scroll-mt-24"
+      class="scroll-mt-24"
       noPadding={!props.quietHours.enabled}
     >
       <Show when={props.quietHours.enabled}>

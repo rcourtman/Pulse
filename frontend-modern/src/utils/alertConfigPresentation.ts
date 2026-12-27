@@ -11,8 +11,6 @@ export const ALERT_CONFIG_RESET_DEFAULTS_TITLE =
 const ALERT_CONFIG_LEAVE_CONFIRMATION =
   'You have unsaved changes that will be lost. Discard changes and leave?';
 
-export const ALERT_CONFIG_SCHEDULING_TITLE = 'Alert scheduling';
-export const ALERT_CONFIG_SCHEDULING_DESCRIPTION = 'Configure when and how alerts are delivered';
 export const ALERT_CONFIG_QUIET_HOURS_TITLE = 'Quiet hours';
 export const ALERT_CONFIG_QUIET_HOURS_DESCRIPTION =
   'Pause non-critical alerts during specific times.';
@@ -24,12 +22,10 @@ export const ALERT_CONFIG_COOLDOWN_DESCRIPTION = 'How often open alerts repeat.'
 export const ALERT_CONFIG_COOLDOWN_PERIOD_LABEL = 'Cooldown period';
 export const ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX = 'minutes';
 export const ALERT_CONFIG_COOLDOWN_PERIOD_HELP =
-  'Minimum time before an open usage or temperature alert is sent again. Other alerts, such as RAID or a host that is offline, are sent once';
-export const ALERT_CONFIG_COOLDOWN_PERIOD_RANGE_HINT = 'Allowed range: 5–120 minutes.';
+  '5 to 120 minutes. Repeats usage and temperature alerts. Others, such as RAID or offline, are sent once.';
 export const ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL = 'Max alerts / hour';
 export const ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX = 'alerts';
-export const ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP = 'Per workload/metric combination';
-export const ALERT_CONFIG_COOLDOWN_MAX_ALERTS_RANGE_HINT = 'Allowed range: 1–10 alerts per hour.';
+export const ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP = '1 to 10, for each metric on each resource.';
 export const ALERT_CONFIG_GROUPING_TITLE = 'Smart grouping';
 export const ALERT_CONFIG_GROUPING_DESCRIPTION = 'Bundle similar alerts together.';
 export const ALERT_CONFIG_GROUPING_WINDOW_LABEL = 'Grouping window';
@@ -69,14 +65,6 @@ export const ALERT_CONFIG_DELIVERY_HELP =
   'Escalation levels can use a different destination for persistent alerts.';
 export const ALERT_CONFIG_DELIVERY_SWITCH_ALL_LABEL = 'Switch to All channels';
 export const ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL = 'Open Notifications';
-const ALERT_CONFIG_SUMMARY_QUIET_HOURS_PREFIX = '• Quiet hours active from';
-const ALERT_CONFIG_SUMMARY_SUPPRESSING_PREFIX = '• Suppressing';
-const ALERT_CONFIG_SUMMARY_SUPPRESSING_SUFFIX = 'during quiet hours';
-const ALERT_CONFIG_SUMMARY_COOLDOWN_SUFFIX = 'alerts per hour';
-export const ALERT_CONFIG_SUMMARY_GROUPING_PREFIX = '• Grouping alerts within';
-export const ALERT_CONFIG_SUMMARY_RECOVERY = '• Recovery notifications enabled when alerts clear';
-export const ALERT_CONFIG_RECOVERY_HELP =
-  'Sends on the same channels as live alerts to confirm when a condition clears.';
 const ALERT_CONFIG_ESCALATION_HELP = 'Define escalation levels for unresolved alerts:';
 export const ALERT_CONFIG_ESCALATION_AFTER_LABEL = 'After';
 export const ALERT_CONFIG_ESCALATION_NOTIFY_LABEL = 'Notify';
@@ -114,14 +102,6 @@ export const ALERT_CONFIG_ESCALATION_ALL_REMOVED_WARNING =
   'All selected destinations for this level have been removed, so this level will not send notifications.';
 export const ALERT_CONFIG_ESCALATION_ALL_DISABLED_OR_REMOVED_WARNING =
   'All selected destinations for this level are disabled or removed, so this level will not send notifications until an enabled destination is selected.';
-export const ALERT_CONFIG_SUMMARY_TITLE = 'Configuration summary';
-export const ALERT_CONFIG_SUMMARY_DESCRIPTION = 'Preview of the active schedule settings.';
-export const ALERT_CONFIG_SUMMARY_ESCALATION_EMPTY =
-  '• Escalation enabled, but no levels configured — add a level or disable escalation.';
-export const ALERT_CONFIG_SUMMARY_GROUPING_IMMEDIATE =
-  '• Grouping window set to 0 min — alerts send immediately';
-export const ALERT_CONFIG_SUMMARY_ALL_DISABLED =
-  '• All notification controls are disabled - alerts will be sent immediately';
 export const ALERT_CONFIG_DISCARDED_SUCCESS = 'Changes discarded';
 export const ALERT_CONFIG_RELOAD_FAILURE = 'Failed to reload configuration';
 const ALERT_CONFIG_LOAD_ERROR =
@@ -254,24 +234,6 @@ export function formatAlertQuietHoursDays(
   return selected.map((day) => day.label).join(', ');
 }
 
-export function getAlertConfigSummaryQuietHours(
-  start: string,
-  end: string,
-  timezone: string,
-  daysSummary?: string | null,
-) {
-  const base = `${ALERT_CONFIG_SUMMARY_QUIET_HOURS_PREFIX} ${start} to ${end} (${timezone})`;
-  return daysSummary ? `${base} · ${daysSummary}` : base;
-}
-
-export function getAlertConfigSummarySuppressing(items: string[]) {
-  return `${ALERT_CONFIG_SUMMARY_SUPPRESSING_PREFIX} ${items.join(', ')} ${ALERT_CONFIG_SUMMARY_SUPPRESSING_SUFFIX}`;
-}
-
-export function getAlertConfigSummaryCooldown(minutes: number, maxAlerts: number) {
-  return `• ${minutes} minute cooldown between alerts, max ${maxAlerts} ${ALERT_CONFIG_SUMMARY_COOLDOWN_SUFFIX}`;
-}
-
 const splitGroupingWindow = (windowMinutes: number) => {
   const totalSeconds = Math.round(windowMinutes * 60);
   return { minutes: Math.floor(totalSeconds / 60), seconds: totalSeconds % 60 };
@@ -296,61 +258,8 @@ export function getAlertConfigGroupingWindowBadge(windowMinutes: number) {
     .join(' ');
 }
 
-export function getAlertConfigSummaryGrouping(
-  windowMinutes: number,
-  byNode: boolean,
-  byGuest: boolean,
-) {
-  if (windowMinutes <= 0) {
-    return ALERT_CONFIG_SUMMARY_GROUPING_IMMEDIATE;
-  }
-  const { minutes, seconds } = splitGroupingWindow(windowMinutes);
-  const length = [minutes > 0 && `${minutes} minute`, seconds > 0 && `${seconds} second`]
-    .filter(Boolean)
-    .join(' ');
-  const unit = windowMinutes === 1 ? 'window' : 'windows';
-  const groupingTargets = [byNode && 'node', byGuest && 'workload'].filter(Boolean).join(' and ');
-  return groupingTargets
-    ? `${ALERT_CONFIG_SUMMARY_GROUPING_PREFIX} ${length} ${unit} by ${groupingTargets}`
-    : `${ALERT_CONFIG_SUMMARY_GROUPING_PREFIX} ${length} ${unit}`;
-}
-
-export function getAlertConfigSummaryRecoveryEnabled() {
-  return ALERT_CONFIG_SUMMARY_RECOVERY;
-}
-
-export function getAlertConfigSummaryEscalation(
-  levelCount: number,
-  options?: {
-    delaysMinutes?: number[];
-    repeatCritical?: boolean;
-    repeatEvery?: number;
-  },
-) {
-  const base = `• ${levelCount} escalation level${levelCount === 1 ? '' : 's'} configured`;
-  const delays =
-    options?.delaysMinutes
-      ?.filter((minutes) => Number.isFinite(minutes) && minutes > 0)
-      .map((minutes) => `${minutes} min`) ?? [];
-  const withDelays = delays.length > 0 ? `${base} (after ${delays.join(', ')})` : base;
-  if (
-    levelCount > 0 &&
-    options?.repeatCritical &&
-    typeof options.repeatEvery === 'number' &&
-    Number.isFinite(options.repeatEvery) &&
-    options.repeatEvery > 0
-  ) {
-    return `${withDelays} · repeats critical every ${options.repeatEvery} min until acknowledged`;
-  }
-  return withDelays;
-}
-
 export function getAlertConfigEscalationRemoveLabel(levelNumber: number) {
   return `${ALERT_CONFIG_ESCALATION_REMOVE_TITLE} ${levelNumber}`;
-}
-
-export function getAlertConfigRecoveryHelp() {
-  return ALERT_CONFIG_RECOVERY_HELP;
 }
 
 export function getAlertConfigEscalationHelp() {
@@ -368,14 +277,6 @@ export function getAlertConfigEscalationNotifyLabel(type: 'email' | 'webhook' | 
     default:
       return ALERT_CONFIG_ESCALATION_NOTIFY_ALL;
   }
-}
-
-export function getAlertConfigSummaryDelivery(target: 'email' | 'webhook' | 'apprise' | 'all') {
-  return `• Initial and recovery notifications use ${getAlertConfigEscalationNotifyLabel(target)}`;
-}
-
-export function getAlertConfigSummaryAllDisabled() {
-  return ALERT_CONFIG_SUMMARY_ALL_DISABLED;
 }
 
 export function getAlertConfigDiscardedSuccess() {
@@ -404,7 +305,6 @@ export function getAlertConfigQuietHourSuppressOptions() {
 
 interface AlertInitialDeliveryWarning {
   message: string;
-  summaryMessage: string;
   canSwitchToAll: boolean;
 }
 
@@ -419,8 +319,6 @@ export function getAlertInitialDeliveryWarning(
     return {
       message:
         'No notification destinations are currently enabled, so initial and recovery alerts will not be sent until one is enabled in Notifications.',
-      summaryMessage:
-        '• Initial and recovery notifications use All channels, but no destinations are currently enabled.',
       canSwitchToAll: false,
     };
   }
@@ -432,15 +330,10 @@ export function getAlertInitialDeliveryWarning(
     target === 'webhook'
       ? 'No webhooks are currently enabled, so initial and recovery alerts will not be sent.'
       : `${targetLabel} is currently disabled, so initial and recovery alerts will not be sent.`;
-  const summaryMessage =
-    target === 'webhook'
-      ? '• Initial and recovery notifications use Webhooks, but no webhooks are currently enabled.'
-      : `• Initial and recovery notifications use ${targetLabel}, which is currently disabled.`;
   return {
     message: hasAnyEnabled
       ? `${channelMessage} Enable it in Notifications or switch initial delivery to All channels.`
       : `${channelMessage} Enable a destination in Notifications to receive alerts.`,
-    summaryMessage,
     canSwitchToAll: hasAnyEnabled,
   };
 }
@@ -448,7 +341,6 @@ export function getAlertInitialDeliveryWarning(
 interface AlertEscalationOrderingIssue {
   kind: 'out-of-order' | 'duplicate-delay';
   message: string;
-  summaryMessage: string;
 }
 
 export function getAlertEscalationOrderingIssue(
@@ -461,8 +353,6 @@ export function getAlertEscalationOrderingIssue(
         kind: 'out-of-order',
         message:
           'Escalation levels run in list order. A level with a shorter delay after a longer one fires first and skips earlier levels.',
-        summaryMessage:
-          '• Escalation levels are out of order — earlier levels with longer delays will be skipped until sorted.',
       };
     }
   }
@@ -472,7 +362,6 @@ export function getAlertEscalationOrderingIssue(
         kind: 'duplicate-delay',
         message:
           'Two escalation levels share the same delay, so they will fire at the same time instead of stepping up.',
-        summaryMessage: '• Multiple escalation levels share the same delay and will fire together.',
       };
     }
   }
@@ -601,66 +490,6 @@ export function getAlertEscalationLevelDestinationIssue(
   }
 
   return null;
-}
-
-const formatEscalationLevelNumbers = (levelNumbers: readonly number[]): string => {
-  if (levelNumbers.length === 1) return String(levelNumbers[0]);
-  if (levelNumbers.length === 2) return `${levelNumbers[0]} and ${levelNumbers[1]}`;
-  return `${levelNumbers.slice(0, -1).join(', ')}, and ${levelNumbers[levelNumbers.length - 1]}`;
-};
-
-export function getAlertEscalationDestinationsSummaryIssues(
-  levels: ReadonlyArray<{
-    notify: 'email' | 'webhook' | 'apprise' | 'all';
-    destinationIds?: readonly string[];
-  }>,
-  destinations?: ReadonlyArray<{
-    id: string;
-    kind: 'email' | 'webhook' | 'apprise';
-    enabled: boolean;
-  }>,
-): string[] {
-  if (!destinations || levels.length === 0) return [];
-  const undeliverableLevels: number[] = [];
-  const removedOnlyLevels: Array<{ levelNumber: number; removedCount: number }> = [];
-
-  for (let index = 0; index < levels.length; index += 1) {
-    const issue = getAlertEscalationLevelDestinationIssue(levels[index], destinations);
-    if (!issue) continue;
-    if (issue.kind === 'has-removed') {
-      removedOnlyLevels.push({ levelNumber: index + 1, removedCount: issue.removedIds.length });
-    } else {
-      undeliverableLevels.push(index + 1);
-    }
-  }
-
-  const messages: string[] = [];
-  if (undeliverableLevels.length === 1) {
-    messages.push(
-      `• Escalation level ${undeliverableLevels[0]} has no enabled destinations and will not send notifications.`,
-    );
-  } else if (undeliverableLevels.length > 1) {
-    messages.push(
-      `• Escalation levels ${formatEscalationLevelNumbers(undeliverableLevels)} have no enabled destinations and will not send notifications.`,
-    );
-  }
-
-  if (removedOnlyLevels.length === 1) {
-    const entry = removedOnlyLevels[0];
-    messages.push(
-      entry.removedCount === 1
-        ? `• Escalation level ${entry.levelNumber} still references a removed destination.`
-        : `• Escalation level ${entry.levelNumber} still references ${entry.removedCount} removed destinations.`,
-    );
-  } else if (removedOnlyLevels.length > 1) {
-    messages.push(
-      `• Escalation levels ${formatEscalationLevelNumbers(
-        removedOnlyLevels.map((entry) => entry.levelNumber),
-      )} still reference removed destinations.`,
-    );
-  }
-
-  return messages;
 }
 
 const QUIET_HOURS_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;

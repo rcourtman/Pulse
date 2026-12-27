@@ -147,7 +147,7 @@ describe('alertThresholdsPresentation', () => {
     expect(getAlertThresholdsDockerIgnoredPrefixesPresentation()).toEqual({
       title: 'Ignored container patterns',
       description:
-        'Containers whose name or ID matches any pattern below are skipped for container alerts. A bare entry matches as a prefix. Use * as a wildcard (runner-*, *-dev, *staging*). Enter one pattern per line. Matching is case-insensitive.',
+        'Containers matching any pattern below send no alerts. One per line, as a prefix or with * (runner-*, *-dev).',
       resetLabel: 'Reset',
       placeholder: 'runner-',
     });
@@ -173,7 +173,7 @@ describe('alertThresholdsPresentation', () => {
     expect(getAlertThresholdsDockerServicePresentation()).toEqual({
       title: 'Swarm service alerts',
       description:
-        'Pulse raises alerts when running replicas fall behind the desired count or a rollout gets stuck. Adjust the gap thresholds below or disable service alerts entirely.',
+        'Alerts when running replicas fall behind the desired count or a rollout gets stuck.',
       toggleLabel: 'Alerts',
       toggleDescription: 'Toggle Swarm service replica monitoring',
       warningGapLabel: 'Warning gap %',

@@ -2,11 +2,9 @@ import { createUniqueId } from 'solid-js';
 
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import { Toggle } from '@/components/shared/Toggle';
-import { formHelpText } from '@/components/shared/Form';
 import {
   ALERT_CONFIG_RECOVERY_DESCRIPTION,
   ALERT_CONFIG_RECOVERY_TITLE,
-  getAlertConfigRecoveryHelp,
   getAlertConfigToggleStatusLabel,
 } from '@/utils/alertConfigPresentation';
 
@@ -36,9 +34,7 @@ export function AlertRecoverySection(props: AlertRecoverySectionProps) {
           }
         />
       }
-      class="space-y-3"
-    >
-      <p class={formHelpText}>{getAlertConfigRecoveryHelp()}</p>
-    </SettingsPanel>
+      noPadding
+    />
   );
 }

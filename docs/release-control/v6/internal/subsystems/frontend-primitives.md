@@ -11611,8 +11611,12 @@ away, never in the row or beside every setting.
   `helpNoteDescribedBy(id)`, so a screen reader still gets the full text. Inside
   a disabled fieldset the question mark cannot open, so help there stays short
   and inline.
-- `SettingsPanel` takes `hideTitle` where the page heading already says the same
-  words.
+- `SettingsPanelStack` joins related settings panels into one outlined box with
+  a line between them. `SettingsPanel` takes `hideTitle` where the page heading
+  already says the same words.
+- An alert row shows the name, severity, a short reason, the time and its main
+  action. Opening the row shows the full message, history and other actions, and
+  does not repeat the reason. Rows stay open across data refreshes.
 
 ### Configuration transfers retain their confirmed workspace
 
