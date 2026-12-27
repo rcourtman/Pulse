@@ -45,9 +45,10 @@ func TestPackageUpdateEvidence(t *testing.T) {
 		})
 	}
 	for name, mutate := range map[string]func(*u.Resource){
-		"old lists":     func(r *u.Resource) { r.Agent.PackageUpdates.APTRefreshMarkerAt = now.Add(-49 * time.Hour) },
-		"unknown age":   func(r *u.Resource) { r.Agent.PackageUpdates.APTRefreshMarkerAt = time.Time{} },
-		"unclear lists": func(r *u.Resource) { r.Agent.PackageUpdates.APTMetadataIssue = "incomplete" },
+		"stale despite recent refresh": func(r *u.Resource) { r.Agent.PackageUpdates.StaleLists = true },
+		"old lists":                    func(r *u.Resource) { r.Agent.PackageUpdates.APTRefreshMarkerAt = now.Add(-49 * time.Hour) },
+		"unknown age":                  func(r *u.Resource) { r.Agent.PackageUpdates.APTRefreshMarkerAt = time.Time{} },
+		"unclear lists":                func(r *u.Resource) { r.Agent.PackageUpdates.APTMetadataIssue = "incomplete" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := packageMachine(now, 3)
@@ -160,6 +161,42 @@ func TestSecurityUpdateAlert(t *testing.T) {
 	}
 	if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 1 {
 		t.Fatal("turning off did not retire silently")
+	}
+}
+
+func TestPackageUpdateStaleListsDoNotResolveOrReopen(t *testing.T) {
+	m := NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(m.Stop)
+	var sent atomic.Int32
+	m.SetAlertCallback(func(*Alert) { sent.Add(1) })
+	cfg := m.GetConfig()
+	cfg.Enabled, cfg.ActivationState = true, ActivationActive
+	cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = 1, true
+	m.UpdateConfig(cfg)
+
+	now := time.Now()
+	for i, step := range []struct {
+		pending  int
+		stale    bool
+		resolved int
+	}{
+		{1, false, 0},
+		{0, true, 0},
+		{1, true, 0},
+		{0, false, 2},
+		{0, false, 2},
+	} {
+		r := packageMachine(now.Add(time.Duration(i-5)*time.Minute), step.pending)
+		p := r.Agent.PackageUpdates
+		p.StaleLists = step.stale
+		if step.pending > 0 {
+			p.Packages = []u.AgentPackageUpdate{{Name: "openssl", Security: true}}
+		}
+		m.SyncPackageUpdateAlerts([]u.Resource{r})
+		active, resolved := len(m.GetActiveAlerts()), len(m.GetRecentlyResolved())
+		if active != 2-step.resolved || resolved != step.resolved || sent.Load() != 2 {
+			t.Fatalf("step %d: active=%d resolved=%d sent=%d", i, active, resolved, sent.Load())
+		}
 	}
 }
 
