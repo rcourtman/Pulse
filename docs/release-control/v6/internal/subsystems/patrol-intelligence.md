@@ -3403,8 +3403,8 @@ Proof: `stores/__tests__/patrolRounds.test.ts`, `AppLayout.test.tsx`, `patrolRou
 ### The checks list follows Summary's words (25 December 2026)
 
 Where Summary lists what needs somebody, **What Patrol checks** no longer says "need you".
-Its column reads "To fix". What `isPressingPatrolCheck` calls broken is amber. The rest is blue
-and reads "To fix when you have time" once opened. Other builds say "Needs you".
+What is broken is amber under **To fix**, and the rest is blue under **Can wait** (see **The
+Patrol page is made of tables and lines**). Other builds say "Needs you".
 Proof: `patrolRounds.test.tsx`.
 
 ### Stop all changes (24 December 2026)
@@ -3491,6 +3491,14 @@ under it what was not checked. A row with something behind
 its numbers opens in place and says what was found (`patrolCheckFound`), what is worth knowing and
 what is not checked, with the resources. Open rows stay open when Patrol looks again. What somebody
 called fine is the last row. Turning the checks off is only in Patrol's settings.
+
+A problem, not only a check, decides whether it can wait (`isPressingPatrolIssue`). A guest whose
+last backup **failed** has `failed: true` on its issue, and is under **To fix** here and among what
+needs somebody on Summary. An old backup stays under **Can wait** and **When you have time**, and one
+Pulse can't see stays worth knowing. The two are separate groups in every list. A failure is over
+once a later backup worked. Where that was another source and the failed one hasn't worked since,
+the check is a note, not a problem. Proof: `patrol_rounds_test.go`, `posture_test.go`,
+`patrolRounds.test.tsx` and `summaryModel.test.ts`.
 
 `PatrolMorePanel.tsx` closes the Overview with what else Patrol can do: install updates, use an AI
 model, review alerts. The page still has three tabs. Proof: `patrolRounds.test.tsx`,

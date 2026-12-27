@@ -12589,7 +12589,8 @@ Proof: `AppLayout.test.tsx`, `App.architecture.test.ts`, `SummarySurface.test.ts
 ### Waiting image updates on Summary (23 December 2026)
 
 Summary lists a warning about a newer container image under **When you have time**,
-in the same row as Patrol's upkeep. No primitive changes.
+in the same row as Patrol's upkeep. A failed backup is listed with what needs you, in the
+row that any warning uses. No primitive changes.
 Proof: `summaryModel.test.ts`.
 
 ### The line under Summary and Map (23 December 2026)

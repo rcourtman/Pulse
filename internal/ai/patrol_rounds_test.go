@@ -749,7 +749,7 @@ func TestPatrolRoundNoticesAFailedBackup(t *testing.T) {
 		t.Fatalf("nothing known against it: %+v", check)
 	}
 	postures["pihole"] = recoverymodel.ProtectionPosture{State: recoverymodel.ProtectionStateAttention, Reason: recoverymodel.ProtectionReasonSourceFailed}
-	if check := look(); check.State != PatrolRoundAttention || check.Summary != "Its last backup failed. The last good one is 24 hours old." {
+	if check := look(); check.State != PatrolRoundAttention || !check.Failed || check.Summary != "Its last backup failed. The last good one is 24 hours old." {
 		t.Fatalf("a failed backup: %+v", check)
 	}
 	// Not being able to look doesn't mean that it is over.
@@ -768,6 +768,33 @@ func TestPatrolRoundNoticesAFailedBackup(t *testing.T) {
 	postures = map[string]recoverymodel.ProtectionPosture{"pihole": {Reason: recoverymodel.ProtectionReasonSourceFailed}}
 	if check := look(); check.Summary != "Its last backup failed, and Pulse can't see an earlier good one." {
 		t.Fatalf("none ever worked: %+v", check)
+	}
+}
+
+func TestPatrolRoundForgetsAFailedBackupOnceOneWorks(t *testing.T) {
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	ago := func(age time.Duration) *time.Time { at := now.Add(-age); return &at }
+	const day = 24 * time.Hour
+	failure := recoverymodel.ProtectionPosture{Reason: recoverymodel.ProtectionReasonSourceFailed, LatestBackupFailed: true, LatestFailureAt: ago(5 * time.Hour)}
+	hidden := failure
+	hidden.Reason = recoverymodel.ProtectionReasonHistoryPartial
+	for name, test := range map[string]struct {
+		good    time.Time
+		posture recoverymodel.ProtectionPosture
+		state   PatrolRoundState
+		failed  bool
+	}{
+		"the last one failed":                   {*ago(2 * day), failure, PatrolRoundAttention, true},
+		"it failed behind a partial history":    {*ago(2 * day), hidden, PatrolRoundAttention, true},
+		"the same job worked since":             {*ago(time.Hour), recoverymodel.ProtectionPosture{Reason: recoverymodel.ProtectionReasonRecent}, PatrolRoundOK, false},
+		"another job worked since":              {*ago(time.Hour), failure, PatrolRoundNote, false},
+		"only old":                              {*ago(40 * day), recoverymodel.ProtectionPosture{Reason: recoverymodel.ProtectionReasonStale}, PatrolRoundAttention, false},
+		"none that Pulse can see":               {time.Time{}, recoverymodel.ProtectionPosture{}, PatrolRoundNote, false},
+		"left out of the checks, though failed": {*ago(2 * day), recoverymodel.ProtectionPosture{State: recoverymodel.ProtectionStateExcluded, LatestBackupFailed: true}, PatrolRoundOK, false},
+	} {
+		if state, summary, failed := patrolRoundBackup(test.good, test.posture, now); state != test.state || failed != test.failed {
+			t.Errorf("%s: %s, failed %v: %s", name, state, failed, summary)
+		}
 	}
 }
 

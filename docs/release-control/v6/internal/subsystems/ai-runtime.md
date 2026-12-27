@@ -9690,6 +9690,8 @@ timeouts and error classification are unchanged. Proof: `key_masking_test.go`.
   hours used to do both.
 - The backup check reads `ProtectionPosture`. `source-failed` needs somebody at once, and an
   excluded guest is not checked. A history that can't be read never ends an open problem.
+  Such a check carries `Failed`. A good backup after `LatestFailureAt`, from any source, ends
+  the problem and leaves a note.
 - Restarting a guest after updates stays with a person. `reboot` has no automatic authorization
   class and only runs through a separate action runner.
 

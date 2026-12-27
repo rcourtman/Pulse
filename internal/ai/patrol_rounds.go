@@ -86,6 +86,9 @@ type PatrolRoundCheck struct {
 	// Accepted is set when a person said that this is fine. The check still
 	// runs, and speaks up again once it has been fine and stops being so.
 	Accepted bool `json:"accepted,omitempty"`
+	// Failed is set where something was tried and did not work, such as the last
+	// backup. That needs fixing, where one that is only old can wait.
+	Failed bool `json:"failed,omitempty"`
 	// quiet is set where somebody told Pulse not to report this. The log then
 	// neither starts nor ends a problem.
 	quiet bool
@@ -546,8 +549,9 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside 
 		}
 	}
 	if guest && resource.Proxmox != nil {
-		state, summary := patrolRoundBackup(resource.Proxmox.LastBackup, backups, now)
+		state, summary, failed := patrolRoundBackup(resource.Proxmox.LastBackup, backups, now)
 		add(PatrolRoundBackup, state, summary)
+		checks[len(checks)-1].Failed = failed
 	}
 	if resource.Docker != nil && resource.Docker.UpdateStatus != nil && resource.Type == unifiedresources.ResourceTypeAppContainer {
 		switch status := resource.Docker.UpdateStatus; {
@@ -1019,32 +1023,38 @@ func (p *PatrolService) roundBackupPostures(resources map[string]unifiedresource
 }
 
 // patrolRoundBackup says how old the last good backup is, unless a later one
-// failed. That needs somebody long before the last good one is too old.
-func patrolRoundBackup(last time.Time, posture recoverymodel.ProtectionPosture, now time.Time) (PatrolRoundState, string) {
+// failed. That needs somebody long before the last good one is too old. The last
+// result is true where the last backup failed.
+func patrolRoundBackup(last time.Time, posture recoverymodel.ProtectionPosture, now time.Time) (PatrolRoundState, string, bool) {
 	if posture.State == recoverymodel.ProtectionStateExcluded {
-		return PatrolRoundOK, "You left it out of the backup checks."
+		return PatrolRoundOK, "You left it out of the backup checks.", false
 	}
 	if good := posture.LastSuccessfulPointAt; good != nil && good.After(last) {
 		last = *good
 	}
-	failed := posture.Reason == recoverymodel.ProtectionReasonSourceFailed
+	failed := posture.LatestBackupFailed || posture.Reason == recoverymodel.ProtectionReasonSourceFailed
+	// A good backup after the failure means that the last one worked.
+	overcome := failed && posture.LatestFailureAt != nil && last.After(*posture.LatestFailureAt)
 	switch {
 	case failed && last.IsZero():
-		return PatrolRoundAttention, "Its last backup failed, and Pulse can't see an earlier good one."
-	case failed:
-		return PatrolRoundAttention, "Its last backup failed. The last good one is " + formatPatrolWatchAge(now.Sub(last)) + " old."
+		return PatrolRoundAttention, "Its last backup failed, and Pulse can't see an earlier good one.", true
+	case failed && !overcome:
+		return PatrolRoundAttention, "Its last backup failed. The last good one is " + formatPatrolWatchAge(now.Sub(last)) + " old.", true
 	}
 	if last.IsZero() {
-		return PatrolRoundNote, "Pulse can't see a backup of it."
+		return PatrolRoundNote, "Pulse can't see a backup of it.", false
 	}
 	age := now.Sub(last)
 	if age > patrolRoundBackupAge {
-		return PatrolRoundAttention, "Its last backup is " + formatPatrolWatchAge(age) + " old."
+		return PatrolRoundAttention, "Its last backup is " + formatPatrolWatchAge(age) + " old.", false
+	}
+	if overcome {
+		return PatrolRoundNote, "One of its backups failed. A later one worked.", false
 	}
 	if age < 2*time.Hour {
-		return PatrolRoundOK, "Just backed up."
+		return PatrolRoundOK, "Just backed up.", false
 	}
-	return PatrolRoundOK, "Last backup " + formatPatrolWatchAge(age) + " ago."
+	return PatrolRoundOK, "Last backup " + formatPatrolWatchAge(age) + " ago.", false
 }
 
 func patrolCount(count int, one, many string) string {

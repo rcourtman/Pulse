@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "07719c31e4edc961399eb8d514fa06d17e862504",
+  "verified_at": "2026-12-27T14:45:52Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/patrol/PatrolChecksPanel.tsx",
+    "frontend-modern/src/features/patrol/patrolNeeds.ts",
+    "frontend-modern/src/features/patrol/patrolRoundsPresentation.ts",
+    "frontend-modern/src/features/summary/summaryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "6253125a0c21cac550ebca12e2eb746883e298183cd780fc7a7911f500dcc5c3",
+    "frontend-modern/src/features/patrol/PatrolChecksPanel.tsx": "890ce307de39e0f1787aa643d07b366d95939a293bc0f0747f0ff0e65913a70f",
+    "frontend-modern/src/features/patrol/patrolNeeds.ts": "f491c1b79a7b304ec7600d8a7daafad83ff059ca72574f80d92131441bfd31b0",
+    "frontend-modern/src/features/patrol/patrolRoundsPresentation.ts": "9df1c2cefed22ac077a96ec21b0bb8f10def520988708159f9a4851d01127c83",
+    "frontend-modern/src/features/summary/summaryModel.ts": "66c3a3ab3c6f8ebc71014ac2a883bd5e2ff450f575e08d5a8726c7db92ff0c77"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/patrol/activity",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 768,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 700
+    }
+  ],
+  "states": [
+    "Patrol with one failed backup and five old ones from a fixture round over the demo estate, dark at 1440, 390 and 320, light at 1440",
+    "Summary with the same round, dark at 1440 and 390, light at 1440",
+    "Demo estate as it is, without a failed backup in the round, in the production build on desktop and phone"
+  ],
+  "interactions": [
+    "Open Backups on Patrol and check that the failed one is under To fix and the old ones are under When you have time.",
+    "Open the full list on Summary at 1440 and 390 and check that the failed backup is in it, and that upkeep counts only the five old ones.",
+    "Load all three Patrol tabs at 320, 390 and 768 and check that nothing overflows sideways.",
+    "Run the Patrol and Summary browser specs 78 and 101 on the production build, desktop and phone."
+  ]
+}

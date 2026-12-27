@@ -3,6 +3,7 @@ import type { UnifiedFinding } from '@/stores/aiIntelligence';
 import {
   groupPatrolRoundIssues,
   isPressingPatrolCheck,
+  isPressingPatrolIssue,
   type PatrolRoundIssueGroup,
 } from './patrolRoundsPresentation';
 
@@ -31,7 +32,7 @@ const covers = (finding: Finding, resourceId: string, checkId: string) =>
 
 // Broken things first, then what can wait for a quiet evening.
 function order(need: PatrolNeed<Finding>): number {
-  if (need.kind === 'group') return isPressingPatrolCheck(need.group.id) ? 1 : 3;
+  if (need.kind === 'group') return need.group.pressing ? 1 : 3;
   switch (need.finding.severity) {
     case 'critical':
       return 0;
@@ -55,7 +56,7 @@ export function listPatrolNeeds<F extends Finding>(
   );
   const needs: PatrolNeed<F>[] = [
     ...groups.map(
-      (group) => ({ kind: 'group', key: group.id, urgent: false, group }) as PatrolNeed<F>,
+      (group) => ({ kind: 'group', key: group.key, urgent: false, group }) as PatrolNeed<F>,
     ),
     ...findings.map(
       (finding) =>
@@ -95,26 +96,34 @@ function foundBesides<F extends Finding>(
   return finding;
 }
 
+export interface PatrolFoundReason extends PatrolRoundReason {
+  /** It is broken. Anything else a check finds can wait. */
+  pressing: boolean;
+}
+
 /** What a check found, with the things it found it on. The same words are said once. */
 export function patrolCheckFound(
   rounds: PatrolRounds | null,
   findings: readonly (Finding & Pick<UnifiedFinding, 'title'>)[],
   checkId: string,
-): PatrolRoundReason[] {
+): PatrolFoundReason[] {
   const check = rounds?.checks.find((item) => item.id === checkId);
-  const found = new Map<string, string[]>();
-  const add = (summary: string, resourceId: string) =>
-    found.set(summary, [...(found.get(summary) ?? []), resourceId]);
+  const found = new Map<string, PatrolFoundReason>();
+  const add = (summary: string, resourceId: string, pressing = isPressingPatrolCheck(checkId)) => {
+    const key = `${pressing} ${summary}`;
+    const reason = found.get(key) ?? { summary, resource_ids: [], pressing };
+    found.set(key, { ...reason, resource_ids: [...reason.resource_ids, resourceId] });
+  };
   for (const resource of rounds?.resources ?? []) {
     if (resource.repeats) continue;
     const issue = resource.issues?.find((item) => item.id === checkId && !item.accepted);
-    if (issue) add(issue.summary ?? '', resource.resource_id);
+    if (issue) add(issue.summary ?? '', resource.resource_id, isPressingPatrolIssue(issue));
     else {
       const finding = check && foundBesides(check, resource, findings);
       if (finding) add(finding.title, resource.resource_id);
     }
   }
-  return [...found].map(([summary, resource_ids]) => ({ summary, resource_ids }));
+  return [...found.values()];
 }
 
 /**
@@ -125,6 +134,11 @@ export function patrolCheckTotals(rounds: PatrolRounds | null, findings: readonl
   return (rounds?.checks ?? []).map((check) => {
     let { ok, notes, attention, unknown } = check;
     let noted = check.noted;
+    const failed = (rounds?.resources ?? []).filter(
+      (resource) =>
+        !resource.repeats &&
+        resource.issues?.some((issue) => issue.id === check.id && issue.failed && !issue.accepted),
+    ).length;
     for (const resource of rounds?.resources ?? []) {
       if (!foundBesides(check, resource, findings)) continue;
       if (listed(check.gaps, resource.resource_id)) {
@@ -142,6 +156,8 @@ export function patrolCheckTotals(rounds: PatrolRounds | null, findings: readonl
       }
       attention += 1;
     }
-    return { ...check, ok, notes, attention, unknown, noted };
+    /** How many of those that need somebody are broken. The rest can wait. */
+    const pressing = isPressingPatrolCheck(check.id) ? attention : Math.min(failed, attention);
+    return { ...check, ok, notes, attention, pressing, unknown, noted };
   });
 }
