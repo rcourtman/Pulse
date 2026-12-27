@@ -17,6 +17,13 @@
 
 ## Purpose
 
+### A guest reading Proxmox gets slightly wrong is still a reading (27 December 2026)
+
+One guest with a negative memory, swap or uptime figure reads as zero and does
+not reject the guest list. A guest's CPU share just above 1 is full load, and one
+below 0 is idle. Backup Server access rules are set with PUT, the only method PBS
+accepts there, so setup by password ends with a token.
+
 ### Per-PBS backup verification expectation for Recovery Coverage (21 December 2026)
 
 `PBSInstance.VerificationExpected` (`*bool`, nil defaulting to `true` via `PBSInstance.BackupVerificationExpected()`) controls whether PBS protection provider observations expect PBS verify jobs for that connection (`#5181`). `buildPBSProtectionProviderObservation` accepts `verificationExpected` from `Monitor.pbsVerificationExpected(instanceName)` under `config.Mu.RLock()` in both `pollPBSBackups` and `publishPBSBackupDiscoveryFailure`. Connections where operators opt out (`verificationExpected: false`, such as S3-backed datastores verified externally) emit `VerificationExpected: false`, allowing fresh unverified backups to evaluate as `protected` (`reason: "recent"`) while preserving the existing `true` default for all legacy and unset connections. Covered by `TestBuildPBSProtectionProviderObservationMapsEvidenceQuality` and `TestPBSOrdinaryPollOptionalVerificationExpectation`.

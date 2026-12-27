@@ -1126,6 +1126,7 @@ func TestHelmChartShipsOpenShiftProfile(t *testing.T) {
 	values := read("deploy", "helm", "pulse", "values.yaml")
 	agent := read("deploy", "helm", "pulse", "templates", "agent.yaml")
 	deployment := read("deploy", "helm", "pulse", "templates", "deployment.yaml")
+	helpers := read("deploy", "helm", "pulse", "templates", "_helpers.tpl")
 	rbac := read("deploy", "helm", "pulse", "templates", "agent-rbac.yaml")
 	helmCI := read(".github", "workflows", "helm-ci.yml")
 	docs := read("docs", "KUBERNETES.md")
@@ -1140,8 +1141,11 @@ func TestHelmChartShipsOpenShiftProfile(t *testing.T) {
 			t.Fatalf("values.yaml missing OpenShift chart value %q", required)
 		}
 	}
+	if !strings.Contains(helpers, `and $profile.enabled ($profile.kubernetesAgent | default dict).enabled`) {
+		t.Fatal("OpenShift collector must require both the profile and collector switches")
+	}
 	for _, required := range []string{
-		`$openShiftAgent := and .Values.openShift.enabled .Values.openShift.kubernetesAgent.enabled`,
+		`$openShiftAgent := eq (include "pulse.openShiftAgentEnabled" .) "true"`,
 		`- --enable-kubernetes`,
 		`- --enable-host=false`,
 		`"name" "PULSE_AGENT_ID"`,
@@ -1154,7 +1158,7 @@ func TestHelmChartShipsOpenShiftProfile(t *testing.T) {
 		}
 	}
 	for _, required := range []string{
-		`.Values.openShift.enabled`,
+		`$openShift := (.Values.openShift | default dict).enabled | default false`,
 		`omit $openShiftContainerSecurityContext "runAsUser" "runAsGroup"`,
 		`"allowPrivilegeEscalation" false`,
 	} {
@@ -1348,7 +1352,8 @@ func TestCreateReleaseUploadsPowerShellInstaller(t *testing.T) {
 		`jq -s -e 'length > 0 and all(.[]; type == "array")' "$RELEASES_FILE"`,
 		`releases listing failed on attempt ${attempt}/${max_attempts}; retrying in ${wait_seconds}s`,
 		`releases listing failed after ${max_attempts} attempts`,
-		`git push origin "refs/tags/${TAG}"`,
+		`gh api -X POST "repos/${GITHUB_REPOSITORY}/git/tags"`,
+		`gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs"`,
 		`--rawfile body "$NOTES_FILE"`,
 		`--input "$RELEASE_PAYLOAD"`,
 		`--expected-body-file "$NOTES_FILE"`,
@@ -1654,16 +1659,16 @@ func TestCurrentPrereleasePacketTracksInstallMetadata(t *testing.T) {
 	if !ok {
 		t.Skip("current prerelease does not have a previous stable patch")
 	}
-	if version == "6.12.0-beta.1" {
-		// v6.11.1 was published after this beta, whose packet correctly
-		// records the stable release that was current at the time.
-		previous = "6.11.0"
-	}
 	if _, _, ok := strings.Cut(version, "-"); !ok {
 		t.Fatalf("current prerelease %q has no stable target", version)
 	}
 	releaseNotesPath := repoFile("docs", "releases", "RELEASE_NOTES_v"+version+".md")
 	changelogPath := repoFile("docs", "releases", "V6_CHANGELOG_v"+version+".md")
+	changelog, err := os.ReadFile(changelogPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", changelogPath, err)
+	}
+	previous = rollbackWhenPrereleaseShipped(string(changelog), previous)
 
 	assertFileContainsAllNormalized(t, releaseNotesPath,
 		"# Pulse v"+version+" Release Notes",
@@ -5287,10 +5292,10 @@ func TestHelmAgentRuntimePointsAtRealImage(t *testing.T) {
 		t.Fatalf("read agent.yaml: %v", err)
 	}
 	tmpl := string(agentTemplate)
-	if !strings.Contains(tmpl, "{{- if .Values.agent.command }}") {
+	if !strings.Contains(tmpl, "$command := .Values.agent.command") || !strings.Contains(tmpl, "{{- if $command }}") {
 		t.Fatal("agent.yaml template must conditionally render command from .Values.agent.command")
 	}
-	if !strings.Contains(tmpl, "command:\n            {{- toYaml .Values.agent.command | nindent 12 }}") {
+	if !strings.Contains(tmpl, "command:\n            {{- toYaml $command | nindent 12 }}") {
 		t.Fatal("agent.yaml template must render command via toYaml so list values pass through correctly")
 	}
 
@@ -5567,6 +5572,46 @@ func TestCommittedReleaseVisualSidecarsCarrySelectionEvidence(t *testing.T) {
 
 // Metadata defaults to the previous numbered prerelease. The release train can
 // explicitly select the previous stable for a cumulative changelog instead.
+// rollbackWhenPrereleaseShipped keeps a published prerelease on the stable it
+// recorded when a later patch of that same stable minor has shipped since. The
+// release metadata tool still derives the newest stable for a new prerelease.
+func rollbackWhenPrereleaseShipped(changelog, newest string) string {
+	matches := regexp.MustCompile("(?m)^- Previous stable: `v([^`]+)`$").FindAllStringSubmatch(changelog, -1)
+	if len(matches) != 1 {
+		return newest
+	}
+	recorded := matches[0][1]
+	recordedParts, recordedOK := parseStableVersion(recorded)
+	newestParts, newestOK := parseStableVersion(newest)
+	if recordedOK && newestOK && recordedParts[0] == newestParts[0] && recordedParts[1] == newestParts[1] &&
+		recordedParts[2] < newestParts[2] && !unpublishedStableVersions[recorded] {
+		return recorded
+	}
+	return newest
+}
+
+func TestRollbackWhenPrereleaseShipped(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, changelog, newest, want string
+	}{
+		{"current stable", "- Previous stable: `v6.11.1`", "6.11.1", "6.11.1"},
+		{"patched since", "- Previous stable: `v6.11.0`", "6.11.1", "6.11.0"},
+		{"older minor", "- Previous stable: `v6.10.0`", "6.11.1", "6.11.1"},
+		{"later than newest", "- Previous stable: `v6.11.2`", "6.11.1", "6.11.1"},
+		{"never published", "- Previous stable: `v6.4.3`", "6.4.5", "6.4.5"},
+		{"not recorded", "## Changes", "6.11.1", "6.11.1"},
+		{"conflicting records", "- Previous stable: `v6.11.0`\n- Previous stable: `v6.11.1`", "6.11.1", "6.11.1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := rollbackWhenPrereleaseShipped(tc.changelog, tc.newest); got != tc.want {
+				t.Fatalf("rollbackWhenPrereleaseShipped() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func prereleaseChangelogHasSupportedBase(content, version, previousStable string) bool {
 	matches := regexp.MustCompile("This changelog describes the changes since `v([^`]+)`").FindAllStringSubmatch(normalizedInstallTestWhitespace(content), -1)
 	if len(matches) != 1 {

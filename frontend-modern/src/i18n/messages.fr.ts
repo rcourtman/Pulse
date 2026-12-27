@@ -113,6 +113,14 @@ export const FR_MESSAGE_OVERRIDES = {
     "Pulse continue de détecter les alertes ci-dessous, mais personne n'en est averti.",
   'alerts.delivery.paused.consequence.overviewDetectionOff':
     "Pulse ne déclenche pas de nouvelles alertes tant qu'elles sont désactivées, donc personne n'est averti.",
+  'alerts.overview.removeDockerHost.label': 'Retirer l’hôte',
+  'alerts.overview.removeDockerHost.online':
+    '{name} envoie de nouveau des rapports et n’a donc pas été retiré.',
+  'alerts.overview.removeDockerHost.title': 'Retirer {name} de Pulse ?',
+  'alerts.overview.removeDockerHost.description':
+    'À utiliser quand l’hôte a définitivement disparu. Pulse ferme ses alertes et le retire de Docker. S’il revient plus tard, il faudra peut-être réinstaller son agent. Si la machine est seulement éteinte, reportez plutôt l’alerte.',
+  'alerts.overview.removeDockerHost.done': '{name} retiré de Pulse',
+  'alerts.overview.removeDockerHost.failed': 'Impossible de retirer l’hôte.',
   'alerts.overview.snooze.description':
     "Suspend les notifications et l'escalade pour cet incident. La supervision continue et la résolution est toujours détectée.",
   'alerts.overview.snooze.option.eightHours': 'Pendant 8 heures',

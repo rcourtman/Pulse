@@ -487,6 +487,11 @@ func projectLifecycleActiveState(tx *sql.Tx, event Event) error {
 				}
 				if priorObservation.LastNotified != nil && (nextObservation.LastNotified == nil || priorObservation.LastNotified.After(*nextObservation.LastNotified)) {
 					observed["lastNotified"] = current["lastNotified"]
+					if notice, ok := current["criticalNotice"]; ok {
+						observed["criticalNotice"] = notice
+					} else {
+						delete(observed, "criticalNotice")
+					}
 				}
 				current = observed
 			}
@@ -497,7 +502,7 @@ func projectLifecycleActiveState(tx *sql.Tx, event Event) error {
 			case TypeSnoozed, TypeUnsnoozed:
 				keys = []string{"operationalRecord", "latestTransition", "transitions"}
 			case TypeEscalated:
-				keys = []string{"lastEscalation", "escalationTimes"}
+				keys = []string{"lastEscalation", "escalationTimes", "criticalNotice"}
 			}
 			for _, key := range keys {
 				if value, ok := incoming[key]; ok {

@@ -207,9 +207,11 @@ saved deployment values. Review changes to persistence, Secret references and
 image edition before rollout; keep the current PVC, keys and settings. Do not
 let a default Community image replace a paid Pro or Business runtime.
 
-See [Kubernetes deployment settings](KUBERNETES.md) and use your cluster's
-rollout and recovery procedure. A Helm rollback changes release resources; it
-does not guarantee restoration of Pulse data changed by a newer binary.
+Review [Kubernetes deployment settings](KUBERNETES.md) and follow the
+[Helm upgrade and recovery steps](KUBERNETES.md#upgrade-and-recover-an-existing-helm-release).
+Save a revision with the current image and `Recreate` before changing the
+image. A Helm rollback restores the saved deployment strategy and does not
+guarantee restoration of Pulse data changed by a newer binary.
 
 ### Provider-hosted MSP
 

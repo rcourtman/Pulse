@@ -9735,7 +9735,8 @@ a return were all silent.
 - An alert stays quiet when an open finding said the same within the last hour, was at least
   as serious, names the same filesystem and reached every destination the alert would go to
   (`FindingThatToldAbout`, with the matcher in `findings_alert_mirror.go`). The finding is then
-  linked to the alert, and closes when it clears. Reminders and escalations are still sent.
+  linked to the alert, and closes when it clears. Reminders, escalations and a return to critical
+  (`Alert.BackToCritical`) are still sent.
 - While an open alert says the same, a finding is not announced as resolved.
 
 Proofs: `finding_notices_test.go`, `findings_alert_mirror_test.go`.
