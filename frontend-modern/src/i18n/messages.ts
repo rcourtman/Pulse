@@ -61,6 +61,11 @@ export const EN_MESSAGES = {
     'This server is running the Pulse Pro build without an active license. Enter the activation key from your purchase email to unlock Pro features.',
   'setup.completion.proActivation.title': 'Activate Pulse Pro',
   'setup.completion.resource.unknownName': 'Unknown',
+  'setup.completion.simple.title': 'Your account is ready',
+  'setup.completion.simple.description':
+    'Save these sign-in details, then choose what Pulse should look after.',
+  'setup.completion.simple.credentials': 'Pulse shows the password and token only once.',
+  'setup.completion.simple.action': 'Choose what to monitor',
   'setup.completion.sourceOptions.agent.description':
     'Run the installer on a Linux, Windows, or macOS host. Pulse Agent reports host telemetry. Temperatures, SMART, Docker, and Kubernetes are available only where supported.',
   'setup.completion.sourceOptions.agent.title': 'Pulse Agent',
@@ -657,6 +662,10 @@ export const FIRST_SESSION_MONITORING_MIGRATED_MESSAGE_KEYS = [
   'setup.completion.proActivation.description',
   'setup.completion.proActivation.title',
   'setup.completion.resource.unknownName',
+  'setup.completion.simple.action',
+  'setup.completion.simple.credentials',
+  'setup.completion.simple.description',
+  'setup.completion.simple.title',
   'setup.completion.sourceOptions.agent.description',
   'setup.completion.sourceOptions.agent.title',
   'setup.completion.sourceOptions.both.description',

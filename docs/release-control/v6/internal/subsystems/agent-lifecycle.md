@@ -13754,6 +13754,13 @@ Proof: `internal/api/stream_sign_in_authority_test.go`,
 `TestMonitorDiscoveryEventsStayWithOwningOrganization`,
 `useInfrastructureDiscoveryRuntimeState.test.tsx`.
 
+### A new install starts with its first system (27 December 2026)
+
+Behind the `simpleStart` build switch, `SetupCompletionPanel.tsx` ends first-run setup
+with the sign-in details and one button to `/start`. That page opens the existing add
+flow for the chosen platform, so install commands and tokens keep their one owner.
+Proof: `SetupCompletionSimpleStart.test.tsx`.
+
 ### Follow-up to the local security review (26 December 2026)
 
 - Root never writes agent programs into the install folder's `bin` by name. It refuses a

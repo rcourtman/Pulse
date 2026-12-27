@@ -248,6 +248,12 @@ export const FR_MESSAGE_OVERRIDES = {
     "Ce serveur exécute la version Pulse Pro sans licence active. Saisissez la clé d'activation reçue dans votre e-mail d'achat pour débloquer les fonctionnalités Pro.",
   'setup.completion.proActivation.title': 'Activer Pulse Pro',
   'setup.completion.resource.unknownName': 'Inconnu',
+  'setup.completion.simple.title': 'Votre compte est prêt',
+  'setup.completion.simple.description':
+    'Enregistrez ces identifiants, puis choisissez ce que Pulse doit superviser.',
+  'setup.completion.simple.credentials':
+    "Pulse n'affiche le mot de passe et le jeton qu'une seule fois.",
+  'setup.completion.simple.action': "Choisir ce qu'il faut superviser",
   'setup.completion.sourceOptions.agent.description':
     "Exécutez l'installateur sur un hôte Linux, Windows ou macOS. Pulse Agent remonte la télémétrie de l'hôte. Les températures, SMART, Docker et Kubernetes ne sont disponibles que là où ils sont pris en charge.",
   'setup.completion.sourceOptions.agent.title': 'Pulse Agent',

@@ -12699,6 +12699,13 @@ that only contain its letters, so Enter after "apt" opens Software updates and n
 
 Proof: `components/shared/__tests__/CommandPaletteModal.test.tsx`.
 
+### A new install starts with its first system (27 December 2026)
+
+`startsWithFirstSystem` is the one rule for whether the shell shows only the way to a first
+system. `App.tsx` uses it for the home page and `AppLayout.tsx` for the tabs. A tab with a count
+or a waiting approval still shows, so a problem is never hidden. The setup text is in all four
+message catalogs. Proof: `firstSystem.test.ts`, `AppLayout.test.tsx` and `i18n.test.ts`.
+
 ### The remote commands dialog names its agent (25 December 2026)
 
 `EnableRemoteCommandsDialog` sends the agent ID of the machine's own record with its token request,

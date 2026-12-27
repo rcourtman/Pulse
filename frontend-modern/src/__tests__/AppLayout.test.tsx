@@ -13,7 +13,12 @@ import {
 import { isKioskMode, setKioskMode } from '@/utils/url';
 import type { PlatformNavigationVisibility } from '@/features/platformNavigation/platformNavigationModel';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
-import { clearRuntimeBranding, updateRuntimeBrandingFromResponse } from '@/stores/systemSettings';
+import {
+  clearRuntimeBranding,
+  updateRuntimeBrandingFromResponse,
+  updateRuntimeDisplayFromResponse,
+} from '@/stores/systemSettings';
+import { SettingsAPI } from '@/api/settings';
 import { PageHeader } from '@/components/shared/PageHeader';
 import * as featureReleases from '@/utils/featureReleases';
 
@@ -170,6 +175,7 @@ const renderLayout = (
       <Route path="/patrol" component={LayoutRoute} />
       <Route path="/map" component={LayoutRoute} />
       <Route path="/summary" component={LayoutRoute} />
+      <Route path="/start" component={LayoutRoute} />
       <Route path="/software-updates" component={LayoutRoute} />
     </Router>
   ));
@@ -221,6 +227,46 @@ describe('AppLayout navigation icons', () => {
     expect(machines).toHaveAttribute('href', '/standalone/vms/?host=agent-1');
     expect(machines).toHaveAttribute('aria-current', 'page');
     expect(document.title).toBe('Machines · Pulse');
+  });
+
+  it('shows a new install only the way to its first system, and Settings', async () => {
+    onTestFinished(() => updateRuntimeDisplayFromResponse({}));
+    updateRuntimeDisplayFromResponse({ awaitingFirstSystem: true });
+    const [state, setState] = createSignal({ activeAlerts: [], resources: [] } as unknown as State);
+    renderLayout([], '/start', undefined, undefined, undefined, undefined, state);
+
+    const navigation = await screen.findByRole('navigation', { name: 'Primary navigation' });
+    const links = () =>
+      within(navigation)
+        .getAllByRole('link')
+        .map((link) => link.textContent?.trim());
+    expect(links()).toEqual(['Get started', 'Settings']);
+    expect(screen.queryByRole('link', { name: 'Software updates' })).not.toBeInTheDocument();
+
+    // A problem brings its page back, even before there is a system.
+    setState({
+      activeAlerts: [{ id: 'alert-1', level: 'critical', acknowledged: false }],
+      resources: [],
+    } as unknown as State);
+    await waitFor(() =>
+      expect(within(navigation).getByRole('link', { name: 'Alerts 1' })).toBeInTheDocument(),
+    );
+  });
+
+  it('shows every page once the first system reports, and tells the server', async () => {
+    const getRuntimeDisplay = vi.spyOn(SettingsAPI, 'getRuntimeDisplay').mockResolvedValue({});
+    onTestFinished(() => {
+      getRuntimeDisplay.mockRestore();
+      updateRuntimeDisplayFromResponse({});
+    });
+    updateRuntimeDisplayFromResponse({ awaitingFirstSystem: true });
+    renderLayout([makeResource({ id: 'pve', platformType: 'proxmox-pve' })]);
+
+    const navigation = await screen.findByRole('navigation', { name: 'Primary navigation' });
+    expect(within(navigation).getByRole('link', { name: 'Proxmox' })).toBeInTheDocument();
+    expect(within(navigation).getByRole('link', { name: 'Alerts 1' })).toBeInTheDocument();
+    expect(within(navigation).queryByText('Get started')).not.toBeInTheDocument();
+    await waitFor(() => expect(getRuntimeDisplay).toHaveBeenCalledTimes(1));
   });
 
   it('renders fresh utility icons for both desktop and mobile navigation trees', () => {

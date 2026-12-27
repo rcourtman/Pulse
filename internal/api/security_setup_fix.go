@@ -932,6 +932,12 @@ func handleQuickSecuritySetupFixed(r *Router) http.HandlerFunc {
 			log.Error().Err(err).Msg("Failed to save system settings")
 			// Continue anyway - not critical for auth setup
 		}
+		// API tokens from before setup mean agents were already in use here.
+		if !authConfigured && len(previousTokens) == 0 && r.systemSettingsHandler != nil {
+			if err := r.systemSettingsHandler.firstSystem.Begin(req.Context()); err != nil {
+				log.Warn().Err(err).Msg("Failed to mark this install as waiting for its first system")
+			}
+		}
 
 		// Detect environment
 		isSystemd := os.Getenv("INVOCATION_ID") != ""

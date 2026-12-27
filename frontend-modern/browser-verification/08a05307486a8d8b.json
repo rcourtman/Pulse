@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "base_sha": "83066efdabf99e0435c8706fe9f4fe1e7b0f94ef",
+  "verified_at": "2026-12-27T10:06:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/api/settings.ts",
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx",
+    "frontend-modern/src/components/SetupWizard/SetupCompletionPanel.tsx",
+    "frontend-modern/src/components/SetupWizard/SetupWizard.tsx",
+    "frontend-modern/src/features/firstSystem/FirstSystemNavEntry.tsx",
+    "frontend-modern/src/features/firstSystem/firstSystem.ts",
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts",
+    "frontend-modern/src/pages/FirstSystem.tsx",
+    "frontend-modern/src/routing/resourceLinks.ts",
+    "frontend-modern/src/stores/systemSettings.ts",
+    "frontend-modern/src/stores/updates.ts",
+    "frontend-modern/src/utils/featureReleases.json"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "cb220e70c90b1740ab3075e497f721f4ddc92d539e7d7df7b664618172a157ee",
+    "frontend-modern/src/AppLayout.tsx": "9a97d9097a0dc5981968589704954d8e53655cca80362958ce5d4c2311ac8d0b",
+    "frontend-modern/src/api/settings.ts": "67d34136309056049e57e36b2d3642b56a1983cd13cd28a1106e82599f529c20",
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx": "c7ca4c29466caa7cf2143cc4aaaffffa654348067669c20017b91a64e749a337",
+    "frontend-modern/src/components/SetupWizard/SetupCompletionPanel.tsx": "09883ef2fc99aaf03fbe5440f682d58029cb5e7ec629e2b550caa33ab5b10e34",
+    "frontend-modern/src/components/SetupWizard/SetupWizard.tsx": "b9ed48aeca2047021ca1830b3484dadd0df6c15090a4d024a3fc8258a4e7acb0",
+    "frontend-modern/src/features/firstSystem/FirstSystemNavEntry.tsx": "1fff2f95543f443024a2e3ac2fc23969ff0f86cfe2428e4390d8229cffbb9b6f",
+    "frontend-modern/src/features/firstSystem/firstSystem.ts": "5bffc63f656a62022ee856732f38fad8183bd321f8a8d53370ab7ee9faac3e76",
+    "frontend-modern/src/i18n/messages.de.ts": "b88afb4cc73f7fa975ea9c3619ca34a310a3967cd8c8b70f13a449fb48c0c886",
+    "frontend-modern/src/i18n/messages.es.ts": "14d6353507ee47c5c3eeeb4ca176cbe526ebef527052d82aef4e0943a79c4487",
+    "frontend-modern/src/i18n/messages.fr.ts": "f43d681c7691c6de5c23466028ac410cc9a71423c01bb96ace0dca5fb2c9b633",
+    "frontend-modern/src/i18n/messages.ts": "815f67523b1c291ac2d2218c19d94b5e850b643aec291ad0884a168cf66543c6",
+    "frontend-modern/src/pages/FirstSystem.tsx": "f32edf7769717dc47a8b8154baf7c0ffe0481ed73c027314302529a6535856d7",
+    "frontend-modern/src/routing/resourceLinks.ts": "42b644af61d9ed17f3ebb687a83a0a05bcaf6e11e89bc1ee4e46b6f31b584c0b",
+    "frontend-modern/src/stores/systemSettings.ts": "2a4ef705013b1bd6e13f3e7256a20bc41848bd46d575a0baefcb69d18ccbd350",
+    "frontend-modern/src/stores/updates.ts": "5b404fde5c47b2592d09ccb79633cbd6661f830f75d3fabbb768862b9493631a",
+    "frontend-modern/src/utils/featureReleases.json": "b2cca7931a2d825cd7037bfcc8f958378b1c24fdd307a1fd896a476ec60b73ef"
+  },
+  "routes": [
+    "/",
+    "/start",
+    "/settings/infrastructure",
+    "/software-updates",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Built app of this change joined with the introductions change (#7602), on brand new installs, with the switch on through the test-build mark: the last setup step, the first page with nothing monitored, Settings, the add dialog, and the Proxmox page once a made-up Proxmox server reported. 1280 px in the dark theme and 390 px in the light one.",
+    "The same build with the switch off kept the old last setup step.",
+    "An earlier build of this change, with the switch on, against one install that already had Proxmox and one in use with no system: both kept their pages and tabs.",
+    "No page scrolled sideways and none logged a page error. Chromium emulation only."
+  ],
+  "interactions": [
+    "Set up a new install, downloaded the sign-in details, and pressed Choose what to monitor to reach the first page.",
+    "Opened Settings and came back with Get started, opened the TrueNAS steps with the keyboard, and closed them with Escape to return to the first page.",
+    "Opened / and /software-updates by address while nothing was monitored.",
+    "Added Proxmox while the first page was open at 390 px, and the page moved to Proxmox by itself with the usual tabs."
+  ]
+}
