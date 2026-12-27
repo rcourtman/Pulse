@@ -78,6 +78,9 @@ async function openMapFromNavigation(page: Page, press: "click" | "tap") {
       [press]();
   }
   await expect(page).toHaveURL(/\/map$/);
+  // Summary loads the map after the URL changes. Wait for the drawing before
+  // checking whether a control is on the toolbar or inside Options.
+  await expect(page.locator(TILE).first()).toBeVisible({ timeout: 60_000 });
   return previous;
 }
 
@@ -294,7 +297,6 @@ test.describe("Infrastructure map", () => {
     await page.goto("/proxmox/overview", { waitUntil: "domcontentloaded" });
 
     await openMapFromNavigation(page, "click");
-    await expect(page.locator(TILE).first()).toBeVisible({ timeout: 60_000 });
     await expect(
       page.getByRole("heading", { level: 1, name: "Map" }),
     ).toBeVisible();
