@@ -4632,16 +4632,7 @@ func (s *State) UpdateNodesForInstance(instanceName string, nodes []Node) {
 				}
 			}
 		}
-		// A port forward or tunnel to the node gives a loopback address, which
-		// every machine has and which says nothing about this one.
-		if nodeIP := normalizeIPAddress(extractHostEndpoint(node.Host)); nodeIP != "" && !net.ParseIP(nodeIP).IsLoopback() {
-			if ips := hostIPsByID[hostID]; len(ips) > 0 {
-				if _, known := ips[nodeIP]; !known && !inventory.corroborates(node, hostByID[hostID]) {
-					return true
-				}
-			}
-		}
-		return false
+		return hostID != "" && inventory.endpointContradicts(node, hostByID[hostID])
 	}
 
 	// Add or update nodes from this instance
@@ -5923,6 +5914,22 @@ func (s *State) ClearAllHosts() int {
 	s.Hosts = []Host{}
 	s.LastUpdate = time.Now()
 	return count
+}
+
+// HostContradictsNodeEndpoint reports whether the addresses an agent reports rule
+// out that it runs on the node, by the check UpdateNodesForInstance applies at
+// every node poll. A caller that links them on a matching name asks this first,
+// or the link would only last until the next poll.
+func (s *State) HostContradictsNodeEndpoint(nodeID string, host Host) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	nodes := make(map[string]Node, len(s.Nodes))
+	for _, node := range s.Nodes {
+		nodes[node.ID] = node
+	}
+	node, ok := nodes[nodeID]
+	return ok && newNodeInventoryIndex(nodes).endpointContradicts(node, host)
 }
 
 // LinkNodeToHostAgent updates a PVE node to link to its host agent.

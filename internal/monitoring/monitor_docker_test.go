@@ -3143,3 +3143,53 @@ func TestRemoveDockerHost_BlockFollowsAProbedGuestAcrossNodes(t *testing.T) {
 		})
 	}
 }
+
+// One token cannot get past the limit by reporting new containers, containers
+// without an ID, or a new machine each time.
+func TestDockerReportsCannotGrowSeriesPastTheLimit(t *testing.T) {
+	t.Setenv("PULSE_DATA_DIR", t.TempDir())
+	m := newTestMonitor(t)
+	m.metricsHistory = NewMetricsHistory(100, time.Hour)
+	token := &config.APITokenRecord{ID: "docker-token", Name: "docker"}
+	const perReport = 4_000
+	start := time.Now().UTC().Add(-time.Minute)
+	var host models.DockerHost
+	for r := range 5 {
+		containers := make([]agentsdocker.Container, perReport)
+		for i := range containers {
+			name := fmt.Sprintf("r%d-c%d", r, i)
+			containers[i] = agentsdocker.Container{Name: name, State: "running", CPUPercent: 1}
+			if r != 1 {
+				containers[i].ID = name
+			}
+		}
+		var err error
+		host, err = m.ApplyDockerReport(agentsdocker.Report{
+			Agent:      agentsdocker.AgentInfo{ID: "agent", IntervalSeconds: 30},
+			Host:       agentsdocker.HostInfo{Hostname: fmt.Sprintf("host-%d", r), MachineID: fmt.Sprintf("machine-%d", r)},
+			Timestamp:  start.Add(time.Duration(r) * time.Second),
+			Containers: containers,
+		}, token)
+		if err != nil {
+			t.Fatalf("report %d: %v", r, err)
+		}
+	}
+	if len(host.Containers) != perReport {
+		t.Fatalf("inventory lists %d containers, want all %d", len(host.Containers), perReport)
+	}
+	if got := trackedCounters(m); got != maxDockerSeriesPerAgent {
+		t.Errorf("rate counters kept = %d, want %d", got, maxDockerSeriesPerAgent)
+	}
+	m.metricsHistory.mu.RLock()
+	defer m.metricsHistory.mu.RUnlock()
+	charts := 0
+	for id := range m.metricsHistory.guestMetrics {
+		if strings.HasPrefix(id, "docker:") {
+			charts++
+		}
+	}
+	// The report without IDs used rates only, so it has no charts.
+	if want := maxDockerSeriesPerAgent - perReport; charts != want {
+		t.Errorf("container charts kept = %d, want %d", charts, want)
+	}
+}

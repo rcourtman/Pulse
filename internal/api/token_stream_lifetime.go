@@ -15,25 +15,27 @@ import (
 // retainTokenStreamAuthority runs AFTER the route's auth/admin/scope gates.
 // Recheck the admitted credential at the actual writer, not just when an event
 // is produced: replay and queued broadcasts can otherwise disclose after a
-// credential is withdrawn. Session withdrawal is checked too; other
-// authentication policy stays with the route.
-func retainTokenStreamAuthority(cfg *config.Config, scope string, instanceAdmin bool, next http.HandlerFunc) http.HandlerFunc {
-	return retainTokenStreamAuthorityForScopes(cfg, []string{scope}, instanceAdmin, next)
+// credential is withdrawn. For a person, the session or password that admitted
+// them and the route's administrator rule are checked too; other authentication
+// policy stays with the route.
+func retainTokenStreamAuthority(cfg *config.Config, scope string, admin streamAdminRule, next http.HandlerFunc) http.HandlerFunc {
+	return retainTokenStreamAuthorityForScopes(cfg, []string{scope}, admin, next)
 }
 
-func retainTokenStreamAuthorityForScopes(cfg *config.Config, scopes []string, instanceAdmin bool, next http.HandlerFunc) http.HandlerFunc {
+func retainTokenStreamAuthorityForScopes(cfg *config.Config, scopes []string, admin streamAdminRule, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		revalidate := tokenStreamSnapshotRevalidator(cfg, r, scopes...)
-		sessionAllowed := combineAuthorization(sessionReadRevalidator(r), orgAccessRevalidator(r))
+		sessionAllowed := combineAuthorization(signedInReadRevalidator(cfg, r), adminRoleRevalidator(cfg, r, admin), orgAccessRevalidator(r))
 		allowed := func() bool {
 			if revalidate == nil {
-				// Proxy/basic/bypass admission stays with the route. A
-				// session read retains its exact admitted session instance,
-				// and a signed-in user keeps the organization access policy.
+				// Proxy and bypass admission stays with the route. A session
+				// or password read retains the credential that admitted it,
+				// and a signed-in user keeps the route's administrator rule
+				// and the organization access policy.
 				return sessionAllowed == nil || sessionAllowed()
 			}
 			current, ok := revalidate()
-			return ok && (!instanceAdmin || tokenActsForInstance(current))
+			return ok && (admin != streamForInstanceAdmin || tokenActsForInstance(current))
 		}
 		if !allowed() {
 			http.Error(w, "Authentication required", http.StatusUnauthorized)
@@ -54,8 +56,8 @@ func retainTokenStreamAuthorityForScopes(cfg *config.Config, scopes []string, in
 		// Every guarded read is watched for request-context cancellation,
 		// which ends the read and expires a transport write it admitted: the
 		// handler may itself be blocked inside that write and unable to reach
-		// its deferred closure. Only token and session reads also get the
-		// periodic authority recheck; other credentials get no new checks.
+		// its deferred closure. Reads with an authority to recheck also get
+		// the periodic check; other credentials get no new checks.
 		var recheck <-chan time.Time
 		if revalidate != nil || sessionAllowed != nil {
 			ticker := time.NewTicker(15 * time.Second)

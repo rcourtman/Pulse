@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -662,6 +663,11 @@ func trueNASConnectionIDFromActionPath(path string, suffix string) (string, bool
 func trueNASConnectionTestError(err error) string {
 	if errors.Is(err, securityutil.ErrTenantOutboundDestination) {
 		return "This TrueNAS destination requires an instance administrator."
+	}
+	// Go adds the address of the server's own resolver to a failed lookup.
+	var lookup *net.DNSError
+	if errors.As(err, &lookup) {
+		return (&net.DNSError{Err: lookup.Err, Name: lookup.Name}).Error()
 	}
 	return err.Error()
 }

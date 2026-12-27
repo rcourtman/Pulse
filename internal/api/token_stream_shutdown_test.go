@@ -479,7 +479,7 @@ func TestTokenStreamGuardContextCancellationWithoutRevalidator(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	afterWrite := make(chan error, 1)
-	handler := retainTokenStreamAuthority(&config.Config{}, config.ScopeSettingsRead, true, func(w http.ResponseWriter, r *http.Request) {
+	handler := retainTokenStreamAuthority(&config.Config{}, config.ScopeSettingsRead, streamForInstanceAdmin, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("data: admitted\n\n"))
 		if r.Context().Err() == nil {
 			afterWrite <- errors.New("request context not cancelled")

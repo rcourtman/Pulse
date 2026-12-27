@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/providers"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -40,7 +41,7 @@ func TestRequestSanitizerForModelRedactsExternalModelRequest(t *testing.T) {
 			ClusterName: "prod-alias",
 		},
 	}
-	sanitizer := RequestSanitizerForModel("openai:gpt-4o", policySanitizerProvider{resources: []unifiedresources.Resource{resource}})
+	sanitizer := RequestSanitizerForModel("openai:gpt-4o", nil, policySanitizerProvider{resources: []unifiedresources.Resource{resource}})
 	if sanitizer == nil {
 		t.Fatal("expected external model sanitizer")
 	}
@@ -143,7 +144,7 @@ func TestRequestSanitizerForModel_FloorsLocalOnlyAndStripsSecrets(t *testing.T) 
 		System: "finance-vm.lan is 10.0.0.7; vault.lan is 10.0.0.9. Authorization: Bearer sk-leaked-secret-token",
 	}
 
-	out := RequestSanitizerForModel("openai:gpt-4o", provider)(req)
+	out := RequestSanitizerForModel("openai:gpt-4o", nil, provider)(req)
 	// The Sensitive resource's identifiers flow.
 	for _, identifier := range []string{"finance-vm.lan", "10.0.0.7"} {
 		if !strings.Contains(out.System, identifier) {
@@ -169,7 +170,7 @@ func TestRequestSanitizerForModelSkipsLocalModel(t *testing.T) {
 		Name:   "pve-secret",
 		Policy: &unifiedresources.ResourcePolicy{Routing: unifiedresources.ResourceRoutingPolicy{Scope: unifiedresources.ResourceRoutingScopeLocalOnly}},
 	}
-	if sanitizer := RequestSanitizerForModel("ollama:llama3", policySanitizerProvider{resources: []unifiedresources.Resource{resource}}); sanitizer != nil {
+	if sanitizer := RequestSanitizerForModel("ollama:llama3", nil, policySanitizerProvider{resources: []unifiedresources.Resource{resource}}); sanitizer != nil {
 		t.Fatal("expected no sanitizer for local Ollama model")
 	}
 }
@@ -211,7 +212,7 @@ func TestRequestSanitizerForModelKeepsModelBoundResourceIDs(t *testing.T) {
 		}},
 	}
 
-	out := RequestSanitizerForModel("openai:gpt-4o", provider)(req)
+	out := RequestSanitizerForModel("openai:gpt-4o", nil, provider)(req)
 	label := unifiedresources.ResourcePolicyRedactedLabel
 	if want := "Resolved requested identity aliases: agent-89b9f14dfbe851b7, production-1\n| " + label + " | 0 | 0 | 0 |"; out.System != want {
 		t.Fatalf("system prompt = %q, want %q", out.System, want)
@@ -239,7 +240,7 @@ func TestRequestSanitizerForModelRedactsEachIdentifierOnce(t *testing.T) {
 	}
 
 	req := providers.ChatRequest{System: "Apply the retention policy to k8s-secret-7."}
-	out := RequestSanitizerForModel("openai:gpt-4o", policySanitizerProvider{resources: resources})(req)
+	out := RequestSanitizerForModel("openai:gpt-4o", nil, policySanitizerProvider{resources: resources})(req)
 	want := "Apply the retention " + unifiedresources.ResourcePolicyRedactedLabel + " to " + unifiedresources.ResourcePolicyRedactedLabel + "."
 	if out.System != want {
 		t.Fatalf("system prompt is %d bytes, want %q", len(out.System), want)
@@ -271,7 +272,7 @@ func TestRequestSanitizerForModelKeepsToolSchemaKeywords(t *testing.T) {
 		},
 	}}}
 
-	got := RequestSanitizerForModel("openai:gpt-4o", policySanitizerProvider{resources: resources})(req).Tools[0]
+	got := RequestSanitizerForModel("openai:gpt-4o", nil, policySanitizerProvider{resources: resources})(req).Tools[0]
 	label := unifiedresources.ResourcePolicyRedactedLabel
 	want := map[string]interface{}{
 		"type": "object",
@@ -288,5 +289,37 @@ func TestRequestSanitizerForModelKeepsToolSchemaKeywords(t *testing.T) {
 	}
 	if want := "Run an " + label + " on " + label; got.Description != want {
 		t.Fatalf("tool description = %q, want %q", got.Description, want)
+	}
+}
+
+// Ollama is only a local boundary when the model really runs on the operator's
+// network. A public server or an Ollama cloud model gets the same filtering as
+// any hosted provider.
+func TestOllamaModelsOutsideTheLocalNetworkAreExternal(t *testing.T) {
+	for _, tc := range []struct {
+		model, server string
+		external      bool
+	}{
+		{"ollama:llama3", "", false},
+		{"ollama:llama3", "http://localhost:11434", false},
+		{"ollama:llama3", "http://192.168.1.20:11434", false},
+		{"ollama:llama3", "http://ollama:11434", false},
+		{"ollama:llama3", "http://gpu.lan:11434", false},
+		{"ollama:llama3", "http://100.101.102.103:11434", false},
+		{"ollama:llama3", "https://gpu.tail1234.ts.net", false},
+		{"ollama:llama3", "https://ollama.example.com", true},
+		{"ollama:llama3", "http://203.0.113.5:11434", true},
+		{"ollama:gpt-oss:120b-cloud", "http://localhost:11434", true},
+		{"ollama:glm-4.6:cloud", "http://localhost:11434", true},
+		{"ollama:cloud-notes:7b", "http://localhost:11434", false},
+		{"openai:gpt-4o", "", true},
+	} {
+		cfg := &config.AIConfig{OllamaBaseURL: tc.server}
+		if got := ModelUsesExternalProvider(tc.model, cfg); got != tc.external {
+			t.Errorf("%s at %q external = %v, want %v", tc.model, tc.server, got, tc.external)
+		}
+	}
+	if RequestSanitizerForModel("ollama:llama3", nil, nil) != nil {
+		t.Error("the default local server needs no filtering")
 	}
 }

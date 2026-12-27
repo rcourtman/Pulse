@@ -106,7 +106,7 @@ deploy_agent_scripts() { echo SCRIPTS >> "$FIXTURE/calls"; }
 restore_selinux_contexts() { :; }
 discard_last_config_backup() { echo DISCARD >> "$FIXTURE/calls"; }
 cp() {
-  if [[ "$*" == *'.pulse-stage-'* && "$FAULT" == copy ]]; then
+  if [[ "$PWD $*" == *'.pulse-stage-'* && "$FAULT" == copy ]]; then
     printf partial > "${@: -1}"
     return 1
   fi

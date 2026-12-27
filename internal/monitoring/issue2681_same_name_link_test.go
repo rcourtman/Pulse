@@ -258,3 +258,41 @@ func TestApplyHostReportKeepsOnlySameNamedGuestWithStaleAddresses(t *testing.T) 
 		t.Fatalf("LinkedVMID = %q, want the only guest of that name", host.LinkedVMID)
 	}
 }
+
+// An unrelated machine that only shares a node's name does not take the node:
+// its own addresses rule it out, as they do at every node poll. A link here
+// would hand the node's CPU, memory and disk alerts to that machine.
+func TestApplyHostReportDoesNotLinkSameNamedMachineAtAnotherAddress(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		endpoint, reported string
+		wantLink           bool
+	}{
+		"address differs":            {"https://192.0.2.10:8006", "192.0.2.66", false},
+		"address matches":            {"https://192.0.2.10:8006", "192.0.2.10", true},
+		"agent reports no address":   {"https://192.0.2.10:8006", "", true},
+		"node added by DNS name":     {"https://pmx1.home.example:8006", "192.0.2.66", true},
+		"node reached over a tunnel": {"https://127.0.0.1:8006", "192.0.2.66", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			monitor := issue1654Monitor()
+			node := models.Node{ID: "home-pmx1", Name: "pmx1", Instance: "home", Status: "online", Host: tc.endpoint}
+			now := time.Now().UTC()
+			for poll := 0; poll < 3; poll++ {
+				monitor.state.UpdateNodesForInstance("home", []models.Node{node})
+				report := issue1654Report(now.Add(time.Duration(poll) * time.Second))
+				report.Host.Hostname = "pmx1"
+				report.Host.ReportIP = tc.reported
+				report.Network = nil
+				host, err := monitor.ApplyHostReport(report, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if linked := host.LinkedNodeID == "home-pmx1"; linked != tc.wantLink {
+					t.Fatalf("report %d: linked = %v, want %v", poll, linked, tc.wantLink)
+				}
+			}
+		})
+	}
+}

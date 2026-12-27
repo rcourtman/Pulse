@@ -5,7 +5,6 @@ export type EventType =
   | 'node_auto_registered'
   | 'refresh_nodes'
   | 'discovery_updated'
-  | 'discovery_status'
   | 'theme_changed'
   | 'websocket_reconnected'
   | 'org_switched'
@@ -26,25 +25,6 @@ interface NodeAutoRegisteredData {
 }
 
 interface DiscoveryUpdatedData {
-  scanning?: boolean;
-  cached?: boolean;
-  timestamp?: number;
-  servers: Array<{
-    ip: string;
-    port: number;
-    type: string;
-    version: string;
-    hostname?: string;
-    release?: string;
-  }>;
-  errors?: string[];
-  immediate?: boolean;
-  discoveredNodes?: number;
-}
-
-interface DiscoveryStatusData {
-  scanning: boolean;
-  subnet?: string;
   timestamp?: number;
 }
 
@@ -53,7 +33,6 @@ export type EventDataMap = {
   node_auto_registered: NodeAutoRegisteredData;
   refresh_nodes: void;
   discovery_updated: DiscoveryUpdatedData;
-  discovery_status: DiscoveryStatusData;
   theme_changed: string; // 'light' or 'dark'
   websocket_reconnected: void; // Emitted when WebSocket successfully reconnects
   org_switched: string; // The new org ID

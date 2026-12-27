@@ -195,11 +195,15 @@ func (s *HostContinuityStore) save() error {
 }
 
 func (s *HostContinuityStore) saveWithSync(durable bool) error {
+	return s.saveWithin(maxHostContinuityFileSizeBytes, durable)
+}
+
+func (s *HostContinuityStore) saveWithin(maxBytes int64, durable bool) error {
 	data, err := json.Marshal(s.entries)
 	if err != nil {
 		return fmt.Errorf("failed to marshal continuity: %w", err)
 	}
-	if err := checkMetadataFileSize("host_continuity.json", data, maxHostContinuityFileSizeBytes); err != nil {
+	if err := checkMetadataFileSize("host_continuity.json", data, maxBytes); err != nil {
 		return err
 	}
 	if durable {
@@ -236,8 +240,14 @@ func (s *HostContinuityStore) ObserveReport(entry HostContinuityEntry) error {
 	defer s.mu.Unlock()
 	previous, existed := s.entries[normalized.HostID]
 	if s.closed || !existed || !hostContinuityLivenessOnlyChange(previous, normalized) {
+		maxBytes := maxHostContinuityFileSizeBytes
+		if !existed {
+			maxBytes = maxHostContinuityNewHostBytes
+		} else if hostContinuityEntryGrows(previous, normalized) {
+			maxBytes = maxHostContinuityReportBytes
+		}
 		s.entries[normalized.HostID] = normalized
-		if err := s.save(); err != nil {
+		if err := s.saveWithin(maxBytes, false); err != nil {
 			if existed {
 				s.entries[normalized.HostID] = previous
 			} else {
@@ -256,6 +266,17 @@ func (s *HostContinuityStore) ObserveReport(entry HostContinuityEntry) error {
 		time.AfterFunc(hostContinuityLivenessFlushDelay, func() { s.flushScheduledWrite(generation) })
 	}
 	return nil
+}
+
+// hostContinuityEntryGrows ignores receipt times and sequence numbers, whose
+// length varies from one report to the next.
+func hostContinuityEntryGrows(previous, next HostContinuityEntry) bool {
+	if hostContinuityLivenessOnlyChange(previous, next) {
+		return false
+	}
+	before, beforeErr := json.Marshal(previous)
+	after, afterErr := json.Marshal(next)
+	return beforeErr != nil || afterErr != nil || len(after) > len(before)
 }
 
 func (s *HostContinuityStore) flushScheduledWrite(generation uint64) {

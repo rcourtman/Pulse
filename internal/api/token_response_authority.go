@@ -37,7 +37,7 @@ const (
 func retainResponseAuthority(cfg *config.Config, scope string, instanceAdmin bool, media responseMediaPolicy, next http.HandlerFunc, alsoRequired ...string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		revalidate := tokenStreamSnapshotRevalidator(cfg, r, scope)
-		sessionAllowed := sessionReadRevalidator(r)
+		sessionAllowed := signedInReadRevalidator(cfg, r)
 		orgAllowed := orgResponseAccessRevalidator(r)
 		if revalidate == nil && sessionAllowed == nil && orgAllowed == nil {
 			// No new authentication policy without an admitted principal or policy.
