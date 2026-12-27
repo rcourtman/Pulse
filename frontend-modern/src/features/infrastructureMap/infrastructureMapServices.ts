@@ -1157,6 +1157,14 @@ const withNetworkRuns = (
   // back, beside nothing, and a running one never follows a switched-off one.
   const off = (tile: DiagramTile) => tile.health === 'off';
   const byId = new Map(tiles.map((tile) => [tile.id, tile]));
+  const usersOf = new Map<string, DiagramTile[]>();
+  for (const tile of tiles) {
+    const provider = providerOf.get(tile.id);
+    if (provider === undefined) continue;
+    const users = usersOf.get(provider);
+    if (users) users.push(tile);
+    else usersOf.set(provider, [tile]);
+  }
   const follows = (user: DiagramTile, provider: DiagramTile | undefined) =>
     provider !== undefined && here.has(provider.id) && off(user) === off(provider);
   for (const tile of tiles) {
@@ -1164,8 +1172,8 @@ const withNetworkRuns = (
     if (follows(tile, byId.get(providerOf.get(tile.id) ?? ''))) continue;
     ordered.push(tile);
     placed.add(tile.id);
-    for (const user of tiles) {
-      if (providerOf.get(user.id) === tile.id && follows(user, tile) && !placed.has(user.id)) {
+    for (const user of usersOf.get(tile.id) ?? []) {
+      if (follows(user, tile) && !placed.has(user.id)) {
         ordered.push(user);
         placed.add(user.id);
       }
