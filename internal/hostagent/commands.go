@@ -1559,7 +1559,9 @@ func sanitizeDockerLifecycleError(value string) string {
 		return ""
 	case "container lifecycle mutation acknowledgement timed out",
 		"container lifecycle mutation acknowledgement canceled",
-		"container lifecycle mutation acknowledgement unavailable":
+		"container lifecycle mutation acknowledgement unavailable",
+		"container did not stay up",
+		agentexec.DockerContainerKeepsRestartingError:
 		// Fixed messages retain the cause without daemon output or endpoints.
 		return strings.TrimSpace(value)
 	}

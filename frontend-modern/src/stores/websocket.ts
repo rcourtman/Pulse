@@ -10,6 +10,7 @@ import type {
 import type { Resource, ResourceActionReadiness, ResourceCapability } from '@/types/resource';
 import { createDefaultResourcePolicy } from '@/types/resource';
 import { logger } from '@/utils/logger';
+import { reconcilePlainRows } from '@/utils/reconcilePlainRows';
 import { POLLING_INTERVALS, WEBSOCKET } from '@/constants';
 import { createAlertAcknowledgementRequests } from './alertAcknowledgementRequests';
 import { notificationStore } from './notifications';
@@ -913,7 +914,14 @@ export function createWebSocketStore(url: string) {
         carryDeltaMergedResourceMark(row, currentResources[index]);
       }
     } else {
-      setState('resources', reconcile(nextResources, { key: 'id' }));
+      // The first snapshot is as parsed. A later one can pass through rows of
+      // the store it replaces.
+      setState(
+        'resources',
+        currentResources.length
+          ? reconcile(nextResources, { key: 'id' })
+          : reconcilePlainRows(currentResources, nextResources),
+      );
       // The store keeps its own row object for an id it already held, so each
       // one takes over whether its new content came out of the delta merge.
       const storedResources = state.resources;
@@ -1691,19 +1699,8 @@ export function createWebSocketStore(url: string) {
         // Nodes configuration has changed, refresh the list
         eventBus.emit('refresh_nodes');
       } else if (message.type === 'discovery_update') {
-        // Discovery scan completed with new results
+        // The scan result changed. The message does not carry the result.
         eventBus.emit('discovery_updated', message.data);
-      } else if (message.type === 'discovery_started') {
-        eventBus.emit('discovery_status', {
-          scanning: true,
-          subnet: message.data?.subnet,
-          timestamp: message.data?.timestamp,
-        });
-      } else if (message.type === 'discovery_complete') {
-        eventBus.emit('discovery_status', {
-          scanning: false,
-          timestamp: message.data?.timestamp,
-        });
       } else if (message.type === 'settingsUpdate') {
         // Settings have been updated (e.g., theme change)
         if (message.data?.theme) {

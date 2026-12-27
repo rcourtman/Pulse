@@ -2564,13 +2564,10 @@ func (h *AIHandler) HandleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	preview := req.Prompt
-	if len(preview) > 100 {
-		preview = preview[:100] + "..."
-	}
+	// Support bundles carry the log, so it holds no chat text.
 	log.Info().
 		Str("sessionId", req.SessionID).
-		Str("prompt_preview", preview).
+		Int("prompt_len", len(req.Prompt)).
 		Msg("AIHandler: Received chat request")
 
 	// Set up SSE

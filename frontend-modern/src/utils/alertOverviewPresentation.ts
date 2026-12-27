@@ -239,6 +239,30 @@ export function getAlertOverviewCancelLabel(): string {
   return t('alerts.overview.action.cancel');
 }
 
+export function getAlertOverviewRemoveDockerHostLabel(): string {
+  return t('alerts.overview.removeDockerHost.label');
+}
+
+export function getAlertOverviewRemoveDockerHostOnline(name: string): string {
+  return t('alerts.overview.removeDockerHost.online', { name });
+}
+
+export function getAlertOverviewRemoveDockerHostTitle(name: string): string {
+  return t('alerts.overview.removeDockerHost.title', { name });
+}
+
+export function getAlertOverviewRemoveDockerHostDescription(): string {
+  return t('alerts.overview.removeDockerHost.description');
+}
+
+export function getAlertOverviewRemoveDockerHostDone(name: string): string {
+  return t('alerts.overview.removeDockerHost.done', { name });
+}
+
+export function getAlertOverviewRemoveDockerHostFailed(): string {
+  return t('alerts.overview.removeDockerHost.failed');
+}
+
 export function getAlertOverviewSnoozeTitle(): string {
   return t('alerts.overview.snooze.title');
 }

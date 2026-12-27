@@ -50,9 +50,14 @@ func TestNotificationDeliveryAlertMessageNamesTheOutcome(t *testing.T) {
 			want: []string{"Pulse stopped trying to send 5 notifications.", "Recent delivery activity"},
 		},
 		{
+			name:   "one stopped and one retrying are separate sends",
+			health: notifications.DeliveryHealth{Status: notifications.DeliveryDegraded, DeadLetter: 1, Retrying: 1},
+			want:   []string{"stopped trying to send 1 notification. It is retrying 1 other notification."},
+		},
+		{
 			name:   "some attempts stopped while others are still retrying",
 			health: notifications.DeliveryHealth{Status: notifications.DeliveryDegraded, DeadLetter: 1, Retrying: 2},
-			want:   []string{"stopped trying to send 1 notification.", "still trying to send 2 notifications."},
+			want:   []string{"stopped trying to send 1 notification. It is retrying 2 other notifications."},
 		},
 		{
 			name:   "unavailable",

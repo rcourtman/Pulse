@@ -79,6 +79,10 @@ responses must not fall through to a green currency claim. The update store
 persists the additive fields, refreshes preparing results after five minutes,
 and refreshes legacy negative cache instead of treating it as verified.
 An existing installable offer can coexist with a newer preparing version.
+A preview that is newer than the latest stable release reads as ahead of
+stable, never as up to date: the panel names the latest stable version and, on
+the Stable channel, says when Stable will next offer an update. It does not
+offer a downgrade.
 The current source must be exercised at desktop, intermediate and phone widths,
 including manual checks, reload, preparation-to-ready and error transitions,
 keyboard focus and disabled/loading states. The panel, store and shared
@@ -91,6 +95,10 @@ queue status cannot be verified. It shows retry and dismiss controls for fresh k
 including alongside unavailable local settlement. A failed follow-up read hides
 stale actions without retracting the accepted mutation. The same card serves Overview and Notifications; its transition and
 destination editing tests preserve drafts and restore actions after a fresh read.
+The shared delivery summary distinguishes retained failures from other
+notifications still being retried, even if both counts are one.
+Keep the failure breakdown and manual recovery steps with the retained
+deliveries they describe. A dismissal can leave a retry warning active.
 The Notifications tab does not gate this independent health read on destination
 settings success. An unreadable inventory still displays the shared backup/restart
 guidance while the existing settings error withdraws destination details and controls.
@@ -6845,6 +6853,9 @@ host: logical CPUs, used-of-total RAM and disk, address; Docker host: named OS,
 RAM and disk, the engine version being in its row) and one closed "Details"
 holding every inventory section, healthy availability checks and, for the
 resource drawer, the provider "Platform details" that had their own disclosure.
+While the host drawer is open, its Hardware card follows changes to the same
+logical CPU count as the facts line. If the count becomes unavailable, the
+card shows `Unknown`.
 Facts state used amounts only while the resource is online or running and its
 memory observation, if any, is current. A row is lifted when it is warning- or
 danger-toned or carries `lift` (an available container image update), unless
@@ -8415,6 +8426,25 @@ top-level settings shell, while
 `frontend-modern/src/utils/updatesPresentation.ts` own the
 deployment-specific install guide, copy-command block, and update-channel/install
 model data plus customer-facing update status/action copy.
+
+For a Docker installation with data in the writable layer or in memory,
+the shared readiness panel shows recovery steps and a link to the
+Docker data procedure in the shipped guide. The banner and Settings
+withhold image replacement instructions for both editions. Without a
+plan, Settings offers no replacement commands. Only automatic plans
+with successful checks may say Update Ready. With a safe Community
+plan it presents the server's configured pull command and deployment
+guidance. It never assumes a container name, registry or Compose scope.
+For manual, systemd and Proxmox installations, show the action supported
+by the plan. Link to the signed manual procedure when needed. A blocked
+plan offers no installation commands. Explanatory steps are plain text.
+
+`frontend-modern/src/stores/updatePlan.ts` shares a pending plan read
+between the banner and Settings for the same update check. A new check
+can change the plan even for the same version. Discard a late answer
+for an earlier offer and close any confirmation tied to that plan.
+Retry after a failed read must request fresh checks.
+
 `updatesSettingsModel.ts` also exports `getBrokerRegistryLoginPrompt` so
 Plans & Billing's Docker Pro runtime switch card reuses the exact same
 password-free registry login sanitizer without duplicating command parsing.
@@ -10318,6 +10348,9 @@ The destinations-tab delivery log renders through the shared `Card` primitive
 in the feature-owned `AlertDeliveryLogCard`. Outcome badges use the
 plain-language labels from `alertDestinationsPresentation` rather than queue
 vocabulary. Current failures pair an emphasized cause with a short next step.
+Apprise rows identify the server or command and timeout for connection
+problems. A service error calls out possible delivery to some targets.
+Neither explanation requires opening the diagnostic disclosure.
 A later send or cancellation takes precedence over stale instructions, with
 the earlier cause still readable. Technical details use native disclosure
 and wrap long diagnostics. Batch toggles own distinct controls per attempt.

@@ -410,6 +410,9 @@ func (c *OllamaClient) SupportsThinking(model string) bool {
 
 // ollamaStreamResponse is a single chunk from the Ollama streaming API
 type ollamaStreamResponse struct {
+	// Error is how Ollama reports a failure after the 200 status was sent, for
+	// example when the model runner is killed for lack of memory.
+	Error           string            `json:"error,omitempty"`
 	Model           string            `json:"model"`
 	CreatedAt       string            `json:"created_at"`
 	Message         ollamaMessageResp `json:"message"`
@@ -539,6 +542,7 @@ func (c *OllamaClient) ChatStream(ctx context.Context, req ChatRequest, callback
 	var toolCalls []ToolCall
 	var inputTokens, outputTokens int
 	var doneReason string
+	completed := false
 
 	for {
 		var chunk ollamaStreamResponse
@@ -547,6 +551,9 @@ func (c *OllamaClient) ChatStream(ctx context.Context, req ChatRequest, callback
 				break
 			}
 			return fmt.Errorf("stream decode error: %w", err)
+		}
+		if chunk.Error != "" {
+			return fmt.Errorf("Ollama stopped during the reply: %s", chunk.Error)
 		}
 
 		// Reasoning tokens arrive in message.thinking before any content for
@@ -591,8 +598,12 @@ func (c *OllamaClient) ChatStream(ctx context.Context, req ChatRequest, callback
 			inputTokens = chunk.PromptEvalCount
 			outputTokens = chunk.EvalCount
 			doneReason = chunk.DoneReason
+			completed = true
 			break
 		}
+	}
+	if !completed {
+		return errStreamIncomplete
 	}
 
 	// Send done event

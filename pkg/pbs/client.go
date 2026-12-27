@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -540,6 +541,11 @@ func (c *Client) post(ctx context.Context, path string, data url.Values) (*http.
 	return c.request(ctx, "POST", path, data)
 }
 
+// put performs a PUT request
+func (c *Client) put(ctx context.Context, path string, data url.Values) (*http.Response, error) {
+	return c.request(ctx, "PUT", path, data)
+}
+
 // delete performs a DELETE request
 func (c *Client) delete(ctx context.Context, path string) (*http.Response, error) {
 	return c.request(ctx, "DELETE", path, nil)
@@ -590,7 +596,8 @@ func (c *Client) SetUserACL(ctx context.Context, authID, path, role string) erro
 	data.Set("path", path)
 	data.Set("role", role)
 
-	resp, err := c.post(ctx, "/access/acl", data)
+	// PBS updates ACLs with PUT; it has no POST handler on this path.
+	resp, err := c.put(ctx, "/access/acl", data)
 	if err != nil {
 		return fmt.Errorf("set ACL: %w", err)
 	}
@@ -1131,7 +1138,10 @@ func (c *Client) GetDatastoresFiltered(
 				if json.Unmarshal(gcBody, &gcResult) == nil {
 					// Calculate deduplication factor from index-data-bytes / disk-bytes
 					if gcResult.Data.DiskBytes > 0 && gcResult.Data.IndexDataBytes > 0 {
-						dedupFactor = gcResult.Data.IndexDataBytes / gcResult.Data.DiskBytes
+						// Extreme values can divide to infinity, which JSON cannot carry.
+						if factor := gcResult.Data.IndexDataBytes / gcResult.Data.DiskBytes; !math.IsInf(factor, 0) {
+							dedupFactor = factor
+						}
 						log.Debug().
 							Float64("index_bytes", gcResult.Data.IndexDataBytes).
 							Float64("disk_bytes", gcResult.Data.DiskBytes).

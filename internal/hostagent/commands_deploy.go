@@ -538,9 +538,13 @@ func (c *CommandClient) checkPulseReachabilitySSH(ctx context.Context, nodeIP, p
 	return cmd.Run() == nil
 }
 
+// writeTokenCommand makes a new file that only root can read before any of the
+// token arrives.
+const writeTokenCommand = "mkdir -p /run/pulse-agent && ( umask 077 && rm -f /run/pulse-agent/bootstrap.token && cat > /run/pulse-agent/bootstrap.token )"
+
 // writeTokenSSH writes a bootstrap token to a secure path on the target via SSH stdin.
 func (c *CommandClient) writeTokenSSH(ctx context.Context, nodeIP, token string) error {
-	cmd, err := c.sshShellCommand(ctx, nodeIP, "mkdir -p /run/pulse-agent && cat > /run/pulse-agent/bootstrap.token && chmod 600 /run/pulse-agent/bootstrap.token", true)
+	cmd, err := c.sshShellCommand(ctx, nodeIP, writeTokenCommand, true)
 	if err != nil {
 		return err
 	}

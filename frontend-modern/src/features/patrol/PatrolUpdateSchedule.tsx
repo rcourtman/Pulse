@@ -19,15 +19,18 @@ import {
   PATROL_NEEDS_PRO,
   PATROL_UPDATES_REFRESH_MS,
   canUpdateNow,
+  patrolListNote,
   describePatrolUpdateSchedule,
   patrolBackupAge,
+  patrolKeptBack,
   PatrolUpdateFields,
   suggestedPatrolUpdateSchedule,
 } from './PatrolUpdateFields';
 import { PatrolUpdateGap } from './PatrolUpdateGap';
 import {
   PATROL_CHECKS_UPDATE,
-  PATROL_WAITS_FOR_ANOTHER,
+  PATROL_STOPPED_UPDATES,
+  patrolUpdateNextStep,
   patrolWaitsForAnother,
 } from './patrolUpdateHold';
 import { sessionCanActOnPatrolActions } from './patrolSessionAccess';
@@ -125,14 +128,16 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
   };
 
   const waitsForAnother = () => Boolean(view() && patrolWaitsForAnother(view()!));
-  const waiting = (status: PatrolUpdateView['status']) =>
-    status.waiting > 1
-      ? `${status.waiting} updates are waiting.`
-      : status.waiting === 1
-        ? '1 update is waiting.'
-        : status.stale_lists
-          ? "Pulse can't tell which updates are waiting, because its package lists are missing or old. Patrol fetches new ones before it installs."
-          : 'No updates are waiting.';
+  const waiting = (status: PatrolUpdateView['status']) => {
+    const kept = patrolKeptBack(status.kept_back);
+    if (status.waiting > 0) {
+      const count = status.waiting === 1 ? '1 update is' : `${status.waiting} updates are`;
+      return [`${count} waiting.`, kept].filter(Boolean).join(' ');
+    }
+    return status.stale_lists
+      ? "Pulse can't tell which updates are waiting, because its package lists are missing or old. Patrol fetches new ones before it installs."
+      : kept || patrolListNote(status) || 'No updates are waiting.';
+  };
 
   return (
     <Show when={view()}>
@@ -157,7 +162,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                 <p>
                   {status().changed
                     ? `Patrol installs nothing here. ${status().blocked ?? ''}`
-                    : `Patrol stopped installing updates here because the last one failed. ${plan()?.last_run?.summary ?? ''}`}
+                    : `${PATROL_STOPPED_UPDATES} ${plan()?.last_run?.summary ?? ''}`}
                 </p>
                 <Show when={sessionCanActOnPatrolActions()}>
                   <Button
@@ -207,8 +212,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                             </p>
                           </Show>
                           <p classList={{ 'text-base-content': !offersPro() }}>
-                            {offersPro() ? 'With Pro, Patrol' : 'Patrol'} installs updates{' '}
-                            {describePatrolUpdateSchedule(saved())}
+                            The saved schedule is {describePatrolUpdateSchedule(saved())}
                             <Show when={saved().backup_days > 0}>
                               , with a backup from {patrolBackupAge(saved().backup_days)}
                             </Show>
@@ -221,14 +225,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                               <PatrolUpdateGap status={status()} />
                             ) : (
                               (!status().changed && status().blocked) ||
-                              [
-                                waiting(status()),
-                                waitsForAnother()
-                                  ? PATROL_WAITS_FOR_ANOTHER
-                                  : status().due && status().waiting > 0
-                                    ? `Patrol installs ${status().waiting === 1 ? 'it' : 'them'} in a few minutes.`
-                                    : '',
-                              ]
+                              [waiting(status()), patrolUpdateNextStep(current())]
                                 .filter(Boolean)
                                 .join(' ')
                             )}

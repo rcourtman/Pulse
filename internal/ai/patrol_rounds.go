@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
 	recoverymodel "github.com/rcourtman/pulse-go-rewrite/internal/recovery/model"
@@ -176,7 +177,10 @@ type patrolRoundMemory struct {
 	Security map[string]time.Time `json:"security,omitempty"`
 	Restart  time.Time            `json:"restart,omitzero"`
 	// Repair is when an install was first seen to be unfinished.
-	Repair   time.Time            `json:"repair,omitzero"`
+	Repair time.Time `json:"repair,omitzero"`
+	// Restarts is how often Docker had restarted a container that it started
+	// again a moment ago.
+	Restarts int                  `json:"restarts,omitempty"`
 	Accepted []PatrolRoundCheckID `json:"accepted,omitempty"`
 	// Open are the problems Patrol wrote in its log and that are not over.
 	Open []PatrolRoundCheckID `json:"open,omitempty"`
@@ -364,6 +368,7 @@ func (p *PatrolService) makeRound(now time.Time) {
 		agent := inside.agents[resource.ID]
 		looked.repeats = inside.guests[resource.ID]
 		looked.Checks = p.checkOnRound(resource, agent, backups[resource.ID], settling, now)
+		patrolRoundWithoutNews(resource, agent, looked.Checks)
 		if _, found := backups[resource.ID]; !found && !allBackups {
 			p.rounds.keepOpen(resource.ID, looked.Checks, PatrolRoundBackup, "Pulse can't read its backup history right now.")
 		}
@@ -374,6 +379,8 @@ func (p *PatrolService) makeRound(now time.Time) {
 					continue
 				}
 				switch {
+				case check.checkMissed && waits.State == PatrolRoundOK:
+					waits.State, waits.Summary = PatrolRoundUnknown, "Pulse can't tell which updates are waiting. Patrol couldn't check for new ones."
 				case check.behind && (waits.State == PatrolRoundNote || waits.State == PatrolRoundAttention):
 					// The count is from before the update. Look again soon.
 					waits.State, waits.Summary = PatrolRoundOK, "Patrol has just installed updates. Pulse is waiting for the next report."
@@ -496,6 +503,9 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside 
 		add(PatrolRoundHealth, state, summary)
 	} else {
 		state, summary := patrolRoundRunning(resource, settling)
+		if state == PatrolRoundOK && resource.Docker != nil && resource.Type == unifiedresources.ResourceTypeAppContainer {
+			state, summary = p.rounds.betweenRestarts(resource.ID, resource.Docker, state, summary)
+		}
 		add(PatrolRoundRunning, state, summary)
 	}
 	on := resource.Status == unifiedresources.StatusOnline || resource.Status == unifiedresources.StatusWarning
@@ -538,6 +548,42 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside 
 	return checks
 }
 
+// patrolRoundWithoutNews stops the last thing Pulse heard from counting as fine
+// once nothing that reports on a resource answers any more. Problems it already
+// knew of stay, and so do the checks that don't need a fresh report.
+func patrolRoundWithoutNews(resource unifiedresources.Resource, inside *unifiedresources.Resource, checks []PatrolRoundCheck) {
+	if !patrolRoundGoneQuiet(resource) || (inside != nil && !patrolRoundGoneQuiet(*inside)) {
+		return
+	}
+	for i := range checks {
+		check := &checks[i]
+		if check.State != PatrolRoundOK || check.ID == PatrolRoundBackup || check.ID == PatrolRoundSupport {
+			continue
+		}
+		if check.ID == PatrolRoundRunning && resource.Status == unifiedresources.StatusOnline {
+			// An availability check still reaches it.
+			continue
+		}
+		check.State, check.Summary = PatrolRoundUnknown, "Pulse isn't getting fresh data about this right now."
+	}
+}
+
+// patrolRoundGoneQuiet is true when every source that reported a resource has
+// stopped. Pulse then keeps showing what they said last.
+func patrolRoundGoneQuiet(resource unifiedresources.Resource) bool {
+	quiet := false
+	for source, sighting := range resource.SourceStatus {
+		switch {
+		case source == unifiedresources.SourceAvailability:
+		case strings.EqualFold(sighting.Status, "stale"):
+			quiet = true
+		case !sighting.LastSeen.IsZero():
+			return false
+		}
+	}
+	return quiet
+}
+
 func patrolRoundRunning(resource unifiedresources.Resource, settling bool) (PatrolRoundState, string) {
 	if resource.Type == unifiedresources.ResourceTypeAppContainer && resource.Docker != nil {
 		switch docker := resource.Docker; {
@@ -571,6 +617,31 @@ func patrolRoundRunning(resource unifiedresources.Resource, settling bool) (Patr
 	default:
 		return PatrolRoundUnknown, "Pulse can't tell whether this is running."
 	}
+}
+
+// betweenRestarts looks twice at a container that Docker restarted a moment ago.
+// Docker waits at most a minute between restarts, so one that keeps crashing is
+// running in most reports.
+func (r *patrolRounds) betweenRestarts(resourceID string, docker *unifiedresources.DockerData, state PatrolRoundState, summary string) (PatrolRoundState, string) {
+	restarts := 0
+	if alerts.DockerRestartedMomentsAgo(docker.RestartCount, docker.StartedAt, docker.UptimeSeconds) {
+		restarts = docker.RestartCount
+	}
+	var before int
+	var open bool
+	r.remember(resourceID, func(memory *patrolRoundMemory) {
+		before, memory.Restarts = memory.Restarts, restarts
+		open = slices.Contains(memory.Open, PatrolRoundRunning)
+	})
+	switch {
+	case restarts == 0:
+		return state, summary
+	case before > 0 && restarts > before:
+		return PatrolRoundAttention, "It keeps restarting."
+	case open:
+		return PatrolRoundUnknown, "It restarted a moment ago. Pulse is waiting to see whether it keeps running."
+	}
+	return state, summary
 }
 
 // patrolRoundNodeNotReady finds a node whose own agent still answers. Pulse
@@ -635,11 +706,11 @@ func patrolRoundRisk(resource unifiedresources.Resource) (PatrolRoundState, stri
 }
 
 func (p *PatrolService) patrolRoundDisk(resource unifiedresources.Resource, inside *unifiedresources.Resource, now time.Time) (PatrolRoundState, string) {
-	used, where, ok := patrolWatchDiskUse(resource)
+	used, disk, ok := patrolWatchDiskUse(resource)
 	if !ok && inside != nil {
 		// The machine's own agent sees filesystems that its host can't.
 		resource = *inside
-		used, where, ok = patrolWatchDiskUse(resource)
+		used, disk, ok = patrolWatchDiskUse(resource)
 	}
 	if !ok {
 		hint := ""
@@ -648,6 +719,7 @@ func (p *PatrolService) patrolRoundDisk(resource unifiedresources.Resource, insi
 		}
 		return PatrolRoundUnknown, "Pulse can't see disk use here." + hint
 	}
+	where := patrolDiskLocation(disk)
 	if used >= patrolRoundDiskFull {
 		return PatrolRoundAttention, fmt.Sprintf("The disk%s is %.0f%% full.", where, used)
 	}
@@ -708,6 +780,13 @@ func PatrolMachineCheckProblem(reported string) string {
 	return "Pulse can't check it for updates. The last check failed, and the Pulse agent's log on the machine has the details."
 }
 
+// PatrolLocalListsOnly says when an empty APT simulation has no evidence
+// of a refresh. A failed apt-get update can leave the old lists readable.
+func PatrolLocalListsOnly(updates *unifiedresources.AgentPackageUpdateMeta) bool {
+	return updates != nil && updates.PendingCount == 0 && updates.KeptBackCount == 0 && !updates.StaleLists &&
+		updates.APTRefreshMarkerAt.IsZero()
+}
+
 func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updates *unifiedresources.AgentPackageUpdateMeta, now time.Time) (PatrolRoundState, string) {
 	if updates == nil {
 		switch agent := resource.Agent; {
@@ -736,7 +815,10 @@ func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updat
 	var oldest time.Time
 	r.remember(resource.ID, func(memory *patrolRoundMemory) {
 		if len(waiting) == 0 {
-			memory.Security = nil
+			// Missing lists cannot tell us that a package went away.
+			if !updates.StaleLists {
+				memory.Security = nil
+			}
 			return
 		}
 		seen := make(map[string]time.Time, len(waiting))
@@ -752,20 +834,38 @@ func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updat
 		}
 		memory.Security = seen
 	})
+	// APT counts the packages it left out separately. It doesn't say why
+	// they were kept back or whether any of them are security updates.
+	kept := ""
+	if updates.KeptBackCount > 0 {
+		kept = " APT kept " + patrolCount(updates.KeptBackCount, "update", "updates") + " back."
+	}
 	if len(waiting) == 0 {
 		if updates.PendingCount > 0 {
+			if kept != "" {
+				return PatrolRoundOK, patrolCount(updates.PendingCount, "update", "updates") + " waiting." + kept
+			}
 			return PatrolRoundOK, fmt.Sprintf("No security updates waiting. %s.", patrolCount(updates.PendingCount, "other update", "other updates"))
 		}
 		if updates.StaleLists {
 			return PatrolRoundUnknown, "Pulse can't tell which updates are waiting, because its package lists are missing or over a month old. Patrol fetches new ones when it keeps this updated, or run apt-get update."
 		}
+		if updates.NeedsRepair {
+			return PatrolRoundUnknown, "Pulse can't confirm which updates are waiting while an install is unfinished."
+		}
+		if kept != "" {
+			return PatrolRoundOK, strings.TrimSpace(kept)
+		}
+		if PatrolLocalListsOnly(updates) {
+			return PatrolRoundOK, "The local package lists show no updates. Pulse can't tell when they were last refreshed."
+		}
 		return PatrolRoundOK, "No updates waiting."
 	}
 	summary := patrolCount(len(waiting), "security update", "security updates") + " waiting"
 	if age := now.Sub(oldest); age >= patrolRoundSecurityGrace {
-		return PatrolRoundAttention, fmt.Sprintf("%s, for %s now.", summary, formatPatrolWatchAge(age))
+		return PatrolRoundAttention, fmt.Sprintf("%s, for %s now.", summary, formatPatrolWatchAge(age)) + kept
 	}
-	return PatrolRoundNote, summary + "."
+	return PatrolRoundNote, summary + "." + kept
 }
 
 // PatrolPackagesNeedRepair is why nothing can be installed on a machine where an
@@ -798,9 +898,13 @@ func (r *patrolRounds) restart(resourceID string, updates *unifiedresources.Agen
 		return "", "", false
 	}
 	var since time.Time
+	var cleared bool
 	r.remember(resourceID, func(memory *patrolRoundMemory) {
 		switch {
 		case !updates.RebootRequired:
+			// One passing check closes the log entry and ends any acceptance.
+			// An absent check means we couldn't look.
+			cleared = slices.Contains(memory.Open, PatrolRoundRestart) || slices.Contains(memory.Accepted, PatrolRoundRestart)
 			memory.Restart = time.Time{}
 		case memory.Restart.IsZero():
 			memory.Restart = now
@@ -808,7 +912,7 @@ func (r *patrolRounds) restart(resourceID string, updates *unifiedresources.Agen
 		since = memory.Restart
 	})
 	if !updates.RebootRequired {
-		return "", "", false
+		return PatrolRoundOK, "It no longer needs a restart.", cleared
 	}
 	if age := now.Sub(since); age >= patrolRoundRestartGrace {
 		return PatrolRoundAttention, "It has needed a restart for " + formatPatrolWatchAge(age) + " to finish installing updates.", true
@@ -970,7 +1074,7 @@ func (r *patrolRounds) finish(round *PatrolRound, now time.Time) {
 		})
 		memory.SeenAt = now
 		memory.Open = r.follow(looked, memory.Open, first, now)
-		if len(memory.Security) > 0 || !memory.Restart.IsZero() || !memory.Repair.IsZero() || len(memory.Accepted) > 0 || len(memory.Open) > 0 {
+		if len(memory.Security) > 0 || !memory.Restart.IsZero() || !memory.Repair.IsZero() || memory.Restarts > 0 || len(memory.Accepted) > 0 || len(memory.Open) > 0 {
 			next[looked.ResourceID] = memory
 		}
 	}

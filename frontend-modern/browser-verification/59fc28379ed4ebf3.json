@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "faee268fc50fcce4194be8e7ad75ba4db574fc2f",
+  "verified_at": "2026-12-26T12:26:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/Storage.tsx",
+    "frontend-modern/src/components/Storage/StoragePageControls.tsx",
+    "frontend-modern/src/components/Storage/storagePageState.ts",
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts",
+    "frontend-modern/src/components/Storage/useStorageSummaryCharts.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/Storage.tsx": "502b6be66d3819df60b74fef6fd46427edfb3c037e0f2d67532858957c16d171",
+    "frontend-modern/src/components/Storage/StoragePageControls.tsx": "fc1df94d424b9881be11407d7f44599e7101beb44186ecee7387bc7d8d991f20",
+    "frontend-modern/src/components/Storage/storagePageState.ts": "6e7808978628cadd9b2d9ff2392e2d2657de3e4600e8d82c9dfad2cc3473feee",
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts": "d6081a95b338d1bba69e6476e9cbef23e7cd0f9dbdee47a6fa265ac9100dcdc3",
+    "frontend-modern/src/components/Storage/useStorageSummaryCharts.ts": "1a1edcfc6775d049ca66a111d15912e4f88fa1f4246828ebec36666aec15976d"
+  },
+  "routes": [
+    "/proxmox/storage",
+    "/proxmox/storage?node=agent-af80c3f241534da0",
+    "/proxmox/storage?node=east-pve&tab=disks&keep=link",
+    "/proxmox/storage?node=west-pve&tab=disks&keep=saved",
+    "/proxmox/storage?node=unknown-on-return",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 820,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 727
+    }
+  ],
+  "states": [
+    "The default toolbar stayed unchanged for absent, blank and all selections. A linked node stayed visible with narrow filters collapsed or expanded and as a read-only label in kiosk mode.",
+    "Unified and provider IDs isolated pools, shared storage, disks and growth for two sites with the same native hostname. Renaming the east host to Factory floor preserved its scope.",
+    "Unknown, removed, nameless, guest and display-only IDs kept their scope with no matching rows. A host without disks retained its pools. Restoring inventory recovered the linked host.",
+    "Delayed inventory showed no foreign rows. A failed chart request left growth unavailable until reload. A late response did not overwrite the newer selection."
+  ],
+  "interactions": [
+    "Opened and reloaded pool and disk links. Compared visible rows and chart requests with direct scoped results. Navigated to Overview and back without a background storage request.",
+    "Combined search, status, grouping, sort and disk filters. Removed only Node by keyboard, pointer and touch, then checked search focus, retained filters and unrelated query parameters. Checked Clear filters and Reset filters separately.",
+    "Opened and dismissed Status, View and pool details. Checked Escape, outside clicks, focus return, conflicting resource links, long filter labels, visible controls and horizontal overflow."
+  ]
+}

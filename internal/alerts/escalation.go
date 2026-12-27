@@ -116,6 +116,10 @@ func (m *Manager) applyEscalations() []escalationDiagnostic {
 				// Update alert escalation state
 				alert.LastEscalation = i + 1
 				alert.EscalationTimes = append(alert.EscalationTimes, now)
+				if alert.CriticalNotice == criticalNoticeSent && NormalizeAlertLevel(alert.Level) != AlertLevelCritical {
+					// Like a reminder, it tells people that the alert eased.
+					alert.CriticalNotice = criticalNoticeEased
+				}
 
 				if info {
 					diagnostics = append(diagnostics, escalationDiagnostic{

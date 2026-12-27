@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentupdate"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/fleethealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
@@ -32,6 +33,7 @@ const (
 
 	AgentFleetReasonUpdateDisabled          = "agent_update_disabled"
 	AgentFleetReasonUpdateFailed            = "agent_update_failed"
+	AgentFleetReasonUpdateWaitingForSpace   = "agent_update_waiting_for_space"
 	AgentFleetReasonUpdateStateUnknown      = "agent_update_state_unknown"
 	AgentFleetReasonUpdatePlatformUnknown   = "agent_update_platform_unknown"
 	AgentFleetReasonUpdateStateUnverified   = "agent_update_installer_state_unverified"
@@ -813,6 +815,18 @@ func diagnoseAgentVersion(subject agentFleetSubject, targetVersion string) []Age
 	}
 
 	if fleethealth.DeriveAgentVersionDrift(agentVersion, targetVersion) == fleethealth.AgentVersionBehind {
+		// The version gap and the full volume are one problem. Offering a
+		// second installer cannot clear it. Keep unrelated repairs separate.
+		if subject.host != nil {
+			if update := subject.host.AgentUpdate; update != nil && strings.EqualFold(strings.TrimSpace(update.State), agentupdate.UpdateStateWaitingForSpace) {
+				return []AgentFleetDiagnosticReason{{
+					Code:     AgentFleetReasonUpdateWaitingForSpace,
+					Severity: AgentFleetStatusWarning,
+					Message:  "Free disk space on this machine to update the agent.",
+					Evidence: nonEmptyStrings(safeDiagnosticError(update.LastError)),
+				}}
+			}
+		}
 		return []AgentFleetDiagnosticReason{{
 			Code:     "agent_version_stale",
 			Severity: AgentFleetStatusWarning,
@@ -836,9 +850,11 @@ func diagnoseAgentUpdate(subject agentFleetSubject, targetVersion string) []Agen
 	state := strings.ToLower(strings.TrimSpace(update.State))
 	evidence := updateStatusEvidence(update)
 	switch state {
-	case "", "idle", "checking", "update-available", "updating":
+	case "", agentupdate.UpdateStateIdle, agentupdate.UpdateStateChecking, agentupdate.UpdateStateUpdateAvailable, agentupdate.UpdateStateUpdating:
 		return nil
-	case "disabled":
+	case agentupdate.UpdateStateWaitingForSpace:
+		return nil // Only relevant to a pending upgrade, handled by diagnoseAgentVersion.
+	case agentupdate.UpdateStateDisabled:
 		if fleethealth.DeriveAgentVersionDrift(subject.version, targetVersion) != fleethealth.AgentVersionBehind {
 			return nil
 		}
@@ -848,7 +864,7 @@ func diagnoseAgentUpdate(subject agentFleetSubject, targetVersion string) []Agen
 			Message:  "The agent is behind the update target and its automatic updater is disabled.",
 			Evidence: evidence,
 		}}
-	case "error":
+	case agentupdate.UpdateStateError:
 		return []AgentFleetDiagnosticReason{{
 			Code:     AgentFleetReasonUpdateFailed,
 			Severity: AgentFleetStatusWarning,

@@ -23,6 +23,7 @@ step() { printf '%s\n' "$1" >> "$FIXTURE/calls"; [[ "$1" != "$FAULT" ]]; }
 mkdir() { step "mkdir:${@: -1}" || return 23; command mkdir "$@"; }
 chown() { step "chown:${@: -1}" || return 23; }
 chmod() { step "chmod:${@: -1}" || return 23; command chmod "$@"; }
+run_as_pulse() { shift; "$@"; }
 chown_install_dir_for_pulse() { step install-owner || return 23; }
 cat() { step env-write || return 23; command cat "$@"; }
 '''

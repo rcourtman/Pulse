@@ -7477,7 +7477,8 @@
       "lane": "L6",
       "contract": "docs/release-control/v6/internal/subsystems/notifications.md",
       "owned_prefixes": [
-        "internal/notifications/"
+        "internal/notifications/",
+        "tests/integration/notification-delivery/"
       ],
       "owned_files": [
         "frontend-modern/src/api/notifications.ts",
@@ -7536,6 +7537,19 @@
             "allow_same_subsystem_tests": false,
             "test_prefixes": [
               "internal/notifications/"
+            ],
+            "exact_files": []
+          },
+          {
+            "id": "notification-receiver-matrix",
+            "label": "isolated notification delivery fixtures",
+            "match_prefixes": [
+              "tests/integration/notification-delivery/"
+            ],
+            "match_files": [],
+            "allow_same_subsystem_tests": false,
+            "test_prefixes": [
+              "tests/integration/notification-delivery/__tests__/"
             ],
             "exact_files": []
           }

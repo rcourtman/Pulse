@@ -216,6 +216,13 @@ export const EN_MESSAGES = {
     'Pulse is still detecting the alerts below, but nobody is being notified about them.',
   'alerts.delivery.paused.consequence.overviewDetectionOff':
     'Pulse is not raising new alerts while they are switched off, so nobody is being notified.',
+  'alerts.overview.removeDockerHost.label': 'Remove host',
+  'alerts.overview.removeDockerHost.online': '{name} is reporting again, so it was not removed.',
+  'alerts.overview.removeDockerHost.title': 'Remove {name} from Pulse?',
+  'alerts.overview.removeDockerHost.description':
+    'Use this when the host is gone for good. Pulse closes its alerts and removes it from Docker. If it comes back later, its agent may need to be installed again. If the machine is only switched off, snooze the alert instead.',
+  'alerts.overview.removeDockerHost.done': '{name} removed from Pulse',
+  'alerts.overview.removeDockerHost.failed': 'Could not remove the host.',
   'alerts.overview.snooze.description':
     'Pause notifications and escalation for this incident. Monitoring continues and resolution is still detected.',
   'alerts.overview.snooze.option.eightHours': 'For 8 hours',
@@ -821,6 +828,12 @@ export const ALERTS_OVERVIEW_MIGRATED_MESSAGE_KEYS = [
   'alerts.delivery.paused.consequence.destinationsDetectionOff',
   'alerts.delivery.paused.consequence.overview',
   'alerts.delivery.paused.consequence.overviewDetectionOff',
+  'alerts.overview.removeDockerHost.label',
+  'alerts.overview.removeDockerHost.online',
+  'alerts.overview.removeDockerHost.title',
+  'alerts.overview.removeDockerHost.description',
+  'alerts.overview.removeDockerHost.done',
+  'alerts.overview.removeDockerHost.failed',
   'alerts.overview.snooze.description',
   'alerts.overview.snooze.option.eightHours',
   'alerts.overview.snooze.option.oneHour',

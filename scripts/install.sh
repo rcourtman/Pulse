@@ -292,7 +292,11 @@ curl_with_pulse_token() {
     config_file=$(mktemp)
     TMP_FILES+=("$config_file")
     chmod 600 "$config_file"
-    printf 'header = "X-API-Token: %s"\n' "$PULSE_TOKEN" > "$config_file"
+    local header_token=""
+    # Keep the saved value literal inside curl's quoted config syntax.
+    header_token="${PULSE_TOKEN//\\/\\\\}"
+    header_token="${header_token//\"/\\\"}"
+    printf 'header = "X-API-Token: %s"\n' "$header_token" > "$config_file"
     if curl -q --config "$config_file" "$@"; then
         curl_rc=0
     else
@@ -455,7 +459,7 @@ redact_token() {
     # Replace token values with redacted placeholder in log output
     local msg="$1"
     if [[ -n "$PULSE_TOKEN" ]]; then
-        msg="${msg//$PULSE_TOKEN/[REDACTED]}"
+        msg="${msg//"$PULSE_TOKEN"/[REDACTED]}"
     fi
     if [[ -n "$TOKEN_FILE_PATH" ]]; then
         msg="${msg//$TOKEN_FILE_PATH/[token-file]}"
@@ -806,10 +810,14 @@ run_collector_lifecycle_read() {
 
     [[ -n "$lifecycle_binary" && $# -ge 1 ]] || return 1
     if command -v timeout >/dev/null 2>&1 && timeout -k 1 5 true >/dev/null 2>&1; then
-        answer=$(timeout -k 1 "${COLLECTOR_LIFECYCLE_READ_TIMEOUT_SECONDS:-10}" "$lifecycle_binary" "$@" </dev/null 2>/dev/null) || return 1
+        set -- timeout -k 1 "${COLLECTOR_LIFECYCLE_READ_TIMEOUT_SECONDS:-10}" "$lifecycle_binary" "$@"
     else
-        answer=$("$lifecycle_binary" "$@" </dev/null 2>/dev/null) || return 1
+        set -- "$lifecycle_binary" "$@"
     fi
+    # Older readers can emit a NUL from damaged state. Bash silently drops
+    # it during command substitution. Map it to a rejected byte first and
+    # preserve the reader's failure even if it printed part of a value.
+    answer=$(set -o pipefail; "$@" </dev/null 2>/dev/null | LC_ALL=C tr '\000' '\r') || return 1
     [[ -n "$answer" && ${#answer} -le 4096 && "$answer" != *$'\n'* && "$answer" != *$'\r'* ]] || return 1
     printf '%s\n' "$answer"
 }
@@ -4394,15 +4402,9 @@ nas_agent_removal_paths_safe() {
     fi
 }
 
-# Filter only exact generated entries. Never evaluate boot text or remove every
-# line containing pulse-agent; that also deletes unrelated tools and installs.
-# status returns one fixed word, never the source (which may contain secrets).
-filter_nas_agent_boot_file() {
-    local platform="$1" path="$2" mode="$3" size="" text_size="" expected="" expected_v5="" last="" unraid_launch=""
-    if [[ ! -e "$path" && ! -L "$path" ]]; then
-        [[ "$mode" != status ]] || printf 'absent\n'
-        return 0
-    fi
+# Validate raw bytes before any line reader can discard part of a record.
+validate_nas_agent_boot_text() {
+    local path="$1" size="" text_size="" last=""
     nas_agent_removal_file_safe "$path" || return 1
     size=$(wc -c < "$path") || return 1
     [[ "$size" =~ ^[[:space:]]*([0-9]+)[[:space:]]*$ && ${BASH_REMATCH[1]} -le 1048576 ]] || return 1
@@ -4412,7 +4414,19 @@ filter_nas_agent_boot_file() {
     fi
     # BusyBox awk rejects a pattern containing NUL, so NUL bytes are found here.
     text_size=$(LC_ALL=C tr -d '\000' < "$path" | wc -c) || return 1
-    (( size == text_size )) || return 1
+    (( size == text_size ))
+}
+
+# Filter only exact generated entries. Never evaluate boot text or remove every
+# line containing pulse-agent. That also deletes unrelated tools and installs.
+# status returns one fixed word, never the source (which may contain secrets).
+filter_nas_agent_boot_file() {
+    local platform="$1" path="$2" mode="$3" expected="" expected_v5="" unraid_launch=""
+    if [[ ! -e "$path" && ! -L "$path" ]]; then
+        [[ "$mode" != status ]] || printf 'absent\n'
+        return 0
+    fi
+    validate_nas_agent_boot_text "$path" || return 1
     if [[ "$platform" == QNAP ]]; then
         expected=$(render_qnap_autorun_block "$STATE_DIR/start-pulse-agent.sh") || return 1
         expected_v5=$(render_qnap_autorun_block "$STATE_DIR/start-pulse-agent.sh" v5-root-log &&
@@ -4689,8 +4703,24 @@ render_unraid_go_launch() {
     printf 'bash %q >> %q 2>&1 &\n' "$1" "/var/log/${AGENT_NAME}.log"
 }
 
-# go belongs to the operator. Only exact generated entries may be replaced;
-# a line mentioning a wrapper can also run unrelated jobs. Unknown launches
+# Some Bash versions silently accept EOF in a here-document. Check the file
+# as a script and again inside a complete compound command. If the input
+# consumes the closing fi, the parser must reject the unfinished command.
+# Neither pass runs the operator's boot commands.
+unraid_go_syntax_complete() {
+    local path="$1" diagnostics="$2"
+    if ! bash -n "$path" > "$diagnostics" 2>&1 || [[ -s "$diagnostics" ]]; then
+        return 1
+    fi
+    (
+        set -o pipefail
+        { printf 'if :\nthen\n:\n' && cat "$path" && printf 'fi\n'; } |
+            bash -n > "$diagnostics" 2>&1
+    ) && [[ ! -s "$diagnostics" ]]
+}
+
+# The boot script belongs to the operator. Only exact generated entries may be replaced.
+# A line mentioning a wrapper can also run unrelated jobs. Unknown launches
 # need reconciliation, not deletion. Stage on the boot filesystem and parse
 # without execution before replacing the original. Normalise CRLF as Unraid's
 # fromdos does, but do not turn an incomplete last line into admitted content.
@@ -4761,8 +4791,16 @@ write_unraid_go_entry() {
                 return 1
             fi
         fi
-        if ! LC_ALL=C awk '{ sub(/\r$/, ""); print }' "$staging/original" > "$staging/normalised"; then
-            UNRAID_GO_FAILURE_REASON="failed to normalise line endings in ${go_script}"
+        if ! validate_nas_agent_boot_text "$staging/original" ||
+           ! LC_ALL=C awk '{ sub(/\r$/, ""); print }' "$staging/original" > "$staging/normalised"; then
+            UNRAID_GO_FAILURE_REASON="could not read ${go_script} as complete text"
+            [[ "$mode" != preflight ]] || rm -rf -- "$staging"
+            return 1
+        fi
+        # Appending a marker can accidentally close an unfinished here-document
+        # or be consumed by a continued line. Check the input on its own first.
+        if ! unraid_go_syntax_complete "$staging/normalised" "$staging/parse-errors"; then
+            UNRAID_GO_FAILURE_REASON="${go_script} contains an incomplete command or has a shell syntax error"
             [[ "$mode" != preflight ]] || rm -rf -- "$staging"
             return 1
         fi
@@ -4773,15 +4811,13 @@ write_unraid_go_entry() {
             return 1
         fi
         # An exact launch inside a heredoc, quote, compound or continued line
-        # is not an owned top-level command. Parse each bounded prefix without
-        # execution; even a successful parse with a heredoc warning is unsure.
+        # is not an owned top-level command. Parse each bounded prefix.
         while IFS= read -r prefix; do
             [[ -n "$prefix" ]] || continue
             if ! [[ "$prefix" =~ ^[0-9]+$ ]] ||
                ! head -n "$prefix" "$staging/normalised" > "$staging/prefix" ||
                [[ "$(tail -n 1 "$staging/prefix")" == *\\ ]] ||
-               ! bash -n "$staging/prefix" > "$staging/parse-errors" 2>&1 ||
-               [[ -s "$staging/parse-errors" ]]; then
+               ! unraid_go_syntax_complete "$staging/prefix" "$staging/parse-errors"; then
                 UNRAID_GO_FAILURE_REASON="${go_script} has a Pulse Agent entry inside a compound, quoted, or continued shell block, or has a shell syntax error"
                 [[ "$mode" != preflight ]] || rm -rf -- "$staging"
                 return 1
@@ -4817,7 +4853,7 @@ write_unraid_go_entry() {
         [[ "$mode" != preflight ]] || rm -rf -- "$staging"
         return 1
     fi
-    if ! bash -n "$staging/updated" > "$staging/parse-errors" 2>&1 || [[ -s "$staging/parse-errors" ]]; then
+    if ! unraid_go_syntax_complete "$staging/updated" "$staging/parse-errors"; then
         UNRAID_GO_FAILURE_REASON="updated ${go_script} failed bash syntax check"
         [[ "$mode" != preflight ]] || rm -rf -- "$staging"
         return 1
@@ -6745,6 +6781,8 @@ read_collector_token_file_safely() {
     local collector_uid=""
     local token_value=""
     local token_size=""
+    local consumed_bytes=0
+    local LC_ALL=C
     local -a token_args
 
     [[ -n "$token_path" && "$token_path" == /* ]] || return 1
@@ -6777,9 +6815,16 @@ read_collector_token_file_safely() {
     # command. Only a private regular file under a trusted parent can use this
     # compatibility path; collector-owned state requires the Go reader.
     if trusted_private_lifecycle_regular_file "$token_path"; then
-        token_size=$(wc -c < "$token_path" 2>/dev/null | tr -d ' ' || true)
+        token_size=$(stat -c '%s' "$token_path" 2>/dev/null || stat -f '%z' "$token_path" 2>/dev/null) || return 1
         [[ "$token_size" =~ ^[0-9]+$ && "$token_size" -ge 1 && "$token_size" -le 4096 ]] || return 1
-        IFS= read -r token_value < "$token_path" || true
+        # A legacy file is one credential. Do not silently accept a prefix
+        # before a second line or discard an embedded NUL during recovery.
+        if IFS= read -r -n 4097 token_value < "$token_path"; then
+            consumed_bytes=$((${#token_value} + 1))
+        else
+            consumed_bytes=${#token_value}
+        fi
+        [[ "$token_size" -eq "$consumed_bytes" ]] || return 1
         if [[ -n "$token_value" && "$token_value" != *$'\r'* && "$token_value" != *$'\n'* ]]; then
             printf '%s\n' "$token_value"
             return 0
@@ -7212,6 +7257,11 @@ if [[ "$UNINSTALL" != "true" && "$PREFLIGHT_ONLY" != "true" ]] &&
 fi
 
 # --- Installed Lifecycle State Recovery ---
+local reuse_existing_token=false
+if [[ "$UPDATE_ONLY" == "true" && -z "$PULSE_TOKEN" ]]; then
+    reuse_existing_token=true
+fi
+
 # An explicit state directory is authoritative. Without one, inspect the active
 # process/service first so a custom installation wins over stale default-path
 # artifacts, then merge its canonical connection.env and agent-id state.
@@ -7779,10 +7829,22 @@ fi
 auto_enable_insecure_for_plain_http_url
 verify_pinned_server_certificate
 
-# Validate token format when present (should be hex string, typically 64 chars)
-if [[ -n "$PULSE_TOKEN" && ! "$PULSE_TOKEN" =~ ^[a-fA-F0-9]+$ ]]; then
-    fail "Invalid token format. Token should be a hexadecimal string."
-fi
+# Validate token format after selecting the connection to keep.
+validate_installer_token() {
+    local LC_ALL=C
+    [[ -n "$PULSE_TOKEN" ]] || return 0
+    if [[ "$reuse_existing_token" == "true" ]]; then
+        # v5 allowed a custom primary token. The agent sends its literal
+        # value in X-API-Token, so keep punctuation in a saved token.
+        if [[ ${#PULSE_TOKEN} -gt 4096 || "$PULSE_TOKEN" == *[![:print:]]* ||
+              "$PULSE_TOKEN" == ' '* || "$PULSE_TOKEN" == *' ' ]]; then
+            fail "The saved agent token is invalid. Use a new agent token to reconnect this machine."
+        fi
+    elif [[ ! "$PULSE_TOKEN" =~ ^[a-fA-F0-9]+$ ]]; then
+        fail "Invalid token format. Token should be a hexadecimal string."
+    fi
+}
+validate_installer_token
 
 # Validate interval format
 if [[ ! "$INTERVAL" =~ ^[0-9]+[smh]?$ ]]; then

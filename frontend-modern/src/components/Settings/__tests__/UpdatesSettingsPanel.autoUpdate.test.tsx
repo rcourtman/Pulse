@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { UpdateInfo, UpdatePlan } from '@/api/updates';
 import type { AutoUpdateCapability } from '@/types/config';
 import { UPDATES_PANEL_COPY } from '@/utils/updatesPresentation';
 import { UpdatesSettingsPanel } from '../UpdatesSettingsPanel';
@@ -16,6 +17,9 @@ describe('UpdatesSettingsPanel automatic update controls', () => {
       initialAutoUpdate?: boolean;
       capability?: AutoUpdateCapability | null;
       envLocked?: boolean;
+      docker?: boolean;
+      offer?: UpdateInfo;
+      plan?: UpdatePlan;
     } = {},
   ) => {
     const [updateChannel, setUpdateChannel] = createSignal<'stable' | 'rc'>(
@@ -34,12 +38,12 @@ describe('UpdatesSettingsPanel automatic update controls', () => {
           version: '6.10.0-beta.3',
           build: 'release',
           runtime: 'go',
-          isDocker: false,
+          isDocker: Boolean(options.docker),
           isSourceBuild: false,
           isDevelopment: false,
-          deploymentType: 'systemd',
+          deploymentType: options.docker ? 'docker' : 'systemd',
         })}
-        updateInfo={() => null}
+        updateInfo={() => options.offer ?? null}
         checkingForUpdates={() => false}
         updateChannel={updateChannel}
         setUpdateChannel={setUpdateChannel}
@@ -55,7 +59,7 @@ describe('UpdatesSettingsPanel automatic update controls', () => {
         }
         checkForUpdates={vi.fn().mockResolvedValue(undefined)}
         setHasUnsavedChanges={setHasUnsavedChanges}
-        updatePlan={() => null}
+        updatePlan={() => options.plan ?? null}
         onInstallUpdate={vi.fn()}
         isInstalling={() => false}
       />
@@ -85,6 +89,45 @@ describe('UpdatesSettingsPanel automatic update controls', () => {
     expect(state.previewConsent()).toBe(true);
     expect(toggle.checked).toBe(true);
     expect(screen.getByText(UPDATES_PANEL_COPY.autoUpdatePreviewScheduleNote)).toBeInTheDocument();
+  });
+
+  it.each([true, false])('respects a Docker storage block (capability %s)', (known) => {
+    mountPanel({
+      docker: true,
+      capability: known ? { supported: false, previewSupported: false, reason: 'docker' } : null,
+      offer: {
+        available: true,
+        currentVersion: '6.10.0-beta.3',
+        latestVersion: '6.11.0',
+        releaseNotes: '',
+        downloadUrl: '',
+        isMajorUpgrade: false,
+        isPrerelease: false,
+      },
+      plan: {
+        canAutoUpdate: false,
+        requiresRoot: false,
+        rollbackSupport: false,
+        readiness: {
+          status: 'blocked',
+          summary: 'Protect the data',
+          checks: [
+            {
+              id: 'container-data-persistence',
+              title: 'Container data persistence',
+              status: 'blocked',
+              summary: 'Keep this container',
+            },
+          ],
+        },
+      },
+    });
+    expect(screen.getByText('Keep this container')).toBeInTheDocument();
+    expect(screen.getByTestId('updates-auto-check-toggle')).toBeDisabled();
+    expect(document.body).not.toHaveTextContent(/recreate the container|docker (rm|stop|pull)/i);
+    expect(screen.getByTestId('updates-auto-update-unsupported-notice')).toHaveTextContent(
+      /persistent storage.*full backup/i,
+    );
   });
 
   it('disables the toggle and explains why on Docker, Pro, and outdated host helpers', () => {

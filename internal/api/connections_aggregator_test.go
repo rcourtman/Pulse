@@ -668,6 +668,22 @@ func TestBuildConnections_AgentHostProfileFromUnraidStorageFacts(t *testing.T) {
 	}
 }
 
+func TestConnectionFleetUpdateWaitingForSpace(t *testing.T) {
+	conn := Connection{
+		Type: ConnectionTypeAgent, AgentVersion: "6.0.0", ExpectedAgentVersion: "6.0.3",
+		AgentUpdateAvailable: true,
+		AgentUpdate:          &ConnectionAgentUpdateStatus{State: "waiting-for-space", AutoUpdate: true},
+	}
+	if got := connectionFleetUpdateStatus(conn); got != "waiting-for-space" {
+		t.Fatalf("status with a pending update = %q", got)
+	}
+	conn.AgentUpdateAvailable = false
+	conn.ExpectedAgentVersion = conn.AgentVersion
+	if got := connectionFleetUpdateStatus(conn); got != fleetStateCurrent {
+		t.Fatalf("status after rollback = %q", got)
+	}
+}
+
 func TestBuildConnections_AgentVersionUpdateAvailability(t *testing.T) {
 	now := time.Now()
 	in := aggregatorInputs{

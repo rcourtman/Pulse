@@ -1,7 +1,8 @@
 package discovery
 
 import (
-	"reflect"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,13 +13,12 @@ import (
 
 type recordedDiscoveryEvents struct {
 	orgIDs []string
-	types  []string
+	msgs   []websocket.Message
 }
 
-func (r *recordedDiscoveryEvents) BroadcastToTenant(orgID string, data interface{}) {
-	msg := data.(websocket.Message)
+func (r *recordedDiscoveryEvents) BroadcastMessageToTenant(orgID string, msg websocket.Message) {
 	r.orgIDs = append(r.orgIDs, orgID)
-	r.types = append(r.types, msg.Type)
+	r.msgs = append(r.msgs, msg)
 }
 
 func TestDiscoveryCallbacksKeepOwningOrganization(t *testing.T) {
@@ -33,14 +33,25 @@ func TestDiscoveryCallbacksKeepOwningOrganization(t *testing.T) {
 				}}, nil
 			}
 			service.performScan()
-			want := []string{"discovery_started", "discovery_server_found", "discovery_progress", "discovery_update", "discovery_complete"}
-			if !reflect.DeepEqual(events.types, want) {
-				t.Fatalf("callback events = %v, want %v", events.types, want)
+			if len(events.msgs) != 1 || events.msgs[0].Type != "discovery_update" {
+				t.Fatalf("events = %+v, want one discovery_update", events.msgs)
 			}
-			for i, got := range events.orgIDs {
-				if got != orgID {
-					t.Errorf("%s targets org %q, want %q", events.types[i], got, orgID)
+			if events.orgIDs[0] != orgID {
+				t.Errorf("event targets org %q, want %q", events.orgIDs[0], orgID)
+			}
+			// Everyone who may read monitoring data receives this message.
+			// The addresses and products a scan found are for administrators.
+			wire, err := json.Marshal(events.msgs[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, private := range []string{"192.0.2", "8006", "pve", "servers", "subnet", "environment"} {
+				if strings.Contains(string(wire), private) {
+					t.Errorf("live update carries scan details (%q): %s", private, wire)
 				}
+			}
+			if result, _ := service.GetCachedResult(); len(result.Servers) != 1 {
+				t.Errorf("result for /api/discover = %+v, want the server found", result)
 			}
 		})
 	}

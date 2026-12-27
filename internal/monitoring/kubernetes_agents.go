@@ -340,10 +340,22 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 	// The pod model has no room for "rate unknown". Carry it to history beside
 	// the pods so an idle pod is recorded as idle and a missing one is not.
 	podNetworkValidity := make([]models.IORateValidity, len(pods))
+	// Pods beyond the limit are listed and alerted on, without rates or charts.
+	podFollowed := make([]bool, len(pods))
+	seriesTokenID := ""
+	if tokenRecord != nil {
+		seriesTokenID = strings.TrimSpace(tokenRecord.ID)
+	}
+	seriesOwner := reportedSeriesOwnerKey("kubernetes", seriesTokenID, identifier)
+	for i := range pods {
+		metricID := kubernetesPodMetricID(clusterKey, pods[i])
+		podFollowed[i] = metricID != "" &&
+			m.reportedSeries.admit(seriesOwner, metricID, maxKubernetesSeriesPerAgent, receivedAt)
+	}
 	if m.rateTracker != nil {
 		for i := range pods {
 			metricID := kubernetesPodMetricID(clusterKey, pods[i])
-			if metricID == "" {
+			if !podFollowed[i] {
 				continue
 			}
 			currentMetrics := IOMetrics{
@@ -474,7 +486,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		onboarding.Accepted(m.GetOrgID(), receivedAt)
 	}
 	m.state.SetConnectionHealth(kubernetesConnectionPrefix+identifier, true)
-	m.recordKubernetesPodMetrics(cluster, podNetworkValidity, receivedAt)
+	m.recordKubernetesPodMetrics(cluster, podNetworkValidity, podFollowed, receivedAt)
 	m.refreshUnifiedResourceStoreAfterAgentReport()
 
 	return cluster, nil
@@ -1134,7 +1146,7 @@ func nodeCapacityMemory(nodes map[string]models.KubernetesNode, nodeName string)
 	return 0
 }
 
-func (m *Monitor) recordKubernetesPodMetrics(cluster models.KubernetesCluster, networkValidity []models.IORateValidity, timestamp time.Time) {
+func (m *Monitor) recordKubernetesPodMetrics(cluster models.KubernetesCluster, networkValidity []models.IORateValidity, followed []bool, timestamp time.Time) {
 	if m == nil {
 		return
 	}
@@ -1151,7 +1163,7 @@ func (m *Monitor) recordKubernetesPodMetrics(cluster models.KubernetesCluster, n
 
 	for i, pod := range cluster.Pods {
 		metricID := kubernetesPodMetricID(cluster, pod)
-		if metricID == "" {
+		if metricID == "" || !followed[i] {
 			continue
 		}
 

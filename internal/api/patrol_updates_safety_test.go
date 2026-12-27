@@ -181,3 +181,42 @@ func TestPatrolRefusesABackupRuleItCannotKeep(t *testing.T) {
 		t.Fatalf("%d %s", response.Code, response.Body)
 	}
 }
+
+// Every image update gives a container a new ID. A lock somebody set has to
+// hold on that one too, or the schedule that came along installs anyway.
+func TestPatrolUpdatesRespectTheLockOfARecreatedContainer(t *testing.T) {
+	recreated := func(carry bool) (*updateInstallerFixture, *fakeDockerActionAgentCommander) {
+		f := newUpdateInstallerFixture(t, func(resource *unified.Resource) {
+			*resource = dockerContainerUpdateActionResource("app-container:radarr-2", "docker", time.Now().UTC())
+			resource.Capabilities[len(resource.Capabilities)-1].AutoAuthorization = unified.AutoAuthorizeLowRisk
+		})
+		agent := &fakeDockerActionAgentCommander{}
+		h := f.installer.resources
+		h.SetActionExecutor(newRoutedActionExecutor(h, newDockerContainerActionExecutor(h, agent)))
+		f.plan.ResourceID = "app-container:radarr-2"
+		if err := f.store.SetResourceOperatorState(unified.ResourceOperatorState{CanonicalID: "app-container:radarr-1", NeverAutoRemediate: true, SetAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+		locks := patrolChangeLocks{orgID: "default", resources: h}
+		if locked, err := locks.Locked(); err != nil || len(locked) != 1 || locked[0] != "app-container:radarr-1" {
+			t.Fatalf("locked = %v, %v", locked, err)
+		}
+		if carry {
+			if err := locks.Carry("app-container:radarr-1", "app-container:radarr-2", time.Now()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return f, agent
+	}
+	f, agent := recreated(false)
+	if run, _ := f.install(true); len(agent.typedUpdateCalls) != 1 {
+		t.Fatalf("without a lock nothing holds it back: %+v", run)
+	}
+	f, agent = recreated(true)
+	if status := f.installer.UpdateStatus(t.Context(), f.plan.ResourceID); !strings.Contains(status.Blocked, "never be changed automatically") {
+		t.Fatalf("status = %+v", status)
+	}
+	if run, _ := f.install(true); run.State != ai.PatrolUpdateSkipped || len(agent.typedUpdateCalls) != 0 {
+		t.Fatalf("run = %+v, %d requests", run, len(agent.typedUpdateCalls))
+	}
+}

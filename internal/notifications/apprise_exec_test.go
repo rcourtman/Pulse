@@ -175,6 +175,26 @@ func TestDefaultAppriseExecPreservesStartFailures(t *testing.T) {
 	})
 }
 
+func TestAppriseCommandTimeoutKeepsTheCause(t *testing.T) {
+	appriseOutputProcessFixture(t, 1, 0)
+	t.Setenv("PULSE_APPRISE_OUTPUT_HOLD", "1")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_, err := defaultAppriseExec(ctx, nil, "")
+	err = safeAppriseError("execute apprise CLI", err)
+	var exit *exec.ExitError
+	if !errors.Is(err, context.DeadlineExceeded) || !errors.As(err, &exit) {
+		t.Fatalf("expected both the deadline and process error, got %v", err)
+	}
+	if class := ClassifyNotificationFailureError(err); class != NotificationFailureConnectivity {
+		t.Fatalf("timeout classified as %q", class)
+	}
+	if !strings.Contains(err.Error(), "command timed out") || strings.Contains(err.Error(), "exit status") ||
+		strings.Contains(err.Error(), appriseOutputPrivateMarker) || len(exit.Stderr) != 0 {
+		t.Fatalf("unexpected command timeout diagnostic: %v", err)
+	}
+}
+
 func TestDefaultAppriseExecPreservesCancellationAfterOutput(t *testing.T) {
 	ready := appriseOutputProcessFixture(t, 1, 0)
 	t.Setenv("PULSE_APPRISE_OUTPUT_HOLD", "1")
@@ -215,7 +235,8 @@ func TestDefaultAppriseExecPreservesCancellationAfterOutput(t *testing.T) {
 	case got := <-done:
 		joined = true
 		var native *exec.ExitError
-		if got.count != 2*appriseOutputBlockBytes || !errors.As(got.err, &native) || native.ProcessState.Success() {
+		if got.count != 2*appriseOutputBlockBytes || !errors.As(got.err, &native) || native.ProcessState.Success() ||
+			!errors.Is(got.err, context.Canceled) || errors.Is(got.err, context.DeadlineExceeded) {
 			t.Fatalf("cancelled running process lost output count or native error: %d, %v", got.count, got.err)
 		}
 		if len(native.Stderr) != 0 {

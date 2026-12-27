@@ -12,7 +12,7 @@ docker run -d \
   -v pulse_data:/data \
   -e PULSE_DEPLOYMENT_METHOD=docker_run \
   --restart unless-stopped \
-  rcourtman/pulse:v6.11.0
+  rcourtman/pulse:v6.11.1
 ```
 
 Open `http://<your-ip>:7655` and paste the setup token this prints:
@@ -34,7 +34,7 @@ Create a `docker-compose.yml` file:
 ```yaml
 services:
   pulse:
-    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.11.0}
+    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.11.1}
     container_name: pulse
     restart: unless-stopped
     ports:
@@ -94,7 +94,7 @@ image.
 | Registry or pull download size | Usually the compressed layers for the selected platform; cached layers may not need downloading again | The unpacked local image size or space used by Pulse's data |
 | Local image size | The image's stored layers, with accounting depending on the Docker version and image store | Exclusive disk use: layers can be shared between images and tags, and some stores retain both compressed and unpacked content |
 | Container writable-layer size | Changes made in that container above the image | Mounted volume or bind-mount contents; it is not the image's download size |
-| Pulse's mounted `/data` | Persistent configuration, credentials and retained history in the deployment's volume or bind mount | Image size; replacing an image does not shrink or back up this data |
+| Pulse's mounted `/data` | Persistent configuration, credentials and retained history when the volume or bind mount uses durable storage | Image size (replacing an image does not shrink or back up this data) |
 
 Image layers are retained even when a later layer replaces a file or changes
 its ownership. The final visible filesystem can therefore be smaller than the
@@ -403,6 +403,11 @@ when measuring the Pulse server itself rather than a monitored container.
 ---
 
 ## 🔄 Updates
+
+**Check the data mount first.** If Pulse stores data in the container or on
+a memory mount such as `tmpfs`, [preserve the complete data directory](AUTO_UPDATE.md#docker)
+before replacing anything. Stopping a container with a memory mount or
+automatic removal on exit can erase the only copy.
 
 These steps update the Pulse server, not the containers it monitors. Record the
 current image and take a consistent private backup of the mounted Pulse data
@@ -824,7 +829,7 @@ Pulse provides granular control over update features via environment variables o
 ```yaml
 services:
   pulse:
-    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.11.0}
+    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.11.1}
     environment:
       - PULSE_DISABLE_DOCKER_UPDATE_ACTIONS=true
 ```

@@ -289,6 +289,11 @@ func (m *knownHostsManager) EnsureWithEntries(ctx context.Context, host string, 
 		return err
 	}
 
+	saved, err := sshknownhosts.SavedHostKey(m.path, hostSpec)
+	if err != nil {
+		return err
+	}
+	matched := false
 	var toAppend [][]byte
 	for _, entry := range entries {
 		normalized, keyType, err := normalizeHostEntry(hostSpec, entry)
@@ -309,10 +314,19 @@ func (m *knownHostsManager) EnsureWithEntries(ctx context.Context, host string, 
 					Provided: string(normalized),
 				}
 			}
+			matched = true
 			continue
 		}
 
 		toAppend = append(toAppend, normalized)
+	}
+	// Once a host has a saved key, a scan never adds another. Anyone between
+	// Pulse and the host could offer one of a new type next to the host's own.
+	if saved != "" {
+		if !matched {
+			return &HostKeyChangeError{Host: hostSpec, Existing: saved, Provided: string(toAppend[0])}
+		}
+		toAppend = nil
 	}
 
 	if len(toAppend) > 0 {

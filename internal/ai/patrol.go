@@ -510,6 +510,7 @@ type PatrolService struct {
 	appStore            *PatrolAppStore
 	appRuntime          *patrolAppRuntime
 	containerFollower   *patrolContainerFollower
+	changeLocks         PatrolChangeLocks
 	updatePlans         *PatrolUpdatePlanStore
 	rounds              *patrolRounds
 	roundRunning        atomic.Bool

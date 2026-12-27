@@ -21,12 +21,14 @@ import {
   sessionCanApplySystemUpdates,
   sessionCanReadSystemSettings,
 } from '@/stores/sessionSettingsCapabilities';
-import { UpdatesAPI, type UpdatePlan } from '@/api/updates';
+import type { UpdatePlan } from '@/api/updates';
+import { getUpdatePlanForOffer } from '@/stores/updatePlan';
 import { UpdateConfirmationModal } from './UpdateConfirmationModal';
 import { UpdateReadinessChecksPanel, getUpdateReadinessCounts } from './UpdateReadinessChecksPanel';
 import { copyToClipboard } from '@/utils/clipboard';
 import { logger } from '@/utils/logger';
 import { buildReleaseNotesUrl } from '@/components/updateVersion';
+import { isDockerPullStep, needsDockerDataMove } from '@/utils/updatesPresentation';
 
 // Needs the markdown parser and sanitizer, which no page waits for. The banner
 // works without this preview, so one that fails to load is left out.
@@ -68,23 +70,27 @@ export function UpdateBanner() {
     canReadUpdates() && !presentationPolicyIsReadOnly() && sessionCanApplySystemUpdates();
   const bannerVisible = () => updateStore.isUpdateVisible() && canReadUpdates();
 
-  // Fetch update plan when update info is available for an authorized session or retry is requested
-  createEffect(() => {
-    const visible = bannerVisible();
+  const visibleOffer = createMemo(() => {
+    if (!bannerVisible()) return null;
     const info = updateStore.updateInfo();
-    const version = visible && info?.available ? info.latestVersion?.trim() : '';
+    return info?.available && info.latestVersion?.trim() ? info : null;
+  });
+
+  createEffect(() => {
+    const info = visibleOffer();
     planRetryCount();
     const requestID = ++latestPlanRequestID;
+    setShowConfirmModal(false);
     setUpdatePlan(null);
     setPlanError(null);
 
-    if (!version) {
+    if (!info) {
       setPlanLoading(false);
       return;
     }
 
     setPlanLoading(true);
-    void UpdatesAPI.getUpdatePlan(version)
+    void getUpdatePlanForOffer(info)
       .then((plan) => {
         if (requestID === latestPlanRequestID) {
           setUpdatePlan(plan);
@@ -118,6 +124,9 @@ export function UpdateBanner() {
   // an active Pro license follows the normal community paths.
   const isProEdition = () => runtimeCapabilities()?.runtime?.build === 'pro';
   const readiness = () => updatePlan()?.readiness;
+  const storageWarning = () => readiness()?.checks.some(needsDockerDataMove);
+  const isDocker = () =>
+    updateStore.versionInfo()?.deploymentType === 'docker' || updateStore.versionInfo()?.isDocker;
   const readinessCounts = createMemo(() => getUpdateReadinessCounts(readiness()));
   const readinessBlocked = () => readinessCounts().isBlocked;
   const readinessWarningLabel = () => {
@@ -183,12 +192,14 @@ export function UpdateBanner() {
     const deploymentType = versionInfo?.deploymentType || 'systemd';
 
     switch (deploymentType) {
-      case 'proxmoxve':
-        return updatePlan()?.canAutoUpdate
-          ? "ProxmoxVE LXC: use Apply Update here. Do not use a legacy community 'update' helper"
-          : 'ProxmoxVE LXC: use the signed Pulse installer, not a legacy community update helper';
-      case 'docker':
-        return 'Docker: pull image and recreate container';
+      case 'proxmoxve': {
+        // Pulse's own update helper also gives native systemd hosts this type.
+        const plan = updatePlan();
+        if (!plan) return '';
+        return plan.canAutoUpdate
+          ? 'Use Apply Update here. Avoid legacy community update helpers.'
+          : 'Use the signed Pulse installer. Avoid legacy community update helpers.';
+      }
       case 'source':
         return 'Source: pull and rebuild';
       case 'mock':
@@ -201,6 +212,7 @@ export function UpdateBanner() {
   const getShortMessage = () => {
     const info = updateStore.updateInfo();
     if (!info) return '';
+    if (storageWarning()) return 'Move Pulse data before updating';
     return `New version available: ${info.latestVersion}`;
   };
 
@@ -295,7 +307,11 @@ export function UpdateBanner() {
                 {/* Manual Steps Badge (non-automated community deployments) */}
                 <Show
                   when={
-                    updatePlan() && !updatePlan()?.canAutoUpdate && !isExpanded() && !isProEdition()
+                    updatePlan() &&
+                    !updatePlan()?.canAutoUpdate &&
+                    !isExpanded() &&
+                    !isProEdition() &&
+                    !readinessBlocked()
                   }
                 >
                   <span class="max-sm:hidden px-2 py-0.5 text-xs font-medium bg-orange-100 dark:bg-orange-900 text-orange-800 dark:text-orange-200 rounded-sm">
@@ -307,7 +323,12 @@ export function UpdateBanner() {
                     pull instructions would strip Pro, so route to the portal */}
                 <Show
                   when={
-                    isProEdition() && updatePlan() && !updatePlan()?.canAutoUpdate && !isExpanded()
+                    isProEdition() &&
+                    updatePlan() &&
+                    !updatePlan()?.canAutoUpdate &&
+                    !isExpanded() &&
+                    !storageWarning() &&
+                    !readinessBlocked()
                   }
                 >
                   <a
@@ -320,16 +341,19 @@ export function UpdateBanner() {
                   </a>
                 </Show>
 
-                {!isExpanded() && !isProEdition() && getUpdateInstructions() && (
-                  <>
-                    <span class="text-blue-600 dark:text-blue-400 text-sm hidden sm:inline short-phone:hidden">
-                      •
-                    </span>
-                    <span class="text-blue-600 dark:text-blue-400 text-sm hidden sm:inline short-phone:hidden">
-                      {getUpdateInstructions()}
-                    </span>
-                  </>
-                )}
+                {!isExpanded() &&
+                  !isProEdition() &&
+                  !readinessBlocked() &&
+                  getUpdateInstructions() && (
+                    <>
+                      <span class="text-blue-600 dark:text-blue-400 text-sm hidden sm:inline short-phone:hidden">
+                        •
+                      </span>
+                      <span class="text-blue-600 dark:text-blue-400 text-sm hidden sm:inline short-phone:hidden">
+                        {getUpdateInstructions()}
+                      </span>
+                    </>
+                  )}
                 {!isExpanded() && (
                   <a
                     href={releaseNotesUrl()}
@@ -437,7 +461,15 @@ export function UpdateBanner() {
 
                 {/* Pro edition without auto-update: portal update path (the
                     community instructions below would strip Pro features) */}
-                <Show when={isProEdition() && updatePlan() && !updatePlan()?.canAutoUpdate}>
+                <Show
+                  when={
+                    isProEdition() &&
+                    updatePlan() &&
+                    !updatePlan()?.canAutoUpdate &&
+                    !storageWarning() &&
+                    !readinessBlocked()
+                  }
+                >
                   <div class="mt-2 p-3 rounded-md border bg-blue-100 dark:bg-blue-950/25 border-blue-300 dark:border-blue-700 text-blue-800 dark:text-blue-200">
                     <div class="font-medium mb-1">Pulse Pro update</div>
                     <Show
@@ -539,7 +571,7 @@ export function UpdateBanner() {
                   </div>
                 </Show>
 
-                {!isProEdition() && getUpdateInstructions() && (
+                {!isProEdition() && !readinessBlocked() && getUpdateInstructions() && (
                   <p>
                     <span class="font-medium">Safe upgrade:</span> {getUpdateInstructions()}
                   </p>
@@ -571,19 +603,24 @@ export function UpdateBanner() {
                 <Show
                   when={
                     !isProEdition() &&
+                    !storageWarning() &&
+                    !readinessBlocked() &&
                     updatePlan()?.instructions &&
                     (updatePlan()?.instructions?.length ?? 0) > 0
                   }
                 >
                   <div class="mt-3 pt-3 border-t border-blue-200 dark:border-blue-800">
-                    <div class="font-medium mb-2">
-                      {readinessBlocked()
-                        ? 'Resolve blocked upgrade checks before installing. Manual steps are listed for reference:'
-                        : 'Update Instructions:'}
-                    </div>
+                    <div class="font-medium mb-2">Update Instructions</div>
                     <div class="space-y-2">
                       <For each={updatePlan()?.instructions || []}>
                         {(instruction, index) => {
+                          const command = isDocker()
+                            ? isDockerPullStep(instruction, index())
+                            : updateStore.versionInfo()?.deploymentType === 'aur' &&
+                              instruction !== '# or';
+                          if (!command) {
+                            return <p class="text-sm break-words">{instruction}</p>;
+                          }
                           const key = () => `instruction-${index()}`;
                           const isCopied = () => copiedKey() === key();
                           return (

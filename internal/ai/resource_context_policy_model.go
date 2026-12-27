@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/modelboundary"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	unifiedresources "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
@@ -19,9 +20,9 @@ type unifiedResourcePolicyContext struct {
 	redactionLabels   []string
 }
 
-func buildUnifiedResourcePolicyContext(posture *unifiedresources.PolicyPostureSummary, destinationModel string) unifiedResourcePolicyContext {
+func buildUnifiedResourcePolicyContext(posture *unifiedresources.PolicyPostureSummary, destinationModel string, cfg *config.AIConfig) unifiedResourcePolicyContext {
 	context := unifiedResourcePolicyContext{
-		externalModel:     unifiedResourceContextUsesExternalModel(destinationModel),
+		externalModel:     unifiedResourceContextUsesExternalModel(destinationModel, cfg),
 		posture:           posture,
 		sensitivityCounts: map[unifiedresources.ResourceSensitivity]int{},
 		routingCounts:     map[unifiedresources.ResourceRoutingScope]int{},
@@ -44,14 +45,13 @@ func buildUnifiedResourcePolicyContext(posture *unifiedresources.PolicyPostureSu
 	return context
 }
 
-func unifiedResourceContextUsesExternalModel(destinationModel string) bool {
+func unifiedResourceContextUsesExternalModel(destinationModel string, cfg *config.AIConfig) bool {
 	destinationModel = strings.TrimSpace(destinationModel)
 	if destinationModel == "" {
 		return false
 	}
 
-	provider, _ := config.ParseModelString(destinationModel)
-	return provider != config.AIProviderOllama
+	return modelboundary.ModelUsesExternalProvider(destinationModel, cfg)
 }
 
 func (context unifiedResourcePolicyContext) hasGovernedResources() bool {

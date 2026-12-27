@@ -38,6 +38,7 @@ import type {
 } from '@/types/resource';
 import { normalizeDiskArray } from '@/utils/format';
 import { logger } from '@/utils/logger';
+import { reconcilePlainRows } from '@/utils/reconcilePlainRows';
 import { eventBus } from '@/stores/events';
 import { canonicalDiscoveryResourceType } from '@/utils/discoveryTarget';
 import { canonicalizeFrontendResourceType } from '@/utils/resourceTypeCompat';
@@ -1618,12 +1619,15 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
   const applyResources = (
     next: Resource[],
     targetEntry: UnifiedResourcesCacheEntry = cacheEntry,
+    fromResponse = false,
   ) => {
     setUnifiedResourcesCache(targetEntry, next);
     if (targetEntry !== cacheEntry) {
       return;
     }
-    setResources(reconcile(next, { key: 'id' }));
+    setResources(
+      fromResponse ? reconcilePlainRows(resources, next) : reconcile(next, { key: 'id' }),
+    );
     appliedResources = next;
     setResourceSnapshotChange({ version: ++resourceSnapshotVersion, changedIds: null });
     setPolicyPosture(targetEntry.policyPosture);
@@ -1683,7 +1687,7 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
         }
         if (retainReadError) entryForRequest.readError = undefined;
         batch(() => {
-          applyResources(fetched, entryForRequest);
+          applyResources(fetched, entryForRequest, true);
           setError(undefined);
         });
         return fetched;
@@ -1717,7 +1721,7 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
   const mutate = (value: Resource[] | ((prev: Resource[]) => Resource[])) => {
     const current = resources as unknown as Resource[];
     const next = typeof value === 'function' ? value(current) : value;
-    applyResources(next ?? []);
+    applyResources(unwrap(next ?? []));
     return resources as unknown as Resource[];
   };
 
@@ -2075,7 +2079,7 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
     cacheEntry.realtimeVersion = resourceChange.version;
     batch(() => {
       if (incrementalPatchIndices === null) {
-        setResources(reconcile(resolvedProjectedResources, { key: 'id' }));
+        setResources(reconcilePlainRows(resources, resolvedProjectedResources));
       } else {
         incrementalPatchIndices.forEach((index) => {
           const nextRow = resolvedProjectedResources[index];

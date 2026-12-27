@@ -1,21 +1,14 @@
 import { Component, For, Show } from 'solid-js';
 import Download from 'lucide-solid/icons/download';
-import AlertTriangle from 'lucide-solid/icons/alert-triangle';
-import CheckCircle from 'lucide-solid/icons/check-circle';
 import CircleAlert from 'lucide-solid/icons/circle-alert';
-import type {
-  UpdateInfo,
-  UpdatePlan,
-  UpdateReadiness,
-  UpdateReadinessCheck,
-  VersionInfo,
-} from '@/api/updates';
+import type { UpdateInfo, UpdatePlan, VersionInfo } from '@/api/updates';
+import { UpdateReadinessChecksPanel } from '@/components/UpdateReadinessChecksPanel';
+import { needsDockerDataMove } from '@/utils/updatesPresentation';
+import { getShippedDocUrl } from '@/utils/docsLinks';
 import { CopyCommandBlock } from '@/components/Settings/CopyCommandBlock';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import {
-  buildIdleDockerComposeCommand,
-  buildIdleDockerUpdateCommand,
   buildUpdateInstallGuide,
   IDLE_DOCKER_PRO_NOTICE,
   type UpdateInstallStep,
@@ -26,8 +19,6 @@ interface UpdateInstallGuideProps {
   updateInfo: UpdateInfo | null;
   updatePlan: UpdatePlan | null;
   isInstalling: boolean;
-  dockerImageTag: string;
-  systemdDownloadCommand: string;
   // Compiled runtime identity (business hooks presence), not license tier: a
   // Pro-runtime container must never see the community rcourtman/pulse
   // commands, which would silently downgrade it to the community build.
@@ -69,85 +60,23 @@ function InstallStep(props: { step: UpdateInstallStep; index: number }) {
   );
 }
 
-function readinessTone(status: UpdateReadiness['status']) {
-  switch (status) {
-    case 'blocked':
-      return 'border-red-200 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100';
-    case 'attention':
-      return 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100';
-    default:
-      return 'border-green-200 bg-green-50 text-green-900 dark:border-green-800 dark:bg-green-950/40 dark:text-green-100';
-  }
-}
-
-function readinessCheckTone(status: UpdateReadinessCheck['status']) {
-  switch (status) {
-    case 'blocked':
-      return 'text-red-700 dark:text-red-300';
-    case 'warning':
-      return 'text-amber-700 dark:text-amber-300';
-    default:
-      return 'text-green-700 dark:text-green-300';
-  }
-}
-
-function ReadinessCheckIcon(props: { status: UpdateReadinessCheck['status'] }) {
-  if (props.status === 'blocked') {
-    return <CircleAlert class="h-4 w-4" />;
-  }
-  if (props.status === 'warning') {
-    return <AlertTriangle class="h-4 w-4" />;
-  }
-  return <CheckCircle class="h-4 w-4" />;
-}
-
-function UpdateReadinessPanel(props: { readiness: UpdateReadiness }) {
-  return (
-    <section class={`rounded-md border p-4 ${readinessTone(props.readiness.status)}`}>
-      <div class="flex flex-col gap-1">
-        <p class="text-sm font-semibold">Upgrade checks</p>
-        <p class="text-xs opacity-90">{props.readiness.summary}</p>
-      </div>
-      <div class="mt-3 divide-y divide-black/10 dark:divide-white/10">
-        <For each={props.readiness.checks}>
-          {(check) => (
-            <div class="py-3 first:pt-0 last:pb-0">
-              <div class={`flex items-start gap-2 ${readinessCheckTone(check.status)}`}>
-                <span class="mt-0.5 shrink-0">
-                  <ReadinessCheckIcon status={check.status} />
-                </span>
-                <div class="min-w-0 flex-1">
-                  <p class="text-sm font-medium">{check.title}</p>
-                  <p class="mt-0.5 text-xs opacity-90">{check.summary}</p>
-                  <Show when={check.details?.length}>
-                    <ul class="mt-2 list-disc space-y-1 pl-4 text-xs opacity-85">
-                      <For each={check.details ?? []}>{(detail) => <li>{detail}</li>}</For>
-                    </ul>
-                  </Show>
-                </div>
-              </div>
-            </div>
-          )}
-        </For>
-      </div>
-    </section>
-  );
-}
-
 export const UpdateInstallGuide: Component<UpdateInstallGuideProps> = (props) => {
   const guide = () =>
     buildUpdateInstallGuide(
       props.versionInfo,
       props.updateInfo,
       props.updatePlan,
-      props.dockerImageTag,
-      props.systemdDownloadCommand,
       props.isProRuntime,
     );
+  const dockerUpdate = () =>
+    (props.versionInfo?.isDocker || props.versionInfo?.deploymentType === 'docker') &&
+    !props.versionInfo?.isSourceBuild &&
+    props.updateInfo?.available;
+  const storageWarning = () => props.updatePlan?.readiness?.checks.some(needsDockerDataMove);
   const readinessBlocked = () => props.updatePlan?.readiness?.status === 'blocked';
   const introText = () =>
     readinessBlocked()
-      ? 'Resolve blocked upgrade checks before installing. Manual steps are listed for reference:'
+      ? 'Resolve the blocked upgrade checks, then select Check Now.'
       : guide()!.introText;
 
   return (
@@ -177,24 +106,22 @@ export const UpdateInstallGuide: Component<UpdateInstallGuideProps> = (props) =>
             }
           >
             <p class="text-xs text-blue-700 dark:text-blue-300">
-              Updates are managed through Docker. Use these commands to check for and apply updates:
+              Select Check Now to look for a release. Before replacing this container, verify that
+              the active Pulse data directory is on persistent storage.
             </p>
-            <div class="space-y-2">
-              <CopyCommandBlock
-                command={buildIdleDockerComposeCommand()}
-                codeClass="block rounded-md border border-border bg-page p-2.5 font-mono text-xs text-blue-700 dark:text-blue-400"
-              />
-              <p class="text-[10px] text-blue-600 dark:text-blue-400">
-                Not using Compose?{' '}
-                <code class="rounded-sm bg-blue-100 px-1 py-0.5 text-[10px] dark:bg-blue-800">
-                  {buildIdleDockerUpdateCommand()}
-                </code>{' '}
-                then re-run your original docker run command. A plain docker restart keeps the old
-                image running.
-              </p>
-            </div>
           </Show>
         </div>
+      </Show>
+
+      <Show
+        when={props.updateInfo?.available && !props.versionInfo?.isSourceBuild && !props.updatePlan}
+      >
+        <p class="text-sm text-muted">
+          If the upgrade checks do not appear, select Check Now to load the instructions.
+        </p>
+      </Show>
+      <Show when={dockerUpdate() && storageWarning() && props.updatePlan?.readiness}>
+        {(readiness) => <UpdateReadinessChecksPanel readiness={readiness()} />}
       </Show>
 
       <Show when={props.versionInfo?.isSourceBuild}>
@@ -205,7 +132,7 @@ export const UpdateInstallGuide: Component<UpdateInstallGuideProps> = (props) =>
               when={props.versionInfo?.isDocker}
               fallback="Pull the latest code from git and rebuild to change versions."
             >
-              Replace the container image manually to change versions.
+              Verify the data mount and backup before replacing your custom container image.
             </Show>
           </p>
         </div>
@@ -241,7 +168,11 @@ export const UpdateInstallGuide: Component<UpdateInstallGuideProps> = (props) =>
                   <h4 class="text-base font-semibold text-green-900 dark:text-green-100">
                     {guide()!.headerTitle}
                   </h4>
-                  <p class="text-xs text-green-700 dark:text-green-300">{guide()!.headerSummary}</p>
+                  <p class="text-xs text-green-700 dark:text-green-300">
+                    {readinessBlocked()
+                      ? `Review the checks for version ${props.updateInfo?.latestVersion}.`
+                      : guide()!.headerSummary}
+                  </p>
                 </div>
               </div>
 
@@ -285,15 +216,23 @@ export const UpdateInstallGuide: Component<UpdateInstallGuideProps> = (props) =>
 
           <div class="space-y-4 p-5">
             <Show when={props.updatePlan?.readiness}>
-              {(readiness) => <UpdateReadinessPanel readiness={readiness()} />}
+              {(readiness) => <UpdateReadinessChecksPanel readiness={readiness()} />}
             </Show>
 
             <div class="mb-3 text-sm text-green-700 dark:text-green-300">{introText()}</div>
 
-            <For each={guide()!.steps}>
+            <For each={readinessBlocked() ? [] : guide()!.steps}>
               {(step, index) => <InstallStep step={step} index={index() + 1} />}
             </For>
-            <Show when={guide()!.registryLogin}>
+            <Show when={guide()!.manualGuide && !readinessBlocked()}>
+              <a
+                class="text-sm font-medium text-blue-700 underline dark:text-blue-300"
+                href={`${getShippedDocUrl('INSTALL.md')}#manual-update`}
+              >
+                Manual update instructions
+              </a>
+            </Show>
+            <Show when={!readinessBlocked() && guide()!.registryLogin}>
               {(login) => (
                 <p class="text-xs text-green-700 dark:text-green-300 sm:ml-8">
                   If the pull is denied,{' '}

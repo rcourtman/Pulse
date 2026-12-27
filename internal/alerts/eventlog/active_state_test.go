@@ -296,3 +296,42 @@ func TestReplaceActiveStateIfRevisionCompletesCheckpointAfterLifecycleOnlyInit(t
 		t.Fatalf("revision after skipped checkpoint = %d, want %d (err=%v)", revAfterSkip, revAfterComplete, err)
 	}
 }
+
+// Whether people last heard that a critical alert eased has to survive control
+// events: an escalation sets it, and a late event must not bring back the older one.
+func TestCriticalNoticeSurvivesControlEvents(t *testing.T) {
+	t.Parallel()
+	store := newTestStore(t)
+	start := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
+	add := func(kind string, seen, notified time.Duration, notice string) {
+		t.Helper()
+		snapshot, err := json.Marshal(map[string]any{"id": "disk", "startTime": start, "lastSeen": start.Add(seen),
+			"lastNotified": start.Add(notified), "criticalNotice": notice})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.AppendDurable(Event{Type: kind, AlertID: "disk", OccurredAt: start.Add(seen), Snapshot: snapshot}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saved := func(want string) {
+		t.Helper()
+		active, err := store.LoadActiveState()
+		if err != nil || len(active) != 1 {
+			t.Fatalf("LoadActiveState = %+v, %v", active, err)
+		}
+		var got struct {
+			CriticalNotice string `json:"criticalNotice"`
+		}
+		if err := json.Unmarshal(active[0].Snapshot, &got); err != nil || got.CriticalNotice != want {
+			t.Fatalf("saved %q, %v; want %q", got.CriticalNotice, err, want)
+		}
+	}
+	add(TypeFired, 0, 0, "sent")
+	add(TypeEscalated, 0, 0, "eased")
+	saved("eased")
+	add(TypeSnoozed, 2*time.Minute, -time.Minute, "sent")
+	saved("eased")
+	add(TypeSnoozed, 3*time.Minute, 3*time.Minute, "sent")
+	saved("sent")
+}

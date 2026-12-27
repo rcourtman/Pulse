@@ -22,9 +22,11 @@ host vetoes unattended updates across both mechanisms (`env_disabled` / HTTP
 
 Source-built servers do not use unattended release updates, and
 Docker/Kubernetes servers are updated through their existing deployment manager.
-On Docker deployments, check **Settings → System → Updates** for a
-`container-data-persistence` warning and confirm `PULSE_DATA_DIR` (default
-`/data`) is on a mounted volume before recreating the container.
+On Docker deployments, check **Settings → System → Updates**. A failed
+`container-data-persistence` check blocks the plan. Confirm `PULSE_DATA_DIR` (default
+`/data`) is on a mounted volume with persistent storage. A memory mount
+such as `tmpfs` can disappear on stop. Keep the container running until you
+have a verified copy. See [Docker data recovery](../AUTO_UPDATE.md#docker).
 
 Do not rewrite `system.json` through a shared temporary file to change update
 preferences: that can expose configuration and replace its ownership or

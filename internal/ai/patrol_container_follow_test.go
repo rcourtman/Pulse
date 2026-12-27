@@ -2,6 +2,8 @@ package ai
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -164,5 +166,71 @@ func TestPatrolNamesAContainerWhileItIsBeingReplaced(t *testing.T) {
 	}
 	if subject := look(24 * time.Hour); subject.Name != "radarr" || subject.Status.Passing || subject.Status.Gap != PatrolUpdateGone {
 		t.Fatalf("a day later: %+v", subject)
+	}
+}
+
+type fakeChangeLocks struct {
+	locked map[string]bool
+	err    error
+}
+
+func (l *fakeChangeLocks) Locked() ([]string, error) {
+	return slices.Collect(maps.Keys(l.locked)), l.err
+}
+
+func (l *fakeChangeLocks) Carry(from, to string, _ time.Time) error {
+	if l.locked[from] {
+		l.locked[to] = true
+	}
+	return l.err
+}
+
+// Somebody locked a container and then updated it by hand. Its schedule comes
+// along, so the lock that holds the schedule back has to as well.
+func TestPatrolKeepsARecreatedContainerLocked(t *testing.T) {
+	h := newUpdateHarness(t, func(p *PatrolUpdatePlan) { p.ResourceID = "radarr-1" })
+	h.resource = dockerContainerForFollow("radarr-1", "nas", "radarr")
+	locks := &fakeChangeLocks{locked: map[string]bool{"radarr-1": true}}
+	h.patrol.SetChangeLocks(locks)
+	look := func() string {
+		h.now = h.now.Add(patrolContainerFollowInterval)
+		h.patrol.followContainers(h.now)
+		return h.plans.List()[0].ResourceID
+	}
+	look()
+
+	h.resource = dockerContainerForFollow("radarr-2", "nas", "radarr")
+	locks.err = errors.New("disk full")
+	if on := look(); on != "radarr-1" {
+		t.Fatalf("the schedule went to %s without its lock", on)
+	}
+	locks.err = nil
+	if on := look(); on != "radarr-2" || !locks.locked["radarr-2"] {
+		t.Fatalf("schedule on %s, locks %v", on, locks.locked)
+	}
+}
+
+func TestPatrolFollowsALockOnItsOwnOnce(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.resource = dockerContainerForFollow("postgres-1", "nas", "postgres")
+	locks := &fakeChangeLocks{locked: map[string]bool{"postgres-1": true}}
+	h.patrol.SetChangeLocks(locks)
+	look := func() {
+		h.now = h.now.Add(patrolContainerFollowInterval)
+		h.patrol.followContainers(h.now)
+	}
+	look()
+	h.resource = dockerContainerForFollow("postgres-2", "nas", "postgres")
+	look()
+	if !locks.locked["postgres-2"] {
+		t.Fatal("the recreated container lost its lock")
+	}
+	delete(locks.locked, "postgres-2")
+	look()
+	if locks.locked["postgres-2"] {
+		t.Fatal("a lock that somebody lifted came back")
+	}
+	if !locks.locked["postgres-1"] {
+		t.Fatal("the old container lost its lock, and an update that is rolled back brings it back")
 	}
 }

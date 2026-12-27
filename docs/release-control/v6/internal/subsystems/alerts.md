@@ -1983,6 +1983,16 @@ inspectability, or convert missing/stale evidence into health.
 
 ## Current State
 
+### A same-named machine does not take a node's alerts (26 December 2026)
+
+An agent report links to a Proxmox node by name only when the agent's addresses do
+not rule it out, by the check every node poll makes. A node keeps its own CPU,
+memory and disk alerts when an unrelated machine shares its name.
+
+### Incident notes carry the signed-in name (26 December 2026)
+
+`SaveAlertIncidentNote` takes the author from the authenticated request.
+
 Threshold acceptance, evaluation, persistence and delayed delivery use the same Software updates eligibility as the server. A held build clears the package minimum and cannot restore a package alert. Eligibility alone never configures a threshold or grants commands.
 
 Package updates have two warnings, both of type `package-updates` and both off by default: `packageUpdateMinimum` counts every waiting update, and `securityUpdateAlerts` warns about any security update. Updates seen in old or undated lists are real, so they can start a warning. Only a count from lists refreshed within two days can end one. A machine that is offline, stale, failing its check or not yet back after a restart keeps its warning for up to 72 hours, so its return repeats nothing. Withdrawn permission, a shared identity or another reporter retires it silently. A guest whose own agent reports is warned about once, on that agent. For a Proxmox node the count from Proxmox wins, because it includes updates that the agent's plain upgrade leaves out.
@@ -3458,6 +3468,28 @@ notifications are paused does not delay the alert after they are resumed.
 `TestOutageThatOutlastsFlappingPauseIsAnnounced` and
 `TestOutageHeldByHourlyLimitIsAnnouncedWhenTheHourPasses` in
 `internal/alerts/held_notification_test.go` drive real storage outages.
+
+### An offline Docker host can be removed from its alert
+
+The card of a `docker-host-offline` alert offers **Remove host** under **More** to
+people who may manage Docker (`AlertRemoveDockerHostAction`). It asks first, then
+calls `DELETE /api/agents/docker/runtimes/{id}`. Only when that answers 404,
+because Pulse has not listed the silent host since a restart, does it repeat the
+call with `force=true`. Force would also remove a host that just came back. A host that Pulse lists as online is refused with 410, which the
+dialog explains. The dialog cannot be closed while a request runs, so that a
+failure is seen.
+
+### A usage alert that returns to critical is announced once people heard it ease
+
+`Alert.CriticalNotice` is `sent` once a firing was dispatched as critical, and
+`eased` once a later reminder or escalation went out below critical. The next
+critical dispatch is marked `BackToCritical`, so delivery sends it inside the
+cooldown and no Patrol finding stands in for it (`FindingThatToldAbout`). Every other
+rise is dispatched without the mark, and delivery receipts decide whether people
+already have it: a dispatch does not prove that a message arrived. The field is
+saved with the active alert, travels with `LastNotified` when snapshots merge, and
+is stripped from every copy that leaves the manager.
+`TestReturnToCriticalIsNewsOnceAReminderSaidWarning` covers it.
 
 ### A usage alert that returns is judged on every reading (25 December 2026)
 
@@ -4966,7 +4998,13 @@ are removed hourly and that, absent another terminal failure, the warning
 clears only after the last retained record reaches its configured retention
 limit. A delivery's first three failed attempts must not produce this warning.
 From the fourth on it says how many deliveries Pulse is still retrying, and clears
-when they arrive.
+when they arrive. When failures coexist with retries, both the standing
+alert and the delivery card identify the pending sends as separate
+notifications. The retained count applies only to the sends that stopped.
+With only automatic retries, point to the error on each retrying delivery.
+Exclude retained failure instructions and historical terminal causes.
+Dismissal leaves automatic retries in place and cannot promise to clear
+the warning while those retries still require attention.
 `frontend-modern/src/features/alerts/AlertDeliveryHealthCard.test.tsx` and
 `frontend-modern/src/features/alerts/__tests__/useAlertDestinationsTabState.test.tsx`
 are the focused render and runtime proofs for that operator surface.
@@ -5393,7 +5431,9 @@ that retries stopped, because a permanent verdict can stop the first attempt
 before its retry budget is exhausted. The description uses the same boundary
 and never infers attempt exhaustion from dead-letter status alone.
 For a current failure, the row gives the first check for its recorded cause
-even if no delivery warning or cause filter is visible. Technical details
+even if no delivery warning or cause filter is visible. The Apprise check
+applies to a local command and a remote service. A service error does not
+prove that every target missed the firing or recovery. Technical details
 expand to show the original diagnostic. A later disposition from the delivery
 log replaces stale retry instructions while the original failure remains
 visible under Failures & retries. Filtering out the later send cannot change
@@ -5832,6 +5872,17 @@ schedule. Acknowledgement, snooze, maintenance and flapping keep their own
 precedence. An expired hold must not make another quiet period appear to be
 waiting to send an old message. The timing is a recheck, with no promise of
 delivery if the problem clears or another policy still applies.
+
+Recent delivery activity keeps the decision as it was recorded. A new
+quiet-hours entry describes the check at the end of the hold, even when
+the alert later clears. A flapping entry explains why repeated changes
+paused notifications and where to check the current status. Neither
+entry indicates a destination failure. The reasons, tracking keys and
+replay times stay available for diagnosis.
+
+The quiet-hours dispatch test checks the recorded entry as well as the
+callback. Its policy clock stays at a recent noon because the event store
+uses wall time to remove expired history when it starts.
 
 The active alert card renders a valid diagnosis `lastNotified` timestamp as
 “Notification queued”, never “Notified” or “Sent”: the alert manager records
@@ -7053,3 +7104,43 @@ storage is no longer said to be on "node cluster". Proof: `message_wording_test.
 
 `Alert.NotificationReason` is set only on the copies that notifications queue or send.
 The manager never sets or saves it. Proof: `notice_reason_test.go`.
+
+### Live readers keep only the access their person still has (26 December 2026)
+
+- A live stream opened by a signed-in person applies its route's administrator rule again
+  while it is open. The log, update and Assistant command streams use the instance
+  administrator rule. Deployment streams use the organisation administrator rule with the
+  organisation's current roles. A granted answer is reused for at most 10 seconds.
+- A live reader that signed in with a username and password ends when the stored password
+  or administrator name changes. This covers event streams, the log stream and `/ws`.
+- The Patrol stream stays open for every signed-in person. It checks again before each
+  event that carries tool output and withholds that output once the permission is gone.
+- API tokens keep their own recheck, and proxy users keep the role their proxy sent.
+- `discovery_update` is the only live message about a network scan, and it carries only a
+  time. Scan results come from `/api/discover`, which needs an instance administrator.
+Proof: `internal/api/stream_sign_in_authority_test.go`,
+`internal/discovery/service_event_tenant_test.go`,
+`TestAutoRegistrationEventsStayWithRequestOrganization`,
+`TestMonitorDiscoveryEventsStayWithOwningOrganization`,
+`useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Patrol and alerts share one crash-loop rule (26 December 2026)
+
+`DockerRestartedMomentsAgo` exposes the existing rule for a container that restarted moments ago, so
+that Patrol's rounds use the same one. When an alert opens or clears is unchanged.
+Proof: `internal/ai/patrol_rounds_test.go`.

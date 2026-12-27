@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,6 +25,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
 	"github.com/rcourtman/pulse-go-rewrite/internal/updates"
 	"github.com/rcourtman/pulse-go-rewrite/internal/updatesignature"
+	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rs/zerolog/log"
 )
 
@@ -48,12 +50,36 @@ func githubReleaseAssetURL(tag, assetName string) string {
 	return fmt.Sprintf("https://github.com/%s/releases/download/%s/%s", installScriptReleaseRepo(), strings.TrimSpace(tag), assetName)
 }
 
+// Agent downloads belong to the installation that supplied the running
+// server. Only source builds and container layouts need additional roots.
+func (r *Router) agentBinaryPaths(filename string) []string {
+	root, managed := utils.ResolveInstallDir()
+	bin := strings.TrimSpace(os.Getenv("PULSE_BIN_DIR"))
+	if bin == "" {
+		bin = filepath.Join(root, "bin")
+	}
+	paths := []string{filepath.Join(bin, filename), filepath.Join(root, filename)}
+	if !managed {
+		paths = append(paths, filepath.Join("/app", filename), filepath.Join(r.projectRoot, "bin", filename))
+	}
+	return paths
+}
+
+func (r *Router) serveAgentInstaller(w http.ResponseWriter, req *http.Request, script, contentType string) {
+	root, managed := utils.ResolveInstallDir()
+	var fallback string
+	if !managed {
+		fallback = filepath.Join(r.projectRoot, "scripts", script)
+	}
+	handleDownloadInstallScriptCommon(w, req, r.serverVersion, filepath.Join(root, "scripts", script), fallback, script, contentType)
+}
+
 func (r *Router) handleDownloadUnifiedInstallScript(w http.ResponseWriter, req *http.Request) {
-	handleDownloadInstallScriptCommon(w, req, r.serverVersion, "/opt/pulse/scripts/install.sh", filepath.Join(r.projectRoot, "scripts", "install.sh"), "install.sh", "text/x-shellscript")
+	r.serveAgentInstaller(w, req, "install.sh", "text/x-shellscript")
 }
 
 func (r *Router) handleDownloadUnifiedInstallScriptPS(w http.ResponseWriter, req *http.Request) {
-	handleDownloadInstallScriptCommon(w, req, r.serverVersion, "/opt/pulse/scripts/install.ps1", filepath.Join(r.projectRoot, "scripts", "install.ps1"), "install.ps1", "text/plain")
+	r.serveAgentInstaller(w, req, "install.ps1", "text/plain")
 }
 
 // handleDownloadInstallScriptCommon serves the locally bundled AGENT installer
@@ -243,28 +269,13 @@ func (r *Router) handleDownloadUnifiedAgent(w http.ResponseWriter, req *http.Req
 		return
 	}
 
-	searchPaths := make([]string, 0, 6)
-
-	// If a specific architecture is requested, only look for that architecture
-	// Do NOT fall back to generic binary - that could serve the wrong architecture
+	// A request for an architecture must never use a generic binary.
 	normalized := normalizeUnifiedAgentArch(archParam)
+	filename := "pulse-agent"
 	if normalized != "" {
-		filename := unifiedAgentLocalFilename(normalized)
-		searchPaths = append(searchPaths,
-			filepath.Join(pulseBinDir(), filename),
-			filepath.Join("/opt/pulse", filename),
-			filepath.Join("/app", filename),
-			filepath.Join(r.projectRoot, "bin", filename),
-		)
-	} else {
-		// No specific architecture requested - allow fallback to generic binary
-		searchPaths = append(searchPaths,
-			filepath.Join(pulseBinDir(), "pulse-agent"),
-			"/opt/pulse/pulse-agent",
-			filepath.Join("/app", "pulse-agent"),
-			filepath.Join(r.projectRoot, "bin", "pulse-agent"),
-		)
+		filename = unifiedAgentLocalFilename(normalized)
 	}
+	searchPaths := r.agentBinaryPaths(filename)
 
 	expectedAgentVersion := expectedAgentBinaryVersion(r.resolveAgentBinaryVersionSource())
 	invalidCandidates := make([]string, 0, len(searchPaths))
@@ -360,12 +371,7 @@ func (r *Router) handleDownloadAgentHelper(w http.ResponseWriter, req *http.Requ
 	}
 
 	binaryName := "pulse-agent-helper-" + normalized
-	searchPaths := []string{
-		filepath.Join(pulseBinDir(), binaryName),
-		filepath.Join("/opt/pulse", binaryName),
-		filepath.Join("/app", binaryName),
-		filepath.Join(r.projectRoot, "bin", binaryName),
-	}
+	searchPaths := r.agentBinaryPaths(binaryName)
 	for _, candidate := range searchPaths {
 		info, err := os.Stat(candidate)
 		if err != nil || info.IsDir() {
@@ -474,7 +480,7 @@ func (r *Router) proxyAgentHelperFromGitHub(w http.ResponseWriter, req *http.Req
 	}
 	serveProxiedAgentBinaryWithSignatures(
 		w,
-		asset.content,
+		asset.reader(),
 		asset.checksum,
 		strings.TrimSpace(string(signature)),
 		encodeSSHSignatureForHeader(sshSignature),
@@ -501,12 +507,7 @@ func (r *Router) handleDownloadAgentRunner(w http.ResponseWriter, req *http.Requ
 		return
 	}
 	binaryName := "pulse-agent-runner-" + normalized
-	searchPaths := []string{
-		filepath.Join(pulseBinDir(), binaryName),
-		filepath.Join("/opt/pulse", binaryName),
-		filepath.Join("/app", binaryName),
-		filepath.Join(r.projectRoot, "bin", binaryName),
-	}
+	searchPaths := r.agentBinaryPaths(binaryName)
 	for _, candidate := range searchPaths {
 		info, err := os.Stat(candidate)
 		if err != nil || info.IsDir() {
@@ -593,7 +594,7 @@ func (r *Router) proxyAgentRunnerFromGitHub(w http.ResponseWriter, req *http.Req
 		r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch agent runner binary SSH signature")
 		return
 	}
-	serveProxiedAgentBinaryWithSignatures(w, asset.content, asset.checksum, strings.TrimSpace(string(signature)), encodeSSHSignatureForHeader(sshSignature), asset.servedFrom)
+	serveProxiedAgentBinaryWithSignatures(w, asset.reader(), asset.checksum, strings.TrimSpace(string(signature)), encodeSSHSignatureForHeader(sshSignature), asset.servedFrom)
 }
 
 // validateUnifiedAgentBinary rejects a local agent binary that this server must
@@ -731,12 +732,12 @@ func (r *Router) proxyAgentBinaryFromGitHub(w http.ResponseWriter, req *http.Req
 		r.writeReleaseAssetUnavailable(w, githubURL, http.StatusServiceUnavailable, "Failed to fetch agent binary SSH signature")
 		return
 	}
-	if err := agentidentity.ValidateReader(bytes.NewReader(asset.content), expectedVersion, normalized); err != nil {
+	if err := agentidentity.ValidateReader(asset.reader(), expectedVersion, normalized); err != nil {
 		log.Error().Err(err).Str("asset_url", githubURL).Str("arch", normalized).Msg("Release agent executable identity mismatch")
 		http.Error(w, "Release agent executable identity mismatch", http.StatusConflict)
 		return
 	}
-	serveProxiedAgentBinaryWithSignatures(w, asset.content, asset.checksum, strings.TrimSpace(string(signature)), encodeSSHSignatureForHeader(sshSignature), asset.servedFrom)
+	serveProxiedAgentBinaryWithSignatures(w, asset.reader(), asset.checksum, strings.TrimSpace(string(signature)), encodeSSHSignatureForHeader(sshSignature), asset.servedFrom)
 }
 
 // serveReleaseAssetMetadata answers a HEAD request for a release asset from its
@@ -816,20 +817,25 @@ const (
 	// maxProxiedReleaseAssets is how many different release binaries the GitHub
 	// proxy fallback holds in memory at once. Every request for the same asset
 	// shares one copy, so this bounds the fallback's memory no matter how many
-	// downloads are in flight or how slowly their clients read.
+	// downloads are in flight. A fetched binary moves to a temporary file, so
+	// clients that read slowly cannot keep other downloads waiting.
 	maxProxiedReleaseAssets = 2
+
+	// maxSpooledReleaseAssets is how many of them can be in temporary files at
+	// once. Later ones are served from memory, and hold their place there.
+	maxSpooledReleaseAssets = 6
 
 	proxiedReleaseAssetRetryAfterSeconds = 30
 )
 
 var (
 	// proxiedReleaseAssetSlotWait is how long a request for another asset waits
-	// for one of those copies to be released before it is told to retry.
+	// for one of those copies to leave memory before it is told to retry.
 	proxiedReleaseAssetSlotWait = 30 * time.Second
 	// proxiedReleaseAssetWriteTimeout matches the agent updater's download
 	// timeout. The server runs without a write timeout for its streams, so
 	// without a deadline of its own a client that never reads would keep the
-	// shared copy in memory indefinitely.
+	// shared copy indefinitely.
 	proxiedReleaseAssetWriteTimeout = 5 * time.Minute
 	// releaseAssetMetadataTimeout is how long GitHub may take to answer the
 	// requests behind a HEAD. It stays below the 10 seconds install.ps1 waits.
@@ -896,23 +902,34 @@ func (r *Router) writeProxiedReleaseAssetError(w http.ResponseWriter, assetURL s
 // proxiedReleaseAsset is one release binary fetched from GitHub and shared by
 // the responses that are serving it.
 type proxiedReleaseAsset struct {
-	content    []byte
+	content    io.ReaderAt // the bytes in memory, or file
+	size       int64
+	file       *os.File
 	checksum   string
 	servedFrom string
 	err        error
 
-	ready chan struct{} // closed once the fields above are set
-	refs  int           // guarded by proxiedReleaseAssets.mu
+	ready    chan struct{} // closed once the fields above are set
+	refs     int           // guarded by proxiedReleaseAssets.mu
+	inMemory bool          // guarded by proxiedReleaseAssets.mu
+}
+
+func (a *proxiedReleaseAsset) reader() *io.SectionReader {
+	return io.NewSectionReader(a.content, 0, a.size)
 }
 
 // proxiedReleaseAssets holds the release binaries currently being proxied from
 // GitHub. A published release asset is immutable, so concurrent requests for
-// one URL share a single fetch and a single buffer, which is dropped when the
+// one URL share a single fetch and a single copy, which is dropped when the
 // last response using it ends. The zero value is ready to use.
 type proxiedReleaseAssets struct {
-	mu     sync.Mutex
-	assets map[string]*proxiedReleaseAsset
-	freed  chan struct{} // closed when an asset is dropped
+	mu       sync.Mutex
+	assets   map[string]*proxiedReleaseAsset
+	inMemory int
+	spooled  int
+	freed    chan struct{} // closed when an asset leaves memory
+	// spoolDir holds the temporary files. Empty means the system's own folder.
+	spoolDir string
 }
 
 // acquire returns the shared copy of the asset at assetURL, calling fetch when
@@ -935,7 +952,19 @@ func (p *proxiedReleaseAssets) acquire(ctx context.Context, assetURL string, fet
 		func() {
 			defer close(asset.ready)
 			asset.err = errors.New("release asset fetch did not complete")
-			asset.content, asset.checksum, asset.servedFrom, asset.err = fetch()
+			var content []byte
+			content, asset.checksum, asset.servedFrom, asset.err = fetch()
+			if asset.err != nil {
+				return
+			}
+			asset.size = int64(len(content))
+			if asset.file, err = p.spool(content); err != nil {
+				log.Warn().Err(err).Str("url", assetURL).Msg("Could not store a release asset in a temporary file; serving it from memory")
+				asset.content = bytes.NewReader(content)
+				return
+			}
+			asset.content = asset.file
+			p.leaveMemory(asset)
 		}()
 	}
 	select {
@@ -951,7 +980,7 @@ func (p *proxiedReleaseAssets) acquire(ctx context.Context, assetURL string, fet
 }
 
 // reserve takes a reference to the asset at assetURL, adding it when fewer
-// than maxProxiedReleaseAssets are held and otherwise waiting for room.
+// than maxProxiedReleaseAssets are in memory and otherwise waiting for room.
 // shared reports whether another request is already responsible for fetching it.
 func (p *proxiedReleaseAssets) reserve(ctx context.Context, assetURL string) (asset *proxiedReleaseAsset, shared bool, err error) {
 	timeout := time.NewTimer(proxiedReleaseAssetSlotWait)
@@ -959,12 +988,13 @@ func (p *proxiedReleaseAssets) reserve(ctx context.Context, assetURL string) (as
 	for {
 		p.mu.Lock()
 		asset, shared = p.assets[assetURL]
-		if !shared && len(p.assets) < maxProxiedReleaseAssets {
+		if !shared && p.inMemory < maxProxiedReleaseAssets {
 			if p.assets == nil {
 				p.assets = make(map[string]*proxiedReleaseAsset)
 			}
-			asset = &proxiedReleaseAsset{ready: make(chan struct{})}
+			asset = &proxiedReleaseAsset{ready: make(chan struct{}), inMemory: true}
 			p.assets[assetURL] = asset
+			p.inMemory++
 		}
 		if asset != nil {
 			asset.refs++
@@ -995,9 +1025,71 @@ func (p *proxiedReleaseAssets) release(assetURL string, asset *proxiedReleaseAss
 		return
 	}
 	delete(p.assets, assetURL)
+	p.leaveMemoryLocked(asset)
+	if asset.file != nil {
+		closeSpooledReleaseAsset(asset.file)
+		p.spooled--
+	}
+}
+
+// spool moves content to a temporary file when there is room for one more.
+func (p *proxiedReleaseAssets) spool(content []byte) (*os.File, error) {
+	p.mu.Lock()
+	full := p.spooled >= maxSpooledReleaseAssets
+	if !full {
+		p.spooled++
+	}
+	p.mu.Unlock()
+	if full {
+		return nil, errors.New("too many release assets are being downloaded")
+	}
+	file, err := spoolReleaseAsset(p.spoolDir, content)
+	if err != nil {
+		p.mu.Lock()
+		p.spooled--
+		p.mu.Unlock()
+	}
+	return file, err
+}
+
+func (p *proxiedReleaseAssets) leaveMemory(asset *proxiedReleaseAsset) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.leaveMemoryLocked(asset)
+}
+
+func (p *proxiedReleaseAssets) leaveMemoryLocked(asset *proxiedReleaseAsset) {
+	if !asset.inMemory {
+		return
+	}
+	asset.inMemory = false
+	p.inMemory--
 	if p.freed != nil {
 		close(p.freed)
 		p.freed = nil
+	}
+}
+
+// spoolReleaseAsset stores content in a private file that has no name where the
+// system allows that, so nothing is left behind if Pulse stops.
+func spoolReleaseAsset(dir string, content []byte) (*os.File, error) {
+	file, err := os.CreateTemp(dir, ".pulse-release-asset-*")
+	if err != nil {
+		return nil, err
+	}
+	_ = os.Remove(file.Name())
+	if _, err := file.Write(content); err != nil {
+		closeSpooledReleaseAsset(file)
+		return nil, err
+	}
+	return file, nil
+}
+
+func closeSpooledReleaseAsset(file *os.File) {
+	_ = file.Close()
+	if runtime.GOOS == "windows" {
+		// An open file keeps its name there.
+		_ = os.Remove(file.Name())
 	}
 }
 
@@ -1014,7 +1106,9 @@ func readBinaryWithChecksum(body io.Reader) ([]byte, string, error) {
 	return content, hex.EncodeToString(hasher.Sum(nil)), nil
 }
 
-func serveProxiedAgentBinaryWithSignatures(w http.ResponseWriter, content []byte, checksum, signature, sshSignature, servedFrom string) {
+// serveProxiedAgentBinaryWithSignatures sends content, or only the headers when
+// it is nil.
+func serveProxiedAgentBinaryWithSignatures(w http.ResponseWriter, content *io.SectionReader, checksum, signature, sshSignature, servedFrom string) {
 	w.Header().Set(checksumHeaderName, checksum)
 	if strings.TrimSpace(signature) != "" {
 		w.Header().Set(signatureHeaderName, strings.TrimSpace(signature))
@@ -1024,13 +1118,20 @@ func serveProxiedAgentBinaryWithSignatures(w http.ResponseWriter, content []byte
 	}
 	w.Header().Set("X-Served-From", servedFrom)
 	w.Header().Set("Content-Type", "application/octet-stream")
+	if content == nil {
+		return
+	}
+	// A failed read must not look like a complete download.
+	w.Header().Set("Content-Length", strconv.FormatInt(content.Size(), 10))
 	// content is shared with every other response for this asset; bound how
 	// long a slow or stalled client can keep it alive.
 	controller := http.NewResponseController(w)
 	if err := controller.SetWriteDeadline(time.Now().Add(proxiedReleaseAssetWriteTimeout)); err == nil {
 		defer func() { _ = controller.SetWriteDeadline(time.Time{}) }()
 	}
-	w.Write(content)
+	if _, err := io.Copy(w, content); err != nil {
+		log.Debug().Err(err).Msg("Release asset download ended early")
+	}
 }
 
 func (r *Router) fetchAgentBinaryFromReleaseArchive(client *http.Client, normalized string) ([]byte, string, error) {

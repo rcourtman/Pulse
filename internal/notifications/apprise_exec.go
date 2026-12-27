@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"context"
+	"errors"
 	"os/exec"
 	"strings"
 	"sync/atomic"
@@ -47,10 +48,25 @@ func appriseCLIBody(body string) string {
 
 func defaultAppriseExec(ctx context.Context, args []string, body string) (int64, error) {
 	cmd := exec.CommandContext(ctx, "apprise", args...)
+	// Run returns the native exit error when cancellation kills the command.
+	// Remember why we stopped it, but do not relabel a command that had
+	// already exited when the deadline elapsed. Run joins the cancellation.
+	var stoppedBy error
+	kill := cmd.Cancel
+	cmd.Cancel = func() error {
+		err := kill()
+		if err == nil {
+			stoppedBy = ctx.Err()
+		}
+		return err
+	}
 	cmd.Stdin = strings.NewReader(body)
 	var output appriseOutputCounter
 	cmd.Stdout = &output
 	cmd.Stderr = &output
 	err := cmd.Run()
+	if err != nil && stoppedBy != nil {
+		err = errors.Join(stoppedBy, err)
+	}
 	return output.bytes.Load(), err
 }
