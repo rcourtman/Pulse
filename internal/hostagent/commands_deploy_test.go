@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -314,7 +315,7 @@ func TestWriteTokenCommandIsPrivateBeforeTheTokenArrives(t *testing.T) {
 	if err := os.WriteFile(path, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("sh", "-c", "umask 022; "+strings.ReplaceAll(writeTokenCommand, "/run/pulse-agent", dir))
+	cmd := exec.Command("sh", "-c", "umask 022; "+strings.ReplaceAll(writeTokenCommand, "/run/pulse-agent", filepath.ToSlash(dir)))
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -326,7 +327,8 @@ func TestWriteTokenCommandIsPrivateBeforeTheTokenArrives(t *testing.T) {
 	for {
 		info, err := os.Stat(path)
 		if err == nil && info.Size() == 0 {
-			if info.Mode().Perm() != 0o600 {
+			// The command runs on Linux nodes. Windows has no such file modes.
+			if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 				t.Errorf("mode before the token arrives = %o", info.Mode().Perm())
 			}
 			break
