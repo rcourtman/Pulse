@@ -645,3 +645,34 @@ func TestPackageUpdateLinkedThresholds(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkedPackagePolicyDoesNotLendGuestEvidence(t *testing.T) {
+	m := NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(m.Stop)
+	cfg := m.GetConfig()
+	cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = true, ActivationActive, 1, true
+	m.UpdateConfig(cfg)
+	now := time.Now()
+	agent := packageMachine(now, 0)
+	agent.Agent.LinkedContainerID = "lab:node:200"
+	guest := u.Resource{ID: "ct-200", Name: "web", Type: u.ResourceTypeSystemContainer, Status: u.StatusOnline,
+		Tags: []string{"pulse-no-alerts"},
+		Proxmox: &u.ProxmoxData{SourceID: agent.Agent.LinkedContainerID, VMID: 200, PackageUpdates: &u.AgentPackageUpdateMeta{
+			Manager: "apt", Supported: true, CheckedAt: now, PendingCount: 1, Packages: []u.AgentPackageUpdate{{Name: "openssl", Security: true}},
+		}}}
+	check := func(want int) {
+		t.Helper()
+		m.SyncPackageUpdateAlerts([]u.Resource{guest, agent})
+		active := m.GetActiveAlerts()
+		if len(active) != want || len(m.GetRecentlyResolved()) != 0 {
+			t.Fatalf("active=%d want=%d resolved=%d", len(active), want, len(m.GetRecentlyResolved()))
+		}
+	}
+	check(0)
+	guest.Tags = nil
+	check(2)
+	guest.Tags = []string{"pulse-no-alerts"}
+	check(0)
+	agent.Agent.PackageUpdates.PendingCount = 1
+	check(1)
+}
