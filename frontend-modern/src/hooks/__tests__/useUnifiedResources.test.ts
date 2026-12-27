@@ -2969,6 +2969,8 @@ describe('useUnifiedResources', () => {
             name: 'local-zfs',
             parentId: 'agent-123',
             parentName: 'pve1',
+            // Less than total minus used: ext4 holds 5% back for root.
+            metrics: { disk: { used: 900, total: 1000, free: 50, percent: 90 } },
           },
         ],
       }),
@@ -2984,6 +2986,7 @@ describe('useUnifiedResources', () => {
     await result!.refetch();
     expect(result!.resources()[0].parentId).toBe('agent-123');
     expect(result!.resources()[0].parentName).toBe('pve1');
+    expect(result!.resources()[0].disk?.free).toBe(50);
 
     dispose();
   });

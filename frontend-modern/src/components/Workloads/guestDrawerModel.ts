@@ -748,7 +748,9 @@ export const getGuestDrawerMemoryRows = (guest: Guest): GuestDrawerMemoryRow[] =
     }
   }
 
-  if (memory.balloon && memory.balloon > 0 && memory.balloon !== total) {
+  // A guest's own total is a little below its allocation, so a balloon at or
+  // above it is the full allocation, not active ballooning.
+  if (memory.balloon && memory.balloon > 0 && memory.balloon < total) {
     rows.push({ label: 'Balloon', value: formatBytes(memory.balloon) });
   }
 

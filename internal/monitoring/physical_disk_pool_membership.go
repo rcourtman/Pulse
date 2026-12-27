@@ -75,6 +75,7 @@ func (a *diskPoolAssignment) lookup(disk models.PhysicalDisk) string {
 	wwn := strings.ToLower(strings.TrimSpace(disk.WWN))
 	wwn = strings.TrimPrefix(wwn, "0x")
 	wwn = strings.TrimPrefix(wwn, "eui.")
+	wwn = strings.TrimPrefix(wwn, "naa.")
 	if wwn != "" {
 		if pool, ok := a.serialPool[wwn]; ok {
 			return pool
@@ -210,6 +211,10 @@ func serialFromByID(raw string) string {
 	// The last underscore-separated token is typically the serial.
 	if idx := strings.LastIndex(name, "_"); idx > 0 {
 		return name[idx+1:]
+	}
+	// udev names a SAS disk's link after its WWN: scsi-3<wwn>.
+	if wwn, ok := strings.CutPrefix(name, "scsi-3"); ok {
+		return wwn
 	}
 	if strings.HasPrefix(name, "wwn-0x") {
 		return strings.TrimPrefix(name, "wwn-0x")

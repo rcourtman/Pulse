@@ -92,6 +92,20 @@ describe('Proxmox update evidence presentation', () => {
     ).toMatchObject({ value: 'Unavailable · Proxmox source unavailable', tone: 'warning' });
   });
 
+  it('says when Proxmox lists nothing because its package lists are old', () => {
+    expect(
+      getProxmoxUpdateEvidencePresentation({
+        pendingUpdates: 0,
+        pendingUpdatesStatus: 'unavailable',
+        pendingUpdatesReason: 'refresh_failed',
+      }),
+    ).toMatchObject({
+      value: 'Unavailable · Proxmox could not refresh its package lists',
+      tone: 'warning',
+      current: false,
+    });
+  });
+
   it('only treats checked or legacy-positive evidence as current', () => {
     expect(hasCurrentProxmoxUpdateEvidence({ pendingUpdates: 3 })).toBe(true);
     expect(

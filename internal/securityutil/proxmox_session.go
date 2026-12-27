@@ -42,10 +42,13 @@ func ParseProxmoxSession(body []byte) (ticket, csrf string, err error) {
 
 // WrapSignInError labels a failed password sign-in. A request that never got an
 // answer (refused, timed out, untrusted certificate) proves nothing about the
-// credentials, so it must not read as rejected ones.
+// credentials, so it must not read as rejected ones. Neither does a 595 to 599
+// from the Proxmox web server, which could not reach its own sign-in daemon.
 func WrapSignInError(prefix string, err error) error {
 	var transport *url.Error
-	if errors.As(err, &transport) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+	var login interface{ HTTPStatusCode() int }
+	unanswered := errors.As(err, &login) && login.HTTPStatusCode() >= 595 && login.HTTPStatusCode() <= 599
+	if unanswered || errors.As(err, &transport) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return fmt.Errorf("sign-in request failed: %w", err)
 	}
 	return fmt.Errorf("%s: %w", prefix, err)

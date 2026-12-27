@@ -277,6 +277,14 @@ export function buildStoragePoolDrawerExceptionRows(
   }
 
   for (const disk of input.linkedDisks) {
+    if (disk.smartFailed) {
+      rows.push(
+        makeDetailRow('Disk', `${disk.devPath}: failed its SMART health check`, {
+          tone: 'danger',
+          wrap: true,
+        }),
+      );
+    }
     if (disk.errorCount > 0) {
       rows.push(
         makeDetailRow('Disk', `${disk.devPath}: ${plural(disk.errorCount, 'error')}`, {
@@ -284,7 +292,7 @@ export function buildStoragePoolDrawerExceptionRows(
           wrap: true,
         }),
       );
-    } else if (disk.hasIssue) {
+    } else if (disk.hasIssue && !disk.smartFailed) {
       rows.push(
         makeDetailRow('Disk', `${disk.devPath}: reallocated sectors`, {
           tone: 'warning',

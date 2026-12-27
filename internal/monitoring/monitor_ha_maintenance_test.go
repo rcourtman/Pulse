@@ -3,6 +3,9 @@ package monitoring
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -126,6 +129,90 @@ func TestPollPVEClusterHAStates(t *testing.T) {
 			t.Fatal("a successful read must restart the retention period")
 		}
 	})
+}
+
+// A node that shuts down with the "migrate" shutdown policy enters maintenance
+// mode by itself and leaves it only once it is back online. Proxmox goes on
+// reporting the mode with the time the node last answered, so a node that never
+// returns must not stay silent. pve-ha-manager 5.2.7 tells the two apart with
+// "maintenance-requested".
+func TestPollPVEClusterHAStatesBoundsShutdownMaintenance(t *testing.T) {
+	const mode, active = "maintenance mode, watchdog standby", "active, watchdog active"
+	for _, tc := range []struct {
+		name   string
+		status string
+		age    time.Duration
+		fields string
+		want   bool
+	}{
+		{"requested by an operator, node down", mode, 24 * time.Hour, `,"maintenance-requested":1,"maintenance-request-queued":0`, true},
+		{"rebooting with the migrate policy", mode, 5 * time.Minute, `,"maintenance-requested":0,"maintenance-request-queued":0`, true},
+		{"never came back from a migrate shutdown", mode, 24 * time.Hour, `,"maintenance-requested":0,"maintenance-request-queued":0`, false},
+		{"older Proxmox without the request field", mode, 24 * time.Hour, ``, true},
+		{"working node", active, 0, `,"maintenance-requested":0,"maintenance-request-queued":0`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stamp := time.Now().Add(-tc.age)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprintf(w, `{"data":[
+					{"id":"quorum","type":"quorum","node":"pve1","status":"OK","quorate":1},
+					{"id":"lrm:pve2","type":"lrm","node":"pve2","status":"pve2 (%s, %s)","timestamp":%d%s}
+				]}`, tc.status, stamp.Format(time.ANSIC), stamp.Unix(), tc.fields)
+			}))
+			defer srv.Close()
+			client, err := proxmox.NewClient(proxmox.ClientConfig{Host: srv.URL, TokenName: "pulse@pve!token", TokenValue: "secret"})
+			if err != nil {
+				t.Fatalf("NewClient() error = %v", err)
+			}
+			got, ok := (&Monitor{}).pollPVEClusterHAStates(
+				context.Background(), "cluster-a", &config.PVEInstance{IsCluster: true}, client,
+				[]proxmox.Node{{Node: "pve1"}, {Node: "pve2"}}, nil,
+			)["pve2"]
+			if !ok || got.maintenance != tc.want {
+				t.Fatalf("pve2 = %+v (present %v), want maintenance %v", got, ok, tc.want)
+			}
+		})
+	}
+}
+
+// When no cluster endpoint answers, the poll stops before HA status is read, so
+// the limit on last-known maintenance has to hold on that path too.
+func TestUnreachableClusterDropsNodeMaintenance(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	host := srv.URL
+	srv.Close() // the whole cluster is down: connection refused
+
+	instanceCfg := config.PVEInstance{Name: "cluster-a", Host: host, IsCluster: true, ClusterName: "lab"}
+	mon := &Monitor{
+		config:         &config.Config{PVEInstances: []config.PVEInstance{instanceCfg}},
+		state:          models.NewState(),
+		nodeLastOnline: make(map[string]time.Time),
+	}
+	mon.state.UpdateNodesForInstance("cluster-a", []models.Node{{
+		ID: "cluster-a-pve2", Name: "pve2", Instance: "cluster-a", Status: "offline",
+		HAMaintenance: true, HAState: "maintenance",
+	}})
+	client, err := proxmox.NewClient(proxmox.ClientConfig{Host: host, TokenName: "pulse@pve!token", TokenValue: "secret"})
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+	if _, err := client.GetNodes(context.Background()); err == nil {
+		t.Fatal("GetNodes() succeeded against a closed server")
+	}
+
+	mon.markPVEInstanceNodesUnreachable("cluster-a")
+	if nodes := mon.state.GetSnapshot().Nodes; len(nodes) != 1 || !nodes[0].HAMaintenance {
+		t.Fatalf("nodes after the first failed poll = %+v, want pve2 still in maintenance", nodes)
+	}
+
+	mon.pveHAStatusFailures.mu.Lock()
+	mon.pveHAStatusFailures.since = map[string]time.Time{"cluster-a": time.Now().Add(-pveHAStatusRetention)}
+	mon.pveHAStatusFailures.mu.Unlock()
+	mon.markPVEInstanceNodesUnreachable("cluster-a")
+	if nodes := mon.state.GetSnapshot().Nodes; len(nodes) != 1 || nodes[0].HAMaintenance || nodes[0].HAState != "" {
+		t.Fatalf("nodes after %s without an answer = %+v, want maintenance dropped", pveHAStatusRetention, nodes)
+	}
 }
 
 func TestOperatorIntentResolverProjectsProxmoxHAMaintenanceForNodeOnly(t *testing.T) {

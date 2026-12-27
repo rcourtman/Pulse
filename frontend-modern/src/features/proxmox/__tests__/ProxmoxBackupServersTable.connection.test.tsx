@@ -147,6 +147,7 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
     try {
       const resource = server('healthy', 'warning');
       resource.pbs!.datastores![0].used = 400;
+      resource.pbs!.datastores![0].available = 600;
       const [snapshot, setSnapshot] = createSignal(withReadings(resource, 'online', 'stale'));
       const { container } = render(() => (
         <ProxmoxBackupServersTable
@@ -367,6 +368,7 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
   it('qualifies collection-errored PBS sources with age and error instead of rendering false green', async () => {
     const base = server('healthy', 'online');
     base.pbs!.datastores![0].used = 400;
+    base.pbs!.datastores![0].available = 600;
     base.pbs!.jobHealthEvidence = [
       {
         id: 'verify-production',
@@ -434,6 +436,7 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
   it('preserves last-reported capacity, forecast, dedup and jobs when connectionHealth is stale', () => {
     const base = server('stale', 'degraded');
     base.pbs!.datastores![0].used = 400;
+    base.pbs!.datastores![0].available = 600;
     base.pbs!.datastores![0].deduplicationFactor = 2.4;
     base.pbs!.jobHealthEvidence = [
       {

@@ -21,6 +21,14 @@
 
 ## Purpose
 
+### Additive Proxmox reading fields (26 December 2026)
+
+Nodes may carry `cpuUnavailable`, storage `free`, and guest snapshots
+`snapState` (`prepare` or `delete`). Each is omitted when it does not apply, and
+no existing field changes meaning. Metrics history leaves out the live CPU point
+of a node without a reading. The generated PBS setup script grants the read-only
+roles `Audit` on `/` and `RemoteAudit` on `/remote` to the user and the token.
+
 ### Recovered nodes come from the newest readable copy (24 December 2026)
 
 When `nodes.enc` cannot be decrypted, `LoadNodesConfig` restores the newest copy this key opens, counting `.corrupted-*` files as well as `.backup`. The set-aside file wins when both carry the same timestamp.

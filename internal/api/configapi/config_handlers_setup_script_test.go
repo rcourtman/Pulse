@@ -1235,10 +1235,12 @@ func TestHandleSetupScript_PBSTypeGeneratesScript(t *testing.T) {
 	wantACLs := []string{
 		`proxmox-backup-manager acl update / Audit --auth-id pulse-monitor@pbs`,
 		`proxmox-backup-manager acl update / Audit --auth-id "$PULSE_TOKEN_ID"`,
+		`proxmox-backup-manager acl update /remote RemoteAudit --auth-id pulse-monitor@pbs`,
+		`proxmox-backup-manager acl update /remote RemoteAudit --auth-id "$PULSE_TOKEN_ID"`,
 	}
 	for _, snippet := range wantACLs {
 		if !containsString(script, snippet) {
-			t.Fatalf("expected generated PBS script to contain exact Audit ACL:\n%s\n\nGot (first 900 chars):\n%s", snippet, truncate(script, 900))
+			t.Fatalf("expected generated PBS script to contain exact ACL:\n%s\n\nGot (first 900 chars):\n%s", snippet, truncate(script, 900))
 		}
 	}
 	for _, forbidden := range []string{

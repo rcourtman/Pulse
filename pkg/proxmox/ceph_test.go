@@ -3,8 +3,10 @@ package proxmox
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 )
 
@@ -236,52 +238,52 @@ func TestGetCephStatusAcceptsStructuredManagerStandbys(t *testing.T) {
 	}
 }
 
-func TestGetCephDF(t *testing.T) {
-	t.Parallel()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/cluster/ceph/df" {
-			http.NotFound(w, r)
-			return
-		}
-		resp := map[string]interface{}{
-			"data": map[string]interface{}{
-				"data": map[string]interface{}{
-					"stats": map[string]interface{}{
-						"total_bytes":          100,
-						"total_used_bytes":     40,
-						"total_avail_bytes":    60,
-						"total_used_raw_bytes": 45,
-						"percent_used":         40.0,
-					},
-					"pools": []map[string]interface{}{
-						{
-							"id":   1,
-							"name": "pool1",
-							"stats": map[string]interface{}{
-								"bytes_used":   10,
-								"kb_used":      20,
-								"max_avail":    30,
-								"objects":      40,
-								"percent_used": 10.0,
-								"dirty":        0,
-								"stored_raw":   50,
-							},
-						},
-					},
-				},
-			},
-		}
-		_ = json.NewEncoder(w).Encode(resp)
-	}))
-	defer server.Close()
+// The pool list is written by PVE/API2/Ceph/Pool.pm. Every release passes on
+// percent_used as Ceph's 0-1 ratio and leaves max_avail out. There is no
+// /cluster/ceph/df in any release.
+const pveCephPoolList = `{"data":[
+	{"pool":%[1]s,"pool_name":"vm","type":"replicated","size":3,"min_size":2,"crush_rule":%[2]s,"crush_rule_name":"replicated_rule","bytes_used":3000,"percent_used":0.25,
+	 "autoscale_status":{"pool_name":"vm","logical_used":1000,"raw_used_rate":3.0,"capacity_ratio":0.25},"pg_num_min":null},
+	{"pool":3,"pool_name":"empty","type":"replicated","size":2,"min_size":1,"crush_rule":%[2]s,"bytes_used":0,"percent_used":0,"autoscale_status":null},
+	{"pool":4,"pool_name":"ec","type":"erasure","size":6,"min_size":5,"crush_rule":1,"bytes_used":1500,"percent_used":0.5,
+	 "autoscale_status":{"pool_name":"ec","logical_used":1000,"raw_used_rate":1.5}},
+	{"pool":5,"pool_name":"full","type":"replicated","size":3,"min_size":2,"crush_rule":2,"bytes_used":900,"percent_used":1}
+]}`
 
-	client := &Client{baseURL: server.URL, httpClient: server.Client()}
-	df, err := client.GetCephDF(context.Background())
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if df.Data.Stats.TotalBytes != 100 || len(df.Data.Pools) != 1 {
-		t.Fatalf("unexpected df: %+v", df)
+func TestGetCephDFReadsProxmoxPoolList(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ path, id, rule string }{
+		"version 9":       {"/nodes/localhost/ceph/pool", "2", "0"},
+		"string IDs":      {"/nodes/localhost/ceph/pool", `"2"`, `"0"`},
+		"older pool path": {"/nodes/localhost/ceph/pools", "2", "0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != tc.path {
+					w.WriteHeader(http.StatusNotImplemented)
+					_, _ = w.Write([]byte(`{"data":null}`))
+					return
+				}
+				_, _ = fmt.Fprintf(w, pveCephPoolList, tc.id, tc.rule)
+			}))
+			defer server.Close()
+
+			client := &Client{baseURL: server.URL, httpClient: server.Client()}
+			df, err := client.GetCephDF(context.Background())
+			if err != nil {
+				t.Fatalf("GetCephDF failed: %v", err)
+			}
+			want := []CephDFPool{
+				{ID: 2, Name: "vm", Stats: CephDFPoolStat{Stored: 1000, BytesUsed: 3000, MaxAvail: 3000, PercentUsed: 25}},
+				{ID: 3, Name: "empty", Stats: CephDFPoolStat{MaxAvail: 4500}},
+				{ID: 4, Name: "ec", Stats: CephDFPoolStat{Stored: 1000, BytesUsed: 1500, MaxAvail: 1000, PercentUsed: 50}},
+				{ID: 5, Name: "full", Stats: CephDFPoolStat{Stored: 300, BytesUsed: 900, PercentUsed: 100}},
+			}
+			if !reflect.DeepEqual(df.Data.Pools, want) {
+				t.Fatalf("pools = %+v\nwant    %+v", df.Data.Pools, want)
+			}
+		})
 	}
 }
 

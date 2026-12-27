@@ -1107,6 +1107,11 @@ func (v NodeView) HAState() string {
 	return strings.TrimSpace(v.r.Proxmox.HAState)
 }
 
+// HasCPU reports whether the node has a CPU reading at all.
+func (v NodeView) HasCPU() bool {
+	return v.r != nil && v.r.Metrics != nil && v.r.Metrics.CPU != nil
+}
+
 func (v NodeView) CPUPercent() float64 {
 	if v.r == nil {
 		return 0

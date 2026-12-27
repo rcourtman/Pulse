@@ -11,6 +11,7 @@ import {
   getWorkloadRecoveryPostureLabel,
   recoverableArtifactMatchesSearch,
 } from '../proxmoxBackupRecoveryModel';
+import { artifactStateLabel } from '../proxmoxBackupsTableShared';
 
 const workload = (overrides: Partial<Resource>): Resource =>
   ({
@@ -203,6 +204,24 @@ describe('proxmoxBackupRecoveryModel', () => {
     expect(getRecoveryAgeBand(nowMs - 14 * 24 * 60 * 60 * 1000, nowMs)).toBe('aging');
     expect(getRecoveryAgeBand(nowMs - 45 * 24 * 60 * 60 * 1000, nowMs)).toBe('stale');
     expect(getRecoveryAgeBand(undefined, nowMs)).toBe('unknown');
+  });
+
+  it.each([
+    ['prepare', 'Creating'],
+    ['delete', 'Deleting'],
+  ])('does not offer a snapshot in Proxmox state %s as a restore point', (snapState, label) => {
+    const model = buildProxmoxBackupRecoveryModel({
+      workloads: [workload({})],
+      pbsBackups: [],
+      archives: [],
+      snapshots: [snapshot({ snapState })],
+      tasks: [],
+      nowMs: Date.parse('2026-05-26T08:00:00Z'),
+    });
+
+    expect(model.coverageSummary.recoverableArtifacts).toBe(0);
+    expect(model.coverageRows[0].latestSnapshot).toBeUndefined();
+    expect(artifactStateLabel(model.recoverableArtifacts[0])).toBe(label);
   });
 
   it('groups PBS, archive, snapshot, and task evidence under the resolved workload', () => {

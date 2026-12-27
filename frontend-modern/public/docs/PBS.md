@@ -52,7 +52,8 @@ ways to create them:
   Add infrastructure → Proxmox Backup Server**, enter the PBS URL, choose
   **API Token** and **Connect via API**, then copy the command and run it on the
   PBS server. Paste the separate one-time setup token only at the command's silent
-  prompt. It creates `pulse-monitor@pbs`, grants `Audit` and registers the server.
+  prompt. It creates `pulse-monitor@pbs`, grants the read-only `Audit` and
+  `RemoteAudit` roles, and registers the server.
 - **By hand:** follow the steps below. Use this if PBS cannot reach Pulse.
 
 For the manual route on a new setup, run these commands in an administrator shell
@@ -63,10 +64,12 @@ proxmox-backup-manager user create pulse-monitor@pbs --comment "Pulse monitoring
 proxmox-backup-manager user generate-token pulse-monitor@pbs pulse-token
 proxmox-backup-manager acl update / Audit --auth-id pulse-monitor@pbs
 proxmox-backup-manager acl update / Audit --auth-id 'pulse-monitor@pbs!pulse-token'
+proxmox-backup-manager acl update /remote RemoteAudit --auth-id pulse-monitor@pbs
+proxmox-backup-manager acl update /remote RemoteAudit --auth-id 'pulse-monitor@pbs!pulse-token'
 ```
 
 PBS tokens have their own permissions, limited by their owning user's
-permissions. Grant `Audit` to **both the user and the token**. If either already
+permissions. Grant both roles to **both the user and the token**. If either already
 exists, inspect and reuse it instead of deleting it or rerunning token creation.
 Do not disable privilege separation or grant `Admin` to work around a missing
 permission.
@@ -245,6 +248,12 @@ The Pulse monitoring user needs minimal permissions:
 | Role | Path | Purpose |
 |------|------|---------|
 | `Audit` | `/` | Read-only access to all datastores, backups, and server status |
+| `RemoteAudit` | `/remote` | Read-only access to remotes, so that Pulse sees the sync jobs that use them |
+
+Without `RemoteAudit`, PBS leaves out sync jobs that use a remote and gives no
+error, so Pulse cannot warn you when an offsite copy fails. If you connected
+this server before Pulse added the role, run the two `/remote` commands above on
+the PBS server.
 
 The `Audit` role provides:
 - List datastores and their usage
@@ -252,7 +261,7 @@ The `Audit` role provides:
 - Read server status (CPU, memory, uptime)
 - View job history and status
 
-It does **not** allow:
+Neither role allows:
 - Creating, modifying, or deleting backups
 - Running backup/restore operations
 - Changing server configuration

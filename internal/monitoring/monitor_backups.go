@@ -144,6 +144,10 @@ func pveBackupAccessWarning(instanceCfg *config.PVEInstance, endpoint string, er
 			"PVE shows them only with Datastore.Allocate on the storage, or Datastore.AllocateSpace there and VM.Backup on the guests. " +
 			"Both allow more than reading. If you chose a read-only login, keep it and connect Proxmox Backup Server directly to see the backups stored there."
 	}
+	if stderrors.Is(err, errPVEStoragesHidden) {
+		return "PVE answered " + strconv.Quote(endpoint) + " with an empty list, which means this login may not see any storage. Pulse cannot tell whether backups exist. " +
+			"PVE lists a storage only with Datastore.Audit or Datastore.AllocateSpace on it. For a privilege-separated token, both the user and the token need it."
+	}
 	return cause + " Rejected endpoint: " + strconv.Quote(endpoint) + ". " + pveBackupPermissionWarning(instanceCfg)
 }
 
@@ -225,6 +229,9 @@ func pveStorageBackupType(content proxmox.StorageContent) string {
 		kind, encodedID = "qemu", strings.TrimPrefix(volume, "vzdump-qemu-")
 	case strings.HasPrefix(volume, "vzdump-lxc-"):
 		kind, encodedID = "lxc", strings.TrimPrefix(volume, "vzdump-lxc-")
+	case strings.HasPrefix(volume, "vzdump-openvz-"):
+		// Container archives from before PVE 4, which PVE restores as LXC.
+		kind, encodedID = "lxc", strings.TrimPrefix(volume, "vzdump-openvz-")
 	case strings.HasPrefix(volume, "vm/"):
 		kind, encodedID = "qemu", strings.TrimPrefix(volume, "vm/")
 	case strings.HasPrefix(volume, "ct/"):
@@ -374,6 +381,11 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 			// Non-timeout error or second attempt failed
 			break
 		}
+		// PVE always lists its built-in "local" storage, even where it is
+		// disabled, and leaves out storages this login may not see.
+		if err == nil && len(storages) == 0 {
+			err = errPVEStoragesHidden
+		}
 
 		if err != nil {
 			if isPVEBackupPermissionError(err) {
@@ -498,8 +510,8 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 				}
 				seenBackups[backupID] = true
 
-				// Skip templates and ISOs - they're not backups
-				if content.Content == "vztmpl" || content.Content == "iso" {
+				// Skip templates, ISOs and saved VM memory - they're not backups
+				if content.Content == "vztmpl" || content.Content == "iso" || content.Content == "images" {
 					continue
 				}
 
@@ -567,8 +579,13 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 
 				// Partial-output window: an unresolved vzdump writer
 				// could own the file. PBS-type storages additionally list
-				// in-flight snapshots without a size (no manifest yet), which
-				// covers backups submitted by another cluster or host.
+				// in-flight snapshots PBS has no size for (no manifest yet),
+				// which covers backups submitted by another cluster or host.
+				// PVE sends that missing size as 1 byte, never as 0.
+				size := content.Size
+				if isPBSStorage && size == 1 {
+					size = 0
+				}
 				inProgress := false
 				if content.VMID > 0 {
 					for taskNode, start := range runningVzdumpStart[content.VMID] {
@@ -580,7 +597,7 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 							break
 						}
 					}
-					if isPBSStorage && content.Size == 0 {
+					if isPBSStorage && size == 0 {
 						inProgress = true
 					}
 				}
@@ -595,7 +612,7 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 					VMID:         content.VMID,
 					Time:         time.Unix(content.CTime, 0),
 					CTime:        content.CTime,
-					Size:         int64(content.Size),
+					Size:         int64(size),
 					Format:       content.Format,
 					Notes:        content.Notes,
 					Protected:    content.Protected > 0,
@@ -1511,7 +1528,8 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 			Description: snap.Description,
 			Parent:      snap.Parent,
 			// Being a VM does not mean this snapshot saved its memory.
-			VMState: target.guestType == "qemu" && snap.VMState == 1,
+			VMState:   target.guestType == "qemu" && snap.VMState == 1,
+			SnapState: snap.SnapState,
 		}
 	}
 
@@ -1650,6 +1668,24 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 			Msg("Guest snapshot polling completed; carried forward previous snapshots for guests with per-call errors")
 	}
 
+	// Proxmox never resizes a snapshot's saved memory. Keep the size already
+	// read, so a storage that cannot be listed does not clear a size alert.
+	type sizedSnapshot struct {
+		id string
+		at int64
+	}
+	previousSizes := make(map[sizedSnapshot]int64)
+	for _, prev := range previousSnapshots {
+		if prev.SizeBytes > 0 {
+			previousSizes[sizedSnapshot{prev.ID, prev.Time.Unix()}] = prev.SizeBytes
+		}
+	}
+	for i := range allSnapshots {
+		if snap := &allSnapshots[i]; snap.VMState && snap.SizeBytes == 0 {
+			snap.SizeBytes = previousSizes[sizedSnapshot{snap.ID, snap.Time.Unix()}]
+		}
+	}
+
 	if len(allSnapshots) > 0 && !deadlineExceeded {
 		sizeMap := m.collectSnapshotSizes(snapshotCtx, instanceName, client, allSnapshots)
 		if len(sizeMap) > 0 {
@@ -1774,7 +1810,8 @@ func (m *Monitor) collectSnapshotSizes(ctx context.Context, instanceName string,
 				break
 			}
 
-			if !storageSupportsGuestVolumes(storage.Content) {
+			// A storage restricted to vm-state holds nothing but saved VM memory.
+			if !storageSupportsGuestVolumes(storage.Content) && !storageContentIncludesAny(storage.Content, "vm-state") {
 				continue
 			}
 			if !storageContentQueryable(storage) {
@@ -1801,7 +1838,12 @@ func (m *Monitor) collectSnapshotSizes(ctx context.Context, instanceName string,
 					continue
 				}
 
+				// Proxmox leaves disk snapshots out of the listing. What it does
+				// list is the volume holding the memory saved with a VM snapshot.
 				snapName := extractSnapshotName(item.Volid)
+				if snapName == "" {
+					snapName = proxmox.VMStateSnapshotName(item.Volid, item.VMID)
+				}
 				if snapName == "" {
 					continue
 				}
@@ -2521,7 +2563,8 @@ func clearPBSWriteActivityObservation(backups []models.PBSBackup) {
 // for by a task which PBS currently reports as running. Backup task worker IDs
 // normally identify "<store>:<type>/<id>". If a server version returns a less
 // specific backup ID, the task remains a conservative instance-wide writer.
-// Sync tasks can touch many groups and therefore apply instance-wide.
+// Sync and tape restore tasks can touch many groups and therefore apply
+// instance-wide.
 func applyPBSWriteActivity(backups []models.PBSBackup, tasks []pbs.RunningDataTask) {
 	for i := range backups {
 		if !backups[i].InProgress {
@@ -2537,7 +2580,7 @@ func runningPBSTaskMatchesBackup(tasks []pbs.RunningDataTask, backup models.PBSB
 	store := strings.ToLower(strings.TrimSpace(backup.Datastore))
 	for _, task := range tasks {
 		switch strings.ToLower(strings.TrimSpace(task.WorkerType)) {
-		case "syncjob":
+		case "syncjob", "sync", "tape-restore":
 			return true
 		case "backup":
 			workerID := strings.ToLower(strings.TrimSpace(task.WorkerID))
@@ -2790,11 +2833,18 @@ func convertPBSSnapshots(instanceName, datastore, namespace string, snapshots []
 		// written has no manifest yet: no size field (decoded as 0) and no
 		// index.json.blob in files - typically only the guest config blob.
 		// Treat it as in-progress, not as a completed backup.
+		// A manifest PBS lists but cannot load leaves the same gap: file
+		// entries with a name only. A readable manifest always reports its
+		// own size, so such a snapshot is damaged, not a completed backup.
 		hasManifest := false
-		for _, name := range fileNames {
-			if name == "index.json.blob" {
-				hasManifest = true
-				break
+		for _, file := range snapshot.Files {
+			switch f := file.(type) {
+			case string:
+				hasManifest = hasManifest || f == "index.json.blob"
+			case map[string]interface{}:
+				if f["filename"] == "index.json.blob" && f["size"] != nil {
+					hasManifest = true
+				}
 			}
 		}
 		inProgress := snapshot.Size == 0 && !hasManifest
@@ -3422,9 +3472,11 @@ func parseVzdumpGuestSections(jobTask models.BackupTask, upid string, logLines [
 			}
 			sec.clock.end = guestClockLine(logLines, i, prefix)
 		}
+		// A guest can fail before its start line, so any of its lines ends the
+		// previous guest's claim on the warnings that follow.
+		current = vmid
 		switch pattern {
 		case vzdumpLogGuestStartRe:
-			current = vmid
 			sec.start = cursor
 			sec.status = "running"
 			sec.warnings = 0

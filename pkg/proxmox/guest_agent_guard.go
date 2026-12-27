@@ -274,6 +274,13 @@ func (c *Client) getGuestAgent(ctx context.Context, path, node string, vmid int)
 		uncertain = true
 		return nil, &guestAgentDeferredError{reason: "agent-redirect"}
 	}
+	// Proxmox forwards the guest agent's own error reply as a successful HTTP
+	// response. The agent has answered, so the exchange is over.
+	if resp.StatusCode == http.StatusOK {
+		if err := guestAgentForwardedError(path, body); err != nil {
+			return nil, err
+		}
+	}
 	// A completed HTTP body is not a completed QGA reply if it is malformed,
 	// ambiguous, or only a JSON prefix. Validate before releasing admission,
 	// not in the method decoder after another guest command can be queued.

@@ -487,7 +487,7 @@ func buildFleetNarrativeInput(data *MultiReportData) FleetNarrativeInput {
 			}
 		}
 		for _, disk := range rd.Disks {
-			if disk.Health == "FAILED" || (disk.WearLevel > 0 && disk.WearLevel <= 30) {
+			if disk.Health == "FAILED" || (disk.lifeReported() && disk.WearLevel <= 30) {
 				summary.UnhealthyDisks++
 			}
 		}

@@ -15,6 +15,12 @@
 
 ## Purpose
 
+### Proxmox reading fixes keep row work constant (26 December 2026)
+
+Guest rows and the resource drawer read the halted state, unread queue and
+balloon size from fields already in the row. They add no request, subscription
+or pass over other rows. The workload mount and disposal budgets are unchanged.
+
 Opening a guest from the Map must mount the window containing the selected
 workload on the first render when the guest is already in the snapshot.
 Desktop workloads use the viewport height plus two scroll batches on each

@@ -95,3 +95,63 @@ func TestPVEGuestCPUAboveAllCoresStaysAtFullLoad(t *testing.T) {
 		t.Errorf("container CPU = %v%%, want 100%%", got)
 	}
 }
+
+// Proxmox keeps a container's last CPU time by VMID and does not drop it when
+// the container stops. The first reading after a restart subtracts the old
+// total from the new, smaller one and comes out below zero.
+func TestPVEContainerCPUBelowZeroAfterRestartReadsAsIdle(t *testing.T) {
+	containers := newPVEGuestAPI(t, "lxc")
+	containers.listing = `"status":"running","uptime":6,"maxcpu":2,"cpu":-89.75,"mem":104857600,"maxmem":536870912,"disk":1073741824,"maxdisk":8589934592,"netin":10,"netout":10,"diskread":10,"diskwrite":10`
+	if got := unifiedresources.ProxmoxGuestCPUPercent(containers.pollContainer(t).CPU); got != 0 {
+		t.Errorf("container CPU = %v%%, want 0%%", got)
+	}
+}
+
+// When QEMU does not answer Proxmox's monitor query in time, pvestatd has no
+// block statistics to broadcast and cluster/resources lists the gap as 0, while
+// status/current leaves both fields out. Neither is a counter reading, so the
+// disk rates are unknown then and stay believable once QEMU answers again.
+func TestPVEVMDiskRatesSurviveUnansweredBlockStatistics(t *testing.T) {
+	const (
+		base       = `"status":"running","uptime":5000,"cpu":0.1,"mem":1073741824,"maxmem":2147483648,"disk":0,"maxdisk":34359738368,"netin":1000,"netout":1000`
+		answered   = `,"diskread":900000000000,"diskwrite":700000000000`
+		unanswered = `,"diskread":0,"diskwrite":0`
+	)
+	for _, statusFails := range []bool{false, true} {
+		t.Run(fmt.Sprintf("statusFails=%v", statusFails), func(t *testing.T) {
+			vms := newPVEGuestAPI(t, "qemu")
+			vms.listing, vms.status = base+answered, base+answered
+			vms.pollVM(t)
+
+			vms.listing, vms.status = base+unanswered, base
+			if statusFails {
+				vms.status = ""
+			}
+			gap := vms.pollVM(t)
+			if gap.IORateValidity.DiskRead || gap.IORateValidity.DiskWrite {
+				t.Errorf("disk rates without a reading = %+v, want unknown", gap.IORateValidity)
+			}
+			if !gap.IORateValidity.NetworkIn || !gap.IORateValidity.NetworkOut {
+				t.Errorf("network rates = %+v, want known", gap.IORateValidity)
+			}
+
+			vms.listing, vms.status = base+answered, base+answered
+			after := vms.pollVM(t)
+			if after.DiskRead != 0 || after.DiskWrite != 0 || !after.IORateValidity.DiskRead || !after.IORateValidity.DiskWrite {
+				t.Errorf("idle disk after the gap = read %d write %d %+v, want known zeros", after.DiskRead, after.DiskWrite, after.IORateValidity)
+			}
+		})
+	}
+}
+
+// A guest whose drives have moved no data still has a reading when
+// status/current reports the zeros itself.
+func TestPVEVMReportedZeroDiskCountersAreAReading(t *testing.T) {
+	vms := newPVEGuestAPI(t, "qemu")
+	vms.listing = `"status":"running","uptime":50,"cpu":0.1,"mem":1,"maxmem":2147483648,"netin":0,"netout":0,"diskread":0,"diskwrite":0`
+	vms.status = vms.listing
+	vms.pollVM(t)
+	if got := vms.pollVM(t).IORateValidity; !got.DiskRead || !got.DiskWrite {
+		t.Errorf("disk rates = %+v, want known", got)
+	}
+}
