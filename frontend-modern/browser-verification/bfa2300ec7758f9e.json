@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "d0106ef96d0e147227175849723c85eb429391e2",
+  "verified_at": "2026-12-27T16:17:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/dockerPageModel.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "dced214f36c833d44562f5cea171ffe01ebd47f7f53a7a7bbc4a06aba9da8e29",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "a5c3ba8f0f6ead3adeaa502eacede080a0f0ce849ab033eaa028f9bec5e9bf3b",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "b24ac36a326a0579cdebc404a1bc48d933d18ddf0f13099f94c02c4cd9bc6852",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "32c4ff380278e71d5a6b4618a5fdd2202a60a83dbedddceef9ccea5f97ce4339",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "dd9742990bd4611111665175c39755b141b0174df1084e6a7fe267161d749b01"
+  },
+  "routes": [
+    "/summary",
+    "/map",
+    "/docker/updates",
+    "/proxmox/updates",
+    "/standalone/updates",
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Built app after joining the change with main, with demo data, as a Preview version: every route but /map at 1440 px in the light theme, and at 1024 and 390 px in the dark one. No page scrolled sideways, none logged a page error, and the header held no page link at any width.",
+    "software-updates, 101-summary, 71-infrastructure-map and 83-product-trust-accessibility specs passed on desktop and phone Chromium.",
+    "Chromium emulation only. Demo data, no real systems."
+  ],
+  "interactions": [
+    "In the specs: opened Software updates from Summary, filtered it, opened rows, followed All software updates from the Docker section, and opened Summary and the Map from the navigation."
+  ]
+}

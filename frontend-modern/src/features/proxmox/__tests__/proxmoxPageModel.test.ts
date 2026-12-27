@@ -53,6 +53,7 @@ describe('proxmoxPageModel', () => {
   it('keeps the platform-native section set aligned with the legacy Proxmox workspace', () => {
     expect(PROXMOX_TAB_SPECS.map((tab) => tab.id)).toEqual([
       'overview',
+      'updates',
       'storage',
       'replication',
       'backups',
@@ -139,6 +140,7 @@ describe('proxmoxPageModel', () => {
     // resource model: the jobs bypass the unified-resource pipeline.
     expect(buildVisibleProxmoxTabSpecs(model, 1).map((tab) => tab.id)).toEqual([
       'overview',
+      'updates',
       'storage',
       'replication',
       'backups',
@@ -165,7 +167,10 @@ describe('proxmoxPageModel', () => {
       }),
     ]);
 
-    expect(buildVisibleProxmoxTabSpecs(model, 0).map((tab) => tab.id)).toEqual(['overview']);
+    expect(buildVisibleProxmoxTabSpecs(model, 0).map((tab) => tab.id)).toEqual([
+      'overview',
+      'updates',
+    ]);
   });
 
   it('keeps same-named clusters and nodes isolated by provider identity', () => {
