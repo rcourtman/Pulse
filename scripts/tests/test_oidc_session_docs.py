@@ -639,6 +639,7 @@ class OIDCSessionDocsTest(unittest.TestCase):
             "binds to its original verified issuer",
             "separate issuer-scoped principals rather than inheriting saved roles from the previous identity provider",
             "never migrated from an unverified OIDC address (`email_verified: false`)",
+            "Roles saved under a plain username do not move.",
         ):
             self.assertIn(expected, changing)
 

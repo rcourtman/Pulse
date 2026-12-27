@@ -211,8 +211,8 @@ or changing or deleting a provider whose original issuer cannot be resolved,
 causes future logins on that provider ID to use separate issuer-scoped
 principals rather than inheriting saved roles from the previous identity
 provider. Roles saved under an email address before single sign-on move to the
-person who signs in with it, but never from an unverified OIDC address
-(`email_verified: false`). Roles saved under a plain username do not move. Pulse
+person who signs in with it, and are never migrated from an unverified OIDC
+address (`email_verified: false`). Roles saved under a plain username do not move. Pulse
 logs a warning that names the username, and an administrator assigns the roles
 again.
 
