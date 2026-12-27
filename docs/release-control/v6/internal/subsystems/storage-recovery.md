@@ -11231,6 +11231,11 @@ Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 The Patrol action broker asks for approval before it acts on the container Pulse itself runs in.
 Storage and recovery actions are unchanged. Proof: `internal/api/patrol_action_broker_test.go`.
 
+### Agent connection limits leave backup readings alone (27 December 2026)
+
+`internal/api/router.go` passes the trusted client address to the agent connection limit. Backup,
+snapshot and storage reads through a connected agent keep their session, routes and permissions.
+
 ### A lock follows a recreated container (26 December 2026)
 
 Pulse carries a container's remediation lock to the container that replaced it. Storage and recovery

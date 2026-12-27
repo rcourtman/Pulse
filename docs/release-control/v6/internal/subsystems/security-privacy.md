@@ -6443,6 +6443,12 @@ Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
 `TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
 `TestTextMasksCredentialsAndLeavesTheRest`.
 
+### Guides state what broader grants allow (27 December 2026)
+
+- `docs/VM_DISK_MONITORING.md` and `docs/AGENT_SECURITY.md` say that `VM.Monitor`
+  on Proxmox VE 8 covers more than reading, and that `--grant-smart` limits the
+  program but not its options. `docs/TRUENAS.md` says why to keep HTTPS on.
+
 ### Install folder hand-over (26 December 2026)
 
 - `pin_install_folder` opens a folder inside the install folder once, refuses a link, and

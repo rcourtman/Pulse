@@ -16478,6 +16478,13 @@ The Patrol action broker recognises the container this Pulse server runs in
 stays and needs approval. Request and response fields are unchanged.
 Proof: `internal/api/patrol_action_broker_test.go`.
 
+### Agent connection limits follow the trusted client address (27 December 2026)
+
+- `/api/agent/ws` and `/api/agent/proxmox-proxy/ws` answer 429 when one client
+  address holds too many unregistered connections. A token with too many
+  registered connections from one address gets an unsuccessful `registered`
+  reply instead. `agent_websocket_client_limit_test.go` proves the router wiring.
+
 ### A lock follows a recreated container (26 December 2026)
 
 `patrolChangeLocks` reads and writes the existing resource operator state, so a recreated container

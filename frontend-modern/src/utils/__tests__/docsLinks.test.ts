@@ -507,6 +507,7 @@ describe('docsLinks', () => {
 
   it('keeps TrueNAS setup acceptance separate from a system-information probe', () => {
     const truenas = readFileSync(path.join(repoRoot, 'docs', 'TRUENAS.md'), 'utf8');
+    expect(truenas.replace(/\s+/g, ' ')).toContain('API key or password unencrypted');
     const setup = truenas.split('## Quick Start')[1].split('## Creating a TrueNAS API Key')[0];
     expect(setup).toContain('it does not validate inventory or metric collection');
     expect(setup).toContain('an elapsed interval is not proof');
@@ -595,6 +596,7 @@ describe('docsLinks', () => {
 
   it('keeps reverse-proxy help explicit about forwarded HTTPS and peer trust', () => {
     const proxy = readFileSync(path.join(repoRoot, 'docs', 'REVERSE_PROXY.md'), 'utf8');
+    expect(proxy).toContain('share one limit on new command connections');
     const configuration = readFileSync(path.join(repoRoot, 'docs', 'CONFIGURATION.md'), 'utf8');
     const setup = proxy
       .split('## Before configuring the proxy')[1]
