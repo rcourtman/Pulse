@@ -118,6 +118,15 @@ func (f *patrolContainerFollower) remember(resource unifiedresources.Resource) {
 	f.keep(next)
 }
 
+// forget ends the following of a container that is gone for good.
+func (f *patrolContainerFollower) forget(resourceID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	next := maps.Clone(f.known)
+	delete(next, canonicalPatrolScopeToken(resourceID))
+	f.keep(next)
+}
+
 func (f *patrolContainerFollower) nameOf(resourceID string) string {
 	if f == nil {
 		return ""
@@ -141,6 +150,21 @@ func (f *patrolContainerFollower) keep(next map[string]patrolContainerIdentity) 
 		log.Error().Err(err).Msg("Patrol: failed to remember the containers it looks after")
 	}
 	f.known = next
+}
+
+// PatrolChangeLocks holds what people set to never be changed automatically.
+// The API layer provides it.
+type PatrolChangeLocks interface {
+	// Locked lists the resources that have such a lock.
+	Locked() ([]string, error)
+	// Carry puts the lock of one resource, if it has one, on another too.
+	Carry(from, to string, now time.Time) error
+}
+
+func (p *PatrolService) SetChangeLocks(locks PatrolChangeLocks) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.changeLocks = locks
 }
 
 func patrolContainersEqual(a, b map[string]patrolContainerIdentity) bool {
@@ -173,10 +197,10 @@ func (p *PatrolService) rememberContainers(resourceIDs ...string) {
 }
 
 // followContainers moves instructions, app connections and update schedules to
-// containers that were recreated.
+// containers that were recreated, and keeps them locked if they were.
 func (p *PatrolService) followContainers(now time.Time) {
 	p.mu.RLock()
-	follower, objectives, apps, updates := p.containerFollower, p.objectiveStore, p.appStore, p.updatePlans
+	follower, objectives, apps, updates, locks := p.containerFollower, p.objectiveStore, p.appStore, p.updatePlans, p.changeLocks
 	p.mu.RUnlock()
 	if follower == nil || objectives == nil {
 		return
@@ -200,6 +224,22 @@ func (p *PatrolService) followContainers(now time.Time) {
 	for _, plan := range updates.List() {
 		references = append(references, plan.ResourceID)
 	}
+	var locked []string
+	if locks != nil {
+		var err error
+		if locked, err = locks.Locked(); err != nil {
+			// A schedule must not arrive without the lock that holds it back.
+			log.Error().Err(err).Msg("Patrol: can't tell which containers are locked, so it follows none for now")
+			return
+		}
+	}
+	onlyLocked := make(map[string]bool)
+	for _, id := range locked {
+		if !slices.Contains(references, id) {
+			onlyLocked[id] = true
+		}
+	}
+	references = append(references, locked...)
 	if len(references) == 0 {
 		return
 	}
@@ -208,6 +248,18 @@ func (p *PatrolService) followContainers(now time.Time) {
 
 	resources := p.watchResources()
 	for from, to := range follower.moved(references, resources) {
+		if locks != nil {
+			if err := locks.Carry(from, to, now); err != nil {
+				log.Error().Err(err).Msg("Patrol: failed to keep a recreated container locked")
+				continue
+			}
+		}
+		if onlyLocked[from] {
+			// The old container keeps its lock in case it comes back. Carrying it
+			// again would undo a person who lifts it from the new one.
+			follower.forget(from)
+			continue
+		}
 		p.moveInstructions(saved, from, to, now)
 		p.moveLog(from, to)
 		if err := updates.move(from, to); err != nil {
