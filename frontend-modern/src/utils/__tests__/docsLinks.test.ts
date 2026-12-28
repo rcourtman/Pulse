@@ -1271,4 +1271,17 @@ describe('docsLinks', () => {
     expect(shippedGuide('API.md')).toContain('awaitingFirstSystem');
     expect(shippedGuide('API.md')).toContain('`addedPages` (object) takes `patrol` and `summary`');
   });
+
+  it('tells providers how to update their control plane for v6.13.0', () => {
+    const notes = readFileSync(
+      path.join(repoRoot, 'docs', 'releases', 'RELEASE_NOTES_UNRELEASED.md'),
+      'utf8',
+    );
+    // Only a section that names the version is published with it.
+    const section = notes
+      .split(/^### /m)
+      .find((part) => part.startsWith('Hosting Pulse for your clients in v6.13.0\n'));
+    expect(section).toContain('../MSP.md#upgrading-to-a-new-release');
+    expect(shippedGuide('MSP.md')).toContain('\n## Upgrading to a new release\n');
+  });
 });

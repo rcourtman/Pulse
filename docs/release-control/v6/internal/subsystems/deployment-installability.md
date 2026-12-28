@@ -10861,6 +10861,11 @@ The Proxmox token error checks in `install.sh` give `grep -q` a here-string, nev
 pipe. With `pipefail`, a match on the first of several lines could count as a miss, and the
 installer then skipped adding the node. Proof: `TestRootInstallTokenErrorChecksFindEarlyMatches`.
 
+### Release note for provider control planes (28 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` asks providers who run their own control plane to
+update it to v6.13.0 soon. The steps in `docs/MSP.md` don't change. Proof: `docsLinks.test.ts`.
+
 ### Release notes for agent limits and TrueNAS over http (27 December 2026)
 
 `docs/releases/RELEASE_NOTES_UNRELEASED.md` says that TrueNAS connections without HTTPS now show
