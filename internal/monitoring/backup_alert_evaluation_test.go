@@ -251,7 +251,7 @@ func TestMonitorPreviewBackupAlertsRespectsMaintenanceAndDraftExclusions(t *test
 	require.NoError(t, err)
 	old := time.Now().UTC().Add(-4 * 24 * time.Hour)
 	require.NoError(t, store.UpsertPoints(context.Background(), []recovery.RecoveryPoint{backupEvaluationPoint(old)}))
-	m.state.UpdatePVEGuestSnapshots("pve1", []models.GuestSnapshot{{
+	m.state.UpdateGuestSnapshotsForInstance("pve1", []models.GuestSnapshot{{
 		ID: "pve1:node1:100:snap1", Name: "snap1", Node: "node1", Instance: "pve1",
 		Type: "qemu", VMID: 100, Time: time.Now().UTC().Add(-40 * 24 * time.Hour),
 	}})

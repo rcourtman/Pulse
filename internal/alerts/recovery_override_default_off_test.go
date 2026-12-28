@@ -150,9 +150,9 @@ func makeRecoveryPreviewFixtures(now time.Time, vmids []int, names map[int]strin
 		guestsByVMID[fmt.Sprintf("%d", vmid)] = []GuestLookup{lookup}
 		rollups = append(rollups, recovery.ProtectionRollup{
 			RollupID:      "res:vm:proxmox:" + key,
-			Kind:          recovery.KindBackup,
 			Providers:     []recovery.Provider{recovery.ProviderProxmoxPVE},
 			LastSuccessAt: &oldBackup,
+			LastOutcome:   recovery.OutcomeSuccess,
 			SubjectRef: &recovery.ExternalRef{
 				Type: "proxmox-vm",
 				ID:   key,
@@ -263,9 +263,9 @@ func TestRecoveryAlertPreviewHonorsMaintenanceAndOperatorSuppression(t *testing.
 	oldBackup := now.Add(-10 * 24 * time.Hour)
 	migratedRollups := []recovery.ProtectionRollup{{
 		RollupID:      "res:vm:proxmox:" + migratedKey,
-		Kind:          recovery.KindBackup,
 		Providers:     []recovery.Provider{recovery.ProviderProxmoxPVE},
 		LastSuccessAt: &oldBackup,
+		LastOutcome:   recovery.OutcomeSuccess,
 		SubjectRef:    &recovery.ExternalRef{Type: "proxmox-vm", ID: migratedKey, Name: "vm-105"},
 	}}
 	if b := m.PreviewBackupAlerts(backups, migratedRollups, map[string]GuestLookup{migratedKey: migratedLookup}, map[string][]GuestLookup{"105": {migratedLookup}}, nil); b != 0 {
