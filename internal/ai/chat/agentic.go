@@ -1006,10 +1006,10 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 				Msg("[AgenticLoop] Objective handoff completed — omitting tools for final response")
 		}
 		if isPatrolInvestigationExecution(a.currentExecutionProfile()) && !investigationOutputLimitRecoveryTurn {
-			if a.maxEvidenceCalls > 0 {
-				req.System += fmt.Sprintf("\nEvidence-tool calls remaining within this run's configured limit: %d.", max(0, a.maxEvidenceCalls-a.totalEvidenceCalls))
-			}
 			evidenceBudgetSpent := a.maxEvidenceCalls > 0 && a.totalEvidenceCalls >= a.maxEvidenceCalls
+			if evidenceBudgetSpent {
+				req.System += "\nEvidence-tool calls remaining within this run's configured limit: 0."
+			}
 			switch {
 			case a.executor.InvestigationConcluded():
 				// The conclusion is recorded; the next response is its summary.

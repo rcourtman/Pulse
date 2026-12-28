@@ -40,6 +40,7 @@ func (a *AgenticLoop) systemPromptPartsAt(clock time.Time) (stablePrefix, full s
 	a.mu.Lock()
 	isAutonomous := a.autonomousMode
 	profile := a.executionProfile
+	maxEvidenceCalls := a.maxEvidenceCalls
 	a.mu.Unlock()
 
 	var modeContext string
@@ -100,6 +101,9 @@ report the current time.`, now)
 CURRENT TIME: %s (Pulse server clock).
 Compare observation times with this. An old reading says how things were then, not how they are now.`, now)
 		stablePrefix = a.baseSystemPrompt + modeContext + currentTime
+		if isPatrolInvestigationExecution(profile) && maxEvidenceCalls > 0 {
+			stablePrefix += fmt.Sprintf("\nConfigured evidence-tool call limit for this run: %d.", maxEvidenceCalls)
+		}
 		return stablePrefix, stablePrefix
 	}
 

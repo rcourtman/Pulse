@@ -480,14 +480,13 @@ func geminiFunctionResponsePart(id, name, content string) geminiPart {
 
 // applyGeminiSystem populates SystemInstruction while keeping it byte-identical
 // across turns for Gemini's implicit prompt cache whenever cacheablePrefix marks
-// the invariant leading portion of system. Any volatile tail after
-// cacheablePrefix is placed at the end of Contents rather than in
-// SystemInstruction so systemInstruction, tools, and prior conversation turns
-// remain an unchanged cacheable prefix. When the trailing content is a plain
-// user text turn, the tail is appended as a text part on that turn; when it
-// carries functionResponse parts (or is not a user turn), the tail is appended
-// as a separate trailing user text content so the functionResponse turn keeps
-// an exact 1:1 part match with the preceding functionCall turn.
+// the invariant leading portion of system. When system has a volatile tail after
+// cacheablePrefix and the trailing content is a plain user text turn, the tail
+// is appended as a text part on that turn so systemInstruction stays unchanged.
+// When the trailing content carries functionResponse parts (or is not a user
+// turn), the full system prompt stays in SystemInstruction rather than appending
+// a second consecutive role="user" turn or mixing text into functionResponse
+// parts, preserving Gemini's strict user/model turn alternation.
 func applyGeminiSystem(geminiReq *geminiRequest, system, cacheablePrefix string) {
 	if system == "" {
 		return
@@ -498,21 +497,23 @@ func applyGeminiSystem(geminiReq *geminiRequest, system, cacheablePrefix string)
 		}
 		return
 	}
-	geminiReq.SystemInstruction = &geminiContent{
-		Parts: []geminiPart{{Text: cacheablePrefix}},
-	}
 	tail := strings.TrimSpace(system[len(cacheablePrefix):])
 	if tail == "" {
+		geminiReq.SystemInstruction = &geminiContent{
+			Parts: []geminiPart{{Text: cacheablePrefix}},
+		}
 		return
 	}
 	if n := len(geminiReq.Contents); n > 0 && geminiContentCanAppendText(geminiReq.Contents[n-1]) {
+		geminiReq.SystemInstruction = &geminiContent{
+			Parts: []geminiPart{{Text: cacheablePrefix}},
+		}
 		geminiReq.Contents[n-1].Parts = append(geminiReq.Contents[n-1].Parts, geminiPart{Text: tail})
 		return
 	}
-	geminiReq.Contents = append(geminiReq.Contents, geminiContent{
-		Role:  "user",
-		Parts: []geminiPart{{Text: tail}},
-	})
+	geminiReq.SystemInstruction = &geminiContent{
+		Parts: []geminiPart{{Text: system}},
+	}
 }
 
 func geminiContentCanAppendText(content geminiContent) bool {

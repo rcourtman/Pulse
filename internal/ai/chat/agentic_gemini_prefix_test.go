@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -218,22 +217,25 @@ func TestAgenticLoop_GeminiPrefixStabilityWithKnowledgeAccumulator(t *testing.T)
 			assert.True(t, bytes.Equal(captured[0].Tools, captured[i].Tools),
 				"turn %d tools mutated:\nturn 1: %s\nturn %d: %s",
 				i+1, string(captured[0].Tools), i+1, string(captured[i].Tools))
+			assert.Contains(t, string(captured[i].SystemInstruction), "Configured evidence-tool call limit for this run: 5.",
+				"invariant evidence limit must live inside stable systemInstruction")
 			assert.NotContains(t, string(captured[i].SystemInstruction), "Evidence-tool calls remaining",
-				"decrementing investigation counter must not live inside systemInstruction")
+				"decrementing investigation counter must not mutate systemInstruction while budget remains")
 		}
 
-		// Verify the decrementing counter still reaches the model on each turn in trailing user content
-		// without mixing text into functionResponse turns.
-		for turnIdx, wantRemaining := range []int{5, 4, 3} {
+		// Contents must grow as a strict byte-identical prefix with strict user/model alternation
+		// (never appending a second consecutive role="user" turn after functionResponse).
+		require.Len(t, captured[0].Contents, 1)
+		require.Len(t, captured[1].Contents, 3)
+		require.Len(t, captured[2].Contents, 5)
+		assert.Equal(t, string(captured[0].Contents[0]), string(captured[1].Contents[0]))
+		for idx := 0; idx < 3; idx++ {
+			assert.Equal(t, string(captured[1].Contents[idx]), string(captured[2].Contents[idx]),
+				"turn 3 contents[%d] diverged from turn 2 prefix", idx)
+		}
+		for turnIdx := 1; turnIdx < len(captured); turnIdx++ {
 			lastContent := string(captured[turnIdx].Contents[len(captured[turnIdx].Contents)-1])
-			want := fmt.Sprintf("Evidence-tool calls remaining within this run's configured limit: %d.", wantRemaining)
-			assert.Contains(t, lastContent, want, "turn %d missing updated evidence counter in trailing content", turnIdx+1)
-			if turnIdx > 0 {
-				fnRespContent := string(captured[turnIdx].Contents[len(captured[turnIdx].Contents)-2])
-				assert.Contains(t, fnRespContent, `"functionResponse"`)
-				assert.NotContains(t, fnRespContent, "Evidence-tool calls remaining",
-					"turn %d must not mix text into functionResponse content", turnIdx+1)
-			}
+			assert.Contains(t, lastContent, `"functionResponse"`, "turn %d must end on the functionResponse turn", turnIdx+1)
 		}
 	})
 }

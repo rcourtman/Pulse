@@ -893,7 +893,7 @@ func TestGeminiClient_SystemCacheablePrefixStability(t *testing.T) {
 		}
 	})
 
-	t.Run("functionResponse turn keeps systemInstruction byte-stable and appends separate user text turn", func(t *testing.T) {
+	t.Run("functionResponse turn preserves strict role alternation and does not append consecutive user turn", func(t *testing.T) {
 		var captured []geminiRequest
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var req geminiRequest
@@ -919,40 +919,52 @@ func TestGeminiClient_SystemCacheablePrefixStability(t *testing.T) {
 			{Role: "assistant", ToolCalls: []ToolCall{{ID: "call_1", Name: "pulse_query", Input: map[string]any{"action": "get"}}}},
 			{Role: "user", ToolResult: &ToolResult{ToolUseID: "call_1", Content: `{"ok":true}`}},
 		}
-		req1 := ChatRequest{
-			System:                prefix + "\nEvidence-tool calls remaining within this run's configured limit: 5.",
+		// Without a volatile tail, systemInstruction stays byte-identical and contents untouched.
+		reqStable1 := ChatRequest{
+			System:                prefix,
 			SystemCacheablePrefix: prefix,
 			Messages:              []Message{{Role: "user", Content: "Investigate"}},
 		}
-		req2 := ChatRequest{
-			System:                prefix + "\nEvidence-tool calls remaining within this run's configured limit: 4.",
+		reqStable2 := ChatRequest{
+			System:                prefix,
+			SystemCacheablePrefix: prefix,
+			Messages:              toolMessages,
+		}
+		// With a volatile tail on a functionResponse turn, keep full system in SystemInstruction
+		// instead of appending a second consecutive role="user" content or mixing text into functionResponse.
+		reqVolatileTail := ChatRequest{
+			System:                prefix + "\nEvidence-tool calls remaining within this run's configured limit: 0.",
 			SystemCacheablePrefix: prefix,
 			Messages:              toolMessages,
 		}
 
-		if err := client.ChatStream(context.Background(), req1, func(StreamEvent) {}); err != nil {
+		if err := client.ChatStream(context.Background(), reqStable1, func(StreamEvent) {}); err != nil {
 			t.Fatalf("Turn 1 ChatStream: %v", err)
 		}
-		if err := client.ChatStream(context.Background(), req2, func(StreamEvent) {}); err != nil {
+		if err := client.ChatStream(context.Background(), reqStable2, func(StreamEvent) {}); err != nil {
 			t.Fatalf("Turn 2 ChatStream: %v", err)
 		}
-		if len(captured) != 2 {
-			t.Fatalf("captured %d requests, want 2", len(captured))
+		if err := client.ChatStream(context.Background(), reqVolatileTail, func(StreamEvent) {}); err != nil {
+			t.Fatalf("Turn 3 ChatStream: %v", err)
+		}
+		if len(captured) != 3 {
+			t.Fatalf("captured %d requests, want 3", len(captured))
 		}
 		sys1, _ := json.Marshal(captured[0].SystemInstruction)
 		sys2, _ := json.Marshal(captured[1].SystemInstruction)
 		if string(sys1) != string(sys2) {
-			t.Fatalf("systemInstruction mutated across functionResponse turn:\nturn 1: %s\nturn 2: %s", sys1, sys2)
+			t.Fatalf("systemInstruction mutated when tail is empty:\nturn 1: %s\nturn 2: %s", sys1, sys2)
 		}
-		// FunctionResponse turn must stay pure (no text mixed into functionResponse parts).
-		fnTurn := captured[1].Contents[2]
-		if len(fnTurn.Parts) != 1 || fnTurn.Parts[0].FunctionResponse == nil {
+		if len(captured[1].Contents) != 3 || len(captured[2].Contents) != 3 {
+			t.Fatalf("functionResponse turn grew unexpected extra content: turn2=%d turn3=%d", len(captured[1].Contents), len(captured[2].Contents))
+		}
+		fnTurn := captured[2].Contents[2]
+		if fnTurn.Role != "user" || len(fnTurn.Parts) != 1 || fnTurn.Parts[0].FunctionResponse == nil {
 			t.Fatalf("functionResponse turn corrupted: %+v", fnTurn)
 		}
-		// Volatile tail must be delivered in a trailing user text content.
-		tailTurn := captured[1].Contents[3]
-		if tailTurn.Role != "user" || len(tailTurn.Parts) != 1 || !strings.Contains(tailTurn.Parts[0].Text, "remaining within this run's configured limit: 4.") {
-			t.Fatalf("trailing volatile turn = %+v", tailTurn)
+		if captured[2].SystemInstruction == nil || len(captured[2].SystemInstruction.Parts) != 1 ||
+			!strings.Contains(captured[2].SystemInstruction.Parts[0].Text, "remaining within this run's configured limit: 0.") {
+			t.Fatalf("volatile tail lost on functionResponse turn: %+v", captured[2].SystemInstruction)
 		}
 	})
 }
