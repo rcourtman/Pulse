@@ -256,7 +256,7 @@ type CompleteSetupWizardResult = {
 };
 
 const AUTHENTICATED_URL =
-  /\/(proxmox|nodes|hosts|machines|docker|infrastructure)/;
+  /\/(proxmox|nodes|hosts|machines|docker|infrastructure|start$)/;
 
 const SETUP_COMPLETION_HANDOFFS: Record<
   Exclude<SetupCompletionTarget, "none">,
@@ -324,7 +324,7 @@ async function completeSetupWizard(
   await expect(wizard).toBeVisible();
 
   const completionHeading = wizard.getByRole("heading", {
-    name: /choose your first infrastructure source|first monitored system connected/i,
+    name: /choose your first infrastructure source|first monitored system connected|your account is ready/i,
   });
   const addInfrastructureButton = wizard.getByRole("button", {
     name: "Add infrastructure",
@@ -338,14 +338,19 @@ async function completeSetupWizard(
     name: /secure pulse|create your admin account/i,
   });
   const unlockButton = wizard.getByRole("button", {
-    name: /verify bootstrap token|continue to setup|continue to security/i,
+    name: /verify bootstrap token|^continue\b/i,
   });
   const finishButton = wizard.getByRole("button", {
-    name: /open infrastructure|skip for now/i,
+    name: /open infrastructure|skip for now|choose what to monitor/i,
   });
+  // Alpha and beta builds start new installs with plainer words.
   const bootstrapTokenInput = page.getByPlaceholder(
-    "Paste your bootstrap token",
+    /^(Paste your bootstrap token|Setup code)$/,
   );
+  const chooseWhatToMonitorButton = wizard.getByRole("button", {
+    name: "Choose what to monitor",
+    exact: true,
+  });
 
   const enterBootstrapToken = async () => {
     await expect(bootstrapTokenInput).toBeVisible();
@@ -508,6 +513,15 @@ async function completeSetupWizard(
 
   if (onCompleteStep && completionTarget !== "none") {
     const completionAction = SETUP_COMPLETION_HANDOFFS[completionTarget];
+    if (
+      await chooseWhatToMonitorButton
+        .isVisible({ timeout: 500 })
+        .catch(() => false)
+    ) {
+      await chooseWhatToMonitorButton.click({ timeout: 10_000 });
+      await expect(page).toHaveURL(/\/start$/);
+      await page.goto(completionAction.path);
+    }
     if (!completionAction.urlPattern.test(page.url())) {
       const completionButton = wizard.getByRole("button", {
         name: completionAction.buttonName,

@@ -64,7 +64,8 @@
   },
   "simpleStart": {
     "name": "Simple start",
-    "stage": "build",
+    "stage": "preview",
+    "approval": "Richard, 2026-12-27: \"yes if you think so\", to letting new Preview installs start this way. Not for installs already in use, and not for stable.",
     "guides": []
   },
   "aiSetup": {

@@ -10672,6 +10672,15 @@ the label "Open Summary", only in builds that show Summary, as it already does f
 Map is part of Summary, how to switch to it, and that links to `/map` still work. Installers,
 updates and release artifacts are unchanged. Proof: `whatsNewModel.test.ts`.
 
+### New alpha and beta installs start with one question (28 December 2026)
+
+A new install of an alpha or beta build opens on `/start` and asks what Pulse should look after
+first. Release candidates, stable builds and installs already in use start as before.
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` and `docs/INSTALL.md` say so. The bootstrap token,
+installers, updates and release artifacts are unchanged. `tests/integration/tests/helpers.ts`
+accepts either first page. Proof: `internal/featurerelease/policy_test.go`,
+`scripts/release_control/render_release_body_test.py`.
+
 ### Reverse proxy note limited to Pulse Pro (25 December 2026)
 
 `docs/releases/RELEASE_NOTES_UNRELEASED.md` now says that the limit on reverse proxy users without

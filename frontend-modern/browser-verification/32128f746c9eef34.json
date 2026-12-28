@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "90a4f9bce9131164b93306998df804f637601a89",
+  "verified_at": "2026-12-28T07:42:34Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/featureReleases.json"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/featureReleases.json": "15a655650b173807dba64a595c1e000237f171b60519462c1b482a09012ef105"
+  },
+  "routes": [
+    "/",
+    "/start",
+    "/settings/infrastructure?add=pve",
+    "/settings/infrastructure",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 860
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "New install on v6.13.0-beta.1: starts on /start, with no accessibility violations and no sideways scroll in light and dark",
+    "New install on v6.13.0: starts the way it does today, with every page",
+    "Install set up on v6.13.0 with a system connected, then updated to v6.13.0-beta.1: keeps every page and gets no offers (before the last merge with main, which changed no frontend file)",
+    "New beta install with a failing disk and pool: Alerts and Patrol show the problems (before the last merge with main)",
+    "Install started on the beta, then moved to v6.13.0: every page shows (before the last merge with main)"
+  ],
+  "interactions": [
+    "Create the account, open the home page, choose Proxmox, close the dialog and return to the first question",
+    "Choose Docker, close the dialog, then connect a simulated Proxmox server and wait for its page to open by itself",
+    "Check that the link to set up with your own AI shows on the first screen"
+  ]
+}

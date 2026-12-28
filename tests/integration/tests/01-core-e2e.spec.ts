@@ -17,8 +17,9 @@ const truthy = (value: string | undefined) => {
 test.describe.serial('Core E2E flows', () => {
   test('Bootstrap flow - setup wizard and infrastructure landing', async ({ page }) => {
     await ensureAuthenticated(page);
-    // v6 default landing page is /infrastructure (was /proxmox/overview in v5)
-    await expect(page).toHaveURL(/\/(infrastructure|proxmox\/overview)/);
+    // v6 default landing page is /infrastructure (was /proxmox/overview in v5).
+    // An empty alpha or beta install lands on /start.
+    await expect(page).toHaveURL(/\/(infrastructure|proxmox\/overview|start$)/);
     await expect(page.locator('#root')).toBeVisible();
   });
 
