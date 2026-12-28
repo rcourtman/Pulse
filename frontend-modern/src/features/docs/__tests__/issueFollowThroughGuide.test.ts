@@ -93,12 +93,12 @@ describe('public issue follow-through guidance', () => {
     expect(prose(release)).not.toContain('can bring');
   });
 
-  it('makes the unavailable patch path explicit in both consumed guides', () => {
+  it('explains the stable patch path in both consumed guides', () => {
     expect(prose(renderGuide('AI_TRANSPARENCY', source))).toContain(
-      'Stable patches are not yet available',
+      'Urgent fixes for the current stable can ship sooner as a stable patch',
     );
     const text = prose(renderGuide('RELEASE_PROCESS', readGuide('RELEASE_PROCESS')));
-    expect(text).toContain('As of 27 October 2026, stable patches are not yet available');
+    expect(text).not.toContain('stable patches are not yet available');
     expect(text).toContain('containing minor release');
     expect(text).toContain('eligible repairs already merged to main');
     expect(text).toContain('release metadata and publication support');
@@ -118,7 +118,7 @@ describe('public issue follow-through guidance', () => {
     expect(heading?.tagName).toBe('H3');
     const status = heading!.nextElementSibling;
     expect(status?.querySelector('strong')?.textContent).toBe(
-      'As of 27 October 2026, stable patches are not yet available.',
+      'Urgent repairs for the current stable can ship as a stable patch.',
     );
     expect(prose(status!)).toContain('is not an available update');
     expect(prose(release)).toContain('A stable patch does not restart this weekly clock');
