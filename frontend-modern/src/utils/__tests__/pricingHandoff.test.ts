@@ -5,7 +5,7 @@ import {
   getManagedHostingRequestUrl,
   rememberPlanTask,
   beginPlanCheckout,
-  getPlanCheckoutRecovery,
+  shouldOpenPlanKeyEntry,
   takePlanCheckoutTask,
   readPlanTask,
   getSelfHostedPurchaseStartUrl,
@@ -115,7 +115,7 @@ describe('pricingHandoff', () => {
       expect(result).toBeNull();
       expect(takePlanCheckoutTask(result)).toBeUndefined();
       expect(localStorage.getItem(key)).toBe(pending);
-      expect(getPlanCheckoutRecovery(pending)).toBeNull();
+      expect(shouldOpenPlanKeyEntry(pending)).toBe(false);
     } finally {
       localStorage.removeItem(key);
       rememberPlanTask(null);
@@ -123,7 +123,7 @@ describe('pricingHandoff', () => {
   });
 
   it.each(['expired', 'failed'] as const)(
-    'shares %s recovery until key entry without extending the original checkout',
+    'requests key entry without saving the %s result or extending checkout',
     (arrival) => {
       const key = STORAGE_KEYS.PENDING_PLAN_CHECKOUT;
       try {
@@ -136,18 +136,23 @@ describe('pricingHandoff', () => {
         );
         expect(takePlanCheckoutTask(result)).toBe('users');
         const raw = localStorage.getItem(key)!;
-        expect(JSON.parse(raw)).toEqual({ task: 'users', until, recovery: arrival });
-        expect(getPlanCheckoutRecovery(raw)).toBe(arrival);
+        expect(JSON.parse(raw)).toEqual({ task: 'users', until, showKeyEntry: true });
+        expect(shouldOpenPlanKeyEntry(raw)).toBe(true);
         expect(takePlanCheckoutTask('manual')).toBe('users');
         expect(localStorage.getItem(key)).toBeNull();
-        expect(getPlanCheckoutRecovery('invalid')).toBeNull();
-        expect(getPlanCheckoutRecovery(JSON.stringify({ recovery: 'activated' }))).toBeNull();
       } finally {
         localStorage.removeItem(key);
         rememberPlanTask(null);
       }
     },
   );
+
+  it('opens key entry only for an explicit instruction from the other tab', () => {
+    expect(shouldOpenPlanKeyEntry(null)).toBe(false);
+    expect(shouldOpenPlanKeyEntry('invalid')).toBe(false);
+    expect(shouldOpenPlanKeyEntry(JSON.stringify({ showKeyEntry: 'true' }))).toBe(false);
+    expect(shouldOpenPlanKeyEntry(JSON.stringify({ recovery: 'failed' }))).toBe(false);
+  });
 
   it('does not keep a special in-product monitored-system pricing route', () => {
     expect(getUpgradeFallbackDestination('max_monitored_systems')).toBe(

@@ -38,7 +38,7 @@ import {
   getSelfHostedBillingPlanIntent,
   getSelfHostedBillingPurchaseArrival,
   beginPlanCheckout,
-  getPlanCheckoutRecovery,
+  shouldOpenPlanKeyEntry,
   isPlanRecovery,
   takePlanCheckoutTask,
   rememberPlanTask,
@@ -234,9 +234,10 @@ export function useProLicensePanelState() {
       // Completion in the other tab must still refresh this view.
       if (event.key !== STORAGE_KEYS.PENDING_PLAN_CHECKOUT) return;
       if (event.newValue !== null) {
-        const recovery = getPlanCheckoutRecovery(event.newValue);
-        if (!recovery || requiresPulseProRuntime(entitlements())) return;
-        presentPurchaseArrival(recovery);
+        if (!shouldOpenPlanKeyEntry(event.newValue) || requiresPulseProRuntime(entitlements())) {
+          return;
+        }
+        presentPurchaseArrival(SELF_HOSTED_PRO_BILLING_PURCHASE_FAILED);
       }
     } else if (!refreshOnReturn || document.visibilityState !== 'visible') return;
     refreshOnReturn = false;

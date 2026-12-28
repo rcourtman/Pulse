@@ -227,8 +227,11 @@ test.describe.serial("V6 license activation flow", () => {
     await page.reload();
     await expect(page.getByText("Current plan: Community")).toBeVisible();
     await returned.goto(origin + "/auth/license-purchase-activate?feature=self_hosted_plan");
+    // The original tab gets the key entry prompt without the checkout result.
+    await expect(returned.getByText("Upgrade return expired", { exact: true })).toBeVisible();
+    await expect(page.getByText("Plan needs attention", { exact: true })).toBeVisible();
+    await expect(page.getByText("Upgrade return expired", { exact: true })).toHaveCount(0);
     for (const tab of [returned, page]) {
-      await expect(tab.getByText("Upgrade return expired", { exact: true })).toBeVisible();
       await expect(tab.locator('a[href*="license-purchase-start"]')).toHaveCount(0);
       await expect(tab).toHaveURL(/details=recovery/);
       await tab.reload();
