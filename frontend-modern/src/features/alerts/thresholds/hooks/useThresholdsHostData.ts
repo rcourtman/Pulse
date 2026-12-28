@@ -20,6 +20,7 @@ import {
   hasThresholdDiff,
   hostActionId,
   hostOverrideIdCandidates,
+  hostScopedOverrideId,
   machineLabel,
   matchesThresholdResourceSearch,
   platformData,
@@ -114,9 +115,12 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
     const seen = new Set<string>();
 
     const agents: TableResource[] = (props.agents ?? []).map((agentResource) => {
-      const idCandidates = hostOverrideIdCandidates(agentResource);
+      const bareIds = hostOverrideIdCandidates(agentResource);
+      const scopedIds = uniqueIds(...bareIds.map(hostScopedOverrideId));
+      const idCandidates = uniqueIds(...scopedIds, ...bareIds);
+      const rowId = bareIds[0] || agentResource.id;
+      const storageId = scopedIds[0] || hostScopedOverrideId(rowId);
       const override = findOverrideByCandidates(overridesMap, idCandidates);
-      const resourceId = override?.id || idCandidates[0] || agentResource.id;
       const note = typeof override?.note === 'string' ? override.note : undefined;
       const hasNote = Boolean(note && note.trim().length > 0);
       const hasCustomThresholds = hasThresholdDiff(
@@ -127,10 +131,12 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
       const data = platformData(agentResource);
       const agentData = readRecord(data?.agent);
 
-      seen.add(resourceId);
+      idCandidates.forEach((candidate) => seen.add(candidate));
+      seen.add(rowId);
+      seen.add(storageId);
 
       return {
-        id: resourceId,
+        id: rowId,
         alertResourceIds: [
           agentAlertResourceId(
             readString(agentResource.agent?.agentId) || hostActionId(agentResource),
@@ -159,6 +165,8 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         disableConnectivity: override?.disableConnectivity || false,
         thresholds: override?.thresholds || {},
         defaults: props.agentDefaults,
+        overrideIdCandidates: idCandidates,
+        overrideStorageId: storageId,
         note,
       } satisfies TableResource;
     });

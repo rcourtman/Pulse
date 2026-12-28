@@ -115,6 +115,10 @@ export const hostActionId = (resource: Resource): string =>
 export {
   dockerContainerOverrideIdCandidates,
   dockerHostOverrideIdCandidates,
+  dockerHostScopedOverrideId,
+  dockerHostScopedOverrideIdCandidates,
+  hostScopedOverrideId,
+  hostScopedOverrideIdCandidates,
 } from '../alertOverridesModel';
 
 export const findOverrideByCandidates = (

@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "aaf136d1ee1d2f1c80cfc0d0d8d2619dcefba452",
+  "verified_at": "2026-12-28T13:09:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/alertOverridesModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/guestThresholdOverrideMutationModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsDockerData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsResourceModel.ts",
+    "frontend-modern/src/utils/metricThresholds.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/alertOverridesModel.ts": "7cfadb58e00d4db426c6b2173feb3c2636a9d0638db5f9471cb5f1ef9d2ed25b",
+    "frontend-modern/src/features/alerts/thresholds/guestThresholdOverrideMutationModel.ts": "6a8f87fd397f969531ffa71aa70f9fa045c227f031b9482751d2789d122506d3",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts": "eeafd9deaad9a5a45e595737f6ed0e774da0315cbf3e6c846d9f6be6529bcd5b",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsDockerData.ts": "7af74a3262ac93173fc4855f98ad5a56a7ce6fe2934526416b1f46b86bd47d45",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts": "6646b6346d5a4ca0bcfa415199621aa9e42e9cf831b292acb275d6f9fec76633",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts": "eb0facc25b07a4c04bf1c859b8ca6828d414e6cee03af944ad2103078c1c45ae",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsResourceModel.ts": "5314a3713dff68c51809a23f710b82eeedbf5ab952921a9339c424fcaf72f8eb",
+    "frontend-modern/src/utils/metricThresholds.ts": "91ae6a41450a0df57121a3e7d38c226565b4b9fbf5f997e7aa1c17bd0b5251cb"
+  },
+  "routes": [
+    "/alerts/thresholds/systems",
+    "/alerts/thresholds/docker"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Unified agent sharing bare ID unified-box-1 across Machine and Docker Container Runtime after disabling Machine Offline Alerts, saving, and reloading Docker Container Runtimes (desktop light, desktop dark, phone light)",
+    "Scrolled Container Runtimes row detail on desktop light and phone light showing Unified Box Offline Alerts Enabled without spurious Revert override action while Machine Offline Alerts is disabled under agent:unified-box-1",
+    "Legacy bare-ID override {unified-box-1: {disabled: true, cpu: 88}} split cleanly into agent:unified-box-1 and docker:unified-box-1 on Docker Offline Alerts toggle and save, keeping Machine Alerts disabled and Offline Alerts enabled after reload"
+  ],
+  "interactions": [
+    "Toggled Offline alerts for Unified Box under Machines (/alerts/thresholds/systems), clicked Save Changes (PUT /api/alerts/config), reloaded /alerts/thresholds/docker, and confirmed Container Runtimes stays Enabled with zero false Custom overrides banner",
+    "Seeded legacy bare override unified-box-1, toggled Offline alerts for Unified Box under Container Runtimes, clicked Save Changes, verified persisted split into agent:unified-box-1 and docker:unified-box-1, and reloaded /alerts/thresholds/systems",
+    "Inspected all 6 comparable before/after PNGs plus 2 scrolled row-detail PNGs natively with zero page errors and zero horizontal overflow"
+  ],
+  "browser": {
+    "browser": "141.0.7390.37"
+  }
+}
