@@ -4888,56 +4888,121 @@ describe('Patrol on the map', () => {
     },
   );
 
-  const hostsWithLocal = () =>
-    ['1', '2'].flatMap((n) => [
-      resource({ id: `pve-${n}`, type: 'agent', name: `pve-${n}`, platformType: 'proxmox-pve' }),
-      resource({
-        id: `local-${n}`,
-        type: 'storage',
-        name: 'local',
-        platformType: 'proxmox-pve',
-        parentId: `pve-${n}`,
-        parentName: `pve-${n}`,
-        status: 'online',
-        disk: { current: 91, total: 100_000_000_000, used: 91_000_000_000 },
-      }),
-    ]);
+  const sharedCephStorage = () => [
+    resource({
+      id: 'pve-1',
+      type: 'agent',
+      name: 'pve-1',
+      platformType: 'proxmox-pve',
+      clusterId: 'lab',
+      proxmox: { instance: 'lab', clusterName: 'lab', isClusterMember: true },
+    }),
+    resource({
+      id: 'ceph-raw',
+      type: 'storage',
+      name: 'ceph-rbd',
+      platformType: 'proxmox-pve',
+      clusterId: 'lab',
+      status: 'online',
+      storage: { type: 'ceph', shared: true },
+      proxmox: { instance: 'lab' },
+      disk: { current: 91, total: 100_000_000_000, used: 91_000_000_000 },
+    }),
+    resource({
+      id: 'ceph-pve',
+      type: 'storage',
+      name: 'ceph-rbd',
+      platformType: 'proxmox-pve',
+      clusterId: 'lab',
+      status: 'online',
+      storage: { type: 'rbd', shared: true },
+      proxmox: { instance: 'lab' },
+      disk: { current: 91, total: 100_000_000_000, used: 91_000_000_000 },
+    }),
+  ];
 
-  const localTile = () => {
-    resourcesMock.value = hostsWithLocal();
+  const sharedStorageTile = () => {
+    resourcesMock.value = sharedCephStorage();
     const { container } = show();
     fireEvent.click(screen.getByRole('button', { name: 'By role' }));
-    const tiles = container.querySelectorAll('[aria-label^="local,"]');
+    const tiles = container.querySelectorAll('[aria-label^="ceph-rbd,"]');
     expect(tiles).toHaveLength(1);
     return tiles[0];
   };
 
   it('updates a grouped warning and opens the affected member from the tile and inspector', async () => {
-    const tile = localTile();
-    expect(tile.getAttribute('href')).toContain('local-1');
+    const tile = sharedStorageTile();
+    expect(tile.getAttribute('href')).toContain('ceph-pve');
     fireEvent.pointerOver(tile);
     fireEvent.click(screen.getByRole('button', { name: 'Pin details' }));
     const details = screen.getByTestId('infrastructure-map-inspector');
     const open = () => within(details).getByRole('link', { name: 'Open' }).getAttribute('href');
-    await load([looked('local-1', 'ok'), looked('local-2', 'attention', 'The disk is 91% full.')]);
+    await load([
+      looked('ceph-pve', 'ok'),
+      looked('ceph-raw', 'attention', 'The disk is 91% full.'),
+    ]);
     expect(tile.getAttribute('aria-label')).toContain('Patrol: The disk is 91% full.');
     expect(tile.getAttribute('aria-label')).not.toContain('found nothing wrong');
     expect(document.querySelectorAll('[data-map-patrol]')).toHaveLength(1);
-    expect(tile.getAttribute('href')).toContain('local-2');
+    expect(tile.getAttribute('href')).toContain('ceph-raw');
     expect(open()).toBe(tile.getAttribute('href'));
     expect(details).toHaveTextContent('The disk is 91% full.');
-    await load([looked('local-1', 'ok'), looked('local-2', 'ok')]);
+    await load([looked('ceph-pve', 'ok'), looked('ceph-raw', 'ok')]);
     expect(document.querySelector('[data-map-patrol]')).toBeNull();
-    expect(tile.getAttribute('href')).toContain('local-1');
+    expect(tile.getAttribute('href')).toContain('ceph-pve');
     expect(open()).toBe(tile.getAttribute('href'));
     expect(details).not.toHaveTextContent('The disk is 91% full.');
   });
 
   it('does not call them well while Patrol could not check one', async () => {
-    await load([looked('local-1', 'ok'), looked('local-2', 'unknown')]);
-    const tile = localTile();
+    await load([looked('ceph-pve', 'ok'), looked('ceph-raw', 'unknown')]);
+    const tile = sharedStorageTile();
     expect(tile.getAttribute('aria-label')).not.toContain('Patrol');
-    await load([looked('local-1', 'ok'), looked('local-2', 'ok')]);
+    await load([looked('ceph-pve', 'ok'), looked('ceph-raw', 'ok')]);
     expect(tile.getAttribute('aria-label')).toContain('found nothing wrong');
+  });
+
+  it('keeps same-named host-local storage pools as separate navigable tiles in By role (#7656)', () => {
+    resourcesMock.value = [
+      resource({ id: 'pve-1', type: 'agent', name: 'pve-1', platformType: 'proxmox-pve' }),
+      resource({ id: 'pve-2', type: 'agent', name: 'pve-2', platformType: 'proxmox-pve' }),
+      resource({
+        id: 'local-1',
+        type: 'storage',
+        name: 'local-zfs',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-1',
+        status: 'online',
+        disk: { current: 23, total: 100_000_000_000, used: 23_000_000_000 },
+      }),
+      resource({
+        id: 'local-2',
+        type: 'storage',
+        name: 'local-zfs',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-2',
+        status: 'degraded',
+        disk: { current: 96, total: 100_000_000_000, used: 96_000_000_000 },
+      }),
+    ];
+    const { container } = show();
+    fireEvent.click(screen.getByRole('button', { name: 'By role' }));
+    const tiles = Array.from(container.querySelectorAll('[aria-label^="local-zfs,"]'));
+    expect(tiles).toHaveLength(2);
+    expect(tiles.map((el) => el.getAttribute('href'))).toEqual([
+      expect.stringContaining('local-1'),
+      expect.stringContaining('local-2'),
+    ]);
+    expect(tiles[0].getAttribute('aria-label')).toContain('pve-1');
+    expect(tiles[0].getAttribute('aria-label')).toContain('23%');
+    expect(tiles[1].getAttribute('aria-label')).toContain('pve-2');
+    expect(tiles[1].getAttribute('aria-label')).toContain('Needs attention');
+    fireEvent.pointerOver(tiles[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Pin details' }));
+    const details = screen.getByTestId('infrastructure-map-inspector');
+    expect(details).toHaveTextContent('96%');
+    expect(within(details).getByRole('link', { name: 'Open' }).getAttribute('href')).toContain(
+      'local-2',
+    );
   });
 });
