@@ -1189,3 +1189,435 @@ func TestAgentFleetTokenInventoryIncludesInstanceTokensBoundToTenant(t *testing.
 		}
 	}
 }
+
+func TestAgentFleetDiagnosticsJoinedStreamOutagesAndRecoveryBothOrders(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 28, 1, 30, 0, 0, time.UTC)
+
+	for _, mode := range []string{"alias-join", "direct-match"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			makeMonitor := func(host models.Host, docker models.DockerHost) *Monitor {
+				monitor := newAgentFleetDoctorTestMonitor(t)
+				monitor.config.APITokens = []config.APITokenRecord{{
+					ID:        "grant-1",
+					CreatedAt: now.Add(-24 * time.Hour),
+					Scopes:    []string{config.ScopeAgentReport, config.ScopeAgentExec},
+				}}
+				monitor.state.UpsertHost(host)
+				monitor.state.UpsertDockerHost(docker)
+				return monitor
+			}
+
+			baseHost := models.Host{
+				ID:              "enrolled-host-1",
+				AgentReportedID: "explicit-agent-1",
+				Hostname:        "docker-box.local",
+				DisplayName:     "Docker Box",
+				Platform:        "linux",
+				Status:          "online",
+				LastSeen:        now.Add(-15 * time.Second),
+				IntervalSeconds: 30,
+				AgentVersion:    "6.12.0",
+				MachineID:       "machine-1",
+				TokenID:         "grant-1",
+			}
+			dockerID := "explicit-agent-1"
+			if mode == "direct-match" {
+				dockerID = baseHost.ID
+			}
+			baseDocker := models.DockerHost{
+				ID:              dockerID,
+				AgentID:         "explicit-agent-1",
+				Hostname:        "docker-box.local",
+				DisplayName:     "Docker Box",
+				OS:              "Debian GNU/Linux 13",
+				Status:          "online",
+				LastSeen:        now.Add(-15 * time.Second),
+				IntervalSeconds: 30,
+				AgentVersion:    "6.11.0",
+				MachineID:       "machine-1",
+				TokenID:         "grant-1",
+				TokenCreatedAt:  now.Add(-24 * time.Hour),
+			}
+
+			// 1. Both online: one Doctor update target owned by the enrolled host, healthy.
+			monitor := makeMonitor(baseHost, baseDocker)
+			diag := monitor.GetAgentFleetDiagnostics("6.12.0", now)
+			if len(diag.Agents) != 1 {
+				t.Fatalf("want 1 joined Agent Doctor target, got %d: %+v", len(diag.Agents), diag.Agents)
+			}
+			agent := requireAgentDiagnostic(t, diag, "agent-"+baseHost.ID)
+			if agent.Status != AgentFleetStatusHealthy || len(agent.Reasons) != 0 || agent.Version != "6.12.0" {
+				t.Fatalf("healthy joined agent = status %q version %q reasons %+v", agent.Status, agent.Version, agent.Reasons)
+			}
+
+			// 2. Host online, Docker offline (within 5m stale floor, after Docker lease expiry).
+			dockerOffline := baseDocker
+			dockerOffline.Status = "offline"
+			dockerOffline.LastSeen = now.Add(-2 * time.Minute)
+			monitor.state.UpsertDockerHost(dockerOffline)
+			diag = monitor.GetAgentFleetDiagnostics("6.12.0", now)
+			if len(diag.Agents) != 1 {
+				t.Fatalf("offline Docker split the target into %d rows", len(diag.Agents))
+			}
+			agent = requireAgentDiagnostic(t, diag, "agent-"+baseHost.ID)
+			notOnline := requireReasonCode(t, agent, "agent_status_not_online")
+			if agent.Status != AgentFleetStatusWarning || !containsString(notOnline.Evidence, "Telemetry stream: docker") || !containsString(notOnline.Evidence, "Docker host ID: "+dockerID) {
+				t.Fatalf("Docker offline diagnostic = status %q reason %+v", agent.Status, notOnline)
+			}
+
+			// 3. Host online, Docker stale (> 5m) and offline: critical disconnected reason.
+			dockerStale := baseDocker
+			dockerStale.Status = "offline"
+			dockerStale.LastSeen = now.Add(-10 * time.Minute)
+			monitor.state.UpsertDockerHost(dockerStale)
+			diag = monitor.GetAgentFleetDiagnostics("6.12.0", now)
+			if len(diag.Agents) != 1 {
+				t.Fatalf("stale Docker split the target into %d rows", len(diag.Agents))
+			}
+			agent = requireAgentDiagnostic(t, diag, "agent-"+baseHost.ID)
+			disconnected := requireReasonCode(t, agent, "agent_disconnected")
+			if agent.Status != AgentFleetStatusCritical || !strings.Contains(disconnected.Message, "Docker telemetry") || !containsString(disconnected.Evidence, "Telemetry stream: docker") {
+				t.Fatalf("Docker stale diagnostic = status %q reason %+v", agent.Status, disconnected)
+			}
+
+			// 4. Docker recovers: returns to healthy with zero reasons.
+			monitor.state.UpsertDockerHost(baseDocker)
+			diag = monitor.GetAgentFleetDiagnostics("6.12.0", now)
+			agent = requireAgentDiagnostic(t, diag, "agent-"+baseHost.ID)
+			if len(diag.Agents) != 1 || agent.Status != AgentFleetStatusHealthy || len(agent.Reasons) != 0 {
+				t.Fatalf("Docker recovery did not clear outage: count=%d status=%q reasons=%+v", len(diag.Agents), agent.Status, agent.Reasons)
+			}
+
+			// 5. Reverse order: Docker online, Host stale and offline -> critical host outage, still one target.
+			hostStale := baseHost
+			hostStale.Status = "offline"
+			hostStale.LastSeen = now.Add(-10 * time.Minute)
+			monitor.state.UpsertHost(hostStale)
+			diag = monitor.GetAgentFleetDiagnostics("6.12.0", now)
+			if len(diag.Agents) != 1 {
+				t.Fatalf("host outage split the target into %d rows", len(diag.Agents))
+			}
+			agent = requireAgentDiagnostic(t, diag, "agent-"+baseHost.ID)
+			hostDisconnected := requireReasonCode(t, agent, "agent_disconnected")
+			requireReasonCode(t, agent, "agent_status_not_online")
+			if agent.Status != AgentFleetStatusCritical || strings.Contains(hostDisconnected.Message, "Docker telemetry") {
+				t.Fatalf("host outage diagnostic = status %q reason %+v", agent.Status, hostDisconnected)
+			}
+
+			// 6. Both stale/offline: single agent_disconnected and agent_status_not_online (no duplicate codes).
+			monitor.state.UpsertDockerHost(dockerStale)
+			diag = monitor.GetAgentFleetDiagnostics("6.12.0", now)
+			agent = requireAgentDiagnostic(t, diag, "agent-"+baseHost.ID)
+			seenCodes := make(map[string]int)
+			for _, reason := range agent.Reasons {
+				seenCodes[reason.Code]++
+				if seenCodes[reason.Code] > 1 {
+					t.Fatalf("duplicate reason code %q in %+v", reason.Code, agent.Reasons)
+				}
+			}
+
+			// 7. Host recovers while Docker still stale -> Docker outage remains visible; then both recover -> healthy.
+			monitor.state.UpsertHost(baseHost)
+			diag = monitor.GetAgentFleetDiagnostics("6.12.0", now)
+			agent = requireAgentDiagnostic(t, diag, "agent-"+baseHost.ID)
+			disconnected = requireReasonCode(t, agent, "agent_disconnected")
+			if agent.Status != AgentFleetStatusCritical || !containsString(disconnected.Evidence, "Telemetry stream: docker") {
+				t.Fatalf("host recovery hid ongoing Docker outage: status=%q reasons=%+v", agent.Status, agent.Reasons)
+			}
+
+			monitor.state.UpsertDockerHost(baseDocker)
+			diag = monitor.GetAgentFleetDiagnostics("6.12.0", now)
+			agent = requireAgentDiagnostic(t, diag, "agent-"+baseHost.ID)
+			if len(diag.Agents) != 1 || agent.Status != AgentFleetStatusHealthy || len(agent.Reasons) != 0 {
+				t.Fatalf("full recovery did not clear outage: status=%q reasons=%+v", agent.Status, agent.Reasons)
+			}
+		})
+	}
+}
+
+func TestAgentFleetDiagnosticsDockerAliasAlertParityAndReportOrder(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	token := &config.APITokenRecord{
+		ID:        "grant-alias",
+		CreatedAt: now.Add(-24 * time.Hour),
+		Scopes:    []string{config.ScopeAgentReport, config.ScopeAgentExec},
+	}
+
+	// Verify both arrival orders (host-first and docker-first after continuity restore)
+	// preserve one Doctor update target and mirror Docker offline alerting through recovery.
+	for _, order := range []string{"host-first", "docker-first"} {
+		t.Run(order, func(t *testing.T) {
+			monitor := newTestMonitor(t)
+			monitor.config = &config.Config{APITokens: []config.APITokenRecord{*token}}
+			monitor.hostTokenBindings = make(map[string]string)
+			monitor.hostReportOrders = make(map[string]hostReportOrder)
+			monitor.hostContinuityStore = config.NewHostContinuityStore(t.TempDir(), nil)
+
+			hostReport := issue1654Report(now)
+			hostReport.Agent.Version = "6.12.0"
+			hostReport.Agent.IntervalSeconds = 30
+			dockerReport := agentsdocker.Report{
+				Agent: agentsdocker.AgentInfo{
+					ID: hostReport.Agent.ID, Version: "6.12.0", Type: "unified", IntervalSeconds: 30,
+				},
+				Host: agentsdocker.HostInfo{
+					Hostname:  hostReport.Host.Hostname,
+					Name:      hostReport.Host.Hostname,
+					MachineID: hostReport.Host.MachineID,
+					OS:        "Debian GNU/Linux 13",
+					Runtime:   "docker",
+				},
+				Timestamp: now,
+			}
+
+			var host models.Host
+			var dockerHost models.DockerHost
+			var err error
+			if order == "host-first" {
+				host, err = monitor.ApplyHostReport(hostReport, token)
+				if err != nil {
+					t.Fatalf("ApplyHostReport: %v", err)
+				}
+				dockerHost, err = monitor.ApplyDockerReport(dockerReport, token)
+				if err != nil {
+					t.Fatalf("ApplyDockerReport: %v", err)
+				}
+			} else {
+				// Seed enrolled host from continuity with a stale LastSeen, simulating a restart
+				// where Docker arrives before the host stream recovers.
+				host, err = monitor.ApplyHostReport(hostReport, token)
+				if err != nil {
+					t.Fatalf("seed ApplyHostReport: %v", err)
+				}
+				entry, ok := monitor.hostContinuityStore.Get(host.ID)
+				if !ok {
+					t.Fatal("missing host continuity entry")
+				}
+				entry.LastSeen = time.Now().UTC().Add(-6 * time.Minute)
+				monitor.state.RemoveHost(host.ID)
+				monitor.state.UpsertHost(hostFromContinuityEntry(entry))
+				dockerHost, err = monitor.ApplyDockerReport(dockerReport, token)
+				if err != nil {
+					t.Fatalf("ApplyDockerReport: %v", err)
+				}
+				preHostDiag := monitor.GetAgentFleetDiagnostics("6.12.0", time.Now().UTC())
+				if len(preHostDiag.Agents) != 1 {
+					t.Fatalf("docker-first continuity split target into %d rows: %+v", len(preHostDiag.Agents), preHostDiag.Agents)
+				}
+				preHostAgent := requireAgentDiagnostic(t, preHostDiag, "agent-"+host.ID)
+				if preHostAgent.Status != AgentFleetStatusCritical {
+					t.Fatalf("stale continuity host with fresh Docker = %q, want critical; reasons=%+v", preHostAgent.Status, preHostAgent.Reasons)
+				}
+				requireReasonCode(t, preHostAgent, "agent_disconnected")
+
+				if _, err := monitor.ApplyHostReport(hostReport, token); err != nil {
+					t.Fatalf("re-ApplyHostReport: %v", err)
+				}
+			}
+
+			if host.ID == dockerHost.ID {
+				t.Fatalf("fixture must exercise alias join (host.ID=%q docker.ID=%q)", host.ID, dockerHost.ID)
+			}
+
+			// Simulate Docker going silent while host stays online and evaluateDockerAgents alerts
+			// (canonical Docker offline connectivity requires 3 consecutive observations).
+			silenceDockerHost(t, monitor, dockerHost.ID, 6*time.Minute)
+			outageNow := time.Now().UTC()
+			for range 3 {
+				monitor.evaluateDockerAgents(outageNow)
+			}
+
+			hasDockerOfflineAlert := false
+			for _, alert := range monitor.alertManager.GetActiveAlerts() {
+				if alert.ResourceID == "docker:"+dockerHost.ID && alert.Type == "docker-host-offline" {
+					hasDockerOfflineAlert = true
+					break
+				}
+			}
+			if !hasDockerOfflineAlert {
+				t.Fatalf("expected active Docker offline alert for %q, got %+v", dockerHost.ID, monitor.alertManager.GetActiveAlerts())
+			}
+
+			diag := monitor.GetAgentFleetDiagnostics("6.12.0", outageNow)
+			if len(diag.Agents) != 1 {
+				t.Fatalf("want 1 Doctor target during Docker outage, got %d: %+v", len(diag.Agents), diag.Agents)
+			}
+			agent := requireAgentDiagnostic(t, diag, "agent-"+host.ID)
+			if agent.Status != AgentFleetStatusCritical {
+				t.Fatalf("Doctor status during Docker outage = %q, want critical; reasons=%+v", agent.Status, agent.Reasons)
+			}
+			disconnected := requireReasonCode(t, agent, "agent_disconnected")
+			if !containsString(disconnected.Evidence, "Telemetry stream: docker") {
+				t.Fatalf("expected Docker stream evidence in %+v", disconnected)
+			}
+
+			// Docker recovers: evaluateDockerAgents clears the offline alert and Doctor returns to healthy.
+			recoveredDocker := dockerReport
+			recoveredDocker.Timestamp = time.Now().UTC()
+			if _, err := monitor.ApplyDockerReport(recoveredDocker, token); err != nil {
+				t.Fatalf("ApplyDockerReport recovery: %v", err)
+			}
+			recoveryNow := time.Now().UTC()
+			monitor.evaluateDockerAgents(recoveryNow)
+
+			for _, alert := range monitor.alertManager.GetActiveAlerts() {
+				if alert.ResourceID == "docker:"+dockerHost.ID && alert.Type == "docker-host-offline" {
+					t.Fatalf("Docker offline alert did not clear on recovery: %+v", alert)
+				}
+			}
+
+			diag = monitor.GetAgentFleetDiagnostics("6.12.0", recoveryNow)
+			if len(diag.Agents) != 1 {
+				t.Fatalf("want 1 Doctor target after recovery, got %d", len(diag.Agents))
+			}
+			agent = requireAgentDiagnostic(t, diag, "agent-"+host.ID)
+			if agent.Status != AgentFleetStatusHealthy || len(agent.Reasons) != 0 {
+				t.Fatalf("Doctor did not recover to healthy: status=%q reasons=%+v", agent.Status, agent.Reasons)
+			}
+		})
+	}
+}
+
+func TestAgentFleetDiagnosticsDockerExclusionsHiddenDisabledHandover(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 28, 1, 30, 0, 0, time.UTC)
+
+	baseHost := func() models.Host {
+		return models.Host{
+			ID:              "enrolled-host-1",
+			AgentReportedID: "explicit-agent-1",
+			Hostname:        "nas.local",
+			Platform:        "linux",
+			Status:          "online",
+			LastSeen:        now.Add(-15 * time.Second),
+			IntervalSeconds: 30,
+			AgentVersion:    "6.12.0",
+			MachineID:       "machine-nas",
+			TokenID:         "token-old",
+		}
+	}
+	baseDocker := func() models.DockerHost {
+		return models.DockerHost{
+			ID:              "explicit-agent-1",
+			AgentID:         "explicit-agent-1",
+			Hostname:        "nas.local",
+			Status:          "offline",
+			LastSeen:        now.Add(-2 * time.Minute),
+			IntervalSeconds: 30,
+			AgentVersion:    "6.12.0",
+			MachineID:       "machine-nas",
+			TokenID:         "token-old",
+			TokenCreatedAt:  now.Add(-24 * time.Hour),
+		}
+	}
+
+	t.Run("hidden docker record is ignored", func(t *testing.T) {
+		t.Parallel()
+		monitor := newAgentFleetDoctorTestMonitor(t)
+		monitor.config.APITokens = []config.APITokenRecord{{ID: "token-old"}}
+		monitor.state.UpsertHost(baseHost())
+		hidden := baseDocker()
+		hidden.Hidden = true
+		hidden.LastSeen = now.Add(-1 * time.Hour)
+		monitor.state.UpsertDockerHost(hidden)
+
+		diag := monitor.GetAgentFleetDiagnostics("6.12.0", now)
+		if len(diag.Agents) != 1 {
+			t.Fatalf("got %d rows, want 1", len(diag.Agents))
+		}
+		agent := requireAgentDiagnostic(t, diag, "agent-enrolled-host-1")
+		if agent.Status != AgentFleetStatusHealthy || len(agent.Reasons) != 0 || slices.Contains(agent.Types, "docker") {
+			t.Fatalf("hidden Docker host leaked into diagnostics: status=%q types=%v reasons=%+v", agent.Status, agent.Types, agent.Reasons)
+		}
+	})
+
+	t.Run("disabled docker module suppresses stale docker outage unless docker ran later", func(t *testing.T) {
+		t.Parallel()
+		monitor := newAgentFleetDoctorTestMonitor(t)
+		monitor.config.APITokens = []config.APITokenRecord{{ID: "token-old"}}
+		host := baseHost()
+		host.AgentModules = []models.AgentModuleStatus{{
+			Name:      "docker",
+			Enabled:   false,
+			State:     "disabled",
+			UpdatedAt: now.Add(-1 * time.Minute),
+		}}
+		monitor.state.UpsertHost(host)
+		staleDocker := baseDocker()
+		staleDocker.LastSeen = now.Add(-15 * time.Minute)
+		monitor.state.UpsertDockerHost(staleDocker)
+
+		diag := monitor.GetAgentFleetDiagnostics("6.12.0", now)
+		agent := requireAgentDiagnostic(t, diag, "agent-enrolled-host-1")
+		if len(diag.Agents) != 1 || agent.Status != AgentFleetStatusHealthy || len(agent.Reasons) != 0 {
+			t.Fatalf("disabled Docker module produced unexpected outage: status=%q reasons=%+v", agent.Status, agent.Reasons)
+		}
+
+		// Negative control: Docker reported AFTER an old disabled timestamp, then went silent.
+		host.AgentModules[0].UpdatedAt = now.Add(-30 * time.Minute)
+		monitor.state.UpsertHost(host)
+		diag = monitor.GetAgentFleetDiagnostics("6.12.0", now)
+		agent = requireAgentDiagnostic(t, diag, "agent-enrolled-host-1")
+		requireReasonCode(t, agent, "agent_disconnected")
+		if agent.Status != AgentFleetStatusCritical {
+			t.Fatalf("stale disabled marker suppressed newer Docker outage: status=%q reasons=%+v", agent.Status, agent.Reasons)
+		}
+	})
+
+	t.Run("docker awaiting handover suppresses false outage until grace expires and joins suffixed replacement", func(t *testing.T) {
+		t.Parallel()
+		window := dockerAgentHealthWindow(30)
+		monitor := newAgentFleetDoctorTestMonitor(t)
+		monitor.config.APITokens = []config.APITokenRecord{
+			{ID: "token-old", CreatedAt: now.Add(-24 * time.Hour)},
+			{ID: "token-new", CreatedAt: now.Add(-window)},
+		}
+
+		// Case A: Host still on old token with joined silent old Docker record while new Docker record reports.
+		hostOld := baseHost()
+		dockerOld := baseDocker()
+		dockerOld.LastSeen = now.Add(-window - time.Second)
+		dockerNew := dockerOld
+		dockerNew.ID = "explicit-agent-1::token-new"
+		dockerNew.TokenID = "token-new"
+		dockerNew.TokenCreatedAt = now.Add(-window)
+		dockerNew.Status = "online"
+		dockerNew.LastSeen = now
+		monitor.state.UpsertHost(hostOld)
+		monitor.state.UpsertDockerHost(dockerOld)
+		monitor.state.UpsertDockerHost(dockerNew)
+
+		diag := monitor.GetAgentFleetDiagnostics("6.12.0", now)
+		agent := requireAgentDiagnostic(t, diag, "agent-enrolled-host-1")
+		if diagnosticHasAnyReason(agent.Reasons, "agent_disconnected", "agent_status_not_online") {
+			t.Fatalf("Docker awaiting handover raised false outage on joined host: %+v", agent.Reasons)
+		}
+
+		// Case B: Host already moved to new token; suffixed dockerNew alias-joins host as one healthy target,
+		// while standalone dockerOld awaiting handover does not raise a connectivity outage.
+		hostNew := hostOld
+		hostNew.TokenID = "token-new"
+		monitor.state.UpsertHost(hostNew)
+		diag = monitor.GetAgentFleetDiagnostics("6.12.0", now)
+		agent = requireAgentDiagnostic(t, diag, "agent-enrolled-host-1")
+		if !slices.Contains(agent.Types, "docker") || agent.Status != AgentFleetStatusHealthy || len(agent.Reasons) != 0 {
+			t.Fatalf("reinstalled host did not join suffixed Docker replacement cleanly: types=%v status=%q reasons=%+v", agent.Types, agent.Status, agent.Reasons)
+		}
+		oldRow := requireAgentDiagnostic(t, diag, "agent-explicit-agent-1")
+		if diagnosticHasAnyReason(oldRow.Reasons, "agent_disconnected", "agent_status_not_online") {
+			t.Fatalf("standalone Docker record awaiting handover raised connectivity outage: %+v", oldRow.Reasons)
+		}
+
+		// Negative control: past handover grace window, a still-silent Docker record surfaces its outage.
+		expiredNow := now.Add(4 * window)
+		hostOld.LastSeen = expiredNow.Add(-15 * time.Second)
+		monitor.state.UpsertHost(hostOld)
+		diag = monitor.GetAgentFleetDiagnostics("6.12.0", expiredNow)
+		agent = requireAgentDiagnostic(t, diag, "agent-enrolled-host-1")
+		if !diagnosticHasAnyReason(agent.Reasons, "agent_disconnected", "agent_status_not_online") {
+			t.Fatalf("expired handover window hid real Docker outage: %+v", agent.Reasons)
+		}
+	})
+}
