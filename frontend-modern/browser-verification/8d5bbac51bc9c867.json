@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "7c1db78e02d63dd693fd34baf457d3742393b6e7",
+  "verified_at": "2026-12-28T03:48:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/alerts.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/alerts.ts": "11d419fd5c0500163734a426f1828a5936a555548d49e0b45a084c6e0014441a",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "db8eb1362e45319b67c9d2c382b9f5ff655db62b3e59c5a355a981aba9ebafbe"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 850
+    },
+    {
+      "width": 390,
+      "height": 850
+    }
+  ],
+  "states": [
+    "Desktop (1280x850 light and dark) and phone (390x850 light) with global backup/snapshot defaults off and per-guest Backup override enabled on db-prod: unsaved bar shows 'Saving raises 1 backup or snapshot alert straight away.' with 0 page errors, 0 console errors, and 0 horizontal overflow.",
+    "Desktop (1280x850 light) and phone (390x850 light) after enabling global backup alerts and adding 'dev-' to Ignored prefixes: preview re-runs with ignoredGuestPrefixes=['dev-'] and updates the unsaved bar from 2 alerts to 'Saving raises 1 backup or snapshot alert straight away.' with 0 page errors, 0 console errors, and 0 horizontal overflow."
+  ],
+  "interactions": [
+    "Expanded VMs & Containers and clicked db-prod's Backup alert override toggle while global defaults stayed off; verified POST /api/alerts/backup-preview received draft overrides={'guest:pve-1:100':{backup:{enabled:true}}} and empty exclusion arrays.",
+    "Expanded Backups, enabled global backup alerts, expanded VM and Container Filtering, typed 'dev-' into Ignored prefixes and pressed Enter; verified a second POST /api/alerts/backup-preview call carried ignoredGuestPrefixes=['dev-'] and updated the displayed unsaved alert count from 2 to 1."
+  ]
+}

@@ -1,5 +1,7 @@
+import { createSignal } from 'solid-js';
 import { renderHook, waitFor } from '@solidjs/testing-library';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RawOverrideConfig } from '@/types/alerts';
 
 const mockGetConfig = vi.fn();
 const mockUpdateConfig = vi.fn();
@@ -240,6 +242,7 @@ describe('useAlertsConfigurationState', () => {
   beforeEach(() => {
     mockGetConfig.mockReset();
     mockUpdateConfig.mockReset();
+    mockPreviewBackupAlerts.mockReset();
     mockLoadDestinations.mockReset();
     mockSaveDestinations.mockReset();
     mockReplaceRawOverridesConfig.mockReset();
@@ -388,10 +391,163 @@ describe('useAlertsConfigurationState', () => {
     expect(mockPreviewBackupAlerts.mock.calls[0][0]).toMatchObject({
       backupDefaults: { enabled: true },
       snapshotDefaults: { enabled: false },
+      overrides: {},
+      ignoredGuestPrefixes: [],
+      guestTagWhitelist: [],
+      guestTagBlacklist: [],
     });
 
     result.setBackupDefaults((prev) => ({ ...prev, enabled: false }));
     await waitFor(() => expect(result.newBackupAlerts()).toBe(0));
+  });
+
+  it('previews per-guest backup/snapshot overrides while global defaults stay off', async () => {
+    const [rawOverrides, setRawOverrides] = createSignal<Record<string, RawOverrideConfig>>({});
+    mockRawOverridesConfig.mockImplementation(() => rawOverrides());
+    mockReplaceRawOverridesConfig.mockImplementation((next: Record<string, RawOverrideConfig>) =>
+      setRawOverrides(next),
+    );
+    mockGetConfig.mockResolvedValue({
+      overrides: {},
+      backupDefaults: { enabled: false, warningDays: 7, criticalDays: 14 },
+      snapshotDefaults: { enabled: false, warningDays: 30, criticalDays: 45 },
+    });
+    mockPreviewBackupAlerts.mockResolvedValueOnce(1).mockResolvedValueOnce(2);
+
+    const { result } = renderHook(() =>
+      useAlertsConfigurationState({
+        activeTab: () => 'thresholds',
+        allResources: () => [],
+        byType: () => [],
+        children: () => [],
+        activeAlerts: {},
+        removeAlerts: vi.fn(),
+        setOverviewOverrides: vi.fn(),
+        hasUnsavedChanges: () => true,
+        setHasUnsavedChanges: vi.fn(),
+      }),
+    );
+    await waitFor(() => expect(result.isReloadingConfig()).toBe(false));
+    expect(mockPreviewBackupAlerts).not.toHaveBeenCalled();
+
+    setRawOverrides({
+      'pve-1:node1:100': {
+        cpu: { trigger: 95, clear: 90 },
+        backup: { enabled: true, warningDays: 7, criticalDays: 14 },
+      },
+    });
+    await waitFor(() => expect(result.newBackupAlerts()).toBe(1));
+    expect(mockPreviewBackupAlerts).toHaveBeenCalledTimes(1);
+    expect(mockPreviewBackupAlerts.mock.calls[0][0]).toMatchObject({
+      backupDefaults: { enabled: false },
+      snapshotDefaults: { enabled: false },
+      overrides: {
+        'pve-1:node1:100': {
+          backup: { enabled: true, warningDays: 7, criticalDays: 14 },
+        },
+      },
+      ignoredGuestPrefixes: [],
+      guestTagWhitelist: [],
+      guestTagBlacklist: [],
+    });
+
+    // Adding a per-guest snapshot override re-runs preview while defaults remain off.
+    setRawOverrides({
+      'pve-1:node1:100': {
+        backup: { enabled: true, warningDays: 7, criticalDays: 14 },
+        snapshot: { enabled: true, warningDays: 30, criticalDays: 45 },
+      },
+    });
+    await waitFor(() => expect(result.newBackupAlerts()).toBe(2));
+    expect(mockPreviewBackupAlerts).toHaveBeenCalledTimes(2);
+    expect(mockPreviewBackupAlerts.mock.calls[1][0].overrides).toEqual({
+      'pve-1:node1:100': {
+        backup: { enabled: true, warningDays: 7, criticalDays: 14 },
+        snapshot: { enabled: true, warningDays: 30, criticalDays: 45 },
+      },
+    });
+  });
+
+  it('re-runs backup preview when draft guest exclusions or overrides change without touching defaults, and ignores unrelated threshold edits', async () => {
+    const [rawOverrides, setRawOverrides] = createSignal<Record<string, RawOverrideConfig>>({
+      'pve-1:node1:100': { disabled: true },
+    });
+    mockRawOverridesConfig.mockImplementation(() => rawOverrides());
+    mockReplaceRawOverridesConfig.mockImplementation((next: Record<string, RawOverrideConfig>) =>
+      setRawOverrides(next),
+    );
+    mockGetConfig.mockResolvedValue({
+      overrides: { 'pve-1:node1:100': { disabled: true } },
+      backupDefaults: { enabled: true, warningDays: 7, criticalDays: 14 },
+      snapshotDefaults: { enabled: false, warningDays: 30, criticalDays: 45 },
+      ignoredGuestPrefixes: ['saved-'],
+      guestTagWhitelist: [],
+      guestTagBlacklist: [],
+    });
+    mockPreviewBackupAlerts
+      .mockResolvedValueOnce(2)
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(3);
+
+    const { result } = renderHook(() =>
+      useAlertsConfigurationState({
+        activeTab: () => 'thresholds',
+        allResources: () => [],
+        byType: () => [],
+        children: () => [],
+        activeAlerts: {},
+        removeAlerts: vi.fn(),
+        setOverviewOverrides: vi.fn(),
+        hasUnsavedChanges: () => true,
+        setHasUnsavedChanges: vi.fn(),
+      }),
+    );
+    await waitFor(() => expect(result.isReloadingConfig()).toBe(false));
+    // Initial loaded state matches savedBackupDraft even when defaults are enabled.
+    expect(mockPreviewBackupAlerts).not.toHaveBeenCalled();
+
+    // Unrelated CPU threshold / note override edit must not trigger a preview request.
+    setRawOverrides({
+      'pve-1:node1:100': { disabled: true, cpu: { trigger: 95, clear: 90 }, note: 'noisy' },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(mockPreviewBackupAlerts).not.toHaveBeenCalled();
+
+    // Editing draft ignoredGuestPrefixes re-runs preview with normalized draft exclusions.
+    result.setIgnoredGuestPrefixes([' dev- ', '']);
+    await waitFor(() => expect(result.newBackupAlerts()).toBe(2));
+    expect(mockPreviewBackupAlerts).toHaveBeenCalledTimes(1);
+    expect(mockPreviewBackupAlerts.mock.calls[0][0]).toMatchObject({
+      overrides: { 'pve-1:node1:100': { disabled: true } },
+      ignoredGuestPrefixes: ['dev-'],
+      guestTagWhitelist: [],
+      guestTagBlacklist: [],
+    });
+
+    // Editing draft guestTagWhitelist / guestTagBlacklist re-runs preview.
+    result.setGuestTagWhitelist(['prod']);
+    result.setGuestTagBlacklist(['ephemeral']);
+    await waitFor(() => expect(result.newBackupAlerts()).toBe(1));
+    expect(mockPreviewBackupAlerts).toHaveBeenCalledTimes(2);
+    expect(mockPreviewBackupAlerts.mock.calls[1][0]).toMatchObject({
+      ignoredGuestPrefixes: ['dev-'],
+      guestTagWhitelist: ['prod'],
+      guestTagBlacklist: ['ephemeral'],
+    });
+
+    // Clearing saved overrides and exclusions sends explicit empty {} and [] so the server clears saved filters.
+    setRawOverrides({});
+    result.setIgnoredGuestPrefixes([]);
+    result.setGuestTagWhitelist([]);
+    result.setGuestTagBlacklist([]);
+    await waitFor(() => expect(result.newBackupAlerts()).toBe(3));
+    expect(mockPreviewBackupAlerts).toHaveBeenCalledTimes(3);
+    expect(mockPreviewBackupAlerts.mock.calls[2][0]).toMatchObject({
+      overrides: {},
+      ignoredGuestPrefixes: [],
+      guestTagWhitelist: [],
+      guestTagBlacklist: [],
+    });
   });
 
   it('blocks saving and shows an error toast when paired thresholds are inverted', async () => {
