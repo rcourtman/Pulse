@@ -14,7 +14,7 @@ const flushAsync = async () => {
 const buildTelemetryPreviewPayload = (
   overrides: Partial<TelemetryPingPreview> = {},
 ): TelemetryPingPreview => ({
-  schema_version: 27,
+  schema_version: 28,
   pulse_intelligence_patrol_investigation_telemetry_available: false,
   pulse_intelligence_patrol_investigation_observation_days: 0,
   pulse_intelligence_patrol_investigation_runs_30d: 0,
@@ -85,6 +85,7 @@ const buildTelemetryPreviewPayload = (
   availability_targets: 1,
   availability_probe_targets: 0,
   availability_probe_agents: 0,
+  availability_push_targets_active_30d: 0,
   agent_hosts_commands_enabled: 0,
   docker_hosts_failure_logs_enabled: 0,
   ai_enabled: false,

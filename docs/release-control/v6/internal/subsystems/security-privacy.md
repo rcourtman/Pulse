@@ -6578,3 +6578,20 @@ A system settings update with an unknown name, for example a misspelled `telemet
 `allowedOrigins`, returns an error and saves nothing. Before, it reported success and left the setting as
 it was. The reply names the unknown key and repeats no value.
 Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.
+
+### Push availability check active usage count at schema v28 (26 December 2026)
+
+Schema v28 adds one content-free integer, `availability_push_targets_active_30d`,
+beside `availability_probe_targets`. `applyPersistedConnectionsTelemetrySnapshotAt`
+in `pkg/server/telemetry_pulse_intelligence.go` counts enabled push checks whose
+saved `availability_push_state.enc` record shows a ping (`LastPingAt`,
+`LastStartAt`, or `LastExplicitFailAt`, excluding `ResumedAt`) within the last
+30 days. Both reads are strictly read-only, and `availability_push_state.enc` is
+skipped when no enabled push checks exist. No names, schedules, tokens,
+addresses, or messages leave the install, and both copies of `PRIVACY.md`
+disclose the field.
+Proof: `internal/telemetry/availability_push_test.go`,
+`internal/telemetry/telemetry_test.go`,
+`pkg/server/telemetry_pulse_intelligence_test.go`,
+`pkg/server/telemetry_consent_test.go`,
+`pkg/server/server_test.go`.
