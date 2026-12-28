@@ -7520,6 +7520,34 @@ those shared store reads, including recovery-backed reporting, alert rollups,
 and tenant-scoped AI recovery-point adapters. A malformed metadata blob may
 degrade row-local enrichment, but it must not take down adjacent readers that
 consume the same canonical recovery store.
+New recovery stores use 1 KiB pages so small changes to separate indexes
+and long posture records dirty fewer bytes while keeping fixed-width posture
+timestamps and all JSON and table columns intact. The driver applies the WAL
+option after the sorted pragmas. Apply the page size first. Keep
+`synchronous=NORMAL`. Smaller pages mean more frames per poll even though they
+cost fewer bytes. Use a passive automatic checkpoint at 1,000 frames for 1 KiB
+pages. Until the page size is verified, use the 500-frame limit for larger
+pages. That limit also applies on reconnect.
+
+On opening an existing 4 KiB store, run `prepareRecoveryPages` before
+`initSchema`, startup best-effort backfills (`BackfillKeys`, `BackfillIndex`,
+`BackfillHistoricalProxmoxPBSGuestIdentity`, `BackfillProtectionMetadata`),
+and `pdb.SecureSQLiteFiles` so any database or journal artifacts created or
+rewritten during conversion are secured to owner-only permissions before
+`Open` returns. Convert at most 64 MiB automatically and require room for
+three copies plus 16 MiB headroom. Use SQLite's own `VACUUM` on a temporary
+exclusive connection with a ten-second context. SQLite requires rollback
+journaling (`DELETE`) for a page size change. Use `EXTRA` synchronization
+during that operation, recheck `page_size`, `page_count`/file size, and free
+disk space under the exclusive lock after switching to `DELETE` mode before
+running `VACUUM`, discard that connection, and reopen in WAL mode. A busy
+reader, a different page size, an oversized store, insufficient free space
+(before or under the exclusive lock), or a failed conversion leaves the store
+usable at its existing page size. Larger databases keep their existing format.
+Test startup on both sides of the journal transition, including an
+uncheckpointed WAL, a hot rollback journal, an under-lock free-space recheck
+abort, and a concurrent reader, in
+`internal/recovery/store/storage_pages_test.go`.
 That same recovery-store migration boundary must keep legacy schema upgrades in
 dependency order. When a persisted `recovery.db` predates columns such as
 `item_type`, the store must add the migrated columns before creating indexes or
