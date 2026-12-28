@@ -833,3 +833,126 @@ func TestGeminiClient_Chat_DefaultMaxTokensAndStripPrefix(t *testing.T) {
 		t.Errorf("Expected default max tokens 8192, got %d", got.GenerationConfig.MaxOutputTokens)
 	}
 }
+
+func TestGeminiClient_SystemCacheablePrefixStability(t *testing.T) {
+	t.Run("plain user turn appends volatile tail to user content and keeps systemInstruction byte-stable", func(t *testing.T) {
+		var captured []geminiRequest
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req geminiRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Errorf("decode request: %v", err)
+			}
+			captured = append(captured, req)
+			if strings.Contains(r.URL.Path, "streamGenerateContent") {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = w.Write([]byte("data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"ok\"}]}, \"finishReason\": \"STOP\"}]}\n\n"))
+				return
+			}
+			_ = json.NewEncoder(w).Encode(geminiResponse{
+				Candidates: []geminiCandidate{{Content: geminiContent{Parts: []geminiPart{{Text: "ok"}}}, FinishReason: "STOP"}},
+			})
+		}))
+		defer server.Close()
+
+		client := NewGeminiClient("test-key", "gemini-4-neon", server.URL, 0)
+		prefix := "STABLE SYSTEM PREFIX"
+		req1 := ChatRequest{
+			System:                prefix + "\nCURRENT TIME: Mon, 28 Dec 2026 14:00:01 UTC",
+			SystemCacheablePrefix: prefix,
+			Messages:              []Message{{Role: "user", Content: "Turn 1"}},
+		}
+		req2 := ChatRequest{
+			System:                prefix + "\nCURRENT TIME: Mon, 28 Dec 2026 14:00:09 UTC\n## Known Facts\n- vm:100=running",
+			SystemCacheablePrefix: prefix,
+			Messages:              []Message{{Role: "user", Content: "Turn 2"}},
+		}
+
+		if _, err := client.Chat(context.Background(), req1); err != nil {
+			t.Fatalf("Chat: %v", err)
+		}
+		if err := client.ChatStream(context.Background(), req2, func(StreamEvent) {}); err != nil {
+			t.Fatalf("ChatStream: %v", err)
+		}
+		if len(captured) != 2 {
+			t.Fatalf("captured %d requests, want 2", len(captured))
+		}
+		for i, req := range captured {
+			if req.SystemInstruction == nil || len(req.SystemInstruction.Parts) != 1 || req.SystemInstruction.Parts[0].Text != prefix {
+				t.Fatalf("turn %d systemInstruction = %+v, want single stable prefix %q", i+1, req.SystemInstruction, prefix)
+			}
+			last := req.Contents[len(req.Contents)-1]
+			if len(last.Parts) != 2 {
+				t.Fatalf("turn %d trailing user content parts = %+v, want 2 parts", i+1, last.Parts)
+			}
+		}
+		if !strings.Contains(captured[0].Contents[0].Parts[1].Text, "14:00:01") {
+			t.Fatalf("turn 1 dynamic tail missing: %+v", captured[0].Contents[0].Parts)
+		}
+		if !strings.Contains(captured[1].Contents[0].Parts[1].Text, "## Known Facts") {
+			t.Fatalf("turn 2 dynamic tail missing: %+v", captured[1].Contents[0].Parts)
+		}
+	})
+
+	t.Run("functionResponse turn keeps systemInstruction byte-stable and appends separate user text turn", func(t *testing.T) {
+		var captured []geminiRequest
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req geminiRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Errorf("decode request: %v", err)
+			}
+			captured = append(captured, req)
+			if strings.Contains(r.URL.Path, "streamGenerateContent") {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = w.Write([]byte("data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"ok\"}]}, \"finishReason\": \"STOP\"}]}\n\n"))
+				return
+			}
+			_ = json.NewEncoder(w).Encode(geminiResponse{
+				Candidates: []geminiCandidate{{Content: geminiContent{Parts: []geminiPart{{Text: "ok"}}}, FinishReason: "STOP"}},
+			})
+		}))
+		defer server.Close()
+
+		client := NewGeminiClient("test-key", "gemini-4-neon", server.URL, 0)
+		prefix := "STABLE SYSTEM PREFIX"
+		toolMessages := []Message{
+			{Role: "user", Content: "Investigate"},
+			{Role: "assistant", ToolCalls: []ToolCall{{ID: "call_1", Name: "pulse_query", Input: map[string]any{"action": "get"}}}},
+			{Role: "user", ToolResult: &ToolResult{ToolUseID: "call_1", Content: `{"ok":true}`}},
+		}
+		req1 := ChatRequest{
+			System:                prefix + "\nEvidence-tool calls remaining within this run's configured limit: 5.",
+			SystemCacheablePrefix: prefix,
+			Messages:              []Message{{Role: "user", Content: "Investigate"}},
+		}
+		req2 := ChatRequest{
+			System:                prefix + "\nEvidence-tool calls remaining within this run's configured limit: 4.",
+			SystemCacheablePrefix: prefix,
+			Messages:              toolMessages,
+		}
+
+		if err := client.ChatStream(context.Background(), req1, func(StreamEvent) {}); err != nil {
+			t.Fatalf("Turn 1 ChatStream: %v", err)
+		}
+		if err := client.ChatStream(context.Background(), req2, func(StreamEvent) {}); err != nil {
+			t.Fatalf("Turn 2 ChatStream: %v", err)
+		}
+		if len(captured) != 2 {
+			t.Fatalf("captured %d requests, want 2", len(captured))
+		}
+		sys1, _ := json.Marshal(captured[0].SystemInstruction)
+		sys2, _ := json.Marshal(captured[1].SystemInstruction)
+		if string(sys1) != string(sys2) {
+			t.Fatalf("systemInstruction mutated across functionResponse turn:\nturn 1: %s\nturn 2: %s", sys1, sys2)
+		}
+		// FunctionResponse turn must stay pure (no text mixed into functionResponse parts).
+		fnTurn := captured[1].Contents[2]
+		if len(fnTurn.Parts) != 1 || fnTurn.Parts[0].FunctionResponse == nil {
+			t.Fatalf("functionResponse turn corrupted: %+v", fnTurn)
+		}
+		// Volatile tail must be delivered in a trailing user text content.
+		tailTurn := captured[1].Contents[3]
+		if tailTurn.Role != "user" || len(tailTurn.Parts) != 1 || !strings.Contains(tailTurn.Parts[0].Text, "remaining within this run's configured limit: 4.") {
+			t.Fatalf("trailing volatile turn = %+v", tailTurn)
+		}
+	})
+}
