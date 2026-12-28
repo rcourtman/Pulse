@@ -1,4 +1,5 @@
 import { Show, Suspense, createContext, createSignal, lazy, useContext, type JSX } from 'solid-js';
+import { updateActionsStore } from '@/stores/updateActions';
 import type { ActionDetailResponse } from '@/types/actionAudit';
 
 const ActionReviewDialog = lazy(() =>
@@ -32,6 +33,7 @@ export function UpdateReviewProvider(props: { children: JSX.Element }) {
             onClose={() => setReview(null)}
             onChanged={(detail) => {
               setReview(detail);
+              void updateActionsStore.refresh();
             }}
             returnFocus={() => (trigger?.isConnected ? trigger : undefined)}
             confirmLabel={

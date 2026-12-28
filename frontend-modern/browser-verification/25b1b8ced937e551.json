@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "06ee9df54eb01928342667523f01b4191993363e",
+  "verified_at": "2026-12-27T23:39:01Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/summary/SummarySurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "3605d26f61eb293a0ffaf62f88f05645fd51dff8ccbe79b5b07f9b656169900b",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "80e122da7706df63cfee48ca43fa20509a4fc5aecf52064598ee8a9f86ed7a25"
+  },
+  "routes": [
+    "/software-updates",
+    "/docker/updates",
+    "/standalone/updates",
+    "/proxmox/updates",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 768,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 700
+    }
+  ],
+  "states": [
+    "Demo estate with 14 update schedules: updating, updated and being checked, failed, waiting its turn, waiting for another, held back and updated, plus one update a person started, dark at 1440 and 390",
+    "One container that finishes while the page is open and one scheduled for tomorrow, light at 1440 and 320, dark at 768",
+    "The same schedules on the Docker page, and no table on the Proxmox and Machines pages, which list none of those containers"
+  ],
+  "interactions": [
+    "Open the updating row with the keyboard at 768 and 1440 and with a tap at 320, let the update finish, and check that the row changes by itself within 5 seconds and stays open.",
+    "Open the failed row and read its reason and image.",
+    "Follow the line on Summary to Software updates at 320, 768 and 1440.",
+    "Check that neither page overflows sideways at any size."
+  ]
+}
