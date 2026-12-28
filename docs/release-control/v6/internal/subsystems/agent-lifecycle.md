@@ -13796,7 +13796,7 @@ Proof: `internal/api/stream_sign_in_authority_test.go`,
 
 ### A new install starts with its first system (27 December 2026)
 
-Behind the `simpleStart` build switch, `SetupCompletionPanel.tsx` ends first-run setup
+In builds that have the `simpleStart` feature, `SetupCompletionPanel.tsx` ends first-run setup
 with the sign-in details and one button to `/start`. That page opens the existing add
 flow for the chosen platform, so install commands and tokens keep their one owner.
 Proof: `SetupCompletionSimpleStart.test.tsx`.

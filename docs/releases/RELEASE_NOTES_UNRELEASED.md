@@ -166,6 +166,11 @@ Most people don't need to do anything. Check these if you use single sign-on, or
 - **Charts cover up to 10,000 new containers a day on each Docker host.** Only hosts that create very many short-lived containers reach this.
 - **A Docker host that is gone for good can be removed from its offline alert.** Choose **More → Remove host** there.
 
+### New installs start with one question in v6.13.0
+
+- **Only alpha and beta builds do this for now.** A new install asks what Pulse should look after first, and pages appear once there is something to put in them. Stable builds start as before.
+- **An install you already use does not change.** It keeps every page after the update, also on alpha and beta builds.
+
 ### Changed settings requests in v6.13.0
 
 This matters only if a script or an AI changes settings through the Pulse API. The web pages work as before.

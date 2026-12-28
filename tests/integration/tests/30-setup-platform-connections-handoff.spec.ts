@@ -10,24 +10,54 @@ test.describe("Setup completion Add infrastructure handoff", () => {
       waitUntil: "domcontentloaded",
     });
 
+    // Alpha and beta builds ask what to monitor on a page of its own.
+    const chooseWhatToMonitor = page.getByRole("button", {
+      name: "Choose what to monitor",
+      exact: true,
+    });
     await expect(
-      page.getByText("Connect your first system"),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Add infrastructure", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Install Pulse Agent" }),
-    ).toBeVisible();
-    await expect(
-      page.getByText(
-        "Connect Proxmox, TrueNAS, or VMware through their API, or run the Pulse Agent installer on a standalone host. On Proxmox nodes, the agent can add host-local temperatures and SMART data when available.",
-      ),
+      chooseWhatToMonitor.or(page.getByText("Connect your first system")),
     ).toBeVisible();
 
-    await page
-      .getByRole("button", { name: "Add infrastructure", exact: true })
-      .click();
+    if (await chooseWhatToMonitor.isVisible()) {
+      await expect(
+        page.getByRole("heading", { name: "Your account is ready" }),
+      ).toBeVisible();
+      await chooseWhatToMonitor.click();
+      const question = page.getByRole("heading", {
+        name: "What should Pulse look after first?",
+      });
+      // Pulse skips the question when it already has systems, as with demo data.
+      const alerts = page
+        .getByRole("link", { name: /^Alerts/ })
+        .or(page.getByRole("button", { name: /^Alerts/ }))
+        .first();
+      await expect(question.or(alerts)).toBeVisible();
+      if (await question.isVisible()) {
+        await page.getByRole("link", { name: /^Something else/ }).click();
+      } else {
+        await page.goto("/settings/infrastructure?add=pick");
+      }
+    } else {
+      await expect(
+        page.getByText("Connect your first system"),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Add infrastructure", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Install Pulse Agent" }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          "Connect Proxmox, TrueNAS, or VMware through their API, or run the Pulse Agent installer on a standalone host. On Proxmox nodes, the agent can add host-local temperatures and SMART data when available.",
+        ),
+      ).toBeVisible();
+
+      await page
+        .getByRole("button", { name: "Add infrastructure", exact: true })
+        .click();
+    }
     await page.waitForURL(/\/settings\/infrastructure\?add=pick$/, {
       timeout: 15_000,
     });

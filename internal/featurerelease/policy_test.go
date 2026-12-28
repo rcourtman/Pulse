@@ -87,8 +87,13 @@ func TestDockerNetworkUpdateHeld(t *testing.T) {
 	}
 }
 
-func TestSimpleStartHeld(t *testing.T) {
-	if simpleStartStage != "build" || SimpleStart() != current.development {
-		t.Fatal("the simple start requires a development build")
+func TestSimpleStartIsPreviewOnly(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		want    bool
+	}{{"v6.13.0-beta.1", true}, {"v6.13.0-rc.1", false}, {"v6.13.0", false}} {
+		if got := identify(tc.version, "", false).allows(simpleStartStage); got != tc.want {
+			t.Fatalf("simple start on %s = %v, want %v", tc.version, got, tc.want)
+		}
 	}
 }
