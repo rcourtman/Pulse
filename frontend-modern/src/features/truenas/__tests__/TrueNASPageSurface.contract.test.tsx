@@ -214,7 +214,7 @@ describe('TrueNASPageSurface contract', () => {
     });
     render(() => <TrueNASPageSurface />);
 
-    const warning = () => screen.queryByText('Some TrueNAS readings are stale');
+    const warning = () => screen.queryByText('Some TrueNAS readings are stale.');
     expect(warning()).not.toBeInTheDocument();
     setRows([
       { ...system, sourceStatus: { agent: { status: 'online' }, truenas: { status: 'stale' } } },
@@ -253,7 +253,7 @@ describe('TrueNASPageSurface contract', () => {
     });
     render(() => <TrueNASPageSurface />);
 
-    const warning = () => screen.queryByText('Some TrueNAS readings are stale');
+    const warning = () => screen.queryByText('Some TrueNAS readings are stale.');
     expect(warning()).not.toBeInTheDocument();
     setRows([
       system,

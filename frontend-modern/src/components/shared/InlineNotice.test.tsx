@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DisclosureNotice } from './DisclosureNotice';
 import { InlineNotice, type InlineNoticeTone } from './InlineNotice';
 
 describe('InlineNotice', () => {
@@ -137,5 +138,27 @@ describe('InlineNotice', () => {
     const notice = screen.getByTestId('solid-notice');
     expect(notice).toHaveClass('bg-surface', 'border-emerald-300', 'dark:border-emerald-700/80');
     expect(notice).not.toHaveClass('dark:bg-emerald-900/20');
+  });
+});
+
+describe('DisclosureNotice', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('states the problem in one line and keeps the explanation until it is opened', () => {
+    render(() => (
+      <DisclosureNotice tone="warning" role="status" headline="Some readings are stale.">
+        They show the last successful poll.
+      </DisclosureNotice>
+    ));
+    const headline = screen.getByText('Some readings are stale.');
+    const explanation = screen.getByText('They show the last successful poll.');
+    expect(headline).toBeVisible();
+    expect(explanation).not.toBeVisible();
+    fireEvent.click(headline);
+    expect(explanation).toBeVisible();
+    fireEvent.click(headline);
+    expect(explanation).not.toBeVisible();
   });
 });

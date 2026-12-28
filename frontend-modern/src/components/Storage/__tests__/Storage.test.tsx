@@ -1927,7 +1927,10 @@ describe('Storage', () => {
     const alertStaleRow = table.querySelector(
       'tr[data-row-id="storage-alert-stale"]',
     ) as HTMLElement;
-    expect(alertStaleRow.querySelector('[data-storage-alert-headline]')).toBeInTheDocument();
+    // The State column says it in a few words at every width; the title has it in full.
+    const headline = alertStaleRow.querySelector('[data-storage-alert-headline]');
+    expect(headline).toHaveTextContent(/^Over 85%$/);
+    expect(headline?.getAttribute('title')).toContain('Over 85% usage limit');
     expect(within(alertStaleRow).getByText('Stale data')).toHaveAttribute(
       'data-storage-pool-stale',
       'true',

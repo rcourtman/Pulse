@@ -26,7 +26,7 @@ describe('PlatformOutdatedSensorSetupNotice', () => {
     ));
     const notice = screen.getByTestId('platform-outdated-sensor-setup-notice');
     expect(notice).toHaveTextContent(
-      'pve1 is using an older temperature monitoring setup that cannot read SATA/SAS disk temperatures. Re-run the node setup script to upgrade it.',
+      'pve1 cannot read SATA/SAS disk temperatures. It uses an older temperature monitoring setup. Re-run the node setup script to upgrade it.',
     );
     expect(screen.getByRole('link', { name: 'Open Infrastructure settings' })).toHaveAttribute(
       'href',
@@ -41,7 +41,7 @@ describe('PlatformOutdatedSensorSetupNotice', () => {
       />
     ));
     expect(screen.getByTestId('platform-outdated-sensor-setup-notice')).toHaveTextContent(
-      'West Production C (pve3) is using an older temperature monitoring setup that cannot read SATA/SAS disk temperatures.',
+      'West Production C (pve3) cannot read SATA/SAS disk temperatures.',
     );
   });
 
@@ -55,9 +55,7 @@ describe('PlatformOutdatedSensorSetupNotice', () => {
       />
     ));
     const notice = screen.getByTestId('platform-outdated-sensor-setup-notice');
-    expect(notice).toHaveTextContent(
-      '2 nodes are using an older temperature monitoring setup that cannot read SATA/SAS disk temperatures.',
-    );
+    expect(notice).toHaveTextContent('2 nodes cannot read SATA/SAS disk temperatures.');
     expect(notice).toHaveTextContent('Affected: pve1, West Production C (pve3).');
   });
 
@@ -73,7 +71,7 @@ describe('PlatformOutdatedSensorSetupNotice', () => {
       />
     ));
     expect(screen.getByTestId('platform-outdated-sensor-setup-notice')).toHaveTextContent(
-      'pve1 is using an older temperature monitoring setup',
+      'pve1 cannot read SATA/SAS disk temperatures.',
     );
     expect(screen.queryByRole('link', { name: 'Open Infrastructure settings' })).toBeNull();
     unmount();

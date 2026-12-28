@@ -8,9 +8,10 @@ import {
   lazy,
   onCleanup,
   type Accessor,
+  type JSX,
 } from 'solid-js';
 import { isFeatureAvailable } from '@/utils/featureReleases';
-import { InlineNotice } from '@/components/shared/InlineNotice';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import StorageSurface from '@/components/Storage/Storage';
 import { WorkloadsFilter } from '@/components/Workloads/WorkloadsFilter';
 import { WorkloadsSurface } from '@/components/Workloads/WorkloadsSurface';
@@ -44,6 +45,7 @@ import {
   formatAgentVersionDisplay,
 } from '@/features/platformPage/agentVersion';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
+import { PlatformNoticeStack } from '@/features/platformPage/PlatformNoticeStack';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
 import { PlatformOutdatedSensorSetupNotice } from '@/features/platformPage/PlatformOutdatedSensorSetupNotice';
 import {
@@ -433,6 +435,23 @@ export function ProxmoxPageSurface() {
     { deserialize: deserializePlatformEstateCountsVisibility },
   );
 
+  const setupNotices = () => (
+    <>
+      <PlatformOutdatedAgentNotice
+        hosts={outdatedAgentHosts()}
+        targetVersion={serverVersionDisplay()}
+        missingLabel="fixes and node details"
+        copyVariant="latest-detail"
+        actionHref={outdatedAgentUpdatePath()}
+        actionLabel="Open agent upgrade commands"
+      />
+      <PlatformOutdatedSensorSetupNotice
+        nodes={outdatedSensorSetupNodes()}
+        actionHref={buildInfrastructureWorkspacePath()}
+      />
+    </>
+  );
+
   return (
     <div data-testid="proxmox-page" class="pulse-wide-data-surface space-y-3">
       <PlatformSectionTabs tabs={visibleTabs()} active={activeTab()} ariaLabel="Proxmox sections" />
@@ -467,18 +486,9 @@ export function ProxmoxPageSurface() {
               />
             }
           >
-            <PlatformOutdatedAgentNotice
-              hosts={outdatedAgentHosts()}
-              targetVersion={serverVersionDisplay()}
-              missingLabel="fixes and node details"
-              copyVariant="latest-detail"
-              actionHref={outdatedAgentUpdatePath()}
-              actionLabel="Open agent upgrade commands"
-            />
-            <PlatformOutdatedSensorSetupNotice
-              nodes={outdatedSensorSetupNodes()}
-              actionHref={buildInfrastructureWorkspacePath()}
-            />
+            <Show when={activeTab() !== 'overview'}>
+              <PlatformNoticeStack>{setupNotices()}</PlatformNoticeStack>
+            </Show>
             <Show when={mountedTabs().has('overview')}>
               <div
                 class="space-y-4"
@@ -486,6 +496,7 @@ export function ProxmoxPageSurface() {
                 aria-hidden={activeTab() !== 'overview' ? 'true' : undefined}
               >
                 <ProxmoxOverview
+                  setupNotices={setupNotices}
                   model={overviewModel}
                   active={() => activeTab() === 'overview'}
                   metricDisplayMode={metricDisplayMode}
@@ -577,6 +588,8 @@ export function ProxmoxPageSurface() {
 }
 
 interface ProxmoxOverviewProps {
+  /** Notices about agents and sensors, which head every tab. */
+  setupNotices: () => JSX.Element;
   model: Accessor<ProxmoxPageModel>;
   active: Accessor<boolean>;
   metricDisplayMode: Accessor<WorkloadsMetricDisplayMode>;
@@ -719,60 +732,64 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
 
   return (
     <div ref={overviewWidth.setElement} class="pulse-wide-data-surface flex flex-col gap-4">
-      <Show when={pveReadings().hasCollectionError}>
-        <InlineNotice tone="warning" data-testid="pve-overview-collection-notice">
-          <p role="status">
-            <strong>Some Proxmox VE collections failed.</strong> Affected node and guest readings
-            from Proxmox may be missing or out of date.
-          </p>
-          <Show when={failedPveDetail()}>
-            {(detail) => (
-              <p class="mt-1 wrap-anywhere" data-testid="pve-overview-collection-detail">
+      <PlatformNoticeStack>
+        {props.setupNotices()}
+        <Show when={pveReadings().hasCollectionError}>
+          <DisclosureNotice
+            tone="warning"
+            data-testid="pve-overview-collection-notice"
+            headline={<span role="status">Some Proxmox VE collections failed.</span>}
+          >
+            <p>Affected node and guest readings from Proxmox may be missing or out of date.</p>
+            <Show when={failedPveDetail()}>
+              {(detail) => (
+                <p class="mt-1 wrap-anywhere" data-testid="pve-overview-collection-detail">
+                  {detail()}
+                </p>
+              )}
+            </Show>
+          </DisclosureNotice>
+        </Show>
+        <Show when={offlinePveDetail()}>
+          {(detail) => (
+            <DisclosureNotice
+              tone="danger"
+              data-testid="pve-overview-offline-notice"
+              headline={
+                <span role="status">
+                  {pveReadings().offlineNodes.length === 1
+                    ? `${pveReadings().offlineNodes[0].name} is offline.`
+                    : `${pveReadings().offlineNodes.length} Proxmox VE nodes are offline.`}
+                </span>
+              }
+            >
+              <p>
+                {pveReadings().offlineNodes.length === 1
+                  ? 'Current readings for its guests are not available.'
+                  : 'Current readings for their guests are not available.'}
+              </p>
+              <p class="mt-1 wrap-anywhere" data-testid="pve-overview-offline-detail">
                 {detail()}
               </p>
-            )}
-          </Show>
-        </InlineNotice>
-      </Show>
-      <Show when={offlinePveDetail()}>
-        {(detail) => (
-          <InlineNotice tone="danger" data-testid="pve-overview-offline-notice">
-            <p role="status">
-              <Show
-                when={pveReadings().offlineNodes.length === 1}
-                fallback={
-                  <>
-                    <strong>
-                      {pveReadings().offlineNodes.length} Proxmox VE nodes are offline.
-                    </strong>{' '}
-                    Current readings for their guests are not available.
-                  </>
-                }
-              >
-                <strong>{pveReadings().offlineNodes[0].name} is offline.</strong> Current readings
-                for its guests are not available.
-              </Show>
-            </p>
-            <p class="mt-1 wrap-anywhere" data-testid="pve-overview-offline-detail">
-              {detail()}
-            </p>
-          </InlineNotice>
-        )}
-      </Show>
-      <Show when={stalePveDetail()}>
-        {(detail) => (
-          <InlineNotice tone="warning" data-testid="pve-overview-stale-notice">
-            <p role="status">
-              <strong>Some Proxmox VE readings are stale.</strong> Treat affected node and guest
-              readings from Proxmox as historical, not current.
-            </p>
-            <p class="mt-1 wrap-anywhere" data-testid="pve-overview-stale-detail">
-              {detail()}
-            </p>
-          </InlineNotice>
-        )}
-      </Show>
-      <PatrolWatchStrip resourceIds={currentModel().resources.map((resource) => resource.id)} />
+            </DisclosureNotice>
+          )}
+        </Show>
+        <Show when={stalePveDetail()}>
+          {(detail) => (
+            <DisclosureNotice
+              tone="warning"
+              data-testid="pve-overview-stale-notice"
+              headline={<span role="status">Some Proxmox VE readings are stale.</span>}
+            >
+              <p>Treat affected node and guest readings from Proxmox as historical, not current.</p>
+              <p class="mt-1 wrap-anywhere" data-testid="pve-overview-stale-detail">
+                {detail()}
+              </p>
+            </DisclosureNotice>
+          )}
+        </Show>
+        <PatrolWatchStrip resourceIds={currentModel().resources.map((resource) => resource.id)} />
+      </PlatformNoticeStack>
       <section>
         <ProxmoxNodesTable
           nodes={currentModel().pveNodes}
