@@ -6148,6 +6148,12 @@ resource snapshots, and rotatable via admin-only
 `availability_push_handlers_test.go`, `route_inventory_test.go`,
 `router_public_paths_inventory_test.go`, and `router_auth_bypass_inventory_test.go`.
 
+`availability_push_state.enc` holds when each push check last reported and its
+last error, which can quote text the job sent. It never holds the token. It is
+sealed with the installation key, and the `availability_*.enc*` pattern in
+`internal/crypto/crypto.go` counts it as encrypted state, so a missing key is
+not replaced while it exists.
+
 ### Explicit Preview auto-update consent boundary (30 November 2026)
 
 `internal/config/config.go` (`EffectiveAutoUpdateEnabledForChannel`, `EffectiveAutoUpdatePreviewConsent`) and `internal/api/system_settings.go` enforce fail-closed consent for unattended Preview updates:

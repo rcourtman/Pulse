@@ -13918,3 +13918,9 @@ is sent, are unchanged. Proof: `internal/api/actions_guest_backup_test.go`.
 that misspells an agent setting, such as the automatic agent update switch, is told. What agents receive
 from valid settings is unchanged.
 Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.
+
+### Push check state survives a restart without agents (25 December 2026)
+
+`New` in `internal/monitoring/monitor.go` restores what each push check last
+heard. Jobs report to push checks directly, so no agent runs one, and agent
+reports, assignment and enrolment are unchanged.

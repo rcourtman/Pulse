@@ -10690,6 +10690,12 @@ Builds that hold the feature back refuse new push checks but never remove or
 rewrite saved ones. A push check already in `availability_targets.enc` loads,
 accepts pings and is evaluated as before.
 
+What each push check last heard is saved in `availability_push_state.enc`,
+sealed with the same key, on every ping, missed deadline, pause, resume and
+removal. The file holds times, the failure count and the last error, never the
+push token. It is runtime state: configuration export and import do not carry
+it. If it is missing or unreadable, push checks wait for their next ping.
+
 
 ### Passive internal socket peers and hardware accelerator metadata (27 November 2026)
 

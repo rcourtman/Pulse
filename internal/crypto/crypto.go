@@ -53,7 +53,7 @@ var sealedFilePatterns = []string{
 	"oidc.enc*",
 	"truenas.enc*",
 	"vmware.enc*",
-	"availability_targets.enc*",
+	"availability_*.enc*",
 	"relay.enc*",
 	"ai.enc*",
 	"ai_*.enc*",

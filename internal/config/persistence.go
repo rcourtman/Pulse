@@ -1068,6 +1068,17 @@ func (c *ConfigPersistence) loadAvailabilityTargets(readOnly bool) ([]Availabili
 	return targets, nil
 }
 
+// SaveAvailabilityPushState persists what push checks last heard, so a restart
+// does not forget which jobs are due.
+func (c *ConfigPersistence) SaveAvailabilityPushState(state any) error {
+	return saveJSONWithLimit(c, filepath.Join(c.configDir, "availability_push_state.enc"), state, true, maxConfigSliceFileSizeBytes)
+}
+
+// LoadAvailabilityPushState reads what SaveAvailabilityPushState wrote.
+func (c *ConfigPersistence) LoadAvailabilityPushState(state any) error {
+	return loadJSONReadOnly(c, filepath.Join(c.configDir, "availability_push_state.enc"), true, &state)
+}
+
 // SaveAPITokens persists API token metadata to disk.
 func (c *ConfigPersistence) SaveAPITokens(tokens []APITokenRecord) error {
 	c.mu.Lock()
