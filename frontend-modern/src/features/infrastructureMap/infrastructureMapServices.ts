@@ -149,6 +149,8 @@ export interface DiagramTile {
   detail?: string;
   /** One note per connection or group of clients. */
   links?: MapConnectionNote[];
+  /** The one of `links` that counts what a host runs, which is not a connection. */
+  runsSummary?: string;
   /** False for a tile that stands for several things and opens none. */
   navigable: boolean;
   /**
@@ -2093,6 +2095,7 @@ export function buildServiceDiagram(
       )
       .map(([category, count]) => `${MAP_CATEGORY_LABEL[category]} ${count.toLocaleString()}`)
       .join(' · ');
+    owner.runsSummary = summary;
     owner.links = [summary, ...(owner.links ?? [])];
   };
 

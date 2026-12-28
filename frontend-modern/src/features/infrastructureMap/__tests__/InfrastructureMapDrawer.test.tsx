@@ -2,7 +2,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-li
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InfrastructureMapDrawer } from '../InfrastructureMapDrawer';
-import type { ServiceDiagram } from '../infrastructureMapServices';
+import { buildInfrastructureMapModel } from '../infrastructureMapModel';
+import { buildServiceDiagram, type ServiceDiagram } from '../infrastructureMapServices';
+import type { Resource } from '@/types/resource';
 
 const emptyDiagram = (): ServiceDiagram => ({
   gateways: [],
@@ -156,5 +158,85 @@ describe('InfrastructureMapDrawer', () => {
     const names = screen.getAllByRole('button', { name: /^vmbr/ }).map((one) => one.textContent);
     expect(names).toHaveLength(2);
     expect(names[0]).toContain('vmbr2');
+  });
+
+  // A touch screen opens this panel where a pointer reads the host's card, so
+  // the panel has to say what the card says about the host.
+  it('says what a host is connected to and its GPU', () => {
+    const machine = (id: string, name: string, extra: Partial<Resource>): Resource => ({
+      id,
+      type: 'agent',
+      name,
+      displayName: name,
+      platformId: id,
+      platformType: 'agent',
+      sourceType: 'agent',
+      status: 'online',
+      lastSeen: 1,
+      ...extra,
+    });
+    const diagram = buildServiceDiagram(
+      buildInfrastructureMapModel([
+        machine('agent:apollo', 'Apollo-114', {
+          agent: {
+            sensors: {
+              gpu: [
+                {
+                  id: 'gpu0',
+                  name: 'NVIDIA GeForce RTX 4070',
+                  utilizationPercent: 42,
+                  temperatureCelsius: 54,
+                },
+              ],
+            },
+          },
+          relationships: [
+            {
+              sourceId: 'agent:apollo',
+              targetId: 'agent:meridian',
+              type: 'communicates_with',
+              confidence: 0.9,
+              active: true,
+              discoverer: 'host_socket_table',
+              observedAt: '2026-01-01T00:00:00Z',
+              lastSeenAt: '2026-01-01T00:00:00Z',
+              metadata: { port: 5432 },
+            },
+          ],
+        }),
+        machine('agent:meridian', 'Meridian-731', {}),
+        machine('agent:lone', 'Spectrum-709', {}),
+        machine('vm:db', 'postgres-01', { type: 'vm', parentId: 'agent:lone' }),
+      ]),
+    );
+    const open = (id: string) =>
+      render(() => (
+        <InfrastructureMapDrawer
+          target={{ kind: 'group', groupKey: `host:${id}` }}
+          diagram={diagram}
+          activeNetworkId={null}
+          hrefForResourceId={() => null}
+          onSelectTarget={() => {}}
+          onFilterByNetwork={() => {}}
+          onClose={() => {}}
+        />
+      ));
+
+    open('agent:apollo');
+    const connections = () => screen.queryByTestId('infrastructure-map-drawer-host-connections');
+    expect(connections()).toHaveTextContent('Talks (:5432) to Meridian-731');
+    expect(screen.getByTestId('infrastructure-map-drawer')).toHaveTextContent(
+      'GPU RTX 4070 · 42% · 54°C',
+    );
+    cleanup();
+
+    open('agent:meridian');
+    expect(connections()).toHaveTextContent('Receives (:5432) from Apollo-114');
+    cleanup();
+
+    // What a host runs is the list below, not a connection.
+    open('agent:lone');
+    expect(screen.getByText('postgres-01')).toBeInTheDocument();
+    expect(connections()).not.toBeInTheDocument();
   });
 });
