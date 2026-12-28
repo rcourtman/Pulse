@@ -49,4 +49,10 @@ func TestUnreadZFSPoolsKeepTheirAlerts(t *testing.T) {
 
 	require.Equal(t, all, poll(degraded, nil))
 	require.Empty(t, poll(nil, nil), "the pool is gone")
+
+	damaged := []proxmox.ZFSPoolInfo{{Name: "tank", Health: "ONLINE", State: "ONLINE", Errors: "1 data error"}}
+	require.Equal(t, []string{"zfs-pool-errors"}, poll(damaged, nil))
+	require.Equal(t, all, poll(degraded, nil))
+	require.Equal(t, []string{"zfs-pool-errors"}, poll([]proxmox.ZFSPoolInfo{{Name: "tank", Health: "ONLINE", State: "ONLINE"}}, nil))
+	require.Empty(t, poll(nil, nil), "removing the pool retires damage too")
 }
