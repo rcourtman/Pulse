@@ -6797,6 +6797,12 @@ service-history reads plus denial/recovery without fabricated samples.
     hostname. Keep direct matches first. Conflicts, clones and ambiguous
     matches stay separate. Use the enrolled host for the agent version,
     liveness and recovery target. Leave each runtime control ID intact.
+    When a host and Docker report share one Agent Doctor subject, diagnose
+    connectivity for both streams so an offline or stale Docker or host
+    telemetry stream still surfaces a diagnostic reason until recovery,
+    except when the Docker host is hidden, the module is reported disabled
+    at or after its last report, or the silent Docker record is awaiting
+    token-replacement handover.
     A pending agent update reported as `waiting-for-space` produces one
     `agent_update_waiting_for_space` warning. Its bounded, redacted evidence
     includes the volume and space requirement when the agent knows them.
