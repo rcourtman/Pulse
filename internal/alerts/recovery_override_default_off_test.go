@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -294,6 +295,7 @@ func TestRecoveryAlertPreviewAppliesDraftOverridesAndExclusions(t *testing.T) {
 	}
 	cfg.IgnoredGuestPrefixes = []string{"saved-"}
 	m.UpdateConfig(cfg)
+	beforeCfg := m.GetConfig()
 
 	now := time.Now().UTC()
 	rollups, guestsByKey, guestsByVMID, snapshots := makeRecoveryPreviewFixtures(
@@ -390,7 +392,7 @@ func TestRecoveryAlertPreviewAppliesDraftOverridesAndExclusions(t *testing.T) {
 		t.Fatalf("preview mutated active alerts: %+v", active)
 	}
 	afterCfg := m.GetConfig()
-	if !afterCfg.Overrides[key100].Disabled || len(afterCfg.IgnoredGuestPrefixes) != 1 || afterCfg.IgnoredGuestPrefixes[0] != "saved-" {
-		t.Fatalf("preview mutated saved config: overrides=%+v prefixes=%+v", afterCfg.Overrides, afterCfg.IgnoredGuestPrefixes)
+	if !reflect.DeepEqual(afterCfg.Overrides, beforeCfg.Overrides) || !reflect.DeepEqual(afterCfg.IgnoredGuestPrefixes, beforeCfg.IgnoredGuestPrefixes) {
+		t.Fatalf("preview mutated saved config: overrides=%+v (want %+v) prefixes=%+v (want %+v)", afterCfg.Overrides, beforeCfg.Overrides, afterCfg.IgnoredGuestPrefixes, beforeCfg.IgnoredGuestPrefixes)
 	}
 }
