@@ -1108,12 +1108,30 @@ func patrolRoundBackup(last time.Time, posture recoverymodel.ProtectionPosture, 
 	if posture.State == recoverymodel.ProtectionStateExcluded {
 		return says(PatrolRoundOK, "You left it out of the backup checks.")
 	}
-	if good := posture.LastSuccessfulPointAt; good != nil && good.After(last) {
+	// Guest sync records completion even when the copy failed verification.
+	// Never let that completion timestamp stand in as a good backup.
+	if posture.LastDamagedAt != nil {
+		if posture.LastSuccessfulPointAt != nil {
+			last = *posture.LastSuccessfulPointAt
+		} else {
+			last = time.Time{}
+		}
+	} else if good := posture.LastSuccessfulPointAt; good != nil && good.After(last) {
 		last = *good
 	}
 	failed := posture.LatestBackupFailed || posture.Reason == recoverymodel.ProtectionReasonSourceFailed
 	// A good backup after the failure means that the last one worked.
 	overcome := failed && posture.LatestFailureAt != nil && last.After(*posture.LatestFailureAt)
+	if posture.LatestBackupDamaged() &&
+		!(failed && !overcome && posture.LatestFailureAt != nil && posture.LatestFailureAt.After(*posture.LastDamagedAt)) {
+		message := "Its last backup failed verification."
+		if !last.IsZero() {
+			message += " The last good one is " + formatPatrolWatchAge(now.Sub(last)) + " old."
+		}
+		check := says(PatrolRoundAttention, message)
+		check.Failed = true
+		return check
+	}
 	if failed && !overcome {
 		check := says(PatrolRoundAttention, "Its last backup failed, and Pulse can't see an earlier good one.")
 		if !last.IsZero() {

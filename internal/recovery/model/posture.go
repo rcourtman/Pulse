@@ -335,6 +335,15 @@ type ProtectionPosture struct {
 	// still counts. With several sources, a later backup from another one can
 	// have worked. It is not part of the API.
 	LatestFailureAt *time.Time `json:"-"`
+	// LastDamagedAt dates the backup itself, not the verification job.
+	LastDamagedAt *time.Time `json:"-"`
+}
+
+// LatestBackupDamaged distinguishes a failed verification from a missing one.
+// Only a strictly later success supersedes the damaged copy.
+func (posture ProtectionPosture) LatestBackupDamaged() bool {
+	return posture.LastDamagedAt != nil && (posture.LastSuccessfulPointAt == nil ||
+		!posture.LastSuccessfulPointAt.After(*posture.LastDamagedAt))
 }
 
 // WithUnsettledBackup qualifies a no-backup verdict for a guest that a backup
@@ -372,6 +381,7 @@ func (posture ProtectionPosture) Clone() ProtectionPosture {
 	clone.LastAttemptAt = cloneTime(posture.LastAttemptAt)
 	clone.LastSuccessfulPointAt = cloneTime(posture.LastSuccessfulPointAt)
 	clone.LastVerifiedAt = cloneTime(posture.LastVerifiedAt)
+	clone.LastDamagedAt = cloneTime(posture.LastDamagedAt)
 	clone.LatestFailureAt = cloneTime(posture.LatestFailureAt)
 	clone.ProviderStates = make([]ProtectionProviderState, len(posture.ProviderStates))
 	for i := range posture.ProviderStates {
@@ -572,8 +582,8 @@ type ProtectionProviderSummary struct {
 	// artifacts that ended well (with or without warnings) and that failed.
 	LastCompletedJobAt *time.Time
 	LastFailedJobAt    *time.Time
-	// HasDamagedBackup reports a finished backup that failed verification.
-	HasDamagedBackup      bool
+	// LastDamagedAt dates a finished backup that failed verification.
+	LastDamagedAt         *time.Time
 	UnreadScopes          []ProtectionUnreadScope
 	BackupPointCount      int
 	SnapshotPointCount    int

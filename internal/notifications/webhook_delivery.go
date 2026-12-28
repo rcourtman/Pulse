@@ -484,7 +484,8 @@ func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*
 	data.Reason = reason
 	data.AlertCount = len(alertList)
 	data.Alerts = alertList
-	data.AlertURL = firstNonEmpty(alertsPageURL(n.publicURL, alertList, false), data.Instance)
+	publicURL := n.GetPublicURL()
+	data.AlertURL = firstNonEmpty(alertsPageURL(publicURL, alertList, false), data.Instance)
 	data.Mention = webhook.Mention
 	if webhook.Service == "ntfy" {
 		webhook = withNtfyAlertHeaders(webhook, alertList)
@@ -511,7 +512,7 @@ func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*
 			"source":    "pulse-monitoring",
 			"grouped":   true,
 		}
-		if link := alertsPageURL(n.publicURL, alertList, false); link != "" {
+		if link := alertsPageURL(publicURL, alertList, false); link != "" {
 			payload["alertUrl"] = link
 		}
 		return json.Marshal(payload)

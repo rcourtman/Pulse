@@ -957,6 +957,19 @@ func TestProtectionPostureSaysWhenTheNewestBackupFailed(t *testing.T) {
 		at := now.Add(-age)
 		return RecoveryPoint{ID: id, Provider: ProviderProxmoxPVE, Kind: KindBackup, Outcome: outcome, SubjectResourceID: "vm-1", CompletedAt: &at, ProviderScope: instance}
 	}
+	damaged := point("damaged", "site-a", 4*time.Hour, OutcomeWarning)
+	verified := false
+	damaged.Verified = &verified
+	for _, age := range []time.Duration{time.Hour, 4 * time.Hour, 24 * time.Hour} {
+		success := point("success", "site-b", age, OutcomeSuccess)
+		got := BuildProtectionPostureFromPointsAt("vm-1", []RecoveryPoint{damaged, success}, nil, DefaultProtectionPosturePolicy, now).WithCoverageExcluded()
+		if got.LatestBackupDamaged() != (age >= 4*time.Hour) || got.LastDamagedAt == nil || !got.LastDamagedAt.Equal(*damaged.CompletedAt) {
+			t.Fatalf("success %v ago: %+v", age, got)
+		}
+		if cloned := got.Clone(); cloned.LastDamagedAt == nil || !cloned.LastDamagedAt.Equal(*damaged.CompletedAt) {
+			t.Fatalf("clone lost LastDamagedAt: %+v", cloned)
+		}
+	}
 	failed := point("failed", "site-a", 5*time.Hour, OutcomeFailed)
 	for name, test := range map[string]struct {
 		points []RecoveryPoint

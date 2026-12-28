@@ -50,12 +50,14 @@ func TestPatrolUpdateBackupRuleIsKeptOrRefused(t *testing.T) {
 	}
 }
 
-func recentGuestBackups(_ context.Context, ids []string) (map[string]recoverymodel.ProtectionPosture, bool) {
-	result := make(map[string]recoverymodel.ProtectionPosture, len(ids))
-	for _, id := range ids {
-		result[id] = recoverymodel.ProtectionPosture{SubjectResourceID: id, Reason: recoverymodel.ProtectionReasonRecent}
+func recentGuestBackups(now *time.Time) PatrolBackupPostures {
+	return func(_ context.Context, ids []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+		result := make(map[string]recoverymodel.ProtectionPosture, len(ids))
+		for _, id := range ids {
+			result[id] = recoverymodel.ProtectionPosture{SubjectResourceID: id, Reason: recoverymodel.ProtectionReasonRecent, LastSuccessfulPointAt: now}
+		}
+		return result, true
 	}
-	return result, true
 }
 
 func TestPatrolWaitsForAGoodBackupAfterAFailure(t *testing.T) {
@@ -75,7 +77,7 @@ func TestPatrolWaitsForAGoodBackupAfterAFailure(t *testing.T) {
 		!strings.Contains(plan.LastRun.Summary, "backup of this guest failed") {
 		t.Fatalf("the earlier success hid a failure: %+v", plan.LastRun)
 	}
-	h.patrol.SetBackupPostures(recentGuestBackups)
+	h.patrol.SetBackupPostures(recentGuestBackups(&h.now))
 	h.installer.status.LastBackup = h.now
 	if plan := h.sweep(patrolUpdateRetryAfter + time.Second); len(h.installer.requests) != 1 || plan.LastRun.State != PatrolUpdateInstalled {
 		t.Fatalf("a new backup should allow the retry: %+v", plan.LastRun)
@@ -238,5 +240,44 @@ func TestPatrolDeletesEverySpellingOfASchedule(t *testing.T) {
 	}
 	if plans := h.plans.List(); len(plans) != 0 {
 		t.Fatalf("still scheduled: %+v", plans)
+	}
+}
+
+func TestPatrolRequiredBackupChecksSuccessAgainAtDispatch(t *testing.T) {
+	h := newUpdateHarness(t, func(p *PatrolUpdatePlan) { p.BackupDays = 1 })
+	now := h.now
+	h.installer.status = PatrolUpdateStatus{Waiting: 1, Guest: true, LastBackup: now}
+	good := now.Add(-time.Hour)
+	damaged := now.Add(-time.Minute)
+	posture := recoverymodel.ProtectionPosture{LastSuccessfulPointAt: &good, Reason: recoverymodel.ProtectionReasonVerificationOverdue}
+	h.patrol.SetBackupPostures(func(context.Context, []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+		return map[string]recoverymodel.ProtectionPosture{"pihole": posture}, true
+	})
+	h.sweep(0)
+	if len(h.installer.requests) != 1 {
+		t.Fatal("a successful copy need not have been verified")
+	}
+	gap := h.installer.requests[0].BackupGap
+	posture.LastDamagedAt = &damaged
+	for _, reason := range []recoverymodel.ProtectionReason{recoverymodel.ProtectionReasonHistoryPartial, recoverymodel.ProtectionReasonExcluded} {
+		posture.Reason = reason
+		if got := gap(context.Background(), h.installer.status, now); !strings.Contains(got, "failed verification") {
+			t.Fatalf("%s: %q", reason, got)
+		}
+	}
+	posture.LastSuccessfulPointAt = &now
+	if got := gap(context.Background(), h.installer.status, now); got != "" {
+		t.Fatalf("later success: %q", got)
+	}
+	posture.LastDamagedAt = nil
+	old := now.Add(-48 * time.Hour)
+	posture.LastSuccessfulPointAt = &old
+	if gap(context.Background(), h.installer.status, now) == "" {
+		t.Fatal("completion hid an old success")
+	}
+	posture.LastSuccessfulPointAt = &good
+	plan := PatrolUpdatePlan{ResourceID: "pihole", BackupDays: 1, MachineSince: damaged}
+	if got := h.patrol.updateBackupGap(context.Background(), plan, h.installer.status, now); !strings.Contains(got, "since you chose") {
+		t.Fatalf("previous guest: %q", got)
 	}
 }

@@ -742,7 +742,8 @@ func (p PatrolUpdatePlan) missedWindow(now time.Time) bool {
 // patrolBackupClockSkew is how far a Proxmox clock may run ahead.
 const patrolBackupClockSkew = 5 * time.Minute
 
-// LastBackup is the last success. A later failed backup leaves it unchanged.
+// Guest sync gives us a completion date. Require the successful point in
+// recovery history to meet the same age and machine limits at both checks.
 func (p *PatrolService) updateBackupGap(ctx context.Context, plan PatrolUpdatePlan, status PatrolUpdateStatus, now time.Time) string {
 	if gap := plan.backupGap(status, now); gap != "" || plan.BackupDays == 0 {
 		return gap
@@ -764,17 +765,19 @@ func (p *PatrolService) updateBackupGap(ctx context.Context, plan PatrolUpdatePl
 	if latest.LatestBackupFailed || latest.Reason == recoverymodel.ProtectionReasonSourceFailed {
 		return "Not installed, because the latest backup of this guest failed."
 	}
+	if latest.LatestBackupDamaged() {
+		return "Not installed, because the latest backup of this guest failed verification."
+	}
+	if latest.LastSuccessfulPointAt == nil {
+		return unknown
+	}
 	switch latest.Reason {
-	case recoverymodel.ProtectionReasonExcluded:
-		// Leaving a guest out of the backup checks does not waive this rule.
-		if latest.LastSuccessfulPointAt == nil {
-			return unknown
-		}
 	case recoverymodel.ProtectionReasonHistoryUnreadable, recoverymodel.ProtectionReasonNoHistory,
 		recoverymodel.ProtectionReasonNoBackup, recoverymodel.ProtectionReasonSnapshotsOnly:
 		return unknown
 	}
-	return ""
+	status.LastBackup = *latest.LastSuccessfulPointAt
+	return plan.backupGap(status, now)
 }
 
 // backupGap says which backup is missing before Patrol may change a guest.

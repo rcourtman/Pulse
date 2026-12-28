@@ -561,8 +561,8 @@ func (n *NotificationManager) executeEnhancedWebhookRequest(webhook EnhancedWebh
 func (n *NotificationManager) TestEnhancedWebhook(webhook EnhancedWebhookConfig) (int, string, error) {
 	testAlert := buildNotificationTestAlert()
 	testAlert.ID = "test-" + time.Now().Format("20060102-150405")
-	if n.publicURL != "" {
-		testAlert.Instance = n.publicURL
+	if publicURL := n.GetPublicURL(); publicURL != "" {
+		testAlert.Instance = publicURL
 	}
 
 	var err error

@@ -26,7 +26,7 @@ func (n *NotificationManager) sendGroupedApprise(config AppriseConfig, alertList
 		return FailfWithClass(NotificationFailureConfiguration, "apprise not enabled")
 	}
 
-	title, body, notifyType := buildApprisePayload(alertList, n.publicURL)
+	title, body, notifyType := buildApprisePayload(alertList, n.GetPublicURL())
 	if title == "" && body == "" {
 		return fmt.Errorf("failed to build apprise payload")
 	}
@@ -398,7 +398,7 @@ func (n *NotificationManager) sendResolvedApprise(config AppriseConfig, alertLis
 		return FailfWithClass(NotificationFailureConfiguration, "apprise not enabled")
 	}
 
-	title, _, body := buildResolvedNotificationContent(alertList, resolvedAt, n.publicURL)
+	title, _, body := buildResolvedNotificationContent(alertList, resolvedAt, n.GetPublicURL())
 	if title == "" && body == "" {
 		return fmt.Errorf("failed to build resolved apprise payload")
 	}
