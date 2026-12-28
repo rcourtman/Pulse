@@ -262,16 +262,23 @@ func TestResolvedGroupingDisabledBurstRetainsRateLimit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		limited := make(map[string]bool)
 		sent := 0
+		failed := 0
 		for _, entry := range entries {
 			if entry.Success {
 				sent++
-			} else if entry.Outcome == DeliveryOutcomeRetry && entry.FailureClass == string(NotificationFailureRateLimited) {
-				limited[entry.NotificationID] = true
+			} else {
+				failed++
 			}
 		}
-		return sent == 10 && len(limited) == 6
+		var held int
+		if err := m.GetQueue().db.QueryRow(
+			`SELECT COUNT(*) FROM notification_queue WHERE status = 'pending' AND attempts = 0 AND last_error = ?`,
+			webhookRateHoldMessage,
+		).Scan(&held); err != nil {
+			t.Fatal(err)
+		}
+		return sent == 10 && failed == 0 && held == 6
 	})
 }
 

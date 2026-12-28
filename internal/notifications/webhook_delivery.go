@@ -400,9 +400,10 @@ func withNtfyAlertHeaders(webhook WebhookConfig, alertList []*alerts.Alert) Webh
 	return webhook
 }
 
-// Isolation belongs to a queued attempt, never to saved destination settings.
+// Queue ownership and isolation belong to an attempt, never to saved settings.
 type webhookDelivery struct {
 	*NotificationManager
+	queued    bool
 	isolating bool
 }
 
@@ -802,9 +803,10 @@ func (n webhookDelivery) reserveSend(webhook WebhookConfig) error {
 	if retryAt.IsZero() {
 		return nil
 	}
-	// The queue can split one message into many requests. Waiting for a
-	// slot must not cost those children a delivery attempt.
-	if n.isolating || usesBuiltInTelegramBody(webhook) || usesBuiltInPagerDutyBody(webhook) {
+	// Queued deliveries have a durable row to defer until the local minute
+	// window resets, so waiting for a slot never spends attempts or records
+	// false rate-limit failures. Direct sends still return the typed error.
+	if n.queued {
 		return &webhookRateHold{retryAt: retryAt}
 	}
 	log.Warn().

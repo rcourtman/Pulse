@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -29,14 +30,7 @@ func parseNotificationRetryAfterSeconds(raw string) (time.Duration, bool) {
 	if secs >= maxNotificationRetryAfter.Seconds() {
 		return maxNotificationRetryAfter, true
 	}
-	delay := time.Duration(math.Ceil(secs)) * time.Second
-	if delay < time.Second {
-		delay = time.Second
-	}
-	if delay > maxNotificationRetryAfter {
-		delay = maxNotificationRetryAfter
-	}
-	return delay, true
+	return time.Duration(math.Ceil(secs)) * time.Second, true
 }
 
 // parseNotificationRetryAfter parses bounded retry-delay headers from HTTP
@@ -56,13 +50,7 @@ func parseNotificationRetryAfter(headers http.Header, statusCode int, now time.T
 		if retryAt, err := http.ParseTime(raw); err == nil {
 			delay := retryAt.Sub(now)
 			if delay > 0 {
-				if delay < time.Second {
-					delay = time.Second
-				}
-				if delay > maxNotificationRetryAfter {
-					delay = maxNotificationRetryAfter
-				}
-				return delay, true
+				return min(max(delay, time.Second), maxNotificationRetryAfter), true
 			}
 		}
 	}
@@ -90,7 +78,9 @@ func readWebhookResponse(resp *http.Response, service string) (*webhookHTTPResul
 	// Other receivers can echo arbitrary alert text in a successful reply.
 	// Only the configured connector can give that text a delivery meaning.
 	var start bytes.Buffer
-	if (service == "teams" || service == "teams-adaptive") && resp.StatusCode >= 200 && resp.StatusCode < 300 {
+	teamsSuccess := (service == "teams" || service == "teams-adaptive") && resp.StatusCode >= 200 && resp.StatusCode < 300
+	telegramLimit := service == "telegram" && resp.StatusCode == http.StatusTooManyRequests
+	if teamsSuccess || telegramLimit {
 		result.responseBytes, err = io.CopyN(&start, body, webhookVerdictBytes)
 	}
 	if errors.Is(err, io.EOF) {
@@ -103,6 +93,19 @@ func readWebhookResponse(resp *http.Response, service string) (*webhookHTTPResul
 	result.responseLimitReached = result.responseBytes == WebhookMaxResponseSize
 	result.responseIncomplete = err != nil
 	retryAfter, _ := parseNotificationRetryAfter(result.headers, resp.StatusCode, time.Now())
+	// The Bot API can give the flood-control wait in seconds instead of a
+	// header. Only trust complete, bounded JSON and never shorten a header wait.
+	if telegramLimit && err == nil && result.responseBytes <= webhookVerdictBytes {
+		var reply struct {
+			Parameters struct {
+				RetryAfter int64 `json:"retry_after"`
+			} `json:"parameters"`
+		}
+		if json.Unmarshal(start.Bytes(), &reply) == nil && reply.Parameters.RetryAfter > 0 {
+			seconds := min(reply.Parameters.RetryAfter, int64(maxNotificationRetryAfter/time.Second))
+			retryAfter = max(retryAfter, time.Duration(seconds)*time.Second)
+		}
+	}
 	if err != nil {
 		// Preserve identity and classification before hiding the error prose.
 		// A body-read error can itself contain the receiver's private text.

@@ -2665,8 +2665,10 @@ ISP, DNS, SMTP, or webhook outages recover without dead-lettering alerts.
 onward for `NotificationFailureRateLimited` responses so persistent HTTP 429s
 cool down cleanly. On HTTP 429 and 503 responses, `readWebhookResponse` also
 parses bounded `Retry-After` (seconds or HTTP-date) and `X-RateLimit-Reset-After`
-(for HTTP 429) headers without reading or logging response bodies, attaches the
-clamped delay (capped at 15 minutes) onto `NotificationFailureError`, and
+(for HTTP 429) headers. For Telegram HTTP 429 only, it also checks complete
+JSON replies up to 4 KiB for a positive integer `parameters.retry_after` in
+seconds. The longer hint wins, capped at 15 minutes. No response text is
+retained or logged. The delay travels on `NotificationFailureError`, and
 `NotificationQueue.processNotification` forwards `RetryAfterFromError(err)` into
 `scheduleRetryWithHint` / `calculateBackoffForRetry` so queued webhooks, chat
 providers, and Apprise HTTP targets respect destination cooldowns instead of
@@ -2683,7 +2685,9 @@ receiver's requested wait. A whole-second deadline stays unchanged.
 `TestReadWebhookResponsePropagatesRetryAfterAndDiscordResetHeader`, and
 the full `internal/notifications` suite (including rehearsal, acknowledgement
 budget, and burst rate-limit tests) verify the schedule, class floor, and header
-propagation.
+propagation. `TestTelegramRetryAfterQueue` checks the stored deadline after a
+local Bot API rejection. `TestTelegramRetryAfterScope` covers competing hints,
+the cap, invalid replies and other receivers.
 
 ### Authoritative classification of deterministic configuration and stdlib transport failures (21 November 2026)
 
@@ -2982,10 +2986,11 @@ boundary and the grouped failure reported in #4332.
   - Built-in `teams` and `teams-adaptive` templates now guard `potentialAction` / `actions` with `{{if .AlertURL}}` (and escape `{{.Level | title | jsonString}}` in `teams-adaptive`) so default installs without a configured `publicURL` do not send empty `OpenUri`/`Action.OpenUrl` URLs that Microsoft Teams rejects with HTTP `400`. Built-in `mattermost` and `gotify` firing templates likewise guard `[View in Pulse](...)` with `{{if .AlertURL}}`.
   - `renderWebhookPayloadJSON` runs `fitTeamsPayload` and `fitTeamsAdaptivePayload` (stripping invalid/non-HTTP `OpenUri` / `Action.OpenUrl` actions, ensuring non-empty MessageCard `summary`, and bounding serialized JSON payloads to Microsoft Teams' 28 KB / 28,672-byte ceiling), `fitMattermostPayload` (ensuring non-empty `text` when no attachments exist and bounding `text` and attachment `text`/`fallback` to Mattermost's 16,383-rune ceiling), and `fitGotifyPayload` (ensuring non-empty `message`). Valid bodies within limits are returned unchanged byte for byte.
   - Grouped firing and resolved Teams and Mattermost sends pre-fit alert lists line-by-line via `teamsGroupedMessage`, `teamsGroupedResolvedMessage`, `mattermostGroupedMessage`, and `mattermostGroupedResolvedMessage` (sharing `fitGroupedAlertLines` and `fitGroupedResolvedEntries`), preserving whole alert entries and stating `"… and N more not shown"`.
-- **Local webhook rate-limit `RetryAfter` propagation (`webhook_delivery.go`, `webhook_enhanced.go`):**
-  - `sendWebhookRequest` (except built-in Telegram and PagerDuty, whose split deliveries wait for a slot without using an attempt), `sendResolvedWebhookNtfy`, and `SendEnhancedWebhook` now construct local per-webhook rate-limit errors via `localWebhookRateLimitError` (`FailfWithClassAndRetryAfter(NotificationFailureRateLimited, ...)`), attaching the remaining wait until the 1-minute `WebhookRateLimitWindow` clears. The notification queue therefore schedules `next_retry_at` after window reset rather than burning early `2s`/`4s` attempts inside the same exhausted window.
+- **Local webhook rate-limit `RetryAfter` propagation (`webhook_delivery.go`, `webhook_enhanced.go`, `delivery_flights.go`, `queue.go`):**
+  - Queued webhook deliveries (`webhookDelivery.queued`, `job.QueueID != ""`) defer cleanly via `webhookRateHold` when Pulse's local 1-minute `WebhookRateLimitWindow` is full, without spending delivery attempts or writing `rate_limited` failure audits. Direct (non-queued) sends and `SendEnhancedWebhook` retain `localWebhookRateLimitError` (`FailfWithClassAndRetryAfter(NotificationFailureRateLimited, ...)`) with the remaining wait until window reset.
+  - When a queued destination answers HTTP 429 (`NotificationFailureRateLimited`, including bounded `Retry-After`, `X-RateLimit-Reset-After`, or Telegram's JSON `parameters.retry_after`), `NotificationQueue` records a bounded per-destination cooldown deadline so that destination's worker pauses remaining queued rows until the cooldown elapses (clearing on delivery success or operator `RetryTerminalFailures`), without delaying healthy peer destinations.
 
-Verified by `TestFitTeamsPayloadSanitizesURLsSummaryAndByteLimit`, `TestFitTeamsAdaptivePayloadSanitizesURLsAndByteLimit`, `TestFitMattermostAndGotifyPayloads`, `TestBuiltInTeamsMattermostGotifyTemplatesOmitEmptyAlertURLAndFitLargeGroups`, and `TestLocalWebhookRateLimitPropagatesRetryAfterAndWaitsForWindowReset` in `internal/notifications/teams_mattermost_payload_budget_test.go`.
+Verified by `TestFitTeamsPayloadSanitizesURLsSummaryAndByteLimit`, `TestFitTeamsAdaptivePayloadSanitizesURLsAndByteLimit`, `TestFitMattermostAndGotifyPayloads`, `TestBuiltInTeamsMattermostGotifyTemplatesOmitEmptyAlertURLAndFitLargeGroups`, and `TestLocalWebhookRateLimitPropagatesRetryAfterAndWaitsForWindowReset` in `internal/notifications/teams_mattermost_payload_budget_test.go`, plus `TestQueuedWebhooksHoldLocalRateLimitWithoutRecordingFailures`, `TestDirectWebhookRateLimitReturnsTypedRetryAfterError`, `TestDestinationRateLimitCooldownPacesBacklogAndIsolatesHealthyPeers`, `TestRetryTerminalFailuresClearsDestinationRateLimitCooldown`, and `TestTelegramFloodControlCoolsDownDestinationBatch` in `internal/notifications/rate_limit_pacing_test.go`.
 
 ### Requested alerts have plain labels and units (24 December 2026)
 
