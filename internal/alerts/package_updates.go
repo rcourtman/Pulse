@@ -237,6 +237,270 @@ func (m *Manager) packagePolicyAllowsNoLock(q alertPolicyQuery) bool {
 	return !policy.AllDisabled && !policy.Thresholds.Disabled
 }
 
+func packagePolicy(r *unifiedresources.Resource, id string) (alertPolicyQuery, string, string) {
+	node := unifiedResourceAlertNode(*r)
+	q := alertPolicyQuery{TypeKey: string(r.Type), ResourceID: id}
+	instance := unifiedResourceAlertInstance(*r, q.TypeKey)
+	if p := r.Proxmox; p != nil {
+		instance = p.Instance
+		if r.Type == unifiedresources.ResourceTypeAgent {
+			q.TypeKey = "node"
+		}
+	}
+	if isGuestThresholdResourceType(q.TypeKey) {
+		guest := guestSnapshotFromIdentity(id, r.Name, node, instance, q.TypeKey, string(r.Status))
+		if r.Proxmox != nil {
+			guest.VMID = r.Proxmox.VMID
+		}
+		guest.Tags = r.Tags
+		q.Guest = guest
+	}
+	return q, node, instance
+}
+
+type packageSource struct {
+	resource *unifiedresources.Resource
+	id       string
+	packageObservation
+}
+
+type packageEval struct {
+	id               string
+	resourceName     string
+	resourceType     unifiedresources.ResourceType
+	resourceTypeKey  string
+	node             string
+	instance         string
+	policyResource   *unifiedresources.Resource
+	policyID         string
+	linkedSourceID   string
+	observation      packageObservation
+	skipPackageCheck bool
+}
+
+func (s packageSource) toEval(linkedSourceID string) packageEval {
+	q, node, instance := packagePolicy(s.resource, s.id)
+	return packageEval{
+		id:              s.id,
+		resourceName:    unifiedResourceAlertName(*s.resource),
+		resourceType:    s.resource.Type,
+		resourceTypeKey: q.TypeKey,
+		node:            node,
+		instance:        instance,
+		policyResource:  s.resource,
+		policyID:        s.id,
+		linkedSourceID:  linkedSourceID,
+		observation:     s.packageObservation,
+	}
+}
+
+func alertBackedEval(a *Alert, guest packageSource, obs packageObservation, linkedSourceID string) packageEval {
+	_, gNode, gInstance := packagePolicy(guest.resource, guest.id)
+	typeKey := alertMetadataResourceType(a)
+	if typeKey == "" {
+		typeKey = string(unifiedresources.ResourceTypeAgent)
+	}
+	node, instance := a.Node, a.Instance
+	if node == "" {
+		node = gNode
+	}
+	if instance == "" {
+		instance = gInstance
+	}
+	return packageEval{
+		id:               a.ResourceID,
+		resourceName:     a.ResourceName,
+		resourceType:     unifiedresources.ResourceType(typeKey),
+		resourceTypeKey:  typeKey,
+		node:             node,
+		instance:         instance,
+		policyResource:   guest.resource,
+		policyID:         guest.id,
+		linkedSourceID:   linkedSourceID,
+		observation:      obs,
+		skipPackageCheck: true,
+	}
+}
+
+func withPackageCount(obs packageObservation, spec string, count packageCount) packageObservation {
+	if spec == securityUpdateSpec {
+		obs.security = count
+	} else {
+		obs.updates = count
+	}
+	return obs
+}
+
+func (m *Manager) activeLinkedPackageAlertNoLock(sourceID, spec string, excludeKeys ...string) *Alert {
+	if sourceID == "" {
+		return nil
+	}
+	var best *Alert
+	for key, a := range m.activeAlerts {
+		if a == nil || a.Type != packageUpdateAlert || packageAlertSpec(a) != spec {
+			continue
+		}
+		if alertMetadataString(a, "linkedContainerSourceId") != sourceID {
+			continue
+		}
+		excluded := false
+		for _, ex := range excludeKeys {
+			if key == ex {
+				excluded = true
+				break
+			}
+		}
+		if excluded {
+			continue
+		}
+		if best == nil || a.StartTime.Before(best.StartTime) || (a.StartTime.Equal(best.StartTime) && a.ID < best.ID) {
+			best = a
+		}
+	}
+	return best
+}
+
+// Choose an occurrence per warning, not per report. A shorter list can
+// still have more security updates. Never sum overlapping inventories.
+func (m *Manager) linkedPackageEval(agent, guest packageSource, spec string, minimum uint32) (eval packageEval, dupKeys []string, holdKey string) {
+	var logs notificationPolicyDiagnostics
+	defer logs.emit()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	allowed := func(s packageSource) bool {
+		q, _, _ := packagePolicy(s.resource, s.id)
+		return !s.withdrawn && m.packagePolicyAllowsNoLock(q)
+	}
+	agentAllowed, guestAllowed := allowed(agent), allowed(guest)
+	agentKey := buildCanonicalStateID(agent.id, agent.id+spec)
+	guestKey := buildCanonicalStateID(guest.id, guest.id+spec)
+	linkedSourceID := ""
+	if guest.resource.Proxmox != nil {
+		linkedSourceID = strings.TrimSpace(guest.resource.Proxmox.SourceID)
+	}
+	if !agentAllowed && !guestAllowed {
+		retire := []string{agentKey, guestKey}
+		if prev := m.activeLinkedPackageAlertNoLock(linkedSourceID, spec, agentKey, guestKey); prev != nil {
+			retire = append(retire, prev.ID)
+		}
+		return packageEval{}, retire, ""
+	}
+
+	// Keep each clock independent. A delayed peer cannot provide recovery.
+	current := func(s packageSource) packageCount {
+		if !m.preparePackageCheckNoLock(s.id, s.check, &logs) {
+			return packageCount{}
+		}
+		return s.counted(spec)
+	}
+
+	if agentAllowed && !guestAllowed {
+		a := current(agent)
+		eval = agent.toEval(linkedSourceID)
+		eval.observation = withPackageCount(agent.packageObservation, spec, a)
+		eval.skipPackageCheck = true
+		return eval, []string{guestKey}, ""
+	}
+	if !agentAllowed && guestAllowed {
+		g := current(guest)
+		guestObs := withPackageCount(guest.packageObservation, spec, g)
+		if existing, active := m.getActiveAlertNoLock(agentKey); active && !m.hasActiveAlertNoLock(guestKey) {
+			eval = agent.toEval(linkedSourceID)
+			eval.policyResource, eval.policyID = guest.resource, guest.id
+			eval.observation = guestObs
+			eval.skipPackageCheck = true
+			if !guest.unreported && existing.Value >= float64(minimum) {
+				holdKey = agentKey
+			}
+			return eval, []string{guestKey}, holdKey
+		}
+		if prev := m.activeLinkedPackageAlertNoLock(linkedSourceID, spec, agentKey, guestKey); prev != nil && !m.hasActiveAlertNoLock(guestKey) {
+			eval = alertBackedEval(prev, guest, guestObs, linkedSourceID)
+			if !guest.unreported && prev.Value >= float64(minimum) {
+				holdKey = prev.ID
+			}
+			return eval, []string{agentKey, guestKey}, holdKey
+		}
+		eval = guest.toEval("")
+		eval.observation = guestObs
+		eval.skipPackageCheck = true
+		return eval, []string{agentKey}, ""
+	}
+
+	a, g := current(agent), current(guest)
+	count := a
+	if g.count > a.count {
+		count = g
+	}
+	count.known = a.known && g.known
+
+	agentActive := m.hasActiveAlertNoLock(agentKey)
+	guestActive := m.hasActiveAlertNoLock(guestKey)
+	if !agentActive && !guestActive {
+		if prev := m.activeLinkedPackageAlertNoLock(linkedSourceID, spec, agentKey, guestKey); prev != nil {
+			obs := withPackageCount(guest.packageObservation, spec, count)
+			eval = alertBackedEval(prev, guest, obs, linkedSourceID)
+			if prev.Value >= float64(minimum) {
+				holdKey = prev.ID
+			}
+			return eval, []string{agentKey, guestKey}, holdKey
+		}
+	}
+
+	// Prefer the agent on a tie, but keep an existing warning (including
+	// its acknowledgement) on its original resource across alternating polls.
+	owner := agent
+	otherKey := guestKey
+	ownerLinked := linkedSourceID
+	if !agentActive && (guestActive || uint64(a.count) < uint64(minimum) && uint64(g.count) >= uint64(minimum)) {
+		owner = guest
+		otherKey = agentKey
+		ownerLinked = ""
+	}
+	eval = owner.toEval(ownerLinked)
+	eval.observation = withPackageCount(owner.packageObservation, spec, count)
+	eval.skipPackageCheck = true
+	return eval, []string{otherKey}, ""
+}
+
+func (m *Manager) unlinkedContainerEval(guest packageSource, spec string, minimum uint32) (eval packageEval, holdKey, retireKey string, handled bool) {
+	if guest.resource.Type != unifiedresources.ResourceTypeSystemContainer || guest.resource.Agent != nil || guest.resource.Proxmox == nil {
+		return packageEval{}, "", "", false
+	}
+	sourceID := strings.TrimSpace(guest.resource.Proxmox.SourceID)
+	if sourceID == "" {
+		return packageEval{}, "", "", false
+	}
+	var logs notificationPolicyDiagnostics
+	defer logs.emit()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	guestKey := buildCanonicalStateID(guest.id, guest.id+spec)
+	if m.hasActiveAlertNoLock(guestKey) {
+		return packageEval{}, "", "", false
+	}
+	prev := m.activeLinkedPackageAlertNoLock(sourceID, spec, guestKey)
+	if prev == nil {
+		return packageEval{}, "", "", false
+	}
+	q, _, _ := packagePolicy(guest.resource, guest.id)
+	if guest.withdrawn || !m.packagePolicyAllowsNoLock(q) {
+		return packageEval{}, "", prev.ID, true
+	}
+	if guest.unreported || guest.resource.Proxmox.PackageUpdates == nil {
+		return packageEval{}, "", "", true
+	}
+	var g packageCount
+	if m.preparePackageCheckNoLock(guest.id, guest.check, &logs) {
+		g = guest.counted(spec)
+	}
+	eval = alertBackedEval(prev, guest, withPackageCount(guest.packageObservation, spec, g), sourceID)
+	if prev.Value >= float64(minimum) {
+		holdKey = prev.ID
+	}
+	return eval, holdKey, "", true
+}
+
 // SyncPackageUpdateAlerts consumes a complete registry generation. Only a
 // complete count below the minimum produces a recovery event.
 func (m *Manager) SyncPackageUpdateAlerts(resources []unifiedresources.Resource) {
@@ -263,15 +527,23 @@ func (m *Manager) SyncPackageUpdateAlerts(resources []unifiedresources.Resource)
 
 	// An agent inside a guest reports as a machine of its own, and the warning
 	// belongs to that machine.
-	covered := make(map[string]bool)
+	covered := make(map[string]int)
+	containers := make(map[string]*unifiedresources.Resource)
 	for i := range resources {
+		r := &resources[i]
+		if r.Type == unifiedresources.ResourceTypeSystemContainer && r.Agent == nil && r.Proxmox != nil && r.Proxmox.PackageUpdates != nil && r.Proxmox.SourceID != "" {
+			containers[r.Proxmox.SourceID] = r
+		}
 		if a := resources[i].Agent; a != nil && resources[i].Type == unifiedresources.ResourceTypeAgent {
-			covered[a.LinkedVMID], covered[a.LinkedContainerID] = true, true
+			covered[a.LinkedVMID]++
+			covered[a.LinkedContainerID]++
 		}
 	}
 	delete(covered, "")
 
 	evaluated := make(map[string]bool)
+	duplicateKeys := make(map[string]bool)
+	heldByLinkedGuest := make(map[string]bool)
 	seen := make(map[string]packageObservation)
 	for i := range resources {
 		r := &resources[i]
@@ -280,7 +552,7 @@ func (m *Manager) SyncPackageUpdateAlerts(resources []unifiedresources.Resource)
 		default:
 			continue
 		}
-		if r.Type != unifiedresources.ResourceTypeAgent && r.Proxmox != nil && covered[r.Proxmox.SourceID] {
+		if r.Type != unifiedresources.ResourceTypeAgent && r.Proxmox != nil && covered[r.Proxmox.SourceID] > 0 {
 			continue
 		}
 		id := unifiedresources.CanonicalResourceID(r.ID)
@@ -289,9 +561,47 @@ func (m *Manager) SyncPackageUpdateAlerts(resources []unifiedresources.Resource)
 		}
 		observation := observePackageUpdates(r, now)
 		seen[id] = observation
+		var guest packageSource
+		linkedSourceID := ""
+		if r.Type == unifiedresources.ResourceTypeAgent && r.Agent != nil {
+			linkedSourceID = strings.TrimSpace(r.Agent.LinkedContainerID)
+			if ct := containers[linkedSourceID]; ct != nil && covered[linkedSourceID] == 1 {
+				if cid := unifiedresources.CanonicalResourceID(ct.ID); cid != "" && cid != id {
+					guest = packageSource{ct, cid, observePackageUpdates(ct, now)}
+					seen[cid] = guest.packageObservation
+				}
+			}
+		}
 		for spec, minimum := range minimums {
-			key := buildCanonicalStateID(id, id+spec)
-			if m.evaluatePackageUpdates(r, id, spec, minimum, observation, now) {
+			src := packageSource{r, id, observation}
+			var ev packageEval
+			var holdKey string
+			switch {
+			case guest.resource != nil:
+				var dups []string
+				ev, dups, holdKey = m.linkedPackageEval(src, guest, spec, minimum)
+				for _, dup := range dups {
+					duplicateKeys[dup] = true
+				}
+			default:
+				var retireKey string
+				var handled bool
+				ev, holdKey, retireKey, handled = m.unlinkedContainerEval(src, spec, minimum)
+				if retireKey != "" {
+					duplicateKeys[retireKey] = true
+				}
+				if !handled {
+					ev = src.toEval(linkedSourceID)
+				}
+			}
+			if holdKey != "" {
+				heldByLinkedGuest[holdKey] = true
+			}
+			if ev.id == "" {
+				continue
+			}
+			key := buildCanonicalStateID(ev.id, ev.id+spec)
+			if m.evaluatePackageUpdates(ev, spec, minimum, now) {
 				evaluated[key] = true
 			}
 		}
@@ -312,7 +622,13 @@ func (m *Manager) SyncPackageUpdateAlerts(resources []unifiedresources.Resource)
 				a.HeldAt = now
 			}
 		}()
-		if !m.packageAlertAllowedNoLock(a) || now.Sub(a.LastSeen) > packageAlertHold {
+		if duplicateKeys[key] || now.Sub(a.LastSeen) > packageAlertHold {
+			return false
+		}
+		if heldByLinkedGuest[key] {
+			return true
+		}
+		if !m.packageAlertAllowedNoLock(a) {
 			return false
 		}
 		previous, tracked := m.packageChecks[a.ResourceID]
@@ -333,15 +649,15 @@ func (m *Manager) SyncPackageUpdateAlerts(resources []unifiedresources.Resource)
 }
 
 // evaluatePackageUpdates reports whether the count was good enough to decide on.
-func (m *Manager) evaluatePackageUpdates(r *unifiedresources.Resource, id, spec string, minimum uint32, observation packageObservation, now time.Time) bool {
-	counted := observation.counted(spec)
+func (m *Manager) evaluatePackageUpdates(ev packageEval, spec string, minimum uint32, now time.Time) bool {
+	counted := ev.observation.counted(spec)
 	count := counted.count
 	if uint64(count) < uint64(minimum) {
 		if !counted.known {
 			return false
 		}
 		m.mu.RLock()
-		active := m.hasActiveAlertNoLock(buildCanonicalStateID(id, id+spec))
+		active := m.hasActiveAlertNoLock(buildCanonicalStateID(ev.id, ev.id+spec))
 		m.mu.RUnlock()
 		if !active {
 			return false
@@ -349,36 +665,28 @@ func (m *Manager) evaluatePackageUpdates(r *unifiedresources.Resource, id, spec 
 	} else if !counted.waiting {
 		return false
 	}
-	name := unifiedResourceAlertName(*r)
-	node := unifiedResourceAlertNode(*r)
-	q := alertPolicyQuery{TypeKey: string(r.Type), ResourceID: id}
-	instance := unifiedResourceAlertInstance(*r, q.TypeKey)
-	if p := r.Proxmox; p != nil {
-		instance = p.Instance
-		if r.Type == unifiedresources.ResourceTypeAgent {
-			q.TypeKey = "node"
-		}
-	}
-	meta := map[string]any{"resourceType": q.TypeKey}
-	if isGuestThresholdResourceType(q.TypeKey) {
-		guest := guestSnapshotFromIdentity(id, r.Name, node, instance, q.TypeKey, string(r.Status))
-		if r.Proxmox != nil {
-			guest.VMID = r.Proxmox.VMID
-		}
-		guest.Tags = r.Tags
-		q.Guest = guest
+	q, _, _ := packagePolicy(ev.policyResource, ev.policyID)
+	meta := map[string]any{"resourceType": ev.resourceTypeKey}
+	if guest, ok := q.Guest.(guestSnapshot); ok && ev.policyID == ev.id {
 		meta["guestVmid"] = guest.VMID
-		meta["tags"] = append([]string(nil), r.Tags...)
+		meta["tags"] = append([]string(nil), ev.policyResource.Tags...)
 	}
-	alertSpec, err := buildCanonicalSeverityThresholdSpec(id+spec, id, name, r.Type, packageUpdateAlert, float64(minimum), 0, false)
+	if ev.linkedSourceID != "" {
+		meta["linkedContainerSourceId"] = ev.linkedSourceID
+	}
+	alertSpec, err := buildCanonicalSeverityThresholdSpec(ev.id+spec, ev.id, ev.resourceName, ev.resourceType, packageUpdateAlert, float64(minimum), 0, false)
 	if err != nil {
 		return false
 	}
-	message, summary := packageUpdateText(spec, name, count, minimum)
+	var pkgCheck *packageCheck
+	if !ev.skipPackageCheck {
+		pkgCheck = &ev.observation.check
+	}
+	message, summary := packageUpdateText(spec, ev.resourceName, count, minimum)
 	_, admitted := m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
-		Spec: alertSpec, AlertID: buildCanonicalStateID(id, alertSpec.ID), AlertType: packageUpdateAlert,
-		ResourceID: id, ResourceName: name, Instance: instance, Node: node,
-		Value: float64(count), Threshold: float64(minimum), Summary: summary, Message: message, PackageCheck: &observation.check,
+		Spec: alertSpec, AlertID: buildCanonicalStateID(ev.id, alertSpec.ID), AlertType: packageUpdateAlert,
+		ResourceID: ev.id, ResourceName: ev.resourceName, Instance: ev.instance, Node: ev.node,
+		Value: float64(count), Threshold: float64(minimum), Summary: summary, Message: message, PackageCheck: pkgCheck,
 		Metadata: meta, AddToHistory: true, AddToRecent: true, RateLimit: true,
 		PolicyDisabledNoLock: func() bool {
 			return m.packageMinimumNoLock(spec) != minimum || !m.packagePolicyAllowsNoLock(q)

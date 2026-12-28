@@ -928,7 +928,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		}
 		// Keep the original firing event and queued warning intact. The resolved
 		// snapshot carries the current count and the reason it cleared.
-		if params.PackageCheck != nil {
+		if params.PackageCheck != nil || params.AlertType == packageUpdateAlert {
 			existing = existing.Clone()
 			existing.Value, existing.Threshold = params.Value, params.Threshold
 			existing.Message, existing.Summary = params.Message, params.Summary
