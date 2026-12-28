@@ -23,7 +23,10 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
         jobs = workflow["jobs"]
         collector = jobs["benchmarks"]
         self.assertEqual(collector["name"], "Benchmarks (shard ${{ matrix.shard }})")
-        self.assertEqual(collector["needs"], ["changes", "test-compile"])
+        self.assertEqual(
+            collector["needs"],
+            ["changes", "test-compile", "backend", "backend-api-verdict"],
+        )
         self.assertEqual(collector["if"], "needs.changes.outputs.go_compile == 'true'")
         self.assertEqual(collector["strategy"]["matrix"], {"shard": [0, 1, 2]})
         self.assertIs(collector["strategy"]["fail-fast"], False)
@@ -269,6 +272,7 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
     def test_incomplete_matrix_or_weakened_result_is_rejected(self) -> None:
         mutations = [
             lambda w: w["jobs"]["benchmarks"].update(needs="changes"),
+            lambda w: w["jobs"]["benchmarks"].update(needs=["changes", "test-compile"]),
             lambda w: w["jobs"]["benchmarks"]["strategy"]["matrix"].update(shard=[0, 1]),
             lambda w: w["jobs"]["benchmarks"]["strategy"].update({"fail-fast": True}),
             lambda w: w["jobs"]["benchmarks"].update({"continue-on-error": True}),

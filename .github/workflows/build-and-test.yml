@@ -1595,9 +1595,10 @@ jobs:
 
   benchmarks:
     name: Benchmarks (shard ${{ matrix.shard }})
-    # Wait for the single-runner compile gate so three advisory benchmark
-    # runners neither starve it nor waste capacity when Go compilation fails.
-    needs: [changes, test-compile]
+    # Wait for the required backend test shards so three advisory benchmark
+    # runners neither compete with required shards nor spend capacity when
+    # backend compilation or tests fail.
+    needs: [changes, test-compile, backend, backend-api-verdict]
     # A change that no Go build can see has no benchmark to compare. It still
     # took three runners from the shared limit to say so.
     if: needs.changes.outputs.go_compile == 'true'
