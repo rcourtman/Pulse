@@ -1,7 +1,7 @@
-import { createEffect, createMemo, createSignal } from 'solid-js';
-import type { Accessor } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from 'solid-js';
 
 import { AlertsAPI } from '@/api/alerts';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
 import type { OperationalRecord } from '@/types/operationalTrust';
@@ -10,6 +10,7 @@ import {
   getAlertOverviewSnoozeFailureNotification,
   getAlertOverviewSnoozedNotification,
 } from '@/utils/alertOverviewPresentation';
+import { getOrgID } from '@/utils/apiClient';
 import { logger } from '@/utils/logger';
 import { getServerNow } from '@/utils/relativeTimeClock';
 
@@ -17,8 +18,10 @@ import { getCanonicalAlertId } from './identity';
 
 function recordForSnooze(alert: Alert, until: string, now: string): OperationalRecord {
   const existing = alert.operationalRecord;
+  const id = getCanonicalAlertId(alert);
   return {
-    id: existing?.id ?? `alert:${getCanonicalAlertId(alert)}`,
+    ...existing,
+    id: existing?.id ?? `alert:${id}`,
     canonicalSpecId: existing?.canonicalSpecId ?? alert.type,
     subjectResourceId: existing?.subjectResourceId ?? alert.resourceId,
     state: 'suppressed',
@@ -26,14 +29,10 @@ function recordForSnooze(alert: Alert, until: string, now: string): OperationalR
     firstObservedAt: existing?.firstObservedAt ?? alert.startTime,
     lastObservedAt: existing?.lastObservedAt ?? alert.lastSeen ?? alert.startTime,
     stateChangedAt: now,
-    resolvedAt: existing?.resolvedAt,
-    acknowledgement: existing?.acknowledgement,
     suppression: { at: now, by: 'current-user', reason: 'user_snooze', expiresAt: until },
     evidenceIds: existing?.evidenceIds ?? [],
-    causeKey: existing?.causeKey ?? getCanonicalAlertId(alert),
+    causeKey: existing?.causeKey ?? id,
     relatedResourceIds: existing?.relatedResourceIds ?? [],
-    impactSummary: existing?.impactSummary,
-    recommendedNextStep: existing?.recommendedNextStep,
   };
 }
 
@@ -63,12 +62,25 @@ export function useAlertSnoozeState(props: {
   refreshDeliveryDiagnoses?: () => Promise<void>;
   updateAlert: (alertIdentifier: string, updates: Partial<Alert>) => void;
 }) {
-  type SnoozeOverride = {
-    record: OperationalRecord | undefined;
-    baseline: OperationalRecord | undefined;
-  };
+  type SnoozeOverride = { record?: OperationalRecord; baseline?: OperationalRecord };
   const [overrides, setOverrides] = createSignal<Record<string, SnoozeOverride>>({});
   const [processing, setProcessing] = createSignal<Set<string>>(new Set());
+
+  // Responses from a retired scope (organization switch or view unmount) must
+  // neither mutate the replacement scope's shared alert store nor surface stale
+  // notifications, since distinct organizations can share alert identifiers.
+  let disposed = false;
+  let scopeVersion = 0;
+  const unsubscribeOrgSwitched = eventBus.on('org_switched', () => {
+    scopeVersion += 1;
+    setOverrides({});
+    setProcessing(new Set<string>());
+  });
+  onCleanup(() => {
+    disposed = true;
+    scopeVersion += 1;
+    unsubscribeOrgSwitched();
+  });
 
   const effectiveAlerts = createMemo(() =>
     props.alerts().map((alert) => {
@@ -105,14 +117,27 @@ export function useAlertSnoozeState(props: {
     });
   };
 
-  const handleSnooze = async (alert: Alert, until: Date) => {
+  const applyTransition = async (alert: Alert, until?: Date) => {
+    if (disposed) return;
     const id = getCanonicalAlertId(alert);
+    const org = getOrgID() || 'default';
+    const version = scopeVersion;
+    const isCurrentScope = () =>
+      !disposed && version === scopeVersion && (getOrgID() || 'default') === org;
     const previous = alert.operationalRecord;
     const sourceBaseline = props
       .alerts()
       .find((candidate) => getCanonicalAlertId(candidate) === id)?.operationalRecord;
-    const untilISO = until.toISOString();
-    const optimistic = recordForSnooze(alert, untilISO, new Date(getServerNow()).toISOString());
+    const now = new Date(getServerNow()).toISOString();
+    const untilISO = until?.toISOString();
+    const optimistic = untilISO
+      ? recordForSnooze(alert, untilISO, now)
+      : previous && {
+          ...previous,
+          state: alert.acknowledged ? ('acknowledged' as const) : ('open' as const),
+          stateChangedAt: now,
+          suppression: undefined,
+        };
     setProcessingAlert(id, true);
     setOverrides((current) => ({
       ...current,
@@ -120,62 +145,35 @@ export function useAlertSnoozeState(props: {
     }));
     props.updateAlert(id, { operationalRecord: optimistic });
     try {
-      await AlertsAPI.snooze(id, untilISO);
+      await (untilISO ? AlertsAPI.snooze(id, untilISO) : AlertsAPI.unsnooze(id));
+      if (!isCurrentScope()) return;
       await props.refreshDeliveryDiagnoses?.();
-      notificationStore.success(getAlertOverviewSnoozedNotification(until.toLocaleString()));
+      if (!isCurrentScope()) return;
+      notificationStore.success(
+        until
+          ? getAlertOverviewSnoozedNotification(until.toLocaleString())
+          : getAlertOverviewResumedNotification(),
+      );
     } catch (error) {
+      logger.error(until ? 'Failed to snooze alert:' : 'Failed to resume alert:', error);
+      if (!isCurrentScope()) return;
       setOverrides((current) => {
         const next = { ...current };
         delete next[id];
         return next;
       });
       props.updateAlert(id, { operationalRecord: previous });
-      logger.error('Failed to snooze alert:', error);
-      notificationStore.error(getAlertOverviewSnoozeFailureNotification(false));
+      notificationStore.error(getAlertOverviewSnoozeFailureNotification(!until));
       throw error;
     } finally {
-      setProcessingAlert(id, false);
+      if (isCurrentScope()) setProcessingAlert(id, false);
     }
   };
 
-  const handleUnsnooze = async (alert: Alert) => {
-    const id = getCanonicalAlertId(alert);
-    const previous = alert.operationalRecord;
-    const sourceBaseline = props
-      .alerts()
-      .find((candidate) => getCanonicalAlertId(candidate) === id)?.operationalRecord;
-    const resumed = previous
-      ? {
-          ...previous,
-          state: alert.acknowledged ? ('acknowledged' as const) : ('open' as const),
-          stateChangedAt: new Date(getServerNow()).toISOString(),
-          suppression: undefined,
-        }
-      : undefined;
-    setProcessingAlert(id, true);
-    setOverrides((current) => ({
-      ...current,
-      [id]: { record: resumed, baseline: sourceBaseline },
-    }));
-    props.updateAlert(id, { operationalRecord: resumed });
-    try {
-      await AlertsAPI.unsnooze(id);
-      await props.refreshDeliveryDiagnoses?.();
-      notificationStore.success(getAlertOverviewResumedNotification());
-    } catch (error) {
-      setOverrides((current) => {
-        const next = { ...current };
-        delete next[id];
-        return next;
-      });
-      props.updateAlert(id, { operationalRecord: previous });
-      logger.error('Failed to resume alert:', error);
-      notificationStore.error(getAlertOverviewSnoozeFailureNotification(true));
-      throw error;
-    } finally {
-      setProcessingAlert(id, false);
-    }
+  return {
+    effectiveAlerts,
+    processing,
+    handleSnooze: (alert: Alert, until: Date) => applyTransition(alert, until),
+    handleUnsnooze: (alert: Alert) => applyTransition(alert),
   };
-
-  return { effectiveAlerts, processing, handleSnooze, handleUnsnooze };
 }

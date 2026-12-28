@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "d68d307d79781b241cde521b2539d714fe1fbdbf",
+  "verified_at": "2026-12-28T16:02:26Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/useAlertSnoozeState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/useAlertSnoozeState.ts": "250e0280210fdbbc5c4478b2cf6397516d2e8c9b3855ca86d52a53630938cd15"
+  },
+  "routes": [
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production Vite bundle served in offline Chromium with two multi-tenant organizations sharing alert ID alert-shared-101 (Alpha Prod unsnoozed critical alert, Beta Staging snoozed warning alert)",
+    "Desktop light (1280x900), desktop dark (1280x900), and phone light (390x844) with zero page errors and zero horizontal overflow",
+    "Comparable before and after captures verified natively: Beta Staging before settle, after Alpha failed snooze (500), and after Alpha succeeded snooze (200)"
+  ],
+  "interactions": [
+    "Expanded shared alert card on Alpha Prod, clicked Snooze -> For 1 hour with delayed 500 failure, switched via #org-switcher-select to Beta Staging while request was in flight, confirmed Beta Staging retains its SNOOZED badge and shows no stale error toast",
+    "Repeated org switch during delayed 200 snooze response, confirmed Beta Staging shows no stale Alert snoozed toast and keeps its SNOOZED badge intact",
+    "Exercised same-organization Snooze -> For 1 hour and Resume on Alpha Prod, confirming SNOOZED badge applies and clears cleanly"
+  ]
+}
