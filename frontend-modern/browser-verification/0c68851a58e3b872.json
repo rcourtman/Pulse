@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "bd838b5b8c8a78dc00eb8d581e9878297785deeb",
+  "verified_at": "2026-12-27T23:50:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "f0847ebc17ff941156371ff4fb26ba0ff9378aaa1cdd735e1b90a6957a189f37",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "0c227c78482ecea6affaf4255b12e8ec7b6ce3e8b50331245e28b0db11eb52e0"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1200,
+      "height": 850
+    },
+    {
+      "width": 390,
+      "height": 850
+    }
+  ],
+  "states": [
+    "Isolated Map fixture with real InfrastructureMapSurface, MapInspectorBar, InfrastructureMapDrawer, model, and CSS in Chromium 141.0.7390.37 (light theme)",
+    "Guest with Go zero lastBackup (0001-01-01T00:00:00Z): before showed Backed up 739976d ago in pinned inspector and host drawer, after omits backup age cleanly",
+    "Guest with Unix epoch lastBackup (1970-01-01T00:00:00Z): before showed Backed up 20814d ago, after omits backup age cleanly",
+    "Control guest with valid lastBackup 3h ago: Backed up 3h ago preserved in both pinned inspector and host drawer before and after",
+    "Hide names desktop host drawer omits zero backup age and retains 3h control; zero console/page errors and zero horizontal overflow on desktop and phone"
+  ],
+  "interactions": [
+    "Focused and pinned Pulse, BackedUp, and EpochGuest tiles with Space to inspect MapInspectorBar on 1200x850 and 390x850",
+    "Dismissed inspector with Escape and clicked Proxmox 2 host header to inspect docked (desktop) and full-screen (phone) InfrastructureMapDrawer",
+    "Closed drawer, toggled Hide names on desktop, and reopened Proxmox 2 host drawer",
+    "Reviewed all 8 retained before/after desktop and phone PNG captures"
+  ]
+}

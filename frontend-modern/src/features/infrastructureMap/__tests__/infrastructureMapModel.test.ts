@@ -1745,6 +1745,66 @@ describe('live network telemetry extraction', () => {
     expect(vmCritical.uptimeSeconds).toBeUndefined();
     expect(vmCritical.lastBackupAt).toBeUndefined();
 
+    // Go zero time and Unix epoch sentinels are absent backups, not historical dates (#7657).
+    const sentinelModel = buildInfrastructureMapModel([
+      resource({ id: 'pve-s', type: 'agent', name: 'pve-s', platformType: 'proxmox-pve' }),
+      resource({
+        id: 'ct-zero',
+        type: 'system-container',
+        name: 'ct-zero',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-s',
+        status: 'running',
+        proxmox: { lastBackup: '0001-01-01T00:00:00Z' },
+      }),
+      resource({
+        id: 'ct-zero-offset',
+        type: 'system-container',
+        name: 'ct-zero-offset',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-s',
+        status: 'running',
+        proxmox: { lastBackup: '0001-01-01T00:00:00+00:00' },
+      }),
+      resource({
+        id: 'ct-epoch',
+        type: 'system-container',
+        name: 'ct-epoch',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-s',
+        status: 'running',
+        proxmox: { lastBackup: '1970-01-01T00:00:00Z' },
+      }),
+      resource({
+        id: 'ct-invalid-cal',
+        type: 'system-container',
+        name: 'ct-invalid-cal',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-s',
+        status: 'running',
+        proxmox: { lastBackup: '2026-09-31T00:00:00Z' },
+      }),
+      resource({
+        id: 'ct-valid',
+        type: 'system-container',
+        name: 'ct-valid',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-s',
+        status: 'running',
+        proxmox: { lastBackup: backupIso },
+      }),
+    ]);
+    const sentinelItems = hostNamed(sentinelModel.blocks, 'pve-s').sections[0].items;
+    expect(sentinelItems.find((item) => item.id === 'ct-zero')?.lastBackupAt).toBeUndefined();
+    expect(
+      sentinelItems.find((item) => item.id === 'ct-zero-offset')?.lastBackupAt,
+    ).toBeUndefined();
+    expect(sentinelItems.find((item) => item.id === 'ct-epoch')?.lastBackupAt).toBeUndefined();
+    expect(
+      sentinelItems.find((item) => item.id === 'ct-invalid-cal')?.lastBackupAt,
+    ).toBeUndefined();
+    expect(sentinelItems.find((item) => item.id === 'ct-valid')?.lastBackupAt).toBe(backupIso);
+
     const container = dockUp.sections[0].items.find((item) => item.id === 'c-update')!;
     expect(container.uptimeSeconds).toBe(14_401);
     expect(container.pendingUpdates).toBe(1);
