@@ -101,13 +101,14 @@ build cache that pull requests restore, not evidence of speed.
 
 CI now partitions that inventory across three isolated hosted jobs using
 `PULSE_BENCH_SHARD=0`, `1` and `2`. Each shard reads dependency closures
-only for the packages it can sample. The two heaviest packages,
-`./internal/monitoring/` (shards `0` and `2`) and `./internal/unifiedresources/`
-(shards `0` and `1`), split their discovered top-level `Benchmark*` union
-deterministically across two shards using measured per-sample weights while the
-remaining seven packages each run whole on one fixed shard (`./internal/dockeragent/`
-on `0`; `./internal/api/`, `./pkg/auth/` and `./internal/hostagent/` on `1`;
-`./pkg/metrics/`, `./cmd/pulse-agent/` and `./internal/hostmetrics/` on `2`).
+only for the packages it can sample. The three heaviest packages,
+`./internal/monitoring/` (shards `0` and `2`), `./internal/unifiedresources/`
+(shards `0` and `1`), and `./pkg/metrics/` (shards `1` and `2`), split their
+discovered top-level `Benchmark*` union deterministically across two shards
+using measured per-sample weights while the remaining six packages each run
+whole on one fixed shard (`./internal/dockeragent/` and `./internal/hostagent/`
+on `0`; `./pkg/auth/` and `./internal/api/` on `1`; `./cmd/pulse-agent/` and
+`./internal/hostmetrics/` on `2`).
 Split packages list top-level `Benchmark*` functions from both trees (failing
 closed if discovery fails or returns none), assign every discovered function—
 including newly added or removed benchmarks—to exactly one shard, and record

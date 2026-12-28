@@ -33,6 +33,9 @@ if [[ "$1" == -test.list ]]; then
     unifiedresources.test)
       printf 'BenchmarkRegistryProjectionSnapshot\nBenchmarkHistoryIdentityQuery\nBenchmarkFindCandidates\n'
       ;;
+    metrics.test)
+      printf 'BenchmarkQuerySingleMetricOfWideResource\nBenchmarkQueryAllBatch\nBenchmarkWriteBatchSync\n'
+      ;;
     *)
       printf 'BenchmarkExample\n'
       ;;
@@ -135,6 +138,9 @@ if [[ "$1" == test && "$2" == -list ]]; then
       ;;
     ./internal/unifiedresources/)
       printf 'BenchmarkRegistryProjectionSnapshot\nBenchmarkHistoryIdentityQuery\nBenchmarkFindCandidates\n'
+      ;;
+    ./pkg/metrics/)
+      printf 'BenchmarkQuerySingleMetricOfWideResource\nBenchmarkQueryAllBatch\nBenchmarkWriteBatchSync\n'
       ;;
     *)
       printf 'BenchmarkExample\n'
@@ -351,38 +357,39 @@ grep -qFx 'selection=all (module files changed)' "${metadata}"
 grep -qF 'packages=./pkg/metrics/ ./pkg/auth/' "${metadata}"
 
 # Every unsplit package belongs to exactly one shard, and split packages
-# (internal/monitoring on 0+2; internal/unifiedresources on 0+1) partition
-# their discovered top-level Benchmark* union disjointly across their two
-# shards. Each shard retains both warmups, all ten base/candidate samples,
-# alternating order, filter provenance and executable hashes.
+# (internal/monitoring on 0+2; internal/unifiedresources on 0+1; pkg/metrics on
+# 1+2) partition their discovered top-level Benchmark* union disjointly across
+# their two shards. Each shard retains both warmups, all ten base/candidate
+# samples, alternating order, filter provenance and executable hashes.
 : > "${WORK_DIR}/unsplit-partition"
 : > "${WORK_DIR}/mon-partition"
 : > "${WORK_DIR}/ur-partition"
+: > "${WORK_DIR}/metrics-partition"
 for shard in 0 1 2; do
   case "${shard}" in
     0)
-      expected='./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/'
-      expected_unsplit='./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/'
+      expected='./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/'
+      expected_unsplit='./internal/dockeragent/ ./internal/hostagent/'
       calls_per_tree=3
-      pkg_count=5
-      unsplit_count=3
+      pkg_count=4
+      unsplit_count=2
       sample_binary='dockeragent.test'
       ;;
     1)
-      expected='./pkg/auth/ ./internal/api/ ./internal/unifiedresources/ ./cmd/pulse-agent/'
-      expected_unsplit='./pkg/auth/ ./internal/api/ ./cmd/pulse-agent/'
-      calls_per_tree=2
+      expected='./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/unifiedresources/'
+      expected_unsplit='./pkg/auth/ ./internal/api/'
+      calls_per_tree=3
       pkg_count=4
-      unsplit_count=3
+      unsplit_count=2
       sample_binary='api.test'
       ;;
     2)
-      expected='./pkg/metrics/ ./internal/monitoring/'
-      expected_unsplit='./pkg/metrics/'
-      calls_per_tree=2
-      pkg_count=2
-      unsplit_count=1
-      sample_binary='metrics.test'
+      expected='./pkg/metrics/ ./internal/monitoring/ ./cmd/pulse-agent/ ./internal/hostmetrics/'
+      expected_unsplit='./cmd/pulse-agent/ ./internal/hostmetrics/'
+      calls_per_tree=3
+      pkg_count=4
+      unsplit_count=2
+      sample_binary='pulse-agent.test'
       ;;
   esac
   : > "${WORK_DIR}/go.log"
@@ -411,6 +418,12 @@ for shard in 0 1 2; do
     [[ "${ur_filter}" == ^\(*\)\$ ]]
     inner="${ur_filter#^(}"; inner="${inner%)\$}"
     printf '%s\n' "${inner}" | tr '|' '\n' >> "${WORK_DIR}/ur-partition"
+  fi
+  if [[ "${shard}" == 1 || "${shard}" == 2 ]]; then
+    metrics_filter="$(awk -F, '$1 == "bench_filter=./pkg/metrics/" { print $2 }' "${metadata}")"
+    [[ "${metrics_filter}" == ^\(*\)\$ ]]
+    inner="${metrics_filter#^(}"; inner="${inner%)\$}"
+    printf '%s\n' "${inner}" | tr '|' '\n' >> "${WORK_DIR}/metrics-partition"
   fi
   # Paired runs batch all selected packages into one `go test -c -o <dir>/`
   # invocation per tree, not per package or per round.
@@ -444,12 +457,14 @@ for shard in 0 1 2; do
   [[ "$(wc -l < "${WORK_DIR}/go.log")" == "${calls_per_tree}" ]]
   grep -qF -- "-bench=. -benchmem -count=10 -run=^$ -benchtime=100ms -timeout=5m ${expected_unsplit}" "${WORK_DIR}/go.log"
 done
-[[ "$(wc -l < "${WORK_DIR}/unsplit-partition")" == 7 ]]
+[[ "$(wc -l < "${WORK_DIR}/unsplit-partition")" == 6 ]]
 [[ -z "$(sort "${WORK_DIR}/unsplit-partition" | uniq -d)" ]]
 [[ "$(sort "${WORK_DIR}/mon-partition" | paste -sd',')" == 'BenchmarkBroadcastMetricsSnapshot,BenchmarkMetadataMonitorProjection,BenchmarkPMGBackupReadPoll' ]]
 [[ -z "$(sort "${WORK_DIR}/mon-partition" | uniq -d)" ]]
 [[ "$(sort "${WORK_DIR}/ur-partition" | paste -sd',')" == 'BenchmarkFindCandidates,BenchmarkHistoryIdentityQuery,BenchmarkRegistryProjectionSnapshot' ]]
 [[ -z "$(sort "${WORK_DIR}/ur-partition" | uniq -d)" ]]
+[[ "$(sort "${WORK_DIR}/metrics-partition" | paste -sd',')" == 'BenchmarkQueryAllBatch,BenchmarkQuerySingleMetricOfWideResource,BenchmarkWriteBatchSync' ]]
+[[ -z "$(sort "${WORK_DIR}/metrics-partition" | uniq -d)" ]]
 
 # Newly added (candidate-only) and removed (baseline-only) benchmarks in a split
 # package are both discovered from the two-tree union and assigned to exactly
