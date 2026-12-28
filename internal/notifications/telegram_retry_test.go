@@ -20,7 +20,11 @@ func TestTelegramRetryAfterQueue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer queue.Stop()
+	defer func() {
+		if err := queue.Stop(); err != nil {
+			t.Errorf("stop notification queue: %v", err)
+		}
+	}()
 	future := time.Now().Add(time.Hour)
 	row := &QueuedNotification{ID: "telegram-limit", Type: "webhook", Status: QueueStatusPending, MaxAttempts: 5, Config: []byte(`{}`), CreatedAt: time.Now(), NextRetryAt: &future}
 	if err := queue.Enqueue(row); err != nil {
