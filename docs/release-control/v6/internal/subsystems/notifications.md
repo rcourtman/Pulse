@@ -2665,8 +2665,10 @@ ISP, DNS, SMTP, or webhook outages recover without dead-lettering alerts.
 onward for `NotificationFailureRateLimited` responses so persistent HTTP 429s
 cool down cleanly. On HTTP 429 and 503 responses, `readWebhookResponse` also
 parses bounded `Retry-After` (seconds or HTTP-date) and `X-RateLimit-Reset-After`
-(for HTTP 429) headers without reading or logging response bodies, attaches the
-clamped delay (capped at 15 minutes) onto `NotificationFailureError`, and
+(for HTTP 429) headers. For Telegram HTTP 429 only, it also checks complete
+JSON replies up to 4 KiB for a positive integer `parameters.retry_after` in
+seconds. The longer hint wins, capped at 15 minutes. No response text is
+retained or logged. The delay travels on `NotificationFailureError`, and
 `NotificationQueue.processNotification` forwards `RetryAfterFromError(err)` into
 `scheduleRetryWithHint` / `calculateBackoffForRetry` so queued webhooks, chat
 providers, and Apprise HTTP targets respect destination cooldowns instead of
@@ -2683,7 +2685,9 @@ receiver's requested wait. A whole-second deadline stays unchanged.
 `TestReadWebhookResponsePropagatesRetryAfterAndDiscordResetHeader`, and
 the full `internal/notifications` suite (including rehearsal, acknowledgement
 budget, and burst rate-limit tests) verify the schedule, class floor, and header
-propagation.
+propagation. `TestTelegramRetryAfterQueue` checks the stored deadline after a
+local Bot API rejection. `TestTelegramRetryAfterScope` covers competing hints,
+the cap, invalid replies and other receivers.
 
 ### Authoritative classification of deterministic configuration and stdlib transport failures (21 November 2026)
 
