@@ -410,6 +410,155 @@ describe('what Patrol checks', () => {
     expect(totals.find((check) => check.id === 'backup')).toMatchObject({ ok: 1, attention: 1 });
   });
 
+  it('removes a promoted resource from gaps and skips repeated inside-guest agents', async () => {
+    const data = round({
+      checks: [
+        {
+          id: 'disk',
+          ok: 2,
+          notes: 0,
+          attention: 0,
+          unknown: 2,
+          gaps: [{ summary: 'Disk telemetry was unavailable.', resource_ids: ['nas', 'db'] }],
+        },
+        {
+          id: 'backup',
+          ok: 1,
+          notes: 2,
+          attention: 0,
+          unknown: 0,
+          noted: [{ summary: 'Backup is 14 days old.', resource_ids: ['nas', 'db'] }],
+        },
+      ],
+      resources: [
+        { resource_id: 'nas', name: 'nas', type: 'vm', state: 'ok' },
+        { resource_id: 'db', name: 'db', type: 'vm', state: 'ok' },
+        { resource_id: 'app', name: 'app', type: 'vm', state: 'ok' },
+        { resource_id: 'app-agent', name: 'app', type: 'agent', state: 'ok', repeats: true },
+      ],
+    });
+    found.findings = [
+      finding('nas', { id: 'f-disk', category: 'capacity', title: '/data on nas is 98% full' }),
+      finding('nas', { id: 'f-backup', category: 'backup', title: 'Backups stalled on nas' }),
+      finding('app-agent', {
+        id: 'f-repeat',
+        category: 'capacity',
+        title: 'Repeated agent /var is 96% full',
+      }),
+    ];
+
+    const totals = patrolCheckTotals(data, found.findings as never);
+    expect(totals.find((check) => check.id === 'disk')).toMatchObject({
+      ok: 2,
+      attention: 1,
+      unknown: 1,
+      gaps: [{ summary: 'Disk telemetry was unavailable.', resource_ids: ['db'] }],
+    });
+    expect(totals.find((check) => check.id === 'backup')).toMatchObject({
+      ok: 1,
+      notes: 1,
+      attention: 1,
+      noted: [{ summary: 'Backup is 14 days old.', resource_ids: ['db'] }],
+    });
+
+    await show(PatrolChecksPanel, data);
+    expect(cells('disk')).toEqual([
+      'Disk space',
+      '1 needs you1 not checked',
+      '1',
+      '-',
+      '1',
+      '2',
+      '',
+    ]);
+    fireEvent.click(within(checkRow('disk')).getByRole('button'));
+    const detail = document.getElementById(
+      within(checkRow('disk')).getByRole('button').getAttribute('aria-controls')!,
+    )!;
+    const section = (title: string) =>
+      within(within(detail).getByRole('heading', { name: new RegExp(`^${title}`) }).parentElement!);
+    expect(section('Needs you').getByText('/data on nas is 98% full')).toBeInTheDocument();
+    expect(section('Needs you').getByText('nas')).toBeInTheDocument();
+    expect(section('Not checked').getByText('db')).toBeInTheDocument();
+    expect(section('Not checked').queryByText('nas')).toBeNull();
+  });
+
+  it('counts a host reliability finding once even when health has a note, gap, or issue', () => {
+    const base = {
+      checks: [
+        { id: 'running', ok: 2, notes: 0, attention: 0, unknown: 0 },
+        {
+          id: 'health',
+          ok: 0,
+          notes: 1,
+          attention: 0,
+          unknown: 0,
+          noted: [{ summary: 'RAID array md0 is rebuilding.', resource_ids: ['pve-host'] }],
+        },
+      ],
+      resources: [
+        { resource_id: 'pve-host', name: 'pve-host', type: 'agent', state: 'ok' as const },
+        { resource_id: 'vm-1', name: 'vm-1', type: 'vm', state: 'ok' as const },
+      ],
+    };
+    const reliability = [finding('pve-host', { category: 'reliability', title: 'Host restarted' })];
+
+    const withNote = patrolCheckTotals(round(base), reliability as never);
+    expect(withNote.find((check) => check.id === 'running')).toMatchObject({ ok: 1, attention: 1 });
+    expect(withNote.find((check) => check.id === 'health')).toMatchObject({
+      notes: 1,
+      attention: 0,
+      noted: [{ summary: 'RAID array md0 is rebuilding.', resource_ids: ['pve-host'] }],
+    });
+    expect(patrolCheckFound(round(base), reliability as never, 'health')).toEqual([]);
+
+    const withHealthGap = round({
+      ...base,
+      checks: [
+        base.checks[0],
+        {
+          id: 'health',
+          ok: 0,
+          notes: 0,
+          attention: 0,
+          unknown: 1,
+          gaps: [{ summary: 'RAID status unavailable.', resource_ids: ['pve-host'] }],
+        },
+      ],
+    });
+    const gapTotals = patrolCheckTotals(withHealthGap, reliability as never);
+    expect(gapTotals.find((check) => check.id === 'running')).toMatchObject({
+      ok: 1,
+      attention: 1,
+    });
+    expect(gapTotals.find((check) => check.id === 'health')).toMatchObject({
+      unknown: 1,
+      attention: 0,
+      gaps: [{ summary: 'RAID status unavailable.', resource_ids: ['pve-host'] }],
+    });
+
+    const withHealthIssue = round({
+      checks: [base.checks[0], { id: 'health', ok: 0, notes: 0, attention: 1, unknown: 0 }],
+      resources: [
+        {
+          resource_id: 'pve-host',
+          name: 'pve-host',
+          type: 'agent',
+          state: 'attention',
+          issues: [issue('health', 'RAID array md0 is degraded.')],
+        },
+        base.resources[1],
+      ],
+    });
+    const issueTotals = patrolCheckTotals(withHealthIssue, reliability as never);
+    expect(issueTotals.find((check) => check.id === 'running')).toMatchObject({
+      ok: 2,
+      attention: 0,
+    });
+    expect(issueTotals.find((check) => check.id === 'health')).toMatchObject({ attention: 1 });
+    expect(patrolCheckFound(withHealthIssue, reliability as never, 'running')).toEqual([]);
+  });
+
   it('gives every check one line, with its numbers in columns', async () => {
     await show(PatrolChecksPanel);
     const headings = screen.getAllByRole('columnheader').map((cell) => cell.textContent);
