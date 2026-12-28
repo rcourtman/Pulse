@@ -24,6 +24,7 @@ import { Button } from '@/components/shared/Button';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { useDialogState } from '@/components/shared/useDialogState';
+import { parseBackupTimestampMs } from '@/utils/backupTimestamp';
 import { formatRelativeTime, formatSpeed } from '@/utils/format';
 import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
@@ -190,8 +191,8 @@ export const formatCompactUptime = (seconds?: number): string => {
 
 export const formatBackupAge = (iso?: string, nowMs = getServerNow()): string => {
   if (!iso) return '';
-  const parsed = Date.parse(iso);
-  if (!Number.isFinite(parsed)) return '';
+  const parsed = parseBackupTimestampMs(iso.trim());
+  if (parsed === undefined || parsed <= 0) return '';
   const diffSeconds = Math.floor((nowMs - parsed) / 1000);
   if (diffSeconds < 0) return '';
   if (diffSeconds < 3600) return 'Backed up <1h ago';

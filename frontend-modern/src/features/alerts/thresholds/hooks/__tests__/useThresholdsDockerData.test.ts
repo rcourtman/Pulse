@@ -213,8 +213,8 @@ describe('useThresholdsDockerData overrides across same-named hosts', () => {
     );
 
     expect(rows.map((row) => [row.id, row.disableConnectivity])).toEqual([
-      ['alpine', true],
-      ['alpine::token-b', false],
+      ['docker:alpine', true],
+      ['docker:alpine::token-b', false],
     ]);
   });
 
@@ -252,7 +252,7 @@ describe('useThresholdsDockerData overrides across same-named hosts', () => {
       }),
     );
 
-    expect(hosts.map((row) => row.id)).toEqual(['proxmox-lxc-docker:lab:pve1:200']);
+    expect(hosts.map((row) => row.id)).toEqual(['docker:proxmox-lxc-docker:lab:pve1:200']);
     expect(groups['Unassigned Containers'].map((row) => row.id)).toEqual(
       expect.arrayContaining(['docker:proxmox-lxc-docker:lab:pve1:200/removed', 'docker:gone/old']),
     );

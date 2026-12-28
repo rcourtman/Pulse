@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { InfrastructureMapDrawer } from '../InfrastructureMapDrawer';
+import { InfrastructureMapDrawer, formatBackupAge } from '../InfrastructureMapDrawer';
 import { buildInfrastructureMapModel } from '../infrastructureMapModel';
 import { buildServiceDiagram, type ServiceDiagram } from '../infrastructureMapServices';
 import type { Resource } from '@/types/resource';
@@ -238,5 +238,75 @@ describe('InfrastructureMapDrawer', () => {
     open('agent:lone');
     expect(screen.getByText('postgres-01')).toBeInTheDocument();
     expect(connections()).not.toBeInTheDocument();
+  });
+
+  it('omits zero and epoch backup timestamps instead of showing year-one ages (#7657)', () => {
+    const nowMs = Date.parse('2026-12-27T23:00:00Z');
+    const threeHoursAgo = '2026-12-27T20:00:00Z';
+    expect(formatBackupAge('0001-01-01T00:00:00Z', nowMs)).toBe('');
+    expect(formatBackupAge('0001-01-01T00:00:00+00:00', nowMs)).toBe('');
+    expect(formatBackupAge('1970-01-01T00:00:00Z', nowMs)).toBe('');
+    expect(formatBackupAge('2026-09-31T00:00:00Z', nowMs)).toBe('');
+    expect(formatBackupAge(threeHoursAgo, nowMs)).toBe('Backed up 3h ago');
+
+    const base = {
+      platformType: 'proxmox-pve',
+      sourceType: 'api',
+      status: 'running',
+      lastSeen: nowMs,
+    } as const;
+    const resources: Resource[] = [
+      {
+        ...base,
+        id: 'pve-2',
+        platformId: 'pve-2',
+        type: 'agent',
+        name: 'Proxmox 2',
+        displayName: 'Proxmox 2',
+        status: 'online',
+      } as Resource,
+      {
+        ...base,
+        id: 'ct-pulse',
+        platformId: 'ct-pulse',
+        type: 'system-container',
+        name: 'Pulse',
+        displayName: 'Pulse',
+        parentId: 'pve-2',
+        proxmox: { lastBackup: '0001-01-01T00:00:00Z' },
+      } as Resource,
+      {
+        ...base,
+        id: 'ct-backed-up',
+        platformId: 'ct-backed-up',
+        type: 'system-container',
+        name: 'BackedUp',
+        displayName: 'BackedUp',
+        parentId: 'pve-2',
+        proxmox: { lastBackup: threeHoursAgo },
+      } as Resource,
+    ];
+    const diagram = buildServiceDiagram(buildInfrastructureMapModel(resources, { nowMs }));
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(nowMs);
+      render(() => (
+        <InfrastructureMapDrawer
+          target={{ kind: 'group', groupKey: 'host:pve-2' }}
+          diagram={diagram}
+          activeNetworkId={null}
+          hrefForResourceId={() => null}
+          onSelectTarget={() => {}}
+          onFilterByNetwork={() => {}}
+          onClose={() => {}}
+        />
+      ));
+      const drawerText = screen.getByTestId('infrastructure-map-drawer').textContent ?? '';
+      expect(drawerText).toContain('Pulse');
+      expect(drawerText).not.toMatch(/739\d{3}d/);
+      expect(drawerText).toContain('Backed up 3h ago');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

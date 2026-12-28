@@ -2,6 +2,7 @@ import type { Alert } from '@/types/api';
 import type { Resource, ResourceType } from '@/types/resource';
 import { getDiskPercent, getMemoryPercent } from '@/types/resource';
 import { createUnifiedResourceAlertLookup } from '@/utils/alerts';
+import { parseBackupTimestampMs } from '@/utils/backupTimestamp';
 import { formatBytes } from '@/utils/format';
 import { isCacheInclusiveMemorySource } from '@/utils/memoryObservation';
 import { getServerNow } from '@/utils/relativeTimeClock';
@@ -493,7 +494,8 @@ const pendingUpdatesOf = (resource: Resource): number | undefined => {
 const lastBackupAtOf = (resource: Resource): string | undefined => {
   const value = clean(resource.proxmox?.lastBackup);
   if (!value) return undefined;
-  return Number.isFinite(Date.parse(value)) ? value : undefined;
+  const parsed = parseBackupTimestampMs(value);
+  return parsed !== undefined && parsed > 0 ? value : undefined;
 };
 
 const compactGpuName = (raw: string): string => {

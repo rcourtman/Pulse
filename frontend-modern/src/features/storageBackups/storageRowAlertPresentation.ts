@@ -68,7 +68,11 @@ const COMPACT_HEADLINE_MAX = 20;
 
 // "ZFS pool tank is DEGRADED" says in a row what "Pool degraded" says shorter.
 export const shortenZfsReason = (text: string): string | null => {
-  const match = /^(?:ZFS )?(pool|device) .+ (?:is ([A-Z]+)\b|has errors:)/i.exec(text.trim());
+  const trimmed = text.trim();
+  if (/^(?:ZFS )?pool .+ (?:has errors:.*\bdata errors?\b|reports \d+ data error)/i.test(trimmed)) {
+    return 'Pool data errors';
+  }
+  const match = /^(?:ZFS )?(pool|device) .+ (?:is ([A-Z]+)\b|has errors:)/i.exec(trimmed);
   if (!match) return null;
   const subject = match[1].toLowerCase() === 'pool' ? 'Pool' : 'Device';
   return `${subject} ${match[2]?.toLowerCase() ?? 'errors'}`;

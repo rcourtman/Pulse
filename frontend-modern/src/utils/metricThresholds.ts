@@ -205,6 +205,14 @@ const normalizeResourceIds = (resourceIds?: string | string[]): string[] => {
   return result;
 };
 
+// Machine overrides are stored under scoped `agent:<hostID>` keys with legacy
+// bare-key fallback, matching `hostThresholdOverrideNoLock` in `internal/alerts/host.go` (#7546).
+const expandAgentOverrideIds = (resourceIds?: string | string[]): string[] => {
+  const ids = normalizeResourceIds(resourceIds);
+  const scoped = ids.map((id) => (id.startsWith('agent:') ? id : `agent:${id}`));
+  return normalizeResourceIds([...scoped, ...ids]);
+};
+
 const findOverride = (
   overrides: AlertConfig['overrides'] | undefined,
   resourceIds?: string | string[],
@@ -326,7 +334,10 @@ export const resolveMetricDisplayThresholds = (
 ): MetricDisplayThresholds | null => {
   const margin = normalizeMargin(config?.hysteresisMargin);
   const scopeThresholds = getScopeThresholds(config, scope);
-  const override = findOverride(config?.overrides, resourceIds);
+  const override = findOverride(
+    config?.overrides,
+    scope === 'agent' ? expandAgentOverrideIds(resourceIds) : resourceIds,
+  );
   const overrideValue = getOverrideValue(override, metric);
   const baseValue = getBaseThresholdValue(scopeThresholds, metric);
   let value = overrideValue ?? baseValue;
@@ -428,7 +439,7 @@ export const resolveDiskTemperatureDisplayThresholds = (
   const margin = normalizeMargin(config?.hysteresisMargin);
   const normalizedType = (diskType ?? '').trim().toLowerCase();
 
-  const override = findOverride(config?.overrides, resourceIds);
+  const override = findOverride(config?.overrides, expandAgentOverrideIds(resourceIds));
   if (override?.disabled || config?.agentDefaults?.disabled === true) {
     return null;
   }

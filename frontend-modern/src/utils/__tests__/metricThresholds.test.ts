@@ -580,6 +580,49 @@ describe('metricThresholds', () => {
       ).toBeNull();
     });
 
+    it('resolves scoped agent:<id> overrides ahead of legacy bare keys for Machine display thresholds (#7546)', () => {
+      const config = {
+        enabled: true,
+        guestDefaults: {},
+        nodeDefaults: {},
+        agentDefaults: {
+          cpu: { trigger: 80, clear: 75 },
+          diskTemperature: { trigger: 55, clear: 50 },
+        },
+        diskTempByType: { nvme: { trigger: 70, clear: 65 } },
+        storageDefault: { trigger: 85, clear: 80 },
+        overrides: {
+          'unified-box-1': {
+            cpu: { trigger: 90, clear: 85 },
+            diskTemperature: { trigger: 65, clear: 60 },
+          },
+          'agent:unified-box-1': {
+            cpu: { trigger: 65, clear: 60 },
+            diskTemperature: { trigger: 78, clear: 73 },
+          },
+          'agent:scoped-only': {
+            cpu: { trigger: 72, clear: 67 },
+            disabled: true,
+          },
+        },
+      } as AlertConfig;
+
+      // Bare host IDs from Machines/Docker tables still resolve scoped agent:<id> overrides first.
+      expect(resolveMetricDisplayThresholds(config, 'agent', 'cpu', ['unified-box-1'])).toEqual({
+        warning: 60,
+        critical: 65,
+      });
+      expect(resolveMetricDisplayThresholds(config, 'agent', 'cpu', ['scoped-only'])).toEqual({
+        warning: 67,
+        critical: 72,
+      });
+      expect(resolveDiskTemperatureDisplayThresholds(config, 'nvme', ['unified-box-1'])).toEqual({
+        warning: 73,
+        critical: 78,
+      });
+      expect(resolveDiskTemperatureDisplayThresholds(config, 'nvme', ['scoped-only'])).toBeNull();
+    });
+
     it('judges a TrueNAS disk by the tiers its temperature alert resolves', () => {
       const config = {
         enabled: true,

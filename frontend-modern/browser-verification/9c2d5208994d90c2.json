@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "b26b5f39cffbf60ea3e8479c72f8d7203d210dbe",
+  "verified_at": "2026-12-28T00:49:55Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "1708749c6d4835805bd7aef35fdebd5d3148aa59ed9703c3cd00e7ae3dbe02c2"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1200,
+      "height": 850
+    },
+    {
+      "width": 390,
+      "height": 850
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 light theme desktop (1200x850) and phone (390x850) on InfrastructureMapSurface with two standalone Proxmox VE 9.3 hosts each owning a host-local local-zfs pool (pve-alpha 23% healthy with jellyfin, pve-beta 96% degraded with Pulse) plus a shared nas-media pool control",
+    "By host view with Pulse pinned and both local-zfs pools inspected",
+    "By host view with Hide names enabled (Machine 1 / Machine 2 / Pool 1) and Pulse pinned",
+    "By role view showing both host-local local-zfs tiles separately alongside shared nas-media, with degraded pve-beta local-zfs pinned"
+  ],
+  "interactions": [
+    "Compared matched before and after captures at 1200x850 and 390x850 across By host, By host with Hide names, and By role (using Options menu on phone).",
+    "Hovered and pinned Pulse in By host: verified storage arc now targets pve-beta local-zfs (and Machine 2 Pool 1 under Hide names) instead of crossing to pve-alpha / Machine 1.",
+    "Inspected both local-zfs pools in By host: verified pve-alpha local-zfs lists only jellyfin (no longer leaking Pulse) and pve-beta local-zfs lists Pulse.",
+    "Switched to By role and pinned degraded local-zfs: verified both local-zfs tiles render separately (STORAGE 3 vs 2 before), shared nas-media stays one tile, and Open targets /standalone/machines?q=pve-beta instead of pve-alpha."
+  ]
+}

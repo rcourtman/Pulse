@@ -312,6 +312,29 @@ describe('Agent Doctor model', () => {
     }
   });
 
+  it.each([
+    ['TrueNAS SCALE', 'Debian', true],
+    ['Debian', 'TrueNAS SCALE', true],
+    [undefined, 'TrueNAS SCALE', true],
+    ['Debian', 'Debian', false],
+  ] as const)(
+    'checks migration against diagnostic %s and connection %s',
+    (osName, ledgerOS, blocked) => {
+      const connection = connectionFixture({
+        agentIdentity: { hostname: 'truenas-backup', platform: 'linux', osName: ledgerOS },
+      });
+      const [target] = collectInfrastructureAgentDoctorTargets({
+        rows: [rowFixture(connection)],
+        connections: [connection],
+        diagnostics: osName ? [diagnosticFixture({ platform: 'linux', osName })] : [],
+        diagnosticsAvailable: Boolean(osName),
+      });
+      expect(target.commandPlatform).toBe('linux');
+      expect(target.safeProfileApplyBlocked).toBe(blocked);
+      expect(target.safeProfileGuidance).toContain(blocked ? 'TrueNAS' : 'not confirmed');
+    },
+  );
+
   it('presents runner credential, connection, authority, and protocol facts', () => {
     const connection = connectionFixture();
     const [target] = collectInfrastructureAgentDoctorTargets({
