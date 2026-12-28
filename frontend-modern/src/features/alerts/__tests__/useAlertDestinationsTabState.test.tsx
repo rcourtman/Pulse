@@ -891,4 +891,78 @@ describe('useAlertDestinationsTabState', () => {
     setEmailConfig({ ...emailConfig(), server: 'smtp2.example.com' });
     cleanup();
   });
+
+  it.each(['email', 'apprise'] as const)(
+    'does not resurrect a dismissed or reloaded %s test failure and clears stale banners on reload',
+    async (kind) => {
+      vi.mocked(NotificationsAPI.getHealth).mockResolvedValue({
+        queue: { status: 'healthy' },
+      } as never);
+      vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValue({ entries: [] } as never);
+      vi.mocked(AlertsAPI.getEvents).mockResolvedValue([]);
+
+      const [emailConfig] = createSignal(buildEmailConfig());
+      const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+      const [isLoadingDestinations, setIsLoadingDestinations] = createSignal(false);
+      const [configLoadError, setConfigLoadError] = createSignal<string | null>(null);
+      const { result, cleanup } = renderHook(() =>
+        useAlertDestinationsTabState({
+          appriseConfig,
+          setAppriseConfig,
+          emailConfig,
+          configLoadError,
+          isRetrying: () => false,
+          isLoadingDestinations,
+          onRetryLoad: vi.fn(),
+          webhooks: () => [],
+        }),
+      );
+
+      const send = kind === 'email' ? result.testEmailConfig : result.testApprise;
+      const banner = kind === 'email' ? result.emailTestResult : result.appriseTestResult;
+      const clear = kind === 'email' ? result.clearEmailTestResult : result.clearAppriseTestResult;
+
+      // Clearing while a test is in flight must not resurrect its late error as "edited".
+      let rejectInFlight!: (error: Error) => void;
+      vi.mocked(NotificationsAPI.testNotification).mockReturnValueOnce(
+        new Promise((_resolve, reject) => {
+          rejectInFlight = reject;
+        }),
+      );
+      const clearedRun = send();
+      clear();
+      rejectInFlight(new Error('dismissed request failed'));
+      await clearedRun;
+      expect(banner()).toBeNull();
+      expect(showErrorWithDetail).not.toHaveBeenCalled();
+
+      // Reloading destinations clears both completed and in-flight test results.
+      vi.mocked(NotificationsAPI.testNotification).mockResolvedValueOnce({
+        status: 'success',
+        deliveryPaused: false,
+      } as never);
+      await send();
+      expect(banner()?.status).toBe('success');
+
+      setIsLoadingDestinations(true);
+      expect(banner()).toBeNull();
+      setIsLoadingDestinations(false);
+
+      let resolveReloaded!: (value: NotificationTestResult) => void;
+      vi.mocked(NotificationsAPI.testNotification).mockReturnValueOnce(
+        new Promise<NotificationTestResult>((resolve) => {
+          resolveReloaded = resolve;
+        }),
+      );
+      const reloadedRun = send();
+      setConfigLoadError('Unable to load notification settings.');
+      vi.mocked(notificationStore.success).mockClear();
+      resolveReloaded({ status: 'success', message: 'Late pass', deliveryPaused: false });
+      await reloadedRun;
+      expect(banner()).toBeNull();
+      expect(notificationStore.success).not.toHaveBeenCalled();
+
+      cleanup();
+    },
+  );
 });

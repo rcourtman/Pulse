@@ -1230,4 +1230,57 @@ describe('EmailProviderSelect', () => {
     ).not.toBeInTheDocument();
     expect(testButton).toBeDisabled();
   });
+
+  it('keeps a saved provider selected and hides dead Reapply defaults while presets fail or load', async () => {
+    getEmailProvidersMock
+      .mockRejectedValueOnce(new Error('presets unavailable'))
+      .mockResolvedValueOnce(mockProviders);
+
+    render(() => (
+      <EmailProviderSelect
+        config={makeConfig({ provider: 'Gmail', server: 'smtp.gmail.com' })}
+        onChange={onChangeMock}
+        onTest={onTestMock}
+      />
+    ));
+
+    const select = screen.getByRole('combobox', { name: 'Email provider' }) as HTMLSelectElement;
+    expect(select.value).toBe('Gmail');
+    expect(screen.queryByRole('button', { name: 'Reapply defaults' })).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          'Could not load email provider presets. You can still configure SMTP manually.',
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(select.value).toBe('Gmail');
+    expect(screen.queryByRole('button', { name: 'Reapply defaults' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => {
+      expect(screen.getByText('Gmail (smtp.gmail.com:587)')).toBeInTheDocument();
+    });
+    expect(select.value).toBe('Gmail');
+    expect(screen.getByRole('button', { name: 'Reapply defaults' })).toBeInTheDocument();
+  });
+
+  it('ignores late email provider preset responses after unmount', async () => {
+    let rejectProviders!: (error: Error) => void;
+    getEmailProvidersMock.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        rejectProviders = reject;
+      }),
+    );
+
+    const { unmount } = render(() => (
+      <EmailProviderSelect config={makeConfig()} onChange={onChangeMock} onTest={onTestMock} />
+    ));
+
+    unmount();
+    rejectProviders(new Error('late unmount error'));
+    await Promise.resolve();
+    expect(logger.error).not.toHaveBeenCalled();
+  });
 });
