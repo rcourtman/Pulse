@@ -8,6 +8,7 @@ import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgemen
 import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
+import { setOrgID } from '@/utils/apiClient';
 import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
 
 import { useAlertOverviewState } from '../useAlertOverviewState';
@@ -53,6 +54,7 @@ describe('useAlertOverviewState', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-03-22T12:00:00Z'));
+    setOrgID('default');
     vi.mocked(AlertsAPI.getDeliveryDiagnoses).mockReset().mockResolvedValue([]);
     vi.mocked(AlertsAPI.getHistory).mockReset().mockResolvedValue([]);
     vi.mocked(AlertsAPI.acknowledge).mockReset();
@@ -63,6 +65,7 @@ describe('useAlertOverviewState', () => {
   });
 
   afterEach(() => {
+    setOrgID('default');
     vi.useRealTimers();
   });
 
@@ -473,5 +476,75 @@ describe('useAlertOverviewState', () => {
         correlated: false,
       }),
     ]);
+  });
+
+  it('clears and reloads delivery diagnoses on org_switched and drops late responses from the previous org', async () => {
+    let finishOrgADiagnosis!: (value: AlertDeliveryDiagnosis[]) => void;
+    let finishOrgAHistory!: (value: Alert[]) => void;
+    const orgADiagnosis = {
+      alertIdentifier: 'shared-id',
+      reason: 'notifications_disabled',
+      status: 'suppressed',
+    } as AlertDeliveryDiagnosis;
+    const orgBDiagnosis = {
+      alertIdentifier: 'shared-id',
+      reason: 'ready',
+      status: 'would_send',
+    } as AlertDeliveryDiagnosis;
+
+    vi.mocked(AlertsAPI.getDeliveryDiagnoses)
+      .mockResolvedValueOnce([orgADiagnosis])
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishOrgADiagnosis = resolve;
+        }),
+      )
+      .mockResolvedValueOnce([orgBDiagnosis]);
+    vi.mocked(AlertsAPI.getHistory)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishOrgAHistory = resolve;
+        }),
+      )
+      .mockResolvedValueOnce([]);
+
+    setOrgID('org-a');
+    const sharedAlert = makeAlert('shared-id', new Date().toISOString());
+    const { result, cleanup } = renderHook(() =>
+      useAlertOverviewState({
+        activeAlerts: () => ({ 'shared-id': sharedAlert }),
+        overrides: () => [],
+        showAcknowledged: () => true,
+        updateAlert: vi.fn(),
+        acknowledgementRequests: createAlertAcknowledgementRequests(),
+      }),
+    );
+
+    await Promise.resolve();
+    expect(result.deliveryDiagnoses()).toEqual({ 'shared-id': orgADiagnosis });
+
+    // Start a periodic refresh in org-a, then switch to org-b before it resolves.
+    const staleRefresh = result.refreshDeliveryDiagnoses();
+    setOrgID('org-b');
+    eventBus.emit('org_switched', 'org-b');
+
+    // Org-a diagnoses clear immediately while org-b loads.
+    expect(result.deliveryDiagnoses()).toEqual({});
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(result.deliveryDiagnoses()).toEqual({ 'shared-id': orgBDiagnosis });
+    expect(result.alertStats().total24h).toBe(1);
+
+    // Late org-a responses must not overwrite org-b.
+    finishOrgADiagnosis([orgADiagnosis]);
+    finishOrgAHistory([
+      makeAlert('closed-org-a-1', new Date().toISOString()),
+      makeAlert('closed-org-a-2', new Date().toISOString()),
+    ]);
+    await staleRefresh;
+    await Promise.resolve();
+    expect(result.deliveryDiagnoses()).toEqual({ 'shared-id': orgBDiagnosis });
+    expect(result.alertStats().total24h).toBe(1);
+    cleanup();
   });
 });

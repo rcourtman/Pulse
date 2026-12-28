@@ -5,6 +5,7 @@ import { AlertsAPI } from '@/api/alerts';
 import { eventBus } from '@/stores/events';
 import type { AlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
 import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
+import { getOrgID } from '@/utils/apiClient';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { buildAlertHistoryParams } from './alertHistoryModel';
 import type { Override } from './types';
@@ -113,13 +114,19 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     // A slower previous refresh must not replace a newer notification state.
     // Increment even for an empty alert set to invalidate outstanding requests.
     const requestVersion = ++diagnosisRequestVersion;
+    const expectedOrg = getOrgID() || 'default';
     if (activeAlerts().length === 0) {
       setDeliveryDiagnoses({});
       return;
     }
     try {
       const list = await AlertsAPI.getDeliveryDiagnoses();
-      if (diagnosisStateDisposed || requestVersion !== diagnosisRequestVersion) return;
+      if (
+        diagnosisStateDisposed ||
+        requestVersion !== diagnosisRequestVersion ||
+        (getOrgID() || 'default') !== expectedOrg
+      )
+        return;
       const next: Record<string, AlertDeliveryDiagnosis> = {};
       for (const diagnosis of list) {
         next[diagnosis.alertIdentifier || diagnosis.alertId] = diagnosis;
@@ -149,16 +156,25 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
   let historyRequestVersion = 0;
   const refreshRecentHistory = async () => {
     const requestVersion = ++historyRequestVersion;
+    const expectedOrg = getOrgID() || 'default';
     try {
       const history = await AlertsAPI.getHistory(buildAlertHistoryParams('24h'));
-      if (diagnosisStateDisposed || requestVersion !== historyRequestVersion) return;
+      if (
+        diagnosisStateDisposed ||
+        requestVersion !== historyRequestVersion ||
+        (getOrgID() || 'default') !== expectedOrg
+      )
+        return;
       setRecentHistory(history ?? []);
     } catch {
       // Keep the last snapshot, or the unknown total.
     }
   };
   const unsubscribeOrgSwitched = eventBus.on('org_switched', () => {
+    ++diagnosisRequestVersion;
+    setDeliveryDiagnoses({});
     setRecentHistory(null);
+    void refreshDeliveryDiagnoses();
     void refreshRecentHistory();
   });
   onCleanup(unsubscribeOrgSwitched);

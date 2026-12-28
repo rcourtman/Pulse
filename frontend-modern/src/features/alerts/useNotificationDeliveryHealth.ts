@@ -2,11 +2,15 @@ import { batch, createMemo, createSignal, onCleanup } from 'solid-js';
 
 import { NotificationsAPI, type NotificationHealth } from '@/api/notifications';
 import { RelayAPI } from '@/api/relay';
+import { eventBus } from '@/stores/events';
 import { hasFeature, loadRuntimeCapabilities } from '@/stores/license';
 import { notificationStore } from '@/stores/notifications';
-import { sessionCanReadRelaySettings } from '@/stores/sessionSettingsCapabilities';
+import {
+  sessionCanReadNotificationHealth,
+  sessionCanReadRelaySettings,
+} from '@/stores/sessionSettingsCapabilities';
+import { getOrgID, type APIContextOptions } from '@/utils/apiClient';
 import { logger } from '@/utils/logger';
-import type { APIContextOptions } from '@/utils/apiClient';
 
 /** Whether alerts are pushed to Pulse Mobile, or `unknown` when Pulse cannot say. */
 export type PhonePushes = 'on' | 'off' | 'unknown';
@@ -46,24 +50,37 @@ export function useNotificationDeliveryHealth(options?: {
   const [phonePushes, setPhonePushes] = createSignal<PhonePushes>('unknown');
   // A request already sent is not cancelled on navigation. Its retired view
   // must not publish a toast or start follow-up reads in the replacement view.
+  const pinnedOrg = options?.requestOptions?.expectedOrgID;
   let disposed = false;
-  onCleanup(() => {
-    disposed = true;
-  });
+  let workspaceGeneration = 0;
+  let hasRequestedHealth = false;
 
   // Mount, configuration retry and queue actions can overlap. Only the latest
   // requested snapshot owns health and loading state, regardless of completion order.
   let latestHealthRequest = 0;
+  const currentOrg = () => pinnedOrg ?? (getOrgID() || 'default');
+  const requestOptionsFor = (expectedOrg: string): APIContextOptions => ({
+    ...options?.requestOptions,
+    expectedOrgID: expectedOrg,
+  });
   const isCurrentReader = () => !disposed && options?.isCurrentReader?.() !== false;
-  const ownsHealthRequest = (request: number) =>
-    isCurrentReader() && request === latestHealthRequest;
+  const ownsWorkspace = (generation: number, expectedOrg: string) =>
+    isCurrentReader() &&
+    generation === workspaceGeneration &&
+    (pinnedOrg !== undefined || (getOrgID() || 'default') === expectedOrg);
+  const ownsHealthRequest = (request: number, generation: number, expectedOrg: string) =>
+    ownsWorkspace(generation, expectedOrg) && request === latestHealthRequest;
   const loadDeliveryHealth = async () => {
     if (!isCurrentReader()) return;
+    hasRequestedHealth = true;
+    const generation = workspaceGeneration;
+    const expectedOrg = currentOrg();
+    const requestOptions = requestOptionsFor(expectedOrg);
     const request = ++latestHealthRequest;
     setRefreshingDeliveryHealth(true);
     try {
-      const health = await NotificationsAPI.getHealth(options?.requestOptions);
-      if (!ownsHealthRequest(request)) return;
+      const health = await NotificationsAPI.getHealth(requestOptions);
+      if (!ownsHealthRequest(request, generation, expectedOrg)) return;
       // Snapshot and availability change together. Set one at a time and
       // deliveryNeedsAttention reads a half-updated pair (no health, not yet
       // unavailable), briefly unmounting the warning and everything it holds.
@@ -72,21 +89,25 @@ export function useNotificationDeliveryHealth(options?: {
         setDeliveryHealthUnavailable(health.queue.status === 'unavailable');
       });
     } catch (error) {
-      if (!ownsHealthRequest(request)) return;
+      if (!ownsHealthRequest(request, generation, expectedOrg)) return;
       logger.error('Failed to load notification delivery health', error);
       batch(() => {
         setDeliveryHealth(null);
         setDeliveryHealthUnavailable(true);
       });
     } finally {
-      if (ownsHealthRequest(request)) {
+      if (ownsHealthRequest(request, generation, expectedOrg)) {
         setLoadedOnce(true);
         setRefreshingDeliveryHealth(false);
       }
     }
-    if (!ownsHealthRequest(request) || !hasNoCountedDestination(deliveryHealth())) return;
-    const pushes = await readPhonePushes(options?.requestOptions);
-    if (ownsHealthRequest(request)) setPhonePushes(pushes);
+    if (
+      !ownsHealthRequest(request, generation, expectedOrg) ||
+      !hasNoCountedDestination(deliveryHealth())
+    )
+      return;
+    const pushes = await readPhonePushes(requestOptions);
+    if (ownsHealthRequest(request, generation, expectedOrg)) setPhonePushes(pushes);
   };
 
   // Only a queue the server itself calls degraded, or one it cannot report on,
@@ -115,14 +136,16 @@ export function useNotificationDeliveryHealth(options?: {
     ++latestAction;
     setQueueActionFeedback(null);
   };
-  const refreshAfterAction = async (action: number) => {
-    if (!isCurrentReader()) return;
+  const refreshAfterAction = async (action: number, generation: number, expectedOrg: string) => {
+    if (!ownsWorkspace(generation, expectedOrg)) return;
     await Promise.all([
       loadDeliveryHealth(),
       Promise.resolve()
-        .then(() => (!isCurrentReader() ? undefined : options?.onAfterQueueAction?.()))
+        .then(() =>
+          !ownsWorkspace(generation, expectedOrg) ? undefined : options?.onAfterQueueAction?.(),
+        )
         .catch((error) => {
-          if (!isCurrentReader()) return;
+          if (!ownsWorkspace(generation, expectedOrg)) return;
           logger.error(
             'Failed to refresh notification activity after accepted queue action',
             error,
@@ -139,61 +162,94 @@ export function useNotificationDeliveryHealth(options?: {
   const [retryingTerminalFailures, setRetryingTerminalFailures] = createSignal(false);
   const [dismissingTerminalFailures, setDismissingTerminalFailures] = createSignal(false);
 
-  const retryTerminalFailures = async () => {
+  const runTerminalFailureAction = async (config: {
+    execute: (requestOptions: APIContextOptions) => Promise<{ affected: number }>;
+    setBusy: (busy: boolean) => void;
+    successMessage: (affected: number) => string;
+    logError: string;
+    errorMessage: string;
+  }) => {
     if (!isCurrentReader()) return;
     const queue = deliveryHealth()?.queue;
-    const count = (queue?.failed ?? 0) + (queue?.deadLetter ?? 0);
-    if (count <= 0) {
-      return;
-    }
+    if ((queue?.failed ?? 0) + (queue?.deadLetter ?? 0) <= 0) return;
+    const generation = workspaceGeneration;
+    const expectedOrg = currentOrg();
     const action = ++latestAction;
     setQueueActionFeedback(null);
-    setRetryingTerminalFailures(true);
+    config.setBusy(true);
     try {
-      const result = await NotificationsAPI.retryTerminalFailures(options?.requestOptions);
-      if (!isCurrentReader()) return;
-      notificationStore.success(
-        `${result.affected} retained ${result.affected === 1 ? 'delivery' : 'deliveries'} queued for retry.`,
-      );
-      await refreshAfterAction(action);
+      const result = await config.execute(requestOptionsFor(expectedOrg));
+      if (!ownsWorkspace(generation, expectedOrg)) return;
+      notificationStore.success(config.successMessage(result.affected));
+      await refreshAfterAction(action, generation, expectedOrg);
     } catch (error) {
-      if (!isCurrentReader()) return;
-      logger.error('Failed to retry retained notification deliveries', error);
-      if (action === latestAction)
-        setQueueActionFeedback('Unable to retry retained notification deliveries.');
-      notificationStore.error('Unable to retry retained notification deliveries.');
+      if (!ownsWorkspace(generation, expectedOrg)) return;
+      logger.error(config.logError, error);
+      if (action === latestAction) setQueueActionFeedback(config.errorMessage);
+      notificationStore.error(config.errorMessage);
     } finally {
-      if (isCurrentReader()) setRetryingTerminalFailures(false);
+      if (ownsWorkspace(generation, expectedOrg)) config.setBusy(false);
     }
   };
 
-  const dismissTerminalFailures = async () => {
-    if (!isCurrentReader()) return;
-    const queue = deliveryHealth()?.queue;
-    const count = (queue?.failed ?? 0) + (queue?.deadLetter ?? 0);
-    if (count <= 0) {
-      return;
-    }
-    const action = ++latestAction;
-    setQueueActionFeedback(null);
-    setDismissingTerminalFailures(true);
-    try {
-      const result = await NotificationsAPI.dismissTerminalFailures(options?.requestOptions);
-      if (!isCurrentReader()) return;
-      notificationStore.success(
-        `${result.affected} retained ${result.affected === 1 ? 'failure' : 'failures'} dismissed.`,
-      );
-      await refreshAfterAction(action);
-    } catch (error) {
-      if (!isCurrentReader()) return;
-      logger.error('Failed to dismiss retained notification failures', error);
-      if (action === latestAction)
-        setQueueActionFeedback('Unable to dismiss retained notification failures.');
-      notificationStore.error('Unable to dismiss retained notification failures.');
-    } finally {
-      if (isCurrentReader()) setDismissingTerminalFailures(false);
-    }
-  };
+  const retryTerminalFailures = () =>
+    runTerminalFailureAction({
+      execute: (requestOptions) => NotificationsAPI.retryTerminalFailures(requestOptions),
+      setBusy: setRetryingTerminalFailures,
+      successMessage: (affected) =>
+        `${affected} retained ${affected === 1 ? 'delivery' : 'deliveries'} queued for retry.`,
+      logError: 'Failed to retry retained notification deliveries',
+      errorMessage: 'Unable to retry retained notification deliveries.',
+    });
+
+  const dismissTerminalFailures = () =>
+    runTerminalFailureAction({
+      execute: (requestOptions) => NotificationsAPI.dismissTerminalFailures(requestOptions),
+      setBusy: setDismissingTerminalFailures,
+      successMessage: (affected) =>
+        `${affected} retained ${affected === 1 ? 'failure' : 'failures'} dismissed.`,
+      logError: 'Failed to dismiss retained notification failures',
+      errorMessage: 'Unable to dismiss retained notification failures.',
+    });
+
+  // Long-lived surfaces (such as Summary) stay mounted across org switches,
+  // so clear the previous org's banner synchronously and reload for the new
+  // org on the next microtask unless this owner disposes during the switch.
+  const unsubscribeOrgSwitched =
+    pinnedOrg === undefined
+      ? eventBus.on('org_switched', () => {
+          const generation = ++workspaceGeneration;
+          ++latestHealthRequest;
+          ++latestAction;
+          batch(() => {
+            setDeliveryHealth(null);
+            setDeliveryHealthUnavailable(false);
+            setRefreshingDeliveryHealth(false);
+            setLoadedOnce(false);
+            setPhonePushes('unknown');
+            setQueueActionFeedback(null);
+            setRetryingTerminalFailures(false);
+            setDismissingTerminalFailures(false);
+          });
+          if (hasRequestedHealth) {
+            queueMicrotask(() => {
+              if (
+                disposed ||
+                generation !== workspaceGeneration ||
+                !sessionCanReadNotificationHealth()
+              ) {
+                return;
+              }
+              void loadDeliveryHealth();
+            });
+          }
+        })
+      : undefined;
+
+  onCleanup(() => {
+    disposed = true;
+    unsubscribeOrgSwitched?.();
+  });
 
   return {
     queueActionFeedback,

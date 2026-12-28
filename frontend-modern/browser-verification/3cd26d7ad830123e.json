@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "7ea6773c19f30e4b7f65efede0573b5304e94a8f",
+  "verified_at": "2026-12-28T09:37:31Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/useAlertOverviewState.ts",
+    "frontend-modern/src/features/alerts/useNotificationDeliveryHealth.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/useAlertOverviewState.ts": "911f54021b464a0ce71a487f11cd9b90ff78c467b3aeb696d0785f5e402a8421",
+    "frontend-modern/src/features/alerts/useNotificationDeliveryHealth.ts": "5247827ccd7b4c73e09ff7c0ba9c140e6982b707fa4212208dcc442d2387227b"
+  },
+  "routes": [
+    "/summary",
+    "/alerts"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Comparable before (base 7ea6773c19f) and after production Vite bundles served over local HTTP with fixture multi-org APIs and WebSocket state in headless Chromium 141.0.7390.37 across desktop light/dark (1280x900) and mobile light (390x844).",
+    "Before on /summary (1280x900 light, 1280x900 dark, 390x844 light): switching #org-switcher-select from Acme North (org-alpha, degraded delivery queue) to Beacon South (org-beta, healthy with 2 destinations) updated Systems to pve-south but left the Alerts tile stuck on Acme North's amber warning ('Some are failing to send') with only one /api/notifications/health request (org-alpha).",
+    "After on /summary (1280x900 light, 1280x900 dark, 390x844 light): switching from Acme North to Beacon South synchronously clears stale state and reloads /api/notifications/health for org-beta, updating the Alerts tile to the green healthy state ('Sent to 2 destinations') with zero horizontal overflow and zero page or console errors.",
+    "Before and after on /alerts (1280x900 light, 390x844 light, alertsEnabled: false): switching from Acme North (degraded banner visible) to Beacon South clears the degraded banner cleanly and issues exactly one /api/notifications/health call per org (no duplicate request from the unmounting OverviewTab) with zero overflow and zero page or console errors."
+  ],
+  "interactions": [
+    "Loaded /summary and waited for Acme North's degraded 'Some are failing to send' Alerts tile, then selected Beacon South (org-beta) in #org-switcher-select and verified DOM text, /api/notifications/health org headers, and before/after screenshots.",
+    "Loaded /alerts with alertsEnabled: false and waited for Acme North's 'Notification delivery needs attention' banner, then selected Beacon South (org-beta) in #org-switcher-select and verified banner dismissal, single org-beta health reload, and screenshots."
+  ]
+}
