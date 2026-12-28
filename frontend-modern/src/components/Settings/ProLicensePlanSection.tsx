@@ -18,10 +18,13 @@ import {
   getLicenseStatusLoadingState,
   getNoActiveSelfHostedActivationState,
   PULSE_PRO_MANAGE_BILLING_URL,
+  PULSE_PRO_RETRIEVE_LICENSE_URL,
   type SelfHostedPatrolControlActionIntent,
   type SelfHostedPlanComparisonCardPresentation,
 } from '@/utils/licensePresentation';
 import { isExternalUpgradeHref, type UpgradeDestination } from '@/utils/upgradeNavigation';
+import { rememberPlanTask } from '@/utils/pricingHandoff';
+import { focusLicenseKey } from './SelfHostedCommercialRecoverySection';
 import { SELF_HOSTED_PRO_BILLING_PRESENTATION } from './selfHostedBillingPresentation';
 import { CommercialStatGrid } from './CommercialBillingSections';
 
@@ -56,7 +59,7 @@ interface ProLicensePlanSectionProps {
     highlights: string[];
     actionLabel?: string;
     actionUrl?: string;
-    actionIntent?: SelfHostedPatrolControlActionIntent;
+    actionIntent?: SelfHostedPatrolControlActionIntent | 'return_to_task';
   } | null;
   commercialMigrationNotice: Notice | null;
   commercialPlanModel: {
@@ -93,6 +96,7 @@ interface ProLicensePlanSectionProps {
   hasLicenseDetails: boolean;
   loading: boolean;
   onReload: () => void;
+  onCheckoutStart?: () => void;
   planComparisonSummary: {
     cards: SelfHostedPlanComparisonCardPresentation[];
     action: {
@@ -192,7 +196,7 @@ const getDockerSwitchSteps = (docker: DockerUpdateCommands): DockerSwitchStep[] 
           id: 'login',
           title: 'Sign in to the Pulse Pro registry',
           command: loginPrompt,
-          note: 'Enter your activation key at Docker’s hidden Password prompt. The pull is refused until you have signed in.',
+          note: 'Enter your activation key at Docker’s hidden Password prompt.',
         }
       : {
           id: 'login',
@@ -234,7 +238,10 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
     if (!action) {
       return null;
     }
-    if (props.activationSuccessSummary?.actionIntent === action.actionIntent) {
+    if (
+      props.activationSuccessSummary?.actionIntent === 'return_to_task' ||
+      props.activationSuccessSummary?.actionIntent === action.actionIntent
+    ) {
       return null;
     }
     return action;
@@ -260,7 +267,15 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
           <div
             role="status"
             aria-live="polite"
-            class={`mb-4 rounded-md border p-3 text-sm ${summary().tone}`}
+            tabIndex={-1}
+            ref={(element) =>
+              queueMicrotask(() => {
+                if (!element.isConnected) return;
+                element.focus({ preventScroll: true });
+                element.scrollIntoView?.({ block: 'start' });
+              })
+            }
+            class={`mb-4 scroll-mt-16 rounded-md border p-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${summary().tone}`}
           >
             <p class="font-medium">{summary().title}</p>
             <p class="mt-1 text-xs opacity-90">{summary().body}</p>
@@ -274,6 +289,9 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
               {(action) => (
                 <ButtonLink
                   href={action().href}
+                  onClick={() => {
+                    if (summary().actionIntent === 'return_to_task') rememberPlanTask(null);
+                  }}
                   target={isExternalUpgradeHref(action().href) ? '_blank' : undefined}
                   variant="outline"
                   size="settingsActionXs"
@@ -315,6 +333,17 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
                   size="settingsActionXs"
                   class="mt-3 gap-1"
                   destination={action().destination}
+                  onClick={(event) => {
+                    if (action().destination.hardNavigation) {
+                      props.onCheckoutStart?.();
+                      return;
+                    }
+                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                    // An interrupted return already owns this recovery URL.
+                    // Do not scroll back to the top after focusing its field.
+                    if (event.currentTarget.href === window.location.href) event.preventDefault();
+                    focusLicenseKey();
+                  }}
                 >
                   {action().label}
                 </UpgradeButtonLink>
@@ -328,11 +357,15 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
           <div class={`mb-4 rounded-md border p-3 text-sm ${prompt().tone}`}>
             <p class="font-medium">{prompt().title}</p>
             <p class="mt-1 text-xs opacity-90">{prompt().body}</p>
+            <Show when={props.planComparisonSummary.cards[0]?.runtimeNote}>
+              {(note) => <p class="mt-2 text-sm">{note()}</p>}
+            </Show>
             <UpgradeButtonLink
               variant="outline"
               size="settingsActionXs"
               class="mt-3 gap-1"
               destination={prompt().actionDestination}
+              onClick={props.onCheckoutStart}
             >
               {prompt().actionLabel}
             </UpgradeButtonLink>
@@ -585,12 +618,35 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
                                     )}
                                   </Show>
                                   <Show when={step.note}>
-                                    <p class="text-xs text-muted">{step.note}</p>
+                                    <p class="text-xs text-muted">
+                                      {step.note}
+                                      <Show when={step.id === 'login' && step.command}>
+                                        {' '}
+                                        Need a key?{' '}
+                                        <ExternalTextLink href={PULSE_PRO_RETRIEVE_LICENSE_URL}>
+                                          Get an activation key
+                                        </ExternalTextLink>{' '}
+                                        with your purchase email.
+                                      </Show>
+                                    </p>
                                   </Show>
                                 </div>
                               )}
                             </For>
+                            <p class="text-sm text-base-content">
+                              After the container restarts, refresh Plans to check that Pulse Pro is
+                              running.
+                            </p>
                             <div class="flex flex-wrap items-center gap-2">
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="settingsActionXs"
+                                disabled={props.loading}
+                                onClick={props.onReload}
+                              >
+                                Refresh Plans
+                              </Button>
                               <ButtonLink
                                 href={action().actionUrl}
                                 target="_blank"
@@ -750,6 +806,14 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
                     <div class="min-w-0">
                       <h3 class="text-lg font-semibold text-base-content">{card.title}</h3>
                       <p class="mt-1 text-sm text-muted">{card.tagline}</p>
+                      <Show when={card.runtimeNote}>
+                        <p
+                          class="mt-3 text-sm text-base-content"
+                          data-testid="plan-card-runtime-note"
+                        >
+                          {card.runtimeNote}
+                        </p>
+                      </Show>
                     </div>
                     <div class="flex shrink-0 flex-col gap-3 sm:items-end sm:text-right">
                       <div>
@@ -758,7 +822,11 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
                       </div>
                       <Show when={props.planComparisonSummary.action}>
                         {(action) => (
-                          <UpgradeButtonLink variant="primary" destination={action().destination}>
+                          <UpgradeButtonLink
+                            variant="primary"
+                            destination={action().destination}
+                            onClick={props.onCheckoutStart}
+                          >
                             {card.actionLabel ?? action().label}
                           </UpgradeButtonLink>
                         )}
@@ -789,14 +857,6 @@ export const ProLicensePlanSection: Component<ProLicensePlanSectionProps> = (pro
                       )}
                     </For>
                   </div>
-                  <Show when={card.runtimeNote}>
-                    <p
-                      class="border-t border-blue-100 px-5 py-3 text-xs text-muted dark:border-blue-900"
-                      data-testid="plan-card-runtime-note"
-                    >
-                      {card.runtimeNote}
-                    </p>
-                  </Show>
                 </section>
               )}
             </For>

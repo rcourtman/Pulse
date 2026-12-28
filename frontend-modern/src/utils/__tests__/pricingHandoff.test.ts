@@ -1,7 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { SESSION_STORAGE_KEYS, STORAGE_KEYS } from '@/utils/localStorage';
 import { SELF_HOSTED_FEATURE_CATALOG } from '@/utils/selfHostedFeatureCatalog.generated';
 import {
   getManagedHostingRequestUrl,
+  rememberPlanTask,
+  beginPlanCheckout,
+  getPlanCheckoutRecovery,
+  takePlanCheckoutTask,
+  readPlanTask,
   getSelfHostedPurchaseStartUrl,
   getSelfHostedBillingHref,
   getSelfHostedBillingPlanDetail,
@@ -31,6 +37,118 @@ import {
 } from '@/utils/pricingHandoff';
 
 describe('pricingHandoff', () => {
+  it('keeps an allowlisted task in this tab and sends no task information to checkout', () => {
+    const key = SESSION_STORAGE_KEYS.SELF_HOSTED_PLAN_TASK;
+    try {
+      rememberPlanTask('roles');
+      expect(sessionStorage.getItem(key)).toBe('roles');
+      expect(localStorage.getItem(key)).toBeNull();
+      expect(readPlanTask()).toBe('roles');
+      expect(getSelfHostedPurchaseStartUrl('self_hosted_plan')).toBe(
+        '/auth/license-purchase-start?feature=self_hosted_plan',
+      );
+      for (const invalid of [
+        'https://example.invalid',
+        '//example.invalid',
+        '/settings/security-roles',
+        'constructor',
+      ]) {
+        sessionStorage.setItem(key, invalid);
+        expect(readPlanTask()).toBeUndefined();
+      }
+    } finally {
+      rememberPlanTask(null);
+    }
+    expect(sessionStorage.getItem(key)).toBeNull();
+  });
+
+  it('carries only a live checkout task across a detached return, once', () => {
+    const key = STORAGE_KEYS.PENDING_PLAN_CHECKOUT;
+    try {
+      rememberPlanTask('webhooks');
+      beginPlanCheckout();
+      expect(Object.keys(JSON.parse(localStorage.getItem(key)!)).sort()).toEqual(['task', 'until']);
+      // The detached tab has a different sessionStorage area.
+      rememberPlanTask(null);
+      expect(takePlanCheckoutTask(null)).toBeUndefined();
+      expect(takePlanCheckoutTask('activated')).toBe('webhooks');
+      expect(readPlanTask()).toBe('webhooks');
+      expect(localStorage.getItem(key)).toBeNull();
+      rememberPlanTask(null);
+      expect(takePlanCheckoutTask('activated')).toBeUndefined();
+      for (const pending of [
+        { task: 'users', until: Date.now() - 1 },
+        { task: 'users', until: Date.now() + 24 * 3600_000 },
+        { task: 'https://example.invalid', until: Date.now() + 600_000 },
+      ]) {
+        localStorage.setItem(key, JSON.stringify(pending));
+        expect(takePlanCheckoutTask('activated')).toBeUndefined();
+        expect(localStorage.getItem(key)).toBeNull();
+      }
+    } finally {
+      localStorage.removeItem(key);
+      rememberPlanTask(null);
+    }
+  });
+
+  it('still opens Plans when browser storage is unavailable', () => {
+    vi.stubGlobal('sessionStorage', undefined);
+    vi.stubGlobal('localStorage', undefined);
+    try {
+      expect(() => rememberPlanTask('audit')).not.toThrow();
+      expect(() => beginPlanCheckout()).not.toThrow();
+      expect(takePlanCheckoutTask('activated')).toBeUndefined();
+      expect(readPlanTask()).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('leaves a pending checkout intact when an unrelated arrival is opened', () => {
+    const key = STORAGE_KEYS.PENDING_PLAN_CHECKOUT;
+    try {
+      rememberPlanTask('roles');
+      beginPlanCheckout();
+      const pending = localStorage.getItem(key);
+      rememberPlanTask(null);
+      const result = getSelfHostedBillingPurchaseArrival('?purchase=failed%20again&extra=ignored');
+      expect(result).toBeNull();
+      expect(takePlanCheckoutTask(result)).toBeUndefined();
+      expect(localStorage.getItem(key)).toBe(pending);
+      expect(getPlanCheckoutRecovery(pending)).toBeNull();
+    } finally {
+      localStorage.removeItem(key);
+      rememberPlanTask(null);
+    }
+  });
+
+  it.each(['expired', 'failed'] as const)(
+    'shares %s recovery until key entry without extending the original checkout',
+    (arrival) => {
+      const key = STORAGE_KEYS.PENDING_PLAN_CHECKOUT;
+      try {
+        rememberPlanTask('users');
+        beginPlanCheckout();
+        const { until } = JSON.parse(localStorage.getItem(key)!);
+        rememberPlanTask(null);
+        const result = getSelfHostedBillingPurchaseArrival(
+          `?purchase=%20${arrival}%20&extra=ignored`,
+        );
+        expect(takePlanCheckoutTask(result)).toBe('users');
+        const raw = localStorage.getItem(key)!;
+        expect(JSON.parse(raw)).toEqual({ task: 'users', until, recovery: arrival });
+        expect(getPlanCheckoutRecovery(raw)).toBe(arrival);
+        expect(takePlanCheckoutTask('manual')).toBe('users');
+        expect(localStorage.getItem(key)).toBeNull();
+        expect(getPlanCheckoutRecovery('invalid')).toBeNull();
+        expect(getPlanCheckoutRecovery(JSON.stringify({ recovery: 'activated' }))).toBeNull();
+      } finally {
+        localStorage.removeItem(key);
+        rememberPlanTask(null);
+      }
+    },
+  );
+
   it('does not keep a special in-product monitored-system pricing route', () => {
     expect(getUpgradeFallbackDestination('max_monitored_systems')).toBe(
       getSelfHostedPurchaseStartUrl('max_monitored_systems'),

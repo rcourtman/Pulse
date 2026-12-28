@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
+import { Route, Router } from '@solidjs/router';
 import { Dynamic } from 'solid-js/web';
 
 import { RolesPanel } from '../RolesPanel';
 import { UserAssignmentsPanel } from '../UserAssignmentsPanel';
 
 const hasFeatureMock = vi.fn();
+const runtimeBlocked = vi.fn();
 const getRuntimeLimitMock = vi.fn();
 const loadLicenseStatusMock = vi.fn();
 const loadCommercialPostureMock = vi.fn();
@@ -36,6 +38,7 @@ function deferred<T>() {
 }
 
 vi.mock('@/stores/license', () => ({
+  isRuntimeCapabilityBlocked: (...args: unknown[]) => runtimeBlocked(...args),
   getRuntimeLimit: (...args: unknown[]) => getRuntimeLimitMock(...args),
   hasFeature: (...args: unknown[]) => hasFeatureMock(...args),
   loadRuntimeCapabilities: (...args: unknown[]) => loadLicenseStatusMock(...args),
@@ -92,6 +95,7 @@ describe('RBAC paywall settings panels', () => {
   beforeEach(() => {
     runtimeReady = () => true;
     hasFeatureMock.mockReset();
+    runtimeBlocked.mockReset().mockReturnValue(false);
     getRuntimeLimitMock.mockReset();
     loadLicenseStatusMock.mockReset();
     loadCommercialPostureMock.mockReset();
@@ -140,6 +144,43 @@ describe('RBAC paywall settings panels', () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it.each([
+    ['Roles', RolesPanel, 'Your license includes custom roles.'],
+    ['Users', UserAssignmentsPanel, 'Your license includes user access controls.'],
+  ] as const)(
+    'sends a licensed %s user to the runtime switch without another purchase',
+    async (_, Panel, message) => {
+      hasFeatureMock.mockReturnValue(false);
+      runtimeBlocked.mockImplementation(
+        (feature, reason) => feature === 'rbac' && reason === 'paid_runtime_required',
+      );
+
+      render(() => (
+        <Router>
+          <Route path="/" component={() => <Panel />} />
+        </Router>
+      ));
+      const action = await screen.findByRole('link', { name: 'Switch to Pulse Pro' });
+      expect(action).toHaveAttribute('href', '/settings/pulse-intelligence/billing/plan');
+      expect(action).not.toHaveAttribute('target');
+      expect(screen.getByText(message, { exact: false })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'View plans' })).toBeNull();
+      expect(getRolesMock).not.toHaveBeenCalled();
+      expect(getUsersMock).not.toHaveBeenCalled();
+      expect(loadCommercialPostureMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps runtime instructions out of hidden commercial sessions', async () => {
+    hasFeatureMock.mockReturnValue(false);
+    runtimeBlocked.mockReturnValue(true);
+    presentationPolicyHidesUpgradePromptsMock.mockReturnValue(true);
+    render(() => <RolesPanel />);
+    expect(await screen.findByText('Custom Roles')).toBeInTheDocument();
+    expect(screen.queryByText(/Pulse Pro runtime required/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Switch to Pulse Pro' })).toBeNull();
   });
 
   it('shows the roles paywall for free entitlements and does not load RBAC roles', async () => {

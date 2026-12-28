@@ -1,3 +1,4 @@
+import { rememberPlanTask } from '@/utils/pricingHandoff';
 import { Component, For, Show } from 'solid-js';
 import { Button } from '@/components/shared/Button';
 import { Card } from '@/components/shared/Card';
@@ -12,7 +13,6 @@ import { UpgradeButtonLink } from '@/components/shared/UpgradeLink';
 import { SuggestProfileModal } from './SuggestProfileModal';
 import { KNOWN_SETTINGS, type SelectSetting, type StringSetting } from './agentProfileSettings';
 import {
-  getAgentProfilesFeatureGateCopy,
   getAgentProfileAssignmentsEmptyState,
   getAgentProfilesEmptyState,
 } from '@/utils/agentProfilesPresentation';
@@ -29,7 +29,6 @@ import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 export const AgentProfilesPanel: Component = () => {
   const now = useRelativeTimeNow();
-  const featureGateCopy = getAgentProfilesFeatureGateCopy();
   const {
     aiAvailable,
     checkingLicense,
@@ -44,7 +43,8 @@ export const AgentProfilesPanel: Component = () => {
     getProfileById,
     getProfileOptionLabel,
     getSettingsCount,
-    getUpgradeActionDestination,
+    featureGateCopy,
+    upgradeDestination,
     handleAssign,
     handleCreate,
     handleDelete,
@@ -66,7 +66,7 @@ export const AgentProfilesPanel: Component = () => {
     unknownKeys,
     updateSetting,
     formatRelativeTime,
-    UPGRADE_ACTION_LABEL,
+    upgradeLabel,
   } = useAgentProfilesPanelState();
 
   // License gate - using Show components for proper SolidJS reactivity
@@ -93,19 +93,22 @@ export const AgentProfilesPanel: Component = () => {
                   <Crown class="w-5 h-5 text-amber-600 dark:text-amber-400" />
                 </div>
                 <div>
-                  <h3 class="text-base font-semibold text-base-content">{featureGateCopy.title}</h3>
-                  <p class="text-sm text-muted">{featureGateCopy.subtitle}</p>
+                  <h3 class="text-base font-semibold text-base-content">
+                    {featureGateCopy().title}
+                  </h3>
+                  <p class="text-sm text-muted">{featureGateCopy().subtitle}</p>
                 </div>
               </div>
-              <p class="text-sm text-muted">{featureGateCopy.body}</p>
+              <p class="text-sm text-muted">{featureGateCopy().body}</p>
               <div class="flex flex-wrap items-center gap-3">
                 <UpgradeButtonLink
-                  destination={getUpgradeActionDestination('agent_profiles')}
+                  destination={upgradeDestination()}
+                  onClick={() => rememberPlanTask('profiles')}
                   tone="warning"
                   mobileFullWidth={false}
                 >
                   <Crown class="w-4 h-4" />
-                  {UPGRADE_ACTION_LABEL}
+                  {upgradeLabel()}
                 </UpgradeButtonLink>
               </div>
             </Card>

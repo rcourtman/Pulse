@@ -5837,6 +5837,13 @@ resolves late` in
 
 ## Current State
 
+`FeatureGateSection` forwards an optional action handler through
+`UpgradeButtonLink`. Roles, Users, Audit Log, Audit Webhooks and Agent Profiles
+record the intended return only when the user follows their action. Plans
+uses the existing disclosure for key entry and focuses the activation summary
+after a successful application. The link remains an ordinary local route.
+Coverage includes `RBACPaywallPanels.test.tsx` and `ProLicensePanel.test.tsx`.
+
 ### Set up with your own AI (27 December 2026)
 
 External agents shows `AISetupPanel` above the MCP setup where

@@ -4,7 +4,16 @@ interface AgentProfilesFeatureGateCopy {
   body: string;
 }
 
-export function getAgentProfilesFeatureGateCopy(): AgentProfilesFeatureGateCopy {
+export function getAgentProfilesFeatureGateCopy(
+  paidRuntimeRequired = false,
+): AgentProfilesFeatureGateCopy {
+  if (paidRuntimeRequired) {
+    return {
+      title: 'Pulse Pro runtime required',
+      subtitle: 'Your license includes agent profiles.',
+      body: 'Switch this install to Pulse Pro to create and assign profiles to your agents.',
+    };
+  }
   return {
     title: 'Agent Profiles',
     subtitle: 'Centralized agent configuration',

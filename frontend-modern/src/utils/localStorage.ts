@@ -141,6 +141,7 @@ export function createLocalStorageStringSignal(
 type LowPriorityNoticeOwner = 'github-star' | 'release-update';
 
 export const SESSION_STORAGE_KEYS = {
+  SELF_HOSTED_PLAN_TASK: 'pulse-self-hosted-plan-task',
   LOW_PRIORITY_NOTICE_OWNER: 'pulse-low-priority-notice-owner',
   // Demo mode signs the visitor in once per browser tab. The value is
   // 'attempted' after the login page has tried, or 'suppressed' after an
@@ -173,6 +174,8 @@ export function reserveLowPriorityNoticeSession(owner: LowPriorityNoticeOwner): 
  */
 // Storage keys used throughout the application
 export const STORAGE_KEYS = {
+  // Temporary, same-origin checkout state for tabs detached by the payment site.
+  PENDING_PLAN_CHECKOUT: 'pulse-pending-plan-checkout',
   // Authentication
   AUTH: 'pulse_auth',
   AUTH_USER: 'pulse_auth_user',

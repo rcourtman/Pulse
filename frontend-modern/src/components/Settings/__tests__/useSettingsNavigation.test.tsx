@@ -4,6 +4,7 @@ import {
   buildSettingsPanelRegistryContext,
   type UseSettingsPanelRegistryParams,
 } from '../settingsPanelRegistryContext';
+import { getPlanTask } from '../selfHostedBillingPresentation';
 import { useSettingsNavigation } from '../useSettingsNavigation';
 
 const presentationPolicyIsReadOnlyMock = vi.hoisted(() => vi.fn(() => false));
@@ -73,6 +74,20 @@ describe('useSettingsNavigation', () => {
     sessionPresentationPolicyResolvedMock.mockReset();
     presentationPolicyIsReadOnlyMock.mockReturnValue(false);
     sessionPresentationPolicyResolvedMock.mockReturnValue(true);
+  });
+
+  it.each([
+    { task: 'roles', tab: 'security-roles' },
+    { task: 'users', tab: 'security-users' },
+    { task: 'audit', tab: 'security-audit' },
+    { task: 'webhooks', tab: 'security-webhooks' },
+    { task: 'profiles', tab: 'infrastructure-systems' },
+  ] as const)('returns from Plans to the $task panel', ({ task, tab }) => {
+    const { pathname, search, hash } = new URL(getPlanTask(task).href, window.location.origin);
+    renderHarness(pathname, search, hash);
+
+    expect(screen.getByTestId('active-tab')).toHaveTextContent(tab);
+    expect(navigateSpy).not.toHaveBeenCalled();
   });
 
   it('lands /settings on reporting inventory when the session is read-only', async () => {

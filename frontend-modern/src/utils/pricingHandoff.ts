@@ -4,6 +4,8 @@ import {
   type UpgradeDestination,
 } from '@/utils/upgradeNavigation';
 
+import { SESSION_STORAGE_KEYS, STORAGE_KEYS } from '@/utils/localStorage';
+
 const DEFAULT_PUBLIC_PRICING_URL =
   'https://pulserelay.pro/pricing?utm_source=pulse&utm_medium=app&utm_campaign=upgrade';
 const DEFAULT_MANAGED_HOSTING_REQUEST_URL =
@@ -40,12 +42,17 @@ type SelfHostedBillingUsageDetail = typeof SELF_HOSTED_PRO_BILLING_COUNTING_RULE
 type SelfHostedBillingPlanDetail = typeof SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL;
 type SelfHostedBillingDetail = SelfHostedBillingUsageDetail | SelfHostedBillingPlanDetail;
 export type SelfHostedBillingPlanIntent = typeof SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_INTENT;
-type SelfHostedBillingPurchaseArrival =
-  | typeof SELF_HOSTED_PRO_BILLING_PURCHASE_ACTIVATED
-  | typeof SELF_HOSTED_PRO_BILLING_PURCHASE_CANCELLED
-  | typeof SELF_HOSTED_PRO_BILLING_PURCHASE_EXPIRED
-  | typeof SELF_HOSTED_PRO_BILLING_PURCHASE_FAILED
-  | typeof SELF_HOSTED_PRO_BILLING_PURCHASE_UNAVAILABLE;
+const PLAN_RECOVERY_STATES = [
+  SELF_HOSTED_PRO_BILLING_PURCHASE_EXPIRED,
+  SELF_HOSTED_PRO_BILLING_PURCHASE_FAILED,
+] as const;
+const PURCHASE_ARRIVALS = [
+  SELF_HOSTED_PRO_BILLING_PURCHASE_ACTIVATED,
+  SELF_HOSTED_PRO_BILLING_PURCHASE_CANCELLED,
+  ...PLAN_RECOVERY_STATES,
+  SELF_HOSTED_PRO_BILLING_PURCHASE_UNAVAILABLE,
+] as const;
+export type SelfHostedBillingPurchaseArrival = (typeof PURCHASE_ARRIVALS)[number];
 
 export const SELF_HOSTED_PRO_BILLING_PLAN_HREF = SELF_HOSTED_PRO_BILLING_PLAN_ROUTE;
 // Where a licensed install still on the community build changes runtime. The
@@ -57,6 +64,101 @@ export const PRO_RUNTIME_SWITCH_HREF = SELF_HOSTED_PRO_BILLING_PLAN_HREF;
 export const PRO_RUNTIME_SWITCH_ACTION_LABEL = 'Switch to Pulse Pro';
 export const SELF_HOSTED_PRO_BILLING_USAGE_HREF = SELF_HOSTED_PRO_BILLING_USAGE_ROUTE;
 export const SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_HREF = `${SELF_HOSTED_PRO_BILLING_PLAN_ROUTE}?${SELF_HOSTED_PRO_BILLING_PLAN_INTENT_QUERY_PARAM}=${SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_INTENT}`;
+
+// A checkout can return in a new tab and switching the server can require a
+// reload. Keep only a fixed task name in this tab, never a URL or license data.
+const PLAN_TASKS = ['roles', 'users', 'audit', 'webhooks', 'profiles'] as const;
+export type SelfHostedPlanTask = (typeof PLAN_TASKS)[number];
+
+export function rememberPlanTask(task: SelfHostedPlanTask | null): void {
+  try {
+    if (task) sessionStorage.setItem(SESSION_STORAGE_KEYS.SELF_HOSTED_PLAN_TASK, task);
+    else sessionStorage.removeItem(SESSION_STORAGE_KEYS.SELF_HOSTED_PLAN_TASK);
+  } catch {
+    // Storage is optional. Plans must still work without it.
+  }
+}
+
+export function readPlanTask(): SelfHostedPlanTask | undefined {
+  try {
+    const task = sessionStorage.getItem(SESSION_STORAGE_KEYS.SELF_HOSTED_PLAN_TASK);
+    return PLAN_TASKS.find((candidate) => candidate === task);
+  } catch {
+    return undefined;
+  }
+}
+
+// A newly opened checkout can lose both its opener and the tab's storage.
+// Share the pending task and any need for key entry within the server's signed
+// callback lifetime (pkg/licensing/purchase_return.go). It grants no access.
+const CHECKOUT_RETURN_WINDOW_MS = 2 * 60 * 60 * 1000;
+
+export function beginPlanCheckout(): void {
+  try {
+    localStorage.setItem(
+      STORAGE_KEYS.PENDING_PLAN_CHECKOUT,
+      JSON.stringify({
+        task: readPlanTask(),
+        until: Date.now() + CHECKOUT_RETURN_WINDOW_MS,
+      }),
+    );
+  } catch {
+    // A blocked storage API must not interrupt checkout.
+  }
+}
+
+// Only a locally defined recovery state can be shared with another tab.
+function planRecoveryState(result: unknown) {
+  return PLAN_RECOVERY_STATES.find((state) => state === result);
+}
+
+export function isPlanRecovery(result: unknown): result is (typeof PLAN_RECOVERY_STATES)[number] {
+  return planRecoveryState(result) !== undefined;
+}
+
+export function getPlanCheckoutRecovery(value: string | null) {
+  if (!value) return null;
+  try {
+    return planRecoveryState(JSON.parse(value)?.recovery) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function takePlanCheckoutTask(
+  arrival: SelfHostedBillingPurchaseArrival | 'manual' | null,
+): SelfHostedPlanTask | undefined {
+  const current = readPlanTask();
+  const key = STORAGE_KEYS.PENDING_PLAN_CHECKOUT;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return current;
+    const pending = JSON.parse(raw);
+    const remaining = typeof pending?.until === 'number' ? pending.until - Date.now() : 0;
+    const live = remaining > 0 && remaining <= CHECKOUT_RETURN_WINDOW_MS;
+    if (!arrival) {
+      if (!live) localStorage.removeItem(key);
+      return current;
+    }
+    const pendingTask = live ? PLAN_TASKS.find((value) => value === pending?.task) : undefined;
+    const task = current ?? pendingTask;
+    if (task) rememberPlanTask(task);
+    const recovery = planRecoveryState(arrival);
+    if (recovery) {
+      // The buyer may still have paid. Send the original Plans tab to key
+      // entry too. Applying the key later clears this marker in both tabs.
+      localStorage.setItem(
+        key,
+        JSON.stringify({ task: pendingTask, until: live ? pending.until : 0, recovery }),
+      );
+    } else {
+      localStorage.removeItem(key);
+    }
+    return task;
+  } catch {
+    return current;
+  }
+}
 
 const IN_PRODUCT_PRICING_DESTINATIONS: Record<string, string> = {
   self_hosted_plan: SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_HREF,
@@ -215,16 +317,7 @@ export function getSelfHostedBillingPurchaseArrival(
   search: string,
 ): SelfHostedBillingPurchaseArrival | null {
   const purchase = billingSearch(search).get(SELF_HOSTED_PRO_BILLING_PURCHASE_QUERY_PARAM)?.trim();
-  switch (purchase) {
-    case SELF_HOSTED_PRO_BILLING_PURCHASE_ACTIVATED:
-    case SELF_HOSTED_PRO_BILLING_PURCHASE_CANCELLED:
-    case SELF_HOSTED_PRO_BILLING_PURCHASE_EXPIRED:
-    case SELF_HOSTED_PRO_BILLING_PURCHASE_FAILED:
-    case SELF_HOSTED_PRO_BILLING_PURCHASE_UNAVAILABLE:
-      return purchase;
-    default:
-      return null;
-  }
+  return PURCHASE_ARRIVALS.find((state) => state === purchase) ?? null;
 }
 
 export function getSelfHostedBillingHref(

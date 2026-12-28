@@ -1,3 +1,4 @@
+import { rememberPlanTask } from '@/utils/pricingHandoff';
 import { Show } from 'solid-js';
 import Shield from 'lucide-solid/icons/shield';
 import RefreshCw from 'lucide-solid/icons/refresh-cw';
@@ -237,6 +238,7 @@ export default function AuditLogPanel(props: AuditLogPanelProps) {
               <div class="flex flex-col items-center gap-2">
                 <UpgradeButtonLink
                   destination={upgradeDestination()}
+                  onClick={() => rememberPlanTask('audit')}
                   mobileFullWidth={false}
                   tone={paidRuntimeRequired() ? 'warning' : 'primary'}
                 >

@@ -1,0 +1,112 @@
+{
+  "base_sha": "5c85410baef5bf0bba6e8271f5662d427a6cb459",
+  "version": 1,
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/AgentProfilesPanel.tsx",
+    "frontend-modern/src/components/Settings/AuditLogPanel.tsx",
+    "frontend-modern/src/components/Settings/AuditWebhookPanel.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx",
+    "frontend-modern/src/components/Settings/ProLicensePanel.tsx",
+    "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx",
+    "frontend-modern/src/components/Settings/RBACFeatureGateSection.tsx",
+    "frontend-modern/src/components/Settings/RolesPanel.tsx",
+    "frontend-modern/src/components/Settings/SelfHostedCommercialRecoverySection.tsx",
+    "frontend-modern/src/components/Settings/UserAssignmentsPanel.tsx",
+    "frontend-modern/src/components/Settings/infrastructureWorkspaceModel.ts",
+    "frontend-modern/src/components/Settings/selfHostedBillingPresentation.ts",
+    "frontend-modern/src/components/Settings/useAgentProfilesPanelState.ts",
+    "frontend-modern/src/components/Settings/useProLicensePanelState.ts",
+    "frontend-modern/src/components/Settings/useRBACFeatureGateState.ts",
+    "frontend-modern/src/components/shared/FeatureGateSection.tsx",
+    "frontend-modern/src/utils/agentProfilesPresentation.ts",
+    "frontend-modern/src/utils/licensePresentation.ts",
+    "frontend-modern/src/utils/localStorage.ts",
+    "frontend-modern/src/utils/pricingHandoff.ts",
+    "frontend-modern/src/utils/rbacPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/AgentProfilesPanel.tsx": "9f5f48d891daf0d144bdd6f36ce9b7bfc9906cfe5fd1a7ff08dd6c757812f304",
+    "frontend-modern/src/components/Settings/AuditLogPanel.tsx": "e8a570d4ca5ecbaa529acf1ac03c53f0ab20f9e463c4b760e98bedc8199c79d0",
+    "frontend-modern/src/components/Settings/AuditWebhookPanel.tsx": "9ed16326552480f94b7eafce32d2e7f6a38d7efdcd875cf19774e9f113ecaed4",
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx": "6511cae5d3350ab56823d4e9837bca6dd90a5d98e9b3100608855a59d9e42fc1",
+    "frontend-modern/src/components/Settings/ProLicensePanel.tsx": "0b726ccecbc84d38ef6dd8a779ece57a93100fbe94fa3f53444c7878df4ce565",
+    "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx": "f3a2b64aa7388189153f5452e4f4bf447071b229aaedbee6eef9a6d2021404d5",
+    "frontend-modern/src/components/Settings/RBACFeatureGateSection.tsx": "be1908b9525a6d48f796fe5f3691cc3d6facf6b8fffbb1a1c2113a367be995c3",
+    "frontend-modern/src/components/Settings/RolesPanel.tsx": "78176be1f3bd72894cdd9d3810734151380e1fd1a00503be67d3efc6ab332bea",
+    "frontend-modern/src/components/Settings/SelfHostedCommercialRecoverySection.tsx": "37b4ecf7b83e6bedda7e3a189c722cf801bb7d5b0873141b3749ffb32340ffa6",
+    "frontend-modern/src/components/Settings/UserAssignmentsPanel.tsx": "0c3f6a4815401dc1fe2a0a225afe181ffdfae1b01184c1b62b901834b3392e4e",
+    "frontend-modern/src/components/Settings/infrastructureWorkspaceModel.ts": "28b815eae5537302f4945faf62f480bc28c9d1108f5e8d4f5defcb43fb1635d8",
+    "frontend-modern/src/components/Settings/selfHostedBillingPresentation.ts": "fd002597b11a4430d8a5599c62290364a991badacea1fa8b4ac19da5033edfdb",
+    "frontend-modern/src/components/Settings/useAgentProfilesPanelState.ts": "ed56804d1060d3438c17c71f7928965f55b5cdc46142fabca13fc10a3a3f9850",
+    "frontend-modern/src/components/Settings/useProLicensePanelState.ts": "4b08e9c46df16ffd6108e050aa798e058d743eb12c2fbeba435438f2fbe2a316",
+    "frontend-modern/src/components/Settings/useRBACFeatureGateState.ts": "e7dce05c6421adf0b5429e732c78dd00ee181df6aa31b48ec52bea7d5ae1f3a3",
+    "frontend-modern/src/components/shared/FeatureGateSection.tsx": "44c95411d834841fb315f35c2744ab2dc93a13b499ac5336859367cd222ac285",
+    "frontend-modern/src/utils/agentProfilesPresentation.ts": "f2e67d96e66d8fd57c2abdc398c520c7eb1d87fd175ae51ce2e7a5f14b46bb15",
+    "frontend-modern/src/utils/licensePresentation.ts": "1183e37c2864d1c91929421356e3da7fedbc11717e1964939c26dc26d9bbb911",
+    "frontend-modern/src/utils/localStorage.ts": "4bba698de91edf6bce571acfc3f4f1264764803a5b2c08761754df0626d8dbfa",
+    "frontend-modern/src/utils/pricingHandoff.ts": "7aebfe572a6661b3dd65344591c875d21eb2636a39e112675bd9353cc31a09f4",
+    "frontend-modern/src/utils/rbacPresentation.ts": "2dc2fb659cf381c4c1d15f819dfb9be9ae7cb9f03dfb9aa3fca6750b7526cf95"
+  },
+  "routes": [
+    "/",
+    "/settings/infrastructure",
+    "/settings/infrastructure?add=agent#agent-profiles",
+    "/settings/security-roles",
+    "/settings/security-users",
+    "/settings/security-audit",
+    "/settings/security-webhooks",
+    "/settings/pulse-intelligence/billing/plan",
+    "/settings/pulse-intelligence/billing/plan?details=recovery",
+    "/settings/pulse-intelligence/billing/plan?intent=self_hosted_plan",
+    "/auth/license-purchase-start",
+    "/auth/license-purchase-activate",
+    "/settings/system/billing/plan",
+    "/settings/security-overview",
+    "/settings/security-sso",
+    "/buy"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 900,
+      "height": 850
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Empty Docker install, new administrator, dismissed onboarding, unlicensed Roles with New Role disabled and View plans available",
+    "Free plans, selection intent, Pro and Business Docker notes, slow entitlements, failed read, retry and a disabled blank key submission",
+    "Detached checkout with the original Plans tab reloaded before payment, retained same-origin opener, scripts disabled, cancelled checkout and unavailable portal",
+    "Expired or incomplete return in both tabs before and after reload, failed activation, focused key field, rejected key, pending submission and success",
+    "Licensed Community on Roles, Users, Audit Log, Audit Webhooks and Agent Profiles with switch actions and no repeated purchase prompt",
+    "Registry key retrieval, pending runtime lookup, refusal, failed check, retry, Docker image instructions and a running Pro build on the original volume",
+    "Five independent feature returns, expanded and collapsed agent profiles, enabled role editor, verified audit event and role persistence after restart",
+    "First visit to Users with a saved role and nobody signed in through a provider, on desktop and at phone width",
+    "Licensed Community after switching back from Pro, a rate-limited availability check, recovery and a second switch to Pro",
+    "Monthly purchase link, a failed session request, cancellation back to Community and an explicit new checkout"
+  ],
+  "interactions": [
+    "Followed Settings to Roles and Plans, hovered and focused actions, checked wrapping and scroll, and used real clicks and Enter for both purchase and setup controls",
+    "Simulated a monthly purchase with a local issuer and signed callback, saw a single automatic activation POST under production browser policy, verified both Plans tabs and the popup closing when an opener survived",
+    "Used the native form and return link with scripts disabled, reloaded the recovery link, opened and closed the key disclosure and confirmed input focus",
+    "Interrupted a detached return, checked both tabs for a visible receipt warning and no purchase link, reloaded each and applied one key without claiming a new checkout in the other tab",
+    "Copied a disposable key from the fixture receipt on a local HTTP hostname, corrected a rejected key and followed the registry key link without requesting email",
+    "Retried the plan and runtime checks, replaced Community with Pro on the same volume, refreshed Plans, and followed all five return links without a competing Patrol action",
+    "Reopened Agent Profiles, closed the dialog with Escape and outside click, checked page focus on the direct link, saved a node reader role and verified the audit event and second restart",
+    "Followed Users to the sign-in settings using the Settings sidebar and opened Add OIDC without entering or saving any provider details",
+    "Repeated activation, switching the container, creating a role and reloading after a second restart in Chromium 141, Firefox 142 and Linux WebKit 26.4. An older WebKit 26.0 crashed on reload after restart even on a free install without checkout.",
+    "Repeated the desktop and phone-sized empty Users page with a confirmed three-seat limit. The role was saved without adding any person or setting up sign-in.",
+    "Switched back to Community with the same storage, simulated a two-second retry interval, saw the Docker instructions recover, then switched back to Pro and verified the saved role and audit entry",
+    "Simulated a session service error before a monthly purchase opened, tried again, followed the cancellation link, checked the original free plan, then used View plans to retry and verified one automatic activation",
+    "Opened a third tab with an unknown purchase result before paying and saw the task remain in place. Tested both an expired link and an unavailable confirmation service. In each case only a fixed recovery state was added to the original task and deadline. Both tabs showed key recovery, accepted a single activation and offered no second checkout.",
+    "A text lookup in Firefox timed out while clicking Buy Monthly after the original Plans tab reloaded. The repeated run checked the foreground Buy tab and the enabled, unobstructed button. Clicking by its accessible name opened checkout normally without a forced or coordinate click."
+  ],
+  "verified_at": "2026-12-28T05:31:38Z",
+  "result": "passed"
+}

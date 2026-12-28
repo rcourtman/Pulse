@@ -9393,10 +9393,19 @@ those results in-product. If Pulse cannot create the initial Pulse Account
 portal handoff, `GET /auth/license-purchase-start` must still return the
 browser to owned billing with `purchase=unavailable` so the runtime can
 surface the failure in-product instead of leaving the operator on a raw
-service error. When the upgrade flow was opened in a secondary tab,
-the callback may refresh the originating billing tab and close itself; when no
-owned billing tab is present, the same contract still owns intent
-normalization. Product-originated self-hosted purchase handoff must emit
+service error.
+
+`internal/api/license_purchase_pages.go` renders the checkout form and all
+outcomes with the request nonce from the production security middleware.
+The browser must be able to submit the signed fields once without a click.
+The callback reopens a same-origin Plans tab when it is still available.
+Otherwise the current tab returns to Plans. An ordinary form or link remains
+usable without scripts. The pages disable caching and referrer forwarding.
+`license_purchase_pages_test.go` checks the response policy and
+`tests/integration/tests/10-v6-license-activation.spec.ts` exercises the
+real GET and POST against the loopback checkout fixture.
+
+Product-originated self-hosted purchase handoff must emit
 `feature=self_hosted_plan` and `intent=self_hosted_plan` as the canonical
 browser/runtime value. The older `max_monitored_systems` label may be accepted
 only as a backward-compatible alias during request or callback normalization,
@@ -9406,9 +9415,6 @@ Compatibility-only Pro capabilities and legacy monitored-system aliases must
 not become marketed upgrade reasons in the free-tier entitlement payload; the
 payload should describe paid surfaces that are actually being sold rather than
 recreating the retired monitored-infrastructure paywall.
-opener is available, the callback must still return the current tab to the
-owned billing route automatically instead of leaving the operator on a dead
-success page.
 That same typed bootstrap/runtime contract must also derive the default signed-
 in shell section from account shape: hosted accounts open on `Workspaces`,
 self-hosted-only accounts open on `Billing`, and the signed-in shell keeps

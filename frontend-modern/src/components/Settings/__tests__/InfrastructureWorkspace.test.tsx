@@ -23,6 +23,7 @@ import {
 const routeState = vi.hoisted(() => ({
   pathname: '/settings/infrastructure',
   search: '',
+  hash: '',
 }));
 const connectionState = vi.hoisted(() => {
   let connections: Connection[] = [];
@@ -130,7 +131,7 @@ vi.mock('@solidjs/router', async () => {
   const actual = await vi.importActual<typeof import('@solidjs/router')>('@solidjs/router');
   return {
     ...actual,
-    useLocation: () => ({ pathname: routeState.pathname, search: routeState.search }),
+    useLocation: () => ({ ...routeState }),
     useNavigate: () => navigateSpy,
   };
 });
@@ -403,6 +404,7 @@ describe('InfrastructureWorkspace', () => {
     localStorage.removeItem(INFRASTRUCTURE_MSP_REFERRAL_DISMISSED_STORAGE_KEY);
     routeState.pathname = '/settings/infrastructure';
     routeState.search = '';
+    routeState.hash = '';
     connectionState.connections = [connectionFixture()];
     connectionState.rows = null;
     connectionState.setObserver(
@@ -1267,6 +1269,25 @@ describe('InfrastructureWorkspace', () => {
     expect(
       within(screen.getByRole('dialog')).getByRole('button', { name: /Probe API endpoint/i }),
     ).toBeInTheDocument();
+  });
+
+  it('returns to expanded agent profiles and still lets the user close them', async () => {
+    commercialState.capabilitiesLoaded = true;
+    routeState.search = '?add=agent';
+    routeState.hash = '#agent-profiles';
+    renderWorkspace();
+    expect(await screen.findByTestId('agent-profiles')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide agent profiles' }));
+    expect(screen.queryByTestId('agent-profiles')).toBeNull();
+  });
+
+  it('does not expose hidden commercial profiles through a return link', () => {
+    commercialState.capabilitiesLoaded = true;
+    commercialState.hideCommercial = true;
+    routeState.search = '?add=agent';
+    routeState.hash = '#agent-profiles';
+    renderWorkspace();
+    expect(screen.queryByTestId('agent-profiles')).toBeNull();
   });
 
   it('renders the route-backed agent dialog when the agent query is present', async () => {

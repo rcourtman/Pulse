@@ -2671,26 +2671,41 @@ purchase-return redemption record keyed by `portal_handoff_id` plus
 (`started`, `activated`, `failed`), and use that owned record to make
 completed returns idempotent while still allowing retry after transient local
 activation failures.
-Stripe success now lands on Pulse's public
 `frontend-modern/src/utils/pricingHandoff.ts` and
 `frontend-modern/src/pages/PricingHandoff.tsx` may only hand operators into
-Pulse-owned `GET /auth/license-purchase-start`; they must not construct
-Pulse Account portal URLs, `return_url` parameters, or other portal-entry
-contract state in the browser once the server owns that handoff boundary.
-`GET /auth/license-purchase-activate` bridge, which auto-submits into the
-owned POST activation path; the portal must not render a second manual
-`Activate in Plans & Billing` step after checkout. Stripe cancel must return
+Pulse-owned `GET /auth/license-purchase-start`. The server constructs the
+portal URL and binds the return. On an eligible address a successful
+payment reaches `GET /auth/license-purchase-activate`. Its form submits
+automatically to the local POST handler under production browser policy.
+The portal must not ask the buyer to activate a second time. Stripe cancel must return
 directly to the owned Pulse billing plan route rather than back into the
 portal. The owned activation callback must accept the signed state, redeem the
 completed checkout, and return the operator to the canonical billing plan
 route with an explicit owned purchase arrival state (`purchase=activated`,
 `purchase=expired`, `purchase=failed`, or `purchase=unavailable`) whether
 checkout completed in a secondary tab or in the current-tab fallback path.
-When billing preserves `intent=self_hosted_plan` across that return, the
-runtime may keep the operator on the compare-plans prompt, but any visible
-`Compare plans` action must still route through owned
-`GET /auth/license-purchase-start?feature=self_hosted_plan` instead of
-constructing a direct Pulse Account URL in the browser.
+Entitlements take precedence over old checkout parameters. An active license
+or a failed plan read must suppress checkout prompts and purchase retries.
+An expired or unconfirmed return is no evidence of payment or cancellation.
+Offer key entry and retrieval in both the detached and original Plans tabs.
+The recovery route has no checkout link, including after a reload.
+The cancelled and unavailable states remain retryable.
+The original Plans view refreshes when the buyer returns from a detached
+checkout tab. A refresh can confirm access, but only the tab that received
+the result should claim a purchase completed or a key was accepted.
+Docker comparison cards describe the private registry, image
+change and reuse of the data volume beside the purchase action. Refreshing
+Plans after replacing the container reads both the current license and
+the runtime capabilities used by other settings.
+
+For website checkout the key shortcut on Plans opens and focuses the existing
+key field. Applying the key moves attention to the accepted plan and any
+remaining runtime switch. A tab that arrived from a feature can offer a
+return to that feature after a reload only when the active Pro build reports
+the capability. `ProLicensePanel.test.tsx` covers the stored task, stale
+purchase links, deployment guidance and key entry. The offline issuer in
+`tests/integration/scripts/offline-license-issuer.mjs` supplies synthetic
+payment results and accepts only local callback destinations.
 That same purchase-return contract also narrows the insecure local-development
 carve-out: signed purchase-return callbacks may use plain HTTP only for
 loopback hosts such as `localhost` or `127.0.0.1`. RFC1918, `.local`, and

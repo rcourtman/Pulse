@@ -654,7 +654,7 @@ test.describe("Self-hosted upgrade return flow", () => {
     await expect(page.getByRole("link", { name: "Review usage" })).toHaveCount(0);
   });
 
-  test("returns an expired or mismatched checkout state to restart the owned upgrade flow", async ({
+  test("offers existing key entry after an expired checkout return without asking for payment again", async ({
     page,
   }, testInfo) => {
     test.skip(
@@ -680,20 +680,25 @@ test.describe("Self-hosted upgrade return flow", () => {
     await page.getByRole("link", { name: "View plans" }).first().click();
     await page.goto(buildPortalHandoffUrl(), { waitUntil: "domcontentloaded" });
 
-    // The purchase state param is consumed into the notice and normalized
-    // out of the URL.
-    await expect(page).toHaveURL(
-      /\/settings\/pulse-intelligence\/billing\/plan\?intent=self_hosted_plan/,
-    );
-    await expect(
-      page.getByText("Upgrade return expired", { exact: true }),
-    ).toBeVisible();
-    const comparePlansLink = page.getByRole("link", { name: "View plans" }).first();
-    await expect(comparePlansLink).toHaveAttribute(
-      "href",
-      `${PURCHASE_START_PATH}?feature=self_hosted_plan`,
-    );
-    await expect(comparePlansLink).toHaveAttribute("target", "_blank");
+    // A reload before touching the notice must not restore a purchase link.
+    await expect(page).toHaveURL(RECOVERY_BILLING_URL);
+    const notice = page.getByText("Upgrade return expired", { exact: true });
+    await expect(notice).toBeInViewport();
+    await page.reload();
+    await expect(page.getByRole("textbox", { name: /license key/i })).toBeFocused();
+    await expect(page.locator('a[href*="license-purchase-start"]')).toHaveCount(0);
+
+    await page.goto(EXPIRED_BILLING_URL);
+    await expect(notice).toBeInViewport();
+    const enterKey = page.getByRole("link", { name: "Enter a license key" });
+    await expect(enterKey).toHaveAttribute("href", RECOVERY_BILLING_HREF);
+    await expect(page.locator('a[href*="license-purchase-start"]')).toHaveCount(0);
+    await enterKey.click();
+    await expect(page).toHaveURL(RECOVERY_BILLING_URL);
+    await expect(page.getByRole("textbox", { name: /license key/i })).toBeFocused();
+    await page.reload();
+    await expect(page.getByRole("textbox", { name: /license key/i })).toBeVisible();
+    await expect(page.locator('a[href*="license-purchase-start"]')).toHaveCount(0);
   });
 
   test("returns local activation failures to the billing recovery entry point", async ({

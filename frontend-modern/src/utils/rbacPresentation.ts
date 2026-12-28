@@ -7,6 +7,7 @@ export interface RBACFeatureGateCopy {
 
 interface RBACFeatureGateCopyOptions {
   showCommercialCopy?: boolean;
+  paidRuntimeRequired?: boolean;
 }
 
 interface UserAssignmentsEmptyStateCopy {
@@ -64,6 +65,15 @@ export function getRBACFeatureGateCopy(
   options: RBACFeatureGateCopyOptions = {},
 ): RBACFeatureGateCopy {
   const showCommercialCopy = options.showCommercialCopy !== false;
+  if (options.paidRuntimeRequired && showCommercialCopy) {
+    return {
+      title: 'Pulse Pro runtime required',
+      body:
+        kind === 'roles'
+          ? 'Your license includes custom roles. Switch this install to Pulse Pro to create and edit roles.'
+          : 'Your license includes user access controls. Switch this install to Pulse Pro to assign roles.',
+    };
+  }
   if (kind === 'roles') {
     return {
       title: 'Custom Roles',

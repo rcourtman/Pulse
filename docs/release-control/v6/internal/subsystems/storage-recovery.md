@@ -5455,6 +5455,13 @@ vdev layout is reported` in
 
 ## Current State
 
+The purchase form and return pages do not own license persistence. The
+activation handler verifies the signed handoff and uses the same local
+redemption record on retry. A browser returning from checkout cannot grant
+access through a query parameter or a remembered task. Docker operators
+must keep the original data volume when replacing the Community image.
+`license_handlers_test.go` covers duplicates, binding failures and retry.
+
 ### Setup keys read backups only (27 December 2026)
 
 A setup key can read `/api/recovery/points`, `/api/recovery/postures`,

@@ -7,8 +7,12 @@ import type { AgentOperationsLoopStatus } from '@/api/agentCapabilities';
 import { ProLicensePanel } from '../ProLicensePanel';
 import { SelfHostedCommercialRecoverySection } from '../SelfHostedCommercialRecoverySection';
 import { TERMS_DOC_URL } from '@/utils/docsLinks';
+import { STORAGE_KEYS } from '@/utils/localStorage';
 import {
+  beginPlanCheckout,
   getSelfHostedBillingHref,
+  rememberPlanTask,
+  readPlanTask,
   getPublicPricingUrl,
   getSelfHostedPurchaseStartUrl,
   SELF_HOSTED_PRO_BILLING_PLAN_HREF,
@@ -59,6 +63,8 @@ const useLocationMock = vi.fn(() => ({
   hash: '',
 }));
 const navigateMock = vi.fn();
+const versionInfo = vi.hoisted(() => vi.fn());
+vi.mock('@/stores/updates', () => ({ updateStore: { versionInfo } }));
 const getUpgradeActionDestinationMock = vi.hoisted(() => vi.fn());
 const getUpgradeActionUrlOrFallbackMock = vi.hoisted(() => vi.fn());
 const fetchAgentOperationsLoopStatusMock = vi.hoisted(() => vi.fn());
@@ -174,6 +180,7 @@ describe('ProLicensePanel', () => {
     ));
 
   beforeEach(() => {
+    versionInfo.mockReset();
     mockEntitlements = {
       capabilities: [],
       limits: [],
@@ -256,6 +263,8 @@ describe('ProLicensePanel', () => {
   });
 
   afterEach(() => {
+    rememberPlanTask(null);
+    localStorage.removeItem(STORAGE_KEYS.PENDING_PLAN_CHECKOUT);
     cleanup();
   });
 
@@ -487,6 +496,167 @@ describe('ProLicensePanel', () => {
     expect(
       screen.queryByRole('button', { name: /start 14-day pro trial/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it('takes a buyer directly to the existing key field and supports reopening it', async () => {
+    renderPanel();
+    const shortcut = await screen.findByRole('button', { name: 'Enter a license key' });
+    const disclosure = document
+      .getElementById(SELF_HOSTED_PRO_BILLING_RECOVERY_SECTION_ID)!
+      .querySelector('details')!;
+    expect(disclosure.open).toBe(false);
+    fireEvent.click(shortcut);
+    const field = screen.getByRole('textbox', { name: 'License key' });
+    expect(disclosure.open).toBe(true);
+    expect(field).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Apply key' })).toBeDisabled();
+    fireEvent.input(field, { target: { value: 'unfinished' } });
+    disclosure.open = false;
+    fireEvent.click(shortcut);
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('unfinished');
+    expect(screen.queryByText(/Normal checkout handles this automatically/)).toBeNull();
+  });
+
+  it('rechecks access on checkout completion even if the original Plans tab was reloaded', async () => {
+    rememberPlanTask('roles');
+    beginPlanCheckout();
+    renderPanel();
+    await screen.findByRole('link', { name: 'Upgrade to Pulse Pro' });
+    loadLicenseEntitlementsMock.mockClear();
+    const key = STORAGE_KEYS.PENDING_PLAN_CHECKOUT;
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'pending' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'other', newValue: null }));
+    expect(loadLicenseEntitlementsMock).not.toHaveBeenCalled();
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: null }));
+    await waitFor(() => expect(loadLicenseEntitlementsMock).toHaveBeenCalledWith(true));
+    expect(loadRuntimeLicenseStatusMock).toHaveBeenCalledWith(true);
+    expect(loadCommercialPostureMock).toHaveBeenCalledWith(true);
+    expect(screen.queryByText('Pulse Pro license is active')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Return to Roles' })).toBeNull();
+  });
+
+  it.each([
+    ['expired', 'Upgrade return expired'],
+    ['failed', 'Plan needs attention'],
+  ])('opens key recovery on a detached %s return', async (recovery, title) => {
+    renderPanel();
+    await screen.findByRole('link', { name: 'Upgrade to Pulse Pro' });
+    const key = STORAGE_KEYS.PENDING_PLAN_CHECKOUT;
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key,
+        newValue: JSON.stringify({ task: 'roles', until: Date.now() + 60_000, recovery }),
+      }),
+    );
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(navigateMock).toHaveBeenCalledWith(
+      getSelfHostedBillingHref('plan', { detail: SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL }),
+      { replace: true, scroll: false },
+    );
+    expect(document.querySelector('a[href*="license-purchase-start"]')).toBeNull();
+    expect(screen.queryByText('Pulse Pro license is active')).toBeNull();
+  });
+
+  it('recovers the originating task when the buyer applies the key in a new tab', async () => {
+    rememberPlanTask('users');
+    beginPlanCheckout();
+    rememberPlanTask(null);
+    const recovery = renderRecovery();
+    const field = await recovery.findByRole('textbox', { name: 'License key' });
+    fireEvent.input(field, { target: { value: 'fixture-key' } });
+    fireEvent.click(recovery.getByRole('button', { name: 'Apply key' }));
+    await waitFor(() => expect(readPlanTask()).toBe('users'));
+    expect(localStorage.getItem(STORAGE_KEYS.PENDING_PLAN_CHECKOUT)).toBeNull();
+  });
+
+  it('explains the Docker switch in the purchase header of both cards', async () => {
+    versionInfo.mockReturnValue({ deploymentType: 'docker' });
+    mockEntitlements = {
+      ...mockEntitlements!,
+      runtime: { build: 'community', label: 'Pulse Community runtime', download_url: '' },
+    };
+    renderPanel();
+    const notes = await screen.findAllByTestId('plan-card-runtime-note');
+    expect(notes).toHaveLength(2);
+    for (const note of notes) {
+      expect(note).toHaveTextContent(/private registry.*Pulse Pro image.*existing data volume/);
+      expect(within(note.parentElement!.parentElement!).getByRole('link')).toHaveAttribute(
+        'href',
+        getSelfHostedPurchaseStartUrl(SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_INTENT),
+      );
+    }
+  });
+
+  it.each(['', '&purchase=cancelled', '&purchase=expired', '&purchase=unavailable'])(
+    'does not invite a licensed Community user back to checkout on a stale plan URL %s',
+    async (suffix) => {
+      mockEntitlements = {
+        ...mockEntitlements!,
+        tier: 'pro',
+        subscription_state: 'active',
+        valid: true,
+        runtime: { build: 'community', label: 'Pulse Community runtime', download_url: '' },
+      };
+      useLocationMock.mockReturnValue({
+        pathname: SELF_HOSTED_PRO_BILLING_PLAN_HREF,
+        search: '?intent=self_hosted_plan' + suffix,
+        hash: '',
+      });
+      rememberPlanTask('roles');
+      renderPanel();
+      expect(await screen.findByTestId('pro-runtime-switch-card')).toBeInTheDocument();
+      expect(document.querySelector('a[href*="license-purchase-start"]')).toBeNull();
+      expect(screen.queryByText('Select a plan')).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Return to Roles' })).toBeNull();
+    },
+  );
+
+  it.each([
+    ['roles', 'rbac', 'Roles', '/settings/security-roles'],
+    ['users', 'rbac', 'Users', '/settings/security-users'],
+    ['audit', 'audit_logging', 'Audit Log', '/settings/security-audit'],
+    ['webhooks', 'audit_logging', 'Audit Webhooks', '/settings/security-webhooks'],
+    [
+      'profiles',
+      'agent_profiles',
+      'Agent Profiles',
+      '/settings/infrastructure?add=agent#agent-profiles',
+    ],
+  ] as const)(
+    'resumes %s on a verified Pro runtime even after a reload',
+    async (task, feature, label, href) => {
+      rememberPlanTask(task);
+      mockEntitlements = {
+        ...mockEntitlements!,
+        tier: 'pro',
+        subscription_state: 'active',
+        valid: true,
+        runtime: PRO_RUNTIME_IDENTITY,
+        capabilities: [feature],
+      };
+      renderPanel();
+      const back = await screen.findByRole('link', { name: 'Return to ' + label });
+      expect(back).toHaveAttribute('href', href);
+      expect(back).not.toHaveAttribute('target');
+      back.addEventListener('click', (event) => event.preventDefault());
+      fireEvent.click(back);
+      expect(readPlanTask()).toBeUndefined();
+    },
+  );
+
+  it('does not return to a feature missing from the active capabilities', () => {
+    rememberPlanTask('roles');
+    mockEntitlements = {
+      ...mockEntitlements!,
+      tier: 'pro',
+      subscription_state: 'active',
+      valid: true,
+      runtime: PRO_RUNTIME_IDENTITY,
+      capabilities: ['audit_logging'],
+    };
+    renderPanel();
+    expect(screen.queryByRole('link', { name: 'Return to Roles' })).toBeNull();
   });
 
   it('shows a free install what Pro adds and how to buy it without an upgrade prompt', async () => {
@@ -1459,8 +1629,13 @@ describe('ProLicensePanel', () => {
     {
       purchase: SELF_HOSTED_PRO_BILLING_PURCHASE_EXPIRED,
       title: 'Upgrade return expired',
-      actionLabel: 'View plans',
-      actionHref: getSelfHostedPurchaseStartUrl(),
+      redirectedHref: getSelfHostedBillingHref('plan', {
+        detail: SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL,
+      }),
+      actionLabel: 'Enter a license key',
+      actionHref: getSelfHostedBillingHref('plan', {
+        detail: SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL,
+      }),
     },
     {
       purchase: SELF_HOSTED_PRO_BILLING_PURCHASE_FAILED,
@@ -1526,6 +1701,12 @@ describe('ProLicensePanel', () => {
         expect(patrolControlLink).not.toHaveAttribute('target');
         patrolControlLink.addEventListener('click', (event) => event.preventDefault());
         fireEvent.click(patrolControlLink);
+      }
+      if (
+        purchase === SELF_HOSTED_PRO_BILLING_PURCHASE_EXPIRED ||
+        purchase === SELF_HOSTED_PRO_BILLING_PURCHASE_FAILED
+      ) {
+        expect(document.querySelector('a[href*="license-purchase-start"]')).toBeNull();
       }
       if (actionLabel && actionHref) {
         const actionLinks = screen.getAllByRole('link', { name: actionLabel });

@@ -2,7 +2,10 @@ import { Show, type Component } from 'solid-js';
 import RefreshCw from 'lucide-solid/icons/refresh-cw';
 import { CommercialBillingShell, CommercialSection } from './CommercialBillingSections';
 import { ProLicensePlanSection } from './ProLicensePlanSection';
-import { SelfHostedCommercialRecoverySection } from './SelfHostedCommercialRecoverySection';
+import {
+  focusLicenseKey,
+  SelfHostedCommercialRecoverySection,
+} from './SelfHostedCommercialRecoverySection';
 import { useProLicensePanelState } from './useProLicensePanelState';
 import {
   PULSE_MSP_REFERRAL_URL,
@@ -94,7 +97,30 @@ const ProLicensePanelContent: Component = () => {
               description={SELF_HOSTED_PRO_BILLING_PRESENTATION.planSectionDescription}
             >
               <div class="space-y-6">
+                <Show
+                  when={
+                    !state.hasLicenseDetails() &&
+                    !isHostedModeEnabled() &&
+                    !state.purchaseActivationNotice()
+                  }
+                >
+                  <div class="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <p class="text-sm text-muted">
+                      {SELF_HOSTED_PRO_BILLING_PRESENTATION.enterKeyHint}
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="settingsAction"
+                      class="shrink-0"
+                      aria-controls={SELF_HOSTED_PRO_BILLING_RECOVERY_SECTION_ID}
+                      onClick={focusLicenseKey}
+                    >
+                      {SELF_HOSTED_PRO_BILLING_PRESENTATION.recoverySectionTitle}
+                    </Button>
+                  </div>
+                </Show>
                 <ProLicensePlanSection
+                  onCheckoutStart={state.onCheckoutStart}
                   activationSuccessSummary={state.activationSuccessSummary()}
                   commercialMigrationNotice={state.commercialMigrationNotice()}
                   commercialPlanModel={state.commercialPlanModel()}
@@ -124,6 +150,7 @@ const ProLicensePanelContent: Component = () => {
                 <SelfHostedCommercialRecoverySection
                   sectionId={SELF_HOSTED_PRO_BILLING_RECOVERY_SECTION_ID}
                   open={state.showRecoveryByDefault()}
+                  focusOnOpen={state.focusRecoveryOnOpen}
                   licenseKey={state.licenseKey()}
                   activating={state.activating()}
                   clearing={state.clearing()}

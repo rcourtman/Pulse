@@ -1,3 +1,4 @@
+import { rememberPlanTask } from '@/utils/pricingHandoff';
 import { For, Show, onCleanup, type Component } from 'solid-js';
 import Shield from 'lucide-solid/icons/shield';
 import Globe from 'lucide-solid/icons/globe';
@@ -155,6 +156,7 @@ export const AuditWebhookPanel: Component<AuditWebhookPanelProps> = (props) => {
             title={featureGateCopy().title}
             body={featureGateCopy().body}
             upgradeDestination={upgradeDestination()}
+            onUpgrade={() => rememberPlanTask('webhooks')}
             showUpgradePrompts={showFeatureGateAction()}
             upgradeLabel={upgradeActionLabel()}
             upgradeButtonTone={paidRuntimeRequired() ? 'warning' : 'primary'}

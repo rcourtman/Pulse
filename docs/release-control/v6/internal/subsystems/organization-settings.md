@@ -1127,6 +1127,12 @@ and other sessions that open the address still get the access-restricted notice.
 
 ## Current State
 
+Roles and Users distinguish a missing plan from an existing grant blocked
+by `paid_runtime_required`. `useRBACFeatureGateState.ts` reads runtime
+capabilities, shows the switch in Plans for a licensed Community install and
+keeps the editor disabled until RBAC is available. Hidden commercial sessions
+receive neither action. `RBACPaywallPanels.test.tsx` covers both screens.
+
 ### External agents holds AI setup (27 December 2026)
 
 `settingsPanelRegistryContext.tsx` renders `AISetupPanel` in the External agents
