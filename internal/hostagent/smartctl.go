@@ -2155,8 +2155,7 @@ func enrichSATADeviceStatisticsEndurance(ctx context.Context, smartctlPath strin
 	}
 	isSSD := storagehealth.HasKnownUnreliableProxmoxWearout(current.Model) ||
 		(initialData.RotationRate != nil && *initialData.RotationRate == 0) ||
-		hasATASSDWearAttribute(initialData.ATASmartAttributes.Table) ||
-		linuxNonRotationalBlockDevice(target.Path)
+		hasATASSDWearAttribute(initialData.ATASmartAttributes.Table)
 	if !isSSD {
 		return current
 	}
