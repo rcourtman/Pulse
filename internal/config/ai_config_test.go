@@ -1479,7 +1479,7 @@ func TestResolvedPatrolAutonomyLevelDefaultsOnlyNeverChosenLicensedInstalls(t *t
 	}
 }
 
-func TestPatrolSubscriptionAgentGetsLongerTimeoutAndOneInvestigationAtATime(t *testing.T) {
+func TestPatrolInvestigationLimitsFollowTheProvider(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name            string
@@ -1505,6 +1505,18 @@ func TestPatrolSubscriptionAgentGetsLongerTimeoutAndOneInvestigationAtATime(t *t
 		{
 			name:            "api key provider",
 			cfg:             AIConfig{PatrolModel: AIProviderAnthropic + ":claude-sonnet-4-5"},
+			wantTimeout:     DefaultPatrolInvestigationTimeoutSec * time.Second,
+			wantConcurrency: MaxConcurrentInvestigations,
+		},
+		{
+			name:            "ollama runs one at a time on the ordinary timeout",
+			cfg:             AIConfig{PatrolModel: AIProviderOllama + ":qwen3:8b"},
+			wantTimeout:     DefaultPatrolInvestigationTimeoutSec * time.Second,
+			wantConcurrency: 1,
+		},
+		{
+			name:            "openai-compatible endpoint on this machine",
+			cfg:             AIConfig{PatrolModel: AIProviderOpenAI + ":qwen3-8b", OpenAIBaseURL: "http://127.0.0.1:8000/v1"},
 			wantTimeout:     DefaultPatrolInvestigationTimeoutSec * time.Second,
 			wantConcurrency: MaxConcurrentInvestigations,
 		},

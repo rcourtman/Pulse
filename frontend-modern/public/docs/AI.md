@@ -626,7 +626,7 @@ Activating a Pro, Business, or MSP licence on the public Community build keeps P
 | `MaxEvidenceCalls` | 10 | Maximum evidence-tool calls per investigation. The terminal typed proposal is reserved separately |
 | `MaxTurns` | 12 | Internal provider-response safety ceiling derived from the evidence budget (budget + proposal + final summary) |
 | `Timeout` | 10 min (25 min on local Codex/Claude subscription CLIs) | Maximum duration per investigation. Explicit overrides clamp to 60–1,800 seconds (1–30 minutes) |
-| `MaxConcurrent` | 3 (1 on local Codex/Claude subscription CLIs) | Maximum concurrent investigations. Local subscription CLIs run one investigation at a time |
+| `MaxConcurrent` | 3 (1 on Ollama and on local Codex/Claude subscription CLIs) | Maximum concurrent investigations. Ollama and local subscription CLIs run one investigation at a time |
 | `MaxAttemptsPerFinding` | 3 | Maximum investigation attempts per finding |
 | `CooldownDuration` | 1 hour | Cooldown before re-investigating |
 | `FixRetryCooldownDuration` | 20 min | Shorter cooldown after `fix_failed` or `fix_verification_failed` |

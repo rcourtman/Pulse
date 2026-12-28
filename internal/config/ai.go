@@ -1180,10 +1180,12 @@ func (c *AIConfig) PatrolUsesSubscriptionAgent() bool {
 }
 
 // GetPatrolInvestigationConcurrency returns how many investigations may run
-// at once. A subscription agent serves one call at a time, so parallel
-// investigations would only queue against each other's deadlines.
+// at once. A subscription agent serves one call at a time, and so does Ollama
+// unless its owner configures more, so parallel investigations would only queue
+// against each other's deadlines.
 func (c *AIConfig) GetPatrolInvestigationConcurrency() int {
-	if c.PatrolUsesSubscriptionAgent() {
+	provider, _ := ParseModelString(c.GetPatrolModel())
+	if provider == AIProviderOllama || c.PatrolUsesSubscriptionAgent() {
 		return 1
 	}
 	return MaxConcurrentInvestigations
