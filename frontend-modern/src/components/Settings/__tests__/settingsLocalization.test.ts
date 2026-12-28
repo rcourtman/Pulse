@@ -127,16 +127,29 @@ describe('settings localization catalog', () => {
   });
 
   it.each([
-    ['en', 'turn it off', 'never names'],
-    ['de', 'ausschalten', 'niemals Namen'],
-    ['es', 'desactivarlo', 'nunca nombres'],
-    ['fr', 'désactiver', 'jamais de noms'],
+    ['en', 'Pulse sends', 'install ID', '90 days', 'never includes names', 'Turn it off with this'],
+    ['de', 'Pulse sendet', 'Installations-ID', '90 Tage', 'niemals Namen', 'Mit diesem Schalter'],
+    [
+      'es',
+      'Pulse envía',
+      'ID de instalación',
+      '90 días',
+      'Nunca incluye nombres',
+      'Desactívalo con',
+    ],
+    [
+      'fr',
+      'Pulse envoie',
+      "identifiant d'installation",
+      '90 jours',
+      'jamais de noms',
+      'Désactivez-le',
+    ],
   ] as const)(
-    'says up front in %s what usage data leaves out and that it can be turned off',
-    (locale, off, never) => {
+    'says up front in %s what usage data is sent, for how long, and how to turn it off',
+    (locale, ...said) => {
       const summary = t('settings.general.telemetry.summary', {}, locale);
-      expect(summary).toContain(off);
-      expect(summary).toContain(never);
+      for (const words of said) expect(summary).toContain(words);
     },
   );
 });

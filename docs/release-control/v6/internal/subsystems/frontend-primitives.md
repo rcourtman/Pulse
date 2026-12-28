@@ -9442,6 +9442,10 @@ Assistant, and capability-API usage counters are allowed, while hostnames,
 credentials, infrastructure identifiers, URLs, paths, locale, browser events,
 prompts, chat messages, command text, action output, token values, and personal
 information are not.
+The full field list may sit behind that line's help button, but the line that
+stays visible must itself say that Pulse sends usage data, that a rotating
+install ID is part of it, how long it is kept, what is never included, and that
+the switch beside it turns it off. The privacy document link stays visible too.
 That same docs-link boundary also governs local legal docs surfaced from the
 settings shell: shared settings surfaces such as
 `AIRuntimeControlsSection.tsx` must route Terms-of-Service links through the

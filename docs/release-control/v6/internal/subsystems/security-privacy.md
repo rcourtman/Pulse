@@ -20,8 +20,9 @@
 
 ### Security and privacy settings lead with what to know first (27 December 2026)
 
-Usage data says on the page what is sent, what is never sent and that it can be
-turned off. The full list of fields is behind the question mark beside it and in
+Usage data says on the page that Pulse sends it, what is sent, including the
+rotating install ID, how long it is kept, what is never sent and that the switch
+beside it turns it off, in every language. The full list of fields is behind the question mark beside it and in
 the payload preview. The Security Overview shows its checks as one ruled list.
 A check that is off, and every recommended step, stays visible. The generic list
 of best practices is gone, because the page's own recommendations replace it.
