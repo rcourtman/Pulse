@@ -277,7 +277,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 			continue
 		}
 		resource, resourceObserved := resourcesByID[unifiedresources.CanonicalResourceID(alert.ResourceID)]
-		if availabilityIncidentUndecided(alert, resource) ||
+		if vmHaltUndecided(alert, resource) || availabilityIncidentUndecided(alert, resource) ||
 			(!resourceObserved && m.unifiedIncidentAwaitsFirstObservationNoLock(alert)) {
 			delete(m.unifiedIncidentRecoveries, storageKey)
 			alert.HeldAt = m.now()
@@ -406,6 +406,19 @@ const unifiedIncidentRestoreGrace = 10 * time.Minute
 func (m *Manager) unifiedIncidentAwaitsFirstObservationNoLock(alert *Alert) bool {
 	return alert.LastSeen.Before(m.unifiedIncidentTrackingSince) &&
 		m.now().Sub(m.unifiedIncidentTrackingSince) < unifiedIncidentRestoreGrace
+}
+
+// A VM still in inventory can lack a run state. Check QEMU's own value:
+// a deliberate suspension can also map to unknown resource health.
+func vmHaltUndecided(alert *Alert, resource unifiedresources.Resource) bool {
+	if resource.Type != unifiedresources.ResourceTypeVM || alertMetadataString(alert, "incidentCode") != unifiedresources.VMHaltedIncidentCode {
+		return false
+	}
+	if resource.Proxmox == nil {
+		return resource.Status == unifiedresources.StatusUnknown || resource.Status == ""
+	}
+	state := strings.TrimSpace(resource.Proxmox.RuntimeStatus)
+	return state == "" || strings.EqualFold(state, "unknown")
 }
 
 // availabilityIncidentUndecided reports whether an availability check that has

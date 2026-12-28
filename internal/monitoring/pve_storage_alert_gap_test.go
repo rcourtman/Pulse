@@ -114,3 +114,53 @@ func TestPVESharedStorageNeedsItsOwnConnectivityReading(t *testing.T) {
 		poll(live, missing, false) // Consecutive successes can come from different nodes.
 	})
 }
+
+func TestPVESharedStorageFollowsNodeSelection(t *testing.T) {
+	t.Setenv("PULSE_DISABLE_ZFS_MONITORING", "true")
+	synctest.Test(t, func(t *testing.T) {
+		m, c := newPVEStorageClusterMonitor(), pveStorageClusterClient()
+		cfg := &m.config.PVEInstances[0]
+		cfg.DisableCeph = true
+		m.alertManager = alerts.NewManagerWithDataDir(t.TempDir())
+		defer m.alertManager.Stop()
+		m.alertManager.UpdateConfig(alerts.AlertConfig{Enabled: true, ActivationState: alerts.ActivationActive, StorageDefault: alerts.HysteresisThreshold{Trigger: 80, Clear: 70}, MetricTimeThresholds: map[string]map[string]int{"all": {"usage": 60}}})
+		const id = "homelab-cluster-nas"
+		nodes := []proxmox.Node{{Node: "n1", Status: "online"}, {Node: "n2", Status: "online"}}
+		for _, rows := range c.storageByNode {
+			rows[1].Used, rows[1].Available = 950, 50
+		}
+		poll := func() {
+			m.pollStorageWithNodes(t.Context(), "conn", c, nodes)
+			time.Sleep(61 * time.Second)
+		}
+		poll()
+		poll()
+		before := pveStorageByID(m)[id]
+		require.Len(t, m.alertManager.GetActiveAlerts(), 1)
+		require.Len(t, before.Nodes, 2)
+		cfg.ExcludeNodes = []string{" N2 "}
+		nodes[0].Status = "offline"
+		c.allStorage[1].Nodes = "n1,n2"
+		poll()
+		kept := pveStorageByID(m)[id]
+		require.Equal(t, []string{"n1"}, kept.Nodes)
+		require.Equal(t, []string{"homelab-n1"}, kept.NodeIDs)
+		require.Equal(t, 1, kept.NodeCount)
+		require.Equal(t, before.LastSeen, kept.LastSeen)
+		require.Len(t, m.metricsHistory.GetAllStorageMetrics(id, time.Hour)["used"], 2)
+		require.Len(t, m.alertManager.GetActiveAlerts(), 1)
+
+		c.allStorage[1].Nodes = "n2"
+		poll()
+		require.NotContains(t, pveStorageByID(m), id)
+		require.Empty(t, m.alertManager.GetActiveAlerts())
+
+		c.allStorage[1].Nodes = "n1,n2"
+		poll()
+		synthetic := pveStorageByID(m)[id]
+		require.Equal(t, []string{"n1"}, synthetic.Nodes)
+		require.Equal(t, []string{"homelab-n1"}, synthetic.NodeIDs)
+		require.True(t, synthetic.LastSeen.IsZero())
+		require.False(t, synthetic.Active)
+	})
+}
