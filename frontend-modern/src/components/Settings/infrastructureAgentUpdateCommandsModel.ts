@@ -49,6 +49,7 @@ export type InfrastructureAgentDoctorTarget = Omit<
   privilegeLabel?: string;
   safeCollector: boolean;
   safeProfileGuidance?: string;
+  safeProfileApplyBlocked?: boolean;
   actionRunnerPosture: string[];
   actionRunnerCredentialEligible: boolean;
   actionRunnerCredentialAction: 'issue' | 'rotate';
@@ -753,12 +754,22 @@ const actionRunnerPresentation = (
     }
   }
 
+  const safeProfileApplyBlocked = [diagnostic, connection?.agentIdentity].some((identity) =>
+    [identity?.platform, identity?.osName, identity?.osVersion].some((value) =>
+      /^truenas\b/i.test(value?.trim() ?? ''),
+    ),
+  );
   let safeProfileGuidance: string | undefined;
   if (!safeCollector) {
-    safeProfileGuidance =
-      commandPlatform === 'linux'
-        ? 'Safe collector profile is not confirmed. Inspect the host service and apply --least-privilege --enable-privileged-helper only on a reviewed standard Linux systemd host.'
-        : 'The safe collector profile is supported only on reviewed standard Linux systemd hosts. Inspect this installation. Pulse will not default or guess a migration for this platform.';
+    if (safeProfileApplyBlocked) {
+      safeProfileGuidance =
+        'Pulse cannot migrate the collector profile on TrueNAS. Keep your installation and mount settings. You can skip the read-only inspection.';
+    } else {
+      safeProfileGuidance =
+        commandPlatform === 'linux'
+          ? 'Safe collector profile is not confirmed. Inspect the host service and apply --least-privilege --enable-privileged-helper only on a reviewed standard Linux systemd host.'
+          : 'The safe collector profile is supported only on reviewed standard Linux systemd hosts. Inspect this installation. Pulse will not default or guess a migration for this platform.';
+    }
   }
 
   let blockReason: string | undefined;
@@ -773,6 +784,7 @@ const actionRunnerPresentation = (
   return {
     safeCollector,
     safeProfileGuidance,
+    safeProfileApplyBlocked,
     actionRunnerPosture: posture,
     actionRunnerCredentialEligible: !blockReason,
     actionRunnerCredentialAction: privilege?.actionRunnerCredentialIssued
