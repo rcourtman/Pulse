@@ -1197,12 +1197,21 @@ func (b *topologyBuilder) buildStorageAndBackupLinks() {
 		backupStorage := isBackupStorage(r)
 		pbsDatastore := isPBSDatastore(r)
 
-		// 1. Storage TopConsumers: only PBS datastores populate TopConsumers
-		// from backup records (addPBSStorageConsumersLocked). Proxmox pools
-		// (including mixed images+backup pools) derive TopConsumers from live
-		// guest disks, so they always emit stores_on.
-		for _, consumer := range r.Storage.TopConsumers {
-			cid := CanonicalResourceID(consumer.ResourceID)
+		// 1. Storage consumers: use the full ConsumerIDs list when populated,
+		// falling back to TopConsumers for fixtures or source-owned records
+		// that only carry TopConsumers. Only PBS datastores populate consumers
+		// from backup records (addPBSStorageConsumersLocked); Proxmox and
+		// VMware pools (including mixed images+backup pools) derive consumers
+		// from live guest disks, so they always emit stores_on.
+		consumerIDs := r.Storage.ConsumerIDs
+		if len(consumerIDs) == 0 && len(r.Storage.TopConsumers) > 0 {
+			consumerIDs = make([]string, 0, len(r.Storage.TopConsumers))
+			for _, consumer := range r.Storage.TopConsumers {
+				consumerIDs = append(consumerIDs, consumer.ResourceID)
+			}
+		}
+		for _, consumerID := range consumerIDs {
+			cid := CanonicalResourceID(consumerID)
 			if cid == "" || cid == r.ID {
 				continue
 			}

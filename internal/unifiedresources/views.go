@@ -2597,6 +2597,13 @@ func (v StoragePoolView) ConsumerTypes() []string {
 	return cloneStringSlice(v.r.Storage.ConsumerTypes)
 }
 
+func (v StoragePoolView) ConsumerIDs() []string {
+	if v.r == nil || v.r.Storage == nil {
+		return nil
+	}
+	return cloneStringSlice(v.r.Storage.ConsumerIDs)
+}
+
 func (v StoragePoolView) TopConsumers() []StorageConsumerMeta {
 	if v.r == nil || v.r.Storage == nil {
 		return nil

@@ -219,6 +219,7 @@ func TestCloneArenaMatchesCloneMaterializedResource(t *testing.T) {
 			},
 			Storage: &StorageMeta{
 				ContentTypes: []string{"images"},
+				ConsumerIDs:  []string{"vm-1", "vm-2"},
 				TopConsumers: []StorageConsumerMeta{{Name: "vm-1"}},
 				Risk:         &StorageRisk{Reasons: []StorageRiskReason{{Code: "high"}}},
 				PoolHealth:   &PoolHealth{EvidenceCodes: []string{"ok"}},

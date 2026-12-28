@@ -461,6 +461,7 @@ type StorageMeta struct {
 	RiskSummary           string                `json:"riskSummary,omitempty"`
 	ConsumerCount         int                   `json:"consumerCount,omitempty"`
 	ConsumerTypes         []string              `json:"consumerTypes,omitempty"`
+	ConsumerIDs           []string              `json:"consumerIds,omitempty"`
 	TopConsumers          []StorageConsumerMeta `json:"topConsumers,omitempty"`
 	ConsumerImpactSummary string                `json:"consumerImpactSummary,omitempty"`
 	PostureSummary        string                `json:"postureSummary,omitempty"`

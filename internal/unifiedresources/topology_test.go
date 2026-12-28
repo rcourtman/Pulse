@@ -2,6 +2,7 @@ package unifiedresources
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -6005,5 +6006,130 @@ func TestBuildTopology_PBSDatastoreTypeAndSwarmPorts(t *testing.T) {
 	}
 	if len(svcNode.PublishedPorts) != 2 || svcNode.PublishedPorts[0] != "51820/udp" || svcNode.PublishedPorts[1] != "8443" {
 		t.Fatalf("Swarm PublishedPorts = %v, want [51820/udp 8443]", svcNode.PublishedPorts)
+	}
+}
+
+func TestBuildTopology_StorageUsesFullConsumerIDsAndFallsBackToTopConsumers(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+
+	hostID := "pve:node:pve1"
+	pbsFullID := "pbs:storage:backups-full"
+	pbsFallbackID := "pbs:storage:backups-fallback"
+	poolFullID := "pve:storage:tank-full"
+
+	resources := []Resource{
+		{
+			ID:       hostID,
+			Type:     ResourceTypeAgent,
+			Name:     "pve1",
+			Status:   StatusOnline,
+			LastSeen: now,
+			Proxmox:  &ProxmoxData{NodeName: "pve1"},
+		},
+	}
+
+	allGuestIDs := make([]string, 0, 8)
+	topFive := make([]StorageConsumerMeta, 0, 5)
+	for i := 1; i <= 8; i++ {
+		id := fmt.Sprintf("pve:qemu:%d", 100+i)
+		allGuestIDs = append(allGuestIDs, id)
+		if i <= 5 {
+			topFive = append(topFive, StorageConsumerMeta{
+				ResourceID:   id,
+				ResourceType: ResourceTypeVM,
+				Name:         fmt.Sprintf("vm-%d", i),
+				DiskCount:    1,
+			})
+		}
+		resources = append(resources, Resource{
+			ID:       id,
+			Type:     ResourceTypeVM,
+			Name:     fmt.Sprintf("vm-%d", i),
+			Status:   StatusOnline,
+			ParentID: &hostID,
+			LastSeen: now,
+			Proxmox:  &ProxmoxData{NodeName: "pve1", VMID: 100 + i},
+		})
+	}
+
+	resources = append(resources,
+		Resource{
+			ID:         pbsFullID,
+			Type:       ResourceTypeStorage,
+			Technology: "pbs",
+			Name:       "backups-full",
+			Status:     StatusOnline,
+			LastSeen:   now,
+			Storage: &StorageMeta{
+				Type:          "pbs-datastore",
+				ConsumerCount: len(allGuestIDs),
+				ConsumerIDs:   allGuestIDs,
+				TopConsumers:  topFive,
+			},
+		},
+		Resource{
+			ID:         pbsFallbackID,
+			Type:       ResourceTypeStorage,
+			Technology: "pbs",
+			Name:       "backups-fallback",
+			Status:     StatusOnline,
+			LastSeen:   now,
+			Storage: &StorageMeta{
+				Type:         "pbs-datastore",
+				TopConsumers: topFive[:2],
+			},
+		},
+		Resource{
+			ID:       poolFullID,
+			Type:     ResourceTypeStorage,
+			Name:     "tank-full",
+			Status:   StatusOnline,
+			LastSeen: now,
+			Storage: &StorageMeta{
+				Type:          "zfspool",
+				Content:       "images",
+				ConsumerCount: len(allGuestIDs),
+				ConsumerIDs:   allGuestIDs,
+				TopConsumers:  topFive,
+			},
+		},
+	)
+
+	snap, ok := BuildTopology(resources, TopologyOptions{Now: now})
+	if !ok {
+		t.Fatal("expected BuildTopology to succeed")
+	}
+
+	protectedFull := make(map[string]bool)
+	protectedFallback := make(map[string]bool)
+	storedFull := make(map[string]bool)
+	for _, e := range snap.Edges {
+		switch {
+		case e.TargetID == pbsFullID && e.Type == string(RelProtectedBy):
+			protectedFull[e.SourceID] = true
+		case e.TargetID == pbsFallbackID && e.Type == string(RelProtectedBy):
+			protectedFallback[e.SourceID] = true
+		case e.TargetID == poolFullID && e.Type == string(RelStoresOn):
+			storedFull[e.SourceID] = true
+		}
+	}
+
+	if len(protectedFull) != len(allGuestIDs) {
+		t.Fatalf("PBS full protected_by count = %d, want %d", len(protectedFull), len(allGuestIDs))
+	}
+	if len(storedFull) != len(allGuestIDs) {
+		t.Fatalf("pool full stores_on count = %d, want %d", len(storedFull), len(allGuestIDs))
+	}
+	for _, id := range allGuestIDs {
+		if !protectedFull[id] {
+			t.Errorf("missing protected_by edge for %q", id)
+		}
+		if !storedFull[id] {
+			t.Errorf("missing stores_on edge for %q", id)
+		}
+	}
+	if len(protectedFallback) != 2 || !protectedFallback[allGuestIDs[0]] || !protectedFallback[allGuestIDs[1]] {
+		t.Fatalf("PBS TopConsumers fallback protected_by = %v, want first 2 guests", protectedFallback)
 	}
 }
