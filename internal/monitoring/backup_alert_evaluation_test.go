@@ -238,3 +238,96 @@ func TestBackupAlertEvaluationCoalescesInFlightReads(t *testing.T) {
 		t.Fatal("subsequent global check did not run")
 	}
 }
+
+func TestMonitorPreviewBackupAlertsRespectsMaintenanceAndDraftExclusions(t *testing.T) {
+	t.Parallel()
+	m, _ := backupEvaluationMonitor(t)
+	cfg := m.alertManager.GetConfig()
+	cfg.BackupDefaults.Enabled = false
+	cfg.SnapshotDefaults.Enabled = false
+	m.alertManager.UpdateConfig(cfg)
+
+	store, err := m.recoveryManager.StoreForOrg("default")
+	require.NoError(t, err)
+	old := time.Now().UTC().Add(-4 * 24 * time.Hour)
+	require.NoError(t, store.UpsertPoints(context.Background(), []recovery.RecoveryPoint{backupEvaluationPoint(old)}))
+	m.state.UpdatePVEGuestSnapshots("pve1", []models.GuestSnapshot{{
+		ID: "pve1:node1:100:snap1", Name: "snap1", Node: "node1", Instance: "pve1",
+		Type: "qemu", VMID: 100, Time: time.Now().UTC().Add(-40 * 24 * time.Hour),
+	}})
+
+	draft := alerts.BackupAlertPreviewDraft{
+		BackupDefaults:   alerts.BackupAlertConfig{Enabled: true, WarningDays: 1, CriticalDays: 2},
+		SnapshotDefaults: alerts.SnapshotAlertConfig{Enabled: true, WarningDays: 30, CriticalDays: 45},
+	}
+
+	// Baseline without maintenance: 1 backup + 1 snapshot = 2.
+	count, err := m.PreviewBackupAlerts(context.Background(), draft)
+	require.NoError(t, err)
+	require.Equal(t, 2, count)
+	require.Empty(t, m.alertManager.GetActiveAlerts())
+
+	// Active parent-node maintenance window with resource_and_descendants scope
+	// suppresses guest backup and snapshot preview via the real unifiedresources
+	// resolver; resource-only scope on the node leaves the guest unsuppressed.
+	now := time.Now().UTC()
+	start, end := now.Add(-10*time.Minute), now.Add(30*time.Minute)
+	regStore := unifiedresources.NewMemoryStore()
+	registry := unifiedresources.NewRegistry(regStore)
+	registry.IngestSnapshot(models.StateSnapshot{
+		Nodes: []models.Node{{ID: "pve1-node1", Instance: "pve1", Name: "node1", Status: "online", LastSeen: now}},
+		VMs:   []models.VM{{ID: "pve1:node1:100", Instance: "pve1", Node: "node1", VMID: 100, Name: "database", Status: "running", LastSeen: now}},
+	})
+	nodeID, ok := registry.ResolveReferenceID("pve1-node1")
+	require.True(t, ok)
+	m.resourceStore = unifiedresources.NewMonitorAdapter(registry)
+	m.installOperatorIntentResolver(m.resourceStore)
+
+	require.NoError(t, regStore.SetResourceOperatorState(unifiedresources.ResourceOperatorState{
+		CanonicalID:        nodeID,
+		MaintenanceStartAt: &start,
+		MaintenanceEndAt:   &end,
+		MaintenanceScope:   unifiedresources.MaintenanceScopeResourceAndDescendants,
+		MaintenanceReason:  "node maintenance",
+	}))
+	count, err = m.PreviewBackupAlerts(context.Background(), draft)
+	require.NoError(t, err)
+	require.Equal(t, 0, count)
+
+	require.NoError(t, regStore.SetResourceOperatorState(unifiedresources.ResourceOperatorState{
+		CanonicalID:        nodeID,
+		MaintenanceStartAt: &start,
+		MaintenanceEndAt:   &end,
+		MaintenanceScope:   unifiedresources.MaintenanceScopeResource,
+		MaintenanceReason:  "node-only maintenance",
+	}))
+	count, err = m.PreviewBackupAlerts(context.Background(), draft)
+	require.NoError(t, err)
+	require.Equal(t, 2, count)
+
+	// Without maintenance, draft per-guest exclusion suppresses both -> 0 predicted.
+	m.alertManager.SetOperatorIntentContextResolver(nil)
+	draftExcluded := draft
+	draftExcluded.Overrides = map[string]alerts.ThresholdConfig{
+		"pve1:node1:100": {Disabled: true},
+	}
+	count, err = m.PreviewBackupAlerts(context.Background(), draftExcluded)
+	require.NoError(t, err)
+	require.Equal(t, 0, count)
+
+	// Per-guest enable override while defaults are off still evaluates and counts both -> 2 predicted.
+	draftPerGuest := alerts.BackupAlertPreviewDraft{
+		BackupDefaults:   alerts.BackupAlertConfig{Enabled: false, WarningDays: 1, CriticalDays: 2},
+		SnapshotDefaults: alerts.SnapshotAlertConfig{Enabled: false, WarningDays: 30, CriticalDays: 45},
+		Overrides: map[string]alerts.ThresholdConfig{
+			"pve1:node1:100": {
+				Backup:   &alerts.BackupAlertConfig{Enabled: true},
+				Snapshot: &alerts.SnapshotAlertConfig{Enabled: true},
+			},
+		},
+	}
+	count, err = m.PreviewBackupAlerts(context.Background(), draftPerGuest)
+	require.NoError(t, err)
+	require.Equal(t, 2, count)
+	require.Empty(t, m.alertManager.GetActiveAlerts())
+}

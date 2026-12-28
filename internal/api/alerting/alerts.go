@@ -67,7 +67,7 @@ type alertIntentPolicyPersistence interface {
 
 // backupAlertPreviewer counts the alerts new backup settings would raise.
 type backupAlertPreviewer interface {
-	PreviewBackupAlerts(ctx context.Context, backups alerts.BackupAlertConfig, snapshots alerts.SnapshotAlertConfig) (int, error)
+	PreviewBackupAlerts(ctx context.Context, draft alerts.BackupAlertPreviewDraft) (int, error)
 }
 
 // AlertMonitor defines the interface for monitoring operations used by alert handlers.
@@ -580,13 +580,10 @@ func (h *AlertHandlers) PreviewAlertIntentPolicy(w http.ResponseWriter, r *http.
 }
 
 // PreviewBackupAlerts reports how many backup and snapshot alerts saving the
-// given defaults would raise straight away. It saves and sends nothing.
+// given settings would raise straight away. It saves and sends nothing.
 func (h *AlertHandlers) PreviewBackupAlerts(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
-	var draft struct {
-		BackupDefaults   alerts.BackupAlertConfig   `json:"backupDefaults"`
-		SnapshotDefaults alerts.SnapshotAlertConfig `json:"snapshotDefaults"`
-	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	var draft alerts.BackupAlertPreviewDraft
 	if err := json.NewDecoder(r.Body).Decode(&draft); err != nil {
 		http.Error(w, "Invalid backup alert settings", http.StatusBadRequest)
 		return
@@ -600,7 +597,7 @@ func (h *AlertHandlers) PreviewBackupAlerts(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "backup alert preview is unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	count, err := previewer.PreviewBackupAlerts(r.Context(), draft.BackupDefaults, draft.SnapshotDefaults)
+	count, err := previewer.PreviewBackupAlerts(r.Context(), draft)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to preview backup alerts")
 		http.Error(w, "backup data could not be read", http.StatusServiceUnavailable)

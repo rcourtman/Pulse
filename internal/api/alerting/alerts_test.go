@@ -1257,13 +1257,12 @@ func TestHandleAlerts(t *testing.T) {
 
 type previewingAlertMonitor struct {
 	*MockAlertMonitor
-	backups   alerts.BackupAlertConfig
-	snapshots alerts.SnapshotAlertConfig
-	err       error
+	draft alerts.BackupAlertPreviewDraft
+	err   error
 }
 
-func (m *previewingAlertMonitor) PreviewBackupAlerts(_ context.Context, backups alerts.BackupAlertConfig, snapshots alerts.SnapshotAlertConfig) (int, error) {
-	m.backups, m.snapshots = backups, snapshots
+func (m *previewingAlertMonitor) PreviewBackupAlerts(_ context.Context, draft alerts.BackupAlertPreviewDraft) (int, error) {
+	m.draft = draft
 	return 24, m.err
 }
 
@@ -1278,11 +1277,36 @@ func TestPreviewBackupAlerts(t *testing.T) {
 		return w
 	}
 
+	// Backward-compatible defaults-only payload leaves optional draft fields nil.
 	w := post(`{"backupDefaults":{"enabled":true,"warningDays":7},"snapshotDefaults":{"enabled":true,"warningDays":30}}`)
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.JSONEq(t, `{"newAlerts":24}`, w.Body.String())
-	assert.Equal(t, 7, monitor.backups.WarningDays)
-	assert.Equal(t, 30, monitor.snapshots.WarningDays)
+	assert.Equal(t, 7, monitor.draft.BackupDefaults.WarningDays)
+	assert.Equal(t, 30, monitor.draft.SnapshotDefaults.WarningDays)
+	assert.Nil(t, monitor.draft.Overrides)
+	assert.Nil(t, monitor.draft.IgnoredGuestPrefixes)
+	assert.Nil(t, monitor.draft.GuestTagWhitelist)
+	assert.Nil(t, monitor.draft.GuestTagBlacklist)
+
+	// Optional draft overrides and exclusions decode faithfully, including explicit empty collections.
+	w = post(`{"backupDefaults":{"enabled":true,"warningDays":7},"snapshotDefaults":{"enabled":true,"warningDays":30},"overrides":{"pve1:node1:100":{"disabled":true}},"ignoredGuestPrefixes":["dev-"],"guestTagWhitelist":["prod"],"guestTagBlacklist":[]}`)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.True(t, monitor.draft.Overrides["pve1:node1:100"].Disabled)
+	if assert.NotNil(t, monitor.draft.IgnoredGuestPrefixes) {
+		assert.Equal(t, []string{"dev-"}, *monitor.draft.IgnoredGuestPrefixes)
+	}
+	if assert.NotNil(t, monitor.draft.GuestTagWhitelist) {
+		assert.Equal(t, []string{"prod"}, *monitor.draft.GuestTagWhitelist)
+	}
+	if assert.NotNil(t, monitor.draft.GuestTagBlacklist) {
+		assert.Empty(t, *monitor.draft.GuestTagBlacklist)
+	}
+
+	w = post(`{"backupDefaults":{"enabled":true,"warningDays":7},"overrides":{}}`)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.NotNil(t, monitor.draft.Overrides)
+	assert.Empty(t, monitor.draft.Overrides)
+
 	assert.Equal(t, http.StatusBadRequest, post(`{`).Code)
 	monitor.err = errors.New("closed")
 	assert.Equal(t, http.StatusServiceUnavailable, post(`{}`).Code)

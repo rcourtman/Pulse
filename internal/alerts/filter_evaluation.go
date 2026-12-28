@@ -195,5 +195,9 @@ func evaluateGuestFilterStack(metrics guestMetrics, hasGuest bool, stack FilterS
 // getGuestThresholds returns the appropriate thresholds for a guest
 // Priority: Guest-specific overrides > Custom rules (by priority) > Global defaults
 func (m *Manager) getGuestThresholds(guest any, guestID string) ThresholdConfig {
-	return m.effectiveAlertPolicyNoLock(alertPolicyQuery{TypeKey: "vm", ResourceID: guestID, Guest: guest}).Thresholds
+	return m.getGuestThresholdsWithOverrides(guest, guestID, nil)
+}
+
+func (m *Manager) getGuestThresholdsWithOverrides(guest any, guestID string, overrides map[string]ThresholdConfig) ThresholdConfig {
+	return m.effectiveAlertPolicyNoLock(alertPolicyQuery{TypeKey: "vm", ResourceID: guestID, Guest: guest, Overrides: overrides}).Thresholds
 }

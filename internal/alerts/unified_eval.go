@@ -272,7 +272,11 @@ func (m *Manager) thresholdOverrideForResourceNoLock(resourceID string) (Thresho
 // resolveGuestThresholdOverride applies the shared guest override lookup onto an existing base config.
 // Callers must hold m.mu when reading config through this helper.
 func (m *Manager) resolveGuestThresholdOverride(base ThresholdConfig, guest any, guestID string) ThresholdConfig {
-	if override, exists := lookupGuestOverride(m.config.Overrides, guest, guestID); exists {
+	return m.resolveGuestThresholdOverrideFromMap(base, m.config.Overrides, guest, guestID)
+}
+
+func (m *Manager) resolveGuestThresholdOverrideFromMap(base ThresholdConfig, overrides map[string]ThresholdConfig, guest any, guestID string) ThresholdConfig {
+	if override, exists := lookupGuestOverride(overrides, guest, guestID); exists {
 		return m.applyThresholdOverride(base, override)
 	}
 	return base

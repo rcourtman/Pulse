@@ -170,6 +170,45 @@ func (d guestAlertMigrationDiagnostic) emit() {
 
 }
 
+// hasMigratedGuestAlertNoLock reports whether an active alert for the same
+// stable guest identity already exists on another node. It is read-only and
+// safe under m.mu.RLock().
+func (m *Manager) hasMigratedGuestAlertNoLock(storageKey, specID, resourceID, resourceType string) bool {
+	if !isGuestAlertResourceType(resourceType) {
+		return false
+	}
+	currentIdentity, ok := parseGuestAlertIdentity(resourceID)
+	if !ok {
+		return false
+	}
+	for existingStorageKey, alert := range m.activeAlerts {
+		if existingStorageKey == storageKey || alert == nil {
+			continue
+		}
+		existingResourceID := alert.ResourceID
+		if inferred := inferCanonicalResourceIDFromLegacyAlert(alert); inferred != "" {
+			existingResourceID = inferred
+		}
+		existingSpecID := alert.CanonicalSpecID
+		if existingSpecID == "" && alert.Metadata != nil {
+			if raw, ok := alert.Metadata["canonicalSpecID"].(string); ok {
+				existingSpecID = raw
+			}
+		}
+		if existingSpecID == "" {
+			existingSpecID = inferCanonicalSpecIDFromLegacyAlert(alert)
+		}
+		if !guestSpecIDMatchesAcrossNodes(existingSpecID, existingResourceID, specID, resourceID) {
+			continue
+		}
+		existingIdentity, ok := parseGuestAlertIdentity(existingResourceID)
+		if ok && sameStableGuestAlertIdentity(existingIdentity, currentIdentity) {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *Manager) migrateGuestAlertNoLock(storageKey, specID, kind, resourceID, resourceName, node, instance, resourceType string, diagnostic *guestAlertMigrationDiagnostic) *Alert {
 	if !isGuestAlertResourceType(resourceType) {
 		return nil
