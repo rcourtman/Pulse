@@ -728,6 +728,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
                       tone={fact().tone}
                       text={fact().text}
                       exceptions={fact().exceptions}
+                      foldExceptions={false}
                     />
                   )}
                 </Show>

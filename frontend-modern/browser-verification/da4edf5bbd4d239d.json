@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "3d07648714ac180957cce113012f398cd59f8c26",
+  "verified_at": "2026-12-28T02:13:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/summary/SummaryRows.tsx",
+    "frontend-modern/src/features/summary/SummarySurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/summary/SummaryRows.tsx": "51ac357df7c33876ff83f621d6613ea8a526a458653079117518b25dcbb77edc",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "a69f8c1988a9152a75259f0911d5136045a138f72149da5accc89b31e9e78bba"
+  },
+  "routes": [
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 850
+    },
+    {
+      "width": 390,
+      "height": 850
+    }
+  ],
+  "states": [
+    "Summary Monitoring status panel with one host having pending security updates and one host with a timed-out APT check (light and dark themes on 1280x850, light theme on 390x850)",
+    "Summary Backups fact with 4 of 9 protected and 3 exception categories (No successful backup: 3, Last backup failed: 1, No backup in 1 day: 1) in both collapsed and expanded states on 1280x850 and 390x850",
+    "Matched before/after Chromium 141.0.7390.37 pixel captures verified with 0 page errors, 0 console errors, and 0 horizontal overflow"
+  ],
+  "interactions": [
+    "Verified Updates tile renders both 'With security fixes: 1' and 'Couldn’t check: 1' immediately with no '1 more about Updates' fold button",
+    "Clicked '2 more about Backups' button on 1280x850 and 390x850 and confirmed Backups still expands 'Last backup failed: 1' and 'No backup in 1 day: 1' and toggles to 'Show less'"
+  ]
+}

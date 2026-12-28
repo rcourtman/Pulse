@@ -670,6 +670,53 @@ describe('SummarySurface', () => {
     expect(updates).toHaveAttribute('href', '/software-updates');
   });
 
+  it('keeps failed update checks visible beside security fixes without folding them', () => {
+    const withSecurity = {
+      ...estate()[0],
+      agent: {
+        agentId: 'node-1',
+        hostname: 'alpha',
+        aptCheckState: 'enabled',
+        packageUpdates: {
+          supported: true,
+          manager: 'apt',
+          checkedAt: new Date(now - 60_000).toISOString(),
+          aptRefreshMarkerAt: new Date(now - 60_000).toISOString(),
+          pendingCount: 2,
+          securityCount: 1,
+          packages: [
+            { name: 'openssl', security: true },
+            { name: 'curl', security: false },
+          ],
+        },
+      },
+    } as unknown as Resource;
+    const failedCheck = {
+      ...resource({ id: 'node-2', type: 'agent', name: 'beta' }),
+      agent: {
+        agentId: 'node-2',
+        hostname: 'beta',
+        aptCheckState: 'enabled',
+        packageUpdates: {
+          supported: true,
+          manager: 'apt',
+          checkedAt: new Date(now - 60_000).toISOString(),
+          pendingCount: 0,
+          securityCount: 0,
+          aptInspectionIssue: 'timeout',
+        },
+      },
+    } as unknown as Resource;
+    state.resources = () => [withSecurity, failedCheck];
+    open();
+    const facts = within(screen.getByTestId('summary-facts'));
+    const updates = facts.getByRole('link', { name: /^Updates\b/ });
+    expect(updates).toHaveTextContent('1 waiting');
+    expect(within(updates).getByText('With security fixes: 1')).toBeVisible();
+    expect(within(updates).getByText('Couldn’t check: 1')).toBeVisible();
+    expect(facts.queryByRole('button', { name: /more about Updates/i })).toBeNull();
+  });
+
   it('introduces itself once, with the start page as the thing to try', () => {
     open();
     const introduction = screen.getByTestId('introduction-summary');
@@ -747,6 +794,28 @@ describe('FactRow', () => {
   it('has nothing to open for a single problem', () => {
     renderFact([problem('No backup: 3')]);
     expect(screen.getByText('No backup: 3')).toBeVisible();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('keeps all exceptions visible when foldExceptions is false', () => {
+    render(() => (
+      <ul>
+        <FactRow
+          href={null}
+          icon={ArchiveIcon}
+          tone="warning"
+          name="Updates"
+          text="1 waiting"
+          exceptions={[
+            { text: 'With security fixes: 1', tone: 'warning' },
+            { text: 'Couldn’t check: 1', tone: 'quiet' },
+          ]}
+          foldExceptions={false}
+        />
+      </ul>
+    ));
+    expect(screen.getByText('With security fixes: 1')).toBeVisible();
+    expect(screen.getByText('Couldn’t check: 1')).toBeVisible();
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
