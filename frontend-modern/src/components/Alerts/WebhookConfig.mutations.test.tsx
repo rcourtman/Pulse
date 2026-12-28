@@ -371,4 +371,77 @@ describe('webhook form entry and exit', () => {
     ));
     expect(screen.getByRole('button', { name: 'Test Second destination' })).toBeDisabled();
   });
+  it('keeps the card mounted and restores focus after toggling a webhook', async () => {
+    const pending = deferred<Webhook>();
+    vi.mocked(NotificationsAPI.updateWebhook).mockReturnValueOnce(pending.promise);
+    mount([webhook, secondWebhook]);
+
+    const card = document.querySelector<HTMLElement>('[data-webhook-id="hook-1"]')!;
+    const toggle = screen.getByRole('button', { name: 'Enabled: First destination' });
+    toggle.focus();
+    fireEvent.click(toggle);
+    expectListLocked();
+
+    pending.resolve({ ...webhook, enabled: false });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Disabled: First destination' })).toBeEnabled(),
+    );
+
+    const updatedToggle = screen.getByRole('button', { name: 'Disabled: First destination' });
+    expect(document.querySelector('[data-webhook-id="hook-1"]')).toBe(card);
+    expect(updatedToggle).toBe(toggle);
+    expect(updatedToggle).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => expect(document.activeElement).toBe(updatedToggle));
+  });
+
+  it('moves focus into delete confirmation, closes on Escape or Cancel, and wraps long names', async () => {
+    const longHook = {
+      ...webhook,
+      name: 'prod_proxmox_eu_west_primary_pagerduty_critical_alerts_webhook',
+      tagFilter: ['region:eu-west-production-primary-cluster'],
+    };
+    mount([longHook]);
+
+    expect(screen.getByRole('button', { name: 'Enable All' })).toHaveClass(
+      'disabled:cursor-not-allowed',
+      'disabled:opacity-50',
+    );
+    expect(screen.getByText(longHook.name)).toHaveClass('min-w-0', '[overflow-wrap:anywhere]');
+    expect(screen.getByText(longHook.tagFilter[0])).toHaveClass(
+      'max-w-full',
+      '[overflow-wrap:anywhere]',
+    );
+
+    const deleteButton = screen.getByRole('button', { name: `Delete ${longHook.name}` });
+    deleteButton.focus();
+    fireEvent.click(deleteButton);
+
+    const cancelButton = screen.getByRole('button', { name: `Cancel delete ${longHook.name}` });
+    const confirmGroup = screen.getByRole('group', { name: `Delete "${longHook.name}"?` });
+    expect(within(confirmGroup).getByText(`Delete "${longHook.name}"?`)).toHaveClass(
+      'min-w-0',
+      '[overflow-wrap:anywhere]',
+    );
+    await waitFor(() => expect(document.activeElement).toBe(cancelButton));
+
+    fireEvent.keyDown(confirmGroup, { key: 'Escape' });
+    expect(
+      screen.queryByRole('group', { name: `Delete "${longHook.name}"?` }),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: `Delete ${longHook.name}` }),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: `Delete ${longHook.name}` }));
+    const cancelAgain = screen.getByRole('button', { name: `Cancel delete ${longHook.name}` });
+    await waitFor(() => expect(document.activeElement).toBe(cancelAgain));
+    fireEvent.click(cancelAgain);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: `Delete ${longHook.name}` }),
+      ),
+    );
+  });
 });

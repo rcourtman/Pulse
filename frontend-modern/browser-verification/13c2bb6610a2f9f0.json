@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "9f2b60e47cb032412df966cb2c414aa4d9328a13",
+  "verified_at": "2026-12-27T19:42:31Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx": "e088a1cffdf9a8a83373cc28c53e8982307ae2971beca6d92b200fbcc61dc97e",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "f9c17e3ddd6d528a907c0b9e066f5e3e22ab6c01e4aec2eb6828d7c87bfe5dd8",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx": "9dc35471cacc310c298031510a5b3675cd6a5761fecdb43b9ef31ba57a9e796d"
+  },
+  "routes": [
+    "/ (isolated Alerts notifications and schedule components)"
+  ],
+  "viewports": [
+    {
+      "width": 1200,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Chromium light, long webhook name and tag, delete confirmation, failed grouped delivery, selected escalation destination, deferred resource and sent email. Full names wrap without page overflow at both widths."
+  ],
+  "interactions": [
+    "Enter on Delete focused Cancel; Escape restored Delete. Space on Enabled retained focus after asynchronous replacement. Email escalation checkbox selected with Space. Expanded both alert IDs; destination filter and reset kept select focus and changed visible rows 3 to 1 to 3."
+  ]
+}
