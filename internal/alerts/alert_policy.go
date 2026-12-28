@@ -159,6 +159,14 @@ func (m *Manager) effectiveAlertPolicyNoLock(q alertPolicyQuery) EffectiveAlertP
 		}
 	case q.TypeKey == "storage":
 		thresholds = m.resolveStorageThresholdOverride(thresholds, q.ResourceID, q.StorageAliases)
+	case q.TypeKey == "agent":
+		if override, exists := m.hostThresholdOverrideNoLock(q.ResourceID, "", "", ""); exists {
+			thresholds = m.applyThresholdOverride(thresholds, override)
+		}
+	case q.TypeKey == "docker-host":
+		if override, exists := m.lookupDockerHostOverrideNoLock("", q.ResourceID); exists {
+			thresholds = m.applyThresholdOverride(thresholds, override)
+		}
 	default:
 		thresholds = m.resolveThresholdOverride(thresholds, q.ResourceID)
 	}

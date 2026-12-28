@@ -29,7 +29,7 @@ func TestAlertsOfSilentHostsOutliveTheStaleCleanup(t *testing.T) {
 			config := m.GetConfig()
 			config.MaxAlertAgeDays = 1
 			// The host's own switch doesn't cover its containers.
-			config.Overrides["vm"] = ThresholdConfig{Disabled: true}
+			config.Overrides[DockerHostResourceID("vm")] = ThresholdConfig{Disabled: true}
 			m.UpdateConfig(config)
 			settled(sent) // closes the host's own alert
 			offline := brokenDockerHost()

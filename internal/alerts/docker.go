@@ -1076,13 +1076,42 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 }
 
 func (m *Manager) lookupDockerHostOverrideNoLock(hostID, resourceID string) (ThresholdConfig, bool) {
-	if hostID != "" {
-		if override, exists := m.config.Overrides[hostID]; exists {
+	// Prefer the Docker-host-scoped key ("docker:<hostID>") so a machine
+	// override stored under the shared bare host ID never shadows or silences
+	// the Docker runtime (#7546).
+	resourceID = strings.TrimSpace(resourceID)
+	hostID = strings.TrimSpace(hostID)
+	if strings.HasPrefix(hostID, "docker:") {
+		hostID = strings.TrimSpace(strings.TrimPrefix(hostID, "docker:"))
+	}
+	if hostID == "" && resourceID != "" {
+		if strings.HasPrefix(resourceID, "docker:") {
+			hostID = strings.TrimSpace(strings.TrimPrefix(resourceID, "docker:"))
+		} else {
+			hostID = resourceID
+		}
+	}
+	if resourceID != "" && resourceID != hostID {
+		if override, exists := m.config.Overrides[resourceID]; exists {
 			return override, true
 		}
 	}
-	override, exists := m.config.Overrides[resourceID]
-	return override, exists
+	if hostID == "" {
+		return ThresholdConfig{}, false
+	}
+	if scopedID := DockerHostResourceID(hostID); scopedID != "" && scopedID != resourceID {
+		if override, exists := m.config.Overrides[scopedID]; exists {
+			return override, true
+		}
+	}
+	// Legacy pre-scoping configs stored Docker host connectivity toggles under
+	// the bare host ID. A machine's general Disabled switch on that shared bare
+	// key belongs to the machine (Container Runtimes have no general Alerts
+	// switch), so never inherit Disabled from a bare key.
+	if override, exists := m.config.Overrides[hostID]; exists && override.DisableConnectivity {
+		return ThresholdConfig{DisableConnectivity: true}, true
+	}
+	return ThresholdConfig{}, false
 }
 
 func (m *Manager) dockerContainerDefaultThresholdsNoLock() ThresholdConfig {

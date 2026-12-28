@@ -117,8 +117,22 @@ func (m *Manager) resolveHostThresholdsNoLock(hostID, linkedNodeID, linkedVMID, 
 // resolveHostThresholdsNoLock's precedence. Callers must hold m.mu.
 func (m *Manager) hostThresholdOverrideNoLock(hostID, linkedNodeID, linkedVMID, linkedContainerID string) (ThresholdConfig, bool) {
 	if hostID = strings.TrimSpace(hostID); hostID != "" {
+		// Prefer the Machine-scoped key ("agent:<hostID>") before legacy bare
+		// keys so Machine and Docker host overrides stay independent when both
+		// share a bare host ID (#7546).
+		bareID := stripHostResourcePrefix(hostID)
+		if bareID != "" {
+			if override, exists := m.config.Overrides[hostResourceID(bareID)]; exists {
+				return override, true
+			}
+		}
 		if override, exists := m.thresholdOverrideForResourceNoLock(hostID); exists {
 			return override, true
+		}
+		if bareID != "" && bareID != hostID {
+			if override, exists := m.thresholdOverrideForResourceNoLock(bareID); exists {
+				return override, true
+			}
 		}
 	}
 
