@@ -172,8 +172,8 @@ class AuthenticationDiagnosticDocsTest(unittest.TestCase):
         self.assertIn("1500 for subscription CLIs", guide)
         self.assertIn("codex-subscription", source)
         self.assertIn("claude-subscription", source)
-        self.assertIn("up to 3 investigations run in parallel on metered API providers", guide)
-        self.assertIn("run 1 investigation at a time", guide)
+        self.assertIn("up to 3 investigations run in parallel on API providers", guide)
+        self.assertIn("Ollama and local subscription agent CLIs (`codex-subscription`, `claude-subscription`) run 1 investigation at a time", guide)
         self.assertIn("GetPatrolInvestigationConcurrency()", source)
         self.assertIn("maxDeferredInvestigations", source)
         ai_cfg = (ROOT / "internal/config/ai.go").read_text(encoding="utf-8")
@@ -255,7 +255,7 @@ class AuthenticationDiagnosticDocsTest(unittest.TestCase):
             '"Patrol stopped waiting for this investigation after it ran past its time limit."',
             "`GetPatrolInvestigationConcurrency()`",
             "`MaxConcurrentInvestigations`",
-            "`1` at a time on local `codex-subscription` and `claude-subscription` CLIs",
+            "`1` at a time on Ollama and on local `codex-subscription` and `claude-subscription` CLIs",
             "`FindingsStore.DeferInvestigation`",
             "`64` additional findings in memory (`maxDeferredInvestigations`)",
             "`TakeNextDeferredInvestigation`",
@@ -309,7 +309,7 @@ class AuthenticationDiagnosticDocsTest(unittest.TestCase):
         for phrase in (
             "25 min on local Codex/Claude subscription CLIs",
             "60–1,800 seconds (1–30 minutes)",
-            "3 (1 on local Codex/Claude subscription CLIs)",
+            "3 (1 on Ollama and on local Codex/Claude subscription CLIs)",
             "`FixRetryCooldownDuration`",
         ):
             with self.subTest(phrase=phrase):
