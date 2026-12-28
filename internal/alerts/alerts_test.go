@@ -23861,3 +23861,165 @@ func TestCapitalizeFirstMakesAStandaloneSummary(t *testing.T) {
 		}
 	}
 }
+
+func TestGuestBackupDisplayEditsFollowDefaultAfterReload(t *testing.T) {
+	t.Parallel()
+	for _, inherit := range []bool{true, false} {
+		for _, initial := range []bool{true, false} {
+			t.Run(fmt.Sprintf("inherit=%t/initial=%t", inherit, initial), func(t *testing.T) {
+				m := newTestManager(t)
+				cfg := m.GetConfig()
+				cfg.Enabled = true
+				cfg.BackupDefaults = BackupAlertConfig{Enabled: initial, WarningDays: 7, CriticalDays: 14}
+				cfg.Overrides = map[string]ThresholdConfig{
+					"guest:inst:100": {Backup: &BackupAlertConfig{
+						Enabled: initial, InheritEnabled: inherit,
+						ExcludeFromCoverage: true, FreshHours: 36, StaleHours: 72,
+					}},
+				}
+				m.UpdateConfig(cfg)
+				rollups, guests, byID, key := backupTestFixtures(time.Now(), 10)
+				for _, enabled := range []bool{initial, !initial, initial} {
+					data, err := json.Marshal(m.GetConfig())
+					if err != nil {
+						t.Fatal(err)
+					}
+					var reloaded AlertConfig
+					if err := json.Unmarshal(data, &reloaded); err != nil {
+						t.Fatal(err)
+					}
+					reloaded.BackupDefaults.Enabled = enabled
+					m.UpdateConfig(reloaded)
+					want := initial
+					if inherit {
+						want = enabled
+					}
+					got := findBackupOverride(t, m)
+					if got.Enabled != want || got.InheritEnabled != inherit || !got.ExcludeFromCoverage || got.FreshHours != 36 {
+						t.Fatalf("default=%t, unexpected override: %+v", enabled, got)
+					}
+					m.CheckBackups(rollups, guests, byID)
+					active := testHasActiveAlert(t, m, "backup-age-"+sanitizeAlertKey(key))
+					if active != want {
+						t.Fatalf("default=%t, active=%t, want %t", enabled, active, want)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestGuestBackupInheritEnabledPartialUpdateAndDefaults(t *testing.T) {
+	t.Parallel()
+	m := newTestManager(t)
+	cfg := m.GetConfig()
+	cfg.Enabled = true
+	cfg.BackupDefaults = BackupAlertConfig{
+		InheritEnabled: true,
+		Enabled:        true,
+		WarningDays:    7,
+		CriticalDays:   14,
+	}
+	cfg.Overrides = map[string]ThresholdConfig{
+		"guest:inst:100": {Backup: &BackupAlertConfig{
+			InheritEnabled:      true,
+			Enabled:             false,
+			ExcludeFromCoverage: true,
+			FreshHours:          36,
+			StaleHours:          72,
+		}},
+		"guest:inst:101": {Backup: &BackupAlertConfig{
+			Enabled:             true,
+			ExcludeFromCoverage: true,
+		}},
+	}
+	m.UpdateConfig(cfg)
+
+	saved := m.GetConfig()
+	if saved.BackupDefaults.InheritEnabled {
+		t.Fatalf("expected global BackupDefaults.InheritEnabled to be cleared")
+	}
+	if !saved.Overrides["guest:inst:100"].Backup.Enabled || !saved.Overrides["guest:inst:100"].Backup.InheritEnabled {
+		t.Fatalf("expected inheriting override to resolve Enabled=true, got %+v", saved.Overrides["guest:inst:100"].Backup)
+	}
+
+	// Partial update toggling backupDefaults.enabled without sending overrides (#7621).
+	afterOff, err := m.ApplyConfigUpdate([]byte(`{"backupDefaults":{"enabled":false}}`))
+	if err != nil {
+		t.Fatalf("ApplyConfigUpdate failed: %v", err)
+	}
+	if afterOff.Overrides["guest:inst:100"].Backup.Enabled {
+		t.Fatalf("expected inheriting override to follow partial default-off update, got %+v", afterOff.Overrides["guest:inst:100"].Backup)
+	}
+	if !afterOff.Overrides["guest:inst:100"].Backup.InheritEnabled || afterOff.Overrides["guest:inst:100"].Backup.FreshHours != 36 {
+		t.Fatalf("expected inheriting override display fields to survive partial update, got %+v", afterOff.Overrides["guest:inst:100"].Backup)
+	}
+	if !afterOff.Overrides["guest:inst:101"].Backup.Enabled || afterOff.Overrides["guest:inst:101"].Backup.InheritEnabled {
+		t.Fatalf("expected explicit unmarked override to remain enabled, got %+v", afterOff.Overrides["guest:inst:101"].Backup)
+	}
+	if !afterOff.BackupAlertsEnabled() {
+		t.Fatalf("expected BackupAlertsEnabled=true while explicit override remains enabled")
+	}
+
+	// Removing the explicit override leaves only the inheriting override, so BackupAlertsEnabled must be false.
+	delete(afterOff.Overrides, "guest:inst:101")
+	m.UpdateConfig(afterOff)
+	afterDelete := m.GetConfig()
+	if afterDelete.BackupAlertsEnabled() {
+		t.Fatalf("expected BackupAlertsEnabled=false when default is off and only inheritEnabled override exists")
+	}
+}
+
+func TestGuestBackupInheritEnabledPreviewDraft(t *testing.T) {
+	t.Parallel()
+	m := newTestManager(t)
+	m.ClearActiveAlerts()
+	cfg := m.GetConfig()
+	cfg.Enabled = true
+	cfg.BackupDefaults = BackupAlertConfig{Enabled: true, WarningDays: 7, CriticalDays: 14}
+	cfg.Overrides = map[string]ThresholdConfig{
+		"guest:inst:100": {Backup: &BackupAlertConfig{
+			InheritEnabled:      true,
+			Enabled:             true,
+			ExcludeFromCoverage: true,
+			FreshHours:          36,
+			StaleHours:          72,
+		}},
+	}
+	m.UpdateConfig(cfg)
+
+	rollups, guests, byID, _ := backupTestFixtures(time.Now(), 10)
+
+	// Draft turns global backup alerts off: stored inheritEnabled override must neither
+	// keep PreviewAlertsEnabled true nor count a new alert in preview.
+	offDraft := BackupAlertPreviewDraft{
+		BackupDefaults: BackupAlertConfig{Enabled: false, WarningDays: 7, CriticalDays: 14},
+	}
+	if backupsEnabled, _ := m.PreviewAlertsEnabled(offDraft); backupsEnabled {
+		t.Fatalf("expected PreviewAlertsEnabled=false when draft default is off and override has inheritEnabled=true")
+	}
+	if count := m.PreviewBackupAlertsDraft(offDraft, rollups, guests, byID, nil); count != 0 {
+		t.Fatalf("expected 0 preview backup alerts when draft default is off, got %d", count)
+	}
+
+	// Draft turns global backup alerts on with a draft inheritEnabled override carrying stale Enabled=false:
+	// preview must follow draft.BackupDefaults.Enabled=true and report 1 alert.
+	onDraft := BackupAlertPreviewDraft{
+		BackupDefaults: BackupAlertConfig{Enabled: true, WarningDays: 7, CriticalDays: 14},
+		Overrides: map[string]ThresholdConfig{
+			"guest:inst:100": {Backup: &BackupAlertConfig{
+				InheritEnabled:      true,
+				Enabled:             false,
+				ExcludeFromCoverage: true,
+				FreshHours:          36,
+				StaleHours:          72,
+			}},
+		},
+	}
+	if backupsEnabled, _ := m.PreviewAlertsEnabled(onDraft); !backupsEnabled {
+		t.Fatalf("expected PreviewAlertsEnabled=true when draft default is on")
+	}
+	if count := m.PreviewBackupAlertsDraft(onDraft, rollups, guests, byID, nil); count != 1 {
+		t.Fatalf("expected 1 preview backup alert when draft default is on with inheritEnabled override, got %d", count)
+	}
+}

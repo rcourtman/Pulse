@@ -199,7 +199,14 @@ func NormalizeRecoveryOverrides(config *AlertConfig) {
 	for id, override := range config.Overrides {
 		changed := false
 		if b := override.Backup; b != nil {
-			if b.WarningDays == config.BackupDefaults.WarningDays &&
+			if b.InheritEnabled {
+				// Keep enabled current for readers of the normalized config.
+				// These are not legacy copies: preserve deliberate freshness hours.
+				resolved := *b
+				resolved.Enabled = config.BackupDefaults.Enabled
+				override.Backup = &resolved
+				changed = true
+			} else if b.WarningDays == config.BackupDefaults.WarningDays &&
 				b.CriticalDays == config.BackupDefaults.CriticalDays &&
 				b.FreshHours == config.BackupDefaults.FreshHours &&
 				b.StaleHours == config.BackupDefaults.StaleHours {
@@ -232,7 +239,7 @@ func (c *AlertConfig) BackupAlertsEnabled() bool {
 		return true
 	}
 	for _, override := range c.Overrides {
-		if override.Backup != nil && override.Backup.Enabled {
+		if override.Backup != nil && !override.Backup.InheritEnabled && override.Backup.Enabled {
 			return true
 		}
 	}
@@ -276,6 +283,7 @@ func NormalizeBackupDefaults(config *AlertConfig) {
 		config.BackupDefaults.AlertOrphaned = &alertOrphaned
 	}
 	// Coverage exclusion is strictly per-workload (Overrides[id].Backup).
+	config.BackupDefaults.InheritEnabled = false
 	config.BackupDefaults.ExcludeFromCoverage = false
 	if len(config.BackupDefaults.IgnoreVMIDs) > 0 {
 		seen := make(map[string]struct{}, len(config.BackupDefaults.IgnoreVMIDs))
