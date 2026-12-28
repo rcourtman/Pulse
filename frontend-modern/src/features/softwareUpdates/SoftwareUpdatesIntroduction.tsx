@@ -1,6 +1,5 @@
-import { Show, createMemo } from 'solid-js';
+import { createMemo } from 'solid-js';
 import { FeatureIntroduction } from '@/components/shared/FeatureIntroduction';
-import { UpdateSetup } from './UpdateSetup';
 import type { UpdateRow } from './model';
 
 export function SoftwareUpdatesIntroduction(props: { rows: readonly UpdateRow[] }) {
@@ -19,11 +18,6 @@ export function SoftwareUpdatesIntroduction(props: { rows: readonly UpdateRow[] 
       feature="softwareUpdates"
       title="Every waiting update in one place"
       lead={lead()}
-      action={
-        <Show when={machines()}>
-          <UpdateSetup defaultKind="machines" label="Choose machines to check" />
-        </Show>
-      }
     />
   );
 }
