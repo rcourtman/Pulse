@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "3d07648714ac180957cce113012f398cd59f8c26",
+  "verified_at": "2026-12-28T03:07:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/useAppShellScrollMemory.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/useAppShellScrollMemory.ts": "9f464bf7c0f13f7f9ec8d9de6ad335b1cc38cb3de2a7e8cbee226578924c99d4"
+  },
+  "routes": [
+    "/standalone/machines",
+    "/alerts/overview",
+    "/alerts/notifications",
+    "/alerts/notifications#notification-delivery-activity",
+    "/proxmox/overview",
+    "/alerts"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Overview with the delivery alert open and closed, followed by a shorter page on Back",
+    "Delayed activity, health or email response, failed settings read and restored access",
+    "Current failures, all attempts, status unavailable and recovered, healthy log and SMTP edit",
+    "Return to the saved position on a populated Proxmox page"
+  ],
+  "interactions": [
+    "Follow both warning links. Check the heading and first fix, tab to Refresh, switch filters and open the destination.",
+    "Go Back and immediately follow the warning again. Recheck focus and visibility after the restore timeout on six phone visits.",
+    "Use Back, Forward and reload. Check that editing keeps focus across a delayed response and that another section starts at the top."
+  ]
+}
