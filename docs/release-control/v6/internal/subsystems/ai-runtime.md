@@ -9688,9 +9688,12 @@ Proofs: `patrol_update_watch_test.go`, `patrol_update_machine_test.go`.
 
 ### Names in a round (24 December 2026)
 
-`nameApart` in `patrol_rounds.go` adds the machine, or the Proxmox connection for shared
-storage, to disks and storage that share a name, and then the device. Other names, IDs and
-the order by name are unchanged. Proof: `patrol_rounds_test.go`.
+`nameApart` in `patrol_rounds.go` distinguishes resources that share a name, including
+different kinds of systems listed under the same check. It ignores a second report from
+an agent inside a guest. `patrolRoundLocation` prefers the parent in the inventory, then
+the host or connection known to the source. Disks that still share a name include their
+device. A unique name stays short. The round sorts by the displayed name and keeps the
+original resource ID for links and decisions. See `patrol_rounds_test.go`.
 
 ### Provider errors do not repeat the credential (24 December 2026)
 

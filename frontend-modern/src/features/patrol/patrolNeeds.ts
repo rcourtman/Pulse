@@ -133,24 +133,20 @@ export function patrolCheckFound(
 export function patrolCheckTotals(rounds: PatrolRounds | null, findings: readonly Finding[]) {
   return (rounds?.checks ?? []).map((check) => {
     let { ok, notes, attention, unknown } = check;
-    let noted = check.noted;
+    const reclassified = new Set<string>();
     const failed = (rounds?.resources ?? []).filter(
       (resource) =>
         !resource.repeats &&
         resource.issues?.some((issue) => issue.id === check.id && issue.failed && !issue.accepted),
     ).length;
     for (const resource of rounds?.resources ?? []) {
-      if (!foundBesides(check, resource, findings)) continue;
+      if (resource.repeats || !foundBesides(check, resource, findings)) continue;
       if (listed(check.gaps, resource.resource_id)) {
         unknown = Math.max(0, unknown - 1);
+        reclassified.add(resource.resource_id);
       } else if (listed(check.noted, resource.resource_id)) {
         notes = Math.max(0, notes - 1);
-        noted = (noted ?? [])
-          .map((note) => ({
-            ...note,
-            resource_ids: note.resource_ids.filter((id) => id !== resource.resource_id),
-          }))
-          .filter((note) => note.resource_ids.length > 0);
+        reclassified.add(resource.resource_id);
       } else {
         ok = Math.max(0, ok - 1);
       }
@@ -158,6 +154,26 @@ export function patrolCheckTotals(rounds: PatrolRounds | null, findings: readonl
     }
     /** How many of those that need somebody are broken. The rest can wait. */
     const pressing = isPressingPatrolCheck(check.id) ? attention : Math.min(failed, attention);
-    return { ...check, ok, notes, attention, pressing, unknown, noted };
+    // A finding moves the resource and its count together. Keep the original
+    // round intact so the next refresh can show it again if the finding clears.
+    const remaining = (reasons: PatrolRoundReason[] | undefined) =>
+      reclassified.size === 0
+        ? reasons
+        : reasons
+            ?.map((reason) => ({
+              ...reason,
+              resource_ids: reason.resource_ids.filter((id) => !reclassified.has(id)),
+            }))
+            .filter((reason) => reason.resource_ids.length > 0);
+    return {
+      ...check,
+      ok,
+      notes,
+      attention,
+      pressing,
+      unknown,
+      gaps: remaining(check.gaps),
+      noted: remaining(check.noted),
+    };
   });
 }

@@ -415,7 +415,7 @@ describe('what Patrol checks', () => {
     const headings = screen.getAllByRole('columnheader').map((cell) => cell.textContent);
     expect(headings).toEqual(['Check', 'Result', 'Needs you', 'To know', 'Not checked', 'Fine']);
     // The second cell stands for the numbers on a phone.
-    expect(cells('running')).toEqual(['Running', 'All fine', '-', '-', '-', '4', '']);
+    expect(cells('running')).toEqual(['Running', 'All fine', '-', '-', '-', '4']);
     expect(cells('security_updates')).toEqual([
       'Security updates',
       '2 need you1 not checked',
@@ -423,7 +423,6 @@ describe('what Patrol checks', () => {
       '-',
       '1',
       '-',
-      '',
     ]);
     expect(within(checkRow('running')).queryByRole('button')).toBeNull();
   });
@@ -462,8 +461,14 @@ describe('what Patrol checks', () => {
     fireEvent.click(opener());
     expect(opener()).toHaveAttribute('aria-expanded', 'true');
     const detail = document.getElementById(opener().getAttribute('aria-controls')!)!;
-    expect(detail).toHaveTextContent('3 security updates have waited 9 days.Pi-hole');
-    expect(detail).toHaveTextContent('Update checks are off.nas');
+    const items = within(detail).getAllByRole('listitem');
+    expect(items).toHaveLength(3);
+    expect(items[0]).toHaveTextContent('Pi-hole');
+    expect(items[0]).toHaveTextContent('3 security updates have waited 9 days.');
+    expect(items[1]).toHaveTextContent('Plex');
+    expect(items[1]).toHaveTextContent('1 security update has waited 8 days.');
+    expect(items[2]).toHaveTextContent('nas');
+    expect(items[2]).toHaveTextContent('Update checks are off.');
     fireEvent.click(opener());
     expect(screen.queryByText('Update checks are off.')).toBeNull();
   });
@@ -491,10 +496,71 @@ describe('what Patrol checks', () => {
     await show(PatrolChecksPanel, round({ checks: [blind], resources: [] }));
     fireEvent.click(screen.getByRole('button', { name: 'Security updates' }));
     expect(screen.queryByText(/vm-9/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'and 5 more' }));
-    expect(screen.getByText(/vm-9/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'show fewer' }));
+    const more = screen.getByRole('button', { name: '+7 more' });
+    expect(more).toHaveAccessibleDescription('Update checks are off.');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    const extra = document.getElementById(more.getAttribute('aria-controls')!)!;
+    expect(within(extra).getByText('vm-9')).toBeInTheDocument();
+    more.focus();
+    api.getPatrolRounds.mockResolvedValue(
+      round({
+        checks: [
+          {
+            ...blind,
+            unknown: 8,
+            gaps: [{ summary: 'Update checks are off.', resource_ids: ids.slice(1) }],
+          },
+        ],
+        resources: [],
+      }),
+    );
+    await patrolRoundsStore.refresh();
+    expect(more).toHaveFocus();
+    const group = more.closest('li')!;
+    expect(group).not.toHaveTextContent('vm-1');
+    expect(group).toHaveTextContent(/vm-2,\s*vm-3/);
+    expect(within(extra).getAllByRole('listitem')).toHaveLength(6);
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+    expect(more).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText(/vm-9/)).toBeNull();
+  });
+
+  it('moves the affected names with the counts when findings replace gaps and notes', async () => {
+    const running = {
+      id: 'running',
+      ok: 0,
+      notes: 1,
+      attention: 0,
+      unknown: 2,
+      gaps: [{ summary: 'No recent reading.', resource_ids: ['plex', 'old'] }],
+      noted: [{ summary: 'Stopped on purpose.', resource_ids: ['pihole'] }],
+    };
+    const repeatedAgent = {
+      resource_id: 'inside',
+      name: 'Agent inside Plex',
+      type: 'agent',
+      state: 'ok' as const,
+      repeats: true,
+    };
+    found.findings = [finding('plex'), finding('pihole'), finding('inside')];
+    await show(
+      PatrolChecksPanel,
+      round({
+        checks: [running],
+        resources: [...round().resources, repeatedAgent],
+      }),
+    );
+    expect(cells('running').slice(2)).toEqual(['2', '-', '1', '-']);
+    fireEvent.click(within(checkRow('running')).getByRole('button'));
+    expect(screen.getByText('Problem on plex')).toBeInTheDocument();
+    expect(screen.queryByText('Problem on inside')).toBeNull();
+    const gap = screen.getByText('No recent reading.').closest('li')!;
+    expect(gap).toHaveTextContent('Old box');
+    expect(gap).not.toHaveTextContent('Plex');
+    expect(screen.queryByText('Stopped on purpose.')).toBeNull();
+    expect(running.gaps[0].resource_ids).toEqual(['plex', 'old']);
   });
 
   it('says what a finding found where the check itself saw nothing', () => {
@@ -569,9 +635,9 @@ describe('where Summary lists what needs you', () => {
     expect(cells('os_support').slice(1, 4)).toEqual(['3 can wait', '-', '3']);
     expect(checks.queryByText(/needs? you/i)).toBeNull();
     fireEvent.click(checks.getByRole('button', { name: 'Running' }));
-    expect(checks.queryByText('When you have time')).toBeNull();
+    expect(checks.queryByRole('heading', { name: /^Can wait/ })).toBeNull();
     fireEvent.click(checks.getByRole('button', { name: 'System still supported' }));
-    expect(checks.getByText('When you have time')).toBeInTheDocument();
+    expect(checks.getByRole('heading', { name: 'Can wait 3' })).toBeInTheDocument();
   });
 
   it('counts a backup that failed as something to fix, and one that is old as able to wait', async () => {
@@ -601,7 +667,7 @@ describe('where Summary lists what needs you', () => {
       within(checks.getByRole('heading', { name: new RegExp(`^${title}`) }).parentElement!);
     expect(section('To fix').getByText('Its last backup failed.')).toBeInTheDocument();
     expect(section('To fix').queryByText(/40 days/)).toBeNull();
-    expect(section('When you have time').getByText(/40 days/)).toBeInTheDocument();
+    expect(section('Can wait').getByText(/40 days/)).toBeInTheDocument();
   });
 
   it('leads to Summary instead of counting', async () => {

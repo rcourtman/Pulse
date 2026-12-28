@@ -3423,8 +3423,9 @@ Proof: `PatrolUpdatesPanel.test.tsx`.
 
 ### Names and links that lead somewhere (24 December 2026)
 
-Disks and storage that share a name in a round are named with their machine, then their device
-(`nameApart`). On a view-only screen, which cannot open Patrol, the strip on platform pages has
+Resources that share a name in a round show where they are when known, even across different
+platforms. Disks that still share a name include their device (`nameApart`). Resource links
+use the round's names and original IDs. On a view-only screen, which cannot open Patrol, the strip on platform pages has
 no link and no introduction. A Kubernetes node that runs the Pulse agent opens under **Nodes**,
 filtered to it. When update checks are off, a schedule asks for those before it asks to allow
 commands, because they give Pulse less and are enough to see what is waiting.
@@ -3485,18 +3486,21 @@ full sentence: it names the thing, its state in a few words and at most one acti
 is inside, for findings, everyday problems and the log alike (`PatrolDisclosure`). Text that
 explains a feature is behind a question mark beside its name.
 
-**What Patrol checks** (`PatrolChecksPanel.tsx`) is a table with one row per check and the numbers
-in columns. On a wide screen the columns stay beside the names and the rest of the row is empty.
+**What Patrol checks** (`PatrolChecksPanel.tsx`) is a table with one row per check. The numeric
+columns share the available width on wide screens. The last column is **Fine**.
 What Summary puts under **When you have time** has its own column, **Can wait**, and never counts as **To fix**,
 where Summary lists what needs somebody. A table with less than 42rem of its own room shows the most important number in words, and
 under it what was not checked. A row with something behind
 its numbers opens in place and says what was found (`patrolCheckFound`), what is worth knowing and
-what is not checked, with the resources. Open rows stay open when Patrol looks again. What somebody
+what is not checked. Each group pairs the affected resources with the reason, side by side when
+there is room and names first on a phone. Longer lists expand in place. When a finding changes
+a count, `patrolCheckTotals` moves the resource out of the old group too. Refreshing a round keeps
+the check and its expanded resource lists open while the same reasons remain. What somebody
 called fine is the last row. Turning the checks off is only in Patrol's settings.
 
 A problem, not only a check, decides whether it can wait (`isPressingPatrolIssue`). A guest whose
 last backup **failed** has `failed: true` on its issue, and is under **To fix** here and among what
-needs somebody on Summary. An old backup stays under **Can wait** and **When you have time**, and one
+needs somebody on Summary. An old backup stays under **Can wait** here and **When you have time** on Summary, and one
 Pulse can't see stays worth knowing. The two are separate groups in every list. A failure is over
 once a later backup worked. Where that was another source and the failed one hasn't worked since,
 the check is a note, not a problem. Proof: `patrol_rounds_test.go`, `posture_test.go`,

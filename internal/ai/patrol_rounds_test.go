@@ -92,6 +92,36 @@ func TestPatrolRoundTellsDisksWithTheSameNameApart(t *testing.T) {
 	}
 }
 
+func TestPatrolRoundTellsSystemsWithTheSameNameApart(t *testing.T) {
+	h := newRoundHarness(t,
+		unifiedresources.Resource{
+			ID: "one", Name: "cache", Type: unifiedresources.ResourceTypeVM, Status: unifiedresources.StatusOnline,
+			Proxmox: &unifiedresources.ProxmoxData{NodeDisplayName: "West", NodeName: "pve1", Instance: "lab"},
+		},
+		unifiedresources.Resource{
+			ID: "two", Name: "cache", Type: unifiedresources.ResourceTypeVM, Status: unifiedresources.StatusOnline,
+			VMware: &unifiedresources.VMwareData{RuntimeHostName: "esxi1", ConnectionName: "vcenter"},
+		},
+		unifiedresources.Resource{
+			ID: "three", Name: "proxy", Type: unifiedresources.ResourceTypeSystemContainer, Status: unifiedresources.StatusOnline,
+			ParentName: "East", Proxmox: &unifiedresources.ProxmoxData{Instance: "lab"},
+		},
+		unifiedresources.Resource{
+			ID: "four", Name: "proxy", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline,
+		},
+	)
+	want := map[string]string{"one": "cache on West", "two": "cache on esxi1", "three": "proxy on East", "four": "proxy"}
+	got := h.round(0).Resources
+	if len(got) != len(want) {
+		t.Fatalf("got %d systems, want %d", len(got), len(want))
+	}
+	for _, r := range got {
+		if r.Name != want[r.ResourceID] {
+			t.Errorf("resource %s named %q, want %q", r.ResourceID, r.Name, want[r.ResourceID])
+		}
+	}
+}
+
 func TestPatrolRoundKeepsSecurityAgeWhileListsAreMissing(t *testing.T) {
 	h := newRoundHarness(t, roundContainer())
 	guest := h.resources[0].Proxmox
@@ -356,7 +386,7 @@ func TestPatrolLogFollowsProblems(t *testing.T) {
 func TestPatrolRoundCountsAGuestAndItsAgentOnce(t *testing.T) {
 	vm := unifiedresources.Resource{
 		ID: "vm", Name: "web", Type: unifiedresources.ResourceTypeVM, Status: unifiedresources.StatusOnline,
-		Proxmox: &unifiedresources.ProxmoxData{SourceID: "pve:200"},
+		ParentName: "pve", Proxmox: &unifiedresources.ProxmoxData{SourceID: "pve:200"},
 	}
 	agent := unifiedresources.Resource{
 		ID: "agent", Name: "web", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline,
@@ -369,6 +399,11 @@ func TestPatrolRoundCountsAGuestAndItsAgentOnce(t *testing.T) {
 	h := newRoundHarness(t, vm, agent)
 	if round := h.round(0); round.Total != 1 || round.Attention != 1 {
 		t.Fatalf("round counts %d, %d", round.Total, round.Attention)
+	}
+	for _, resource := range h.patrol.LatestRound().Resources {
+		if resource.Name != "web" {
+			t.Errorf("the agent inside a guest should not qualify its name: %q", resource.Name)
+		}
 	}
 	// What the agent inside sees is true of the VM.
 	if check := h.check("vm", PatrolRoundDisk); check.State != PatrolRoundAttention {
@@ -519,6 +554,25 @@ func TestPatrolRoundDoesNotVouchForWhatNobodyChecked(t *testing.T) {
 		h.round(time.Minute)
 		if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundUnknown || !strings.Contains(check.Summary, says) {
 			t.Fatalf("%s: %+v", reported, check)
+		}
+	}
+}
+
+func TestPatrolRoundDistinguishesMissingPackageReports(t *testing.T) {
+	var rounds patrolRounds
+	for _, tc := range []struct {
+		resource unifiedresources.Resource
+		want     string
+	}{
+		{unifiedresources.Resource{Type: unifiedresources.ResourceTypeVM}, "guest needs its own Pulse agent"},
+		{unifiedresources.Resource{Type: unifiedresources.ResourceTypeSystemContainer}, "Proxmox host needs commands"},
+		{unifiedresources.Resource{Type: unifiedresources.ResourceTypeAgent}, "machine needs a Pulse agent"},
+		{unifiedresources.Resource{Agent: &unifiedresources.AgentData{}}, "No update report"},
+		{unifiedresources.Resource{Agent: &unifiedresources.AgentData{APTCheckState: "disabled"}}, "Settings > Infrastructure > Package update checks (APT)"},
+	} {
+		state, summary := rounds.securityUpdates(tc.resource, nil, time.Time{})
+		if state != PatrolRoundUnknown || !strings.Contains(summary, tc.want) {
+			t.Errorf("want an unchecked result with %q, got %s %q", tc.want, state, summary)
 		}
 	}
 }
