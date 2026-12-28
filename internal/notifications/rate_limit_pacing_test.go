@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -261,6 +262,101 @@ func TestDestinationRateLimitCooldownPacesBacklogAndIsolatesHealthyPeers(t *test
 		require.Equal(t, 12, stats[string(QueueStatusSent)])
 		require.Zero(t, stats[string(QueueStatusPending)])
 		require.Zero(t, stats[string(QueueStatusDLQ)])
+	})
+}
+
+func TestDestinationRateLimitSurvivesRestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		open := func() *NotificationQueue {
+			t.Helper()
+			q, err := NewNotificationQueue(dir)
+			require.NoError(t, err)
+			return q
+		}
+		q := open()
+		defer func() { require.NoError(t, q.Stop()) }()
+		add := func(id, destination string, attempts int) *QueuedNotification {
+			t.Helper()
+			hook := &WebhookConfig{ID: destination, Service: "generic", URL: "https://example.invalid/" + destination, Enabled: true}
+			raw, err := configJSONForNotificationDeliveryJob(notificationDeliveryJob{Type: "webhook", WebhookConfig: hook})
+			require.NoError(t, err)
+			row := &QueuedNotification{
+				ID: id, Type: "webhook", Config: raw, MaxAttempts: attempts,
+				Alerts: []*alerts.Alert{quietReplayAlert(id, alerts.AlertLevelWarning, time.Now().Add(-time.Minute))},
+			}
+			require.NoError(t, q.Enqueue(row))
+			return row
+		}
+		first := add("first", "limited", 5)
+		terminal := add("last", "retained", 1)
+		q.SetProcessor(func(*QueuedNotification) error {
+			return FailfWithClassAndRetryAfter(NotificationFailureRateLimited, 20*time.Second, "HTTP 429")
+		})
+		synctest.Wait()
+		require.True(t, q.destinationRateLimited(destinationWorkerKey(first)))
+		require.True(t, q.destinationRateLimited(destinationWorkerKey(terminal)))
+		require.NoError(t, q.Stop())
+
+		// Both destinations asked us to wait, even though one exhausted its
+		// attempts. The new alert has no retry time of its own.
+		time.Sleep(6 * time.Second)
+		q = open()
+		add("fresh", "limited", 5)
+		add("peer", "healthy", 5)
+		var mu sync.Mutex
+		var sent []string
+		deliveries := func() []string {
+			mu.Lock()
+			defer mu.Unlock()
+			return slices.Clone(sent)
+		}
+		accept := func(row *QueuedNotification) error {
+			mu.Lock()
+			defer mu.Unlock()
+			sent = append(sent, row.ID)
+			return nil
+		}
+		q.SetProcessor(accept)
+		synctest.Wait()
+		require.Equal(t, []string{"peer"}, deliveries())
+		require.True(t, q.destinationRateLimited(destinationWorkerKey(terminal)))
+		require.NoError(t, q.Stop())
+
+		// A manual retry releases only the retained destination. Reopen
+		// before it sends to check that the override also survives a restart.
+		q = open()
+		_, err := q.db.Exec(`CREATE TRIGGER block_retry BEFORE DELETE ON notification_rate_limits
+			BEGIN SELECT RAISE(ABORT, 'retry write failed'); END`)
+		require.NoError(t, err)
+		_, err = q.RetryTerminalFailures()
+		require.ErrorContains(t, err, "retry write failed")
+		require.True(t, q.destinationRateLimited(destinationWorkerKey(terminal)))
+		_, err = q.db.Exec("DROP TRIGGER block_retry")
+		require.NoError(t, err)
+		count, err := q.RetryTerminalFailures()
+		require.NoError(t, err)
+		require.Equal(t, 1, count)
+		require.NoError(t, q.Stop())
+		q = open()
+		q.SetProcessor(accept)
+		time.Sleep(13 * time.Second)
+		synctest.Wait()
+		require.Equal(t, []string{"peer", "last"}, deliveries())
+		// A restart must not start a fresh twenty-second wait.
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		require.ElementsMatch(t, []string{"first", "fresh", "peer", "last"}, deliveries())
+		for _, row := range quietReplayRows(t, q) {
+			require.Equal(t, QueueStatusSent, row.Status)
+			if row.ID == "fresh" {
+				require.Equal(t, 1, row.Attempts)
+			}
+		}
+		require.NoError(t, q.cleanupDestinationRateLimits())
+		var remaining int
+		require.NoError(t, q.db.QueryRow("SELECT count(*) FROM notification_rate_limits").Scan(&remaining))
+		require.Zero(t, remaining)
 	})
 }
 
