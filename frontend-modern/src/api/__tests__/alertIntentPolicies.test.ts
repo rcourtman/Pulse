@@ -71,5 +71,33 @@ describe('AlertIntentPoliciesAPI', () => {
       method: 'POST',
       body: JSON.stringify(previewRequest),
     });
+
+    const requestOptions = { expectedOrgID: 'org-alpha', retry: false } as const;
+    mockedApiFetchJSON.mockResolvedValueOnce(document);
+    await expect(AlertIntentPoliciesAPI.get(requestOptions)).resolves.toEqual(document);
+    expect(mockedApiFetchJSON).toHaveBeenLastCalledWith(
+      '/api/alerts/intent-policies',
+      requestOptions,
+    );
+
+    mockedApiFetchJSON.mockResolvedValueOnce(document);
+    await expect(AlertIntentPoliciesAPI.update(document, requestOptions)).resolves.toEqual(
+      document,
+    );
+    expect(mockedApiFetchJSON).toHaveBeenLastCalledWith('/api/alerts/intent-policies', {
+      ...requestOptions,
+      method: 'PUT',
+      body: JSON.stringify(document),
+    });
+
+    mockedApiFetchJSON.mockResolvedValueOnce(preview);
+    await expect(AlertIntentPoliciesAPI.preview(previewRequest, requestOptions)).resolves.toEqual(
+      preview,
+    );
+    expect(mockedApiFetchJSON).toHaveBeenLastCalledWith('/api/alerts/intent-policies/preview', {
+      ...requestOptions,
+      method: 'POST',
+      body: JSON.stringify(previewRequest),
+    });
   });
 });

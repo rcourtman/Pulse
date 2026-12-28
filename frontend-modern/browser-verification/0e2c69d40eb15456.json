@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "b67f9e2297356f241e28efc2a20b233ed5982461",
+  "verified_at": "2026-12-28T22:28:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts": "125ebd28432e9c306162f097be913806d38ec68b2f6255c5aa3fb9dd425687ea"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/proxmox/backups/coverage",
+    "/alerts/thresholds/systems",
+    "/alerts/thresholds/docker"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production Vite bundles built from base 0c28f5c0b02 (before) and merged tree b67f9e22973 (after, tree byte-identical), verified in Chromium 141.0.7390.37 (light theme) with global Backup alerts off, display-only inheritEnabled overrides on pbs-appliance (excludeFromCoverage) and weekly-archive (192h/216h freshness), explicit override on app-explicit, and shared bare host ID shared-box-1 across Machine and Docker host lab-box",
+    "Desktop (1280x900) and phone (390x844) on /alerts/thresholds/proxmox: before wrongly showed pbs-appliance and weekly-archive Backup Enabled under global OFF; after shows both Disabled while keeping app-explicit Enabled (#4909/#5181/#5915)",
+    "Clicking weekly-archive Backup alerts toggle under global OFF on desktop: before flipped Enabled to Disabled while retaining inheritEnabled: true; after flips Disabled to Enabled, clears inheritEnabled in PUT /api/alerts/config, and preserves 192h/216h freshness hours",
+    "Desktop (1280x900) and phone (390x844) on /proxmox/backups/coverage with only inheritEnabled display overrides under global OFF: before hid the banner; after renders Backup alerts are off. Open backup alert settings",
+    "Desktop (1280x900) on /alerts/thresholds/systems and /alerts/thresholds/docker: editing Machine lab-box CPU from 91% to 95% migrates legacy bare shared-box-1 to agent:shared-box-1 and removes bare shared-box-1 while leaving Docker host lab-box unaffected (#7546)",
+    "Zero console errors, zero page errors, and zero horizontal overflow across all 14 before/after desktop and phone captures"
+  ],
+  "interactions": [
+    "Expanded Proxmox Guests section on /alerts/thresholds/proxmox at desktop 1280x900, inspected pbs-appliance, weekly-archive, and app-explicit Backup states, clicked weekly-archive Backup alerts toggle, and clicked Save Changes to verify PUT /api/alerts/config cleared inheritEnabled while keeping 192h/216h freshness hours",
+    "Opened /alerts/thresholds/systems at desktop 1280x900, edited Machine lab-box CPU threshold from 91% to 95%, saved row edits and clicked Save Changes, verifying agent:shared-box-1 replaced bare shared-box-1, then opened /alerts/thresholds/docker to verify Docker host lab-box remained unaffected",
+    "Opened /proxmox/backups/coverage at desktop 1280x900 and phone 390x844 with global Backup alerts off and only inheritEnabled display overrides, verifying Backup alerts are off. Open backup alert settings rendered",
+    "Opened /alerts/thresholds/proxmox at phone 390x844 and expanded Proxmox Guests to verify pbs-appliance and weekly-archive inherited Disabled while app-explicit stayed Enabled",
+    "Visually reviewed all 14 retained before and after PNG captures directly"
+  ]
+}

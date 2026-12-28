@@ -411,10 +411,17 @@ export function useThresholdsOverrideMutations({
       warningDays: 0,
       criticalDays: 0,
     };
+    const currentEnabled =
+      field === 'backup' && 'inheritEnabled' in baseConfig && baseConfig.inheritEnabled
+        ? defaultEnabled
+        : baseConfig.enabled;
     const nextConfig = {
       ...baseConfig,
-      enabled: forceState !== undefined ? forceState : !baseConfig.enabled,
+      enabled: forceState !== undefined ? forceState : !currentEnabled,
     };
+    if (field === 'backup' && 'inheritEnabled' in nextConfig) {
+      delete nextConfig.inheritEnabled;
+    }
 
     const override: Override = {
       ...(existingOverride || {

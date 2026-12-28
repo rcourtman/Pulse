@@ -1,4 +1,11 @@
-import { createMemo, createSignal, onCleanup, onMount, type Accessor } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+  type Accessor,
+} from 'solid-js';
 
 import { NotificationsAPI, type AppriseConfig, type Webhook } from '@/api/notifications';
 import type { Setter } from 'solid-js';
@@ -126,49 +133,44 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
   ) {
     const [testing, setTesting] = createSignal(false);
     const [result, setResult] = createSignal<AlertDestinationTestResult | null>(null);
-    let revision = 0;
+    let pending: { edited: boolean } | null = null;
     const edited = () => {
-      revision++;
+      if (pending) pending.edited = true;
       setResult(markAlertDestinationTestResultEdited);
     };
     const clear = () => {
-      revision++;
+      pending = null;
       setResult(null);
     };
     const test = async () => {
       if (!isCurrentReader() || hasLoadError() || isLoading() || testing()) return;
       clear();
-      const tested = revision;
+      const active = { edited: false };
+      pending = active;
       setTesting(true);
       try {
         const response = await NotificationsAPI.testNotification(
           { type, config: buildConfig() },
           requestOptions,
         );
-        if (!isCurrentReader() || tested !== revision) return;
-        if (response.deliveryPaused) {
-          const message = getAlertDestinationsTestPausedWarning();
-          setResult({ status: 'paused', message });
-          notificationStore.warning(message);
-        } else {
-          const message = success();
-          setResult({ status: 'success', message });
-          notificationStore.success(message);
-        }
+        if (!isCurrentReader() || pending !== active || active.edited) return;
+        const message = response.deliveryPaused
+          ? getAlertDestinationsTestPausedWarning()
+          : success();
+        setResult({ status: response.deliveryPaused ? 'paused' : 'success', message });
+        if (response.deliveryPaused) notificationStore.warning(message);
+        else notificationStore.success(message);
       } catch (error) {
-        if (!isCurrentReader()) return;
+        if (!isCurrentReader() || pending !== active) return;
         logger.error(failure(), error);
         const message = error instanceof Error ? error.message : failure();
         const detail = (error as Error & { detail?: string })?.detail;
         const failureClass = (error as Error & { failureClass?: string })?.failureClass;
         const diagnostic = createAlertDestinationTestErrorResult(message, detail, failureClass);
-        if (tested !== revision) {
-          setResult(markAlertDestinationTestResultEdited(diagnostic));
-          return;
-        }
-        setResult(diagnostic);
-        showErrorWithDetail(message, detail);
+        setResult(active.edited ? markAlertDestinationTestResultEdited(diagnostic) : diagnostic);
+        if (!active.edited) showErrorWithDetail(message, detail);
       } finally {
+        if (pending === active) pending = null;
         if (isCurrentReader()) setTesting(false);
       }
     };
@@ -243,6 +245,13 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
     getAlertDestinationsAppriseTestSuccess,
     getAlertDestinationsAppriseTestFailure,
   );
+
+  createEffect(() => {
+    if (props.isLoadingDestinations() || props.isRetrying() || Boolean(props.configLoadError())) {
+      email.clear();
+      apprise.clear();
+    }
+  });
 
   const handleRetry = () => {
     if (!isCurrentReader()) return;

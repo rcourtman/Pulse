@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "c6adad6456d31adb090fb361224f4e8e85a08a80",
+  "verified_at": "2026-12-28T13:37:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/thresholds/guestBackupFreshnessModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsGuestData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupCoverageExclusion.ts",
+    "frontend-modern/src/types/alerts.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/thresholds/guestBackupFreshnessModel.ts": "c53bd1c73aaac84bd13a792d2b06614a907b620f855d4b6b683560b4a3ff3f09",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsGuestData.ts": "8bfc2f47f21aeddc81035e7a8d305804fa99ad3f9a29d868aca0d1ffe4382a89",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts": "0b746deb6ea5fc17c9045b9c56c97d0c0b7d65c8ea2be400dca0b35cecbcee48",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "7ca9556da18fb2a64c07047cb0b7e21a6cea5b21aa30dfb79a889cfaa525de77",
+    "frontend-modern/src/features/proxmox/proxmoxBackupCoverageExclusion.ts": "4434d8f06b7d94ed6f44f48d2784554be8ba8f3e64e311bae83110e27f89282b",
+    "frontend-modern/src/types/alerts.ts": "e115816608ac6f1e0f93da838984af7a679d18b27eb5b540ebd1552d50120e7e"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/alerts/thresholds/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Comparable before (c6adad6456d3) and after production Vite builds served in Chromium 141.0.7390.37 with PR #7708 NormalizeRecoveryOverrides contract",
+    "Desktop light (1280x900), desktop dark (1280x900), and phone light (390x844) on /alerts/thresholds/proxmox after excluding pbs-appliance and adding weekly-archive freshness hours, then toggling global Backup alerts off, saving, and reloading",
+    "Desktop light (1280x900) and phone light (390x844) on /proxmox/backups/coverage with global Backup alerts off and only inheritEnabled display overrides present",
+    "Explicit guest Backup switch toggled on weekly-archive while global Backup alerts are off, saved, and reloaded",
+    "Zero pageErrors and zero horizontal overflow across all tested viewports and themes"
+  ],
+  "interactions": [
+    "Expanded pbs-appliance on /proxmox/backups/coverage and clicked Exclude from coverage, verifying inheritEnabled: true persisted",
+    "Added weekly-archive in Per-guest backup freshness on /alerts/thresholds/proxmox, entered 192h fresh / 216h stale, and clicked Save Changes, verifying inheritEnabled: true persisted",
+    "Toggled Global alerts toggle OFF in Proxmox Backups, verified pbs-appliance and weekly-archive immediately switched to Disabled live before save and stayed Disabled after save and reload while explicit app-explicit stayed Enabled",
+    "Clicked Backup alerts for weekly-archive while global was OFF, saved, and reloaded, verifying inheritEnabled was cleared while 192h/216h freshness hours were preserved and weekly-archive stayed Enabled",
+    "Verified /proxmox/backups/coverage shows Backup alerts are off. Open backup alert settings when only inheritEnabled display overrides exist under global OFF"
+  ]
+}

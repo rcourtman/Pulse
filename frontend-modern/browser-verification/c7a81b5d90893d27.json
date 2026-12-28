@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "15ba2579adab1460f84a9de62509172b3ef234c2",
+  "verified_at": "2026-12-28T11:36:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/components/Alerts/useEmailProviderSelectState.ts",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "a33814a8c73a2c06af001785f1a7618e1dd6f0de714156a895e93c986a1d3930",
+    "frontend-modern/src/components/Alerts/useEmailProviderSelectState.ts": "ff41199972a9f576124939c39776f544101fac8490393f5b7a25cd1a43611efa",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts": "33de559725b8b18348fa31727ec5bfe92db30a836e0a7a5d21545dabcfeaeb3c"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Enabled Gmail SMTP configuration when GET /api/notifications/email-providers fails (503) in light and dark desktop (1280x900) and light phone (390x844) viewports: Email provider select preserves saved Gmail label instead of falling back to Manual configuration, and Reapply defaults stays hidden until presets load.",
+    "Recovered provider preset state after clicking Retry: Email provider select updates to Gmail (smtp.gmail.com:587) and Reapply defaults appears with zero horizontal overflow."
+  ],
+  "interactions": [
+    "Loaded /alerts/notifications with saved Gmail config and simulated 503 on GET /api/notifications/email-providers across comparable before/after production builds, verified selected provider text, absence of dead Reapply defaults button, and zero overflow, then clicked Retry and verified preset recovery to Gmail (smtp.gmail.com:587) with Reapply defaults restored."
+  ]
+}

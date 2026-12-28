@@ -1,8 +1,11 @@
 import { createRoot } from 'solid-js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationsAPI, type NotificationHealth } from '@/api/notifications';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
+import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
+import { setOrgID } from '@/utils/apiClient';
 import { logger } from '@/utils/logger';
 
 import { useNotificationDeliveryHealth } from '../useNotificationDeliveryHealth';
@@ -43,7 +46,14 @@ const mount = (onAfterQueueAction = vi.fn()) => {
 describe('notification recovery view lifetime', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    setOrgID('default');
+    syncSessionSettingsCapabilities({ requiresAuth: false });
     vi.mocked(NotificationsAPI.getHealth).mockResolvedValue(health);
+  });
+
+  afterEach(() => {
+    setOrgID('default');
+    syncSessionSettingsCapabilities({ requiresAuth: false });
   });
 
   it.each(['accepted', 'rejected'] as const)(
@@ -181,4 +191,141 @@ describe('notification recovery view lifetime', () => {
       dispose();
     }
   });
+
+  it('clears the previous organization warning on org_switched, reloads for the new org, and ignores late reads', async () => {
+    const orgARead = deferred<NotificationHealth>();
+    const orgBRead = deferred<NotificationHealth>();
+    const healthyOrgB = {
+      queue: { status: 'healthy', attentionRequired: 0, failed: 0, deadLetter: 0 },
+      destinations: { available: true, enabledCount: 1 },
+    } as NotificationHealth;
+    vi.mocked(NotificationsAPI.getHealth)
+      .mockResolvedValueOnce(health)
+      .mockReturnValueOnce(orgARead.promise)
+      .mockReturnValueOnce(orgBRead.promise);
+
+    setOrgID('org-a');
+    const { state, dispose } = mount();
+    try {
+      await state.loadDeliveryHealth();
+      expect(NotificationsAPI.getHealth).toHaveBeenLastCalledWith({ expectedOrgID: 'org-a' });
+      expect(state.deliveryNeedsAttention()).toBe(true);
+
+      // Start another read for org-a, then switch to org-b before it finishes.
+      const staleRead = state.loadDeliveryHealth();
+      setOrgID('org-b');
+      eventBus.emit('org_switched', 'org-b');
+
+      // Stale org-a warning clears immediately while org-b reloads on the microtask.
+      expect(state.deliveryHealth()).toBeNull();
+      expect(state.deliveryNeedsAttention()).toBe(false);
+      await Promise.resolve();
+      expect(NotificationsAPI.getHealth).toHaveBeenLastCalledWith({ expectedOrgID: 'org-b' });
+
+      orgARead.resolve(health);
+      await staleRead;
+      expect(state.deliveryHealth()).toBeNull();
+      expect(state.deliveryNeedsAttention()).toBe(false);
+
+      orgBRead.resolve(healthyOrgB);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(state.deliveryHealth()).toBe(healthyOrgB);
+      expect(state.deliveryNeedsAttention()).toBe(false);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('skips the org_switched reload when the caller unmounts during the switch', async () => {
+    setOrgID('org-a');
+    const { state, dispose } = mount();
+    try {
+      await state.loadDeliveryHealth();
+      expect(NotificationsAPI.getHealth).toHaveBeenCalledTimes(1);
+
+      setOrgID('org-b');
+      eventBus.emit('org_switched', 'org-b');
+      dispose();
+      await Promise.resolve();
+
+      expect(NotificationsAPI.getHealth).toHaveBeenCalledTimes(1);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('clears delivery health without reloading when the new org session cannot read health', async () => {
+    setOrgID('org-a');
+    const { state, dispose } = mount();
+    try {
+      await state.loadDeliveryHealth();
+      expect(state.deliveryNeedsAttention()).toBe(true);
+      expect(NotificationsAPI.getHealth).toHaveBeenCalledTimes(1);
+
+      syncSessionSettingsCapabilities({
+        requiresAuth: true,
+        settingsCapabilities: { infrastructureRead: false } as never,
+      });
+      setOrgID('org-b');
+      eventBus.emit('org_switched', 'org-b');
+      await Promise.resolve();
+
+      expect(state.deliveryHealth()).toBeNull();
+      expect(state.deliveryNeedsAttention()).toBe(false);
+      expect(NotificationsAPI.getHealth).toHaveBeenCalledTimes(1);
+    } finally {
+      dispose();
+    }
+  });
+
+  describe.each(['retryTerminalFailures', 'dismissTerminalFailures'] as const)(
+    '%s across org_switched',
+    (action) => {
+      it.each(['accepted', 'rejected'] as const)(
+        'binds expectedOrgID and ignores a late %s result after switching organizations',
+        async (outcome) => {
+          const write = deferred<Awaited<ReturnType<(typeof NotificationsAPI)[typeof action]>>>();
+          const healthyOrgB = {
+            queue: { status: 'healthy', attentionRequired: 0, failed: 0, deadLetter: 0 },
+          } as NotificationHealth;
+          vi.mocked(NotificationsAPI.getHealth)
+            .mockResolvedValueOnce(health)
+            .mockResolvedValueOnce(healthyOrgB);
+          vi.mocked(NotificationsAPI[action]).mockReturnValueOnce(write.promise);
+
+          setOrgID('org-a');
+          const { state, dispose, onAfterQueueAction } = mount();
+          try {
+            await state.loadDeliveryHealth();
+            const pending = state[action]();
+            expect(NotificationsAPI[action]).toHaveBeenCalledWith({ expectedOrgID: 'org-a' });
+
+            setOrgID('org-b');
+            eventBus.emit('org_switched', 'org-b');
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(state.retryingTerminalFailures()).toBe(false);
+            expect(state.dismissingTerminalFailures()).toBe(false);
+            expect(state.deliveryHealth()).toBe(healthyOrgB);
+            expect(state.deliveryNeedsAttention()).toBe(false);
+
+            if (outcome === 'accepted') write.resolve({ success: true, affected: 2 });
+            else write.reject(new Error('org-a action failed'));
+            await pending;
+
+            expect(notificationStore.success).not.toHaveBeenCalled();
+            expect(notificationStore.error).not.toHaveBeenCalled();
+            expect(state.queueActionFeedback()).toBeNull();
+            expect(onAfterQueueAction).not.toHaveBeenCalled();
+            expect(state.deliveryHealth()).toBe(healthyOrgB);
+            expect(NotificationsAPI.getHealth).toHaveBeenCalledTimes(2);
+          } finally {
+            dispose();
+          }
+        },
+      );
+    },
+  );
 });

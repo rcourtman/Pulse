@@ -669,4 +669,24 @@ describe('useAlertHistoryState', () => {
     expect(result.selectedBarIndex()).toBe(result.alertTrends().buckets.length - 1);
     expect(result.alertData().map(({ id }) => id)).toEqual(['two']);
   });
+
+  it('clears linked-alert focus state on org switch and re-evaluates in the replacement org', async () => {
+    setMockLocation('?alert=disk-1');
+    const orgAAlert = { ...row('disk-1'), resourceName: 'org-a-disk' };
+    const orgBAlert = { ...row('disk-1'), resourceName: 'org-b-disk' };
+    vi.mocked(AlertsAPI.getHistory)
+      .mockResolvedValueOnce([orgAAlert])
+      .mockResolvedValueOnce([orgBAlert]);
+
+    const { result } = mount();
+    await waitFor(() => expect(result.focusedAlert()?.resourceName).toBe('org-a-disk'));
+    expect(result.takeFocusRequest()?.alert.resourceName).toBe('org-a-disk');
+
+    switchOrg();
+    expect(result.focusedAlert()).toBeNull();
+    expect(result.focusRequest()).toBeNull();
+
+    await waitFor(() => expect(result.focusedAlert()?.resourceName).toBe('org-b-disk'));
+    expect(result.focusRequest()?.alert.resourceName).toBe('org-b-disk');
+  });
 });

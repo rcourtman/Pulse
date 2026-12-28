@@ -139,23 +139,25 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             selectClass="sm:w-auto sm:min-w-[180px]"
           >
             <option value="">{ALERT_EMAIL_MANUAL_CONFIGURATION_LABEL}</option>
+            <Show when={props.config.provider && !state.currentProvider()}>
+              <option value={props.config.provider}>{props.config.provider}</option>
+            </Show>
             <For each={state.providers()}>
               {(provider) => (
                 <option value={provider.name}>{getAlertEmailProviderOptionLabel(provider)}</option>
               )}
             </For>
           </FormSelect>
-          <Show when={canWrite() && props.config.provider}>
-            <button
-              type="button"
-              onClick={() => {
-                const provider = state.currentProvider();
-                if (provider) state.applyProviderDefaults(provider);
-              }}
-              class="min-h-11 rounded-xs text-xs font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
-            >
-              {ALERT_EMAIL_REAPPLY_DEFAULTS_LABEL}
-            </button>
+          <Show when={canWrite() ? state.currentProvider() : undefined}>
+            {(provider) => (
+              <button
+                type="button"
+                onClick={() => state.applyProviderDefaults(provider())}
+                class="min-h-11 rounded-xs text-xs font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
+              >
+                {ALERT_EMAIL_REAPPLY_DEFAULTS_LABEL}
+              </button>
+            )}
           </Show>
         </div>
         <Show when={state.providerLoadError()}>
@@ -293,11 +295,11 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
                 <button
                   type="button"
                   onClick={() => props.onChange({ ...props.config, ...notice().patch })}
-                  class={`min-h-11 shrink-0 rounded-sm border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 ${
+                  class={
                     notice().tone === 'warning'
-                      ? 'border-amber-400 bg-white/70 text-amber-900 hover:bg-amber-100 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-100 dark:hover:bg-amber-900/60'
-                      : 'border-blue-300 bg-white/70 text-blue-900 hover:bg-blue-100 dark:border-blue-600 dark:bg-blue-900/40 dark:text-blue-100 dark:hover:bg-blue-900/60'
-                  }`}
+                      ? EMAIL_WARNING_ACTION_CLASS
+                      : 'min-h-11 shrink-0 rounded-sm border border-blue-300 bg-white/70 px-2.5 py-1 text-xs font-medium text-blue-900 transition-colors hover:bg-blue-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:border-blue-600 dark:bg-blue-900/40 dark:text-blue-100 dark:hover:bg-blue-900/60'
+                  }
                 >
                   {notice().actionLabel}
                 </button>

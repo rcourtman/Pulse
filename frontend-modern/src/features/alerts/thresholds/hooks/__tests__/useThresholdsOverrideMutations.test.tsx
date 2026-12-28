@@ -439,6 +439,84 @@ describe('useThresholdsOverrideMutations', () => {
     });
   });
 
+  it('toggleBackup clears inheritEnabled on display overrides and flips from the effective global state', () => {
+    const overrideSignal = createSignal<any[]>([
+      {
+        id: 'guest:cluster-a:100',
+        name: 'db-01',
+        type: 'guest',
+        thresholds: {},
+        backup: {
+          inheritEnabled: true,
+          enabled: true,
+          warningDays: 0,
+          criticalDays: 0,
+          freshHours: 192,
+          excludeFromCoverage: true,
+        },
+      },
+    ]);
+    const { props, rawOverridesConfig } = buildTableProps(overrideSignal);
+    // Global backup alerts are OFF even though the display override still carries stale enabled=true.
+    const propsWithGlobalOff = {
+      ...props,
+      backupDefaults: () => ({ enabled: false, warningDays: 7, criticalDays: 14 }),
+    };
+    const guestResource: TableResource = {
+      id: 'cluster-a:node-2:100',
+      name: 'db-01',
+      type: 'guest',
+      resourceType: 'VM',
+      vmid: 100,
+      node: 'node-2',
+      instance: 'cluster-a',
+      defaults: { cpu: 80 },
+      thresholds: { cpu: 80 },
+    };
+
+    const { result } = renderHook(() =>
+      useThresholdsOverrideMutations({
+        props: propsWithGlobalOff,
+        resources: {
+          nodesWithOverrides: () => [],
+          agentsWithOverrides: () => [],
+          agentDisksWithOverrides: () => [],
+          dockerHostsWithOverrides: () => [],
+          guestsFlat: () => [guestResource],
+          dockerContainersFlat: () => [],
+          pbsServersWithOverrides: () => [],
+          pmgServersWithOverrides: () => [],
+          storageWithOverrides: () => [],
+        },
+        editingThresholds: () => ({}),
+        editingNote: () => '',
+        bulkEditIds: () => [],
+        cancelEdit: vi.fn(),
+      }),
+    );
+
+    // Clicking the toggle flips from the effective global state (false -> true) and clears inheritEnabled.
+    result.toggleBackup(guestResource.id);
+
+    const rawEntries = Object.values(rawOverridesConfig());
+    expect(rawEntries).toHaveLength(1);
+    expect(rawEntries[0].backup).toEqual({
+      enabled: true,
+      warningDays: 0,
+      criticalDays: 0,
+      freshHours: 192,
+      excludeFromCoverage: true,
+    });
+    expect('inheritEnabled' in (rawEntries[0].backup ?? {})).toBe(false);
+    expect(overrideSignal[0]()[0].backup).toEqual({
+      enabled: true,
+      warningDays: 0,
+      criticalDays: 0,
+      freshHours: 192,
+      excludeFromCoverage: true,
+    });
+  });
+
   it('toggleSnapshot preserves explicit override thresholds while flipping enabled', () => {
     const overrideSignal = createSignal<any[]>([
       {

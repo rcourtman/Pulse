@@ -185,14 +185,37 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
       snapshot.reloadVersion === reloadVersion;
     if (!ownsWrite()) return;
 
-    let updatedApprise: Awaited<ReturnType<typeof NotificationsAPI.updateAppriseConfig>> | null =
-      null;
     if (saveDestinationSettings) {
       await NotificationsAPI.updateEmailConfig(snapshot.email, requestOptions);
       if (!ownsWrite()) return;
 
-      updatedApprise = await NotificationsAPI.updateAppriseConfig(snapshot.apprise, requestOptions);
+      // An acknowledgement is not a reload: it may replace the submitted draft
+      // with masked fields, but must not overwrite edits or another context.
+      if (emailConfig() === snapshot.emailDraft) {
+        const nextHasPassword =
+          Boolean(snapshot.email.password) ||
+          (Boolean(snapshot.emailDraft.hasPassword) &&
+            emailConfigKeepsSavedSmtpServer(snapshot.emailDraft));
+        setEmailConfig({
+          ...snapshot.emailDraft,
+          password: '',
+          hasPassword: nextHasPassword,
+          savedServer: snapshot.email.server.trim(),
+          savedPort: snapshot.email.port,
+          savedTls: snapshot.email.tls,
+          savedStartTLS: snapshot.email.startTLS,
+        });
+      }
+
+      const updatedApprise = await NotificationsAPI.updateAppriseConfig(
+        snapshot.apprise,
+        requestOptions,
+      );
       if (!ownsWrite()) return;
+
+      if (appriseConfig() === snapshot.appriseDraft) {
+        setAppriseConfig(normalizeAppriseConfig(updatedApprise));
+      }
     }
 
     if (saveDeadMan) {
@@ -203,13 +226,11 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
         typeof updatedDeadMan?.configured === 'boolean'
           ? updatedDeadMan.configured
           : Boolean(snapshot.pingUrl);
-      if (reloadVersion === snapshot.reloadVersion) {
-        setDeadManSavedConfigured(deadManConfigured);
-        if (deadManPingUrl() === snapshot.deadManDraft) {
-          setDeadManPingUrl(deadManConfigured ? REDACTED_DEAD_MAN_PING_URL : '');
-        }
-        setDeadManStatusRefreshVersion((version) => version + 1);
+      setDeadManSavedConfigured(deadManConfigured);
+      if (deadManPingUrl() === snapshot.deadManDraft) {
+        setDeadManPingUrl(deadManConfigured ? REDACTED_DEAD_MAN_PING_URL : '');
       }
+      setDeadManStatusRefreshVersion((version) => version + 1);
     }
 
     if (saveRelay && snapshot.relayEnabled && relayDestinationAvailable()) {
@@ -217,37 +238,6 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
         { alert_minimum_severity: snapshot.pushMinimumSeverity },
         requestOptions,
       );
-    }
-
-    // An acknowledgement is not a reload: it may replace the submitted draft
-    // with masked fields, but must not overwrite edits or another context.
-    if (
-      saveDestinationSettings &&
-      ownsWrite() &&
-      reloadVersion === snapshot.reloadVersion &&
-      emailConfig() === snapshot.emailDraft
-    ) {
-      const nextHasPassword =
-        Boolean(snapshot.email.password) ||
-        (Boolean(snapshot.emailDraft.hasPassword) &&
-          emailConfigKeepsSavedSmtpServer(snapshot.emailDraft));
-      setEmailConfig({
-        ...snapshot.emailDraft,
-        password: '',
-        hasPassword: nextHasPassword,
-        savedServer: snapshot.email.server.trim(),
-        savedPort: snapshot.email.port,
-        savedTls: snapshot.email.tls,
-        savedStartTLS: snapshot.email.startTLS,
-      });
-    }
-    if (
-      updatedApprise &&
-      ownsWrite() &&
-      reloadVersion === snapshot.reloadVersion &&
-      appriseConfig() === snapshot.appriseDraft
-    ) {
-      setAppriseConfig(normalizeAppriseConfig(updatedApprise));
     }
   };
 

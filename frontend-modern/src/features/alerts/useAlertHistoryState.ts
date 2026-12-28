@@ -84,35 +84,21 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
     navigate(`${location.pathname}${query ? `?${query}` : ''}`, { replace: true });
   };
 
-  const setTimeFilter = (value: AlertHistoryRange): void => {
+  const setOptionalParam = (key: string, value: string, defaultValue: string): void => {
     updateSearchParam((params) => {
-      if (value === DEFAULT_TIME_FILTER) {
-        params.delete(ALERT_HISTORY_QUERY_PARAMS.period);
-      } else {
-        params.set(ALERT_HISTORY_QUERY_PARAMS.period, value);
-      }
+      if (value === defaultValue) params.delete(key);
+      else params.set(key, value);
     });
   };
 
-  const setSeverityFilter = (value: AlertSeverityFilter): void => {
-    updateSearchParam((params) => {
-      if (value === DEFAULT_SEVERITY_FILTER) {
-        params.delete(ALERT_HISTORY_QUERY_PARAMS.severity);
-      } else {
-        params.set(ALERT_HISTORY_QUERY_PARAMS.severity, value);
-      }
-    });
-  };
+  const setTimeFilter = (value: AlertHistoryRange): void =>
+    setOptionalParam(ALERT_HISTORY_QUERY_PARAMS.period, value, DEFAULT_TIME_FILTER);
 
-  const setSearchTerm = (value: string): void => {
-    updateSearchParam((params) => {
-      if (value === '') {
-        params.delete(ALERT_HISTORY_QUERY_PARAMS.query);
-      } else {
-        params.set(ALERT_HISTORY_QUERY_PARAMS.query, value);
-      }
-    });
-  };
+  const setSeverityFilter = (value: AlertSeverityFilter): void =>
+    setOptionalParam(ALERT_HISTORY_QUERY_PARAMS.severity, value, DEFAULT_SEVERITY_FILTER);
+
+  const setSearchTerm = (value: string): void =>
+    setOptionalParam(ALERT_HISTORY_QUERY_PARAMS.query, value, '');
 
   // A notification links to one alert (`buildAlertHistoryAlertPath`): History
   // narrows to that alert's occurrences until the operator shows all again.
@@ -145,7 +131,7 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
     toggleIncidentTimeline,
     setIncidentNoteDraft,
     saveIncidentNote,
-  } = useAlertIncidentTimelineState();
+  } = useAlertIncidentTimelineState({ resetOnOrgSwitch: false });
 
   const activeFilterCount = createMemo(() => {
     let count = 0;
@@ -189,6 +175,13 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   let disposed = false;
   let requestedRange: AlertHistoryRange | null = null;
   let fetchedWithClockOffsetMs: number | null = null;
+  let rangeCheckedFor = '';
+  let openedFor = '';
+  const [focusedAlert, setFocusedAlert] = createSignal<HistoryItem | null>(null);
+  const [focusRequest, setFocusRequest] = createSignal<{
+    rowKey: string;
+    alert: HistoryItem;
+  } | null>(null);
   const serverClockOffsetMs = useServerClockOffsetMs();
   const readServerNow = () => {
     serverClockOffsetMs();
@@ -284,15 +277,21 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
 
     const unsubscribeOrgSwitched = eventBus.on('org_switched', () => {
       historyContextVersion++;
-      setAlertHistory([]);
-      setLoadedHistoryRange(null);
-      setClearingHistory(false);
-      setHistoryLoadError(false);
       requestedRange = null;
       fetchedWithClockOffsetMs = null;
-      setSelectedBarIndex(null);
-      resourceIncidentsState.resetResourceIncidentsState();
-      resetState();
+      rangeCheckedFor = '';
+      openedFor = '';
+      batch(() => {
+        setAlertHistory([]);
+        setLoadedHistoryRange(null);
+        setClearingHistory(false);
+        setHistoryLoadError(false);
+        setSelectedBarIndex(null);
+        setFocusedAlert(null);
+        setFocusRequest(null);
+        resourceIncidentsState.resetResourceIncidentsState();
+        resetState();
+      });
       void fetchHistory(timeFilter());
     });
 
@@ -351,7 +350,6 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
 
   // The linked alert may be older than the range on show: widen to all of
   // history, deciding once per alert so a later range is the operator's.
-  let rangeCheckedFor = '';
   createEffect(() => {
     const focus = focusedAlertId();
     if (!focus) {
@@ -374,17 +372,11 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   // active. The table shows the shared expansion inline; the cards show a
   // timeline only in their drawer, so they take a one-shot request that a
   // remounted list cannot replay after the operator closed it.
-  const [focusedAlert, setFocusedAlert] = createSignal<HistoryItem | null>(null);
-  const [focusRequest, setFocusRequest] = createSignal<{
-    rowKey: string;
-    alert: HistoryItem;
-  } | null>(null);
   const takeFocusRequest = () => {
     const request = untrack(focusRequest);
     if (request) setFocusRequest(null);
     return request;
   };
-  let openedFor = '';
   createEffect(() => {
     const focus = focusedAlertId();
     if (!focus) {

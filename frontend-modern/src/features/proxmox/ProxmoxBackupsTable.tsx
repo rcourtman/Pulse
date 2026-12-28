@@ -349,7 +349,9 @@ export const ProxmoxBackupsTable: Component<{
     return (
       config?.enabled === true &&
       config.backupDefaults?.enabled === false &&
-      !Object.values(config.overrides ?? {}).some((override) => override?.backup?.enabled)
+      !Object.values(config.overrides ?? {}).some(
+        (override) => !override?.backup?.inheritEnabled && override?.backup?.enabled,
+      )
     );
   };
   const canOpenBackupAlertSettings = () =>

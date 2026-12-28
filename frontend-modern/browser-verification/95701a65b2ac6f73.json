@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "91378738feb5a4ff08ae45317f23f4fbd3750884",
+  "verified_at": "2026-12-28T12:19:15Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx",
+    "frontend-modern/src/features/alerts/useAlertHistoryState.ts",
+    "frontend-modern/src/features/alerts/useAlertIncidentTimelineState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx": "928c31eca35bc00f6a2823c2692453351fa9bd659e18bc3ffcf86850cf0cbb5f",
+    "frontend-modern/src/features/alerts/useAlertHistoryState.ts": "d5c089bbbe1e45ce79e2622ac0094ad60fd7127f90bab83eb55b2df27101ebdb",
+    "frontend-modern/src/features/alerts/useAlertIncidentTimelineState.ts": "5499770c414abaaeda3b831f72d9ec62eb2e0172709125901126a6a6e0bd77cd"
+  },
+  "routes": [
+    "/alerts/history?alert=node-pve1-cpu"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop light (1280x900) and dark (1280x900) linked Alert History after switching from North Cluster (org-a) to South Cluster (org-b) with an in-flight incident note save settling late: focus banner truthfully updates from pve-north-01 to pve-south-01, Org B's inline incident timeline auto-opens, and Org A's delayed note-save toast is suppressed (0 page errors, 0 horizontal overflow).",
+    "Phone light (390x844) linked Alert History after switching from North Cluster (org-a) to South Cluster (org-b): focus banner updates from pve-north-01 to pve-south-01 and the mobile investigation drawer opens Incident timeline for pve-south-01 displaying Org B's events (0 page errors, 0 horizontal overflow).",
+    "Comparable before (91378738feb) and after Chromium 141.0.7390.37 PNG captures inspected natively at desktop light/dark and phone viewports."
+  ],
+  "interactions": [
+    "Loaded /alerts/history?alert=node-pve1-cpu in North Cluster, typed and submitted an incident note held pending by the fixture server, switched to South Cluster via #org-switcher-select, released the delayed note-save response, and verified focus banner, inline timeline, and toast isolation.",
+    "Loaded /alerts/history?alert=node-pve1-cpu at 390x844, verified North Cluster mobile timeline drawer, switched to South Cluster via #org-switcher-select, and verified South Cluster mobile timeline drawer replaced it cleanly."
+  ]
+}
