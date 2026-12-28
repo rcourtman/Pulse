@@ -28,8 +28,8 @@ WATCHES = {
         "memory-regression.yml", "CI watch: Pulse memory comparison failed",
         "The daily memory comparison failed.",
         "The run summary compares main with the latest stable release on the same "
-        "small mock estate, split into the Go heap, memory outside Go and file "
-        "pages. The memory-regression artifact holds both heap profiles and "
+        "small mock estate: memory, split into the Go heap, memory outside Go and "
+        "file pages, and disk writes against their budget. The memory-regression artifact holds both heap profiles and "
         "heap-growth.txt. Check internal/mock first: mock fixtures are not "
         "production memory. No samples means a build or startup failed, not "
         "evidence of a memory change.",

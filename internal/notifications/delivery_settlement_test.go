@@ -25,6 +25,7 @@ func continuityQueueIdle(q *NotificationQueue) bool {
 }
 
 func TestNotificationAcknowledgedStatusFailureRetriesLocally(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	count := 0
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -89,6 +90,7 @@ func TestNotificationAcknowledgedStatusFailureRetriesLocally(t *testing.T) {
 }
 
 func TestNotificationBootstrapPreservesStorageAndConfigurationHolds(t *testing.T) {
+	t.Parallel()
 	n := &NotificationManager{}
 	n.HoldStorageAuthority(fmt.Errorf("synthetic storage obstruction"))
 	n.HoldIncompleteConfiguration(fmt.Errorf("synthetic unreadable configuration"))
@@ -98,6 +100,7 @@ func TestNotificationBootstrapPreservesStorageAndConfigurationHolds(t *testing.T
 }
 
 func TestNotificationFindingOutsideActiveAlertInventoryStillDelivers(t *testing.T) {
+	t.Parallel()
 	owner := alerts.NewManagerWithDataDir(t.TempDir(), alerts.WithDurableAlertStore())
 	t.Cleanup(owner.Stop)
 	var calls atomic.Int32
@@ -116,6 +119,7 @@ func TestNotificationFindingOutsideActiveAlertInventoryStillDelivers(t *testing.
 }
 
 func TestNotificationAcknowledgedSendingRecoversAfterBothStatusWritesFail(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	count := 0
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { mu.Lock(); count++; mu.Unlock(); w.WriteHeader(200) }))
@@ -161,6 +165,7 @@ func TestNotificationAcknowledgedSendingRecoversAfterBothStatusWritesFail(t *tes
 }
 
 func TestNotificationSendingRepairDoesNotReclaimAnOwnedAttempt(t *testing.T) {
+	t.Parallel()
 	var deliveries atomic.Int32
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { deliveries.Add(1); w.WriteHeader(200) }))
 	t.Cleanup(server.Close)
@@ -202,6 +207,7 @@ func TestNotificationSendingRepairDoesNotReclaimAnOwnedAttempt(t *testing.T) {
 }
 
 func TestNotificationDelayedFiringRequiresPositiveReactivation(t *testing.T) {
+	t.Parallel()
 	for _, initialState := range []alerts.NotificationOccurrenceState{alerts.NotificationOccurrenceResolved, alerts.NotificationOccurrenceUnavailable, alerts.NotificationOccurrenceActive} {
 		t.Run(string(initialState), func(t *testing.T) {
 			var deliveries atomic.Int32
@@ -294,6 +300,7 @@ func TestNotificationDelayedFiringRequiresPositiveReactivation(t *testing.T) {
 }
 
 func TestNotificationMainWebhookReceiptKeyMigrationGolden(t *testing.T) {
+	t.Parallel()
 	// This fixture contains actual unchanged-main writer output, schemas and
 	// inputs. Seed its three-column table before invoking the candidate migration;
 	// the candidate's receipt writer cannot manufacture the compatibility proof.
@@ -381,6 +388,7 @@ func TestNotificationMainWebhookReceiptKeyMigrationGolden(t *testing.T) {
 }
 
 func TestNotificationReopenCannotCancelANewerResolution(t *testing.T) {
+	t.Parallel()
 	for _, queued := range []bool{false, true} {
 		t.Run(fmt.Sprintf("queued_%t", queued), func(t *testing.T) {
 			var delivered, newerDelivered atomic.Int32
@@ -478,6 +486,7 @@ func TestNotificationReopenCannotCancelANewerResolution(t *testing.T) {
 }
 
 func TestNotificationReopenSurvivesCompactedResolutionFacts(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.WriteHeader(200) }))
 	t.Cleanup(server.Close)
@@ -511,6 +520,7 @@ func TestNotificationReopenSurvivesCompactedResolutionFacts(t *testing.T) {
 }
 
 func TestNotificationLegacyRetainedReceiverCannotDonateAuthorityToCurrentAccount(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		status         NotificationQueueStatus
 		unidentifiable bool
@@ -606,6 +616,7 @@ func TestNotificationLegacyRetainedReceiverCannotDonateAuthorityToCurrentAccount
 }
 
 func TestNotificationCleanupRetainsObservedResolutionBeforeCompaction(t *testing.T) {
+	t.Parallel()
 	n := deferredContinuityManager(t, t.TempDir())
 	q := n.GetQueue()
 	a := &alerts.Alert{ID: "resolved-before-compaction", StartTime: time.Now().Add(-48 * time.Hour), Level: alerts.AlertLevelCritical}
@@ -631,6 +642,7 @@ func TestNotificationCleanupRetainsObservedResolutionBeforeCompaction(t *testing
 }
 
 func TestNotificationLegacyUnidentifiableAcceptanceCannotBecomeSettled(t *testing.T) {
+	t.Parallel()
 	var deliveries atomic.Int32
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { deliveries.Add(1); w.WriteHeader(200) }))
 	t.Cleanup(server.Close)
@@ -660,6 +672,7 @@ func TestNotificationLegacyUnidentifiableAcceptanceCannotBecomeSettled(t *testin
 }
 
 func TestNotificationDeferredOwnerDoesNotActivateVolatileFallbackOnDiskFailure(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "not-a-directory")
 	require.NoError(t, os.WriteFile(path, []byte("owned path obstruction"), 0600))
 	n := NewNotificationManagerWithDeferredQueue("", path)
@@ -671,6 +684,7 @@ func TestNotificationDeferredOwnerDoesNotActivateVolatileFallbackOnDiskFailure(t
 }
 
 func TestNotificationDelayedResolutionDispatchCannotRelabelRefire(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	count := 0
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { mu.Lock(); count++; mu.Unlock(); w.WriteHeader(200) }))
@@ -701,6 +715,7 @@ func TestNotificationDelayedResolutionDispatchCannotRelabelRefire(t *testing.T) 
 }
 
 func TestNotificationAcknowledgedRecoverySurvivesRefireCancellation(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var events []string
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -754,6 +769,7 @@ func TestNotificationAcknowledgedRecoverySurvivesRefireCancellation(t *testing.T
 }
 
 func TestNotificationSubsecondResolutionDoesNotCancelRecovery(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	count := 0
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { mu.Lock(); count++; mu.Unlock(); w.WriteHeader(200) }))
@@ -779,6 +795,7 @@ func TestNotificationSubsecondResolutionDoesNotCancelRecovery(t *testing.T) {
 }
 
 func TestNotificationFiringStripsCallerSettlementMetadata(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	count := 0
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { mu.Lock(); count++; mu.Unlock(); w.WriteHeader(200) }))
@@ -797,6 +814,7 @@ func TestNotificationFiringStripsCallerSettlementMetadata(t *testing.T) {
 }
 
 func TestNotificationMalformedAcknowledgementIsolatedByDestination(t *testing.T) {
+	t.Parallel()
 	n := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	t.Cleanup(n.Stop)
 	first := WebhookConfig{ID: "first", URL: "http://127.0.0.1:9/first", Enabled: true}
@@ -846,6 +864,7 @@ func TestNotificationMalformedAcknowledgementIsolatedByDestination(t *testing.T)
 }
 
 func TestNotificationLegacyAnonymousWebhookInventoryRetainsAuthority(t *testing.T) {
+	t.Parallel()
 	n := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	t.Cleanup(n.Stop)
 	hooks := []WebhookConfig{{URL: "http://127.0.0.1:9/first", Enabled: true}, {URL: "http://127.0.0.1:9/second", Enabled: true}}
@@ -866,6 +885,7 @@ func TestNotificationLegacyAnonymousWebhookInventoryRetainsAuthority(t *testing.
 }
 
 func TestValidateWebhookInventory(t *testing.T) {
+	t.Parallel()
 	require.NoError(t, ValidateWebhookInventory([]WebhookConfig{
 		{URL: "http://127.0.0.1:9/first"},
 		{ID: "   ", URL: "http://127.0.0.1:9/second"},
@@ -879,6 +899,7 @@ func TestValidateWebhookInventory(t *testing.T) {
 }
 
 func TestNotificationRelayReceiverUpgradePreservesOnlyKnownReceiverScope(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		id       string
 		accounts []string
@@ -962,6 +983,7 @@ func TestNotificationRelayReceiverUpgradePreservesOnlyKnownReceiverScope(t *test
 }
 
 func TestNotificationAcknowledgedFiringCanRecoverBeforeReceiptProjection(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var events []string
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1007,6 +1029,7 @@ func TestNotificationAcknowledgedFiringCanRecoverBeforeReceiptProjection(t *test
 }
 
 func TestNotificationRecoveryRevalidatesPositiveActiveLifecycleWithoutFiringCallback(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	count := 0
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { mu.Lock(); count++; mu.Unlock(); w.WriteHeader(200) }))
@@ -1038,6 +1061,7 @@ func TestNotificationRecoveryRevalidatesPositiveActiveLifecycleWithoutFiringCall
 }
 
 func TestNotificationIdenticalWebhookRestorePreservesDeliveryGeneration(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	count := 0
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { mu.Lock(); count++; mu.Unlock(); w.WriteHeader(200) }))
@@ -1059,6 +1083,7 @@ func TestNotificationIdenticalWebhookRestorePreservesDeliveryGeneration(t *testi
 }
 
 func TestNotificationMalformedRecoveryDispositionDoesNotInventStorageHold(t *testing.T) {
+	t.Parallel()
 	for _, active := range []bool{false, true} {
 		t.Run(fmt.Sprintf("active_%t", active), func(t *testing.T) {
 			var calls atomic.Int32
@@ -1096,6 +1121,7 @@ func TestNotificationMalformedRecoveryDispositionDoesNotInventStorageHold(t *tes
 }
 
 func TestNotificationWebhookRestoreRetirementIsAtomic(t *testing.T) {
+	t.Parallel()
 	first := WebhookConfig{ID: "a", URL: "http://127.0.0.1:9/a", Enabled: true}
 	second := WebhookConfig{ID: "b", URL: "http://127.0.0.1:9/b", Enabled: true}
 	n := continuityManager(t, t.TempDir(), first, second)
@@ -1123,6 +1149,7 @@ func TestNotificationWebhookRestoreRetirementIsAtomic(t *testing.T) {
 }
 
 func TestNotificationAcknowledgementStorageFailureKeepsProviderBudgetBounded(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	count := 0
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { mu.Lock(); count++; mu.Unlock(); w.WriteHeader(200) }))
@@ -1170,6 +1197,7 @@ func TestNotificationAcknowledgementStorageFailureKeepsProviderBudgetBounded(t *
 }
 
 func TestNotificationOlderRecoveryCannotConsumeNewerFiringInSameGeneration(t *testing.T) {
+	t.Parallel()
 	n := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	t.Cleanup(n.Stop)
 	hook := WebhookConfig{ID: "ops", URL: "http://127.0.0.1:9", Enabled: true}
@@ -1194,6 +1222,7 @@ func TestNotificationOlderRecoveryCannotConsumeNewerFiringInSameGeneration(t *te
 }
 
 func TestNotificationOlderFiringSettlementCannotRestoreEndedCooldown(t *testing.T) {
+	t.Parallel()
 	n := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	t.Cleanup(n.Stop)
 	hook := WebhookConfig{ID: "ops", URL: "http://127.0.0.1:9", Enabled: true}

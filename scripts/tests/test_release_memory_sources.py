@@ -404,6 +404,12 @@ class MemoryWatchSources(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIsNone(output)
 
+    def test_every_nightly_estate_keeps_the_disk_write_budget(self):
+        for name in ("compare", "compare-agents", "compare-agent-modules", "compare-proxmox"):
+            with self.subTest(job=name):
+                measure, = [step for step in self.jobs[name]["steps"] if "compare_release_memory.sh" in step.get("run", "")]
+                self.assertFalse([key for key in measure["env"] if key.startswith("PULSE_WRITE_")])
+
     def test_candidate_comparison_reports_on_every_estate_and_holds_nothing(self):
         job = self.jobs["compare-release-candidate"]
         self.assertEqual(job["needs"], ["resolve-stable", "resolve-release-candidate"])
@@ -420,6 +426,7 @@ class MemoryWatchSources(unittest.TestCase):
         self.assertEqual(steps["Checkout measurement harness"]["with"]["ref"], "${{ github.sha }}")
         measure = steps["Measure both releases"]
         self.assertEqual(measure["env"]["PULSE_MEMORY_GATE"], "0")
+        self.assertEqual(measure["env"]["PULSE_WRITE_GATE"], "0")
         self.assertEqual(measure["env"]["PULSE_FOOTPRINT_ESTATE"], "${{ matrix.estate }}")
         with tempfile.TemporaryDirectory() as tmp:
             launcher = Path(tmp) / "harness/scripts/memory/compare_release_memory.sh"
