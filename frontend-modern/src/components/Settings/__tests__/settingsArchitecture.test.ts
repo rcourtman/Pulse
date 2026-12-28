@@ -17,6 +17,7 @@ import { deriveTabFromPath, settingsTabPath } from '../settingsNavigationModel';
 import { SETTINGS_PANEL_REGISTRY_LOADERS } from '../settingsPanelRegistryLoaders';
 import settingsSource from '../Settings.tsx?raw';
 import { EN_MESSAGES } from '@/i18n/messages';
+import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import aiSettingsSource from '../AISettings.tsx?raw';
 import aiModelSelectionSectionSource from '../AIModelSelectionSection.tsx?raw';
 import aiProviderConfigurationSectionSource from '../AIProviderConfigurationSection.tsx?raw';
@@ -714,5 +715,14 @@ describe('User Access reader projection', () => {
       'system-general',
       'system-updates',
     ]);
+  });
+
+  it('hides a repeated panel title from the page but not from screen readers', () => {
+    render(() =>
+      createComponent(SettingsPanel, { title: 'Recovery', hideTitle: true, children: 'Body' }),
+    );
+    const heading = screen.getByRole('heading', { name: 'Recovery' });
+    expect(heading.closest('.sr-only')).not.toBeNull();
+    expect(screen.getByText('Body').closest('.sr-only')).toBeNull();
   });
 });

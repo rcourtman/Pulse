@@ -10,6 +10,8 @@ type SettingsPanelProps = {
   tone?: 'default' | 'muted' | 'info' | 'success' | 'warning' | 'danger';
   padding?: 'none' | 'sm' | 'md' | 'lg';
   noPadding?: boolean;
+  /** Keeps the title for screen readers only, where the page heading already says it. */
+  hideTitle?: boolean;
 } & Omit<JSX.HTMLAttributes<HTMLDivElement>, 'title'>;
 
 export function SettingsPanel(props: SettingsPanelProps) {
@@ -24,6 +26,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
     'tone',
     'padding',
     'noPadding',
+    'hideTitle',
   ]);
 
   return (
@@ -35,7 +38,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
       border={false}
       {...rest}
     >
-      <div class="border-b border-border bg-surface-alt px-2.5 py-2 sm:px-6 sm:py-4">
+      <div class={local.hideTitle ? 'sr-only' : 'bg-surface-alt px-2.5 py-2 sm:px-6 sm:py-4'}>
         <div class="flex flex-wrap items-start gap-2 sm:items-center sm:gap-3">
           <div class="flex min-w-0 flex-1 basis-40 flex-col gap-0.5 sm:gap-1">
             <h2
@@ -45,7 +48,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
               {local.title}
             </h2>
             <Show when={local.description}>
-              <p class="text-[11px] sm:line-clamp-1 text-muted dark:text-slate-200 sm:text-sm">
+              <p class="text-[11px] text-muted dark:text-slate-200 sm:text-sm">
                 {local.description}
               </p>
             </Show>
@@ -56,7 +59,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
         </div>
       </div>
       <div
-        class={`${local.noPadding ? '' : 'p-2.5 sm:p-6'} ${local.bodyClass ?? (local.noPadding ? '' : 'space-y-3 sm:space-y-6')}`}
+        class={`${local.hideTitle ? '' : 'border-t border-border empty:border-0'} ${local.noPadding ? '' : 'p-2.5 sm:p-6'} ${local.bodyClass ?? (local.noPadding ? '' : 'space-y-3 sm:space-y-6')}`}
       >
         {local.children}
       </div>

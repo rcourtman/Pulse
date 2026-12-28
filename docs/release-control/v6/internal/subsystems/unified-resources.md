@@ -46,6 +46,12 @@ runtime and service identity across container replacement.
 
 Docker runtime metadata includes the agent’s local live-log opt-in. The Compose application view requests the selected container from that runtime and discards log text when the selection or organization changes.
 
+### Docker and Machines notices share one block (27 December 2026)
+
+Docker and Machines overviews put their page notices in one `PlatformNoticeStack`.
+Docker's stale-host notice sits there on the overview and stays with
+`DockerHostsTable` elsewhere, so it shows once.
+
 ### Summary promises no phone it can't see (25 December 2026)
 
 The relay registers push tokens and never tells Pulse how many phones are paired.
@@ -11868,13 +11874,20 @@ container that isn't a template offers `install_os_updates`, or `check_os_update
 when nothing waits, on the terms of a machine. Machines offer `check_os_updates`
 too. Proof: `adapters_test.go`.
 
-### Patrol's mark on every resource it looks after (23 December 2026)
+### Containers the node's agent leaves out (27 December 2026)
 
-The Proxmox node, Docker host, Docker container and machine tables show
-`PatrolWatchMark` beside the name, and the Docker and Machines pages show
-`PatrolWatchStrip`. A resource drawer has the Patrol tab when Patrol's rounds cover
-the resource. The Map marks the same resources, and its chip counts everything
-Patrol looks after. `ProxmoxData` carries `osName` and `osVersion` of an LXC
+`proxmox.packageUpdates.error` can be `package update inspection needs the pulse-agent system service`.
+Software updates lists such a container under "Couldn't check", names the service the node's agent has to
+run as, and shows the guidance of every failed container check when its row is opened.
+Proof: `frontend-modern/src/features/softwareUpdates/model.test.ts`.
+
+### Patrol warnings on resources
+
+Proxmox, Docker and Machines use `PatrolWatchMark` only on rows with something
+to review. `PatrolWatchStrip` counts those resources by ID across the page.
+A resource can have a Patrol tab even when its row needs no warning. A grouped
+Map tile shows one dot when any member needs attention and keeps the affected
+member as its destination. `ProxmoxData` carries `osName` and `osVersion` of an LXC
 container, and a package update carries `security`.
 Proof: `ProxmoxNodesTable.test.tsx`.
 
@@ -11960,9 +11973,9 @@ Proof: `host_apt_action_result_test.go`.
 
 ### No inline styles on the map (23 December 2026)
 
-`infrastructureMapRender.ts` names a step in `data-map-patrol-look` instead of
-writing a `style` attribute, which the content security policy blocks. Resources and
-their relations are unchanged. Proof: `infrastructureMapDiagram.test.ts`.
+`infrastructureMapRender.ts` draws a stationary warning dot with SVG attributes.
+Resource identities and relations are unchanged. Proof comes from
+`infrastructureMapDiagram.test.ts`.
 
 ### Summary lists upkeep (23 December 2026)
 
@@ -12254,6 +12267,10 @@ beside coverage and out of maintenance. Only name a single failed backup from
 that list when its resource ID matches the server's failure reason. Preserve
 the alert and stale-reading guards before offering a backup-only headline.
 
+`FactRow` shows the first exception a fact is given and folds the others behind
+"N more". It reads no new field and changes no count, so callers list the worst
+exception first.
+
 Proof is in `features/summary/__tests__/summaryModel.test.ts` and
 `features/summary/__tests__/SummarySurface.test.tsx`.
 
@@ -12262,3 +12279,10 @@ Proof is in `features/summary/__tests__/summaryModel.test.ts` and
 `ActionReviewDialog` shows the last backup of a Proxmox guest above the plan of `install_os_updates`,
 and warns when it is over 7 days old or Pulse has seen none. It informs and disables nothing.
 Proof: `features/actions/__tests__/ActionReviewDialog.test.tsx`.
+
+### Restart and refresh facts of a container (27 December 2026)
+
+`proxmox.packageUpdates.rebootRequired` is set from what the node's agent reads inside the container. A
+kernel alone doesn't set it. The action result keeps the agent's reason code for a failed refresh as sent,
+and the cause is worded only where it is shown. Proof: `container_package_updates_test.go` and
+`aptActionPresentation.test.ts`.

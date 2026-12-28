@@ -10,6 +10,7 @@ import {
   getAlertConfigSaveChangesLabel,
   getAlertConfigSaveFailure,
   getAlertConfigUnsavedChangesLabel,
+  getBackupAlertPreviewLabel,
 } from '@/utils/alertConfigPresentation';
 import { logger } from '@/utils/logger';
 import { notificationStore } from '@/stores/notifications';
@@ -197,7 +198,16 @@ export function AlertsConfigurationSurface(
                   <line x1="12" y1="8" x2="12" y2="12"></line>
                   <line x1="12" y1="16" x2="12.01" y2="16"></line>
                 </svg>
-                <span class="text-sm font-medium">{getAlertConfigUnsavedChangesLabel()}</span>
+                <div class="min-w-0">
+                  <span class="text-sm font-medium">{getAlertConfigUnsavedChangesLabel()}</span>
+                  <Show when={state.newBackupAlerts?.()}>
+                    {(count) => (
+                      <p role="status" class="text-xs leading-5">
+                        {getBackupAlertPreviewLabel(count())}
+                      </p>
+                    )}
+                  </Show>
+                </div>
               </div>
               <div class="flex w-full gap-2 sm:w-auto">
                 <button

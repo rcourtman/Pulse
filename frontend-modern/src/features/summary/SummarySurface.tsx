@@ -64,10 +64,14 @@ import {
   FactRow,
   NeedName,
   NeedRow,
+  PanelHeading,
   PoolRow,
+  RULED_GRID_CLASS,
+  SUMMARY_PANEL_CLASS,
   UpkeepRow,
   toneTextClass,
 } from './SummaryRows';
+import { RecentlyUpdatedLine } from './RecentlyUpdatedLine';
 import { SystemCard, hasReadings } from './SummarySystems';
 import { createSummaryFold } from './summaryFolds';
 import {
@@ -421,6 +425,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
             </Show>
             {runningWell()}
           </p>
+          <RecentlyUpdatedLine />
           <Show when={alertsRead() === 'unavailable'}>
             <Button
               variant="secondary"
@@ -516,42 +521,40 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
               aria-labelledby="summary-needs"
               data-testid="summary-needs"
             >
-              <div class="min-w-0">
-                <ul
-                  aria-label="Issues"
-                  hidden={model.needs.length === 0}
-                  class={isCalm() ? 'lg:grid lg:grid-cols-3 lg:gap-x-4' : 'space-y-0.5'}
-                >
-                  <For each={needs()}>
-                    {(need) => (
-                      <NeedRow
-                        need={need}
-                        lit={need.tone === 'critical' && criticalNeeds() <= LIT}
-                        when={
-                          need.sinceMs
-                            ? formatRelativeTime(need.sinceMs, { compact: true, now: now() })
-                            : need.lastSeenMs
-                              ? `Last seen ${formatRelativeTime(need.lastSeenMs, { compact: true, now: now() })}`
-                              : undefined
-                        }
-                      />
-                    )}
-                  </For>
-                </ul>
-                <Show when={model.needs.length > shown().needs}>
-                  <button
-                    type="button"
-                    class={`min-h-9 px-2.5 text-[13px] sm:min-h-8 ${linkClass}`}
-                    aria-expanded={allNeeds()}
-                    onClick={() => setAllNeeds(!allNeeds())}
-                  >
-                    {allNeeds() ? 'Show fewer' : moreNeeds()}
-                  </button>
-                </Show>
+              <div class="min-w-0 space-y-3">
+                <div class={SUMMARY_PANEL_CLASS} hidden={model.needs.length === 0}>
+                  <ul aria-label="Issues" class="divide-y divide-border">
+                    <For each={needs()}>
+                      {(need) => (
+                        <NeedRow
+                          need={need}
+                          lit={need.tone === 'critical' && criticalNeeds() <= LIT}
+                          when={
+                            need.sinceMs
+                              ? formatRelativeTime(need.sinceMs, { compact: true, now: now() })
+                              : need.lastSeenMs
+                                ? `Last seen ${formatRelativeTime(need.lastSeenMs, { compact: true, now: now() })}`
+                                : undefined
+                          }
+                        />
+                      )}
+                    </For>
+                  </ul>
+                  <Show when={model.needs.length > shown().needs}>
+                    <button
+                      type="button"
+                      class={`block min-h-9 w-full border-t border-border px-3 text-left text-[13px] ${linkClass}`}
+                      aria-expanded={allNeeds()}
+                      onClick={() => setAllNeeds(!allNeeds())}
+                    >
+                      {allNeeds() ? 'Show fewer' : moreNeeds()}
+                    </button>
+                  </Show>
+                </div>
                 <Show when={model.backupReview}>
                   {(review) => (
                     <ul
-                      class="mt-3 rounded-xl border border-border bg-surface p-1.5 dark:bg-slate-900/40"
+                      class={`${SUMMARY_PANEL_CLASS} divide-y divide-border`}
                       data-testid="summary-backup-review"
                     >
                       <Show when={guestIds().length > 0}>
@@ -562,12 +565,9 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
                   )}
                 </Show>
                 <Show when={model.upkeep.length > 0}>
-                  <div
-                    class={model.needs.length > 0 ? 'mt-2 border-t border-border pt-2' : ''}
-                    data-testid="summary-upkeep"
-                  >
-                    <h3 class="px-2.5 pb-0.5 text-sm font-semibold text-heading">Maintenance</h3>
-                    <ul>
+                  <div class={SUMMARY_PANEL_CLASS} data-testid="summary-upkeep">
+                    <PanelHeading>Maintenance</PanelHeading>
+                    <ul class="divide-y divide-border">
                       <For each={model.upkeep}>{(job) => <UpkeepRow job={job} />}</For>
                     </ul>
                   </div>
@@ -628,27 +628,29 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
               </Show>
 
               <Show when={model.pools.length > 0}>
-                <section aria-labelledby="summary-storage">
-                  <div class="flex items-baseline justify-between gap-2 px-2">
-                    <h2 id="summary-storage" class="text-sm font-semibold text-heading">
-                      Fullest storage
-                    </h2>
-                    <Show when={hasProxmox()}>
-                      <A
-                        href={buildProxmoxPath('storage')}
-                        class={`inline-flex min-h-7 shrink-0 items-center text-xs ${linkClass}`}
-                      >
-                        Proxmox storage
-                      </A>
-                    </Show>
-                  </div>
-                  <ul class="grid grid-cols-1 gap-x-3 sm:grid-cols-2 xl:grid-cols-3">
+                <section class={SUMMARY_PANEL_CLASS} aria-labelledby="summary-storage">
+                  <PanelHeading
+                    id="summary-storage"
+                    action={
+                      <Show when={hasProxmox()}>
+                        <A
+                          href={buildProxmoxPath('storage')}
+                          class={`inline-flex min-h-9 shrink-0 items-center text-xs ${linkClass}`}
+                        >
+                          Proxmox storage
+                        </A>
+                      </Show>
+                    }
+                  >
+                    Fullest storage
+                  </PanelHeading>
+                  <ul class={`${RULED_GRID_CLASS} grid-cols-1 sm:grid-cols-2 xl:grid-cols-3`}>
                     <For each={pools()}>{(pool) => <PoolRow pool={pool} />}</For>
                   </ul>
                   <Show when={model.pools.length > shown().pools}>
                     <button
                       type="button"
-                      class={`min-h-10 px-2 text-[13px] sm:min-h-8 ${linkClass}`}
+                      class={`relative block min-h-10 w-full border-t border-border px-3 text-left text-[13px] sm:min-h-9 ${linkClass}`}
                       aria-expanded={allPools()}
                       onClick={() => setAllPools(!allPools())}
                     >
@@ -661,11 +663,13 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
               </Show>
             </div>
             <section
-              class="border-t border-border pt-3 lg:col-span-full"
+              class={`${SUMMARY_PANEL_CLASS} lg:col-span-full`}
               aria-label="Monitoring status"
               data-testid="summary-facts"
             >
-              <ul class="grid grid-cols-2 gap-1 sm:grid-cols-3 xl:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
+              <ul
+                class={`${RULED_GRID_CLASS} grid-cols-2 sm:grid-cols-3 xl:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]`}
+              >
                 <Show when={guestIds().length > 0 && !model.backupReview}>
                   <BackupFact />
                 </Show>

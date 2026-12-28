@@ -149,3 +149,22 @@ func TestPatrolObjectivesHTTPRejectsOversizedAndAmbiguousBodies(t *testing.T) {
 		}
 	}
 }
+
+func TestPatrolObjectivesHTTPSaysWhenAnObjectiveNeedsAModel(t *testing.T) {
+	handler := NewAISettingsHandler(nil, nil, nil)
+	handler.SetUnifiedResourceProvider(stubUnifiedResourceProvider{})
+	for brief, needsModel := range map[string]bool{
+		"Tell me if anything stops running": false,
+		"Keep playback smooth":              true,
+	} {
+		response := httptest.NewRecorder()
+		handler.HandlePatrolObjectives(response, httptest.NewRequest(http.MethodPost, "/api/ai/patrol/objectives", strings.NewReader(`{"brief":"`+brief+`"}`)))
+		var created patrolObjectiveResponse
+		if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil || response.Code != http.StatusCreated {
+			t.Fatalf("%q: status = %d, body = %s, error %v", brief, response.Code, response.Body.String(), err)
+		}
+		if created.NeedsModel != needsModel || (created.Watch != nil) == needsModel {
+			t.Errorf("%q: needs_model = %v, watch = %+v", brief, created.NeedsModel, created.Watch)
+		}
+	}
+}

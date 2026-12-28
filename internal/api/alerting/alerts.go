@@ -65,6 +65,11 @@ type alertIntentPolicyPersistence interface {
 	SaveAlertIntentPolicies(alerts.AlertIntentPolicyDocument) error
 }
 
+// backupAlertPreviewer counts the alerts new backup settings would raise.
+type backupAlertPreviewer interface {
+	PreviewBackupAlerts(ctx context.Context, backups alerts.BackupAlertConfig, snapshots alerts.SnapshotAlertConfig) (int, error)
+}
+
 // AlertMonitor defines the interface for monitoring operations used by alert handlers.
 type AlertMonitor interface {
 	GetAlertManager() AlertManager
@@ -571,6 +576,38 @@ func (h *AlertHandlers) PreviewAlertIntentPolicy(w http.ResponseWriter, r *http.
 	}
 	if err := utils.WriteJSONResponse(w, preview); err != nil {
 		log.Error().Err(err).Msg("Failed to write alert intent policy preview response")
+	}
+}
+
+// PreviewBackupAlerts reports how many backup and snapshot alerts saving the
+// given defaults would raise straight away. It saves and sends nothing.
+func (h *AlertHandlers) PreviewBackupAlerts(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
+	var draft struct {
+		BackupDefaults   alerts.BackupAlertConfig   `json:"backupDefaults"`
+		SnapshotDefaults alerts.SnapshotAlertConfig `json:"snapshotDefaults"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&draft); err != nil {
+		http.Error(w, "Invalid backup alert settings", http.StatusBadRequest)
+		return
+	}
+	monitor := h.requireMonitor(w, r)
+	if monitor == nil {
+		return
+	}
+	previewer, ok := monitor.(backupAlertPreviewer)
+	if !ok {
+		http.Error(w, "backup alert preview is unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	count, err := previewer.PreviewBackupAlerts(r.Context(), draft.BackupDefaults, draft.SnapshotDefaults)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to preview backup alerts")
+		http.Error(w, "backup data could not be read", http.StatusServiceUnavailable)
+		return
+	}
+	if err := utils.WriteJSONResponse(w, map[string]int{"newAlerts": count}); err != nil {
+		log.Error().Err(err).Msg("Failed to write backup alert preview response")
 	}
 }
 
@@ -1628,6 +1665,11 @@ func (h *AlertHandlers) HandleAlerts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.UpdateAlertConfig(w, r)
+	case path == "backup-preview" && r.Method == http.MethodPost:
+		if !apihttp.EnsureScope(w, r, config.ScopeMonitoringRead) {
+			return
+		}
+		h.PreviewBackupAlerts(w, r)
 	case path == "deadman/status" && r.Method == http.MethodGet:
 		if !apihttp.EnsureScope(w, r, config.ScopeMonitoringRead) {
 			return

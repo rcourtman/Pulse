@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "d97cf9eb55a43f9953ef3ecc933581f5e547c32a",
+  "verified_at": "2026-12-27T20:58:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/summary/SummaryRows.tsx",
+    "frontend-modern/src/features/summary/SummarySurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/summary/SummaryRows.tsx": "6084dd738402e64aaa1eb643bc15bff11632b3f09944b0b4af3b15fed9c544bd",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "bffc038064cabf476a3b7eb7c25e1537123ab3b033bdf0cac1c5aed3638ffce7"
+  },
+  "routes": [
+    "/summary",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Signed-in admin with mock data and 74 systems",
+    "One failed and one old backup and two maintenance items from Patrol, supplied to the page",
+    "Backup problems closed and open",
+    "Dark and light themes on both widths",
+    "No page errors and no sideways page scroll"
+  ],
+  "interactions": [
+    "Opened and closed the rest of the backup problems",
+    "Expanded all issues, all systems and the maintenance row",
+    "Checked the storage and monitoring panels' lines on both widths",
+    "Ran 101-summary.spec.ts on desktop and phone"
+  ]
+}

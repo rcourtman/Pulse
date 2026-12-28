@@ -17,6 +17,7 @@ type watchHarness struct {
 	patrol   *PatrolService
 	store    *PatrolObjectiveStore
 	resource unifiedresources.Resource
+	others   []unifiedresources.Resource
 	gone     bool
 	now      time.Time
 	alerts   *alerts.Manager
@@ -40,11 +41,13 @@ func newWatchHarness(t *testing.T) *watchHarness {
 		if h.gone {
 			return nil
 		}
-		resource := h.resource
-		if resource.LastSeen.IsZero() {
-			resource.LastSeen = h.now
+		resources := append([]unifiedresources.Resource{h.resource}, h.others...)
+		for i := range resources {
+			if resources[i].LastSeen.IsZero() {
+				resources[i].LastSeen = h.now
+			}
 		}
-		return []unifiedresources.Resource{resource}
+		return resources
 	}})
 	h.patrol.SetFindingNotifyCallback(func(f *Finding) { h.findings = append(h.findings, f) })
 	h.alerts = alerts.NewManagerWithDataDir(t.TempDir())
@@ -61,7 +64,13 @@ func (h *watchHarness) openAlerts() []alerts.Alert { return h.alerts.GetActiveAl
 
 func (h *watchHarness) watch(brief string) PatrolObjective {
 	h.t.Helper()
-	objective, err := h.store.Create(CreatePatrolObjectiveInput{Brief: brief, ResourceIDs: []string{h.resource.ID}}, h.now)
+	return h.install(brief, h.resource.ID)
+}
+
+// install saves an instruction. Without resources it is about everything.
+func (h *watchHarness) install(brief string, resourceIDs ...string) PatrolObjective {
+	h.t.Helper()
+	objective, err := h.store.Create(CreatePatrolObjectiveInput{Brief: brief, ResourceIDs: resourceIDs}, h.now)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -439,15 +448,99 @@ func TestPatrolReadsAnUnclearInstructionOnce(t *testing.T) {
 		t.Fatal("the wording was not remembered")
 	}
 	// The same words can be clear for a machine with another name.
-	if _, ok := runtime.readBrief(objective.ID, "Tell me if web stops", "db"); ok {
+	if _, ok := runtime.readBrief(objective.ID, "Tell me if web stops", "db", false); ok {
 		t.Fatal("web is not db")
 	}
-	if _, ok := runtime.readBrief(objective.ID, "Tell me if web stops", "web"); !ok {
+	if _, ok := runtime.readBrief(objective.ID, "Tell me if web stops", "web", false); !ok {
 		t.Fatal("a renamed machine was not read again")
 	}
 	runtime.unreadable["deleted"] = patrolUnreadableBrief{}
 	h.patrol.sweepObjectives(h.now, false)
 	if _, known := runtime.unreadable["deleted"]; known {
 		t.Fatal("a deleted instruction was kept")
+	}
+}
+
+func watchedContainer(name string, status unifiedresources.ResourceStatus) unifiedresources.Resource {
+	return unifiedresources.Resource{ID: name, Name: name, Type: unifiedresources.ResourceTypeSystemContainer, Status: status}
+}
+
+func TestPatrolWatchesEverythingWithoutAModel(t *testing.T) {
+	h := newWatchHarness(t)
+	h.others = []unifiedresources.Resource{
+		watchedContainer("db", unifiedresources.StatusOnline),
+		// Stopped before the watch began, so not news.
+		watchedContainer("old", unifiedresources.StatusOffline),
+	}
+	objective := h.install("Tell me if anything stops running")
+	if reading := h.check(objective); reading.State != PatrolWatchOK || reading.Summary != "All 2 are fine." {
+		t.Fatalf("running: %+v", reading)
+	}
+
+	h.others[0].Status = unifiedresources.StatusOffline
+	h.check(objective)
+	reading := h.check(objective)
+	if reading.State != PatrolWatchTripped || len(h.notified) != 1 || !strings.HasPrefix(h.notified[0].Message, "db has stopped.") {
+		t.Fatalf("stopped: %+v, notified %+v", reading, h.notified)
+	}
+
+	// One added later is watched too, once it has run.
+	h.others = append(h.others, watchedContainer("web", unifiedresources.StatusOnline))
+	h.check(objective)
+	h.others[2].Status = unifiedresources.StatusOffline
+	h.check(objective)
+	h.check(objective)
+	if len(h.notified) != 2 || !strings.HasPrefix(h.notified[1].Message, "web has stopped.") {
+		t.Fatalf("a new container's stop: notified %+v", h.notified)
+	}
+}
+
+func TestPatrolWatchOnEverythingClosesTheAlertOfARemovedResource(t *testing.T) {
+	h := newWatchHarness(t)
+	h.others = []unifiedresources.Resource{watchedContainer("db", unifiedresources.StatusOnline)}
+	objective := h.install("Tell me if anything stops running")
+	h.check(objective)
+	h.others[0].Status = unifiedresources.StatusOffline
+	h.check(objective)
+	h.check(objective)
+
+	h.others = nil
+	h.check(objective)
+	if len(h.openAlerts()) != 1 {
+		t.Fatal("losing sight of a resource closed its alert at once")
+	}
+	for range 3 {
+		h.check(objective)
+	}
+	if open := h.openAlerts(); len(open) != 0 {
+		t.Fatalf("the alert of a removed resource stayed open: %+v", open)
+	}
+}
+
+func TestPatrolWatchOnEverythingSkipsWhatHasNoReading(t *testing.T) {
+	h := newWatchHarness(t)
+	h.others = []unifiedresources.Resource{watchedContainer("db", unifiedresources.StatusOnline)}
+	objective := h.install("Tell me if any disk goes over 80%")
+	if reading := h.check(objective); reading.State != PatrolWatchOK {
+		t.Fatalf("a container without a disk reading: %+v", reading)
+	}
+	h.resource.Metrics.Disk.Percent = 91
+	h.check(objective)
+	if reading := h.check(objective); reading.State != PatrolWatchTripped || len(h.notified) != 1 {
+		t.Fatalf("full disk: %+v, notified %d", reading, len(h.notified))
+	}
+}
+
+func TestPatrolLeavesAnUnclearInstructionForEverythingToAModel(t *testing.T) {
+	h := newWatchHarness(t)
+	for brief, waits := range map[string]bool{
+		"Tell me if anything stops running": false,
+		"Tell me if pihole stops running":   true,
+		"Tell me if the vibes are off":      true,
+	} {
+		objective := h.install(brief)
+		if got := h.patrol.WaitsForModel(objective); got != waits {
+			t.Errorf("%q waits for a model = %v, want %v", brief, got, waits)
+		}
 	}
 }

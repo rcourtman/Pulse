@@ -414,6 +414,13 @@ describe('Machines on the page', () => {
       checks: [{ problem: 'Package lists are missing or over a month old' }],
     });
     expect(inside({ error: 'failed' }).state).toBe('unknown');
+    const skipped = inside({
+      error: 'package update inspection needs the pulse-agent system service',
+    });
+    expect(sectionFor(skipped)).toBe('verify');
+    expect(nextStep(skipped)).toContain('pulse-agent.service');
+    expect(skipped.checks[0].problem).toBe('The node’s agent can’t check its containers');
+    expect(skipped.checks[0].inspectionDetail).toContain('pulse-agent.service');
   });
 
   it('never calls a machine with unfinished packages up to date, or offers an install', () => {

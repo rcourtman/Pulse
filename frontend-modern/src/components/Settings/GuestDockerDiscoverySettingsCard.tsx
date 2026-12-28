@@ -1,3 +1,4 @@
+import { HelpNote } from '@/components/shared/HelpNote';
 import { Component, Accessor, Show } from 'solid-js';
 import { EnvironmentLockBadge } from '@/components/shared/EnvironmentLockBadge';
 import SettingsPanel from '@/components/shared/SettingsPanel';
@@ -62,12 +63,14 @@ export const GuestDockerDiscoverySettingsCard: Component<GuestDockerDiscoverySet
           title={props.guestDockerInventoryLocked() ? ENVIRONMENT_LOCK_BUTTON_TITLE : undefined}
         />
       </div>
-      <p
+      <HelpNote
         id="guest-docker-inventory-toggle-description"
         class="mt-2 text-[11px] text-muted sm:text-xs"
+        title={getGuestDockerDiscoveryPresentation().toggleLabel}
+        more={getGuestDockerDiscoveryPresentation().toggleDescription}
       >
-        {getGuestDockerDiscoveryPresentation().toggleDescription}
-      </p>
+        {getGuestDockerDiscoveryPresentation().toggleSummary}
+      </HelpNote>
       <p class="mt-1 text-[11px] text-muted sm:text-xs">
         {getGuestDockerDiscoveryPresentation().requirementsHint}
       </p>

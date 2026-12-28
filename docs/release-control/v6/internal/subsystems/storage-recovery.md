@@ -48,6 +48,13 @@ coverage or backup-health verdict changes.
 
 `internal/api/router.go` opens `deploy.db` through `pkg/db.PathInOwnedDir`, so on a volume Pulse does not own it lives in `deploy/`. Recovery storage paths and backup contents are unchanged.
 
+### Proxmox page notices share one block (27 December 2026)
+
+`ProxmoxPageSurface` puts its setup, offline and stale-reading notices and
+Patrol's line in one `PlatformNoticeStack`, one line each until opened. Which
+notices appear, and on which tabs, is unchanged. The stale or offline headline
+always stays visible, so old storage and backup readings never pass as current.
+
 ### Per-workload Recovery Coverage exclusion posture state (21 December 2026)
 
 `ProtectionStateExcluded` (`"excluded"`) and `ProtectionReasonExcluded` (`"excluded"`) represent workloads intentionally excluded from Recovery Coverage via `AlertConfig.Overrides[resourceID].Backup.ExcludeFromCoverage` (`#4909`). `ProtectionPosture.WithCoverageExcluded()` sets `state: "excluded"`, `reason: "excluded"`, and an explicit explanation while preserving observed timestamps, freshness, verification, coverage, provider states, repository IDs, and evidence IDs when backups exist. `Store.ListProtectionPostures`, `RecoveryHandlers.HandleListProtectionPostures`, and `AttentionHandlers.loadProtectionPostures` accept `ProtectionPostureQuery.ExcludedResourceIDs` from the tenant's live `AlertConfig`, so excluded workloads are never reported as `unprotected` or `unknown`. Covered by `TestProtectionPostureWithCoverageExcluded`, `TestStore_ListProtectionPosturesWithCoverageExclusions`, and `TestHandleListProtectionPosturesRespectsCoverageExclusions`.
@@ -11322,3 +11329,16 @@ Proof: `internal/api/actions_guest_backup_test.go`, `internal/ai/patrol_update_w
 A system settings update with an unknown name returns an error and saves nothing, so a misspelled backup
 polling setting can't look saved. Valid backup polling settings behave as before.
 Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.
+
+### Backup alerts are counted before they are switched on (27 December 2026)
+
+`POST /api/alerts/backup-preview` runs the backup-age and snapshot-age evaluation on drafted defaults
+without raising anything. Rollups, retention and coverage are only read. Backup-age alerts still judge only
+backups Pulse has found, so a guest without any is listed under Coverage and raises none.
+Proof: `TestPreviewBackupAlerts`, `TestRecoveryAlertPreviewCountsWhatASaveWouldRaise`.
+
+### Reasons for a failed package refresh (27 December 2026)
+
+`packageRefreshCause` in `internal/api/host_update_action_executor.go` words the causes of a failed package
+refresh for both Patrol and the action history. Package cache cleanup and its reason codes are unchanged.
+Proof: `TestHostPackageCheckSaysWhyItFailed`.

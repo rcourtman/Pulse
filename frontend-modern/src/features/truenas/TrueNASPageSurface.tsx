@@ -1,5 +1,4 @@
 import { A, useLocation, useSearchParams } from '@solidjs/router';
-import AlertTriangle from 'lucide-solid/icons/triangle-alert';
 import { For, Show, createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
 import { buildInfrastructureAgentUpdatesPath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { PlatformConnectAction } from '@/features/platformPage/PlatformConnectAction';
@@ -9,6 +8,7 @@ import {
   collectOutdatedAgentHosts,
   formatAgentVersionDisplay,
 } from '@/features/platformPage/agentVersion';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { useRecoveryPoints } from '@/hooks/useRecoveryPoints';
 import { TRUENAS_QUERY_PARAMS } from '@/routing/resourceLinks';
@@ -288,47 +288,56 @@ export function TrueNASPageSurface() {
             <Show when={activeTab() === 'overview'}>
               <div class="space-y-4">
                 <Show when={hasStaleOverview() || hasCollectionOverview()}>
-                  <div
-                    role="status"
-                    class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
-                  >
-                    <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    <div class="min-w-0 space-y-2">
-                      <Show when={hasStaleOverview()}>
-                        <div data-testid="truenas-overview-stale-notice">
-                          <p class="text-sm font-semibold">Some TrueNAS readings are stale</p>
-                          <p class="text-xs leading-5">
-                            An online Pulse agent does not confirm that TrueNAS is still updating.
-                            Health alerts may be missing or still reflect an earlier poll.
-                          </p>
-                          <TrueNASStaleReadingDetail
-                            systems={staleOverview().systems}
-                            alertCount={staleOverview().alertCount}
-                            testId="truenas-overview-stale-detail"
-                          />
-                        </div>
-                      </Show>
-                      <Show when={hasCollectionOverview()}>
-                        <div data-testid="truenas-overview-collection-notice">
-                          <p class="text-sm font-semibold">TrueNAS collection failed</p>
-                          <p class="text-xs leading-5">
-                            Health alerts may be missing or out of date. Check the affected TrueNAS
-                            connections in Settings, even if the Pulse agent is online.
-                          </p>
-                          <TrueNASStaleReadingDetail
-                            systems={collectionOverview().systems}
-                            alertCount={collectionOverview().alertCount}
-                            testId="truenas-overview-collection-detail"
-                          />
-                        </div>
-                      </Show>
-                      <A
-                        href="/docs/TRUENAS#stale-truenas-data"
-                        class="inline-block text-xs font-medium underline underline-offset-2"
+                  <div role="status" class="space-y-2">
+                    <Show when={hasStaleOverview()}>
+                      <DisclosureNotice
+                        tone="warning"
+                        headline="Some TrueNAS readings are stale."
+                        data-testid="truenas-overview-stale-notice"
                       >
-                        How to check TrueNAS polling
-                      </A>
-                    </div>
+                        <p>
+                          An online Pulse agent does not confirm that TrueNAS is still updating.
+                          Health alerts may be missing or still reflect an earlier poll.
+                        </p>
+                        <TrueNASStaleReadingDetail
+                          systems={staleOverview().systems}
+                          alertCount={staleOverview().alertCount}
+                          testId="truenas-overview-stale-detail"
+                        />
+                        {/* Once is enough when both notices are open. */}
+                        <Show when={!hasCollectionOverview()}>
+                          <A
+                            href="/docs/TRUENAS#stale-truenas-data"
+                            class="inline-block font-medium underline underline-offset-2"
+                          >
+                            How to check TrueNAS polling
+                          </A>
+                        </Show>
+                      </DisclosureNotice>
+                    </Show>
+                    <Show when={hasCollectionOverview()}>
+                      <DisclosureNotice
+                        tone="warning"
+                        headline="TrueNAS collection failed."
+                        data-testid="truenas-overview-collection-notice"
+                      >
+                        <p>
+                          Health alerts may be missing or out of date. Check the affected TrueNAS
+                          connections in Settings, even if the Pulse agent is online.
+                        </p>
+                        <TrueNASStaleReadingDetail
+                          systems={collectionOverview().systems}
+                          alertCount={collectionOverview().alertCount}
+                          testId="truenas-overview-collection-detail"
+                        />
+                        <A
+                          href="/docs/TRUENAS#stale-truenas-data"
+                          class="inline-block font-medium underline underline-offset-2"
+                        >
+                          How to check TrueNAS polling
+                        </A>
+                      </DisclosureNotice>
+                    </Show>
                   </div>
                 </Show>
                 <TrueNASProblemsNotice

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockGetConfig = vi.fn();
 const mockUpdateConfig = vi.fn();
+const mockPreviewBackupAlerts = vi.fn();
 const mockLoadDestinations = vi.fn();
 const mockSaveDestinations = vi.fn();
 const mockReplaceRawOverridesConfig = vi.fn();
@@ -20,6 +21,7 @@ vi.mock('@/api/alerts', () => ({
   AlertsAPI: {
     getConfig: (...args: unknown[]) => mockGetConfig(...args),
     updateConfig: (...args: unknown[]) => mockUpdateConfig(...args),
+    previewBackupAlerts: (...args: unknown[]) => mockPreviewBackupAlerts(...args),
   },
 }));
 
@@ -359,6 +361,37 @@ describe('useAlertsConfigurationState', () => {
         staleHoursFromOverride: false,
       }),
     );
+  });
+
+  it('counts the alerts that turning backup alerts on would raise', async () => {
+    mockGetConfig.mockResolvedValue({ overrides: {}, backupDefaults: { enabled: false } });
+    mockPreviewBackupAlerts.mockResolvedValue(24);
+    const { result } = renderHook(() =>
+      useAlertsConfigurationState({
+        activeTab: () => 'thresholds',
+        allResources: () => [],
+        byType: () => [],
+        children: () => [],
+        activeAlerts: {},
+        removeAlerts: vi.fn(),
+        setOverviewOverrides: vi.fn(),
+        hasUnsavedChanges: () => true,
+        setHasUnsavedChanges: vi.fn(),
+      }),
+    );
+    await waitFor(() => expect(result.isReloadingConfig()).toBe(false));
+    expect(result.newBackupAlerts()).toBe(0);
+
+    result.setBackupDefaults((prev) => ({ ...prev, enabled: true }));
+    await waitFor(() => expect(result.newBackupAlerts()).toBe(24));
+    expect(mockPreviewBackupAlerts).toHaveBeenCalledTimes(1);
+    expect(mockPreviewBackupAlerts.mock.calls[0][0]).toMatchObject({
+      backupDefaults: { enabled: true },
+      snapshotDefaults: { enabled: false },
+    });
+
+    result.setBackupDefaults((prev) => ({ ...prev, enabled: false }));
+    await waitFor(() => expect(result.newBackupAlerts()).toBe(0));
   });
 
   it('blocks saving and shows an error toast when paired thresholds are inverted', async () => {

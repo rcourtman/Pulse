@@ -1630,9 +1630,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             'actionAriaLabel="Refresh replication jobs"',
             'data-testid="proxmox-replication-stale-notice"',
             "Some replication job readings are stale.",
-            "Affected status, sync",
-            "times, duration, and failure counts reflect the last successful Proxmox poll, not",
-            "current conditions.",
+            "Affected status, sync times, duration, and failure counts reflect the last successful Proxmox poll, not current conditions.",
             "`Poll failed · ${age}`",
             ": 'Poll failed'",
             "compactBadge: collectionFailed ? 'Poll failed' : 'Stale'",
@@ -1640,7 +1638,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "staleNotice.kind === 'collection-error' ? ' stale data' : ''",
         ):
             with self.subTest(source="ProxmoxReplicationTable.tsx", marker=marker):
-                self.assertIn(marker, table)
+                self.assertIn(marker, norm(table))
 
     def test_faq_documents_docker_applications_stale_banner(self):
         faq = norm(
@@ -1656,15 +1654,13 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, faq)
 
-        apps = doc_text("frontend-modern/src/features/docker/DockerApplications.tsx")
+        apps = norm(doc_text("frontend-modern/src/features/docker/DockerApplications.tsx"))
         for marker in (
             "const hasStaleDisplayedApplications = createMemo(() =>",
             "filteredEntries().some((entry) => Boolean(entry.staleness)),",
             'data-testid="docker-applications-stale-notice"',
             "Some Compose application readings are stale.",
-            "Affected service,",
-            "container, and status figures reflect the last successful Docker report, not",
-            "current conditions.",
+            "Affected service, container, and status figures reflect the last successful Docker report, not current conditions.",
         ):
             with self.subTest(source="DockerApplications.tsx", marker=marker):
                 self.assertIn(marker, apps)
@@ -1725,12 +1721,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "tableState.filtered().some(hasStaleMailGatewayReadings),",
             'data-testid="proxmox-mail-gateway-stale-notice"',
             "Some Mail Gateway readings are stale.",
-            "Affected uptime, mail-flow,",
-            "quarantine, and queue figures reflect the last successful Mail Gateway poll, not",
-            "current conditions.",
+            "Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.",
         ):
             with self.subTest(source="ProxmoxMailGatewayTable.tsx", marker=marker):
-                self.assertIn(marker, table)
+                self.assertIn(marker, norm(table))
 
     def test_faq_mail_gateway_documents_failed_connections_and_banner(self):
         faq = doc_text("docs/FAQ.md")

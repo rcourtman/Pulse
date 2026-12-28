@@ -456,6 +456,9 @@ func readPatrolClause(clause, condition, resourceName string) PatrolInstructionP
 
 func patrolAsksIfRunning(clause, resourceName string) bool {
 	subject := patrolGenericSubject
+	if strings.TrimSpace(resourceName) == "" {
+		subject = `(?:` + subject + `|(?:any|some)thing|(?:any|one)\s+of\s+(?:it|them|these|this))`
+	}
 	if name := strings.TrimSpace(resourceName); name != "" {
 		subject = `(?:` + subject + `|(?:the\s+)?` + regexp.QuoteMeta(name) + `(?:\s+(?:container|lxc|vm|server))?)`
 	}
@@ -589,4 +592,43 @@ func patrolWatchForBrief(brief, resourceName string) (PatrolWatchSpec, bool) {
 		return PatrolWatchSpec{}, false
 	}
 	return *parts[0].Watch, true
+}
+
+// patrolEverythingWords are the words an instruction for everything may use.
+// Any other word may name one machine, disk or folder, and checking all of them
+// instead would not be what was asked.
+var patrolEverythingWords = func() map[string]bool {
+	words := make(map[string]bool)
+	for _, word := range strings.Fields(`
+		please tell let me know about alert warn notify ping message email if when whenever before the a an any all my
+		it its this them these of one anything something everything anywhere somewhere that has have having
+		is are isn t not be being been becomes become gets get getting goes go going stays stay runs run running
+		stop stops stopped crash crashes crashed dies died down offline shuts suddenly ever unexpectedly for reason working nearly almost soon
+		over above below under more less than past exceeds exceed reaches reach hits hit high too hot out low on in up to at least
+		longer drops drop falls fall maxed maxes only percent per cent used use uses usage using full free left remaining spare available
+		fill fills filled filling disk disks drive drives storage space filesystem filesystems file system systems volume volumes
+		cpu processor memory ram temperature temperatures temp temps overheat overheats overheating
+		degree degrees c f celsius fahrenheit
+		half couple two three four five six seven eight nine ten fifteen twenty thirty few bit while long time some several
+		s second seconds m min mins minute minutes h hr hrs hour hours day days week weeks month months`) {
+		words[word] = true
+	}
+	return words
+}()
+
+var patrolWord = regexp.MustCompile(`\p{L}+`)
+
+// patrolWatchForEverything is patrolWatchForBrief for an instruction that names
+// no resources. It must not name one in its words either.
+func patrolWatchForEverything(brief string) (PatrolWatchSpec, bool) {
+	spec, ok := patrolWatchForBrief(brief, "")
+	if !ok || spec.readsApp() {
+		return spec, ok
+	}
+	for _, word := range patrolWord.FindAllString(strings.ToLower(brief), -1) {
+		if !patrolEverythingWords[word] {
+			return PatrolWatchSpec{}, false
+		}
+	}
+	return spec, true
 }

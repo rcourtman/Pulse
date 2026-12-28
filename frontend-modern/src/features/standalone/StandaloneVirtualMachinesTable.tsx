@@ -1,6 +1,7 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
 import { EnhancedCPUBar } from '@/components/Workloads/EnhancedCPUBar';
 import { MetricBar } from '@/components/Workloads/MetricBar';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell, TableRow } from '@/components/shared/Table';
@@ -262,12 +263,16 @@ export const StandaloneVirtualMachinesTable: Component<{
       <div class="space-y-3" data-testid="standalone-vms-table">
         <Show when={staleVmsBanner()}>
           {(banner) => (
-            <InlineNotice tone="warning" role="status" data-testid="standalone-vms-stale-banner">
-              <span>{banner().lead}</span>
+            <DisclosureNotice
+              tone="warning"
+              role="status"
+              data-testid="standalone-vms-stale-banner"
+              headline={banner().lead.trim()}
+            >
               <span aria-live="off" data-testid="standalone-vms-stale-banner-detail">
                 {banner().detail}
               </span>
-            </InlineNotice>
+            </DisclosureNotice>
           )}
         </Show>
         <PlatformTableToolbar

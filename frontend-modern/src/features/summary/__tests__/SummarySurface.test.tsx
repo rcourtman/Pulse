@@ -1,5 +1,6 @@
 import { MemoryRouter, Route, createMemoryHistory } from '@solidjs/router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
+import ArchiveIcon from 'lucide-solid/icons/archive';
 import { createSignal, type Component } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +8,7 @@ import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { recordSummaryOpen } from '@/api/summaryActivity';
 import Summary from '@/pages/Summary';
+import { FactRow } from '../SummaryRows';
 
 const state = vi.hoisted(() => ({
   resources: (() => []) as () => unknown[],
@@ -16,6 +18,7 @@ const state = vi.hoisted(() => ({
   rounds: null as unknown,
   postures: [] as unknown[],
   postureError: false,
+  updates: [] as unknown[],
   canReadInfrastructure: true,
   alertsRead: (() => 'ready') as () => string,
   refreshAlerts: vi.fn(),
@@ -73,6 +76,13 @@ vi.mock('@/stores/sessionSettingsCapabilities', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/stores/sessionSettingsCapabilities')>()),
   sessionCanReadInfrastructureSettings: () => state.canReadInfrastructure,
   sessionCanReadNotificationHealth: () => false,
+}));
+
+vi.mock('@/stores/patrolUpdates', () => ({
+  patrolUpdatesStore: { use: () => {}, subjects: () => state.updates, stopped: () => false },
+}));
+vi.mock('@/stores/updateActions', () => ({
+  updateActionsStore: { use: () => {}, all: () => [] },
 }));
 
 const now = Date.now();
@@ -133,6 +143,7 @@ describe('SummarySurface', () => {
     state.rounds = null;
     state.postureError = false;
     state.postures = [{ subjectResourceId: 'vm-2', state: 'protected' }];
+    state.updates = [];
     state.canReadInfrastructure = true;
     state.alertsRead = () => 'ready';
     state.refreshAlerts.mockClear();
@@ -151,6 +162,28 @@ describe('SummarySurface', () => {
     setRead('ready');
     expect(screen.getByRole('heading', { name: 'Nothing needs you' })).toBeInTheDocument();
     expect(screen.getByTestId('summary-running')).toHaveTextContent('running well');
+  });
+
+  it('says in one line what Pulse has updated, and nothing otherwise', () => {
+    const updated = (name: string) => ({
+      resource_id: name,
+      name,
+      type: 'app-container',
+      status: { waiting: 0 },
+      plan: {
+        days: [],
+        last_run: { at: new Date().toISOString(), state: 'installed', summary: '' },
+      },
+    });
+    open();
+    expect(screen.queryByTestId('summary-recently-updated')).toBeNull();
+    cleanup();
+    state.updates = ['a', 'b', 'c'].map(updated);
+    open();
+    expect(screen.getByRole('link', { name: 'Pulse updated 3 containers today' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^\/(software-updates|patrol)$/),
+    );
   });
 
   it('says so when the alerts cannot be read, and offers to try again', () => {
@@ -674,5 +707,46 @@ describe('SummarySurface', () => {
     open();
     expect(screen.queryByRole('link', { name: 'Add a system' })).toBeNull();
     expect(screen.getByText(/Ask a Pulse administrator/)).toBeInTheDocument();
+  });
+});
+
+const problem = (text: string) => ({ text, tone: 'warning' as const });
+
+const renderFact = (exceptions: ReturnType<typeof problem>[]) =>
+  render(() => (
+    <ul>
+      <FactRow
+        href={null}
+        icon={ArchiveIcon}
+        tone="warning"
+        name="Backups"
+        text="4 of 9 protected"
+        exceptions={exceptions}
+      />
+    </ul>
+  ));
+
+describe('FactRow', () => {
+  it('shows the total and the worst problem, and the rest when opened', () => {
+    renderFact([problem('No backup: 3'), problem('Failed: 1'), problem('Old: 1')]);
+    expect(screen.getByText('4 of 9 protected')).toBeVisible();
+    expect(screen.getByText('No backup: 3')).toBeVisible();
+    expect(screen.getByText('Failed: 1')).not.toBeVisible();
+
+    const more = screen.getByRole('button', { name: '2 more about Backups' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(more);
+    expect(screen.getByText('Failed: 1')).toBeVisible();
+    expect(screen.getByText('Old: 1')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Show less about Backups' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
+
+  it('has nothing to open for a single problem', () => {
+    renderFact([problem('No backup: 3')]);
+    expect(screen.getByText('No backup: 3')).toBeVisible();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

@@ -3145,21 +3145,23 @@ reading, and needs no AI provider for the parts Patrol reads itself. Sessions
 without `ai:execute` do not get the tab; sessions that cannot write objectives
 see the list without controls.
 
-`PatrolWatchMark.tsx` marks each guest row that has an active objective. Missing
-data is muted and never green. Both read `patrolWatchStore`, which makes one
-shared request while something on screen uses it and updates rows in place.
+`PatrolWatchMark.tsx` shows an amber dot with a title and an accessible name only
+when a resource needs attention. The drawer keeps watch details and missing
+readings. Both read `patrolWatchStore`, which makes one shared request while
+something on screen uses it and updates rows in place.
 Proof: `frontend-modern/src/features/patrol/__tests__/ResourcePatrolSection.test.tsx`.
 
-### Patrol is visible on the pages people already use (23 December 2026)
+### Patrol warnings on platform pages
 
-`PatrolWatchStrip.tsx` states how many instructions Patrol watches among the
-resources it is given, when it last looked, and how many need attention. The
-Proxmox overview renders it. With nothing watched it shows one dismissible tip,
-and only to sessions that can add instructions. (The tip is gone since the
-section on Patrol's rounds below.)
-
-`countPatrolWatches` is the one count behind the strip, the Map chip and
-**Patrol, Watching**. An instruction without a reading is not counted as watched.
+`PatrolWatchStrip.tsx` counts distinct resources flagged by `patrolPresenceFor`
+across the Machines, Docker or Proxmox inventory supplied by the page, before
+table filters. The count stays visible on phones. The strip stays subscribed
+when quiet. A healthy round or active instruction alone adds no status line.
+If no round has a reading and none of the active instructions has one either,
+the strip explains the gap. Only sessions that can open Patrol get the link.
+Kiosk mode hides the link and the introduction.
+While a new installation is waiting to add Patrol, the introduction and
+missing-reading notice stay hidden unless the page has an active warning.
 `PatrolObjectivesPanel.tsx` lists instructions with their latest reading and
 linked resources, attention first. The route stays `/patrol/protection`; its tab
 reads "Your instructions". Proofs: `PatrolWatchStrip.test.tsx`,
@@ -3204,8 +3206,8 @@ has nothing to show.
 `patrolPresenceFor` is the one answer to "what is Patrol doing about this", used
 by the marks in the Proxmox, Docker and Machines tables, `PatrolWatchStrip.tsx`
 and the Map. An instruction that tripped comes first, then an open problem from
-the round, then the instruction, then the round. The Map plays one short sweep
-when a round finishes, and none when the device asks for reduced motion.
+the round, then the instruction, then the round. The Map uses an amber dot for attention and keeps the explanation
+in the inspector and the accessible name. A completed round triggers no animation.
 
 The Patrol tab in the navigation shows when AI is on, or when rounds are on and
 may be shown (see **Patrol without AI waits for its release**). Its count
@@ -3235,7 +3237,7 @@ stable builds do not show it.
 `patrolIsOffered` (`stores/patrolAvailability.ts`) is the one answer to whether
 Pulse offers Patrol, and `patrolRoundsStore` returns no round where it may not be
 shown. Every surface that reads the store then looks as it does on a server
-without rounds: no navigation tab, marks, strips, Map sweep or **Everyday checks**
+without rounds: no navigation tab, warnings, notices or **Everyday checks**
 setting. `showsPatrolFor` decides on the Patrol tab of every drawer, and Patrol's
 page opens on connecting AI. The server keeps making rounds, which notify nobody.
 
@@ -3503,3 +3505,18 @@ the check is a note, not a problem. Proof: `patrol_rounds_test.go`, `posture_tes
 `PatrolMorePanel.tsx` closes the Overview with what else Patrol can do: install updates, use an AI
 model, review alerts. The page still has three tabs. Proof: `patrolRounds.test.tsx`,
 `PatrolIntelligenceSurface.test.tsx` and `78-monitor-first-patrol-workbench.spec.ts`.
+
+### Instructions for everything (27 December 2026)
+
+An instruction without `resource_ids` is about everything. Patrol watches it by itself when it can read
+it, without an AI model, as it does for named resources. Each check covers what has the reading at that
+moment, so something added later is included. "Stops" covers only what this Pulse has seen running since
+it started. A name or place in the words that Patrol doesn't know leaves the instruction to a model, so
+it never watches more than was asked. The alert of a resource that has been missing for 15 minutes closes.
+
+`needs_model` on an objective is true when Patrol can't watch it and no AI model is ready. The page then
+says so and never that a model is working on it.
+Proof: `TestPatrolWatchesEverythingWithoutAModel`,
+`TestPatrolWatchOnEverythingClosesTheAlertOfARemovedResource`,
+`TestPatrolWatchForEverythingNeverWidensTheRequest`,
+`TestPatrolObjectivesHTTPSaysWhenAnObjectiveNeedsAModel`.

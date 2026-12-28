@@ -85,10 +85,8 @@ describe('where Patrol shows', () => {
     expectShown(false);
     expect(showsPatrolFor('anything')).toBe(false);
 
-    // The Map lights up when a round finishes. Here nobody may see that one did.
-    const before = patrolRoundsStore.finished();
     await load(round('2026-12-23T10:05:00Z'));
-    expect(patrolRoundsStore.finished()).toBe(before);
+    expectShown(false);
   });
 
   it('shows with AI on, and in a build that shows it without AI', async () => {

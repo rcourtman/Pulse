@@ -156,12 +156,14 @@ Pulse won't message you.
 - **Missing data is not good news.** If Pulse can't get the data, the **Patrol**
   tab says so and doesn't count it as healthy.
 
-You can see what Patrol looks after without opening each one. The Proxmox,
-Docker and Machines pages have a line with how many things it looks after there
-and when it last looked. What it looks after carries Patrol's mark in the tables
-and on the [Map](MAP.md), and its **Patrol** tab lists every check.
-**Patrol → Your instructions** lists what you asked for with the latest reading.
-What needs attention comes first.
+On Machines, Docker and Proxmox, an amber dot beside a name means Patrol found
+something to review. The count covers the whole page, including rows hidden
+by filters. Clear the filters to find those rows. Open **Patrol** for details,
+or use the **Patrol** tab where the resource has one. The [Map](MAP.md) uses
+the same dot.
+
+A row without a dot can still have missing readings. **Patrol → Your instructions**
+shows the latest reading for each instruction, with problems first.
 
 #### Watch what an app is doing
 
@@ -223,6 +225,8 @@ containers you choose. It is off everywhere until you turn it on.
   by themselves. When nothing seems to be waiting, Patrol refreshes the package
   lists once in each window, then installs what turned up. Until then, Patrol
   doesn't call a system up to date when its lists are missing or over a month old.
+  If a refresh fails, Patrol says why when APT names a common cause, such as DNS or
+  a full disk. Otherwise the Pulse agent's log on the machine has the details.
 - **Update now.** Select **Update now** on one machine or container, or **Update
   … now** for everything that shares a schedule. Patrol starts within a minute or
   two instead of waiting for the window, and the same rules apply.

@@ -267,6 +267,11 @@ var pulseIntelligenceAllowedFailureReasonCodes = map[string]struct{}{
 	"target_inspection_unavailable":       {},
 	"package_manager_busy":                {},
 	"package_index_refresh_failed":        {},
+	"package_index_refresh_dns_failed":    {},
+	"package_index_refresh_unreachable":   {},
+	"package_index_refresh_rejected":      {},
+	"package_index_refresh_untrusted":     {},
+	"package_index_refresh_disk_full":     {},
 	"package_preflight_failed":            {},
 	"package_preflight_timed_out":         {},
 	"package_manager_unhealthy":           {},
@@ -446,6 +451,7 @@ func pulseIntelligenceApprovedActionRefusalCategory(reason string) string {
 		"image_unchanged", "docker_unnamed_volume", "docker_removed_on_stop":
 		return "target_changed"
 	case "target_inspection_unavailable", "package_manager_busy", "package_index_refresh_failed",
+		"package_index_refresh_dns_failed", "package_index_refresh_unreachable", "package_index_refresh_rejected", "package_index_refresh_untrusted", "package_index_refresh_disk_full",
 		"package_preflight_failed", "package_preflight_timed_out", "package_manager_unhealthy", "cleanup_preflight_failed",
 		"image_pull_failed", "container_stop_failed", "container_rename_failed":
 		return "prerequisite"

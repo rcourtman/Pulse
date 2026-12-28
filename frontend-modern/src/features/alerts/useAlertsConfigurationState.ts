@@ -182,6 +182,14 @@ export interface AlertsConfigurationSurfaceProps {
   setOpenEdit?: (commit: (() => void) | null) => void;
 }
 
+/** The same text for the same settings, whatever order they were set in. */
+const fingerprint = (value: unknown): string =>
+  JSON.stringify(value, (_key, part: unknown) =>
+    part && typeof part === 'object' && !Array.isArray(part)
+      ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : part,
+  );
+
 export function useAlertsConfigurationState(props: AlertsConfigurationSurfaceProps) {
   const org = getOrgID() || 'default';
   const requestOptions = { expectedOrgID: org, retry: false } as const;
@@ -294,6 +302,11 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
     setOverviewOverrides: props.setOverviewOverrides,
   });
 
+  const backupAlertDefaults = () => ({
+    backupDefaults: configurationSnapshotState.backupDefaults(),
+    snapshotDefaults: configurationSnapshotState.snapshotDefaults(),
+  });
+
   const loadAlertConfiguration = async (options: { notify?: boolean } = {}) => {
     if (!isCurrentReader()) return;
     readController?.abort();
@@ -334,6 +347,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
         if (!ownsRead()) return;
       }
       setIsConfigLoaded(true);
+      savedBackupDefaults = fingerprint(backupAlertDefaults());
 
       if (options.notify) {
         notificationStore.success(getAlertConfigDiscardedSuccess());
@@ -433,6 +447,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
       ? destinationsState.captureDestinations()
       : null;
     const savedRevision = draftRevision;
+    const backupDefaultsBeingSaved = fingerprint(backupAlertDefaults());
     const savedVersion = configurationVersion;
     const ownsSave = () => isCurrentReader() && savedVersion === configurationVersion;
     setIsSavingConfig(true);
@@ -442,6 +457,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
         await AlertsAPI.updateConfig(result.alertConfig, requestOptions);
         configSaved = true;
         if (!ownsSave()) return;
+        savedBackupDefaults = backupDefaultsBeingSaved;
         configurationSnapshotState.rememberSavedThresholds(result.alertConfig);
       }
       if (shouldSaveDestinationsSlice && destinationsSnapshot) {
@@ -479,6 +495,40 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
     }
   };
 
+  // Turning backup or snapshot alerts on raises one for everything that is
+  // already too old, so say how many before that is saved.
+  let savedBackupDefaults: string | null = null;
+  const [newBackupAlerts, setNewBackupAlerts] = createSignal(0);
+  createEffect(() => {
+    const defaults = backupAlertDefaults();
+    setNewBackupAlerts(0);
+    if (
+      !props.hasUnsavedChanges() ||
+      !isConfigLoaded() ||
+      !canWritePolicy() ||
+      !(defaults.backupDefaults.enabled || defaults.snapshotDefaults.enabled) ||
+      fingerprint(defaults) === savedBackupDefaults
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const count = await AlertsAPI.previewBackupAlerts(defaults, {
+          ...requestOptions,
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted && isCurrentReader()) setNewBackupAlerts(count);
+      } catch (error) {
+        if (!controller.signal.aborted) logger.warn('Failed to preview backup alerts', error);
+      }
+    }, 300);
+    onCleanup(() => {
+      clearTimeout(timer);
+      controller.abort();
+    });
+  });
+
   onMount(() => {
     void loadAlertConfiguration();
     // The page's keyed reader owns workspace replacement. Standalone callers
@@ -508,6 +558,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
     blockedThresholdValidationIssue,
     saveError,
     clearSaveError,
+    newBackupAlerts,
     guardedSetHasUnsavedChanges,
     isLoadingDestinations: destinationsState.isLoadingDestinations,
     destConfigLoadError: destinationsState.destConfigLoadError,

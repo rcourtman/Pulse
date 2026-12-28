@@ -5840,7 +5840,8 @@ resolves late` in
 ### Set up with your own AI (27 December 2026)
 
 External agents shows `AISetupPanel` above the MCP setup where
-`isFeatureAvailable('aiSetup')` is true. It adds no tab. The first-system page
+`isFeatureAvailable('aiSetup')` is true: at stage `preview`, that is alpha and beta builds
+and not stable ones. It adds no tab. The first-system page
 links to it at `AI_SETUP_PATH`, for people who may manage API access. The prompt
 comes from `buildAISetupPrompt`. The install guide leaves it out until a stable
 release has setup keys, because people on older versions read the same guide.
@@ -5848,6 +5849,8 @@ release has setup keys, because people on older versions read the same guide.
 The command palette offers Software updates only where `isFeatureAvailable('softwareUpdates')` shows the page. `ActionReviewDialog` takes an optional `confirmLabel`. With it, one press approves and runs the reviewed plan, and the label names what will happen. Without it, approving and running stay separate steps.
 
 `stores/patrolUpdates.ts` is the one source for what Patrol decided about an update. Software updates and the Docker table read it, so they share a request, and it asks only where somebody has an update schedule. `features/patrol/patrolUpdateHold.ts` owns the wording. While Patrol holds back, checks or has stopped an update, the page says why and links to Patrol, and its install button is secondary. The button stays available, because installing by hand is the person's own decision.
+
+Software updates shows a **Progress** table while there is an update to follow. `features/softwareUpdates/updateProgress.ts` builds one row per container or machine from two reads: Patrol's schedules (`stores/patrolUpdates.ts`) and the updates people started (`stores/updateActions.ts`, only with permission to approve actions). On the Docker, Proxmox and Machines pages the table follows only what that page lists. It shows only states Pulse has on record and never a percentage. Running and failed rows are always listed; waiting and done ones are shortened to five each. Both stores ask every 5 seconds while something installs and return to once a minute when nothing does, through `stores/refreshWhileVisible.ts`. Summary has one line from `recentlyUpdated` for what Pulse updated today or yesterday. It counts only installs that succeeded and that Patrol has finished checking, counts failures apart, and is absent otherwise. Proof: `updateProgress.test.ts`, `SoftwareUpdates.test.tsx`, `SummarySurface.test.tsx`, `patrolUpdates.test.tsx`, `updateActions.test.tsx`.
 
 When a package report has `needsRepair`, Software updates files the machine under **Couldn’t check** with the repair commands, whatever its count, and offers no install. A missing `needsRepair` says nothing about the package manager's health.
 
@@ -9441,6 +9444,10 @@ Assistant, and capability-API usage counters are allowed, while hostnames,
 credentials, infrastructure identifiers, URLs, paths, locale, browser events,
 prompts, chat messages, command text, action output, token values, and personal
 information are not.
+The full field list may sit behind that line's help button, but the line that
+stays visible must itself say that Pulse sends usage data, that a rotating
+install ID is part of it, how long it is kept, what is never included, and that
+the switch beside it turns it off. The privacy document link stays visible too.
 That same docs-link boundary also governs local legal docs surfaced from the
 settings shell: shared settings surfaces such as
 `AIRuntimeControlsSection.tsx` must route Terms-of-Service links through the
@@ -10887,13 +10894,22 @@ rule, so no width announces it twice. The overview reuses the same table,
 limited to nodes needing attention and with its own persisted sort slot,
 rather than a summary card.
 
+### Platform notices are one line until opened
+
+- `DisclosureNotice` is a page notice: a one-line headline that opens for the
+  explanation and links. The headline has to make sense by itself.
+- `PlatformNoticeStack` holds every notice above a platform page's data: older
+  agents, offline or stale sources, and Patrol's line. They share one outlined
+  block with a line between each.
+- A storage row shows a short fault such as "Sync failed" or "Pool degraded".
+  The alert's full text is in the opened row and the cell's title.
+
 ### Large platform notices keep the inventory in view
 
 `PlatformOutdatedAgentNotice` is maintenance guidance, not an incident, so it
-renders as one sentence in the info tone: the count, what the update brings,
-a keyboard-operable "Which hosts?" toggle (any count above one) that reveals
-every affected name, and the upgrade link inline in the same line rather than
-on an action row. This keeps the stale-agent notice from pushing the platform
+renders as one info-tone line with the count. Opening it shows what the update
+brings, every affected name and the upgrade link. This keeps the stale-agent
+notice from pushing the platform
 inventory and Storage search below the fold at desktop and phone widths, and
 from competing with real warnings for attention, while preserving every
 affected name on demand. The component test pins collapsed, expanded and collapsed-again
@@ -11609,6 +11625,21 @@ other error, so a reachable source with one failed reading gets an amber
 banner beside its amber "Degraded" badge, while outages keep the rose banner.
 No new component, primitive or badge vocabulary is added. The rendered tones are
 pinned in `InfrastructureWorkspace.test.tsx`.
+
+### Short lines first, detail when opened
+
+A page shows the few words needed to act. The longer explanation is one click
+away, never in the row or beside every setting.
+
+- `HelpNote` is the help beside a setting: one short line, and a question mark
+  that opens the rest. The line itself always carries anything a person needs
+  before they choose: what is sent and that it can be turned off, and every
+  warning about security, data loss or cost. A control that names the note uses
+  `helpNoteDescribedBy(id)`, so a screen reader still gets the full text. Inside
+  a disabled fieldset the question mark cannot open, so help there stays short
+  and inline.
+- `SettingsPanel` takes `hideTitle` where the page heading already says the same
+  words.
 
 ### Configuration transfers retain their confirmed workspace
 
@@ -12470,12 +12501,13 @@ the panel first, because that would drop the draft before the operator answers.
 
 ### Patrol is visible on the pages people already use (23 December 2026)
 
-`InfrastructureMapSurface.tsx` passes `patrolFor` to `renderMapSceneBody`, which
-draws Patrol's mark at a watched tile's bottom right corner and adds the state to
-the tile's accessible name. The mark belongs to the page only: exported images
-(`renderMapSceneToSvg`) never carry it. The Map chip links to the Patrol page and
-is hidden in kiosk mode. `ProxmoxPageSurface.tsx` and the Patrol panels compose
-existing primitives. Proof: `infrastructureMapDiagram.test.ts`.
+`InfrastructureMapSurface.tsx` passes `patrolFor` to `renderMapSceneMarkup`.
+Tiles keep the Patrol state in their accessible names and inspectors. Only a
+warning draws a dot. `renderMapSceneToSvg` omits these dots from exports.
+The standalone Map offers **Open Patrol** in spare toolbar space when a
+visible tile has a warning and the session can use Patrol. The link stays
+out of kiosk, hidden-name and read-only views. It never adds a toolbar row.
+Proofs include `InfrastructureMapSurface.test.tsx` and `infrastructureMapDiagram.test.ts`.
 
 ### Patrol's update schedule card (23 December 2026)
 
@@ -12545,12 +12577,10 @@ in a browser, by `tests/integration/tests/101-summary.spec.ts`.
 `patrol-content`, `patrol-edge` and `patrol-tint` utilities. It says where Patrol
 is. It never shows state, which stays green, amber and red, and never marks a
 control, which stays blue. Nothing else uses its hue: the busiest workload I/O
-band is indigo and the Map's sixth network is teal. `PulsePatrolLogo.tsx` always
-carries the colour, so callers set only its size, and a surface that names Patrol
-uses this mark rather than a generic icon. A problem is an amber dot beside the
-mark, and a paused watch fades it. In a phone's tables, where the row's name needs the
-room, a problem is that dot alone and nothing else is marked. The Map draws the same badge from
-`MAP_PALETTES`. Proofs: `PulsePatrolLogo.test.tsx`, `PatrolWatchMark.test.tsx`,
+band is indigo and the Map's sixth network is teal. `PulsePatrolLogo.tsx` keeps its colour
+in navigation and on Patrol's own controls. Resource tables and Map tiles use
+only an amber dot for attention. Routine checks have no visible mark at any
+width. Proofs: `PulsePatrolLogo.test.tsx`, `PatrolWatchMark.test.tsx`,
 `patrolColour.test.ts`, `infrastructureMapDiagram.test.ts` and
 `AppLayout.test.tsx`.
 
@@ -12581,11 +12611,10 @@ Proofs:
 
 ### Patrol's rounds in shared surfaces (23 December 2026)
 
-`PatrolWatchMark.tsx`, `PatrolWatchStrip.tsx` and the Map read
-`patrolPresenceFor`. A mark is fainter where nobody gave Patrol an instruction. On
-wide Map tiles the badge sits on the edge, clear of the reading. The Map's sweep
-(`patrol-look` in `index.css`) uses Patrol's colour token and respects reduced
-motion. The Patrol tab in `AppLayout.tsx` needs AI or Patrol's rounds.
+`PatrolWatchMark.tsx`, `PatrolWatchStrip.tsx` and the Map use the same Patrol
+presence rules. The page notice counts flagged resources once each, even if a
+filter hides some rows. A new round updates warnings without animating the Map.
+`showsPatrolTab` still controls navigation.
 Proofs: `frontend-modern/src/__tests__/AppLayout.test.tsx` and
 `frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`.
 
@@ -12601,12 +12630,6 @@ with **Automatic** and **None**. Stored values and controls are unchanged. Proof
 The lists under **What Patrol checks** use the native `details` element, as the one
 for gaps already did. No shared control changed. Proof:
 `frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`.
-
-### The steps of the Patrol round on the map (23 December 2026)
-
-`index.css` holds the delays of `data-map-patrol-look` in 20 steps, because the
-content security policy blocks `style` attributes. No shared control changed.
-Proof: `App.architecture.test.ts`.
 
 ### Patrol without AI waits for its release (23 December 2026)
 
@@ -12663,8 +12686,9 @@ dot and its link do not change. Proof: `features/summary/__tests__/summaryModel.
 
 ### Quieter pages after an update (24 December 2026)
 
-`PatrolWatchStrip.tsx` can hold a second line that introduces the everyday checks once,
-with the shared `Button`. It stacks on a phone. The sortable **Last seen** heading in
+`PatrolWatchStrip.tsx` uses one `InlineNotice` for the live status and the
+one-time **Everyday checks** introduction. Its buttons remain in a separate
+group while warnings change. The group stacks on a phone. The sortable **Last seen** heading in
 `AgentsMachinesTable.tsx` carries its explanation as a `title`. No primitive changed.
 Proof: `PatrolWatchStrip.test.tsx` and `AgentsMachinesTable.test.tsx`.
 
@@ -12891,6 +12915,11 @@ entry holds these choices so returning from a detail page restores the view.
 The backup group sits above Maintenance. The other monitoring links share a row
 below the systems and issues. Cards and Map still share the same headline.
 
+Issues, the backup group, Maintenance, storage and the monitoring links are each
+one outlined panel with a line between its rows (`SUMMARY_PANEL_CLASS`,
+`RULED_GRID_CLASS`). A monitoring fact shows its total and its worst problem, and
+a separate button opens the rest.
+
 Proof is in `features/summary/__tests__/SummarySurface.test.tsx` and
 `tests/integration/tests/101-summary.spec.ts`.
 
@@ -12898,3 +12927,16 @@ Proof is in `features/summary/__tests__/SummarySurface.test.tsx` and
 
 `ActionReviewDialog` adds one line about the guest's last backup, in the existing neutral and amber
 styles. No shared primitive changed. Proof: `features/actions/__tests__/ActionReviewDialog.test.tsx`.
+
+### The unsaved changes bar counts new backup alerts (27 December 2026)
+
+When a draft turns on or tightens backup or snapshot alerts, the bar on the Alerts settings pages says how
+many alerts saving raises, under its usual line and in a `status` region. It shows nothing for zero or when
+the count can't be read, and never blocks saving. The watchdog address is a masked field with
+`autocomplete="new-password"`, because browsers fill a saved login into one that says `off`.
+Proof: `useAlertsConfigurationState.test.tsx`, `AlertDeadManDestinationSection.test.tsx`.
+
+### A stopped update names its cause (27 December 2026)
+
+`aptActionPresentation.ts` has one sentence and one next step for each reason code of a failed package
+refresh. A code it doesn't know falls back to the recorded summary. Proof: `aptActionPresentation.test.ts`.

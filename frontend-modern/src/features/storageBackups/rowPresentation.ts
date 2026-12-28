@@ -1,3 +1,4 @@
+import { shortenZfsReason } from './storageRowAlertPresentation';
 import type { StorageRecord } from './models';
 import { getServerNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicator, StatusIndicatorVariant } from '@/utils/status';
@@ -133,10 +134,10 @@ export function getCompactStoragePoolProtectionLabel(record: StorageRecord): str
     return getStoragePoolRebuildLabel(record) || label || '—';
   }
   if (record.protectionReduced) {
-    return label || '—';
+    return shortenZfsReason(label) ?? (label || '—');
   }
   if (label && label.toLowerCase() !== 'healthy') {
-    return label;
+    return shortenZfsReason(label) ?? label;
   }
   return '—';
 }

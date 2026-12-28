@@ -50,8 +50,10 @@ async function expectPopupDoc(
 ) {
   const [popup] = await Promise.all([page.waitForEvent("popup"), link.click()]);
 
-  await popup.waitForLoadState("domcontentloaded");
-  expect(new URL(popup.url()).pathname).toBe(pathname);
+  // A new tab can report its empty first page as loaded before it navigates.
+  await popup.waitForURL((url) => url.pathname === pathname, {
+    waitUntil: "domcontentloaded",
+  });
   await expect(popup.locator("body")).toContainText(expectedText);
   await expect(popup.locator("body")).toContainText("successful_history_reads_over_7d_30d");
   await expect(popup.locator("body")).toContainText("Selecting a long range alone does not count");
@@ -134,6 +136,21 @@ test.describe("Telemetry disclosure", () => {
     });
     await page.waitForURL(/\/settings/, { timeout: 15_000 });
 
+    // What is sent, for how long it is kept and how to turn it off stay on the
+    // page. Only the full field list is behind the question mark.
+    const visibleLine = page.getByText(/Pulse sends a usage summary/);
+    await expect(visibleLine).toBeVisible();
+    await expect(visibleLine).toContainText(
+      "a rotating install ID, version, platform, counts and feature use, kept for up to 90 days",
+    );
+    await expect(visibleLine).toContainText("Turn it off with this switch.");
+    await expect(
+      page.getByRole("button", { name: "Outbound usage telemetry", exact: true }),
+    ).toBeVisible();
+
+    const helpButton = visibleLine.getByRole("button");
+    await helpButton.click();
+
     const telemetrySummary = page.getByText(
       /rotating pseudonymous install ID, normalized release identity, runtime platform/i,
     );
@@ -144,6 +161,9 @@ test.describe("Telemetry disclosure", () => {
     await expect(telemetrySummary).toContainText(
       "are not stored in telemetry rows",
     );
+
+    await page.keyboard.press("Escape");
+    await expect(telemetrySummary).toBeHidden();
 
     const disclosureLink = page
       .getByRole("link", { name: "Full details" })

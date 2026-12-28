@@ -11,6 +11,7 @@ import {
   type DetailValueTone,
 } from '@/components/shared/DetailSectionTable';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import type { StatusIndicatorVariant } from '@/utils/status';
@@ -1325,14 +1326,15 @@ export const ProxmoxReplicationTable: Component<{
               }
             >
               <Show when={displayedFreshnessSources().collectionError.items.length > 0}>
-                <InlineNotice
+                <DisclosureNotice
                   tone="warning"
                   role="status"
                   data-testid="proxmox-replication-collection-notice"
+                  headline="Some replication job collections failed."
                 >
-                  <strong>Some replication job collections failed.</strong> Affected status, sync
-                  times, duration, and failure counts reflect the last values received before
-                  polling failed. Check the affected Proxmox VE connections in Settings.
+                  Affected status, sync times, duration, and failure counts reflect the last values
+                  received before polling failed. Check the affected Proxmox VE connections in
+                  Settings.
                   <ReplicationStaleReadingDetail
                     items={displayedFreshnessSources().collectionError.items}
                     hasInstanceFallback={
@@ -1340,23 +1342,23 @@ export const ProxmoxReplicationTable: Component<{
                     }
                     testId="proxmox-replication-collection-notice-detail"
                   />
-                </InlineNotice>
+                </DisclosureNotice>
               </Show>
               <Show when={displayedFreshnessSources().stale.items.length > 0}>
-                <InlineNotice
+                <DisclosureNotice
                   tone="warning"
                   role="status"
                   data-testid="proxmox-replication-stale-notice"
+                  headline="Some replication job readings are stale."
                 >
-                  <strong>Some replication job readings are stale.</strong> Affected status, sync
-                  times, duration, and failure counts reflect the last successful Proxmox poll, not
-                  current conditions.
+                  Affected status, sync times, duration, and failure counts reflect the last
+                  successful Proxmox poll, not current conditions.
                   <ReplicationStaleReadingDetail
                     items={displayedFreshnessSources().stale.items}
                     hasInstanceFallback={displayedFreshnessSources().stale.hasInstanceFallback}
                     testId="proxmox-replication-stale-notice-detail"
                   />
-                </InlineNotice>
+                </DisclosureNotice>
               </Show>
               <PlatformTableShell
                 tableClass="min-w-0 table-fixed text-xs"
