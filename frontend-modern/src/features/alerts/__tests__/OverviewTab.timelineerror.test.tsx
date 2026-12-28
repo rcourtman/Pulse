@@ -3,6 +3,7 @@ import { openAlertRows } from '../__fixtures__/openAlertRows';
 import { cleanup, render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
+import { notificationStore } from '@/stores/notifications';
 import type { Alert } from '@/types/api';
 
 const mockGetIncidentTimeline = vi.fn();
@@ -93,41 +94,33 @@ describe('OverviewTab incident timeline error state', () => {
     expect(screen.queryByText('No incident timeline available.')).not.toBeInTheDocument();
   });
 
-  it('retries and shows timeline on successful retry after error', async () => {
+  it('announces the failure inline and clears it on Retry without a second notification', async () => {
     setActiveLocale(DEFAULT_LOCALE);
-    mockGetIncidentTimeline.mockRejectedValueOnce(new Error('Network error'));
+    mockGetIncidentTimeline
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce({
+        id: 'inc-1',
+        status: 'open',
+        acknowledged: false,
+        openedAt: '2026-01-01T00:00:00Z',
+        closedAt: null,
+        events: [],
+      });
 
     render(() => <OverviewTab {...defaultProps()} />);
-
-    // Click Timeline to expand — first call fails
     openAlertRows();
-    const timelineBtn = screen.getByText('Timeline');
-    fireEvent.click(timelineBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }));
 
-    await waitFor(() => {
-      expect(screen.getByText('Failed to load timeline.')).toBeInTheDocument();
-    });
+    const failure = await screen.findByText('Failed to load timeline.');
+    expect(failure).toHaveAttribute('role', 'alert');
+    expect(notificationStore.error).not.toHaveBeenCalled();
 
-    // Now set up a successful response for retry
-    mockGetIncidentTimeline.mockResolvedValueOnce({
-      id: 'inc-1',
-      status: 'open',
-      acknowledged: false,
-      openedAt: '2026-01-01T00:00:00Z',
-      closedAt: null,
-      events: [],
-    });
-
-    // Click Retry
-    const retryBtn = screen.getByText('Retry');
-    fireEvent.click(retryBtn);
-
-    // Wait for successful load — error message should disappear
-    await waitFor(() => {
-      expect(screen.queryByText('Failed to load timeline.')).not.toBeInTheDocument();
-    });
-    expect(screen.getByText('Incident')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Incident')).toBeInTheDocument();
     expect(screen.getByText('open')).toBeInTheDocument();
+    expect(failure).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    expect(notificationStore.error).not.toHaveBeenCalled();
   });
 
   it('shows "No incident timeline available." when fetch succeeds with null', async () => {

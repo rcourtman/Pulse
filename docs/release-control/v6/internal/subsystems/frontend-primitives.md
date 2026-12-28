@@ -9150,7 +9150,12 @@ not a substitute for either API identity field.
 The shared `IncidentTimelinePanel` consumes loading, error, timeline, draft,
 and save state as accessors so an asynchronous result remains reactive across
 Overview, desktop History, and mobile History instead of freezing the values
-present when the panel first expands.
+present when the panel first expands. The panel announces a failed read beside
+Retry. The shared state logs the error and marks the affected row without
+posting a second message that could outlive the failure.
+`useAlertIncidentTimelineState.test.tsx` and `OverviewTab.timelineerror.test.tsx`
+cover failure and recovery.
+
 Overview alert runtime now follows that same shell-versus-runtime split. The
 shell stays in `frontend-modern/src/features/alerts/OverviewTab.tsx`, while
 `frontend-modern/src/features/alerts/useAlertOverviewState.ts` owns derived
