@@ -2975,6 +2975,9 @@ type ZFSPool struct {
 	// DataErrors counts damaged files or blocks in the pool's error log. It can
 	// be above 0 while the pool is ONLINE and every device counter reads 0.
 	DataErrors int64 `json:"dataErrors,omitempty"`
+	// DataErrorsRead records that the pool's data-error log line was explicitly
+	// parsed (either a damage count or an explicit zero/no-errors reading).
+	DataErrorsRead bool `json:"-"`
 }
 
 func (p ZFSPool) NormalizeCollections() ZFSPool {

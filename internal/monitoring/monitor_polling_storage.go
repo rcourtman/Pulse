@@ -49,16 +49,20 @@ func zfsMonitoringEnabledFromEnv() bool {
 // zfsDataErrorCount reads the "errors:" line of `zpool status`, which Proxmox
 // passes on unchanged: "No known data errors", or for example
 // "3 data errors, use '-v' for a list".
-func zfsDataErrorCount(errors string) int64 {
-	count, rest, ok := strings.Cut(strings.TrimSpace(errors), " ")
+func zfsDataErrorCount(errors string) (int64, bool) {
+	trimmed := strings.TrimSpace(errors)
+	if strings.EqualFold(trimmed, "No known data errors") {
+		return 0, true
+	}
+	count, rest, ok := strings.Cut(trimmed, " ")
 	if !ok || !strings.HasPrefix(rest, "data error") {
-		return 0
+		return 0, false
 	}
 	n, err := strconv.ParseInt(count, 10, 64)
 	if err != nil || n < 0 {
-		return 0
+		return 0, false
 	}
-	return n
+	return n, true
 }
 
 func convertPoolInfoToModel(poolInfo *proxmox.ZFSPoolInfo) *models.ZFSPool {
@@ -78,10 +82,10 @@ func convertPoolInfoToModel(poolInfo *proxmox.ZFSPoolInfo) *models.ZFSPool {
 		ReadErrors:     proxmoxPool.ReadErrors,
 		WriteErrors:    proxmoxPool.WriteErrors,
 		ChecksumErrors: proxmoxPool.ChecksumErrors,
-		DataErrors:     zfsDataErrorCount(proxmoxPool.Errors),
 		Devices:        make([]models.ZFSDevice, 0, len(proxmoxPool.Devices)),
 		DetailsRead:    poolInfo.State != "", // Only the detail request reports it.
 	}
+	modelPool.DataErrors, modelPool.DataErrorsRead = zfsDataErrorCount(proxmoxPool.Errors)
 
 	// Convert devices
 	for _, dev := range proxmoxPool.Devices {
