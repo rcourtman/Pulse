@@ -183,7 +183,7 @@ export const getGuestBackupNote = (
   return {
     recent,
     text: recent
-      ? `${made} If an update breaks something, you can restore it in Proxmox.`
+      ? `${made} Before updating, check that you can restore this backup in Proxmox.`
       : `${made} If an update breaks something, restoring it loses everything since then. Consider making a backup in Proxmox first.`,
   };
 };
