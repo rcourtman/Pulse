@@ -64,6 +64,13 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
       const pulseRelaxed =
         (!platformType || platformType === 'proxmox-pve') && hasPulseRelaxedGuestTag(guest.tags);
 
+      const backupDefaults = props.backupDefaults();
+      const backup = override?.backup
+        ? override.backup.inheritEnabled
+          ? { ...override.backup, enabled: backupDefaults.enabled }
+          : override.backup
+        : backupDefaults;
+
       return {
         id: guest.id,
         alertResourceIds: getUnifiedResourceAlertResourceIds(guest),
@@ -81,7 +88,7 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
         disableConnectivity: override?.disableConnectivity || false,
         thresholds: override?.thresholds || {},
         defaults: props.guestDefaults,
-        backup: override?.backup || props.backupDefaults(),
+        backup,
         snapshot: override?.snapshot || props.snapshotDefaults(),
         poweredOffSeverity: overrideSeverity,
         pulseRelaxed,

@@ -76,6 +76,7 @@ describe('buildCoverageExclusionAlertConfig', () => {
 
     const afterExcludeEast = buildCoverageExclusionAlertConfig(baseAlertConfig(), eastPbsVm, true);
     expect(afterExcludeEast.overrides['guest:east:100']?.backup).toEqual({
+      inheritEnabled: true,
       enabled: true,
       warningDays: 0,
       criticalDays: 0,
@@ -85,6 +86,77 @@ describe('buildCoverageExclusionAlertConfig', () => {
 
     const afterIncludeWest = buildCoverageExclusionAlertConfig(afterExcludeEast, westPbsVm, false);
     expect(afterIncludeWest.overrides['guest:east:100']?.backup?.excludeFromCoverage).toBe(true);
+  });
+
+  it('prunes inheriting coverage exclusions after global toggle changes and keeps explicit switches unmarked', () => {
+    const workload = {
+      key: 'resource:pbs-vm',
+      resourceId: 'pve:cluster-a:vm:201',
+      type: 'vm' as const,
+      typeLabel: 'VM',
+      vmid: '201',
+      label: 'pbs-vm (VM 201)',
+      name: 'pbs-vm',
+      node: 'pve1',
+      nativeNode: 'pve1',
+      instance: 'cluster-a',
+    };
+
+    const excluded = buildCoverageExclusionAlertConfig(baseAlertConfig(), workload, true);
+    expect(excluded.overrides['guest:cluster-a:201']?.backup).toEqual({
+      inheritEnabled: true,
+      enabled: true,
+      warningDays: 0,
+      criticalDays: 0,
+      excludeFromCoverage: true,
+    });
+
+    // Even if global backupDefaults.enabled flipped to false before re-including,
+    // an inheriting exclusion-only override must prune cleanly.
+    const globalOffConfig: AlertConfig = {
+      ...excluded,
+      backupDefaults: { ...excluded.backupDefaults!, enabled: false },
+    };
+    const included = buildCoverageExclusionAlertConfig(globalOffConfig, workload, false);
+    expect(included.overrides['guest:cluster-a:201']).toBeUndefined();
+
+    // Combining with an inheriting freshness override keeps inheritEnabled and syncs enabled.
+    const withInheritingFreshness: AlertConfig = {
+      ...baseAlertConfig(),
+      backupDefaults: { ...baseAlertConfig().backupDefaults!, enabled: false },
+      overrides: {
+        'guest:cluster-a:201': {
+          backup: {
+            inheritEnabled: true,
+            enabled: true,
+            warningDays: 0,
+            criticalDays: 0,
+            freshHours: 168,
+          },
+        },
+      },
+    };
+    const excludedWithFresh = buildCoverageExclusionAlertConfig(
+      withInheritingFreshness,
+      workload,
+      true,
+    );
+    expect(excludedWithFresh.overrides['guest:cluster-a:201']?.backup).toEqual({
+      inheritEnabled: true,
+      enabled: false,
+      warningDays: 0,
+      criticalDays: 0,
+      freshHours: 168,
+      excludeFromCoverage: true,
+    });
+    const includedWithFresh = buildCoverageExclusionAlertConfig(excludedWithFresh, workload, false);
+    expect(includedWithFresh.overrides['guest:cluster-a:201']?.backup).toEqual({
+      inheritEnabled: true,
+      enabled: false,
+      warningDays: 0,
+      criticalDays: 0,
+      freshHours: 168,
+    });
   });
 
   it('preserves existing threshold and backup settings when toggling and prunes empty overrides on re-include', () => {

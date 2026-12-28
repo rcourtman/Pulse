@@ -118,6 +118,7 @@ describe('BackupGuestFreshnessOverridesCard', () => {
 
     fireEvent.input(freshInput, { target: { value: '192' } });
     expect(rawOverridesConfig()['guest:cluster1:105']?.backup).toEqual({
+      inheritEnabled: true,
       enabled: true,
       warningDays: 0,
       criticalDays: 0,
@@ -134,6 +135,7 @@ describe('BackupGuestFreshnessOverridesCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Set Stale Hours to 192' }));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(rawOverridesConfig()['guest:cluster1:105']?.backup).toEqual({
+      inheritEnabled: true,
       enabled: true,
       warningDays: 0,
       criticalDays: 0,

@@ -114,6 +114,8 @@ export interface SnapshotAlertConfig {
 }
 
 export interface BackupAlertConfig {
+  // Per-workload override only: follow backupDefaults.enabled instead of pinning enabled.
+  inheritEnabled?: boolean;
   enabled: boolean;
   warningDays: number;
   criticalDays: number;
