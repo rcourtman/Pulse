@@ -1008,6 +1008,40 @@ func TestGetMdstatProgress(t *testing.T) {
       [>....................]  recovery = 12.6% (...) finish=127.5min speed=33440K/sec
 `,
 		},
+		{
+			name:   "prefix collision does not steal rebuild from md10 for idle md1",
+			device: "/dev/md1",
+			mdstat: `md10 : active raid5 sda1[0] sdb1[1] sdc1[2]
+      [>....................]  recovery = 12.6% (...) finish=127.5min speed=33440K/sec
+
+md1 : active raid1 sdd1[0] sde1[1]
+      102400000 blocks super 1.2 [2/2] [UU]
+`,
+		},
+		{
+			name:   "prefix collision does not let md10 scrub mask md1 recovery",
+			device: "/dev/md1",
+			mdstat: `md10 : active raid5 sda1[0] sdb1[1] sdc1[2]
+      [==>..................]  check = 12.6% (...) finish=127.5min speed=12000K/sec
+
+md1 : active raid1 sdd1[0] sde1[1]
+      [====>................]  recovery = 45.0% (...) finish=20.0min speed=50000K/sec
+`,
+			wantOp:    "recovery",
+			wantSpeed: "50000K/sec",
+		},
+		{
+			name:   "prefix collision does not let idle md127 hide md1 recovery",
+			device: "/dev/md1",
+			mdstat: `md127 : active raid1 sda1[0] sdb1[1]
+      102400000 blocks super 1.2 [2/2] [UU]
+
+md1 : active raid1 sdc1[0] sdd1[1]
+      [====>................]  recovery = 45.0% (...) finish=20.0min speed=50000K/sec
+`,
+			wantOp:    "recovery",
+			wantSpeed: "50000K/sec",
+		},
 	}
 
 	for _, tt := range tests {
@@ -1225,5 +1259,95 @@ func TestCollectRAIDArraysTreatsMissingMDStatAsNoArrays(t *testing.T) {
 	})
 	if _, complete := a.collectRAIDArrays(context.Background()); complete {
 		t.Fatal("unreadable mdstat was reported as a complete inventory")
+	}
+}
+
+func TestCollectRAIDArraysAvoidsMDStatPrefixAttributionAndRereads(t *testing.T) {
+	mdstat := `Personalities : [raid1] [raid5]
+md10 : active raid5 sda1[0] sdb1[1] sdc1[2]
+      14649176064 blocks super 1.2 level 5, 512k chunk [3/3] [UUU]
+      [==>..................]  check = 12.6% (37043392/293039104) finish=127.5min speed=12000K/sec
+
+md1 : active raid1 sdd1[0] sde1[1]
+      102400000 blocks super 1.2 [2/1] [U_]
+      [====>................]  recovery = 45.0% (46080000/102400000) finish=20.0min speed=50000K/sec
+
+md12 : active raid1 sdf1[0] sdg1[1]
+      102400000 blocks super 1.2 [2/2] [UU]
+unused devices: <none>
+`
+	detailByDevice := map[string]string{
+		"/dev/md10": `/dev/md10:
+        Raid Level : raid5
+      Raid Devices : 3
+     Total Devices : 3
+             State : clean, checking
+    Active Devices : 3
+   Working Devices : 3
+    Failed Devices : 0
+     Spare Devices : 0`,
+		"/dev/md1": `/dev/md1:
+        Raid Level : raid1
+      Raid Devices : 2
+     Total Devices : 2
+             State : active, degraded, recovering
+    Active Devices : 1
+   Working Devices : 2
+    Failed Devices : 0
+     Spare Devices : 1
+    Rebuild Status : 45% complete`,
+		"/dev/md12": `/dev/md12:
+        Raid Level : raid1
+      Raid Devices : 2
+     Total Devices : 2
+             State : clean
+    Active Devices : 2
+   Working Devices : 2
+    Failed Devices : 0
+     Spare Devices : 0`,
+	}
+
+	readCount := 0
+	withResolveMdadmBinary(t, func() (string, error) { return "/usr/sbin/mdadm", nil })
+	withReadProcMDStat(t, func() ([]byte, error) {
+		readCount++
+		return []byte(mdstat), nil
+	})
+	withRunCommandOutput(t, func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if len(args) == 1 && args[0] == "--version" {
+			return []byte("mdadm"), nil
+		}
+		if len(args) == 2 && args[0] == "--detail" {
+			if out, ok := detailByDevice[args[1]]; ok {
+				return []byte(out), nil
+			}
+		}
+		return nil, errors.New("unexpected mdadm call")
+	})
+
+	arrays, err := CollectRAIDArrays(context.Background())
+	if err != nil {
+		t.Fatalf("CollectRAIDArrays() error = %v", err)
+	}
+	if readCount != 1 {
+		t.Fatalf("readProcMDStat calls = %d, want 1", readCount)
+	}
+	if len(arrays) != 3 {
+		t.Fatalf("array count = %d, want 3", len(arrays))
+	}
+
+	byDevice := make(map[string]agentshost.RAIDArray, len(arrays))
+	for _, array := range arrays {
+		byDevice[array.Device] = array
+	}
+
+	if got := byDevice["/dev/md10"]; got.Operation != "check" || got.RebuildSpeed != "12000K/sec" || got.RebuildPercent != 12.6 {
+		t.Fatalf("md10 = %+v, want check 12.6%% at 12000K/sec", got)
+	}
+	if got := byDevice["/dev/md1"]; got.Operation != "recovery" || got.RebuildSpeed != "50000K/sec" || got.RebuildPercent != 45 {
+		t.Fatalf("md1 = %+v, want recovery 45%% at 50000K/sec", got)
+	}
+	if got := byDevice["/dev/md12"]; got.Operation != "" || got.RebuildSpeed != "" || got.RebuildPercent != 0 {
+		t.Fatalf("md12 = %+v, want idle array without inherited operation", got)
 	}
 }

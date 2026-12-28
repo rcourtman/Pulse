@@ -155,3 +155,65 @@ func TestRAIDCollectorReportHealthAndAlert(t *testing.T) {
 		})
 	}
 }
+
+func TestRAIDPrefixCollisionDoesNotRaiseFalseAlertOnIdleArray(t *testing.T) {
+	mdstat := `Personalities : [raid1] [raid5]
+md10 : active raid5 sda1[0] sdb1[1] sdc1[2] sdd1[3] sde1[4](S)
+      1024000 blocks super 1.2 level 5, 512k chunk [4/4] [UUUU]
+      [>....................]  recovery = 25.0% (...) finish=10.0min speed=50000K/sec
+
+md1 : active raid5 sdf1[0] sdg1[1] sdh1[2] sdi1[3] sdj1[4](S)
+      1024000 blocks super 1.2 level 5, 512k chunk [4/4] [UUUU]
+`
+	withReadProcMDStat(t, func() ([]byte, error) { return []byte(mdstat), nil })
+	withResolveMdadmBinary(t, func() (string, error) { return "/usr/sbin/mdadm", nil })
+	withRunCommandOutput(t, func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if len(args) == 1 && args[0] == "--version" {
+			return []byte("mdadm"), nil
+		}
+		if len(args) == 2 && args[0] == "--detail" {
+			if args[1] == "/dev/md10" {
+				return []byte(mdadmSpareDetail("4", 5, 4, 5, 0, 1, "active")), nil
+			}
+			if args[1] == "/dev/md1" {
+				return []byte(mdadmSpareDetail("4", 5, 4, 5, 0, 1, "clean")), nil
+			}
+		}
+		return nil, fmt.Errorf("unexpected command arguments: %v", args)
+	})
+
+	arrays, err := CollectRAIDArrays(context.Background())
+	if err != nil || len(arrays) != 2 {
+		t.Fatalf("CollectRAIDArrays: arrays=%+v err=%v", arrays, err)
+	}
+	payload, err := json.Marshal(agentshost.Report{RAID: arrays})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report struct {
+		RAID []models.HostRAIDArray `json:"raid"`
+	}
+	if err := json.Unmarshal(payload, &report); err != nil {
+		t.Fatal(err)
+	}
+
+	manager := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(manager.Stop)
+	cfg := manager.GetConfig()
+	cfg.Enabled = true
+	cfg.ActivationState = alerts.ActivationActive
+	cfg.Schedule.QuietHours.Enabled = false
+	cfg.TimeThresholds = map[string]int{}
+	manager.UpdateConfig(cfg)
+	manager.CheckHost(models.Host{ID: "raid-prefix-fixture", Hostname: "linux-fixture", Status: "online", RAID: report.RAID})
+
+	var raidAlerts []alerts.Alert
+	for _, alert := range manager.GetActiveAlerts() {
+		if alert.Type == "raid" {
+			raidAlerts = append(raidAlerts, alert)
+		}
+	}
+	if len(raidAlerts) != 1 || raidAlerts[0].Metadata["raidDevice"] != "/dev/md10" || raidAlerts[0].Level != alerts.AlertLevelWarning {
+		t.Fatalf("RAID alerts = %+v, want only /dev/md10 warning (idle /dev/md1 must not inherit md10 recovery)", raidAlerts)
+	}
+}
