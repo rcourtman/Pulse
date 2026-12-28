@@ -335,3 +335,134 @@ func TestCriticalNoticeSurvivesControlEvents(t *testing.T) {
 	add(TypeSnoozed, 3*time.Minute, 3*time.Minute, "sent")
 	saved("sent")
 }
+
+func TestReplaceActiveStateDiffsOnlyChangedRows(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	store, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(store.Close)
+
+	const totalAlerts = 128
+	startedAt := time.Date(2026, time.December, 28, 1, 0, 0, 0, time.UTC)
+	baseUpdatedAt := startedAt.Add(time.Minute)
+	padding := make([]byte, 1800)
+	for i := range padding {
+		padding[i] = 'x'
+	}
+	makeSnapshot := func(idx int, seenAt, updatedAt time.Time) ActiveStateSnapshot {
+		id := "pbs-" + string(rune('a'+idx/26)) + string(rune('a'+idx%26)) + "::connectivity:offline"
+		payload, err := json.Marshal(map[string]any{
+			"id":        id,
+			"startTime": startedAt,
+			"lastSeen":  seenAt,
+			"padding":   string(padding),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ActiveStateSnapshot{
+			AlertID:             id,
+			OccurrenceStartedAt: startedAt,
+			UpdatedAt:           updatedAt,
+			Snapshot:            payload,
+		}
+	}
+
+	snapshots := make([]ActiveStateSnapshot, totalAlerts)
+	for i := range totalAlerts {
+		snapshots[i] = makeSnapshot(i, startedAt, baseUpdatedAt)
+	}
+	if err := store.ReplaceActiveState(snapshots); err != nil {
+		t.Fatalf("initial ReplaceActiveState: %v", err)
+	}
+	if _, err := store.db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatalf("wal_checkpoint: %v", err)
+	}
+	walSize := func() int64 {
+		info, err := os.Stat(filepath.Join(dir, "events.db-wal"))
+		if os.IsNotExist(err) {
+			return 0
+		}
+		if err != nil {
+			t.Fatalf("stat wal: %v", err)
+		}
+		return info.Size()
+	}
+	walBefore := walSize()
+
+	const refreshes = 10
+	for i := 1; i <= refreshes; i++ {
+		rev, err := store.ActiveStateRevision()
+		if err != nil {
+			t.Fatalf("ActiveStateRevision #%d: %v", i, err)
+		}
+		refreshTime := startedAt.Add(time.Duration(i+1) * time.Minute)
+		snapshots[0] = makeSnapshot(0, refreshTime, refreshTime)
+		replaced, err := store.ReplaceActiveStateIfRevision(snapshots, rev)
+		if err != nil || !replaced {
+			t.Fatalf("ReplaceActiveStateIfRevision #%d = (%v, %v), want (true, nil)", i, replaced, err)
+		}
+	}
+
+	walAfter := walSize()
+	walDelta := walAfter - walBefore
+	fullRewriteBytes := int64(len(snapshots[0].Snapshot)) * totalAlerts * refreshes
+	t.Logf("SQLite WAL growth for %d single-row refreshes of %d alerts: %d bytes (vs %d bytes for full-table rewrites)",
+		refreshes, totalAlerts, walDelta, fullRewriteBytes)
+	if walDelta >= fullRewriteBytes/4 {
+		t.Fatalf("SQLite WAL grew by %d bytes across %d single-row refreshes (full rewrite baseline %d); expected sparse row diff",
+			walDelta, refreshes, fullRewriteBytes)
+	}
+
+	rows, err := store.LoadActiveState()
+	if err != nil || len(rows) != totalAlerts {
+		t.Fatalf("LoadActiveState = (%d rows, %v), want %d", len(rows), err, totalAlerts)
+	}
+	wantLastRefresh := startedAt.Add((refreshes + 1) * time.Minute)
+	for _, row := range rows {
+		if row.AlertID == snapshots[0].AlertID {
+			if !row.UpdatedAt.Equal(wantLastRefresh) {
+				t.Fatalf("refreshed row UpdatedAt = %v, want %v", row.UpdatedAt, wantLastRefresh)
+			}
+			continue
+		}
+		if !row.UpdatedAt.Equal(baseUpdatedAt) {
+			t.Fatalf("untouched row %s had UpdatedAt rewritten: got %v, want %v", row.AlertID, row.UpdatedAt, baseUpdatedAt)
+		}
+	}
+
+	// Verify row deletion + insertion still leaves unaffected rows untouched.
+	removedID := snapshots[totalAlerts-1].AlertID
+	addedTime := startedAt.Add(30 * time.Minute)
+	added := makeSnapshot(totalAlerts, addedTime, addedTime)
+	nextSet := append(append([]ActiveStateSnapshot(nil), snapshots[:totalAlerts-1]...), added)
+	if err := store.ReplaceActiveState(nextSet); err != nil {
+		t.Fatalf("ReplaceActiveState add+remove: %v", err)
+	}
+	rows, err = store.LoadActiveState()
+	if err != nil || len(rows) != totalAlerts {
+		t.Fatalf("LoadActiveState after add+remove = (%d rows, %v), want %d", len(rows), err, totalAlerts)
+	}
+	foundAdded := false
+	for _, row := range rows {
+		if row.AlertID == removedID {
+			t.Fatalf("removed row %s survived sparse checkpoint", removedID)
+		}
+		if row.AlertID == added.AlertID {
+			foundAdded = true
+			if !row.UpdatedAt.Equal(addedTime) {
+				t.Fatalf("added row UpdatedAt = %v, want %v", row.UpdatedAt, addedTime)
+			}
+			continue
+		}
+		if row.AlertID != snapshots[0].AlertID && !row.UpdatedAt.Equal(baseUpdatedAt) {
+			t.Fatalf("untouched row %s rewritten during add+remove: got %v, want %v", row.AlertID, row.UpdatedAt, baseUpdatedAt)
+		}
+	}
+	if !foundAdded {
+		t.Fatalf("added row %s missing after sparse checkpoint", added.AlertID)
+	}
+}
