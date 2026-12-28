@@ -1350,7 +1350,9 @@ func TestAgentFleetDiagnosticsDockerAliasAlertParityAndReportOrder(t *testing.T)
 	for _, order := range []string{"host-first", "docker-first"} {
 		t.Run(order, func(t *testing.T) {
 			monitor := newTestMonitor(t)
-			monitor.config.APITokens = []config.APITokenRecord{*token}
+			monitor.config = &config.Config{APITokens: []config.APITokenRecord{*token}}
+			monitor.hostTokenBindings = make(map[string]string)
+			monitor.hostReportOrders = make(map[string]hostReportOrder)
 			monitor.hostContinuityStore = config.NewHostContinuityStore(t.TempDir(), nil)
 
 			hostReport := issue1654Report(now)
@@ -1371,17 +1373,20 @@ func TestAgentFleetDiagnosticsDockerAliasAlertParityAndReportOrder(t *testing.T)
 			}
 
 			var host models.Host
+			var dockerHost models.DockerHost
 			var err error
 			if order == "host-first" {
 				host, err = monitor.ApplyHostReport(hostReport, token)
 				if err != nil {
 					t.Fatalf("ApplyHostReport: %v", err)
 				}
-				if _, err := monitor.ApplyDockerReport(dockerReport, token); err != nil {
+				dockerHost, err = monitor.ApplyDockerReport(dockerReport, token)
+				if err != nil {
 					t.Fatalf("ApplyDockerReport: %v", err)
 				}
 			} else {
-				// Seed enrolled host from continuity (simulating restart where Docker arrives first).
+				// Seed enrolled host from continuity with a stale LastSeen, simulating a restart
+				// where Docker arrives before the host stream recovers.
 				host, err = monitor.ApplyHostReport(hostReport, token)
 				if err != nil {
 					t.Fatalf("seed ApplyHostReport: %v", err)
@@ -1390,26 +1395,52 @@ func TestAgentFleetDiagnosticsDockerAliasAlertParityAndReportOrder(t *testing.T)
 				if !ok {
 					t.Fatal("missing host continuity entry")
 				}
+				entry.LastSeen = time.Now().UTC().Add(-6 * time.Minute)
 				monitor.state.RemoveHost(host.ID)
 				monitor.state.UpsertHost(hostFromContinuityEntry(entry))
-				if _, err := monitor.ApplyDockerReport(dockerReport, token); err != nil {
+				dockerHost, err = monitor.ApplyDockerReport(dockerReport, token)
+				if err != nil {
 					t.Fatalf("ApplyDockerReport: %v", err)
 				}
+				preHostDiag := monitor.GetAgentFleetDiagnostics("6.12.0", time.Now().UTC())
+				if len(preHostDiag.Agents) != 1 {
+					t.Fatalf("docker-first continuity split target into %d rows: %+v", len(preHostDiag.Agents), preHostDiag.Agents)
+				}
+				preHostAgent := requireAgentDiagnostic(t, preHostDiag, "agent-"+host.ID)
+				if preHostAgent.Status != AgentFleetStatusCritical {
+					t.Fatalf("stale continuity host with fresh Docker = %q, want critical; reasons=%+v", preHostAgent.Status, preHostAgent.Reasons)
+				}
+				requireReasonCode(t, preHostAgent, "agent_disconnected")
+
 				if _, err := monitor.ApplyHostReport(hostReport, token); err != nil {
 					t.Fatalf("re-ApplyHostReport: %v", err)
 				}
 			}
 
-			// Simulate Docker going silent while host keeps reporting.
-			outageTime := now.Add(6 * time.Minute)
-			freshHost := hostReport
-			freshHost.Timestamp = outageTime
-			if _, err := monitor.ApplyHostReport(freshHost, token); err != nil {
-				t.Fatalf("refresh host during Docker outage: %v", err)
+			if host.ID == dockerHost.ID {
+				t.Fatalf("fixture must exercise alias join (host.ID=%q docker.ID=%q)", host.ID, dockerHost.ID)
 			}
-			monitor.evaluateDockerAgents(outageTime)
 
-			diag := monitor.GetAgentFleetDiagnostics("6.12.0", outageTime)
+			// Simulate Docker going silent while host stays online and evaluateDockerAgents alerts
+			// (canonical Docker offline connectivity requires 3 consecutive observations).
+			silenceDockerHost(t, monitor, dockerHost.ID, 6*time.Minute)
+			outageNow := time.Now().UTC()
+			for range 3 {
+				monitor.evaluateDockerAgents(outageNow)
+			}
+
+			hasDockerOfflineAlert := false
+			for _, alert := range monitor.alertManager.GetActiveAlerts() {
+				if alert.ResourceID == "docker:"+dockerHost.ID && alert.Type == "docker-host-offline" {
+					hasDockerOfflineAlert = true
+					break
+				}
+			}
+			if !hasDockerOfflineAlert {
+				t.Fatalf("expected active Docker offline alert for %q, got %+v", dockerHost.ID, monitor.alertManager.GetActiveAlerts())
+			}
+
+			diag := monitor.GetAgentFleetDiagnostics("6.12.0", outageNow)
 			if len(diag.Agents) != 1 {
 				t.Fatalf("want 1 Doctor target during Docker outage, got %d: %+v", len(diag.Agents), diag.Agents)
 			}
@@ -1422,21 +1453,22 @@ func TestAgentFleetDiagnosticsDockerAliasAlertParityAndReportOrder(t *testing.T)
 				t.Fatalf("expected Docker stream evidence in %+v", disconnected)
 			}
 
-			// Docker recovers: evaluateDockerAgents marks online and Doctor clears back to healthy.
-			recoveryTime := outageTime.Add(30 * time.Second)
+			// Docker recovers: evaluateDockerAgents clears the offline alert and Doctor returns to healthy.
 			recoveredDocker := dockerReport
-			recoveredDocker.Timestamp = recoveryTime
+			recoveredDocker.Timestamp = time.Now().UTC()
 			if _, err := monitor.ApplyDockerReport(recoveredDocker, token); err != nil {
 				t.Fatalf("ApplyDockerReport recovery: %v", err)
 			}
-			recoveredHost := hostReport
-			recoveredHost.Timestamp = recoveryTime
-			if _, err := monitor.ApplyHostReport(recoveredHost, token); err != nil {
-				t.Fatalf("ApplyHostReport recovery: %v", err)
-			}
-			monitor.evaluateDockerAgents(recoveryTime)
+			recoveryNow := time.Now().UTC()
+			monitor.evaluateDockerAgents(recoveryNow)
 
-			diag = monitor.GetAgentFleetDiagnostics("6.12.0", recoveryTime)
+			for _, alert := range monitor.alertManager.GetActiveAlerts() {
+				if alert.ResourceID == "docker:"+dockerHost.ID && alert.Type == "docker-host-offline" {
+					t.Fatalf("Docker offline alert did not clear on recovery: %+v", alert)
+				}
+			}
+
+			diag = monitor.GetAgentFleetDiagnostics("6.12.0", recoveryNow)
 			if len(diag.Agents) != 1 {
 				t.Fatalf("want 1 Doctor target after recovery, got %d", len(diag.Agents))
 			}
