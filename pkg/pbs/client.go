@@ -540,6 +540,11 @@ func (c *Client) post(ctx context.Context, path string, data url.Values) (*http.
 	return c.request(ctx, "POST", path, data)
 }
 
+// put performs a PUT request
+func (c *Client) put(ctx context.Context, path string, data url.Values) (*http.Response, error) {
+	return c.request(ctx, "PUT", path, data)
+}
+
 // delete performs a DELETE request
 func (c *Client) delete(ctx context.Context, path string) (*http.Response, error) {
 	return c.request(ctx, "DELETE", path, nil)
@@ -590,7 +595,8 @@ func (c *Client) SetUserACL(ctx context.Context, authID, path, role string) erro
 	data.Set("path", path)
 	data.Set("role", role)
 
-	resp, err := c.post(ctx, "/access/acl", data)
+	// PBS updates ACLs with PUT; it has no POST handler on this path.
+	resp, err := c.put(ctx, "/access/acl", data)
 	if err != nil {
 		return fmt.Errorf("set ACL: %w", err)
 	}
