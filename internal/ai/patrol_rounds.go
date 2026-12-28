@@ -128,24 +128,43 @@ type PatrolRoundResource struct {
 	on, device string
 }
 
-// nameApart adds where they are to disks and storage that share a name, such as
-// "local" on every Proxmox node.
-func nameApart(resources []PatrolRoundResource) {
-	type kind struct {
-		name string
-		of   unifiedresources.ResourceType
+// A parent can be outside the inventory even when the source knows its name.
+func patrolRoundLocation(resource unifiedresources.Resource) string {
+	if parent := strings.TrimSpace(resource.ParentName); parent != "" {
+		return parent
 	}
+	if vmware := resource.VMware; vmware != nil {
+		return firstNonEmpty(vmware.RuntimeHostName, vmware.ConnectionName)
+	}
+	if proxmox := resource.Proxmox; proxmox != nil {
+		if resource.Type == unifiedresources.ResourceTypeVM || resource.Type == unifiedresources.ResourceTypeSystemContainer {
+			return firstNonEmpty(proxmox.NodeDisplayName, proxmox.NodeName, proxmox.Instance)
+		}
+		// Storage that a cluster shares belongs to no single node.
+		return strings.TrimSpace(proxmox.Instance)
+	}
+	return ""
+}
+
+// nameApart adds the parent only when the name alone is ambiguous. One check
+// can list different kinds of resources together. The agent inside a guest
+// does not appear as a second machine in that list.
+func nameApart(resources []PatrolRoundResource) {
 	for _, more := range []func(PatrolRoundResource) (string, string){
 		func(r PatrolRoundResource) (string, string) { return " on ", r.on },
 		func(r PatrolRoundResource) (string, string) { return ", ", r.device },
 	} {
-		seen := make(map[kind]int)
+		seen := make(map[string]int)
 		for _, resource := range resources {
-			seen[kind{resource.Name, resource.Type}]++
+			if !resource.repeats {
+				seen[resource.Name]++
+			}
 		}
 		for i, resource := range resources {
-			disk := resource.Type == unifiedresources.ResourceTypeStorage || resource.Type == unifiedresources.ResourceTypePhysicalDisk
-			if join, where := more(resource); disk && where != "" && seen[kind{resource.Name, resource.Type}] > 1 {
+			if resource.repeats || seen[resource.Name] < 2 {
+				continue
+			}
+			if join, where := more(resource); where != "" {
 				resources[i].Name += join + where
 			}
 		}
@@ -387,10 +406,9 @@ func (p *PatrolService) makeRound(now time.Time) {
 		if !patrolRoundCovers(resource) {
 			continue
 		}
-		looked := PatrolRoundResource{ResourceID: resource.ID, Name: patrolWatchResourceName(resource), Type: resource.Type, on: strings.TrimSpace(resource.ParentName)}
-		if looked.on == "" && resource.Proxmox != nil {
-			// Storage that a cluster shares belongs to no single node.
-			looked.on = strings.TrimSpace(resource.Proxmox.Instance)
+		looked := PatrolRoundResource{
+			ResourceID: resource.ID, Name: patrolWatchResourceName(resource), Type: resource.Type,
+			on: patrolRoundLocation(resource),
 		}
 		if resource.PhysicalDisk != nil {
 			looked.device = strings.TrimPrefix(resource.PhysicalDisk.DevPath, "/dev/")
@@ -715,7 +733,7 @@ func patrolRoundHealth(resource unifiedresources.Resource) (PatrolRoundState, st
 	case resource.Status == unifiedresources.StatusOffline:
 		return PatrolRoundNote, "Not available."
 	case resource.Status == unifiedresources.StatusUnknown:
-		return PatrolRoundUnknown, "Pulse can't tell how healthy this is."
+		return PatrolRoundUnknown, "Health status unavailable."
 	default:
 		return PatrolRoundOK, "No sign of trouble."
 	}
@@ -879,19 +897,19 @@ func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updat
 	if updates == nil {
 		switch agent := resource.Agent; {
 		case agent != nil && (agent.APTCheckState == "disabled" || agent.APTCheckState == "disabled-after-upgrade"):
-			return PatrolRoundUnknown, "This machine doesn't let Pulse check for updates yet. Settings > Infrastructure > Package update checks (APT) shows how to turn that on."
+			return PatrolRoundUnknown, "Checks are off. See Settings > Infrastructure > Package update checks (APT)."
 		case agent != nil && agent.PackageUpdates != nil && PatrolMachineCheckProblem(agent.PackageUpdates.Error) != "":
 			return PatrolRoundUnknown, PatrolMachineCheckProblem(agent.PackageUpdates.Error)
 		case agent != nil:
-			return PatrolRoundUnknown, "Pulse can check updates on Debian, Ubuntu and other systems that use APT, and has no result here."
+			return PatrolRoundUnknown, "No update report. Pulse checks Debian, Ubuntu and other APT systems."
 		case resource.Proxmox != nil && resource.Proxmox.PackageUpdates != nil && resource.Proxmox.PackageUpdates.Error != "":
 			return PatrolRoundUnknown, PatrolContainerCheckProblem(resource.Proxmox.PackageUpdates.Error)
 		case resource.Type == unifiedresources.ResourceTypeSystemContainer:
-			return PatrolRoundUnknown, "Pulse can't see its updates. The Pulse agent on its Proxmox machine, with commands and package update checks turned on, adds this."
+			return PatrolRoundUnknown, "The Pulse agent on the Proxmox host needs commands and package update checks enabled."
 		case resource.Type == unifiedresources.ResourceTypeAgent:
-			return PatrolRoundUnknown, "Pulse can't see its updates. The Pulse agent on it, with package update checks turned on, adds this."
+			return PatrolRoundUnknown, "This machine needs a Pulse agent with package update checks enabled."
 		default:
-			return PatrolRoundUnknown, "Pulse can't see its updates. The Pulse agent inside it, with package update checks turned on, adds this."
+			return PatrolRoundUnknown, "The guest needs its own Pulse agent with package update checks enabled."
 		}
 	}
 	waiting := make(map[string]bool)

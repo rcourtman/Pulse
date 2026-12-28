@@ -24,7 +24,6 @@ import {
   acceptedPatrolRoundIssues,
   describePatrolRoundInterval,
   patrolRoundCheckLabel,
-  patrolRoundName,
   sortPatrolRoundChecks,
 } from './patrolRoundsPresentation';
 import { usePatrolResources } from './usePatrolResourceName';
@@ -32,7 +31,7 @@ import { usePatrolResources } from './usePatrolResourceName';
 type Check = ReturnType<typeof patrolCheckTotals>[number];
 type NameComponent = ReturnType<typeof usePatrolResources>['Name'];
 
-const NAMED = 4;
+const NAMED = 2;
 const ACCEPTED = 'accepted';
 
 /** What it can't see is most of it, so no colour may suggest that things are fine. */
@@ -72,36 +71,55 @@ const shortResults = (check: Check): { text: string; class: string }[] => {
   return results.length > 0 ? results : [{ text: 'All fine', class: 'text-muted' }];
 };
 
-const Reason: Component<{ reason: PatrolRoundReason; Name: NameComponent }> = (props) => {
+const Reason: Component<{ summary: string; ids: string[]; Name: NameComponent }> = (props) => {
   const [showsAll, setShowsAll] = createSignal(false);
-  const ids = () => props.reason.resource_ids;
+  const summaryId = createUniqueId();
+  const moreId = createUniqueId();
   // One more than fits is named too, because "and 1 more" is no shorter.
-  const tooMany = () => ids().length > NAMED + 1;
-  const shown = () => (showsAll() || !tooMany() ? ids() : ids().slice(0, NAMED));
+  const tooMany = () => props.ids.length > NAMED + 1;
+  const shown = () => (tooMany() ? props.ids.slice(0, NAMED) : props.ids);
+  const name = (id: string) => (
+    <props.Name id={id} name={patrolRoundsStore.forResource(id)?.name ?? id} />
+  );
   return (
-    <li class="wrap-break-word">
-      <p class="text-base-content">{props.reason.summary}</p>
-      <Show when={ids().length > 0}>
-        <p class="mt-0.5 text-xs leading-5 text-muted">
+    <li class="grid min-w-0 items-baseline gap-x-6 gap-y-1 py-2 wrap-anywhere @2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <Show when={props.ids.length > 0}>
+        <div class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-1 font-medium text-base-content">
           <For each={shown()}>
             {(id, index) => (
-              <>
-                {index() > 0 ? ', ' : ''}
-                <props.Name id={id} name={patrolRoundName(patrolRoundsStore.rounds(), id)} />
-              </>
+              <span class="relative min-w-0 [&>a]:after:absolute [&>a]:after:inset-0">
+                {name(id)}
+                <Show when={index() < shown().length - 1}>,</Show>
+              </span>
             )}
           </For>
           <Show when={tooMany()}>
-            {' '}
             <button
               type="button"
-              class="-my-3 py-3 font-medium text-base-content underline underline-offset-2 hover:no-underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:my-0 sm:py-0"
+              class="min-h-9 rounded px-1.5 text-xs text-muted underline underline-offset-2 hover:bg-surface-hover hover:text-base-content focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-6"
+              aria-expanded={showsAll()}
+              aria-controls={showsAll() ? moreId : undefined}
+              aria-describedby={summaryId}
               onClick={() => setShowsAll((all) => !all)}
             >
-              {showsAll() ? 'show fewer' : `and ${ids().length - NAMED} more`}
+              {showsAll() ? 'Show fewer' : `+${props.ids.length - NAMED} more`}
             </button>
           </Show>
-        </p>
+        </div>
+      </Show>
+      <p id={summaryId} class="min-w-0 text-muted only:col-span-full">
+        {props.summary}
+      </p>
+      <Show when={tooMany() && showsAll()}>
+        <ul
+          id={moreId}
+          aria-labelledby={summaryId}
+          class="col-span-full mt-1 grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-x-4 text-sm"
+        >
+          <For each={props.ids.slice(NAMED)}>
+            {(id) => <li class="flex min-w-0 py-1.5 sm:py-1">{name(id)}</li>}
+          </For>
+        </ul>
       </Show>
     </li>
   );
@@ -114,12 +132,23 @@ const Reasons: Component<{
   Name: NameComponent;
 }> = (props) => (
   <Show when={props.count > 0 && props.reasons?.length}>
-    <div class="grid gap-1 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
-      <h3 class="text-xs font-semibold leading-5 text-muted">
-        {props.title} <span class="font-normal tabular-nums @2xl:hidden">{props.count}</span>
+    <div class="grid min-w-0 gap-x-4 @2xl:grid-cols-[9rem_minmax(0,1fr)]">
+      <h3 class="flex items-baseline gap-2 pt-2 font-semibold leading-5 text-base-content">
+        <span>{props.title}</span>
+        <span class="text-xs font-medium text-muted tabular-nums">{props.count}</span>
       </h3>
-      <ul class="space-y-2.5">
-        <For each={props.reasons}>{(reason) => <Reason reason={reason} Name={props.Name} />}</For>
+      <ul class="min-w-0 divide-y divide-border">
+        {/* The same reason can arrive in a fresh object on each round. Keep
+            its disclosure and focus while the affected resources change. */}
+        <For each={props.reasons?.map((reason) => reason.summary)}>
+          {(summary, index) => (
+            <Reason
+              summary={summary}
+              ids={props.reasons?.[index()]?.resource_ids ?? []}
+              Name={props.Name}
+            />
+          )}
+        </For>
       </ul>
     </div>
   </Show>
@@ -133,10 +162,8 @@ const Count: Component<{ value: number; class?: string; last?: boolean }> = (pro
   </TableCell>
 );
 
-/** Takes the room left over on a wide screen, so that the numbers stay beside the names. */
-const Rest: Component = () => <TableCell class="max-lg:hidden" aria-hidden="true" />;
-
-const COLUMNS = 7;
+// Includes the compact result cell. The shared detail row measures visible columns.
+const columns = () => (summaryListsNeeds() ? 7 : 6);
 const ROW = 'h-11 sm:h-9';
 const DISCLOSURE =
   'flex min-h-11 w-full min-w-0 items-center gap-2 text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 sm:min-h-9';
@@ -230,10 +257,9 @@ export const PatrolChecksPanel: Component = () => {
           <Count value={props.check.notes} />
           <Count value={props.check.unknown} />
           <Count value={props.check.ok} class="text-muted" last />
-          <Rest />
         </TableRow>
         <Show when={open()}>
-          <InlineDetailTableRow cellId={`${detailId}-${id()}`} colspan={COLUMNS}>
+          <InlineDetailTableRow cellId={`${detailId}-${id()}`} colspan={columns()}>
             <div class="divide-y divide-border px-1 text-sm sm:pl-6 sm:pr-0">
               <Reasons
                 title={summaryListsNeeds() ? 'To fix' : 'Needs you'}
@@ -242,7 +268,7 @@ export const PatrolChecksPanel: Component = () => {
                 Name={Name}
               />
               <Reasons
-                title="When you have time"
+                title="Can wait"
                 count={canWait(props.check)}
                 reasons={found().filter((reason) => !reason.pressing && summaryListsNeeds())}
                 Name={Name}
@@ -291,22 +317,25 @@ export const PatrolChecksPanel: Component = () => {
         <Table class="table-fixed text-sm" aria-labelledby="patrol-checks">
           <TableHeader>
             <tr>
-              <TableHead class="pl-3 pr-2 text-muted sm:pl-4 lg:w-72">Check</TableHead>
+              <TableHead class="pl-3 pr-2 text-muted sm:pl-4">Check</TableHead>
               <TableHead class="w-32 pl-2 pr-3 text-right text-muted @2xl:hidden">Result</TableHead>
-              <TableHead class="w-20 text-right text-muted @max-2xl:hidden lg:w-24">
+              <TableHead class="w-24 text-right text-muted @max-2xl:hidden @4xl:w-[14%]">
                 {summaryListsNeeds() ? 'To fix' : 'Needs you'}
               </TableHead>
               <Show when={summaryListsNeeds()}>
-                <TableHead class="w-24 text-right text-muted @max-2xl:hidden">Can wait</TableHead>
+                <TableHead class="w-24 text-right text-muted @max-2xl:hidden @4xl:w-[14%]">
+                  Can wait
+                </TableHead>
               </Show>
-              <TableHead class="w-24 text-right text-muted @max-2xl:hidden">To know</TableHead>
-              <TableHead class="w-30 text-right text-muted @max-2xl:hidden lg:w-32">
+              <TableHead class="w-24 text-right text-muted @max-2xl:hidden @4xl:w-[14%]">
+                To know
+              </TableHead>
+              <TableHead class="w-32 text-right text-muted @max-2xl:hidden @4xl:w-[17%]">
                 Not checked
               </TableHead>
-              <TableHead class="w-16 text-right text-muted @max-2xl:hidden sm:pr-4 lg:w-20">
+              <TableHead class="w-16 text-right text-muted @max-2xl:hidden sm:pr-4 @4xl:w-[12%]">
                 Fine
               </TableHead>
-              <Rest />
             </tr>
           </TableHeader>
           <TableBody>
@@ -338,10 +367,9 @@ export const PatrolChecksPanel: Component = () => {
                 <Count value={0} />
                 <Count value={0} />
                 <Count value={accepted().length} class="text-muted" last />
-                <Rest />
               </TableRow>
               <Show when={openIds().has(ACCEPTED)}>
-                <InlineDetailTableRow cellId={`${detailId}-${ACCEPTED}`} colspan={COLUMNS}>
+                <InlineDetailTableRow cellId={`${detailId}-${ACCEPTED}`} colspan={columns()}>
                   <ul class="space-y-1.5 px-1 py-1 sm:pl-6 sm:pr-0">
                     <For each={accepted()}>
                       {(issue) => (
