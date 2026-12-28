@@ -4927,7 +4927,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 			SMART:              convertAgentSMARTToModels(report.Sensors.SMART),
 		},
 		RAID:                    raid,
-		RAIDInventoryComplete:   report.RAIDInventoryComplete,
+		RAIDInventoryComplete:   report.RAIDInventoryComplete && len(report.RAID) <= maxHostRAIDArrays,
 		UnraidUnavailable:       report.UnraidUnavailable,
 		Unraid:                  unraidData,
 		Ceph:                    cephData,

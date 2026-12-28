@@ -3397,6 +3397,134 @@ func TestApplyHostReportBoundsRAIDArrays(t *testing.T) {
 	if !ok || len(stored.RAID) != maxHostRAIDArrays {
 		t.Fatalf("stored host RAID count = %d (found=%v), want %d", len(stored.RAID), ok, maxHostRAIDArrays)
 	}
+	if host.RAIDInventoryComplete || stored.RAIDInventoryComplete {
+		t.Fatalf("truncated RAID report kept RAIDInventoryComplete=true (host=%v stored=%v)", host.RAIDInventoryComplete, stored.RAIDInventoryComplete)
+	}
+}
+
+// TestApplyHostReportTruncatedRAIDDoesNotRetireAlertBeyondCap pins that capping
+// report.RAID at maxHostRAIDArrays clears RAIDInventoryComplete so an active
+// alert for an array beyond the cap is held instead of falsely retired.
+func TestApplyHostReportTruncatedRAIDDoesNotRetireAlertBeyondCap(t *testing.T) {
+	t.Parallel()
+	alertManager := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(alertManager.Stop)
+	cfg := alertManager.GetConfig()
+	cfg.Enabled = true
+	cfg.ActivationState = alerts.ActivationActive
+	cfg.Schedule.QuietHours.Enabled = false
+	cfg.TimeThresholds = map[string]int{}
+	alertManager.UpdateConfig(cfg)
+
+	monitor := &Monitor{
+		state:             models.NewState(),
+		alertManager:      alertManager,
+		hostTokenBindings: make(map[string]string),
+		config:            &config.Config{},
+		rateTracker:       NewRateTracker(),
+	}
+
+	makeReport := func(seq uint64, arrays []agentshost.RAIDArray) agentshost.Report {
+		return agentshost.Report{
+			SequenceID: agentshost.FormatReportSequenceID("raid-cap-stream", seq),
+			Agent: agentshost.AgentInfo{
+				ID:              "agent-raid-cap-alert",
+				Version:         "1.0.0",
+				IntervalSeconds: 30,
+			},
+			Host: agentshost.HostInfo{
+				ID:       "machine-raid-cap-alert",
+				Hostname: "raid-cap.local",
+				Platform: "linux",
+				OSName:   "Debian",
+			},
+			Timestamp:             time.Now().UTC(),
+			RAID:                  arrays,
+			RAIDInventoryComplete: true,
+		}
+	}
+
+	hasMD128Alert := func() bool {
+		for _, alert := range alertManager.GetActiveAlerts() {
+			if alert.Type == "raid" && alert.Metadata["raidDevice"] == "/dev/md128" {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Initial report establishes an active critical alert on /dev/md128.
+	host, err := monitor.ApplyHostReport(makeReport(1, []agentshost.RAIDArray{{
+		Device:          "/dev/md128",
+		Level:           "raid6",
+		State:           "active, degraded",
+		RequiredDevices: 4,
+		TotalDevices:    4,
+		ActiveDevices:   2,
+		WorkingDevices:  2,
+		FailedDevices:   2,
+	}}), nil)
+	if err != nil {
+		t.Fatalf("ApplyHostReport initial: %v", err)
+	}
+	if !host.RAIDInventoryComplete {
+		t.Fatal("initial non-truncated complete RAID report had RAIDInventoryComplete=false")
+	}
+	if !hasMD128Alert() {
+		t.Fatal("expected active RAID alert for /dev/md128")
+	}
+
+	// Reports carrying > maxHostRAIDArrays push /dev/md128 past the cap.
+	// Because the stored inventory is truncated, RAIDInventoryComplete must be
+	// false and the active /dev/md128 alert must stay open across repeated polls.
+	truncatedArrays := make([]agentshost.RAIDArray, 0, maxHostRAIDArrays+2)
+	for i := 0; i < maxHostRAIDArrays+2; i++ {
+		array := agentshost.RAIDArray{
+			Device:          fmt.Sprintf("/dev/md%d", i),
+			Level:           "raid1",
+			State:           "clean",
+			RequiredDevices: 2,
+			TotalDevices:    2,
+			ActiveDevices:   2,
+			WorkingDevices:  2,
+		}
+		if i == maxHostRAIDArrays {
+			array.State = "active, degraded"
+			array.ActiveDevices = 1
+			array.WorkingDevices = 1
+			array.FailedDevices = 1
+		}
+		truncatedArrays = append(truncatedArrays, array)
+	}
+
+	for seq := uint64(2); seq <= 6; seq++ {
+		host, err = monitor.ApplyHostReport(makeReport(seq, truncatedArrays), nil)
+		if err != nil {
+			t.Fatalf("ApplyHostReport truncated seq=%d: %v", seq, err)
+		}
+		if host.RAIDInventoryComplete {
+			t.Fatalf("truncated report seq=%d kept RAIDInventoryComplete=true", seq)
+		}
+		if !hasMD128Alert() {
+			t.Fatalf("active /dev/md128 alert was falsely retired after truncated report seq=%d", seq)
+		}
+	}
+
+	// Once a non-truncated complete inventory (<= maxHostRAIDArrays) omits
+	// /dev/md128 for three consecutive polls, normal retirement still clears it.
+	completeWithinCap := truncatedArrays[:maxHostRAIDArrays]
+	for seq := uint64(7); seq <= 9; seq++ {
+		host, err = monitor.ApplyHostReport(makeReport(seq, completeWithinCap), nil)
+		if err != nil {
+			t.Fatalf("ApplyHostReport complete seq=%d: %v", seq, err)
+		}
+		if !host.RAIDInventoryComplete {
+			t.Fatalf("non-truncated complete report seq=%d had RAIDInventoryComplete=false", seq)
+		}
+	}
+	if hasMD128Alert() {
+		t.Fatal("retired /dev/md128 alert stayed active after 3 complete non-truncated inventories")
+	}
 }
 
 func TestApplyHostReportKeepsLocalMergerFSMounts(t *testing.T) {
