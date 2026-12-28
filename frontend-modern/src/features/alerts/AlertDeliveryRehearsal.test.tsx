@@ -684,4 +684,135 @@ describe('AlertDeliveryRehearsal', () => {
     expect(screen.queryByTestId('rehearsal-destination-state')).toBeNull();
     expect(screen.queryByTestId('rehearsal-jump-destination')).toBeNull();
   });
+
+  it('surfaces 409 conflicts clearly and loads the active rehearsal instead of locking into an uncertain retry', async () => {
+    const older = {
+      ...fixture(),
+      id: 'older-run',
+      tags: ['old'],
+      recoveredAt: '2026-11-16T11:00:00Z',
+    };
+    const otherActive = { ...fixture(), id: 'other-active-run', tags: ['oncall'] };
+    vi.mocked(NotificationsAPI.listRehearsals)
+      .mockResolvedValueOnce([older])
+      .mockResolvedValueOnce([otherActive, older])
+      .mockResolvedValueOnce([otherActive, older]);
+    vi.mocked(NotificationsAPI.startRehearsal).mockRejectedValueOnce(
+      Object.assign(new Error('finish the current delivery rehearsal before starting another'), {
+        status: 409,
+      }),
+    );
+
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Send rehearsal alert' })).toBeEnabled(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send rehearsal alert' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Finish the current delivery rehearsal before starting another.',
+    );
+    expect(await screen.findByText('oncall')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Send recovery and finish rehearsal' }),
+    ).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Retry same rehearsal request' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start over' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh rehearsal' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('keeps form inputs unlocked after deterministic 4xx start rejections and clears stale errors on edit', async () => {
+    vi.mocked(NotificationsAPI.startRehearsal)
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Choose a valid rehearsal ID, level and tags'), { status: 400 }),
+      )
+      .mockResolvedValueOnce(fixture());
+
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Send rehearsal alert' })).toBeEnabled(),
+    );
+
+    const tagsInput = screen.getByLabelText(/Routing tags/);
+    fireEvent.input(tagsInput, { target: { value: 'prod' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send rehearsal alert' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Choose a valid rehearsal ID, level and tags.',
+    );
+    expect(screen.getByRole('combobox', { name: 'Rehearsal severity' })).toBeEnabled();
+    expect(tagsInput).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Send rehearsal alert' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Retry same rehearsal request' })).toBeNull();
+
+    const rejectedID = vi.mocked(NotificationsAPI.startRehearsal).mock.calls[0][0].id;
+    fireEvent.input(tagsInput, { target: { value: 'staging' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send rehearsal alert' }));
+    expect(await screen.findByText('Receiver rejected the message.')).toBeInTheDocument();
+    expect(vi.mocked(NotificationsAPI.startRehearsal).mock.calls[1][0].id).not.toBe(rejectedID);
+  });
+
+  it('lets operators Start over after an unconfirmed 503 start and clears stale retry state when Refresh finds another active run', async () => {
+    vi.mocked(NotificationsAPI.startRehearsal)
+      .mockRejectedValueOnce(Object.assign(new Error('Service unavailable'), { status: 503 }))
+      .mockRejectedValueOnce(Object.assign(new Error('Timed out'), { status: 408 }));
+
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Send rehearsal alert' })).toBeEnabled(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send rehearsal alert' }));
+    const retryBtn = await screen.findByRole('button', { name: 'Retry same rehearsal request' });
+    const startOverBtn = screen.getByRole('button', { name: 'Start over' });
+    const firstID = vi.mocked(NotificationsAPI.startRehearsal).mock.calls[0][0].id;
+    expect(screen.getByLabelText(/Routing tags/)).toBeDisabled();
+
+    fireEvent.click(startOverBtn);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start over' })).toBeNull();
+    expect(screen.getByLabelText(/Routing tags/)).toBeEnabled();
+    expect(retryBtn).toHaveTextContent('Send rehearsal alert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send rehearsal alert' }));
+    await screen.findByRole('button', { name: 'Retry same rehearsal request' });
+    const secondID = vi.mocked(NotificationsAPI.startRehearsal).mock.calls[1][0].id;
+    expect(secondID).not.toBe(firstID);
+
+    const otherActive = { ...fixture(), id: 'another-operator-run', tags: ['peer-run'] };
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValueOnce([otherActive]);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh rehearsal' }));
+    expect(await screen.findByText('peer-run')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry same rehearsal request' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start over' })).toBeNull();
+  });
+
+  it('shows definite 403 recovery rejections directly without marking evidence unavailable', async () => {
+    const activeRun = fixture();
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([activeRun]);
+    vi.mocked(NotificationsAPI.recoverRehearsal).mockRejectedValueOnce(
+      Object.assign(new Error('Missing settings:write permission'), { status: 403 }),
+    );
+
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+    const finishBtn = await screen.findByRole('button', {
+      name: 'Send recovery and finish rehearsal',
+    });
+    fireEvent.click(finishBtn);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Missing settings:write permission.',
+    );
+    expect(screen.queryByText(/Current outcomes are unknown/)).toBeNull();
+    expect(finishBtn).toBeEnabled();
+  });
 });

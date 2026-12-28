@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "1a1916cfbe7989a5c3be9e2b93ee29fa51cfa1b5",
+  "verified_at": "2026-12-28T10:31:08Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx": "292fdd486850abdd1f6375a0acea903736d75f3498a3dbc31c2ef4b451f19d15"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1280x900 light: HTTP 409 conflict on Send rehearsal alert displays 'Finish the current delivery rehearsal before starting another.' and automatically loads the active rehearsal with Send recovery and finish instead of locking into Retry same rehearsal request",
+    "Desktop 1280x900 dark: HTTP 400 rejection on Send rehearsal alert displays 'Choose a valid rehearsal ID, level and tags.' while keeping Rehearsal severity, Routing tags, and Send rehearsal alert unlocked",
+    "Mobile 390x844 light: HTTP 503 uncertain start preserves idempotent Retry same rehearsal request alongside an accessible Start over button with zero horizontal overflow, and Start over unlocks inputs and clears the unconfirmed banner",
+    "Desktop 1280x900 light: Refresh after an uncertain HTTP 503 start clears the stale pending retry form and unconfirmed banner when another active rehearsal is discovered"
+  ],
+  "interactions": [
+    "Clicked Rehearse alert delivery and Send rehearsal alert across 409 conflict, 400 validation, and 503 uncertain-start fixtures in Chromium 141.0.7390.37 (comparable before/after builds, 0 page errors, 0 console errors, 0 horizontal overflow)",
+    "Clicked Refresh rehearsal and Start over at 390x844 and 1280x900 and verified button states, input enablement, active rehearsal loading, and native pixel review of all 8 before/after captures"
+  ]
+}
