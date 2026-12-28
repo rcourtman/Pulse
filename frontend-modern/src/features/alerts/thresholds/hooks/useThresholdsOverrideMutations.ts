@@ -12,9 +12,11 @@ import type {
 } from '@/features/alerts/thresholds/types';
 import type { Resource as TableResource } from '@/features/alerts/thresholds/tableTypes';
 import {
+  buildSharedHostDockerSiblings,
   findOverrideForResource,
   findRawOverrideConfigForResource,
   getOverridePersistenceIdentity,
+  isolateSharedHostDockerLegacyOverrides,
   stripOverrideCandidates,
   stripRawOverrideCandidates,
 } from '@/features/alerts/thresholds/guestThresholdOverrideMutationModel';
@@ -118,16 +120,44 @@ export function useThresholdsOverrideMutations({
       ? alertResourceThresholdsEquivalent(value, defaultValue)
       : value === defaultValue;
 
+  const siblingsFor = (resource?: TableResource): TableResource[] =>
+    resource
+      ? buildSharedHostDockerSiblings(
+          resource,
+          resource.type === 'dockerHost'
+            ? resources.agentsWithOverrides()
+            : resource.type === 'agent'
+              ? resources.dockerHostsWithOverrides()
+              : [],
+          props,
+        )
+      : [];
+
   const removeOverride = (resourceId: string) => {
     const resource = findThresholdResource(resourceId);
-    props.setOverrides(stripOverrideCandidates(props.overrides(), resource));
-    props.setRawOverridesConfig(stripRawOverrideCandidates(props.rawOverridesConfig(), resource));
+    const isolated = resource
+      ? isolateSharedHostDockerLegacyOverrides(
+          props.overrides(),
+          props.rawOverridesConfig(),
+          resource,
+          siblingsFor(resource),
+        )
+      : { overrides: props.overrides(), rawOverridesConfig: props.rawOverridesConfig() };
+    props.setOverrides(stripOverrideCandidates(isolated.overrides, resource));
+    props.setRawOverridesConfig(stripRawOverrideCandidates(isolated.rawOverridesConfig, resource));
     props.setHasUnsavedChanges(true);
   };
 
   const saveEdit = (resourceId: string) => {
     const resource = findThresholdResource(resourceId);
     if (!resource) return;
+
+    const isolated = isolateSharedHostDockerLegacyOverrides(
+      props.overrides(),
+      props.rawOverridesConfig(),
+      resource,
+      siblingsFor(resource),
+    );
 
     const editedThresholdMap = editingThresholds();
     const trimmedNote = editingNote().trim();
@@ -150,7 +180,7 @@ export function useThresholdsOverrideMutations({
     });
 
     const { storageId } = getOverridePersistenceIdentity(resource);
-    const existingOverride = findOverrideForResource(props.overrides(), resource);
+    const existingOverride = findOverrideForResource(isolated.overrides, resource);
     const hasStateOnlyOverride = Boolean(
       resource.disabled ||
       resource.disableConnectivity ||
@@ -186,10 +216,10 @@ export function useThresholdsOverrideMutations({
     };
 
     props.setOverrides(
-      upsertOverride(stripOverrideCandidates(props.overrides(), resource), override),
+      upsertOverride(stripOverrideCandidates(isolated.overrides, resource), override),
     );
 
-    const previousRaw = findRawOverrideConfigForResource(props.rawOverridesConfig(), resource);
+    const previousRaw = findRawOverrideConfigForResource(isolated.rawOverridesConfig, resource);
     let hysteresisThresholds: RawOverrideConfig = {};
 
     if (previousRaw) {
@@ -237,7 +267,7 @@ export function useThresholdsOverrideMutations({
       delete hysteresisThresholds.note;
     }
 
-    const nextRawConfig = stripRawOverrideCandidates(props.rawOverridesConfig(), resource);
+    const nextRawConfig = stripRawOverrideCandidates(isolated.rawOverridesConfig, resource);
     nextRawConfig[storageId] = hysteresisThresholds;
 
     props.setRawOverridesConfig(nextRawConfig);
@@ -246,12 +276,21 @@ export function useThresholdsOverrideMutations({
   };
 
   const handleSaveBulkEdit = (thresholds: Record<string, number | undefined>) => {
-    const nextOverrides = [...props.overrides()];
-    const nextRawConfig = { ...props.rawOverridesConfig() };
+    let nextOverrides = [...props.overrides()];
+    let nextRawConfig = { ...props.rawOverridesConfig() };
 
     for (const id of bulkEditIds()) {
       const resource = findThresholdResource(id);
       if (!resource) continue;
+
+      const isolated = isolateSharedHostDockerLegacyOverrides(
+        nextOverrides,
+        nextRawConfig,
+        resource,
+        siblingsFor(resource),
+      );
+      nextOverrides = [...isolated.overrides];
+      nextRawConfig = { ...isolated.rawOverridesConfig };
 
       const { candidateIds, storageId } = getOverridePersistenceIdentity(resource);
       const defaultThresholds = (resource.defaults ?? {}) as Record<string, number | undefined>;

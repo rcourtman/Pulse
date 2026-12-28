@@ -927,6 +927,8 @@ interface PoolEntry {
   owner: string;
   /** The hosts the pool is on or set up on. */
   hostIds: readonly string[];
+  /** The host that owns this local pool, when it is not shared storage. */
+  localHostId?: string;
   /** The cluster that shares the pool, when one does. */
   clusterId?: string;
 }
@@ -943,14 +945,16 @@ const poolTiles = (
   platform: MapGlyphKey,
   hostName: (id: string) => string | undefined,
 ): PoolTile[] => {
-  // The same pool name on several hosts is one tile: a cluster's `local` is
-  // three disks, and three identical tiles would say less than one. Storage two
-  // clusters each share is not one pool, whatever both call it.
+  // Host-local pools stay separate per host so two machines with the same
+  // pool name (such as `local-zfs`) keep distinct readings, health, links,
+  // and navigation targets. Shared storage stays scoped by cluster so two
+  // clusters sharing a name stay distinct.
   const byKey = new Map<
     string,
     {
       pool: MapPool;
       cluster?: string;
+      localHostId?: string;
       pools: MapPool[];
       owners: Set<string>;
       hostIds: Set<string>;
@@ -958,12 +962,14 @@ const poolTiles = (
     }
   >();
   const clustersByName = new Map<string, Set<string>>();
-  for (const { pool, owner, hostIds, clusterId } of pools) {
+  for (const { pool, owner, hostIds, localHostId, clusterId } of pools) {
     // Hosts Pulse draws say more than the cluster they are in.
     const named = hostIds.map(hostName).filter((name): name is string => Boolean(name));
     const owners = named.length > 0 ? named : owner ? [owner] : [];
-    const scope = pool.backup ? '' : (clusterId ?? '');
-    clustersByName.set(pool.name, (clustersByName.get(pool.name) ?? new Set()).add(scope));
+    const scope = pool.backup ? '' : localHostId ? `host:${localHostId}` : (clusterId ?? '');
+    if (!pool.backup && !localHostId) {
+      clustersByName.set(pool.name, (clustersByName.get(pool.name) ?? new Set()).add(scope));
+    }
     const key = `${scope}\n${pool.name}`;
     const entry = byKey.get(key);
     if (entry) {
@@ -974,7 +980,8 @@ const poolTiles = (
     } else {
       byKey.set(key, {
         pool,
-        ...(scope ? { cluster: owner } : {}),
+        ...(clusterId && !pool.backup ? { cluster: owner } : {}),
+        ...(localHostId && !pool.backup ? { localHostId } : {}),
         pools: [pool],
         owners: new Set(owners),
         hostIds: new Set(hostIds),
@@ -983,7 +990,8 @@ const poolTiles = (
     }
   }
   return [...byKey.values()]
-    .map(({ pool, cluster, pools: members, owners, hostIds, health }): PoolTile => {
+    .map(({ pool, cluster, localHostId, pools: members, owners, hostIds, health }): PoolTile => {
+      const localHostName = localHostId ? hostName(localHostId) : undefined;
       const caption =
         cluster && (clustersByName.get(pool.name)?.size ?? 0) > 1
           ? cluster
@@ -1037,6 +1045,8 @@ const poolTiles = (
             .join(' · '),
           status: usedPercent === undefined ? '' : `${Math.round(usedPercent)}% used`,
           health,
+          ...(localHostId ? { hostId: localHostId } : {}),
+          ...(localHostName ? { hostName: localHostName } : {}),
           ...(members.some((member) => member.hasCollectionError)
             ? { hasCollectionError: true }
             : {}),
@@ -1060,7 +1070,8 @@ const poolTiles = (
     .sort(
       (a, b) =>
         collator.compare(a.tile.name, b.tile.name) ||
-        collator.compare(a.tile.caption, b.tile.caption),
+        collator.compare(a.tile.caption, b.tile.caption) ||
+        collator.compare(a.tile.id, b.tile.id),
     );
 };
 
@@ -1365,6 +1376,7 @@ export function buildServiceDiagram(
         pool,
         owner: host.isResource ? host.name : '',
         hostIds: host.isResource ? [host.id] : (pool.hostIds ?? []),
+        ...(host.isResource ? { localHostId: host.id } : {}),
       };
       pools.push(entry);
       if (!host.isResource && host.platform === 'storage' && !pool.backup) {

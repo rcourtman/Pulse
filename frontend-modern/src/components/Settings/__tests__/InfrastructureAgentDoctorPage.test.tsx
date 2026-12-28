@@ -337,6 +337,23 @@ describe('InfrastructureAgentDoctorPage action-runner enrollment', () => {
     expect(screen.queryByText('one-time-runner-secret')).not.toBeInTheDocument();
   });
 
+  it('keeps inspection but not Apply for an unsupported migration', () => {
+    render(() => (
+      <InfrastructureAgentDoctorPage
+        targets={[
+          targetFixture({
+            safeCollector: false,
+            safeProfileApplyBlocked: true,
+            actionRunnerCredentialEligible: false,
+          }),
+        ]}
+      />
+    ));
+    expect(screen.getByText('Not confirmed')).toBeInTheDocument();
+    expect(screen.getByText('Inspect current service profile')).toBeInTheDocument();
+    expect(screen.queryByText('Apply reviewed safe collector profile')).not.toBeInTheDocument();
+  });
+
   it('does not offer issuance when the reported posture is ineligible', () => {
     render(() => (
       <InfrastructureAgentDoctorPage

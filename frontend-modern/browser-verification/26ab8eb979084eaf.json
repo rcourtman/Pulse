@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "b415a153678a716f27c9ec75192674be5a3718a6",
+  "verified_at": "2026-12-28T07:25:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/firstSystem/optionalPages.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/firstSystem/optionalPages.ts": "eb947941e4d184fa7f9ddca711bb30d2461dc6b27b03ae4e2dd78f072720461f"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/map",
+    "/settings/general"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Staged release fixture (simpleStart released, infrastructureMap released, summary and patrolWithoutAI preview/off, featurePreview false, addedPages patrol=false summary=false, AI enabled) at 1280x900 light, 1280x900 dark, and 390x844 light: before hid released Map and AI Patrol with no Extra pages card in Settings; after restores Map and Patrol on desktop nav and phone platform switcher with 0 page errors, 0 console errors, and 0 horizontal overflow.",
+    "Staged release fixture with AI disabled and persisted addedPages patrol=true summary=false at 1280x900 light: before leaked Patrol tab while hiding Map; after keeps Map visible and omits Patrol.",
+    "Unmodified committed production bundle with featureReleaseTestBuild true and addedPages patrol=false summary=false at 1280x900 light: hides Summary and Patrol as expected and renders NextAddition banner on /proxmox/overview with 0 errors and 0 overflow."
+  ],
+  "interactions": [
+    "Clicked restored Map tab in desktop primary navigation and verified navigation to /map.",
+    "Opened mobile platform switcher menu at 390x844 and verified Map leads Proxmox and Docker while Patrol appears in the mobile navigation bar.",
+    "Visited /settings/general and confirmed Extra pages card is absent when summary and patrolWithoutAI are off, confirming the pre-fix state was a lockout.",
+    "Visually inspected all 6 comparable before/after PNG captures (1280x900 light, 1280x900 dark, 390x844 light)."
+  ]
+}

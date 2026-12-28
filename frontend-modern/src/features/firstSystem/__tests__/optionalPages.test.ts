@@ -41,7 +41,26 @@ describe('optional pages', () => {
   it('hides nothing while the simple start is switched off', () => {
     mocks.off = ['simpleStart'];
     expect(pageWaitsToBeAdded('patrol')).toBe(false);
+    expect(pageWasAdded('patrol')).toBe(false);
+    expect(optionalPagesHere()).toEqual([]);
     expect(offersExtras()).toBe(false);
+  });
+
+  it('does not treat a page as waiting or added when its own feature is switched off', () => {
+    mocks.off = ['summary'];
+    expect(pageWaitsToBeAdded('summary')).toBe(false);
+    expect(pageWaitsToBeAdded('patrol')).toBe(true);
+    updateRuntimeDisplayFromResponse({ addedPages: { patrol: true, summary: true } });
+    expect(pageWasAdded('summary')).toBe(false);
+    expect(pageWasAdded('patrol')).toBe(true);
+
+    mocks.off = ['patrolWithoutAI'];
+    updateRuntimeDisplayFromResponse({ addedPages: NEW_INSTALL });
+    expect(pageWaitsToBeAdded('patrol')).toBe(false);
+    expect(pageWaitsToBeAdded('summary')).toBe(true);
+    updateRuntimeDisplayFromResponse({ addedPages: { patrol: true, summary: true } });
+    expect(pageWasAdded('patrol')).toBe(false);
+    expect(pageWasAdded('summary')).toBe(true);
   });
 
   it('has Patrol list what it found until Summary is there to do it', () => {

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "9937e6770f9ae2f20f1afa6926b0ac6eb60fecc1",
+  "verified_at": "2026-12-28T05:59:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/UpdateProgress.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateProgressTable.tsx",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/UpdateProgress.tsx": "deleted",
+    "frontend-modern/src/features/softwareUpdates/UpdateProgressTable.tsx": "74c5334335193b16ecce82f623138bafe258627ce1d03ac82e2f33dafafba052",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "c821c727c80fd734275d9dcaa3a246cfb2e7a05d148499b0e9ec1e1ce7c14ccd"
+  },
+  "routes": [
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 850
+    },
+    {
+      "width": 390,
+      "height": 850
+    }
+  ],
+  "states": [
+    "Software updates Preview page with UpdateProgressTable rendered from 3 patrol update schedules (1 running, 1 failed, 1 done) in light and dark themes at 1280x850 and light theme at 390x850"
+  ],
+  "interactions": [
+    "Loaded production Vite bundle on /software-updates with featurePreview enabled, expanded the updating media-web row to confirm inline detail and package digest rendering, and verified zero page errors, zero console errors, and zero horizontal overflow at desktop and phone viewports."
+  ]
+}

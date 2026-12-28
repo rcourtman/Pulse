@@ -238,6 +238,11 @@ function actionState(action: ActionAuditRecord, now: number): State | undefined 
       sentences('The check afterwards failed.', truth.verification.summary),
     );
   }
+  if (truth?.verification.status !== 'confirmed' || truth.verification.evidenceClass === 'none') {
+    const verification = truth?.verification.summary?.trim();
+    const note = verification && verification !== result.detail ? verification : undefined;
+    return ended('Not confirmed', 'warning', sentences(result.detail, note));
+  }
   return { ...ended('Updated', 'success', result.detail), settled: true };
 }
 

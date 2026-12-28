@@ -11,12 +11,14 @@ import {
   createOverridesMap,
   dockerContainerOverrideIdCandidates,
   dockerHostOverrideIdCandidates,
+  dockerHostScopedOverrideId,
   filterThresholdGroups,
   findOverrideByCandidates,
   getFriendlyHostName,
   hasThresholdDiff,
   matchesThresholdResourceSearch,
   platformData,
+  uniqueIds,
 } from '../thresholdsResourceModel';
 
 const UNASSIGNED_CONTAINERS = 'Unassigned Containers';
@@ -45,16 +47,27 @@ export function useThresholdsDockerData(inputs: ThresholdsDataInputs) {
     const seen = new Set<string>();
 
     const hosts: TableResource[] = (props.containerRuntimes ?? []).map((host) => {
-      const idCandidates = dockerHostOverrideIdCandidates(host);
+      const bareIds = dockerHostOverrideIdCandidates(host);
+      const scopedIds = uniqueIds(...bareIds.map(dockerHostScopedOverrideId));
+      const idCandidates = uniqueIds(...scopedIds, ...bareIds);
+      const storageId = scopedIds[0] || dockerHostScopedOverrideId(host.id);
       const label = dockerHostLabels()(host);
-      const override = findOverrideByCandidates(overridesMap, idCandidates);
-      const resourceId = override?.id || idCandidates[0] || host.id;
+      const scopedOverride = findOverrideByCandidates(overridesMap, scopedIds);
+      const legacyOverride = scopedOverride
+        ? undefined
+        : findOverrideByCandidates(overridesMap, bareIds);
+      // A legacy bare-ID override shared with a Machine only applies to the
+      // Container Runtime when it explicitly disables connectivity; Machine
+      // general Alerts (`disabled`) and thresholds belong to the Machine (#7546).
+      const override =
+        scopedOverride ?? (legacyOverride?.disableConnectivity ? legacyOverride : undefined);
       const disableConnectivity = override?.disableConnectivity || false;
 
-      seen.add(resourceId);
+      idCandidates.forEach((candidate) => seen.add(candidate));
+      seen.add(storageId);
 
       return {
-        id: resourceId,
+        id: storageId,
         name: label.name,
         displayName: label.name,
         rawName: label.rawName,
@@ -67,9 +80,11 @@ export function useThresholdsDockerData(inputs: ThresholdsDataInputs) {
         status: host.status,
         hasOverride: disableConnectivity,
         disableConnectivity,
-        thresholds: override?.thresholds || {},
+        thresholds: {},
         defaults: {},
         editable: false,
+        overrideIdCandidates: idCandidates,
+        overrideStorageId: storageId,
       } satisfies TableResource;
     });
 

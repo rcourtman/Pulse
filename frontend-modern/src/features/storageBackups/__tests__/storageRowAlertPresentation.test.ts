@@ -114,6 +114,15 @@ describe('storageRowAlertPresentation', () => {
     expect(compact('zfs-device', 'ZFS device sda2 has errors: 0 read, 0 write, 7 checksum')).toBe(
       'Device errors',
     );
+    expect(
+      compact(
+        'zfs-pool-errors',
+        "ZFS pool 'tank' has errors: 0 read, 0 write, 0 checksum, 3 data errors (files may be damaged)",
+      ),
+    ).toBe('Pool data errors');
+    expect(
+      compact('zfs-pool-errors', "ZFS pool 'tank' has errors: 1 read, 0 write, 2 checksum"),
+    ).toBe('Pool errors');
     expect(compact('backup-storage-incident', 'Sync job s-main failed on datastore main')).toBe(
       'Sync failed',
     );

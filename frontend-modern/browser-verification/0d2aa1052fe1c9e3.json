@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "211119732cf0eddc4454153ccd118f4f133612e3",
+  "verified_at": "2026-12-28T20:16:48Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "f5cbc07d9aad90616e1f17cc22eff973d570e29636d8a51776b6ebf148956d31",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "7da6eb5f0777641ad67ddb19575fe5a58f502629b976c73473756fd1619372bc"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production Vite bundles built from base 0787862eff9 (before) and merge 211119732cf (after), verified in Chromium 141.0.7390.37 (light theme) on /map with two standalone Proxmox hosts owning local-zfs pools (pve-alpha 23% healthy with jellyfin, pve-beta 96% degraded with Pulse zero-time backup, EpochGuest epoch backup, and BackedUp 3h control), shared nas-media control, and GPU host Apollo-114 (RTX 4070 42% 54C) communicating on :5432 with Meridian-731",
+    "pve-beta host drawer on desktop (1280x800) and phone (390x844): before showed Backed up 739977d ago (Pulse) and Backed up 20815d ago (EpochGuest); after omits bogus zero/epoch backup ages while preserving Backed up 3h ago on BackedUp (#7657)",
+    "By role view on desktop (1280x800): before collapsed both local-zfs pools into one 2-hosts tile (STORAGE 2); after separates local-zfs (pve-alpha, 23% healthy) and local-zfs (pve-beta, 96% needs attention) alongside shared nas-media (STORAGE 3) (#7656)",
+    "Apollo-114 host drawer on desktop (1280x800) and phone (390x844): preserves GPU RTX 4070 42% 54C summary and Connections section (Talks (:5432) to Meridian-731) without duplicating runsSummary (#7724)",
+    "Zero page errors and zero horizontal overflow across all 10 before/after desktop and phone captures"
+  ],
+  "interactions": [
+    "Loaded /map on desktop 1280x800 in By host view, opened pve-beta host drawer, then switched to Apollo-114 host drawer",
+    "Closed drawer with Escape and switched to By role view to inspect separated local-zfs storage tiles and shared nas-media control",
+    "Loaded /map on phone 390x844, tapped pve-beta host header to inspect full-screen drawer, closed drawer, and tapped Apollo-114 host header to inspect GPU facts and Connections",
+    "Visually reviewed all 10 retained before and after PNG captures directly"
+  ]
+}

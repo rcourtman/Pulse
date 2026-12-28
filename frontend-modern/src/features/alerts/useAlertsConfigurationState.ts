@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
-import { AlertsAPI } from '@/api/alerts';
+import { AlertsAPI, type BackupAlertPreviewDraft } from '@/api/alerts';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
@@ -13,6 +13,7 @@ import {
   sessionCanWriteAlertPolicy,
   sessionSettingsCapabilities,
 } from '@/stores/sessionSettingsCapabilities';
+import type { AlertConfig, RawOverrideConfig } from '@/types/alerts';
 import type { Alert } from '@/types/api';
 import type { Resource, ResourceType } from '@/types/resource';
 import {
@@ -190,6 +191,34 @@ const fingerprint = (value: unknown): string =>
       : part,
   );
 
+const normalizePreviewStringList = (values: string[] | undefined): string[] =>
+  (values ?? []).map((value) => value.trim()).filter((value) => value.length > 0);
+
+// Keep only override fields that affect backup/snapshot evaluation so unrelated
+// threshold or note edits do not re-trigger preview requests.
+const projectRecoveryPreviewOverrides = (
+  overrides: Record<string, RawOverrideConfig> | undefined,
+): AlertConfig['overrides'] => {
+  const projected: AlertConfig['overrides'] = {};
+  for (const [id, override] of Object.entries(overrides ?? {})) {
+    if (!override) continue;
+    const next: RawOverrideConfig = {};
+    if (override.disabled) next.disabled = true;
+    if (override.backup) next.backup = override.backup;
+    if (override.snapshot) next.snapshot = override.snapshot;
+    if (Object.keys(next).length > 0) {
+      projected[id] = next;
+    }
+  }
+  return projected;
+};
+
+const hasEnabledRecoveryAlerts = (draft: BackupAlertPreviewDraft): boolean =>
+  Boolean(draft.backupDefaults.enabled || draft.snapshotDefaults.enabled) ||
+  Object.values(draft.overrides ?? {}).some((override) =>
+    Boolean(!override?.disabled && (override?.backup?.enabled || override?.snapshot?.enabled)),
+  );
+
 export function useAlertsConfigurationState(props: AlertsConfigurationSurfaceProps) {
   const org = getOrgID() || 'default';
   const requestOptions = { expectedOrgID: org, retry: false } as const;
@@ -302,10 +331,22 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
     setOverviewOverrides: props.setOverviewOverrides,
   });
 
-  const backupAlertDefaults = () => ({
-    backupDefaults: configurationSnapshotState.backupDefaults(),
-    snapshotDefaults: configurationSnapshotState.snapshotDefaults(),
-  });
+  const backupAlertPreviewDraft = (): BackupAlertPreviewDraft => {
+    const backupDefaults = configurationSnapshotState.backupDefaults();
+    return {
+      backupDefaults: {
+        ...backupDefaults,
+        ignoreVMIDs: normalizePreviewStringList(backupDefaults.ignoreVMIDs),
+      },
+      snapshotDefaults: configurationSnapshotState.snapshotDefaults(),
+      overrides: projectRecoveryPreviewOverrides(overridesState.rawOverridesConfig()),
+      ignoredGuestPrefixes: normalizePreviewStringList(
+        configurationSnapshotState.ignoredGuestPrefixes(),
+      ),
+      guestTagWhitelist: normalizePreviewStringList(configurationSnapshotState.guestTagWhitelist()),
+      guestTagBlacklist: normalizePreviewStringList(configurationSnapshotState.guestTagBlacklist()),
+    };
+  };
 
   const loadAlertConfiguration = async (options: { notify?: boolean } = {}) => {
     if (!isCurrentReader()) return;
@@ -346,8 +387,8 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
         await destinationsState.loadDestinations();
         if (!ownsRead()) return;
       }
+      savedBackupDraft = fingerprint(backupAlertPreviewDraft());
       setIsConfigLoaded(true);
-      savedBackupDefaults = fingerprint(backupAlertDefaults());
 
       if (options.notify) {
         notificationStore.success(getAlertConfigDiscardedSuccess());
@@ -447,7 +488,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
       ? destinationsState.captureDestinations()
       : null;
     const savedRevision = draftRevision;
-    const backupDefaultsBeingSaved = fingerprint(backupAlertDefaults());
+    const backupDraftBeingSaved = fingerprint(backupAlertPreviewDraft());
     const savedVersion = configurationVersion;
     const ownsSave = () => isCurrentReader() && savedVersion === configurationVersion;
     setIsSavingConfig(true);
@@ -457,7 +498,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
         await AlertsAPI.updateConfig(result.alertConfig, requestOptions);
         configSaved = true;
         if (!ownsSave()) return;
-        savedBackupDefaults = backupDefaultsBeingSaved;
+        savedBackupDraft = backupDraftBeingSaved;
         configurationSnapshotState.rememberSavedThresholds(result.alertConfig);
       }
       if (shouldSaveDestinationsSlice && destinationsSnapshot) {
@@ -495,26 +536,26 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
     }
   };
 
-  // Turning backup or snapshot alerts on raises one for everything that is
-  // already too old, so say how many before that is saved.
-  let savedBackupDefaults: string | null = null;
+  // Turning backup or snapshot alerts on (globally or per guest) or editing
+  // draft overrides/exclusions changes how many alerts saving would raise.
+  let savedBackupDraft: string | null = null;
   const [newBackupAlerts, setNewBackupAlerts] = createSignal(0);
   createEffect(() => {
-    const defaults = backupAlertDefaults();
+    const draft = backupAlertPreviewDraft();
     setNewBackupAlerts(0);
     if (
       !props.hasUnsavedChanges() ||
       !isConfigLoaded() ||
       !canWritePolicy() ||
-      !(defaults.backupDefaults.enabled || defaults.snapshotDefaults.enabled) ||
-      fingerprint(defaults) === savedBackupDefaults
+      !hasEnabledRecoveryAlerts(draft) ||
+      fingerprint(draft) === savedBackupDraft
     ) {
       return;
     }
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const count = await AlertsAPI.previewBackupAlerts(defaults, {
+        const count = await AlertsAPI.previewBackupAlerts(draft, {
           ...requestOptions,
           signal: controller.signal,
         });

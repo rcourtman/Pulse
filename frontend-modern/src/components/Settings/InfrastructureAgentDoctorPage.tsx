@@ -1018,19 +1018,21 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                                           label="Copy safe-profile inspection command"
                                         />
                                       </div>
-                                      <div>
-                                        <div class="mb-1 font-medium text-base-content">
-                                          Apply reviewed safe collector profile
+                                      <Show when={!target().safeProfileApplyBlocked}>
+                                        <div>
+                                          <div class="mb-1 font-medium text-base-content">
+                                            Apply reviewed safe collector profile
+                                          </div>
+                                          <DoctorCommand
+                                            value={buildSafeCollectorApplyCommand({
+                                              pulseUrl: operations.selectedAgentUrl(),
+                                              insecure: operations.insecureMode(),
+                                              customCaPath: operations.customCaPath(),
+                                            })}
+                                            label="Copy safe-profile apply command"
+                                          />
                                         </div>
-                                        <DoctorCommand
-                                          value={buildSafeCollectorApplyCommand({
-                                            pulseUrl: operations.selectedAgentUrl(),
-                                            insecure: operations.insecureMode(),
-                                            customCaPath: operations.customCaPath(),
-                                          })}
-                                          label="Copy safe-profile apply command"
-                                        />
-                                      </div>
+                                      </Show>
                                     </div>
                                   </Show>
                                 </>

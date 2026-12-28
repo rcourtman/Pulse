@@ -44,13 +44,23 @@ const action = (
     resource: { name: id, type: 'app-container' },
     ...over,
   }) as unknown as ActionAuditRecord;
-const result = (execution: string, verification = 'confirmed') => ({
+const result = (
+  execution: string,
+  verification = 'confirmed',
+  evidenceClass = 'independent',
+  summaries: { execution?: string; verification?: string; reasonCode?: string } = {},
+) => ({
   result: {
     success: execution === 'succeeded',
     actionResultV2: {
       version: 2,
-      execution: { status: execution, summary: `It ${execution}.` },
-      verification: { status: verification, evidenceClass: 'independent', summary: 'It is down.' },
+      execution: { status: execution, summary: summaries.execution ?? `It ${execution}.` },
+      verification: {
+        status: verification,
+        evidenceClass,
+        ...(summaries.reasonCode ? { reasonCode: summaries.reasonCode } : {}),
+        summary: summaries.verification ?? 'It is down.',
+      },
     },
   },
 });
@@ -141,13 +151,97 @@ describe('updates somebody started', () => {
   it.each([
     ['now', 'Updating', action('web', 'executing', 1)],
     ['done', 'Updated', action('web', 'completed', 1, result('succeeded'))],
+    [
+      'done',
+      'Updated',
+      action('web', 'completed', 1, result('succeeded', 'confirmed', 'agent_attested')),
+    ],
     ['failed', 'Failed', action('web', 'completed', 1, result('succeeded', 'contradicted'))],
     ['failed', 'Failed', action('web', 'failed', 1, result('failed'))],
     ['done', 'Not installed', action('web', 'failed', 1, result('not_run'))],
     ['done', 'Not confirmed', action('web', 'completed', 1, result('inconclusive'))],
+    [
+      'done',
+      'Not confirmed',
+      action(
+        'web',
+        'completed',
+        1,
+        result('succeeded', 'inconclusive', 'none', {
+          reasonCode: 'compose_rollout_observation_pending',
+          execution:
+            'Published Git branch pulse/service-update/review at 2222 for the deployment owner to review.',
+          verification:
+            'Open the Compose application to compare the running service image and HTTP checks against this change.',
+        }),
+      ),
+    ],
+    [
+      'done',
+      'Not confirmed',
+      action('web', 'completed', 1, result('succeeded', 'not_attempted', 'none')),
+    ],
+    [
+      'done',
+      'Not confirmed',
+      action('web', 'completed', 1, result('succeeded', 'confirmed', 'none')),
+    ],
+    ['done', 'Not confirmed', action('web', 'completed', 1, { result: { success: true } })],
     ['done', 'Not confirmed', action('web', 'completed', 1)],
   ])('%s: %s', (phase, label, record) => {
     expect(rows([], [record])).toMatchObject([{ phase, label, name: 'web' }]);
+  });
+
+  it('keeps unapplied Compose Git proposals and unconfirmed updates out of Summary', () => {
+    const proposal = action(
+      'document-ingest-api',
+      'completed',
+      15,
+      result('succeeded', 'inconclusive', 'none', {
+        reasonCode: 'compose_rollout_observation_pending',
+        execution:
+          'Published Git branch pulse/service-update/review at 2222 for the deployment owner to review.',
+        verification:
+          'Open the Compose application to compare the running service image and HTTP checks against this change.',
+      }),
+    );
+    const sameSummaryApt = action(
+      'db-host',
+      'completed',
+      20,
+      result('succeeded', 'inconclusive', 'none', {
+        reasonCode: 'agent_readback_inconclusive',
+        execution: 'Installed 3 packages.',
+        verification: 'Installed 3 packages.',
+      }),
+    );
+    const confirmed = action('nginx', 'completed', 25, result('succeeded', 'confirmed'));
+
+    const proposalOnly = rows([], [proposal]);
+    expect(proposalOnly).toMatchObject([
+      {
+        id: 'document-ingest-api',
+        phase: 'done',
+        label: 'Not confirmed',
+        tone: 'warning',
+        detail:
+          'Published Git branch pulse/service-update/review at 2222 for the deployment owner to review. Open the Compose application to compare the running service image and HTTP checks against this change.',
+      },
+    ]);
+    expect(proposalOnly[0].settled).toBeUndefined();
+    expect(recentlyUpdated(proposalOnly, now)).toBeUndefined();
+
+    const mixed = rows([], [proposal, sameSummaryApt, confirmed]);
+    expect(mixed.find((row) => row.id === 'db-host')).toMatchObject({
+      label: 'Not confirmed',
+      tone: 'warning',
+      detail: 'Installed 3 packages.',
+    });
+    expect(mixed.find((row) => row.id === 'db-host')?.settled).toBeUndefined();
+    expect(recentlyUpdated(mixed, now)).toEqual({
+      text: 'Pulse updated nginx today',
+      failed: 0,
+    });
   });
 
   it('leaves out what nobody ran', () => {

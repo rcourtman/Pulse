@@ -32,7 +32,7 @@ import {
 } from '@/features/softwareUpdates/model';
 import { UpdateReviewProvider } from '@/features/softwareUpdates/UpdateReview';
 import { UpdateGroup } from '@/features/softwareUpdates/UpdateGroup';
-import { UpdateProgress } from '@/features/softwareUpdates/UpdateProgress';
+import { UpdateProgress } from '@/features/softwareUpdates/UpdateProgressTable';
 import { SOFTWARE_UPDATES_PATH } from '@/routing/resourceLinks';
 
 /** Every system, or as a section of a page only the systems that page is about. */
