@@ -371,9 +371,11 @@ type SnapshotAlertConfig struct {
 
 // BackupAlertConfig represents backup age alert configuration
 type BackupAlertConfig struct {
-	Enabled      bool `json:"enabled"`
-	WarningDays  int  `json:"warningDays"`
-	CriticalDays int  `json:"criticalDays"`
+	// Coverage and freshness edits alone must follow the global alert switch.
+	InheritEnabled bool `json:"inheritEnabled,omitempty"`
+	Enabled        bool `json:"enabled"`
+	WarningDays    int  `json:"warningDays"`
+	CriticalDays   int  `json:"criticalDays"`
 	// Indicator thresholds for the dashboard (separate from alert thresholds)
 	FreshHours int `json:"freshHours"` // Backups newer than this show as green (default: 24)
 	StaleHours int `json:"staleHours"` // Backups older than FreshHours but newer than this show as amber (default: 72)

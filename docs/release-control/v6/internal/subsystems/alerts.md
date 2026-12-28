@@ -42,6 +42,15 @@ coloured mark and label, which keep their own colour and weight.
 
 `BackupAlertConfig.ExcludeFromCoverage` (`excludeFromCoverage,omitempty` on `AlertConfig.Overrides[resourceID].Backup`, `#4909`) persists a per-workload opt-out from Recovery Coverage without altering backup-age alert evaluation (`mergeBackupOverride` retains existing `Enabled`, `WarningDays`, `CriticalDays`, `FreshHours`, `StaleHours`, `AlertOrphaned`, and `IgnoreVMIDs` behavior). `NormalizeBackupDefaults` clears `ExcludeFromCoverage` on global defaults so it applies only per-workload, and `NormalizeRecoveryOverrides` preserves `ExcludeFromCoverage` when simplifying default-matching backup overrides. `CoverageExcludedResourceIDs` maps direct canonical resource IDs as well as Proxmox guest override keys (`guest:<instance>:<vmid>` and `<instance>:<node>:<vmid>`) to instance-scoped canonical VM/container resource IDs so identical VMIDs on different clusters never collide. Covered by `TestBackupExcludeFromCoverageNormalizationAndResolution`.
 
+An override with `backup.inheritEnabled: true` follows the current global
+backup-age switch even when it carries its own display hours or exclusion.
+The server refreshes `enabled` on normalization for readers and resolves it
+at evaluation and backup-alert preview. An explicit guest switch must omit or
+clear the marker. Unmarked overrides keep their saved switch, even if it
+equals the default: legacy copies are indistinguishable from intentional
+choices. The marker has no effect on global defaults. See
+`TestGuestBackupDisplayEditsFollowDefaultAfterReload`.
+
 ### Host filesystem fill policy
 
 Patrol reads the same filesystem identity and usage threshold as the host alert evaluator. The read honors per-mount and inherited settings, hardware defaults, and disabled monitoring. Reading the policy leaves the alert activation and recovery timers untouched.

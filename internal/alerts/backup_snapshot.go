@@ -65,6 +65,9 @@ func mergeSnapshotOverride(defaults SnapshotAlertConfig, override SnapshotAlertC
 // always win for those regardless of what a stale override carries.
 func mergeBackupOverride(defaults BackupAlertConfig, override BackupAlertConfig) BackupAlertConfig {
 	merged := override
+	if override.InheritEnabled {
+		merged.Enabled = defaults.Enabled
+	}
 	if merged.WarningDays <= 0 {
 		merged.WarningDays = defaults.WarningDays
 	}
