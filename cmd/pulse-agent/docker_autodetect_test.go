@@ -161,9 +161,9 @@ func TestDockerAutoDetectRequiresReachableRuntime(t *testing.T) {
 		defer cancel()
 
 		var dockerCalls atomic.Int32
-		var moduleStatusFn func() []agentshost.ModuleStatus
+		moduleStatusCh := make(chan func() []agentshost.ModuleStatus, 1)
 		newHostAgent = func(cfg hostagent.Config) (Runnable, error) {
-			moduleStatusFn = cfg.ModuleStatus
+			moduleStatusCh <- cfg.ModuleStatus
 			return &mockRunnable{}, nil
 		}
 		newDockerAgent = func(cfg dockeragent.Config) (RunnableCloser, error) {
@@ -188,16 +188,23 @@ func TestDockerAutoDetectRequiresReachableRuntime(t *testing.T) {
 			}, func(string) string { return "" })
 		}()
 
+		var moduleStatusFn func() []agentshost.ModuleStatus
+		select {
+		case moduleStatusFn = <-moduleStatusCh:
+		case <-time.After(2 * time.Second):
+			cancel()
+			<-done
+			t.Fatal("timed out waiting for host agent initialization")
+		}
+
 		deadline := time.Now().Add(2 * time.Second)
 		var dockerStatus *agentshost.ModuleStatus
 		for time.Now().Before(deadline) {
-			if moduleStatusFn != nil {
-				for _, m := range moduleStatusFn() {
-					if m.Name == "docker" && m.State == moduleStateRetrying {
-						copyStatus := m
-						dockerStatus = &copyStatus
-						break
-					}
+			for _, m := range moduleStatusFn() {
+				if m.Name == "docker" && m.State == moduleStateRetrying {
+					copyStatus := m
+					dockerStatus = &copyStatus
+					break
 				}
 			}
 			if dockerStatus != nil {
