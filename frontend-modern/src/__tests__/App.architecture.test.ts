@@ -945,3 +945,53 @@ describe('Alert History column widths', () => {
     expect(trackWidths(1, 982).message).toBeGreaterThan(300);
   });
 });
+
+describe('Case-insensitive filesystem module portability', () => {
+  const MODULE_EXTENSIONS = /\.(tsx?|jsx?|mts|cts|mjs|cjs)$/;
+  const TEST_FILE_PATTERN = /\.(test|spec)\.(tsx?|jsx?|mts|cts|mjs|cjs)$/;
+
+  function findCaseInsensitiveModuleCollisions(dir: string, relDir = ''): string[] {
+    const entries = readdirSync(dir, { withFileTypes: true });
+    const collisions: string[] = [];
+    const seenExactNames = new Map<string, string>();
+    const seenModuleStems = new Map<string, string>();
+
+    for (const entry of entries) {
+      const fullPath = join(dir, entry.name);
+      const relPath = relDir ? `${relDir}/${entry.name}` : entry.name;
+      const lowerName = entry.name.toLowerCase();
+      const existingExact = seenExactNames.get(lowerName);
+      if (existingExact) {
+        collisions.push(`${existingExact} <-> ${relPath}`);
+      } else {
+        seenExactNames.set(lowerName, relPath);
+      }
+
+      if (entry.isDirectory()) {
+        collisions.push(...findCaseInsensitiveModuleCollisions(fullPath, relPath));
+        continue;
+      }
+
+      if (
+        entry.isFile() &&
+        MODULE_EXTENSIONS.test(entry.name) &&
+        !TEST_FILE_PATTERN.test(entry.name)
+      ) {
+        const stem = entry.name.replace(MODULE_EXTENSIONS, '').toLowerCase();
+        const existingStem = seenModuleStems.get(stem);
+        if (existingStem) {
+          collisions.push(`${existingStem} <-> ${relPath}`);
+        } else {
+          seenModuleStems.set(stem, relPath);
+        }
+      }
+    }
+
+    return collisions;
+  }
+
+  it('has no sibling files or importable module stems colliding case-insensitively under src/', () => {
+    const srcRoot = join(process.cwd(), 'src');
+    expect(findCaseInsensitiveModuleCollisions(srcRoot)).toEqual([]);
+  });
+});
