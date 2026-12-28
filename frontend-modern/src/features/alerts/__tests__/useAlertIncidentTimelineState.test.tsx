@@ -35,6 +35,33 @@ describe('useAlertIncidentTimelineState', () => {
     vi.mocked(notificationStore.error).mockReset();
   });
 
+  it('keeps a failed read on the affected row until retry without a second error notification', async () => {
+    vi.mocked(AlertsAPI.getIncidentTimeline)
+      .mockRejectedValueOnce(new Error('Timeline unavailable'))
+      .mockResolvedValue(null);
+    const { result } = renderHook(() => useAlertIncidentTimelineState());
+
+    await result.toggleIncidentTimeline('first', 'alert-1');
+    await result.toggleIncidentTimeline('second', 'alert-2');
+    expect(result.incidentErrors()).toEqual({ first: true, second: false });
+    expect(notificationStore.error).not.toHaveBeenCalled();
+
+    await result.loadIncidentTimeline('first', 'alert-1');
+    expect(result.incidentErrors().first).toBe(false);
+    expect(result.incidentTimelines().first).toBeNull();
+  });
+
+  it('reports a rejected note once and keeps the draft', async () => {
+    vi.mocked(AlertsAPI.addIncidentNote).mockRejectedValueOnce(new Error('Save failed'));
+    const { result } = renderHook(() => useAlertIncidentTimelineState());
+
+    result.setIncidentNoteDraft('row', 'check again');
+    await result.saveIncidentNote('row', 'alert-1');
+    expect(result.incidentNoteDrafts().row).toBe('check again');
+    expect(notificationStore.error).toHaveBeenCalledExactlyOnceWith('Failed to save incident note');
+    expect(notificationStore.success).not.toHaveBeenCalled();
+  });
+
   it('keeps recurring alert timelines and note targets isolated when loads finish out of order', async () => {
     const oldStart = '2026-03-01T00:00:00Z';
     const newStart = '2026-03-02T00:00:00Z';

@@ -59,7 +59,8 @@ export function useAlertIncidentTimelineState() {
     } catch (error) {
       if (!ownsRequest()) return;
       logger.error(getAlertResourceIncidentTimelineFailure(), error);
-      notificationStore.error(getAlertResourceIncidentTimelineFailure());
+      // The panel announces the failure beside Retry. A separate toast
+      // would survive a successful retry or follow the user to another row.
       setIncidentErrors((prev) => ({ ...prev, [key]: true }));
     } finally {
       if (ownsRequest()) {

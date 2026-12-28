@@ -977,10 +977,12 @@ mounted regression and final-build narrow browser proof.
 ### Incident history preserves unavailable reads and provenance
 
 Timeline and resource-history views use the shared incident projection. A failed
-canonical read stays visibly unavailable, including after an error toast expires
-or when cached evidence remains. Empty-history copy is shown only after a
-successful empty read. Retry or Refresh repeats the read without discarding
-saved notes. The event card keeps canonical observation/occurrence timestamps,
+read stays visible even when cached evidence remains. Overview and History
+show a timeline failure once beside Retry. A successful read clears it.
+Empty-history copy appears only after a successful empty read. Retry or
+Refresh repeats the read without discarding saved notes. A rejected note
+keeps its draft and reports the save failure.
+The event card keeps canonical observation/occurrence timestamps,
 source, actor and record ID behind the same accessible evidence disclosure.
 Unknown timestamps remain unavailable. Truncation is explicit. The Assistant
 handoff preserves occurrence identity and the latest bounded event window, and
