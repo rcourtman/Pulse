@@ -304,6 +304,9 @@ func (p *PatrolService) patrolScopeActiveAlerts(scope PatrolScope) []models.Aler
 	state := p.currentPatrolRuntimeState()
 	var active []models.Alert
 	for _, alert := range state.ActiveAlerts {
+		if isRoutineImageUpdateAlert(alert.Type) {
+			continue
+		}
 		if patrolAlertBelongsToScope(state, alert.ResourceID, alert.Metadata, asked) {
 			active = append(active, alert)
 		}

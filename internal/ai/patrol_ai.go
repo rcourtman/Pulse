@@ -1836,8 +1836,11 @@ type patrolAppContainerRow struct {
 	// healthProbe is why the last health check failed, as the agent reported
 	// it ("health check: connection refused, 14 in a row"). Empty unless the
 	// container is unhealthy and its agent sends the reason.
-	healthProbe  string
-	restartCount int
+	healthProbe   string
+	restartCount  int
+	exitCode      int
+	startedAt     *time.Time
+	uptimeSeconds int64
 	// justRestarted is set while the container runs after Docker restarted it
 	// a moment ago, which a crash loop does between two crashes.
 	justRestarted bool
@@ -2226,6 +2229,9 @@ func patrolAppContainerRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 				health:          strings.TrimSpace(cv.Health()),
 				healthProbe:     cv.HealthProbe().Summary(),
 				restartCount:    cv.RestartCount(),
+				exitCode:        cv.ExitCode(),
+				startedAt:       cv.StartedAt(),
+				uptimeSeconds:   cv.UptimeSeconds(),
 				justRestarted: strings.EqualFold(strings.TrimSpace(cv.ContainerState()), "running") &&
 					alerts.DockerRestartedMomentsAgo(cv.RestartCount(), cv.StartedAt(), cv.UptimeSeconds()),
 				oomKilled:      cv.OOMKilled(),
@@ -2258,6 +2264,9 @@ func patrolAppContainerRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 				health:          container.Health,
 				healthProbe:     container.HealthProbe.Summary(),
 				restartCount:    container.RestartCount,
+				exitCode:        container.ExitCode,
+				startedAt:       container.StartedAt,
+				uptimeSeconds:   container.UptimeSeconds,
 				justRestarted: strings.EqualFold(strings.TrimSpace(container.State), "running") &&
 					alerts.DockerRestartedMomentsAgo(container.RestartCount, container.StartedAt, container.UptimeSeconds),
 				oomKilled:      container.OOMKilled,
@@ -2686,12 +2695,12 @@ func seedAlertSubject(alert models.Alert) string {
 }
 
 func patrolActiveAlertsInScope(snap patrolRuntimeState, scopedSet map[string]bool) []models.Alert {
-	if scopedSet == nil {
-		return snap.ActiveAlerts
-	}
 	alerts := make([]models.Alert, 0, len(snap.ActiveAlerts))
 	for _, alert := range snap.ActiveAlerts {
-		if patrolAlertBelongsToScope(snap, alert.ResourceID, alert.Metadata, scopedSet) {
+		if isRoutineImageUpdateAlert(alert.Type) {
+			continue
+		}
+		if scopedSet == nil || patrolAlertBelongsToScope(snap, alert.ResourceID, alert.Metadata, scopedSet) {
 			alerts = append(alerts, alert)
 		}
 	}
@@ -2699,12 +2708,12 @@ func patrolActiveAlertsInScope(snap patrolRuntimeState, scopedSet map[string]boo
 }
 
 func patrolResolvedAlertsInScope(snap patrolRuntimeState, scopedSet map[string]bool) []models.ResolvedAlert {
-	if scopedSet == nil {
-		return snap.RecentlyResolved
-	}
 	alerts := make([]models.ResolvedAlert, 0, len(snap.RecentlyResolved))
 	for _, resolved := range snap.RecentlyResolved {
-		if patrolAlertBelongsToScope(snap, resolved.Alert.ResourceID, resolved.Alert.Metadata, scopedSet) {
+		if isRoutineImageUpdateAlert(resolved.Alert.Type) {
+			continue
+		}
+		if scopedSet == nil || patrolAlertBelongsToScope(snap, resolved.Alert.ResourceID, resolved.Alert.Metadata, scopedSet) {
 			alerts = append(alerts, resolved)
 		}
 	}

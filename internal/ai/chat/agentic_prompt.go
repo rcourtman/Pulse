@@ -23,9 +23,24 @@ func (a *AgenticLoop) getSystemPrompt() string {
 // per-turn time and accumulated knowledge that follow it change every turn and
 // must stay outside the cached block.
 func (a *AgenticLoop) systemPromptParts() (stablePrefix, full string) {
+	return a.systemPromptPartsAt(time.Now())
+}
+
+// systemPromptPartsAt builds the system prompt using clock for CURRENT TIME.
+// Non-interactive Patrol runs pass a run-start timestamp so CURRENT TIME stays
+// byte-identical across turns inside the cacheable prefix, and skip injecting
+// KnowledgeAccumulator facts into the system prompt because every fact was
+// extracted from tool results already present in this run's conversation
+// history (while still retaining the accumulator for compaction summaries and
+// duplicate-query gating).
+func (a *AgenticLoop) systemPromptPartsAt(clock time.Time) (stablePrefix, full string) {
+	if clock.IsZero() {
+		clock = time.Now()
+	}
 	a.mu.Lock()
 	isAutonomous := a.autonomousMode
 	profile := a.executionProfile
+	maxEvidenceCalls := a.maxEvidenceCalls
 	a.mu.Unlock()
 
 	var modeContext string
@@ -69,9 +84,10 @@ required approval prompt.`
 	// clock in context and deflects time/date questions ("I don't have access to a
 	// real-time clock", "tell me a target host and I'll run `date`") even in
 	// autonomous mode. The wall-clock value is the Pulse server clock and carries no
-	// PII, so it is safe to share with cloud-routed models. Formatted per turn so a
-	// long-lived session stays current rather than freezing at service-start time.
-	now := time.Now().Format("Mon, 02 Jan 2006 15:04:05 MST")
+	// PII, so it is safe to share with cloud-routed models. Formatted per run so a
+	// long-lived session stays current across user turns without mutating the
+	// prompt prefix mid-run.
+	now := clock.Format("Mon, 02 Jan 2006 15:04:05 MST")
 	currentTime := fmt.Sprintf(`
 CURRENT TIME: %s (Pulse server clock).
 Treat this as the current date and time. Answer "what time is it" / "what's the date" style
@@ -79,16 +95,22 @@ questions directly from this value — do not run a command or ask for a target 
 report the current time.`, now)
 	if profile.NonInteractive() {
 		// Nobody asks a Patrol run the time. It needs the clock to tell a
-		// current reading from an old one.
+		// current reading from an old one, and keeping the run-start clock inside
+		// the stable prefix keeps systemInstruction byte-identical across turns.
 		currentTime = fmt.Sprintf(`
 CURRENT TIME: %s (Pulse server clock).
 Compare observation times with this. An old reading says how things were then, not how they are now.`, now)
+		stablePrefix = a.baseSystemPrompt + modeContext + currentTime
+		if isPatrolInvestigationExecution(profile) && maxEvidenceCalls > 0 {
+			stablePrefix += fmt.Sprintf("\nConfigured evidence-tool call limit for this run: %d.", maxEvidenceCalls)
+		}
+		return stablePrefix, stablePrefix
 	}
 
 	stablePrefix = a.baseSystemPrompt + modeContext
 	prompt := stablePrefix + currentTime
 
-	// Append accumulated knowledge facts to system prompt
+	// Append accumulated knowledge facts to system prompt for interactive sessions.
 	if ka := a.knowledgeAccumulator; ka != nil && ka.Len() > 0 {
 		prompt += "\n\n" + ka.Render()
 	}

@@ -163,6 +163,13 @@ var providerPrices = map[string][]modelPrice{
 		flatPriceAsOf("nvidia/nemotron-3-ultra-550b-a55b:free", 0, 0, "2026-08-15"),
 	},
 	"gemini": {
+		// Gemini 4 standard paid-tier pricing, verified 2026-12-28 from
+		// https://ai.google.dev/gemini-api/docs/pricing (95% implicit cache-read
+		// discount; recheck cache-write 1.25x surcharge taking effect 2027-01-12).
+		withCacheRead(flatPriceAsOf("gemini-4-hydrogen*", 1.50, 7.50, "2026-12-28"), 0.075),
+		withCacheRead(flatPriceAsOf("gemini-helium*", 1.50, 7.50, "2026-12-28"), 0.075),
+		withCacheRead(flatPriceAsOf("gemini-4-neon*", 3.00, 15.00, "2026-12-28"), 0.15),
+		withCacheRead(flatPriceAsOf("gemini-4-carbon*", 4.00, 20.00, "2026-12-28"), 0.20),
 		// Standard introductory rates, verified 2026-09-06. Recheck 2027-01-01.
 		withCacheRead(flatPriceAsOf("gemini-3.8-flash", 0.75, 3.75, "2026-09-06"), 0.075),
 		// Gemini Developer API standard paid-tier pricing, checked from
@@ -190,7 +197,6 @@ var providerPrices = map[string][]modelPrice{
 		flatPrice("gemini-2.0-flash*", 0.10, 0.40),
 		flatPrice("gemini-1.5-pro*", 1.25, 5.00),
 		flatPrice("gemini-1.5-flash*", 0.075, 0.30),
-		flatPrice("gemini-*", 0.30, 2.50), // Default to current Flash pricing.
 	},
 	"ollama": {
 		flatPrice("*", 0, 0),

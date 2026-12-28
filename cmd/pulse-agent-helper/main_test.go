@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -19,6 +20,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenthelper"
 	"github.com/rcourtman/pulse-go-rewrite/internal/hostagent"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
+	"github.com/rs/zerolog"
 )
 
 type committerValidationProvider struct {
@@ -434,5 +436,86 @@ func TestHelperServerCancellationOwnsUnixListener(t *testing.T) {
 	if conn, err := net.DialTimeout("unix", socket, time.Second); err == nil {
 		_ = conn.Close()
 		t.Fatal("canceled helper still accepted a new Unix connection")
+	}
+}
+
+func TestParseFlagsLogLevelDefaultsToInfoAndRespectsEnvAndFlag(t *testing.T) {
+	t.Setenv("LOG_LEVEL", "")
+	cfg, err := parseFlags(nil)
+	if err != nil {
+		t.Fatalf("default parseFlags: %v", err)
+	}
+	if cfg.logLevel != zerolog.InfoLevel {
+		t.Fatalf("default logLevel = %v, want info", cfg.logLevel)
+	}
+
+	t.Setenv("LOG_LEVEL", "warn")
+	cfg, err = parseFlags(nil)
+	if err != nil {
+		t.Fatalf("env LOG_LEVEL parseFlags: %v", err)
+	}
+	if cfg.logLevel != zerolog.WarnLevel {
+		t.Fatalf("env logLevel = %v, want warn", cfg.logLevel)
+	}
+
+	cfg, err = parseFlags([]string{"--log-level", "debug"})
+	if err != nil {
+		t.Fatalf("flag --log-level parseFlags: %v", err)
+	}
+	if cfg.logLevel != zerolog.DebugLevel {
+		t.Fatalf("flag logLevel = %v, want debug", cfg.logLevel)
+	}
+
+	for _, args := range [][]string{
+		{"--log-level", "verbose"},
+		{"--log-level", "invalid"},
+	} {
+		if _, err := parseFlags(args); err == nil {
+			t.Fatalf("invalid log level accepted: %v", args)
+		}
+	}
+
+	t.Setenv("LOG_LEVEL", "not-a-level")
+	if _, err := parseFlags(nil); err == nil {
+		t.Fatal("invalid LOG_LEVEL env var accepted")
+	}
+}
+
+func TestConfigureLoggingDefaultInfoSuppressesSmartDebugChatter(t *testing.T) {
+	previous := zerolog.GlobalLevel()
+	t.Cleanup(func() {
+		zerolog.SetGlobalLevel(previous)
+	})
+	zerolog.SetGlobalLevel(zerolog.DebugLevel)
+
+	t.Setenv("LOG_LEVEL", "")
+	cfg, err := parseFlags(nil)
+	if err != nil {
+		t.Fatalf("parseFlags: %v", err)
+	}
+	configureLogging(cfg.logLevel)
+
+	if got := zerolog.GlobalLevel(); got != zerolog.InfoLevel {
+		t.Fatalf("zerolog.GlobalLevel() = %v, want info", got)
+	}
+
+	var buf bytes.Buffer
+	logger := zerolog.New(&buf)
+	logger.Debug().
+		Str("component", "smartctl_collector").
+		Str("action", "skip_virtual_device").
+		Str("device", "/dev/zd0").
+		Msg("Skipping non-physical device for SMART collection")
+	logger.Info().
+		Str("operation", "smart.snapshot").
+		Bool("success", true).
+		Msg("SMART snapshot completed")
+
+	output := buf.String()
+	if strings.Contains(output, "skip_virtual_device") || strings.Contains(output, "Skipping non-physical device") {
+		t.Fatalf("debug smartctl chatter leaked at default info level: %s", output)
+	}
+	if !strings.Contains(output, "smart.snapshot") {
+		t.Fatalf("info log was suppressed at default info level: %s", output)
 	}
 }

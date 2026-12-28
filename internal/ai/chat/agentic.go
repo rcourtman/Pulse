@@ -802,6 +802,7 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 		tools = a.tools
 	}
 	var resultMessages []Message
+	runStartedAt := time.Now()
 	turn := 0
 	objectiveHandoffCompleted := false        // Objective mission has made its one permitted handoff
 	patrolOutputLimitRecoveryPending := false // A truncated Watch decision needs one decision-only retry
@@ -893,9 +894,9 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 
 		// Build the request with dynamic system prompt (includes current mode).
 		// Mark the frozen base plus mode text as cacheable so a prompt-caching
-		// provider reuses it across turns without caching the per-turn time or
-		// accumulated knowledge that follow it.
-		stablePrompt, systemPrompt := a.systemPromptParts()
+		// provider reuses it across turns without invalidating the prefix on
+		// per-turn timestamps or accumulated knowledge.
+		stablePrompt, systemPrompt := a.systemPromptPartsAt(runStartedAt)
 		req := providers.ChatRequest{
 			Messages:              providerMessages,
 			System:                systemPrompt,
@@ -1005,10 +1006,10 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 				Msg("[AgenticLoop] Objective handoff completed — omitting tools for final response")
 		}
 		if isPatrolInvestigationExecution(a.currentExecutionProfile()) && !investigationOutputLimitRecoveryTurn {
-			if a.maxEvidenceCalls > 0 {
-				req.System += fmt.Sprintf("\nEvidence-tool calls remaining within this run's configured limit: %d.", max(0, a.maxEvidenceCalls-a.totalEvidenceCalls))
-			}
 			evidenceBudgetSpent := a.maxEvidenceCalls > 0 && a.totalEvidenceCalls >= a.maxEvidenceCalls
+			if evidenceBudgetSpent {
+				req.System += "\nEvidence-tool calls remaining within this run's configured limit: 0."
+			}
 			switch {
 			case a.executor.InvestigationConcluded():
 				// The conclusion is recorded; the next response is its summary.

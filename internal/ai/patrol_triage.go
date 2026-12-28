@@ -138,7 +138,34 @@ func (p *PatrolService) runDeterministicTriageState(
 	}
 }
 
-const patrolRepeatedRestartWarningThreshold = 3
+const (
+	patrolRepeatedRestartWarningThreshold = 3
+	// patrolRestartStableMinUptimeSeconds matches alerts.dockerCrashLoopMinUptime
+	// (5 minutes): a running container with clean exit/health telemetry that has
+	// stayed up at least this long is not in an active restart loop, so cumulative
+	// lifetime restarts (such as scheduled queue-worker recycles) are not flagged.
+	patrolRestartStableMinUptimeSeconds = 5 * 60
+)
+
+func containerRestartTelemetryStable(row patrolAppContainerRow) bool {
+	if !strings.EqualFold(strings.TrimSpace(row.status), "running") {
+		return false
+	}
+	if row.exitCode != 0 {
+		return false
+	}
+	if row.oomKilled != nil && *row.oomKilled {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(row.health), "unhealthy") {
+		return false
+	}
+	hasUptimeTelemetry := row.startedAt != nil || row.uptimeSeconds > 0
+	if !hasUptimeTelemetry {
+		return false
+	}
+	return !row.justRestarted && row.uptimeSeconds >= patrolRestartStableMinUptimeSeconds
+}
 
 func triageContainerRestartChecksState(snap patrolRuntimeState, scopedSet map[string]bool) []TriageFlag {
 	rows := patrolAppContainerRows(snap, scopedSet)
@@ -147,15 +174,25 @@ func triageContainerRestartChecksState(snap patrolRuntimeState, scopedSet map[st
 		if row.restartCount < patrolRepeatedRestartWarningThreshold {
 			continue
 		}
+		if containerRestartTelemetryStable(row) {
+			continue
+		}
 
 		state := strings.ToLower(strings.TrimSpace(row.status))
 		detail := fmt.Sprintf("Provider reported %d restarts", row.restartCount)
 		if state != "" {
 			detail += fmt.Sprintf("; current sampled state is %s", state)
 		}
-		if state == "restarting" {
+		switch {
+		case state == "restarting":
 			detail += "; active restart-loop state is confirmed"
-		} else {
+		case row.oomKilled != nil && *row.oomKilled:
+			detail += "; last exit was OOM-killed"
+		case row.exitCode != 0:
+			detail += fmt.Sprintf("; last exit code was %d", row.exitCode)
+		case row.justRestarted:
+			detail += fmt.Sprintf("; restarted recently (uptime %ds), repeated exits may indicate an active loop", row.uptimeSeconds)
+		default:
 			detail += "; repeated exits are confirmed but this snapshot alone does not prove an active loop"
 		}
 
@@ -528,6 +565,9 @@ func triageAlertChecksState(snap patrolRuntimeState, scopedSet map[string]bool) 
 	flags := make([]TriageFlag, 0, len(alerts))
 
 	for _, alert := range alerts {
+		if isRoutineImageUpdateAlert(alert.Type) {
+			continue
+		}
 		severity := "watch"
 		switch strings.ToLower(strings.TrimSpace(alert.Level)) {
 		case "critical":
@@ -560,6 +600,19 @@ func triageAlertChecksState(snap patrolRuntimeState, scopedSet map[string]bool) 
 	}
 
 	return flags
+}
+
+// isRoutineImageUpdateAlert identifies pending container image-update
+// advisories. These are routine maintenance notifications rather than
+// operational health faults and must not be promoted into Patrol's
+// Flagged Resources table as "Health Risk" warnings.
+func isRoutineImageUpdateAlert(alertType string) bool {
+	switch strings.ToLower(strings.TrimSpace(alertType)) {
+	case "docker-container-update", "imageupdateavail":
+		return true
+	default:
+		return false
+	}
 }
 
 func triageConnectivityChecksState(snap patrolRuntimeState, guestIntel map[string]*GuestIntelligence, scopedSet map[string]bool) []TriageFlag {
@@ -1036,6 +1089,25 @@ func triageRuntimeResourceType(snap patrolRuntimeState, knownType, resourceID st
 		if strings.EqualFold(strings.TrimSpace(host.id), normalizedID) ||
 			strings.EqualFold(strings.TrimSpace(host.hostname), normalizedID) {
 			return patrolHostResourceType(host.platform)
+		}
+	}
+
+	if targetToken := canonicalPatrolScopeToken(resourceID); targetToken != "" {
+		matchedType := ""
+		patrolVisitRuntimeResources(snap, func(record patrolRuntimeResourceRecord) bool {
+			if record.kind != patrolRuntimeResourceDockerItem {
+				return true
+			}
+			for _, id := range record.ids {
+				if canonicalPatrolScopeToken(id) == targetToken {
+					matchedType = "app-container"
+					return false
+				}
+			}
+			return true
+		})
+		if matchedType != "" {
+			return matchedType
 		}
 	}
 

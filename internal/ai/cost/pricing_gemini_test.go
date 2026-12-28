@@ -44,3 +44,54 @@ func TestGemini38OpenRouterPricingDoesNotGuessVariantRates(t *testing.T) {
 		}
 	}
 }
+
+func TestGemini4ModelPricingAndCacheReadRates(t *testing.T) {
+	tests := []struct {
+		model     string
+		inputRate float64
+		outRate   float64
+		cacheRead float64
+	}{
+		{model: "gemini-4-hydrogen", inputRate: 1.50, outRate: 7.50, cacheRead: 0.075},
+		{model: "gemini-4-hydrogen-preview", inputRate: 1.50, outRate: 7.50, cacheRead: 0.075},
+		{model: "gemini-helium", inputRate: 1.50, outRate: 7.50, cacheRead: 0.075},
+		{model: "gemini-4-neon", inputRate: 3.00, outRate: 15.00, cacheRead: 0.15},
+		{model: "gemini-4-carbon", inputRate: 4.00, outRate: 20.00, cacheRead: 0.20},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.model, func(t *testing.T) {
+			usage := TokenUsage{
+				InputTokens:          1_000_000,
+				OutputTokens:         500_000,
+				CacheReadInputTokens: 2_000_000,
+			}
+			usd, known, price := EstimateUsageUSD("gemini", tc.model, usage)
+			if !known {
+				t.Fatalf("expected known pricing for %q", tc.model)
+			}
+			wantUSD := tc.inputRate + 0.5*tc.outRate + 2.0*tc.cacheRead
+			if math.Abs(usd-wantUSD) > 1e-10 {
+				t.Fatalf("EstimateUsageUSD(%q) = %f, want %f (price=%+v)", tc.model, usd, wantUSD, price)
+			}
+			if price.InputUSDPerMTok != tc.inputRate || price.OutputUSDPerMTok != tc.outRate || price.CacheReadUSDPerMTok != tc.cacheRead {
+				t.Fatalf("unexpected rates for %q: %+v", tc.model, price)
+			}
+			if price.AsOf != "2026-12-28" {
+				t.Fatalf("AsOf = %q, want 2026-12-28", price.AsOf)
+			}
+		})
+	}
+}
+
+func TestUnknownGeminiModelDoesNotFallbackToFlashPricing(t *testing.T) {
+	for _, model := range []string{
+		"gemini-4-unknown",
+		"gemini-5-pro",
+		"gemini-future-ultra",
+	} {
+		if usd, known, _ := EstimateUSD("gemini", model, 1_000_000, 100_000); known || usd != 0 {
+			t.Errorf("unlisted Gemini model %q fell back to an estimate: usd=%f known=%t", model, usd, known)
+		}
+	}
+}
