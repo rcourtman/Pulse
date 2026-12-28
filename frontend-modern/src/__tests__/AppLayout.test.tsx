@@ -288,6 +288,37 @@ describe('AppLayout navigation icons', () => {
     expect(has('Patrol')).toBe(true);
   });
 
+  it('keeps released Map and AI Patrol tabs available when simpleStart is on but Summary and Patrol without AI are off', async () => {
+    const spy = vi
+      .spyOn(featureReleases, 'isFeatureAvailable')
+      .mockImplementation(
+        (feature) => feature === 'simpleStart' || feature === 'infrastructureMap',
+      );
+    onTestFinished(() => {
+      spy.mockRestore();
+      updateRuntimeDisplayFromResponse({});
+    });
+
+    aiAvailabilityStore.setEnabled(true);
+    updateRuntimeDisplayFromResponse({
+      addedPages: { patrol: false, summary: false },
+    });
+    renderLayout([makeResource({ id: 'pve', platformType: 'proxmox-pve' })]);
+
+    const navigation = await screen.findByRole('navigation', { name: 'Primary navigation' });
+    const has = (name: string) => within(navigation).queryByRole('link', { name }) !== null;
+    expect(has('Map')).toBe(true);
+    expect(has('Patrol')).toBe(true);
+
+    // Persisted addedPages.patrol=true must not leak Patrol when AI and patrolWithoutAI are both off.
+    aiAvailabilityStore.setEnabled(false);
+    updateRuntimeDisplayFromResponse({
+      addedPages: { patrol: true, summary: false },
+    });
+    await waitFor(() => expect(has('Patrol')).toBe(false));
+    expect(has('Map')).toBe(true);
+  });
+
   it('renders fresh utility icons for both desktop and mobile navigation trees', () => {
     const { container } = renderLayout();
 
