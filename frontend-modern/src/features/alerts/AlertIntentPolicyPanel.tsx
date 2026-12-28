@@ -56,6 +56,7 @@ import {
   type AlertIntentResourceOption,
   type SavedAlertIntentOverrideItem,
 } from '@/utils/alertIntentPresentation';
+import { getOrgID } from '@/utils/apiClient';
 import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
 import { getServerNow } from '@/utils/relativeTimeClock';
 
@@ -109,13 +110,18 @@ const backupModeFromRule = (rule: AlertIntentRule): 'inherit' | 'enabled' | 'dis
       : 'disabled';
 
 const parseBackupWindow = (postGraceText: string, maxDeferralText: string) => ({
-  postGraceSeconds:
-    durationSeconds(postGraceText, 'Extra wait after a backup') ??
-    /* istanbul ignore next -- nonblank input is required above */ 0,
-  maxDeferralSeconds:
-    durationSeconds(maxDeferralText, 'Longest wait during a backup', { positive: true }) ??
-    /* istanbul ignore next -- nonblank input is required above */ 0,
+  postGraceSeconds: durationSeconds(postGraceText, 'Extra wait after a backup')!,
+  maxDeferralSeconds: durationSeconds(maxDeferralText, 'Longest wait during a backup', {
+    positive: true,
+  })!,
 });
+
+const PREVIEW_OPERATOR_SUPPRESSION_KINDS: Record<string, 'muted' | 'expected_offline' | 'retired'> =
+  {
+    operator_muted: 'muted',
+    operator_expected_offline: 'expected_offline',
+    operator_retired: 'retired',
+  };
 
 const DISABLED_CONTROL_CLASS = `${formControl} disabled:cursor-not-allowed disabled:opacity-60`;
 const DISABLED_CHECKBOX_CLASS = `${formCheckbox} disabled:cursor-not-allowed disabled:opacity-60`;
@@ -287,10 +293,22 @@ export function AlertIntentPolicyPanel(props: {
   let previewButtonRef: HTMLButtonElement | undefined;
   let removeOverrideButtonRef: HTMLButtonElement | undefined;
   let cancelRemoveButtonRef: HTMLButtonElement | undefined;
+  const org = getOrgID() || 'default';
+  const requestOptions = { expectedOrgID: org, retry: false } as const;
   let disposed = false;
+  let loadSeq = 0;
+  let previewSeq = 0;
   let operatorStateSeq = 0;
+  const isCurrentReader = () => !disposed && (getOrgID() || 'default') === org;
+  const invalidatePreview = () => {
+    ++previewSeq;
+    setPreview(null);
+    setPreviewing(false);
+  };
   onCleanup(() => {
     disposed = true;
+    ++loadSeq;
+    ++previewSeq;
     ++operatorStateSeq;
   });
 
@@ -354,10 +372,14 @@ export function AlertIntentPolicyPanel(props: {
   });
 
   const load = async () => {
+    if (!isCurrentReader()) return;
+    const seq = ++loadSeq;
+    invalidatePreview();
     setLoading(true);
     setError(null);
     try {
-      const loaded = await AlertIntentPoliciesAPI.get();
+      const loaded = await AlertIntentPoliciesAPI.get(requestOptions);
+      if (!isCurrentReader() || seq !== loadSeq) return;
       setDocument(loaded);
       const defaults = resolveAlertIntentDefaults(loaded);
       setOfflineGrace(optionalSecondsText(defaults.offlineGraceSeconds));
@@ -366,13 +388,12 @@ export function AlertIntentPolicyPanel(props: {
       setBackupAware(defaults.backupOffline.enabled);
       setBackupPostGrace(String(defaults.backupOffline.postGraceSeconds));
       setBackupMaxDeferral(String(defaults.backupOffline.maxDeferralSeconds));
-      if (!resourceId() && resourceOptions().length > 0) {
-        setResourceId(resourceOptions()[0].id);
-      }
+      if (!resourceId() && resourceOptions().length > 0) setResourceId(resourceOptions()[0].id);
     } catch (cause) {
+      if (!isCurrentReader() || seq !== loadSeq) return;
       setError(cause instanceof Error ? cause.message : 'Failed to load alert intent policies.');
     } finally {
-      setLoading(false);
+      if (isCurrentReader() && seq === loadSeq) setLoading(false);
     }
   };
 
@@ -418,7 +439,7 @@ export function AlertIntentPolicyPanel(props: {
     setOverrideBackupMode(backupModeFromRule(current));
     setOverrideBackupPostGrace(String(current.backupOffline?.postGraceSeconds ?? 60));
     setOverrideBackupMaxDeferral(String(current.backupOffline?.maxDeferralSeconds ?? 3600));
-    setPreview(null);
+    invalidatePreview();
     setConfirmingRemove(false);
   });
 
@@ -435,7 +456,9 @@ export function AlertIntentPolicyPanel(props: {
     if (!targetId) return;
     void getResourceOperatorState(targetId)
       .then((state) => {
-        if (disposed || seq !== operatorStateSeq || selectedResourceId() !== targetId) return;
+        if (!isCurrentReader() || seq !== operatorStateSeq || selectedResourceId() !== targetId) {
+          return;
+        }
         setSelectedOperatorState(state);
       })
       .catch(() => {
@@ -445,7 +468,7 @@ export function AlertIntentPolicyPanel(props: {
 
   onCleanup(
     onResourceOperatorStateChanged((changedResourceId, nextState) => {
-      if (disposed || selectedResourceId() !== changedResourceId) return;
+      if (!isCurrentReader() || selectedResourceId() !== changedResourceId) return;
       ++operatorStateSeq;
       setSelectedOperatorState(nextState);
     }),
@@ -455,28 +478,26 @@ export function AlertIntentPolicyPanel(props: {
     getResourceOperatorMonitoringSummary(selectedOperatorState()),
   );
 
-  const previewOperatorSuppressionKind = createMemo<
-    'muted' | 'expected_offline' | 'retired' | null
-  >(() => {
-    const reason = preview()?.reason?.trim().toLowerCase();
-    if (reason === 'operator_muted') return 'muted';
-    if (reason === 'operator_expected_offline') return 'expected_offline';
-    if (reason === 'operator_retired') return 'retired';
-    return null;
-  });
+  const previewOperatorSuppressionKind = createMemo(
+    () => PREVIEW_OPERATOR_SUPPRESSION_KINDS[preview()?.reason?.trim().toLowerCase() ?? ''] ?? null,
+  );
 
   const persist = async (next: AlertIntentPolicyDocument, successMessage: string) => {
+    if (!isCurrentReader() || saving()) return;
+    invalidatePreview();
     setSaving(true);
     setError(null);
     setMessage(null);
     try {
-      const updated = await AlertIntentPoliciesAPI.update(next);
+      const updated = await AlertIntentPoliciesAPI.update(next, requestOptions);
+      if (!isCurrentReader()) return;
       setDocument(updated);
       setMessage(successMessage);
     } catch (cause) {
+      if (!isCurrentReader()) return;
       setError(cause instanceof Error ? cause.message : 'Failed to save alert intent policies.');
     } finally {
-      setSaving(false);
+      if (isCurrentReader()) setSaving(false);
     }
   };
 
@@ -562,7 +583,7 @@ export function AlertIntentPolicyPanel(props: {
       next.resources[id][signal()] = rule;
     }
     await persist(next, 'Override saved.');
-    setConfirmingRemove(false);
+    if (isCurrentReader()) setConfirmingRemove(false);
   };
 
   const removeOverride = async () => {
@@ -575,6 +596,7 @@ export function AlertIntentPolicyPanel(props: {
       delete next.resources[id];
     }
     await persist(next, 'Override removed.');
+    if (!isCurrentReader()) return;
     setConfirmingRemove(false);
     focusWhenAvailable(overrideGraceInputRef);
   };
@@ -592,36 +614,41 @@ export function AlertIntentPolicyPanel(props: {
 
   const runPreview = async () => {
     const resource = selectedResource();
-    if (!resource) return;
+    if (!isCurrentReader() || !resource) return;
+    const seq = ++previewSeq;
+    const targetSignal = signal();
+    const targetBackupActive = previewBackupActive();
     setPreviewing(true);
     setError(null);
     try {
       const previewNowIso = new Date(getServerNow()).toISOString();
-      setPreview(
-        await AlertIntentPoliciesAPI.preview({
+      const result = await AlertIntentPoliciesAPI.preview(
+        {
           resourceId: resource.id,
           resourceType: resource.type,
-          signal: signal(),
+          signal: targetSignal,
           conditionActive: true,
           firstMatchedAt: previewNowIso,
-          ...(signal() === 'state.offline'
-            ? {
-                backupActive: previewBackupActive(),
-                backupObservedAt: previewNowIso,
-              }
+          ...(targetSignal === 'state.offline'
+            ? { backupActive: targetBackupActive, backupObservedAt: previewNowIso }
             : {}),
-        }),
+        },
+        requestOptions,
       );
+      if (!isCurrentReader() || seq !== previewSeq) return;
+      setPreview(result);
     } catch (cause) {
+      if (!isCurrentReader() || seq !== previewSeq) return;
+      setMessage(null);
       setError(cause instanceof Error ? cause.message : 'Failed to preview alert intent policy.');
     } finally {
-      setPreviewing(false);
+      if (isCurrentReader() && seq === previewSeq) setPreviewing(false);
     }
   };
 
   const resumeSelectedResourceMonitoring = async () => {
     const resource = selectedResource();
-    if (!resource || !canEditMonitoring() || resumingMonitoring() || disposed) return;
+    if (!resource || !canEditMonitoring() || resumingMonitoring() || !isCurrentReader()) return;
     setResumingMonitoring(true);
     setError(null);
     setMessage(null);
@@ -629,12 +656,12 @@ export function AlertIntentPolicyPanel(props: {
     try {
       const latest =
         (await getResourceOperatorState(resource.id).catch(() => null)) ?? selectedOperatorState();
-      if (disposed) return;
+      if (!isCurrentReader()) return;
       const persisted = await setResourceOperatorState(
         resource.id,
         buildNormalMonitoringOperatorStateInput(latest),
       );
-      if (disposed) return;
+      if (!isCurrentReader()) return;
       if (selectedResource()?.id === resource.id) {
         ++operatorStateSeq;
         setSelectedOperatorState(persisted);
@@ -646,10 +673,10 @@ export function AlertIntentPolicyPanel(props: {
         await runPreview();
       }
     } catch (cause) {
-      if (disposed) return;
+      if (!isCurrentReader()) return;
       setError(cause instanceof Error ? cause.message : 'Failed to restore normal monitoring.');
     } finally {
-      if (!disposed) setResumingMonitoring(false);
+      if (isCurrentReader()) setResumingMonitoring(false);
     }
   };
 
@@ -983,7 +1010,10 @@ export function AlertIntentPolicyPanel(props: {
                   <PolicyCheckbox
                     label="Preview with backup active"
                     checked={previewBackupActive()}
-                    onChange={setPreviewBackupActive}
+                    onChange={(checked) => {
+                      setPreviewBackupActive(checked);
+                      invalidatePreview();
+                    }}
                   />
                 </Show>
               </div>

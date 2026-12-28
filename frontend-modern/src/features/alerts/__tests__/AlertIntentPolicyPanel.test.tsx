@@ -10,6 +10,7 @@ import {
 } from '@/api/resourceOperatorState';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import type { Resource } from '@/types/resource';
+import { setOrgID } from '@/utils/apiClient';
 import { AlertIntentPolicyPanel } from '../AlertIntentPolicyPanel';
 
 vi.mock('@/api/alertIntentPolicies', () => ({
@@ -71,6 +72,7 @@ const dockerHost = (sourceId: string, type: Resource['type'] = 'docker-host'): R
 describe('AlertIntentPolicyPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setOrgID('default');
     syncSessionPresentationPolicy({
       presentationPolicy: {
         readOnly: false,
@@ -355,6 +357,7 @@ describe('AlertIntentPolicyPanel', () => {
           signal: 'incident.availability',
           conditionActive: true,
         }),
+        { expectedOrgID: 'default', retry: false },
       ),
     );
     expect(await screen.findByText('Would wait before alerting')).toBeInTheDocument();
@@ -879,5 +882,191 @@ describe('AlertIntentPolicyPanel', () => {
         'Preview checks the saved policy. Save override first to preview your edits.',
       ),
     ).not.toBeInTheDocument();
+  });
+
+  it('clears the shown preview when toggling Preview with backup active without wiping draft edits', async () => {
+    vi.mocked(AlertIntentPoliciesAPI.preview).mockResolvedValueOnce({
+      resourceId: resource.id,
+      resourceType: resource.type,
+      signal: 'state.offline',
+      status: 'expected_transient',
+      reason: 'backup_active',
+      effective: {
+        graceSeconds: 30,
+        honorOperatorState: true,
+        backupOffline: { enabled: true, postGraceSeconds: 60, maxDeferralSeconds: 3600 },
+        sources: { backupOffline: 'defaults.state.offline' },
+        explicit: true,
+      },
+      contexts: [{ kind: 'backup', active: true, evidence: 'Backup running' }],
+      warnings: [],
+    });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const grace = await screen.findByLabelText(/^Wait before alerting \(seconds\)/);
+    fireEvent.input(grace, { target: { value: '120' } });
+
+    const backupToggle = screen.getByLabelText('Preview with backup active');
+    fireEvent.click(backupToggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Preview current policy' }));
+    expect(await screen.findByText('Held back as expected')).toBeInTheDocument();
+
+    fireEvent.click(backupToggle);
+    expect(screen.queryByText('Held back as expected')).not.toBeInTheDocument();
+    expect(grace).toHaveValue(120);
+  });
+
+  it('drops late preview responses and re-enables Preview when resource or signal changes mid-flight', async () => {
+    const secondResource: Resource = {
+      ...resource,
+      id: 'vm-web',
+      name: 'web-app',
+      displayName: 'web-app',
+    };
+    let resolveFirstPreview!: (
+      value: Awaited<ReturnType<typeof AlertIntentPoliciesAPI.preview>>,
+    ) => void;
+    vi.mocked(AlertIntentPoliciesAPI.preview)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirstPreview = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        resourceId: secondResource.id,
+        resourceType: secondResource.type,
+        signal: 'metric.cpu',
+        status: 'would_activate',
+        reason: 'no_grace',
+        effective: {
+          graceSeconds: 0,
+          honorOperatorState: true,
+          sources: { graceSeconds: 'default' },
+          explicit: false,
+        },
+        contexts: [],
+        warnings: [],
+      });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource, secondResource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const previewButton = await screen.findByRole('button', { name: 'Preview current policy' });
+    fireEvent.click(previewButton);
+    expect(previewButton).toBeDisabled();
+
+    // Switching resource immediately frees the Preview button for the new target.
+    fireEvent.click(screen.getByLabelText('Resource'));
+    fireEvent.click(screen.getByRole('option', { name: 'web-app · vm' }));
+    expect(previewButton).toBeEnabled();
+
+    fireEvent.change(screen.getByLabelText('Signal'), { target: { value: 'metric.cpu' } });
+    fireEvent.click(previewButton);
+    expect(await screen.findByText('Would activate alert')).toBeInTheDocument();
+
+    // Late settlement from the earlier database offline preview must be ignored.
+    resolveFirstPreview({
+      resourceId: resource.id,
+      resourceType: resource.type,
+      signal: 'state.offline',
+      status: 'expected_transient',
+      reason: 'operator_muted',
+      effective: {
+        graceSeconds: 30,
+        honorOperatorState: true,
+        sources: { graceSeconds: 'defaults.state.offline' },
+        explicit: true,
+      },
+      contexts: [{ kind: 'operator_state', active: true, evidence: 'database muted' }],
+      warnings: [],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(screen.queryByText('Held back as expected')).not.toBeInTheDocument();
+    expect(screen.getByText('Would activate alert')).toBeInTheDocument();
+  });
+
+  it('clears a stale save confirmation when a subsequent preview fails', async () => {
+    vi.mocked(AlertIntentPoliciesAPI.preview).mockRejectedValueOnce(
+      new Error('Preview service temporarily unavailable'),
+    );
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save defaults' }));
+    expect(await screen.findByText('Defaults saved.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview current policy' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Preview service temporarily unavailable',
+    );
+    expect(screen.queryByText('Defaults saved.')).not.toBeInTheDocument();
+  });
+
+  it('binds expectedOrgID on reads/writes/previews and ignores late settlements after an organization switch', async () => {
+    setOrgID('org-alpha');
+    let resolvePreview!: (
+      value: Awaited<ReturnType<typeof AlertIntentPoliciesAPI.preview>>,
+    ) => void;
+    vi.mocked(AlertIntentPoliciesAPI.preview).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePreview = resolve;
+        }),
+    );
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() =>
+      expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledWith({
+        expectedOrgID: 'org-alpha',
+        retry: false,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save defaults' }));
+    await waitFor(() =>
+      expect(AlertIntentPoliciesAPI.update).toHaveBeenCalledWith(expect.any(Object), {
+        expectedOrgID: 'org-alpha',
+        retry: false,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview current policy' }));
+    await waitFor(() =>
+      expect(AlertIntentPoliciesAPI.preview).toHaveBeenCalledWith(expect.any(Object), {
+        expectedOrgID: 'org-alpha',
+        retry: false,
+      }),
+    );
+
+    setOrgID('org-beta');
+    resolvePreview({
+      resourceId: resource.id,
+      resourceType: resource.type,
+      signal: 'state.offline',
+      status: 'expected_transient',
+      reason: 'backup_active',
+      effective: {
+        graceSeconds: 30,
+        honorOperatorState: true,
+        sources: { graceSeconds: 'defaults.state.offline' },
+        explicit: true,
+      },
+      contexts: [],
+      warnings: [],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(screen.queryByText('Held back as expected')).not.toBeInTheDocument();
   });
 });
