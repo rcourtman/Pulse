@@ -36,6 +36,9 @@ HOOK_MODULE = re.compile(
 TYPE_MODULE = re.compile(
     rb"frontend-modern/src/types/[A-Za-z][A-Za-z0-9_-]*\.ts"
 )
+I18N_MODULE = re.compile(
+    rb"frontend-modern/src/i18n/[A-Za-z][A-Za-z0-9_-]*(?:\.[a-z]{2})?\.ts"
+)
 EXCLUDED_UTIL_STEMS = frozenset(
     {
         b"agentInstallCommand",
@@ -71,7 +74,7 @@ TEST = re.compile(
     rb"(?:"
     + SOURCE_DIR
     + rb"[A-Za-z0-9_.-]+\.(?:test|spec)\.tsx?|"
-    + rb"frontend-modern/src/(?:pages|stores|utils|api|hooks|types)/(?:__tests__/)?"
+    + rb"frontend-modern/src/(?:pages|stores|utils|api|hooks|types|i18n)/(?:__tests__/)?"
     + rb"[A-Za-z0-9_.-]+\.(?:test|spec)\.tsx?"
     + rb")"
 )
@@ -180,6 +183,7 @@ def is_admitted_component_source(path):
         or API_MODULE.fullmatch(path)
         or HOOK_MODULE.fullmatch(path)
         or TYPE_MODULE.fullmatch(path)
+        or I18N_MODULE.fullmatch(path)
     )
 
 

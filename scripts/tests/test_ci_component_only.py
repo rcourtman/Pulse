@@ -204,6 +204,18 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
                 ],
             ),
             (
+                "i18n catalogs, locale modules, and tests",
+                [
+                    "frontend-modern/src/i18n/messages.ts",
+                    "frontend-modern/src/i18n/messages.de.ts",
+                    "frontend-modern/src/i18n/messages.es.ts",
+                    "frontend-modern/src/i18n/messages.fr.ts",
+                    "frontend-modern/src/i18n/policy.ts",
+                    "frontend-modern/src/i18n/__tests__/i18n.test.ts",
+                    RECEIPT,
+                ],
+            ),
+            (
                 "component with companion Help guide mirror and DOC_SUITES test",
                 [
                     "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
@@ -280,6 +292,10 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
                 RECEIPT,
             ],
             [
+                "frontend-modern/src/i18n/__tests__/i18n.test.ts",
+                RECEIPT,
+            ],
+            [
                 "frontend-modern/src/features/platformPage/__tests__/sharedPlatformPage.headings.test.tsx",
                 "frontend-modern/src/features/platformPage/sharedPlatformPage.test.tsx",
             ],
@@ -338,6 +354,9 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             "frontend-modern/src/hooks/nested/useUnifiedResources.ts",
             "frontend-modern/src/types/nested/resource.ts",
             "frontend-modern/src/types/ambient.d.ts",
+            "frontend-modern/src/i18n/nested/messages.ts",
+            "frontend-modern/src/i18n/ambient.d.ts",
+            "frontend-modern/src/i18n/messages.generated.ts",
             "frontend-modern/src/routing/resourceLinks.ts",
             "frontend-modern/src/stores/nested/alertsActivation.ts",
             "frontend-modern/src/pages/nested/Proxmox.tsx",
