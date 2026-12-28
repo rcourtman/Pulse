@@ -16,7 +16,11 @@ import (
 
 func safeProfileInspectFunctions(t *testing.T) string {
 	t.Helper()
-	return extractInstallShellFunction(t, "safe_profile_platform_supported") + "\n" +
+	return extractInstallShellFunction(t, "is_truenas") + "\n" +
+		extractInstallShellFunction(t, "is_path_on_readonly_mount") + "\n" +
+		extractInstallShellFunction(t, "is_install_dir_writable") + "\n" +
+		extractInstallShellFunction(t, "is_immutable_data_layout") + "\n" +
+		extractInstallShellFunction(t, "safe_profile_platform_supported") + "\n" +
 		extractInstallShellFunction(t, "safe_profile_detect_current_profile") + "\n" +
 		extractInstallShellFunction(t, "safe_profile_unit_property") + "\n" +
 		extractInstallShellFunction(t, "systemd_effective_unit_property") + "\n" +
@@ -1366,5 +1370,401 @@ func assertFileBody(t *testing.T, path, want string) {
 	body, err := os.ReadFile(path)
 	if err != nil || string(body) != want {
 		t.Fatalf("%s body=%q want=%q err=%v", path, body, want, err)
+	}
+}
+
+// Exercise the real scripts/install.sh entry flow with relocated system paths
+// to prove TrueNAS SCALE (/etc/version, hostname, bootstrap) and immutable
+// /data layouts are rejected early across inspect (strictly read-only), apply,
+// rollback, --least-privilege and --enable-privileged-helper while keeping
+// ordinary Linux and TrueNAS SCALE installs intact.
+func TestSafeProfileTrueNASAndImmutableLayoutsRefusedEarly(t *testing.T) {
+	t.Parallel()
+	rawScript, err := os.ReadFile(repoFile("scripts", "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseScript := string(rawScript)
+
+	type layoutCase struct {
+		name               string
+		args               []string
+		euid               string
+		hostname           string
+		etcVersion         string
+		hasDataDir         bool
+		hasBootstrapScript bool
+		useFindmnt         bool
+		mountOpts          string
+		procMounts         string
+		installDirWritable bool
+		wantExit           int
+		wantSubstrings     []string
+		forbidSubstrings   []string
+		wantNoWrites       bool
+	}
+
+	cases := []layoutCase{
+		{
+			name:               "inspect-truenas-etc-version-only",
+			args:               []string{"--safe-profile-inspect"},
+			euid:               "1000",
+			hostname:           "nas01",
+			etcVersion:         "TrueNAS-SCALE-25.10.8\n",
+			useFindmnt:         true,
+			mountOpts:          "rw,relatime",
+			installDirWritable: true,
+			wantExit:           1,
+			wantSubstrings:     []string{"platform_supported=false", "Safe-profile migration is unsupported on this platform"},
+			wantNoWrites:       true,
+		},
+		{
+			name:               "inspect-truenas-hostname-only",
+			args:               []string{"--safe-profile-inspect"},
+			euid:               "1000",
+			hostname:           "truenas-storage",
+			useFindmnt:         true,
+			mountOpts:          "rw,relatime",
+			installDirWritable: true,
+			wantExit:           1,
+			wantSubstrings:     []string{"platform_supported=false", "Safe-profile migration is unsupported on this platform"},
+			wantNoWrites:       true,
+		},
+		{
+			name:               "inspect-truenas-bootstrap-only",
+			args:               []string{"--safe-profile-inspect"},
+			euid:               "1000",
+			hostname:           "nas01",
+			hasDataDir:         true,
+			hasBootstrapScript: true,
+			useFindmnt:         true,
+			mountOpts:          "rw,relatime",
+			installDirWritable: true,
+			wantExit:           1,
+			wantSubstrings:     []string{"platform_supported=false", "Safe-profile migration is unsupported on this platform"},
+			wantNoWrites:       true,
+		},
+		{
+			name:               "inspect-immutable-data-findmnt-ro-nonroot",
+			args:               []string{"--safe-profile-inspect"},
+			euid:               "1000",
+			hostname:           "nas01",
+			hasDataDir:         true,
+			useFindmnt:         true,
+			mountOpts:          "ro,relatime,xattr,posixacl",
+			installDirWritable: false,
+			wantExit:           1,
+			wantSubstrings:     []string{"platform_supported=false", "Safe-profile migration is unsupported on this platform"},
+			wantNoWrites:       true,
+		},
+		{
+			name:               "inspect-immutable-data-procmounts-ro-fallback",
+			args:               []string{"--safe-profile-inspect"},
+			euid:               "1000",
+			hostname:           "nas01",
+			hasDataDir:         true,
+			useFindmnt:         false,
+			procMounts:         "rootfs / rootfs rw 0 0\nboot-pool/usr __USR__ zfs ro,relatime 0 0\n",
+			installDirWritable: false,
+			wantExit:           1,
+			wantSubstrings:     []string{"platform_supported=false", "Safe-profile migration is unsupported on this platform"},
+			wantNoWrites:       true,
+		},
+		{
+			name:               "inspect-debian-with-data-and-remount-ro-supported-nonroot",
+			args:               []string{"--safe-profile-inspect"},
+			euid:               "1000",
+			hostname:           "debian-host",
+			hasDataDir:         true,
+			useFindmnt:         false,
+			procMounts:         "/dev/sda1 / ext4 rw,relatime,errors=remount-ro 0 0\n",
+			installDirWritable: false,
+			wantExit:           0,
+			wantSubstrings:     []string{"platform_supported=true"},
+			wantNoWrites:       true,
+		},
+		{
+			name:               "apply-truenas-etc-version-refused-early",
+			args:               []string{"--safe-profile-apply"},
+			euid:               "0",
+			hostname:           "nas01",
+			etcVersion:         "TrueNAS-SCALE-25.10.8\n",
+			useFindmnt:         true,
+			mountOpts:          "rw,relatime",
+			installDirWritable: true,
+			wantExit:           16,
+			wantSubstrings:     []string{"Safe-profile migration is supported only on standard Linux systemd hosts; no broader-privilege fallback was applied"},
+		},
+		{
+			name:               "apply-immutable-data-ro-mount-refused-early",
+			args:               []string{"--safe-profile-apply"},
+			euid:               "0",
+			hostname:           "nas01",
+			hasDataDir:         true,
+			useFindmnt:         true,
+			mountOpts:          "ro,relatime",
+			installDirWritable: false,
+			wantExit:           16,
+			wantSubstrings:     []string{"Safe-profile migration is supported only on standard Linux systemd hosts; no broader-privilege fallback was applied"},
+		},
+		{
+			name:               "apply-immutable-data-write-probe-refused-early",
+			args:               []string{"--safe-profile-apply"},
+			euid:               "0",
+			hostname:           "nas01",
+			hasDataDir:         true,
+			useFindmnt:         true,
+			mountOpts:          "rw,relatime",
+			installDirWritable: false,
+			wantExit:           16,
+			wantSubstrings:     []string{"Safe-profile migration is supported only on standard Linux systemd hosts; no broader-privilege fallback was applied"},
+		},
+		{
+			name:               "apply-nonwritable-install-dir-without-data-refused-early",
+			args:               []string{"--safe-profile-apply"},
+			euid:               "0",
+			hostname:           "immutable-linux",
+			hasDataDir:         false,
+			useFindmnt:         true,
+			mountOpts:          "rw,relatime",
+			installDirWritable: false,
+			wantExit:           16,
+			wantSubstrings:     []string{"Safe-profile migration is supported only on standard Linux systemd hosts; no broader-privilege fallback was applied"},
+		},
+		{
+			name:               "rollback-truenas-etc-version-refused-early",
+			args:               []string{"--safe-profile-rollback"},
+			euid:               "0",
+			hostname:           "nas01",
+			etcVersion:         "TrueNAS-SCALE-25.10.8\n",
+			useFindmnt:         true,
+			mountOpts:          "rw,relatime",
+			installDirWritable: true,
+			wantExit:           16,
+			wantSubstrings:     []string{"Safe-profile rollback is supported only on standard Linux systemd hosts; no broader-privilege fallback was applied"},
+		},
+		{
+			name:               "least-privilege-immutable-data-refused-before-fallback",
+			args:               []string{"--url", "https://pulse.example.invalid:7655", "--token", "0123456789abcdef", "--least-privilege"},
+			euid:               "0",
+			hostname:           "nas01",
+			hasDataDir:         true,
+			useFindmnt:         true,
+			mountOpts:          "rw,relatime",
+			installDirWritable: false,
+			wantExit:           16,
+			wantSubstrings:     []string{"--least-privilege is supported only on standard Linux systemd hosts"},
+		},
+		{
+			name:               "privileged-helper-immutable-data-refused-before-fallback",
+			args:               []string{"--url", "https://pulse.example.invalid:7655", "--token", "0123456789abcdef", "--least-privilege", "--enable-privileged-helper"},
+			euid:               "0",
+			hostname:           "nas01",
+			hasDataDir:         true,
+			useFindmnt:         true,
+			mountOpts:          "ro,relatime",
+			installDirWritable: false,
+			wantExit:           16,
+			wantSubstrings:     []string{"--least-privilege is supported only on standard Linux systemd hosts"},
+		},
+		{
+			name:               "ordinary-scale-preflight-keeps-truenas-etc-version",
+			args:               []string{"--preflight-only", "--url", "https://pulse.example.invalid:7655", "--token", "0123456789abcdef"},
+			euid:               "0",
+			hostname:           "nas01",
+			etcVersion:         "TrueNAS-SCALE-25.10.8\n",
+			hasDataDir:         true,
+			useFindmnt:         true,
+			mountOpts:          "ro,relatime",
+			installDirWritable: false,
+			wantExit:           0,
+			wantSubstrings:     []string{"TrueNAS SCALE detected (immutable root). Using", "Preflight checks passed"},
+		},
+		{
+			name:               "ordinary-scale-preflight-keeps-immutable-data-fallback",
+			args:               []string{"--preflight-only", "--url", "https://pulse.example.invalid:7655", "--token", "0123456789abcdef"},
+			euid:               "0",
+			hostname:           "nas01",
+			hasDataDir:         true,
+			useFindmnt:         true,
+			mountOpts:          "ro,relatime",
+			installDirWritable: false,
+			wantExit:           0,
+			wantSubstrings:     []string{"Immutable filesystem detected (read-only /usr/local/bin). Using", "Preflight checks passed"},
+			wantNoWrites:       true,
+		},
+		{
+			name:               "ordinary-linux-preflight-with-data-stays-standard",
+			args:               []string{"--preflight-only", "--url", "https://pulse.example.invalid:7655", "--token", "0123456789abcdef"},
+			euid:               "1000",
+			hostname:           "debian-host",
+			hasDataDir:         true,
+			useFindmnt:         true,
+			mountOpts:          "rw,relatime",
+			installDirWritable: false,
+			wantExit:           0,
+			wantSubstrings:     []string{"Preflight checks passed"},
+			forbidSubstrings:   []string{"TrueNAS", "Immutable filesystem detected"},
+			wantNoWrites:       true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			etcDir := filepath.Join(root, "etc")
+			usrDir := filepath.Join(root, "usr")
+			installDir := filepath.Join(usrDir, "local", "bin")
+			dataDir := filepath.Join(root, "data")
+			stateDir := filepath.Join(root, "var", "lib", "pulse-agent")
+			systemdDir := filepath.Join(etcDir, "systemd", "system")
+			toolsDir := filepath.Join(root, "tools")
+			mustMkdirAll(t, etcDir, installDir, stateDir, systemdDir, toolsDir)
+			if tc.hasDataDir {
+				mustMkdirAll(t, filepath.Join(dataDir, "pulse-agent"))
+			}
+			if tc.hasBootstrapScript {
+				mustWrite(t, filepath.Join(dataDir, "pulse-agent", "bootstrap-pulse-agent.sh"), "#!/bin/sh\n")
+			}
+			if tc.etcVersion != "" {
+				mustWrite(t, filepath.Join(etcDir, "version"), tc.etcVersion)
+			}
+			procMountsPath := filepath.Join(root, "proc-mounts")
+			if tc.procMounts != "" {
+				mustWrite(t, procMountsPath, strings.ReplaceAll(tc.procMounts, "__USR__", usrDir))
+			} else {
+				mustWrite(t, procMountsPath, "/dev/sda1 / ext4 rw,relatime 0 0\n")
+			}
+
+			// Minimal isolated PATH with standard binaries plus controlled doubles.
+			systemTools := []string{"awk", "basename", "cat", "chmod", "cp", "cut", "date", "df", "dirname", "grep", "head", "id", "ls", "mkdir", "mv", "rm", "sed", "sort", "stat", "tail", "tr", "wc"}
+			for _, name := range systemTools {
+				if p, lookErr := exec.LookPath(name); lookErr == nil {
+					if err := os.Symlink(p, filepath.Join(toolsDir, name)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			mustWrite(t, filepath.Join(toolsDir, "uname"), "#!/bin/sh\nif [ \"${1:-}\" = -m ]; then printf 'x86_64\\n'; else printf 'Linux\\n'; fi\n")
+			mustWrite(t, filepath.Join(toolsDir, "hostname"), "#!/bin/sh\nprintf '%s\\n' "+strconv.Quote(tc.hostname)+"\n")
+			mustWrite(t, filepath.Join(toolsDir, "systemctl"), "#!/bin/sh\nif [ \"$1\" = show ]; then exit 0; fi\nprintf 'systemctl %s\\n' \"$*\" >> "+strconv.Quote(filepath.Join(root, "calls.log"))+"\nexit 0\n")
+			mustWrite(t, filepath.Join(toolsDir, "curl"), `#!/bin/sh
+printf 'curl %s\n' "$*" >> `+strconv.Quote(filepath.Join(root, "calls.log"))+`
+headers=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -D) headers="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [ -n "$headers" ]; then
+  printf 'HTTP/1.1 200 OK\r\nX-Checksum-Sha256: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\r\n\r\n' > "$headers"
+fi
+exit 0
+`)
+			if tc.useFindmnt {
+				mustWrite(t, filepath.Join(toolsDir, "findmnt"), "#!/bin/sh\nprintf '%s\\n' "+strconv.Quote(tc.mountOpts)+"\n")
+			}
+			realMktemp, err := exec.LookPath("mktemp")
+			if err != nil {
+				t.Fatal(err)
+			}
+			writableFlag := "0"
+			if tc.installDirWritable {
+				writableFlag = "1"
+			}
+			mustWrite(t, filepath.Join(toolsDir, "mktemp"), `#!/bin/sh
+if [ "$#" -ge 1 ]; then
+  case "$1" in
+    `+installDir+`/.pulse-write-test.*)
+      printf 'write-probe %s\n' "$1" >> `+strconv.Quote(filepath.Join(root, "writes.log"))+`
+      if [ "`+writableFlag+`" != "1" ]; then
+        exit 1
+      fi
+      ;;
+  esac
+fi
+exec `+strconv.Quote(realMktemp)+` "$@"
+`)
+			mustWrite(t, filepath.Join(toolsDir, "touch"), "#!/bin/sh\nprintf 'touch %s\\n' \"$*\" >> "+strconv.Quote(filepath.Join(root, "writes.log"))+"\nexit 1\n")
+
+			// Relocate only fixed host paths and EUID check in the disposable copy.
+			relocated := baseScript
+			replacements := [][2]string{
+				{`DEFAULT_INSTALL_DIR="/usr/local/bin"`, `DEFAULT_INSTALL_DIR=` + strconv.Quote(installDir)},
+				{`TRUENAS_DEFAULT_STATE_DIR="/data/pulse-agent"`, `TRUENAS_DEFAULT_STATE_DIR=` + strconv.Quote(filepath.Join(dataDir, "pulse-agent"))},
+				{`DEFAULT_STATE_DIR="/var/lib/pulse-agent"`, `DEFAULT_STATE_DIR=` + strconv.Quote(stateDir)},
+				{`SAFE_PROFILE_COLLECTOR_UNIT="/etc/systemd/system/${AGENT_NAME}.service"`, `SAFE_PROFILE_COLLECTOR_UNIT=` + strconv.Quote(filepath.Join(systemdDir, "pulse-agent.service"))},
+				{`ACTION_RUNNER_SERVICE_UNIT="/etc/systemd/system/${ACTION_RUNNER_NAME}.service"`, `ACTION_RUNNER_SERVICE_UNIT=` + strconv.Quote(filepath.Join(systemdDir, "pulse-agent-runner.service"))},
+				{`PRIVILEGED_HELPER_SERVICE_UNIT="/etc/systemd/system/${PRIVILEGED_HELPER_NAME}.service"`, `PRIVILEGED_HELPER_SERVICE_UNIT=` + strconv.Quote(filepath.Join(systemdDir, "pulse-agent-helper.service"))},
+				{`PRIVILEGED_HELPER_SOCKET_UNIT="/etc/systemd/system/${PRIVILEGED_HELPER_NAME}.socket"`, `PRIVILEGED_HELPER_SOCKET_UNIT=` + strconv.Quote(filepath.Join(systemdDir, "pulse-agent-helper.socket"))},
+				{`/etc/truenas-version`, filepath.Join(etcDir, "truenas-version")},
+				{`/etc/version`, filepath.Join(etcDir, "version")},
+				{`/data/ix-applications`, filepath.Join(dataDir, "ix-applications")},
+				{`/etc/ix-apps.d`, filepath.Join(etcDir, "ix-apps.d")},
+				{`/etc/ix.rc.d`, filepath.Join(etcDir, "ix.rc.d")},
+				{`/data/pulse-agent/bootstrap-pulse-agent.sh`, filepath.Join(dataDir, "pulse-agent", "bootstrap-pulse-agent.sh")},
+				{`[[ -d /data ]]`, `[[ -d ` + strconv.Quote(dataDir) + ` ]]`},
+				{`/usr/syno`, filepath.Join(usrDir, "syno")},
+				{`/etc/unraid-version`, filepath.Join(etcDir, "unraid-version")},
+				{`/boot/config/plugins`, filepath.Join(root, "boot", "config", "plugins")},
+				{`/sbin/getcfg`, filepath.Join(root, "sbin", "getcfg")},
+				{`/etc/config/qpkg.conf`, filepath.Join(etcDir, "config", "qpkg.conf")},
+				{`/proc/mounts`, procMountsPath},
+				{`if [[ $EUID -ne 0 && "$PREFLIGHT_ONLY" != "true" ]]; then`, `if [[ ${TEST_EUID:-$EUID} -ne 0 && "$PREFLIGHT_ONLY" != "true" ]]; then`},
+				{`if [[ $EUID -eq 0 && "$PREFLIGHT_ONLY" != "true" ]]; then`, `if [[ ${TEST_EUID:-$EUID} -eq 0 && "$PREFLIGHT_ONLY" != "true" ]]; then`},
+			}
+			for _, pair := range replacements {
+				if !strings.Contains(relocated, pair[0]) {
+					t.Fatalf("expected pattern %q in scripts/install.sh", pair[0])
+				}
+				relocated = strings.ReplaceAll(relocated, pair[0], pair[1])
+			}
+			scriptPath := filepath.Join(root, "install.sh")
+			mustWrite(t, scriptPath, relocated)
+
+			cmd := exec.Command("bash", append([]string{scriptPath}, tc.args...)...)
+			cmd.Env = []string{
+				"PATH=" + toolsDir,
+				"HOME=" + root,
+				"TMPDIR=" + root,
+				"LC_ALL=C",
+				"TEST_EUID=" + tc.euid,
+			}
+			out, runErr := cmd.CombinedOutput()
+			gotExit := 0
+			if runErr != nil {
+				exitErr, ok := runErr.(*exec.ExitError)
+				if !ok {
+					t.Fatalf("exec failed: %v\n%s", runErr, out)
+				}
+				gotExit = exitErr.ExitCode()
+			}
+			if gotExit != tc.wantExit {
+				t.Fatalf("exit=%d want=%d\noutput:\n%s", gotExit, tc.wantExit, out)
+			}
+			for _, sub := range tc.wantSubstrings {
+				if !strings.Contains(string(out), sub) {
+					t.Fatalf("output missing %q:\n%s", sub, out)
+				}
+			}
+			for _, bad := range tc.forbidSubstrings {
+				if strings.Contains(string(out), bad) {
+					t.Fatalf("output unexpectedly contained %q:\n%s", bad, out)
+				}
+			}
+			if tc.wantNoWrites {
+				if writes, readErr := os.ReadFile(filepath.Join(root, "writes.log")); readErr == nil && len(writes) > 0 {
+					t.Fatalf("read-only inspect triggered write probes:\n%s", writes)
+				}
+			}
+			// Every refused safe-profile/least-privilege invocation must stop before network or service mutations.
+			if tc.wantExit == 16 {
+				if calls, readErr := os.ReadFile(filepath.Join(root, "calls.log")); readErr == nil && len(calls) > 0 {
+					t.Fatalf("early refusal still called curl/systemctl:\n%s", calls)
+				}
+			}
+		})
 	}
 }
