@@ -76,6 +76,40 @@ describe('storageBarPresentation', () => {
     });
   });
 
+  it('surfaces ZFS data errors even when pool state is ONLINE and R/W/C counters are zero', () => {
+    expect(
+      getStorageBarZfsSummary({
+        state: 'ONLINE',
+        scan: '',
+        readErrors: 0,
+        writeErrors: 0,
+        checksumErrors: 0,
+        dataErrors: 3,
+      } as any),
+    ).toEqual({
+      hasErrors: true,
+      isScrubbing: false,
+      isResilvering: false,
+      state: 'ONLINE',
+      scan: '',
+      errorSummary: '3 data errors (files may be damaged)',
+    });
+
+    expect(
+      getStorageBarZfsSummary({
+        state: 'ONLINE',
+        scan: '',
+        readErrors: 1,
+        writeErrors: 0,
+        checksumErrors: 2,
+        dataErrors: 1,
+      } as any),
+    ).toMatchObject({
+      hasErrors: true,
+      errorSummary: 'Errors: R:1 W:0 C:2 · 1 data error (files may be damaged)',
+    });
+  });
+
   it.each([
     ['scrub repaired 0B in 00:10:05 with 0 errors on Sun Dec 13 00:34:06 2026', false, false],
     ['resilvered 1.20G in 00:03:11 with 0 errors on Sun Dec 13 00:34:06 2026', false, false],

@@ -137,7 +137,9 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
                 </div>
               </Show>
               <Show when={zfsSummary()?.errorSummary}>
-                <div class={`${getZfsErrorTextClass()} mt-0.5`}>{zfsSummary()?.errorSummary}</div>
+                <div class={`${getZfsErrorTextClass()} mt-0.5 max-w-[240px] wrap-break-word`}>
+                  {zfsSummary()?.errorSummary}
+                </div>
               </Show>
             </div>
           </Show>

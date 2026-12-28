@@ -16,6 +16,7 @@ import {
   getStorageRecordZfsPool,
 } from '@/features/storageBackups/recordPresentation';
 import { resolveStorageRecordMetricResourceId } from '@/features/storageBackups/storageMetricsIdentity';
+import type { ZFSPool } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { formatBytes, formatPercent } from '@/utils/format';
 
@@ -86,11 +87,33 @@ export function getZfsScanTextClass(): string {
   return 'text-amber-700 dark:text-amber-300 italic';
 }
 
+export function hasZfsPoolErrors(
+  pool?: Pick<ZFSPool, 'readErrors' | 'writeErrors' | 'checksumErrors' | 'dataErrors'> | null,
+): boolean {
+  if (!pool) return false;
+  return (
+    (pool.readErrors || 0) > 0 ||
+    (pool.writeErrors || 0) > 0 ||
+    (pool.checksumErrors || 0) > 0 ||
+    (pool.dataErrors || 0) > 0
+  );
+}
+
 export function getZfsErrorSummary(
   readErrors: number,
   writeErrors: number,
   checksumErrors: number,
+  dataErrors = 0,
 ): string {
+  const hasIo = readErrors > 0 || writeErrors > 0 || checksumErrors > 0;
+  const dataLabel =
+    dataErrors > 0
+      ? `${dataErrors} ${dataErrors === 1 ? 'data error' : 'data errors'} (files may be damaged)`
+      : '';
+  if (hasIo && dataLabel) {
+    return `Errors: R:${readErrors} W:${writeErrors} C:${checksumErrors} · ${dataLabel}`;
+  }
+  if (dataLabel) return dataLabel;
   return `Errors: R:${readErrors} W:${writeErrors} C:${checksumErrors}`;
 }
 
@@ -249,7 +272,7 @@ export function buildStoragePoolDetailZfsSummary(
   const pool = getStorageRecordZfsPool(record);
   if (!pool) return null;
 
-  const hasErrors = pool.readErrors > 0 || pool.writeErrors > 0 || pool.checksumErrors > 0;
+  const hasErrors = hasZfsPoolErrors(pool);
 
   return {
     state: pool.state,
@@ -259,7 +282,12 @@ export function buildStoragePoolDetailZfsSummary(
         ? Math.max(0, pool.scanDetails.errors)
         : 0,
     errorSummary: hasErrors
-      ? getZfsErrorSummary(pool.readErrors, pool.writeErrors, pool.checksumErrors)
+      ? getZfsErrorSummary(
+          pool.readErrors || 0,
+          pool.writeErrors || 0,
+          pool.checksumErrors || 0,
+          pool.dataErrors || 0,
+        )
       : null,
     devices: (pool.devices || []).map((device) => ({
       name: device.name,

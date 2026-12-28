@@ -1,5 +1,6 @@
 import type { ZFSPool } from '@/types/api';
 import { formatBytes, formatPercent } from '@/utils/format';
+import { getZfsErrorSummary, hasZfsPoolErrors } from './storagePoolDetailPresentation';
 
 type StorageBarTooltipRow = {
   label: string;
@@ -73,7 +74,7 @@ export const getStorageBarZfsSummary = (zfsPool?: ZFSPool): StorageBarZfsSummary
   // The line stays after a scan ends: "scrub repaired 0B in 00:10:05 with 0
   // errors on ...", "resilvered 1.2G in ...", "scrub canceled on ...".
   const scanInProgress = /\b(in[ _]?progress|scanning|running)\b/i.test(scan);
-  const hasErrors = zfsPool.readErrors > 0 || zfsPool.writeErrors > 0 || zfsPool.checksumErrors > 0;
+  const hasErrors = hasZfsPoolErrors(zfsPool);
 
   return {
     hasErrors,
@@ -82,7 +83,12 @@ export const getStorageBarZfsSummary = (zfsPool?: ZFSPool): StorageBarZfsSummary
     state: zfsPool.state,
     scan: scan && scan !== 'none' ? scan : '',
     errorSummary: hasErrors
-      ? `Errors: R:${zfsPool.readErrors} W:${zfsPool.writeErrors} C:${zfsPool.checksumErrors}`
+      ? getZfsErrorSummary(
+          zfsPool.readErrors || 0,
+          zfsPool.writeErrors || 0,
+          zfsPool.checksumErrors || 0,
+          zfsPool.dataErrors || 0,
+        )
       : '',
   };
 };

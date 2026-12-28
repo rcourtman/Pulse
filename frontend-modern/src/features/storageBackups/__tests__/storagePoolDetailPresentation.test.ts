@@ -10,6 +10,7 @@ import {
   getZfsErrorSummary,
   getZfsErrorTextClass,
   getZfsScanTextClass,
+  hasZfsPoolErrors,
   resolveStoragePoolDetailChartTarget,
 } from '@/features/storageBackups/storagePoolDetailPresentation';
 
@@ -163,6 +164,43 @@ describe('storagePoolDetailPresentation', () => {
 
   it('formats zfs error summaries canonically', () => {
     expect(getZfsErrorSummary(1, 2, 3)).toBe('Errors: R:1 W:2 C:3');
+    expect(getZfsErrorSummary(0, 0, 0, 1)).toBe('1 data error (files may be damaged)');
+    expect(getZfsErrorSummary(0, 0, 0, 3)).toBe('3 data errors (files may be damaged)');
+    expect(getZfsErrorSummary(1, 0, 2, 3)).toBe(
+      'Errors: R:1 W:0 C:2 · 3 data errors (files may be damaged)',
+    );
+    expect(
+      hasZfsPoolErrors({ readErrors: 0, writeErrors: 0, checksumErrors: 0, dataErrors: 2 }),
+    ).toBe(true);
+    expect(
+      hasZfsPoolErrors({ readErrors: 0, writeErrors: 0, checksumErrors: 0, dataErrors: 0 }),
+    ).toBe(false);
+  });
+
+  it('includes dataErrors in pool detail summary and Worth checking even when R/W/C counters are zero', () => {
+    const damagedRecord = buildRecord({
+      details: {
+        zfsPool: {
+          state: 'ONLINE',
+          scan: 'none',
+          readErrors: 0,
+          writeErrors: 0,
+          checksumErrors: 0,
+          dataErrors: 2,
+          devices: [],
+        },
+      },
+    });
+    const summary = buildStoragePoolDetailZfsSummary(damagedRecord);
+    expect(summary?.errorSummary).toBe('2 data errors (files may be damaged)');
+    expect(
+      buildStoragePoolDrawerExceptionRows({
+        record: damagedRecord,
+        zfsSummary: summary,
+        linkedDisks: [],
+        getDiskHeat: () => null,
+      }).map((row) => [row.label, row.value, row.tone]),
+    ).toEqual([['Errors', '2 data errors (files may be damaged)', 'danger']]);
   });
 
   it('centralizes storage pool detail history ranges and chart target resolution', () => {
