@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "3d07648714ac180957cce113012f398cd59f8c26",
+  "verified_at": "2026-12-28T01:39:02Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/updateProgress.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/updateProgress.ts": "f63909b28a6d1654b5637d8269a124338e977ff4623b25e451742e04f96b011f"
+  },
+  "routes": [
+    "/software-updates",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1200,
+      "height": 850
+    },
+    {
+      "width": 390,
+      "height": 850
+    }
+  ],
+  "states": [
+    "UpdateProgress mixed manual actions (Compose git_proposed, confirmed Docker update, unconfirmed Host APT update, contradicted Docker update) with document-ingest-api expanded at 1200x850 and 390x850 light theme",
+    "Summary RecentlyUpdatedLine in mixed scenario (1 confirmed Docker update, 1 Compose git_proposed, 1 unconfirmed Host APT update, 1 failed update) at 1200x850 light theme",
+    "Summary RecentlyUpdatedLine in proposal-only scenario (single completed manual Compose git_proposed action) at 1200x850 and 390x850 light theme"
+  ],
+  "interactions": [
+    "Expanded the document-ingest-api Compose Git proposal row on UpdateProgress at 1200x850 and 390x850 and verified amber Not confirmed status, combined branch proposal and Compose application verification guidance, and Open the record link with zero horizontal overflow",
+    "Verified mixed Summary RecentlyUpdatedLine narrows from Pulse updated 2 containers and 1 machine today. 1 failed to Pulse updated nginx today. 1 failed",
+    "Verified proposal-only Summary RecentlyUpdatedLine is absent after the fix (previously showed Pulse updated document-ingest-api today) at 1200x850 and 390x850 with zero console or page errors"
+  ]
+}
