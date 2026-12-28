@@ -3,8 +3,10 @@ import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertsAPI } from '@/api/alerts';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
+import { setOrgID } from '@/utils/apiClient';
 
 import { isAlertSnoozed, useAlertSnoozeState } from '../useAlertSnoozeState';
 
@@ -34,7 +36,10 @@ describe('useAlertSnoozeState', () => {
     vi.clearAllMocks();
   });
 
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    setOrgID(null);
+    vi.useRealTimers();
+  });
 
   it('optimistically snoozes and resumes the canonical operational record', async () => {
     const [alerts] = createSignal([makeAlert()]);
@@ -155,5 +160,169 @@ describe('useAlertSnoozeState', () => {
     await result.handleUnsnooze(result.effectiveAlerts()[0]);
     setAlerts([makeAlert()]);
     expect(isAlertSnoozed(result.effectiveAlerts()[0])).toBe(false);
+  });
+
+  it('ignores a failed snooze rollback and stale error toast after switching organizations', async () => {
+    setOrgID('org-alpha');
+    const [alerts, setAlerts] = createSignal([makeAlert()]);
+    const updateAlert = vi.fn();
+    let rejectSnooze!: (error: Error) => void;
+    vi.mocked(AlertsAPI.snooze).mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectSnooze = reject;
+        }),
+    );
+    const { result } = renderHook(() => useAlertSnoozeState({ alerts, updateAlert }));
+
+    const pending = result.handleSnooze(alerts()[0], new Date('2026-08-27T14:00:00Z'));
+    expect(result.processing().has('cpu:vm/100')).toBe(true);
+    expect(isAlertSnoozed(result.effectiveAlerts()[0])).toBe(true);
+
+    // Switch to another organization whose alert shares the same ID and is already snoozed.
+    const betaSnoozed: Alert = {
+      ...makeAlert(),
+      resourceName: 'beta-vm-100',
+      operationalRecord: {
+        id: 'alert:cpu:vm/100',
+        canonicalSpecId: 'cpu',
+        subjectResourceId: 'vm/100',
+        state: 'suppressed',
+        severity: 'warning',
+        firstObservedAt: '2026-08-27T11:00:00Z',
+        lastObservedAt: '2026-08-27T11:55:00Z',
+        stateChangedAt: '2026-08-27T11:55:00Z',
+        evidenceIds: [],
+        causeKey: 'cpu:vm/100',
+        relatedResourceIds: [],
+        suppression: {
+          at: '2026-08-27T11:55:00Z',
+          by: 'operator:beta',
+          reason: 'user_snooze',
+          expiresAt: '2026-08-27T16:00:00Z',
+        },
+      },
+    };
+    setOrgID('org-beta');
+    setAlerts([betaSnoozed]);
+    eventBus.emit('org_switched', 'org-beta');
+    updateAlert.mockClear();
+
+    expect(result.processing().size).toBe(0);
+    expect(isAlertSnoozed(result.effectiveAlerts()[0])).toBe(true);
+
+    rejectSnooze(new Error('alpha backend failed'));
+    await pending;
+
+    expect(updateAlert).not.toHaveBeenCalled();
+    expect(notificationStore.error).not.toHaveBeenCalled();
+    expect(notificationStore.success).not.toHaveBeenCalled();
+    expect(isAlertSnoozed(result.effectiveAlerts()[0])).toBe(true);
+  });
+
+  it('ignores a failed resume rollback and error toast after unmount', async () => {
+    const snoozedAlert: Alert = {
+      ...makeAlert(),
+      operationalRecord: {
+        id: 'alert:cpu:vm/100',
+        canonicalSpecId: 'cpu',
+        subjectResourceId: 'vm/100',
+        state: 'suppressed',
+        severity: 'critical',
+        firstObservedAt: '2026-08-27T11:00:00Z',
+        lastObservedAt: '2026-08-27T11:55:00Z',
+        stateChangedAt: '2026-08-27T11:55:00Z',
+        evidenceIds: [],
+        causeKey: 'cpu:vm/100',
+        relatedResourceIds: [],
+        suppression: {
+          at: '2026-08-27T11:55:00Z',
+          by: 'operator:alpha',
+          reason: 'user_snooze',
+          expiresAt: '2026-08-27T16:00:00Z',
+        },
+      },
+    };
+    const [alerts] = createSignal([snoozedAlert]);
+    const updateAlert = vi.fn();
+    let rejectUnsnooze!: (error: Error) => void;
+    vi.mocked(AlertsAPI.unsnooze).mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectUnsnooze = reject;
+        }),
+    );
+    const { result, cleanup } = renderHook(() => useAlertSnoozeState({ alerts, updateAlert }));
+
+    const pending = result.handleUnsnooze(alerts()[0]);
+    cleanup();
+    updateAlert.mockClear();
+
+    rejectUnsnooze(new Error('offline'));
+    await pending;
+
+    expect(updateAlert).not.toHaveBeenCalled();
+    expect(notificationStore.error).not.toHaveBeenCalled();
+  });
+
+  it('suppresses stale diagnosis refresh and success toast across org round-trips', async () => {
+    setOrgID('org-alpha');
+    const [alerts] = createSignal([makeAlert()]);
+    const updateAlert = vi.fn();
+    const refreshDeliveryDiagnoses = vi.fn().mockResolvedValue(undefined);
+    let resolveSnooze!: (value: { success: boolean; snoozedUntil: string }) => void;
+    vi.mocked(AlertsAPI.snooze).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSnooze = resolve;
+        }),
+    );
+    const { result } = renderHook(() =>
+      useAlertSnoozeState({ alerts, updateAlert, refreshDeliveryDiagnoses }),
+    );
+
+    const pending = result.handleSnooze(alerts()[0], new Date('2026-08-27T14:00:00Z'));
+
+    // Switching away and back still retires the earlier scope version.
+    setOrgID('org-beta');
+    eventBus.emit('org_switched', 'org-beta');
+    setOrgID('org-alpha');
+    eventBus.emit('org_switched', 'org-alpha');
+
+    resolveSnooze({ success: true, snoozedUntil: '2026-08-27T14:00:00.000Z' });
+    await pending;
+
+    expect(refreshDeliveryDiagnoses).not.toHaveBeenCalled();
+    expect(notificationStore.success).not.toHaveBeenCalled();
+  });
+
+  it('suppresses the success toast when the org switches during diagnosis refresh', async () => {
+    setOrgID('org-alpha');
+    const [alerts] = createSignal([makeAlert()]);
+    const updateAlert = vi.fn();
+    let resolveDiagnoses!: () => void;
+    const refreshDeliveryDiagnoses = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveDiagnoses = resolve;
+        }),
+    );
+    vi.mocked(AlertsAPI.snooze).mockResolvedValueOnce({
+      success: true,
+      snoozedUntil: '2026-08-27T14:00:00.000Z',
+    });
+    const { result } = renderHook(() =>
+      useAlertSnoozeState({ alerts, updateAlert, refreshDeliveryDiagnoses }),
+    );
+
+    const pending = result.handleSnooze(alerts()[0], new Date('2026-08-27T14:00:00Z'));
+    await vi.waitFor(() => expect(refreshDeliveryDiagnoses).toHaveBeenCalledTimes(1));
+
+    setOrgID('org-beta');
+    eventBus.emit('org_switched', 'org-beta');
+    resolveDiagnoses();
+    await pending;
+
+    expect(notificationStore.success).not.toHaveBeenCalled();
   });
 });
