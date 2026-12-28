@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   rounds: null as unknown,
   postures: [] as unknown[],
   postureError: false,
+  updates: [] as unknown[],
   canReadInfrastructure: true,
   alertsRead: (() => 'ready') as () => string,
   refreshAlerts: vi.fn(),
@@ -75,6 +76,13 @@ vi.mock('@/stores/sessionSettingsCapabilities', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/stores/sessionSettingsCapabilities')>()),
   sessionCanReadInfrastructureSettings: () => state.canReadInfrastructure,
   sessionCanReadNotificationHealth: () => false,
+}));
+
+vi.mock('@/stores/patrolUpdates', () => ({
+  patrolUpdatesStore: { use: () => {}, subjects: () => state.updates, stopped: () => false },
+}));
+vi.mock('@/stores/updateActions', () => ({
+  updateActionsStore: { use: () => {}, all: () => [] },
 }));
 
 const now = Date.now();
@@ -135,6 +143,7 @@ describe('SummarySurface', () => {
     state.rounds = null;
     state.postureError = false;
     state.postures = [{ subjectResourceId: 'vm-2', state: 'protected' }];
+    state.updates = [];
     state.canReadInfrastructure = true;
     state.alertsRead = () => 'ready';
     state.refreshAlerts.mockClear();
@@ -153,6 +162,28 @@ describe('SummarySurface', () => {
     setRead('ready');
     expect(screen.getByRole('heading', { name: 'Nothing needs you' })).toBeInTheDocument();
     expect(screen.getByTestId('summary-running')).toHaveTextContent('running well');
+  });
+
+  it('says in one line what Pulse has updated, and nothing otherwise', () => {
+    const updated = (name: string) => ({
+      resource_id: name,
+      name,
+      type: 'app-container',
+      status: { waiting: 0 },
+      plan: {
+        days: [],
+        last_run: { at: new Date().toISOString(), state: 'installed', summary: '' },
+      },
+    });
+    open();
+    expect(screen.queryByTestId('summary-recently-updated')).toBeNull();
+    cleanup();
+    state.updates = ['a', 'b', 'c'].map(updated);
+    open();
+    expect(screen.getByRole('link', { name: 'Pulse updated 3 containers today' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^\/(software-updates|patrol)$/),
+    );
   });
 
   it('says so when the alerts cannot be read, and offers to try again', () => {

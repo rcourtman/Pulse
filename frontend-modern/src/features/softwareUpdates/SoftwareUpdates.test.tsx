@@ -11,13 +11,23 @@ const [resources, setResources] = createSignal<Resource[]>([]);
 const [loading, setLoading] = createSignal(false);
 const [error, setError] = createSignal(false);
 const refetch = vi.fn(async () => []);
-const { patrolHold } = vi.hoisted(() => ({
+const { patrolHold, planned } = vi.hoisted(() => ({
   patrolHold: {
     current: undefined as undefined | { label: string; detail: string; held: boolean },
   },
+  planned: { read: (): unknown[] => [] },
 }));
 vi.mock('@/stores/patrolUpdates', () => ({
-  patrolUpdatesStore: { use: () => undefined, forResource: () => patrolHold.current },
+  patrolUpdatesStore: {
+    use: () => undefined,
+    forResource: () => patrolHold.current,
+    subjects: () => planned.read(),
+    stopped: () => false,
+  },
+}));
+const { refreshActions } = vi.hoisted(() => ({ refreshActions: vi.fn() }));
+vi.mock('@/stores/updateActions', () => ({
+  updateActionsStore: { use: () => undefined, all: () => [], refresh: refreshActions },
 }));
 vi.mock('@solidjs/router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@solidjs/router')>()),
@@ -46,6 +56,7 @@ afterEach(() => {
   localStorage.clear();
   planAction.mockReset();
   patrolHold.current = undefined;
+  planned.read = () => [];
   syncSessionPresentationPolicy({
     requiresAuth: false,
     settingsCapabilities: { infrastructureRead: true } as never,
@@ -692,5 +703,91 @@ describe('Software updates', () => {
     setResources([server(0)]);
     expect(await screen.findByText(/No updates found in local lists/)).toBeTruthy();
     expect(screen.queryByText(/Remote commands can stay off/)).toBeNull();
+  });
+});
+
+describe('Following updates', () => {
+  const container = (id: string, plan: object, status: object) => ({
+    resource_id: id,
+    name: id,
+    type: 'app-container',
+    status: { waiting: 1, ...status },
+    plan: {
+      days: [],
+      start_minute: 180,
+      end_minute: 300,
+      timezone: 'UTC',
+      backup_days: 0,
+      revision: 1,
+      ...plan,
+    },
+  });
+  const started = new Date(Date.now() - 60_000).toISOString();
+  const table = () => screen.getByRole('table', { name: 'Update progress' });
+
+  it('stays away while there is nothing to follow', () => {
+    setResources([server(2)]);
+    render(() => <SoftwareUpdates />);
+    expect(screen.queryByTestId('update-progress')).toBeNull();
+  });
+
+  it('moves a container from updating to finished and keeps its row open', () => {
+    const packages = ['ghcr.io/example/web@sha256:abc'];
+    const [subjects, setSubjects] = createSignal<unknown[]>([
+      container('web', { progress: { started_at: started, packages } }, { installing: true }),
+    ]);
+    planned.read = subjects;
+    setResources([server(2)]);
+    render(() => <SoftwareUpdates />);
+    expect(table()).toHaveTextContent('Updating');
+    fireEvent.click(screen.getByRole('button', { name: /web/, expanded: false }));
+    expect(table()).toHaveTextContent('Patrol is installing updates now.');
+    expect(table()).toHaveTextContent(packages[0]);
+
+    const last_run = { at: started, state: 'installed', summary: 'It still worked.' };
+    setSubjects([container('web', { last_run }, { waiting: 0 })]);
+    expect(table()).toHaveTextContent('Updated');
+    expect(table()).toHaveTextContent('It still worked.');
+    expect(screen.getByRole('status')).toHaveTextContent('1 done');
+
+    setSubjects([]);
+    expect(screen.queryByTestId('update-progress')).toBeNull();
+  });
+
+  it('follows on another page only what that page lists', () => {
+    planned.read = () => [
+      container('app', {}, { due: true }),
+      container('elsewhere', {}, { due: true }),
+    ];
+    const app = {
+      ...server(0),
+      id: 'app',
+      type: 'app-container',
+      agent: undefined,
+      docker: { updateStatus: { updateAvailable: true, lastChecked: started } },
+    } as unknown as Resource;
+    setResources([app, server(2)]);
+    const page = render(() => <SoftwareUpdates page="docker" />);
+    expect(table()).toHaveTextContent('app');
+    expect(table()).not.toHaveTextContent('elsewhere');
+    page.unmount();
+    render(() => <SoftwareUpdates />);
+    expect(table()).toHaveTextContent('elsewhere');
+  });
+
+  it('shortens a long queue, but never what failed', () => {
+    const failed = { stopped: true, last_run: { at: started, state: 'failed', summary: '' } };
+    planned.read = () => [
+      ...Array.from({ length: 7 }, (_, index) => container('queued' + index, {}, { due: true })),
+      ...Array.from({ length: 6 }, (_, index) => container('broken' + index, failed, {})),
+    ];
+    setResources([server(2)]);
+    render(() => <SoftwareUpdates />);
+    expect(screen.getAllByText('Failed')).toHaveLength(6);
+    expect(screen.getAllByText('Waiting its turn')).toHaveLength(5);
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }));
+    expect(screen.getAllByText('Waiting its turn')).toHaveLength(7);
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+    expect(screen.getAllByText('Waiting its turn')).toHaveLength(5);
   });
 });
