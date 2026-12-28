@@ -4,6 +4,7 @@ package alerts
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -504,4 +505,174 @@ func TestPackageUpdateInterruptions(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPackageUpdatesAcrossContainerRelinks(t *testing.T) {
+	m := NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(m.Stop)
+	cfg := m.GetConfig()
+	cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = true, ActivationActive, 1, true
+	m.UpdateConfig(cfg)
+	adapter := u.NewMonitorAdapter(u.NewRegistry(u.NewMemoryStore()))
+	now := time.Now().UTC()
+	const id = "cluster-a-node-1-601"
+	node := &models.HostPackageUpdateStatus{Manager: "apt", Supported: true, PendingCount: 1, CheckedAt: now, Packages: []models.HostPackageUpdate{{Name: "openssl", Security: true}}}
+	s := models.StateSnapshot{Containers: []models.Container{{ID: id, VMID: 601, Name: "web", Node: "node-1", Instance: "pve-a", Type: "lxc", Status: "running", LastSeen: now, PackageUpdates: node}}}
+	agent := models.Host{ID: "agent-lxc-601", Hostname: "inside", LinkedContainerID: id, Status: "online", LastSeen: now, APTCheckState: "enabled"}
+	starts := map[string]time.Time{}
+	syncRows := func(phase string, want int) {
+		t.Helper()
+		if !adapter.TryReplaceRegistryForRead(s, 0, nil) {
+			t.Fatal("generation not replaced")
+		}
+		rows := adapter.GetAll()
+		if len(rows) != 1+len(s.Hosts) {
+			t.Fatalf("%s: unexpected inventory: %d", phase, len(rows))
+		}
+		for range 2 {
+			m.SyncPackageUpdateAlerts(rows)
+			active := m.GetActiveAlerts()
+			if len(active) != want {
+				t.Fatalf("%s: got %d alerts, want %d", phase, len(active), want)
+			}
+			for _, a := range active {
+				if start, ok := starts[a.ID]; ok && !a.StartTime.Equal(start) {
+					t.Fatalf("%s: reopened %s", phase, a.ID)
+				}
+				starts[a.ID] = a.StartTime
+			}
+			if len(starts) != 2 {
+				t.Fatalf("%s: changed alert identity", phase)
+			}
+			slices.Reverse(rows)
+		}
+	}
+	syncRows("node", 2)
+	s.Hosts = []models.Host{agent}
+	syncRows("missing", 2)
+	h := &s.Hosts[0]
+	h.PackageUpdates = &models.HostPackageUpdateStatus{Manager: "apt", Supported: true, CheckedAt: now.Add(-time.Hour), APTRefreshMarkerAt: now.Add(-2 * time.Hour)}
+	syncRows("older zero", 2)
+	h.PackageUpdates.CheckedAt = now.Add(time.Minute)
+	h.Status = "offline"
+	syncRows("offline", 2)
+	h.Status = "online"
+	h.PackageUpdates.Error = "failed"
+	syncRows("failure", 2)
+	h.PackageUpdates = nil
+	h.APTCheckState = "disabled"
+	syncRows("off", 2)
+	h.StorageCleanup = &models.HostStorageCleanupStatus{Provider: "apt-package-cache", Supported: true}
+	syncRows("off with cleanup", 2)
+	s.Hosts = nil
+	syncRows("unlinked", 2)
+	s.Hosts = []models.Host{agent}
+	syncRows("relinked", 2)
+	s.Hosts[0].APTCheckState = "disabled"
+	node.CheckedAt = now.Add(2 * time.Minute)
+	node.PendingCount, node.Packages = 0, nil
+	syncRows("node recovery", 0)
+}
+
+func TestPackageUpdateLinkedThresholds(t *testing.T) {
+	for _, lowerAgent := range []bool{true, false} {
+		for _, warm := range []bool{true, false} {
+			m := NewManagerWithDataDir(t.TempDir())
+			t.Cleanup(m.Stop)
+			cfg := m.GetConfig()
+			cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = true, ActivationActive, 10, true
+			m.UpdateConfig(cfg)
+			now := time.Now().Add(-time.Hour)
+			agent := packageMachine(now, 11)
+			agent.Agent.LinkedContainerID = "site:node:200"
+			agent.Agent.PackageUpdates.Packages = []u.AgentPackageUpdate{{Name: "openssl", Security: true}}
+			node := *agent.Agent.PackageUpdates
+			guest := u.Resource{ID: "ct-200", Name: "web", Type: u.ResourceTypeSystemContainer, Status: u.StatusOnline, Proxmox: &u.ProxmoxData{SourceID: agent.Agent.LinkedContainerID, VMID: 200, PackageUpdates: &node}}
+			low, high := &node, agent.Agent.PackageUpdates
+			if lowerAgent {
+				low, high = high, low
+			}
+			rows := []u.Resource{guest, agent}
+			starts := map[string]time.Time{}
+			check := func(phase string) {
+				t.Helper()
+				for range 2 {
+					m.SyncPackageUpdateAlerts(rows)
+					alerts := m.GetActiveAlerts()
+					if len(alerts) != 2 || len(m.GetRecentlyResolved()) != 0 {
+						t.Fatalf("%s lowerAgent=%t warm=%t active=%d resolved=%d", phase, lowerAgent, warm, len(alerts), len(m.GetRecentlyResolved()))
+					}
+					for _, a := range alerts {
+						if start, ok := starts[a.ID]; ok {
+							if !start.Equal(a.StartTime) || !a.Acknowledged {
+								t.Fatalf("%s replaced %s", phase, a.ID)
+							}
+						} else {
+							starts[a.ID] = a.StartTime
+							if err := m.AcknowledgeAlert(a.ID, "operator"); err != nil {
+								t.Fatal(err)
+							}
+						}
+					}
+					if len(starts) != 2 {
+						t.Fatalf("%s changed IDs", phase)
+					}
+					slices.Reverse(rows)
+				}
+			}
+			if warm {
+				check("initial")
+				low.CheckedAt = now.Add(time.Minute)
+				check("low newer")
+				high.CheckedAt = now.Add(2 * time.Minute)
+				check("high newer")
+			}
+			low.CheckedAt = now.Add(3 * time.Minute)
+			low.PendingCount = 2
+			check("below minimum")
+			low.Packages = []u.AgentPackageUpdate{{Name: "vim"}}
+			check("partial")
+			low.PendingCount, low.Packages = 0, nil
+			check("one zero")
+			high.PendingCount, high.Packages = 0, nil
+			high.CheckedAt = now.Add(-time.Minute)
+			check("delayed zero")
+			high.CheckedAt = now.Add(4 * time.Minute)
+			m.SyncPackageUpdateAlerts(rows)
+			if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 2 {
+				t.Fatal("expected both recoveries")
+			}
+		}
+	}
+}
+
+func TestLinkedPackagePolicyDoesNotLendGuestEvidence(t *testing.T) {
+	m := NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(m.Stop)
+	cfg := m.GetConfig()
+	cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = true, ActivationActive, 1, true
+	m.UpdateConfig(cfg)
+	now := time.Now()
+	agent := packageMachine(now, 0)
+	agent.Agent.LinkedContainerID = "lab:node:200"
+	guest := u.Resource{ID: "ct-200", Name: "web", Type: u.ResourceTypeSystemContainer, Status: u.StatusOnline,
+		Tags: []string{"pulse-no-alerts"},
+		Proxmox: &u.ProxmoxData{SourceID: agent.Agent.LinkedContainerID, VMID: 200, PackageUpdates: &u.AgentPackageUpdateMeta{
+			Manager: "apt", Supported: true, CheckedAt: now, PendingCount: 1, Packages: []u.AgentPackageUpdate{{Name: "openssl", Security: true}},
+		}}}
+	check := func(want int) {
+		t.Helper()
+		m.SyncPackageUpdateAlerts([]u.Resource{guest, agent})
+		active := m.GetActiveAlerts()
+		if len(active) != want || len(m.GetRecentlyResolved()) != 0 {
+			t.Fatalf("active=%d want=%d resolved=%d", len(active), want, len(m.GetRecentlyResolved()))
+		}
+	}
+	check(0)
+	guest.Tags = nil
+	check(2)
+	guest.Tags = []string{"pulse-no-alerts"}
+	check(0)
+	agent.Agent.PackageUpdates.PendingCount = 1
+	check(1)
 }

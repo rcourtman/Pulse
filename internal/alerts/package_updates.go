@@ -237,6 +237,81 @@ func (m *Manager) packagePolicyAllowsNoLock(q alertPolicyQuery) bool {
 	return !policy.AllDisabled && !policy.Thresholds.Disabled
 }
 
+func packagePolicy(r *unifiedresources.Resource, id string) (alertPolicyQuery, string, string) {
+	node := unifiedResourceAlertNode(*r)
+	q := alertPolicyQuery{TypeKey: string(r.Type), ResourceID: id}
+	instance := unifiedResourceAlertInstance(*r, q.TypeKey)
+	if p := r.Proxmox; p != nil {
+		instance = p.Instance
+		if r.Type == unifiedresources.ResourceTypeAgent {
+			q.TypeKey = "node"
+		}
+	}
+	if isGuestThresholdResourceType(q.TypeKey) {
+		guest := guestSnapshotFromIdentity(id, r.Name, node, instance, q.TypeKey, string(r.Status))
+		if r.Proxmox != nil {
+			guest.VMID = r.Proxmox.VMID
+		}
+		guest.Tags = r.Tags
+		q.Guest = guest
+	}
+	return q, node, instance
+}
+
+type packageSource struct {
+	resource *unifiedresources.Resource
+	id       string
+	packageObservation
+}
+
+// Choose an occurrence per warning, not per report. A shorter list can
+// still have more security updates. Never sum overlapping inventories.
+func (m *Manager) linkedPackageSource(agent, guest packageSource, spec string, minimum uint32) packageSource {
+	var logs notificationPolicyDiagnostics
+	defer logs.emit()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	allowed := func(s packageSource) bool {
+		q, _, _ := packagePolicy(s.resource, s.id)
+		return !s.withdrawn && m.packagePolicyAllowsNoLock(q)
+	}
+	if !allowed(agent) {
+		return guest
+	}
+	if !allowed(guest) {
+		return agent
+	}
+
+	// Keep each clock independent. A delayed peer cannot provide recovery.
+	current := func(s packageSource) packageCount {
+		if !m.preparePackageCheckNoLock(s.id, s.check, &logs) {
+			return packageCount{}
+		}
+		return s.counted(spec)
+	}
+	a, g := current(agent), current(guest)
+	active := func(s packageSource) bool {
+		return m.hasActiveAlertNoLock(buildCanonicalStateID(s.id, s.id+spec))
+	}
+	// Prefer the agent on a tie, but keep an existing warning (including
+	// its acknowledgement) on its original resource across alternating polls.
+	owner := agent
+	if !active(agent) && (active(guest) || uint64(a.count) < uint64(minimum) && uint64(g.count) >= uint64(minimum)) {
+		owner = guest
+	}
+	count := a
+	if g.count > a.count {
+		count = g
+	}
+	count.known = a.known && g.known
+	if spec == securityUpdateSpec {
+		owner.security = count
+	} else {
+		owner.updates = count
+	}
+	return owner
+}
+
 // SyncPackageUpdateAlerts consumes a complete registry generation. Only a
 // complete count below the minimum produces a recovery event.
 func (m *Manager) SyncPackageUpdateAlerts(resources []unifiedresources.Resource) {
@@ -263,15 +338,22 @@ func (m *Manager) SyncPackageUpdateAlerts(resources []unifiedresources.Resource)
 
 	// An agent inside a guest reports as a machine of its own, and the warning
 	// belongs to that machine.
-	covered := make(map[string]bool)
+	covered := make(map[string]int)
+	containers := make(map[string]*unifiedresources.Resource)
 	for i := range resources {
+		r := &resources[i]
+		if r.Type == unifiedresources.ResourceTypeSystemContainer && r.Agent == nil && r.Proxmox != nil && r.Proxmox.PackageUpdates != nil && r.Proxmox.SourceID != "" {
+			containers[r.Proxmox.SourceID] = r
+		}
 		if a := resources[i].Agent; a != nil && resources[i].Type == unifiedresources.ResourceTypeAgent {
-			covered[a.LinkedVMID], covered[a.LinkedContainerID] = true, true
+			covered[a.LinkedVMID]++
+			covered[a.LinkedContainerID]++
 		}
 	}
 	delete(covered, "")
 
 	evaluated := make(map[string]bool)
+	duplicateKeys := make(map[string]bool)
 	seen := make(map[string]packageObservation)
 	for i := range resources {
 		r := &resources[i]
@@ -280,7 +362,7 @@ func (m *Manager) SyncPackageUpdateAlerts(resources []unifiedresources.Resource)
 		default:
 			continue
 		}
-		if r.Type != unifiedresources.ResourceTypeAgent && r.Proxmox != nil && covered[r.Proxmox.SourceID] {
+		if r.Type != unifiedresources.ResourceTypeAgent && r.Proxmox != nil && covered[r.Proxmox.SourceID] > 0 {
 			continue
 		}
 		id := unifiedresources.CanonicalResourceID(r.ID)
@@ -289,9 +371,27 @@ func (m *Manager) SyncPackageUpdateAlerts(resources []unifiedresources.Resource)
 		}
 		observation := observePackageUpdates(r, now)
 		seen[id] = observation
+		var guest packageSource
+		if r.Type == unifiedresources.ResourceTypeAgent && r.Agent != nil {
+			if ct := containers[r.Agent.LinkedContainerID]; ct != nil && covered[r.Agent.LinkedContainerID] == 1 {
+				if cid := unifiedresources.CanonicalResourceID(ct.ID); cid != "" && cid != id {
+					guest = packageSource{ct, cid, observePackageUpdates(ct, now)}
+					seen[cid] = guest.packageObservation
+				}
+			}
+		}
 		for spec, minimum := range minimums {
-			key := buildCanonicalStateID(id, id+spec)
-			if m.evaluatePackageUpdates(r, id, spec, minimum, observation, now) {
+			src := packageSource{r, id, observation}
+			if guest.resource != nil {
+				src = m.linkedPackageSource(src, guest, spec, minimum)
+				other := guest.id
+				if src.id == guest.id {
+					other = id
+				}
+				duplicateKeys[buildCanonicalStateID(other, other+spec)] = true
+			}
+			key := buildCanonicalStateID(src.id, src.id+spec)
+			if m.evaluatePackageUpdates(src.resource, src.id, spec, minimum, src.packageObservation, now) {
 				evaluated[key] = true
 			}
 		}
@@ -312,7 +412,7 @@ func (m *Manager) SyncPackageUpdateAlerts(resources []unifiedresources.Resource)
 				a.HeldAt = now
 			}
 		}()
-		if !m.packageAlertAllowedNoLock(a) || now.Sub(a.LastSeen) > packageAlertHold {
+		if duplicateKeys[key] || !m.packageAlertAllowedNoLock(a) || now.Sub(a.LastSeen) > packageAlertHold {
 			return false
 		}
 		previous, tracked := m.packageChecks[a.ResourceID]
@@ -350,23 +450,9 @@ func (m *Manager) evaluatePackageUpdates(r *unifiedresources.Resource, id, spec 
 		return false
 	}
 	name := unifiedResourceAlertName(*r)
-	node := unifiedResourceAlertNode(*r)
-	q := alertPolicyQuery{TypeKey: string(r.Type), ResourceID: id}
-	instance := unifiedResourceAlertInstance(*r, q.TypeKey)
-	if p := r.Proxmox; p != nil {
-		instance = p.Instance
-		if r.Type == unifiedresources.ResourceTypeAgent {
-			q.TypeKey = "node"
-		}
-	}
+	q, node, instance := packagePolicy(r, id)
 	meta := map[string]any{"resourceType": q.TypeKey}
-	if isGuestThresholdResourceType(q.TypeKey) {
-		guest := guestSnapshotFromIdentity(id, r.Name, node, instance, q.TypeKey, string(r.Status))
-		if r.Proxmox != nil {
-			guest.VMID = r.Proxmox.VMID
-		}
-		guest.Tags = r.Tags
-		q.Guest = guest
+	if guest, ok := q.Guest.(guestSnapshot); ok {
 		meta["guestVmid"] = guest.VMID
 		meta["tags"] = append([]string(nil), r.Tags...)
 	}
