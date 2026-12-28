@@ -295,11 +295,13 @@ func TestSetupTokenRegistrationFollowsItsOrganizationsPolicy(t *testing.T) {
 			time.Sleep(50 * time.Millisecond)
 			reached := accepted.Load() != before
 
-			monitor, err := router.mtMonitor.GetMonitor(tc.org)
+			// Registering restarts the organization's monitor in the background,
+			// so read the saved connection rather than ask for that monitor.
+			persistence, err := router.multiTenant.GetPersistence(tc.org)
 			if err != nil {
 				t.Fatal(err)
 			}
-			nodes, err := monitor.GetConfigPersistence().LoadNodesConfig()
+			nodes, err := persistence.LoadNodesConfig()
 			if err != nil {
 				t.Fatal(err)
 			}
