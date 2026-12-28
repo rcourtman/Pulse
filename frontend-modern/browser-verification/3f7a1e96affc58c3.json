@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "a66344af214d62de4898574093b2dfb0b53b341a",
+  "verified_at": "2026-12-28T05:13:26Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "87ce8677928b077b7b8bf57664f68674aad1dc18eb100f97177c1e4e8630f0c1",
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx": "c8b7564bfe7ae9768904fe0b81f695ab74adb909007757acf36f8e8cd6922a4e",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts": "d5f66b038d917c307ddf216564a8a18b42dfb9ec1866e9c0d07c42ac25083773"
+  },
+  "routes": [
+    "/standalone/machines",
+    "/alerts/overview",
+    "/alerts/history",
+    "/alerts/notifications",
+    "/alerts/notifications#notification-delivery-activity"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Compact and open alerts with two names differing only at the end, single and multiple rows open, read-only view",
+    "Snooze dialog and incident timeline, including loading, failure and recovery",
+    "Quiet hours, maintenance and repeated state changes, restart, release and recovery",
+    "Delivery warning with stopped and retrying notifications, destination error and recovery, healthy log and paused status reads"
+  ],
+  "interactions": [
+    "Hover, focus and open the named disclosure with Enter. Verify the full name, close with Space and check focus.",
+    "Open Snooze, confirm the entire subject, dismiss with Escape and an outside click. Check Timeline and retry.",
+    "Compare each displayed pause reason and deadline with the server before and after restart.",
+    "Follow both warning links. Check the first fix, filters, technical details, keyboard navigation, refresh, Back, Forward and reload."
+  ]
+}

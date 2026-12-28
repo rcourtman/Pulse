@@ -16,6 +16,7 @@ async function main() {
     viewport: { width: 1366, height: 900 },
     reducedMotion: 'reduce',
     locale: 'en-GB',
+    timezoneId: 'UTC',
   });
   const page = await context.newPage();
   await context.route('**/*', (route) =>
@@ -95,6 +96,98 @@ async function main() {
     });
     assert(readable, 'the first fix should be visible above the navigation without scrolling');
   }
+  // The compact row has a named disclosure. Only its controlled panel
+  // counts as the visible explanation, never the bell's screen reader text.
+  function alertRow(name) {
+    const toggle = page.getByRole('button', { name });
+    const row = page.locator('div[id^="alert-"]').filter({ has: toggle }).last();
+    const panel = row.locator('div[id$="-more"]');
+    return {
+      row,
+      panel,
+      async expand() {
+        await toggle.hover();
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+        await toggle.press('Enter');
+        await panel.waitFor();
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+        assert.equal(await toggle.getAttribute('aria-controls'), await panel.getAttribute('id'));
+      },
+      async collapse() {
+        await toggle.press('Space');
+        await panel.waitFor({ state: 'detached' });
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+        assert(await toggle.evaluate((el) => el === document.activeElement));
+      },
+    };
+  }
+
+  async function checkHolds() {
+    const history = {
+      quiet: 'flapping',
+      'still-quiet': 'still-quiet',
+      'pause-after-restart': 'after-restart',
+    }[label];
+    const held = page.getByRole('button', { name: /^More: held-(ongoing|clears), / });
+    const paused = page.locator('span[title^="Flapping: notifications paused until "]');
+    if (!history) {
+      const text = label === 'released' ? 'outside-window' : 'No active alerts';
+      await page.getByText(text, { exact: true }).first().waitFor();
+      assert.equal(await held.count(), 0);
+      assert.equal(await paused.count(), 0);
+      return;
+    }
+
+    const { diagnoses } = JSON.parse(fs.readFileSync(dir + '/' + history + '.json', 'utf8'));
+    const quiet = label !== 'pause-after-restart';
+    const flapping = label !== 'still-quiet';
+    if (quiet) await held.first().waitFor();
+    if (flapping) await paused.waitFor();
+    assert.equal(await held.count(), label === 'quiet' ? 2 : Number(quiet));
+    assert.equal(await paused.count(), Number(flapping));
+
+    async function checkRow(resource, stage) {
+      const alert = alertRow(new RegExp('^(More|Less): ' + resource + ', '));
+      const name = alert.row.getByRole('link', { name: resource, exact: true });
+      const diagnosis = diagnoses.find((d) => d.resourceId === 'agent:' + resource);
+      const cycling = stage === 'flapping';
+      // A scheduled hold is only shown inside the row. An unexpected
+      // flapping pause also marks the compact row with a crossed-out bell.
+      if (cycling) await alert.row.locator(paused).hover();
+      await alert.expand();
+      const reason = alert.panel.getByText(cycling ? /^Flapping:/ : /^Quiet hours until /);
+      await reason.hover();
+      if (cycling) {
+        assert.equal(await paused.getAttribute('title'), await reason.innerText());
+        assert.equal(await paused.innerText(), await reason.innerText());
+      } else {
+        assert.match(await reason.getAttribute('title'), /Pulse will check again/);
+      }
+      for (const [width, height] of overviewSizes) {
+        await page.setViewportSize({ width, height });
+        await record(stage, reason);
+        const fits = await name.evaluate(
+          (el) =>
+            el.clientWidth > 0 &&
+            el.scrollWidth <= el.clientWidth + 1 &&
+            el.scrollHeight <= el.clientHeight + 1,
+        );
+        assert(fits, 'the open alert truncates the affected resource name');
+        checkHold(stage, diagnosis, await reason.innerText(), await reason.boundingBox());
+      }
+      await alert.collapse();
+    }
+
+    if (flapping) await checkRow('cycling-node', 'flapping');
+    if (quiet) await checkRow('held-ongoing', 'quiet-hours');
+    if (label === 'quiet') await checkRow('held-clears', 'quiet-clears');
+  }
+  const overviewSizes = [
+    [1366, 900],
+    [820, 950],
+    [375, 812],
+    [320, 740],
+  ];
   async function mixedWarning(stage, checks) {
     await health.waitFor();
     const lead = health.getByText(/1 delivery failed/);
@@ -177,7 +270,9 @@ async function main() {
       if (await breakdown.count()) await record('guidance', breakdown);
       await record('activity', activity.getByRole('heading').first());
       if (full || label === 'warning') await checks.details(health);
-      const problems = activity.getByRole('button', { name: /^(Failures & retries|Active first$)/ });
+      const problems = activity.getByRole('button', {
+        name: /^(Failures & retries|Active first$)/,
+      });
       if (label === 'result' && scenario === '401') {
         assert.equal(await problems.getAttribute('aria-pressed'), 'true');
         assert.match(await activity.locator('li').first().innerText(), /Check the login/);
@@ -264,15 +359,7 @@ async function main() {
       await paused.waitFor();
       await held.waitFor();
       assert.doesNotMatch(await list.innerText(), /the queue replays it/);
-      const sizes =
-        label === 'quiet'
-          ? [
-              [1366, 900],
-              [820, 950],
-              [375, 812],
-              [320, 740],
-            ]
-          : [[1366, 900]];
+      const sizes = label === 'quiet' ? overviewSizes : [[1366, 900]];
       for (const [width, height] of sizes) {
         await page.setViewportSize({ width, height });
         await record('paused-history', paused);
@@ -289,62 +376,29 @@ async function main() {
     await page.waitForTimeout(650);
     await record('overview');
     if (label === 'warning-cleared') assert.equal(await health.count(), 0);
-    if (label === 'pause-after-restart') {
-      const pause = page.getByText(/^Flapping: notifications paused until \d/);
-      await pause.waitFor({ timeout: 8000 });
-      assert.equal(await pause.count(), 1);
-      await page.setViewportSize({ width: 320, height: 740 });
-      await record('flapping', pause);
+    if (
+      ['quiet', 'still-quiet', 'released', 'pause-after-restart', 'after-pause'].includes(label)
+    ) {
+      await checkHolds();
     }
-    if (label === 'quiet' || label === 'still-quiet') {
-      const held = page.getByText('held-ongoing', { exact: true }).first();
-      await held.waitFor();
-      const lines = page.getByText(/^Quiet hours until \d/);
-      const reason = lines.first();
-      await reason.waitFor({ timeout: 8000 });
-      assert.equal(await lines.count(), label === 'quiet' ? 2 : 1);
-      await reason.hover();
-      assert.match(await reason.getAttribute('title'), /Pulse will check again/);
-      const cycling = page.getByText(/^Flapping: notifications paused/);
-      assert.equal(await cycling.count(), label === 'quiet' ? 1 : 0);
-      for (const [width, height] of [
-        [1366, 900],
-        [820, 950],
-        [375, 812],
-        [320, 740],
-      ]) {
-        await page.setViewportSize({ width, height });
-        await record('quiet-hours', reason);
-        if (label === 'quiet') await record('flapping', cycling);
-      }
-    }
-    const warning = page
-      .getByText(/Open Alerts, Notifications and check Recent delivery activity/)
-      .first();
+    const warning = page.getByText(/Open Alerts, Notifications and check Recent delivery activity/);
     if (await warning.count()) await record('standing-warning', warning);
     if (label === 'warning' || label === 'causes') {
-      for (const [width, height] of [
-        [1366, 900],
-        [820, 950],
-        [375, 812],
-        [320, 740],
-      ]) {
+      const alert = alertRow(/^(More|Less): Pulse, Notification Delivery$/);
+      const review = { name: 'Review delivery activity', exact: true };
+      for (const [width, height] of overviewSizes) {
         await page.setViewportSize({ width, height });
-        const card = page
-          .locator('[id^="alert-"]')
-          .filter({
-            has: page.getByText('(Notification Delivery)', { exact: true }),
-          })
-          .last();
-        const more = card.getByRole('button', { name: 'More', exact: true });
-        await more.waitFor();
+        await alert.row.waitFor();
         await health.waitFor();
         assert.equal(await warning.count(), 0, 'the banner and alert repeated the warning');
-        assert.doesNotMatch(await card.innerText(), /Notification queued/);
-        assert.equal(await card.getByRole('link', { name: 'Review delivery activity' }).count(), 1);
+        assert.doesNotMatch(await alert.row.innerText(), /Notification queued/);
+        assert.equal(await health.getByRole('link', review).count(), 1);
+        assert.equal(await alert.row.getByRole('link', review).count(), 0);
         await record('compact-overview', health);
-        await more.press('Enter');
+        await alert.expand();
+        await alert.panel.getByRole('link', review).waitFor();
         await warning.waitFor();
+        assert.equal(await alert.panel.getByText(/Pulse stopped trying to send/).count(), 1);
         if (label === 'warning') await mixedWarning('overview-warning', checks);
         const message = await warning.innerText();
         assert.match(message, /Pulse stopped trying to send \d+ notification/);
@@ -352,7 +406,7 @@ async function main() {
           assert.match(message, /1 notification\. It is retrying 1 other notification\./);
         }
         await record('standing-warning', warning);
-        await card.getByRole('button', { name: 'Less', exact: true }).press('Space');
+        await alert.collapse();
         await warning.waitFor({ state: 'detached' });
       }
     }
@@ -372,6 +426,16 @@ async function main() {
     await browser.close();
   }
 }
+function checkHold(stage, diagnosis, message, bounds) {
+  const flapping = stage === 'flapping';
+  assert.match(diagnosis?.reason, flapping ? /^flapping$/ : /^quiet_hours(:|$)/);
+  const until = flapping ? diagnosis.suppressedUntil : diagnosis.quietHoursReplayAt;
+  const prefix = flapping ? 'Flapping: notifications paused until ' : 'Quiet hours until ';
+  const time = new Date(until).toISOString().slice(11, 16);
+  assert.equal(message, prefix + time, 'pause reason or deadline differs from the server');
+  assert(bounds && bounds.width > 1 && bounds.height > 1, 'pause reason is hidden');
+}
+
 // Verify the language at the point a person reads it. The receiver counts
 // and the API assertions are separate and cannot substitute for this check.
 function checkReadback(stage, rows, steps, label, scenario) {
@@ -476,7 +540,7 @@ function checkReadback(stage, rows, steps, label, scenario) {
     }
   }
 }
-module.exports = { checkReadback };
+module.exports = { checkHold, checkReadback };
 if (require.main === module) {
   main().catch((err) => {
     console.error(err);

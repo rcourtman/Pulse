@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { checkReadback } = require('../browser.cjs');
+const { checkHold, checkReadback } = require('../browser.cjs');
 
 const login = 'Check the login, token and permissions for this destination.';
 const certificate = 'Check that the certificate is trusted, current and matches the server name.';
@@ -12,6 +12,21 @@ function verify(...attempts) {
   const steps = attempts.map(([, text, insideDetails]) => ({ text, insideDetails }));
   checkReadback('problems', rows, steps, 'causes', 'actions');
 }
+
+test('the open alert must show the reason and deadline recorded by Pulse', () => {
+  const quiet = { reason: 'quiet_hours:performance', quietHoursReplayAt: '2026-05-15T08:00:00Z' };
+  const flap = { reason: 'flapping', suppressedUntil: '2026-05-15T09:14:30Z' };
+  const visible = { width: 180, height: 18 };
+  const paused = 'Flapping: notifications paused until 09:14';
+  checkHold('quiet-hours', quiet, 'Quiet hours until 08:00', visible);
+  checkHold('flapping', flap, paused, visible);
+  assert.throws(() => checkHold('quiet-hours', quiet, paused, visible), /pause reason/);
+  assert.throws(
+    () => checkHold('quiet-hours', quiet, 'Quiet hours until 09:00', visible),
+    /deadline/,
+  );
+  assert.throws(() => checkHold('flapping', flap, paused, { width: 1, height: 1 }), /hidden/);
+});
 
 test('only a repeated correction may move into the details of a later attempt', () => {
   const first = ['Authentication failure', login, false];

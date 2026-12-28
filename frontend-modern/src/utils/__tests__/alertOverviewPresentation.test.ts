@@ -294,24 +294,32 @@ describe('alertOverviewPresentation', () => {
   });
 
   it('returns canonical active alert card presentation', () => {
+    const closed = { acknowledged: false, processing: false, expanded: false };
     const resourceClassName = 'text-sm font-semibold truncate text-base-content';
-    expect(getAlertOverviewCardPresentation('critical', false, false)).toEqual({
+    expect(getAlertOverviewCardPresentation({ level: 'critical', ...closed })).toEqual({
       cardClassName: 'border-l-4 transition-all border-l-red-500 dark:border-l-red-500 bg-surface',
       iconClassName: 'mr-2 shrink-0 transition-all text-red-600 dark:text-red-400',
       resourceClassName,
     });
-    expect(getAlertOverviewCardPresentation('warning', true, true)).toEqual({
+    expect(
+      getAlertOverviewCardPresentation({
+        level: 'warning',
+        acknowledged: true,
+        processing: true,
+        expanded: false,
+      }),
+    ).toEqual({
       cardClassName: 'border-l-4 transition-all opacity-50 border-l-border bg-surface-alt',
       iconClassName: 'mr-2 shrink-0 transition-all text-green-600 dark:text-green-400',
       resourceClassName,
     });
-    expect(getAlertOverviewCardPresentation('info', false, false)).toEqual({
+    expect(getAlertOverviewCardPresentation({ level: 'info', ...closed })).toEqual({
       cardClassName:
         'border-l-4 transition-all border-l-blue-500 dark:border-l-blue-400 bg-surface',
       iconClassName: 'mr-2 shrink-0 transition-all text-blue-600 dark:text-blue-400',
       resourceClassName,
     });
-    expect(getAlertOverviewCardPresentation('notice', false, false)).toEqual({
+    expect(getAlertOverviewCardPresentation({ level: 'notice', ...closed })).toEqual({
       cardClassName:
         'border-l-4 transition-all border-l-yellow-500 dark:border-l-yellow-400 bg-surface',
       iconClassName: 'mr-2 shrink-0 transition-all text-yellow-600 dark:text-yellow-400',
@@ -330,6 +338,15 @@ describe('alertOverviewPresentation', () => {
     expect(getAlertOverviewSecondaryActionClass()).toBe(
       'min-h-11 px-3 py-1.5 text-xs font-medium border rounded-md transition-all bg-surface text-base-content border-border hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0',
     );
+  });
+
+  it('reveals the whole resource name when an alert opens', () => {
+    const state = { level: 'critical', acknowledged: false, processing: false };
+    const closed = getAlertOverviewCardPresentation({ ...state, expanded: false });
+    const open = getAlertOverviewCardPresentation({ ...state, expanded: true });
+    expect(closed.resourceClassName).toContain('truncate');
+    expect(open.resourceClassName).not.toContain('truncate');
+    expect(open.resourceClassName).toContain('wrap-anywhere');
   });
 
   it('keeps the Started run on the footer baseline (#2119)', () => {

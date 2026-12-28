@@ -57,7 +57,7 @@ describe('AlertSnoozeAction', () => {
     fireEvent.click(trigger);
 
     const dialog = screen.getByRole('dialog', { name: 'Snooze this alert' });
-    expect(within(dialog).getByText('vm-100 · CPU')).toBeInTheDocument();
+    expect(within(dialog).getByText('vm-100 · CPU')).toHaveClass('wrap-anywhere');
     const oneHour = within(dialog).getByRole('button', { name: /^For 1 hour\b/ });
     expect(oneHour).toHaveClass(
       'min-h-11',

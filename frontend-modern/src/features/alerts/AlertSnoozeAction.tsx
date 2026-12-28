@@ -115,7 +115,9 @@ export function AlertSnoozeAction(props: {
           <div class="p-5">
             <h2 class="text-lg font-semibold text-base-content">{getAlertOverviewSnoozeTitle()}</h2>
             <Show when={alertSubject()}>
-              {(subject) => <p class="mt-0.5 text-xs font-medium text-muted">{subject()}</p>}
+              {(subject) => (
+                <p class="mt-0.5 text-xs font-medium wrap-anywhere text-muted">{subject()}</p>
+              )}
             </Show>
             <p class="mt-1 text-sm text-muted">{getAlertOverviewSnoozeDescription()}</p>
             <div class="mt-4 grid gap-2" aria-busy={submittingPreset()}>
