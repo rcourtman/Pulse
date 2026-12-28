@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "e63bffd584e9ff7e884dd12aa89800b3c6a4da0c",
+  "verified_at": "2026-12-28T00:46:18Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/i18n/messages.de.ts": "24e7c99eeb65b0338ac6ef2f5b65b7e6ff80eccb02d44c17370588b7ec533bdf",
+    "frontend-modern/src/i18n/messages.es.ts": "04471994203f1fad8b7468b30a790a76130880870c2f1bba854c311cd1fa6110",
+    "frontend-modern/src/i18n/messages.fr.ts": "55a2dd3dd9edc6f9fda458af9c08ad759f96829a6247dea9d715c76d99a9b4d4",
+    "frontend-modern/src/i18n/messages.ts": "814e5e5217d49766a1884073556ddfd74bba01c369edeacfaff859c5066a7478"
+  },
+  "routes": [
+    "/",
+    "/proxmox/overview",
+    "/settings/system-general",
+    "/settings/security-overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 844
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Built app of the third simple start stage joined with main at b26b5f39, as a development build with simpleStart on. One fresh install waiting for its setup code, one connected to a simulated Proxmox server with six guests. No page scrolled sideways and none logged a page error.",
+    "The unlock page, Settings General and Security Overview in English, German, Spanish and French, at both sizes. The unlock page read correctly in each, and no page showed a message key.",
+    "The unlock page and Settings General had no accessibility violations in the light and dark themes. The Proxmox table on desktop still shows the contrast and label findings recorded before, in parts neither side of this merge changed for it.",
+    "Chromium emulation only. Simulated systems, no real ones."
+  ],
+  "interactions": [
+    "Entered a wrong setup code and read the message, with simpleStart on and off. Finished setup with the right one.",
+    "Chose Docker on the unlock page and saw its command alone.",
+    "Pressed Show all settings and Show fewer settings, and reloaded to see the choice kept.",
+    "Opened the folded filters on the Proxmox page."
+  ]
+}
