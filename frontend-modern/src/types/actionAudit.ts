@@ -363,6 +363,8 @@ export interface ActionDetailResponse {
   receipt?: ActionDispatchReceipt;
   readiness: ActionReadiness;
   readOnly?: boolean;
+  /** The step the agent last reported, present only while the action runs. */
+  currentStep?: { message: string; reportedAt: string };
 }
 
 interface ActionReadiness {

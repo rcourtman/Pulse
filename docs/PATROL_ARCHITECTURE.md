@@ -204,9 +204,11 @@ investigation hands work back as `needs_attention` or `cannot_fix`,
 recorded.
 
 **Concurrency and deferred queue:** `GetPatrolInvestigationConcurrency()` in
-`internal/config/ai.go` admits up to `3` parallel investigations on metered API
-providers (`MaxConcurrentInvestigations`) and `1` at a time on local
-`codex-subscription` and `claude-subscription` CLIs. When every slot is busy,
+`internal/config/ai.go` admits up to `3` parallel investigations on API
+providers (`MaxConcurrentInvestigations`) and `1` at a time on Ollama and on
+local `codex-subscription` and `claude-subscription` CLIs. An OpenAI-compatible
+endpoint keeps `3`, wherever it runs, because Pulse cannot tell whether it
+serves requests in parallel. When every slot is busy,
 `FindingsStore.DeferInvestigation` in `internal/ai/patrol_investigation_queue.go`
 holds up to `64` additional findings in memory (`maxDeferredInvestigations`),
 dequeuing critical findings before warnings and then longest waiting

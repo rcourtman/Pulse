@@ -80,6 +80,7 @@ export interface TelemetryPingPreview {
   availability_targets: number;
   availability_probe_targets: number;
   availability_probe_agents: number;
+  availability_push_targets_active_30d: number;
   agent_hosts_commands_enabled: number;
   docker_hosts_failure_logs_enabled: number;
   ai_enabled: boolean;

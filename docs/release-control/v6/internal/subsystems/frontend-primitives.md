@@ -5797,6 +5797,9 @@ not a detached element reference. Browser proof covers desktop and
 390-pixel mobile layouts, reduced motion, screen-reader names, exactly one run
 request, and focus restoration for both confirmed and contradicted
 verification.
+While an action runs, `ActionReviewDialog` shows the agent's latest step and how
+long ago it was reported in one line under its header. The step alone is the
+live region, so the ticking age is not announced.
 
 41. Keep the Patrol model-readiness panel on the canonical AI settings state
     and shared model-selection surface. The panel must render connectivity,

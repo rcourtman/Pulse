@@ -752,6 +752,7 @@ func (r *Router) setupRoutes() {
 			newHostStorageCleanupActionExecutor(r.resourceHandlers, r.agentExecServer),
 			newHostUpdateActionExecutor(r.resourceHandlers, r.agentExecServer),
 		))
+		r.resourceHandlers.actionStep = r.agentExecServer.CurrentActionStep
 		// Receipt-pending dispatch attempts can only reconcile while the
 		// owning agent is connected, so each agent (re)registration re-drives
 		// the durable-dispatch recovery pass that startup begins.

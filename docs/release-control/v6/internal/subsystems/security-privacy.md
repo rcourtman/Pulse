@@ -3405,6 +3405,10 @@ command text), the unified agent binds it through the same durable
 operation-receipt admission as the other typed operations, and the process
 bridge in `cmd/pulse-agent/main.go` late-binds the Docker module so a missing
 module refuses before any mutation.
+The steps an agent reports during an update are untrusted display text. The
+server cuts them to 256 printable characters, ties them to the request it sent
+to that session, and returns them only through the action detail read, under
+that read's existing authorization and organization.
 
 Unified Agent Pulse transports share one fail-closed TLS policy across host,
 Docker/Podman, Kubernetes, remote configuration, commands, and self-update.
@@ -6148,6 +6152,12 @@ resource snapshots, and rotatable via admin-only
 `availability_push_handlers_test.go`, `route_inventory_test.go`,
 `router_public_paths_inventory_test.go`, and `router_auth_bypass_inventory_test.go`.
 
+`availability_push_state.enc` holds when each push check last reported and its
+last error, which can quote text the job sent. It never holds the token. It is
+sealed with the installation key, and the `availability_*.enc*` pattern in
+`internal/crypto/crypto.go` counts it as encrypted state, so a missing key is
+not replaced while it exists.
+
 ### Explicit Preview auto-update consent boundary (30 November 2026)
 
 `internal/config/config.go` (`EffectiveAutoUpdateEnabledForChannel`, `EffectiveAutoUpdatePreviewConsent`) and `internal/api/system_settings.go` enforce fail-closed consent for unattended Preview updates:
@@ -6572,3 +6582,20 @@ A system settings update with an unknown name, for example a misspelled `telemet
 `allowedOrigins`, returns an error and saves nothing. Before, it reported success and left the setting as
 it was. The reply names the unknown key and repeats no value.
 Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.
+
+### Push availability check active usage count at schema v28 (26 December 2026)
+
+Schema v28 adds one content-free integer, `availability_push_targets_active_30d`,
+beside `availability_probe_targets`. `applyPersistedConnectionsTelemetrySnapshotAt`
+in `pkg/server/telemetry_pulse_intelligence.go` counts enabled push checks whose
+saved `availability_push_state.enc` record shows a ping (`LastPingAt`,
+`LastStartAt`, or `LastExplicitFailAt`, excluding `ResumedAt`) within the last
+30 days. Both reads are strictly read-only, and `availability_push_state.enc` is
+skipped when no enabled push checks exist. No names, schedules, tokens,
+addresses, or messages leave the install, and both copies of `PRIVACY.md`
+disclose the field.
+Proof: `internal/telemetry/availability_push_test.go`,
+`internal/telemetry/telemetry_test.go`,
+`pkg/server/telemetry_pulse_intelligence_test.go`,
+`pkg/server/telemetry_consent_test.go`,
+`pkg/server/server_test.go`.

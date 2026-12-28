@@ -568,10 +568,10 @@ func (m *Monitor) refreshAvailabilityRuntime() bool {
 	}
 	for id := range m.availabilityPushStates {
 		if _, ok := activeIDs[id]; !ok {
-			delete(m.availabilityPushStates, id)
 			retiredIDSet[id] = struct{}{}
 		}
 	}
+	pushStatesChanged := m.reconcileAvailabilityPushStatesLocked(targets)
 	collectRetiredKey := func(key string) (string, bool) {
 		if !strings.HasPrefix(key, availabilityKeyPrefix) {
 			return "", false
@@ -629,6 +629,9 @@ func (m *Monitor) refreshAvailabilityRuntime() bool {
 	}
 	for id := range pausedIDs {
 		m.removeProviderConnectionHealth(InstanceTypeAvailability, id)
+	}
+	if pushStatesChanged {
+		m.saveAvailabilityPushStates()
 	}
 
 	return true

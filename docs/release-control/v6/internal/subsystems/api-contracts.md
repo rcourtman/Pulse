@@ -4415,7 +4415,11 @@ a new API state machine, queue contract, or verification-accounting field.
    when it was planned, outside the plan hash. When the target's ID no longer
    resolves, as after a container update that replaced it, action reads return
    that name in `resource` with an empty type. A target that resolves keeps its
-   current name. MCP, CLI, and UI consumers may
+   current name. While an agent runs a container update, `GET
+   /api/actions/{id}` may carry `currentStep` with the agent's own `message` and
+   the server's `reportedAt`. It is present only while the action is executing
+   on a live agent request, is never stored with the audit, and says nothing
+   about the outcome. MCP, CLI, and UI consumers may
    adapt this payload, but they must not become the source of truth for action
    planning semantics.
    The plan/decision/execution lifecycle itself is transport-independent and
@@ -16633,3 +16637,16 @@ Proof: `internal/api/actions_guest_backup_test.go`.
 `GET` and the writes of `/api/ai/patrol/objectives` return the optional `needs_model: true` on an objective
 that Patrol can't watch by itself while no AI model is ready. It is absent otherwise and refused as input.
 `TestPatrolObjectivesHTTPSaysWhenAnObjectiveNeedsAModel` binds it.
+
+### Push check active usage count at schema v28 (26 December 2026)
+
+`TelemetryPingPreview` in `frontend-modern/src/api/settings.ts` and the telemetry
+preview endpoint gain the integer `availability_push_targets_active_30d` at
+schema version 28. It counts enabled push availability checks that received a
+ping (`up`, `start`, or `fail`) within the last 30 days, and stays `0` when none
+exist or the feature is held off. No new HTTP routes are added.
+Proof: `internal/telemetry/availability_push_test.go`,
+`pkg/server/telemetry_pulse_intelligence_test.go`,
+`pkg/server/telemetry_consent_test.go`,
+`frontend-modern/src/api/__tests__/settings.test.ts`,
+`frontend-modern/src/components/Settings/__tests__/useSystemSettingsState.test.ts`.

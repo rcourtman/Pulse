@@ -4105,6 +4105,14 @@ module attests the first mutating step (the backup rename), so failures before
 it report an unmutated tree, and restore attempts with their outcome ride the
 result so the server-side executor reports declared compensation truth instead
 of guessing.
+While an update runs, the agent may send `action_progress` with one line of
+display text for the step it has reached. The message ID is the request ID and
+the payload carries no action identity. The server keeps the step on the
+pending request that exact session was sent, so an agent holding one request
+cannot describe another action, and the step is dropped with the request. The
+agent never waits for the connection to send it: the container may be stopped
+at that moment. An older agent sends none and an older server ignores it.
+Compose and network group updates report no steps.
 Agent (re)registration on the `internal/agentexec` command server is also the
 durable-dispatch recovery trigger: after a successful registration the server
 fires a router-installed notifier that re-drives the API-owned
@@ -12762,7 +12770,7 @@ The Patrol investigation wiring in `internal/api/ai_handlers.go` now passes the
 typed conclusion an investigation records with `patrol_conclude_investigation`
 to the private orchestrator. It also seeds the orchestrator's concurrency and
 timeout from the Patrol provider: one investigation at a time and a 25-minute
-default on a subscription agent. The digest email names the new `unclassified`
+default on a subscription agent, and one at a time on Ollama. The digest email names the new `unclassified`
 and `interrupted` outcomes. None of this enrols, commands, updates or removes an
 agent, or touches agent identity or credentials. Investigations still reach
 hosts only through the existing read-only evidence tools and the governed
@@ -13918,3 +13926,9 @@ is sent, are unchanged. Proof: `internal/api/actions_guest_backup_test.go`.
 that misspells an agent setting, such as the automatic agent update switch, is told. What agents receive
 from valid settings is unchanged.
 Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.
+
+### Push check state survives a restart without agents (25 December 2026)
+
+`New` in `internal/monitoring/monitor.go` restores what each push check last
+heard. Jobs report to push checks directly, so no agent runs one, and agent
+reports, assignment and enrolment are unchanged.

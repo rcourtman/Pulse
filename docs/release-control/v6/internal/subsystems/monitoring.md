@@ -12058,6 +12058,15 @@ does for each missed run, so a failure threshold above one can be reached. A
 check created through the API without a threshold gets the default for its
 protocol: one failure for a push check and two for every other protocol.
 
+A restart does not change what a push check owes. `New` restores
+the last ping, start, failure count and error, so a check that had reported
+before still fails at its next missed deadline, and one never pinged still
+waits. For five minutes after a start no deadline is called missed, because
+pings sent while Pulse was down are lost and frequent jobs must be able to
+report first. A resumed check owes its next ping counted from the moment it
+resumes; pings are ignored while it is paused, so neither the pause nor a
+failure from before it counts against the job.
+
 
 ### PBS and PMG poll truthfulness, pause isolation, and unified storage reconciliation
 

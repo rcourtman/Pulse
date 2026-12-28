@@ -3,15 +3,20 @@ package monitoring
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rs/zerolog/log"
 )
 
 const (
-	availabilityPushEvalInterval      = 15 * time.Second
+	availabilityPushEvalInterval = 15 * time.Second
+	// Pings sent while Pulse was down are lost. After a start, wait this long
+	// before calling a deadline missed so that frequent jobs can report first.
+	availabilityPushStartupWait       = 5 * time.Minute
 	maxAvailabilityPushMessageRunes   = 256
 	maxAvailabilityPushDurationMillis = 24 * 60 * 60 * 1000
 )
@@ -34,15 +39,119 @@ type AvailabilityPushPingResult struct {
 	DurationMillis int64     `json:"durationMillis,omitempty"`
 }
 
+// availabilityPushState is what a push check last heard. It is saved to disk on
+// every change, because nothing else remembers that a silent job is due.
 type availabilityPushState struct {
-	FirstSeenAt        time.Time
 	LastPingAt         time.Time
 	LastStartAt        time.Time
 	LastExplicitFailAt time.Time
 	LastMissedDeadline time.Time
-	LastDurationMillis int64
-	LastMessage        string
+	ResumedAt          time.Time
 	Running            bool
+	Paused             bool
+	// Status is set only in the saved copy. It carries the failure count and
+	// the last error across a restart.
+	Status *AvailabilityProbeStatus `json:",omitempty"`
+}
+
+// reported says whether the job has ever been heard from.
+func (s availabilityPushState) reported() bool {
+	return !s.LastPingAt.IsZero() || !s.LastStartAt.IsZero() || !s.LastExplicitFailAt.IsZero() || !s.ResumedAt.IsZero()
+}
+
+// scheduleFrom is the moment after which the next ping is owed.
+func (s availabilityPushState) scheduleFrom() time.Time {
+	from := s.LastPingAt
+	if from.IsZero() {
+		from = s.LastStartAt
+	}
+	if s.ResumedAt.After(from) {
+		from = s.ResumedAt
+	}
+	return from
+}
+
+// resume restarts the schedule of a paused check. Pings are ignored during a
+// pause, so nothing from before it says whether the job is late now.
+func (s *availabilityPushState) resume(now time.Time) {
+	s.Paused = false
+	if s.reported() {
+		s.ResumedAt = now
+		s.LastExplicitFailAt = time.Time{}
+		s.LastMissedDeadline = time.Time{}
+	}
+}
+
+// reconcileAvailabilityPushStatesLocked drops the state of checks that are no
+// longer push checks and marks paused ones. Caller must hold m.mu.
+func (m *Monitor) reconcileAvailabilityPushStatesLocked(targets []config.AvailabilityTarget) bool {
+	enabled := make(map[string]bool, len(targets))
+	for _, target := range targets {
+		if target.Protocol == config.AvailabilityProbePush {
+			enabled[target.ID] = target.Enabled
+		}
+	}
+	changed := false
+	for id, state := range m.availabilityPushStates {
+		if on, exists := enabled[id]; !exists {
+			delete(m.availabilityPushStates, id)
+			changed = true
+		} else if !on && !state.Paused {
+			state.Paused = true
+			m.availabilityPushStates[id] = state
+			changed = true
+		}
+	}
+	return changed
+}
+
+func (m *Monitor) saveAvailabilityPushStates() {
+	if m.configPersist == nil {
+		return
+	}
+	m.availabilityPushSaveMu.Lock()
+	defer m.availabilityPushSaveMu.Unlock()
+	m.mu.RLock()
+	saved := make(map[string]availabilityPushState, len(m.availabilityPushStates))
+	for id, state := range m.availabilityPushStates {
+		if status, ok := m.availabilityByLocation[id][config.AvailabilityObservationLocationLocal]; ok {
+			state.Status = &status
+		}
+		saved[id] = state
+	}
+	m.mu.RUnlock()
+	if err := m.configPersist.SaveAvailabilityPushState(saved); err != nil {
+		log.Warn().Err(err).Msg("Failed to save push check state; a restart would forget the latest pings")
+	}
+}
+
+func (m *Monitor) restoreAvailabilityPushStates() {
+	var saved map[string]availabilityPushState
+	if err := m.configPersist.LoadAvailabilityPushState(&saved); err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			log.Warn().Err(err).Msg("Failed to load push check state; push checks wait for their next ping")
+		}
+		return
+	}
+	targets, err := m.readAvailabilityTargets()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, state := range saved {
+		m.availabilityPushStates[id] = state
+	}
+	if err == nil {
+		m.reconcileAvailabilityPushStatesLocked(targets)
+	}
+	for id, state := range m.availabilityPushStates {
+		if state.Status != nil && !state.Paused {
+			m.availabilityStatuses[id] = *state.Status
+			m.availabilityByLocation[id] = map[string]AvailabilityProbeStatus{
+				config.AvailabilityObservationLocationLocal: *state.Status,
+			}
+		}
+		state.Status = nil
+		m.availabilityPushStates[id] = state
+	}
 }
 
 // RecordAvailabilityPushPing ingests an authenticated inbound heartbeat ping
@@ -78,22 +187,18 @@ func (m *Monitor) RecordAvailabilityPushPing(
 		m.availabilityPushStates = make(map[string]availabilityPushState)
 	}
 	state := m.availabilityPushStates[target.ID]
-	if state.FirstSeenAt.IsZero() {
-		state.FirstSeenAt = now
+	if state.Paused {
+		state.resume(now)
 	}
 
 	switch event {
 	case AvailabilityPushEventStart:
 		state.Running = true
 		state.LastStartAt = now
-		if cleanedMessage != "" {
-			state.LastMessage = cleanedMessage
-		}
 	case AvailabilityPushEventFail:
 		state.Running = false
 		state.LastExplicitFailAt = now
 		state.LastMissedDeadline = time.Time{}
-		state.LastMessage = cleanedMessage
 	default:
 		event = AvailabilityPushEventSuccess
 		if durationOverrideMs != nil && *durationOverrideMs >= 0 {
@@ -111,8 +216,6 @@ func (m *Monitor) RecordAvailabilityPushPing(
 		state.LastPingAt = now
 		state.LastExplicitFailAt = time.Time{}
 		state.LastMissedDeadline = time.Time{}
-		state.LastDurationMillis = durationMs
-		state.LastMessage = cleanedMessage
 	}
 	m.availabilityPushStates[target.ID] = state
 	m.mu.Unlock()
@@ -151,6 +254,7 @@ func (m *Monitor) RecordAvailabilityPushPing(
 			time.Time{},
 		)
 	}
+	m.saveAvailabilityPushStates()
 
 	if m.state != nil {
 		m.updateResourceStore(m.currentStateWithScope())
@@ -182,19 +286,20 @@ func (m *Monitor) evaluatePushAvailabilityTarget(target config.AvailabilityTarge
 	}
 
 	m.mu.Lock()
-	if m.availabilityPushStates == nil {
-		m.availabilityPushStates = make(map[string]availabilityPushState)
-	}
-	state, exists := m.availabilityPushStates[target.ID]
-	if !exists || state.FirstSeenAt.IsZero() {
-		state.FirstSeenAt = now
+	state := m.availabilityPushStates[target.ID]
+	resumed := state.Paused
+	if resumed {
+		state.resume(now)
 		m.availabilityPushStates[target.ID] = state
 	}
 	m.mu.Unlock()
+	if resumed {
+		m.saveAvailabilityPushStates()
+	}
 
 	// Newly created checks wait for their first ping or /start before arming
 	// missed-heartbeat alerts, avoiding false alarms during initial job setup.
-	if state.LastPingAt.IsZero() && state.LastStartAt.IsZero() && state.LastExplicitFailAt.IsZero() {
+	if !state.reported() {
 		return
 	}
 	// Preserve an active explicit /fail state until a recovery ping arrives.
@@ -203,7 +308,7 @@ func (m *Monitor) evaluatePushAvailabilityTarget(target config.AvailabilityTarge
 	}
 
 	deadline, missed := pushTargetMissedDeadline(target, state, now)
-	if !missed {
+	if !missed || now.Before(m.startTime.Add(availabilityPushStartupWait)) {
 		return
 	}
 
@@ -233,6 +338,7 @@ func (m *Monitor) evaluatePushAvailabilityTarget(target config.AvailabilityTarge
 		"",
 		time.Time{},
 	)
+	m.saveAvailabilityPushStates()
 	if m.state != nil {
 		m.updateResourceStore(m.currentStateWithScope())
 	}
@@ -258,14 +364,7 @@ func pushTargetMissedDeadline(target config.AvailabilityTarget, state availabili
 		if !ok {
 			return time.Time{}, false
 		}
-		floor := state.LastPingAt
-		if floor.IsZero() {
-			floor = state.LastStartAt
-		}
-		if floor.IsZero() {
-			floor = state.FirstSeenAt
-		}
-		if !prevScheduled.After(floor) {
+		if !prevScheduled.After(state.scheduleFrom()) {
 			return time.Time{}, false
 		}
 		deadline := prevScheduled.Add(grace)
@@ -275,10 +374,7 @@ func pushTargetMissedDeadline(target config.AvailabilityTarget, state availabili
 		if interval <= 0 {
 			interval = time.Duration(config.DefaultAvailabilityPushIntervalSecs) * time.Second
 		}
-		ref := state.LastPingAt
-		if ref.IsZero() {
-			ref = state.LastStartAt
-		}
+		ref := state.scheduleFrom()
 		if ref.IsZero() {
 			return time.Time{}, false
 		}

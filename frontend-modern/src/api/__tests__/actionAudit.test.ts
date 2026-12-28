@@ -821,6 +821,16 @@ describe('ActionAuditAPI', () => {
     expect(detail.audit.plan.preflight?.targetName).toBe('heimdall');
   });
 
+  it('reads the step of a running action, and none from a server that reports no steps', async () => {
+    const currentStep = {
+      message: 'Starting container web...',
+      reportedAt: '2026-12-25T15:00:00Z',
+    };
+    apiFetchJSONMock.mockResolvedValueOnce({ currentStep }).mockResolvedValueOnce({});
+    expect((await ResourceActionsAPI.getAction('action-1')).currentStep).toEqual(currentStep);
+    expect((await ResourceActionsAPI.getAction('action-1')).currentStep).toBeUndefined();
+  });
+
   it('refuses action mutations without a reviewed plan identity', async () => {
     await expect(ResourceActionsAPI.decideAction('action-1', 'approved', '  ')).rejects.toThrow(
       'reviewed action plan identity',

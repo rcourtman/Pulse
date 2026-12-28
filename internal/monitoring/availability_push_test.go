@@ -1,11 +1,15 @@
 package monitoring
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/stretchr/testify/require"
 )
 
 func newPushTestMonitor() *Monitor {
@@ -186,4 +190,167 @@ func TestMonitorPushAvailabilityPausedTargetIgnoresPings(t *testing.T) {
 	if _, exists := m.availabilityStatuses[target.ID]; exists {
 		t.Fatalf("paused target should not mutate availabilityStatuses")
 	}
+}
+
+// pushTestInstall is one data directory that successive monitors open, as
+// successive starts of Pulse do.
+type pushTestInstall struct {
+	t       *testing.T
+	persist *config.ConfigPersistence
+}
+
+func newPushTestInstall(t *testing.T) pushTestInstall {
+	t.Helper()
+	t.Setenv("PULSE_LEGACY_KEY_PATH", filepath.Join(t.TempDir(), "no-legacy-key"))
+	return pushTestInstall{t, config.NewConfigPersistence(t.TempDir())}
+}
+
+func (i pushTestInstall) start(at time.Time) *Monitor {
+	m := newPushTestMonitor()
+	m.configPersist = i.persist
+	m.startTime = at
+	m.restoreAvailabilityPushStates()
+	return m
+}
+
+func (i pushTestInstall) save(m *Monitor, target config.AvailabilityTarget) {
+	i.t.Helper()
+	require.NoError(i.t, i.persist.SaveAvailabilityTargets([]config.AvailabilityTarget{target}))
+	require.True(i.t, m.refreshAvailabilityRuntime())
+}
+
+func dailyPushTarget(threshold int) config.AvailabilityTarget {
+	return config.NormalizeAvailabilityTarget(config.AvailabilityTarget{
+		ID: "push-daily", Name: "Nightly backup", Protocol: config.AvailabilityProbePush,
+		Enabled: true, FailureThreshold: threshold,
+		Push: &config.AvailabilityPushConfig{
+			ScheduleType: config.AvailabilityPushScheduleInterval, IntervalSeconds: 86400, GraceSeconds: 300,
+		},
+	})
+}
+
+func pushIncidentOpen(m *Monitor, target config.AvailabilityTarget, now time.Time) bool {
+	status := m.availabilityStatusSnapshotForTargets([]config.AvailabilityTarget{target}, now)[target.ID]
+	resource, _ := availabilityResourceFromTarget(target, status, "default", now)
+	return len(resource.Incidents) == 1
+}
+
+func TestMonitorPushAvailabilityRestartKeepsSchedule(t *testing.T) {
+	base := time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)
+	day := 24 * time.Hour
+	cron := dailyPushTarget(1)
+	cron.Push = &config.AvailabilityPushConfig{ScheduleType: config.AvailabilityPushScheduleCron, CronExpression: "0 3 * * *", GraceSeconds: 300}
+
+	for name, target := range map[string]config.AvailabilityTarget{"interval": dailyPushTarget(1), "cron": cron} {
+		for _, event := range []AvailabilityPushEvent{AvailabilityPushEventSuccess, AvailabilityPushEventStart} {
+			t.Run(name+" "+string(event), func(t *testing.T) {
+				install := newPushTestInstall(t)
+				m := install.start(base.Add(-time.Hour))
+				install.save(m, target)
+				m.RecordAvailabilityPushPing(target, event, "", nil, base)
+
+				m = install.start(base.Add(time.Hour))
+				m.evaluatePushAvailabilityTarget(target, base.Add(day+4*time.Minute))
+				require.False(t, pushIncidentOpen(m, target, base.Add(day+4*time.Minute)))
+				m.evaluatePushAvailabilityTarget(target, base.Add(day+6*time.Minute))
+				require.True(t, pushIncidentOpen(m, target, base.Add(day+6*time.Minute)))
+			})
+		}
+	}
+
+	t.Run("never pinged", func(t *testing.T) {
+		install, target := newPushTestInstall(t), dailyPushTarget(1)
+		install.save(install.start(base), target)
+		m := install.start(base.Add(time.Hour))
+		m.evaluatePushAvailabilityTarget(target, base.Add(30*day))
+		require.Empty(t, m.availabilityStatuses)
+	})
+
+	t.Run("failure count and reported failure", func(t *testing.T) {
+		install, target := newPushTestInstall(t), dailyPushTarget(2)
+		m := install.start(base)
+		install.save(m, target)
+		m.RecordAvailabilityPushPing(target, AvailabilityPushEventSuccess, "", nil, base)
+		m.evaluatePushAvailabilityTarget(target, base.Add(day+time.Hour))
+
+		m = install.start(base.Add(day + 2*time.Hour))
+		m.evaluatePushAvailabilityTarget(target, base.Add(day+3*time.Hour))
+		require.Equal(t, 1, m.availabilityStatuses[target.ID].ConsecutiveFailures, "one missed deadline counts once")
+		m.evaluatePushAvailabilityTarget(target, base.Add(2*day+time.Hour))
+		require.True(t, pushIncidentOpen(m, target, base.Add(2*day+time.Hour)))
+
+		target = dailyPushTarget(1)
+		install.save(m, target)
+		m.RecordAvailabilityPushPing(target, AvailabilityPushEventFail, "disk full", nil, base.Add(3*day))
+		m = install.start(base.Add(3*day + time.Hour))
+		require.True(t, pushIncidentOpen(m, target, base.Add(3*day+time.Hour)))
+		require.Equal(t, "Push check reported failure: disk full", m.availabilityStatuses[target.ID].LastError)
+	})
+
+	t.Run("deadline passed while Pulse was down", func(t *testing.T) {
+		install, target := newPushTestInstall(t), dailyPushTarget(1)
+		m := install.start(base)
+		install.save(m, target)
+		m.RecordAvailabilityPushPing(target, AvailabilityPushEventSuccess, "", nil, base)
+		started := base.Add(day + time.Hour)
+		m = install.start(started)
+		m.evaluatePushAvailabilityTarget(target, started.Add(4*time.Minute))
+		require.False(t, pushIncidentOpen(m, target, started.Add(4*time.Minute)), "jobs get a chance to report first")
+		m.evaluatePushAvailabilityTarget(target, started.Add(5*time.Minute))
+		require.True(t, pushIncidentOpen(m, target, started.Add(5*time.Minute)))
+	})
+}
+
+func TestMonitorPushAvailabilityResumeRestartsSchedule(t *testing.T) {
+	base := time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)
+	day := 24 * time.Hour
+	for _, before := range []AvailabilityPushEvent{AvailabilityPushEventSuccess, AvailabilityPushEventFail} {
+		for _, restart := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s restart=%v", before, restart), func(t *testing.T) {
+				install, target := newPushTestInstall(t), dailyPushTarget(1)
+				m := install.start(base)
+				install.save(m, target)
+				m.RecordAvailabilityPushPing(target, before, "", nil, base)
+				paused := target
+				paused.Enabled = false
+				install.save(m, paused)
+				if restart {
+					m = install.start(base.Add(day))
+				}
+
+				resumed := base.Add(3*day + time.Hour)
+				install.save(m, target)
+				m.evaluatePushAvailabilityTarget(target, resumed)
+				require.False(t, pushIncidentOpen(m, target, resumed), "paused time is not missed time")
+				if restart {
+					m = install.start(resumed.Add(time.Hour))
+				}
+				m.evaluatePushAvailabilityTarget(target, resumed.Add(day+4*time.Minute))
+				require.False(t, pushIncidentOpen(m, target, resumed.Add(day+4*time.Minute)))
+				m.evaluatePushAvailabilityTarget(target, resumed.Add(day+6*time.Minute))
+				require.True(t, pushIncidentOpen(m, target, resumed.Add(day+6*time.Minute)), "a job that died while paused still alerts")
+			})
+		}
+	}
+}
+
+func TestMonitorPushAvailabilityStateIsEncryptedAndForgetsRemovedChecks(t *testing.T) {
+	install, target := newPushTestInstall(t), dailyPushTarget(1)
+	now := time.Now().UTC()
+	m := install.start(now)
+	install.save(m, target)
+	m.RecordAvailabilityPushPing(target, AvailabilityPushEventFail, "customer-db", nil, now)
+	raw, err := os.ReadFile(filepath.Join(install.persist.DataDir(), "availability_push_state.enc"))
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "customer-db")
+
+	// A real start reads the same file.
+	started, err := New(&config.Config{DataPath: install.persist.DataDir(), ConfigPath: install.persist.DataDir()})
+	require.NoError(t, err)
+	defer started.Stop()
+	require.True(t, now.Equal(started.availabilityPushStates[target.ID].LastExplicitFailAt))
+
+	require.NoError(t, install.persist.SaveAvailabilityTargets(nil))
+	require.True(t, m.refreshAvailabilityRuntime())
+	require.Empty(t, install.start(now).availabilityPushStates)
 }

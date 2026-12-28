@@ -1351,6 +1351,7 @@ type Monitor struct {
 	availabilityByLocation         map[string]map[string]AvailabilityProbeStatus
 	availabilityProbeTrackers      map[string]availabilityProbeAssignmentTracker
 	availabilityPushStates         map[string]availabilityPushState
+	availabilityPushSaveMu         sync.Mutex // Keeps an older snapshot from overwriting a newer one on disk.
 	pollProviders                  map[InstanceType]PollProvider
 	pollMetrics                    *PollMetrics
 	scheduler                      *AdaptiveScheduler
@@ -2239,6 +2240,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 	// Build caches and clients from the consolidated inventory as well.
 	m.consolidateDuplicateClusters()
 	m.registerBuiltInPollProviders()
+	m.restoreAvailabilityPushStates()
 	m.mockModeFence.resetForInitialWiring()
 	m.buildInstanceInfoCache(cfg)
 

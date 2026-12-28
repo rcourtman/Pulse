@@ -252,7 +252,9 @@ const (
 	// ping.
 	// Schema v27 adds one content-free count: browser sessions that opened the
 	// Summary page. Nothing the page lists enters the tally or the payload.
-	TelemetrySchemaVersion = 27
+	// Schema v28 adds one content-free count: enabled push availability checks
+	// that received a ping (up, start, or fail) in the last 30 days.
+	TelemetrySchemaVersion = 28
 )
 
 type installIDRecord struct {
@@ -378,6 +380,10 @@ type Ping struct {
 	// addresses leave the install.
 	AvailabilityProbeTargets int `json:"availability_probe_targets"`
 	AvailabilityProbeAgents  int `json:"availability_probe_agents"`
+	// Schema v28 push availability check use: enabled push checks that received
+	// a ping (up, start, or fail) in the last 30 days. Counts only, never names,
+	// schedules, tokens, addresses, or messages.
+	AvailabilityPushTargetsActive30d int `json:"availability_push_targets_active_30d"`
 	// Schema v22 agent opt-ins. Counts of hosts whose owner turned on a
 	// local agent setting; never which hosts.
 	AgentHostsCommandsEnabled     int `json:"agent_hosts_commands_enabled"`
@@ -716,6 +722,7 @@ type Snapshot struct {
 	AvailabilityTargets                                                  int
 	AvailabilityProbeTargets                                             int
 	AvailabilityProbeAgents                                              int
+	AvailabilityPushTargetsActive30d                                     int
 	AgentHostsCommandsEnabled                                            int
 	DockerHostsFailureLogsEnabled                                        int
 	AIEnabled                                                            bool
@@ -1690,6 +1697,7 @@ func applySnapshotValue(base Ping, s Snapshot) Ping {
 	ping.AvailabilityTargets = s.AvailabilityTargets
 	ping.AvailabilityProbeTargets = s.AvailabilityProbeTargets
 	ping.AvailabilityProbeAgents = s.AvailabilityProbeAgents
+	ping.AvailabilityPushTargetsActive30d = s.AvailabilityPushTargetsActive30d
 	ping.AgentHostsCommandsEnabled = s.AgentHostsCommandsEnabled
 	ping.DockerHostsFailureLogsEnabled = s.DockerHostsFailureLogsEnabled
 	ping.AIEnabled = s.AIEnabled

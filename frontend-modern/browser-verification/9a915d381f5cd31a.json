@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "abbceccc1c14f40cc5f7dcd68e3748086089845d",
+  "verified_at": "2026-12-28T18:08:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/settings.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/settings.ts": "647a371987c7e1fe8c487e6d0e1c889db45cf857a40123d9c7401659b5badca6"
+  },
+  "routes": [
+    "/settings/system-general",
+    "/docs/PRIVACY"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Before vs after Settings -> System -> General -> Outbound usage telemetry -> Preview payload: schema_version 27 without availability_push_targets_active_30d before; schema_version 28 with availability_push_targets_active_30d: 1 centered cleanly in viewport after, zero horizontal overflow and zero console/page errors at 1440x900 light and 390x844 dark (natively inspected PNG pairs).",
+    "Before vs after /docs/PRIVACY rendered inside the app: schema version 27 without the push-check row before; schema version 28 with the Availability push targets active 30d row below Availability probe agents after, zero horizontal overflow at 1440x900 light and 390x844 dark (natively inspected PNG pairs)."
+  ],
+  "interactions": [
+    "Opened /settings/system-general, clicked Preview payload, parsed and visually inspected the rendered JSON preview at desktop (1440x900 light) and narrow (390x844 dark) viewports.",
+    "Opened /docs/PRIVACY, scrolled to the Availability rows, verified the new Availability push targets active 30d row and Schema v28 disclosure text at desktop and narrow viewports."
+  ],
+  "browser": "Chromium 141.0.7390.37 via pulse-worker-browser against production Vite builds of base 003e26e7e3d and candidate source"
+}

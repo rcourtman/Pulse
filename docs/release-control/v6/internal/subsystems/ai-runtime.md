@@ -8884,6 +8884,11 @@ Watch keeps 60 s. Without an explicit setting, an investigation on a
 subscription agent defaults to 25 minutes and to one investigation at a time,
 because that transport serves one call at a time.
 
+Ollama also gets one investigation at a time, on the ordinary 10-minute
+timeout: requests queued behind each other in one model server count against
+every waiting investigation's deadline. OpenAI-compatible endpoints keep three,
+local ones included, because Pulse cannot tell whether they serve in parallel.
+
 `LoadConfig` and autonomy saves republish the timeout and, through the optional
 `aicontracts.InvestigationConcurrencyLimitUpdater`, the concurrency limit, so a
 provider change applies without rebuilding the orchestrator. Both read the
