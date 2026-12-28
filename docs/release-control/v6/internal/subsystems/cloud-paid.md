@@ -4757,8 +4757,9 @@ Proof: `AppLayout.test.tsx`.
 `App.tsx` calls `useAppShellScrollMemory`. Opening another section starts at its top, and
 Back or Forward returns to where a page was left. The place is a number on the browser's
 own history entry. Moving between the tabs of one section, a query change and a redirect
-still keep the place. A smooth scroll that the page being left had under way is stopped,
-so it cannot move the next one. Banners, sign-in, plan checks and routes do not change.
+still keep the place. Leaving a page stops a smooth scroll or an unfinished history
+restore. A shorter page can still be waiting for content when the user opens
+another tab. Its saved position must never move the new tab.
 Proof: `useAppShellScrollMemory.test.tsx`, `83-product-trust-layout-scroll.spec.ts`.
 
 ### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)

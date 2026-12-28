@@ -1,5 +1,5 @@
 import { useBeforeLeave, useLocation } from '@solidjs/router';
-import { createRenderEffect, on } from 'solid-js';
+import { createRenderEffect, on, onCleanup } from 'solid-js';
 import { clearPendingAppShellRestoreTop } from '@/utils/appShellScrollRestoration';
 
 const HISTORY_KEY = 'appShellScrollTop';
@@ -48,6 +48,9 @@ export function useAppShellScrollMemory(
         element.scrollTop = top === 0 ? 1 : 0;
         element.scrollTop = top;
         restore(returning ? top : null);
+        // A page can be too short to restore until its data arrives. Stop
+        // waiting when that page leaves, even for a tab in the same section.
+        if (returning) onCleanup(() => restore(null));
       },
     ),
   );
