@@ -516,4 +516,96 @@ describe('useAlertDestinationsState', () => {
     expect(result.emailConfig().savedTls).toBe(true);
     expect(result.emailConfig().savedStartTLS).toBe(false);
   });
+
+  it('acknowledges saved Email credentials even when a later Apprise write fails', async () => {
+    vi.mocked(hasFeature).mockReturnValue(false);
+    vi.mocked(NotificationsAPI.getEmailConfig).mockResolvedValueOnce({
+      enabled: true,
+      provider: '',
+      server: 'smtp.old.example.test',
+      port: 587,
+      username: 'ops',
+      password: '',
+      hasPassword: false,
+      from: 'alerts@example.test',
+      to: ['ops@example.test'],
+      tls: false,
+      startTLS: true,
+      rateLimit: 60,
+    });
+    vi.mocked(NotificationsAPI.getAppriseConfig).mockResolvedValueOnce({ enabled: false });
+    vi.mocked(NotificationsAPI.getWebhooks).mockResolvedValueOnce([]);
+    vi.mocked(AlertsAPI.getDeadManConfig).mockResolvedValueOnce({ pingUrl: '', configured: false });
+    vi.mocked(NotificationsAPI.updateEmailConfig).mockResolvedValueOnce({ success: true });
+    vi.mocked(NotificationsAPI.updateAppriseConfig).mockRejectedValueOnce(
+      new Error('Apprise storage unavailable'),
+    );
+
+    const { result } = renderHook(() =>
+      useAlertDestinationsState({ activeTab: () => 'destinations' }),
+    );
+    await result.loadDestinations();
+
+    result.setEmailConfig({
+      ...result.emailConfig(),
+      server: 'smtp.new.example.test',
+      port: 465,
+      tls: true,
+      startTLS: false,
+      password: 'fresh-secret-password',
+    });
+
+    await expect(result.saveDestinations()).rejects.toThrow('Apprise storage unavailable');
+
+    expect(result.emailConfig().password).toBe('');
+    expect(result.emailConfig().hasPassword).toBe(true);
+    expect(result.emailConfig().savedServer).toBe('smtp.new.example.test');
+    expect(result.emailConfig().savedPort).toBe(465);
+    expect(result.emailConfig().savedTls).toBe(true);
+    expect(result.emailConfig().savedStartTLS).toBe(false);
+  });
+
+  it('acknowledges saved Apprise credentials even when External watchdog save fails', async () => {
+    vi.mocked(hasFeature).mockReturnValue(false);
+    vi.mocked(NotificationsAPI.getEmailConfig).mockResolvedValueOnce({ enabled: false } as never);
+    vi.mocked(NotificationsAPI.getAppriseConfig).mockResolvedValueOnce({
+      enabled: true,
+      mode: 'http',
+      serverUrl: 'https://apprise.old.example.test',
+      apiKey: '',
+      hasApiKey: false,
+      targets: [],
+    } as never);
+    vi.mocked(NotificationsAPI.getWebhooks).mockResolvedValueOnce([]);
+    vi.mocked(AlertsAPI.getDeadManConfig).mockResolvedValueOnce({ pingUrl: '', configured: false });
+    vi.mocked(NotificationsAPI.updateEmailConfig).mockResolvedValueOnce({ success: true });
+    vi.mocked(NotificationsAPI.updateAppriseConfig).mockResolvedValueOnce({
+      enabled: true,
+      mode: 'http',
+      serverUrl: 'https://apprise.new.example.test',
+      apiKey: '',
+      hasApiKey: true,
+      targets: [],
+    } as never);
+    vi.mocked(AlertsAPI.updateDeadManConfig).mockRejectedValueOnce(
+      new Error('Watchdog store unavailable'),
+    );
+
+    const { result } = renderHook(() =>
+      useAlertDestinationsState({ activeTab: () => 'destinations' }),
+    );
+    await result.loadDestinations();
+
+    result.setAppriseConfig({
+      ...result.appriseConfig(),
+      serverUrl: 'https://apprise.new.example.test',
+      apiKey: 'fresh-apprise-secret',
+    });
+
+    await expect(result.saveDestinations()).rejects.toThrow('Watchdog store unavailable');
+
+    expect(result.appriseConfig().apiKey).toBe('');
+    expect(result.appriseConfig().hasApiKey).toBe(true);
+    expect(result.appriseConfig().serverUrl).toBe('https://apprise.new.example.test');
+  });
 });
