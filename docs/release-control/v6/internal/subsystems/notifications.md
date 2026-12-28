@@ -941,6 +941,11 @@ The receiver browser checks compare each current failure with its action.
 Require a visible first check and allow the same check on consecutive rows
 inside the row's own details. Exercise the destination select, combined
 filters, queue details, original settings warning and expanded system alert.
+Open the matching Overview row by keyboard. Compare its visible reason and
+deadline with the server diagnosis for quiet hours and flapping. Check
+the flapping indicator on the collapsed row as well.
+Check the original delivery warning and its review link inside the expanded
+row while keeping the banner link available when the row is closed.
 Follow the Overview link with the queue status response held back.
 Check the focus target while waiting and again after status arrives.
 Verify the first instruction is visible without scrolling the page in

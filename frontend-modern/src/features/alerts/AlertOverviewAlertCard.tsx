@@ -235,11 +235,12 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
     props.state.processingAlerts().has(alertKey()) ||
     props.state.snoozeProcessingAlerts().has(alertKey());
   const alertCardPresentation = () =>
-    getAlertOverviewCardPresentation(
-      props.alert.level ?? 'warning',
-      props.alert.acknowledged,
-      processing(),
-    );
+    getAlertOverviewCardPresentation({
+      level: props.alert.level ?? 'warning',
+      acknowledged: props.alert.acknowledged,
+      processing: processing(),
+      expanded: isOpen(),
+    });
 
   const snoozed = () => isAlertSnoozed(props.alert, now());
   const deliveryDiagnosis = () => props.state.deliveryDiagnoses()[alertKey()];
@@ -521,7 +522,10 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
 
   return (
     <div id={`alert-${alertKey()}`} class={alertCardPresentation().cardClassName}>
-      <div class="relative flex items-center gap-2 px-2 py-1.5 hover:bg-surface-hover sm:gap-3 sm:px-3">
+      <div
+        class="relative flex items-center gap-2 px-2 py-1.5 hover:bg-surface-hover sm:gap-3 sm:px-3"
+        classList={{ 'max-sm:flex-wrap': isOpen() }}
+      >
         {/* The arrow's target is the whole row; the name and the action sit above it. */}
         <button
           type="button"
@@ -633,7 +637,13 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
             </Show>
           </div>
         </div>
-        <div class="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
+        <div
+          class="flex shrink-0 sm:items-center sm:gap-3"
+          classList={{
+            'max-sm:w-full max-sm:items-center max-sm:justify-end max-sm:gap-3': isOpen(),
+            'max-sm:flex-col max-sm:items-end max-sm:gap-1': !isOpen(),
+          }}
+        >
           <time
             dateTime={startTimeFormatted() ? props.alert.startTime : undefined}
             class={`${getAlertOverviewStartedAtClass()} shrink-0 whitespace-nowrap`}

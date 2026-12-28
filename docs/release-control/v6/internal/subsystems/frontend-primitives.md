@@ -1508,10 +1508,12 @@ threshold alert through `features/alerts/metricAlertPresentation.ts`
 guesses or the breach message. `useAlertHistoryState` exposes its active-alert
 accessor so the incident panel matches its open occurrence to the live alert
 without a second store read, and the panel reads `useRelativeTimeNow` so a
-reading that stops updating turns stale on screen. From the `sm` breakpoint the
-card's left column (status icon and text) keeps a 16rem floor and the text
-breaks long words, so the action buttons wrap instead of squeezing the reading
-to its longest word beside them.
+reading that stops updating turns stale on screen.
+`getAlertOverviewCardPresentation` keeps the resource name on one line in
+the compact row. Opening the row or timeline lets the name wrap, even for
+a long identifier without spaces. Links and plain names use the same rule.
+On phones the open row puts the age and Acknowledge below the full name
+and reading. The Snooze dialog wraps the name too.
 
 ### History rows read held alerts through the same helper — issue #2068
 

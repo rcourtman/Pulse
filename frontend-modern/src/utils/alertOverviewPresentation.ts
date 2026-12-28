@@ -500,11 +500,17 @@ export function getAlertBucketCountLabel(count: number) {
   return count === 0 ? ALERT_BUCKET_EMPTY_LABEL : `${count} alert${count === 1 ? '' : 's'}`;
 }
 
-export function getAlertOverviewCardPresentation(
-  level: 'critical' | 'warning' | string,
-  acknowledged: boolean,
-  processing: boolean,
-): AlertOverviewCardPresentation {
+export function getAlertOverviewCardPresentation({
+  level,
+  acknowledged,
+  processing,
+  expanded,
+}: {
+  level: string;
+  acknowledged: boolean;
+  processing: boolean;
+  expanded: boolean;
+}): AlertOverviewCardPresentation {
   const isCritical = level === 'critical';
   const isInformational = level === 'info';
   const opacityClass = processing ? 'opacity-50' : acknowledged ? 'opacity-60' : '';
@@ -525,7 +531,9 @@ export function getAlertOverviewCardPresentation(
       : isInformational
         ? 'mr-2 shrink-0 transition-all text-blue-600 dark:text-blue-400'
         : 'mr-2 shrink-0 transition-all text-yellow-600 dark:text-yellow-400';
-  const resourceClassName = 'text-sm font-semibold truncate text-base-content';
+  const resourceClassName = expanded
+    ? 'text-sm font-semibold wrap-anywhere text-base-content'
+    : 'text-sm font-semibold truncate text-base-content';
 
   return {
     cardClassName: ['border-l-4 transition-all', opacityClass, stateClass]
