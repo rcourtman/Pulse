@@ -859,15 +859,18 @@ describe('names in the log', () => {
 });
 
 describe('the shared round', () => {
-  it('reports a finished round only once somebody had seen the one before', async () => {
-    const before = patrolRoundsStore.finished();
-    api.getPatrolRounds.mockResolvedValue(round());
+  it('updates the page and the resource lookup when a new round clears a warning', async () => {
+    await show(PatrolPageHeader);
+    const status = screen.getByTestId('patrol-status');
     await patrolRoundsStore.refresh();
+    expect(status).toHaveTextContent('2 things need you.');
+    expect(patrolRoundsStore.forResource('plex')?.state).toBe('attention');
+    api.getPatrolRounds.mockResolvedValue(
+      round({ completed_at: '2026-12-23T10:05:00Z', attention: 0, resources: [] }),
+    );
     await patrolRoundsStore.refresh();
-    expect(patrolRoundsStore.finished()).toBe(before);
-    api.getPatrolRounds.mockResolvedValue(round({ completed_at: '2026-12-23T10:05:00Z' }));
-    await patrolRoundsStore.refresh();
-    expect(patrolRoundsStore.finished()).toBe(before + 1);
+    expect(status).toHaveTextContent('Nothing needs you.');
+    expect(patrolRoundsStore.forResource('plex')).toBeUndefined();
   });
 
   it('forgets an answer that arrives after a switch of organization', async () => {

@@ -156,12 +156,14 @@ Pulse won't message you.
 - **Missing data is not good news.** If Pulse can't get the data, the **Patrol**
   tab says so and doesn't count it as healthy.
 
-You can see what Patrol looks after without opening each one. The Proxmox,
-Docker and Machines pages have a line with how many things it looks after there
-and when it last looked. What it looks after carries Patrol's mark in the tables
-and on the [Map](MAP.md), and its **Patrol** tab lists every check.
-**Patrol → Your instructions** lists what you asked for with the latest reading.
-What needs attention comes first.
+On Machines, Docker and Proxmox, an amber dot beside a name means Patrol found
+something to review. The count covers the whole page, including rows hidden
+by filters. Clear the filters to find those rows. Open **Patrol** for details,
+or use the **Patrol** tab where the resource has one. The [Map](MAP.md) uses
+the same dot.
+
+A row without a dot can still have missing readings. **Patrol → Your instructions**
+shows the latest reading for each instruction, with problems first.
 
 #### Watch what an app is doing
 

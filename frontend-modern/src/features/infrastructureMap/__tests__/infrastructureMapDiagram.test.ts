@@ -761,7 +761,7 @@ describe('layoutServiceDiagram', () => {
     }
   });
 
-  it('keeps small labels readable over tinted marks and on powered-off tiles', () => {
+  it('keeps warning dots and small labels readable on both map surfaces', () => {
     const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
     const luminance = (channels: number[]) =>
       channels.reduce((sum, value, i) => {
@@ -769,6 +769,7 @@ describe('layoutServiceDiagram', () => {
         const linear = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
         return sum + linear * [0.2126, 0.7152, 0.0722][i]!;
       }, 0);
+    const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     const tones = ['accent', 'attention', 'critical', 'ok'] as const;
     const scene: MapScene = {
       width: 320,
@@ -798,6 +799,10 @@ describe('layoutServiceDiagram', () => {
     };
     for (const theme of ['light', 'dark'] as const) {
       const palette = MAP_PALETTES[theme];
+      const dot = luminance(rgb(palette.attention));
+      for (const surface of [palette.surface, palette.surfaceAlt]) {
+        expect(contrast(dot, luminance(rgb(surface)))).toBeGreaterThanOrEqual(3);
+      }
       for (const tone of tones) {
         const foreground = luminance(rgb(palette[`${tone}Text`]));
         // Peak traffic wash is 22%, status pills are 18%.
@@ -805,9 +810,7 @@ describe('layoutServiceDiagram', () => {
         const background = luminance(
           rgb(palette.surfaceAlt).map((c, i) => c * (1 - alpha) + rgb(palette[tone])[i]! * alpha),
         );
-        expect(
-          (Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05),
-        ).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(background, foreground)).toBeGreaterThanOrEqual(4.5);
       }
       for (const svg of [
         renderMapSceneToSvg(scene, palette),
@@ -883,7 +886,7 @@ describe('layoutServiceDiagram', () => {
     expect(renderMapSceneToSvg(scene, MAP_PALETTES.light)).not.toContain('clipPath');
   });
 
-  it('keeps the Patrol badge inside a map ending at an empty host header', () => {
+  it('keeps the Patrol dot inside the hit area of a final empty host header', () => {
     const hosts = [resource({ id: 'windy', name: 'windy', type: 'agent', status: 'offline' })];
     const diagram = buildServiceDiagram(buildInfrastructureMapModel(hosts));
     const options = { width: 820, density: 'names' } as const;
@@ -896,36 +899,82 @@ describe('layoutServiceDiagram', () => {
     svg.innerHTML = renderMapSceneBody(scene, MAP_PAGE_PALETTES.dark, () => null, {
       patrolFor: () => ({ tone: 'attention', label: 'Patrol warning' }),
     });
-    const dots = svg.querySelectorAll('[data-map-patrol] circle');
-    expect(dots).toHaveLength(2);
-    for (const dot of dots) {
-      const r = Number(dot.getAttribute('r'));
-      expect(Number(dot.getAttribute('cy')) + r).toBeLessThan(scene.height);
-      expect(Number(dot.getAttribute('cx')) + r).toBeLessThan(scene.width);
-    }
+    const dots = svg.querySelectorAll('circle[data-map-patrol="attention"]');
+    expect(dots).toHaveLength(1);
+    const [host] = ofKind(scene, 'hit');
+    const dot = dots[0];
+    const radius = Number(dot.getAttribute('r')) + Number(dot.getAttribute('stroke-width')) / 2;
+    expect(Number(dot.getAttribute('cy')) + radius).toBeLessThanOrEqual(host.y + host.h);
+    expect(Number(dot.getAttribute('cx')) + radius).toBeLessThanOrEqual(host.x + host.w);
+    expect(host.y + host.h).toBeLessThan(scene.height);
+    expect(host.x + host.w).toBeLessThanOrEqual(scene.width);
   });
 
-  it('marks only the tiles Patrol watches, and says so in their labels', () => {
+  it.each(['ok', 'idle', 'round'] as const)('keeps %s Patrol state in labels alone', (tone) => {
     const scene = sceneOf(estate(), 1400);
-    const tile = ofKind(scene, 'hit')[0];
-    const markup = renderMapSceneBody(scene, MAP_PAGE_PALETTES.dark, () => null, {
-      patrolFor: (hit) =>
-        hit.id === tile.hit.id
-          ? { tone: 'attention', label: 'Patrol: 1 of 1 watch needs attention' }
-          : null,
+    const palette = MAP_PAGE_PALETTES.light;
+    const plain = renderMapSceneMarkup(scene, palette, () => null);
+    const checked = renderMapSceneMarkup(scene, palette, () => null, {
+      patrolFor: () => ({ tone, label: 'Checked by Patrol' }),
     });
-    const drawnTimes = ofKind(scene, 'hit').filter((node) => node.hit.id === tile.hit.id).length;
-    expect(markup.match(/data-map-patrol="attention"/g)).toHaveLength(drawnTimes);
-    expect(markup).toContain('Patrol: 1 of 1 watch needs attention"');
-    // Pulse's own content security policy blocks inline styles.
-    expect(markup).not.toContain(' style="');
-    expect(markup).toContain('data-map-patrol-look="0"');
-    // The badge stays in Patrol's colour. The problem is a dot beside it.
-    const badge = markup.match(/<g data-map-patrol="attention">.*?<\/g>/)![0];
-    expect(badge).toContain(`stroke="${MAP_PALETTES.dark.patrol}" stroke-width="2.6"`);
-    expect(badge).toContain(`fill="${MAP_PALETTES.dark.attention}"`);
-    expect(renderMapSceneToSvg(scene, MAP_PALETTES.dark)).not.toContain('data-map-patrol');
+    expect(checked.hasPatrolAttention).toBe(false);
+    expect(checked.marks).toEqual(plain.marks);
+    expect(checked.targets.join('')).toContain('Checked by Patrol');
   });
+
+  it.each(['names', 'marks'] as const)(
+    'keeps warnings above the storage bar on %s role tiles',
+    (density) => {
+      const resources = estate().map((item) =>
+        item.id === 'zfs' ? { ...item, disk: { current: 99, used: 99, total: 100 } } : item,
+      );
+      const scene = sceneOf(resources, 1400, density);
+      const bar = ofKind(scene, 'rect').find(
+        (node) => node.tileId === 'zfs' && node.fill === 'critical',
+      )!;
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.innerHTML = renderMapSceneBody(scene, MAP_PAGE_PALETTES.light, () => null, {
+        patrolFor: (hit) =>
+          hit.id === 'zfs' ? { tone: 'attention', label: 'Check the disk.' } : null,
+      });
+      const dot = svg.querySelector('circle[data-map-patrol="attention"]')!;
+      const radius = Number(dot.getAttribute('r')) + Number(dot.getAttribute('stroke-width')) / 2;
+      expect(Number(dot.getAttribute('cy')) + radius).toBeLessThan(bar.y);
+    },
+  );
+
+  it.each(['light', 'dark'] as const)(
+    'draws one amber dot per affected tile in %s mode',
+    (mode) => {
+      const scene = sceneOf(estate(), 1400);
+      const hits = ofKind(scene, 'hit');
+      const id = hits[0].hit.id;
+      const palette = MAP_PAGE_PALETTES[mode];
+      const markup = renderMapSceneMarkup(scene, palette, () => null, {
+        patrolFor: (hit) =>
+          hit.id === id ? { tone: 'attention', label: 'Patrol: Check "disk" & backup' } : null,
+      });
+      expect(markup.hasPatrolAttention).toBe(true);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      drawMapSceneBody(svg, markup);
+      const dots = svg.querySelectorAll('[data-map-patrol]');
+      expect(dots).toHaveLength(hits.filter((node) => node.hit.id === id).length);
+      for (const dot of dots) {
+        expect(dot.tagName).toBe('circle');
+        expect(dot.getAttribute('data-map-patrol')).toBe('attention');
+        expect(dot.getAttribute(MAP_TILE_NODE_ATTRIBUTE)).toBe(id);
+        expect(dot.getAttribute('fill')).toBe(palette.attention);
+        expect(dot.getAttribute('stroke')).toBe(palette.surface);
+        expect(dot.getAttribute('pointer-events')).toBe('none');
+        expect(dot.closest('[aria-hidden="true"]')).not.toBeNull();
+      }
+      expect(svg.querySelector('[data-map-hit="0"]')?.getAttribute('aria-label')).toContain(
+        'Patrol: Check "disk" & backup',
+      );
+      expect(svg.querySelector('[style], [data-map-patrol-look]')).toBeNull();
+      expect(renderMapSceneToSvg(scene, MAP_PALETTES[mode])).not.toMatch(/patrol/i);
+    },
+  );
 
   it('sets the Internet beside the ways in when there is room and above them when not', () => {
     const dashedTile = (scene: MapScene) =>
@@ -4640,7 +4689,12 @@ describe('layoutServiceDiagram', () => {
         { marks: ['a', 'b'], targets: ['1'] },
       ];
       for (const { marks, targets } of drawings) {
-        const markup = { marks: marks.map(mark), targets: targets.map(target), still: false };
+        const markup = {
+          marks: marks.map(mark),
+          targets: targets.map(target),
+          still: false,
+          hasPatrolAttention: false,
+        };
         drawMapSceneBody(svg, markup);
         const whole = newSvg();
         drawMapSceneBody(whole, markup);
@@ -4660,6 +4714,7 @@ describe('layoutServiceDiagram', () => {
           marks: marks.map((id) => `<rect id="${id}"/>`),
           targets: [],
           still: false,
+          hasPatrolAttention: false,
         });
         return new Map([...svg.querySelectorAll('rect')].map((mark) => [mark.id, mark]));
       };

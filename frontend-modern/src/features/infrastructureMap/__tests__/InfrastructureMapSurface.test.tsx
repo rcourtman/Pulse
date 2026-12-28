@@ -7,10 +7,13 @@ import {
   recordInfrastructureMapExport,
   recordInfrastructureMapOpen,
 } from '@/api/infrastructureMapActivity';
+import * as patrolApi from '@/api/patrol';
 import { showPressedTooltip } from '@/components/shared/Tooltip';
 import { WebSocketContext, type WebSocketStore } from '@/contexts/appRuntime';
-import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
+import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
+import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import type { SecurityStatusSettingsCapabilities } from '@/types/config';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
@@ -4753,41 +4756,138 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
   });
 });
 
-it('shortens the Patrol pill on a phone', () => {
-  const rounds = vi.spyOn(patrolRoundsStore, 'rounds').mockReturnValue({
-    completed_at: '2026-12-24T10:00:00Z',
-    total: 115,
-    resources: [],
-  } as unknown as ReturnType<typeof patrolRoundsStore.rounds>);
-  try {
-    resourcesMock.read = () => [resource({ id: 'nas', type: 'agent', name: 'nas' })];
-    render(() => (
-      <MemoryRouter>
-        <Route path="*" component={() => <InfrastructureMapSurface />} />
-      </MemoryRouter>
-    ));
-    const pill = screen.getByTestId('infrastructure-map-patrol');
-    // Each sentence is hidden where the other shows, for screen readers too.
-    expect(within(pill).getByText('Patrol is looking after 115 things')).toHaveClass(
-      'hidden',
-      'sm:inline',
-    );
-    const phone = within(pill).getByText(/^Patrol: 115/);
-    expect(phone).toHaveClass('sm:hidden');
-    expect(phone).toHaveTextContent('Patrol: 115 things looked after');
-  } finally {
-    rounds.mockRestore();
-  }
-});
-
-describe('Patrol on a tile that stands for several resources', () => {
-  const looked = (id: string, state: 'ok' | 'attention' | 'unknown', summary = '') => ({
+describe('Patrol on the map', () => {
+  const looked = (
+    id: string,
+    state: patrolApi.PatrolRoundResource['state'],
+    summary = '',
+  ): patrolApi.PatrolRoundResource => ({
     resource_id: id,
     name: id,
-    type: 'storage',
+    type: id.startsWith('local-') ? 'storage' : 'vm',
     state,
-    issues: summary ? [{ check_id: 'space', state: 'attention', summary }] : [],
+    issues: summary ? [{ id: 'space', state: 'attention', summary }] : [],
   });
+  const load = async (
+    resources: patrolApi.PatrolRoundResource[],
+    completedAt = '2026-12-24T10:05:00Z',
+  ) => {
+    vi.mocked(patrolApi.getPatrolRounds).mockResolvedValue({
+      enabled: true,
+      completed_at: completedAt,
+      total: resources.length,
+      attention: resources.filter((item) => item.state === 'attention').length,
+      resources,
+      checks: [],
+    });
+    await patrolRoundsStore.refresh();
+  };
+  beforeEach(async () => {
+    localStorage.clear();
+    resourcesMock.read = undefined;
+    resourcesMock.value = lab();
+    aiAvailabilityStore.setEnabled(true);
+    const rounds = vi.spyOn(patrolApi, 'getPatrolRounds');
+    const watches = vi.spyOn(patrolApi, 'getPatrolObjectives').mockResolvedValue([]);
+    onTestFinished(() => {
+      rounds.mockRestore();
+      watches.mockRestore();
+    });
+    await load([], '2026-12-24T10:00:00Z');
+  });
+  afterEach(() => {
+    cleanup();
+    kiosk.on = false;
+    syncSessionPresentationPolicy(null);
+    patrolRoundsStore.clear();
+    aiAvailabilityStore.clear();
+  });
+
+  const show = (lead = false) =>
+    render(() => (
+      <MemoryRouter>
+        <Route
+          path="*"
+          component={() => (
+            <InfrastructureMapSurface lead={lead ? () => <p>Summary</p> : undefined} />
+          )}
+        />
+      </MemoryRouter>
+    ));
+
+  const warning = () => looked('vm-lan', 'attention', 'Check the disk on payroll-internal.');
+
+  it('keeps quiet rounds in the label and reacts to visible warnings without a sweep', async () => {
+    const { container } = show();
+    const tile = container.querySelector('[aria-label^="payroll-internal,"]')!;
+    const quiet = () => {
+      expect(
+        container.querySelector('[data-map-patrol], [data-patrol-sweep], [data-map-patrol-look]'),
+      ).toBeNull();
+      expect(screen.queryByTestId('infrastructure-map-patrol')).toBeNull();
+    };
+    await load([looked('vm-lan', 'ok')]);
+    quiet();
+    expect(tile.getAttribute('aria-label')).toContain('found nothing wrong');
+    await load([looked('elsewhere', 'attention', 'Another disk.')]);
+    quiet();
+    await load([warning()]);
+    expect(tile.getAttribute('aria-label')).toContain(
+      'Patrol: Check the disk on payroll-internal.',
+    );
+    expect(container.querySelectorAll('circle[data-map-patrol="attention"]')).toHaveLength(1);
+    const link = screen.getByRole('link', { name: 'Open Patrol' });
+    expect(link).toHaveAttribute('href', '/patrol');
+    expect(link.querySelector('svg')).toBeNull();
+    const accepted = warning();
+    accepted.issues![0].accepted = true;
+    await load([accepted]);
+    quiet();
+    expect(tile.getAttribute('aria-label')).not.toContain('Check the disk');
+  });
+
+  it('keeps warnings out of exports and hides private details and links with names', async () => {
+    await load([warning()]);
+    const { container } = show();
+    vi.mocked(downloadMapImage).mockClear().mockResolvedValue('png');
+    saveImage();
+    const [model, options] = vi.mocked(downloadMapImage).mock.calls[0];
+    expect(buildMapExportSvg(model, options).svg).not.toMatch(/patrol|Check the disk/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide names' }));
+    expect(screen.queryByTestId('infrastructure-map-patrol')).toBeNull();
+    expect(container.querySelector('[data-map-patrol="attention"]')).not.toBeNull();
+    const tile = container.querySelector('[aria-label*="Patrol needs attention"]')!;
+    expect(tile).not.toHaveAttribute('href');
+    fireEvent.pointerOver(tile);
+    expect(screen.getByTestId('infrastructure-map-inspector')).toHaveTextContent(
+      'Patrol needs attention',
+    );
+    expect(container.innerHTML).not.toMatch(/payroll-internal|vm-lan|Check the disk/);
+  });
+
+  it.each(['kiosk', 'restricted', 'read-only', 'Summary'])(
+    'keeps the warning without a Patrol shortcut in %s mode',
+    async (mode) => {
+      kiosk.on = mode === 'kiosk';
+      if (mode === 'restricted')
+        syncSessionPresentationPolicy({ tokenScopes: ['monitoring:read'] });
+      if (mode === 'read-only') {
+        syncSessionPresentationPolicy({
+          presentationPolicy: {
+            readOnly: true,
+            demoMode: false,
+            hideCommercial: false,
+            hideUpgrade: true,
+          },
+        });
+      }
+      await load([warning()]);
+      const { container } = show(mode === 'Summary');
+      expect(container.querySelectorAll('[data-map-patrol="attention"]')).toHaveLength(1);
+      expect(screen.queryByTestId('infrastructure-map-patrol')).toBeNull();
+    },
+  );
+
   const hostsWithLocal = () =>
     ['1', '2'].flatMap((n) => [
       resource({ id: `pve-${n}`, type: 'agent', name: `pve-${n}`, platformType: 'proxmox-pve' }),
@@ -4802,41 +4902,42 @@ describe('Patrol on a tile that stands for several resources', () => {
         disk: { current: 91, total: 100_000_000_000, used: 91_000_000_000 },
       }),
     ]);
-  const tileFor = (name: string, resources: Resource[], answers: Record<string, unknown>) => {
-    const rounds = vi
-      .spyOn(patrolRoundsStore, 'forResource')
-      .mockImplementation((id) => answers[id] as ReturnType<typeof patrolRoundsStore.forResource>);
-    onTestFinished(() => rounds.mockRestore());
-    resourcesMock.read = () => resources;
-    const { container } = render(() => <InfrastructureMapSurface />);
+
+  const localTile = () => {
+    resourcesMock.value = hostsWithLocal();
+    const { container } = show();
     fireEvent.click(screen.getByRole('button', { name: 'By role' }));
-    const tiles = [...container.querySelectorAll(`[aria-label^="${name},"]`)];
+    const tiles = container.querySelectorAll('[aria-label^="local,"]');
     expect(tiles).toHaveLength(1);
     return tiles[0];
   };
 
-  it('says what Patrol found on any of them, and opens that one', () => {
-    const other = tileFor('local', hostsWithLocal(), {});
-    const plain = other.getAttribute('href');
-    cleanup();
-    const tile = tileFor('local', hostsWithLocal(), {
-      'local-1': looked('local-1', 'ok'),
-      'local-2': looked('local-2', 'attention', 'The disk is 91% full.'),
-    });
+  it('updates a grouped warning and opens the affected member from the tile and inspector', async () => {
+    const tile = localTile();
+    expect(tile.getAttribute('href')).toContain('local-1');
+    fireEvent.pointerOver(tile);
+    fireEvent.click(screen.getByRole('button', { name: 'Pin details' }));
+    const details = screen.getByTestId('infrastructure-map-inspector');
+    const open = () => within(details).getByRole('link', { name: 'Open' }).getAttribute('href');
+    await load([looked('local-1', 'ok'), looked('local-2', 'attention', 'The disk is 91% full.')]);
     expect(tile.getAttribute('aria-label')).toContain('Patrol: The disk is 91% full.');
     expect(tile.getAttribute('aria-label')).not.toContain('found nothing wrong');
+    expect(document.querySelectorAll('[data-map-patrol]')).toHaveLength(1);
     expect(tile.getAttribute('href')).toContain('local-2');
-    expect(plain).toContain('local-1');
+    expect(open()).toBe(tile.getAttribute('href'));
+    expect(details).toHaveTextContent('The disk is 91% full.');
+    await load([looked('local-1', 'ok'), looked('local-2', 'ok')]);
+    expect(document.querySelector('[data-map-patrol]')).toBeNull();
+    expect(tile.getAttribute('href')).toContain('local-1');
+    expect(open()).toBe(tile.getAttribute('href'));
+    expect(details).not.toHaveTextContent('The disk is 91% full.');
   });
 
-  it('does not call them well while Patrol could not check one', () => {
-    const answers = { 'local-1': looked('local-1', 'ok'), 'local-2': looked('local-2', 'unknown') };
-    const tile = tileFor('local', hostsWithLocal(), answers);
+  it('does not call them well while Patrol could not check one', async () => {
+    await load([looked('local-1', 'ok'), looked('local-2', 'unknown')]);
+    const tile = localTile();
     expect(tile.getAttribute('aria-label')).not.toContain('Patrol');
-    cleanup();
-    answers['local-2'] = looked('local-2', 'ok');
-    expect(tileFor('local', hostsWithLocal(), answers).getAttribute('aria-label')).toContain(
-      'found nothing wrong',
-    );
+    await load([looked('local-1', 'ok'), looked('local-2', 'ok')]);
+    expect(tile.getAttribute('aria-label')).toContain('found nothing wrong');
   });
 });

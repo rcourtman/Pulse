@@ -9531,6 +9531,13 @@ the AI provider, because release builds do not show them without AI yet
 (`patrolWithoutAI`). It also says that update schedules and instructions keep
 working after AI is turned off, and where to stop them. No runtime change.
 
+The guide distinguishes a Patrol warning from the result of a check. A tripped
+instruction, an open round issue or an active finding can flag a resource.
+A missing reading alone never earns an all-clear. Quiet rows and Map tiles do
+not imply that checks stopped or that a model ran. The warning uses existing
+readings and starts no new work. See `PatrolWatchStrip.test.tsx` and
+`PatrolWatchMark.test.tsx`.
+
 ### Patrol leaves Proxmox machines alone (23 December 2026)
 
 A schedule never installs on a machine that runs Proxmox itself, and `docs/AI.md`

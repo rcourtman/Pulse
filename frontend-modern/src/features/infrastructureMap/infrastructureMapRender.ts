@@ -2,16 +2,10 @@ import { DOCKER_ICON_PATH } from '@/components/icons/DockerIcon';
 import { KUBERNETES_ICON_PATH } from '@/components/icons/KubernetesIcon';
 import { PROXMOX_ICON_PATH } from '@/components/icons/ProxmoxIcon';
 import { TRUENAS_ICON_PATH } from '@/components/icons/TrueNASIcon';
+import type { PatrolPresence } from '@/features/patrol/patrolPresence';
 import { estimateTextWidth } from '@/utils/format';
 import { resolveMapAppLogo } from './infrastructureMapCatalogue';
-import {
-  MAP_PATROL_BADGE_RADIUS,
-  type MapGlyphKey,
-  type MapHit,
-  type MapScene,
-  type MapTone,
-  type SceneNode,
-} from './infrastructureMapLayout';
+import type { MapGlyphKey, MapHit, MapScene, MapTone, SceneNode } from './infrastructureMapLayout';
 import type { MapHealth, MapTrafficTier } from './infrastructureMapModel';
 
 /**
@@ -20,10 +14,7 @@ import type { MapHealth, MapTrafficTier } from './infrastructureMapModel';
  */
 
 type LabelTone = 'accent' | 'attention' | 'critical' | 'ok';
-export type MapPalette = Record<
-  MapTone | MapHealth | 'none' | 'patrol' | `${LabelTone}Text`,
-  string
->;
+export type MapPalette = Record<MapTone | MapHealth | 'none' | `${LabelTone}Text`, string>;
 
 // A label can sit over a tint of its own colour. Use separate foregrounds
 // so improving contrast never darkens the underlying badge or traffic wash.
@@ -48,7 +39,6 @@ export const MAP_PALETTES: { light: MapPalette; dark: MapPalette } = {
     net4: '#4f46e5',
     net5: '#0f766e',
     netOther: '#64748b',
-    patrol: '#c026d3',
     ok: '#059669',
     attention: '#b45309',
     critical: '#b91c1c',
@@ -76,7 +66,6 @@ export const MAP_PALETTES: { light: MapPalette; dark: MapPalette } = {
     net4: '#818cf8',
     net5: '#2dd4bf',
     netOther: '#94a3b8',
-    patrol: '#e879f9',
     ok: '#34d399',
     attention: '#fbbf24',
     critical: '#f87171',
@@ -576,40 +565,6 @@ const INSPECT_CLASS =
   'cursor-pointer fill-transparent stroke-2 [vector-effect:non-scaling-stroke] outline-none transition-colors hover:fill-slate-400/12 focus-visible:fill-slate-400/15 focus-visible:stroke-blue-500';
 const LINK_CLASS = 'group outline-none';
 
-export type MapPatrolTone = 'ok' | 'attention' | 'idle' | 'round';
-
-/**
- * Marks a tile Patrol looks after, at its bottom right corner.
- * The other corners carry the status dot and the traffic mark. The badge keeps
- * Patrol's colour. A problem adds a warning dot, and it is fainter where nobody
- * gave Patrol an instruction. The circle behind it stays unseen until Patrol
- * finishes a round, when it spreads from one tile after the other. Its delay is a
- * step in the stylesheet, because `style-src` blocks inline styles.
- */
-const patrolBadgeToSvg = (
-  node: HitSceneNode,
-  tone: MapPatrolTone,
-  palette: MapPalette,
-  order: number,
-): string => {
-  const radius = Math.min(MAP_PATROL_BADGE_RADIUS, node.h / 3) * (tone === 'round' ? 0.75 : 1);
-  // A wide tile ends in a reading, so there the badge sits on the edge.
-  const wide = node.w > node.h * 1.5;
-  const cx = node.x + node.w - (wide ? 0 : radius - 1);
-  const cy = node.y + node.h - (wide ? 0 : radius - 1);
-  // Patrol's own mark is drawn on a 24 unit grid.
-  const scale = (radius * 1.7) / 24;
-  const warning =
-    tone === 'attention'
-      ? `<circle cx="${n(cx + radius * 0.7)}" cy="${n(cy - radius * 0.7)}" r="${n(radius * 0.4)}" fill="${palette.attention}" stroke="${palette.surface}"/>`
-      : '';
-  return (
-    `<circle data-map-patrol-look="${Math.min(order >> 1, 20)}" cx="${n(cx)}" cy="${n(cy)}" r="${n(radius)}" fill="${palette.patrol}" opacity="0"/>` +
-    `<g data-map-patrol="${tone}"${tone === 'idle' || tone === 'round' ? ' opacity="0.6"' : ''}><circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius)}" fill="${palette.surface}" stroke="${palette.patrol}"/>` +
-    `<path transform="translate(${n(cx - 12 * scale)} ${n(cy - 12 * scale)}) scale(${scale.toFixed(3)})" d="M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 1 0 0-8c-2 0-4 1.33-6 4Z" fill="none" stroke="${palette.patrol}" stroke-width="2.6"/>${warning}</g>`
-  );
-};
-
 /**
  * How many things a drawing can hold and still have moving traffic lines. One
  * moving line makes the browser paint the whole drawing again on every frame:
@@ -619,6 +574,15 @@ const patrolBadgeToSvg = (
  */
 export const MAP_MOTION_MAX_NODES = 5_000;
 
+const patrolDotPosition = ({ iconCorner, x, y, w, h }: HitSceneNode) => {
+  if (iconCorner) return iconCorner;
+  // On compact tiles either bottom corner can hold the hover pin. The health
+  // dot occupies the top right, and the load and network strips hug the edges.
+  if (w === h) return { x: x + 9, y: y + 9 };
+  // Named role tiles have a caption and sometimes a storage bar below the icon.
+  return { x: x + Math.min(w / 2 + 15, w - 5), y: y + Math.min(38, h - 5) };
+};
+
 /** A drawing for the page, in the pieces `drawMapSceneBody` compares one by one. */
 export interface MapSceneMarkup {
   /** The artwork, one entry for each thing drawn. An entry can be several elements. */
@@ -627,6 +591,8 @@ export interface MapSceneMarkup {
   targets: string[];
   /** Nothing in it moves: it is too large, or the reader asked for less motion. */
   still: boolean;
+  /** Only a warning on the current drawing needs a shortcut to Patrol. */
+  hasPatrolAttention: boolean;
 }
 
 /**
@@ -642,7 +608,7 @@ export function renderMapSceneMarkup(
   options?: {
     anonymizeTileIds?: boolean;
     linkClipId?: string;
-    patrolFor?: (hit: MapHit) => { tone: MapPatrolTone; label: string } | null;
+    patrolFor?: (hit: MapHit) => PatrolPresence | null;
     reducedMotion?: boolean;
   },
 ): MapSceneMarkup {
@@ -650,7 +616,7 @@ export function renderMapSceneMarkup(
   const anonymizeTileIds = options?.anonymizeTileIds ?? false;
   let hitIndex = 0;
   let inspectIndex = 0;
-  let looked = 0;
+  let hasPatrolAttention = false;
   // The named targets describe the drawing. Exposing its individual paths and
   // text fragments as well makes readers traverse the entire map twice.
   const marks: string[] = [];
@@ -684,8 +650,12 @@ export function renderMapSceneMarkup(
     }
     const patrol = options?.patrolFor?.(node.hit);
     const hitTileAttr = ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(resolveTileAttrId(node.hit.id, anonymizeTileIds))}"`;
-    if (patrol) {
-      marks.push(`<g${hitTileAttr}>${patrolBadgeToSvg(node, patrol.tone, palette, looked++)}</g>`);
+    if (patrol?.tone === 'attention') {
+      hasPatrolAttention = true;
+      const { x: cx, y: cy } = patrolDotPosition(node);
+      marks.push(
+        `<circle${hitTileAttr} data-map-patrol="attention" cx="${n(cx)}" cy="${n(cy)}" r="4" fill="${palette.attention}" stroke="${palette.surface}" stroke-width="1.5" pointer-events="none"/>`,
+      );
     }
     // Said only where the tile does lead to the form that adds one.
     const adds = Boolean(node.hit.checkAddress) && href !== null;
@@ -713,7 +683,7 @@ export function renderMapSceneMarkup(
       `<defs><clipPath id="${escapeXml(options.linkClipId)}"><path clip-rule="evenodd" d="${viewport}${interiors.join('')}"/></clipPath></defs>`,
     );
   }
-  return { marks: marks.filter(Boolean), targets, still };
+  return { marks: marks.filter(Boolean), targets, still, hasPatrolAttention };
 }
 
 const sceneBody = ({ marks, targets }: MapSceneMarkup, between: string): string =>

@@ -276,6 +276,10 @@ describe('Global update progress authorization', () => {
 });
 
 describe('App architecture', () => {
+  it('keeps Patrol round animations off the map', () => {
+    expect(appStylesSource).not.toMatch(/patrol-look|data-patrol-sweep/);
+  });
+
   it('offers the shortcut to Patrol exactly where Patrol has a tab (#905)', () => {
     // The rule is tested in patrolRounds.test.ts and the tab in
     // AppLayout.test.tsx; these are the App-level and bootstrap wiring that no
@@ -939,16 +943,5 @@ describe('Alert History column widths', () => {
       expect(growth, densities[index].name).toBeGreaterThanOrEqual(0.75 * (wide - narrow));
     }
     expect(trackWidths(1, 982).message).toBeGreaterThan(300);
-  });
-
-  it('has a delay for every step of a Patrol round on the map', () => {
-    const steps = [
-      ...appStylesSource.matchAll(
-        /\[data-map-patrol-look='(\d+)'\] \{\s*animation-delay: (\d+)ms;/g,
-      ),
-    ];
-    expect(steps.map(([, step, delay]) => [Number(step), Number(delay)])).toEqual(
-      Array.from({ length: 20 }, (_, index) => [index + 1, (index + 1) * 120]),
-    );
   });
 });

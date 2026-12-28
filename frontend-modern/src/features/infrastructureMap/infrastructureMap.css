@@ -161,16 +161,6 @@ svg.pulse-map-spotlight [data-map-tile].pulse-map-spotlight-lit {
   animation: none;
 }
 
-/* Routine checks are secondary to the health dot. Keep explicit watches
- * and findings prominent, and restore the mark on the traced path. */
-[data-map-patrol='round'] {
-  opacity: 0.38;
-}
-
-.pulse-map-spotlight-lit [data-map-patrol='round'] {
-  opacity: 1;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .pulse-map-flow,
   .pulse-map-flow-low,
