@@ -11,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"math"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -107,6 +108,9 @@ var (
 	newPrivilegeHelperUpdate                                                  = agentupdate.NewPrivilegeHelperUpdate
 	newUpdater                  func(agentupdate.Config) *agentupdate.Updater = agentupdate.New
 	lookPath                                                                  = exec.LookPath
+	probeUnixSocket                                                           = defaultProbeUnixSocket
+	currentUID                                                                = os.Getuid
+	runtimeGOOS                                                               = runtime.GOOS
 	runAsWindowsServiceFunc                                                   = runAsWindowsService
 	enrollAgent                                                               = hostagent.Enroll
 
@@ -586,16 +590,16 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 
 	// Resolve automatic runtime selection before publishing startup and
 	// readiness state so the process never claims a module set it did not
-	// actually attempt to start.
+	// actually attempt to start. Require a reachable container runtime endpoint
+	// rather than a CLI binary alone, so appliances like TrueNAS SCALE that ship
+	// /usr/bin/docker without Apps configured do not enter a permanent retrying
+	// warning state in Agent Doctor.
 	if !cfg.EnableDocker && !cfg.DockerConfigured {
-		if _, err := lookPath("docker"); err == nil {
-			logger.Info().Msg("Auto-detected Docker binary, enabling Docker monitoring")
-			cfg.EnableDocker = true
-		} else if _, err := lookPath("podman"); err == nil {
-			logger.Info().Msg("Auto-detected Podman binary, enabling Docker monitoring")
+		if runtimeName, ok := autoDetectContainerRuntime(cfg.DockerRuntime, getenv); ok {
+			logger.Info().Str("runtime", runtimeName).Msg("Auto-detected container runtime, enabling Docker monitoring")
 			cfg.EnableDocker = true
 		} else {
-			logger.Debug().Msg("Docker/Podman not found, skipping Docker monitoring")
+			logger.Debug().Msg("No reachable Docker/Podman runtime detected, skipping Docker monitoring")
 		}
 	}
 
@@ -1796,6 +1800,96 @@ func normalizeDockerRuntime(value string) (string, error) {
 	default:
 		return "", fmt.Errorf("invalid docker runtime %q: must be auto, docker, or podman", value)
 	}
+}
+
+func defaultProbeUnixSocket(socketPath string) bool {
+	socketPath = strings.TrimSpace(socketPath)
+	if socketPath == "" {
+		return false
+	}
+	conn, err := net.DialTimeout("unix", socketPath, 500*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}
+
+func containerRuntimeEndpointReachable(endpoint string) bool {
+	endpoint = strings.TrimSpace(endpoint)
+	if endpoint == "" {
+		return false
+	}
+	if len(endpoint) >= len("unix://") && strings.EqualFold(endpoint[:len("unix://")], "unix://") {
+		return probeUnixSocket(endpoint[len("unix://"):])
+	}
+	return true
+}
+
+func autoDetectContainerRuntime(runtimePref string, getenv func(string) string) (string, bool) {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	// Typed-helper (safe-profile) collectors explicitly configure Docker
+	// monitoring during installation and must never auto-probe a rootful or
+	// arbitrary container daemon endpoint.
+	if strings.TrimSpace(getenv("PULSE_AGENT_HELPER_SOCKET")) != "" {
+		return "", false
+	}
+
+	allowDocker := runtimePref == "" || runtimePref == "docker"
+	allowPodman := runtimePref == "" || runtimePref == "podman"
+
+	if allowDocker && containerRuntimeEndpointReachable(getenv("DOCKER_HOST")) {
+		return "Docker", true
+	}
+	if containerRuntimeEndpointReachable(getenv("CONTAINER_HOST")) {
+		if allowPodman && !allowDocker {
+			return "Podman", true
+		}
+		return "Docker", true
+	}
+	if allowPodman && containerRuntimeEndpointReachable(getenv("PODMAN_HOST")) {
+		return "Podman", true
+	}
+
+	if runtimeGOOS == "windows" {
+		if allowDocker {
+			if _, err := lookPath("docker"); err == nil {
+				return "Docker", true
+			}
+		}
+		if allowPodman {
+			if _, err := lookPath("podman"); err == nil {
+				return "Podman", true
+			}
+		}
+		return "", false
+	}
+
+	if allowDocker {
+		if _, err := lookPath("docker"); err == nil {
+			for _, sock := range []string{"/var/run/docker.sock", "/run/docker.sock"} {
+				if probeUnixSocket(sock) {
+					return "Docker", true
+				}
+			}
+		}
+	}
+	if allowPodman {
+		if _, err := lookPath("podman"); err == nil {
+			for _, sock := range []string{
+				fmt.Sprintf("/run/user/%d/podman/podman.sock", currentUID()),
+				"/run/podman/podman.sock",
+				"/var/run/podman/podman.sock",
+			} {
+				if probeUnixSocket(sock) {
+					return "Podman", true
+				}
+			}
+		}
+	}
+	return "", false
 }
 
 func parseLogLevel(value string) (zerolog.Level, error) {
