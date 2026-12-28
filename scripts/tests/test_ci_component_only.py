@@ -237,6 +237,35 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
                     RECEIPT,
                 ],
             ),
+            (
+                "i18n modules, locale catalogs, and tests",
+                [
+                    "frontend-modern/src/components/Settings/GeneralSettingsPanel.tsx",
+                    "frontend-modern/src/i18n/messages.ts",
+                    "frontend-modern/src/i18n/messages.de.ts",
+                    "frontend-modern/src/i18n/messages.es.ts",
+                    "frontend-modern/src/i18n/messages.fr.ts",
+                    "frontend-modern/src/i18n/catalogs.ts",
+                    "frontend-modern/src/i18n/__tests__/i18n.test.ts",
+                    RECEIPT,
+                ],
+            ),
+            (
+                "AppLayout component and test",
+                [
+                    "frontend-modern/src/AppLayout.tsx",
+                    "frontend-modern/src/__tests__/AppLayout.test.tsx",
+                    RECEIPT,
+                ],
+            ),
+            (
+                "component with companion unreleased release notes",
+                [
+                    "frontend-modern/src/features/summary/SummaryRows.tsx",
+                    "docs/releases/RELEASE_NOTES_UNRELEASED.md",
+                    RECEIPT,
+                ],
+            ),
         )
         for label, files in admitted_sets:
             with self.subTest(label=label):
@@ -296,6 +325,15 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
                 "tests/integration/tests/06-theme-visual.spec.ts",
                 "tests/integration/tests/06-theme-visual.spec.ts-snapshots/alerts-dark-linux.png",
             ],
+            [
+                "docs/releases/RELEASE_NOTES_UNRELEASED.md",
+            ],
+            [
+                "frontend-modern/src/i18n/__tests__/i18n.test.ts",
+            ],
+            [
+                "frontend-modern/src/__tests__/AppLayout.test.tsx",
+            ],
         ):
             with self.subTest(files=files):
                 self.git("reset", "--hard", self.base)
@@ -342,7 +380,13 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             "frontend-modern/src/stores/nested/alertsActivation.ts",
             "frontend-modern/src/pages/nested/Proxmox.tsx",
             "frontend-modern/src/pages/Proxmox.ts",
+            "frontend-modern/src/i18n/types.d.ts",
+            "frontend-modern/src/i18n/catalog.generated.ts",
+            "frontend-modern/src/i18n/nested/messages.ts",
             "frontend-modern/src/App.tsx",
+            "frontend-modern/src/useAppRuntimeState.ts",
+            "frontend-modern/src/__tests__/App.architecture.test.ts",
+            "docs/releases/v6.11.0.md",
             "frontend-modern/package.json",
             "frontend-modern/package-lock.json",
             "frontend-modern/vite.config.ts",
@@ -417,7 +461,7 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             ("internal/api/contract_test.go", "frontend-modern/src/components/Settings/AgentIntegrationsPanel.tsx"),
         }
         literal_re = re.compile(
-            r"(?:frontend-modern/)?(src/(?:components|features|pages|stores|utils|api|hooks|types|routing|contexts|i18n|services)/[A-Za-z0-9_./-]+)"
+            r"(?:frontend-modern/)?(src/(?:(?:components|features|pages|stores|utils|api|hooks|types|routing|contexts|i18n|services)/[A-Za-z0-9_./-]+|AppLayout\.tsx))"
         )
         join_re = re.compile(r'"frontend-modern"\s*,\s*"src"((?:\s*,\s*"[^"]+")+)')
 
@@ -472,6 +516,10 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
 
         doc_violations = []
         test_violations = []
+        self.assertTrue(
+            (ROOT / "docs/releases/RELEASE_NOTES_UNRELEASED.md").is_file(),
+            "companion RELEASE_NOTES_UNRELEASED.md missing from docs/releases",
+        )
         for go_file in sorted(ROOT.rglob("*.go")):
             rel = go_file.relative_to(ROOT).as_posix()
             if rel.startswith(always_run_go_prefixes):
@@ -480,7 +528,10 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             referenced_slugs = {m.group(1) for m in md_re.finditer(text)}
             referenced_slugs.update(f"{m.group(1)}.md" for m in admin_doc_re.finditer(text))
             for slug in sorted(referenced_slugs):
-                if slug.encode("utf-8") in ci_component_only.ADMITTED_COMPANION_DOC_SLUGS:
+                if (
+                    slug.encode("utf-8") in ci_component_only.ADMITTED_COMPANION_DOC_SLUGS
+                    or slug == "RELEASE_NOTES_UNRELEASED.md"
+                ):
                     doc_violations.append(f"{rel} -> {slug}")
             for match in script_test_re.finditer(text):
                 target = match.group(1).encode("utf-8")
