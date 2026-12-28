@@ -646,8 +646,11 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             ('label="Filter delivery attempts by destination"', delivery_log),
             ("<FormSelect", delivery_log),
             ("prioritizeFailures={reviewingActivity() || state.deliveryNeedsAttention()}", destinations_tab),
+            # AlertDeliveryLogCard.test.tsx checks ordering and the default
+            # selection. Keep the guide tied to the labels on both layouts.
+            ("all: 'All'", delivery_log),
             ("problems: 'Failures & retries'", delivery_log),
-            ("entries().some(isCurrentFailure)", delivery_log),
+            ("Failures ({categoryCounts().problems})", delivery_log),
             ("All destinations (${destinationFilterSummary().total})", delivery_log),
             ("filterLabel: 'Removed webhook'", delivery_log),
             ('data-testid="delivery-log-destination-state"', delivery_log),
@@ -665,7 +668,8 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
         for phrase in (
             "Authentication, configuration, rejected, and TLS failures stop automatic retries as soon as they are classified, even with attempts left.",
             "Pulse is still trying deliveries marked **Retrying**.",
-            "**Failures & retries** opens first when a warning has current failures alongside other outcomes.",
+            "**Failures & retries** (**Failures** on phones) puts current failures first.",
+            "Use **All** for the full history, newest first",
             "**Technical details** holds the error and any repeated advice.",
             "Open **Delivery details** for counts, retention and the causes that stop retries.",
             "Filters do not limit either action.",

@@ -40,6 +40,18 @@ test('the Overview link must land on the first fix without opening details', () 
   }
 });
 
+test('a dismissed warning stays behind the notification still retrying', () => {
+  const step = { text: login, insideDetails: false };
+  const retry = 'Retrying\nEmail\n' + login;
+  const past = 'Cancelled later\nEmail';
+  for (const stage of ['opening-activity', 'from-overview', 'problems-after-dismiss']) {
+    const review = (rows, steps) => checkReadback(stage, rows, steps, 'warning', 'warning');
+    review([retry, past], [step, null]);
+    assert.throws(() => review([past, retry], [null, step]), /remaining retry must come first/);
+    assert.throws(() => review([retry], [step]), /dismissed attempt must stay/);
+  }
+});
+
 test('a repaired delivery must not keep a stale correction', () => {
   const repaired = 'Sent later\nEmail\nAuthentication failure';
   checkReadback('problems', [repaired], [null], 'repaired', 'actions');

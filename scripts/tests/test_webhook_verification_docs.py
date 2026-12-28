@@ -300,13 +300,16 @@ class WebhookVerificationDocsTest(unittest.TestCase):
                 self.assertIn(marker, source)
 
         for phrase in (
-            "The list interleaves delivery attempts with held and deferred notification events newest first.",
-            "outcome filters (**All**, **Failures & retries**, **Held & deferred**, **Sent**, and **Cancelled**)",
-            "**Show all activity** to reset an empty filter view",
-            "plain-language failure category (matching **Delivery rehearsal**) and attempt count when more than one attempt was made",
-            "held and deferred rows show their reason and explanation inline without hover",
-            "grouped multi-alert deliveries expand to list every alert ID in the batch",
-            "Both **Recent delivery activity** and active alert cards in **Alerts → Overview** render plain-language suppression reasons (**Snoozed**, **Grouped under primary alert**, **Awaiting backup check**, **Maintenance window**, **Resource muted**, **Resource retired**, **Expected offline**, **Container runtime muted**, and **Flapping** with its pause end time when available) rather than raw `snake_case` tokens.",
+            "**Failures & retries** puts current failures first.",
+            "**All** shows attempts and held or deferred notifications, newest first.",
+            "Use **Held & deferred**, **Sent** or **Cancelled** to narrow the list.",
+            "If nothing matches, select **Show all activity**.",
+            "**Failed** shows the same cause as **Delivery rehearsal** and the number of attempts after a retry.",
+            "**Held** and **Deferred** show the alert type and why Pulse is waiting.",
+            "Expand a group to see every alert ID in that delivery.",
+            "**Recent delivery activity** and **Alerts → Overview** use the same reasons",
+            "**Snoozed**, **Grouped under primary alert**, **Awaiting backup check**, **Maintenance window**, **Resource muted**, **Resource retired**, **Expected offline**, **Container runtime muted** and **Flapping**.",
+            "For flapping, check when the pause ends.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
@@ -420,8 +423,9 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             "Select a cause in the warning to filter the list. The counts cover the last seven days.",
             "The **All causes** menu in **Recent delivery activity** counts only the attempts in the log.",
             "A refusal that stops on the first attempt shows **Not retried**.",
-            "held and deferred rows show their reason and explanation inline without hover alongside readable alert-type labels",
-            "**Rehearse alert delivery**, an **In progress** badge stays visible on the collapsed disclosure while a rehearsal is active, runs show formatted severity badges, and **Send recovery and finish rehearsal** closes the active rehearsal.",
+            "**Held** and **Deferred** show the alert type and why Pulse is waiting.",
+            "**Rehearse alert delivery** shows **In progress** even when closed.",
+            "Open it to check the severity. Choose **Send recovery and finish rehearsal** to end the run.",
             "Before choosing **Retry retained deliveries** or **Dismiss retained failures**",
             "Both actions open an inline confirmation panel (**Confirm retry** / **Cancel** or **Confirm dismiss** / **Cancel**) showing the retained-failure count before running.",
             "When non-retryable causes are present, the retry confirmation also warns that retained deliveries keep the settings saved at queue time and should be dismissed if you updated destination settings inside Pulse.",

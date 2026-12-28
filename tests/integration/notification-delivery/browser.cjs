@@ -67,10 +67,14 @@ async function main() {
         .slice(0, 15),
     }));
     evidence[name] = dimensions;
-    if (['activity', 'problems', 'group', 'opening-activity', 'from-overview'].includes(stage)) {
+    const reviewing = stage === 'opening-activity' || stage === 'from-overview';
+    if (reviewing || ['activity', 'problems', 'group', 'problems-after-dismiss'].includes(stage)) {
       assert.equal(dimensions.scrollWidth, width, 'document wider than the viewport');
       assert.deepEqual(dimensions.overflow, [], 'clipped activity');
       checkReadback(stage, dimensions.rows, dimensions.steps, label, scenario);
+      if (reviewing) {
+        await checkFirstFix(activity.locator('li').first().getByTestId('delivery-log-next-step'));
+      }
     }
     assert(!text.includes('fixture-private-no-echo'));
     // Admin destination settings show the URL entered in the test. The
@@ -173,7 +177,7 @@ async function main() {
       if (await breakdown.count()) await record('guidance', breakdown);
       await record('activity', activity.getByRole('heading').first());
       if (full || label === 'warning') await checks.details(health);
-      const problems = activity.getByRole('button', { name: /^Failures & retries/ });
+      const problems = activity.getByRole('button', { name: /^(Failures & retries|Active first$)/ });
       if (label === 'result' && scenario === '401') {
         assert.equal(await problems.getAttribute('aria-pressed'), 'true');
         assert.match(await activity.locator('li').first().innerText(), /Check the login/);
@@ -209,7 +213,7 @@ async function main() {
           await record('filtered', activity.locator('li').first());
           await destination.selectOption('');
         }
-        const all = activity.getByRole('button', { name: /^All \(/ }).first();
+        const all = activity.getByRole('button', { name: /^(All \(|Newest first$)/ }).first();
         await all.click();
         assert.equal(await all.getAttribute('aria-pressed'), 'true');
         await record('all-outcomes', activity.locator('li').first());
@@ -355,7 +359,6 @@ async function main() {
     if (label === 'warning') await checks.dismissWhileRetrying(health);
     if (label === 'causes' || (label === 'result' && scenario === '401')) {
       await checks.overview();
-      await checkFirstFix(activity.locator('li').first().getByTestId('delivery-log-next-step'));
     }
     console.log(
       Object.entries(evidence).map(([file, r]) => [file, r.rows.length, r.overflow.length]),
@@ -405,7 +408,11 @@ function checkReadback(stage, rows, steps, label, scenario) {
       }
     }
   }
-  if (stage === 'opening-activity' || stage === 'from-overview') {
+  if (['opening-activity', 'from-overview', 'problems-after-dismiss'].includes(stage)) {
+    if (label === 'warning') {
+      assert.match(rows[0] || '', /^Retrying\n/, 'the remaining retry must come first');
+      assert.match(text, /^Cancelled later$/m, 'the dismissed attempt must stay in history');
+    }
     assert(steps[0]?.text && !steps[0].insideDetails, 'first fix missing after Overview link');
     assert(rows[0]?.includes(steps[0].text), 'first fix hidden after Overview link');
     return;

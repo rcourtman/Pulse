@@ -522,29 +522,29 @@ configuration and rejection errors. Fix the cause before retrying.
 Select a cause in the warning to filter the list. The counts cover the last
 seven days.
 The **All causes** menu in **Recent delivery activity** counts only
-the attempts in the log. **Recent
-delivery activity** shows the per-attempt
-destination, timestamp, failure class and HTTP status. The list interleaves
-delivery attempts with held and deferred notification events newest first. When
-more than one category is present, use
-the outcome filters (**All**, **Failures & retries**, **Held & deferred**,
-**Sent**, and **Cancelled**) to narrow the list, with **Show all activity** to
-reset an empty filter view. Failed rows show their plain-language failure
-category (matching **Delivery rehearsal**) and attempt count when more than one
-attempt was made. A refusal that stops on the first attempt shows **Not retried**.
-Open **Technical details** for the error and any repeated advice.
-In the same list, held and deferred rows show their reason and explanation
-inline without hover alongside readable alert-type labels, and grouped
-multi-alert deliveries expand to list every alert ID in the batch. Both
-**Recent delivery activity** and active alert cards in **Alerts → Overview**
-render plain-language suppression reasons (**Snoozed**, **Grouped under primary
-alert**, **Awaiting backup check**, **Maintenance window**, **Resource muted**,
-**Resource retired**, **Expected offline**, **Container runtime muted**, and
-**Flapping** with its pause end time when available) rather than raw
-`snake_case` tokens. When you use
-**Rehearse alert delivery**, an **In progress** badge stays visible on the
-collapsed disclosure while a rehearsal is active, runs show formatted severity
-badges, and **Send recovery and finish rehearsal** closes the active rehearsal.
+the attempts in the log. Each attempt shows the destination, timestamp,
+failure class and HTTP status.
+
+**Failures & retries** puts current failures first. **All** shows attempts
+and held or deferred notifications, newest first. Use **Held & deferred**,
+**Sent** or **Cancelled** to narrow the list. If nothing matches, select
+**Show all activity**.
+
+- **Failed** shows the same cause as **Delivery rehearsal** and the number
+  of attempts after a retry. A refusal that stops on the first attempt shows
+  **Not retried**. Open **Technical details** for the error and repeated advice.
+- **Held** and **Deferred** show the alert type and why Pulse is waiting.
+  **Recent delivery activity** and **Alerts → Overview** use the same
+  reasons, including **Snoozed**, **Grouped under primary alert**,
+  **Awaiting backup check**, **Maintenance window**, **Resource muted**,
+  **Resource retired**, **Expected offline**, **Container runtime muted**
+  and **Flapping**. For flapping, check when the pause ends.
+- Expand a group to see every alert ID in that delivery.
+
+**Rehearse alert delivery** shows **In progress** even when closed. Open it
+to check the severity. Choose **Send recovery and finish rehearsal** to end
+the run.
+
 A pending or held delivery is not a terminal failure.
 Quiet hours and other delivery policies can postpone it. There is no fixed
 delivery deadline promised by the attempt count.

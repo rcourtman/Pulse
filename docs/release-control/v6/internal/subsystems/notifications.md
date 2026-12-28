@@ -1613,6 +1613,10 @@ or a pending retry of a terminal failure can take effect without another
 send, so reads also report `cancelled` and `requeued` from queue state.
 Neither timestamps nor attempt counts can order a manual retry reliably.
 This projection does not affect classification, retry eligibility or counts.
+The Failures & retries filter uses this disposition to put current failures
+ahead of past attempts. All retains the timeline. The receiver test checks
+both views after a user dismisses the failed delivery warning while Pulse
+is still retrying the original notification.
 
 `GET /api/notifications/delivery-log`
 (settings-read scope) serves the log as local operator evidence: webhook

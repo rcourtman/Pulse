@@ -973,6 +973,94 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
   });
 
+  it('keeps current failures first and leaves All in time order, even with only failed attempts', () => {
+    const attempt = (id: string, secondsAgo: number) => ({
+      ...log.entries[0],
+      notificationId: id,
+      alertIds: [id],
+      alertCount: 1,
+      timestamp: new Date(activityTime - secondsAgo * 1000).toISOString(),
+    });
+    const dismissed = { ...attempt('dismissed', 1), followUp: 'cancelled' as const };
+    const retrying = { ...attempt('retrying', 2), outcome: 'retry' as const };
+    const delivered = { ...attempt('delivered', 3), followUp: 'sent' as const };
+    const stopped = { ...attempt('stopped', 4), failureClass: 'tls' as const };
+    const [current, setCurrent] = createSignal<NotificationDeliveryLog>({
+      ...log,
+      entries: [stopped, dismissed, delivered, retrying],
+    });
+    render(() => (
+      <AlertDeliveryLogCard
+        log={current()}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        prioritizeFailures
+      />
+    ));
+    const order = () =>
+      screen.getAllByRole('listitem').map((row) => row.querySelector('time')?.dateTime);
+    const active = screen.getByRole('button', { name: 'Active first' });
+    const newest = screen.getByRole('button', { name: 'Newest first' });
+    expect(active).toHaveAttribute('aria-pressed', 'true');
+    expect(order()).toEqual([
+      retrying.timestamp,
+      stopped.timestamp,
+      dismissed.timestamp,
+      delivered.timestamp,
+    ]);
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('Check the login');
+    expect(screen.getByText('Cancelled later')).toBeVisible();
+    expect(screen.getByText('Sent later')).toBeVisible();
+
+    fireEvent.click(newest);
+    expect(order()).toEqual([
+      dismissed.timestamp,
+      retrying.timestamp,
+      delivered.timestamp,
+      stopped.timestamp,
+    ]);
+    const causes = screen.getByRole('combobox', { name: 'Filter failures by cause' });
+    fireEvent.change(causes, { target: { value: 'authentication' } });
+    expect(newest).toHaveAttribute('aria-pressed', 'true');
+    expect(order()).toEqual([dismissed.timestamp, retrying.timestamp, delivered.timestamp]);
+    fireEvent.click(active);
+    expect(causes).toHaveValue('authentication');
+    expect(order()).toEqual([retrying.timestamp, dismissed.timestamp, delivered.timestamp]);
+    fireEvent.change(causes, { target: { value: '' } });
+    setCurrent({
+      ...log,
+      entries: [
+        dismissed,
+        { ...retrying, followUp: 'retried' },
+        delivered,
+        stopped,
+        log.entries[1],
+      ],
+    });
+    expect(screen.getByRole('button', { name: 'Failures & retries (4)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(order()).toEqual([
+      stopped.timestamp,
+      dismissed.timestamp,
+      retrying.timestamp,
+      delivered.timestamp,
+    ]);
+    expect(screen.getByText('Earlier attempt')).toBeVisible();
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('certificate');
+    fireEvent.click(screen.getByRole('button', { name: 'All (5)' }));
+    expect(order()).toEqual([
+      dismissed.timestamp,
+      retrying.timestamp,
+      delivered.timestamp,
+      stopped.timestamp,
+      log.entries[1].timestamp,
+    ]);
+  });
+
   it('keeps the complete log when the only listed failure has been repaired', () => {
     const repaired = { ...log.entries[0], followUp: 'sent' as const };
     render(() => (

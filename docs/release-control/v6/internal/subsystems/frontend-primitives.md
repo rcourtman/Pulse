@@ -10383,8 +10383,10 @@ caveats in the log summary and the retention windows inside the disclosure.
 One compact `FormSelect` presents the destinations and their counts. Its
 accessible label stays constant as options change. The overview and
 notifications headers omit generic instructions in every locale.
-A later send or cancellation takes precedence over stale instructions, with
-the earlier cause still readable. Technical details use native disclosure
+A later send or cancellation takes precedence over stale instructions.
+Failures & retries puts current failures first and keeps past attempts
+below them. All keeps the original time order. When only the order differs,
+label the options Newest first and Active first. Technical details use native disclosure
 and wrap long diagnostics. Batch toggles own distinct controls per attempt.
 Entry rows wrap without horizontal overflow at mobile widths. The unavailable state is a
 `role="alert"` message distinct from the empty state, because "cannot read
