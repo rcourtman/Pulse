@@ -2686,12 +2686,12 @@ func seedAlertSubject(alert models.Alert) string {
 }
 
 func patrolActiveAlertsInScope(snap patrolRuntimeState, scopedSet map[string]bool) []models.Alert {
-	if scopedSet == nil {
-		return snap.ActiveAlerts
-	}
 	alerts := make([]models.Alert, 0, len(snap.ActiveAlerts))
 	for _, alert := range snap.ActiveAlerts {
-		if patrolAlertBelongsToScope(snap, alert.ResourceID, alert.Metadata, scopedSet) {
+		if isRoutineImageUpdateAlert(alert.Type) {
+			continue
+		}
+		if scopedSet == nil || patrolAlertBelongsToScope(snap, alert.ResourceID, alert.Metadata, scopedSet) {
 			alerts = append(alerts, alert)
 		}
 	}
@@ -2699,12 +2699,12 @@ func patrolActiveAlertsInScope(snap patrolRuntimeState, scopedSet map[string]boo
 }
 
 func patrolResolvedAlertsInScope(snap patrolRuntimeState, scopedSet map[string]bool) []models.ResolvedAlert {
-	if scopedSet == nil {
-		return snap.RecentlyResolved
-	}
 	alerts := make([]models.ResolvedAlert, 0, len(snap.RecentlyResolved))
 	for _, resolved := range snap.RecentlyResolved {
-		if patrolAlertBelongsToScope(snap, resolved.Alert.ResourceID, resolved.Alert.Metadata, scopedSet) {
+		if isRoutineImageUpdateAlert(resolved.Alert.Type) {
+			continue
+		}
+		if scopedSet == nil || patrolAlertBelongsToScope(snap, resolved.Alert.ResourceID, resolved.Alert.Metadata, scopedSet) {
 			alerts = append(alerts, resolved)
 		}
 	}

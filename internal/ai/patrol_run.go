@@ -3339,6 +3339,13 @@ func (p *PatrolService) TriggerPatrolForAlert(alert *alerts.Alert) {
 	if alert == nil {
 		return
 	}
+	if isRoutineImageUpdateAlert(alert.Type) {
+		log.Debug().
+			Str("alert_identifier", alert.ID).
+			Str("alert_type", alert.Type).
+			Msg("alert-triggered patrol skipped: routine container image update advisory")
+		return
+	}
 
 	p.mu.RLock()
 	triggerManager := p.triggerManager

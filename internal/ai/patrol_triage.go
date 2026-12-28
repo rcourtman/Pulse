@@ -528,6 +528,9 @@ func triageAlertChecksState(snap patrolRuntimeState, scopedSet map[string]bool) 
 	flags := make([]TriageFlag, 0, len(alerts))
 
 	for _, alert := range alerts {
+		if isRoutineImageUpdateAlert(alert.Type) {
+			continue
+		}
 		severity := "watch"
 		switch strings.ToLower(strings.TrimSpace(alert.Level)) {
 		case "critical":
@@ -560,6 +563,19 @@ func triageAlertChecksState(snap patrolRuntimeState, scopedSet map[string]bool) 
 	}
 
 	return flags
+}
+
+// isRoutineImageUpdateAlert identifies pending container image-update
+// advisories. These are routine maintenance notifications rather than
+// operational health faults and must not be promoted into Patrol's
+// Flagged Resources table as "Health Risk" warnings.
+func isRoutineImageUpdateAlert(alertType string) bool {
+	switch strings.ToLower(strings.TrimSpace(alertType)) {
+	case "docker-container-update", "imageupdateavail":
+		return true
+	default:
+		return false
+	}
 }
 
 func triageConnectivityChecksState(snap patrolRuntimeState, guestIntel map[string]*GuestIntelligence, scopedSet map[string]bool) []TriageFlag {
@@ -1036,6 +1052,25 @@ func triageRuntimeResourceType(snap patrolRuntimeState, knownType, resourceID st
 		if strings.EqualFold(strings.TrimSpace(host.id), normalizedID) ||
 			strings.EqualFold(strings.TrimSpace(host.hostname), normalizedID) {
 			return patrolHostResourceType(host.platform)
+		}
+	}
+
+	if targetToken := canonicalPatrolScopeToken(resourceID); targetToken != "" {
+		matchedType := ""
+		patrolVisitRuntimeResources(snap, func(record patrolRuntimeResourceRecord) bool {
+			if record.kind != patrolRuntimeResourceDockerItem {
+				return true
+			}
+			for _, id := range record.ids {
+				if canonicalPatrolScopeToken(id) == targetToken {
+					matchedType = "app-container"
+					return false
+				}
+			}
+			return true
+		})
+		if matchedType != "" {
+			return matchedType
 		}
 	}
 
