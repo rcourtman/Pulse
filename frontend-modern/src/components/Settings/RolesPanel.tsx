@@ -143,11 +143,7 @@ export const RolesPanel: Component<RolesPanelProps> = (props) => {
         </Show>
 
         <Show when={state.featureGate.paywallVisible()}>
-          <RBACFeatureGateSection
-            copy={state.featureGate.featureGateCopy()}
-            paywallLocation="settings_roles_panel"
-            showUpgradePrompts={state.featureGate.showUpgradePrompts()}
-          />
+          <RBACFeatureGateSection gate={state.featureGate} />
         </Show>
 
         <Show when={state.accessAllowed() && state.unconfirmedChange()}>

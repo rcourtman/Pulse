@@ -171,7 +171,7 @@ interface SelfHostedActivationSuccessPresentation extends LicenseInlineNotice {
   highlights: string[];
   actionLabel?: string;
   actionUrl?: string;
-  actionIntent?: SelfHostedPatrolControlActionIntent;
+  actionIntent?: SelfHostedPatrolControlActionIntent | 'return_to_task';
 }
 
 type SelfHostedActivationSuccessSource = 'manual' | 'purchase';
@@ -632,13 +632,17 @@ const getSelfHostedActivationPatrolControlBody = ({
 // The Plan tab does one of three things once a license is active on a community
 // build: switches the install in place, shows the Docker commands, or links the
 // downloads. The note promises only that.
-const getSelfHostedPlanRuntimeNote = (planName: string): string =>
-  `${planName} features run on the Pulse Pro build. After you buy, this page switches this install for you, or gives you the commands or download to do it. Your data and settings stay as they are.`;
+const getSelfHostedPlanRuntimeNote = (planName: string, docker: boolean): string =>
+  docker
+    ? 'Docker requires a new image. After activation, sign in to the private registry and recreate the container with the Pulse Pro image and your existing data volume. This page provides the commands.'
+    : `${planName} features run on the Pulse Pro build. After you buy, this page switches this install for you, or gives you the commands or download to do it. Your data and settings stay as they are.`;
 
 export const getSelfHostedPlanComparisonPresentation = ({
   entitlements,
+  docker = false,
 }: {
   entitlements?: LicenseCommercialEntitlements | null;
+  docker?: boolean;
 }): SelfHostedPlanComparisonPresentation => {
   const normalizedTier = (entitlements?.tier || '').trim().toLowerCase();
   // Relay was retired on 29 September 2026: it is never offered, and existing
@@ -671,7 +675,7 @@ export const getSelfHostedPlanComparisonPresentation = ({
           ...(tier === 'business' ? { actionLabel: 'Choose Pulse Business' } : {}),
           groups,
           ...(getPulseProRuntimeBuild(entitlements) === 'community'
-            ? { runtimeNote: getSelfHostedPlanRuntimeNote(definition.name) }
+            ? { runtimeNote: getSelfHostedPlanRuntimeNote(definition.name, docker) }
             : {}),
         };
       })
@@ -967,14 +971,16 @@ export const getSelfHostedActivationSuccessPresentation = ({
   displayableCapabilities,
   patrolOperatorStatus,
   source,
+  task,
 }: {
   entitlements?: LicenseCommercialEntitlements | null;
   displayableCapabilities: string[];
   patrolOperatorStatus?: SelfHostedPatrolOperatorStatus | null;
   source: SelfHostedActivationSuccessSource | null;
+  task?: { feature: string; label: string; href: string };
 }): SelfHostedActivationSuccessPresentation | null => {
   const current = entitlements;
-  if (!source || !current) {
+  if (!current || (!source && !task)) {
     return null;
   }
 
@@ -989,6 +995,34 @@ export const getSelfHostedActivationSuccessPresentation = ({
   }
 
   const planLabel = getSelfHostedPlanLabel(current.tier);
+  if (task && hasPulseProRuntime(current) && current.capabilities?.includes(task.feature)) {
+    return {
+      tone: 'border-green-200 dark:border-green-900/25 bg-green-50 dark:bg-green-900/25 text-green-900 dark:text-green-100',
+      title: `${planLabel} is active`,
+      body: `This install is running Pulse Pro. You can now use ${task.label}.`,
+      actionLabel: `Return to ${task.label}`,
+      actionUrl: task.href,
+      actionIntent: 'return_to_task',
+      highlightsLabel: '',
+      highlights: [],
+    };
+  }
+  if (task && hasPulseProRuntimeMismatch(current) && current.capabilities?.includes(task.feature)) {
+    const confirmation =
+      source === 'manual'
+        ? 'The license key was accepted. '
+        : source === 'purchase'
+          ? 'Checkout completed. '
+          : '';
+    return {
+      tone: 'border-amber-200 dark:border-amber-900/25 bg-amber-50 dark:bg-amber-900/25 text-amber-900 dark:text-amber-100',
+      title: `${planLabel} license is active`,
+      body: `${confirmation}Switch this install to Pulse Pro below, then refresh Plans to return to ${task.label}.`,
+      highlightsLabel: '',
+      highlights: [],
+    };
+  }
+  if (!source) return null;
   const highlights = getSelfHostedActivationHighlights({
     entitlements: current,
     displayableCapabilities,
@@ -1200,13 +1234,13 @@ export const getPurchaseActivationNotice = (result?: string | null): LicenseInli
       return {
         tone: 'border-amber-200 dark:border-amber-900/25 bg-amber-50 dark:bg-amber-900/25 text-amber-900 dark:text-amber-100',
         title: 'Upgrade return expired',
-        body: 'That secure checkout return link expired or was already used. Start the upgrade again from this instance if you still need it.',
+        body: 'This link expired or was already used. Check your receipt before starting another checkout. If you paid, enter your license key or request one with your purchase email.',
       };
     case 'failed':
       return {
         tone: 'border-red-200 dark:border-red-900/25 bg-red-50 dark:bg-red-900/25 text-red-900 dark:text-red-100',
         title: 'Plan needs attention',
-        body: 'Checkout completed, but this instance could not apply the plan automatically. Review the current plan below, then enter a license key if you already have one from this purchase.',
+        body: 'Pulse could not confirm activation on this install. If you paid, enter a license key or request one with your purchase email.',
       };
     case 'unavailable':
       return {
@@ -1280,8 +1314,7 @@ export const getNoActiveSelfHostedActivationState = (): LicenseLoadingStateCopy 
 
 export const SELF_HOSTED_RECOVERY_PRESENTATION: SelfHostedRecoveryPresentation = {
   disclosureLabel: 'Paste or clear a license key',
-  disclosureDescription:
-    'Normal checkout handles this automatically. Open this if you already have a key or need to recover an older purchase.',
+  disclosureDescription: 'Use the key shown after checkout or sent to your purchase email.',
   fieldLabel: 'License key',
   fieldPlaceholder: 'Paste your license key',
   helpTextBeforeTerms:
@@ -1293,7 +1326,7 @@ export const SELF_HOSTED_RECOVERY_PRESENTATION: SelfHostedRecoveryPresentation =
   lostKeyUrl: PULSE_PRO_RETRIEVE_LICENSE_URL,
   privateRuntimeNotice: {
     title: 'Paid Docker and Linux installs use a private runtime',
-    body: 'Public GitHub releases and the public Docker image are community builds. Pro-only runtime hooks require the private Pulse Pro Docker image or Linux archive.',
+    body: 'After you apply the key, follow the steps in Current plan to switch to the Pulse Pro image or Linux build. Keep your existing data and settings.',
     actionLabel: 'Open Pulse Pro downloads',
     actionUrl: PULSE_PRO_DOWNLOAD_URL,
   },

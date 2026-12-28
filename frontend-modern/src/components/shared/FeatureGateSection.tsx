@@ -20,6 +20,8 @@ interface FeatureGateSectionProps {
   icon?: JSX.Element;
   /** Upgrade button label. Defaults to the canonical "View plans". */
   upgradeLabel?: string;
+  /** Remember the originating task only when the user follows this action. */
+  onUpgrade?: () => void;
   /** Upgrade button tone. Defaults to the primary blue treatment. */
   upgradeButtonTone?: UpgradeButtonTone;
 }
@@ -47,7 +49,11 @@ export const FeatureGateSection: Component<FeatureGateSectionProps> = (props) =>
     </div>
     <Show when={props.showUpgradePrompts}>
       <div class="flex shrink-0 items-center gap-2">
-        <UpgradeButtonLink destination={props.upgradeDestination} tone={props.upgradeButtonTone}>
+        <UpgradeButtonLink
+          destination={props.upgradeDestination}
+          tone={props.upgradeButtonTone}
+          onClick={props.onUpgrade}
+        >
           {props.upgradeLabel ?? UPGRADE_ACTION_LABEL}
         </UpgradeButtonLink>
       </div>

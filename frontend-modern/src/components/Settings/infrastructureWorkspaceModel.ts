@@ -73,6 +73,8 @@ export function buildInfrastructureAgentDoctorPath(
 /** @deprecated Use buildInfrastructureAgentDoctorPath. */
 export const buildInfrastructureAgentUpdatesPath = buildInfrastructureAgentDoctorPath;
 
+export const AGENT_PROFILES_ANCHOR = '#agent-profiles';
+
 export function buildInfrastructureOnboardingPath(step: InfrastructurePanelStep = 'agent'): string {
   const params = new URLSearchParams();
   params.set(INFRASTRUCTURE_ADD_QUERY_PARAM, step);

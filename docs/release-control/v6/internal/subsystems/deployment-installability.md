@@ -5117,6 +5117,20 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+`SESSION_STORAGE_KEYS.SELF_HOSTED_PLAN_TASK` holds one known feature name
+in the checkout tab so the user can resume after the switch to Pulse Pro.
+A new checkout tab can have separate session storage. Only when the user
+starts checkout, `STORAGE_KEYS.PENDING_PLAN_CHECKOUT` shares the optional
+task name and a two-hour expiry on this origin. An incomplete return
+marks the need for key entry so both tabs stop offering checkout.
+This never extends the expiry. Completion, cancellation or manual key
+activation clears the pending checkout. Plans discards expired tasks.
+Neither value contains a license key, identity or destination URL.
+`pricingHandoff.ts` ignores
+unknown names and missing storage, keeps these values out of checkout
+requests and clears the tab's task when the user follows the return action.
+Covered by `pricingHandoff.test.ts` and `ProLicensePanel.test.tsx`.
+
 ### Patch publication reads (26 December 2026)
 
 `stable_patch.py` asks GitHub again, up to three more times, when a release read times out

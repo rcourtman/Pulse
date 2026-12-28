@@ -71,6 +71,7 @@ import {
 } from './connectionsTableModel';
 import type { NodeProxyAgentOption } from './nodeModalModel';
 import {
+  AGENT_PROFILES_ANCHOR,
   buildInfrastructureOnboardingPath,
   deriveCommandAccessRequestFromSearch,
   buildInfrastructureAgentDoctorPath,
@@ -548,9 +549,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
   };
 
   createEffect(() => {
-    if (activeAddType() !== 'agent') {
-      setShowAgentProfiles(false);
-    }
+    setShowAgentProfiles(activeAddType() === 'agent' && location.hash === AGENT_PROFILES_ANCHOR);
   });
 
   // A link that asks for command access (Patrol, for a host whose agent has
@@ -677,14 +676,13 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
     );
   };
 
+  const canShowAgentProfiles = () =>
+    runtimeCapabilitiesLoaded() &&
+    (hasFeature('agent_profiles') || !presentationPolicyHidesCommercialSurfaces());
+
   const renderAgentAddSlot = () => (
     <div class="space-y-4">
-      <Show
-        when={
-          runtimeCapabilitiesLoaded() &&
-          (hasFeature('agent_profiles') || !presentationPolicyHidesCommercialSurfaces())
-        }
-      >
+      <Show when={canShowAgentProfiles()}>
         <div class="flex items-center justify-end">
           <Button
             type="button"
@@ -697,8 +695,11 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
           </Button>
         </div>
       </Show>
-      <Show when={showAgentProfiles()}>
-        <div class="rounded-xl border border-border bg-surface p-4 shadow-xs">
+      <Show when={showAgentProfiles() && canShowAgentProfiles()}>
+        <div
+          id={AGENT_PROFILES_ANCHOR.slice(1)}
+          class="rounded-xl border border-border bg-surface p-4 shadow-xs"
+        >
           <div class="mb-4 space-y-1">
             <div class="text-base font-semibold text-base-content">Agent profiles</div>
             <div class="text-sm text-muted">

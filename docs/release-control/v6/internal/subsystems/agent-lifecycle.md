@@ -179,6 +179,13 @@ reproduction of #6553.
 
 ### Agent Profiles preview stays discoverable on self-hosted Community installs (1 December 2026)
 
+When `agent_profiles` has a `paid_runtime_required` block, the action
+opens the runtime switch in Plans. Once available, the return link opens
+the agent installer at `#agent-profiles` with the profile controls expanded.
+The same capability and presentation checks apply to the button and its
+contents. `AgentProfilesPanel.test.tsx` and `InfrastructureWorkspace.test.tsx`
+cover the licensed state, disclosure and hidden session.
+
 `frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx` and `useAgentProfilesPanelState.ts` show the **Manage agent profiles** entry and locked preview whenever commercial surfaces are allowed (`!presentationPolicyHidesCommercialSurfaces()`), rather than hiding them behind `presentationPolicyHidesUpgradePrompts()`. Environments that hide commercial surfaces (such as MSP-managed workspaces) keep the entry hidden. Covered by `InfrastructureWorkspace.test.tsx`, `SettingsDiscoveryPreview.test.tsx`, and Playwright desktop/mobile verification.
 
 An agent client reading Compose history supplies both the runtime and project.

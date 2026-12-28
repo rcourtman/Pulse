@@ -13,6 +13,7 @@ export async function startOfflineLicenseIssuer() {
     [proActivationKey, { tier: 'pro', plan: 'pro_monthly' }],
   ]);
   const installations = new Map();
+  const checkouts = new Map();
   const fingerprints = new Map();
   const grant = installation => {
     const now = Math.floor(Date.now() / 1000);
@@ -30,7 +31,23 @@ export async function startOfflineLicenseIssuer() {
       res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(body));
     };
-    if (req.method !== 'POST' || !['/v1/activate', '/v1/grants/status', '/v1/grants/refresh'].includes(req.url)) {
+    // Keep the real app's signed callback and its binding intact. Only the
+    // external payment step is substituted by the loopback test issuer.
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (req.method === 'GET' && url.pathname === '/fixture/checkout-return') {
+      const checkout = checkouts.get(url.searchParams.get('portal_handoff_id'));
+      if (!checkout) return reply(404, { error: 'unknown fixture handoff' });
+      return reply(200, { return_url: checkout.returnURL });
+    }
+    if (req.method === 'GET' && url.pathname === '/v1/checkout/session') {
+      const checkout = [...checkouts.values()].find(item => item.session === url.searchParams.get('session_id'));
+      if (!checkout) return reply(404, { error: 'unknown fixture session' });
+      return reply(200, {
+        status: 'fulfilled', activation_key: proActivationKey, tier: 'pro',
+        purchase_return_jti: checkout.jti, portal_handoff_id: checkout.handoff,
+      });
+    }
+    if (req.method !== 'POST' || !['/v1/activate', '/v1/grants/status', '/v1/grants/refresh', '/v1/checkout/portal-handoff'].includes(req.url)) {
       reply(404, { error: 'unsupported fixture route' }); return;
     }
     try {
@@ -40,6 +57,21 @@ export async function startOfflineLicenseIssuer() {
         if (Buffer.byteLength(body) > 16384) { reply(413, { error: 'request too large' }); return; }
       }
       const data = JSON.parse(body);
+      if (req.url === '/v1/checkout/portal-handoff') {
+        const callback = new URL(data.success_url);
+        if (!['127.0.0.1', 'localhost'].includes(callback.hostname) ||
+            callback.pathname !== '/auth/license-purchase-activate' ||
+            !callback.searchParams.get('purchase_return_token') || !data.purchase_return_jti) {
+          return reply(400, { error: 'expected a local checkout return' });
+        }
+        if (checkouts.size >= 64) return reply(429, { error: 'fixture checkout capacity reached' });
+        const handoff = 'cph_' + randomUUID();
+        const session = 'cs_test_' + randomUUID();
+        callback.searchParams.set('session_id', session);
+        callback.searchParams.set('portal_handoff_id', handoff);
+        checkouts.set(handoff, { handoff, session, jti: data.purchase_return_jti, returnURL: callback.href });
+        return reply(200, { portal_handoff_id: handoff });
+      }
       if (!data || typeof data.instance_fingerprint !== 'string' || !data.instance_fingerprint.trim() || data.instance_fingerprint.length > 256) {
         reply(400, { error: 'missing fixture fingerprint' }); return;
       }

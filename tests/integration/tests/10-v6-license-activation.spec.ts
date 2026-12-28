@@ -1,14 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
-import { apiRequest, ensureAuthenticated } from "./helpers";
+import { apiRequest, ensureAuthenticated, ensureSessionAuthenticated } from "./helpers";
 import { PATROL_ROUTE } from "./routes";
 
 /**
  * V6 License Activation E2E Test
  *
- * Exercises the v6 activation flow a paying self-hosted customer takes: paste
- * an activation key into the Settings plan page, let the backend activate it
- * against the licence server, confirm the plan state in the UI and API, then
- * clear it back to Community.
+ * Exercise both ways a self-hosted purchase reaches an install. Apply a
+ * key in Settings, then use the signed checkout return with the real GET
+ * bridge, POST redemption and Plans landing page. Clear the license after each.
  *
  * The licence server is the in-memory Ed25519 issuer started by
  * scripts/with-offline-entitlements.mjs, which also points the source-built
@@ -86,7 +85,7 @@ test.describe.serial("V6 license activation flow", () => {
 
   test("activates the key via the Settings UI", async ({ page }) => {
     await ensureAuthenticated(page);
-    await page.goto(RECOVERY_ROUTE);
+    await page.goto(BILLING_PLAN_ROUTE);
     await expect(page.getByText("Current plan: Community")).toBeVisible({
       timeout: 30_000,
     });
@@ -94,11 +93,11 @@ test.describe.serial("V6 license activation flow", () => {
       page.getByRole("heading", { name: "Enter a license key" }),
     ).toBeVisible();
 
-    // ?details=recovery opens the manual key disclosure without a click.
+    await page.getByRole("button", { name: "Enter a license key" }).click();
     const recovery = licenseRecovery(page);
     await expect(recovery).toHaveAttribute("open", "");
     const keyField = page.locator("#pulse-pro-license-key");
-    await expect(keyField).toBeVisible();
+    await expect(keyField).toBeFocused();
     await expect(recovery.getByRole("button", { name: "Clear key" })).toBeDisabled();
     await keyField.fill(ACTIVATION_KEY);
 
@@ -207,5 +206,94 @@ test.describe.serial("V6 license activation flow", () => {
       timeout: 30_000,
     });
     await expect(page.getByText("Current plan: Pulse Pro")).toHaveCount(0);
+  });
+
+  test("keeps both checkout tabs on key entry after an interrupted payment return", async ({
+    page,
+  }) => {
+    await ensureSessionAuthenticated(page);
+    await page.goto("/settings/security-roles");
+    await page.getByRole("link", { name: "View plans" }).click();
+    const origin = new URL(page.url()).origin;
+    // Pause the buyer in a detached tab until the original Plans tab reloads.
+    // The real return handler will see an incomplete callback.
+    await page.context().route("**/auth/license-purchase-start**", async (route) => {
+      await route.fulfill({ contentType: "text/html", body: "<p>Checkout pending</p>" });
+    });
+    const opened = page.context().waitForEvent("page");
+    await page.getByRole("link", { name: "Upgrade to Pulse Pro", exact: true }).click();
+    const returned = await opened;
+    await expect(returned.getByText("Checkout pending")).toBeVisible();
+    await page.reload();
+    await expect(page.getByText("Current plan: Community")).toBeVisible();
+    await returned.goto(origin + "/auth/license-purchase-activate?feature=self_hosted_plan");
+    for (const tab of [returned, page]) {
+      await expect(tab.getByText("Upgrade return expired", { exact: true })).toBeVisible();
+      await expect(tab.locator('a[href*="license-purchase-start"]')).toHaveCount(0);
+      await expect(tab).toHaveURL(/details=recovery/);
+      await tab.reload();
+      await expect(tab.getByRole("textbox", { name: /license key/i })).toBeFocused();
+      await expect(tab.locator('a[href*="license-purchase-start"]')).toHaveCount(0);
+    }
+    await returned.close();
+    expect((await readEntitlements(page)).tier).toBe("free");
+  });
+
+  test("applies an offline checkout and returns to Plans without a click", async ({
+    page,
+    request,
+  }) => {
+    await ensureSessionAuthenticated(page);
+    await page.goto("/settings/security-roles");
+    await page.getByRole("link", { name: "View plans" }).click();
+    await expect(page.getByText("Current plan: Community")).toBeVisible();
+    const origin = new URL(page.url()).origin;
+    const issuer = new URL(process.env.PULSE_LICENSE_SERVER_URL!);
+    expect(issuer.hostname).toBe("127.0.0.1");
+    expect(new URL(origin).hostname).toMatch(/^(127\.0\.0\.1|localhost)$/);
+
+    // Only replace the hosted payment step. Ask the actual purchase handler
+    // for its handoff, and let the issuer return that handler's bound URL.
+    const context = page.context();
+    await context.route("**/auth/license-purchase-start**", async (route) => {
+      const start = await route.fetch({ maxRedirects: 0 });
+      expect(start.status()).toBe(303);
+      const portal = new URL(start.headers().location);
+      const handoff = portal.searchParams.get("portal_handoff_id");
+      expect(handoff).toBeTruthy();
+      const receipt = await request.get(new URL("/fixture/checkout-return", issuer).href, {
+        params: { portal_handoff_id: handoff! },
+      });
+      expect(receipt.ok()).toBeTruthy();
+      const callback = new URL((await receipt.json()).return_url);
+      expect(callback.origin).toBe(origin);
+      expect(callback.pathname).toBe("/auth/license-purchase-activate");
+      await route.fulfill({ status: 303, headers: { location: callback.href } });
+    });
+
+    const responses: string[] = [];
+    context.on("response", (response) => {
+      if (new URL(response.url()).pathname === "/auth/license-purchase-activate") {
+        const policy = response.headers()["content-security-policy"] || "";
+        const mode = policy.includes("script-src 'self' 'nonce-") ? "nonce" : "no nonce";
+        responses.push(response.request().method() + " " + response.status() + " " + mode);
+      }
+    });
+    const opened = context.waitForEvent("page");
+    await page.getByRole("link", { name: "Upgrade to Pulse Pro", exact: true }).click();
+    const returned = await opened;
+    await expect(returned).toHaveURL(origin + BILLING_PLAN_ROUTE, { timeout: 30_000 });
+    expect(responses).toEqual(["GET 200 nonce", "POST 200 nonce"]);
+    await expect(returned.getByText("Pulse Pro license is active", { exact: true })).toBeVisible();
+    for (const tab of [page, returned]) {
+      await expect(tab.getByTestId("pro-runtime-switch-card")).toBeVisible();
+      await expect(tab.locator('a[href*="license-purchase-start"]')).toHaveCount(0);
+      await expect(tab.getByRole("link", { name: "Return to Roles" })).toHaveCount(0);
+    }
+    await expect(returned.getByText(/Checkout completed\. Switch this install/)).toBeVisible();
+    await expect(page.getByText(/refresh Plans to return to Roles/)).toBeVisible();
+    await expect(page.getByText(/Checkout completed/)).toHaveCount(0);
+    expect((await readEntitlements(page)).subscription_state).toBe("active");
+    await returned.close();
   });
 });

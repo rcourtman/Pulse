@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, cleanup, within } from '@solidjs/testing-library';
 import { AgentProfilesPanel } from '../AgentProfilesPanel';
+import { Route, Router } from '@solidjs/router';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { notificationStore } from '@/stores/notifications';
 import type { ConnectedInfrastructureItem, State } from '@/types/api';
@@ -13,6 +14,8 @@ let mockWsStore: {
 };
 
 const listProfilesMock = vi.fn();
+const profilesEnabled = vi.fn();
+const runtimeBlocked = vi.fn();
 const listAssignmentsMock = vi.fn();
 const assignProfileMock = vi.fn();
 const unassignProfileMock = vi.fn();
@@ -33,7 +36,8 @@ vi.mock('@/contexts/appRuntime', () => ({
 }));
 
 vi.mock('@/stores/license', () => ({
-  hasFeature: () => true,
+  hasFeature: () => profilesEnabled(),
+  isRuntimeCapabilityBlocked: (...args: unknown[]) => runtimeBlocked(...args),
   runtimeCapabilitiesLoaded: () => true,
   loadRuntimeCapabilities: () => Promise.resolve(),
   runtimeCapabilitiesLoading: () => false,
@@ -226,6 +230,8 @@ const makeKubernetesInfrastructureItem = (
 });
 
 beforeEach(() => {
+  profilesEnabled.mockReset().mockReturnValue(true);
+  runtimeBlocked.mockReset().mockReturnValue(false);
   getUpgradeActionDestinationMock.mockReset();
   getUpgradeActionUrlOrFallbackMock.mockReset();
   getUpgradeActionDestinationMock.mockImplementation((feature?: string) => ({
@@ -267,6 +273,24 @@ afterEach(() => {
 });
 
 describe('AgentProfilesPanel V6 agent ID handling', () => {
+  it('shows the switch for licensed profiles on Community without offering another purchase', async () => {
+    profilesEnabled.mockReturnValue(false);
+    runtimeBlocked.mockImplementation(
+      (key, reason) => key === 'agent_profiles' && reason === 'paid_runtime_required',
+    );
+    render(() => (
+      <Router>
+        <Route path="/" component={AgentProfilesPanel} />
+      </Router>
+    ));
+    const action = await screen.findByRole('link', { name: 'Switch to Pulse Pro' });
+    expect(action).toHaveAttribute('href', '/settings/pulse-intelligence/billing/plan');
+    expect(screen.getByText('Your license includes agent profiles.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'View plans' })).toBeNull();
+    expect(listProfilesMock).not.toHaveBeenCalled();
+    expect(getUpgradeActionDestinationMock).not.toHaveBeenCalled();
+  });
+
   it('ages held Last Seen without refetching profiles or changing the selected assignment', async () => {
     const start = Date.parse('2026-10-11T11:00:00Z');
     vi.useFakeTimers({ now: start });

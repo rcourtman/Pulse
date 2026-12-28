@@ -4340,6 +4340,11 @@ sleep() {
         self.assertIn("await openDemo(browser, { suppressAutoLogin: true })", demo_smoke)
         login = read("frontend-modern/src/utils/localStorage.ts")
         self.assertIn("DEMO_AUTO_LOGIN: 'pulse-demo-auto-login'", login)
+        # Returning from Plans must not alter automatic sign-in for demo visitors.
+        self.assertIn("SELF_HOSTED_PLAN_TASK: 'pulse-self-hosted-plan-task'", login)
+        handoff = read("frontend-modern/src/utils/pricingHandoff.ts")
+        self.assertIn("SESSION_STORAGE_KEYS.SELF_HOSTED_PLAN_TASK", handoff)
+        self.assertNotIn("SESSION_STORAGE_KEYS.DEMO_AUTO_LOGIN", handoff)
 
     def test_public_demo_smoke_matches_shipped_connected_badge(self) -> None:
         runtime = read("frontend-modern/src/useAppRuntimeState.ts")

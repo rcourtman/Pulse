@@ -10095,7 +10095,7 @@ func TestContract_SelfHostedPurchaseHandoffUnavailableJSONSnapshot(t *testing.T)
 		StatusCode:          rec.Code,
 		TitlePresent:        strings.Contains(rec.Body.String(), "Pulse Account unavailable"),
 		RetryMessagePresent: strings.Contains(rec.Body.String(), "Retry from this instance in a moment"),
-		OwnedRedirectPath:   strings.Contains(rec.Body.String(), "/settings/system/billing/plan?intent=self_hosted_plan&purchase=unavailable"),
+		OwnedRedirectPath:   strings.Contains(rec.Body.String(), `href="/settings/system/billing/plan?intent=self_hosted_plan&amp;purchase=unavailable"`),
 	}, "", "\t")
 	if err != nil {
 		t.Fatalf("marshal unavailable handoff snapshot: %v", err)
@@ -10112,9 +10112,11 @@ func TestContract_SelfHostedPurchaseHandoffUnavailableJSONSnapshot(t *testing.T)
 }
 
 func TestContract_SelfHostedPurchaseActivationBridgeCopyStaysPlanOwned(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, licensePurchaseActivationPath, nil)
 	continueRec := httptest.NewRecorder()
 	writeLicensePurchaseActivationContinuePage(
 		continueRec,
+		req,
 		"session_contract",
 		"token_contract",
 		"self_hosted_plan",
@@ -10122,15 +10124,16 @@ func TestContract_SelfHostedPurchaseActivationBridgeCopyStaysPlanOwned(t *testin
 	)
 
 	successRec := httptest.NewRecorder()
-	writeLicensePurchaseActivationSuccessPage(successRec, "self_hosted_plan")
+	writeLicensePurchaseActivationSuccessPage(successRec, req, "self_hosted_plan")
 
 	failureRec := httptest.NewRecorder()
 	writeLicensePurchaseActivationFailurePage(
 		failureRec,
+		req,
 		http.StatusConflict,
 		"self_hosted_plan",
 		selfHostedBillingPurchaseExpired,
-		"Reopen the upgrade flow from Plans in Pulse.",
+		"Purchase activation link expired.",
 	)
 
 	got, err := json.MarshalIndent(struct {
@@ -10153,7 +10156,7 @@ func TestContract_SelfHostedPurchaseActivationBridgeCopyStaysPlanOwned(t *testin
 		SuccessLegacyBrand:  strings.Contains(successRec.Body.String(), "Pulse Pro"),
 		FailureTitle:        strings.Contains(failureRec.Body.String(), "Plan activation needs attention"),
 		FailureOpenLabel:    strings.Contains(failureRec.Body.String(), "Open Plans"),
-		FailureGuidance:     strings.Contains(failureRec.Body.String(), "Reopen the upgrade flow from Plans in Pulse."),
+		FailureGuidance:     strings.Contains(failureRec.Body.String(), "If you paid, open Plans to enter or retrieve your license key."),
 		FailureLegacyBrand:  strings.Contains(failureRec.Body.String(), "Pulse Pro"),
 	}, "", "\t")
 	if err != nil {
