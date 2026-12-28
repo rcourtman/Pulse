@@ -56,6 +56,13 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
   const sameTimeWarning = () =>
     validationError() ? null : getQuietHoursSameTimeWarning(props.quietHours);
   const selectedDaysSummary = () => formatAlertQuietHoursDays(props.quietHours.days);
+  const overnightSplitSummary = () => {
+    if (validationError()) return null;
+    const start = props.quietHours.start.trim();
+    const end = props.quietHours.end.trim();
+    if (start <= end) return null;
+    return `00:00–${end} and ${start}–23:59 each day`;
+  };
   const startInvalid = () =>
     props.quietHours.enabled && !isValidQuietHoursTime(props.quietHours.start);
   const endInvalid = () => props.quietHours.enabled && !isValidQuietHoursTime(props.quietHours.end);
@@ -169,7 +176,13 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
               </For>
             </div>
             <Show when={selectedDaysSummary()}>
-              {(daysSummary) => <p class="mt-2 text-xs text-muted">Active days: {daysSummary()}</p>}
+              {(daysSummary) => (
+                <p class="mt-2 text-xs text-muted">
+                  {overnightSplitSummary()
+                    ? `Active days: ${daysSummary()} · ${overnightSplitSummary()}`
+                    : `Active days: ${daysSummary()}`}
+                </p>
+              )}
             </Show>
           </div>
 

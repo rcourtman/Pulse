@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "9937e6770f9ae2f20f1afa6926b0ac6eb60fecc1",
+  "verified_at": "2026-12-28T06:23:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx": "7cd647f48541f3f1eb1cedb36efcc3ec33a2fcc2118844932f4bf5e906c21f34"
+  },
+  "routes": [
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Quiet hours enabled 22:00 to 07:00 UTC on Monday (light and dark 1280x900, light 390x844)",
+    "Keyboard toggle adding Tuesday, then daytime (09:00 to 17:00), equal times (22:00 to 22:00), and incomplete end time"
+  ],
+  "interactions": [
+    "Pressed Space on Tuesday button and confirmed Active days updated to Mon, Tue with 00:00-07:00 and 22:00-23:59 each day",
+    "Edited times to daytime, equal, and empty end time and confirmed split-day suffix appeared only for valid overnight intervals with zero errors or horizontal overflow"
+  ]
+}
