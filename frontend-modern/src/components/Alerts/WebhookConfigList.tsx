@@ -117,8 +117,8 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
       <For each={props.webhooks.map((hook) => hook.id)}>
         {(_, index) => {
           const webhook = () => props.webhooks[index()];
-          let deleteButton: HTMLButtonElement;
-          let cancelButton: HTMLButtonElement;
+          let deleteButton: HTMLButtonElement | undefined;
+          let cancelButton: HTMLButtonElement | undefined;
           const cancel = () => {
             setConfirmDeleteId(null);
             queueMicrotask(() => deleteButton?.focus());
@@ -240,7 +240,9 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
                         </button>
                         <button
                           type="button"
-                          ref={deleteButton!}
+                          ref={(el) => {
+                            deleteButton = el;
+                          }}
                           aria-label={`${ALERT_WEBHOOK_DELETE_LABEL} ${webhook().name}`}
                           onClick={() => {
                             if (!webhook().id) return;
@@ -271,7 +273,9 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
                       <button
                         type="button"
                         aria-label={`Cancel delete ${webhook().name}`}
-                        ref={cancelButton!}
+                        ref={(el) => {
+                          cancelButton = el;
+                        }}
                         onClick={cancel}
                         disabled={props.saving}
                         class={`${WEBHOOK_LIST_BTN_BASE} border-border text-base-content hover:bg-surface-hover`}
