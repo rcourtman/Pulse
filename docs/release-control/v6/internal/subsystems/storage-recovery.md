@@ -2915,6 +2915,8 @@ audit record. Resource links may hand an action id into that workspace, but the
 handoff is only a lookup key: a pending-only cache, an open dialog snapshot, or
 any other client-local state is never recovery authority and must not recreate
 an action that the durable store no longer returns.
+The detail's `currentStep` is held in memory for a running agent request. It is
+not stored or recovered: after a server restart the action has no step.
 
 Assistant access to recovery points and storage evidence is read-side context.
 `ai:chat`, relay-mobile chat, and the `read_only` control level cannot project

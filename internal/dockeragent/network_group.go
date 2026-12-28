@@ -47,7 +47,7 @@ func (a *Agent) prepareNetworkSlot(ctx context.Context, in ct.InspectResponse, m
 	// Keep replacements from starting on their own during a partial change.
 	s.plan.hostConfig.RestartPolicy = ct.RestartPolicy{Name: ct.RestartPolicyDisabled}
 	if upgrade {
-		if err := a.pullUpdateImage(ctx, m.Image); err != nil {
+		if err := a.pullUpdateImage(ctx, m.Image, nil); err != nil {
 			return s, errors.New("pull failed")
 		}
 	}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle"
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -379,6 +380,45 @@ func TestHandleListPendingActionsReturnsOnlyCanonicalDecisionQueue(t *testing.T)
 	}
 	if response.Actions[0].Origin == nil || response.Actions[0].Origin.InvestigationID != "investigation-1" {
 		t.Fatalf("pending action lost Patrol origin: %#v", response.Actions[0].Origin)
+	}
+}
+
+func TestHandleGetActionShowsTheAgentStepOnlyWhileTheActionRuns(t *testing.T) {
+	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
+	reported := time.Now().UTC().Truncate(time.Second)
+	h.actionStep = func(orgID, actionID string) *agentexec.ActionStep {
+		if orgID != "default" {
+			t.Errorf("step read for organisation %q", orgID)
+		}
+		return &agentexec.ActionStep{Message: "Starting container " + actionID, ReportedAt: reported}
+	}
+	store, err := h.getStore("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, state := range map[string]unified.ActionState{"act-running": unified.ActionStateExecuting, "act-done": unified.ActionStateCompleted} {
+		if err := store.RecordActionAudit(unified.ActionAuditRecord{
+			ID: id, CreatedAt: reported, UpdatedAt: reported, State: state,
+			Request: unified.ActionRequest{RequestID: id, ResourceID: "app-container:web", CapabilityName: "update", Reason: "Update", RequestedBy: "operator"},
+			Plan:    unified.ActionPlan{ActionID: id, RequestID: id, Allowed: true},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/actions/"+id, nil)
+		req.SetPathValue("id", id)
+		rec := httptest.NewRecorder()
+		h.HandleGetAction(rec, req)
+		var detail actionDetailResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &detail); rec.Code != http.StatusOK || err != nil {
+			t.Fatalf("%s: status=%d body=%s err=%v", id, rec.Code, rec.Body.String(), err)
+		}
+		if state == unified.ActionStateExecuting {
+			if detail.CurrentStep == nil || detail.CurrentStep.Message != "Starting container act-running" || !detail.CurrentStep.ReportedAt.Equal(reported) {
+				t.Fatalf("running step = %#v", detail.CurrentStep)
+			}
+		} else if strings.Contains(rec.Body.String(), "currentStep") {
+			t.Fatalf("a finished action still shows a step: %s", rec.Body.String())
+		}
 	}
 }
 

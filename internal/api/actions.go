@@ -13,6 +13,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle"
 	"github.com/rcourtman/pulse-go-rewrite/internal/actionplanner"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/resourceapi"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -137,6 +138,9 @@ type actionDetailResponse struct {
 	Receipt   *unified.ActionDispatchReceipt  `json:"receipt,omitempty"`
 	Readiness actionlifecycle.ActionReadiness `json:"readiness"`
 	ReadOnly  bool                            `json:"readOnly"`
+	// CurrentStep is present only while an agent is running the action and has
+	// said which step it is on. It is never stored with the audit.
+	CurrentStep *agentexec.ActionStep `json:"currentStep,omitempty"`
 }
 
 // ActionLifecycle returns the shared transport-independent action lifecycle
@@ -382,13 +386,18 @@ func (h *ResourceHandlers) HandleGetAction(w http.ResponseWriter, r *http.Reques
 	// The reader's identity decides whether readiness includes the agent
 	// check; a reader without one gets Pulse's own checks only.
 	viewer, _ := actionActorForRequest(h.cfg, r, orgID)
+	var step *agentexec.ActionStep
+	if h.actionStep != nil && detail.Audit.State == unified.ActionStateExecuting {
+		step = h.actionStep(orgID, actionID)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(actionDetailResponse{
-		Audit:     h.projectActionAudit(orgID, detail.Audit),
-		Events:    detail.Events,
-		Attempt:   detail.Attempt,
-		Receipt:   detail.Receipt,
-		Readiness: h.ActionLifecycle().AssessCurrentReadiness(r.Context(), orgID, detail.Audit, viewer),
+		Audit:       h.projectActionAudit(orgID, detail.Audit),
+		Events:      detail.Events,
+		Attempt:     detail.Attempt,
+		Receipt:     detail.Receipt,
+		Readiness:   h.ActionLifecycle().AssessCurrentReadiness(r.Context(), orgID, detail.Audit, viewer),
+		CurrentStep: step,
 	}); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, agentcapabilities.AgentErrCodeActionDetailEncodeFailed, "Failed to encode action detail")
 	}

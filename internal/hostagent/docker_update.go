@@ -92,7 +92,7 @@ func (c *CommandClient) handleDockerContainerUpdate(ctx context.Context, conn *w
 	defer c.finishCancellableRequest(conn, payload.RequestID, state)
 	defer cancel()
 
-	result := c.runDockerContainerUpdate(operationCtx, payload)
+	result := c.runDockerContainerUpdate(operationCtx, payload, c.actionStepReporter(operationCtx, conn, payload.RequestID))
 	encoded, err := json.Marshal(result)
 	if err != nil {
 		return
@@ -104,7 +104,7 @@ func (c *CommandClient) handleDockerContainerUpdate(ctx context.Context, conn *w
 	c.sendDockerContainerUpdateResult(conn, result)
 }
 
-func (c *CommandClient) runDockerContainerUpdate(ctx context.Context, payload agentexec.DockerContainerUpdatePayload) agentexec.DockerContainerUpdateResultPayload {
+func (c *CommandClient) runDockerContainerUpdate(ctx context.Context, payload agentexec.DockerContainerUpdatePayload, reportStep func(string)) agentexec.DockerContainerUpdateResultPayload {
 	started := time.Now()
 	result := agentexec.DockerContainerUpdateResultPayload{
 		RequestID: payload.RequestID, ActionID: payload.ActionID, Operation: payload.Operation,
@@ -131,6 +131,7 @@ func (c *CommandClient) runDockerContainerUpdate(ctx context.Context, payload ag
 	}
 	progress := func(step string) {
 		c.logger.Info().Str("request_id", payload.RequestID).Str("container_id", payload.ContainerID).Msg(strings.TrimSpace(step))
+		reportStep(step)
 	}
 	var outcome agentexec.DockerContainerUpdateOutcome
 	var err error
@@ -216,6 +217,43 @@ func (c *CommandClient) runDockerContainerUpdate(ctx context.Context, payload ag
 	}
 	result.ExecutionPhase = agentexec.DockerContainerPhaseComplete
 	return result
+}
+
+// actionStepReporter tells the server which step an update has reached. The
+// container may be stopped at that moment, so the update never waits for the
+// connection: steps are sent from their own goroutine and a newer step
+// replaces one that has not gone out yet.
+func (c *CommandClient) actionStepReporter(ctx context.Context, conn *websocket.Conn, requestID string) func(string) {
+	steps := make(chan string, 1)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case step := <-steps:
+				encoded, err := json.Marshal(agentexec.ActionProgressPayload{Step: step})
+				if err != nil {
+					continue
+				}
+				c.connMu.Lock()
+				err = conn.WriteJSON(wsMessage{Type: msgTypeActionProgress, ID: requestID, Timestamp: time.Now(), Payload: encoded})
+				c.connMu.Unlock()
+				if err != nil {
+					c.logger.Debug().Err(err).Str("request_id", requestID).Msg("Could not report the update step")
+				}
+			}
+		}
+	}()
+	return func(step string) {
+		select {
+		case <-steps:
+		default:
+		}
+		select {
+		case steps <- step:
+		default:
+		}
+	}
 }
 
 func boundDockerUpdateError(message string) string {

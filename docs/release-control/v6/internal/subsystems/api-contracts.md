@@ -4415,7 +4415,11 @@ a new API state machine, queue contract, or verification-accounting field.
    when it was planned, outside the plan hash. When the target's ID no longer
    resolves, as after a container update that replaced it, action reads return
    that name in `resource` with an empty type. A target that resolves keeps its
-   current name. MCP, CLI, and UI consumers may
+   current name. While an agent runs a container update, `GET
+   /api/actions/{id}` may carry `currentStep` with the agent's own `message` and
+   the server's `reportedAt`. It is present only while the action is executing
+   on a live agent request, is never stored with the audit, and says nothing
+   about the outcome. MCP, CLI, and UI consumers may
    adapt this payload, but they must not become the source of truth for action
    planning semantics.
    The plan/decision/execution lifecycle itself is transport-independent and

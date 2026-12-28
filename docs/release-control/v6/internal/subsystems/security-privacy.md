@@ -3405,6 +3405,10 @@ command text), the unified agent binds it through the same durable
 operation-receipt admission as the other typed operations, and the process
 bridge in `cmd/pulse-agent/main.go` late-binds the Docker module so a missing
 module refuses before any mutation.
+The steps an agent reports during an update are untrusted display text. The
+server cuts them to 256 printable characters, ties them to the request it sent
+to that session, and returns them only through the action detail read, under
+that read's existing authorization and organization.
 
 Unified Agent Pulse transports share one fail-closed TLS policy across host,
 Docker/Podman, Kubernetes, remote configuration, commands, and self-update.

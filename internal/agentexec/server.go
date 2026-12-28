@@ -186,6 +186,9 @@ type pendingHostOperation struct {
 	operation string
 	identity  operationreceipt.Identity
 	subjectID string
+	// Set for typed container operations, whose agent may report its steps.
+	organizationID string
+	step           *ActionStep
 }
 
 type pendingOperationQuery struct {
@@ -907,6 +910,49 @@ func (s *Server) releasePendingHostOperation(key string) {
 	s.mu.Lock()
 	delete(s.pendingHostOperations, key)
 	s.mu.Unlock()
+}
+
+const maxActionStepLength = 256
+
+// recordActionStep keeps the step on the pending request it answers, so an
+// agent can only describe work this exact session was sent, and the step goes
+// away with that request. The action it belongs to is the server's own record.
+func (s *Server) recordActionStep(ac *agentConn, requestID, step string) {
+	step = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return ' '
+		}
+		return r
+	}, step))
+	if runes := []rune(step); len(runes) > maxActionStepLength {
+		step = string(runes[:maxActionStepLength])
+	}
+	if step == "" {
+		return
+	}
+	key := pendingRequestKey(connectionAuthorityKey(ac), requestID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	operation, ok := s.pendingHostOperations[key]
+	if !ok || operation.organizationID == "" || !s.activeConnectionLocked(ac) {
+		return
+	}
+	operation.step = &ActionStep{Message: step, ReportedAt: s.currentTime()}
+	s.pendingHostOperations[key] = operation
+}
+
+// CurrentActionStep returns the step the agent last reported for an action
+// that is running now, or nil when it reported none.
+func (s *Server) CurrentActionStep(organizationID, actionID string) *ActionStep {
+	organizationID = normalizeOrganizationID(organizationID)
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, operation := range s.pendingHostOperations {
+		if operation.step != nil && operation.organizationID == organizationID && operation.identity.ActionID == actionID {
+			return operation.step
+		}
+	}
+	return nil
 }
 
 func deploySubKey(agentID, jobID string) string {
@@ -2016,6 +2062,14 @@ func (s *Server) readLoop(ac *agentConn) {
 				}
 			}
 			s.mu.RUnlock()
+		case MsgTypeActionProgress:
+			var progress ActionProgressPayload
+			if err := msg.DecodePayload(&progress); err != nil {
+				log.Warn().Err(err).Str("agent_id", ac.agent.AgentID).Msg("Dropping invalid action progress")
+				continue
+			}
+			s.recordActionStep(ac, msg.ID, progress.Step)
+
 		case MsgTypeDeployProgress:
 			var progress DeployProgressPayload
 			if err := msg.DecodePayload(&progress); err != nil {
@@ -2790,6 +2844,9 @@ func dispatchTypedDockerContainerOperation[Res any](
 		return nil, fmt.Errorf("%s request %q is already pending", label, requestID)
 	}
 	pending[reqKey] = respCh
+	operation := s.pendingHostOperations[hostOperationKey]
+	operation.organizationID = normalizeOrganizationID(ac.admission.OrganizationID)
+	s.pendingHostOperations[hostOperationKey] = operation
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()

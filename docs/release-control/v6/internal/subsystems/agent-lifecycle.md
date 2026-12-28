@@ -4105,6 +4105,14 @@ module attests the first mutating step (the backup rename), so failures before
 it report an unmutated tree, and restore attempts with their outcome ride the
 result so the server-side executor reports declared compensation truth instead
 of guessing.
+While an update runs, the agent may send `action_progress` with one line of
+display text for the step it has reached. The message ID is the request ID and
+the payload carries no action identity. The server keeps the step on the
+pending request that exact session was sent, so an agent holding one request
+cannot describe another action, and the step is dropped with the request. The
+agent never waits for the connection to send it: the container may be stopped
+at that moment. An older agent sends none and an older server ignores it.
+Compose and network group updates report no steps.
 Agent (re)registration on the `internal/agentexec` command server is also the
 durable-dispatch recovery trigger: after a successful registration the server
 fires a router-installed notifier that re-drives the API-owned

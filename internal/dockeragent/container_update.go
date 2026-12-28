@@ -514,7 +514,7 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	reportProgress(fmt.Sprintf("Pulling image %s...", imageName))
 	a.logger.Info().Str("image", imageName).Msg("Pulling latest image")
 
-	if err := a.pullUpdateImage(ctx, imageName); err != nil {
+	if err := a.pullUpdateImage(ctx, imageName, reportProgress); err != nil {
 		result.Error = fmt.Sprintf("Failed to pull image %s: %v", imageName, annotateDockerConnectionError(err))
 		result.ReasonCode = agentexec.ActionRefusalImagePullFailed
 		a.logger.Error().Err(err).Str("image", imageName).Msg("Failed to pull latest image")
@@ -924,7 +924,10 @@ func (a *Agent) startOriginalContainer(ctx context.Context, containerID string) 
 // manifests) inside the progress stream rather than as the call's error, and
 // a stream cut off by the timeout ends early without one, so the stream is
 // read to its end and both are treated as a failed pull.
-func (a *Agent) pullUpdateImage(ctx context.Context, imageName string) error {
+//
+// A pull is the long part of most updates, so progress, when given, hears how
+// many layers are done. Runtimes that do not report finished layers say nothing.
+func (a *Agent) pullUpdateImage(ctx context.Context, imageName string, progress func(string)) error {
 	pullCtx, cancel := context.WithTimeout(ctx, dockerImagePullTimeout)
 	defer cancel()
 	registryAuth := ""
@@ -937,12 +940,16 @@ func (a *Agent) pullUpdateImage(ctx context.Context, imageName string) error {
 	}
 	defer body.Close()
 	decoder := json.NewDecoder(body)
+	layers := map[string]bool{} // layer ID -> done
+	done, reported, reportedAt := 0, 0, time.Now()
 	for {
 		// errorDetail is the structured form; the plain error string is the
 		// older field some daemons and API-compatible runtimes send alone.
 		var message struct {
 			ErrorDetail *jsonstream.Error `json:"errorDetail,omitempty"`
 			Error       string            `json:"error,omitempty"`
+			ID          string            `json:"id"`
+			Status      string            `json:"status"`
 		}
 		if err := decoder.Decode(&message); err != nil {
 			if errors.Is(err, io.EOF) {
@@ -964,6 +971,21 @@ func (a *Agent) pullUpdateImage(ctx context.Context, imageName string) error {
 				text = "the daemon reported a pull failure"
 			}
 			return errors.New(text)
+		}
+		switch message.Status {
+		case "Pulling fs layer":
+			if _, known := layers[message.ID]; !known {
+				layers[message.ID] = false
+			}
+		case "Already exists", "Pull complete":
+			if !layers[message.ID] {
+				layers[message.ID] = true
+				done++
+			}
+		}
+		if progress != nil && done != reported && time.Since(reportedAt) >= pullProgressInterval {
+			reported, reportedAt = done, time.Now()
+			progress(fmt.Sprintf("Pulling image %s: %d of %d layers done", imageName, done, len(layers)))
 		}
 	}
 }

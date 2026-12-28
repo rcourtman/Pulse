@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	containertypes "github.com/moby/moby/api/types/container"
@@ -223,6 +224,51 @@ func (s staticCredentialSource) Lookup(_ context.Context, registry string) *regi
 	return s.byHost[registry]
 }
 
+func TestPullReportsFinishedLayersWithoutFloodingTheServer(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		stops := 0
+		agent := pullTestAgent("", "sha256:new", &stops)
+		body, stream := io.Pipe()
+		agent.docker.(*fakeDockerClient).imagePullFn = func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
+			return body, nil
+		}
+		go func() {
+			defer stream.Close()
+			for _, line := range []string{
+				`{"status":"Pulling from library/nginx","id":"latest"}`,
+				`{"status":"Already exists","id":"a"}`,
+				`{"status":"Pulling fs layer","id":"b"}`,
+				`{"status":"Pulling fs layer","id":"c"}`,
+				`{"status":"Download complete","id":"b"}`,
+				`wait`,
+				`{"status":"Extracting","id":"b"}`,
+				`{"status":"Pull complete","id":"b"}`,
+				`{"status":"Pull complete","id":"b"}`,
+				`wait`,
+				`{"status":"Extracting","id":"c"}`,
+				`wait`,
+				`{"status":"Extracting","id":"c"}`,
+				`{"status":"Pull complete","id":"c"}`,
+			} {
+				if line == "wait" {
+					time.Sleep(pullProgressInterval)
+				} else {
+					_, _ = io.WriteString(stream, line)
+				}
+			}
+		}()
+		var steps []string
+		if err := agent.pullUpdateImage(context.Background(), "nginx:latest", func(step string) { steps = append(steps, step) }); err != nil {
+			t.Fatal(err)
+		}
+		want := "Pulling image nginx:latest: 1 of 3 layers done|Pulling image nginx:latest: 2 of 3 layers done|Pulling image nginx:latest: 3 of 3 layers done"
+		if got := strings.Join(steps, "|"); got != want {
+			t.Fatalf("steps = %q, want %q", got, want)
+		}
+	})
+}
+
 func TestPullUpdateImageForwardsConfiguredRegistryAuth(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -270,7 +316,7 @@ func TestPullUpdateImageForwardsConfiguredRegistryAuth(t *testing.T) {
 				logger: zerolog.Nop(),
 			}
 
-			if err := agent.pullUpdateImage(context.Background(), tc.image); err != nil {
+			if err := agent.pullUpdateImage(context.Background(), tc.image, nil); err != nil {
 				t.Fatalf("pullUpdateImage failed: %v", err)
 			}
 			if gotAuth == "" {
