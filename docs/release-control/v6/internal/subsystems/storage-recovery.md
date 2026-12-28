@@ -2915,6 +2915,8 @@ audit record. Resource links may hand an action id into that workspace, but the
 handoff is only a lookup key: a pending-only cache, an open dialog snapshot, or
 any other client-local state is never recovery authority and must not recreate
 an action that the durable store no longer returns.
+The detail's `currentStep` is held in memory for a running agent request. It is
+not stored or recovered: after a server restart the action has no step.
 
 Assistant access to recovery points and storage evidence is read-side context.
 `ai:chat`, relay-mobile chat, and the `read_only` control level cannot project
@@ -10689,6 +10691,12 @@ recovery persistence contracts.
 Builds that hold the feature back refuse new push checks but never remove or
 rewrite saved ones. A push check already in `availability_targets.enc` loads,
 accepts pings and is evaluated as before.
+
+What each push check last heard is saved in `availability_push_state.enc`,
+sealed with the same key, on every ping, missed deadline, pause, resume and
+removal. The file holds times, the failure count and the last error, never the
+push token. It is runtime state: configuration export and import do not carry
+it. If it is missing or unreadable, push checks wait for their next ping.
 
 
 ### Passive internal socket peers and hardware accelerator metadata (27 November 2026)

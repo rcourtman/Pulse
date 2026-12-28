@@ -41,7 +41,7 @@ Every field is listed below with the reason it exists. Nothing else is included 
 
 | Field | Example | Purpose |
 |-------|---------|---------|
-| Schema version | `27` | Identify the exact payload contract so old and new signals are not mixed silently |
+| Schema version | `28` | Identify the exact payload contract so old and new signals are not mixed silently |
 | Sent at | `2026-07-23T08:30:00Z` | Date the individual heartbeat without sending a history of client activity |
 | Install ID | `a1b2c3d4-...` | Distinguish active installations within one rotation window without tying telemetry to an account or person |
 | Version | `6.0.0-rc.1` | Track the canonical release identity currently deployed |
@@ -88,6 +88,7 @@ Every field is listed below with the reason it exists. Nothing else is included 
 | Availability targets | `9` | Understand agentless availability-check adoption in aggregate |
 | Availability probe targets | `2` | Understand external-probe adoption in aggregate. Counts only, no agent names or addresses |
 | Availability probe agents | `1` | Understand how many distinct probe agents installs deploy. Counts only |
+| Availability push targets active 30d | `1` | Count enabled push availability checks that received a ping in the last 30 days, so adoption can be judged without sending check names, schedules, tokens, addresses, or messages. Stays `0` in builds that do not offer push checks yet |
 | Agent hosts commands enabled | `1` | Count agent hosts whose owner turned on commands, so changes that need commands can be judged by how many owners they reach. A count only, never which hosts |
 | Docker hosts failure logs enabled | `0` | Count Docker hosts whose owner turned on the last log lines of a failed container. A count only, never which hosts or any log text |
 | AI enabled | `true`/`false` | See whether AI features are actually used before expanding or removing them |
@@ -375,7 +376,7 @@ occurrence exists, leaving no trustworthy fired-alert denominator. Detected
 flapping episodes are not reported because their diagnostic event path may be
 dropped under pressure. Configuration adoption is reported instead.
 
-The current telemetry contract is schema version 27. Schema v16 adds four
+The current telemetry contract is schema version 28. Schema v16 adds four
 workload-history adoption counts. The browser
 sends only one closed milestone name to the local Pulse server and deduplicates
 each milestone once per browser session. Pulse stores bounded UTC-day counts
@@ -459,6 +460,11 @@ Schema v27 adds one count in the same way as the map's: browser sessions that
 opened the Summary page. The browser sends the word `open` to the local Pulse
 server, once per session. Nothing the page lists leaves the browser for this
 count.
+
+Schema v28 adds one content-free count: enabled push availability checks that
+received a ping (up, start, or fail) in the last 30 days. It reads existing
+local check state without sending check names, schedules, tokens, addresses, or
+messages, and stays `0` in builds that do not offer push checks yet.
 
 Schema v20 adds the reporting fields listed above. Counters cover the current
 UTC day and previous 29 UTC days and travel only in the existing outbound
@@ -572,6 +578,7 @@ Every change to the payload bumps the schema version, is listed here with its da
 
 | Schema | Date | Change |
 |--------|------|--------|
+| 28 | 2026-12-26 | One content-free count: enabled push availability checks that received a ping in the last 30 days |
 | 27 | 2026-12-23 | One content-free count: browser sessions that opened the Summary page |
 | 26 | 2026-11-30 | Availability flag and four content-free 30-day distinct UTC day counters (0 to 30) for external live `GET /api/agent/topology` reads: total, caller-tagged CLI, caller-tagged MCP, and anonymized (schema 25 skipped to avoid colliding with unmerged feature branches) |
 | 24 | 2026-11-18 | Three content-free infrastructure map counters: sessions that opened the map, sessions that saved an image, and sessions that saved one with names hidden |

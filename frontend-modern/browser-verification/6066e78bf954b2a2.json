@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "7fe9d0ba95d64d6637e5fbb6795012b3251a2c31",
+  "verified_at": "2026-12-28T18:08:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx",
+    "frontend-modern/src/types/actionAudit.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx": "080053435d40c845931774b8380e4495286dc31dddba39938167c64be5bd9320",
+    "frontend-modern/src/types/actionAudit.ts": "3b46d7fec95862bdbb59f9d9e1cdcba7532c303ab9e86f0c14e623476d25518b"
+  },
+  "routes": [
+    "/actions?action=act-update-1",
+    "/actions?action=act-update-reopened"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Before vs after running container update review: no step line before; step line 'Pulling image ghcr.io/home-assistant/home-assistant:2026.12 (3/5 layers)... Reported 7s ago' directly beneath dialog header after, advancing to 'Starting container home-assistant...' and clearing with polling stopped on completion, at 1440x900 light/dark and 390x844 light (natively inspected PNG pairs).",
+    "Before vs after reopened review while receipt_pending: no step line before; step line 'Pulling image ghcr.io/home-assistant/home-assistant:2026.12 (4/5 layers)... Reported 12s ago' directly above the Waiting for the agent receipt notice after, at 1440x900 light and 390x844 light (natively inspected PNG pairs).",
+    "Review waiting for approval shows no step line; zero horizontal overflow and zero console/page errors across all viewports and themes."
+  ],
+  "interactions": [
+    "Opened /actions?action=act-update-1, verified no step line while pending approval, clicked Approve and run, observed 2s step poll update from layer pull to container start, completed execution and confirmed step line cleared and polling stopped.",
+    "Opened /actions?action=act-update-reopened while receipt_pending and verified step line renders above Waiting for the agent receipt without triggering writes."
+  ],
+  "browser": "Chromium 141.0.7390.37 via pulse-worker-browser against production Vite builds of base 003e26e7e3d and candidate source"
+}

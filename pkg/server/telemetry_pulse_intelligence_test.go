@@ -1260,3 +1260,53 @@ func TestPatrolInvestigationTelemetryUsesIndependentInstallationLedger(t *testin
 		t.Fatalf("independent counts lost or mixed with findings: %+v", snap)
 	}
 }
+
+func TestApplyPersistedConnectionsTelemetrySnapshot_CountsActivePushTargets30d(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
+	p := config.NewConfigPersistence(t.TempDir())
+	targets := []config.AvailabilityTarget{
+		{ID: "push-up", Name: "up", Protocol: config.AvailabilityProbePush, Enabled: true},
+		{ID: "push-start", Name: "start", Protocol: config.AvailabilityProbePush, Enabled: true},
+		{ID: "push-fail", Name: "fail", Protocol: config.AvailabilityProbePush, Enabled: true},
+		{ID: "push-never", Name: "never", Protocol: config.AvailabilityProbePush, Enabled: true},
+		{ID: "push-resumed", Name: "resumed", Protocol: config.AvailabilityProbePush, Enabled: true},
+		{ID: "push-stale", Name: "stale", Protocol: config.AvailabilityProbePush, Enabled: true},
+		{ID: "push-paused", Name: "paused", Protocol: config.AvailabilityProbePush, Enabled: false},
+		{ID: "http-1", Name: "web", Protocol: config.AvailabilityProbeHTTP, Address: "https://example.com", Enabled: true},
+	}
+	if err := p.SaveAvailabilityTargets(targets); err != nil {
+		t.Fatalf("SaveAvailabilityTargets: %v", err)
+	}
+
+	// Without a state file, active push targets stay 0.
+	var before telemetry.Snapshot
+	applyPersistedConnectionsTelemetrySnapshotAt(&before, p, now)
+	if before.AvailabilityPushTargetsActive30d != 0 {
+		t.Fatalf("without state file: AvailabilityPushTargetsActive30d = %d, want 0", before.AvailabilityPushTargetsActive30d)
+	}
+
+	type savedState struct {
+		LastPingAt         time.Time
+		LastStartAt        time.Time
+		LastExplicitFailAt time.Time
+		ResumedAt          time.Time
+	}
+	if err := p.SaveAvailabilityPushState(map[string]savedState{
+		"push-up":      {LastPingAt: now.Add(-2 * time.Hour)},
+		"push-start":   {LastStartAt: now.Add(-29 * 24 * time.Hour)},
+		"push-fail":    {LastExplicitFailAt: now.Add(-10 * time.Minute)},
+		"push-resumed": {LastPingAt: now.Add(-45 * 24 * time.Hour), ResumedAt: now.Add(-time.Hour)},
+		"push-stale":   {LastPingAt: now.Add(-(telemetry.PulseIntelligenceTelemetryWindow + time.Minute))},
+		"push-paused":  {LastPingAt: now.Add(-time.Hour)},
+		"http-1":       {LastPingAt: now.Add(-time.Hour)},
+	}); err != nil {
+		t.Fatalf("SaveAvailabilityPushState: %v", err)
+	}
+
+	var snap telemetry.Snapshot
+	applyPersistedConnectionsTelemetrySnapshotAt(&snap, p, now)
+	if snap.AvailabilityPushTargetsActive30d != 3 {
+		t.Fatalf("AvailabilityPushTargetsActive30d = %d, want 3", snap.AvailabilityPushTargetsActive30d)
+	}
+}

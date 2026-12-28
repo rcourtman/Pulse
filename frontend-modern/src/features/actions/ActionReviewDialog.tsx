@@ -1,4 +1,5 @@
 import { isFeatureAvailable } from '@/utils/featureReleases';
+import { formatRelativeTime } from '@/utils/format';
 import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   Show,
@@ -38,6 +39,7 @@ const ActionAuditRecovery = lazy(() => import('./ActionAuditRecovery'));
 // presentation threshold: the server remains the authority for every write.
 const RECEIPT_WAIT_RECOVERY_AGE_MS = 60 * 60 * 1000;
 const RECEIPT_POLL_INTERVAL_MS = 4000;
+const STEP_POLL_INTERVAL_MS = 2000;
 
 const agedReceiptPending = (detail: ActionDetailResponse | null, now: number): boolean => {
   if (detail?.audit.state !== 'executing' || detail.attempt?.state !== 'receipt_pending') {
@@ -75,6 +77,7 @@ export const ActionReviewDialog: Component<{
   const [error, setError] = createSignal('');
   const [receiptWaitingNote, setReceiptWaitingNote] = createSignal('');
   const [receiptRefreshError, setReceiptRefreshError] = createSignal('');
+  const [runningStep, setRunningStep] = createSignal<ActionDetailResponse['currentStep']>();
   const [clock, setClock] = createSignal(getServerNow());
   const [canForceFail, setCanForceFail] = createSignal(false);
   const [recoveryOpen, setRecoveryOpen] = createSignal(false);
@@ -199,6 +202,39 @@ export const ActionReviewDialog: Component<{
       window.clearInterval(timer);
     });
   });
+  // The execute request stays open until the action ends. Read the agent's
+  // current step beside it, without handing this half-finished record to the
+  // page: it would replace the review with the lost-connection notice.
+  createEffect(() => {
+    const actionId = audit()?.id;
+    if (!actionId || pending() !== 'execution') return;
+    let active = true;
+    let polling = false;
+    const poll = async () => {
+      if (polling || document.visibilityState === 'hidden') return;
+      polling = true;
+      try {
+        const latest = await ResourceActionsAPI.getAction(actionId);
+        if (active) setRunningStep(latest.currentStep);
+      } catch {
+        /* the execute request still reports the outcome */
+      } finally {
+        polling = false;
+      }
+    };
+    const timer = window.setInterval(() => void poll(), STEP_POLL_INTERVAL_MS);
+    onCleanup(() => {
+      active = false;
+      window.clearInterval(timer);
+      setRunningStep(undefined);
+    });
+  });
+  const currentStep = () =>
+    pending() === 'execution'
+      ? runningStep()
+      : receiptWaiting()
+        ? props.detail?.currentStep
+        : undefined;
   const hasCurrentPolicyProvenance = createMemo(
     () => audit()?.plan.policyDecision?.status === 'resolved',
   );
@@ -583,6 +619,21 @@ export const ActionReviewDialog: Component<{
                 <XIcon class="h-4 w-4" />
               </Button>
             </header>
+            <Show when={currentStep()}>
+              {(step) => (
+                <p
+                  data-testid="action-current-step"
+                  class="border-b border-border px-4 py-2 text-sm"
+                >
+                  <span role="status" class="break-words font-medium">
+                    {step().message}
+                  </span>{' '}
+                  <span class="text-xs text-muted">
+                    Reported {formatRelativeTime(step().reportedAt, { now: clock() })}
+                  </span>
+                </p>
+              )}
+            </Show>
             <div class="overflow-y-auto px-4 py-3">
               <Show when={receiptWaiting()}>
                 <section

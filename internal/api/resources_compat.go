@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle"
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/apicontext"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/resourceapi"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -28,6 +29,7 @@ type ResourceHandlers struct {
 	broadcastAvailability     atomic.Pointer[broadcastAvailabilityChecker]
 	actionCompleted           func(orgID string, record unified.ActionAuditRecord)
 	actionTransition          func(orgID string, record unified.ActionAuditRecord)
+	actionStep                func(orgID, actionID string) *agentexec.ActionStep
 	policyAdmission           *actionlifecycle.PolicyAdmissionCoordinator
 	actionEmergencyStop       func(orgID string) (bool, error)
 	actionDecisionAuthorizer  actionlifecycle.DecisionAuthorizer

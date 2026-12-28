@@ -1,6 +1,7 @@
 package agentexec
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"reflect"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationreceipt"
 )
 
@@ -216,5 +218,107 @@ func TestDockerContainerUpdateOperationQueryEnvelope(t *testing.T) {
 	query.Record.ResultKind = DockerContainerLifecycleReceiptKind
 	if err := ValidateOperationQueryResultForIdentity(query, identity, terminalAt.Add(time.Minute)); err == nil {
 		t.Fatal("lifecycle envelope was accepted for an update identity")
+	}
+}
+
+// An agent describes only the request it was sent. Naming another action, or a
+// request held by another session, must not change what that action shows.
+func TestActionProgressReachesOnlyTheActionTheServerSent(t *testing.T) {
+	t.Parallel()
+	s := NewServer(allowAllTestTokens)
+	ts := newWSServer(t, s)
+	defer ts.Close()
+
+	type dispatched struct {
+		conn    *websocket.Conn
+		request DockerContainerUpdatePayload
+		done    chan error
+	}
+	start := func(agentID, requestID, actionID string) dispatched {
+		t.Helper()
+		conn, _, err := dialAgentExecWebSocket(t, ts.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		wsWriteMessage(t, conn, mustNewMessage(t, MsgTypeAgentRegister, "", AgentRegisterPayload{
+			AgentID: agentID, Hostname: agentID, Version: "6", Platform: "linux", Token: "any",
+			OperationReceiptVersion: operationreceipt.ProtocolVersion,
+		}))
+		_ = wsReadRegisteredPayload(t, conn)
+		req := validDockerUpdatePayload(t)
+		req.RequestID, req.ActionID = requestID, actionID
+		if err := BindDockerContainerUpdatePayload(&req); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := s.ExecuteDockerContainerUpdate(context.Background(), agentID, req)
+			done <- err
+		}()
+		if msg, err := wsReadRawMessageWithTimeout(conn, 5*time.Second); err != nil || msg.Type != MsgTypeDockerContainerUpdate {
+			t.Fatalf("update was not dispatched: %#v, %v", msg, err)
+		}
+		return dispatched{conn, req, done}
+	}
+	report := func(conn *websocket.Conn, requestID string, payload any) {
+		t.Helper()
+		wsWriteMessage(t, conn, mustNewMessage(t, MsgTypeActionProgress, requestID, payload))
+	}
+	waitForStep := func(actionID, want string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			step := s.CurrentActionStep("default", actionID)
+			if step != nil && step.Message == want && !step.ReportedAt.IsZero() {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("step for %s = %#v, want %q", actionID, step, want)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+
+	one := start("agent-one", "request-one", "action-one")
+	two := start("agent-two", "request-two", "action-two")
+
+	report(one.conn, "request-one", map[string]string{"step": "forged", "actionId": "action-two", "action_id": "action-two"})
+	waitForStep("action-one", "forged")
+	report(one.conn, "request-two", ActionProgressPayload{Step: "forged"})
+	report(one.conn, "action-two", ActionProgressPayload{Step: "forged"})
+	report(one.conn, "request-one", ActionProgressPayload{Step: " Pulling\nimage\x1b " + strings.Repeat("é", 400)})
+	waitForStep("action-one", "Pulling image  "+strings.Repeat("é", maxActionStepLength-len("Pulling image  ")))
+	// Messages on one connection are read in order, so the forgeries before the
+	// last step have been handled by now.
+	if step := s.CurrentActionStep("default", "action-two"); step != nil {
+		t.Fatalf("agent-one wrote %q to an action it was not sent", step.Message)
+	}
+	if step := s.CurrentActionStep("another-org", "action-one"); step != nil {
+		t.Fatalf("another organisation read %q", step.Message)
+	}
+	report(two.conn, "request-two", ActionProgressPayload{Step: "Starting container app..."})
+	waitForStep("action-two", "Starting container app...")
+
+	// The step ends with the request, and a late report cannot bring it back.
+	if err := one.conn.WriteJSON(mustNewMessage(t, MsgTypeDockerContainerUpdateResult, "request-one", validDockerUpdateResult(t, one.request))); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-one.done; err != nil {
+		t.Fatal(err)
+	}
+	report(one.conn, "request-one", ActionProgressPayload{Step: "late"})
+	wsWriteMessage(t, one.conn, mustNewMessage(t, MsgTypeAgentPing, "", nil))
+	if msg, err := wsReadRawMessageWithTimeout(one.conn, 5*time.Second); err != nil || msg.Type != MsgTypePong {
+		t.Fatalf("ping after the late report = %#v, %v", msg, err)
+	}
+	two.conn.Close()
+	if err := <-two.done; err == nil {
+		t.Fatal("a disconnected update reported success")
+	}
+	for _, actionID := range []string{"action-one", "action-two"} {
+		if step := s.CurrentActionStep("default", actionID); step != nil {
+			t.Fatalf("finished %s still shows %q", actionID, step.Message)
+		}
 	}
 }

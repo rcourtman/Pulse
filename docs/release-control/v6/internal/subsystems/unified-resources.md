@@ -10382,6 +10382,11 @@ uses its own status. The audit supplies the final outcome, including
 any gap in verification. Losing an inventory row never settles the action.
 `ActionReviewDialog.test.tsx` checks the transition into receipt waiting.
 
+The dialog reads the action every two seconds during that wait and shows the
+agent's `currentStep`, when it reports one. It keeps the reading to itself:
+handing the half-finished record to the page would replace the review with the
+lost-connection notice. A dialog opened during the update shows the step too.
+
 ### Action review notices say what happened
 
 After Approve on an action that does not collapse to one confirmation, the
