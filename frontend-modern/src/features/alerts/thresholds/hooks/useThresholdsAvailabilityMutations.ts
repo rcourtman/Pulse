@@ -10,9 +10,11 @@ import type { Resource as TableResource } from '@/features/alerts/thresholds/tab
 import type { RawOverrideConfig } from '@/types/alerts';
 import { upsertOverride } from '@/features/alerts/thresholds/thresholdsOverrideMutationModel';
 import {
+  buildSharedHostDockerSiblings,
   findOverrideForResource,
   findRawOverrideConfigForResource,
   getOverridePersistenceIdentity,
+  isolateSharedHostDockerLegacyOverrides,
   stripOverrideCandidates,
   stripRawOverrideCandidates,
 } from '@/features/alerts/thresholds/guestThresholdOverrideMutationModel';
@@ -65,16 +67,28 @@ export function useThresholdsAvailabilityMutations({
     resource: TableResource,
     changes: Pick<RawOverrideConfig, 'disabled' | 'disableConnectivity' | 'poweredOffSeverity'>,
   ) => {
+    const visibleSiblings =
+      resource.type === 'dockerHost'
+        ? resources.agentsWithOverrides()
+        : resource.type === 'agent'
+          ? resources.dockerHostsWithOverrides()
+          : [];
+    const isolated = isolateSharedHostDockerLegacyOverrides(
+      props.overrides(),
+      props.rawOverridesConfig(),
+      resource,
+      buildSharedHostDockerSiblings(resource, visibleSiblings, props),
+    );
     const { storageId } = getOverridePersistenceIdentity(resource);
     const rawOverride = Object.fromEntries(
       Object.entries({
-        ...findRawOverrideConfigForResource(props.rawOverridesConfig(), resource),
+        ...findRawOverrideConfigForResource(isolated.rawOverridesConfig, resource),
         ...changes,
       }).filter(([, value]) => value !== undefined),
     ) as RawOverrideConfig;
-    const existingOverride = findOverrideForResource(props.overrides(), resource);
-    const nextOverrides = stripOverrideCandidates(props.overrides(), resource);
-    const nextRawConfig = stripRawOverrideCandidates(props.rawOverridesConfig(), resource);
+    const existingOverride = findOverrideForResource(isolated.overrides, resource);
+    const nextOverrides = stripOverrideCandidates(isolated.overrides, resource);
+    const nextRawConfig = stripRawOverrideCandidates(isolated.rawOverridesConfig, resource);
 
     if (Object.keys(rawOverride).length === 0) {
       props.setOverrides(nextOverrides);
@@ -103,8 +117,11 @@ export function useThresholdsAvailabilityMutations({
   const clearDockerHostConnectivityAlerts = (resourceId: string) => {
     if (!props.removeAlerts) return;
 
-    const offlineId = `docker-host-offline-${resourceId}`;
-    const resourceKey = `docker:${resourceId}`;
+    const bareId = resourceId.startsWith('docker:')
+      ? resourceId.slice('docker:'.length)
+      : resourceId;
+    const offlineId = `docker-host-offline-${bareId}`;
+    const resourceKey = `docker:${bareId}`;
     props.removeAlerts(
       (alert) => matchesAlertIdentifier(alert, offlineId) || alert.resourceId === resourceKey,
     );

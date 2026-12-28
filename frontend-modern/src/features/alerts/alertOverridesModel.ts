@@ -214,6 +214,28 @@ export const dockerHostOverrideIdCandidates = (resource: Resource): string[] => 
   );
 };
 
+export const hostScopedOverrideId = (agentId: string): string => {
+  const trimmed = agentId.trim();
+  if (!trimmed) return '';
+  return trimmed.startsWith('agent:') ? trimmed : `agent:${trimmed}`;
+};
+
+export const hostScopedOverrideIdCandidates = (resource: Resource): string[] => {
+  const bareIds = hostOverrideIdCandidates(resource);
+  return uniqueIds(...bareIds.map(hostScopedOverrideId), ...bareIds);
+};
+
+export const dockerHostScopedOverrideId = (hostId: string): string => {
+  const trimmed = hostId.trim();
+  if (!trimmed) return '';
+  return trimmed.startsWith('docker:') ? trimmed : `docker:${trimmed}`;
+};
+
+export const dockerHostScopedOverrideIdCandidates = (resource: Resource): string[] => {
+  const bareIds = dockerHostOverrideIdCandidates(resource);
+  return uniqueIds(...bareIds.map(dockerHostScopedOverrideId), ...bareIds);
+};
+
 // Container override keys must survive container recreates: the durable key
 // is docker:{hostId}/{containerName}, which is what the backend evaluator
 // resolves first. ID-based forms trail as lookup candidates so overrides
@@ -445,7 +467,7 @@ export const buildProjectedOverrides = ({
   };
 
   containerRuntimeResources.forEach((host) => {
-    dockerHostOverrideIdCandidates(host).forEach((id) => {
+    dockerHostScopedOverrideIdCandidates(host).forEach((id) => {
       dockerHostMap.set(id, host);
     });
 
@@ -461,7 +483,7 @@ export const buildProjectedOverrides = ({
   });
 
   agentResourceList.forEach((agentResource) => {
-    hostOverrideIdCandidates(agentResource).forEach((id) => {
+    hostScopedOverrideIdCandidates(agentResource).forEach((id) => {
       agentMap.set(id, agentResource);
     });
   });
@@ -543,8 +565,29 @@ export const buildProjectedOverrides = ({
       return;
     }
 
-    const dockerHost = dockerHostMap.get(key);
-    if (dockerHost) {
+    const projectAgentOverride = (agentResource: Resource) => {
+      const displayName = getAlertResourceDisplayLabel(agentResource);
+      const data = platformData(agentResource);
+      const agent = asRecord(data?.agent);
+      upsertProjectedOverride({
+        id: key,
+        name: displayName,
+        type: 'agent',
+        resourceType: 'Agent',
+        node: displayName,
+        instance:
+          asString(agent?.platform) ||
+          asString(agent?.osName) ||
+          asString(data?.platform) ||
+          asString(data?.osName) ||
+          '',
+        disabled: thresholds.disabled || false,
+        disableConnectivity: thresholds.disableConnectivity || false,
+        thresholds: extractTriggerValues(thresholds),
+      });
+    };
+
+    const projectDockerHostOverride = (dockerHost: Resource) => {
       upsertProjectedOverride({
         id: key,
         name: getAlertResourceDisplayLabel(dockerHost),
@@ -554,8 +597,7 @@ export const buildProjectedOverrides = ({
         disableConnectivity: thresholds.disableConnectivity || false,
         thresholds: extractTriggerValues(thresholds),
       });
-      return;
-    }
+    };
 
     const dockerContainer = dockerContainerMap.get(key);
     if (dockerContainer) {
@@ -604,6 +646,12 @@ export const buildProjectedOverrides = ({
         return;
       }
 
+      const dockerHost = dockerHostMap.get(key);
+      if (dockerHost) {
+        projectDockerHostOverride(dockerHost);
+        return;
+      }
+
       upsertProjectedOverride({
         id: key,
         name: hostId || key,
@@ -647,27 +695,39 @@ export const buildProjectedOverrides = ({
       return;
     }
 
-    const agentResource = agentMap.get(key);
-    if (agentResource) {
-      const displayName = getAlertResourceDisplayLabel(agentResource);
-      const data = platformData(agentResource);
-      const agent = asRecord(data?.agent);
+    if (key.startsWith('agent:')) {
+      const agentResource = agentMap.get(key);
+      if (agentResource) {
+        projectAgentOverride(agentResource);
+        return;
+      }
+      const hostId = key.slice('agent:'.length);
       upsertProjectedOverride({
         id: key,
-        name: displayName,
+        name: hostId || key,
         type: 'agent',
         resourceType: 'Agent',
-        node: displayName,
-        instance:
-          asString(agent?.platform) ||
-          asString(agent?.osName) ||
-          asString(data?.platform) ||
-          asString(data?.osName) ||
-          '',
+        node: '',
+        instance: '',
         disabled: thresholds.disabled || false,
         disableConnectivity: thresholds.disableConnectivity || false,
         thresholds: extractTriggerValues(thresholds),
       });
+      return;
+    }
+
+    // Legacy bare keys shared between a Machine and its Docker runtime belong
+    // to the Machine first so general Alerts (`disabled`) and machine thresholds
+    // are not misclassified as Container Runtime overrides (#7546).
+    const agentResource = agentMap.get(key);
+    if (agentResource) {
+      projectAgentOverride(agentResource);
+      return;
+    }
+
+    const dockerHost = dockerHostMap.get(key);
+    if (dockerHost) {
+      projectDockerHostOverride(dockerHost);
       return;
     }
 
