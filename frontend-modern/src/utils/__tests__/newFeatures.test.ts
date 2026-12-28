@@ -10,6 +10,7 @@ const NOT_INTRODUCED: Record<string, string> = {
   standaloneVms: 'Shipped before pages introduced themselves.',
   cloudCompanion: 'Has its own setup in Settings.',
   aiSetup: 'Has no page. It is an optional section in Settings.',
+  simpleStart: 'Only new installs see it, and it is how they are introduced to Pulse.',
 };
 
 describe('new features', () => {
