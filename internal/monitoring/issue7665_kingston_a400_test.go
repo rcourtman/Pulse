@@ -28,15 +28,15 @@ func TestIssue7665NormalizeAndMergeKingstonA400Wearout(t *testing.T) {
 	t.Run("linked agent ATA devstat 0% used overrides unreliable Proxmox 1", func(t *testing.T) {
 		used := 0
 		disks := []models.PhysicalDisk{{
-			ID:      "pve-main:pve1:/dev/sda",
+			ID:       "pve-main:pve1:/dev/sda",
 			Instance: "pve-main",
-			Node:    "pve1",
-			DevPath: "/dev/sda",
-			Model:   "KINGSTON SA400S37960G",
-			Serial:  "50026B7785000001",
-			Type:    "ssd",
-			Health:  "PASSED",
-			Wearout: 1,
+			Node:     "pve1",
+			DevPath:  "/dev/sda",
+			Model:    "KINGSTON SA400S37960G",
+			Serial:   "50026B7785000001",
+			Type:     "ssd",
+			Health:   "PASSED",
+			Wearout:  1,
 		}}
 		hosts := []models.Host{{
 			ID:       "host-pve1",
