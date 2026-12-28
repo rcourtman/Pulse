@@ -243,13 +243,14 @@ test.describe("Release readiness diagnostic", () => {
           page.getByRole("main", { name: "Pulse Setup Wizard" }),
           `Rendered UI readiness failed: security status requires first-run setup, but the setup wizard was not visible; body=${compact(securityBody)}`,
         ).toBeVisible();
+        // Alpha and beta builds call the bootstrap token a setup code.
+        renderedSurfaceControl = page
+          .getByPlaceholder("Paste your bootstrap token")
+          .or(page.getByRole("textbox", { name: "Setup code", exact: true }));
         await expect(
-          page.getByPlaceholder("Paste your bootstrap token"),
+          renderedSurfaceControl,
           `Rendered UI readiness failed: the setup wizard did not render its bootstrap-token control; body=${compact(securityBody)}`,
         ).toBeVisible();
-        renderedSurfaceControl = page.getByPlaceholder(
-          "Paste your bootstrap token",
-        );
       } else if (securityPayload.hideLocalLogin !== true) {
         renderedSurface = "local login";
         await expect(
