@@ -225,7 +225,7 @@ func (nq *NotificationQueue) startDeliveries() *sync.WaitGroup {
 		byDestination[key] = append(byDestination[key], notif)
 	}
 	for key, rows := range byDestination {
-		if nq.destinationRateLimited(key) || !nq.claimDestination(key) {
+		if !nq.claimDestination(key) {
 			continue
 		}
 		started.Add(1)
@@ -268,6 +268,11 @@ func (nq *NotificationQueue) startDeliveries() *sync.WaitGroup {
 func (nq *NotificationQueue) claimDestination(key string) bool {
 	nq.mu.Lock()
 	defer nq.mu.Unlock()
+	// Check the wait and claim the worker under the same lock. Another
+	// worker may have received a 429 after this batch loaded its rows.
+	if nq.destinationRateLimitedNoLock(key) {
+		return false
+	}
 	if _, busy := nq.busyDestinations[key]; busy {
 		nq.busyDestinations[key] = true
 		return false
@@ -296,47 +301,6 @@ func (nq *NotificationQueue) releaseDestination(key string) {
 		default:
 		}
 	}
-}
-
-func (nq *NotificationQueue) destinationRateLimited(key string) bool {
-	if key == "" {
-		return false
-	}
-	nq.mu.RLock()
-	until := nq.destinationRateLimits[key]
-	nq.mu.RUnlock()
-	return time.Now().Before(until)
-}
-
-func (nq *NotificationQueue) noteDestinationRateLimit(key string, until time.Time) {
-	now := time.Now()
-	if key == "" || !until.After(now) {
-		return
-	}
-	nq.mu.Lock()
-	if nq.destinationRateLimits == nil {
-		nq.destinationRateLimits = make(map[string]time.Time)
-	}
-	if len(nq.destinationRateLimits) >= 64 {
-		for k, ts := range nq.destinationRateLimits {
-			if !ts.After(now) {
-				delete(nq.destinationRateLimits, k)
-			}
-		}
-	}
-	if until.After(nq.destinationRateLimits[key]) {
-		nq.destinationRateLimits[key] = until
-	}
-	nq.mu.Unlock()
-}
-
-func (nq *NotificationQueue) clearDestinationRateLimit(key string) {
-	if key == "" {
-		return
-	}
-	nq.mu.Lock()
-	delete(nq.destinationRateLimits, key)
-	nq.mu.Unlock()
 }
 
 // recoveriesFirst moves a recovery ahead of a firing of the same alert. The end
