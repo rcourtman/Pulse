@@ -100,8 +100,7 @@ export const AIProviderRuntimeControlsSection: Component<AIRuntimeControlsSectio
           </Show>
         </div>
         <p class="text-[10px] text-muted ml-1">
-          Applies to Patrol and every other AI call. Increase for slower Ollama hardware (default:
-          300s / 5 min)
+          Applies to every AI call. Raise it for slow Ollama hardware (default 300s).
         </p>
       </div>
     </div>

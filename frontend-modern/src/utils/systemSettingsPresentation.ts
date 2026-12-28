@@ -130,6 +130,7 @@ export function getGuestDockerDiscoveryPresentation(locale?: SupportedLocale) {
     sectionTitle: t('settings.general.guestDocker.section.title', {}, locale),
     sectionDescription: t('settings.general.guestDocker.section.description', {}, locale),
     toggleLabel: t('settings.general.guestDocker.toggle.title', {}, locale),
+    toggleSummary: t('settings.general.guestDocker.toggle.summary', {}, locale),
     toggleDescription: t('settings.general.guestDocker.toggle.description', {}, locale),
     requirementsHint: t('settings.general.guestDocker.requirements', {}, locale),
     environmentHint: t('settings.general.docker.envHint', {}, locale),

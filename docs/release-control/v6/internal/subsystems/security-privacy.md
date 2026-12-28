@@ -18,6 +18,15 @@
 
 ## Purpose
 
+### Security and privacy settings lead with what to know first (27 December 2026)
+
+Usage data says on the page that Pulse sends it, what is sent, including the
+rotating install ID, how long it is kept, what is never sent and that the switch
+beside it turns it off, in every language. The full list of fields is behind the question mark beside it and in
+the payload preview. The Security Overview shows its checks as one ruled list.
+A check that is off, and every recommended step, stays visible. The generic list
+of best practices is gone, because the page's own recommendations replace it.
+
 ### A configuration import cut short is settled at startup (24 December 2026)
 
 `ImportConfig` journals its targets and the fences it raises in `.import-journal.json` before the first change. `RecoverInterruptedImports` runs once in `pkg/server/server.go` before any configuration is read: it restores every previous file, or keeps the imported ones once the journal says committed. A new import settles an older journal first, and a file saved after the crash is kept. The telemetry consent fence stays raised after a committed recovery, and a rollback that fails in a running process stays fenced as before.

@@ -9444,6 +9444,10 @@ Assistant, and capability-API usage counters are allowed, while hostnames,
 credentials, infrastructure identifiers, URLs, paths, locale, browser events,
 prompts, chat messages, command text, action output, token values, and personal
 information are not.
+The full field list may sit behind that line's help button, but the line that
+stays visible must itself say that Pulse sends usage data, that a rotating
+install ID is part of it, how long it is kept, what is never included, and that
+the switch beside it turns it off. The privacy document link stays visible too.
 That same docs-link boundary also governs local legal docs surfaced from the
 settings shell: shared settings surfaces such as
 `AIRuntimeControlsSection.tsx` must route Terms-of-Service links through the
@@ -11621,6 +11625,21 @@ other error, so a reachable source with one failed reading gets an amber
 banner beside its amber "Degraded" badge, while outages keep the rose banner.
 No new component, primitive or badge vocabulary is added. The rendered tones are
 pinned in `InfrastructureWorkspace.test.tsx`.
+
+### Short lines first, detail when opened
+
+A page shows the few words needed to act. The longer explanation is one click
+away, never in the row or beside every setting.
+
+- `HelpNote` is the help beside a setting: one short line, and a question mark
+  that opens the rest. The line itself always carries anything a person needs
+  before they choose: what is sent and that it can be turned off, and every
+  warning about security, data loss or cost. A control that names the note uses
+  `helpNoteDescribedBy(id)`, so a screen reader still gets the full text. Inside
+  a disabled fieldset the question mark cannot open, so help there stays short
+  and inline.
+- `SettingsPanel` takes `hideTitle` where the page heading already says the same
+  words.
 
 ### Configuration transfers retain their confirmed workspace
 

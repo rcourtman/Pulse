@@ -1,3 +1,4 @@
+import { HelpNote } from '@/components/shared/HelpNote';
 import { Component, Show, Accessor, Setter } from 'solid-js';
 import SettingsPanel from '@/components/shared/SettingsPanel';
 import { Button } from '@/components/shared/Button';
@@ -278,19 +279,16 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
                     <EnvironmentLockBadge envVar={props.telemetryLockEnvVar()} />
                   </Show>
                 </div>
-                <p class="hidden text-xs leading-relaxed text-muted sm:block">
-                  {t('settings.general.telemetry.description')}{' '}
+                <HelpNote
+                  class="text-xs leading-relaxed text-muted"
+                  title={t('settings.general.telemetry.title')}
+                  more={t('settings.general.telemetry.description')}
+                >
+                  {t('settings.general.telemetry.summary')}{' '}
                   <ExternalTextLink href={PRIVACY_DOC_URL} variant="muted">
                     {t('settings.general.telemetry.fullDetails')}
                   </ExternalTextLink>
-                </p>
-                <ExternalTextLink
-                  href={PRIVACY_DOC_URL}
-                  variant="muted"
-                  class="text-[11px] sm:hidden"
-                >
-                  {t('settings.general.telemetry.fullDetails')}
-                </ExternalTextLink>
+                </HelpNote>
               </div>
               <Toggle
                 checked={props.telemetryEnabled()}

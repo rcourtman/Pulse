@@ -1,11 +1,14 @@
+import type { JSX } from 'solid-js';
 import { getHelpContent, type HelpContent, type HelpContentId } from '@/content/help';
 
 interface HelpIconInlineContent {
   title: string;
-  description: string;
+  description: JSX.Element;
   examples?: string[];
   docUrl?: string;
 }
+
+type ResolvedHelpContent = Omit<HelpContent, 'description'> & { description: JSX.Element };
 
 export interface HelpIconProps {
   contentId?: HelpContentId;
@@ -31,12 +34,15 @@ export const helpIconSizeClasses = {
   md: 'w-4 h-4',
 } as const;
 
-export function resolveHelpContent(props: HelpIconProps): HelpContent | undefined {
+export function resolveHelpContent(props: HelpIconProps): ResolvedHelpContent | undefined {
   if (props.inline) {
     return {
       id: 'inline',
       title: props.inline.title,
-      description: props.inline.description,
+      // Read when shown, so a description with links builds one copy at a time.
+      get description() {
+        return props.inline?.description;
+      },
       examples: props.inline.examples,
       docUrl: props.inline.docUrl,
     };

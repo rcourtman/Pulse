@@ -356,12 +356,14 @@ export const EN_MESSAGES = {
     'Control how {sourceLabel} update actions appear across Pulse.',
   'settings.general.docker.section.title': '{sourceLabel} updates',
   'settings.general.docker.toggle.description':
-    'When enabled, {sourceLabel} "Update" actions are hidden across Pulse. Update detection still runs, so available updates remain visible.',
+    'Hides {sourceLabel} "Update" actions. Available updates still show.',
   'settings.general.docker.toggle.title': 'Hide update buttons',
   'settings.general.guestDocker.section.title': 'Docker in Proxmox LXCs',
   'settings.general.guestDocker.section.description':
     'Discover Docker containers running inside Proxmox LXC guests without installing an agent in every guest.',
   'settings.general.guestDocker.toggle.title': 'Discover Docker in LXC guests',
+  'settings.general.guestDocker.toggle.summary':
+    'Lists containers and their usage only. Pulse checks each guest with pct exec through the node agent.',
   'settings.general.guestDocker.toggle.description':
     'When enabled, Pulse runs bounded pct exec checks through connected Proxmox node agents to find Docker inside LXC guests and list their containers. Guests that already report through their own agent are skipped, and Pulse collects only the container list and usage stats — no inspect, environment, mount, command, or process details.',
   'settings.general.guestDocker.requirements':
@@ -375,7 +377,7 @@ export const EN_MESSAGES = {
     'Enter seconds ({min}-{max}). Applies to all clusters.',
   'settings.general.monitoringCadence.custom.title': 'Custom polling interval',
   'settings.general.monitoringCadence.description':
-    'Shorter intervals provide near-real-time updates at the cost of higher API and CPU usage on each node. Set a longer interval to reduce load on busy clusters.',
+    'Shorter intervals use more API and CPU on each node.',
   'settings.general.monitoringCadence.duration.minute': '{count} minute',
   'settings.general.monitoringCadence.duration.minutes': '{count} minutes',
   'settings.general.monitoringCadence.duration.underMinute': 'under a minute',
@@ -388,6 +390,8 @@ export const EN_MESSAGES = {
   'settings.general.monitoringCadence.section.description':
     'Control how frequently Pulse polls Proxmox VE nodes.',
   'settings.general.monitoringCadence.section.title': 'Monitoring cadence',
+  'settings.general.telemetry.summary':
+    'Pulse sends a usage summary at startup, once a day and after a failure: a rotating install ID, version, platform, counts and feature use, kept for up to 90 days. It never includes names, addresses or credentials. Turn it off with this switch.',
   'settings.general.telemetry.description':
     'Help improve Pulse by sharing a usage summary on startup and once a day. A startup or runtime failure can also send one immediate failure summary while telemetry is enabled. Preview payload shows the fields Pulse would send (using an illustrative install ID when no valid, unexpired install ID is available): a rotating pseudonymous install ID, normalized release identity, runtime platform, coarse deployment and lifecycle buckets, aggregate resource and outcome counts, coarse feature flags, content-free Patrol, Assistant, and capability-API usage counters, and four session-deduplicated workload-history adoption counts. It never includes hostnames, credentials, infrastructure identifiers, URLs, paths, locale, raw browser events, an event-level clickstream, prompts, chat messages, command text, action output, token values, names, email addresses, or IP addresses. It is never sold, shared with anyone else, or used for advertising, and it is not linked to a Pulse account or license. Telemetry rows are retained for up to 90 days, and request IP addresses are used only transiently for rate limiting and are not stored in telemetry rows.',
   'settings.general.temperature.description': 'Display temperatures in Celsius or Fahrenheit.',
@@ -589,6 +593,7 @@ export const SETTINGS_GENERAL_MIGRATED_MESSAGE_KEYS = [
   'settings.general.monitoringCadence.section.title',
   'settings.general.telemetry.copyJson',
   'settings.general.telemetry.description',
+  'settings.general.telemetry.summary',
   'settings.general.telemetry.disabledPreview',
   'settings.general.telemetry.fullDetails',
   'settings.general.telemetry.payloadAriaLabel',
