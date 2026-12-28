@@ -42,9 +42,13 @@ func TestSteadyOutageRefreshSkipsMirrorRewriteAndPreservesSafety(t *testing.T) {
 			Host:   fmt.Sprintf("pbs-%03d.example.local", i),
 			Status: "offline",
 		}
-		// Two observations satisfy the offline confirmation rule.
-		m.checkPBSOffline(pbsInstances[i])
-		m.checkPBSOffline(pbsInstances[i])
+		// Three observations satisfy the PBS offline confirmation rule.
+		for range 3 {
+			m.checkPBSOffline(pbsInstances[i])
+		}
+	}
+	if got := len(m.GetActiveAlerts()); got != totalOutages {
+		t.Fatalf("opened %d PBS outage alerts, want %d", got, totalOutages)
 	}
 	// Acknowledge one outage so we verify acknowledgements survive every path.
 	ackTargetID := canonicalConnectivityStateID(pbsInstances[1].ID)
@@ -214,8 +218,9 @@ func TestSteadyRefreshStillRepairsTamperedMirrorAndFallsBackOnSQLiteFailure(t *t
 		t.Cleanup(m.Stop)
 
 		pbs := models.PBSInstance{ID: "pbs-repair", Name: "PBS Repair", Host: "pbs.local", Status: "offline"}
-		m.checkPBSOffline(pbs)
-		m.checkPBSOffline(pbs)
+		for range 3 {
+			m.checkPBSOffline(pbs)
+		}
 		if err := m.SaveActiveAlerts(); err != nil {
 			t.Fatalf("baseline SaveActiveAlerts: %v", err)
 		}
@@ -255,8 +260,9 @@ func TestSteadyRefreshStillRepairsTamperedMirrorAndFallsBackOnSQLiteFailure(t *t
 		t.Cleanup(m.Stop)
 
 		pbs := models.PBSInstance{ID: "pbs-fallback", Name: "PBS Fallback", Host: "pbs.local", Status: "offline"}
-		m.checkPBSOffline(pbs)
-		m.checkPBSOffline(pbs)
+		for range 3 {
+			m.checkPBSOffline(pbs)
+		}
 		if err := m.SaveActiveAlerts(); err != nil {
 			t.Fatalf("baseline SaveActiveAlerts: %v", err)
 		}
