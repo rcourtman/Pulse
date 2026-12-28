@@ -226,20 +226,26 @@ func (p PatrolUpdatePlan) wayBack(status PatrolUpdateStatus) string {
 // backupBefore names the last backup of a guest from before its update. It
 // gives the date, because people may read this days later.
 func (p PatrolUpdatePlan) backupBefore(status PatrolUpdateStatus) string {
-	if !status.Guest {
+	if !status.Guest || !p.Machine.Same(status.Machine) {
 		return ""
 	}
+	// A saved completion may be ahead of our clock. Check both sources
+	// against the same guest and start time, including on resumed runs.
+	valid := func(at time.Time) bool {
+		return !at.IsZero() && !at.Before(p.MachineSince) && at.Before(p.Progress.StartedAt)
+	}
 	made := p.Progress.Backup
-	if made.IsZero() && status.LastBackup.Before(p.Progress.StartedAt) {
+	if !valid(made) {
 		made = status.LastBackup
 	}
-	if made.IsZero() || made.Before(p.MachineSince) {
+	if !valid(made) {
 		return "Pulse has not seen a backup of it from before the update. "
 	}
 	if location, err := time.LoadLocation(p.Timezone); err == nil {
 		made = made.In(location)
 	}
-	return "The last backup from before the update was made on " + made.Format("2 January 2006 at 15:04") + ". You can restore it in Proxmox. "
+	// The completion time alone cannot tell us about later verification.
+	return "Pulse recorded a backup before the update on " + made.Format("2 January 2006 at 15:04:05 -07:00") + ". Check its verification in Proxmox before restoring. Do not use a failed copy. "
 }
 
 // waitsForFirst is true while the machine that a person wants updated first can
