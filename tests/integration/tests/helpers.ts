@@ -518,9 +518,19 @@ async function completeSetupWizard(
         .isVisible({ timeout: 500 })
         .catch(() => false)
     ) {
-      await chooseWhatToMonitorButton.click({ timeout: 10_000 });
-      await expect(page).toHaveURL(/\/start$/);
-      await page.goto(completionAction.path);
+      let opened = true;
+      try {
+        await chooseWhatToMonitorButton.click({ timeout: 10_000 });
+      } catch (error) {
+        // The page swaps this button for the connected-system actions as soon
+        // as a system reports, which can happen during the click.
+        if (await chooseWhatToMonitorButton.isVisible()) throw error;
+        opened = false;
+      }
+      if (opened) {
+        await expect(page).toHaveURL(/\/start$/);
+        await page.goto(completionAction.path);
+      }
     }
     if (!completionAction.urlPattern.test(page.url())) {
       const completionButton = wizard.getByRole("button", {
