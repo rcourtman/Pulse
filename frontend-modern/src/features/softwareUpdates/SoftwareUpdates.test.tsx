@@ -234,7 +234,6 @@ describe('Software updates', () => {
     screen.getByRole('region', { name: 'Every waiting update in one place' });
   const button = (name: string | RegExp) => screen.getByRole('button', { name });
   const setup = () => button('Setup guide');
-  const choose = () => button('Choose machines to check');
   async function checkGuide(link: 'Linux agent setup' | 'Docker setup') {
     const trigger = setup();
     fireEvent.click(trigger);
@@ -257,7 +256,7 @@ describe('Software updates', () => {
     docker: { image: 'api:edge' },
   };
 
-  it('keeps the first guide open across reports and remembers dismissal', async () => {
+  it('keeps one setup guide through new reports and introduction dismissal', async () => {
     syncSessionPresentationPolicy({
       requiresAuth: true,
       settingsCapabilities: {
@@ -273,12 +272,12 @@ describe('Software updates', () => {
     expect(introduction()).not.toHaveTextContent(/container images/i);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
-    const first = choose();
-    expect(introduction()).toContainElement(first);
-    expect(first).toAppearBefore(screen.getByText('All excluded'));
-    expect(first).toHaveAttribute('aria-haspopup', 'dialog');
-    first.focus();
-    fireEvent.click(first);
+    const trigger = setup();
+    expect(within(introduction()).getAllByRole('button')).toEqual([button('Got it')]);
+    expect(trigger).toAppearBefore(screen.getByText('All excluded'));
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+    trigger.focus();
+    fireEvent.click(trigger);
     await screen.findByRole('dialog', { name: 'Update checks' });
     const close = button('Close setup guide');
     expect(close).toHaveFocus();
@@ -296,12 +295,12 @@ describe('Software updates', () => {
     );
     expect(screen.queryByText(/PULSE_ENABLE_APT/)).toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(first).toHaveFocus();
+    expect(trigger).toHaveFocus();
     expect(planAction).not.toHaveBeenCalled();
     fireEvent.click(button('Got it'));
     expect(screen.queryByText('Got it')).toBeNull();
     expect(screen.queryByText('Choose machines to check')).toBeNull();
-    expect(setup()).toBeInTheDocument();
+    expect(setup()).toBe(trigger);
     cleanup();
     render(() => <SoftwareUpdates />);
     expect(screen.queryByText('Got it')).toBeNull();
@@ -310,7 +309,7 @@ describe('Software updates', () => {
   it('keeps focus on setup and dismissal as findings appear and clear', () => {
     setResources([off]);
     render(() => <SoftwareUpdates />);
-    for (const control of [setup(), choose(), button('Got it')]) {
+    for (const control of [setup(), button('Got it')]) {
       control.focus();
       setResources([off, server(1)]);
       expect(control).toHaveFocus();
@@ -349,7 +348,8 @@ describe('Software updates', () => {
     expect(screen.queryByText('Choose machines to check')).toBeNull();
     expect(setup()).toBeInTheDocument();
     setKioskMode(false);
-    expect(choose()).toBeInTheDocument();
+    expect(introduction()).toContainElement(button('Got it'));
+    expect(setup()).toBeInTheDocument();
   });
 
   it('defaults to machines in a mixed fleet and to images for an image-only finding', async () => {
@@ -358,6 +358,7 @@ describe('Software updates', () => {
     setResources([off, changed]);
     render(() => <SoftwareUpdates />);
     expect(introduction()).toAppearBefore(screen.getByRole('row', { name: /Worker/ }));
+    expect(screen.queryByRole('button', { name: 'Choose machines to check' })).toBeNull();
     await checkGuide('Linux agent setup');
     setResources([changed]);
     expect(introduction()).not.toHaveTextContent(/machines/i);
@@ -583,6 +584,7 @@ describe('Software updates', () => {
     expect(setup()).toBeTruthy();
     fireEvent.click(setup()!);
     await screen.findByRole('dialog', { name: 'Update checks' });
+    expect(button('Machines')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: /How to turn checks off/ }));
     setResources([{ ...guest, lastSeen: Date.now() }]);
     expect(screen.getByText('PULSE_ENABLE_APT_UPDATE_CHECKS=false')).toBeTruthy();
@@ -654,13 +656,14 @@ describe('Software updates', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close setup guide' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Image setup' }));
     await screen.findByRole('dialog', { name: 'Update checks' });
+    expect(button('Container images')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('link', { name: 'Docker setup' }).getAttribute('href')).toBe(
       '/settings/infrastructure?add=docker',
     );
     expect(screen.queryByText(/How to turn checks/)).toBeNull();
   });
 
-  it('offers retry on a failed load and only shows empty after a successful load', () => {
+  it('offers retry on a failed load and only shows empty after a successful load', async () => {
     setLoading(true);
     render(() => <SoftwareUpdates />);
     expect(screen.getByText(/Loading update checks/)).toBeTruthy();
@@ -676,6 +679,7 @@ describe('Software updates', () => {
       screen.getByText(/on or off for each machine.*Checks never install/),
     ).toBeInTheDocument();
     expect(screen.queryByText('Got it')).toBeNull();
+    await checkGuide('Linux agent setup');
   });
 
   it('shows only trusted guidance for a failed check and drops it on a fresh report', async () => {
