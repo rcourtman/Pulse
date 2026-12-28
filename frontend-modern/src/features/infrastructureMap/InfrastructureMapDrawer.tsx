@@ -43,6 +43,7 @@ import {
   findDiagramGroup,
   findDiagramHostFrame,
   formatMapLatency,
+  mapConnectionPreview,
   formatMapLinkSpeed,
   hostWorkloadLabel,
   isDiagramTileActive,
@@ -599,6 +600,14 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     return out;
   });
 
+  const activeHostConnections = createMemo(() => {
+    const host = activeHostFrame()?.host;
+    return (
+      host?.links?.map(mapConnectionPreview).filter((sentence) => sentence !== host.runsSummary) ??
+      []
+    );
+  });
+
   const activeHostHref = createMemo(() => {
     const frame = activeHostFrame();
     return frame ? props.hrefForResourceId(frame.host.id) : null;
@@ -902,6 +911,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             : '',
           hostFrame.host.cpu !== undefined ? `CPU ${Math.round(hostFrame.host.cpu)}%` : '',
           hostFrame.host.memory !== undefined ? `Mem ${Math.round(hostFrame.host.memory)}%` : '',
+          formatDrawerGpu(hostFrame.host),
           hostFrame.host.linkDownCount
             ? hostFrame.host.linkDownCount === 1
               ? '1 network interface down'
@@ -1069,6 +1079,22 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
               </Show>
             </div>
           </Show>
+        </div>
+      </Show>
+
+      <Show when={activeHostConnections().length > 0}>
+        <div
+          data-testid="infrastructure-map-drawer-host-connections"
+          class="border-b border-border bg-surface-alt/40 px-3 py-2"
+        >
+          <div class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
+            Connections
+          </div>
+          <ul class="max-h-40 space-y-1 overflow-y-auto text-xs text-base-content">
+            <For each={activeHostConnections()}>
+              {(sentence) => <li class="break-words">{sentence}</li>}
+            </For>
+          </ul>
         </div>
       </Show>
 

@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "d68d307d79781b241cde521b2539d714fe1fbdbf",
+  "verified_at": "2026-12-28T16:11:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "222ebaae44b9ad0322d9708d75b0220effd3cd3d3c3275306fa11f1b6ae1012a",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "2d837de0a086498f1a542f7e392be010d78092b698ae6c5c489274db4fb0eb8a",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "2cda4e04499fcc57209fdfac0b157b3391fc19711498a475286d78e309edb9de"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Production frontend built from these exact Prettier-formatted files, before and after pairs served on /map with a GPU host (Apollo-114, Ubuntu 24.04, RTX 4070 42% 54C, 42C CPU, 4 VMs, peer :5432 connection to Meridian-731) and non-GPU peer host",
+    "Desktop Detailed By host view and Apollo-114 host panel (before and after)",
+    "Phone 390px Compact By host view with live traffic on and Apollo-114 host panel (before and after)",
+    "Zero page errors and zero horizontal overflow across all captures"
+  ],
+  "interactions": [
+    "Open /map in By host Detailed view on 1440x900, click Apollo-114, verify GPU facts line and Connections section",
+    "Open /map in By host Compact view with live traffic on 390x900, verify Apollo-114 name, Ubuntu OS, and GPU 42% readability, tap Apollo-114 and verify host panel GPU and Connections",
+    "Inspect before and after PNG screenshot pairs directly"
+  ]
+}

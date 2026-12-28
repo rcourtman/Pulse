@@ -12400,6 +12400,10 @@ sets `pointer-events: none` on `.pulse-map-network-ring` and
 verification.
 
 
+### Infrastructure Map host panel GPU/connections and GPU card header readability (28 December 2026)
+
+A host's `InfrastructureMapDrawer` view adds a `Connections` list above its storage pools and workload search field (scrolling within itself when long, excluding `runsSummary`, formatting structured `MapConnectionNote` entries via `mapConnectionPreview`) and adds the host's GPU reading to the facts line under the title; both are omitted when absent. Beside a GPU label in `infrastructureMapHostDiagram.ts`, a Compact host card writes the OS and GPU on a second line inside the same header height so the host name and OS stay readable, and a Detailed host card widens by the GPU label width where space allows (or shortens `4 guests` to `4` only when the name gains that room). Non-GPU hosts are unchanged. Proof: `InfrastructureMapDrawer.test.tsx`, `infrastructureMapDiagram.test.ts`, and desktop/phone Chromium before/after captures.
+
 ### Infrastructure Map GPU badges, Docker mounts, and passive peer arcs (27 November 2026)
 
 `frontend-modern/src/features/infrastructureMap/` renders host GPU pills,
