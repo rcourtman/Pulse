@@ -133,6 +133,35 @@ describe('AlertsAPI', () => {
     });
   });
 
+  describe('previewBackupAlerts', () => {
+    it('posts backup/snapshot defaults together with draft overrides and guest exclusions', async () => {
+      vi.mocked(apiFetchJSON).mockResolvedValueOnce({ newAlerts: 3 });
+
+      const draft = {
+        backupDefaults: { enabled: false, warningDays: 7, criticalDays: 14, ignoreVMIDs: ['101'] },
+        snapshotDefaults: { enabled: false, warningDays: 30, criticalDays: 45 },
+        overrides: {
+          'pve-1:node1:100': { backup: { enabled: true, warningDays: 7, criticalDays: 14 } },
+        },
+        ignoredGuestPrefixes: ['dev-'],
+        guestTagWhitelist: ['prod'],
+        guestTagBlacklist: ['ephemeral'],
+      };
+
+      const count = await AlertsAPI.previewBackupAlerts(draft, { expectedOrgID: 'default' });
+
+      expect(apiFetchJSON).toHaveBeenCalledWith(
+        '/api/alerts/backup-preview',
+        expect.objectContaining({
+          expectedOrgID: 'default',
+          method: 'POST',
+          body: JSON.stringify(draft),
+        }),
+      );
+      expect(count).toBe(3);
+    });
+  });
+
   describe('activate', () => {
     it('activates alerts', async () => {
       vi.mocked(apiFetchJSON).mockResolvedValueOnce({ success: true, state: 'active' });

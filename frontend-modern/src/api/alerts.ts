@@ -1,7 +1,21 @@
 import type { Alert, AlertDeliveryDiagnosis, AlertEvent, Incident } from '@/types/api';
-import type { AlertConfig, DeadManStatus } from '@/types/alerts';
+import type {
+  AlertConfig,
+  BackupAlertConfig,
+  DeadManStatus,
+  SnapshotAlertConfig,
+} from '@/types/alerts';
 import { apiFetchJSON, type APIContextOptions } from '@/utils/apiClient';
 import { arrayOrEmpty } from './responseUtils';
+
+export interface BackupAlertPreviewDraft {
+  backupDefaults: BackupAlertConfig;
+  snapshotDefaults: SnapshotAlertConfig;
+  overrides?: AlertConfig['overrides'];
+  ignoredGuestPrefixes?: string[];
+  guestTagWhitelist?: string[];
+  guestTagBlacklist?: string[];
+}
 
 export class AlertsAPI {
   private static baseUrl = '/api/alerts';
@@ -148,13 +162,13 @@ export class AlertsAPI {
 
   /** How many backup and snapshot alerts saving these would raise straight away. */
   static async previewBackupAlerts(
-    defaults: Pick<AlertConfig, 'backupDefaults' | 'snapshotDefaults'>,
+    draft: BackupAlertPreviewDraft,
     options?: APIContextOptions,
   ): Promise<number> {
     const { newAlerts } = (await apiFetchJSON(`${this.baseUrl}/backup-preview`, {
       ...options,
       method: 'POST',
-      body: JSON.stringify(defaults),
+      body: JSON.stringify(draft),
     })) as { newAlerts: number };
     return newAlerts;
   }
