@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "base_sha": "bd838b5b8c8a78dc00eb8d581e9878297785deeb",
+  "verified_at": "2026-12-27T23:56:57Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMap.css",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapLayout.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts",
+    "frontend-modern/src/features/patrol/PatrolWatchMark.tsx",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx",
+    "frontend-modern/src/index.css",
+    "frontend-modern/src/stores/patrolRounds.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "bf1f7093b485d351008db08b38f4d7d3db6fce8d0a0d7739c6ce2ff131668455",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMap.css": "de7cc7812c93d536e814e7b38079bcf04d612d4d6c7efaa1a1885f0931c05b79",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "6b7dc142004c4ccf7831830ef7112375c34890d8ce0549f66fadcfcacab620fb",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapLayout.ts": "4fbc5207205384b7ae0e7281078a83a497e114c1c5889004af9360d7f4f21839",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "d2d7d5dee887ddb2e06cd513ec9be9b61f0f70c84eb0ef3b75a7394c0fd61ae4",
+    "frontend-modern/src/features/patrol/PatrolWatchMark.tsx": "1bf7c13c44308b78f216ffee3981ea3687e1068826b0e064ef072eb052d85073",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx": "276f401f04c8465aa56874513c01c35d1c63618d43211691958135c8daad8c13",
+    "frontend-modern/src/index.css": "079bd66a51172415106b5e9f87e2a10da9837680e26cb18b6d7b4d8c14f58ed2",
+    "frontend-modern/src/stores/patrolRounds.ts": "ce0a1e132688c45bc5018589fb29988660cf7524a14b88898d9788d1a0a72f4a"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker/overview",
+    "/standalone/machines",
+    "/map",
+    "/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Chromium with synthetic inventory in the Vite app, including light desktop, intermediate width, reduced motion and dark touch",
+    "First visit, dismissed, reloaded, disabled and healthy platform pages, unknown readings, active findings and recovered warnings",
+    "Authorized, settings-restricted, read-only and kiosk sessions",
+    "Standalone and Summary Map, grouped storage and applications, hidden names and pinned details",
+    "New installation with optional pages waiting, added, and reloaded"
+  ],
+  "interactions": [
+    "Compared original and revised notice height, table placement, warning contrast, accessible names and touch targets.",
+    "Dismissed the introduction and reloaded. Simulated a failed save, keyboard retry, successful disable and re-enable. Moved focus away during a delayed failure.",
+    "Checked page counts during filtering and live refresh, opened resource drawers and followed permitted Patrol links.",
+    "Hovered, focused, pinned and tapped Map tiles. Opened the affected member of a group and verified drawer destinations.",
+    "Compared normal and reduced-motion round transitions, toolbar wrapping, warning clearance from the pin control, and PNG and SVG exports.",
+    "Added Patrol on a new installation, dismissed guidance, reloaded and checked later warnings. Followed the warning link before adding the page."
+  ]
+}

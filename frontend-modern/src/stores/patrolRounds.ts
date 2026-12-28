@@ -1,4 +1,4 @@
-import { createMemo, createRoot, createSignal, onCleanup } from 'solid-js';
+import { createMemo, createRoot, onCleanup } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import {
   changePatrolRounds,
@@ -11,8 +11,6 @@ import { patrolIsOffered } from './patrolAvailability';
 const REFRESH_MS = 60_000;
 
 const [state, setState] = createStore<{ rounds: PatrolRounds | null }>({ rounds: null });
-/** Rises when a round finishes while someone is looking. */
-const [finished, setFinished] = createSignal(0);
 
 /**
  * The last round, where Patrol may be shown. It also shows where somebody has an
@@ -42,11 +40,7 @@ async function apply(load: () => Promise<PatrolRounds>): Promise<void> {
   const request = ++latestRequest;
   const next = await load();
   if (request !== latestRequest || !Array.isArray(next?.resources)) return;
-  const previous = state.rounds?.completed_at;
   setState('rounds', reconcile(next, { key: 'resource_id' }));
-  if (shownRounds() && previous && next.completed_at && previous !== next.completed_at) {
-    setFinished((count) => count + 1);
-  }
 }
 
 // Without permission to read it, or on an older server, nothing is shown.
@@ -66,7 +60,6 @@ export const patrolRoundsStore = {
   on: (): boolean => shownRounds()?.enabled === true,
   /** True where somebody gave Patrol an instruction or an update schedule. */
   asked: (): boolean => hasSchedules(shownRounds()) || (shownRounds()?.instructions ?? 0) > 0,
-  finished,
   forResource: (resourceId: string): PatrolRoundResource | undefined =>
     byResource().get(resourceId),
   refresh,

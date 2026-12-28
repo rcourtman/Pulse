@@ -32,7 +32,6 @@ import {
   recordInfrastructureMapExport,
   recordInfrastructureMapOpen,
 } from '@/api/infrastructureMapActivity';
-import { PulsePatrolLogo } from '@/components/Brand/PulsePatrolLogo';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { FilterButtonGroup } from '@/components/shared/FilterButtonGroup';
@@ -47,21 +46,18 @@ import { useDarkMode, WebSocketContext } from '@/contexts/appRuntime';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useKioskMode } from '@/hooks/useKioskMode';
 import {
-  countPatrolWatches,
-  describePatrolWatchCount,
-} from '@/features/patrol/patrolWatchPresentation';
-import {
   patrolPresenceFor,
   patrolPresenceForAny,
+  showsPatrolTab,
   usePatrolPresence,
+  type PatrolPresence,
 } from '@/features/patrol/patrolPresence';
 import { buildPatrolWorkspacePath } from '@/features/patrol/patrolWorkspaceRouting';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
 import { REDUCED_MOTION_QUERY } from '@/components/shared/animatedNumberModel';
 import { useResources } from '@/hooks/useResources';
-import { patrolRoundsStore } from '@/stores/patrolRounds';
-import { patrolWatchStore } from '@/stores/patrolWatches';
+import { sessionCanReadSettings } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import {
   sessionCanReadAvailabilitySettings,
@@ -137,7 +133,6 @@ import {
   renderMapNetworkRings,
   renderMapSceneMarkup,
   renderMapTappedTile,
-  type MapPatrolTone,
 } from './infrastructureMapRender';
 import {
   buildServiceDiagram,
@@ -441,7 +436,7 @@ const buildHitInspectorSummary = (
     density: MapDensity;
     canAddCheck: boolean;
     showArrowHint: boolean;
-    patrol: { tone: MapPatrolTone; label: string } | null;
+    patrol: PatrolPresence | null;
     now?: number;
   },
 ): MapInspectorSummary => {
@@ -1319,33 +1314,6 @@ export function InfrastructureMapSurface(
     }
     return presence;
   };
-  const patrolCount = createMemo(() => countPatrolWatches(patrolWatchStore.all()));
-  const patrolStatus = createMemo(() => {
-    const rounds = patrolRoundsStore.rounds();
-    if (rounds?.completed_at && rounds.total > 0) {
-      // The map counts what needs attention itself, by its own rules.
-      return `Patrol is looking after ${rounds.total.toLocaleString()} ${rounds.total === 1 ? 'thing' : 'things'}`;
-    }
-    return patrolCount().active > 0 ? describePatrolWatchCount(patrolCount()) : '';
-  });
-  /** The same on a phone, where the full sentence takes a line of its own. */
-  const patrolPhoneCount = () => {
-    const rounds = patrolRoundsStore.rounds();
-    return rounds?.completed_at && rounds.total > 0 ? rounds.total.toLocaleString() : '';
-  };
-  // A finished round runs across the map once, so Patrol is seen at work.
-  const [patrolSweep, setPatrolSweep] = createSignal(false);
-  createEffect(
-    on(
-      patrolRoundsStore.finished,
-      () => {
-        setPatrolSweep(true);
-        const timer = window.setTimeout(() => setPatrolSweep(false), 4000);
-        onCleanup(() => window.clearTimeout(timer));
-      },
-      { defer: true },
-    ),
-  );
   const motionQuery = window.matchMedia?.(REDUCED_MOTION_QUERY);
   const [reducedMotion, setReducedMotion] = createSignal(Boolean(motionQuery?.matches));
   onMount(() => {
@@ -1365,6 +1333,15 @@ export function InfrastructureMapSurface(
         })
       : null;
   });
+
+  const showPatrolLink = () =>
+    !props.lead &&
+    !kioskMode() &&
+    !namesHidden() &&
+    !presentationPolicyIsReadOnly() &&
+    sessionCanReadSettings() &&
+    showsPatrolTab() &&
+    body()?.hasPatrolAttention;
 
   const hoveredNode = createMemo(() => {
     const id = hover();
@@ -2545,27 +2522,10 @@ export function InfrastructureMapSurface(
             </Show>
           }
         >
-          {/* Wrapped so the phone spacing under a page header skips the pill
-              that shares its line. */}
+          {/* Keep phone page-header spacing off the controls on the same line. */}
           <div class="contents">
             <PageHeader title="Map" titleMeta={<FeaturePreviewTag feature="infrastructureMap" />} />
           </div>
-        </Show>
-        <Show when={!props.lead && patrolStatus() && !kioskMode()}>
-          <A
-            href={buildPatrolWorkspacePath('inbox')}
-            data-testid="infrastructure-map-patrol"
-            class="max-sm:hidden inline-flex min-h-11 items-center gap-1.5 rounded-full border border-patrol-edge bg-patrol-tint px-3 py-1.5 text-xs font-medium whitespace-nowrap text-patrol-content transition-colors hover:border-patrol focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2.5 sm:py-0.5"
-          >
-            <PulsePatrolLogo class="h-3.5 w-3.5 shrink-0" decorative />
-            <span class={patrolPhoneCount() ? 'hidden sm:inline' : ''}>{patrolStatus()}</span>
-            <Show when={patrolPhoneCount()}>
-              <span class="sm:hidden">
-                Patrol: {patrolPhoneCount()}
-                <span class="sr-only"> things looked after</span>
-              </span>
-            </Show>
-          </A>
         </Show>
         <Show when={!props.lead && (liveModel().attentionCount > 0 || attentionOnly())}>
           <button
@@ -2672,6 +2632,19 @@ export function InfrastructureMapSurface(
                 <span>{networkCount().toLocaleString()} networks</span>
               </button>
             </Show>
+          </div>
+        </Show>
+        {/* Use only spare space before the controls. Offset the extra flex gap so
+            a warning arriving or clearing cannot push the map down a row. */}
+        <Show when={showPatrolLink()}>
+          <div class="@container relative -mr-1.5 min-w-0 flex-1 self-stretch sm:-mr-3">
+            <A
+              href={buildPatrolWorkspacePath('inbox')}
+              data-testid="infrastructure-map-patrol"
+              class="absolute top-1/2 left-0 hidden h-11 -translate-y-1/2 items-center text-xs font-medium whitespace-nowrap text-blue-700 underline underline-offset-2 hover:no-underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:h-full @min-[4.5rem]:inline-flex dark:text-blue-300"
+            >
+              Open Patrol
+            </A>
           </div>
         </Show>
         <Show when={!liveModel().isEmpty}>
@@ -3145,7 +3118,6 @@ export function InfrastructureMapSurface(
                         height={Math.floor(current().scene.height * current().scale)}
                         viewBox={`0 0 ${current().scene.width} ${current().scene.height}`}
                         role="group"
-                        data-patrol-sweep={patrolSweep() ? '' : undefined}
                         aria-label="Infrastructure map"
                         aria-describedby="infrastructure-map-keys"
                         onPointerOver={(event) => {
