@@ -82,11 +82,16 @@ type Sample struct {
 }
 
 func AssessPhysicalDisk(disk models.PhysicalDisk) Assessment {
+	wearout := disk.Wearout
+	if (disk.SmartAttributes == nil || disk.SmartAttributes.PercentageUsed == nil) &&
+		IsUnreliableProxmoxWearout(disk.Model, wearout) {
+		wearout = -1
+	}
 	sample := Sample{
 		Model:        disk.Model,
 		Health:       disk.Health,
-		Wearout:      disk.Wearout,
-		WearoutKnown: WearoutReported(disk.Wearout, disk.Type),
+		Wearout:      wearout,
+		WearoutKnown: WearoutReported(wearout, disk.Type),
 	}
 	applySMARTAttributes(&sample, disk.SmartAttributes)
 	return AssessSample(sample)
@@ -275,6 +280,28 @@ func HasKnownFirmwareBug(model string) bool {
 		}
 	}
 	return false
+}
+
+// HasKnownUnreliableProxmoxWearout reports whether a drive model is known to
+// expose a false normalized SMART attribute 231 (SSD_Life_Left) value of 1
+// while healthy (Kingston A400 / Phison S11 firmware reports normalized
+// VALUE=1 while RAW_VALUE holds remaining life). Proxmox VE's PVE::Diskmanage
+// reads the normalized value, so a Proxmox wearout reading of 1 on these
+// drives is unreliable. A reading of 0 remains a real exhausted-endurance signal.
+func HasKnownUnreliableProxmoxWearout(model string) bool {
+	normalizedModel := strings.ToUpper(strings.TrimSpace(model))
+	if normalizedModel == "" {
+		return false
+	}
+	return strings.Contains(normalizedModel, "KINGSTON SA400") ||
+		strings.HasPrefix(normalizedModel, "SA400S37") ||
+		strings.HasPrefix(normalizedModel, "SA400M8")
+}
+
+// IsUnreliableProxmoxWearout reports whether a Proxmox-supplied wearout value
+// is the known false 1% reading rather than real endurance evidence.
+func IsUnreliableProxmoxWearout(model string, wearout int) bool {
+	return wearout == 1 && HasKnownUnreliableProxmoxWearout(model)
 }
 
 func normalizeHealth(health string) string {

@@ -1471,7 +1471,7 @@ func (m *Monitor) maybePollPhysicalDisksAsync(
 					Type:     disk.Type,
 					Size:     disk.Size,
 					Health:   normalizeProxmoxDiskHealth(disk.Health),
-					Wearout:  disk.Wearout,
+					Wearout:  normalizeProxmoxDiskWearout(disk.Model, disk.Wearout),
 					RPM:      disk.RPM,
 					Used:     disk.Used,
 					Collection: &diskinventory.CollectionStatus{
@@ -1663,6 +1663,18 @@ func normalizeProxmoxDiskHealth(health string) string {
 	default:
 		return trimmed
 	}
+}
+
+// normalizeProxmoxDiskWearout converts Proxmox's known false 1% life-remaining
+// reading on Kingston A400 drives (normalized SMART attribute 231) to
+// unreported so PVE-only views do not show false critical wear and a linked
+// host agent's direct endurance reading can fill it cleanly. Real 0% readings
+// and all other models pass through unchanged.
+func normalizeProxmoxDiskWearout(model string, wearout int) int {
+	if storagehealth.IsUnreliableProxmoxWearout(model, wearout) {
+		return unifiedresources.WearoutUnreported
+	}
+	return wearout
 }
 
 // proxmoxUnreportedDiskIdentity is what PVE's disk inventory
@@ -1928,17 +1940,18 @@ func collectedPhysicalDiskTemperature(disk models.PhysicalDisk) int {
 
 func proxmoxDiskFromPhysicalDisk(disk models.PhysicalDisk) proxmox.Disk {
 	return proxmox.Disk{
-		DevPath: disk.DevPath,
-		Model:   disk.Model,
-		Vendor:  disk.Vendor,
-		Serial:  disk.Serial,
-		Type:    disk.Type,
-		Health:  disk.Health,
-		Wearout: disk.Wearout,
-		Size:    disk.Size,
-		RPM:     disk.RPM,
-		Used:    disk.Used,
-		WWN:     disk.WWN,
+		DevPath:         disk.DevPath,
+		Model:           disk.Model,
+		Vendor:          disk.Vendor,
+		Serial:          disk.Serial,
+		Type:            disk.Type,
+		Health:          disk.Health,
+		Wearout:         disk.Wearout,
+		WearoutVerified: disk.SmartAttributes != nil && disk.SmartAttributes.PercentageUsed != nil,
+		Size:            disk.Size,
+		RPM:             disk.RPM,
+		Used:            disk.Used,
+		WWN:             disk.WWN,
 	}
 }
 

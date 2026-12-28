@@ -52,6 +52,7 @@ func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
 	canonicalResourceID := proxmoxDiskCanonicalResourceID(instance, node, disk.DevPath)
 	resourceType := unifiedresources.ResourceType("proxmox-disk")
 	canonicalHealthAlertID := buildCanonicalStateID(canonicalResourceID, canonicalResourceID+"-health")
+	canonicalWearoutAlertID := buildCanonicalStateID(canonicalResourceID, canonicalResourceID+"-wearout")
 
 	clearDiskAlert := func(ids ...string) {
 		seen := make(map[string]struct{}, len(ids))
@@ -155,11 +156,28 @@ func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
 	// Check wearout only when the disk reports endurance. Unknown readings
 	// cannot prove recovery; 0 from an SSD is a real, fully spent reading,
 	// whereas -1 and rotational 0 are absent evidence.
-	if storagehealth.WearoutReported(disk.Wearout, disk.Type) {
+	//
+	// Unverified Proxmox wearout=1 readings on Kingston A400 drives come from
+	// normalized SMART attribute 231 (which reports 1 while raw life is ~99%).
+	// Treat that specific unverified reading as unreported and clear any stale
+	// unverified 1% alert carried over from an earlier release, while preserving
+	// real 0% readings, agent-verified wearout, and other faults (#7665).
+	wearout := disk.Wearout
+	if !disk.WearoutVerified && storagehealth.IsUnreliableProxmoxWearout(disk.Model, wearout) {
+		wearout = -1
+	}
+
+	if storagehealth.WearoutReported(wearout, disk.Type) {
+		if wearout > proxmoxDiskWearoutThreshold &&
+			storagehealth.HasKnownUnreliableProxmoxWearout(disk.Model) &&
+			m.diskWearoutAlertIsUnreliableReading(wearoutAlertID, canonicalWearoutAlertID, disk) {
+			clearDiskAlert(wearoutAlertID, canonicalWearoutAlertID)
+		}
+
 		// Wearout is percent life remaining, not percent worn, so the
 		// message names it as life remaining, in the host-agent SMART
 		// wording. The threshold travels in the alert's Threshold field.
-		message := fmt.Sprintf("SSD life remaining is %d%%", disk.Wearout)
+		message := fmt.Sprintf("SSD life remaining is %d%%", wearout)
 		spec, err := buildCanonicalSeverityThresholdSpecWithDirection(canonicalResourceID+"-wearout", canonicalResourceID, resourceName, resourceType, "wearout-remaining", alertspecs.ThresholdDirectionBelow, proxmoxDiskWearoutThreshold, 0, false)
 		if err != nil {
 			log.Warn().
@@ -169,7 +187,10 @@ func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
 				Msg("Skipping invalid canonical proxmox disk wearout spec")
 		} else {
 			metadata := proxmoxDiskAlertMetadata(disk)
-			metadata["disk_wearout"] = disk.Wearout
+			metadata["disk_wearout"] = wearout
+			if disk.WearoutVerified {
+				metadata["disk_wearout_verified"] = true
+			}
 
 			result, _ := m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
 				Spec: spec,
@@ -182,7 +203,7 @@ func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
 					SeverityThreshold: &alertspecs.SeverityThresholdEvidence{
 						Metric:    "wearout-remaining",
 						Direction: alertspecs.ThresholdDirectionBelow,
-						Observed:  float64(disk.Wearout),
+						Observed:  float64(wearout),
 					},
 				},
 				AlertID:      wearoutAlertID,
@@ -192,7 +213,7 @@ func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
 				Node:         node,
 				Instance:     instance,
 				Message:      message,
-				Value:        float64(disk.Wearout),
+				Value:        float64(wearout),
 				Threshold:    proxmoxDiskWearoutThreshold,
 				Metadata:     metadata,
 				AddToRecent:  true,
@@ -204,16 +225,24 @@ func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
 					Str("node", node).
 					Str("disk", disk.DevPath).
 					Str("model", disk.Model).
-					Int("lifeRemaining", disk.Wearout).
+					Int("lifeRemaining", wearout).
 					Msg("Disk wearout alert created")
-			} else if disk.Wearout <= proxmoxDiskWearoutThreshold {
+			} else if wearout <= proxmoxDiskWearoutThreshold {
 				log.Debug().
 					Str("node", node).
 					Str("disk", disk.DevPath).
-					Int("lifeRemaining", disk.Wearout).
+					Int("lifeRemaining", wearout).
 					Msg("Disk life remaining still at or below wearout threshold")
 			}
 		}
+	} else if storagehealth.HasKnownUnreliableProxmoxWearout(disk.Model) &&
+		m.diskWearoutAlertIsUnreliableReading(wearoutAlertID, canonicalWearoutAlertID, disk) {
+		log.Debug().
+			Str("node", node).
+			Str("disk", disk.DevPath).
+			Str("model", disk.Model).
+			Msg("Clearing unreliable Proxmox 1% wearout alert for Kingston A400")
+		clearDiskAlert(wearoutAlertID, canonicalWearoutAlertID)
 	} else {
 		// Missing wearout readings (e.g. standby -1) are an observation gap,
 		// so restart any in-flight recovery confirmation run without clearing
@@ -224,6 +253,59 @@ func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
 		}
 		m.mu.Unlock()
 	}
+}
+
+// diskWearoutAlertIsUnreliableReading reports whether an open wearout alert for
+// this disk was opened from an unverified 1% Proxmox reading (rather than a
+// real 0% reading, another low wearout value, or an agent-verified reading).
+func (m *Manager) diskWearoutAlertIsUnreliableReading(legacyID, canonicalID string, disk proxmox.Disk) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, id := range []string{canonicalID, legacyID} {
+		if id == "" {
+			continue
+		}
+		alert, ok := m.getActiveAlertNoLock(id)
+		if !ok || alert == nil {
+			continue
+		}
+		serial := metadataStringValue(alert.Metadata, unifiedresources.MetadataDiskSerial)
+		if serial != "" && disk.Serial != "" && serial != disk.Serial {
+			continue
+		}
+		if verified, ok := alert.Metadata["disk_wearout_verified"].(bool); ok && verified {
+			continue
+		}
+		if observed, ok := alertWearoutValue(alert); ok && observed == 1 {
+			return true
+		}
+	}
+	return false
+}
+
+func alertWearoutValue(alert *Alert) (int, bool) {
+	if alert == nil {
+		return 0, false
+	}
+	if alert.Metadata != nil {
+		if raw, exists := alert.Metadata["disk_wearout"]; exists {
+			switch v := raw.(type) {
+			case int:
+				return v, true
+			case int64:
+				return int(v), true
+			case float64:
+				if float64(int(v)) == v {
+					return int(v), true
+				}
+				return 0, false
+			}
+		}
+	}
+	if alert.Value == float64(int(alert.Value)) {
+		return int(alert.Value), true
+	}
+	return 0, false
 }
 
 // diskAlertIsAbout reports whether the alert is open and not known to be about

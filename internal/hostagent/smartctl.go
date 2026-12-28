@@ -24,6 +24,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
+	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/diskinventory"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/fsfilters"
@@ -194,6 +195,7 @@ type smartctlJSON struct {
 	ModelFamily  string `json:"model_family"`
 	ModelName    string `json:"model_name"`
 	SerialNumber string `json:"serial_number"`
+	RotationRate *int   `json:"rotation_rate"`
 	WWN          struct {
 		NAA uint64 `json:"naa"`
 		OUI uint64 `json:"oui"`
@@ -235,6 +237,20 @@ type smartctlJSON struct {
 			Value int `json:"value"`
 		} `json:"current"`
 	} `json:"ata_sct_status"`
+	ATADeviceStatistics *struct {
+		Pages []struct {
+			Number int    `json:"number"`
+			Name   string `json:"name"`
+			Table  []struct {
+				Offset int    `json:"offset"`
+				Name   string `json:"name"`
+				Value  int64  `json:"value"`
+				Flags  *struct {
+					Valid *bool `json:"valid"`
+				} `json:"flags"`
+			} `json:"table"`
+		} `json:"pages"`
+	} `json:"ata_device_statistics"`
 	NVMeSmartHealthInformationLog *nvmeSmartHealthInformationLogJSON `json:"nvme_smart_health_information_log"`
 	PowerMode                     smartctlPowerModeJSON              `json:"power_mode"`
 }
@@ -1681,6 +1697,7 @@ func collectSMARTTarget(ctx context.Context, target smartctlTarget) (*DiskSMART,
 			continue
 		}
 		result = enrichFreeBSDSCTTemperature(cmdCtx, smartctlPath, usedArgs, target, result)
+		result = enrichSATADeviceStatisticsEndurance(cmdCtx, smartctlPath, usedArgs, target, output, result)
 		if firstParsed == nil {
 			firstParsed = result
 		} else {
@@ -2113,6 +2130,112 @@ func enrichFreeBSDSCTTemperature(ctx context.Context, smartctlPath string, args 
 	return sctResult
 }
 
+// enrichSATADeviceStatisticsEndurance queries ATA Device Statistics (-l devstat)
+// for SATA SSDs so Pulse can prefer the ACS-3 standard "Percentage Used
+// Endurance Indicator" (page 0x07, offset 0x08) over vendor-specific normalized
+// SMART attributes such as Kingston A400 attribute 231 (#7665). Rotational
+// disks, standby disks, and legacy non-JSON smartctl probes are skipped, and
+// any unsupported or failed devstat probe leaves current unchanged.
+func enrichSATADeviceStatisticsEndurance(ctx context.Context, smartctlPath string, args []string, target smartctlTarget, initialOutput []byte, current *DiskSMART) *DiskSMART {
+	if current == nil || current.Standby || current.Type != "sata" {
+		return current
+	}
+	if !slices.Contains(args, "--json=o") {
+		return current
+	}
+	var initialData smartctlJSON
+	if err := json.Unmarshal(initialOutput, &initialData); err != nil {
+		return current
+	}
+	if parseATADeviceStatisticsPercentageUsed(&initialData) != nil {
+		return current
+	}
+	if initialData.RotationRate != nil && *initialData.RotationRate > 0 {
+		return current
+	}
+	isSSD := storagehealth.HasKnownUnreliableProxmoxWearout(current.Model) ||
+		(initialData.RotationRate != nil && *initialData.RotationRate == 0) ||
+		hasATASSDWearAttribute(initialData.ATASmartAttributes.Table) ||
+		linuxNonRotationalBlockDevice(target.Path)
+	if !isSSD {
+		return current
+	}
+
+	devstatArgs := smartctlArgsWithLog(args, "devstat")
+	if len(devstatArgs) == len(args) {
+		return current
+	}
+
+	output, err := smartRunCommandOutput(ctx, smartctlPath, devstatArgs...)
+	if err != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) || len(output) == 0 {
+			return current
+		}
+	}
+
+	var devstatData smartctlJSON
+	if err := json.Unmarshal(output, &devstatData); err != nil {
+		return current
+	}
+	used := parseATADeviceStatisticsPercentageUsed(&devstatData)
+	if used == nil {
+		return current
+	}
+	if current.Attributes == nil {
+		current.Attributes = &SMARTAttributes{}
+	}
+	current.Attributes.PercentageUsed = used
+	return current
+}
+
+func hasATASSDWearAttribute(table []struct {
+	ID     int    `json:"id"`
+	Name   string `json:"name"`
+	Value  int    `json:"value"`
+	Worst  int    `json:"worst"`
+	Thresh int    `json:"thresh"`
+	Raw    struct {
+		Value  int64  `json:"value"`
+		String string `json:"string"`
+	} `json:"raw"`
+}) bool {
+	for _, attr := range table {
+		switch attr.ID {
+		case 177, 202, 231, 233:
+			return true
+		}
+	}
+	return false
+}
+
+// parseATADeviceStatisticsPercentageUsed extracts the ACS-3 Solid State Device
+// Statistics (page 0x07, offset 0x08) "Percentage Used Endurance Indicator".
+func parseATADeviceStatisticsPercentageUsed(data *smartctlJSON) *int {
+	if data == nil || data.ATADeviceStatistics == nil {
+		return nil
+	}
+	for _, page := range data.ATADeviceStatistics.Pages {
+		if page.Number != 7 && !strings.EqualFold(strings.TrimSpace(page.Name), "Solid State Device Statistics") {
+			continue
+		}
+		for _, entry := range page.Table {
+			if entry.Offset != 8 && !strings.EqualFold(strings.TrimSpace(entry.Name), "Percentage Used Endurance Indicator") {
+				continue
+			}
+			if entry.Flags != nil && entry.Flags.Valid != nil && !*entry.Flags.Valid {
+				continue
+			}
+			if entry.Value < 0 || entry.Value > 255 {
+				return nil
+			}
+			used := int(entry.Value)
+			return &used
+		}
+	}
+	return nil
+}
+
 func parseSMARTOutput(output []byte, target smartctlTarget) (*DiskSMART, error) {
 	var smartData smartctlJSON
 	if err := json.Unmarshal(output, &smartData); err != nil {
@@ -2196,6 +2319,9 @@ func parseSMARTOutput(output []byte, target smartctlTarget) (*DiskSMART, error) 
 		result.Health = "UNKNOWN"
 	}
 
+	if smartData.ModelName == "" && result.Model != "" {
+		smartData.ModelName = result.Model
+	}
 	result.Attributes = parseSMARTAttributes(&smartData, result.Type)
 	if result.Health == "UNKNOWN" && result.Temperature == 0 && result.Attributes == nil && !result.Standby {
 		return nil, errSMARTDataUnavailable
@@ -2416,6 +2542,7 @@ func parseSMARTAttributes(data *smartctlJSON, diskType string) *SMARTAttributes 
 			attrs.PercentageUsed = &used
 		}
 	} else {
+		var kingstonA400LifeLeft *int
 		for _, attr := range data.ATASmartAttributes.Table {
 			hasData = true
 			raw := parseRawValue(attr.Raw.String, attr.Raw.Value)
@@ -2438,7 +2565,23 @@ func parseSMARTAttributes(data *smartctlJSON, diskType string) *SMARTAttributes 
 			case 199:
 				v := raw
 				attrs.UDMACRCErrors = &v
+			case 231:
+				// Kingston A400 (Phison S11) reports normalized VALUE=1 while
+				// RAW_VALUE holds remaining life percentage 0..100 (#7665).
+				if storagehealth.HasKnownUnreliableProxmoxWearout(data.ModelName) && raw >= 0 && raw <= 100 {
+					v := int(raw)
+					kingstonA400LifeLeft = &v
+				}
 			}
+		}
+		// Prefer the standard ATA Device Statistics endurance indicator over
+		// model-specific attribute 231 raw values when available.
+		if used := parseATADeviceStatisticsPercentageUsed(data); used != nil {
+			hasData = true
+			attrs.PercentageUsed = used
+		} else if kingstonA400LifeLeft != nil {
+			used := 100 - *kingstonA400LifeLeft
+			attrs.PercentageUsed = &used
 		}
 	}
 

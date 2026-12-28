@@ -3194,7 +3194,8 @@ type Disk struct {
 	Serial  string `json:"serial"`
 	Type    string `json:"type"`   // nvme, sata, sas
 	Health  string `json:"health"` // PASSED, FAILED, UNKNOWN
-	Wearout int    `json:"-"`      // SSD wear percentage (0-100, 100 is best, -1 when unavailable)
+	Wearout         int    `json:"-"`      // SSD wear percentage (0-100, 100 is best, -1 when unavailable)
+	WearoutVerified bool   `json:"-"`      // True when Wearout comes from direct SMART endurance (e.g. ATA devstat / raw attribute)
 	Size    int64  `json:"size"`   // Size in bytes
 	RPM     int    `json:"rpm"`    // 0 for SSDs
 	Used    string `json:"used"`   // Filesystem or partition usage

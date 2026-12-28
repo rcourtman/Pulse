@@ -79,11 +79,17 @@ func physicalDiskAssessmentFromMeta(meta *PhysicalDiskMeta) storagehealth.Assess
 		return storagehealth.Assessment{Level: storagehealth.RiskHealthy}
 	}
 
+	wearout := meta.Wearout
+	if (meta.SMART == nil || meta.SMART.PercentageUsed == nil) &&
+		storagehealth.IsUnreliableProxmoxWearout(meta.Model, wearout) {
+		wearout = WearoutUnreported
+	}
+
 	sample := storagehealth.Sample{
 		Model:        meta.Model,
 		Health:       meta.Health,
-		Wearout:      meta.Wearout,
-		WearoutKnown: storagehealth.WearoutReported(meta.Wearout, meta.DiskType),
+		Wearout:      wearout,
+		WearoutKnown: storagehealth.WearoutReported(wearout, meta.DiskType),
 	}
 	if meta.SMART != nil {
 		if meta.SMART.PowerOnHours != nil {
