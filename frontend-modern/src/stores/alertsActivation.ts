@@ -111,13 +111,21 @@ const runActivationWrite = async (
 };
 
 // A completed outgoing activation must not cause a follow-up read for its
-// replacement workspace.
+// replacement workspace. POST /api/alerts/activate only changes activationState;
+// when detection is switched off (enabled: false), re-enable it too and report
+// success only once the confirmed config has delivery active.
 const activate = () =>
   runActivationWrite('Failed to activate alerts:', async (options, ownsWrite) => {
     const result = await AlertsAPI.activate(options);
     if (!ownsWrite() || !result.success) return false;
     await refreshConfig();
-    return ownsWrite();
+    if (!ownsWrite()) return false;
+    if (config()?.enabled === false) {
+      const enabled = await AlertsAPI.updateConfig({ enabled: true }, options);
+      if (!ownsWrite() || !enabled.success) return false;
+      await refreshConfig();
+    }
+    return ownsWrite() && notificationDeliveryEnabled();
   });
 
 const updateActivationState = (state: ActivationStateType) =>

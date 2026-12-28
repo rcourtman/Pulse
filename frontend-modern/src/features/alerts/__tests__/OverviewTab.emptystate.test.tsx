@@ -9,10 +9,11 @@ vi.mock('@solidjs/router', () => ({
 
 const getConfigMock = vi.hoisted(() => vi.fn());
 const activateMock = vi.hoisted(() => vi.fn());
+const updateConfigMock = vi.hoisted(() => vi.fn());
 const getHealthMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/api/alerts', () => ({
-  AlertsAPI: { getConfig: getConfigMock, activate: activateMock },
+  AlertsAPI: { getConfig: getConfigMock, activate: activateMock, updateConfig: updateConfigMock },
 }));
 
 vi.mock('@/api/notifications', () => ({
@@ -39,6 +40,7 @@ import { OverviewTab } from '../OverviewTab';
 import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { eventBus } from '@/stores/events';
+import { notificationStore } from '@/stores/notifications';
 import { setOrgID } from '@/utils/apiClient';
 
 function defaultProps(overrides: Record<string, unknown> = {}) {
@@ -159,6 +161,71 @@ describe('OverviewTab delivery paused banner', () => {
     await Promise.resolve();
     expect(getConfigMock).toHaveBeenCalledTimes(2);
     expect(resume()).toBeEnabled();
+    expect(notificationStore.success).not.toHaveBeenCalled();
+    expect(notificationStore.error).not.toHaveBeenCalled();
+  });
+
+  it('reports activation failure when Turn on delivery fails from the paused banner', async () => {
+    vi.mocked(notificationStore.success).mockClear();
+    vi.mocked(notificationStore.error).mockClear();
+    getConfigMock.mockReset();
+    activateMock.mockReset();
+    getConfigMock.mockResolvedValue({ enabled: true, activationState: 'pending_review' });
+    activateMock.mockRejectedValueOnce(new Error('server error'));
+    const store = useAlertsActivation();
+    await store.refreshConfig();
+
+    render(() => <OverviewTab {...defaultProps()} />);
+    const resume = screen.getByRole('button', { name: 'Turn on delivery' });
+    fireEvent.click(resume);
+
+    await waitFor(() =>
+      expect(notificationStore.error).toHaveBeenCalledWith(
+        'Unable to enable notifications. Please try again.',
+      ),
+    );
+    expect(notificationStore.success).not.toHaveBeenCalled();
+    expect(resume).toBeEnabled();
+    expect(screen.getByText('Notifications are paused')).toBeInTheDocument();
+  });
+
+  it('turns detection and delivery back on with confirmation from the detection-off banner', async () => {
+    vi.mocked(notificationStore.success).mockClear();
+    vi.mocked(notificationStore.error).mockClear();
+    getConfigMock.mockReset();
+    activateMock.mockReset();
+    updateConfigMock.mockReset();
+    getConfigMock
+      .mockResolvedValueOnce({ enabled: false, activationState: 'active' })
+      .mockResolvedValueOnce({ enabled: false, activationState: 'active' })
+      .mockResolvedValueOnce({ enabled: true, activationState: 'active' });
+    activateMock.mockResolvedValueOnce({ success: true, state: 'active' });
+    updateConfigMock.mockResolvedValueOnce({ success: true });
+    const store = useAlertsActivation();
+    await store.refreshConfig();
+
+    render(() => (
+      <OverviewTab {...defaultProps({ alertsDisabled: () => !store.detectionEnabled() })} />
+    ));
+    expect(
+      screen.getByText(/Alerts are switched off in the alert configuration/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Alerting is paused')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on delivery' }));
+
+    await waitFor(() =>
+      expect(notificationStore.success).toHaveBeenCalledWith(
+        "Notifications enabled. You'll now receive notifications when issues are detected.",
+      ),
+    );
+    expect(updateConfigMock).toHaveBeenCalledWith(
+      { enabled: true },
+      expect.objectContaining({ retry: false }),
+    );
+    expect(notificationStore.error).not.toHaveBeenCalled();
+    expect(screen.queryByText('Notifications are paused')).toBeNull();
+    expect(screen.getByText('No active alerts')).toBeInTheDocument();
   });
 });
 
