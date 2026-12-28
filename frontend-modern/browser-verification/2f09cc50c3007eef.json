@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "b1fbe291d20191c05e23adce50fbb327d0537a90",
+  "verified_at": "2026-12-28T00:42:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/BackupGuestFreshnessOverridesCard.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx",
+    "frontend-modern/src/utils/alertConfigPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/BackupGuestFreshnessOverridesCard.tsx": "f38d1d9492c350ba021d8838162e46bb4609e81ca836a46766b2ffedeffb6fa7",
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx": "875581de737f3fbac7e6dde1a7503a4036bf5a2bb042732bbdb63b48820e6696",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "feef424ea60d7104258100fed8b07c21881a190db50d080132bc4b68108808ff",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx": "7498760c09e0e85eeb51ed45be6d2976feefaa50e5fa03b12b2991d364af02ac",
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "e761a25f1ac65982ff2af66290e34119cfe08c85e3da12c4dc38c47c52c0fc02"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/history",
+    "/alerts/notifications",
+    "/alerts/schedule",
+    "/alerts/thresholds/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Pulse built from this branch joined with main, signed in as admin with mock data and about 60 open alerts",
+    "Alert and history rows closed and open",
+    "Per-guest backup freshness card in the opened Recovery section",
+    "Dark theme on both widths and light theme on a phone",
+    "No page errors and no sideways page scroll"
+  ],
+  "interactions": [
+    "Acknowledged an alert from its row without opening it, and Pulse saved it",
+    "Opened a row and found the full message, Snooze and the other actions inside",
+    "Opened a history row on a phone and its resource incidents",
+    "Ran the alert, phone and page header browser tests on desktop and phone before the last join, which left these files unchanged"
+  ]
+}
