@@ -217,9 +217,10 @@ test.describe("TrueNAS alert resource links", () => {
         : page.locator("tr")
     )
       .filter({ hasText: "TrueNAS Main" })
-      .filter({ has: page.getByRole("button", { name: /^Resource incidents for / }) })
       .first();
     await expect(alertItem).toBeVisible();
+    // A phone row keeps its actions inside until it is opened.
+    if (isMobile) await alertItem.locator("summary").click();
     await alertItem.getByRole("button", { name: /^Resource incidents for / }).click();
 
     // Cross-link affordances into the retired standalone routes were removed

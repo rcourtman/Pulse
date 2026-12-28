@@ -217,7 +217,7 @@ describe('Alerts thresholds & schedule write-scope gating', () => {
     expect(screen.queryByRole('button', { name: 'Set critical to 80%' })).not.toBeInTheDocument();
   });
 
-  it('disables all ScheduleTabContent controls when canWritePolicy is false while preserving summary', () => {
+  it('disables all ScheduleTabContent controls when canWritePolicy is false while showing their values', () => {
     const [quietHours, setQuietHours] = createSignal({
       ...createDefaultQuietHours(),
       enabled: true,
@@ -283,7 +283,7 @@ describe('Alerts thresholds & schedule write-scope gating', () => {
       expect(control.matches(':disabled')).toBe(true);
     }
 
-    // Active summary remains readable.
-    expect(screen.getByText(/22:00/)).toBeInTheDocument();
+    // The saved values stay readable.
+    expect(screen.getByLabelText('Start time')).toHaveValue('22:00');
   });
 });

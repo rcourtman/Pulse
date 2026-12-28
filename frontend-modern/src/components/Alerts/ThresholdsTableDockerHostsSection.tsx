@@ -1,3 +1,4 @@
+import { HelpNote } from '@/components/shared/HelpNote';
 import { For, Show, createMemo } from 'solid-js';
 import Server from 'lucide-solid/icons/server';
 
@@ -48,11 +49,13 @@ export function ThresholdsTableDockerHostsSection(props: ThresholdsTableSectionP
         onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('dockerHosts')} class="scroll-mt-24">
-          <p class="mb-3 text-sm text-muted">
-            Offline Alerts controls runtime disconnection. You can also mute container alerts on an
-            individual runtime. Machine alerts, Swarm services and endpoint checks keep their own
-            settings.
-          </p>
+          <HelpNote
+            class="mb-3 text-xs text-muted"
+            title="Container runtimes"
+            more="You can also mute container alerts on an individual runtime. Machine alerts, Swarm services and endpoint checks keep their own settings."
+          >
+            Offline Alerts covers a runtime that disconnects.
+          </HelpNote>
           <Show when={runtimes().length && tableProps.setDockerMutedContainerHosts}>
             <fieldset class="mb-4 space-y-1">
               <legend class="mb-1 text-sm font-semibold">Mute current and future containers</legend>

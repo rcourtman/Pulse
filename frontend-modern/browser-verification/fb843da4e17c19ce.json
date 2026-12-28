@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "base_sha": "edfa711c4b7d01a991ce0809d41159f29fdf200d",
+  "verified_at": "2026-12-27T20:48:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/BackupGuestFreshnessOverridesCard.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerHostsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxVMMemorySection.tsx",
+    "frontend-modern/src/components/shared/SettingsPanelStack.tsx",
+    "frontend-modern/src/features/alerts/AlertCooldownSection.tsx",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertGroupingSection.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx",
+    "frontend-modern/src/features/alerts/AlertRecoverySection.tsx",
+    "frontend-modern/src/features/alerts/AlertScheduleSummarySection.tsx",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx",
+    "frontend-modern/src/features/alerts/useAlertOverviewState.ts",
+    "frontend-modern/src/utils/alertConfigPresentation.ts",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts",
+    "frontend-modern/src/utils/alertThresholdsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/BackupGuestFreshnessOverridesCard.tsx": "cca734569be382ee2c4320b1fd4a5bef9d7ad3d0dec0b254e2d5bc63d7be1038",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerHostsSection.tsx": "ddd6624c417c8b2d0c6594c2b735f966d3b90f5136fb6073c7f349315cb5a230",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxVMMemorySection.tsx": "f39dafb25c34ffb69a4c499f4c77e49b6e6973ade982316c49404abadc9d3a94",
+    "frontend-modern/src/components/shared/SettingsPanelStack.tsx": "3de89652cc9f4b1195e8ec134be1697b2a92748488c99f955b2719d3addc553a",
+    "frontend-modern/src/features/alerts/AlertCooldownSection.tsx": "31b18c544874396c980bc07e97e3fcc647478b443cca56dc20cc80ab5e65fda2",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx": "b38245476550cf0ef9451c4067187ac15e60429567dfe658e4e561fee93c4dfa",
+    "frontend-modern/src/features/alerts/AlertGroupingSection.tsx": "4bebe065710cc40459bee24a9ed9e3b38f854ecc1904af090835b1ca8cd7c02b",
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx": "4fdf05442ae7fd3f04454e64a55fee29cfea40532fcf7d011640fffd6fa5edc3",
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx": "ee29f655146ef6204907606c64fca5f9fd0c76a40458b88319dd429a1959d9ce",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "8a6e409a5a905f56009b6aa7d2bb3aabe2c0ca0887707581f6f87f60fe4ff89e",
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx": "f6ccea12fbe0da0eb81ff3001c003afa1ed9e724cad3c7fc65964e8dc0bc99cc",
+    "frontend-modern/src/features/alerts/AlertRecoverySection.tsx": "51246783e27eb63bc71f0e2b28c7ae95a8ad1821e9773d45dda0d3335381a161",
+    "frontend-modern/src/features/alerts/AlertScheduleSummarySection.tsx": "deleted",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx": "8d39d30eca27318409f4d9a7b658fea29b59db955d5ce11883b90f2cde425a46",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx": "b277bb698bc6d06f32a3f2c730cca66304f3961c0ba71746c3d81e106edc33d8",
+    "frontend-modern/src/features/alerts/useAlertOverviewState.ts": "714e7b9b8935a5b87586db09a5e5638a62072d43ef95e31769b23de256122dc2",
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "ff2213374c68fad188ce4ab38513166a851be85346d55520617b4fbfd832cb40",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts": "9286ae86137614afe43e4a6a94822c5bccf293cf5cbbd1093f7f2982ccf7c807",
+    "frontend-modern/src/utils/alertThresholdsPresentation.ts": "b66e8535fc863461a244ea20dbe42bc92dcf1cccf26c9a197c377379d2ad6f95"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/history",
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/docker",
+    "/alerts/notifications",
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Signed-in admin with mock data and 52 open alerts",
+    "Rows closed and open",
+    "Dark and light themes on both widths",
+    "No page errors and no sideways page scroll"
+  ],
+  "interactions": [
+    "Opened and closed an alert row and saw Snooze only while it was open",
+    "Acknowledged an alert from its row and saw the open count drop by one",
+    "Opened the help on the thresholds page",
+    "Ran the alert qualification (specs 93 and 94) and the phone specs 04, 05, 15, 19 and 26"
+  ]
+}

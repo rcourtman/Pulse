@@ -3,6 +3,7 @@ import { createSignal } from 'solid-js';
 import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
+import { openAlertRows } from '../__fixtures__/openAlertRows';
 import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
 
 vi.mock('@solidjs/router', () => ({
@@ -109,8 +110,9 @@ describe('OverviewTab delivery status line', () => {
     render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
 
     await waitFor(() => {
+      // The closed row marks it with an icon and names it for screen readers.
       const attention = screen.getByText('Notifications are turned off');
-      expect(attention).toHaveClass('text-amber-700', 'dark:text-amber-300');
+      expect(attention.parentElement).toHaveClass('text-amber-700', 'dark:text-amber-300');
     });
     expect(screen.getByRole('button', { name: 'Acknowledge' })).toHaveAttribute(
       'aria-busy',
@@ -127,6 +129,7 @@ describe('OverviewTab delivery status line', () => {
       makeDiagnosis('a1', { ...state, lastNotified: '2026-08-26T10:15:00Z' }),
     ]);
     render(() => <OverviewTab {...defaultProps({ activeAlerts: { a1: makeAlert('a1') } })} />);
+    openAlertRows();
     await waitFor(() => expect(screen.getByText(/^Notification queued /)).toBeTruthy());
     expect(screen.queryByText(/^Notified /)).toBeNull();
     if (state.reason === 'cooldown') expect(screen.getByText(/can repeat after/)).toBeTruthy();
@@ -149,8 +152,9 @@ describe('OverviewTab delivery status line', () => {
     await waitFor(() => expect(screen.getByText('Notifications are turned off')).toBeTruthy());
     finishOlder([makeDiagnosis('a1', { lastNotified: '2026-08-26T10:15:00Z' })]);
     await Promise.resolve();
+    openAlertRows();
     expect(screen.queryByText(/^Notification queued /)).toBeNull();
-    expect(screen.getByText('Notifications are turned off')).toBeTruthy();
+    expect(screen.getAllByText('Notifications are turned off')).not.toHaveLength(0);
   });
 
   it.each(['success', 'failure'] as const)(
@@ -186,10 +190,11 @@ describe('OverviewTab delivery status line', () => {
         rejectOlder(new Error('Previous incident diagnosis request failed'));
       }
       await Promise.resolve();
+      openAlertRows();
       expect(screen.getByText('High CPU on VM a2')).toBeTruthy();
       expect(screen.queryByText('High CPU on VM a1')).toBeNull();
       expect(screen.queryByText(/^Notification queued /)).toBeNull();
-      expect(screen.getByText('Notifications are turned off')).toBeTruthy();
+      expect(screen.getAllByText('Notifications are turned off')).not.toHaveLength(0);
     },
   );
 
@@ -254,20 +259,21 @@ describe('OverviewTab delivery status line', () => {
     ]);
 
     render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
+    openAlertRows();
 
     await waitFor(() => {
       expect(screen.getByText('Maintenance window: notifications paused')).toBeTruthy();
       expect(screen.getByText('Grouped: primary alert notifies')).toBeTruthy();
-      expect(screen.getByText('Awaiting backup evaluation')).toHaveClass(
+      expect(screen.getAllByText('Awaiting backup evaluation').at(-1)).toHaveClass(
         'text-amber-700',
         'dark:text-amber-300',
       );
-      expect(screen.getByText(/^Flapping: notifications paused until /)).toHaveClass(
+      expect(screen.getAllByText(/^Flapping: notifications paused until /).at(-1)).toHaveClass(
         'text-amber-700',
         'dark:text-amber-300',
       );
     });
-    // Snoozed card keeps its single semantic <time> "Snoozed until ..." line without duplicating it.
+    // An opened snoozed row keeps its single semantic <time> "Snoozed until ..." line without duplicating it.
     expect(screen.getAllByText(/^Snoozed until /)).toHaveLength(1);
   });
 });

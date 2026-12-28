@@ -210,6 +210,8 @@ test.describe("VMware alert history resource incidents", () => {
     await expect(historyItem).toContainText(
       "VM vm-201 has VMware alarm VM replication fault (red)",
     );
+    // A phone row keeps its actions inside until it is opened.
+    if (isMobile) await historyItem.locator("summary").click();
     await historyItem.getByRole("button", { name: /^Resource incidents for / }).click();
 
     const incidentsHeading = page.getByRole("heading", {

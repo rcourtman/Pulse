@@ -7,11 +7,9 @@ import {
   ALERT_CONFIG_COOLDOWN_DESCRIPTION,
   ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP,
   ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL,
-  ALERT_CONFIG_COOLDOWN_MAX_ALERTS_RANGE_HINT,
   ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX,
   ALERT_CONFIG_COOLDOWN_PERIOD_HELP,
   ALERT_CONFIG_COOLDOWN_PERIOD_LABEL,
-  ALERT_CONFIG_COOLDOWN_PERIOD_RANGE_HINT,
   ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX,
   ALERT_CONFIG_COOLDOWN_TITLE,
   getAlertConfigToggleStatusLabel,
@@ -102,7 +100,6 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
           }
         />
       }
-      class="space-y-4"
       noPadding={!props.cooldown.enabled}
     >
       <Show when={props.cooldown.enabled}>
@@ -129,9 +126,7 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
                   {ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX}
                 </span>
               </div>
-              <p class={`${formHelpText} mt-1`}>
-                {ALERT_CONFIG_COOLDOWN_PERIOD_HELP}. {ALERT_CONFIG_COOLDOWN_PERIOD_RANGE_HINT}
-              </p>
+              <p class={`${formHelpText} mt-1`}>{ALERT_CONFIG_COOLDOWN_PERIOD_HELP}</p>
             </div>
 
             <div class={formField}>
@@ -155,10 +150,7 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
                   {ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX}
                 </span>
               </div>
-              <p class={`${formHelpText} mt-1`}>
-                {ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP}.{' '}
-                {ALERT_CONFIG_COOLDOWN_MAX_ALERTS_RANGE_HINT}
-              </p>
+              <p class={`${formHelpText} mt-1`}>{ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP}</p>
             </div>
           </div>
 

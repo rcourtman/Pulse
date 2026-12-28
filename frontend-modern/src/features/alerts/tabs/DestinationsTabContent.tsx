@@ -1,3 +1,4 @@
+import { SettingsPanelStack } from '@/components/shared/SettingsPanelStack';
 import { createEffect, createMemo, createSignal, on, Show } from 'solid-js';
 import { useLocation } from '@solidjs/router';
 import { hasFeature } from '@/stores/license';
@@ -231,43 +232,45 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
               </div>
             )}
           </Show>
-          <AlertWebhookDestinationsSection
-            webhooks={state.webhooks()}
-            addWebhook={state.addWebhook}
-            updateWebhook={state.updateWebhook}
-            deleteWebhook={state.deleteWebhook}
-            testWebhook={state.testWebhook}
-            testingWebhook={state.testingWebhook()}
-            testResults={state.webhookTestResults()}
-            onDismissTestResult={state.clearWebhookTestResult}
-            onWebhookDraftEdited={state.markWebhookTestResultEdited}
-            canWrite={canWriteDestinations()}
-          />
+          <SettingsPanelStack>
+            <AlertWebhookDestinationsSection
+              webhooks={state.webhooks()}
+              addWebhook={state.addWebhook}
+              updateWebhook={state.updateWebhook}
+              deleteWebhook={state.deleteWebhook}
+              testWebhook={state.testWebhook}
+              testingWebhook={state.testingWebhook()}
+              testResults={state.webhookTestResults()}
+              onDismissTestResult={state.clearWebhookTestResult}
+              onWebhookDraftEdited={state.markWebhookTestResultEdited}
+              canWrite={canWriteDestinations()}
+            />
 
-          <AlertEmailDestinationsSection
-            config={props.emailConfig()}
-            setConfig={(nextConfig) => {
-              state.markEmailTestResultEdited();
-              props.setEmailConfig(nextConfig);
-            }}
-            setHasUnsavedChanges={props.setHasUnsavedChanges}
-            onTest={state.testEmailConfig}
-            testing={state.testingEmail()}
-            testResult={state.emailTestResult()}
-            onDismissTestResult={state.clearEmailTestResult}
-            canWrite={canWriteDestinations()}
-          />
+            <AlertEmailDestinationsSection
+              config={props.emailConfig()}
+              setConfig={(nextConfig) => {
+                state.markEmailTestResultEdited();
+                props.setEmailConfig(nextConfig);
+              }}
+              setHasUnsavedChanges={props.setHasUnsavedChanges}
+              onTest={state.testEmailConfig}
+              testing={state.testingEmail()}
+              testResult={state.emailTestResult()}
+              onDismissTestResult={state.clearEmailTestResult}
+              canWrite={canWriteDestinations()}
+            />
 
-          <AlertAppriseDestinationsSection
-            config={state.appriseState()}
-            updateApprise={state.updateApprise}
-            setHasUnsavedChanges={props.setHasUnsavedChanges}
-            onTest={state.testApprise}
-            testing={state.testingApprise()}
-            testResult={state.appriseTestResult()}
-            onDismissTestResult={state.clearAppriseTestResult}
-            canWrite={canWriteDestinations()}
-          />
+            <AlertAppriseDestinationsSection
+              config={state.appriseState()}
+              updateApprise={state.updateApprise}
+              setHasUnsavedChanges={props.setHasUnsavedChanges}
+              onTest={state.testApprise}
+              testing={state.testingApprise()}
+              testResult={state.appriseTestResult()}
+              onDismissTestResult={state.clearAppriseTestResult}
+              canWrite={canWriteDestinations()}
+            />
+          </SettingsPanelStack>
         </Show>
 
         <Show when={!state.hasLoadError()}>

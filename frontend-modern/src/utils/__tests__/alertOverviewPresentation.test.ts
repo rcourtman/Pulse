@@ -296,27 +296,25 @@ describe('alertOverviewPresentation', () => {
   it('returns canonical active alert card presentation', () => {
     const resourceClassName = 'text-sm font-semibold truncate text-base-content';
     expect(getAlertOverviewCardPresentation('critical', false, false)).toEqual({
-      cardClassName:
-        'border border-l-4 rounded-md px-3 py-2.5 transition-all border-border border-l-red-500 dark:border-l-red-500 bg-surface',
-      iconClassName: 'mr-2.5 mt-0.5 shrink-0 transition-all text-red-600 dark:text-red-400',
+      cardClassName: 'border-l-4 transition-all border-l-red-500 dark:border-l-red-500 bg-surface',
+      iconClassName: 'mr-2 shrink-0 transition-all text-red-600 dark:text-red-400',
       resourceClassName,
     });
     expect(getAlertOverviewCardPresentation('warning', true, true)).toEqual({
-      cardClassName:
-        'border border-l-4 rounded-md px-3 py-2.5 transition-all opacity-50 border-border border-l-border bg-surface-alt',
-      iconClassName: 'mr-2.5 mt-0.5 shrink-0 transition-all text-green-600 dark:text-green-400',
+      cardClassName: 'border-l-4 transition-all opacity-50 border-l-border bg-surface-alt',
+      iconClassName: 'mr-2 shrink-0 transition-all text-green-600 dark:text-green-400',
       resourceClassName,
     });
     expect(getAlertOverviewCardPresentation('info', false, false)).toEqual({
       cardClassName:
-        'border border-l-4 rounded-md px-3 py-2.5 transition-all border-border border-l-blue-500 dark:border-l-blue-400 bg-surface',
-      iconClassName: 'mr-2.5 mt-0.5 shrink-0 transition-all text-blue-600 dark:text-blue-400',
+        'border-l-4 transition-all border-l-blue-500 dark:border-l-blue-400 bg-surface',
+      iconClassName: 'mr-2 shrink-0 transition-all text-blue-600 dark:text-blue-400',
       resourceClassName,
     });
     expect(getAlertOverviewCardPresentation('notice', false, false)).toEqual({
       cardClassName:
-        'border border-l-4 rounded-md px-3 py-2.5 transition-all border-border border-l-yellow-500 dark:border-l-yellow-400 bg-surface',
-      iconClassName: 'mr-2.5 mt-0.5 shrink-0 transition-all text-yellow-600 dark:text-yellow-400',
+        'border-l-4 transition-all border-l-yellow-500 dark:border-l-yellow-400 bg-surface',
+      iconClassName: 'mr-2 shrink-0 transition-all text-yellow-600 dark:text-yellow-400',
       resourceClassName,
     });
     expect(getAlertOverviewAcknowledgedBadgeClass()).toBe(

@@ -244,9 +244,8 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
         <div class="min-w-0 flex-1">
           <h3 class="text-sm font-semibold text-base-content">Per-guest backup freshness</h3>
           <p class="mt-1 text-xs leading-relaxed text-muted">
-            Override Fresh Hours and Stale Hours for guests on a different backup cycle (for
-            example, weekly VMs). Blank fields inherit Global Defaults, and backup-age alerts keep
-            their existing schedule.
+            For guests on a different backup cycle, such as weekly VMs. Blank fields use Global
+            Defaults, and backup-age alerts keep their own schedule.
           </p>
         </div>
 
