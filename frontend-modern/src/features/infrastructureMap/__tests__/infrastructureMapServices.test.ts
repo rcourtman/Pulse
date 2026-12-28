@@ -285,19 +285,168 @@ describe('buildServiceDiagram', () => {
     expect(filterBy('cloudflared').internet?.label).toBe('tunnel');
   });
 
-  it('draws one tile for a pool several hosts have and sets backup targets apart', () => {
+  it('keeps same-named host-local pools distinct per host and sets backup targets apart', () => {
     const diagram = diagramOf(homelab());
-    expect(diagram.storage?.tiles).toHaveLength(1);
-    expect(diagram.storage?.tiles[0]).toMatchObject({
-      name: 'local-zfs',
-      caption: '2 hosts',
-      platform: 'storage',
-    });
+    expect(diagram.storage?.tiles).toHaveLength(2);
+    expect(diagram.storage?.tiles).toMatchObject([
+      {
+        id: 'zfs-a',
+        name: 'local-zfs',
+        caption: 'delly',
+        hostId: 'pve',
+        hostName: 'delly',
+        platform: 'storage',
+      },
+      {
+        id: 'zfs-b',
+        name: 'local-zfs',
+        caption: 'minipc',
+        hostId: 'pve2',
+        hostName: 'minipc',
+        platform: 'storage',
+      },
+    ]);
     expect(diagram.backups?.tiles[0]).toMatchObject({
       name: 'pbs-delly',
       caption: 'delly',
       platform: 'backup',
     });
+  });
+
+  it('keeps same-named host-local pools, links, readings, and Hide names separate while keeping shared pools merged (#7656)', () => {
+    const GB = 1024 ** 3;
+    const estate: Resource[] = [
+      resource({ id: 'pve-a', type: 'agent', name: 'pve-alpha', platformType: 'proxmox-pve' }),
+      resource({ id: 'pve-b', type: 'agent', name: 'pve-beta', platformType: 'proxmox-pve' }),
+      guest('jellyfin', 'pve-a'),
+      guest('Pulse', 'pve-b'),
+      resource({
+        id: 'zfs-a',
+        type: 'storage',
+        name: 'local-zfs',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-a',
+        status: 'online',
+        disk: { current: 23, total: 349 * GB, used: 80 * GB },
+        storage: {
+          type: 'zfspool',
+          shared: false,
+          topConsumers: [
+            { resourceId: 'ct-jellyfin', resourceType: 'system-container', name: 'jellyfin' },
+          ],
+        },
+      }),
+      resource({
+        id: 'zfs-b',
+        type: 'storage',
+        name: 'local-zfs',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-b',
+        status: 'degraded',
+        disk: { current: 96, total: 349 * GB, used: 335 * GB },
+        storage: {
+          type: 'zfspool',
+          shared: false,
+          topConsumers: [
+            { resourceId: 'ct-Pulse', resourceType: 'system-container', name: 'Pulse' },
+          ],
+        },
+      }),
+      resource({
+        id: 'shared-nfs',
+        type: 'storage',
+        name: 'nas-media',
+        platformType: 'proxmox-pve',
+        status: 'online',
+        disk: { current: 41, total: 4000 * GB, used: 1640 * GB },
+        storage: { type: 'nfs', shared: true, nodes: ['pve-alpha', 'pve-beta'] },
+      }),
+    ];
+
+    const model = buildInfrastructureMapModel(estate);
+    const diagram = buildServiceDiagram(model);
+
+    const findTile = (d: ReturnType<typeof buildServiceDiagram>, id: string) =>
+      [...d.groups, d.access, d.storage, d.backups, d.hardware]
+        .flatMap((group) => group?.tiles ?? [])
+        .find((tile) => tile.id === id);
+    const linkedIds = (d: ReturnType<typeof buildServiceDiagram>, id: string) =>
+      (d.hostLinks ?? d.links)
+        .flatMap((link) =>
+          link.fromId === id ? [link.toId] : link.toId === id ? [link.fromId] : [],
+        )
+        .sort();
+
+    // By role: both host-local pools stay separate with their own IDs, readings, health, and host captions,
+    // while genuinely shared storage stays a single tile.
+    expect(
+      diagram.storage?.tiles.map((t) => [
+        t.id,
+        t.name,
+        t.caption,
+        Math.round(t.usedPercent ?? -1),
+        t.health,
+      ]),
+    ).toEqual([
+      ['zfs-a', 'local-zfs', 'pve-alpha', 23, 'ok'],
+      ['zfs-b', 'local-zfs', 'pve-beta', 96, 'attention'],
+      ['shared-nfs', 'nas-media', 'Shared', 41, 'ok'],
+    ]);
+    expect(findTile(diagram, 'zfs-a')?.links).toEqual(['Used by jellyfin']);
+    expect(findTile(diagram, 'zfs-b')?.links).toEqual(['Used by Pulse']);
+    expect(linkedIds(diagram, 'ct-Pulse')).toEqual(['pve-b', 'zfs-b']);
+    expect(linkedIds(diagram, 'ct-jellyfin')).toEqual(['pve-a', 'zfs-a']);
+    expect(linkedIds(diagram, 'pve-b')).toEqual(['ct-Pulse', 'zfs-b']);
+    expect(linkedIds(diagram, 'pve-a')).toEqual(['ct-jellyfin', 'zfs-a']);
+
+    // By host: each host's local pool carries only its own consumers.
+    const frameA = diagram.hostFrames.find((f) => f.id === 'pve-a')!;
+    const frameB = diagram.hostFrames.find((f) => f.id === 'pve-b')!;
+    expect(frameA.pools.find((p) => p.id === 'zfs-a')?.links).toEqual(['Used by jellyfin']);
+    expect(frameB.pools.find((p) => p.id === 'zfs-b')?.links).toEqual(['Used by Pulse']);
+
+    // attentionOnly targets only the degraded pool (zfs-b), not zfs-a.
+    const filtered = buildServiceDiagram(model, { filter: { attentionOnly: true } });
+    expect(filtered.storage?.tiles.map((t) => t.id)).toEqual(['zfs-b']);
+
+    // Hide names: both host-local pools get the same stand-in pool name yet remain distinct and
+    // keep each guest linked only to its own host's pool.
+    const hidden = buildServiceDiagram(anonymizeInfrastructureMapModel(model));
+    const hiddenLocalPools = (hidden.storage?.tiles ?? []).filter((t) => t.id.startsWith('zfs-'));
+    expect(hiddenLocalPools).toHaveLength(2);
+    expect(hiddenLocalPools[0].name).toBe(hiddenLocalPools[1].name);
+    expect(hiddenLocalPools.map((t) => [t.id, t.caption, Math.round(t.usedPercent ?? -1)])).toEqual(
+      [
+        ['zfs-a', 'Proxmox 1', 23],
+        ['zfs-b', 'Proxmox 2', 96],
+      ],
+    );
+    expect(linkedIds(hidden, 'ct-Pulse')).toEqual(['pve-b', 'zfs-b']);
+    expect(linkedIds(hidden, 'ct-jellyfin')).toEqual(['pve-a', 'zfs-a']);
+
+    // Two distinct hosts that also share the same display name still keep separate local pool tiles.
+    const sameHostName = diagramOf([
+      resource({ id: 'n1', type: 'agent', name: 'pve', platformType: 'proxmox-pve' }),
+      resource({ id: 'n2', type: 'agent', name: 'pve', platformType: 'proxmox-pve' }),
+      resource({
+        id: 'p1',
+        type: 'storage',
+        name: 'local-zfs',
+        parentId: 'n1',
+        disk: { current: 15, total: 100 * GB, used: 15 * GB },
+      }),
+      resource({
+        id: 'p2',
+        type: 'storage',
+        name: 'local-zfs',
+        parentId: 'n2',
+        disk: { current: 88, total: 100 * GB, used: 88 * GB },
+      }),
+    ]);
+    expect(sameHostName.storage?.tiles.map((t) => [t.id, t.usedPercent])).toEqual([
+      ['p1', 15],
+      ['p2', 88],
+    ]);
   });
 
   it('keeps storage two clusters each share apart, so the attention count matches the tiles', () => {
@@ -691,7 +840,7 @@ describe('buildServiceDiagram', () => {
       platform: 'checks',
       navigable: true,
     });
-    expect(diagram.storage?.count).toBe(1);
+    expect(diagram.storage?.count).toBe(2);
     expect(diagram.hardware?.count).toBe(3);
   });
 
@@ -1106,8 +1255,9 @@ describe('buildServiceDiagram', () => {
       // A thing folded into a `+N` tile is not drawn, so nothing points at it.
       expect(joined(diagram, 'ct-old-lab')).toEqual([]);
       expect(joined(diagram, 'ct-jellyfin')).toEqual(['pve']);
-      // The pool on both hosts is joined to both.
-      expect(joined(diagram, 'zfs-a')).toEqual(['pve', 'pve2']);
+      // Each host-local pool is joined only to its own host.
+      expect(joined(diagram, 'zfs-a')).toEqual(['pve']);
+      expect(joined(diagram, 'zfs-b')).toEqual(['pve2']);
     });
 
     it('names the hosts a cluster backs up from, in place of the cluster', () => {
@@ -3153,12 +3303,22 @@ describe('buildServiceDiagram', () => {
       expect(pve2Frame.pools.find((tile) => tile.id === 'local-tank-2')?.zfsState).toBeUndefined();
       expect(pve2Frame.pools.find((tile) => tile.id === 'local-tank-2')?.zfsErrorCount).toBe(1);
 
-      // Merged storage pool aggregates worst zfsState, rebuildInProgress, and summed zfsErrorCount.
-      expect(diagram.storage?.tiles.find((tile) => tile.name === 'local-zfs')).toMatchObject({
+      // Each host-local storage pool keeps its own tile and ZFS anomaly fields in By role.
+      expect(diagram.storage?.tiles.find((tile) => tile.id === 'local-tank-1')).toMatchObject({
+        name: 'local-zfs',
+        caption: 'pve-01',
         zfsState: 'DEGRADED',
         rebuildInProgress: true,
-        zfsErrorCount: 4,
+        zfsErrorCount: 3,
       });
+      expect(diagram.storage?.tiles.find((tile) => tile.id === 'local-tank-2')).toMatchObject({
+        name: 'local-zfs',
+        caption: 'pve-02',
+        zfsErrorCount: 1,
+      });
+      expect(
+        diagram.storage?.tiles.find((tile) => tile.id === 'local-tank-2')?.zfsState,
+      ).toBeUndefined();
 
       // Cluster pool, standalone shared storage, and backup pool propagate ZFS anomalies.
       expect(pve1Frame.clusterPools?.find((tile) => tile.id === 'cluster-pool')).toMatchObject({
