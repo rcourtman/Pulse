@@ -881,10 +881,22 @@ func TestPatrolRoundForgetsAFailedBackupOnceOneWorks(t *testing.T) {
 		"only old":                              {*ago(40 * day), recoverymodel.ProtectionPosture{Reason: recoverymodel.ProtectionReasonStale}, PatrolRoundAttention, false},
 		"none that Pulse can see":               {time.Time{}, recoverymodel.ProtectionPosture{}, PatrolRoundNote, false},
 		"left out of the checks, though failed": {*ago(2 * day), recoverymodel.ProtectionPosture{State: recoverymodel.ProtectionStateExcluded, LatestBackupFailed: true}, PatrolRoundOK, false},
+		"latest failed verification":            {*ago(time.Hour), recoverymodel.ProtectionPosture{LastDamagedAt: ago(time.Hour), LastSuccessfulPointAt: ago(2 * day)}, PatrolRoundAttention, true},
+		"damaged after earlier failure":         {*ago(time.Hour), recoverymodel.ProtectionPosture{LatestBackupFailed: true, LatestFailureAt: ago(5 * time.Hour), LastDamagedAt: ago(time.Hour), LastSuccessfulPointAt: ago(2 * day)}, PatrolRoundAttention, true},
+		"outright failure after damaged":        {*ago(4 * time.Hour), recoverymodel.ProtectionPosture{LatestBackupFailed: true, LatestFailureAt: ago(time.Hour), LastDamagedAt: ago(4 * time.Hour), LastSuccessfulPointAt: ago(2 * day)}, PatrolRoundAttention, true},
+		"good backup after damaged":             {*ago(time.Hour), recoverymodel.ProtectionPosture{LastDamagedAt: ago(4 * time.Hour), LastSuccessfulPointAt: ago(time.Hour)}, PatrolRoundOK, false},
 	} {
 		if check := patrolRoundBackup(test.good, test.posture, now); check.State != test.state || check.Failed != test.failed {
 			t.Errorf("%s: %+v", name, check)
 		}
+	}
+	if check := patrolRoundBackup(*ago(4 * time.Hour), recoverymodel.ProtectionPosture{
+		LatestBackupFailed:    true,
+		LatestFailureAt:       ago(time.Hour),
+		LastDamagedAt:         ago(4 * time.Hour),
+		LastSuccessfulPointAt: ago(2 * day),
+	}, now); strings.Contains(check.Summary, "failed verification") || !strings.Contains(check.Summary, "last backup failed") {
+		t.Fatalf("newer outright failure should take precedence over older verification failure: %+v", check)
 	}
 }
 
@@ -921,6 +933,15 @@ func TestPatrolRoundAcceptingAnOldBackupDoesNotCoverAFailure(t *testing.T) {
 	expect("then one fails", PatrolRoundAttention, true, false)
 	fine(true)
 	expect("the failure is fine too", PatrolRoundAttention, true, true)
+	old := h.resources[0].Proxmox.LastBackup
+	damaged := h.now
+	h.resources[0].Proxmox.LastBackup = damaged
+	postures["pihole"] = recoverymodel.ProtectionPosture{LastDamagedAt: &damaged, LastSuccessfulPointAt: &old}
+	expect("a damaged copy does not end acceptance", PatrolRoundAttention, true, true)
+	if check := h.check("pihole", PatrolRoundBackup); !strings.Contains(check.Summary, "failed verification") {
+		t.Fatalf("damage: %+v", check)
+	}
+	h.resources[0].Proxmox.LastBackup = old
 	postures, complete = nil, false
 	expect("Pulse can't read the history", PatrolRoundAttention, false, true)
 	fail()
