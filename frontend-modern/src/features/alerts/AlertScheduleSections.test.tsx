@@ -80,7 +80,63 @@ describe('Alert schedule sections', () => {
       'aria-pressed',
       'false',
     );
-    expect(screen.getByText('Active days: Weekdays (Mon–Fri)')).toBeInTheDocument();
+    expect(
+      screen.getByText('Active days: Weekdays (Mon–Fri) · 00:00–07:00 and 22:00–23:59 each day'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows per-day split intervals only for valid overnight quiet-hours windows', () => {
+    const [quietHours, setQuietHours] = createSignal(
+      makeQuietHours({
+        start: '22:00',
+        end: '07:00',
+        days: {
+          monday: true,
+          tuesday: false,
+          wednesday: false,
+          thursday: false,
+          friday: false,
+          saturday: false,
+          sunday: false,
+        },
+      }),
+    );
+
+    render(() => (
+      <AlertQuietHoursSection
+        quietHours={quietHours()}
+        quietHourSuppressOptions={[
+          { key: 'performance', label: 'Performance', description: 'CPU and memory alerts' },
+        ]}
+        weekdaysOnly={false}
+        weekendsOnly={false}
+        setQuietHoursEnabled={vi.fn()}
+        setQuietHoursStart={vi.fn()}
+        setQuietHoursEnd={vi.fn()}
+        setQuietHoursTimezone={vi.fn()}
+        toggleQuietDay={vi.fn()}
+        setQuietSuppressCategory={vi.fn()}
+      />
+    ));
+
+    expect(
+      screen.getByText('Active days: Mon · 00:00–07:00 and 22:00–23:59 each day'),
+    ).toBeInTheDocument();
+
+    setQuietHours((current) => ({ ...current, start: '09:00', end: '17:00' }));
+    expect(screen.getByText('Active days: Mon')).toBeInTheDocument();
+    expect(screen.queryByText(/each day/)).not.toBeInTheDocument();
+
+    setQuietHours((current) => ({ ...current, start: '22:00', end: '22:00' }));
+    expect(screen.getByText('Active days: Mon')).toBeInTheDocument();
+    expect(screen.queryByText(/each day/)).not.toBeInTheDocument();
+
+    setQuietHours((current) => ({ ...current, start: '22:00', end: '' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Start and end times are required for quiet hours.',
+    );
+    expect(screen.getByText('Active days: Mon')).toBeInTheDocument();
+    expect(screen.queryByText(/each day/)).not.toBeInTheDocument();
   });
 
   it('associates visible labels with cooldown controls', () => {
