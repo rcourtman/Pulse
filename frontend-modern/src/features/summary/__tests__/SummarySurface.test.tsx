@@ -274,7 +274,8 @@ describe('SummarySurface', () => {
 
   it('lists a failed backup with the issues, and an old one with the backups', () => {
     state.alerts = {};
-    state.resources = () => estate().slice(0, 2);
+    const [rows, setRows] = createSignal(estate());
+    state.resources = rows;
     state.postures = [{ subjectResourceId: 'vm-1', state: 'unprotected', reason: 'source-failed' }];
     const check = { id: 'backup', state: 'attention' };
     state.rounds = {
@@ -287,7 +288,7 @@ describe('SummarySurface', () => {
         { ...check, summary: 'Its last backup is 35 days old.' },
       ].map((issue, i) => ({
         resource_id: `vm-${i + 1}`,
-        name: ['payroll', 'wiki'][i],
+        name: ['wiki', 'payroll'][i],
         type: 'vm',
         state: 'attention',
         issues: [issue],
@@ -299,9 +300,39 @@ describe('SummarySurface', () => {
     expect(issues.getByRole('link', { name: /payroll.*backup failed/ })).toBeVisible();
     const review = within(screen.getByTestId('summary-backup-review'));
     expect(review.getByText('Last backup failed: payroll')).toBeVisible();
-    expect(review.getByText('wiki')).toBeVisible();
+    expect(review.getByText('wiki').closest('a')).toHaveAttribute(
+      'href',
+      expect.stringContaining('resource=vm-2'),
+    );
     expect(review.getByText(/last backup is 35 days old/)).toBeVisible();
     expect(screen.queryByTestId('summary-upkeep')).toBeNull();
+
+    setRows(estate().map((row) => (row.id === 'vm-2' ? { ...row, name: 'payroll' } : row)));
+    expect(review.getByText('Last backup failed: payroll (vm-1)').closest('a')).toHaveAttribute(
+      'href',
+      '/proxmox/backups',
+    );
+    expect(issues.getByRole('link', { name: /payroll \(vm-1\)/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('resource=vm-1'),
+    );
+    expect(review.getByText('payroll (vm-2)')).toBeVisible();
+
+    setRows(estate().filter((row) => row.id !== 'vm-1'));
+    expect(review.getByText('Last backup failed: 1')).toBeVisible();
+    expect(issues.getByText('vm-1 (last reported as wiki)')).toBeVisible();
+  });
+
+  it('uses the current guest even when an older CPU alert leads the issues', () => {
+    state.alerts = { a: alert('a', { resourceName: 'wiki' }) };
+    state.postures = [{ subjectResourceId: 'vm-1', state: 'unprotected', reason: 'source-failed' }];
+    open();
+    expect(screen.getByText('Last backup failed: payroll')).toBeVisible();
+    const issues = within(screen.getByRole('list', { name: 'Issues' }));
+    expect(issues.getByRole('link', { name: /payroll/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('resource=vm-1'),
+    );
   });
 
   it('puts upkeep below, in one line that opens to the things it is about', () => {
