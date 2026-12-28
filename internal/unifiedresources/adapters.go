@@ -2574,6 +2574,12 @@ func resourceFromPhysicalDisk(disk models.PhysicalDisk) (Resource, ResourceIdent
 	}
 	assessment := storagehealth.AssessPhysicalDisk(disk)
 
+	wearout := disk.Wearout
+	if (disk.SmartAttributes == nil || disk.SmartAttributes.PercentageUsed == nil) &&
+		storagehealth.IsUnreliableProxmoxWearout(disk.Model, wearout) {
+		wearout = WearoutUnreported
+	}
+
 	pdMeta := &PhysicalDiskMeta{
 		DevPath:      disk.DevPath,
 		Model:        disk.Model,
@@ -2585,7 +2591,7 @@ func resourceFromPhysicalDisk(disk models.PhysicalDisk) (Resource, ResourceIdent
 		Target:       disk.Target,
 		SizeBytes:    disk.Size,
 		Health:       disk.Health,
-		Wearout:      disk.Wearout,
+		Wearout:      wearout,
 		Temperature:  disk.Temperature,
 		RPM:          disk.RPM,
 		Used:         disk.Used,

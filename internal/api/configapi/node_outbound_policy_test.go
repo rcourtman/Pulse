@@ -2,6 +2,7 @@ package configapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -192,6 +193,87 @@ func TestClusterMemberOnRefusedAddressIsUnavailableWhileOthersWork(t *testing.T)
 	require.Equal(t, map[string]bool{"a": true, "b": true, "c": false, "d": false}, reachable)
 	require.Empty(t, endpoints[3].IP, "a URL was saved as a member's address")
 	require.Zero(t, refusedAddressRequests.Load(), "the refused member address was contacted")
+}
+
+// Transport, DNS, and outbound-policy failures never reached a Proxmox API,
+// even when the endpoint port or hostname contains "401"/"403" or the local
+// dial error contains "permission". Only an observed HTTP auth denial from
+// the Proxmox API may mark a cluster member reachable.
+func TestValidateNodeAPI_DialErrorsWithAuthLikeDigitsStayUnavailable(t *testing.T) {
+	t.Parallel()
+	policyDial := config.ConnectionDialContext(tenantLAN)
+
+	for _, tc := range []struct {
+		name string
+		host string
+		node proxmox.ClusterStatus
+		dial func(context.Context, string, string) (net.Conn, error)
+	}{
+		{
+			name: "refused loopback on port containing 403",
+			host: "http://10.1.1.1:40312",
+			node: proxmox.ClusterStatus{Name: "c", IP: "127.0.0.1", Online: 1},
+			dial: policyDial,
+		},
+		{
+			name: "refused loopback on port containing 401",
+			host: "http://10.1.1.1:40123",
+			node: proxmox.ClusterStatus{Name: "c", IP: "127.0.0.1", Online: 1},
+			dial: policyDial,
+		},
+		{
+			name: "hostname containing 403",
+			host: "http://10.1.1.1:8006",
+			node: proxmox.ClusterStatus{Name: "node403", Online: 1},
+			dial: func(_ context.Context, _, _ string) (net.Conn, error) {
+				return nil, errors.New("dial tcp: lookup node403: no such host")
+			},
+		},
+		{
+			name: "local dial error mentioning permission",
+			host: "http://10.1.1.1:8006",
+			node: proxmox.ClusterStatus{Name: "pve-denied", IP: "10.1.1.9", Online: 1},
+			dial: func(_ context.Context, _, _ string) (net.Conn, error) {
+				return nil, errors.New("dial tcp 10.1.1.9:8006: connect: permission denied")
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cfg := proxmox.ClientConfig{
+				Host:        tc.host,
+				TokenName:   "a@pve!b",
+				TokenValue:  "c",
+				Timeout:     2 * time.Second,
+				DialContext: tc.dial,
+			}
+			valid, _, reason := validateNodeAPI(context.Background(), tc.node, cfg, "")
+			require.False(t, valid, "non-HTTP error must not count as a Proxmox auth denial")
+			require.NotEmpty(t, reason)
+		})
+	}
+
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		t.Run(fmt.Sprintf("observed HTTP %d counts as reachable Proxmox API", status), func(t *testing.T) {
+			t.Parallel()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(status)
+			}))
+			defer srv.Close()
+			parsed, err := url.Parse(srv.URL)
+			require.NoError(t, err)
+			cfg := proxmox.ClientConfig{
+				Host:       srv.URL,
+				TokenName:  "a@pve!b",
+				TokenValue: "c",
+				Timeout:    2 * time.Second,
+			}
+			node := proxmox.ClusterStatus{Name: "pve-restricted", IP: parsed.Hostname(), Online: 1}
+			valid, _, reason := validateNodeAPI(context.Background(), node, cfg, "")
+			require.True(t, valid, "real Proxmox HTTP %d denial should keep member discoverable (reason=%q)", status, reason)
+			require.Empty(t, reason)
+		})
+	}
 }
 
 func TestConnectionLeavingItsAgentIsCheckedAsANewAddress(t *testing.T) {

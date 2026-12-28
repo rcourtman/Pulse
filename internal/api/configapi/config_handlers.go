@@ -1509,10 +1509,19 @@ func clusterEndpointsWithSavedTrust(instance config.PVEInstance, discoveryCfg co
 	return endpoints
 }
 
-// isNodeValidationAuthError reports whether the node's API answered but denied
-// access — proof enough that a real Proxmox endpoint is listening.
-func isNodeValidationAuthError(errStr string) bool {
-	return strings.Contains(errStr, "401") || strings.Contains(errStr, "403") || strings.Contains(errStr, "permission")
+// isNodeValidationAuthError reports whether the node's API answered with an
+// authorization denial — proof that a real Proxmox endpoint is listening. It
+// requires an observed HTTP status from the Proxmox client so transport, DNS,
+// TLS, or outbound-policy errors whose URL/port contains "401" or "403" (or a
+// local "permission denied" error) are never misclassified as reachable.
+func isNodeValidationAuthError(err error) bool {
+	status, ok := proxmox.APIErrorStatus(err)
+	if !ok {
+		return false
+	}
+	return status == http.StatusUnauthorized ||
+		status == http.StatusForbidden ||
+		strings.Contains(strings.ToLower(err.Error()), "permission")
 }
 
 // nodeValidationFailureReason maps a validation error to a short operator-facing
@@ -1651,12 +1660,12 @@ func validateNodeAPI(ctx context.Context, clusterNode proxmox.ClusterStatus, bas
 	// Try to get the node version - this is a very lightweight API call
 	_, err = testClient.GetNodes(readCtx)
 	if err != nil {
-		errMsg := err.Error()
 		// If we reached the API but were denied (common when per-node permissions
 		// differ), treat it as valid. We only want to filter out hosts that aren't
-		// actually Proxmox endpoints. A failed TLS check never reached the API,
-		// whatever status-like digits its fingerprints or addresses contain.
-		if isNodeValidationAuthError(errMsg) && !isNodeValidationTLSError(errMsg) {
+		// actually Proxmox endpoints. Require an observed HTTP status so dial,
+		// DNS, outbound-policy, or TLS errors never match status-like digits in
+		// fingerprints, hosts, or ports.
+		if isNodeValidationAuthError(err) {
 			log.Debug().
 				Str("node", clusterNode.Name).
 				Err(err).
@@ -1706,7 +1715,7 @@ func retryNodeValidation(ctx context.Context, cfg proxmox.ClientConfig) bool {
 	readCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	if _, err := retryClient.GetNodes(readCtx); err != nil {
-		return isNodeValidationAuthError(err.Error()) && !isNodeValidationTLSError(err.Error())
+		return isNodeValidationAuthError(err)
 	}
 	return true
 }

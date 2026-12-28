@@ -783,7 +783,9 @@ func mergeHostAgentSMARTIntoDisks(disks []models.PhysicalDisk, nodes []models.No
 		if matched.Attributes != nil {
 			updated[i].SmartAttributes = smartAttributesCopy(matched.Attributes)
 			if derivedWearout := deriveWearoutFromSMARTAttributes(matched.Attributes); derivedWearout >= 0 {
-				if updated[i].Wearout < 0 || derivedWearout < updated[i].Wearout {
+				if updated[i].Wearout < 0 ||
+					derivedWearout < updated[i].Wearout ||
+					storagehealth.IsUnreliableProxmoxWearout(updated[i].Model, updated[i].Wearout) {
 					updated[i].Wearout = derivedWearout
 				}
 			}
