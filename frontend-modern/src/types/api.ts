@@ -926,6 +926,7 @@ export interface ZFSPool {
   readErrors: number;
   writeErrors: number;
   checksumErrors: number;
+  dataErrors?: number;
   devices: ZFSDevice[];
   datasets?: ZFSDataset[];
 }
