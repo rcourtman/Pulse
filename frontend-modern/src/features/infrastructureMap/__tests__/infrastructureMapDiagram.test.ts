@@ -4291,6 +4291,108 @@ describe('layoutServiceDiagram', () => {
       expect(frigateHit?.accelerators).toEqual(['iGPU', 'TPU']);
     });
 
+    it.each([
+      ['a standalone host', 'Apollo-114', {}],
+      [
+        'a cluster node',
+        'nas-backup-01',
+        { platformType: 'proxmox-pve', clusterId: 'c1', identity: { clusterName: 'lab' } },
+      ],
+    ])('keeps the name of %s whole beside its GPU label', (_kind, name, extra) => {
+      const header = (gpu: boolean) => {
+        const host = (id: string, hostName: string, sensors: object) =>
+          resource({
+            id,
+            type: 'agent',
+            name: hostName,
+            agent: { osName: 'Ubuntu', osVersion: '24.04', sensors },
+            ...extra,
+          } as Partial<Resource> & Pick<Resource, 'id' | 'type' | 'name'>);
+        const model = buildInfrastructureMapModel([
+          host('host-gpu', name, {
+            temperatureCelsius: { cpu: 42 },
+            ...(gpu
+              ? { gpu: [{ id: 'gpu0', name: 'GeForce RTX 4070', utilizationPercent: 42 }] }
+              : {}),
+          }),
+          host('host-other', 'other', {}),
+          ...['vm-a', 'vm-b', 'vm-c', 'vm-d'].map((vm) =>
+            resource({ id: vm, type: 'vm', name: vm, parentId: 'host-gpu' }),
+          ),
+        ]);
+        const scene = layoutHostDiagram(buildServiceDiagram(model), {
+          width: 1280,
+          density: 'names',
+          liveTraffic: false,
+        });
+        return ofKind(scene, 'text').map((node) => node.text);
+      };
+      const without = header(false);
+      expect(without).toEqual(expect.arrayContaining([name, '42°C', '4 guests']));
+      // The label joins what the header already said and replaces none of it.
+      expect(header(true).sort()).toEqual([...without, 'GPU 42%'].sort());
+    });
+
+    describe('on a phone', () => {
+      const header = (
+        name: string,
+        gpu: boolean,
+        density: MapDensity,
+        liveTraffic: boolean,
+      ): { texts: string[]; size: number[] } => {
+        const model = buildInfrastructureMapModel([
+          resource({
+            id: 'host-gpu',
+            type: 'agent',
+            name,
+            network: { rxBytes: 42e6, txBytes: 9e6 },
+            agent: {
+              osName: 'Ubuntu',
+              osVersion: '24.04',
+              sensors: {
+                temperatureCelsius: { cpu: 42 },
+                ...(gpu
+                  ? { gpu: [{ id: 'gpu0', name: 'GeForce RTX 4070', utilizationPercent: 42 }] }
+                  : {}),
+              },
+            },
+          } as Partial<Resource> & Pick<Resource, 'id' | 'type' | 'name'>),
+          ...['vm-a', 'vm-b', 'vm-c', 'vm-d'].map((vm) =>
+            resource({ id: vm, type: 'vm', name: vm, parentId: 'host-gpu' }),
+          ),
+        ]);
+        const scene = layoutHostDiagram(buildServiceDiagram(model), {
+          width: 342,
+          density,
+          liveTraffic,
+        });
+        return {
+          texts: ofKind(scene, 'text').map((node) => node.text),
+          size: [scene.width, scene.height],
+        };
+      };
+
+      it.each([false, true])(
+        'names the host, its OS and its GPU on a compact card (live traffic %s)',
+        (liveTraffic) => {
+          const card = header('media-transcode-02', true, 'marks', liveTraffic);
+          expect(card.texts).toEqual(
+            expect.arrayContaining(['media-transcode-02', 'Ubuntu', 'GPU 42%', '42°C', '4']),
+          );
+          expect(card.size).toEqual(header('media-transcode-02', false, 'marks', liveTraffic).size);
+        },
+      );
+
+      it('drops the word from the guest count only when the name gets its room', () => {
+        const quiet = header('Meridian-848', true, 'names', false).texts;
+        expect(quiet).toContain('Meridian-848');
+        // Live, the rate would take the room, so the word stays.
+        expect(header('Meridian-848', true, 'names', true).texts).toEqual(
+          expect.arrayContaining(['Meridian-848', '4 guests']),
+        );
+      });
+    });
+
     it('wires diskIO into directional tile readouts, spike halos, and ambient at-rest flow arcs', () => {
       const poolTotal = 20 * 1024 ** 4;
       const poolUsed = Math.round(poolTotal * 0.42);
