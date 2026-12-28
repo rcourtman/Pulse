@@ -376,9 +376,11 @@ takes you to the affected destinations in **Alerts → Notifications**.
   If Pulse is still trying, check the error beside each **Retrying** entry in
   **Recent delivery activity**. Those messages need no manual retry.
 
-  If newer successes could hide a current failure, the log opens on
-  **Failures & retries** (**Failures** on phones). Select **All** to see
-  the complete list.
+  If other entries could hide a current failure, the log opens on
+  **Failures & retries** (**Failures** on phones). Current failures come
+  first. Select **All** for the full history, newest first. If the list
+  contains only failures, switch between **Active first** and **Newest first**.
+
   Select a cause in **Failure causes (last 7 days)** to filter the list.
   On a small screen the label is **Last 7 days**.
   The warning counts failures over that period, most frequent first. The

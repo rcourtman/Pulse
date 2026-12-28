@@ -1987,9 +1987,8 @@ retries as soon as they are classified, even with attempts left.
 Waiting will not resend these messages.
 
 1. Select a cause to filter **Recent delivery activity**. **Failures & retries**
-   opens first when a warning has current failures alongside other outcomes.
-   On phones, **Failures** includes retries. Use **All** for the complete
-   list or choose a name from **All destinations**.
+   (**Failures** on phones) puts current failures first. Use **All** for the
+   full history, newest first, or choose a name from **All destinations**.
 2. Read the first fix. **Technical details** holds the error and any repeated
    advice. Failed rows for existing destinations include **Open settings**.
    **Disabled** and **Removed** badges mark destinations that are turned off

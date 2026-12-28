@@ -5474,9 +5474,14 @@ that retries stopped, because a permanent verdict can stop the first attempt
 before its retry budget is exhausted. The description uses the same boundary
 and never infers attempt exhaustion from dead-letter status alone.
 The review link and delivery warning open Failures & retries when the log
-mixes a current failure with other outcomes. This works even while queue
-status is pending. With only historical problems the list opens on All.
-Explicit status choices take precedence as new attempts arrive.
+mixes a current failure with other activity, including past failures. This
+works even while queue status is pending. The filter puts current failures
+ahead of earlier attempts, keeping each group newest first. All shows the
+complete timeline, newest first. When only current and past failures are
+present, these same two choices read Active first and Newest first.
+Changing the order preserves the selected cause. With only historical
+problems the list opens on All. Explicit status choices take precedence
+as new attempts arrive.
 The first current failure shows what to check even without an active filter
 or warning. Identical advice on immediately following failures stays available
 in each row's Technical details. A different check or an intervening row

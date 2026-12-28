@@ -309,10 +309,26 @@ module.exports = ({ page, activity, record, label, url, open }) => {
       await health.getByText(/1 delivery has failed repeatedly/).waitFor();
       assert.doesNotMatch(await health.innerText(), /retained|most common failure/i);
       await record('automatic-summary', health);
-      await this.overview();
-      await health.getByText(/Check the errors marked Retrying/).waitFor();
+      // The remaining notification retries automatically. It has no manual retry button.
+      await this.overview(health.getByText(/Check the errors marked Retrying/));
+      assert.equal(await trigger('retry').count(), 0);
       assert.doesNotMatch(await health.innerText(), /retained|dismiss|send a test|failure causes/i);
       await record('automatic-detail', health);
+
+      const all = button(activity, /^All \(/);
+      await all.press('Enter');
+      assert.equal(await all.getAttribute('aria-pressed'), 'true');
+      const times = await attempts.locator('time').evaluateAll((nodes) =>
+        nodes.map((node) => Date.parse(node.dateTime)),
+      );
+      assert(
+        times.length > 1 && times.every((time, i) => i === 0 || time <= times[i - 1]),
+        'All must remain newest first',
+      );
+      await record('all-after-dismiss', firstItem);
+      await problemsButton.press('Space');
+      assert.equal(await problemsButton.getAttribute('aria-pressed'), 'true');
+      await record('problems-after-dismiss', firstItem);
     },
     async testSaved() {
       await problemsButton.click();
@@ -363,7 +379,7 @@ module.exports = ({ page, activity, record, label, url, open }) => {
       );
       await record(action + '-complete', activity);
     },
-    async overview() {
+    async overview(ready = trigger('retry')) {
       const review = page.getByRole('link', { name: 'Review delivery activity' }).first();
       await review.waitFor();
       await record('overview-link', review);
@@ -379,7 +395,7 @@ module.exports = ({ page, activity, record, label, url, open }) => {
           await waitFocused(activity);
         },
       );
-      await trigger('retry').waitFor();
+      await ready.waitFor();
       await record('from-overview');
       await waitFocused(activity);
     },

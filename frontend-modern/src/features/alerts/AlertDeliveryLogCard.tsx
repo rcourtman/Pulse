@@ -200,11 +200,6 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
       setLocalFailureClass(next);
     }
   };
-  createEffect(() => {
-    if (selectedFailureClass()) {
-      setActiveFilter('problems');
-    }
-  });
 
   // Destination ids are opaque on purpose (hashes for email/apprise, config
   // ids for webhooks); only webhook ids can be resolved to a configured name.
@@ -320,18 +315,30 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
     }
     return counts;
   });
-  // A newer successful send can put the first failure below the scroll area.
-  // Only choose a default when the log backs up the warning. A user's choice
-  // takes precedence, including All after a refresh.
-  const activeFilter = createMemo<DeliveryLogFilter>(() => {
-    const selected = chosenFilter();
-    if (selected) return selected;
-    return props.prioritizeFailures &&
-      categoryCounts().problems < categoryCounts().all &&
-      entries().some(isCurrentFailure)
-      ? 'problems'
-      : 'all';
+  // A later attempt can bury a live failure even when every send failed.
+  // Keep All available for the timeline, including after a refresh.
+  const hasCurrentAndOtherRows = createMemo(() => {
+    const current = entries().filter(isCurrentFailure).length;
+    return current > 0 && current < rows().length;
   });
+  const activeFilter = createMemo<DeliveryLogFilter>(
+    () =>
+      chosenFilter() ?? (props.prioritizeFailures && hasCurrentAndOtherRows() ? 'problems' : 'all'),
+  );
+  // When both views contain the same attempts, only their order changes.
+  const orderOnly = createMemo(
+    () =>
+      hasCurrentAndOtherRows() &&
+      categoryCounts().problems === categoryCounts().all &&
+      (activeFilter() === 'all' || activeFilter() === 'problems'),
+  );
+  createEffect(() => {
+    if (selectedFailureClass() && !orderOnly()) setActiveFilter('problems');
+  });
+  const filterLabel = (id: DeliveryLogFilter) => {
+    if (orderOnly()) return id === 'all' ? 'Newest first' : 'Active first';
+    return `${DELIVERY_LOG_FILTER_LABELS[id]} (${categoryCounts()[id]})`;
+  };
   const visibleFilterIds = createMemo(() => {
     const counts = categoryCounts();
     const current = activeFilter();
@@ -342,6 +349,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
       rows().length > 0 &&
       (activeFilter() !== 'all' ||
         selectedFailureClass() !== null ||
+        hasCurrentAndOtherRows() ||
         visibleFilterIds().length > 2),
   );
   const failureClassOptions = createMemo(() => {
@@ -369,7 +377,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
     () =>
       rows().length > 0 &&
       (selectedFailureClass() !== null ||
-        (activeFilter() === 'problems' && failureClassOptions().length > 1)),
+        ((activeFilter() === 'problems' || orderOnly()) && failureClassOptions().length > 1)),
   );
   const matchesStatusAndCause = (row: DeliveryLogRow): boolean => {
     const cause = selectedFailureClass();
@@ -426,11 +434,20 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
   );
   const visibleRows = createMemo(() => {
     const destKey = selectedDestinationKey();
-    return rows().filter((row) => {
-      if (!matchesStatusAndCause(row)) return false;
-      if (!destKey) return true;
-      return row.kind === 'attempt' && resolveDestination(row.entry).key === destKey;
-    });
+    const visible: DeliveryLogRow[] = [];
+    const history: DeliveryLogRow[] = [];
+    for (const row of rows()) {
+      if (!matchesStatusAndCause(row)) continue;
+      if (destKey && (row.kind !== 'attempt' || resolveDestination(row.entry).key !== destKey))
+        continue;
+      // In Failures & retries keep both groups newest first. All stays chronological.
+      if (activeFilter() === 'problems' && row.kind === 'attempt' && !isCurrentFailure(row.entry)) {
+        history.push(row);
+      } else {
+        visible.push(row);
+      }
+    }
+    return visible.concat(history);
   });
   // Collapse repeated advice only within a run of matching, visible failures.
   // A filter, a held row or destination-specific advice starts a new run.
@@ -539,7 +556,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
             <Show when={showFilterBar()}>
               <div
                 role="group"
-                aria-label="Filter delivery activity"
+                aria-label={orderOnly() ? 'Order failed deliveries' : 'Filter delivery activity'}
                 class="flex flex-wrap items-center gap-1 sm:gap-1.5"
               >
                 <For each={visibleFilterIds()}>
@@ -547,14 +564,10 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                     <button
                       type="button"
                       aria-pressed={activeFilter() === filterId}
-                      aria-label={
-                        filterId === 'problems'
-                          ? `${DELIVERY_LOG_FILTER_LABELS.problems} (${categoryCounts().problems})`
-                          : undefined
-                      }
+                      aria-label={filterId === 'problems' ? filterLabel(filterId) : undefined}
                       onClick={() => {
                         setActiveFilter(filterId);
-                        if (selectedFailureClass() !== null) {
+                        if (!orderOnly() && selectedFailureClass() !== null) {
                           updateSelectedFailureClass(null);
                         }
                         if (filterId === 'held' && selectedDestinationKey() !== null) {
@@ -567,11 +580,13 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                           : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
                       }`}
                     >
-                      <Show when={filterId === 'problems'}>
+                      <Show when={filterId === 'problems' && !orderOnly()}>
                         <span class="sm:hidden">Failures ({categoryCounts().problems})</span>
                       </Show>
-                      <span classList={{ 'hidden sm:inline': filterId === 'problems' }}>
-                        {`${DELIVERY_LOG_FILTER_LABELS[filterId]} (${categoryCounts()[filterId]})`}
+                      <span
+                        classList={{ 'hidden sm:inline': filterId === 'problems' && !orderOnly() }}
+                      >
+                        {filterLabel(filterId)}
                       </span>
                     </button>
                   )}
@@ -588,7 +603,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                 data-testid="delivery-log-cause-filters"
                 value={selectedFailureClass() ?? ''}
                 onChange={(event) => {
-                  setActiveFilter('problems');
+                  if (!orderOnly()) setActiveFilter('problems');
                   updateSelectedFailureClass(event.currentTarget.value || null);
                 }}
               >

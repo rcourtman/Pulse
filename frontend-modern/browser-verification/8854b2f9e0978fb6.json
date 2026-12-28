@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "4ca8dd4de43c5f9960a067ec2adfe8b0c597200a",
+  "verified_at": "2026-12-28T00:37:18Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "05cf2d8cd76eef4f01af69cbb7d95940c6ce91d4580b9b7daa7996a499124106"
+  },
+  "routes": [
+    "/standalone/machines",
+    "/alerts/overview",
+    "/alerts/notifications",
+    "/alerts/notifications#notification-delivery-activity",
+    "/docs/ALERTING#read-delivery-health-and-status-banners",
+    "/docs/ALERTING",
+    "/docs/WEBHOOKS",
+    "/docs/TROUBLESHOOTING",
+    "/docs/OPERATIONAL_TRUST",
+    "/docs/FAQ"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Chromium with the production server, nine local receivers and a working webhook. Normal delivery, login refusals and a mix of failure causes. Check the direct page, the Overview warning and the delivery alert itself.",
+    "Pending queue status, slow log, empty and unavailable activity. Saved settings unavailable, then a healthy page with and without the activity link. Check the first instruction and focus before and after the status reply and on reload.",
+    "Simulate a status error during refresh. Check the selected filter and disabled recovery actions. Focus the SMTP server during a failed refresh and again while waiting for a slow first status reply. Check the same field stays focused and visible in both cases.",
+    "Review retained failures and automatic retries together, before and after a dismissal. Check the warning about original settings and possible duplicates before retrying. Verify the current instruction comes first, the cancelled entry remains available and All shows the full timeline."
+  ],
+  "interactions": [
+    "Navigate from Machines. On small screens use Switch platform, Escape and outside click. Hover and focus Alerts, press Enter, then follow Review delivery activity by keyboard. Check the first fix without scrolling for it, toggle Technical details with Space and reload.",
+    "Click the link on the delivery alert. Press Tab to Refresh. Select All, refresh through a status error and recovery, return to failures, open the named webhook settings and use Back. Open the warning link again with settings unavailable.",
+    "Check the cause and destination filters together, including no matches. Inspect the queue and two grouped attempts. Test the repaired local webhook from its settings.",
+    "Dismiss a failed warning while Pulse is retrying the original alert. Follow the warning link, reload, inspect the old attempt, select All, refresh and return to Failures & retries. Limit the real log response in the browser to failed attempts. Switch between Active first and Newest first, including while filtering by cause. Inspect the three guide passages on filter ordering.",
+    "Open Retry and Dismiss with keyboard and pointer. Check focus after Escape and Cancel. Confirm each action with the other action disabled while waiting. Check the updated log before leaving the page."
+  ]
+}
