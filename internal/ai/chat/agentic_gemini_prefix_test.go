@@ -93,7 +93,9 @@ func TestAgenticLoop_GeminiPrefixStabilityWithKnowledgeAccumulator(t *testing.T)
 			StateProvider: &mockStateProvider{state: state},
 		})
 		executor.ApplyExecutionProfile(tools.ProfilePatrolDetection)
-		executor.MarkPatrolFindingSnapshotEstablished()
+		creator := &repairTestPatrolFindingCreator{}
+		creator.GetActiveFindings("", "")
+		executor.SetPatrolFindingCreator(creator)
 
 		geminiClient := providers.NewGeminiClient("test-key", "gemini-4-neon", server.URL, 10*time.Second)
 		loop := NewAgenticLoop(geminiClient, executor, "You are Pulse Patrol.")
