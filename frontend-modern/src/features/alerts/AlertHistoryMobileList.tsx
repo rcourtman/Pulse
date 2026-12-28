@@ -1,5 +1,6 @@
 import {
   Show,
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -181,6 +182,17 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
     ),
   );
 
+  // Dismiss the mobile drawer when its backing state is cleared externally (e.g. org switch).
+  createEffect(() => {
+    const current = investigation();
+    if (!current) return;
+    const stillOpen =
+      current.kind === 'timeline'
+        ? props.state.expandedIncidents().has(current.rowKey)
+        : props.state.resourceIncidentPanel()?.rowKey === current.rowKey;
+    if (!stillOpen) setInvestigation(null);
+  });
+
   const getInvestigationReturnFocusTarget = (
     current: MobileAlertHistoryInvestigation,
   ): HTMLElement | null => {
@@ -197,52 +209,33 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
     return action ?? list;
   };
 
-  const closeInvestigation = () => {
-    const current = investigation();
-    if (!current) return;
-    const currentFocusTarget = getInvestigationReturnFocusTarget(current);
-    setInvestigation(null);
-    currentFocusTarget?.focus({ preventScroll: true });
-
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        getInvestigationReturnFocusTarget(current)?.focus({ preventScroll: true });
-      });
-    });
-
-    if (current.kind === 'timeline') {
-      if (props.state.expandedIncidents().has(current.rowKey)) {
-        void props.state.toggleIncidentTimeline(
-          current.rowKey,
-          current.alert.id,
-          current.alert.startTime,
-        );
-      }
-      return;
-    }
-
-    if (props.state.resourceIncidentPanel()?.rowKey === current.rowKey) {
-      props.state.setResourceIncidentPanel(null);
-    }
-  };
-
-  const closePreviousInvestigationState = () => {
-    const current = investigation();
-    if (!current) return;
-
+  const clearBackingInvestigation = (current: MobileAlertHistoryInvestigation) => {
     if (current.kind === 'timeline' && props.state.expandedIncidents().has(current.rowKey)) {
       void props.state.toggleIncidentTimeline(
         current.rowKey,
         current.alert.id,
         current.alert.startTime,
       );
-    }
-    if (
+    } else if (
       current.kind === 'resource' &&
       props.state.resourceIncidentPanel()?.rowKey === current.rowKey
     ) {
       props.state.setResourceIncidentPanel(null);
     }
+  };
+
+  const closeInvestigation = () => {
+    const current = investigation();
+    if (!current) return;
+    const currentFocusTarget = getInvestigationReturnFocusTarget(current);
+    setInvestigation(null);
+    currentFocusTarget?.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        getInvestigationReturnFocusTarget(current)?.focus({ preventScroll: true });
+      });
+    });
+    clearBackingInvestigation(current);
   };
 
   const openTimelineInvestigation = (alert: AlertHistoryAlert, rowKey: string) => {
@@ -252,11 +245,13 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
       return;
     }
 
-    closePreviousInvestigationState();
-    setInvestigation({ kind: 'timeline', alert, rowKey });
-    if (!props.state.expandedIncidents().has(rowKey)) {
-      void props.state.toggleIncidentTimeline(rowKey, alert.id, alert.startTime);
-    }
+    batch(() => {
+      if (current) clearBackingInvestigation(current);
+      if (!props.state.expandedIncidents().has(rowKey)) {
+        void props.state.toggleIncidentTimeline(rowKey, alert.id, alert.startTime);
+      }
+      setInvestigation({ kind: 'timeline', alert, rowKey });
+    });
   };
 
   const openResourceInvestigation = (alert: AlertHistoryAlert, rowKey: string) => {
@@ -266,13 +261,15 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
       return;
     }
 
-    closePreviousInvestigationState();
-    setInvestigation({ kind: 'resource', alert, rowKey });
-    void props.state.openResourceIncidentPanel(
-      alert.resourceId as string,
-      alert.resourceName,
-      rowKey,
-    );
+    batch(() => {
+      if (current) clearBackingInvestigation(current);
+      void props.state.openResourceIncidentPanel(
+        alert.resourceId as string,
+        alert.resourceName,
+        rowKey,
+      );
+      setInvestigation({ kind: 'resource', alert, rowKey });
+    });
   };
 
   return (
