@@ -1836,8 +1836,11 @@ type patrolAppContainerRow struct {
 	// healthProbe is why the last health check failed, as the agent reported
 	// it ("health check: connection refused, 14 in a row"). Empty unless the
 	// container is unhealthy and its agent sends the reason.
-	healthProbe  string
-	restartCount int
+	healthProbe   string
+	restartCount  int
+	exitCode      int
+	startedAt     *time.Time
+	uptimeSeconds int64
 	// justRestarted is set while the container runs after Docker restarted it
 	// a moment ago, which a crash loop does between two crashes.
 	justRestarted bool
@@ -2226,6 +2229,9 @@ func patrolAppContainerRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 				health:          strings.TrimSpace(cv.Health()),
 				healthProbe:     cv.HealthProbe().Summary(),
 				restartCount:    cv.RestartCount(),
+				exitCode:        cv.ExitCode(),
+				startedAt:       cv.StartedAt(),
+				uptimeSeconds:   cv.UptimeSeconds(),
 				justRestarted: strings.EqualFold(strings.TrimSpace(cv.ContainerState()), "running") &&
 					alerts.DockerRestartedMomentsAgo(cv.RestartCount(), cv.StartedAt(), cv.UptimeSeconds()),
 				oomKilled:      cv.OOMKilled(),
@@ -2258,6 +2264,9 @@ func patrolAppContainerRows(snap patrolRuntimeState, scopedSet map[string]bool) 
 				health:          container.Health,
 				healthProbe:     container.HealthProbe.Summary(),
 				restartCount:    container.RestartCount,
+				exitCode:        container.ExitCode,
+				startedAt:       container.StartedAt,
+				uptimeSeconds:   container.UptimeSeconds,
 				justRestarted: strings.EqualFold(strings.TrimSpace(container.State), "running") &&
 					alerts.DockerRestartedMomentsAgo(container.RestartCount, container.StartedAt, container.UptimeSeconds),
 				oomKilled:      container.OOMKilled,
