@@ -1,5 +1,5 @@
 import { Component, Show, createEffect } from 'solid-js';
-import { InlineNotice } from '@/components/shared/InlineNotice';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import StorageContentCard from '@/components/Storage/StorageContentCard';
 import StoragePageControls from '@/components/Storage/StoragePageControls';
 import {
@@ -219,51 +219,45 @@ const Storage: Component<StorageProps> = (props) => {
 
         <Show when={staleReadingsNotice()}>
           {(notice) => (
-            <InlineNotice tone="warning" role="status" data-testid="storage-stale-notice">
-              <Show
-                when={notice().kind === 'disks'}
-                fallback={
-                  <>
-                    <strong>Some storage pool readings are stale.</strong> Capacity, usage, and
-                    health for affected pools show the last successful poll, not current conditions.
-                  </>
-                }
-              >
-                <>
-                  <strong>Some physical disk readings are stale.</strong> SMART health, temperature,
-                  and wear for affected disks show the last successful poll, not current conditions.
-                </>
-              </Show>
+            <DisclosureNotice
+              tone="warning"
+              role="status"
+              data-testid="storage-stale-notice"
+              headline={
+                notice().kind === 'disks'
+                  ? 'Some physical disk readings are stale.'
+                  : 'Some storage pool readings are stale.'
+              }
+            >
+              {notice().kind === 'disks'
+                ? 'SMART health, temperature, and wear for affected disks show the last successful poll, not current conditions.'
+                : 'Capacity, usage, and health for affected pools show the last successful poll, not current conditions.'}
               <StorageStaleReadingDetail kind={notice().kind} items={notice().items} />
-            </InlineNotice>
+            </DisclosureNotice>
           )}
         </Show>
 
         <Show when={collectionFailureNotice()}>
           {(notice) => (
-            <InlineNotice tone="warning" role="status" data-testid="storage-collection-notice">
-              <Show
-                when={notice().kind === 'disks'}
-                fallback={
-                  <>
-                    <strong>Some storage pool collections failed.</strong> Capacity, usage, and
-                    health for affected pools show the last successful poll because Pulse could not
-                    refresh storage data.
-                  </>
-                }
-              >
-                <>
-                  <strong>Some physical disk collections failed.</strong> SMART health, temperature,
-                  and wear for affected disks show the last successful poll because Pulse could not
-                  refresh disk data.
-                </>
-              </Show>
+            <DisclosureNotice
+              tone="warning"
+              role="status"
+              data-testid="storage-collection-notice"
+              headline={
+                notice().kind === 'disks'
+                  ? 'Some physical disk collections failed.'
+                  : 'Some storage pool collections failed.'
+              }
+            >
+              {notice().kind === 'disks'
+                ? 'SMART health, temperature, and wear for affected disks show the last successful poll because Pulse could not refresh disk data.'
+                : 'Capacity, usage, and health for affected pools show the last successful poll because Pulse could not refresh storage data.'}
               <StorageStaleReadingDetail
                 kind={notice().kind}
                 items={notice().items}
                 variant="collection"
               />
-            </InlineNotice>
+            </DisclosureNotice>
           )}
         </Show>
 

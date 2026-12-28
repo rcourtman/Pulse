@@ -402,7 +402,7 @@ its next reconnect without reinstalling again.
 
 On **Machines**, check the **Agent** column for the version Pulse last received.
 A circled up arrow beside the version marks a reporting agent that is older
-than the target version. Open **Which hosts?** in the older-agent notice for
+than the target version. Open the older-agent notice for
 the list, or follow [the agent fleet troubleshooting steps](TROUBLESHOOTING.md#agent-fleet-update-or-identity-issue)
 if an update is needed.
 

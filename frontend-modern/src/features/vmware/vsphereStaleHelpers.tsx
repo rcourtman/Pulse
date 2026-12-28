@@ -1,5 +1,5 @@
 import { Show, createMemo, type Accessor, type Component } from 'solid-js';
-import { InlineNotice } from '@/components/shared/InlineNotice';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { describeStaleSourceItems } from '@/features/platformPage/staleSourceSummary';
 import type { Resource } from '@/types/resource';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -97,9 +97,14 @@ export const VsphereStaleBanner: Component<{
   body: string;
 }> = (props) => (
   <Show when={props.when}>
-    <InlineNotice tone="warning" role="status" data-testid={props.testId}>
-      <strong>{props.title}</strong> {props.body}
+    <DisclosureNotice
+      tone="warning"
+      role="status"
+      data-testid={props.testId}
+      headline={props.title}
+    >
+      {props.body}
       <VsphereStaleSourceDetail summary={props.summary} testId={props.detailTestId} />
-    </InlineNotice>
+    </DisclosureNotice>
   </Show>
 );

@@ -16,6 +16,7 @@ import {
 import PlusIcon from 'lucide-solid/icons/plus';
 import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
 import { Button } from '@/components/shared/Button';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { FilterSegmentedControl } from '@/components/shared/FilterToolbar';
@@ -461,9 +462,14 @@ export const AvailabilityChecksTable: Component<{
         />
 
         <Show when={staleChecks().length > 0}>
-          <InlineNotice tone="warning" role="status" data-testid="availability-checks-stale-banner">
-            <strong>Some availability check readings are stale.</strong> Affected checks show the
-            last result received before polling stopped. Newer outages or recoveries may be missing.
+          <DisclosureNotice
+            tone="warning"
+            role="status"
+            data-testid="availability-checks-stale-banner"
+            headline="Some availability check readings are stale."
+          >
+            Affected checks show the last result received before polling stopped. Newer outages or
+            recoveries may be missing.
             <Show when={staleBannerDetail()}>
               {(text) => (
                 <p
@@ -475,7 +481,7 @@ export const AvailabilityChecksTable: Component<{
                 </p>
               )}
             </Show>
-          </InlineNotice>
+          </DisclosureNotice>
         </Show>
 
         <Show

@@ -31,7 +31,7 @@ describe('PlatformOutdatedAgentNotice', () => {
     ));
     const notice = screen.getByTestId('platform-outdated-agent-notice');
     expect(notice).toHaveTextContent(
-      'tower runs an older Pulse agent (v6.0.0-rc.5), so images, networks, and storage for this host may be missing.',
+      'tower runs an older Pulse agent (v6.0.0-rc.5). Missing until this host is updated: images, networks, and storage.',
     );
     expect(screen.getByRole('link', { name: 'Open agent upgrade commands' })).toHaveAttribute(
       'href',
@@ -39,7 +39,7 @@ describe('PlatformOutdatedAgentNotice', () => {
     );
   });
 
-  it('summarises multiple outdated hosts in one line and keeps names behind a toggle', () => {
+  it('summarises multiple outdated hosts in one line and opens for the names', () => {
     render(() => (
       <PlatformOutdatedAgentNotice
         hosts={[
@@ -57,27 +57,22 @@ describe('PlatformOutdatedAgentNotice', () => {
 
     const notice = screen.getByTestId('platform-outdated-agent-notice');
     expect(notice).toHaveTextContent(
-      '4 hosts run an older Pulse agent, so images, networks, and storage may be missing.',
+      '4 hosts run an older Pulse agent. Missing until they are updated: images, networks, and storage.',
     );
     // Maintenance, not an incident: the info tone, with names on demand.
     expect(notice.className).toContain('bg-blue-50');
-    expect(notice).not.toHaveTextContent('Affected:');
+    const details = notice.querySelector('details')!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector('summary')).toHaveTextContent(
+      /^4 hosts run an older Pulse agent\.$/,
+    );
+    fireEvent.click(details.querySelector('summary')!);
+    expect(details.open).toBe(true);
+    expect(notice).toHaveTextContent('Affected: tower, delly, lab, remote.');
     expect(screen.getByRole('link', { name: 'Open agent upgrade commands' })).toHaveAttribute(
       'href',
       '/settings/infrastructure',
     );
-
-    const toggle = screen.getByRole('button', { name: 'Which hosts?' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    // A phone shows what an update brings only with the names.
-    const consequence = screen.getByText(/so images, networks, and storage may be missing/);
-    expect(consequence).toHaveClass('max-sm:hidden');
-    fireEvent.click(toggle);
-    expect(consequence).not.toHaveClass('max-sm:hidden');
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(notice).toHaveTextContent('Affected: tower, delly, lab, remote.');
-    fireEvent.click(screen.getByRole('button', { name: 'Hide names' }));
-    expect(notice).not.toHaveTextContent('Affected:');
   });
 
   it('uses latest-detail copy for hybrid platform pages', () => {
@@ -139,7 +134,6 @@ describe('PlatformOutdatedAgentNotice', () => {
     expect(notice).toHaveTextContent(
       '2 VMs run an older Pulse agent. Update them to v6.0.0-rc.6 for the latest in-guest telemetry and command support.',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Which VMs?' }));
     expect(notice).toHaveTextContent('Affected: app-01, db-01.');
   });
 
@@ -166,7 +160,6 @@ describe('PlatformOutdatedAgentNotice', () => {
     const notice = screen.getByTestId('platform-outdated-agent-notice');
     expect(notice).toHaveTextContent('2 hosts run an older Pulse agent.');
     expect(screen.queryByRole('link', { name: 'Open agent upgrade commands' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Which hosts?' }));
     expect(notice).toHaveTextContent('Affected: pve1, pve2.');
   });
 });

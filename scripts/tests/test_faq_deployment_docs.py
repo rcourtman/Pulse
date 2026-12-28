@@ -211,8 +211,8 @@ class FAQDeploymentDocsTest(unittest.TestCase):
         pmg_table = (
             ROOT / "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx"
         ).read_text(encoding="utf-8")
-        self.assertIn("<strong>Some Mail Gateway readings are stale.</strong>", pmg_table)
-        self.assertIn("<strong>Some Mail Gateway collections failed.</strong>", pmg_table)
+        self.assertIn('headline="Some Mail Gateway readings are stale."', pmg_table)
+        self.assertIn('headline="Some Mail Gateway collections failed."', pmg_table)
         self.assertIn(
             "Affected uptime, mail-flow, quarantine, and queue figures may be missing or out of date. Check the affected Mail Gateway connections in Settings.",
             " ".join(pmg_table.split()),
@@ -222,16 +222,16 @@ class FAQDeploymentDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         for marker in ("`PMG API authentication failed${ageSuffix}`", "`PMG collection failed${ageSuffix}`"):
             self.assertIn(marker, pmg_drawer)
-        self.assertIn("Affected uptime, mail-flow,", pmg_table)
-        self.assertIn("quarantine, and queue figures reflect the last successful Mail Gateway poll", pmg_table)
+        pmg_text = " ".join(pmg_table.split())
+        self.assertIn("Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll", pmg_text)
 
         truenas_table = " ".join(
             (ROOT / "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx")
             .read_text(encoding="utf-8")
             .split()
         )
-        self.assertIn("<strong>Some TrueNAS storage readings are stale.</strong>", truenas_table)
-        self.assertIn("<strong>Some TrueNAS storage collections failed.</strong>", truenas_table)
+        self.assertIn('headline="Some TrueNAS storage readings are stale."', truenas_table)
+        self.assertIn('headline="Some TrueNAS storage collections failed."', truenas_table)
         self.assertIn("Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll", truenas_table)
 
     def test_shipped_copy_and_detailed_destinations_exist(self):

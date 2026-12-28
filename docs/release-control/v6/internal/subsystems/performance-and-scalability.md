@@ -15,6 +15,12 @@
 
 ## Purpose
 
+### The guest inventory notice opens for its list (27 December 2026)
+
+`WorkloadsSurface` shows the guest inventory notice as one line. Its list of
+affected sources is in the page but closed. Which sources it names, and the
+windowing of the guest table below it, are unchanged.
+
 ### Proxmox reading fixes keep row work constant (26 December 2026)
 
 Guest rows and the resource drawer read the halted state, unread queue and

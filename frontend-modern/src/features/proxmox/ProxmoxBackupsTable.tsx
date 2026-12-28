@@ -16,6 +16,7 @@ import {
 } from '@/utils/recoveryDatePresentation';
 import type { BackupJobsDaySelection } from './ProxmoxBackupJobsCard';
 import { FilterBar, type FilterDef, type FilterSelectOption } from '@/components/shared/FilterBar';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useProtectionPostures } from '@/hooks/useProtectionPostures';
@@ -1329,20 +1330,21 @@ export const ProxmoxBackupsTable: Component<{
           (inventoryShown() || (props.servers?.length ?? 0) > 0)
         }
       >
-        <InlineNotice
+        <DisclosureNotice
           tone="warning"
           role="status"
           data-failed-backup-sources
           data-testid="proxmox-backups-collection-banner"
+          headline="Some Proxmox backup collections failed."
         >
-          <strong>Some Proxmox backup collections failed.</strong> Protection status, job counts,
-          and restore points for affected sources show the last values received before polling
-          failed. Check the affected Proxmox VE or PBS connections in Settings.
+          Protection status, job counts, and restore points for affected sources show the last
+          values received before polling failed. Check the affected Proxmox VE or PBS connections in
+          Settings.
           <BackupStaleReadingDetail
             items={collectionErrorBackupSourceItems()}
             testId="proxmox-backups-collection-banner-detail"
           />
-        </InlineNotice>
+        </DisclosureNotice>
       </Show>
       <Show
         when={
@@ -1350,19 +1352,20 @@ export const ProxmoxBackupsTable: Component<{
           (inventoryShown() || (props.servers?.length ?? 0) > 0)
         }
       >
-        <InlineNotice
+        <DisclosureNotice
           tone="warning"
           role="status"
           data-stale-backup-sources
           data-testid="proxmox-backups-stale-banner"
+          headline="Some Proxmox backup readings are stale."
         >
-          <strong>Some Proxmox backup readings are stale.</strong> Protection status, job counts,
-          and restore points show the last values received before polling stopped.
+          Protection status, job counts, and restore points show the last values received before
+          polling stopped.
           <BackupStaleReadingDetail
             items={staleBackupSourceItems()}
             testId="proxmox-backups-stale-banner-detail"
           />
-        </InlineNotice>
+        </DisclosureNotice>
       </Show>
       <Show
         when={!allInventoriesFailed()}
@@ -1478,8 +1481,7 @@ export const ProxmoxBackupsTable: Component<{
 
             <Show when={backupAlertsOff()}>
               <p class="text-xs text-muted" data-backup-alerts-off>
-                Backup alerts are off. When on, they warn you when a guest's last successful backup
-                gets too old.{' '}
+                Backup alerts are off.{' '}
                 <Show when={canOpenBackupAlertSettings()}>
                   <A
                     href="/alerts/thresholds/proxmox#backups"

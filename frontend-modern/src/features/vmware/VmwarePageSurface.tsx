@@ -11,6 +11,7 @@ import {
   type Accessor,
 } from 'solid-js';
 import AlertTriangle from 'lucide-solid/icons/triangle-alert';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { buildInfrastructureAgentUpdatesPath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { PlatformConnectAction } from '@/features/platformPage/PlatformConnectAction';
@@ -263,26 +264,18 @@ const VmwareHealthFreshnessDetail = (props: { group: VmwareHealthFreshnessGroup 
 function VmwareHealthFreshnessBanner(props: { groups: VmwareHealthFreshnessGroup[] }) {
   return (
     <Show when={props.groups.length > 0}>
-      <div
-        role="status"
-        data-testid="vmware-health-freshness-banner"
-        class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
-      >
-        <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <div class="min-w-0 space-y-2">
-          <For each={props.groups}>
-            {(group) => (
-              <div>
-                <p class="text-sm font-semibold">{group.title}</p>
-                <VmwareHealthFreshnessDetail group={group} />
-              </div>
-            )}
-          </For>
-          <p class="text-xs leading-5">
-            New alarms may be missing, and older alarms may still be listed. Check collection status
-            for your vCenter connections in Settings.
-          </p>
-        </div>
+      <div role="status" data-testid="vmware-health-freshness-banner" class="space-y-2">
+        <For each={props.groups}>
+          {(group) => (
+            <DisclosureNotice tone="warning" headline={`${group.title}.`}>
+              <VmwareHealthFreshnessDetail group={group} />
+              <p>
+                New alarms may be missing, and older alarms may still be listed. Check collection
+                status for your vCenter connections in Settings.
+              </p>
+            </DisclosureNotice>
+          )}
+        </For>
       </div>
     </Show>
   );
