@@ -1,5 +1,5 @@
 import { MemoryRouter, Route } from '@solidjs/router';
-import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationSetupDialog } from './NotificationSetupDialog';
@@ -151,21 +151,28 @@ describe('NotificationSetupDialog', () => {
         to: [],
         tls: false,
         startTLS: true,
-        tagFilter: ['prod'],
+        tagFilter: ['prod', 'west'],
+        tagFilterMode: choice === 'all' ? 'any' : 'all',
         minimumSeverity: 'warning-only',
       });
       open();
       press('Email');
       await screen.findByLabelText('SMTP server');
       press('Skip the test');
+      const match = choice === 'all' ? 'at least one' : 'all';
+      const rule = `Pulse will only email you about alerts matching ${match} of these tags: prod, west.`;
+      expect(screen.getByText(rule)).toBeVisible();
       expect(screen.getByLabelText('Warning alerts only')).toBeChecked();
       if (choice === 'all') fireEvent.click(screen.getByLabelText('All alerts'));
       press('Turn alerts on');
-      await waitFor(() => expect(api.updateEmailConfig).toHaveBeenCalledTimes(1));
+      await screen.findByText('Alerts are on');
+      expect(screen.getByText(rule)).toBeVisible();
+      expect(api.updateEmailConfig).toHaveBeenCalledTimes(1);
       expect(api.updateEmailConfig.mock.calls[0][0]).toMatchObject({
         enabled: true,
         server: 'smtp.example.com',
-        tagFilter: ['prod'],
+        tagFilter: ['prod', 'west'],
+        tagFilterMode: choice === 'all' ? 'any' : 'all',
         minimumSeverity: choice,
       });
     },
