@@ -217,6 +217,7 @@ type NotificationQueue struct {
 	occurrenceLifecycle     func(string, time.Time) alerts.NotificationOccurrenceLifecycle
 	deliveryHealthChanged   func()                     // Reconcile the monitoring-owned delivery alert after health-changing transitions
 	busyDestinations        map[string]bool            // Destinations with a worker; true when more work came meanwhile. Guarded by mu.
+	destinationRateLimits   map[string]time.Time       // Per-destination provider 429 cooldown deadlines; guarded by mu.
 	processingNotifications map[string]*deliveryFlight // Owned attempts by row ID; guarded by mu.
 	rehearsalErrors         map[string]struct{}        // Evidence failures fence this producer until restart; guarded by mu.
 	rehearsalOwner          string                     // This queue incarnation owns new rehearsal admissions.
@@ -1757,6 +1758,9 @@ func (nq *NotificationQueue) resolveTerminalFailures(retry bool) (int, error) {
 	}
 
 	nq.mu.Lock()
+	if retry {
+		nq.destinationRateLimits = nil
+	}
 	affected, err := nq.resolveTerminalFailuresNoLock(retry)
 	nq.mu.Unlock()
 	if err != nil {
@@ -2440,6 +2444,9 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 	}
 
 	if success {
+		if !alreadyAccepted {
+			nq.clearDestinationRateLimit(destinationWorkerKey(notif))
+		}
 		// Mark as sent
 		if err := nq.UpdateStatus(notif.ID, QueueStatusSent, ""); err != nil {
 			log.Error().
@@ -2477,6 +2484,11 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 			Int("maxAttempts", notif.MaxAttempts).
 			Msg("Notification sent successfully")
 	} else {
+		if notif.ProviderAcceptedAt == nil && failureClass == NotificationFailureRateLimited {
+			retryAfter, _ := RetryAfterFromError(err)
+			cooldown := calculateBackoffForRetry(notif.Attempts, failureClass, retryAfter)
+			nq.noteDestinationRateLimit(destinationWorkerKey(notif), queueDeadline(time.Now().Add(cooldown)))
+		}
 		// Check if we should retry or move to DLQ. A deterministic failure
 		// class is dead-lettered on the spot: retrying an authentication,
 		// configuration, or rejection verdict cannot change the answer, and

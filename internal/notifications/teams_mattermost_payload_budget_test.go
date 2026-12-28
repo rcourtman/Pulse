@@ -357,7 +357,7 @@ func TestLocalWebhookRateLimitPropagatesRetryAfterAndWaitsForWindowReset(t *test
 		require.GreaterOrEqual(t, wait, WebhookRateLimitWindow-2*time.Second)
 	})
 
-	t.Run("queued webhook waits for local rate-limit reset and succeeds on attempt 2 without burning early retries", func(t *testing.T) {
+	t.Run("queued webhook holds for local rate-limit reset and succeeds on attempt 1 without spending attempts", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			dir := t.TempDir()
 			start := time.Now()
@@ -384,18 +384,20 @@ func TestLocalWebhookRateLimitPropagatesRetryAfterAndWaitsForWindowReset(t *test
 			m.SendAlert(alert)
 			require.NoError(t, m.StartQueueProcessing())
 
-			// After 10 seconds, the queue must have made only 1 attempt (not burned
-			// attempts 2 and 3 at +2s and +4s inside the exhausted 1-minute window).
+			// After 10 seconds, the queue must hold the row past the 1-minute window
+			// without spending any delivery attempt or recording a failed audit.
 			time.Sleep(10 * time.Second)
 			rows := quietReplayRows(t, m.queue)
 			require.Len(t, rows, 1)
 			require.Equal(t, QueueStatusPending, rows[0].Status)
-			require.Equal(t, 1, rows[0].Attempts, "must wait for window reset instead of burning early 2s/4s retries")
+			require.Zero(t, rows[0].Attempts, "must wait for window reset without spending attempts")
+			require.NotNil(t, rows[0].LastError)
+			require.Equal(t, webhookRateHoldMessage, *rows[0].LastError)
 			require.NotNil(t, rows[0].NextRetryAt)
 			require.True(t, rows[0].NextRetryAt.After(start.Add(WebhookRateLimitWindow-time.Second)))
 			require.Empty(t, accepted)
 
-			// Once the 1-minute local window clears, attempt 2 succeeds cleanly.
+			// Once the 1-minute local window clears, attempt 1 succeeds cleanly.
 			require.Eventually(t, func() bool {
 				stats, err := m.queue.GetQueueStats()
 				return err == nil && stats["sent"] == 1
@@ -404,7 +406,7 @@ func TestLocalWebhookRateLimitPropagatesRetryAfterAndWaitsForWindowReset(t *test
 			rows = quietReplayRows(t, m.queue)
 			require.Len(t, rows, 1)
 			require.Equal(t, QueueStatusSent, rows[0].Status)
-			require.Equal(t, 2, rows[0].Attempts, "expected delivery on attempt 2 right after local window reset")
+			require.Equal(t, 1, rows[0].Attempts, "expected delivery on attempt 1 right after local window reset")
 			require.Len(t, accepted, 1)
 		})
 	})
