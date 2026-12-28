@@ -107,21 +107,16 @@ export function beginPlanCheckout(): void {
   }
 }
 
-// Only a locally defined recovery state can be shared with another tab.
-function planRecoveryState(result: unknown) {
-  return PLAN_RECOVERY_STATES.find((state) => state === result);
-}
-
 export function isPlanRecovery(result: unknown): result is (typeof PLAN_RECOVERY_STATES)[number] {
-  return planRecoveryState(result) !== undefined;
+  return PLAN_RECOVERY_STATES.some((state) => state === result);
 }
 
-export function getPlanCheckoutRecovery(value: string | null) {
-  if (!value) return null;
+export function shouldOpenPlanKeyEntry(value: string | null): boolean {
+  if (!value) return false;
   try {
-    return planRecoveryState(JSON.parse(value)?.recovery) ?? null;
+    return JSON.parse(value)?.showKeyEntry === true;
   } catch {
-    return null;
+    return false;
   }
 }
 
@@ -143,13 +138,12 @@ export function takePlanCheckoutTask(
     const pendingTask = live ? PLAN_TASKS.find((value) => value === pending?.task) : undefined;
     const task = current ?? pendingTask;
     if (task) rememberPlanTask(task);
-    const recovery = planRecoveryState(arrival);
-    if (recovery) {
-      // The buyer may still have paid. Send the original Plans tab to key
-      // entry too. Applying the key later clears this marker in both tabs.
+    if (isPlanRecovery(arrival)) {
+      // Only the return tab knows why confirmation stopped. Tell other
+      // tabs to show key entry without persisting the purchase result.
       localStorage.setItem(
         key,
-        JSON.stringify({ task: pendingTask, until: live ? pending.until : 0, recovery }),
+        JSON.stringify({ task: pendingTask, until: live ? pending.until : 0, showKeyEntry: true }),
       );
     } else {
       localStorage.removeItem(key);

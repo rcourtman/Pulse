@@ -536,20 +536,18 @@ describe('ProLicensePanel', () => {
     expect(screen.queryByRole('link', { name: 'Return to Roles' })).toBeNull();
   });
 
-  it.each([
-    ['expired', 'Upgrade return expired'],
-    ['failed', 'Plan needs attention'],
-  ])('opens key recovery on a detached %s return', async (recovery, title) => {
+  it('opens key entry without inferring why confirmation stopped in another tab', async () => {
     renderPanel();
     await screen.findByRole('link', { name: 'Upgrade to Pulse Pro' });
     const key = STORAGE_KEYS.PENDING_PLAN_CHECKOUT;
     window.dispatchEvent(
       new StorageEvent('storage', {
         key,
-        newValue: JSON.stringify({ task: 'roles', until: Date.now() + 60_000, recovery }),
+        newValue: JSON.stringify({ task: 'roles', until: Date.now() + 60_000, showKeyEntry: true }),
       }),
     );
-    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(await screen.findByText('Plan needs attention')).toBeInTheDocument();
+    expect(screen.queryByText('Upgrade return expired')).toBeNull();
     expect(navigateMock).toHaveBeenCalledWith(
       getSelfHostedBillingHref('plan', { detail: SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL }),
       { replace: true, scroll: false },

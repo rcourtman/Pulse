@@ -2693,6 +2693,14 @@ The cancelled and unavailable states remain retryable.
 The original Plans view refreshes when the buyer returns from a detached
 checkout tab. A refresh can confirm access, but only the tab that received
 the result should claim a purchase completed or a key was accepted.
+
+Keep the return result in the tab that received it. For an incomplete
+return the shared checkout record adds only `showKeyEntry: true` to the
+existing task and deadline. The original tab offers key entry without
+claiming to know why confirmation stopped. The return tab can describe
+an expired link. `pricingHandoff.test.ts`, `ProLicensePanel.test.tsx` and
+`10-v6-license-activation.spec.ts` cover the two messages and recovery.
+
 Docker comparison cards describe the private registry, image
 change and reuse of the data volume beside the purchase action. Refreshing
 Plans after replacing the container reads both the current license and

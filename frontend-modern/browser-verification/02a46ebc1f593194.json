@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "base_sha": "84d53f72088a707b4ddcc741c43874ca0aaccaa6",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/useProLicensePanelState.ts",
+    "frontend-modern/src/utils/pricingHandoff.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/useProLicensePanelState.ts": "1a8cac69a84c2d7623d4cabdc0fa0d31fca2e86a3802c3c6e5cc98e8865199af",
+    "frontend-modern/src/utils/pricingHandoff.ts": "a0d6cd2ae03cc77f89e0f1fc50ad8c80253e78e0f7de1ed35e94fd13668a8144"
+  },
+  "routes": [
+    "/",
+    "/start",
+    "/settings/infrastructure?add=pick",
+    "/settings/infrastructure",
+    "/alerts/overview",
+    "/settings/security-roles",
+    "/settings/pulse-intelligence/billing/plan",
+    "/settings/pulse-intelligence/billing/plan?details=recovery",
+    "/auth/license-purchase-start",
+    "/buy",
+    "/auth/license-purchase-activate",
+    "/settings/security-audit",
+    "/settings/security-users",
+    "/settings/security-webhooks",
+    "/settings/infrastructure?add=agent#agent-profiles",
+    "/settings/system/billing/plan",
+    "/thanks.html",
+    "/retrieve-license"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 900,
+      "height": 850
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "New Community install, free plan, disabled New Role, Pro comparison and Docker instructions before checkout",
+    "Purchase in a separate tab, original Plans reloaded and a third tab with an unknown result",
+    "Expired return or unavailable confirmation, neutral original tab, key entry after a reload and no new checkout offer",
+    "One key accepted, active license with the Docker switch still needed and both tabs showing the next step",
+    "Active Pro build using the same volume, return to Roles, saved role, verified audit entry and another restart"
+  ],
+  "interactions": [
+    "In Chromium I opened Settings from Alerts on the stable build. I followed Plans and Roles, compared the purchase actions and continued to Buy Monthly with a test issuer.",
+    "On a new Preview install I chose Docker, created an administrator and opened Choose what to monitor. I closed the picker and followed Settings from Get started. I used Show all settings to reach Plans and Roles. The same purchase path worked.",
+    "Reloaded free Plans while the purchase tab was open. An unrelated arrival left the task and expiry alone. For an expired return, the returning tab described expiry while the original said Plan needs attention. A confirmation failure offered key entry in both tabs.",
+    "Compared the shared record before and after each return. Only the key entry instruction was added. The task and deadline were unchanged. Neither tab offered another checkout. Reloaded both tabs, checked focus and entered a single test key. Both tabs showed the remaining Docker work.",
+    "Repeated both failures at all three widths. In all twelve tab checks the key field had focus after reload, fitted the viewport and was the click target at the start and middle of the field. Each pair recovered with one activation.",
+    "Followed a valid signed return and replaced the disposable Community container with Pro on the same volume. Refreshed Plans, returned to Roles, created a role, checked the audit entry and checked the role again after restarting.",
+    "At phone width, a failed monthly checkout showed a visible error beside the original controls. Retrying and cancelling left Community active. A new checkout activated once. In a separate touch session the annual option returned to the saved task, and a new read-only role survived a restart.",
+    "On a local HTTP address, copied the test key from the receipt. After one rejected entry, the correct key restored the Docker instructions. Reopened Plans in five feature tabs and used each return link after changing the container. Users explained the sign-in requirement and showed an empty list.",
+    "Checked the saved event after upgrading. The separate audit table scrolls horizontally at desktop width. I tabbed to Verify, scrolled to show its right edge and pressed Enter. The signature request succeeded on each build and the event showed Verified."
+  ],
+  "verified_at": "2026-12-28T11:07:27Z",
+  "result": "passed"
+}
