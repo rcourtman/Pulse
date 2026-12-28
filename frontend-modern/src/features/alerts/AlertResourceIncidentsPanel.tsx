@@ -1,8 +1,8 @@
 import { For, Show, createMemo, createSignal, createUniqueId } from 'solid-js';
 
 import { IncidentEventFilters } from '@/components/Alerts/IncidentEventFilters';
+import { IncidentRefreshButton } from '@/components/Alerts/IncidentRefreshButton';
 import { IncidentTimelineEventCard } from '@/components/Alerts/IncidentTimelineEventCard';
-import { Button } from '@/components/shared/Button';
 import { Card } from '@/components/shared/Card';
 import type { Alert, Incident } from '@/types/api';
 import type { Resource } from '@/types/resource';
@@ -27,7 +27,6 @@ import {
   getAlertResourceIncidentLoadingState,
   getAlertResourceIncidentLoadFailure,
   getAlertResourceIncidentPanelTitle,
-  getAlertResourceIncidentRefreshLabel,
   getAlertResourceIncidentSummaryRowClass,
   getAlertResourceIncidentToggleButtonClass,
   getAlertResourceIncidentToggleLabel,
@@ -101,34 +100,41 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
           return selection().resourceName;
         };
 
+        // The drawer already names the resource. Keep a distinct display
+        // name here if the inventory has a more specific one.
+        const showName = () =>
+          (props.showTitle ?? true) || resourceDisplayName() !== selection().resourceName;
+
         return (
           <Card padding="md">
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0 flex-1 wrap-anywhere">
                 <Show when={props.showTitle ?? true}>
                   <h3 class="text-sm font-semibold text-base-content">
                     {getAlertResourceIncidentPanelTitle()}
                   </h3>
                 </Show>
                 <p class="text-xs text-muted">
-                  {resourceDisplayName()}
+                  <Show when={showName()}>{resourceDisplayName()}</Show>
                   <Show when={incidents().length > 0}>
-                    <span> · {getAlertResourceIncidentCountLabel(incidents().length)}</span>
+                    <span>
+                      {showName() ? ' · ' : ''}
+                      {getAlertResourceIncidentCountLabel(incidents().length)}
+                    </span>
                   </Show>
                 </p>
+                <Show when={!isLoading() && hasError()}>
+                  <p class="text-xs text-red-700 dark:text-red-400" role="alert">
+                    {getAlertResourceIncidentLoadFailure()}.
+                  </p>
+                </Show>
               </div>
               <div class="flex items-center gap-2">
-                <button
-                  type="button"
-                  class={`${RESOURCE_INCIDENT_HEADER_ACTION_CLASS} disabled:opacity-50`}
-                  disabled={isLoading()}
-                  aria-busy={isLoading()}
-                  onClick={() => {
-                    void props.state.refreshResourceIncidentPanel();
-                  }}
-                >
-                  {getAlertResourceIncidentRefreshLabel(isLoading())}
-                </button>
+                <IncidentRefreshButton
+                  loading={!!isLoading()}
+                  failed={!!hasError()}
+                  onRefresh={() => void props.state.refreshResourceIncidentPanel()}
+                />
                 <Show when={props.showCloseAction ?? true}>
                   <button
                     type="button"
@@ -143,26 +149,9 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
               </div>
             </div>
             <Show when={isLoading()}>
-              <p class="mt-2 text-xs text-muted" role="status">
+              <p class="sr-only" role="status">
                 {getAlertResourceIncidentLoadingState().text}
               </p>
-            </Show>
-            <Show when={!isLoading() && hasError()}>
-              <div class="mt-2 flex flex-wrap items-center gap-2">
-                <p class="text-xs text-red-700 dark:text-red-400" role="alert">
-                  {getAlertResourceIncidentLoadFailure()}. Use Refresh to try again.
-                </p>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  class="text-blue-700 hover:underline dark:text-blue-300"
-                  onClick={() => {
-                    void props.state.refreshResourceIncidentPanel();
-                  }}
-                >
-                  Retry
-                </Button>
-              </div>
             </Show>
             <Show when={!isLoading()}>
               <Show when={incidents().length > 0}>

@@ -1,7 +1,6 @@
 import { createSignal, onCleanup } from 'solid-js';
 
 import { AlertsAPI } from '@/api/alerts';
-import { notificationStore } from '@/stores/notifications';
 import type { Incident } from '@/types/api';
 import { logger } from '@/utils/logger';
 import { getAlertResourceIncidentLoadFailure } from '@/utils/alertIncidentPresentation';
@@ -56,7 +55,6 @@ export function useAlertResourceIncidentsState() {
       if (!ownsRequest()) return;
       setResourceIncidentError((prev) => ({ ...prev, [resourceId]: true }));
       logger.error(getAlertResourceIncidentLoadFailure(), error);
-      notificationStore.error(getAlertResourceIncidentLoadFailure());
     } finally {
       if (ownsRequest()) {
         requests.delete(resourceId);

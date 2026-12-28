@@ -2373,7 +2373,7 @@ choice and does not wait. `TelemetryChoiceOffered` in
 telemetry on: effective consent still decides, and it is read again before
 every send.
 
-Overview and Notifications omit their introductory descriptions in every
+Overview, History and Notifications omit their introductory descriptions in every
 supported catalog. The translated page names and delivery switch remain.
 The delivery warning keeps queue actions restricted to instance administrators
 with settings write access. Use that same permission to offer recovery
@@ -2381,8 +2381,10 @@ steps. Viewers retain the counts, cause and retention period, with direction
 to an administrator for queue changes. A failed health read hides stale
 counts and actions. Recent activity still uses server-filtered diagnostic text and
 settings links only when the reader can access the destination. Removing the
-two static descriptions leaves security terms, token names, identifiers and
-privacy disclosures unchanged.
+static descriptions leaves security terms, token names, identifiers and
+privacy disclosures unchanged. History uses the authenticated active alert
+read for Retry. Clearing history still requires write access and explicit
+confirmation of permanent deletion.
 
 The Alerts overview control for external notification delivery is labelled
 **Send notifications** in every state, so an off switch is never described

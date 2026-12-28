@@ -405,6 +405,22 @@ describe('AlertHistoryMobileList changing history', () => {
     expect(screen.getByTestId('alert-history-mobile-list')).toHaveFocus();
   });
 
+  it('names an unknown duration for screen readers without a second visible status', () => {
+    const { state, setGroupedAlerts } = createState();
+    setGroupedAlerts((groups) =>
+      groups.map((group) => ({
+        ...group,
+        alerts: group.alerts.map((alert) => ({ ...alert, status: 'unknown', duration: null })),
+      })),
+    );
+    const { container } = render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
+    expect(screen.getByText('unknown')).toBeInTheDocument();
+    const duration = container.querySelector('[data-alert-history-cell="duration"]');
+    expect(duration).toHaveTextContent('Duration Unknown');
+    expect(duration?.querySelectorAll('.sr-only')).toHaveLength(2);
+  });
+
   it('ticks active card duration live while keeping resolved cards static and renders semantic time', () => {
     vi.useFakeTimers();
     const now = Date.parse('2026-08-04T15:00:00.000Z');

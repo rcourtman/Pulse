@@ -15,7 +15,6 @@ import {
   ALERTS_PAGE_DEFAULT_TITLE,
   ALERTS_PAGE_DEFAULT_DESCRIPTION,
   ALERTS_PAGE_DESTINATIONS_TITLE,
-  ALERTS_PAGE_HISTORY_DESCRIPTION,
   ALERTS_PAGE_HISTORY_TITLE,
   ALERTS_PAGE_OVERVIEW_TITLE,
   ALERTS_PAGE_SCHEDULE_DESCRIPTION,
@@ -175,8 +174,8 @@ describe('alertOverviewPresentation', () => {
   });
 
   it('returns canonical alert history search and empty-state copy', () => {
-    expect(ALERT_HISTORY_SEARCH_PLACEHOLDER).toBe('Search alerts...');
-    expect(getAlertHistorySearchPlaceholder()).toBe('Search alerts...');
+    expect(ALERT_HISTORY_SEARCH_PLACEHOLDER).toBe('Find alerts');
+    expect(getAlertHistorySearchPlaceholder()).toBe('Find alerts');
     expect(ALERT_HISTORY_ALL_TIME_FILTER_LABEL).toBe('All time');
     expect(ALERT_HISTORY_EMPTY_STATE).toBe('No alerts found');
     expect(ALERT_HISTORY_EMPTY_DESCRIPTION).toBe('Try adjusting your filters or check back later');
@@ -210,9 +209,6 @@ describe('alertOverviewPresentation', () => {
     expect(ALERTS_PAGE_SCHEDULE_DESCRIPTION).toBe(
       'Define quiet hours, grouping, cooldowns, recovery, and escalation behavior for alert delivery.',
     );
-    expect(ALERTS_PAGE_HISTORY_DESCRIPTION).toBe(
-      'Search prior alerts, review incident timelines, and inspect alert frequency over time.',
-    );
     expect(getAlertsPageHeaderMeta()).toEqual({
       overview: {
         title: 'Alerts Overview',
@@ -234,8 +230,7 @@ describe('alertOverviewPresentation', () => {
       },
       history: {
         title: 'Alert History',
-        description:
-          'Search prior alerts, review incident timelines, and inspect alert frequency over time.',
+        description: undefined,
       },
       actions: {
         title: 'Actions',
@@ -418,8 +413,7 @@ describe('alertOverviewPresentation', () => {
   it('describes a failed History read as incomplete evidence with a read-only retry', () => {
     expect(getAlertHistoryLoadFailure()).toEqual({
       title: 'Could not load alert history',
-      description:
-        'Any entries shown may be incomplete or out of date. Retry to refresh saved history.',
+      description: 'Saved entries may be incomplete or out of date.',
       retryLabel: 'Retry history',
       retryingLabel: 'Retrying…',
     });
@@ -444,15 +438,13 @@ describe('alertOverviewPresentation', () => {
 
 describe('getAlertHistoryFocusNotice', () => {
   it('names the linked alert and says plainly when history no longer holds it', () => {
-    expect(getAlertHistoryFocusNotice({ missing: false }).text).toBe(
-      'Showing one alert, opened from a link.',
-    );
+    expect(getAlertHistoryFocusNotice({ missing: false }).text).toBe('Showing one alert.');
     expect(
       getAlertHistoryFocusNotice({ alertTitle: 'CPU usage', resourceName: 'db-01', missing: false })
         .text,
-    ).toBe('Showing CPU usage on db-01, opened from a link.');
+    ).toBe('Showing CPU usage on db-01.');
     expect(getAlertHistoryFocusNotice({ missing: false, liveAlertsUnavailable: true }).text).toBe(
-      'Pulse could not load the alerts firing now, so this alert may still be active.',
+      'Active alert status is temporarily unavailable',
     );
     expect(getAlertHistoryFocusNotice({ alertTitle: 'CPU usage', missing: true })).toEqual({
       text: "That alert is no longer in Pulse's alert history.",

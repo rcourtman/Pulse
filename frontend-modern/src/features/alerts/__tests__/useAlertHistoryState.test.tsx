@@ -158,8 +158,41 @@ describe('useAlertHistoryState', () => {
     expect(result.focusedAlertMissing()).toBe(false);
   });
 
-  // Saved history holds resolved alerts; a linked alert still firing arrives
-  // with the live list, which can land after the saved read.
+  it('waits to infer recovery when a notification links to an alert that is firing again', async () => {
+    setMockLocation('?alert=live-1');
+    const firing = row('live-1');
+    const older = { ...firing, startTime: new Date(Date.now() - 3_600_000).toISOString() };
+    vi.mocked(AlertsAPI.getHistory).mockResolvedValueOnce([older, firing]);
+    const [settled, setSettled] = createSignal(false);
+    const { result } = renderHook(() =>
+      useAlertHistoryState({
+        activeAlerts: () => (settled() ? { [firing.id]: firing } : {}),
+        activeAlertsSettled: settled,
+        getResource: () => undefined,
+        allResources: () => [],
+      }),
+    );
+    await waitFor(() => expect(result.loading()).toBe(false));
+    expect(result.alertData().map((item) => item.status)).toEqual(['unknown', 'unknown']);
+    expect(result.countForSeverity('all')).toBeUndefined();
+    expect(result.focusRequest()).toBeNull();
+    expect(result.focusedAlertMissing()).toBe(false);
+
+    setSettled(true);
+    await waitFor(() => expect(result.focusRequest()?.alert.status).toBe('active'));
+    expect(result.focusRequest()?.alert.startTime).toBe(firing.startTime);
+    expect(result.countForSeverity('all')).toBe(2);
+    expect(result.alertData()).toHaveLength(2);
+    expect(result.alertData()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ startTime: firing.startTime, status: 'active' }),
+        expect.objectContaining({ startTime: older.startTime, status: 'resolved' }),
+      ]),
+    );
+    expect(AlertsAPI.getHistory).toHaveBeenCalledTimes(1);
+  });
+
+  // An alert in the live list may also be absent from the saved read.
   it('waits for the live alerts before widening or reporting a linked alert missing', async () => {
     setMockLocation('?alert=live-1');
     vi.mocked(AlertsAPI.getHistory).mockResolvedValue([row('recent')]);
@@ -552,8 +585,15 @@ describe('useAlertHistoryState', () => {
     result.setSeverityFilter('critical');
     expect(result.countForSeverity('warning')).toBe(2);
     result.setSearchTerm('db-01');
-    await waitFor(() => expect(result.countForSeverity('warning')).toBe(1));
+    expect(result.countForSeverity('warning')).toBe(1);
     expect(result.countForSeverity('all')).toBe(2);
+    expect(result.loading()).toBe(false);
+    expect(AlertsAPI.getHistory).toHaveBeenCalledTimes(1);
+
+    result.setTimeFilter('24h');
+    expect(result.countForSeverity('all')).toBeUndefined();
+    await waitFor(() => expect(result.countForSeverity('all')).toBe(2));
+    expect(AlertsAPI.getHistory).toHaveBeenCalledTimes(2);
   });
 
   it('restores the informational severity filter from the canonical URL', async () => {

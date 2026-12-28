@@ -248,8 +248,6 @@ export const EN_MESSAGES = {
     'Review active incidents, inspect alert history, and manage thresholds, notifications, and schedules.',
   'alerts.page.default.title': 'Alerts',
   'alerts.page.destinations.title': 'Notifications',
-  'alerts.page.history.description':
-    'Search prior alerts, review incident timelines, and inspect alert frequency over time.',
   'alerts.page.history.title': 'Alert History',
   'alerts.page.overview.title': 'Alerts Overview',
   'alerts.page.schedule.description':
@@ -896,7 +894,6 @@ export const ALERTS_OVERVIEW_MIGRATED_MESSAGE_KEYS = [
   'alerts.page.default.description',
   'alerts.page.default.title',
   'alerts.page.destinations.title',
-  'alerts.page.history.description',
   'alerts.page.history.title',
   'alerts.page.overview.title',
   'alerts.page.schedule.description',

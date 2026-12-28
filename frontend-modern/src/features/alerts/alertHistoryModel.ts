@@ -21,7 +21,8 @@ export interface HistoryItem {
   status: string;
   startTime: string;
   endTime?: string;
-  duration: string;
+  // No duration is established until Pulse can verify this firing.
+  duration: string | null;
   resourceName: string;
   resourceType: string;
   resourceId?: string;
@@ -145,7 +146,7 @@ export function formatAlertHistoryDuration(
 export function resolveAlertHistoryRowDuration(
   item: Pick<HistoryItem, 'status' | 'startTime' | 'duration'>,
   now: () => number = getServerNow,
-): string {
+): string | null {
   if (item.status !== 'active') return item.duration;
   if (!item.startTime || item.startTime.startsWith('0001-')) return item.duration;
   const start = new Date(item.startTime).getTime();
@@ -227,12 +228,14 @@ export function resolveAlertHistoryResourceType({
 
 export function buildAlertHistoryItems({
   activeAlerts,
+  activeAlertsSettled = true,
   alertHistory,
   getResource,
   allResources,
   now = getServerNow(),
 }: {
   activeAlerts: Record<string, Alert>;
+  activeAlertsSettled?: boolean;
   alertHistory: Alert[];
   getResource: (resourceId: string) => Resource | undefined;
   allResources: Resource[];
@@ -282,14 +285,18 @@ export function buildAlertHistoryItems({
     // non-recovery reason keeps its own status instead of claiming it moved.
     const closeDetail = getAlertResolutionDetail(alert.resolution);
     const closeStatus = getAlertHistoryResolutionStatus(alert.resolution);
+    // Saved history includes alerts still firing. Without the live list,
+    // lastSeen proves neither when the alert ended nor that it recovered.
+    const closed = activeAlertsSettled || closeStatus !== undefined;
 
     items.push({
       id: alert.id,
       source: 'alert',
-      status: closeStatus ?? (alert.acknowledged ? 'acknowledged' : 'resolved'),
+      status:
+        closeStatus ?? (alert.acknowledged ? 'acknowledged' : closed ? 'resolved' : 'unknown'),
       startTime: alert.startTime,
-      endTime: alert.lastSeen,
-      duration: formatAlertHistoryDuration(alert.startTime, alert.lastSeen, now),
+      endTime: closed ? alert.lastSeen : undefined,
+      duration: closed ? formatAlertHistoryDuration(alert.startTime, alert.lastSeen, now) : null,
       resourceName: alert.resourceName,
       resourceType: resolveAlertHistoryResourceType({
         alertId: alert.id,

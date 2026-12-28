@@ -5615,6 +5615,13 @@ production table, router and styles; it does not qualify full-app scrolling.
 35. Keep alert-history feature composition on the current owned state contract.
     `frontend-modern/src/features/alerts/tabs/HistoryTab.tsx` must react to the
     shared `alertData()` history state instead of reviving deleted aliases.
+    History uses the shared live alert status for both direct visits and
+    notification links. While the first check runs, show one loading state.
+    If it fails, offer one live retry and keep saved rows available without
+    claiming a recovery, an empty history or a complete count.
+    `AlertHistoryDuration` gives cards and table rows the same reading and
+    subscribes to the clock only for a live row. Screen readers can still
+    identify an unknown duration without a second visible status label.
     Unified-resource resolution reaches
     `frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx`
     through the history state rather than a prop chain: `useAlertHistoryState`
@@ -9161,7 +9168,10 @@ and save state as accessors so an asynchronous result remains reactive across
 Overview, desktop History, and mobile History instead of freezing the values
 present when the panel first expands. The panel announces a failed read beside
 Retry. The shared state logs the error and marks the affected row without
-posting a second message that could outlive the failure.
+posting a second message that could outlive the failure. Timeline and
+Resource incidents use one `IncidentRefreshButton` for both Refresh and
+Retry. It stays focused while a request runs and ignores repeat activation.
+Earlier events remain available even when the next read fails.
 `useAlertIncidentTimelineState.test.tsx` and `OverviewTab.timelineerror.test.tsx`
 cover failure and recovery.
 
@@ -10876,6 +10886,11 @@ assertions; header screenshots retain the compact layout. This is independent
 of private RBAC implementation and hosted probation acceptance.
 
 ### Alert history clear/read ordering
+
+Only the Clear All History button belongs on the ordinary page. Its inline
+confirmation names the permanent effect and focuses Cancel. The warning
+describes the confirmation group for screen readers. A pending deletion
+disables both buttons.
 
 A successful history clear invalidates reads started before its completion and
 settles their loading state, so delayed responses cannot repopulate deleted

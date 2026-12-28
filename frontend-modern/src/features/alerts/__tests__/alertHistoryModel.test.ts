@@ -156,6 +156,44 @@ describe('alertHistoryModel', () => {
     expect(trends.buckets.reduce((total, count) => total + count, 0)).toBe(2);
   });
 
+  it('keeps saved readings without inventing a recovery or an end time before the live list arrives', () => {
+    const saved = {
+      id: 'cpu',
+      resourceId: 'vm-1',
+      resourceName: 'vm-1',
+      type: 'cpu',
+      message: 'CPU high',
+      level: 'critical',
+      startTime: '2026-03-22T09:00:00Z',
+      lastSeen: '2026-03-22T09:15:00Z',
+      acknowledged: false,
+    } as Alert;
+    const items = buildAlertHistoryItems({
+      activeAlerts: {},
+      activeAlertsSettled: false,
+      alertHistory: [
+        saved,
+        { ...saved, id: 'ack', acknowledged: true },
+        { ...saved, id: 'moved', resolution: { reason: 'moved_to_agent' } },
+      ],
+      getResource: () => undefined,
+      allResources: [],
+    });
+    expect(items[0]).toMatchObject({
+      status: 'unknown',
+      duration: null,
+      description: 'CPU high',
+    });
+    expect(items[0].endTime).toBeUndefined();
+    expect(items[1]).toMatchObject({ status: 'acknowledged', duration: null });
+    expect(items[1].endTime).toBeUndefined();
+    expect(items[2]).toMatchObject({
+      status: 'moved',
+      duration: '15m',
+      endTime: saved.lastSeen,
+    });
+  });
+
   it('preserves distinct non-recovery statuses for muted, moved, and unknown resolutions', () => {
     const baseAlert: Alert = {
       id: 'base',

@@ -11,7 +11,8 @@ import {
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 import { AlertHistoryItemActions } from './AlertHistoryItemActions';
-import { getAlertHistoryRowCopy, resolveAlertHistoryRowDuration } from './alertHistoryModel';
+import { AlertHistoryDuration } from './AlertHistoryDuration';
+import { getAlertHistoryRowCopy } from './alertHistoryModel';
 import { AlertResourceIncidentsPanel } from './AlertResourceIncidentsPanel';
 import type { AlertHistoryState } from './useAlertHistoryState';
 
@@ -45,11 +46,6 @@ function LiveAlertHistoryRowMessage(props: { alert: AlertHistoryAlert }) {
       {descriptionCopy().text}
     </div>
   );
-}
-
-function LiveAlertHistoryRowDuration(props: { alert: AlertHistoryAlert }) {
-  const now = useRelativeTimeNow();
-  return <>{resolveAlertHistoryRowDuration(props.alert, now)}</>;
 }
 
 interface AlertHistoryTableAlertRowProps {
@@ -129,9 +125,7 @@ export function AlertHistoryTableAlertRow(props: AlertHistoryTableAlertRowProps)
           class={`${getPlatformTableCellClassForKind('numeric-value')} alert-history-context-column text-muted`}
           data-alert-history-cell="duration"
         >
-          <Show when={props.alert.status === 'active'} fallback={props.alert.duration}>
-            <LiveAlertHistoryRowDuration alert={props.alert} />
-          </Show>
+          <AlertHistoryDuration alert={props.alert} />
         </TableCell>
 
         <TableCell class={getPlatformTableCellClassForKind('badge')}>

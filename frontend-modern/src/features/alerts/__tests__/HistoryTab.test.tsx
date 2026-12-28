@@ -85,9 +85,7 @@ describe('HistoryTab', () => {
     focus.request = { rowKey: 'disk-1::t', alert: { title: 'Disk usage', resourceName: 'nas-01' } };
     try {
       render(() => <HistoryTab getResource={() => undefined} allResources={() => []} />);
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'Showing Disk usage on nas-01, opened from a link.',
-      );
+      expect(screen.getByRole('status')).toHaveTextContent('Showing Disk usage on nas-01.');
       fireEvent.click(screen.getByRole('button', { name: 'Show all alerts' }));
       expect(focus.clear).toHaveBeenCalledTimes(1);
       expect(screen.queryByRole('button', { name: /retry/i })).toBeNull();

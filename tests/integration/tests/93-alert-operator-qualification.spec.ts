@@ -182,7 +182,7 @@ test.describe('Alert operator qualification', () => {
     const desktopHistory = page.locator('table.alert-history-responsive-table');
     await expect(desktopHistory.getByText('Database Primary')).toBeVisible();
 
-    const search = page.getByPlaceholder('Search alerts...');
+    const search = page.getByPlaceholder('Find alerts');
     await search.fill('database');
     await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('database');
 
@@ -251,7 +251,7 @@ test.describe('Alert operator qualification', () => {
       ).toBeLessThanOrEqual(axisBoxes[index]!.left);
     }
 
-    const search = page.getByPlaceholder('Search alerts...');
+    const search = page.getByPlaceholder('Find alerts');
     await search.focus();
     await expect(search).toBeFocused();
     await search.fill('cache');

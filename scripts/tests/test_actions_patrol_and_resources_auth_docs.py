@@ -368,6 +368,9 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
         resource_incidents_tsx = (
             ROOT / "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx"
         ).read_text(encoding="utf-8")
+        refresh_tsx = (
+            ROOT / "frontend-modern/src/components/Alerts/IncidentRefreshButton.tsx"
+        ).read_text(encoding="utf-8")
         snooze_tsx = (
             ROOT / "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx"
         ).read_text(encoding="utf-8")
@@ -379,12 +382,15 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for source_name, source_text, token in (
-            ("IncidentTimelinePanel.tsx", timeline_tsx, 'aria-label="Refresh timeline"'),
+            ("IncidentTimelinePanel.tsx", timeline_tsx, "<IncidentRefreshButton"),
+            ("IncidentTimelinePanel.tsx", timeline_tsx, 'refreshLabel="Refresh timeline"'),
+            ("IncidentRefreshButton.tsx", refresh_tsx, "aria-label={retry() ? undefined : props.refreshLabel}"),
+            ("IncidentRefreshButton.tsx", refresh_tsx, "getAlertTimelineFailureState().actionLabel"),
             ("IncidentTimelinePanel.tsx", timeline_tsx, "showQuickSelection"),
             ("AlertResourceIncidentsPanel.tsx", resource_incidents_tsx, "const RECENT_EVENT_LIMIT = 6;"),
             ("AlertResourceIncidentsPanel.tsx", resource_incidents_tsx, "Show last ${RECENT_EVENT_LIMIT} events"),
             ("AlertResourceIncidentsPanel.tsx", resource_incidents_tsx, "Show all ${filteredEvents().length} events"),
-            ("AlertResourceIncidentsPanel.tsx", resource_incidents_tsx, "Retry"),
+            ("AlertResourceIncidentsPanel.tsx", resource_incidents_tsx, "<IncidentRefreshButton"),
             ("AlertSnoozeAction.tsx", snooze_tsx, "useRelativeTimeNow()"),
             ("AlertSnoozeAction.tsx", snooze_tsx, "formatSnoozePresetExpiry"),
             ("AlertHistoryAdministrationCard.tsx", admin_card_tsx, 'aria-label="Confirm clearing alert history"'),

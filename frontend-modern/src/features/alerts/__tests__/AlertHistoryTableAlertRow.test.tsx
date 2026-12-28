@@ -253,6 +253,13 @@ describe('AlertHistoryTableAlertRow', () => {
     expect(timeEl).toHaveAttribute('datetime', '2026-10-06T18:30:00Z');
   });
 
+  it('keeps an unknown duration accessible without repeating the status badge', () => {
+    const { container } = renderRow(historyItem({ status: 'unknown', duration: null }));
+    expect(screen.getByText('unknown')).toBeInTheDocument();
+    const duration = container.querySelector('[data-alert-history-cell="duration"]');
+    expect(duration?.querySelector('.sr-only')).toHaveTextContent('Unknown');
+  });
+
   it('ticks active row duration live while keeping resolved row duration fixed', () => {
     const activeView = renderRow(historyItem({ status: 'active', duration: '30m' }));
     const activeDuration = activeView.container.querySelector(

@@ -146,8 +146,6 @@ export const DE_MESSAGE_OVERRIDES = {
     'Prüfen Sie aktive Vorfälle, Warnungsverlauf, Schwellwerte, Benachrichtigungen und Zeitpläne.',
   'alerts.page.default.title': 'Warnmeldungen',
   'alerts.page.destinations.title': 'Benachrichtigungen',
-  'alerts.page.history.description':
-    'Suchen Sie frühere Warnmeldungen, prüfen Sie Vorfall-Zeitleisten und beobachten Sie Warnungshäufigkeit über Zeit.',
   'alerts.page.history.title': 'Warnungsverlauf',
   'alerts.page.overview.title': 'Warnmeldungsübersicht',
   'alerts.page.schedule.description':
