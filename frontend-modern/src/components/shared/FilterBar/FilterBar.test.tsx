@@ -70,6 +70,47 @@ describe('FilterBar', () => {
     expect(within(filterSelect).getByRole('option', { name: 'Node: pve1' })).toBeInTheDocument();
   });
 
+  it('keeps only search on a folded desktop bar until the filters are asked for', () => {
+    render(() => (
+      <FilterBar
+        search={search}
+        filters={[inlineTypeFilter(), menuNodeFilter()]}
+        trailingControls={<button type="button">History</button>}
+        isMobile={() => false}
+        folded={() => true}
+      />
+    ));
+
+    expect(screen.getByPlaceholderText('Search')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Type' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'History' })).not.toBeInTheDocument();
+
+    fireEvent.input(screen.getByPlaceholderText('Search'), { target: { value: 'web' } });
+    expect(screen.queryByRole('group', { name: 'Type' })).not.toBeInTheDocument();
+
+    const filters = screen.getByRole('button', { name: 'Filters' });
+    expect(filters).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(filters);
+    expect(filters).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('group', { name: 'Type' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'History' })).toBeInTheDocument();
+  });
+
+  it('never folds away a filter that is set', () => {
+    render(() => (
+      <FilterBar
+        search={search}
+        filters={[inlineTypeFilter(vi.fn(), 'vm')]}
+        isMobile={() => false}
+        folded={() => true}
+      />
+    ));
+
+    expect(screen.getByRole('group', { name: 'Type' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Filters' })).not.toBeInTheDocument();
+  });
+
   it('hides the add-filter trigger when every filter is inline', () => {
     render(() => (
       <FilterBar search={search} filters={[inlineTypeFilter()]} isMobile={() => false} />

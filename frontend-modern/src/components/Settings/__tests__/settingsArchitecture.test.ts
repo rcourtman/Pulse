@@ -11,6 +11,7 @@ import {
   isChatGPTSignInOffered,
 } from '@/components/Settings/aiSettingsModel';
 import type { AISettings } from '@/types/ai';
+import { isFirstSetting } from '@/features/firstSystem/shortSettings';
 import { SETTINGS_NAV_GROUPS } from '../settingsNavCatalog';
 import { deriveTabFromPath, settingsTabPath } from '../settingsNavigationModel';
 import { SETTINGS_PANEL_REGISTRY_LOADERS } from '../settingsPanelRegistryLoaders';
@@ -700,6 +701,20 @@ describe('User Access reader projection', () => {
     // Turning off and deleting share one rule and one notice.
     expect(ssoProvidersStateSource).toContain('const isLastSignInOption =');
     expect(ssoProvidersPanelSource.match(/<LastSignInOptionNotice \/>/g)).toHaveLength(2);
+  });
+
+  it('gives a simple start a short menu of pages that exist', () => {
+    // A renamed page would otherwise drop out of the short menu unnoticed.
+    const first = SETTINGS_NAV_GROUPS.flatMap((group) => group.items)
+      .map((item) => item.id)
+      .filter(isFirstSetting);
+    expect(first.sort()).toEqual([
+      'infrastructure-systems',
+      'security-auth',
+      'support-diagnostics',
+      'system-general',
+      'system-updates',
+    ]);
   });
 
   it('hides a repeated panel title from the page but not from screen readers', () => {

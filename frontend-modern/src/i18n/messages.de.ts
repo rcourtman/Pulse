@@ -353,6 +353,24 @@ export const DE_MESSAGE_OVERRIDES = {
   'setup.welcome.hero.stepsThen': 'dann',
   'setup.welcome.hero.title': 'Willkommen bei Pulse',
   'setup.welcome.placeholder.bootstrapToken': 'Bootstrap-Token einfügen',
+  'setup.welcome.simple.intro': 'Zeigen Sie zuerst, dass dieser Server Ihnen gehört.',
+  'setup.welcome.simple.choose': 'Wie ist Pulse installiert?',
+  'setup.welcome.simple.direct': 'Auf dem Server',
+  'setup.welcome.simple.console': 'Container-App',
+  'setup.welcome.simple.run':
+    'Führen Sie diesen Befehl aus. Er zeigt nach „Token:“ einen Einrichtungscode. Fügen Sie ihn unten ein.',
+  'setup.welcome.simple.code': 'Einrichtungscode',
+  'setup.welcome.simple.verify': 'Weiter',
+  'setup.welcome.simple.verifying': 'Wird geprüft...',
+  'setup.welcome.simple.missing': 'Fügen Sie zuerst den Einrichtungscode ein.',
+  'setup.welcome.simple.invalid':
+    'Dieser Code hat nicht funktioniert. Führen Sie den Befehl erneut aus und kopieren Sie alles nach „Token:“.',
+  'setup.welcome.simple.snapshot':
+    'Das ist der Inhalt einer Datei, nicht der Einrichtungscode. Führen Sie den Befehl oben aus und kopieren Sie den Text nach „Token:“.',
+  'setup.welcome.simple.unavailable':
+    'Pulse konnte den Code nicht prüfen. Stellen Sie sicher, dass Pulse läuft, laden Sie die Seite neu und versuchen Sie es erneut.',
+  'setup.welcome.simple.usage':
+    'Pulse sendet einmal täglich eine kleine Nutzungsübersicht. Sie können das in den Einstellungen abschalten.',
   'setup.welcome.success.commandCopied': 'Befehl in Zwischenablage kopiert',
   'setup.welcome.telemetryNotice.detailsLink': 'Details',
   'setup.welcome.tokenHelp.afterVerify':
@@ -569,6 +587,8 @@ export const DE_MESSAGE_OVERRIDES = {
   'settings.shell.saveChangesLabel': 'Änderungen speichern',
   'settings.shell.searchEmpty': 'Keine Einstellungen für "{query}" gefunden',
   'settings.shell.searchPlaceholder': 'Einstellungen suchen...',
+  'settings.shell.showAll': 'Alle Einstellungen anzeigen',
+  'settings.shell.showFewer': 'Weniger Einstellungen anzeigen',
   'settings.shell.unsavedDescription':
     'Ihre Änderungen gehen verloren, wenn Sie diese Seite verlassen.',
   'settings.shell.unsavedTitle': 'Nicht gespeicherte Änderungen',

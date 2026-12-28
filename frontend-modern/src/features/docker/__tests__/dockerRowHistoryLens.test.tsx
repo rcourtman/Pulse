@@ -20,6 +20,7 @@ vi.mock('@/api/charts', async (importOriginal) => {
 vi.mock('@/api/monitoring', () => ({ MonitoringAPI: {} }));
 vi.mock('@/stores/systemSettings', () => ({
   areSystemSettingsLoaded: () => true,
+  addedPages: () => ({}),
   shouldHideDockerUpdateActions: () => false,
 }));
 vi.mock('@/contexts/appRuntime', () => ({

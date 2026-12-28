@@ -1,3 +1,4 @@
+import { foldsFilters } from '@/features/firstSystem/startedSimple';
 import { A } from '@solidjs/router';
 import ChevronDownIcon from 'lucide-solid/icons/chevron-down';
 import ChevronLeftIcon from 'lucide-solid/icons/chevron-left';
@@ -1504,6 +1505,7 @@ export function PlatformTableToolbar<T extends string | number>(props: {
         suggestions: props.searchSuggestions,
       }}
       filters={allFilters()}
+      folded={() => foldsFilters(props.total)}
       showAddFilterLabel={false}
       leadingControls={props.leadingControls}
       viewOptions={

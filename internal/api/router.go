@@ -719,6 +719,11 @@ func (r *Router) setupRoutes() {
 		return updates.DetectAutoUpdateCapabilityWithOptions(r.updateManager.HasProUpdateCredentials)
 	}
 	r.systemSettingsHandler.firstSystem = newFirstSystemTracker(r.persistence.DataDir(), r.monitorsAnything)
+	if r.startsWithoutSetup() {
+		if err := r.systemSettingsHandler.startSimple(context.Background()); err != nil {
+			log.Warn().Err(err).Msg("Failed to prepare the simple start of this new install")
+		}
+	}
 	r.systemSettingsHandler.SetSSOEnabledFunc(func() bool {
 		return len(r.ensureSSOConfig().GetEnabledProviders()) > 0
 	})

@@ -14,6 +14,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
+	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rs/zerolog/log"
 )
 
@@ -83,6 +84,17 @@ func (h *SystemSettingsHandler) startSimple(ctx context.Context) error {
 		return nil
 	})
 	return err
+}
+
+// startsWithoutSetup reports whether this is the first start of an install whose
+// login the deployment already set, so nobody will go through setup here. The
+// demo and hosted installs bring their own content and are left as they are.
+func (r *Router) startsWithoutSetup() bool {
+	if r.config == nil || !r.config.NewInstall || r.hostedMode || r.config.DemoMode || mock.IsMockEnabled() {
+		return false
+	}
+	hasLogin := r.config.AuthUser != "" && r.config.AuthPass != ""
+	return hasLogin || r.config.ProxyAuthSecret != ""
 }
 
 // validateAddedPages accepts only known pages, each true or false.

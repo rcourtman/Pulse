@@ -647,4 +647,16 @@ describe('i18n foundation', () => {
       }
     }
   });
+
+  it('explains the setup code and the short Settings menu in every supported catalog', () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      const messages = I18N_MESSAGES[locale];
+      // The command prints this word in English, whatever language Pulse shows.
+      for (const name of ['run', 'invalid', 'snapshot']) {
+        const key = `setup.welcome.simple.${name}` as I18nMessageKey;
+        expect(messages[key], `${locale}:${key}`).toContain('Token:');
+      }
+      expect(messages['settings.shell.showAll']).not.toBe(messages['settings.shell.showFewer']);
+    }
+  });
 });

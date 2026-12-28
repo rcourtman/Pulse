@@ -18,6 +18,7 @@ import {
   PLATFORM_ESTATE_COUNTS_STORAGE_KEY,
   deserializePlatformEstateCountsVisibility,
 } from '@/features/platformPage/platformEstateOverviewModel';
+import { foldsFilters } from '@/features/firstSystem/startedSimple';
 import { STORAGE_KEYS } from '@/utils/localStorage';
 import {
   normalizeSourcePlatformQueryValue,
@@ -320,6 +321,7 @@ export const WorkloadsFilter: Component<WorkloadsFilterProps> = (props) => {
         onBeforeAutoFocus: props.onBeforeAutoFocus,
       }}
       searchTrailing={props.searchTrailing}
+      folded={() => foldsFilters(props.inventoryStats?.().total ?? Infinity)}
       filters={buildFilters()}
       showAddFilterLabel={false}
       leadingControls={

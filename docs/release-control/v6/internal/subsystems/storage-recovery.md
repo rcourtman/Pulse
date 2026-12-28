@@ -11232,6 +11232,9 @@ unchanged, and they appear as soon as a system reports.
 The optional pages are Patrol and Summary only. Storage and backup pages are never left out, and
 no offer replaces a storage or backup problem.
 
+Storage and backup tables keep search in view while their filters are folded on a short list. A
+start without setup writes system settings only, and never touches recovery data.
+
 ### Proxmox gains an Updates section (27 December 2026)
 
 `ProxmoxPageSurface.tsx` adds an **Updates** section after its existing ones, only where the

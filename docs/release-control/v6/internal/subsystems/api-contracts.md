@@ -13947,6 +13947,12 @@ and `summary` are accepted. `POST /api/system/settings/update` takes the same ob
 and changes only the pages it names. `TestQuickSetupMarksANewInstall` and
 `TestAddedPagesChangeOneAtATime` pin this.
 
+An install whose login the deployment already set never runs quick setup, so the
+router starts it simple on its first start instead, with the same two values.
+Demo, sample-data and hosted installs are left out, and so is any data directory
+that was there before. `TestStartsWithoutSetup` pins this. No route or payload
+changes.
+
 Authenticated app bootstrap needs those values for every role. It must not read
 them from `GET /api/system/settings`, whose `RequireAdmin` plus `settings:read`
 guard protects the complete system settings object, including origin, public

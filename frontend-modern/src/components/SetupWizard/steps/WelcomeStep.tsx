@@ -2,7 +2,10 @@ import { Component, createEffect, createSignal, onCleanup, onMount, For, Show } 
 import { t } from '@/i18n';
 import { showError, showSuccess } from '@/utils/toast';
 import { apiFetch } from '@/utils/apiClient';
+import { isFeatureAvailable } from '@/utils/featureReleases';
+import { FilterButtonGroup } from '@/components/shared/FilterButtonGroup';
 import { copyToClipboard } from '@/utils/clipboard';
+import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { PulseBrandMark } from '@/components/Brand/PulseBrandMark';
 import { PRIVACY_DOC_URL } from '@/utils/docsLinks';
@@ -64,6 +67,37 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
     },
   ];
 
+  const simple = () => isFeatureAvailable('simpleStart');
+  const words = () => {
+    const plain = simple();
+    return {
+      missing: t(
+        plain ? 'setup.welcome.simple.missing' : 'setup.welcome.error.missingBootstrapToken',
+      ),
+      snapshot: t(plain ? 'setup.welcome.simple.snapshot' : 'setup.welcome.error.snapshotPaste'),
+      invalid: t(
+        plain ? 'setup.welcome.simple.invalid' : 'setup.welcome.error.invalidBootstrapToken',
+      ),
+      unavailable: t(
+        plain ? 'setup.welcome.simple.unavailable' : 'setup.welcome.error.validationUnavailable',
+      ),
+      code: t(plain ? 'setup.welcome.simple.code' : 'setup.welcome.placeholder.bootstrapToken'),
+      verifying: t(
+        plain ? 'setup.welcome.simple.verifying' : 'setup.welcome.action.verifyingToken',
+      ),
+      verify: t(plain ? 'setup.welcome.simple.verify' : 'setup.welcome.action.verifyToken'),
+    };
+  };
+  const [installedAs, setInstalledAs] = createSignal('host');
+  const installOptions = () => [
+    { value: 'host', label: t('setup.welcome.simple.direct') },
+    { value: 'docker', label: 'Docker' },
+    { value: 'container-console', label: t('setup.welcome.simple.console') },
+    { value: 'lxc', label: 'Proxmox LXC' },
+  ];
+  const shownCommands = () =>
+    simple() ? bootstrapCommands().filter(({ id }) => id === installedAs()) : bootstrapCommands();
+
   const copyCommand = async (id: string, command: string) => {
     const copied = await copyToClipboard(command);
     if (copied) {
@@ -97,8 +131,6 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
     }
   };
 
-  const snapshotPasteHelp = () => t('setup.welcome.error.snapshotPaste');
-
   const handleUnlock = async () => {
     if (unlockInFlight) {
       return;
@@ -106,11 +138,11 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
 
     const trimmedToken = props.bootstrapToken.trim();
     if (!trimmedToken) {
-      setTokenError(t('setup.welcome.error.missingBootstrapToken'));
+      setTokenError(words().missing);
       return;
     }
     if (looksLikeBootstrapTokenSnapshot(trimmedToken)) {
-      setTokenError(snapshotPasteHelp());
+      setTokenError(words().snapshot);
       return;
     }
 
@@ -131,10 +163,10 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
       if (!response.ok) {
         setTokenError(
           response.status === 401
-            ? t('setup.welcome.error.invalidBootstrapToken')
+            ? words().invalid
             : response.status === 429
               ? t('setup.welcome.error.tooManyAttempts')
-              : t('setup.welcome.error.validationUnavailable'),
+              : words().unavailable,
         );
         return;
       }
@@ -142,12 +174,21 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
       props.setIsUnlocked(true);
       props.onNext();
     } catch (_error) {
-      setTokenError(t('setup.welcome.error.validationUnavailable'));
+      setTokenError(words().unavailable);
     } finally {
       unlockInFlight = false;
       setIsValidating(false);
     }
   };
+
+  const usageStatistics = () => (
+    <>
+      {t('setup.welcome.telemetryNotice.description')}{' '}
+      <ExternalTextLink href={PRIVACY_DOC_URL} variant="muted">
+        {t('setup.welcome.telemetryNotice.detailsLink')}
+      </ExternalTextLink>
+    </>
+  );
 
   return (
     <div class="text-center relative">
@@ -156,51 +197,79 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
         <h1 class="text-3xl sm:text-4xl font-bold tracking-tight text-base-content mb-3">
           {t('setup.welcome.hero.title')}
         </h1>
-        <p class="text-base text-muted max-w-xl mx-auto">
-          {t('setup.welcome.hero.stepsIntro')}{' '}
-          <span class="text-base-content font-medium">{t('setup.welcome.hero.step.unlock')}</span>,{' '}
-          <span class="text-base-content font-medium">{t('setup.welcome.hero.step.admin')}</span>,{' '}
-          {t('setup.welcome.hero.stepsThen')}{' '}
-          <span class="text-base-content font-medium">{t('setup.welcome.hero.step.source')}</span>.
-        </p>
-        <p class="text-sm text-muted max-w-xl mx-auto mt-2">
-          <span>{t('setup.welcome.hero.coverage')}</span>
-        </p>
+        <Show when={simple()}>
+          <p class="text-base text-muted max-w-xl mx-auto">{t('setup.welcome.simple.intro')}</p>
+        </Show>
+        <Show when={!simple()}>
+          <p class="text-base text-muted max-w-xl mx-auto">
+            {t('setup.welcome.hero.stepsIntro')}{' '}
+            <span class="text-base-content font-medium">{t('setup.welcome.hero.step.unlock')}</span>
+            ,{' '}
+            <span class="text-base-content font-medium">{t('setup.welcome.hero.step.admin')}</span>,{' '}
+            {t('setup.welcome.hero.stepsThen')}{' '}
+            <span class="text-base-content font-medium">{t('setup.welcome.hero.step.source')}</span>
+            .
+          </p>
+          <p class="text-sm text-muted max-w-xl mx-auto mt-2">
+            <span>{t('setup.welcome.hero.coverage')}</span>
+          </p>
+        </Show>
       </div>
 
-      <div class="mb-6 max-w-2xl mx-auto rounded-md border border-border bg-surface px-4 py-3 text-left">
-        <div class="flex items-start gap-3">
-          <ShieldCheck class="mt-0.5 h-4 w-4 shrink-0 text-blue-500" strokeWidth={2} />
-          <div class="min-w-0">
-            <p class="text-sm font-medium text-base-content">
-              {t('setup.welcome.telemetryNotice.title')}
-            </p>
-            <p class="mt-1 text-xs leading-5 text-muted">
-              {t('setup.welcome.telemetryNotice.description')}{' '}
-              <ExternalTextLink href={PRIVACY_DOC_URL} variant="muted">
-                {t('setup.welcome.telemetryNotice.detailsLink')}
-              </ExternalTextLink>
-            </p>
+      <Show when={!simple()}>
+        <div class="mb-6 max-w-2xl mx-auto rounded-md border border-border bg-surface px-4 py-3 text-left">
+          <div class="flex items-start gap-3">
+            <ShieldCheck class="mt-0.5 h-4 w-4 shrink-0 text-blue-500" strokeWidth={2} />
+            <div class="min-w-0">
+              <p class="text-sm font-medium text-base-content">
+                {t('setup.welcome.telemetryNotice.title')}
+              </p>
+              <p class="mt-1 text-xs leading-5 text-muted">{usageStatistics()}</p>
+            </div>
           </div>
         </div>
-      </div>
+      </Show>
 
       <Show when={!props.isUnlocked}>
         <div class="p-6 sm:p-8 max-w-2xl mx-auto bg-surface border border-border rounded-md text-left">
           <h3 class="text-lg font-semibold text-base-content mb-2 tracking-tight">
             {t('setup.welcome.unlockTitle')}
           </h3>
-          <p class="text-sm text-muted mb-5">{t('setup.welcome.deploymentHint.choose')}</p>
+          <Show
+            when={simple()}
+            fallback={
+              <p class="text-sm text-muted mb-5">{t('setup.welcome.deploymentHint.choose')}</p>
+            }
+          >
+            <div class="mb-4 space-y-2">
+              <p class="text-sm text-base-content">{t('setup.welcome.simple.choose')}</p>
+              <FilterButtonGroup
+                class="max-w-full flex-wrap"
+                options={installOptions().map((option) => ({
+                  ...option,
+                  // Phones would otherwise show only the last word.
+                  visualLabel: option.label,
+                }))}
+                value={installedAs()}
+                onChange={setInstalledAs}
+                variant="settings"
+                ariaLabel={t('setup.welcome.simple.choose')}
+              />
+              <p class="pt-2 text-sm text-muted">{t('setup.welcome.simple.run')}</p>
+            </div>
+          </Show>
 
           <div class="mb-5 space-y-2">
-            <For each={bootstrapCommands()}>
+            <For each={shownCommands()}>
               {(item) => (
                 <div class="bg-page rounded-md border border-border-subtle px-3 py-2.5">
                   <div class="mb-1.5 text-[11px] font-semibold text-muted">{item.label}</div>
                   <div class="flex items-center justify-between gap-3 font-mono text-sm text-emerald-700 dark:text-emerald-400">
                     <div class="flex min-w-0 items-center space-x-3 overflow-x-auto scrollbar-hide">
                       <Terminal class="h-4 w-4 shrink-0" />
-                      <code class="whitespace-nowrap select-all">{item.command}</code>
+                      <code class={`select-all ${simple() ? 'break-words' : 'whitespace-nowrap'}`}>
+                        {item.command}
+                      </code>
                     </div>
                     <button
                       onClick={() => void copyCommand(item.id, item.command)}
@@ -217,12 +286,14 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
             </For>
           </div>
 
-          <div class="mb-5 text-left">
-            <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">
-              {t('setup.welcome.tokenHelp.title')}
+          <Show when={!simple()}>
+            <div class="mb-5 text-left">
+              <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                {t('setup.welcome.tokenHelp.title')}
+              </div>
+              <p class="mt-1 text-sm text-muted">{t('setup.welcome.tokenHelp.generic')}</p>
             </div>
-            <p class="mt-1 text-sm text-muted">{t('setup.welcome.tokenHelp.generic')}</p>
-          </div>
+          </Show>
 
           <div class="space-y-3">
             <input
@@ -235,8 +306,8 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
               }}
               onKeyDown={(e) => e.key === 'Enter' && void handleUnlock()}
               class="w-full px-5 py-3.5 bg-surface border border-border rounded-md text-base-content placeholder-slate-400 focus:outline-hidden focus:ring-0 focus:border-blue-500 transition-colors font-mono"
-              placeholder={t('setup.welcome.placeholder.bootstrapToken')}
-              aria-label={t('setup.welcome.placeholder.bootstrapToken')}
+              placeholder={words().code}
+              aria-label={words().code}
               aria-invalid={Boolean(tokenError())}
               aria-describedby="setup-token-error"
             />
@@ -249,10 +320,12 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
             >
               {tokenError()}
             </p>
-            <p class="text-xs text-muted">{t('setup.welcome.tokenHelp.afterVerify')}</p>
+            <Show when={!simple()}>
+              <p class="text-xs text-muted">{t('setup.welcome.tokenHelp.afterVerify')}</p>
+            </Show>
             <Show when={!tokenError() && looksLikeBootstrapTokenSnapshot(props.bootstrapToken)}>
               <p class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-                {snapshotPasteHelp()}
+                {words().snapshot}
               </p>
             </Show>
 
@@ -263,35 +336,24 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
             >
               {isValidating() ? (
                 <>
-                  <svg
-                    class="animate-spin -ml-1 mr-2 h-5 w-5 text-white"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      class="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      stroke-width="4"
-                    ></circle>
-                    <path
-                      class="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                    ></path>
-                  </svg>
-                  {t('setup.welcome.action.verifyingToken')}
+                  <LoadingSpinner size="button" class="-ml-1 mr-2" />
+                  {words().verifying}
                 </>
               ) : (
                 <>
-                  {t('setup.welcome.action.verifyToken')} <span>→</span>
+                  {words().verify} <span>→</span>
                 </>
               )}
             </button>
           </div>
         </div>
+      </Show>
+
+      <Show when={simple()}>
+        <details class="mx-auto mt-6 max-w-2xl text-left text-xs text-muted">
+          <summary class="cursor-pointer text-center">{t('setup.welcome.simple.usage')}</summary>
+          <p class="mt-2 leading-5">{usageStatistics()}</p>
+        </details>
       </Show>
 
       <Show when={props.isUnlocked}>

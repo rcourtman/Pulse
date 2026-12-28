@@ -12788,6 +12788,15 @@ A page the server does not list always shows, so installs already in
 use keep every page. Proof: `optionalPages.test.ts`, `NextAddition.test.tsx`,
 `AppLayout.test.tsx` and `settingsArchitecture.test.ts`.
 
+`startedSimple.ts` is the one rule for whether an install started simple. On one,
+`SettingsPageShell.tsx` lists the few settings `shortSettings.ts` names, with a button for the
+rest. Search always covers every page, and the page somebody is on stays listed. `FilterBar` takes
+`folded`, which keeps everything but search behind one **Filters** button on desktop. A filter
+that is set, or a leading control, always shows, so nothing narrows a list unseen. Tables fold
+below 12 rows. The unlock page and these labels are in all four catalogs. Proof:
+`shortSettings.test.tsx`, `startedSimple.test.ts`, `FilterBar.test.tsx`, `FilterToolbar.test.tsx`
+and `i18n.test.ts`.
+
 ### Pages leave the header (27 December 2026)
 
 The header holds the brand and the session controls, never a page. On phones Summary, the Map

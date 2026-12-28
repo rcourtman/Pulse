@@ -11,6 +11,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -269,6 +270,7 @@ type Config struct {
 	AuthPass                          string           `envconfig:"PULSE_AUTH_PASS"`
 	authUserFromEnvironment           bool             // PULSE_AUTH_USER was already in the process environment at load
 	authPassFromEnvironment           bool             // PULSE_AUTH_PASS was already in the process environment at load
+	NewInstall                        bool             `json:"-"`                              // This start created the data directory's settings and encryption key
 	DemoMode                          bool             `envconfig:"DEMO_MODE" default:"false"` // Read-only demo mode
 	AllowedOrigins                    string           `envconfig:"ALLOWED_ORIGINS" default:"*"`
 	HideLocalLogin                    bool             `envconfig:"PULSE_AUTH_HIDE_LOCAL_LOGIN" default:"false"`
@@ -974,6 +976,11 @@ func load(initLogging bool) (*Config, error) {
 
 	cfg.Discovery = DefaultDiscoveryConfig()
 
+	// The first start creates the encryption key and system.json. Only a data
+	// directory with neither is new; one with either may have been in use.
+	_, keyErr := os.Lstat(filepath.Join(dataDir, ".encryption.key"))
+	hadNoKey := errors.Is(keyErr, os.ErrNotExist)
+
 	// Initialize persistence
 	persistence := NewConfigPersistence(dataDir)
 	if persistence != nil {
@@ -1015,6 +1022,8 @@ func load(initLogging bool) (*Config, error) {
 			defaultSettings.ConnectionTimeout = int(cfg.ConnectionTimeout.Seconds())
 			if err := persistence.InitializeSystemSettings(*defaultSettings); err != nil {
 				log.Warn().Err(err).Msg("Failed to create default system.json")
+			} else {
+				cfg.NewInstall = hadNoKey
 			}
 			if winning, readErr := persistence.LoadSystemSettingsQuiet(); readErr != nil {
 				cfg.TelemetryEnabled = false

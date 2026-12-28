@@ -6464,6 +6464,12 @@ unknown pages are refused. Any signed-in viewer can read the page names and true
 values. They grant no access: a page left out of the navigation keeps its route and permissions.
 Proof: `TestAddedPagesChangeOneAtATime` and `systemSettings.test.ts`.
 
+`Config.NewInstall` is true only for the start that created both the encryption key and
+`system.json`. Losing one of them does not make an install in use look new. It is never read from
+or written to a file, and decides only which pages a login set by the deployment starts with. The
+shorter unlock page keeps the usage statistics notice before setup, with its full text one press
+away. Proof: `TestLoadRecognisesOnlyAnEmptyDataDirectoryAsNew` and `WelcomeStep.test.tsx`.
+
 ### Live readers keep only the access their person still has (26 December 2026)
 
 - A live stream opened by a signed-in person applies its route's administrator rule again

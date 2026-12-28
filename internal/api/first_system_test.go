@@ -185,3 +185,29 @@ func TestAddedPagesChangeOneAtATime(t *testing.T) {
 		t.Fatal("merging must not change the saved settings in place")
 	}
 }
+
+func TestStartsWithoutSetup(t *testing.T) {
+	login := config.Config{NewInstall: true, AuthUser: "admin", AuthPass: "hash"}
+	for name, tc := range map[string]struct {
+		change func(*Router)
+		want   bool
+	}{
+		"login from the deployment": {func(*Router) {}, true},
+		"proxy login": {func(r *Router) {
+			r.config.AuthUser, r.config.AuthPass, r.config.ProxyAuthSecret = "", "", "secret"
+		}, true},
+		"waits for setup": {func(r *Router) { r.config.AuthPass = "" }, false},
+		"already in use":  {func(r *Router) { r.config.NewInstall = false }, false},
+		"demo":            {func(r *Router) { r.config.DemoMode = true }, false},
+		"hosted":          {func(r *Router) { r.hostedMode = true }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := login
+			router := &Router{config: &cfg}
+			tc.change(router)
+			if got := router.startsWithoutSetup(); got != tc.want {
+				t.Fatalf("startsWithoutSetup() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
