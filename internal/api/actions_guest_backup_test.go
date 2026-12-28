@@ -74,3 +74,23 @@ func TestContract_ActionReviewShowsTheLastBackupOfAGuest(t *testing.T) {
 		t.Errorf("a check changes nothing: %+v", backup)
 	}
 }
+
+func TestActionBackupRequiresUniqueAgentEvenOffline(t *testing.T) {
+	for _, first := range []unified.ResourceStatus{unified.StatusOnline, unified.StatusOffline} {
+		registry := unified.NewRegistry(nil)
+		agent := func(id string, status unified.ResourceStatus) unified.Resource {
+			return unified.Resource{ID: id, Type: unified.ResourceTypeAgent, Name: id, Status: status, LastSeen: time.Now(), Identity: unified.ResourceIdentity{MachineID: id}, Sources: []unified.DataSource{unified.SourceAgent}, Agent: &unified.AgentData{AgentID: id, Hostname: id, LinkedVMID: "vm"}}
+		}
+		vm := unified.Resource{ID: "vm", Name: "vm", Type: unified.ResourceTypeVM, Sources: []unified.DataSource{unified.SourceProxmox}, Proxmox: &unified.ProxmoxData{SourceID: "vm", VMID: 120, LastBackup: time.Now()}}
+		registry.IngestResources([]unified.Resource{vm, agent("one", first), agent("two", unified.StatusOffline)})
+		for _, id := range []string{"one", "two"} {
+			got := projectActionAudit(unified.ActionAuditRecord{State: unified.ActionStatePending, Request: unified.ActionRequest{ResourceID: id, CapabilityName: hostPackageUpdateCapability}}, registry)
+			if got.Resource == nil || got.Resource.GuestBackup != nil {
+				t.Errorf("%s %s: %+v", first, id, got.Resource)
+			}
+		}
+		if agents := newPatrolUpdateRegistry(registry).agentsInside(vm); len(agents) != 1 || first == unified.StatusOnline && agents[0].ID != "one" {
+			t.Errorf("dispatch selection: %+v", agents)
+		}
+	}
+}

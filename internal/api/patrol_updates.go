@@ -95,7 +95,15 @@ func (r *patrolUpdateRegistry) runsProxmox(resource unified.Resource) bool {
 // agentsInside lists the agents that Pulse links to a guest. One that stopped
 // reporting counts only when there is no other.
 func (r *patrolUpdateRegistry) agentsInside(guest unified.Resource) []unified.Resource {
-	var online, silent []unified.Resource
+	online, silent := r.linkedAgents(guest)
+	if len(online) > 0 {
+		return online
+	}
+	return silent[:min(len(silent), 1)]
+}
+
+// A silent agent still matters when deciding whose backup to show.
+func (r *patrolUpdateRegistry) linkedAgents(guest unified.Resource) (online, silent []unified.Resource) {
 	for _, agent := range r.ListByType(unified.ResourceTypeAgent) {
 		if agent.Agent == nil {
 			continue
@@ -114,10 +122,7 @@ func (r *patrolUpdateRegistry) agentsInside(guest unified.Resource) []unified.Re
 			}
 		}
 	}
-	if len(online) > 0 {
-		return online
-	}
-	return silent[:min(len(silent), 1)]
+	return online, silent
 }
 
 // target finds what installs updates for a resource, or says why nothing does.
