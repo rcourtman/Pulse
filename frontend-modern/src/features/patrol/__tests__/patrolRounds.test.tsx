@@ -462,15 +462,7 @@ describe('what Patrol checks', () => {
     });
 
     await show(PatrolChecksPanel, data);
-    expect(cells('disk')).toEqual([
-      'Disk space',
-      '1 needs you1 not checked',
-      '1',
-      '-',
-      '1',
-      '2',
-      '',
-    ]);
+    expect(cells('disk')).toEqual(['Disk space', '1 needs you1 not checked', '1', '-', '1', '2']);
     fireEvent.click(within(checkRow('disk')).getByRole('button'));
     const detail = document.getElementById(
       within(checkRow('disk')).getByRole('button').getAttribute('aria-controls')!,
