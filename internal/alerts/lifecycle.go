@@ -27,8 +27,9 @@ func (m *Manager) Stop() {
 			m.historyManager.Stop()
 		}
 
-		// Save active alerts before stopping
-		if err := m.SaveActiveAlerts(); err != nil {
+		// Flush both SQLite and the complete compatibility mirror on clean
+		// shutdown so downgrades and recreated-DB restarts see the latest state.
+		if err := m.saveActiveAlerts(true); err != nil {
 			log.Error().Err(err).Msg("Failed to save active alerts on stop")
 		}
 
