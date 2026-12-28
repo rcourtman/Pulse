@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "30d126bede286f0d6f4411efbd2834b485dc58f3",
+  "verified_at": "2026-12-28T08:51:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/useAlertDeliveryPausedReason.ts",
+    "frontend-modern/src/pages/Alerts.tsx",
+    "frontend-modern/src/stores/alertsActivation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/useAlertDeliveryPausedReason.ts": "7d7abca7b7db36713e71866b1fc56e64f26d6bcb0f80ea949a1a188357e41e4f",
+    "frontend-modern/src/pages/Alerts.tsx": "71de77460915ce47016c54c0f5dacf09f3418f520252c737d4cdb8950fccacb2",
+    "frontend-modern/src/stores/alertsActivation.ts": "33c699fee658e18c692a8ff2958720f3830a85e6cc226b5cff1327347f72be25"
+  },
+  "routes": [
+    "/alerts",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Alerts Overview with detection switched off (enabled=false, activationState=active) at 1280x900 light, 1280x900 dark, and 390x844 light",
+    "Alerts Notifications with delivery paused (enabled=true, activationState=pending_review) and POST /api/alerts/activate returning HTTP 500 at 1280x900 light and 390x844 light"
+  ],
+  "interactions": [
+    "Click Turn on delivery in AlertDeliveryPausedCard when alert detection is switched off; confirm PUT /api/alerts/config {enabled:true} re-enables alerting, clears the paused banner and Alerting is paused state, switches Send notifications on, and shows the enabled toast",
+    "Click Turn on delivery in AlertDeliveryPausedCard on Notifications when POST /api/alerts/activate returns HTTP 500; confirm error toast appears, paused banner stays visible, and Turn on delivery remains enabled for retry"
+  ]
+}

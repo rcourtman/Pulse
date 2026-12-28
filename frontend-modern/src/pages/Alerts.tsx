@@ -11,7 +11,6 @@ import {
 import type { JSX } from 'solid-js';
 
 import { useLocation, useNavigate } from '@solidjs/router';
-import { logger } from '@/utils/logger';
 import { t } from '@/i18n';
 import { Card } from '@/components/shared/Card';
 import { Button } from '@/components/shared/Button';
@@ -20,18 +19,11 @@ import { hasUnsavedWebhookDraft } from '@/components/Alerts/webhookDraft';
 import { useUnsavedChangesGuard } from '@/components/shared/useUnsavedChangesGuard';
 import { useActiveHorizontalRailItemVisibility } from '@/components/shared/useActiveHorizontalRailItemVisibility';
 
-import { notificationStore } from '@/stores/notifications';
 import Calendar from 'lucide-solid/icons/calendar';
 
 import { useWebSocket } from '@/contexts/appRuntime';
 import { useResources } from '@/hooks/useResources';
-import {
-  getAlertActivationFailure,
-  getAlertActivationPresentation,
-  getAlertActivationSuccess,
-  getAlertDeactivationFailure,
-  getAlertDeactivationSuccess,
-} from '@/utils/alertActivationPresentation';
+import { getAlertActivationPresentation } from '@/utils/alertActivationPresentation';
 import {
   getAlertsTabGroups,
   getAlertsMobileTabClass,
@@ -73,6 +65,7 @@ import { OverviewTab } from '@/features/alerts/OverviewTab';
 import { HistoryTab } from '@/features/alerts/tabs/HistoryTab';
 import { notificationSetupRequested } from '@/features/alerts/notificationSetup/notificationSetupModel';
 import { pathForTab, tabFromPath, type AlertTab, type Override } from '@/features/alerts/types';
+import { useAlertDeliveryToggle } from '@/features/alerts/useAlertDeliveryPausedReason';
 
 const ActionsSection = lazy(() => import('@/pages/Actions'));
 const NotificationSetupDialog = lazy(
@@ -106,14 +99,10 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
     () => !readOnlySession() && sessionCanWriteAlertPolicy(),
   );
   const [workspaceRevision, setWorkspaceRevision] = createSignal(0);
-  let disposed = false;
   const unsubscribeWorkspace = eventBus.on('org_switched', () => {
     setWorkspaceRevision((revision) => revision + 1);
   });
-  onCleanup(() => {
-    disposed = true;
-    unsubscribeWorkspace();
-  });
+  onCleanup(unsubscribeWorkspace);
   // A copied status with the same facts must preserve drafts and focus. A new
   // reader must never inherit destination credentials or an in-flight editor.
   const configurationReader = createMemo(() => {
@@ -146,31 +135,7 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
     }),
   );
 
-  const handleNotificationDeliveryChange = async (enable: boolean) => {
-    if (alertsActivation.isLoading() || !canToggleNotificationDelivery()) return;
-    const revision = workspaceRevision();
-    const orgID = getOrgID();
-    const ownsFeedback = () =>
-      !disposed &&
-      workspaceRevision() === revision &&
-      getOrgID() === orgID &&
-      canToggleNotificationDelivery();
-    const successMessage = enable ? getAlertActivationSuccess : getAlertDeactivationSuccess;
-    const failureMessage = enable ? getAlertActivationFailure : getAlertDeactivationFailure;
-    try {
-      const success = await (enable ? alertsActivation.activate() : alertsActivation.deactivate());
-      if (!ownsFeedback()) return;
-      if (success) {
-        notificationStore.success(successMessage());
-      } else {
-        notificationStore.error(failureMessage());
-      }
-    } catch (error) {
-      if (!ownsFeedback()) return;
-      logger.error('Failed to change alert notification delivery', error);
-      notificationStore.error(failureMessage());
-    }
-  };
+  const handleNotificationDeliveryChange = useAlertDeliveryToggle(canToggleNotificationDelivery);
 
   const [activeTab, setActiveTab] = createSignal<AlertTab>(tabFromPath(location.pathname));
   const [overviewOverrides, setOverviewOverrides] = createSignal<Override[]>([]);
