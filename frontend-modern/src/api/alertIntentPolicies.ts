@@ -1,4 +1,4 @@
-import { apiFetchJSON } from '@/utils/apiClient';
+import { apiFetchJSON, type APIContextOptions } from '@/utils/apiClient';
 
 const ALERT_INTENT_POLICIES_PATH = '/api/alerts/intent-policies';
 
@@ -64,12 +64,18 @@ export interface AlertIntentPolicyPreview {
 }
 
 export class AlertIntentPoliciesAPI {
-  static async get(): Promise<AlertIntentPolicyDocument> {
-    return apiFetchJSON(ALERT_INTENT_POLICIES_PATH);
+  static async get(options?: APIContextOptions): Promise<AlertIntentPolicyDocument> {
+    return options
+      ? apiFetchJSON(ALERT_INTENT_POLICIES_PATH, options)
+      : apiFetchJSON(ALERT_INTENT_POLICIES_PATH);
   }
 
-  static async update(document: AlertIntentPolicyDocument): Promise<AlertIntentPolicyDocument> {
+  static async update(
+    document: AlertIntentPolicyDocument,
+    options?: APIContextOptions,
+  ): Promise<AlertIntentPolicyDocument> {
     return apiFetchJSON(ALERT_INTENT_POLICIES_PATH, {
+      ...options,
       method: 'PUT',
       body: JSON.stringify(document),
     });
@@ -77,8 +83,10 @@ export class AlertIntentPoliciesAPI {
 
   static async preview(
     request: AlertIntentPolicyPreviewRequest,
+    options?: APIContextOptions,
   ): Promise<AlertIntentPolicyPreview> {
     return apiFetchJSON(`${ALERT_INTENT_POLICIES_PATH}/preview`, {
+      ...options,
       method: 'POST',
       body: JSON.stringify(request),
     });

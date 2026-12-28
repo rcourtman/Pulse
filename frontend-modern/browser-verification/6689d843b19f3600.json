@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "84d53f72088a707b4ddcc741c43874ca0aaccaa6",
+  "verified_at": "2026-12-28T10:08:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/alertIntentPolicies.ts",
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/alertIntentPolicies.ts": "101e131f28550706f025ac541a2a5b666b369e546e707586d99eb6598cef03ae",
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx": "5a1934c79a7792975b8566541a3510a4903670627a289734f6daadfc0345934f"
+  },
+  "routes": [
+    "/alerts/thresholds"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Alert delays and exceptions panel expanded in light and dark themes on desktop (1280x900) and light theme on mobile (390x844)",
+    "Preview with backup active toggled off after viewing a Held back as expected verdict",
+    "Delayed in-flight preview during Resource switch (database -> web-app) and Signal switch (Offline / powered off -> CPU threshold)",
+    "Saved defaults confirmation replaced cleanly by an inline error when a subsequent preview request fails"
+  ],
+  "interactions": [
+    "Expanded Alert delays and exceptions, enabled Preview with backup active, ran Preview current policy, then unchecked Preview with backup active and verified the stale Held back as expected verdict cleared immediately",
+    "Started a delayed preview on database, switched Resource to web-app mid-flight in dark mode, verified Preview current policy re-enabled immediately and ignored database's late settlement",
+    "Started a delayed offline preview on mobile (390x844), switched Signal to CPU threshold mid-flight, re-ran Preview current policy, and verified Would activate alert rendered cleanly with zero horizontal overflow while dropping the stale backup verdict",
+    "Saved defaults then triggered a 500 preview error and verified the error callout replaced the prior Defaults saved confirmation"
+  ]
+}
