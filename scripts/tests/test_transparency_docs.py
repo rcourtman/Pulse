@@ -23,15 +23,16 @@ class TransparencyDocsTest(unittest.TestCase):
     def test_disclosure_summarises_the_train_and_links_the_full_rules(self):
         for path, text in self.documents():
             with self.subTest(document=path):
-                self.assertIn("Releases follow a fixed weekly train", text)
+                self.assertIn("Releases follow a fixed three-week train", text)
                 self.assertIn("betas every two days", text)
                 self.assertIn(
                     "release candidate cut from a published beta after at least 24 hours of public testing",
                     text,
                 )
-                self.assertIn("soaks for 24 hours and is promoted unchanged to stable", text)
+                self.assertIn("soaks for seven days and is promoted unchanged to stable", text)
                 self.assertIn("unless a `release-blocker` issue stops it", text)
-                self.assertIn("Stable patches are not yet available", text)
+                self.assertIn("Urgent fixes for the current stable can ship sooner as a stable patch", text)
+                self.assertNotIn("Stable patches are not yet available", text)
                 self.assertIn("[limited stable patches](RELEASE_PROCESS.md#limited-stable-patches)", text)
                 self.assertIn("[Releases and update channels](RELEASE_PROCESS.md)", text)
                 self.assertNotIn("daily betas", text)
@@ -45,8 +46,8 @@ class TransparencyDocsTest(unittest.TestCase):
             path = ROOT / directory / "RELEASE_PROCESS.md"
             text = " ".join(path.read_text(encoding="utf-8").split()).replace("**", "")
             with self.subTest(document=path):
-                self.assertIn("seven days after the last minor stable release", text)
-                self.assertIn("one day earlier", text)
+                self.assertIn("21 days after the last minor stable release", text)
+                self.assertIn("seven days earlier", text)
                 self.assertIn("Nothing brings that cut forward", text)
                 self.assertIn("an important fix ships in the next beta", text)
                 self.assertIn("latest published beta of that minor that has been public for at least 24 hours", text)
@@ -54,7 +55,7 @@ class TransparencyDocsTest(unittest.TestCase):
                 self.assertIn("does not replace a soaking candidate or bring stable publication forward", text)
                 self.assertIn("Once an RC is published, that version never goes back to beta", text)
                 self.assertIn("starts from the published RC and includes only reviewed fixes", text)
-                self.assertIn("same required checks and a new full 24-hour soak", text)
+                self.assertIn("same required checks and a new full seven-day soak", text)
                 self.assertNotIn("Every replacement goes through a new beta", text)
                 self.assertNotIn("can bring", text)
 
@@ -77,12 +78,12 @@ class TransparencyDocsTest(unittest.TestCase):
             text,
         )
 
-    def test_patch_policy_is_not_claimed_as_available_delivery(self):
+    def test_patch_policy_separates_a_label_from_an_available_update(self):
         for directory in ("docs", "frontend-modern/public/docs"):
             path = ROOT / directory / "RELEASE_PROCESS.md"
             text = " ".join(path.read_text(encoding="utf-8").split()).replace("**", "")
             with self.subTest(document=path):
-                self.assertIn("As of 27 October 2026, stable patches are not yet available", text)
+                self.assertIn("An issue label or a fix on `main` is not an available update", text)
                 self.assertIn("stable-regression", text)
                 self.assertIn("eligible repairs already merged to `main`", text)
                 self.assertIn("release metadata and publication support", text)
@@ -99,8 +100,8 @@ class TransparencyDocsTest(unittest.TestCase):
                     "security vulnerability or loses data",
                     "not a fast track for other bugs or feature requests",
                     "patch delivery is not guaranteed for every labelled issue",
-                    "promoted unchanged after its required soak",
-                    "never delays or replaces the weekly minor candidate",
+                    "promoted unchanged after its required soak of 24 hours",
+                    "never delays or replaces the minor candidate",
                     "does not move the next minor's date",
                     "Only the current stable can be patched",
                     "You do not need to install a preview to report a stable regression",

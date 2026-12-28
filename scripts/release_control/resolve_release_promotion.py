@@ -25,11 +25,11 @@ SEMVER_PUBLISHED_PRERELEASE_RE = re.compile(
 SEMVER_RC_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)-rc\.(\d+)$")
 MIN_PRERELEASE_OBSERVATION_HOURS = 24
 # Release train (RELEASE_PROMOTION_POLICY.md, "Release Train"): since the
-# founder direction of 28 September 2026 every candidate, minor or patch, soaks
-# for 24 hours. Few installs run previews, so a longer soak saw little more
-# than the first day while keeping stable users on an older build.
+# founder direction of 28 December 2026 a minor's last candidate soaks for seven
+# days without changes. A day gave testers too little time to find problems.
+# A stable patch carries only urgent fixes and keeps the 24-hour soak.
 MIN_STABLE_SOAK_HOURS = 24
-MIN_MINOR_STABLE_SOAK_HOURS = 24
+MIN_MINOR_STABLE_SOAK_HOURS = 168
 RELEASE_TRAIN_MIN_VERSION = (6, 5, 0)
 # Paths a stable promotion may change relative to its promoted candidate.
 # Everything else is content the candidate never soaked, so the resolver

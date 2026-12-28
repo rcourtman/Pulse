@@ -404,9 +404,9 @@ mutable release. GitHub documents this boundary in
 Do not disable the continuity assertion, reset incident state, replace historical
 assets, or delete/recreate a published release to obtain a passing result.
 
-Recovery belongs to the governed release path: the release train cuts a fresh
-candidate from `main`, which retains its exact source and artifact identities,
-completes the 24-hour soak, and is promoted unchanged under the
+Recovery belongs to the governed release path: the release train publishes a fresh
+candidate, which retains its exact source and artifact identities,
+completes its full soak, and is promoted unchanged under the
 [Release Train policy](../../docs/release-control/v6/internal/RELEASE_PROMOTION_POLICY.md#release-train).
 An immutable prerelease alone does not satisfy those gates. After authorised
 stable activation, require the continuity read-back for the newly advertised
@@ -436,9 +436,8 @@ Use this decision sequence within the existing release authority:
    later replacement, older orphan tags no longer fail that specific check.
    This is supersession, not evidence that the old publication was successful
    or that customers pinned to its container version have migrated.
-3. Repairs ship in a fresh candidate the release train cuts from `main`; the
-   train schedules no patch releases. A fresh candidate restarts the 24-hour
-   soak, and an older immutable RC or green main cannot lend its qualification
+3. Repairs ship in a fresh candidate from the release train. A fresh candidate
+   restarts the full soak, and an older immutable RC or green main cannot lend its qualification
    to changed bytes. Promotion is mechanical: the train promotes the exact
    soaked candidate unless an open `release-blocker` issue stops it, with no
    per-release founder approval. This does not waive qualification, soak or

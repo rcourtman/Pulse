@@ -7,7 +7,7 @@ selection again and admits only release metadata on top, never other main work.
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime
 import json
 from pathlib import Path
 import re
@@ -26,11 +26,6 @@ CONTROLS = (".github/workflows", "scripts/release_control")
 PATCH_TOOL = ("scripts/release_control/stable_patch.py", "scripts/release_control/stable_patch_test.py")
 NEUTRAL = "\n\nContract-Neutral: Mechanical patch assembly; no contract changes."
 SCHEMA = 1
-# Founder direction, 14/26 October: weekly minor, 24-hour candidate soak.
-# This publication fence has no caller-selected cadence or clock override.
-MINOR_CYCLE_SECONDS = 7 * 86400
-MINOR_SOAK_SECONDS = 24 * 3600
-PATCH_MARGIN_SECONDS = 48 * 3600
 REPOSITORY = "rcourtman/Pulse"
 READ_TIMEOUT_SECONDS = 60
 READ_RETRY_DELAYS = (5, 15, 30)
@@ -273,20 +268,14 @@ def activation_check(root: Path, version: str, source_sha: str) -> dict:
     if not isinstance(commit, dict) or commit.get("sha") != receipt["stable_sha"]:
         raise ValueError("published patch base source changed before activation")
     if match.group(4) is None:
-        # The 48-hour rule forbids a NEW patch cut. It must not become an
-        # additional hold on promotion of its already-cut, soaked rc.1.
+        # This promotes an already-cut, soaked rc.1, not a new cut.
         return {"applicable": True, "source_sha": source_sha, "stable_tag": current["tag_name"],
                 "stable_sha": receipt["stable_sha"], "observed_at": time.time(), "new_cut": False}
-    anchor_tag = f"v{major}.{minor}.0"
-    anchor = current if current["tag_name"] == anchor_tag else api(f"releases/tags/{anchor_tag}")
-    due = published_at(anchor, anchor_tag) + MINOR_CYCLE_SECONDS - MINOR_SOAK_SECONDS
-    # Read the time after provider evidence, not before potentially slow reads.
-    observed = time.time()
-    if observed >= due - PATCH_MARGIN_SECONDS:
-        raise ValueError("patch activation is within 48 hours of minor candidate eligibility (or overdue)")
+    # The next minor's candidate does not close this path (28 December 2026). It
+    # soaks for a week or more, and an urgent fix for stable cannot wait for it.
+    # A newer stable still does, above.
     return {"applicable": True, "new_cut": True, "source_sha": source_sha, "stable_tag": current["tag_name"],
-            "stable_sha": receipt["stable_sha"], "observed_at": observed,
-            "not_after": datetime.fromtimestamp(due - PATCH_MARGIN_SECONDS, timezone.utc).isoformat()}
+            "stable_sha": receipt["stable_sha"], "observed_at": time.time()}
 
 
 def main() -> None:

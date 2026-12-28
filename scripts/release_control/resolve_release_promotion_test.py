@@ -573,7 +573,7 @@ class ResolveReleasePromotionTest(unittest.TestCase):
             tag_commit_fn=lambda tag: "rc-commit" if tag == "v6.11.0-rc.1" else "v6100-commit",
             head_descends_from_fn=lambda commit: True,
             release_published_unix_fn=lambda tag: 100,
-            now_unix_fn=lambda: 100 + (25 * 3600),
+            now_unix_fn=lambda: 100 + (168 * 3600),
         )
 
         self.assertEqual(metadata["require_windows_signing"], "true")
@@ -870,7 +870,7 @@ class ResolveReleasePromotionTest(unittest.TestCase):
 
 
 class ReleaseTrainPromotionTest(unittest.TestCase):
-    """The release train: a stable ships its exact candidate after a 24-hour soak."""
+    """The release train: a stable ships its exact candidate after its full soak."""
 
     def promote(self, version: str, **overrides):
         promoted = f"{version}-rc.1"
@@ -1043,7 +1043,7 @@ class ReleaseTrainPromotionTest(unittest.TestCase):
         self.assertEqual(metadata["hotfix_exception"], "true")
 
     def test_repaired_candidate_restarts_full_publication_soak(self) -> None:
-        for version, hours in (("6.5.0", 24), ("6.5.1", 24), ("6.4.5", 24)):
+        for version, hours in (("6.5.0", 168), ("6.5.1", 24), ("6.4.5", 24)):
             tag = f"v{version}-rc.2"
             observed = []
             def publication(candidate):
@@ -1063,11 +1063,11 @@ class ReleaseTrainPromotionTest(unittest.TestCase):
                 self.assertEqual(metadata["soak_hours"], str(hours))
                 self.assertEqual(observed, [tag, tag])
 
-    def test_minor_and_patch_releases_soak_twenty_four_hours(self) -> None:
-        with self.assertRaisesRegex(ValueError, "release train requires 24 hours"):
-            self.promote("6.5.0", now_unix_fn=lambda: 100 + (23 * 3600))
-        metadata = self.promote("6.5.0", now_unix_fn=lambda: 100 + (24 * 3600))
-        self.assertEqual(metadata["soak_hours"], "24")
+    def test_minors_soak_seven_days_and_patches_twenty_four_hours(self) -> None:
+        with self.assertRaisesRegex(ValueError, "release train requires 168 hours"):
+            self.promote("6.5.0", now_unix_fn=lambda: 100 + (167 * 3600))
+        metadata = self.promote("6.5.0", now_unix_fn=lambda: 100 + (168 * 3600))
+        self.assertEqual(metadata["soak_hours"], "168")
         metadata = self.promote("6.5.1", now_unix_fn=lambda: 100 + (25 * 3600))
         self.assertEqual(metadata["soak_hours"], "25")
         with self.assertRaisesRegex(ValueError, "minimum is 24 hours"):

@@ -209,11 +209,11 @@ class StablePatchTest(unittest.TestCase):
                'published_at': datetime.fromtimestamp(now - age, timezone.utc).isoformat()}
         return now, row
 
-    def test_activation_rechecks_exact_base_and_late_clock_for_rc_and_stable(self):
+    def test_activation_rechecks_exact_base_and_stays_open_during_a_minor_soak(self):
         self.assemble()
         stamp, stable = self.activation_evidence()
         for version in ('v6.6.1-rc.1', 'v6.6.1'):
-            for elapsed in (0, 3 * 86400 - 1, 3 * 86400, 9 * 86400):
+            for elapsed in (0, 3 * 86400, 25 * 86400, 60 * 86400):
                 def read(path):
                     # The clock can advance while API collection is in flight.
                     clock.return_value = stamp + elapsed
@@ -224,14 +224,10 @@ class StablePatchTest(unittest.TestCase):
                 with self.subTest(version=version, elapsed=elapsed), \
                         mock.patch.object(patch, 'api', side_effect=read), \
                         mock.patch.object(patch.time, 'time', return_value=stamp) as clock:
-                    if elapsed >= 3 * 86400 and version.endswith('-rc.1'):
-                        with self.assertRaisesRegex(ValueError, '48 hours'):
-                            patch.activation_check(self.root, version, self.head())
-                    else:
-                        result = patch.activation_check(self.root, version, self.head())
-                        self.assertEqual((True, self.base, stamp + elapsed),
-                                         (result['applicable'], result['stable_sha'], result['observed_at']))
-                        self.assertEqual(version.endswith('-rc.1'), result['new_cut'])
+                    result = patch.activation_check(self.root, version, self.head())
+                    self.assertEqual((True, self.base, stamp + elapsed),
+                                     (result['applicable'], result['stable_sha'], result['observed_at']))
+                    self.assertEqual(version.endswith('-rc.1'), result['new_cut'])
 
     def test_new_minor_and_base_tag_drift_stop_activation_after_source_admission(self):
         self.assemble()
@@ -305,7 +301,7 @@ class StablePatchTest(unittest.TestCase):
             patch.activation_check(self.root, '6.6.1', self.head())
         self.assertEqual('releases?per_page=100&page=2', api.call_args.args[0])
 
-    def test_later_patch_uses_minor_publication_not_recent_patch_clock(self):
+    def test_a_later_patch_starts_from_the_newest_patch(self):
         self.assemble()
         self.git('tag', 'v6.6.1')
         prior = self.head()
@@ -317,12 +313,11 @@ class StablePatchTest(unittest.TestCase):
                               control_sha=merge, fixes=[{'number': 15, 'merge_sha': merge, 'issues': [2]}])
         self.assemble()
         stamp, stable = self.activation_evidence(tag='v6.6.1', age=60)
-        _, anchor = self.activation_evidence(age=4 * 86400)
-        for observed_anchor in (anchor, {**anchor, 'draft': True}):
-            with mock.patch.object(patch, 'api', side_effect=[[stable], {'sha': prior}, observed_anchor]) as api, \
-                    mock.patch.object(patch.time, 'time', return_value=stamp), self.assertRaises(ValueError):
-                patch.activation_check(self.root, '6.6.2-rc.1', self.head())
-            self.assertEqual('releases/tags/v6.6.0', api.call_args.args[0])
+        with mock.patch.object(patch, 'api', side_effect=[[stable], {'sha': prior}]) as api, \
+                mock.patch.object(patch.time, 'time', return_value=stamp):
+            result = patch.activation_check(self.root, '6.6.2-rc.1', self.head())
+        self.assertEqual(('v6.6.1', prior, True), (result['stable_tag'], result['stable_sha'], result['new_cut']))
+        self.assertEqual('commits/v6.6.1', api.call_args.args[0])
 
     def test_actual_activation_and_recovery_shell_refuse_before_publication_post(self):
         """Execute the final workflow boundary with the real guard and offline gh."""

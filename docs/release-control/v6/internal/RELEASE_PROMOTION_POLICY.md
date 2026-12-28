@@ -245,35 +245,29 @@ lane. Every other document that describes releases defers to this section and
 to that direction.
 
 0. **Betas.** From the last stable release until the candidate is due, the
-   train cuts a beta for the next minor from the head of `main` every 24 hours
-   when there are new changes. This follows the founder's direction on
-   13 October 2026 to publish almost daily betas. Published betas remain at
-   least 24 hours apart, and no beta is cut within a day of the candidate being
-   due. Already recorded publication and retry deadlines are honoured when
-   the cadence changes. Betas use the normal prerelease qualification and
-   publication path, do not soak or promote, and a failed beta does not hold
-   the candidate or stable release.
-1. **Cut.** Fourteen days after the last stable release, or earlier on
-   `pulse-maintainer-ship request`, the train cuts a release candidate for the
-   next minor version from the head of `main`. A release carries everything on
-   `main` at its cut. Nothing is selected for a release or copied onto it
-   afterwards. An important fix that should not wait for the cycle ships by
-   requesting an early cut. The train does not cut when `main` has nothing new
-   since the last stable release. A request takes effect at the next train run
-   when no candidate is in progress and `main` has changed. A request made
-   while a candidate is soaking replaces that candidate with a fresh one cut
-   from `main`, which restarts the soak. While a `release-blocker` issue holds
-   the soaking candidate the request waits. A request made while a candidate
-   is being prepared or published waits for that attempt to finish: once the
-   candidate publishes the request replaces it, and if the attempt fails the
-   request starts the retry at once, even while the failure's issue is open.
-2. **Versions.** Version numbers are consecutive: the release after stable
-   `vX.Y.Z` is `vX.(Y+1).0`. Patch releases are not scheduled. Each candidate
-   for a version takes the next unused `rc.N` number, one above every existing
-   candidate tag of that version.
-3. **Soak.** A published candidate soaks for 24 hours on the preview channel.
-   Successive candidates for one version are published at least 24 hours
-   apart, and beta time never counts toward a candidate's soak.
+   train cuts a beta for the next minor from the head of `main` every two days
+   when there are new changes. The next minor's betas start only once the
+   current minor is stable. Published betas remain at least 24 hours apart, and
+   once one exists for that minor, none is cut within a day of the candidate
+   being due. Betas use the normal prerelease qualification and publication
+   path, do not soak or promote, and a failed beta does not hold the candidate
+   or stable release. Once a candidate is public, that version never returns to
+   beta.
+1. **Cut.** The train targets the next stable minor 21 days after the last one
+   (founder direction, 28 December 2026). Its first candidate is due seven days
+   earlier. That candidate is the latest published beta after at least 24 hours
+   of public testing, unchanged apart from release metadata. Nothing brings a
+   cut forward: an important fix ships in the next beta. A stable patch does not
+   move these dates.
+2. **Versions.** Version numbers are consecutive: the minor after stable
+   `vX.Y.Z` is `vX.(Y+1).0`. Each candidate for a version takes the next unused
+   `rc.N` number, one above every existing candidate tag of that version.
+   Urgent fixes for the current stable ship as a stable patch `vX.Y.(Z+1)`
+   without waiting for the next minor, including while its candidate soaks.
+3. **Soak.** A minor's published candidate soaks for seven days on the preview
+   channel with no changes. A replacement starts the seven days again. A stable
+   patch soaks for 24 hours. Successive candidates for one version are published
+   at least 24 hours apart, and beta time never counts toward a candidate's soak.
 4. **Promote.** After a clean soak the train promotes the exact candidate to
    stable. The resolver refuses a stable promotion whose tree differs from the
    promoted candidate in anything but release metadata (version, chart,
@@ -281,20 +275,18 @@ to that direction.
    `hotfix_exception` names active customer harm. The v6.4.0 promotion, which
    shipped 64 changed files that `v6.4.0-rc.12` had not soaked, is the case
    this rule prevents.
-5. **Stop.** Only an open issue labelled `release-blocker` stops a promotion.
-   Product intelligence adds that label when a report shows that something
-   which worked in the previous stable release is broken in the current
-   candidate. When every such issue is closed, the train cuts a fresh
-   candidate from `main` and that candidate starts its own soak. The train
-   does not check that the fix landed, so a `release-blocker` issue is closed
-   only once its fix is on `main`. If a promotion stays held for more than 72
-   hours, the train notifies the operator once. A defect the current stable
-   release already has is fixed on `main` and ships in the next release.
+5. **Stop.** Only the `release-blocker` label stops a promotion. It goes on an
+   issue, or on the pull request with the fix, when something which worked in
+   the previous stable release is broken in the current candidate, or when the
+   candidate lacks a fix that must not be missing from stable. The replacement
+   starts from the published candidate and adds only the reviewed fixes recorded
+   in `docs/release-control/v6/candidate-repairs/`. If a promotion stays held for
+   more than 72 hours, the train records it. Any other defect is fixed on `main`
+   and ships in the next release.
 6. **Failures.** A failed build, test or publication is repaired on `main`.
    The train reruns a failed release workflow once, then opens a
-   `release-blocker` issue naming the failure and cuts a fresh candidate from
-   `main` 12 hours later, or at once on request. A failed private Pro
-   source-pair pull request fails the attempt without a rerun.
+   `release-blocker` issue naming the failure for a candidate or stable release
+   and retries the same source three hours later.
 7. **Workflow checks.** The GitHub release workflow's own checks are
    unchanged: exact source, signing, the private Pro build and the promotion
    rules in this document.
@@ -457,8 +449,9 @@ These records describe releases before the train and stay as written.
    - The locked 90-day v5 maintenance-only policy in
      `V5_MAINTENANCE_SUPPORT_POLICY.md` and the exact end-of-support notice
      ready to publish with the promotion.
-7. RC-derived stable promotions require a minimum 24-hour prerelease soak after
-   the candidate is available to internal or staging-like users.
+7. RC-derived stable promotions require the full prerelease soak in the Release
+   Train section after the candidate is public: seven days for a minor and 24
+   hours for a stable patch.
 8. Hotfix exception:
    - Bypassing an RC requirement or shortening an RC soak is allowed only for
      narrowly scoped fixes to active customer harm.

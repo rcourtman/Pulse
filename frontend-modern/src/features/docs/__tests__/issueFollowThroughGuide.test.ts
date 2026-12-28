@@ -71,11 +71,11 @@ describe('public issue follow-through guidance', () => {
     expect(article.querySelector('#authority-and-responsibility')).not.toBeNull();
   });
 
-  it('keeps the disclosure and its linked release guide on the weekly, no-early-cut policy', () => {
+  it('keeps the disclosure and its linked release guide on the fixed, no-early-cut policy', () => {
     const article = renderGuide('AI_TRANSPARENCY', source);
     const text = prose(article);
-    expect(text).toContain('Releases follow a fixed weekly train');
-    expect(text).toContain('soaks for 24 hours and is promoted unchanged to stable');
+    expect(text).toContain('Releases follow a fixed three-week train');
+    expect(text).toContain('soaks for seven days and is promoted unchanged to stable');
     expect(text).toContain('unless a release-blocker issue stops it');
     expect(text).not.toContain('Every 14 days');
     expect(text).not.toContain('An early cut can bring');
@@ -93,12 +93,13 @@ describe('public issue follow-through guidance', () => {
     expect(prose(release)).not.toContain('can bring');
   });
 
-  it('makes the unavailable patch path explicit in both consumed guides', () => {
+  it('explains the urgent patch path in both consumed guides', () => {
     expect(prose(renderGuide('AI_TRANSPARENCY', source))).toContain(
-      'Stable patches are not yet available',
+      'Urgent fixes for the current stable can ship sooner as a stable patch',
     );
     const text = prose(renderGuide('RELEASE_PROCESS', readGuide('RELEASE_PROCESS')));
-    expect(text).toContain('As of 27 October 2026, stable patches are not yet available');
+    expect(text).toContain('They ship as a stable patch');
+    expect(text).not.toContain('stable patches are not yet available');
     expect(text).toContain('containing minor release');
     expect(text).toContain('eligible repairs already merged to main');
     expect(text).toContain('release metadata and publication support');
@@ -117,11 +118,11 @@ describe('public issue follow-through guidance', () => {
     const heading = release.querySelector(new URL(link!.href).hash);
     expect(heading?.tagName).toBe('H3');
     const status = heading!.nextElementSibling;
-    expect(status?.querySelector('strong')?.textContent).toBe(
-      'As of 27 October 2026, stable patches are not yet available.',
+    expect(prose(status!)).toContain(
+      'urgent repairs for the current stable do not wait for the next minor release',
     );
     expect(prose(status!)).toContain('is not an available update');
-    expect(prose(release)).toContain('A stable patch does not restart this weekly clock');
+    expect(prose(release)).toContain('A stable patch does not restart this clock');
     expect(prose(release)).toContain('does not move the next minor');
     expect(prose(release)).toContain('patch delivery is not guaranteed for every labelled issue');
     expect(prose(release)).toContain('Do not downgrade, repeat an unsafe operation');

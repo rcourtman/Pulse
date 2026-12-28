@@ -480,8 +480,8 @@ jobs:
 
   # The comparisons above measure main, which is not what ships. While a release
   # candidate newer than stable is public, the next two jobs measure its exact
-  # tag as well. The release train soaks a candidate for a day, so a daily run
-  # normally meets each one before promotion. They report without gating, no
+  # tag as well. The release train soaks a candidate for a week, so the daily
+  # runs meet each one well before promotion. They report without gating, no
   # release job waits for them, and the scheduled reporter does not read them.
   resolve-release-candidate:
     name: Find a published release candidate

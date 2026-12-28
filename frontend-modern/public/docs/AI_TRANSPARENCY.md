@@ -20,11 +20,11 @@ Every change reaches `main` through a pull request and must pass the
 repository's required checks before merging. Nobody can bypass this, me
 included.
 
-Releases follow a fixed weekly train: betas every two days, then a release
+Releases follow a fixed three-week train: betas every two days, then a release
 candidate cut from a published beta after at least 24 hours of public testing
-that soaks for 24 hours and is promoted unchanged to stable unless a
-`release-blocker` issue stops it. Stable patches are not yet available, so fixes
-reach stable in the next minor release. See [limited stable patches](RELEASE_PROCESS.md#limited-stable-patches).
+that soaks for seven days and is promoted unchanged to stable unless a
+`release-blocker` issue stops it. Urgent fixes for the current stable can ship
+sooner as a stable patch. Other fixes reach stable in the next minor release. See [limited stable patches](RELEASE_PROCESS.md#limited-stable-patches).
 Full rules: [Releases and update channels](RELEASE_PROCESS.md).
 
 A fix merged to `main` is not yet a published fix. Replies name a version only
