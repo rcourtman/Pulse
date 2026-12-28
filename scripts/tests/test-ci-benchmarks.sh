@@ -274,12 +274,12 @@ grep -qFx "baseline.tree=$(git -C "${WORK_DIR}/baseline" rev-parse 'HEAD^{tree}'
 [[ "$(grep -cv '^list -m ' "${list_log}")" == 9 ]]
 
 # Each hosted shard walks only its own closures (including both owners of
-# split packages): 11 package reads across the matrix instead of 27.
+# split packages): 12 package reads across the matrix instead of 27.
 for shard in 0 1 2; do
   case "${shard}" in
-    0) expected=(./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/) ;;
-    1) expected=(./pkg/auth/ ./internal/api/ ./internal/unifiedresources/ ./cmd/pulse-agent/) ;;
-    2) expected=(./pkg/metrics/ ./internal/monitoring/) ;;
+    0) expected=(./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/) ;;
+    1) expected=(./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/unifiedresources/) ;;
+    2) expected=(./pkg/metrics/ ./internal/monitoring/ ./cmd/pulse-agent/ ./internal/hostmetrics/) ;;
   esac
   : > "${list_log}"
   FAKE_GO_LIST_LOG="${list_log}" PULSE_BENCH_SHARD="${shard}" run_paired
@@ -333,15 +333,15 @@ grep -qF 'packages=./pkg/metrics/ ./pkg/auth/' "${metadata}"
 
 # A late partial graph must discard any earlier narrowed selection, even if
 # stdout holds a directory and none of the visible dirs matches the diff.
-FAKE_GO_PARTIAL_GRAPH=1 PULSE_BENCH_SHARD=0 run_paired
+FAKE_GO_PARTIAL_GRAPH=1 PULSE_BENCH_SHARD=2 run_paired
 grep -qFx 'selection=all (package graph unreadable)' "${metadata}"
-grep -qFx 'packages=./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/' "${metadata}"
+grep -qFx 'packages=./pkg/metrics/ ./internal/monitoring/ ./cmd/pulse-agent/ ./internal/hostmetrics/' "${metadata}"
 [[ "$(grep -c '^sample=' "${metadata}")" == 2 ]]
 
 # Several main modules cannot safely be compared against one directory root.
 FAKE_GO_MULTI_ROOT=1 PULSE_BENCH_SHARD=0 run_paired
 grep -qFx 'selection=all (package graph unreadable)' "${metadata}"
-grep -qFx 'packages=./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/' "${metadata}"
+grep -qFx 'packages=./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/' "${metadata}"
 
 # Uncommitted edits are measured but invisible to the committed trees.
 echo '// local edit' >> "${WORK_DIR}/baseline/internal/api/handler.go"
