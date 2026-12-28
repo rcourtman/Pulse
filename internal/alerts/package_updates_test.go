@@ -518,7 +518,7 @@ func TestPackageUpdatesAcrossContainerRelinks(t *testing.T) {
 			t.Cleanup(m.Stop)
 			var sent, resolved atomic.Int32
 			m.SetAlertCallback(func(*Alert) { sent.Add(1) })
-			m.SetResolvedAlertCallback(func(*Alert) { resolved.Add(1) })
+			m.SetResolvedAlertCallback(func(*ResolvedAlert) { resolved.Add(1) })
 			cfg := m.GetConfig()
 			cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = true, ActivationActive, 1, true
 			m.UpdateConfig(cfg)
@@ -639,7 +639,7 @@ func TestPackageUpdatesLinkedFirstUnlinkedRecoveryAndSuppression(t *testing.T) {
 			t.Cleanup(m.Stop)
 			var sent, resolved atomic.Int32
 			m.SetAlertCallback(func(*Alert) { sent.Add(1) })
-			m.SetResolvedAlertCallback(func(*Alert) { resolved.Add(1) })
+			m.SetResolvedAlertCallback(func(*ResolvedAlert) { resolved.Add(1) })
 			cfg := m.GetConfig()
 			cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = true, ActivationActive, 1, true
 			m.UpdateConfig(cfg)
@@ -703,7 +703,7 @@ func TestPackageUpdateLinkedThresholds(t *testing.T) {
 			t.Cleanup(m.Stop)
 			var sent, resolved atomic.Int32
 			m.SetAlertCallback(func(*Alert) { sent.Add(1) })
-			m.SetResolvedAlertCallback(func(*Alert) { resolved.Add(1) })
+			m.SetResolvedAlertCallback(func(*ResolvedAlert) { resolved.Add(1) })
 			cfg := m.GetConfig()
 			cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = true, ActivationActive, 10, true
 			m.UpdateConfig(cfg)
