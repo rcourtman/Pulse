@@ -1,6 +1,7 @@
 import { createSignal, onCleanup } from 'solid-js';
 
 import { AlertsAPI } from '@/api/alerts';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import type { Incident } from '@/types/api';
 import {
@@ -14,7 +15,7 @@ import { INCIDENT_EVENT_TYPES } from './types';
 
 const createIncidentEventFilterSet = () => new Set<string>(INCIDENT_EVENT_TYPES);
 
-export function useAlertIncidentTimelineState() {
+export function useAlertIncidentTimelineState(options?: { resetOnOrgSwitch?: boolean }) {
   const [incidentTimelines, setIncidentTimelines] = createSignal<Record<string, Incident | null>>(
     {},
   );
@@ -26,15 +27,22 @@ export function useAlertIncidentTimelineState() {
   const [eventFilters, setEventFilters] = createSignal<Set<string>>(createIncidentEventFilterSet());
 
   // Only the latest request for each timeline row owns completion writes so
-  // overlapping refreshes or a disposed view cannot overwrite newer evidence.
+  // overlapping refreshes, org switches, or a disposed view cannot overwrite newer evidence.
   const requests = new Map<string, symbol>();
+  let contextVersion = 0;
   let disposed = false;
-  onCleanup(() => {
-    disposed = true;
-    requests.clear();
-  });
+
+  const updateNoteSaving = (key: string, saving: boolean) => {
+    setIncidentNoteSaving((prev) => {
+      const next = new Set<string>(prev);
+      if (saving) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  };
 
   const resetState = () => {
+    contextVersion++;
     requests.clear();
     setIncidentTimelines({});
     setIncidentLoading({});
@@ -44,6 +52,15 @@ export function useAlertIncidentTimelineState() {
     setIncidentNoteSaving(new Set<string>());
     setEventFilters(createIncidentEventFilterSet());
   };
+
+  const unsubscribeOrgSwitched =
+    options?.resetOnOrgSwitch === false ? undefined : eventBus.on('org_switched', resetState);
+  onCleanup(() => {
+    disposed = true;
+    contextVersion++;
+    unsubscribeOrgSwitched?.();
+    requests.clear();
+  });
 
   const loadIncidentTimeline = async (key: string, alertIdentifier: string, startedAt?: string) => {
     if (disposed) return;
@@ -100,33 +117,25 @@ export function useAlertIncidentTimelineState() {
       return;
     }
 
-    setIncidentNoteSaving((prev) => {
-      const next = new Set<string>(prev);
-      next.add(key);
-      return next;
-    });
+    const version = contextVersion;
+    const ownsSave = () => !disposed && contextVersion === version;
+    updateNoteSaving(key, true);
 
     try {
       const incidentId = incidentTimelines()[key]?.id;
       await AlertsAPI.addIncidentNote({ alertIdentifier, incidentId, note });
-      if (disposed) return;
+      if (!ownsSave()) return;
       // Text typed while the note was saving is a new draft; keep it.
       if ((incidentNoteDrafts()[key] || '').trim() === note) setIncidentNoteDraft(key, '');
       await loadIncidentTimeline(key, alertIdentifier, startedAt);
-      if (disposed) return;
+      if (!ownsSave()) return;
       notificationStore.success(getAlertResourceIncidentNoteSavedLabel());
     } catch (error) {
-      if (disposed) return;
+      if (!ownsSave()) return;
       logger.error(getAlertResourceIncidentNoteSaveFailure(), error);
       notificationStore.error(getAlertResourceIncidentNoteSaveFailure());
     } finally {
-      if (!disposed) {
-        setIncidentNoteSaving((prev) => {
-          const next = new Set<string>(prev);
-          next.delete(key);
-          return next;
-        });
-      }
+      if (ownsSave()) updateNoteSaving(key, false);
     }
   };
 

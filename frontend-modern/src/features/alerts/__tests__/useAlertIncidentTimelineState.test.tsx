@@ -2,6 +2,7 @@ import { renderHook } from '@solidjs/testing-library';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertsAPI } from '@/api/alerts';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 
 import { INCIDENT_EVENT_TYPES } from '../types';
@@ -215,4 +216,72 @@ describe('useAlertIncidentTimelineState', () => {
 
     expect(result.incidentNoteDrafts()['row']).toBe('first note, and a second');
   });
+
+  it('resets cached timelines, drafts, and in-flight loads when the organization changes', async () => {
+    type Timeline = Awaited<ReturnType<typeof AlertsAPI.getIncidentTimeline>>;
+    let finishPending!: (timeline: Timeline) => void;
+    vi.mocked(AlertsAPI.getIncidentTimeline)
+      .mockResolvedValueOnce({ id: 'inc-org-a', events: [] } as unknown as Timeline)
+      .mockImplementationOnce(
+        () =>
+          new Promise<Timeline>((resolve) => {
+            finishPending = resolve;
+          }),
+      );
+
+    const { result, cleanup } = renderHook(() => useAlertIncidentTimelineState());
+    await result.toggleIncidentTimeline('row-a', 'node-pve1-cpu');
+    result.setIncidentNoteDraft('row-a', 'org-a private draft');
+    const pending = result.loadIncidentTimeline('row-b', 'node-pve2-cpu');
+
+    expect(result.incidentTimelines()['row-a']).toMatchObject({ id: 'inc-org-a' });
+    expect(result.expandedIncidents().has('row-a')).toBe(true);
+
+    eventBus.emit('org_switched', 'org-b');
+
+    expect(result.incidentTimelines()).toEqual({});
+    expect(result.expandedIncidents().size).toBe(0);
+    expect(result.incidentNoteDrafts()).toEqual({});
+    expect(result.incidentLoading()).toEqual({});
+
+    finishPending({ id: 'stale-org-a', events: [] } as unknown as Timeline);
+    await pending;
+    expect(result.incidentTimelines()).toEqual({});
+    cleanup();
+  });
+
+  it.each([true, false])(
+    'ignores an in-flight note save settling (success=%s) after resetState or org switch',
+    async (succeeds) => {
+      let resolveSave!: () => void;
+      let rejectSave!: (error: Error) => void;
+      vi.mocked(AlertsAPI.addIncidentNote).mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            resolveSave = () => resolve({ success: true });
+            rejectSave = reject;
+          }),
+      );
+
+      const { result, cleanup } = renderHook(() => useAlertIncidentTimelineState());
+      result.setIncidentNoteDraft('row-1', 'org-a note');
+      const pendingSave = result.saveIncidentNote('row-1', 'node-pve1-cpu');
+      expect(result.incidentNoteSaving().has('row-1')).toBe(true);
+
+      eventBus.emit('org_switched', 'org-b');
+      expect(result.incidentNoteSaving().size).toBe(0);
+      result.setIncidentNoteDraft('row-1', 'org-b draft');
+
+      if (succeeds) resolveSave();
+      else rejectSave(new Error('old org failed'));
+      await pendingSave;
+
+      expect(AlertsAPI.getIncidentTimeline).not.toHaveBeenCalled();
+      expect(notificationStore.success).not.toHaveBeenCalled();
+      expect(notificationStore.error).not.toHaveBeenCalled();
+      expect(result.incidentNoteDrafts()['row-1']).toBe('org-b draft');
+      expect(result.incidentNoteSaving().size).toBe(0);
+      cleanup();
+    },
+  );
 });

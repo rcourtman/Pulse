@@ -3,6 +3,7 @@ import { openAlertRows } from '../__fixtures__/openAlertRows';
 import { cleanup, render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import type { Alert } from '@/types/api';
 
@@ -221,5 +222,54 @@ describe('OverviewTab incident timeline error state', () => {
     expect(screen.getByText('checked service health')).toBeInTheDocument();
     expect(screen.getByText('systemctl status pulse')).toBeInTheDocument();
     expect(screen.getByText('Active: active (running)')).toBeInTheDocument();
+  });
+
+  it('clears cached timelines and note drafts on org switch before fetching the new org timeline', async () => {
+    setActiveLocale(DEFAULT_LOCALE);
+    mockGetIncidentTimeline
+      .mockResolvedValueOnce({
+        id: 'inc-org-a',
+        status: 'open',
+        acknowledged: false,
+        openedAt: '2026-01-01T00:00:00Z',
+        closedAt: null,
+        events: [
+          {
+            id: 'evt-a',
+            type: 'note',
+            timestamp: '2026-01-01T00:05:00Z',
+            summary: 'Org A private event',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        id: 'inc-org-b',
+        status: 'open',
+        acknowledged: false,
+        openedAt: '2026-01-01T00:00:00Z',
+        closedAt: null,
+        events: [
+          {
+            id: 'evt-b',
+            type: 'note',
+            timestamp: '2026-01-01T00:06:00Z',
+            summary: 'Org B fresh event',
+          },
+        ],
+      });
+
+    render(() => <OverviewTab {...defaultProps()} />);
+    openAlertRows();
+    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }));
+    expect(await screen.findByText('Org A private event')).toBeInTheDocument();
+
+    eventBus.emit('org_switched', 'org-b');
+    await waitFor(() => {
+      expect(screen.queryByText('Org A private event')).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }));
+    expect(await screen.findByText('Org B fresh event')).toBeInTheDocument();
+    expect(mockGetIncidentTimeline).toHaveBeenCalledTimes(2);
   });
 });

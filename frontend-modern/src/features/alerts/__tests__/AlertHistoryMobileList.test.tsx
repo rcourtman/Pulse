@@ -502,4 +502,28 @@ describe('AlertHistoryMobileList changing history', () => {
     expect(screen.getByText(closeDetail)).toBeVisible();
     expect(screen.queryByText('moved to agent')).toBeNull();
   });
+
+  it('dismisses the mobile investigation drawer when its backing state is cleared externally', async () => {
+    const { closeResourceIncidentPanel, state, toggleIncidentTimeline } = createState();
+    render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
+
+    await fireEvent.click(screen.getByRole('button', { name: /^Timeline for / }));
+    expect(
+      screen.getByRole('dialog', { name: 'Incident timeline for pve-production-01' }),
+    ).toBeInTheDocument();
+
+    // External reset (such as org_switched clearing expandedIncidents) closes the drawer.
+    toggleIncidentTimeline('alert-1-row');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await fireEvent.click(screen.getByRole('button', { name: /^Resource incidents for / }));
+    expect(
+      screen.getByRole('dialog', { name: 'Resource incidents for pve-production-01' }),
+    ).toBeInTheDocument();
+
+    // External reset clearing resourceIncidentPanel closes the resource drawer too.
+    closeResourceIncidentPanel();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });
