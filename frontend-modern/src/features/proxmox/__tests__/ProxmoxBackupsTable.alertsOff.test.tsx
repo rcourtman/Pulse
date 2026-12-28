@@ -81,6 +81,25 @@ describe('ProxmoxBackupsTable backup alerts hint', () => {
     expect(screen.queryByRole('link', { name: 'Open backup alert settings' })).toBeNull();
   });
 
+  it('says backup alerts are off when overrides only inherit the disabled global switch', async () => {
+    await mount({
+      enabled: true,
+      backupDefaults: off,
+      overrides: {
+        'guest:home:100': {
+          backup: {
+            inheritEnabled: true,
+            enabled: true,
+            warningDays: 0,
+            criticalDays: 0,
+            excludeFromCoverage: true,
+          },
+        },
+      },
+    });
+    expect(hint()).toHaveTextContent('Backup alerts are off.');
+  });
+
   it.each([
     ['the setting is unread', null],
     ['backup alerts are on', { enabled: true, backupDefaults: { ...off!, enabled: true } }],

@@ -161,6 +161,7 @@ describe('guestBackupFreshnessModel', () => {
     });
 
     expect(result.rawOverridesConfig['guest:pve1:105']?.backup).toEqual({
+      inheritEnabled: true,
       enabled: true,
       warningDays: 0,
       criticalDays: 0,
@@ -169,6 +170,7 @@ describe('guestBackupFreshnessModel', () => {
     });
     expect(result.overrides).toHaveLength(1);
     expect(result.overrides[0].backup).toEqual({
+      inheritEnabled: true,
       enabled: true,
       warningDays: 0,
       criticalDays: 0,
@@ -176,7 +178,7 @@ describe('guestBackupFreshnessModel', () => {
       staleHours: 216,
     });
 
-    // When global backup alerts are disabled, adding freshness hours must not enable alerts.
+    // When global backup alerts are disabled, adding freshness hours must inherit the disabled switch.
     const disabledResult = applyGuestBackupFreshnessUpdate({
       overrides: [],
       rawOverridesConfig: {},
@@ -186,11 +188,24 @@ describe('guestBackupFreshnessModel', () => {
       staleHours: undefined,
     });
     expect(disabledResult.rawOverridesConfig['guest:pve1:105']?.backup).toEqual({
+      inheritEnabled: true,
       enabled: false,
       warningDays: 0,
       criticalDays: 0,
       freshHours: 168,
     });
+
+    // Resetting an inheriting freshness-only override prunes cleanly even if backupDefaults.enabled flipped.
+    const resetAfterGlobalToggle = applyGuestBackupFreshnessUpdate({
+      overrides: result.overrides,
+      rawOverridesConfig: result.rawOverridesConfig,
+      backupDefaults: { ...globalDefaults, enabled: false },
+      target: initialState.availableCandidates[0],
+      freshHours: undefined,
+      staleHours: undefined,
+    });
+    expect(resetAfterGlobalToggle.rawOverridesConfig).toEqual({});
+    expect(resetAfterGlobalToggle.overrides).toEqual([]);
   });
 
   it('preserves existing CPU thresholds, note, and custom backup alert toggle when updating or resetting freshness hours', () => {
@@ -352,6 +367,51 @@ describe('guestBackupFreshnessModel', () => {
       staleHours: undefined,
     });
     expect(reset.rawOverridesConfig['guest:pve1:105']?.backup).toEqual({
+      enabled: true,
+      warningDays: 0,
+      criticalDays: 0,
+      excludeFromCoverage: true,
+    });
+
+    // When the existing exclusion override carries inheritEnabled: true, updating and
+    // resetting freshness hours preserves inheritEnabled and syncs enabled to global defaults.
+    const inheritingExcludedRaw: Record<string, RawOverrideConfig> = {
+      'guest:pve1:105': {
+        backup: {
+          inheritEnabled: true,
+          enabled: true,
+          warningDays: 0,
+          criticalDays: 0,
+          excludeFromCoverage: true,
+        },
+      },
+    };
+    const updatedInheriting = applyGuestBackupFreshnessUpdate({
+      overrides: [],
+      rawOverridesConfig: inheritingExcludedRaw,
+      backupDefaults: { ...globalDefaults, enabled: false },
+      target,
+      freshHours: 192,
+      staleHours: undefined,
+    });
+    expect(updatedInheriting.rawOverridesConfig['guest:pve1:105']?.backup).toEqual({
+      inheritEnabled: true,
+      enabled: false,
+      warningDays: 0,
+      criticalDays: 0,
+      freshHours: 192,
+      excludeFromCoverage: true,
+    });
+    const resetInheriting = applyGuestBackupFreshnessUpdate({
+      overrides: updatedInheriting.overrides,
+      rawOverridesConfig: updatedInheriting.rawOverridesConfig,
+      backupDefaults: { ...globalDefaults, enabled: true },
+      target,
+      freshHours: undefined,
+      staleHours: undefined,
+    });
+    expect(resetInheriting.rawOverridesConfig['guest:pve1:105']?.backup).toEqual({
+      inheritEnabled: true,
       enabled: true,
       warningDays: 0,
       criticalDays: 0,

@@ -471,4 +471,80 @@ describe('useThresholdsGuestData guest search', () => {
       dispose();
     });
   });
+
+  it('resolves backup.inheritEnabled against live backupDefaults while keeping explicit guest switches pinned', () => {
+    createRoot((dispose) => {
+      const [backupEnabled, setBackupEnabled] = createSignal(true);
+      const guests = [
+        {
+          id: 'cluster-a:pve1:101',
+          name: 'explicit-on',
+          displayName: 'explicit-on',
+          type: 'vm',
+          status: 'running',
+          platformId: 'cluster-a',
+          platformType: 'proxmox-pve',
+          sourceType: 'api',
+          lastSeen: 1,
+          proxmox: { instance: 'cluster-a', node: 'pve1', vmid: 101 },
+        },
+        {
+          id: 'cluster-a:pve1:102',
+          name: 'display-only',
+          displayName: 'display-only',
+          type: 'vm',
+          status: 'running',
+          platformId: 'cluster-a',
+          platformType: 'proxmox-pve',
+          sourceType: 'api',
+          lastSeen: 1,
+          proxmox: { instance: 'cluster-a', node: 'pve1', vmid: 102 },
+        },
+      ] as unknown as Resource[];
+
+      const data = useThresholdsGuestData({
+        props: {
+          allGuests: () => guests,
+          overrides: () => [
+            {
+              id: 'guest:cluster-a:101',
+              type: 'guest',
+              thresholds: {},
+              backup: { enabled: true, warningDays: 0, criticalDays: 0 },
+            },
+            {
+              id: 'guest:cluster-a:102',
+              type: 'guest',
+              thresholds: {},
+              backup: {
+                inheritEnabled: true,
+                enabled: true,
+                warningDays: 0,
+                criticalDays: 0,
+                excludeFromCoverage: true,
+              },
+            },
+          ],
+          nodes: [],
+          guestDefaults: { cpu: 80 },
+          backupDefaults: () => ({ enabled: backupEnabled(), warningDays: 7, criticalDays: 14 }),
+          snapshotDefaults: () => ({ enabled: false }),
+        } as unknown as ThresholdsTableProps,
+        editingId: () => null,
+        searchTerm: () => '',
+      });
+
+      const byName = () =>
+        Object.fromEntries(data.guestsFlat().map((row) => [row.name, row.backup?.enabled]));
+
+      expect(byName()).toEqual({ 'display-only': true, 'explicit-on': true });
+
+      setBackupEnabled(false);
+      expect(byName()).toEqual({ 'display-only': false, 'explicit-on': true });
+
+      setBackupEnabled(true);
+      expect(byName()).toEqual({ 'display-only': true, 'explicit-on': true });
+      dispose();
+    });
+  });
 });

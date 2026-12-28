@@ -44,7 +44,8 @@ const isBackupOverrideDefault = (
 ): boolean => {
   const hasFreshness = (backup.freshHours ?? 0) > 0 || (backup.staleHours ?? 0) > 0;
   const hasDays = (backup.warningDays ?? 0) > 0 || (backup.criticalDays ?? 0) > 0;
-  const differsEnabled = Boolean(backup.enabled) !== Boolean(defaults?.enabled);
+  const differsEnabled =
+    !backup.inheritEnabled && Boolean(backup.enabled) !== Boolean(defaults?.enabled);
   const hasFilters = backup.alertOrphaned !== undefined || (backup.ignoreVMIDs?.length ?? 0) > 0;
   return !backup.excludeFromCoverage && !hasFreshness && !hasDays && !differsEnabled && !hasFilters;
 };
@@ -71,8 +72,15 @@ export function buildCoverageExclusionAlertConfig(
     const previous = nextOverrides[targetKey];
     const existingBackup = previous?.backup;
     const nextBackup: BackupAlertConfig = existingBackup
-      ? { ...existingBackup, excludeFromCoverage: true }
+      ? {
+          ...existingBackup,
+          ...(existingBackup.inheritEnabled
+            ? { enabled: Boolean(config.backupDefaults?.enabled) }
+            : {}),
+          excludeFromCoverage: true,
+        }
       : {
+          inheritEnabled: true,
           enabled: Boolean(config.backupDefaults?.enabled),
           warningDays: 0,
           criticalDays: 0,
@@ -93,7 +101,12 @@ export function buildCoverageExclusionAlertConfig(
     if (isBackupOverrideDefault(remainingBackup as BackupAlertConfig, config.backupDefaults)) {
       delete nextOverride.backup;
     } else {
-      nextOverride.backup = remainingBackup as BackupAlertConfig;
+      nextOverride.backup = remainingBackup.inheritEnabled
+        ? {
+            ...(remainingBackup as BackupAlertConfig),
+            enabled: Boolean(config.backupDefaults?.enabled),
+          }
+        : (remainingBackup as BackupAlertConfig);
     }
     if (Object.keys(nextOverride).length === 0) {
       delete nextOverrides[key];
