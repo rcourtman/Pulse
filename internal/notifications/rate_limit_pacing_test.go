@@ -324,3 +324,103 @@ func TestRetryTerminalFailuresClearsDestinationRateLimitCooldown(t *testing.T) {
 		require.Zero(t, stats[string(QueueStatusDLQ)])
 	})
 }
+
+func TestTelegramFloodControlCoolsDownDestinationBatch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
+		var telegramHits int
+		var peerHits int
+		floodActive := true
+
+		endpoint := newResolvedContractServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
+			if r.URL.Path == "/telegram" {
+				telegramHits++
+				if floodActive {
+					w.WriteHeader(http.StatusTooManyRequests)
+					fmt.Fprint(w, `{"ok":false,"error_code":429,"description":"private flood text","parameters":{"retry_after":75}}`)
+					return
+				}
+				w.WriteHeader(http.StatusOK)
+				fmt.Fprint(w, `{"ok":true}`)
+				return
+			}
+			peerHits++
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer endpoint.Close()
+
+		m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
+		defer m.Stop()
+		m.webhookClient = endpoint.Client()
+		require.NoError(t, m.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+		m.SetGroupingConfig(false, 0, false, false)
+		m.AddWebhook(WebhookConfig{ID: "tg", Name: "Telegram", Service: "telegram", URL: endpoint.URL + "/telegram?chat_id=12345", Enabled: true})
+		m.AddWebhook(WebhookConfig{ID: "peer", Name: "Peer", Service: "generic", URL: endpoint.URL + "/peer", Enabled: true})
+
+		start := time.Now().Add(-time.Minute)
+		for i := range 3 {
+			m.SendAlert(quietReplayAlert(fmt.Sprintf("tg-burst-%d", i), alerts.AlertLevelWarning, start))
+		}
+		require.NoError(t, m.StartQueueProcessing())
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+
+		// Healthy peer drains immediately; Telegram stops after the first 429 and
+		// keeps sibling rows untouched through the 75-second JSON retry_after window.
+		mu.Lock()
+		require.Equal(t, 3, peerHits)
+		require.Equal(t, 1, telegramHits)
+		mu.Unlock()
+
+		time.Sleep(60 * time.Second)
+		synctest.Wait()
+
+		mu.Lock()
+		require.Equal(t, 1, telegramHits, "Telegram batch must stay cooled down through the 75s parameters.retry_after window")
+		mu.Unlock()
+
+		q := m.GetQueue()
+		var untouched int
+		for _, row := range quietReplayRows(t, q) {
+			if row.LastError != nil {
+				require.NotContains(t, *row.LastError, "private flood text")
+			}
+			if row.Status == QueueStatusPending && row.Attempts == 0 {
+				untouched++
+			}
+		}
+		require.Equal(t, 2, untouched, "sibling Telegram rows must preserve their full attempt budget")
+
+		entries, err := q.GetDeliveryLog(time.Now().Add(-time.Hour), 100)
+		require.NoError(t, err)
+		var rateLimited int
+		for _, entry := range entries {
+			require.NotContains(t, entry.ErrorMessage, "private flood text")
+			if !entry.Success && entry.FailureClass == string(NotificationFailureRateLimited) {
+				rateLimited++
+			}
+		}
+		require.Equal(t, 1, rateLimited)
+
+		// Once the 75s flood window passes and Telegram accepts, all 3 alerts deliver.
+		mu.Lock()
+		floodActive = false
+		mu.Unlock()
+
+		time.Sleep(25 * time.Second)
+		synctest.Wait()
+
+		mu.Lock()
+		require.Equal(t, 3, peerHits)
+		require.Equal(t, 4, telegramHits, "1 initial 429 plus 3 delivered rows after flood window")
+		mu.Unlock()
+
+		stats, err := q.GetQueueStats()
+		require.NoError(t, err)
+		require.Equal(t, 6, stats[string(QueueStatusSent)])
+		require.Zero(t, stats[string(QueueStatusPending)])
+		require.Zero(t, stats[string(QueueStatusDLQ)])
+	})
+}
