@@ -1160,7 +1160,7 @@ func (n *NotificationManager) SendTestWebhook(webhook WebhookConfig) error {
 func (n *NotificationManager) SendTestNotificationWithConfig(method string, config *EmailConfig, nodeInfo *TestNodeInfo) error {
 	// Use actual node info if provided, otherwise use defaults
 	nodeName := "test-node"
-	instanceURL := n.publicURL
+	instanceURL := n.GetPublicURL()
 	if instanceURL == "" {
 		instanceURL = "https://proxmox.local:8006"
 	}
