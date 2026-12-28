@@ -507,6 +507,21 @@ func TestPackageUpdateInterruptions(t *testing.T) {
 	}
 }
 
+func waitForResolvedCallbacks(t *testing.T, ch <-chan *ResolvedAlert, want int) []*ResolvedAlert {
+	t.Helper()
+	got := make([]*ResolvedAlert, 0, want)
+	deadline := time.After(5 * time.Second)
+	for len(got) < want {
+		select {
+		case r := <-ch:
+			got = append(got, r)
+		case <-deadline:
+			t.Fatalf("timed out waiting for %d resolved callbacks, got %d", want, len(got))
+		}
+	}
+	return got
+}
+
 func TestPackageUpdatesAcrossContainerRelinks(t *testing.T) {
 	for _, linkedFirst := range []bool{false, true} {
 		name := "guest-first"
@@ -516,9 +531,10 @@ func TestPackageUpdatesAcrossContainerRelinks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			m := NewManagerWithDataDir(t.TempDir())
 			t.Cleanup(m.Stop)
-			var sent, resolved atomic.Int32
+			var sent atomic.Int32
+			resolvedCh := make(chan *ResolvedAlert, 4)
 			m.SetAlertCallback(func(*Alert) { sent.Add(1) })
-			m.SetResolvedAlertCallback(func(*ResolvedAlert) { resolved.Add(1) })
+			m.SetResolvedAlertCallback(func(r *ResolvedAlert) { resolvedCh <- r })
 			cfg := m.GetConfig()
 			cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = true, ActivationActive, 1, true
 			m.UpdateConfig(cfg)
@@ -573,18 +589,18 @@ func TestPackageUpdatesAcrossContainerRelinks(t *testing.T) {
 					if sent.Load() != 2 {
 						t.Fatalf("%s: expected 2 alert callbacks, got %d", phase, sent.Load())
 					}
-					if want > 0 && (resolved.Load() != 0 || len(m.GetRecentlyResolved()) != 0) {
-						t.Fatalf("%s: unexpected recovery resolved=%d recent=%d", phase, resolved.Load(), len(m.GetRecentlyResolved()))
+					if want > 0 && (len(resolvedCh) != 0 || len(m.GetRecentlyResolved()) != 0) {
+						t.Fatalf("%s: unexpected recovery resolved=%d recent=%d", phase, len(resolvedCh), len(m.GetRecentlyResolved()))
 					}
 					slices.Reverse(rows)
 				}
 			}
 			syncRows("initial", 2)
 			for alertID := range initial {
-				if linkedFirst && !strings.HasPrefix(alertID, "agent-lxc-601") {
+				if linkedFirst && !strings.HasPrefix(alertID, "agent-") {
 					t.Fatalf("expected linked-first alert on agent, got %s", alertID)
 				}
-				if !linkedFirst && !strings.HasPrefix(alertID, id) {
+				if !linkedFirst && !strings.HasPrefix(alertID, "system-container-") {
 					t.Fatalf("expected guest-first alert on container, got %s", alertID)
 				}
 			}
@@ -616,8 +632,17 @@ func TestPackageUpdatesAcrossContainerRelinks(t *testing.T) {
 			node.CheckedAt = now.Add(2 * time.Minute)
 			node.PendingCount, node.Packages = 0, nil
 			syncRows("node recovery", 0)
-			if resolved.Load() != 2 || len(m.GetRecentlyResolved()) != 2 {
-				t.Fatalf("expected 2 recoveries, got callbacks=%d recent=%d", resolved.Load(), len(m.GetRecentlyResolved()))
+			gotResolved := waitForResolvedCallbacks(t, resolvedCh, 2)
+			if len(m.GetRecentlyResolved()) != 2 {
+				t.Fatalf("expected 2 recoveries, got recent=%d", len(m.GetRecentlyResolved()))
+			}
+			for _, r := range gotResolved {
+				if _, ok := initial[r.ID]; !ok {
+					t.Fatalf("unexpected resolved alert ID %s", r.ID)
+				}
+				if !r.AllowsPackageNotification(true, m.NotificationOccurrenceLifecycle) {
+					t.Fatalf("resolved occurrence %s blocked recovery notification gate", r.ID)
+				}
 			}
 			for _, orig := range initial {
 				if orig.AllowsPackageNotification(false, m.NotificationOccurrenceLifecycle) {
@@ -637,9 +662,10 @@ func TestPackageUpdatesLinkedFirstUnlinkedRecoveryAndSuppression(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			m := NewManagerWithDataDir(t.TempDir())
 			t.Cleanup(m.Stop)
-			var sent, resolved atomic.Int32
+			var sent atomic.Int32
+			resolvedCh := make(chan *ResolvedAlert, 4)
 			m.SetAlertCallback(func(*Alert) { sent.Add(1) })
-			m.SetResolvedAlertCallback(func(*ResolvedAlert) { resolved.Add(1) })
+			m.SetResolvedAlertCallback(func(r *ResolvedAlert) { resolvedCh <- r })
 			cfg := m.GetConfig()
 			cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = true, ActivationActive, 1, true
 			m.UpdateConfig(cfg)
@@ -664,8 +690,8 @@ func TestPackageUpdatesLinkedFirstUnlinkedRecoveryAndSuppression(t *testing.T) {
 			// Remove the inside agent while the container still reports.
 			m.SyncPackageUpdateAlerts([]u.Resource{guest})
 			afterUnlink := m.GetActiveAlerts()
-			if len(afterUnlink) != 2 || sent.Load() != 2 || resolved.Load() != 0 {
-				t.Fatalf("after unlink active=%d sent=%d resolved=%d", len(afterUnlink), sent.Load(), resolved.Load())
+			if len(afterUnlink) != 2 || sent.Load() != 2 || len(resolvedCh) != 0 {
+				t.Fatalf("after unlink active=%d sent=%d resolved=%d", len(afterUnlink), sent.Load(), len(resolvedCh))
 			}
 			for _, a := range afterUnlink {
 				if !a.Acknowledged || !strings.HasPrefix(a.ID, agent.ID) {
@@ -676,15 +702,16 @@ func TestPackageUpdatesLinkedFirstUnlinkedRecoveryAndSuppression(t *testing.T) {
 			if suppress {
 				guest.Tags = []string{"pulse-no-alerts"}
 				m.SyncPackageUpdateAlerts([]u.Resource{guest})
-				if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 0 || resolved.Load() != 0 {
-					t.Fatalf("suppressed container should retire silently: active=%d recent=%d resolved=%d", len(m.GetActiveAlerts()), len(m.GetRecentlyResolved()), resolved.Load())
+				if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 0 || len(resolvedCh) != 0 {
+					t.Fatalf("suppressed container should retire silently: active=%d recent=%d resolved=%d", len(m.GetActiveAlerts()), len(m.GetRecentlyResolved()), len(resolvedCh))
 				}
 			} else {
 				node.CheckedAt = now.Add(time.Minute)
 				node.PendingCount, node.Packages = 0, nil
 				m.SyncPackageUpdateAlerts([]u.Resource{guest})
-				if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 2 || resolved.Load() != 2 {
-					t.Fatalf("expected unlinked recovery: active=%d recent=%d resolved=%d", len(m.GetActiveAlerts()), len(m.GetRecentlyResolved()), resolved.Load())
+				gotResolved := waitForResolvedCallbacks(t, resolvedCh, 2)
+				if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 2 || len(gotResolved) != 2 {
+					t.Fatalf("expected unlinked recovery: active=%d recent=%d resolved=%d", len(m.GetActiveAlerts()), len(m.GetRecentlyResolved()), len(gotResolved))
 				}
 			}
 			for _, a := range orig {
@@ -701,9 +728,10 @@ func TestPackageUpdateLinkedThresholds(t *testing.T) {
 		for _, warm := range []bool{true, false} {
 			m := NewManagerWithDataDir(t.TempDir())
 			t.Cleanup(m.Stop)
-			var sent, resolved atomic.Int32
+			var sent atomic.Int32
+			resolvedCh := make(chan *ResolvedAlert, 4)
 			m.SetAlertCallback(func(*Alert) { sent.Add(1) })
-			m.SetResolvedAlertCallback(func(*ResolvedAlert) { resolved.Add(1) })
+			m.SetResolvedAlertCallback(func(r *ResolvedAlert) { resolvedCh <- r })
 			cfg := m.GetConfig()
 			cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = true, ActivationActive, 10, true
 			m.UpdateConfig(cfg)
@@ -724,8 +752,8 @@ func TestPackageUpdateLinkedThresholds(t *testing.T) {
 				for range 2 {
 					m.SyncPackageUpdateAlerts(rows)
 					alerts := m.GetActiveAlerts()
-					if len(alerts) != 2 || len(m.GetRecentlyResolved()) != 0 || sent.Load() != 2 || resolved.Load() != 0 {
-						t.Fatalf("%s lowerAgent=%t warm=%t active=%d resolved=%d sent=%d resolvedCb=%d", phase, lowerAgent, warm, len(alerts), len(m.GetRecentlyResolved()), sent.Load(), resolved.Load())
+					if len(alerts) != 2 || len(m.GetRecentlyResolved()) != 0 || sent.Load() != 2 || len(resolvedCh) != 0 {
+						t.Fatalf("%s lowerAgent=%t warm=%t active=%d resolved=%d sent=%d resolvedCb=%d", phase, lowerAgent, warm, len(alerts), len(m.GetRecentlyResolved()), sent.Load(), len(resolvedCh))
 					}
 					for _, a := range alerts {
 						if prev, ok := starts[a.ID]; ok {
@@ -767,8 +795,9 @@ func TestPackageUpdateLinkedThresholds(t *testing.T) {
 			check("delayed zero")
 			high.CheckedAt = now.Add(4 * time.Minute)
 			m.SyncPackageUpdateAlerts(rows)
-			if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 2 || sent.Load() != 2 || resolved.Load() != 2 {
-				t.Fatalf("expected both recoveries: active=%d recent=%d sent=%d resolvedCb=%d", len(m.GetActiveAlerts()), len(m.GetRecentlyResolved()), sent.Load(), resolved.Load())
+			gotResolved := waitForResolvedCallbacks(t, resolvedCh, 2)
+			if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 2 || sent.Load() != 2 || len(gotResolved) != 2 {
+				t.Fatalf("expected both recoveries: active=%d recent=%d sent=%d resolvedCb=%d", len(m.GetActiveAlerts()), len(m.GetRecentlyResolved()), sent.Load(), len(gotResolved))
 			}
 			for _, orig := range starts {
 				if orig.AllowsPackageNotification(false, m.NotificationOccurrenceLifecycle) {

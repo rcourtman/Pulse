@@ -379,7 +379,11 @@ func (m *Manager) linkedPackageEval(agent, guest packageSource, spec string, min
 		linkedSourceID = strings.TrimSpace(guest.resource.Proxmox.SourceID)
 	}
 	if !agentAllowed && !guestAllowed {
-		return packageEval{}, nil, ""
+		retire := []string{agentKey, guestKey}
+		if prev := m.activeLinkedPackageAlertNoLock(linkedSourceID, spec, agentKey, guestKey); prev != nil {
+			retire = append(retire, prev.ID)
+		}
+		return packageEval{}, retire, ""
 	}
 
 	// Keep each clock independent. A delayed peer cannot provide recovery.
@@ -459,13 +463,13 @@ func (m *Manager) linkedPackageEval(agent, guest packageSource, spec string, min
 	return eval, []string{otherKey}, ""
 }
 
-func (m *Manager) unlinkedContainerEval(guest packageSource, spec string, minimum uint32) (eval packageEval, holdKey string, handled bool) {
+func (m *Manager) unlinkedContainerEval(guest packageSource, spec string, minimum uint32) (eval packageEval, holdKey, retireKey string, handled bool) {
 	if guest.resource.Type != unifiedresources.ResourceTypeSystemContainer || guest.resource.Agent != nil || guest.resource.Proxmox == nil {
-		return packageEval{}, "", false
+		return packageEval{}, "", "", false
 	}
 	sourceID := strings.TrimSpace(guest.resource.Proxmox.SourceID)
 	if sourceID == "" {
-		return packageEval{}, "", false
+		return packageEval{}, "", "", false
 	}
 	var logs notificationPolicyDiagnostics
 	defer logs.emit()
@@ -473,15 +477,18 @@ func (m *Manager) unlinkedContainerEval(guest packageSource, spec string, minimu
 	defer m.mu.Unlock()
 	guestKey := buildCanonicalStateID(guest.id, guest.id+spec)
 	if m.hasActiveAlertNoLock(guestKey) {
-		return packageEval{}, "", false
+		return packageEval{}, "", "", false
 	}
 	prev := m.activeLinkedPackageAlertNoLock(sourceID, spec, guestKey)
 	if prev == nil {
-		return packageEval{}, "", false
+		return packageEval{}, "", "", false
 	}
 	q, _, _ := packagePolicy(guest.resource, guest.id)
-	if guest.withdrawn || guest.unreported || guest.resource.Proxmox.PackageUpdates == nil || !m.packagePolicyAllowsNoLock(q) {
-		return packageEval{}, "", true
+	if guest.withdrawn || !m.packagePolicyAllowsNoLock(q) {
+		return packageEval{}, "", prev.ID, true
+	}
+	if guest.unreported || guest.resource.Proxmox.PackageUpdates == nil {
+		return packageEval{}, "", "", true
 	}
 	var g packageCount
 	if m.preparePackageCheckNoLock(guest.id, guest.check, &logs) {
@@ -491,7 +498,7 @@ func (m *Manager) unlinkedContainerEval(guest packageSource, spec string, minimu
 	if prev.Value >= float64(minimum) {
 		holdKey = prev.ID
 	}
-	return eval, holdKey, true
+	return eval, holdKey, "", true
 }
 
 // SyncPackageUpdateAlerts consumes a complete registry generation. Only a
@@ -577,8 +584,12 @@ func (m *Manager) SyncPackageUpdateAlerts(resources []unifiedresources.Resource)
 					duplicateKeys[dup] = true
 				}
 			default:
+				var retireKey string
 				var handled bool
-				ev, holdKey, handled = m.unlinkedContainerEval(src, spec, minimum)
+				ev, holdKey, retireKey, handled = m.unlinkedContainerEval(src, spec, minimum)
+				if retireKey != "" {
+					duplicateKeys[retireKey] = true
+				}
 				if !handled {
 					ev = src.toEval(linkedSourceID)
 				}
