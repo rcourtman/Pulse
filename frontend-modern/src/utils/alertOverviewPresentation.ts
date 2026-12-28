@@ -9,7 +9,7 @@ export const ALERT_TIMELINE_EMPTY_STATE = 'No timeline events yet.';
 export const ALERT_TIMELINE_UNAVAILABLE_STATE = 'No incident timeline available.';
 export const ALERT_TIMELINE_FAILURE_STATE = 'Failed to load timeline.';
 export const ALERT_TIMELINE_RETRY_LABEL = 'Retry';
-export const ALERT_HISTORY_SEARCH_PLACEHOLDER = 'Search alerts...';
+export const ALERT_HISTORY_SEARCH_PLACEHOLDER = 'Find alerts';
 export const ALERT_HISTORY_EMPTY_STATE = 'No alerts found';
 export const ALERT_HISTORY_EMPTY_DESCRIPTION = 'Try adjusting your filters or check back later';
 export const ALERT_BUCKET_EMPTY_LABEL = 'No alerts';
@@ -33,8 +33,6 @@ export const ALERTS_PAGE_THRESHOLDS_DESCRIPTION =
   'Tune thresholds and scoped overrides for infrastructure, workloads, and integrations.';
 export const ALERTS_PAGE_SCHEDULE_DESCRIPTION =
   'Define quiet hours, grouping, cooldowns, recovery, and escalation behavior for alert delivery.';
-export const ALERTS_PAGE_HISTORY_DESCRIPTION =
-  'Search prior alerts, review incident timelines, and inspect alert frequency over time.';
 
 interface AlertOverviewCardPresentation {
   cardClassName: string;
@@ -62,7 +60,7 @@ export function getAlertsPageHeaderMeta() {
     },
     history: {
       title: t('alerts.page.history.title'),
-      description: t('alerts.page.history.description'),
+      description: undefined,
     },
     actions: {
       title: t('alerts.page.actions.title'),
@@ -456,8 +454,7 @@ export function getAlertHistoryLoadingState() {
 export function getAlertHistoryLoadFailure() {
   return {
     title: 'Could not load alert history',
-    description:
-      'Any entries shown may be incomplete or out of date. Retry to refresh saved history.',
+    description: 'Saved entries may be incomplete or out of date.',
     retryLabel: 'Retry history',
     retryingLabel: 'Retrying…',
   } as const;
@@ -474,13 +471,8 @@ export function getAlertHistoryFocusNotice(options: {
   liveAlertsUnavailable?: boolean;
 }) {
   const clearLabel = 'Show all alerts';
-  // Saved history holds resolved alerts only; without the live list Pulse
-  // cannot tell whether the linked alert is still firing.
   if (options.liveAlertsUnavailable) {
-    return {
-      text: 'Pulse could not load the alerts firing now, so this alert may still be active.',
-      clearLabel,
-    } as const;
+    return { text: getAlertOverviewHydrationState('unavailable').title, clearLabel } as const;
   }
   if (options.missing) {
     return { text: "That alert is no longer in Pulse's alert history.", clearLabel } as const;
@@ -489,9 +481,7 @@ export function getAlertHistoryFocusNotice(options: {
     .filter(Boolean)
     .join(' ');
   return {
-    text: subject
-      ? `Showing ${subject}, opened from a link.`
-      : 'Showing one alert, opened from a link.',
+    text: subject ? `Showing ${subject}.` : 'Showing one alert.',
     clearLabel,
   } as const;
 }

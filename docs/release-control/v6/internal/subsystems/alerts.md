@@ -749,6 +749,20 @@ message, so search and the Assistant handoff still read the record, and
 attaches the source alert as `liveAlert` only to active, non-system rows.
 Closed rows, and open ones without a live status, keep their recorded message.
 
+Saved history can include the firing in progress. A saved reading alone
+does not confirm recovery. History waits for the first live list before
+showing rows. If that read fails, saved rows stay available with a retry.
+`buildAlertHistoryItems` keeps explicit closure reasons and acknowledgements
+but leaves an unconfirmed status and duration unknown. Once the live list
+arrives, the same ID and start time count once. Earlier occurrences remain
+separate, including when a notification opens the alert's timeline.
+
+Search, severity and the linked alert narrow the current snapshot. Changing
+them alone must leave the list in place. A different period needs another
+range read. A clock correction rechecks a bounded period in the background.
+The table keys each occurrence by ID and start time so that a new reading
+can update it without taking focus from a note.
+
 ### History row controls name the alert they act on
 
 Every Alerts > History row, in the desktop table and the phone cards, repeats
@@ -995,8 +1009,10 @@ Resource incident errors follow the same per-resource latest-request ownership
 as history and loading. Superseded or disposed reads cannot set an error;
 reset clears errors and invalidates pending reads. A retry clears the current
 error while retaining cached history until the current request succeeds.
-A stale success cannot clear a newer failure. This reconciles the merged error
-accessor with lifecycle protection, without changing notification delivery.
+A stale success cannot clear a newer failure. Only the panel announces a
+failed read. Its Refresh button becomes Retry, keeps keyboard focus and
+ignores further activation until the request completes. A separate popup
+could outlast the failure.
 
 Verification: resource hook lifecycle assertions cover ordering and retry;
 `scripts/check-incident-request-ownership.mjs` checks the real hook and panel
@@ -2443,6 +2459,10 @@ enough to read their mix; each bar's tooltip and accessible name carry the
 exact counts. The legend counts critical, warnings and info (info only when
 present) over the current window and bar selection
 (`AlertHistoryFrequencyCard.test.tsx`, `alertHistoryModel.test.ts`).
+
+The header puts the alert count and period length together. The chart
+shows a scroll hint only toward periods outside the visible area. The
+short Find alerts prompt belongs to both Overview and History.
 
 The chart's axis names round local times. Buckets start at the window start
 (now minus the range), so labelling bucket edges printed times such as
@@ -5563,7 +5583,7 @@ redacted, matching the troubleshooting guide's credential-masking boundary.
 
 ### Overview states paused delivery once and keeps rows scannable
 
-Overview and Notifications omit introductory page descriptions. Status,
+Overview, History and Notifications omit introductory page descriptions. Status,
 cause and the next action come first. When a readable degraded queue banner
 already describes a delivery incident, its active alert links to delivery
 activity. More shows the original message and the warning's own dispatch

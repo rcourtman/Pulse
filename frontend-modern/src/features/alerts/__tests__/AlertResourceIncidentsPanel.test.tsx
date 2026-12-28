@@ -51,7 +51,9 @@ describe('AlertResourceIncidentsPanel', () => {
       });
 
       await state.openResourceIncidentPanel('resource-1', 'Resource', 'row-1');
-      expect(screen.getByRole('alert')).toHaveTextContent('Use Refresh');
+      expect(screen.getByRole('alert')).toHaveTextContent(/^Failed to load resource incidents\.$/);
+      expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+      expect(screen.getAllByText('Resource')).toHaveLength(1);
       expect(screen.queryByText('No incidents recorded for this resource yet.')).toBeNull();
 
       let resolve!: (incidents: Incident[]) => void;
@@ -61,9 +63,14 @@ describe('AlertResourceIncidentsPanel', () => {
             resolve = done;
           }),
       );
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      const retry = screen.getByRole('button', { name: 'Retry' });
+      retry.focus();
+      fireEvent.click(retry);
       expect(screen.queryByRole('alert')).toBeNull();
-      expect(screen.getByRole('button', { name: /Refresh/ })).toBeDisabled();
+      expect(retry).toHaveAttribute('aria-disabled', 'true');
+      expect(retry).toHaveFocus();
+      fireEvent.click(retry);
+      expect(read).toHaveBeenCalledTimes(2);
       resolve([
         {
           id: 'retained',
@@ -81,15 +88,21 @@ describe('AlertResourceIncidentsPanel', () => {
       ]);
       await waitFor(() => expect(screen.getByText('Retained connection incident')).toBeVisible());
       expect(read).toHaveBeenLastCalledWith('resource-1', 10);
+      expect(screen.getByRole('button', { name: 'Refresh' })).toBe(retry);
+      expect(retry).toHaveFocus();
+      expect(retry).toHaveAttribute('aria-disabled', 'false');
 
       read.mockRejectedValueOnce(new Error('refresh unavailable'));
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Use Refresh'));
+      await waitFor(() =>
+        expect(screen.getByRole('alert')).toHaveTextContent('Failed to load resource incidents'),
+      );
+      expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
       expect(screen.getByText('Retained connection incident')).toBeVisible();
       expect(screen.queryByText('No incidents recorded for this resource yet.')).toBeNull();
 
       read.mockResolvedValueOnce([]);
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
       await waitFor(() =>
         expect(screen.getByText('No incidents recorded for this resource yet.')).toBeVisible(),
       );
@@ -114,7 +127,8 @@ describe('AlertResourceIncidentsPanel', () => {
       />
     ));
     const errorAlert = screen.getByRole('alert');
-    expect(errorAlert.textContent).toContain('Use Refresh');
+    expect(errorAlert.textContent).toBe('Failed to load resource incidents.');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
     expect(errorAlert).toHaveClass('text-red-700', 'dark:text-red-400');
     expect(errorAlert).not.toHaveClass('text-error');
     expect(screen.queryByText('No incidents recorded for this resource yet.')).toBeNull();

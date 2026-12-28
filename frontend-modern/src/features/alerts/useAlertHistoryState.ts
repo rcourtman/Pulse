@@ -48,9 +48,8 @@ interface UseAlertHistoryStateProps {
   getResource: (resourceId: string) => Resource | undefined;
   allResources: () => Resource[];
   /**
-   * Whether the live alert list has arrived. Saved history holds resolved
-   * alerts only, so a linked alert that is still firing is unknown until it
-   * does; without this, History would widen or report it missing too early.
+   * Saved history can include a firing in progress or omit a live alert.
+   * Wait for the live list before inferring recovery or a missing alert.
    */
   activeAlertsSettled?: () => boolean;
 }
@@ -68,8 +67,11 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const timeFilter: Accessor<AlertHistoryRange> = () =>
-    parsePeriod(new URLSearchParams(location.search).get(ALERT_HISTORY_QUERY_PARAMS.period));
+  // Only a change of period needs another history read. Search, severity
+  // and the linked alert share the URL and filter the current snapshot.
+  const timeFilter = createMemo<AlertHistoryRange>(() =>
+    parsePeriod(new URLSearchParams(location.search).get(ALERT_HISTORY_QUERY_PARAMS.period)),
+  );
   const severityFilter: Accessor<AlertSeverityFilter> = () =>
     parseSeverity(new URLSearchParams(location.search).get(ALERT_HISTORY_QUERY_PARAMS.severity));
   const searchTerm: Accessor<string> = () =>
@@ -192,13 +194,15 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
     serverClockOffsetMs();
     return getServerNow();
   };
-  const fetchHistory = async (range: AlertHistoryRange) => {
+  const fetchHistory = async (range: AlertHistoryRange, { background = false } = {}) => {
     if (disposed) return;
     const requestId = ++fetchRequestId;
     if (requestedRange !== range) setHistoryLoadError(false);
     requestedRange = range;
     fetchedWithClockOffsetMs = untrack(serverClockOffsetMs);
-    setLoading(true);
+    // A clock correction rechecks the same period. Replacing the list with
+    // a spinner would close the incident drawer and interrupt a note.
+    if (!background || untrack(loadedHistoryRange) !== range) setLoading(true);
 
     try {
       const alertHistoryData = await AlertsAPI.getHistory(buildAlertHistoryParams(range));
@@ -317,12 +321,14 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
     const range = untrack(timeFilter);
     if (range === 'all' || untrack(historyLoadError)) return;
     if (fetchedWithClockOffsetMs === null || fetchedWithClockOffsetMs === offsetMs) return;
-    void fetchHistory(range);
+    void fetchHistory(range, { background: true });
   });
 
+  const activeAlertsSettled = () => props.activeAlertsSettled?.() ?? true;
   const allHistoryData = createMemo<HistoryItem[]>(() => {
     return buildAlertHistoryItems({
       activeAlerts: props.activeAlerts() || {},
+      activeAlertsSettled: activeAlertsSettled(),
       // A failed larger-range read must not label a smaller snapshot as complete.
       // Keep the last snapshot for same-range retry, but never reuse it in another range.
       alertHistory: loadedHistoryRange() === timeFilter() ? alertHistory() : [],
@@ -338,7 +344,7 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   });
 
   const historyReady = () =>
-    (props.activeAlertsSettled?.() ?? true) &&
+    activeAlertsSettled() &&
     !loading() &&
     !historyLoadError() &&
     loadedHistoryRange() === timeFilter();
@@ -416,8 +422,10 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   // Chip-count source for the severity facet: the same predicate the list
   // filters with, so each chip shows the row count its selection renders
   // (before any chart bar drill-down, which narrows further and explicitly).
-  const countForSeverity = (value: AlertSeverityFilter): number =>
-    filterAlertHistoryItems(focusScopedItems(), value, searchTerm()).length;
+  const countForSeverity = (value: AlertSeverityFilter): number | undefined =>
+    historyReady()
+      ? filterAlertHistoryItems(focusScopedItems(), value, searchTerm()).length
+      : undefined;
 
   const alertTrends = createMemo(() => {
     return buildAlertTrends(severityAndSearchFilteredItems(), timeFilter(), readServerNow());

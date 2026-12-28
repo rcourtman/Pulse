@@ -142,8 +142,6 @@ export const FR_MESSAGE_OVERRIDES = {
     "Consultez les incidents actifs, examinez l'historique des alertes et gérez les seuils, les notifications et les plannings.",
   'alerts.page.default.title': 'Alertes',
   'alerts.page.destinations.title': 'Notifications',
-  'alerts.page.history.description':
-    'Recherchez les alertes passées, consultez la chronologie des incidents et examinez la fréquence des alertes dans le temps.',
   'alerts.page.history.title': 'Historique des alertes',
   'alerts.page.overview.title': 'Aperçu des alertes',
   'alerts.page.schedule.description':

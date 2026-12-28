@@ -74,12 +74,13 @@ export function HistoryTab(props: HistoryTabProps) {
     }
   });
 
+  const liveUnavailable = () => activeAlertsHydrationStatus() === 'unavailable';
   const focusNotice = () =>
     getAlertHistoryFocusNotice({
       alertTitle: historyState.focusedAlert()?.title,
       resourceName: historyState.focusedAlert()?.resourceName,
       missing: historyState.focusedAlertMissing(),
-      liveAlertsUnavailable: activeAlertsHydrationStatus() === 'unavailable',
+      liveAlertsUnavailable: liveUnavailable(),
     });
 
   return (
@@ -108,41 +109,58 @@ export function HistoryTab(props: HistoryTabProps) {
           </Button>
         </div>
       </Show>
-      <Show when={historyState.focusedAlertId()}>
-        <div
-          class="flex flex-col gap-3 rounded-md border border-border bg-surface-alt p-4 sm:flex-row sm:items-center sm:justify-between"
-          role="status"
-          data-alert-history-focus
-        >
-          <p class="min-w-0 text-sm text-base-content">{focusNotice().text}</p>
-          <div class="flex shrink-0 flex-wrap gap-2">
-            <Show when={activeAlertsHydrationStatus() === 'unavailable'}>
-              <Button
-                size="sm"
-                variant="secondary"
-                class="min-h-11 sm:min-h-0"
-                onClick={() => void refreshActiveAlerts()}
-              >
-                {getAlertOverviewHydrationState('unavailable').retryLabel}
-              </Button>
-            </Show>
-            <Button
-              size="sm"
-              variant="secondary"
-              class="min-h-11 sm:min-h-0"
-              onClick={historyState.clearFocusedAlert}
-            >
-              {focusNotice().clearLabel}
-            </Button>
+      <Show
+        when={activeAlertsHydrationStatus() !== 'pending'}
+        fallback={
+          <p role="status" class="py-12 text-center text-sm text-muted">
+            {getAlertOverviewHydrationState('pending').title}
+          </p>
+        }
+      >
+        <Show when={historyState.focusedAlertId() || liveUnavailable()}>
+          <div
+            class="flex flex-col gap-3 rounded-md border border-border bg-surface-alt p-4 sm:flex-row sm:items-center sm:justify-between"
+            role={liveUnavailable() ? 'alert' : 'status'}
+            data-alert-history-focus={historyState.focusedAlertId() ? true : undefined}
+          >
+            <p class="min-w-0 text-sm text-base-content">{focusNotice().text}</p>
+            <div class="flex shrink-0 flex-wrap gap-2">
+              <Show when={liveUnavailable()}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  class="min-h-11 sm:min-h-0"
+                  onClick={() => void refreshActiveAlerts()}
+                >
+                  {getAlertOverviewHydrationState('unavailable').retryLabel}
+                </Button>
+              </Show>
+              <Show when={historyState.focusedAlertId()}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  class="min-h-11 sm:min-h-0"
+                  onClick={historyState.clearFocusedAlert}
+                >
+                  {focusNotice().clearLabel}
+                </Button>
+              </Show>
+            </div>
           </div>
-        </div>
+        </Show>
+        <Show
+          when={!liveUnavailable() && !historyState.loading() && !historyState.historyLoadError()}
+        >
+          <AlertHistoryFrequencyCard state={historyState} />
+        </Show>
+        <AlertHistoryFiltersCard state={historyState} isMobile={isMobile()} />
+        <Show
+          when={!liveUnavailable() || historyState.loading() || historyState.alertData().length > 0}
+        >
+          <AlertHistoryTableSection state={historyState} />
+        </Show>
+        <AlertHistoryAdministrationCard state={historyState} />
       </Show>
-      <Show when={!historyState.loading() && !historyState.historyLoadError()}>
-        <AlertHistoryFrequencyCard state={historyState} />
-      </Show>
-      <AlertHistoryFiltersCard state={historyState} isMobile={isMobile()} />
-      <AlertHistoryTableSection state={historyState} />
-      <AlertHistoryAdministrationCard state={historyState} />
     </div>
   );
 }

@@ -141,8 +141,6 @@ export const ES_MESSAGE_OVERRIDES = {
     'Revisa incidentes activos, el historial de alertas, umbrales, notificaciones y programaciones.',
   'alerts.page.default.title': 'Alertas',
   'alerts.page.destinations.title': 'Notificaciones',
-  'alerts.page.history.description':
-    'Busca alertas anteriores, revisa líneas de tiempo de incidentes e inspecciona la frecuencia de alertas.',
   'alerts.page.history.title': 'Historial de alertas',
   'alerts.page.overview.title': 'Resumen de alertas',
   'alerts.page.schedule.description':

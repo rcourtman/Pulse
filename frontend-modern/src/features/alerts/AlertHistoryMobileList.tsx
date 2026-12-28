@@ -19,7 +19,8 @@ import {
 } from '@/utils/alertIncidentPresentation';
 
 import { AlertHistoryItemActions } from './AlertHistoryItemActions';
-import { getAlertHistoryRowCopy, resolveAlertHistoryRowDuration } from './alertHistoryModel';
+import { AlertHistoryDuration } from './AlertHistoryDuration';
+import { getAlertHistoryRowCopy } from './alertHistoryModel';
 import { PlatformWindowedList } from '@/features/platformPage/PlatformWindowedList';
 import { getGroupSummaryLabel } from './AlertHistoryTableGroupRow';
 import {
@@ -71,11 +72,6 @@ function MobileAlertCopy(props: {
       <LiveMobileAlertCopy alert={props.alert}>{props.children}</LiveMobileAlertCopy>
     </Show>
   );
-}
-
-function LiveMobileAlertDuration(props: { alert: AlertHistoryAlert }) {
-  const now = useRelativeTimeNow();
-  return <>{resolveAlertHistoryRowDuration(props.alert, now)}</>;
 }
 
 // Cards shown before the reader asks for more, and added each time they do.
@@ -367,9 +363,7 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
                       </span>
                       <span data-alert-history-cell="duration">
                         <span class="sr-only">Duration </span>
-                        <Show when={alert.status === 'active'} fallback={alert.duration}>
-                          <LiveMobileAlertDuration alert={alert} />
-                        </Show>
+                        <AlertHistoryDuration alert={alert} />
                       </span>
                       <Show when={alert.nodeDisplayName || alert.node}>
                         {(node) => (

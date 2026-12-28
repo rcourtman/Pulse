@@ -174,7 +174,7 @@ describe('AlertHistoryFrequencyCard', () => {
     for (const bar of bars) expect(bar.className).not.toMatch(/opacity-/);
   });
 
-  it('auto-scrolls overflowing frequency charts to the latest period edge and shows a scroll cue', () => {
+  it('shows scroll hints only for periods outside the visible chart', () => {
     const { state } = createFrequencyCardState({ buckets: [0, 1, 2, 3, 4, 5] });
     const { container } = render(() => <AlertHistoryFrequencyCard state={state} />);
     const scrollSurface = container.querySelector<HTMLDivElement>('[data-alert-frequency-scroll]')!;
@@ -184,14 +184,24 @@ describe('AlertHistoryFrequencyCard', () => {
     scrollSurface.scrollLeft = 0;
 
     window.dispatchEvent(new Event('resize'));
-    scrollSurface.scrollLeft = scrollSurface.scrollWidth;
-    fireEvent.scroll(scrollSurface);
+    const hints = () => container.querySelector('[data-alert-frequency-scroll-hint]');
+    expect(hints()).toHaveTextContent(/^Scroll later →$/);
 
-    expect(scrollSurface.scrollLeft).toBe(900);
-    expect(container.querySelector('[data-alert-frequency-scroll-hint]')).toHaveTextContent(
-      'Showing latest',
-    );
+    scrollSurface.scrollLeft = 240;
+    fireEvent.scroll(scrollSurface);
+    expect(hints()).toHaveTextContent('← Scroll earlier');
+    expect(hints()).toHaveTextContent('Scroll later →');
+
+    scrollSurface.scrollLeft = scrollSurface.scrollWidth - scrollSurface.clientWidth;
+    fireEvent.scroll(scrollSurface);
+    expect(hints()).toHaveTextContent(/^← Scroll earlier$/);
     expect(container.querySelector('[data-alert-frequency-fade="left"]')).not.toBeNull();
+
+    Object.defineProperty(scrollSurface, 'clientWidth', { value: 900 });
+    scrollSurface.scrollLeft = 0;
+    window.dispatchEvent(new Event('resize'));
+    expect(hints()).toBeNull();
+    expect(screen.getByText('No alerts · 1 hour per bar')).toBeVisible();
   });
 
   it('opens tooltips on full-button hover and keyboard focus without native title collision and dismisses on Escape or unmount', () => {

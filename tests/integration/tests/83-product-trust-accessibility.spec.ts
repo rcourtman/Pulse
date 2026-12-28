@@ -33,7 +33,7 @@ for (const theme of ["light", "dark"] as const) {
       ).toBeVisible();
       if (surface.route === "/alerts/overview") {
         // The search box and the filters arrive with the alerts, after the heading.
-        await expect(page.getByPlaceholder("Search alerts...")).toBeVisible();
+        await expect(page.getByPlaceholder("Find alerts")).toBeVisible();
       }
       if (surface.route === "/patrol") {
         expect(await scanForWcagViolations(page)).toEqual([]);

@@ -4,10 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertsAPI } from '@/api/alerts';
 import type { Alert } from '@/types/api';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import { HistoryTab } from '../tabs/HistoryTab';
 
 const [search, setSearch] = createSignal('');
 let liveAlerts: Record<string, Alert> = {};
+const [hydration, setHydration] = createSignal<'pending' | 'ready' | 'unavailable'>('ready');
+const refreshActiveAlerts = vi.fn();
 
 vi.mock('@solidjs/router', () => ({
   useLocation: () => ({
@@ -21,7 +24,11 @@ vi.mock('@solidjs/router', () => ({
     setSearch(path.includes('?') ? path.slice(path.indexOf('?')) : ''),
 }));
 vi.mock('@/contexts/appRuntime', () => ({
-  useWebSocket: () => ({ activeAlerts: liveAlerts }),
+  useWebSocket: () => ({
+    activeAlerts: liveAlerts,
+    activeAlertsHydrationStatus: hydration,
+    refreshActiveAlerts,
+  }),
 }));
 vi.mock('@/hooks/useBreakpoint', () => ({ useBreakpoint: () => ({ isMobile: () => false }) }));
 vi.mock('@/api/alerts', () => ({ AlertsAPI: { getHistory: vi.fn(), clearHistory: vi.fn() } }));
@@ -50,11 +57,16 @@ const row = (id: string) =>
 const mount = () =>
   render(() => <HistoryTab getResource={() => undefined} allResources={() => []} />);
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetServerClockOffset();
+});
 beforeEach(() => {
   vi.mocked(AlertsAPI.getHistory).mockReset();
   vi.mocked(AlertsAPI.clearHistory).mockReset();
   liveAlerts = {};
+  setHydration('ready');
+  refreshActiveAlerts.mockReset();
   setSearch('');
   localStorage.clear();
 });
@@ -86,6 +98,91 @@ describe('existing History page read failure', () => {
     expect(screen.getByText('No alerts found')).toBeInTheDocument();
     expect(screen.getByText('Alert frequency')).toBeInTheDocument();
     expect(AlertsAPI.clearHistory).not.toHaveBeenCalled();
+  });
+
+  it('waits for live status and retries only that read when saved history arrives first', async () => {
+    setHydration('pending');
+    vi.mocked(AlertsAPI.getHistory).mockResolvedValueOnce([row('cpu')]);
+    refreshActiveAlerts.mockImplementation(() => setHydration('pending'));
+    mount();
+    await screen.findByText('Checking active alerts');
+    expect(screen.queryByText('No alerts found')).not.toBeInTheDocument();
+    expect(screen.queryByText('resolved')).not.toBeInTheDocument();
+
+    setHydration('unavailable');
+    await screen.findAllByText('Recorded cpu');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Active alert status is temporarily unavailable',
+    );
+    expect(screen.getAllByText('unknown').length).toBeGreaterThan(0);
+    expect(screen.queryByText('resolved')).not.toBeInTheDocument();
+    expect(screen.queryByText('Show all alerts')).not.toBeInTheDocument();
+    expect(screen.queryByText('Alert frequency')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(refreshActiveAlerts).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status')).toHaveTextContent('Checking active alerts');
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+
+    setHydration('ready');
+    await screen.findAllByText('resolved');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Alert frequency')).toBeInTheDocument();
+    expect(AlertsAPI.getHistory).toHaveBeenCalledTimes(1);
+    expect(AlertsAPI.clearHistory).not.toHaveBeenCalled();
+  });
+
+  it('offers one live retry on a link without claiming that an alert is missing', async () => {
+    setSearch('?alert=cpu');
+    setHydration('unavailable');
+    vi.mocked(AlertsAPI.getHistory).mockResolvedValueOnce([]);
+    mount();
+    await screen.findByRole('button', { name: 'Show all alerts' });
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+    expect(screen.queryByText('No alerts found')).toBeNull();
+    expect(screen.queryByText(/no longer in Pulse/)).toBeNull();
+    expect(search()).toBe('?alert=cpu');
+  });
+
+  it('keeps the same occurrence and keyboard focus through a clock correction', async () => {
+    const current = row('cpu');
+    const refresh = deferred();
+    vi.mocked(AlertsAPI.getHistory)
+      .mockResolvedValueOnce([current])
+      .mockReturnValueOnce(refresh.promise);
+    const { container } = mount();
+    await screen.findAllByText('Recorded cpu');
+    const table = container.querySelector('table')!;
+    const action = within(table).getByRole('button', { name: /timeline/i });
+    action.focus();
+    expect(action).toHaveFocus();
+
+    observeServerClockSample(Date.now() + 60_000);
+    await waitFor(() => expect(AlertsAPI.getHistory).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('Alert frequency')).toBeInTheDocument();
+    expect(table).toHaveTextContent('Recorded cpu');
+    expect(action).toHaveFocus();
+
+    refresh.resolve([{ ...current, message: 'Updated reading' }]);
+    await within(table).findByText('Updated reading');
+    expect(action).toHaveFocus();
+    expect(AlertsAPI.getHistory).toHaveBeenCalledTimes(2);
+  });
+
+  it('offers a retry when a clock correction cannot refresh the current period', async () => {
+    vi.mocked(AlertsAPI.getHistory)
+      .mockResolvedValueOnce([row('original')])
+      .mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValueOnce([row('replacement')]);
+    mount();
+    await screen.findAllByText('Recorded original');
+
+    observeServerClockSample(Date.now() + 60_000);
+    await screen.findByRole('alert');
+    expect(screen.getAllByText('Recorded original').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry history' }));
+    await screen.findAllByText('Recorded replacement');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(AlertsAPI.getHistory).toHaveBeenCalledTimes(3);
   });
 
   it('does not present zero totals before the first read has completed', async () => {

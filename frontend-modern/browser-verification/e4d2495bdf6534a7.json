@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "base_sha": "30d126bede286f0d6f4411efbd2834b485dc58f3",
+  "verified_at": "2026-12-28T10:35:43Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/IncidentRefreshButton.tsx",
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryDuration.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryFrequencyCard.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryTableAlertRow.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryTableSection.tsx",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx",
+    "frontend-modern/src/features/alerts/alertHistoryModel.ts",
+    "frontend-modern/src/features/alerts/tabs/HistoryTab.tsx",
+    "frontend-modern/src/features/alerts/useAlertHistoryState.ts",
+    "frontend-modern/src/features/alerts/useAlertResourceIncidentsState.ts",
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts",
+    "frontend-modern/src/utils/alertAdministrationPresentation.ts",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/IncidentRefreshButton.tsx": "be16e1512c6d6ee9034c62c711c1a40595072a7354cdbf2b3df48456a22f1667",
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx": "4ea9f709114c3915c8f63ad99bca19d6ca38f4fe015e5ef55f0fa8437289e53d",
+    "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx": "0d7e5fe045d3c193833d6751e50d5b3e681a57e9fbf051bc22a321f7d628258f",
+    "frontend-modern/src/features/alerts/AlertHistoryDuration.tsx": "c67561ac0e4f0a39d80ffdc897f06e35cddaf6029cbea3ca82d83e5363c86b14",
+    "frontend-modern/src/features/alerts/AlertHistoryFrequencyCard.tsx": "5260d48e5822eb0e88565d4f921977bc05147c49d20dda10c07e5141b083052d",
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx": "c354322f5e101babde2e188a3b28719d064a88d563704abc0fa76068803956d3",
+    "frontend-modern/src/features/alerts/AlertHistoryTableAlertRow.tsx": "3a50ea57825ba04e9b732cf7cd84756403235a91b2466076b1f0b6b85d60a6d0",
+    "frontend-modern/src/features/alerts/AlertHistoryTableSection.tsx": "cba741dd8c6f33f4f88235f4b34fa544f0b44b32d1e6f39419c17d84c9b5acc7",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx": "26ff30ef21f632b04b271ad8dda648c3d19e743d18695b5a40e443c478e3e47f",
+    "frontend-modern/src/features/alerts/alertHistoryModel.ts": "a02a97ee6c26240370b98fb19e7cbbaa2b4c1ee15b3379010be0736bb2291e77",
+    "frontend-modern/src/features/alerts/tabs/HistoryTab.tsx": "b9ecbb647d8635ecd739ae8da344a1de938c26eab5f8913e175061427dff57cc",
+    "frontend-modern/src/features/alerts/useAlertHistoryState.ts": "4f2e38a4def4528d19da2749b0865697a86d3b4b428ba444daf290764441b0c2",
+    "frontend-modern/src/features/alerts/useAlertResourceIncidentsState.ts": "36a3f36cdeab8ef3ec320e858af298a5ea4d23bcdc40a1d68aa9c1028f6423b0",
+    "frontend-modern/src/i18n/messages.de.ts": "a0c13f6cfdc8acc6a7758f2779830ab87b3d9f502d125a517c50554d226d43ac",
+    "frontend-modern/src/i18n/messages.es.ts": "d53f5bdb88802ede7aee18b627b0b62893f7037421d9f92d32c8997b62769532",
+    "frontend-modern/src/i18n/messages.fr.ts": "6b62fb10e592de604eb7412d09880ea06d3caab632ff72fe430f3d0d0d5a2994",
+    "frontend-modern/src/i18n/messages.ts": "7e3055c0d807cbaf1ff75236560fd60124a582ca5d06a1ac1292e7491aac2502",
+    "frontend-modern/src/utils/alertAdministrationPresentation.ts": "6595842218eb90a046a7babf3b7c4eb650db73add067973da169ed4a62c61f48",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts": "cc0b2e497302403e8378e58f9ed42545568f540018adaa490311b20e186cd1d1"
+  },
+  "routes": [
+    "/alerts/history",
+    "/alerts/history?alert=<id>",
+    "/alerts/overview",
+    "/history-qualification",
+    "/qualification"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    },
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Two active CPU alerts, saved history first, delayed and unavailable live reads, saved read failure and successful retries. A recovered alert fires again with the same ID.",
+    "Direct and linked history with no false resolution from first paint. Earlier occurrence and current one shown separately. Selection, keyboard focus, unknown duration, disabled and empty states.",
+    "Search, severity, period, reload and browser navigation. Chart at the earliest, middle and latest positions. Hover, focus and selected period.",
+    "Incident history in a row and drawer. Initial failure, cached events, retry, obsolete requests, timeline note errors, empty and read-only states.",
+    "Light and dark History, German, Spanish and French titles. Keyboard confirmation, pending and simulated failed and successful clear. No real data deleted.",
+    "Time correction while composing an incident note or confirming a clear. Slow, failed and successful refreshes of the current period."
+  ],
+  "interactions": [
+    "Hold the live request and fail it after loading saved alerts. Use Retry and Show all alerts. Resolve and fire the same CPU alert again. Check the linked timeline start time.",
+    "Filter a resource by name and severity and clear both without fetching another range. Switch to 24 hours and reload. Focus the shared search field on Overview and History.",
+    "Scroll the chart, verify hints at each edge, inspect the tooltip, press Escape and select and clear a period.",
+    "Open Resource incidents and Timeline. Fail and restore reads. Retry by keyboard, check the single warning clears, keep focus and dismiss by Escape, Close or backdrop.",
+    "Cancel a clear and verify focus return. Intercept the write and verify disabled controls, failure, success and reload. In the fixture finish a late request after clearing and check that records stay cleared.",
+    "Change the clock in a response and hold the next read. Check the draft, keyboard focus and position of Cancel. Fail a background refresh and use Retry.",
+    "Refresh an open timeline, interrupt the read and retry by keyboard. Press Enter again while waiting. Check for one request, one button, one warning and retained focus after recovery."
+  ]
+}

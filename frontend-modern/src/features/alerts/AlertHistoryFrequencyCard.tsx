@@ -59,13 +59,11 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
   let scrollContainerRef: HTMLDivElement | undefined;
   const [canScrollLeft, setCanScrollLeft] = createSignal(false);
   const [canScrollRight, setCanScrollRight] = createSignal(false);
-  const [isHorizontallyScrollable, setIsHorizontallyScrollable] = createSignal(false);
 
   const updateScrollCueState = () => {
     const el = scrollContainerRef;
     if (!el) return;
     const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-    setIsHorizontallyScrollable(maxScroll > 2);
     setCanScrollLeft(el.scrollLeft > 2);
     setCanScrollRight(maxScroll - el.scrollLeft > 2);
   };
@@ -132,7 +130,8 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
           title="Alert frequency"
           description={
             <span class="text-xs text-muted">
-              {getAlertBucketCountLabel(props.state.alertData().length)}
+              {getAlertBucketCountLabel(props.state.alertData().length)} ·{' '}
+              {props.state.bucketDurationLabel()} per bar
             </span>
           }
           size="sm"
@@ -158,14 +157,10 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
             )}
           </Show>
           <div class="flex flex-col items-start gap-1 text-xs text-muted sm:items-end">
-            <div>
-              <span class="font-medium text-muted">Bar size:</span>{' '}
-              {props.state.bucketDurationLabel()}
-            </div>
             <Show when={props.state.rangeSummary()}>
               {(summary) => (
                 <div class="flex items-center gap-1 whitespace-nowrap">
-                  <span class="font-medium text-muted">Range:</span>
+                  <span class="sr-only">Range</span>
                   <span>{summary().startLabel}</span>
                   <span class="text-muted">→</span>
                   <span>{summary().endLabel}</span>
@@ -363,15 +358,17 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
                 </div>
               </div>
             </div>
-            <Show when={isHorizontallyScrollable()}>
+            <Show when={canScrollLeft() || canScrollRight()}>
               <p
                 data-alert-frequency-scroll-hint
-                class="mt-1 flex items-center justify-between text-[11px] text-muted"
+                class="mt-1 flex flex-wrap items-center gap-x-3 text-[11px] text-muted"
               >
-                <span>
-                  {canScrollLeft() ? '← Scroll left for earlier periods' : 'Earliest period'}
-                </span>
-                <span>{canScrollRight() ? 'Scroll right for latest →' : 'Showing latest'}</span>
+                <Show when={canScrollLeft()}>
+                  <span>← Scroll earlier</span>
+                </Show>
+                <Show when={canScrollRight()}>
+                  <span class="ml-auto">Scroll later →</span>
+                </Show>
               </p>
             </Show>
           </>

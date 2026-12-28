@@ -487,6 +487,8 @@ describe('i18n foundation', () => {
       const catalog = I18N_MESSAGES[locale];
       expect(catalog['alerts.page.overview.title']).toBeTruthy();
       expect(catalog['alerts.page.destinations.title']).toBeTruthy();
+      expect(catalog['alerts.page.history.title']).toBeTruthy();
+      expect(catalog).not.toHaveProperty(['alerts.page.history.description']);
       expect(catalog).not.toHaveProperty(['alerts.page.overview.description']);
       expect(catalog).not.toHaveProperty(['alerts.page.destinations.description']);
       expect(catalog['alerts.page.schedule.description']).toBeTruthy();

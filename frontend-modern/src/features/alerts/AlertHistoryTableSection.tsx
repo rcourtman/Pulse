@@ -169,7 +169,11 @@ export function AlertHistoryTableSection(props: AlertHistoryTableSectionProps) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  <PlatformWindowedRows items={renderItems} estimatedRowHeight={40}>
+                  <PlatformWindowedRows
+                    items={renderItems}
+                    keyExtractor={(item) => item.key}
+                    estimatedRowHeight={40}
+                  >
                     {(item) =>
                       item.kind === 'group' ? (
                         <AlertHistoryTableGroupRow group={item.group} />

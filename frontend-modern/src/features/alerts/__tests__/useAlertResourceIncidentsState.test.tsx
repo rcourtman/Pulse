@@ -139,7 +139,7 @@ describe('resource incident request ownership', () => {
     expect(AlertsAPI.getIncidentsForResource).toHaveBeenCalledTimes(1);
   });
 
-  it('retains independent resource results and reports current failures', async () => {
+  it('retains independent results and reports failures only in the panel', async () => {
     const first = deferred();
     vi.mocked(AlertsAPI.getIncidentsForResource)
       .mockReturnValueOnce(first.promise)
@@ -147,7 +147,7 @@ describe('resource incident request ownership', () => {
     const { result } = renderHook(useAlertResourceIncidentsState);
     const load = result.openResourceIncidentPanel('first', 'First', 'row-1');
     await result.openResourceIncidentPanel('second', 'Second', 'row-2');
-    expect(notificationStore.error).toHaveBeenCalledTimes(1);
+    expect(notificationStore.error).not.toHaveBeenCalled();
     expect(result.resourceIncidentError().second).toBe(true);
     first.resolve([]);
     await load;
@@ -167,7 +167,7 @@ describe('resource incident request ownership', () => {
     await load;
     expect(result.resourceIncidentError().host).toBe(true);
     expect(result.resourceIncidents()).toEqual({});
-    expect(notificationStore.error).toHaveBeenCalledTimes(1);
+    expect(notificationStore.error).not.toHaveBeenCalled();
   });
 
   it('clears a current error on retry without discarding cached history', async () => {
