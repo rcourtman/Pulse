@@ -204,10 +204,14 @@ export function FactRow(props: {
   text: JSX.Element;
   /** What is not as it should be, one short line each, worst first. */
   exceptions?: readonly { text: string; tone: SummaryTone }[];
+  /** Fold exceptions after the first behind "N more". Defaults to true. */
+  foldExceptions?: boolean;
 }) {
   const [open, setOpen] = createSummaryFold(`fact:${untrack(() => props.name)}`);
   const restId = createUniqueId();
-  const rest = () => (props.exceptions ?? []).slice(1);
+  const fold = () => props.foldExceptions !== false;
+  const shown = () => (fold() ? (props.exceptions ?? []).slice(0, 1) : (props.exceptions ?? []));
+  const rest = () => (fold() ? (props.exceptions ?? []).slice(1) : []);
   return (
     <li>
       <RowLink
@@ -225,14 +229,14 @@ export function FactRow(props: {
         <span class="min-w-0 [overflow-wrap:anywhere]">
           <span class="block text-[13px] font-medium text-heading">{props.name} </span>
           <span class="block tabular-nums text-base-content">{props.text}</span>
-          <Show when={props.exceptions?.[0]}>
-            {(worst) => (
-              <span class={`block text-xs tabular-nums ${toneTextClass(worst().tone)}`}>
+          <For each={shown()}>
+            {(exception) => (
+              <span class={`block text-xs tabular-nums ${toneTextClass(exception.tone)}`}>
                 {' '}
-                {worst().text}
+                {exception.text}
               </span>
             )}
-          </Show>
+          </For>
         </span>
       </RowLink>
       <Show when={rest().length > 0}>
