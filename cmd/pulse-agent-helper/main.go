@@ -26,6 +26,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenthelper"
 	"github.com/rcourtman/pulse-go-rewrite/internal/updatesignature"
+	"github.com/rs/zerolog"
 )
 
 const defaultSocketPath = "/run/pulse-agent/helper.sock"
@@ -47,6 +48,7 @@ type commandConfig struct {
 	allowedUID  int64
 	socketGID   int64
 	maxDeadline time.Duration
+	logLevel    zerolog.Level
 }
 
 func main() {
@@ -70,6 +72,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	configureLogging(config.logLevel)
 	uid, gid, err := resolveIdentity(config.allowedUID, config.socketGID)
 	if err != nil {
 		return err
@@ -213,10 +216,12 @@ func parseFlags(args []string) (commandConfig, error) {
 	set := flag.NewFlagSet("pulse-agent-helper", flag.ContinueOnError)
 	set.SetOutput(os.Stderr)
 	config := commandConfig{}
+	var logLevelValue string
 	set.StringVar(&config.socketPath, "socket", defaultSocketPath, "fixed local Unix socket path used when systemd socket activation is absent")
 	set.Int64Var(&config.allowedUID, "allowed-uid", -1, "authorized collector UID (defaults to the pulse-agent account)")
 	set.Int64Var(&config.socketGID, "socket-gid", -1, "Unix socket group ID (defaults to the pulse-agent account group)")
 	set.DurationVar(&config.maxDeadline, "max-deadline", 30*time.Second, "maximum accepted operation deadline")
+	set.StringVar(&logLevelValue, "log-level", defaultLogLevel(os.Getenv("LOG_LEVEL")), "zerolog level for helper collectors (defaults to info)")
 	if err := set.Parse(args); err != nil {
 		return commandConfig{}, err
 	}
@@ -235,7 +240,31 @@ func parseFlags(args []string) (commandConfig, error) {
 	if config.allowedUID > int64(^uint32(0)) || config.socketGID > int64(^uint32(0)) {
 		return commandConfig{}, errors.New("UID and GID must fit in uint32")
 	}
+	level, err := parseLogLevel(logLevelValue)
+	if err != nil {
+		return commandConfig{}, fmt.Errorf("invalid log level %q: %w", logLevelValue, err)
+	}
+	config.logLevel = level
 	return config, nil
+}
+
+func configureLogging(level zerolog.Level) {
+	zerolog.SetGlobalLevel(level)
+}
+
+func parseLogLevel(value string) (zerolog.Level, error) {
+	normalized := strings.ToLower(strings.TrimSpace(value))
+	if normalized == "" {
+		return zerolog.InfoLevel, nil
+	}
+	return zerolog.ParseLevel(normalized)
+}
+
+func defaultLogLevel(envValue string) string {
+	if strings.TrimSpace(envValue) == "" {
+		return "info"
+	}
+	return envValue
 }
 
 func resolveIdentity(uidValue, gidValue int64) (uint32, int, error) {
