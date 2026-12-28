@@ -719,10 +719,33 @@ func (m *Manager) resolveGuestAlertPolicy(snapshot guestSnapshot) guestAlertPoli
 }
 
 func (m *Manager) resolveGuestAlertPolicyNoLock(snapshot guestSnapshot) guestAlertPolicy {
+	return resolveGuestAlertPolicyWithLists(
+		m.config.IgnoredGuestPrefixes,
+		m.config.GuestTagWhitelist,
+		m.config.GuestTagBlacklist,
+		snapshot,
+	)
+}
+
+func (m *Manager) resolveGuestAlertPolicyWithDraftNoLock(snapshot guestSnapshot, draft *BackupAlertPreviewDraft) guestAlertPolicy {
 	ignoredPrefixes := m.config.IgnoredGuestPrefixes
 	tagWhitelist := m.config.GuestTagWhitelist
 	tagBlacklist := m.config.GuestTagBlacklist
+	if draft != nil {
+		if draft.IgnoredGuestPrefixes != nil {
+			ignoredPrefixes = *draft.IgnoredGuestPrefixes
+		}
+		if draft.GuestTagWhitelist != nil {
+			tagWhitelist = *draft.GuestTagWhitelist
+		}
+		if draft.GuestTagBlacklist != nil {
+			tagBlacklist = *draft.GuestTagBlacklist
+		}
+	}
+	return resolveGuestAlertPolicyWithLists(ignoredPrefixes, tagWhitelist, tagBlacklist, snapshot)
+}
 
+func resolveGuestAlertPolicyWithLists(ignoredPrefixes, tagWhitelist, tagBlacklist []string, snapshot guestSnapshot) guestAlertPolicy {
 	policy := guestAlertPolicy{TagSettings: parsePulseTags(snapshot.Tags)}
 	for _, prefix := range ignoredPrefixes {
 		if prefix != "" && strings.HasPrefix(snapshot.Name, prefix) {

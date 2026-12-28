@@ -163,23 +163,28 @@ func (m *Monitor) checkBackupAlerts(ctx context.Context) {
 }
 
 // PreviewBackupAlerts counts the backup and snapshot alerts that saving the
-// given defaults would raise straight away. A switch that is off counts none.
-func (m *Monitor) PreviewBackupAlerts(ctx context.Context, backups alerts.BackupAlertConfig, snapshots alerts.SnapshotAlertConfig) (int, error) {
+// given settings would raise straight away. A switch that is off counts none
+// unless a per-guest override enables it.
+func (m *Monitor) PreviewBackupAlerts(ctx context.Context, draft alerts.BackupAlertPreviewDraft) (int, error) {
 	if m == nil || m.alertManager == nil {
 		return 0, errors.New("alerts are unavailable")
 	}
+	backupsEnabled, snapshotsEnabled := m.alertManager.PreviewAlertsEnabled(draft)
+	if !backupsEnabled && !snapshotsEnabled {
+		return 0, nil
+	}
 	guestsByKey, guestsByVMID := buildGuestLookupsFromReadState(m.currentModeReadState(), m.guestMetadataStore)
 	count := 0
-	if backups.Enabled {
+	if backupsEnabled {
 		rollups, err := m.listBackupRollupsForAlerts(ctx)
 		if err != nil {
 			return 0, err
 		}
-		count += m.alertManager.PreviewBackupAlerts(backups, rollups, guestsByKey, guestsByVMID, m.backupInventoryScopeForAlerts())
+		count += m.alertManager.PreviewBackupAlertsDraft(draft, rollups, guestsByKey, guestsByVMID, m.backupInventoryScopeForAlerts())
 	}
 	// Snapshot alerts come only from live polls, so mock mode raises none.
-	if snapshots.Enabled && !mock.IsMockEnabled() {
-		count += m.alertManager.PreviewSnapshotAlerts(snapshots, m.state.GetPVEGuestSnapshots(), guestsByKey)
+	if snapshotsEnabled && !mock.IsMockEnabled() {
+		count += m.alertManager.PreviewSnapshotAlertsDraft(draft, m.state.GetPVEGuestSnapshots(), guestsByKey)
 	}
 	return count, nil
 }

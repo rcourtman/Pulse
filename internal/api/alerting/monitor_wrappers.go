@@ -51,8 +51,8 @@ func (w *AlertMonitorWrapper) UpdateDeadManConfig(config notifications.DeadManCo
 	return w.m.UpdateDeadManConfig(config)
 }
 
-func (w *AlertMonitorWrapper) PreviewBackupAlerts(ctx context.Context, backups alerts.BackupAlertConfig, snapshots alerts.SnapshotAlertConfig) (int, error) {
-	return w.m.PreviewBackupAlerts(ctx, backups, snapshots)
+func (w *AlertMonitorWrapper) PreviewBackupAlerts(ctx context.Context, draft alerts.BackupAlertPreviewDraft) (int, error) {
+	return w.m.PreviewBackupAlerts(ctx, draft)
 }
 
 func (w *AlertMonitorWrapper) SyncAlertState() {
