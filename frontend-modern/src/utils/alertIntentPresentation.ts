@@ -14,23 +14,15 @@ const SECONDS_PER_DAY = 24 * SECONDS_PER_HOUR;
 const DEFAULT_BACKUP_POST_GRACE_SECONDS = 60;
 const DEFAULT_BACKUP_MAX_DEFERRAL_SECONDS = 3600;
 
-interface IntentPreviewTimestamp {
-  raw: string;
-  display: string;
-  utcTitle: string;
-}
-
-interface IntentPreviewContextItem {
-  label: string;
-  expiresAt?: IntentPreviewTimestamp;
-}
-
 interface AlertIntentPreviewPresentation {
   tone: 'danger' | 'info' | 'warning';
   title: string;
   summaryLine: string;
   sourceSummary: string | null;
-  contexts: IntentPreviewContextItem[];
+  contexts: Array<{
+    label: string;
+    expiresAt?: { raw: string; display: string; utcTitle: string };
+  }>;
   warnings: string[];
 }
 
@@ -58,14 +50,18 @@ export interface SavedAlertIntentOverrideItem {
   summary: string;
 }
 
+export const ALERT_INTENT_SIGNALS = [
+  { value: 'state.offline', label: 'Offline / powered off' },
+  { value: 'incident.availability', label: 'Availability incident' },
+  { value: 'metric.cpu', label: 'CPU threshold' },
+  { value: 'metric.memory', label: 'Memory threshold' },
+  { value: 'metric.disk', label: 'Disk threshold' },
+  { value: 'metric.temperature', label: 'Temperature threshold' },
+] as const;
+
 const SIGNAL_LABELS: Record<string, string> = {
   '*': 'All signals',
-  'state.offline': 'Offline / powered off',
-  'incident.availability': 'Availability incident',
-  'metric.cpu': 'CPU threshold',
-  'metric.memory': 'Memory threshold',
-  'metric.disk': 'Disk threshold',
-  'metric.temperature': 'Temperature threshold',
+  ...Object.fromEntries(ALERT_INTENT_SIGNALS.map(({ value, label }) => [value, label])),
 };
 
 const PREVIEW_STATUS_TITLES: Record<AlertIntentPolicyPreview['status'], string> = {
@@ -87,69 +83,55 @@ const PREVIEW_REASON_LABELS: Record<string, string> = {
   eligible: 'Wait is over',
 };
 
-function formatUtcTimestamp(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())} UTC`;
-}
+const formatUtcTimestamp = (date: Date): string =>
+  `${date.toISOString().slice(0, 19).replace('T', ' ')} UTC`;
 
 export function formatIntentDuration(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) {
-    return '0s';
-  }
+  if (!Number.isFinite(seconds) || seconds <= 0) return '0s';
   const total = Math.round(seconds);
-  if (total < SECONDS_PER_MINUTE) {
-    return `${total}s`;
-  }
-  if (total < SECONDS_PER_HOUR) {
-    const minutes = Math.floor(total / SECONDS_PER_MINUTE);
-    const remSeconds = total % SECONDS_PER_MINUTE;
-    return remSeconds > 0 ? `${minutes}m ${remSeconds}s` : `${minutes}m`;
-  }
-  if (total < SECONDS_PER_DAY) {
-    const hours = Math.floor(total / SECONDS_PER_HOUR);
-    const remMinutes = Math.floor((total % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE);
-    const remSeconds = total % SECONDS_PER_MINUTE;
-    if (remSeconds > 0) {
-      return `${hours}h ${remMinutes}m ${remSeconds}s`;
-    }
-    return remMinutes > 0 ? `${hours}h ${remMinutes}m` : `${hours}h`;
-  }
-  const days = Math.floor(total / SECONDS_PER_DAY);
-  const remHours = Math.floor((total % SECONDS_PER_DAY) / SECONDS_PER_HOUR);
-  const remMinutes = Math.floor((total % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE);
-  if (remMinutes > 0) {
-    return `${days}d ${remHours}h ${remMinutes}m`;
-  }
-  return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+  if (total < SECONDS_PER_MINUTE) return `${total}s`;
+  const s = total % SECONDS_PER_MINUTE;
+  const m = Math.floor((total % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE);
+  if (total < SECONDS_PER_HOUR) return s > 0 ? `${m}m ${s}s` : `${m}m`;
+  const h = Math.floor((total % SECONDS_PER_DAY) / SECONDS_PER_HOUR);
+  if (total < SECONDS_PER_DAY) return s > 0 ? `${h}h ${m}m ${s}s` : m > 0 ? `${h}h ${m}m` : `${h}h`;
+  const d = Math.floor(total / SECONDS_PER_DAY);
+  return m > 0 ? `${d}d ${h}h ${m}m` : h > 0 ? `${d}d ${h}h` : `${d}d`;
 }
 
-export function formatIntentPreviewTimestamp(value?: string): IntentPreviewTimestamp | null {
+export function formatIntentPreviewTimestamp(
+  value?: string,
+): { raw: string; display: string; utcTitle: string } | null {
   const trimmed = value?.trim();
-  if (!trimmed || trimmed.startsWith('0001-')) {
-    return null;
-  }
+  if (!trimmed || trimmed.startsWith('0001-')) return null;
   const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.getTime()) || parsed.getUTCFullYear() <= 1) {
-    return null;
-  }
-  return {
-    raw: trimmed,
-    display: parsed.toLocaleString(),
-    utcTitle: formatUtcTimestamp(parsed),
-  };
+  if (Number.isNaN(parsed.getTime()) || parsed.getUTCFullYear() <= 1) return null;
+  return { raw: trimmed, display: parsed.toLocaleString(), utcTitle: formatUtcTimestamp(parsed) };
 }
 
 export function formatIntentPreviewReason(reason?: string, explicit?: boolean): string {
   const normalized = (reason ?? '').trim().toLowerCase();
-  if (!normalized) {
-    return explicit === false ? 'No delay override' : 'Policy evaluated';
-  }
+  if (!normalized) return explicit === false ? 'No delay override' : 'Policy evaluated';
   const known = PREVIEW_REASON_LABELS[normalized];
-  if (known) {
-    return known;
-  }
+  if (known) return known;
   const spaced = normalized.replace(/_/g, ' ');
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+export function isAlertIntentRevisionConflict(cause: unknown): boolean {
+  if (!cause) return false;
+  if (typeof cause === 'object' && (cause as { status?: unknown }).status === 409) return true;
+  const text = (cause instanceof Error ? cause.message : String(cause)).toLowerCase();
+  return (
+    text.includes('alert_intent_policy_revision_conflict') || text.includes('revision conflict')
+  );
+}
+
+export function formatAlertIntentError(cause: unknown, fallback: string): string {
+  if (isAlertIntentRevisionConflict(cause)) {
+    return 'Alert delays were updated elsewhere. Reload the latest policies before saving again.';
+  }
+  return cause instanceof Error && cause.message.trim() ? cause.message.trim() : fallback;
 }
 
 function mergeAlertIntentRules(
@@ -219,27 +201,17 @@ export function getAlertIntentSignalLabel(signal: string): string {
 
 export function summarizeAlertIntentRule(rule: AlertIntentRule, signal?: string): string {
   const parts: string[] = [];
-  if (rule.graceSeconds !== undefined) {
+  if (rule.graceSeconds !== undefined)
     parts.push(`Wait ${formatIntentDuration(rule.graceSeconds)}`);
-  }
-  if (rule.honorOperatorState === true) {
-    parts.push('Quiet during maintenance');
-  } else if (rule.honorOperatorState === false) {
-    parts.push('Alerts during maintenance');
-  }
+  if (rule.honorOperatorState === true) parts.push('Quiet during maintenance');
+  else if (rule.honorOperatorState === false) parts.push('Alerts during maintenance');
   const supportsBackup = signal === undefined || signal === 'state.offline' || signal === '*';
   if (supportsBackup && rule.backupOffline !== undefined) {
-    if (rule.backupOffline.enabled) {
-      const post = formatIntentDuration(
-        rule.backupOffline.postGraceSeconds ?? DEFAULT_BACKUP_POST_GRACE_SECONDS,
-      );
-      const max = formatIntentDuration(
-        rule.backupOffline.maxDeferralSeconds ?? DEFAULT_BACKUP_MAX_DEFERRAL_SECONDS,
-      );
-      parts.push(`Wait longer during backups (${post} post, ${max} max)`);
-    } else {
-      parts.push('No extra wait during backups');
-    }
+    parts.push(
+      rule.backupOffline.enabled
+        ? `Wait longer during backups (${formatIntentDuration(rule.backupOffline.postGraceSeconds ?? DEFAULT_BACKUP_POST_GRACE_SECONDS)} post, ${formatIntentDuration(rule.backupOffline.maxDeferralSeconds ?? DEFAULT_BACKUP_MAX_DEFERRAL_SECONDS)} max)`
+        : 'No extra wait during backups',
+    );
   }
   return parts.length > 0 ? parts.join(' · ') : 'Custom override';
 }
@@ -247,9 +219,8 @@ export function summarizeAlertIntentRule(rule: AlertIntentRule, signal?: string)
 export function listAlertIntentResourceOverrides(
   document: AlertIntentPolicyDocument | null,
 ): SavedAlertIntentOverrideItem[] {
-  if (!document?.resources) return [];
   const items: SavedAlertIntentOverrideItem[] = [];
-  for (const [resourceId, signals] of Object.entries(document.resources)) {
+  for (const [resourceId, signals] of Object.entries(document?.resources ?? {})) {
     if (!resourceId.trim() || !signals) continue;
     for (const [signal, rule] of Object.entries(signals)) {
       if (!signal.trim() || !rule) continue;
@@ -263,9 +234,8 @@ export function listAlertIntentResourceOverrides(
     }
   }
   return items.sort(
-    (left, right) =>
-      left.resourceId.localeCompare(right.resourceId) ||
-      left.signalLabel.localeCompare(right.signalLabel),
+    (a, b) =>
+      a.resourceId.localeCompare(b.resourceId) || a.signalLabel.localeCompare(b.signalLabel),
   );
 }
 
@@ -276,8 +246,7 @@ export function formatAlertIntentPolicySource(source?: string): string | null {
   if (trimmed.startsWith('resources.')) return 'resource override';
   if (trimmed.startsWith('resourceTypes.')) {
     const typeKey = trimmed.slice('resourceTypes.'.length).split('.')[0]?.trim();
-    if (!typeKey) return 'type default';
-    return `${typeKey.replace(/[_-]+/g, ' ')} default`;
+    return typeKey ? `${typeKey.replace(/[_-]+/g, ' ')} default` : 'type default';
   }
   if (trimmed.startsWith('defaults.')) return 'global default';
   if (trimmed.startsWith('legacy')) return 'legacy timing rule';
@@ -300,9 +269,10 @@ export function getAlertIntentPreviewPresentation(
         ? 'warning'
         : 'info';
 
-  const title = PREVIEW_STATUS_TITLES[preview.status] ?? preview.status.replace(/_/g, ' ');
-  const reasonLabel = formatIntentPreviewReason(preview.reason, preview.effective.explicit);
-  const parts = [reasonLabel, `${formatIntentDuration(preview.effective.graceSeconds)} wait`];
+  const parts = [
+    formatIntentPreviewReason(preview.reason, preview.effective.explicit),
+    `${formatIntentDuration(preview.effective.graceSeconds)} wait`,
+  ];
   // The preview starts its clock when it is asked, whatever is open right now,
   // so it says how long after a start it would alert, not a countdown.
   const alertsAfter = intentPreviewSecondsToAlert(preview);
@@ -312,9 +282,7 @@ export function getAlertIntentPreviewPresentation(
 
   const provenanceParts: string[] = [];
   const graceSource = formatAlertIntentPolicySource(preview.effective.sources?.graceSeconds);
-  if (graceSource) {
-    provenanceParts.push(`Wait from ${graceSource}`);
-  }
+  if (graceSource) provenanceParts.push(`Wait from ${graceSource}`);
   const operatorSource = formatAlertIntentPolicySource(
     preview.effective.sources?.honorOperatorState,
   );
@@ -334,89 +302,72 @@ export function getAlertIntentPreviewPresentation(
     );
   }
 
-  const contexts: IntentPreviewContextItem[] = [];
-  for (const context of preview.contexts ?? []) {
-    if (!context.active) continue;
-    const evidence = context.evidence?.trim();
-    const expiresAt = formatIntentPreviewTimestamp(context.expiresAt) ?? undefined;
-    if (context.kind === 'operator_state') {
-      contexts.push({
-        label: evidence ? `Monitoring mode: ${evidence}` : 'Monitoring mode is set',
-        expiresAt,
-      });
-    } else if (context.kind === 'backup') {
-      contexts.push({
-        label:
-          evidence === 'preview'
-            ? 'Backup active (simulated preview)'
-            : evidence
-              ? `Backup active (${evidence})`
-              : 'Backup active',
-        expiresAt,
-      });
-    } else {
+  const contexts = (preview.contexts ?? [])
+    .filter((context) => context.active)
+    .map((context) => {
+      const evidence = context.evidence?.trim();
+      const expiresAt = formatIntentPreviewTimestamp(context.expiresAt) ?? undefined;
+      if (context.kind === 'operator_state') {
+        return {
+          label: evidence ? `Monitoring mode: ${evidence}` : 'Monitoring mode is set',
+          expiresAt,
+        };
+      }
+      if (context.kind === 'backup') {
+        return {
+          label:
+            evidence === 'preview'
+              ? 'Backup active (simulated preview)'
+              : evidence
+                ? `Backup active (${evidence})`
+                : 'Backup active',
+          expiresAt,
+        };
+      }
       const kindLabel = context.kind.replace(/_/g, ' ');
       const capitalized = kindLabel.charAt(0).toUpperCase() + kindLabel.slice(1);
-      contexts.push({
-        label: evidence ? `${capitalized}: ${evidence}` : capitalized,
-        expiresAt,
-      });
-    }
-  }
-
-  const warnings = (preview.warnings ?? [])
-    .map((warning) => warning.trim())
-    .filter((warning) => warning.length > 0);
+      return { label: evidence ? `${capitalized}: ${evidence}` : capitalized, expiresAt };
+    });
 
   return {
     tone,
-    title,
+    title: PREVIEW_STATUS_TITLES[preview.status] ?? preview.status.replace(/_/g, ' '),
     summaryLine: parts.join(' · '),
     sourceSummary: provenanceParts.length > 0 ? provenanceParts.join(' · ') : null,
     contexts,
-    warnings,
+    warnings: (preview.warnings ?? []).map((w) => w.trim()).filter(Boolean),
   };
 }
 
 export function countAlertIntentResourceOverrides(
   document: AlertIntentPolicyDocument | null,
 ): number {
-  if (!document?.resources) return 0;
-  let total = 0;
-  for (const signals of Object.values(document.resources)) {
-    if (!signals) continue;
-    total += Object.keys(signals).length;
-  }
-  return total;
+  return Object.values(document?.resources ?? {}).reduce(
+    (total, signals) => total + (signals ? Object.keys(signals).length : 0),
+    0,
+  );
 }
 
 export function getAlertIntentPolicySummary(document: AlertIntentPolicyDocument | null): string {
   if (!document) return '';
   const parts: string[] = [];
-  const defaults = resolveAlertIntentDefaults(document);
-
-  if (defaults.offlineGraceSeconds !== undefined) {
-    parts.push(`Guests wait ${formatIntentDuration(defaults.offlineGraceSeconds)}`);
+  const d = resolveAlertIntentDefaults(document);
+  if (d.offlineGraceSeconds !== undefined)
+    parts.push(`Guests wait ${formatIntentDuration(d.offlineGraceSeconds)}`);
+  if (d.availabilityGraceSeconds !== undefined) {
+    parts.push(`Availability waits ${formatIntentDuration(d.availabilityGraceSeconds)}`);
   }
-  if (defaults.availabilityGraceSeconds !== undefined) {
-    parts.push(`Availability waits ${formatIntentDuration(defaults.availabilityGraceSeconds)}`);
-  }
-  if (defaults.explicitOfflineHonorOperatorState === false) {
-    parts.push('Alerts during maintenance');
-  } else if (defaults.explicitOfflineHonorOperatorState === true) {
-    parts.push('Quiet during maintenance');
-  } else if (defaults.explicitAvailabilityHonorOperatorState === true) {
+  if (d.explicitOfflineHonorOperatorState === false) parts.push('Alerts during maintenance');
+  else if (d.explicitOfflineHonorOperatorState || d.explicitAvailabilityHonorOperatorState) {
     parts.push('Quiet during maintenance');
   }
   if (
-    defaults.explicitAvailabilityHonorOperatorState === false &&
-    defaults.explicitOfflineHonorOperatorState !== false
+    d.explicitAvailabilityHonorOperatorState === false &&
+    d.explicitOfflineHonorOperatorState !== false
   ) {
     parts.push('Availability alerts during maintenance');
   }
-  if (defaults.backupOffline.enabled) {
-    parts.push('Waits longer during backups');
-  }
+  if (d.backupOffline.enabled) parts.push('Waits longer during backups');
   const overrideCount = countAlertIntentResourceOverrides(document);
   if (overrideCount > 0) {
     parts.push(`${overrideCount} resource ${overrideCount === 1 ? 'override' : 'overrides'}`);
