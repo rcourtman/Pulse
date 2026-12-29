@@ -35,11 +35,12 @@ func TestGlobalPausePreservesBackupSnapshotAndConnectionAlerts(t *testing.T) {
 		// interrupts pending runs inside CheckBackupsWithInventory.
 		pendingSnap := ConnectionSnapshot{
 			ID: "pbs-pending", Name: "PBS Pending", Type: ConnectionTypePBS,
-			Enabled: true, State: ConnectionStateDegraded, Error: "timeout",
+			Enabled: true, State: ConnectionStateDegraded, StateReason: "timeout",
 		}
 		m.CheckConnection(pendingSnap)
 		m.CheckConnection(pendingSnap)
-		if got := testCoreConfirmations(m, pendingSnap.ID, connectionDegradedSpecID(pendingSnap.ID)); got != 2 {
+		pendingSpecID := canonicalDiscreteStateSpecID(pendingSnap.ID, connectionDegradedStateKey)
+		if got := testCoreConfirmations(m, pendingSnap.ID, pendingSpecID); got != 2 {
 			t.Fatalf("pending confirmations before pause = %d, want 2", got)
 		}
 
@@ -53,7 +54,7 @@ func TestGlobalPausePreservesBackupSnapshotAndConnectionAlerts(t *testing.T) {
 			t.Fatalf("global pause altered or resolved backup-age alert: before=%v after=%v resolved=%d",
 				before.StartTime, after.StartTime, resolved.Load())
 		}
-		if testCoreHasIncident(m, pendingSnap.ID, connectionDegradedSpecID(pendingSnap.ID)) {
+		if testCoreHasIncident(m, pendingSnap.ID, pendingSpecID) {
 			t.Fatal("expected CheckBackupsWithInventory under global pause to interrupt pending runs")
 		}
 
@@ -82,10 +83,11 @@ func TestGlobalPausePreservesBackupSnapshotAndConnectionAlerts(t *testing.T) {
 
 		pendingConn := ConnectionSnapshot{
 			ID: "pbs-snap-pending", Name: "PBS Snap Pending", Type: ConnectionTypePBS,
-			Enabled: true, State: ConnectionStateDegraded, Error: "timeout",
+			Enabled: true, State: ConnectionStateDegraded, StateReason: "timeout",
 		}
 		m.CheckConnection(pendingConn)
-		if got := testCoreConfirmations(m, pendingConn.ID, connectionDegradedSpecID(pendingConn.ID)); got != 1 {
+		pendingConnSpecID := canonicalDiscreteStateSpecID(pendingConn.ID, connectionDegradedStateKey)
+		if got := testCoreConfirmations(m, pendingConn.ID, pendingConnSpecID); got != 1 {
 			t.Fatalf("pending confirmations before pause = %d, want 1", got)
 		}
 
@@ -97,7 +99,7 @@ func TestGlobalPausePreservesBackupSnapshotAndConnectionAlerts(t *testing.T) {
 		if len(m.GetActiveAlerts()) != 1 {
 			t.Fatalf("global pause cleared snapshot alert: %+v", m.GetActiveAlerts())
 		}
-		if testCoreHasIncident(m, pendingConn.ID, connectionDegradedSpecID(pendingConn.ID)) {
+		if testCoreHasIncident(m, pendingConn.ID, pendingConnSpecID) {
 			t.Fatal("expected CheckSnapshotsForInstance under global pause to interrupt pending runs")
 		}
 	})
@@ -110,23 +112,24 @@ func TestGlobalPausePreservesBackupSnapshotAndConnectionAlerts(t *testing.T) {
 
 		firingSnap := ConnectionSnapshot{
 			ID: "pbs-main", Name: "PBS Main", Type: ConnectionTypePBS,
-			Enabled: true, State: ConnectionStateDegraded, Error: "502 bad gateway",
+			Enabled: true, State: ConnectionStateDegraded, StateReason: "502 bad gateway",
 		}
 		pendingSnap := ConnectionSnapshot{
 			ID: "pbs-secondary", Name: "PBS Secondary", Type: ConnectionTypePBS,
-			Enabled: true, State: ConnectionStateDegraded, Error: "connection refused",
+			Enabled: true, State: ConnectionStateDegraded, StateReason: "connection refused",
 		}
 		for range 3 {
 			m.CheckConnection(firingSnap)
 		}
-		firingID := connectionDegradedAlertID(firingSnap.ID)
+		firingID := canonicalDiscreteStateStateID(firingSnap.ID, connectionDegradedStateKey)
+		pendingID := canonicalDiscreteStateStateID(pendingSnap.ID, connectionDegradedStateKey)
 		testRequireActiveAlert(t, m, firingID)
 
 		// Start both a pending activation run (2/3) and an in-flight recovery run (2/3).
 		m.CheckConnection(pendingSnap)
 		m.CheckConnection(pendingSnap)
 		healthyMain := firingSnap
-		healthyMain.State, healthyMain.Error = ConnectionStateConnected, ""
+		healthyMain.State, healthyMain.StateReason = ConnectionStateActive, ""
 		m.CheckConnection(healthyMain)
 		m.CheckConnection(healthyMain)
 		testRequireActiveAlert(t, m, firingID)
@@ -152,9 +155,9 @@ func TestGlobalPausePreservesBackupSnapshotAndConnectionAlerts(t *testing.T) {
 
 		m.CheckConnection(pendingSnap)
 		m.CheckConnection(pendingSnap)
-		assertAlertMissing(t, m, connectionDegradedAlertID(pendingSnap.ID))
+		assertAlertMissing(t, m, pendingID)
 		m.CheckConnection(pendingSnap)
-		testRequireActiveAlert(t, m, connectionDegradedAlertID(pendingSnap.ID))
+		testRequireActiveAlert(t, m, pendingID)
 
 		m.CheckConnection(healthyMain)
 		m.CheckConnection(healthyMain)
@@ -165,19 +168,19 @@ func TestGlobalPausePreservesBackupSnapshotAndConnectionAlerts(t *testing.T) {
 		// Explicit per-platform and per-connection disablement still clears immediately.
 		cfg.DisableAllPBSOffline = true
 		m.UpdateConfig(cfg)
-		assertAlertMissing(t, m, connectionDegradedAlertID(pendingSnap.ID))
+		assertAlertMissing(t, m, pendingID)
 
 		cfg.DisableAllPBSOffline = false
 		m.UpdateConfig(cfg)
 		for range 3 {
 			m.CheckConnection(pendingSnap)
 		}
-		testRequireActiveAlert(t, m, connectionDegradedAlertID(pendingSnap.ID))
+		testRequireActiveAlert(t, m, pendingID)
 
 		pausedSnap := pendingSnap
 		pausedSnap.State = ConnectionStatePaused
 		m.CheckConnection(pausedSnap)
-		assertAlertMissing(t, m, connectionDegradedAlertID(pendingSnap.ID))
+		assertAlertMissing(t, m, pendingID)
 	})
 }
 
@@ -403,7 +406,7 @@ func TestPMGQuarantineThresholdReevaluationOnUpdateConfig(t *testing.T) {
 			Host:             "pmg-abs.local",
 			Status:           "online",
 			ConnectionHealth: "healthy",
-			Quarantine:       &models.PMGQuarantineStatus{Spam: 150, Virus: 15},
+			Quarantine:       &models.PMGQuarantineTotals{Spam: 150, Virus: 15},
 		}
 		m.CheckPMG(pmg)
 		spamKey := buildCanonicalStateID(pmg.ID, pmg.ID+"-quarantine-spam")
@@ -444,7 +447,7 @@ func TestPMGQuarantineThresholdReevaluationOnUpdateConfig(t *testing.T) {
 			Host:             "pmg-abs-2.local",
 			Status:           "online",
 			ConnectionHealth: "healthy",
-			Quarantine:       &models.PMGQuarantineStatus{Spam: 150},
+			Quarantine:       &models.PMGQuarantineTotals{Spam: 150},
 		}
 		m.CheckPMG(pmgAbs)
 		absKey := buildCanonicalStateID(pmgAbs.ID, pmgAbs.ID+"-quarantine-spam")
@@ -460,7 +463,7 @@ func TestPMGQuarantineThresholdReevaluationOnUpdateConfig(t *testing.T) {
 			Host:             "pmg-growth.local",
 			Status:           "online",
 			ConnectionHealth: "healthy",
-			Quarantine:       &models.PMGQuarantineStatus{Spam: 60},
+			Quarantine:       &models.PMGQuarantineTotals{Spam: 60},
 		}
 		m.mu.Lock()
 		m.pmgQuarantineHistory[pmgGrowth.ID] = []pmgQuarantineSnapshot{
