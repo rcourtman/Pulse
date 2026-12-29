@@ -59,7 +59,7 @@ const test = base.extend<{}, WorkerFixtures>({
         "..",
         "tmp",
         "playwright-auth",
-        `page-header-consistency-${workerInfo.project.name}.json`,
+        `page-header-consistency-${workerInfo.project.name}-w${workerInfo.parallelIndex}.json`,
       );
       fs.mkdirSync(path.dirname(storageStatePath), { recursive: true });
       await createAuthenticatedStorageState(browser, storageStatePath);

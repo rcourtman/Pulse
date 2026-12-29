@@ -102,8 +102,9 @@ async function resolvePlaywrightInvocation(args, env) {
 
     const resolved = await helper.resolveWeightedStableShardArgs(args, env);
     if (resolved.weighted) {
+      const workerNote = resolved.workers > 1 ? `, ${resolved.workers} workers` : '';
       console.log(
-        `[integration] stable shard ${resolved.shardIndex}/${resolved.totalShards}: ${resolved.specCount} weighted specs (est ${resolved.estimatedSeconds.toFixed(1)}s)`,
+        `[integration] stable shard ${resolved.shardIndex}/${resolved.totalShards}: ${resolved.specCount} weighted specs${workerNote} (est ${resolved.estimatedSeconds.toFixed(1)}s)`,
       );
       return { args: resolved.args, env };
     }
