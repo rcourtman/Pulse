@@ -22,7 +22,11 @@ import sys
 
 
 PACKAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._~+/-]*\Z")
-REST_FIXED_COUNTS = {"REST_SHARD_FIXED_SECONDS": 2, "REST_SHARD_FIXED_SECONDS_3": 3}
+REST_FIXED_COUNTS = {
+    "REST_SHARD_FIXED_SECONDS": 2,
+    "REST_SHARD_FIXED_SECONDS_3": 3,
+    "REST_SHARD_FIXED_SECONDS_4": 4,
+}
 
 
 def read_weights(
