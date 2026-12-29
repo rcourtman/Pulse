@@ -5209,3 +5209,9 @@ Proof: `internal/api/stream_sign_in_authority_test.go`,
 Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
 `TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
 `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Turned-off guest agent readings do less work (29 December 2026)
+
+With `disableGuestAgentReads` on (`Pulse#2439`) a poll makes no guest agent request
+and no substitute call. Poll cadence and request counts are unchanged
+while the choice is off. Proof: `TestDisabledGuestAgentReadsSendNothingToTheGuest`.

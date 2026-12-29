@@ -6610,3 +6610,12 @@ Proof: `internal/telemetry/availability_push_test.go`,
 `pkg/server/telemetry_pulse_intelligence_test.go`,
 `pkg/server/telemetry_consent_test.go`,
 `pkg/server/server_test.go`.
+
+### Turning off guest agent readings (29 December 2026)
+
+`PVEInstance.DisableGuestAgentReads` (`internal/config/config.go`,
+`internal/config/pve_instances.go`, `Pulse#2439`) is a plain boolean preference with no
+credential or network target. It only removes outbound guest agent requests. It does
+not alter authentication, authorization, TLS pinning or SSRF boundaries, and it is not
+a permission control: a command a user runs or approves is governed separately.
+Verified by `TestPVEInstanceDisableGuestAgentReadsCopyMergeAndPersistence`.

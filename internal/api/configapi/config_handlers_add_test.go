@@ -637,3 +637,25 @@ func TestHandleAddNodeKeepsDistinctSameNameClustersWithContradictingFingerprints
 		t.Fatalf("PVE instance names = %q, %q, want enacon and rewo", cfg.PVEInstances[0].Name, cfg.PVEInstances[1].Name)
 	}
 }
+
+func TestHandleAddNodeDoesNotDropGuestAgentOptOutOnClusterMerge(t *testing.T) {
+	endpoints := []config.ClusterEndpoint{
+		{NodeName: "one", Host: "https://192.168.1.11:8006"},
+		{NodeName: "two", Host: "https://192.168.1.12:8006"},
+	}
+	cfg := &config.Config{DataPath: t.TempDir(), PVEInstances: []config.PVEInstance{{
+		Name: "site", Host: endpoints[0].Host, IsCluster: true, ClusterName: "lab", ClusterEndpoints: endpoints,
+	}}}
+	handler := newTestConfigHandlers(t, cfg)
+	originalDetect := detectPVEClusterContext
+	t.Cleanup(func() { detectPVEClusterContext = originalDetect })
+	detectPVEClusterContext = func(context.Context, proxmox.ClientConfig, string, []config.ClusterEndpoint) (bool, string, []config.ClusterEndpoint) {
+		return true, "lab", endpoints
+	}
+	body := `{"name":"second","type":"pve","host":"192.168.1.12","tokenName":"pulse@pve!monitor","tokenValue":"fixture","disableGuestAgentReads":true}`
+	rec := httptest.NewRecorder()
+	handler.HandleAddNode(rec, httptest.NewRequest(http.MethodPost, "/api/config/nodes", strings.NewReader(body)))
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "guest agent readings") {
+		t.Fatalf("expected guidance to edit the cluster first, got %d: %s", rec.Code, rec.Body.String())
+	}
+}

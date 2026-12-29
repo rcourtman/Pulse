@@ -16659,3 +16659,18 @@ Proof: `internal/telemetry/availability_push_test.go`,
 `pkg/server/telemetry_consent_test.go`,
 `frontend-modern/src/api/__tests__/settings.test.ts`,
 `frontend-modern/src/components/Settings/__tests__/useSystemSettingsState.test.ts`.
+
+### Proxmox connection guest agent readings (29 December 2026)
+
+`disableGuestAgentReads` is an optional PVE-only boolean on `/api/config/nodes`
+(`internal/api/configapi/config_handlers.go`,
+`internal/api/configapi/config_node_handlers.go`, `Pulse#2439`). `POST` and `PUT`
+save it, omitting it on `PUT` keeps the saved value, and `GET` returns it when
+`true`. A new endpoint cannot silently drop an opt-out during a cluster merge:
+edit the existing connection first (409). With it on, `/api/diagnostics` reports
+the VM disk check as not tested. Running VM rows add the `diskStatusReason`
+value `agent-reads-off` unless linked disks are available and the
+`guestAgentStatus` value `reads-off`.
+
+Verified by `TestPVEDisableGuestAgentReadsCRUD` and
+`TestHandleAddNodeDoesNotDropGuestAgentOptOutOnClusterMerge`.

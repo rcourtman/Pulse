@@ -504,6 +504,9 @@ func mergePVEInstanceData(dst *PVEInstance, src PVEInstance) {
 	if !dst.PhysicalDiskAgentOnly && src.PhysicalDiskAgentOnly {
 		dst.PhysicalDiskAgentOnly = true
 	}
+	if src.DisableGuestAgentReads {
+		dst.DisableGuestAgentReads = true
+	}
 	if len(dst.IncludeNodes) == 0 && len(src.IncludeNodes) > 0 {
 		dst.IncludeNodes = NormalizePVENodeFilterList(src.IncludeNodes)
 	}
