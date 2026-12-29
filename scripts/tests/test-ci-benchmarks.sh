@@ -98,10 +98,10 @@ fi
 if [[ "$1" == test && "$2" == -c ]]; then
   [[ "${FAKE_GO_COMPILE_FAIL:-0}" == 0 ]] || exit 1
   printf '%s\t%s\n' "$PWD" "$*" >> "${FAKE_GO_LOG}"
-  out_arg="$4"
+  out_arg="$5"
   if [[ "${out_arg}" == */ && -d "${out_arg%/}" ]]; then
     out_dir="${out_arg%/}"
-    for pkg in "${@:6}"; do
+    for pkg in "${@:7}"; do
       pkg_rel="${pkg#./}"
       pkg_rel="${pkg_rel%/}"
       pkg_base="${pkg_rel##*/}"
@@ -114,7 +114,7 @@ if [[ "$1" == test && "$2" == -c ]]; then
   fi
   exit 0
 fi
-if [[ "$1" == test && "$2" == -list ]]; then
+if [[ "$1" == test && "$2" == -vet=off && "$3" == -list ]]; then
   [[ "${FAKE_GO_BENCH_LIST_FAIL:-0}" == 0 ]] || exit 1
   package="${!#}"
   if [[ "${FAKE_GO_BENCH_LIST_EMPTY:-0}" == 1 ]]; then
@@ -195,8 +195,8 @@ chmod +x "${WORK_DIR}/bin/go"
 # parallel instead of invoking `go test` per package or per round.
 mapfile -t compile_calls < "${WORK_DIR}/go.log"
 [[ "${#compile_calls[@]}" == 2 ]]
-[[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -o '*"/ -ldflags=-funcalign=64 ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
-[[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -o '*"/ -ldflags=-funcalign=64 ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
+[[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -vet=off -o '*"/ -ldflags=-w -funcalign=64 ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
+[[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -vet=off -o '*"/ -ldflags=-w -funcalign=64 ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
 
 # Warm-up is baseline then candidate (9 packages each). Measured rounds must
 # alternate which tree goes first, avoiding a permanent order advantage.
@@ -302,7 +302,7 @@ grep -qFx 'packages=./internal/api/' "${metadata}"
 mapfile -t calls < "${WORK_DIR}/go.log"
 [[ "${#calls[@]}" == 2 ]]
 for call in "${calls[@]}"; do
-  [[ "${call}" == *$'\ttest -c -o '*' ./internal/api/' && "${call}" != *pkg/metrics* ]]
+  [[ "${call}" == *$'\ttest -c -vet=off -o '*' -ldflags=-w -funcalign=64 ./internal/api/' && "${call}" != *pkg/metrics* ]]
 done
 
 # Package selection is intersected with the fixed shard, not expanded. A shard
@@ -429,8 +429,8 @@ for shard in 0 1 2; do
   # invocation per tree, not per package or per round.
   mapfile -t compile_calls < "${WORK_DIR}/go.log"
   [[ "${#compile_calls[@]}" == 2 ]]
-  [[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -o '*"/ -ldflags=-funcalign=64 ${expected}" ]]
-  [[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -o '*"/ -ldflags=-funcalign=64 ${expected}" ]]
+  [[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -vet=off -o '*"/ -ldflags=-w -funcalign=64 ${expected}" ]]
+  [[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -vet=off -o '*"/ -ldflags=-w -funcalign=64 ${expected}" ]]
   mapfile -t exec_calls < "${WORK_DIR}/exec.log"
   [[ "${#exec_calls[@]}" == $((22 * pkg_count)) ]]
   for ((round=1; round<=10; round++)); do
@@ -455,7 +455,7 @@ for shard in 0 1 2; do
   grep -qFx 'selection=all (no baseline)' "${metadata}"
   grep -qFx "packages=${expected}" "${metadata}"
   [[ "$(wc -l < "${WORK_DIR}/go.log")" == "${calls_per_tree}" ]]
-  grep -qF -- "-bench=. -benchmem -count=10 -run=^$ -benchtime=100ms -timeout=5m ${expected_unsplit}" "${WORK_DIR}/go.log"
+  grep -qF -- "-vet=off -bench=. -benchmem -count=10 -run=^$ -benchtime=100ms -timeout=5m ${expected_unsplit}" "${WORK_DIR}/go.log"
 done
 [[ "$(wc -l < "${WORK_DIR}/unsplit-partition")" == 6 ]]
 [[ -z "$(sort "${WORK_DIR}/unsplit-partition" | uniq -d)" ]]
@@ -622,8 +622,8 @@ done
 mapfile -t compile_calls < "${WORK_DIR}/go.log"
 [[ "${#compile_calls[@]}" == 10 ]]
 for layout in 1 2 3 4 5; do
-  [[ "${compile_calls[2 * layout - 2]}" == "${WORK_DIR}/baseline"$'\t'*"/baseline.${layout}/ -ldflags=-funcalign=64 -randlayout=${layout} ./internal/api/ ./internal/monitoring/" ]]
-  [[ "${compile_calls[2 * layout - 1]}" == "${WORK_DIR}/candidate"$'\t'*"/candidate.${layout}/ -ldflags=-funcalign=64 -randlayout=${layout} ./internal/api/ ./internal/monitoring/" ]]
+  [[ "${compile_calls[2 * layout - 2]}" == "${WORK_DIR}/baseline"$'\t'*"/baseline.${layout}/ -ldflags=-w -funcalign=64 -randlayout=${layout} ./internal/api/ ./internal/monitoring/" ]]
+  [[ "${compile_calls[2 * layout - 1]}" == "${WORK_DIR}/candidate"$'\t'*"/candidate.${layout}/ -ldflags=-w -funcalign=64 -randlayout=${layout} ./internal/api/ ./internal/monitoring/" ]]
   for label in baseline candidate; do
     grep -qFx "layout=${label},$((2 * layout - 1)),${layout}" "${confirm_metadata}"
     grep -qFx "layout=${label},$((2 * layout)),${layout}" "${confirm_metadata}"
