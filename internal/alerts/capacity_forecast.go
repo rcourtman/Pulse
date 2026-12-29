@@ -224,9 +224,6 @@ func (m *Manager) evaluateStorageCapacity(storage models.Storage, thresholds Thr
 		Disk:           &UnifiedResourceMetric{Percent: storage.Usage},
 	}
 	m.evaluateUnifiedCapacity(input, thresholds, trend, func() bool {
-		if !m.config.Enabled {
-			return true
-		}
 		allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("storage")
 		return allDisabled || m.resolveStorageThresholdsNoLock(storage).Disabled
 	})

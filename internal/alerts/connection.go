@@ -107,13 +107,10 @@ func isPlatformConnectionType(t ConnectionType) bool {
 // connectionDegradedPolicyDisabledNoLock applies the alert policy owned by
 // the platform resource to its canonical connection-degraded lifecycle. A
 // platform connection is another observation of that resource's
-// availability, not an independent alert-policy surface. Callers must hold at
-// least m.mu.RLock.
+// availability, not an independent alert-policy surface. Global alert pause
+// (Enabled=false) is handled separately so pausing alerts never falsely
+// resolves an active outage. Callers must hold at least m.mu.RLock.
 func (m *Manager) connectionDegradedPolicyDisabledNoLock(resourceID, policyResourceID string, connectionType ConnectionType) bool {
-	if !m.config.Enabled {
-		return true
-	}
-
 	thresholdType := ""
 	switch connectionType {
 	case ConnectionTypePVE:
@@ -188,13 +185,15 @@ func (m *Manager) clearConnectionDegradedIntentNoLock(resourceID string) {
 // recovery-confirmation gate before resolving. Paused, disabled, and
 // non-platform connections are skipped.
 func (m *Manager) CheckConnection(snap ConnectionSnapshot) {
-	if !isPlatformConnectionType(snap.Type) {
-		return
-	}
-	if strings.TrimSpace(snap.ID) == "" {
+	if !isPlatformConnectionType(snap.Type) || strings.TrimSpace(snap.ID) == "" {
 		return
 	}
 	m.mu.RLock()
+	if !m.config.Enabled {
+		m.mu.RUnlock()
+		m.interruptAllRunsWhileDisabled()
+		return
+	}
 	policyDisabled := m.connectionDegradedPolicyDisabledNoLock(snap.ID, snap.PolicyResourceID, snap.Type)
 	m.mu.RUnlock()
 	if !snap.Enabled || snap.State == ConnectionStatePaused || policyDisabled {

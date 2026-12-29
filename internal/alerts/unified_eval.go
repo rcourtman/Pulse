@@ -914,7 +914,7 @@ func (m *Manager) CheckUnifiedResourceWithCapacityTrend(input *UnifiedResourceIn
 	if unifiedStorageUsageResourceType(input.Type) && input.Disk != nil {
 		m.evaluateUnifiedCapacity(input, thresholds, trend, func() bool {
 			allDisabled, _ := m.alertPolicyTypeSwitchesNoLock(input.Type)
-			return !m.config.Enabled || allDisabled || m.resolveResourceThresholds(input.Type, input.ID).Disabled
+			return allDisabled || m.resolveResourceThresholds(input.Type, input.ID).Disabled
 		})
 		return
 	}

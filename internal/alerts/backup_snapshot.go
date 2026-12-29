@@ -3,6 +3,7 @@ package alerts
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -359,6 +360,7 @@ func (m *Manager) CheckSnapshotsForInstance(instanceName string, snapshots []mod
 	m.mu.RUnlock()
 
 	if !enabled {
+		m.interruptAllRunsWhileDisabled()
 		return
 	}
 
@@ -845,12 +847,17 @@ func (m *Manager) CheckBackupsWithInventory(
 	inventoryScope *BackupInventoryScope,
 ) {
 	m.mu.RLock()
-	enabled := m.config.Enabled && m.config.BackupAlertsEnabled() &&
+	enabled := m.config.Enabled
+	backupAlertsEnabled := m.config.BackupAlertsEnabled() &&
 		hasEffectiveBackupThresholds(m.config.BackupDefaults, m.config.Overrides)
 	backupCfg := m.config.BackupDefaults
 	m.mu.RUnlock()
 
 	if !enabled {
+		m.interruptAllRunsWhileDisabled()
+		return
+	}
+	if !backupAlertsEnabled {
 		m.clearBackupAlerts()
 		return
 	}
@@ -954,11 +961,11 @@ func (m *Manager) evaluateBackups(
 		providers := append([]recovery.Provider(nil), rollup.Providers...)
 
 		source := "Recovery"
-		if slicesContainsProvider(providers, recovery.ProviderProxmoxPMG) {
+		if slices.Contains(providers, recovery.ProviderProxmoxPMG) {
 			source = "PMG"
-		} else if slicesContainsProvider(providers, recovery.ProviderProxmoxPBS) {
+		} else if slices.Contains(providers, recovery.ProviderProxmoxPBS) {
 			source = "PBS"
-		} else if slicesContainsProvider(providers, recovery.ProviderProxmoxPVE) {
+		} else if slices.Contains(providers, recovery.ProviderProxmoxPVE) {
 			source = "PVE"
 		}
 
@@ -1165,23 +1172,23 @@ func (m *Manager) evaluateBackups(
 		if backupIgnoreVMID(record.vmID, currentBackupCfg.IgnoreVMIDs) {
 			continue
 		}
+		preserve := false
 		if record.vmID != "" && record.lookup.ResourceID == "" {
 			if backupMatchesKnownPVETemplate(inventoryScope, *record) {
 				continue
 			}
 			if !backupOrphanInventoryReady(inventoryScope, *record) {
-				continue
-			}
-			if currentBackupCfg.AlertOrphaned != nil && !*currentBackupCfg.AlertOrphaned {
+				preserve = true
+			} else if currentBackupCfg.AlertOrphaned != nil && !*currentBackupCfg.AlertOrphaned {
 				continue
 			}
 		}
 
-		if !currentBackupCfg.Enabled {
+		if !preserve && !currentBackupCfg.Enabled {
 			continue
 		}
 
-		if !observedBackupTime(record.lastTime, now) {
+		if preserve || !observedBackupTime(record.lastTime, now) {
 			if isPreview {
 				continue
 			}
@@ -1345,15 +1352,6 @@ func (m *Manager) evaluateBackups(
 	if !isPreview {
 		m.clearUnretainedRecoveryAlerts("backup-age", "", validAlerts)
 	}
-}
-
-func slicesContainsProvider(providers []recovery.Provider, target recovery.Provider) bool {
-	for _, p := range providers {
-		if p == target {
-			return true
-		}
-	}
-	return false
 }
 
 func parseGuestID(raw string) (instance string, node string, vmid int, ok bool) {
