@@ -1538,6 +1538,7 @@ func TestView_StoragePoolViewAccessors(t *testing.T) {
 			RiskSummary:           "ZFS pool local-zfs is DEGRADED",
 			ConsumerCount:         2,
 			ConsumerTypes:         []string{"system-container", "vm"},
+			ConsumerIDs:           []string{"vm-101", "ct-102"},
 			TopConsumers:          []StorageConsumerMeta{{Name: "app01", ResourceType: ResourceTypeVM, ResourceID: "vm-101", DiskCount: 1}},
 			ConsumerImpactSummary: "Affects 2 dependent resources: app01, and 1 more",
 			PostureSummary:        "ZFS pool local-zfs is DEGRADED. Affects 2 dependent resources: app01, and 1 more",
@@ -1589,6 +1590,7 @@ func TestView_StoragePoolViewAccessors(t *testing.T) {
 		t.Fatalf("expected consumer count 2, got %d", v.ConsumerCount())
 	}
 	assertStringSlice(t, v.ConsumerTypes(), []string{"system-container", "vm"})
+	assertStringSlice(t, v.ConsumerIDs(), []string{"vm-101", "ct-102"})
 	if len(v.TopConsumers()) != 1 || v.TopConsumers()[0].Name != "app01" {
 		t.Fatalf("expected top consumers accessor to match, got %+v", v.TopConsumers())
 	}

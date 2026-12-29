@@ -691,6 +691,7 @@ func TestCloneStorageMeta_SliceIsolation(t *testing.T) {
 		AliasIDs:      []string{"legacy-storage-id"},
 		Nodes:         []string{"node1", "node2"},
 		ConsumerTypes: []string{"vm"},
+		ConsumerIDs:   []string{"pve:qemu:100", "pve:qemu:101"},
 		TopConsumers: []StorageConsumerMeta{
 			{Name: "vm-100", DiskCount: 3},
 		},
@@ -710,6 +711,11 @@ func TestCloneStorageMeta_SliceIsolation(t *testing.T) {
 	cloned.Nodes[0] = "MUTATED"
 	if original.Nodes[0] == "MUTATED" {
 		t.Error("mutating cloned Nodes should not affect original")
+	}
+
+	cloned.ConsumerIDs[0] = "MUTATED"
+	if original.ConsumerIDs[0] == "MUTATED" {
+		t.Error("mutating cloned ConsumerIDs should not affect original")
 	}
 }
 

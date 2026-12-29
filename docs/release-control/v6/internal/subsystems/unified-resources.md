@@ -12295,3 +12295,13 @@ Proof: `features/actions/__tests__/ActionReviewDialog.test.tsx`.
 kernel alone doesn't set it. The action result keeps the agent's reason code for a failed refresh as sent,
 and the cause is worded only where it is shown. Proof: `container_package_updates_test.go` and
 `aptActionPresentation.test.ts`.
+
+### Storage consumer links are not capped at five (28 December 2026)
+
+`StorageMeta.TopConsumers` remains capped at five entries for compact incident summaries and table displays,
+while `StorageMeta.ConsumerIDs` (`storage.consumerIds`) carries every linked consumer resource ID in the
+same deterministic order across Proxmox pools, VMware datastores, and PBS datastores (preserved on seeded
+registries and cloned across registry copies and `StoragePoolView.ConsumerIDs()`). `BuildTopology` builds
+`protected_by` and `stores_on` edges from `storage.consumerIds`, falling back to `storage.topConsumers` only
+when `storage.consumerIds` is absent. Proof: `storage_consumers_test.go`, `pbs_guest_attribution_test.go`,
+`topology_test.go`, `clone_test.go`, `clone_arena_test.go`, and `views_test.go`.

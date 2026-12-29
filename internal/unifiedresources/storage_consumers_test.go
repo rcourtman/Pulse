@@ -1,7 +1,13 @@
 package unifiedresources
 
 import (
+	"encoding/json"
+	"fmt"
+	"slices"
 	"testing"
+	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
 // --- storage_consumers.go helpers ---
@@ -279,5 +285,303 @@ func TestRegistryRefreshStorageConsumers_VMwareDatastoreLinksVMs(t *testing.T) {
 	}
 	if ds.Storage.TopConsumers[0].ResourceID != "vsphere-vm-app" {
 		t.Fatalf("TopConsumers[0].ResourceID = %q, want vsphere-vm-app", ds.Storage.TopConsumers[0].ResourceID)
+	}
+	if !slices.Equal(ds.Storage.ConsumerIDs, []string{"vsphere-vm-app"}) {
+		t.Fatalf("ConsumerIDs = %v, want [vsphere-vm-app]", ds.Storage.ConsumerIDs)
+	}
+}
+
+func TestStorageConsumersPopulatesAllConsumerIDsBeyondTopFive(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+
+	state := models.NewState()
+	state.UpdateNodesForInstance("pve-1", []models.Node{
+		{ID: "pve-1-node1", Name: "node1", Instance: "pve-1", Status: "online", LastSeen: now},
+	})
+	state.UpdateNodesForInstance("pve-2", []models.Node{
+		{ID: "pve-2-node2", Name: "node2", Instance: "pve-2", Status: "online", LastSeen: now},
+	})
+	state.UpdateStorageForInstance("pve-1", []models.Storage{
+		{ID: "pve-1-node1-local-zfs", Name: "local-zfs", Node: "node1", Instance: "pve-1", Type: "zfspool", Content: "images,rootdir", Enabled: true, Active: true, Total: 1000, Used: 200},
+	})
+
+	// 11 backed-up guests across two standalone PVE nodes (including VMIDs 101
+	// and 102 duplicated on pve-2 where only pve-1's guests have PBS backups,
+	// matching issue #7735), plus 7 guests with disks on local-zfs.
+	var pve1VMs []models.VM
+	var pve1CTs []models.Container
+	var pve2VMs []models.VM
+	var pbsBackups []models.PBSBackup
+	var pve1Confirmations []models.PBSGuestConfirmation
+	wantPBSGuestIDs := make([]string, 0, 11)
+	wantPoolGuestIDs := make([]string, 0, 7)
+
+	for i := 0; i < 7; i++ {
+		vmid := 101 + i
+		name := fmt.Sprintf("vm-%02d", i+1)
+		pve1VMs = append(pve1VMs, models.VM{
+			ID:       fmt.Sprintf("pve-1:node1:%d", vmid),
+			VMID:     vmid,
+			Name:     name,
+			Node:     "node1",
+			Instance: "pve-1",
+			Type:     "qemu",
+			Status:   "running",
+			LastSeen: now,
+			Disks: []models.Disk{
+				{Device: fmt.Sprintf("local-zfs:vm-%d-disk-0", vmid), Total: 100, Used: 10},
+			},
+		})
+		guestID := ProxmoxGuestCanonicalID(ResourceTypeVM, "pve-1", vmid)
+		wantPBSGuestIDs = append(wantPBSGuestIDs, guestID)
+		wantPoolGuestIDs = append(wantPoolGuestIDs, guestID)
+		when := now.Add(-time.Duration(i+1) * time.Hour)
+		pbsBackups = append(pbsBackups, models.PBSBackup{
+			ID:         fmt.Sprintf("vm/%d/%d", vmid, when.Unix()),
+			Instance:   "pbs-main",
+			Datastore:  "backups",
+			BackupType: "vm",
+			VMID:       fmt.Sprintf("%d", vmid),
+			Comment:    name,
+			BackupTime: when,
+		})
+		pve1Confirmations = append(pve1Confirmations, models.PBSGuestConfirmation{
+			Storage:    "pbs",
+			BackupType: "vm",
+			VMID:       vmid,
+			Time:       when.Unix(),
+		})
+	}
+	for i := 0; i < 4; i++ {
+		vmid := 201 + i
+		name := fmt.Sprintf("ct-%02d", i+1)
+		pve1CTs = append(pve1CTs, models.Container{
+			ID:       fmt.Sprintf("pve-1:node1:%d", vmid),
+			VMID:     vmid,
+			Name:     name,
+			Node:     "node1",
+			Instance: "pve-1",
+			Type:     "lxc",
+			Status:   "running",
+			LastSeen: now,
+		})
+		wantPBSGuestIDs = append(wantPBSGuestIDs, ProxmoxGuestCanonicalID(ResourceTypeSystemContainer, "pve-1", vmid))
+		when := now.Add(-time.Duration(i+10) * time.Hour)
+		pbsBackups = append(pbsBackups, models.PBSBackup{
+			ID:         fmt.Sprintf("ct/%d/%d", vmid, when.Unix()),
+			Instance:   "pbs-main",
+			Datastore:  "backups",
+			BackupType: "ct",
+			VMID:       fmt.Sprintf("%d", vmid),
+			Comment:    name,
+			BackupTime: when,
+		})
+	}
+	// Duplicate VMIDs 101 and 102 on pve-2 without PBS backups.
+	for i := 0; i < 2; i++ {
+		vmid := 101 + i
+		pve2VMs = append(pve2VMs, models.VM{
+			ID:       fmt.Sprintf("pve-2:node2:%d", vmid),
+			VMID:     vmid,
+			Name:     fmt.Sprintf("other-vm-%02d", i+1),
+			Node:     "node2",
+			Instance: "pve-2",
+			Type:     "qemu",
+			Status:   "running",
+			LastSeen: now,
+		})
+	}
+
+	state.UpdateVMsForInstance("pve-1", pve1VMs)
+	state.UpdateContainersForInstance("pve-1", pve1CTs)
+	state.UpdateVMsForInstance("pve-2", pve2VMs)
+	state.UpdatePBSInstances([]models.PBSInstance{{
+		ID: "pbs-1", Name: "pbs-main", Host: "https://pbs:8007", Status: "online", LastSeen: now,
+		Datastores: []models.PBSDatastore{{Name: "backups", Status: "online", Total: 1000, Used: 300}},
+	}})
+	state.UpdatePBSBackups("pbs-main", pbsBackups)
+	state.UpdatePBSGuestConfirmationsForInstance("pve-1", pve1Confirmations)
+	state.SyncGuestBackupTimes()
+
+	registry := NewRegistry(nil)
+	registry.IngestSnapshot(state.GetSnapshot())
+
+	var pbsDatastore, pvePool *Resource
+	for _, r := range registry.List() {
+		if r.Type != ResourceTypeStorage || r.Storage == nil {
+			continue
+		}
+		if isPBSDatastoreResource(&r) {
+			cp := r
+			pbsDatastore = &cp
+		} else if r.Name == "local-zfs" {
+			cp := r
+			pvePool = &cp
+		}
+	}
+	if pbsDatastore == nil {
+		t.Fatal("expected PBS datastore resource")
+	}
+	if pvePool == nil {
+		t.Fatal("expected Proxmox local-zfs storage resource")
+	}
+
+	if pbsDatastore.Storage.ConsumerCount != 11 {
+		t.Fatalf("PBS datastore ConsumerCount = %d, want 11", pbsDatastore.Storage.ConsumerCount)
+	}
+	if len(pbsDatastore.Storage.TopConsumers) != maxStorageTopConsumers {
+		t.Fatalf("PBS datastore len(TopConsumers) = %d, want %d", len(pbsDatastore.Storage.TopConsumers), maxStorageTopConsumers)
+	}
+	if len(pbsDatastore.Storage.ConsumerIDs) != 11 {
+		t.Fatalf("PBS datastore len(ConsumerIDs) = %d (%v), want 11", len(pbsDatastore.Storage.ConsumerIDs), pbsDatastore.Storage.ConsumerIDs)
+	}
+	for i, tc := range pbsDatastore.Storage.TopConsumers {
+		if pbsDatastore.Storage.ConsumerIDs[i] != tc.ResourceID {
+			t.Fatalf("PBS datastore ConsumerIDs[%d] = %q, want TopConsumers[%d].ResourceID = %q", i, pbsDatastore.Storage.ConsumerIDs[i], i, tc.ResourceID)
+		}
+	}
+	gotPBSSorted := append([]string(nil), pbsDatastore.Storage.ConsumerIDs...)
+	wantPBSSorted := append([]string(nil), wantPBSGuestIDs...)
+	slices.Sort(gotPBSSorted)
+	slices.Sort(wantPBSSorted)
+	if !slices.Equal(gotPBSSorted, wantPBSSorted) {
+		t.Fatalf("PBS datastore ConsumerIDs = %v, want %v", gotPBSSorted, wantPBSSorted)
+	}
+
+	if pvePool.Storage.ConsumerCount != 7 {
+		t.Fatalf("local-zfs ConsumerCount = %d, want 7", pvePool.Storage.ConsumerCount)
+	}
+	if len(pvePool.Storage.TopConsumers) != maxStorageTopConsumers {
+		t.Fatalf("local-zfs len(TopConsumers) = %d, want %d", len(pvePool.Storage.TopConsumers), maxStorageTopConsumers)
+	}
+	if len(pvePool.Storage.ConsumerIDs) != 7 {
+		t.Fatalf("local-zfs len(ConsumerIDs) = %d (%v), want 7", len(pvePool.Storage.ConsumerIDs), pvePool.Storage.ConsumerIDs)
+	}
+	gotPoolSorted := append([]string(nil), pvePool.Storage.ConsumerIDs...)
+	wantPoolSorted := append([]string(nil), wantPoolGuestIDs...)
+	slices.Sort(gotPoolSorted)
+	slices.Sort(wantPoolSorted)
+	if !slices.Equal(gotPoolSorted, wantPoolSorted) {
+		t.Fatalf("local-zfs ConsumerIDs = %v, want %v", gotPoolSorted, wantPoolSorted)
+	}
+
+	// Verify JSON serialization exposes full consumerIds alongside capped topConsumers.
+	raw, err := json.Marshal(pbsDatastore.Storage)
+	if err != nil {
+		t.Fatalf("marshal PBS StorageMeta: %v", err)
+	}
+	var decoded struct {
+		ConsumerCount int                   `json:"consumerCount"`
+		ConsumerIDs   []string              `json:"consumerIds"`
+		TopConsumers  []StorageConsumerMeta `json:"topConsumers"`
+	}
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("unmarshal PBS StorageMeta: %v", err)
+	}
+	if decoded.ConsumerCount != 11 || len(decoded.ConsumerIDs) != 11 || len(decoded.TopConsumers) != maxStorageTopConsumers {
+		t.Fatalf("decoded PBS StorageMeta = %+v, want count=11 consumerIds=11 topConsumers=%d", decoded, maxStorageTopConsumers)
+	}
+
+	// Verify BuildTopology emits all 11 protected_by edges for the PBS datastore
+	// and all 7 stores_on edges for the Proxmox storage pool.
+	topo, ok := BuildTopology(registry.ListForPresentation(), TopologyOptions{Now: now, Limit: TopologyMaxLimit})
+	if !ok {
+		t.Fatal("expected BuildTopology to succeed")
+	}
+	var protectedSources, storedSources []string
+	for _, e := range topo.Edges {
+		if e.TargetID == pbsDatastore.ID {
+			if e.Type == string(RelProtectedBy) {
+				protectedSources = append(protectedSources, e.SourceID)
+			} else if e.Type == string(RelStoresOn) {
+				t.Fatalf("PBS datastore unexpectedly received stores_on edge: %+v", e)
+			}
+		}
+		if e.TargetID == pvePool.ID && e.Type == string(RelStoresOn) {
+			storedSources = append(storedSources, e.SourceID)
+		}
+	}
+	slices.Sort(protectedSources)
+	slices.Sort(storedSources)
+	if !slices.Equal(protectedSources, wantPBSSorted) {
+		t.Fatalf("topology protected_by sources = %d (%v), want %d (%v)", len(protectedSources), protectedSources, len(wantPBSSorted), wantPBSSorted)
+	}
+	if !slices.Equal(storedSources, wantPoolSorted) {
+		t.Fatalf("topology stores_on sources = %d (%v), want %d (%v)", len(storedSources), storedSources, len(wantPoolSorted), wantPoolSorted)
+	}
+}
+
+func TestRegistryRefreshStorageConsumers_VMwareDatastoreLinksAllVMsBeyondTopFive(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	resources := []Resource{
+		{
+			ID:       "vsphere-ds-nvme",
+			Type:     ResourceTypeStorage,
+			Name:     "nvme-datastore",
+			Status:   StatusOnline,
+			LastSeen: now,
+			Sources:  []DataSource{SourceVMware},
+			VMware: &VMwareData{
+				ConnectionID:    "vc-1",
+				ManagedObjectID: "datastore-42",
+			},
+			Storage: &StorageMeta{
+				Type: "vmfs",
+			},
+		},
+	}
+	wantVMIDs := make([]string, 0, 7)
+	for i := 1; i <= 7; i++ {
+		vmID := fmt.Sprintf("vsphere-vm-%02d", i)
+		wantVMIDs = append(wantVMIDs, vmID)
+		resources = append(resources, Resource{
+			ID:       vmID,
+			Type:     ResourceTypeVM,
+			Name:     fmt.Sprintf("app-%02d", i),
+			Status:   StatusOnline,
+			LastSeen: now,
+			Sources:  []DataSource{SourceVMware},
+			VMware: &VMwareData{
+				ConnectionID:   "vc-1",
+				DatastoreIDs:   []string{"datastore-42"},
+				DatastoreNames: []string{"nvme-datastore"},
+			},
+		})
+	}
+
+	rr := NewRegistry(nil)
+	rr.IngestResources(resources)
+
+	ds, ok := rr.Get("vsphere-ds-nvme")
+	if !ok {
+		t.Fatal("expected datastore vsphere-ds-nvme in registry")
+	}
+	if ds.Storage == nil || ds.Storage.ConsumerCount != 7 {
+		t.Fatalf("ConsumerCount = %+v, want 7", ds.Storage)
+	}
+	if len(ds.Storage.TopConsumers) != maxStorageTopConsumers {
+		t.Fatalf("len(TopConsumers) = %d, want %d", len(ds.Storage.TopConsumers), maxStorageTopConsumers)
+	}
+	gotIDs := append([]string(nil), ds.Storage.ConsumerIDs...)
+	slices.Sort(gotIDs)
+	if !slices.Equal(gotIDs, wantVMIDs) {
+		t.Fatalf("ConsumerIDs = %v, want %v", gotIDs, wantVMIDs)
+	}
+
+	topo, ok := BuildTopology(rr.ListForPresentation(), TopologyOptions{Now: now})
+	if !ok {
+		t.Fatal("expected BuildTopology to succeed")
+	}
+	var linked []string
+	for _, e := range topo.Edges {
+		if e.TargetID == "vsphere-ds-nvme" && e.Type == string(RelStoresOn) {
+			linked = append(linked, e.SourceID)
+		}
+	}
+	slices.Sort(linked)
+	if !slices.Equal(linked, wantVMIDs) {
+		t.Fatalf("VMware stores_on edges = %v, want %v", linked, wantVMIDs)
 	}
 }

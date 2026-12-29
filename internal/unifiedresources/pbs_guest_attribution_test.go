@@ -99,6 +99,12 @@ func TestPBSRollupsNameTheGuestsOfTheAttributionRule(t *testing.T) {
 	if datastore.ConsumerCount != len(badged) {
 		t.Fatalf("datastore consumers = %d (%+v), want %d", datastore.ConsumerCount, datastore.TopConsumers, len(badged))
 	}
+	if len(datastore.ConsumerIDs) != len(badged) {
+		t.Fatalf("datastore consumerIds = %d (%v), want %d", len(datastore.ConsumerIDs), datastore.ConsumerIDs, len(badged))
+	}
+	if len(datastore.TopConsumers) != maxStorageTopConsumers {
+		t.Fatalf("datastore topConsumers = %d, want %d", len(datastore.TopConsumers), maxStorageTopConsumers)
+	}
 	sawSolo := false
 	for _, consumer := range datastore.TopConsumers {
 		if !slices.Contains(badged, consumer.Name) {
@@ -151,7 +157,9 @@ func TestPBSRollupsKeepTheSeedOnlyWithoutABackupRead(t *testing.T) {
 	if server.ProtectedWorkloadCount != wantServer.ProtectedWorkloadCount || !slices.Equal(server.ProtectedWorkloadNames, wantServer.ProtectedWorkloadNames) || server.ProtectedWorkloadSummary != wantServer.ProtectedWorkloadSummary {
 		t.Fatalf("seeded rollup = %+v, want %+v", server, wantServer)
 	}
-	if datastore.ConsumerCount != wantDatastore.ConsumerCount || len(datastore.TopConsumers) != len(wantDatastore.TopConsumers) {
+	if datastore.ConsumerCount != wantDatastore.ConsumerCount ||
+		len(datastore.TopConsumers) != len(wantDatastore.TopConsumers) ||
+		!slices.Equal(datastore.ConsumerIDs, wantDatastore.ConsumerIDs) {
 		t.Fatalf("seeded consumers = %+v, want %+v", datastore, wantDatastore)
 	}
 
@@ -159,7 +167,7 @@ func TestPBSRollupsKeepTheSeedOnlyWithoutABackupRead(t *testing.T) {
 	state.UpdatePBSBackups("pbs-main", nil)
 	seeded.IngestSnapshot(state.GetSnapshot())
 	server, datastore = pbsFacets(t, seeded.List())
-	if server.ProtectedWorkloadCount != 0 || server.ProtectedWorkloadSummary != "" || datastore.ConsumerCount != 0 {
+	if server.ProtectedWorkloadCount != 0 || server.ProtectedWorkloadSummary != "" || datastore.ConsumerCount != 0 || len(datastore.ConsumerIDs) != 0 {
 		t.Fatalf("a read with no backups left must clear the rollups, got %+v / %+v", server, datastore)
 	}
 }

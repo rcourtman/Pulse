@@ -11385,3 +11385,12 @@ Proof: `TestPreviewBackupAlerts`, `TestRecoveryAlertPreviewCountsWhatASaveWouldR
 `packageRefreshCause` in `internal/api/host_update_action_executor.go` words the causes of a failed package
 refresh for both Patrol and the action history. Package cache cleanup and its reason codes are unchanged.
 Proof: `TestHostPackageCheckSaysWhyItFailed`.
+
+### Complete PBS and storage consumer IDs on StorageMeta (28 December 2026)
+
+`StorageMeta.ConsumerIDs` (`storage.consumerIds`) records every attributed guest or VM consumer ID for
+PBS datastores and storage pools without raising the five-entry summary bound on `StorageMeta.TopConsumers`.
+It is observational relationship metadata only: backup coverage, verification posture, recovery authority,
+and incident summary formatting remain unchanged.
+Proof: `internal/unifiedresources/storage_consumers_test.go`, `internal/unifiedresources/pbs_guest_attribution_test.go`,
+`internal/unifiedresources/topology_test.go`.

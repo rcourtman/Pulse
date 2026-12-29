@@ -12515,3 +12515,10 @@ counts the backup and snapshot alerts given defaults would raise from the recove
 already held. It polls nothing and changes no state. In mock mode it counts no snapshots, as the live check
 raises none there. An agent can report `APTInspectionNeedsService` for a container it leaves out.
 Proof: `node_disks_unpolled_test.go`, `TestRecoveryAlertPreviewCountsWhatASaveWouldRaise`.
+
+### Full storage consumer links on StoragePoolView (28 December 2026)
+
+`StoragePoolView.ConsumerIDs()` exposes a cloned copy of the complete linked consumer resource ID list
+(`StorageMeta.ConsumerIDs`) alongside the capped five-item `TopConsumers()` summary. Monitoring polling,
+storage collection, and alert evaluation are unchanged.
+Proof: `internal/unifiedresources/views_test.go`, `internal/unifiedresources/storage_consumers_test.go`.

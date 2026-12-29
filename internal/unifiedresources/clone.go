@@ -185,6 +185,7 @@ func cloneStorageMeta(in *StorageMeta) *StorageMeta {
 	out.AliasIDs = cloneStringSlice(in.AliasIDs)
 	out.Nodes = cloneStringSlice(in.Nodes)
 	out.ConsumerTypes = cloneStringSlice(in.ConsumerTypes)
+	out.ConsumerIDs = cloneStringSlice(in.ConsumerIDs)
 	out.TopConsumers = cloneStorageConsumerMetaSlice(in.TopConsumers)
 	out.Risk = cloneStorageRisk(in.Risk)
 	out.PoolHealth = clonePoolHealth(in.PoolHealth)
@@ -1460,6 +1461,7 @@ func (a *resourceCloneArena) cloneStorageMeta(in *StorageMeta) *StorageMeta {
 	out.AliasIDs = a.cloneStringSlice(in.AliasIDs, false)
 	out.Nodes = a.cloneStringSlice(in.Nodes, false)
 	out.ConsumerTypes = a.cloneStringSlice(in.ConsumerTypes, false)
+	out.ConsumerIDs = a.cloneStringSlice(in.ConsumerIDs, false)
 	out.TopConsumers = cloneArenaSlice(&a.storageConsumers, in.TopConsumers, a.cap(2, 256), true)
 	if in.Risk != nil {
 		risk := cloneArenaPtr(&a.storageRisks, in.Risk, a.cap(1, 64))
