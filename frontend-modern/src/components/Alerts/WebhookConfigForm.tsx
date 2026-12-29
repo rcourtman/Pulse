@@ -3,56 +3,28 @@ import type { Accessor } from 'solid-js';
 
 import type { WebhookTemplate } from '@/api/notifications';
 import {
+  ALERT_WEBHOOK_ADD_LABEL,
   ALERT_WEBHOOK_CANCEL_LABEL,
-  ALERT_WEBHOOK_CLEAR_MASKED_LABEL,
-  ALERT_WEBHOOK_CUSTOM_FIELDS_HELP,
-  ALERT_WEBHOOK_CUSTOM_FIELDS_REFERENCE,
   ALERT_WEBHOOK_CUSTOM_FIELD_ADD_LABEL,
-  ALERT_WEBHOOK_CUSTOM_FIELD_KEY_PLACEHOLDER,
-  ALERT_WEBHOOK_CUSTOM_FIELD_REMOVE_LABEL,
-  ALERT_WEBHOOK_CUSTOM_FIELD_VALUE_PLACEHOLDER,
   ALERT_WEBHOOK_ENABLE_LABEL,
   ALERT_WEBHOOK_HEADER_ADD_LABEL,
-  ALERT_WEBHOOK_HEADER_HELP,
-  ALERT_WEBHOOK_HEADER_KEY_PLACEHOLDER,
-  ALERT_WEBHOOK_HEADER_REMOVE_LABEL,
-  ALERT_WEBHOOK_HEADER_VALUE_PLACEHOLDER,
-  ALERT_WEBHOOK_HEADERS_HELP_LABEL,
-  ALERT_WEBHOOK_MASKED_SECRET_HELP,
   ALERT_WEBHOOK_MENTION_HELP_LABEL,
-  ALERT_WEBHOOK_PAYLOAD_HELP_LABEL,
-  ALERT_WEBHOOK_PAYLOAD_ESCAPE_HELP,
+  ALERT_WEBHOOK_NAME_PLACEHOLDER,
   ALERT_WEBHOOK_PAYLOAD_TEMPLATE_PLACEHOLDER,
   ALERT_WEBHOOK_PAYLOAD_VARIABLES,
-  ALERT_WEBHOOK_RECEIVER_CHANGE_HELP,
   ALERT_WEBHOOK_TEMPLATE_LOAD_WARNING,
-  ALERT_WEBHOOK_TEMPLATE_RETRYING_LABEL,
-  ALERT_WEBHOOK_TEMPLATE_RETRY_LABEL,
-  ALERT_WEBHOOK_URL_HELP_PATH,
-  ALERT_WEBHOOK_URL_HELP_QUERY,
-  ALERT_WEBHOOK_URL_HELP_TEMPLATE_VARIABLE,
-  ALERT_WEBHOOK_VALIDATION_BLOCKED_HINT,
+  ALERT_WEBHOOK_URL_PLACEHOLDER,
   getAlertWebhookCustomFieldsHelp,
-  getAlertWebhookCustomFieldsIssue,
-  getAlertWebhookHeadersIssue,
   getAlertWebhookHeadersNotice,
-  getAlertWebhookMaskedSecretOriginIssue,
   getAlertWebhookMentionHelpFromTemplates,
   getAlertWebhookMentionPlaceholderFromTemplates,
   getAlertWebhookMissingRequiredMessage,
-  getAlertWebhookNamePlaceholder,
-  getAlertWebhookPayloadTemplateIssue,
   getAlertWebhookServiceLabelFromTemplates,
   getAlertWebhookServices,
-  getAlertWebhookSetupInstructionsTitle,
-  getAlertWebhookSubmitLabel,
   getAlertWebhookTestLabel,
-  getAlertWebhookUrlIssue,
   getAlertWebhookUrlNotice,
-  getAlertWebhookUrlPlaceholder,
   hasAlertWebhookMaskedValues,
   hasAlertWebhookMentionSupportFromTemplates,
-  isAlertWebhookCustomFieldSatisfiedByHeaders,
   shouldShowAlertWebhookCustomFields,
 } from '@/utils/alertWebhookPresentation';
 import {
@@ -66,7 +38,12 @@ import { FormSelect } from '@/components/shared/FormSelect';
 import { FormTextarea } from '@/components/shared/FormTextarea';
 import { TagInput } from '@/components/shared/TagInput';
 
-import type { CustomFieldInput, HeaderInput, WebhookConfigFormData } from './useWebhookConfigState';
+import type {
+  CustomFieldInput,
+  HeaderInput,
+  WebhookConfigFormData,
+  WebhookFormValidation,
+} from './useWebhookConfigState';
 import {
   ALERT_DESTINATION_RESOURCE_TAG_HELP,
   type AlertDestinationTestResult,
@@ -81,8 +58,8 @@ type SetterLike<T> = (value: T | ((prev: T) => T)) => T;
 
 interface WebhookConfigFormProps {
   editingId: Accessor<string | null>;
-  originalUrl?: Accessor<string>;
   formData: Accessor<WebhookConfigFormData>;
+  formValidation: Accessor<WebhookFormValidation>;
   setFormData: SetterLike<WebhookConfigFormData>;
   templates: Accessor<WebhookTemplate[]>;
   currentTemplate: Accessor<WebhookTemplate | undefined>;
@@ -157,7 +134,8 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
 
   const isTestingForm = () => props.testing === (props.editingId() || 'temp-new-webhook');
   const testFocus = createDestinationTestFocus(isTestingForm);
-  const urlIssue = () => getAlertWebhookUrlIssue(props.formData().url, props.formData().service);
+  const validation = createMemo(() => props.formValidation());
+  const urlIssue = () => validation().urlIssue;
   const urlNotice = () =>
     getAlertWebhookUrlNotice(
       props.formData().url,
@@ -165,35 +143,16 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
       props.headerInputs(),
       props.formData().payloadTemplate || '',
     );
-  const maskedSecretOriginIssue = () =>
-    getAlertWebhookMaskedSecretOriginIssue(
-      Boolean(props.editingId()),
-      props.originalUrl?.() ?? '',
-      props.formData().url,
-      props.headerInputs(),
-      props.customFieldInputs(),
-    );
+  const maskedSecretOriginIssue = () => validation().maskedSecretOriginIssue;
   const hasMaskedSecrets = () =>
     Boolean(props.editingId()) &&
     hasAlertWebhookMaskedValues(props.headerInputs(), props.customFieldInputs());
-  const payloadTemplateIssue = () =>
-    getAlertWebhookPayloadTemplateIssue(
-      props.formData().service,
-      props.formData().payloadTemplate || '',
-    );
-  const customFieldsIssue = () =>
-    getAlertWebhookCustomFieldsIssue(props.formData().service, props.customFieldInputs());
-  const headersIssue = () => getAlertWebhookHeadersIssue(props.headerInputs());
+  const payloadTemplateIssue = () => validation().payloadTemplateIssue;
+  const customFieldsIssue = () => validation().customFieldsIssue;
+  const headersIssue = () => validation().headersIssue;
   const headersNotice = () =>
     getAlertWebhookHeadersNotice(props.headerInputs(), props.formData().service);
-  const hasValidationIssues = () =>
-    Boolean(
-      urlIssue() ||
-      maskedSecretOriginIssue() ||
-      payloadTemplateIssue() ||
-      customFieldsIssue() ||
-      headersIssue(),
-    );
+  const hasValidationIssues = () => validation().hasValidationIssues;
   const urlDescribedBy = () =>
     [
       'alert-webhook-url-help',
@@ -203,28 +162,10 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
     ]
       .filter(Boolean)
       .join(' ');
-  const missingRequiredLabels = () => {
-    const missing: string[] = [];
-    if (!props.formData().name.trim()) missing.push('a name');
-    if (!props.formData().url.trim()) missing.push('a webhook URL');
-    for (const field of props.customFieldInputs()) {
-      if (
-        field.required &&
-        !field.value.trim() &&
-        !isAlertWebhookCustomFieldSatisfiedByHeaders(
-          props.formData().service,
-          field.key,
-          props.headerInputs(),
-        )
-      ) {
-        missing.push(field.label || field.key || 'required field');
-      }
-    }
-    return missing;
-  };
+  const missingRequiredLabels = () => validation().missingRequiredLabels;
   const missingRequiredMessage = () =>
     getAlertWebhookMissingRequiredMessage(missingRequiredLabels());
-  const canSubmitOrTest = () => missingRequiredLabels().length === 0 && !hasValidationIssues();
+  const canSubmitOrTest = () => validation().canSubmitOrTest;
 
   return (
     <fieldset
@@ -236,7 +177,9 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
       <legend class="sr-only">Webhook configuration</legend>
       <Show when={props.editingId()}>
         <p id={receiverHelpId} class={formHelpText}>
-          {ALERT_WEBHOOK_RECEIVER_CHANGE_HELP}
+          Changing the URL, headers, custom fields, HTTP method, service or payload template starts
+          a new destination for active incidents. It receives recovery messages only for alerts
+          delivered after the change.
         </p>
       </Show>
       <div>
@@ -273,9 +216,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                 aria-busy={Boolean(props.retryingTemplates?.())}
                 class={WEBHOOK_INLINE_ACTION_CLASS}
               >
-                {props.retryingTemplates?.()
-                  ? ALERT_WEBHOOK_TEMPLATE_RETRYING_LABEL
-                  : ALERT_WEBHOOK_TEMPLATE_RETRY_LABEL}
+                {props.retryingTemplates?.() ? 'Retrying…' : 'Retry'}
               </button>
             </Show>
           </div>
@@ -311,7 +252,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
               class="text-xs leading-relaxed text-base-content"
             >
               <summary class="min-h-11 w-fit cursor-pointer rounded-xs py-3 font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:py-1 dark:text-blue-300">
-                {getAlertWebhookSetupInstructionsTitle()}
+                Setup Instructions
               </summary>
               <p class="mt-2 whitespace-pre-line break-words border-l-2 border-border pl-3">
                 {instructions()}
@@ -331,7 +272,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
             type="text"
             value={props.formData().name}
             onInput={(e) => props.setFormData((prev) => ({ ...prev, name: e.currentTarget.value }))}
-            placeholder={getAlertWebhookNamePlaceholder(props.currentTemplate()?.name)}
+            placeholder={props.currentTemplate()?.name || ALERT_WEBHOOK_NAME_PLACEHOLDER}
             class={WEBHOOK_INPUT_CLASS}
           />
         </div>
@@ -360,7 +301,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
           type="url"
           value={props.formData().url}
           onInput={(e) => props.setFormData((prev) => ({ ...prev, url: e.currentTarget.value }))}
-          placeholder={getAlertWebhookUrlPlaceholder(props.currentTemplate()?.urlPattern)}
+          placeholder={props.currentTemplate()?.urlPattern || ALERT_WEBHOOK_URL_PLACEHOLDER}
           aria-invalid={Boolean(urlIssue() || maskedSecretOriginIssue()) || undefined}
           aria-describedby={urlDescribedBy()}
           class={controlClass('px-2 py-1.5 font-mono')}
@@ -424,7 +365,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                   onClick={() => props.clearMaskedSecrets?.()}
                   class={WEBHOOK_INLINE_ACTION_CLASS}
                 >
-                  {ALERT_WEBHOOK_CLEAR_MASKED_LABEL}
+                  Clear saved values
                 </button>
               </Show>
             </div>
@@ -432,12 +373,10 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
         </Show>
         <p id="alert-webhook-url-help" class={formHelpText + ' mt-1'}>
           Supports template variables like{' '}
-          <code class="font-mono text-[11px] text-muted">
-            {ALERT_WEBHOOK_URL_HELP_TEMPLATE_VARIABLE}
-          </code>
-          . Use <code class="font-mono text-[11px] text-muted">{ALERT_WEBHOOK_URL_HELP_PATH}</code>{' '}
-          or <code class="font-mono text-[11px] text-muted">{ALERT_WEBHOOK_URL_HELP_QUERY}</code> to
-          keep dynamic values URL-safe.
+          <code class="font-mono text-[11px] text-muted">{'{{.Message}}'}</code>. Use{' '}
+          <code class="font-mono text-[11px] text-muted">{'{{urlpath ...}}'}</code> or{' '}
+          <code class="font-mono text-[11px] text-muted">{'{{urlquery ...}}'}</code> to keep dynamic
+          values URL-safe.
         </p>
       </div>
 
@@ -526,7 +465,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
             label={
               <>
                 Custom payload template (JSON)
-                <span class="text-xs text-muted">{ALERT_WEBHOOK_PAYLOAD_HELP_LABEL}</span>
+                <span class="text-xs text-muted">Optional — leave empty to use default</span>
               </>
             }
             labelClass="flex items-center gap-2"
@@ -546,8 +485,8 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
             textareaBaseClass={controlClass('px-2 py-1.5 text-xs font-mono min-h-[160px]')}
             help={
               <>
-                {ALERT_WEBHOOK_PAYLOAD_ESCAPE_HELP} Available variables:{' '}
-                {ALERT_WEBHOOK_PAYLOAD_VARIABLES}
+                Put | jsonString after every text variable, because alert text can contain quotes.
+                Available variables: {ALERT_WEBHOOK_PAYLOAD_VARIABLES}
               </>
             }
             helpClass="mt-1"
@@ -576,11 +515,9 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
           <span class={labelClass('flex items-center gap-2')}>
             Custom fields
             <span class="text-xs text-muted">
-              {ALERT_WEBHOOK_CUSTOM_FIELDS_HELP}{' '}
-              <code class="font-mono text-[11px] text-muted">
-                {ALERT_WEBHOOK_CUSTOM_FIELDS_REFERENCE}
-              </code>{' '}
-              in templates
+              Available as{' '}
+              <code class="font-mono text-[11px] text-muted">{'{{.CustomFields.<name>}}'}</code> in
+              templates
             </span>
           </span>
           <div class="space-y-2 text-xs">
@@ -603,7 +540,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                       onInput={(e) =>
                         props.updateCustomFieldInput(index, { key: e.currentTarget.value })
                       }
-                      placeholder={ALERT_WEBHOOK_CUSTOM_FIELD_KEY_PLACEHOLDER}
+                      placeholder="Field name"
                       aria-label={`Custom field ${index + 1} key`}
                       class={WEBHOOK_PAIR_INPUT_CLASS}
                     />
@@ -615,9 +552,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                     onInput={(e) =>
                       props.updateCustomFieldInput(index, { value: e.currentTarget.value })
                     }
-                    placeholder={
-                      field().placeholder || ALERT_WEBHOOK_CUSTOM_FIELD_VALUE_PLACEHOLDER
-                    }
+                    placeholder={field().placeholder || 'Value'}
                     aria-label={
                       field().label ? `${field().label} value` : `Custom field ${index + 1} value`
                     }
@@ -630,7 +565,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                       onClick={() => props.removeCustomFieldInput(index)}
                       class="min-h-11 self-end rounded-sm px-2 py-1 text-xs text-red-600 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-red-400"
                     >
-                      {ALERT_WEBHOOK_CUSTOM_FIELD_REMOVE_LABEL}
+                      Remove
                     </button>
                   </Show>
                 </div>
@@ -660,7 +595,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
       <div class={formField}>
         <span class={labelClass('flex items-center gap-2')}>
           Custom headers
-          <span class="text-xs text-muted">{ALERT_WEBHOOK_HEADERS_HELP_LABEL}</span>
+          <span class="text-xs text-muted">Add authentication tokens or custom headers</span>
         </span>
         <div class="space-y-2 text-xs">
           <Index each={props.headerInputs()}>
@@ -670,16 +605,20 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                   type="text"
                   value={header().key}
                   onInput={(e) => props.updateHeaderInput(index, { key: e.currentTarget.value })}
-                  placeholder={ALERT_WEBHOOK_HEADER_KEY_PLACEHOLDER}
+                  placeholder="Header name"
                   aria-label={`Custom header ${index + 1} name`}
+                  aria-invalid={Boolean(headersIssue()) || undefined}
+                  aria-describedby={headersIssue() ? 'alert-webhook-headers-issue' : undefined}
                   class={WEBHOOK_PAIR_INPUT_CLASS}
                 />
                 <input
                   type="text"
                   value={header().value}
                   onInput={(e) => props.updateHeaderInput(index, { value: e.currentTarget.value })}
-                  placeholder={ALERT_WEBHOOK_HEADER_VALUE_PLACEHOLDER}
+                  placeholder="Header value"
                   aria-label={`Custom header ${index + 1} value`}
+                  aria-invalid={Boolean(headersIssue()) || undefined}
+                  aria-describedby={headersIssue() ? 'alert-webhook-headers-issue' : undefined}
                   class={WEBHOOK_PAIR_INPUT_CLASS}
                 />
                 <button
@@ -688,7 +627,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                   onClick={() => props.removeHeaderInput(index)}
                   class="min-h-11 self-end rounded-sm px-2 py-1 text-xs text-red-600 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-red-400"
                 >
-                  {ALERT_WEBHOOK_HEADER_REMOVE_LABEL}
+                  Remove
                 </button>
               </div>
             )}
@@ -703,7 +642,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
         </div>
         <Show when={headersIssue()}>
           {(issue) => (
-            <div role="alert" class={WEBHOOK_INLINE_ERROR_CLASS}>
+            <div id="alert-webhook-headers-issue" role="alert" class={WEBHOOK_INLINE_ERROR_CLASS}>
               <span>{issue()}</span>
             </div>
           )}
@@ -715,9 +654,14 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
             </div>
           )}
         </Show>
-        <p class="mt-2 text-xs text-muted">{ALERT_WEBHOOK_HEADER_HELP}</p>
+        <p class="mt-2 text-xs text-muted">
+          Common headers: Authorization (Bearer token), X-API-Key, X-Auth-Token
+        </p>
         <Show when={hasMaskedSecrets()}>
-          <p class="mt-1 text-xs text-muted">{ALERT_WEBHOOK_MASKED_SECRET_HELP}</p>
+          <p class="mt-1 text-xs text-muted">
+            Saved values shown as ***REDACTED*** stay unchanged for the same host and port. Changing
+            the webhook scheme, host, or port requires entering them again.
+          </p>
         </Show>
       </div>
 
@@ -745,7 +689,9 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
         when={missingRequiredMessage()}
         fallback={
           <Show when={hasValidationIssues()}>
-            <p class="text-xs text-muted">{ALERT_WEBHOOK_VALIDATION_BLOCKED_HINT}</p>
+            <p class="text-xs text-muted">
+              Fix the highlighted webhook fields above to save or test.
+            </p>
           </Show>
         }
       >
@@ -787,7 +733,11 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
           disabled={props.saving() || !canSubmitOrTest()}
           class="min-h-11 rounded-sm bg-blue-600 px-3 py-1.5 text-xs text-white hover:bg-blue-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0"
         >
-          {props.saving() ? 'Saving…' : getAlertWebhookSubmitLabel(Boolean(props.editingId()))}
+          {props.saving()
+            ? 'Saving…'
+            : props.editingId()
+              ? 'Update Webhook'
+              : ALERT_WEBHOOK_ADD_LABEL}
         </button>
       </div>
     </fieldset>
