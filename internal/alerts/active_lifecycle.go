@@ -837,13 +837,15 @@ func (m *Manager) ClearAlert(alertID string) bool {
 	trackingKey := canonicalTrackingKeyForAlert(alert)
 
 	publicID, cleared := m.resolveActiveAlertNoLock(alertID)
-	delete(m.recentAlerts, alertID)
-	delete(m.suppressedUntil, alertID)
-	delete(m.alertRateLimit, alertID)
-	if trackingKey != "" && trackingKey != alertID {
-		delete(m.recentAlerts, trackingKey)
-		delete(m.suppressedUntil, trackingKey)
-		delete(m.alertRateLimit, trackingKey)
+	for _, key := range [...]string{alertID, trackingKey} {
+		if key == "" {
+			continue
+		}
+		delete(m.recentAlerts, key)
+		delete(m.suppressedUntil, key)
+		delete(m.flappingActive, key)
+		delete(m.flappingHistory, key)
+		delete(m.alertRateLimit, key)
 	}
 	m.mu.Unlock()
 

@@ -507,16 +507,19 @@ func (m *Manager) sendHeldNotifications() {
 	}
 }
 
-// owedRiseNoLock marks a rise to critical that comes while the alert is
-// acknowledged, so it is announced if the acknowledgement is taken back, and
-// forgets it when the alert eases again first.
-func (m *Manager) owedRiseNoLock(alert *Alert, trackingKey string) {
-	if alert == nil || !alert.Acknowledged || alert.LastNotified == nil {
+// owedRiseNoLock tracks a severity transition across delivery holds (ack,
+// snooze, flapping, maintenance, or paused delivery): a rise to critical stays
+// owed until sent, and easing back to warning forgets the owed rise when an
+// earlier notification already went out.
+func (m *Manager) owedRiseNoLock(alert *Alert, trackingKey string, notifyCritical bool) {
+	if alert == nil {
 		return
 	}
 	if alert.Level == AlertLevelCritical {
-		m.holdNotificationNoLock(trackingKey)
-	} else {
+		if notifyCritical {
+			m.holdNotificationNoLock(trackingKey)
+		}
+	} else if alert.LastNotified != nil {
 		alert.NotificationHeld = false
 	}
 }
@@ -1398,13 +1401,17 @@ func (m *Manager) allowNotificationByRateLimit(trackingKey string, alert *Alert,
 }
 
 // dispatchRateLimitedNoLock dispatches an alert that just took an hourly slot
-// and gives the slot back when nothing was sent. While delivery is off no slot
-// was taken, so there is none to give back.
+// and gives the slot back when nothing was sent. While delivery is off or rate
+// limiting is disabled no slot was taken, so there is none to give back.
 func (m *Manager) dispatchRateLimitedNoLock(trackingKey string, alert *Alert, diagnostics *notificationPolicyDiagnostics) {
-	if m.dispatchAlertLocked(alert, true, diagnostics) {
+	m.dispatchRateLimitedWithAsyncNoLock(trackingKey, alert, true, diagnostics)
+}
+
+func (m *Manager) dispatchRateLimitedWithAsyncNoLock(trackingKey string, alert *Alert, async bool, diagnostics *notificationPolicyDiagnostics) {
+	if m.dispatchAlertLocked(alert, async, diagnostics) {
 		return
 	}
-	if used := m.alertRateLimit[trackingKey]; len(used) > 0 && m.config.ActivationState == ActivationActive {
+	if used := m.alertRateLimit[trackingKey]; len(used) > 0 && m.config.Schedule.MaxAlertsHour > 0 && m.config.ActivationState == ActivationActive {
 		m.alertRateLimit[trackingKey] = used[:len(used)-1]
 	}
 }
