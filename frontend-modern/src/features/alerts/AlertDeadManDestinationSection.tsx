@@ -374,7 +374,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
               aria-invalid={canWrite() && urlIssue() ? 'true' : undefined}
               aria-describedby={[
                 canWrite() && urlIssue() && errorId,
-                (pendingRemoval() || pendingReplacement()) && pendingId,
+                canWrite() && (pendingRemoval() || pendingReplacement()) && pendingId,
                 helpId,
               ]
                 .filter(Boolean)
@@ -417,7 +417,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
               </Show>
             </Show>
           </div>
-          <Show when={urlIssue()}>
+          <Show when={canWrite() && urlIssue() ? urlIssue() : null}>
             {(issue) => (
               <div
                 id={errorId}
@@ -432,7 +432,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
                     class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-red-300 bg-surface px-2.5 py-1 text-xs font-medium text-red-800 hover:bg-red-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 sm:min-h-0 dark:border-red-800 dark:text-red-200 dark:hover:bg-red-950/50"
                     onClick={() => {
                       const suggested = issue().suggestedUrl;
-                      if (!suggested) return;
+                      if (!canWrite() || !suggested) return;
                       props.setPingUrl(suggested);
                       props.setHasUnsavedChanges(true);
                     }}
@@ -443,7 +443,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
               </div>
             )}
           </Show>
-          <Show when={pendingRemoval() || pendingReplacement()}>
+          <Show when={canWrite() && (pendingRemoval() || pendingReplacement())}>
             <div
               data-testid="deadman-pending-change"
               class="mt-2 flex flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900 sm:flex-row sm:items-center sm:justify-between dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100"
@@ -457,6 +457,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
                 type="button"
                 class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-amber-400 bg-surface px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-500 sm:min-h-0 dark:border-amber-700 dark:text-amber-100 dark:hover:bg-amber-950/50"
                 onClick={() => {
+                  if (!canWrite()) return;
                   props.setPingUrl(REDACTED_PING_URL);
                   setShowUrl(false);
                 }}

@@ -2,10 +2,9 @@ import { createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 
 import { NotificationsAPI, type EmailProvider } from '@/api/notifications';
 import type { UIEmailConfig } from '@/features/alerts/types';
+import { resolveAlertEmailProviderChangeUsername } from '@/utils/alertEmailPresentation';
 import { getOrgID } from '@/utils/apiClient';
 import { logger } from '@/utils/logger';
-
-const SENDGRID_USERNAME = 'apikey';
 
 export interface EmailProviderSelectStateProps {
   config: UIEmailConfig;
@@ -54,19 +53,17 @@ export function useEmailProviderSelectState(props: EmailProviderSelectStateProps
   );
 
   const applyProviderDefaults = (provider: EmailProvider | undefined) => {
+    const username = resolveAlertEmailProviderChangeUsername(
+      provider?.name ?? '',
+      props.config.provider,
+      props.config.username,
+    );
     if (!provider) {
-      props.onChange({ ...props.config, provider: '' });
+      props.onChange({ ...props.config, provider: '', username });
       setShowInstructions(false);
       return;
     }
 
-    // SendGrid's fixed login must not carry over to the next provider.
-    const username =
-      provider.name === 'SendGrid'
-        ? SENDGRID_USERNAME
-        : props.config.provider === 'SendGrid' && props.config.username === SENDGRID_USERNAME
-          ? ''
-          : props.config.username;
     props.onChange({
       ...props.config,
       provider: provider.name,
