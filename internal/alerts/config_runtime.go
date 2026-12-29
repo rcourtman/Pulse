@@ -255,7 +255,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() []string {
 		kubernetesDisabled || truenasDisabled || vmwareDisabled {
 		var toResolve []string
 		for storageKey, alert := range m.activeAlerts {
-			if alert == nil {
+			if alert == nil || isIndependentResourceAlert(alert) {
 				continue
 			}
 			id := effectiveAlertID(alert, storageKey)
@@ -348,7 +348,7 @@ func (m *Manager) reconcileMutedDockerContainersNoLock() []string {
 	var cleared []string
 	changed := false
 	for key, alert := range m.activeAlerts {
-		if alert == nil {
+		if alert == nil || isIndependentResourceAlert(alert) {
 			continue
 		}
 		muted := m.dockerContainerResourceMutedNoLock(alert.ResourceID)
@@ -363,14 +363,17 @@ func (m *Manager) reconcileMutedDockerContainersNoLock() []string {
 			changed = true
 		}
 	}
-	for _, resourceID := range m.core.PendingResourceIDs() {
-		if m.dockerContainerResourceMutedNoLock(resourceID) {
-			m.core.DropPendingForResource(resourceID)
-			changed = true
+	if m.core != nil {
+		for _, resourceID := range m.core.PendingResourceIDs() {
+			if m.dockerContainerResourceMutedNoLock(resourceID) && m.core.DropPendingForResourceMatching(resourceID, func(subKey string) bool {
+				return !isIndependentResourcePendingSpec(resourceID, subKey)
+			}) > 0 {
+				changed = true
+			}
 		}
 	}
 	for key, pending := range m.intentPending {
-		if m.dockerContainerResourceMutedNoLock(pending.ResourceID) {
+		if m.dockerContainerResourceMutedNoLock(pending.ResourceID) && pending.Signal != string(AlertIntentSignalAvailability) {
 			if m.clearIntentPendingNoLock(key) {
 				changed = true
 			}
@@ -582,7 +585,7 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 		switch {
 		case isPMGAlert(alert, alertID, resourceTypeMeta):
 			allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock("pmg")
-			override, hasOverride := m.config.Overrides[resourceID]
+			override, hasOverride := m.thresholdOverrideForResourceNoLock(resourceID)
 			if allDisabled || (hasOverride && override.Disabled) ||
 				(isConnectivityAlert(alert) && (offlineDisabled || (hasOverride && override.DisableConnectivity))) ||
 				pmgAlertResolvedByDefaults(alert, m.config.PMGDefaults) {
@@ -651,7 +654,7 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 
 		case resourceTypeMeta == "docker-service" || isDockerServiceAlert(alert) || strings.HasPrefix(alertID, "docker-service-"):
 			allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("docker-service")
-			if override, hasOverride := m.config.Overrides[resourceID]; allDisabled || (hasOverride && override.Disabled) {
+			if override, hasOverride := m.thresholdOverrideForResourceNoLock(resourceID); allDisabled || (hasOverride && override.Disabled) {
 				resolve(storageKey)
 			}
 			continue
