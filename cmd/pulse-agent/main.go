@@ -1808,6 +1808,15 @@ func defaultProbeUnixSocket(socketPath string) bool {
 		return false
 	}
 	conn, err := net.DialTimeout("unix", socketPath, 500*time.Millisecond)
+	if err == nil {
+		_ = conn.Close()
+		return true
+	}
+	resolved, resolveErr := filepath.EvalSymlinks(socketPath)
+	if resolveErr != nil || resolved == "" || resolved == socketPath {
+		return false
+	}
+	conn, err = net.DialTimeout("unix", resolved, 500*time.Millisecond)
 	if err != nil {
 		return false
 	}

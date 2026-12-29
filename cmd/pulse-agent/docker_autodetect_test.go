@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,7 +17,15 @@ import (
 )
 
 func TestDefaultProbeUnixSocket(t *testing.T) {
-	dir := t.TempDir()
+	// Keep the socket directory short so both the socket and symlink paths stay
+	// well under macOS's 104-byte and Windows's 108-byte sockaddr_un.sun_path limits.
+	dir, err := os.MkdirTemp("", "psock-")
+	if err != nil {
+		t.Fatalf("create temp dir: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = os.RemoveAll(dir)
+	})
 
 	// Missing socket path returns false.
 	if defaultProbeUnixSocket(filepath.Join(dir, "missing.sock")) {
@@ -33,7 +42,7 @@ func TestDefaultProbeUnixSocket(t *testing.T) {
 	}
 
 	// Live listening Unix socket returns true.
-	sockPath := filepath.Join(dir, "docker.sock")
+	sockPath := filepath.Join(dir, "d.sock")
 	ln, err := net.Listen("unix", sockPath)
 	if err != nil {
 		t.Fatalf("listen unix socket: %v", err)
@@ -56,7 +65,7 @@ func TestDefaultProbeUnixSocket(t *testing.T) {
 	}
 
 	// Symlink to live Unix socket (e.g. /var/run/docker.sock -> /run/docker.sock) returns true.
-	linkPath := filepath.Join(dir, "docker-link.sock")
+	linkPath := filepath.Join(dir, "l.sock")
 	if err := os.Symlink(sockPath, linkPath); err != nil {
 		_ = ln.Close()
 		<-acceptDone
@@ -68,11 +77,37 @@ func TestDefaultProbeUnixSocket(t *testing.T) {
 		t.Fatal("expected symlink to live unix socket to return true")
 	}
 
-	// Closed socket returns false.
+	// Symlink whose own path exceeds sockaddr_un.sun_path still resolves to the
+	// live target socket via EvalSymlinks fallback.
+	longDir := filepath.Join(dir, strings.Repeat("a", 60), strings.Repeat("b", 60))
+	if err := os.MkdirAll(longDir, 0o700); err != nil {
+		_ = ln.Close()
+		<-acceptDone
+		t.Fatalf("create long symlink dir: %v", err)
+	}
+	longLinkPath := filepath.Join(longDir, "l.sock")
+	if err := os.Symlink(sockPath, longLinkPath); err != nil {
+		_ = ln.Close()
+		<-acceptDone
+		t.Fatalf("create long symlink: %v", err)
+	}
+	if !defaultProbeUnixSocket(longLinkPath) {
+		_ = ln.Close()
+		<-acceptDone
+		t.Fatal("expected long symlink to live unix socket to return true")
+	}
+
+	// Closed socket (direct and via symlink) returns false.
 	_ = ln.Close()
 	<-acceptDone
 	if defaultProbeUnixSocket(sockPath) {
 		t.Fatal("expected closed socket to return false")
+	}
+	if defaultProbeUnixSocket(linkPath) {
+		t.Fatal("expected symlink to closed socket to return false")
+	}
+	if defaultProbeUnixSocket(longLinkPath) {
+		t.Fatal("expected long symlink to closed socket to return false")
 	}
 }
 
