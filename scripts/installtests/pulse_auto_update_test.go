@@ -240,6 +240,7 @@ func TestAutoUpdateServiceStateFailsClosed(t *testing.T) {
 		"test_manager_diagnostics_after_stop_retain_backup_without_restart",
 		"test_success_cannot_claim_unverified_running_executable",
 		"test_rollback_keeps_backup_until_restored_running_executable_matches",
+		"test_release_that_keeps_exiting_is_rolled_back",
 		"test_early_collector_failure_survives_later_success_and_drains_installer",
 		"test_unterminated_final_installer_line_is_collected_and_its_failure_retained",
 	}, 45*time.Second, "PULSE_AUTO_UPDATER_UNDER_TEST="+repoFile("scripts", "pulse-auto-update.sh"))

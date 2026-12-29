@@ -1241,7 +1241,7 @@ perform_update() {
         fi
     fi
     retain_backup="false"
-    log info "Previous installation restored"
+    log info "Restored Pulse server $locked_version. Agent downloads may still be from $new_version. Check them against the signed $locked_version checksums before use."
     return 1
 }
 

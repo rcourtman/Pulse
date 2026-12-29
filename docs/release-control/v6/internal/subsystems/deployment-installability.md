@@ -10005,6 +10005,10 @@ recovery, or after the replacement version and required liveness are verified.
 Previously inactive services are not started by rollback. The RETURN trap still
 disarms itself and cannot leak locals into a later caller's return.
 
+After recovery the helper names the restored server version. The installer
+may already have replaced the agent downloads. The helper tells the owner
+to check them against the signed checksums for the restored version.
+
 This strengthens the existing binary/version recovery guarantee, not full
 configuration, database, power-loss or authenticated/native acceptance. Stable
 selection, Pro exclusion, signature identity/key/namespace, opt-in policy and
