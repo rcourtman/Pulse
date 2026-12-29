@@ -820,26 +820,28 @@ class WorkflowTest(unittest.TestCase):
                     self.assertEqual([task['package'] for task in receipt['tasks']], sliced + ordinary)
                     self.assertEqual(all(task['exit']==0 for task in receipt['tasks']), not options)
 
-        # Run the actual three PR worker recipes. The last partition lives in
-        # the API matrix, so exercise its shell and propagate a failure there.
+        # Run the actual four PR worker recipes. The last two partitions live in
+        # the API matrix, so exercise their shell and propagate a failure there.
         jobs = yaml.safe_load(WORKFLOW.read_text())['jobs']
         extra = next(step for step in jobs['backend-api']['steps']
-                     if step['name'] == 'Go unit tests (shard rest-2)')
+                     if step['name'] == 'Go unit tests (extra rest shard)')
         api = next(step for step in jobs['backend-api']['steps']
                    if step['name'].startswith('Go unit tests (internal/api'))
-        self.assertEqual(extra['if'], "needs.changes.outputs.rest_shards == '3' && matrix.index == 4")
+        self.assertEqual(extra['if'], "needs.changes.outputs.rest_shards == '4' && matrix.index >= 3")
         self.assertEqual(api['if'], "needs.changes.outputs.code == 'true' && !(" + extra['if'] + ")")
         self.assertEqual(jobs['changes']['outputs']['rest_shards'],
                          "${{ github.event_name == 'pull_request' && github.base_ref == 'main' && "
                          "steps.filter.outputs.code == 'true' && steps.component.outputs.only != 'true' "
-                         "&& '3' || '2' }}")
+                         "&& '4' || '2' }}")
         self.assertEqual(jobs['backend-api-verdict']['needs'], ['changes', 'test-compile', 'backend-api'])
         self.assertFalse(jobs['backend-api']['strategy']['fail-fast'])
         pr_jobs = [
-            (part, command.replace('${{ matrix.shard }}', f'rest-{part}') if part < 2 else extra['run'], {})
-            for part in range(3)
+            (part,
+             command.replace('${{ matrix.shard }}', f'rest-{part}') if part < 2 else extra['run'],
+             {} if part < 2 else {'MATRIX_INDEX': str(part + 1)})
+            for part in range(4)
         ] + [
-            ('failed', extra['run'], {'ORDINARY_EXIT': '9'}),
+            ('failed', extra['run'], {'MATRIX_INDEX': '4', 'ORDINARY_EXIT': '9'}),
         ]
 
         def run_pr_case(job):
@@ -848,7 +850,7 @@ class WorkflowTest(unittest.TestCase):
             calls = root / f'pr-calls-{tag}'
             env = {**os.environ, 'PATH': str(root) + ':' + os.environ['PATH'],
                    'CALLS': str(calls), 'RUNNER_TEMP': str(output),
-                   'REST_SHARDS': '3', 'COMPONENT_ONLY': 'false', **extra_env}
+                   'REST_SHARDS': '4', 'COMPONENT_ONLY': 'false', **extra_env}
             result = subprocess.run(['bash', '-eu', '-o', 'pipefail', '-c', recipe],
                                     cwd=root, env=env, capture_output=True, text=True, timeout=30)
             return tag, output, result
@@ -871,9 +873,9 @@ class WorkflowTest(unittest.TestCase):
             for package, roots in selected.items():
                 directory = artifacts / package.split('/')[-1]
                 observation = json.loads((directory / 'receipt.json').read_text())
-                self.assertEqual((observation['index'], observation['count']), (part, 3))
+                self.assertEqual((observation['index'], observation['count']), (part, 4))
                 roots.extend((directory / 'selected.tests').read_text().splitlines())
-                if part == 2:
+                if part == 3:
                     self.assertEqual(roots, (directory / 'listed.tests').read_text().splitlines())
         self.assertCountEqual(all_ordinary, names)
 
