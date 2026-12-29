@@ -16,14 +16,14 @@ import { DockerHostQualifier } from '@/features/docker/dockerHostIdentity';
 import {
   ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL,
   ALERT_RESOURCE_TABLE_EDIT_METRIC_TITLE,
-  ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER,
   ALERT_RESOURCE_TABLE_OVERRIDE_NOTE_PLACEHOLDER,
   ALERT_RESOURCE_TABLE_REVERT_TO_DEFAULTS_LABEL,
-  getAlertResourceTableOfflineStatePresentation,
 } from '@/utils/alertResourceTablePresentation';
 import {
   ALERT_RESOURCE_TABLE_SLIDER_METRICS,
   alertResourceSupportsMetric,
+  buildAlertResourceEditPayload,
+  formatAlertResourceMetricValueText,
   getAlertResourceColumnKind,
   getAlertResourceLabel,
   getAlertResourceName,
@@ -37,12 +37,17 @@ import {
   isAlertResourceMetricOff,
   isAlertResourceMetricOverridden,
   normalizeAlertResourceMetricKey,
+  resolveAlertResourceRowOfflineState,
   type AlertResourceThresholdMap,
 } from './alertResourceTableModel';
 import type { Alert } from '@/types/api';
 import type { AlertIntentSignal } from '@/api/alertIntentPolicies';
 import type { Resource } from '@/features/alerts/thresholds/tableTypes';
 import { AlertResourceMetricEditor } from './AlertResourceMetricEditor';
+import {
+  AlertResourceMetricValue,
+  AlertResourceOfflineStateButton,
+} from './AlertResourceTableControls';
 import { AlertResourceRelaxedTriggers } from './AlertResourceRelaxedTriggers';
 
 type OfflineState = 'off' | 'warning' | 'critical';
@@ -131,12 +136,8 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
     if (initialMetric) {
       props.setActiveMetricInput({ resourceId: props.resource.id, metric: initialMetric });
     }
-    props.onEdit(
-      props.resource.id,
-      props.resource.thresholds ? { ...props.resource.thresholds } : {},
-      props.resource.defaults ? { ...props.resource.defaults } : {},
-      typeof props.resource.note === 'string' ? props.resource.note : undefined,
-    );
+    const payload = buildAlertResourceEditPayload(props.resource);
+    props.onEdit(props.resource.id, payload.thresholds, payload.defaults, payload.note);
   };
 
   const cancelEditing = () => {
@@ -163,87 +164,21 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
     });
   };
 
-  // The value a metric cell shows, which its accessible name repeats so a
-  // screen reader hears the current threshold and voice control can say it.
   const metricValueText = (metric: string, value: number) =>
-    value <= 0 ? 'Off' : props.formatMetricValue(metric, value);
+    formatAlertResourceMetricValueText(metric, value, props.formatMetricValue);
 
-  const MetricValueWithHeat = (metricProps: {
-    metric: string;
-    value: number;
-    isOverridden: boolean;
-  }) => {
-    const isDisabledMetric = metricProps.value <= 0;
-    const displayText = metricValueText(metricProps.metric, metricProps.value);
-
-    return (
-      <div
-        class={`flex items-center justify-center gap-1 ${isDisabledMetric ? 'opacity-60' : ''}`.trim()}
-        title={isDisabledMetric ? 'Disabled (no alerts for this metric)' : ''}
-      >
-        <span
-          class={`text-sm ${
-            isDisabledMetric
-              ? 'text-muted italic'
-              : metricProps.isOverridden
-                ? 'text-base-content font-bold'
-                : 'text-base-content'
-          }`}
-        >
-          {displayText}
-        </span>
-        <Show when={props.hasActiveAlert(props.resource, metricProps.metric)}>
-          <div class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" title="Active alert" />
-        </Show>
-      </div>
-    );
-  };
-
-  const renderToggleBadge = (config: {
-    isEnabled: boolean;
-    disabled?: boolean;
-    size?: 'sm' | 'md';
-    onToggle?: () => void;
-    labelEnabled?: string;
-    labelDisabled?: string;
-    titleEnabled?: string;
-    titleDisabled?: string;
-    titleWhenDisabled?: string;
-    ariaLabel?: string;
-  }) => <StatusBadge {...config} />;
-
-  const nextOfflineState = (state: OfflineState): OfflineState => {
-    const idx = ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.indexOf(state);
-    return ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER[
-      (idx + 1) % ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.length
-    ];
-  };
-
-  const renderOfflineStateButton = (
-    state: OfflineState,
-    disabled: boolean,
-    onToggle: () => void,
-    // What the button sets; its visible state word ends the accessible name.
-    name: string,
-  ) => {
-    const config = getAlertResourceTableOfflineStatePresentation(state);
-
-    return (
-      <button
-        type="button"
-        class={`inline-flex items-center justify-center px-2 py-0.5 text-xs font-medium rounded-sm transition-colors duration-150 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1 ${config.className} ${disabled ? 'opacity-60 cursor-not-allowed pointer-events-none' : ''}`.trim()}
-        disabled={disabled}
-        onClick={() => {
-          if (disabled) return;
-          onToggle();
-        }}
-        title={config.title}
-        aria-label={`${name}: ${config.label}`}
-      >
-        {config.label}
-      </button>
-    );
-  };
+  const supportsTriStateOffline = () =>
+    typeof props.onSetOfflineState === 'function' &&
+    (props.resource.type === 'guest' || props.resource.type === 'dockerContainer');
+  const showEditAction = () =>
+    !isReadOnly() && props.resource.type !== 'dockerHost' && props.resource.editable !== false;
+  const showRevertAction = () =>
+    !isReadOnly() &&
+    (props.resource.hasOverride ||
+      ((props.resource.type === 'agent' || props.resource.type === 'dockerHost') &&
+        props.resource.disableConnectivity));
+  const showIntentAction = () =>
+    !isReadOnly() && typeof props.onConfigureResourceIntent === 'function';
 
   return (
     <TableRow
@@ -278,33 +213,28 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
       <Show when={props.showAlertsColumn !== false}>
         <TableCell class={`${getPlatformTableCellClassForKind('badge')} align-middle`}>
           <Show when={props.onToggleDisabled}>
-            {(() => {
-              const globallyDisabled = props.globalDisableFlag?.() ?? false;
-              const isChecked = !globallyDisabled && !props.resource.disabled;
-              const isDisabledToggle = globallyDisabled || isReadOnly();
-              return (
-                <div class="flex items-center justify-center">
-                  <TogglePrimitive
-                    size="sm"
-                    checked={isChecked}
-                    disabled={isDisabledToggle}
-                    onToggle={() =>
-                      !isDisabledToggle && props.onToggleDisabled?.(props.resource.id)
-                    }
-                    class="-my-0.5"
-                    title={
-                      globallyDisabled
-                        ? 'Alerts disabled globally'
-                        : props.resource.disabled
-                          ? 'Click to enable alerts'
-                          : 'Click to disable alerts'
-                    }
-                    // The switch role carries on/off; the name says whose alerts.
-                    ariaLabel={`Alerts for ${resourceLabel()}`}
-                  />
-                </div>
-              );
-            })()}
+            <div class="flex items-center justify-center">
+              <TogglePrimitive
+                size="sm"
+                checked={!(props.globalDisableFlag?.() ?? false) && !props.resource.disabled}
+                disabled={(props.globalDisableFlag?.() ?? false) || isReadOnly()}
+                onToggle={() =>
+                  !(props.globalDisableFlag?.() ?? false) &&
+                  !isReadOnly() &&
+                  props.onToggleDisabled?.(props.resource.id)
+                }
+                class="-my-0.5"
+                title={
+                  props.globalDisableFlag?.()
+                    ? 'Alerts disabled globally'
+                    : props.resource.disabled
+                      ? 'Click to enable alerts'
+                      : 'Click to disable alerts'
+                }
+                // The switch role carries on/off; the name says whose alerts.
+                ariaLabel={`Alerts for ${resourceLabel()}`}
+              />
+            </div>
           </Show>
         </TableCell>
       </Show>
@@ -459,10 +389,11 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                       when={!isReadOnly() && props.resource.editable !== false}
                       fallback={
                         <div class="rounded-sm px-1 py-0.5">
-                          <MetricValueWithHeat
-                            metric={metric}
+                          <AlertResourceMetricValue
                             value={displayValue(metric)}
+                            displayText={metricValueText(metric, displayValue(metric))}
                             isOverridden={isOverridden(metric)}
+                            hasActiveAlert={props.hasActiveAlert(props.resource, metric)}
                           />
                         </div>
                       }
@@ -481,10 +412,11 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                         title={ALERT_RESOURCE_TABLE_EDIT_METRIC_TITLE}
                         aria-label={`Edit ${column} threshold for ${resourceLabel()}: ${metricValueText(metric, displayValue(metric))}`}
                       >
-                        <MetricValueWithHeat
-                          metric={metric}
+                        <AlertResourceMetricValue
                           value={displayValue(metric)}
+                          displayText={metricValueText(metric, displayValue(metric))}
                           isOverridden={isOverridden(metric)}
+                          hasActiveAlert={props.hasActiveAlert(props.resource, metric)}
                         />
                       </div>
                     </Show>
@@ -570,61 +502,46 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
 
       <Show when={props.showOfflineAlertsColumn}>
         <TableCell class={`${getPlatformTableCellClassForKind('badge')} align-middle`}>
-          {(() => {
-            const disabledGlobally = props.globalDisableFlag?.() ?? false;
-            const supportsTriState =
-              typeof props.onSetOfflineState === 'function' &&
-              (props.resource.type === 'guest' || props.resource.type === 'dockerContainer');
-
-            if (supportsTriState) {
-              const defaultDisabled = props.globalDisableOfflineFlag?.() ?? false;
-              const defaultSeverity = props.globalOfflineSeverity ?? 'warning';
-
-              let state: OfflineState;
-              if (props.resource.disableConnectivity) {
-                state = 'off';
-              } else if (props.resource.poweredOffSeverity) {
-                state = props.resource.poweredOffSeverity;
-              } else if (defaultDisabled) {
-                state = 'off';
-              } else {
-                state = defaultSeverity === 'critical' ? 'critical' : 'warning';
-              }
-
-              return renderOfflineStateButton(
-                state,
-                disabledGlobally || isReadOnly(),
-                () => {
-                  if (disabledGlobally || isReadOnly()) return;
-                  const next = nextOfflineState(state);
-                  props.onSetOfflineState?.(props.resource.id, next);
-                },
-                `Offline alerts for ${resourceLabel()}`,
-              );
+          <Show
+            when={supportsTriStateOffline()}
+            fallback={
+              <Show
+                when={props.onToggleNodeConnectivity}
+                fallback={
+                  <span class="text-sm text-muted" aria-hidden="true">
+                    -
+                  </span>
+                }
+              >
+                <StatusBadge
+                  isEnabled={
+                    !(props.globalDisableOfflineFlag?.() ?? false) &&
+                    !props.resource.disableConnectivity
+                  }
+                  disabled={(props.globalDisableFlag?.() ?? false) || isReadOnly()}
+                  onToggle={() => {
+                    if ((props.globalDisableFlag?.() ?? false) || isReadOnly()) return;
+                    props.onToggleNodeConnectivity?.(props.resource.id);
+                  }}
+                  titleEnabled="Offline alerts enabled. Click to disable for this resource."
+                  titleDisabled="Offline alerts disabled. Click to enable for this resource."
+                  titleWhenDisabled="Offline alerts controlled globally"
+                  ariaLabel={`Offline alerts for ${resourceLabel()}`}
+                />
+              </Show>
             }
-
-            if (!props.onToggleNodeConnectivity) {
-              return (
-                <span class="text-sm text-muted" aria-hidden="true">
-                  -
-                </span>
-              );
-            }
-
-            const globalOfflineDisabled = props.globalDisableOfflineFlag?.() ?? false;
-            return renderToggleBadge({
-              isEnabled: !globalOfflineDisabled && !props.resource.disableConnectivity,
-              disabled: disabledGlobally || isReadOnly(),
-              onToggle: () => {
-                if (disabledGlobally || isReadOnly()) return;
-                props.onToggleNodeConnectivity?.(props.resource.id);
-              },
-              titleEnabled: 'Offline alerts enabled. Click to disable for this resource.',
-              titleDisabled: 'Offline alerts disabled. Click to enable for this resource.',
-              titleWhenDisabled: 'Offline alerts controlled globally',
-              ariaLabel: `Offline alerts for ${resourceLabel()}`,
-            });
-          })()}
+          >
+            <AlertResourceOfflineStateButton
+              state={resolveAlertResourceRowOfflineState(
+                props.resource,
+                props.globalDisableOfflineFlag?.() ?? false,
+                props.globalOfflineSeverity,
+              )}
+              disabled={(props.globalDisableFlag?.() ?? false) || isReadOnly()}
+              onSelect={(next) => props.onSetOfflineState?.(props.resource.id, next)}
+              name={`Offline alerts for ${resourceLabel()}`}
+            />
+          </Show>
         </TableCell>
       </Show>
 
@@ -644,71 +561,55 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
               </ActionIconButton>
             }
           >
-            {(() => {
-              const showEdit =
-                !isReadOnly() &&
-                props.resource.type !== 'dockerHost' &&
-                props.resource.editable !== false;
-              const showRevert =
-                !isReadOnly() &&
-                (props.resource.hasOverride ||
-                  ((props.resource.type === 'agent' || props.resource.type === 'dockerHost') &&
-                    props.resource.disableConnectivity));
-              const showIntent =
-                !isReadOnly() && typeof props.onConfigureResourceIntent === 'function';
-
-              return (
-                <Show
-                  when={showEdit || showRevert || showIntent}
-                  fallback={
-                    <span class="text-xs text-muted" aria-hidden="true">
-                      —
-                    </span>
-                  }
+            <Show
+              when={showEditAction() || showRevertAction() || showIntentAction()}
+              fallback={
+                <span class="text-xs text-muted" aria-hidden="true">
+                  —
+                </span>
+              }
+            >
+              <Show when={showEditAction()}>
+                <ActionIconButton
+                  onClick={() => startEditing()}
+                  label={`Edit thresholds for ${resourceLabel()}`}
+                  data-edit-resource={props.resource.id}
+                  title="Edit thresholds"
+                  tone="accent"
+                  size="xs"
                 >
-                  <Show when={showEdit}>
-                    <ActionIconButton
-                      onClick={() => startEditing()}
-                      label={`Edit thresholds for ${resourceLabel()}`}
-                      data-edit-resource={props.resource.id}
-                      title="Edit thresholds"
-                      tone="accent"
-                      size="xs"
-                    >
-                      <Pencil class="w-4 h-4" aria-hidden="true" />
-                    </ActionIconButton>
-                  </Show>
-                  <Show when={showIntent}>
-                    <ActionIconButton
-                      onClick={() =>
-                        props.onConfigureResourceIntent?.(
-                          props.resource.id,
-                          preferredIntentSignal(),
-                          getAlertResourceIntentTargetLabel(props.resource),
-                        )
-                      }
-                      label={`Configure alert delay for ${resourceLabel()}`}
-                      title="Configure individual alert delay"
-                      tone="neutral"
-                      size="xs"
-                    >
-                      <Timer class="w-4 h-4" aria-hidden="true" />
-                    </ActionIconButton>
-                  </Show>
-                  <Show when={showRevert}>
-                    <ActionIconButton
-                      onClick={() => props.onRemoveOverride(props.resource.id)}
-                      label={`Revert to defaults for ${resourceLabel()}`}
-                      title={ALERT_RESOURCE_TABLE_REVERT_TO_DEFAULTS_LABEL}
-                      tone="neutral"
-                      size="xs"
-                    >
-                      <RotateCcw class="w-4 h-4" aria-hidden="true" />
-                    </ActionIconButton>
-                  </Show>
-                </Show>
-              );
-            })()}
+                  <Pencil class="w-4 h-4" aria-hidden="true" />
+                </ActionIconButton>
+              </Show>
+              <Show when={showIntentAction()}>
+                <ActionIconButton
+                  onClick={() =>
+                    props.onConfigureResourceIntent?.(
+                      props.resource.id,
+                      preferredIntentSignal(),
+                      getAlertResourceIntentTargetLabel(props.resource),
+                    )
+                  }
+                  label={`Configure alert delay for ${resourceLabel()}`}
+                  title="Configure individual alert delay"
+                  tone="neutral"
+                  size="xs"
+                >
+                  <Timer class="w-4 h-4" aria-hidden="true" />
+                </ActionIconButton>
+              </Show>
+              <Show when={showRevertAction()}>
+                <ActionIconButton
+                  onClick={() => props.onRemoveOverride(props.resource.id)}
+                  label={`Revert to defaults for ${resourceLabel()}`}
+                  title={ALERT_RESOURCE_TABLE_REVERT_TO_DEFAULTS_LABEL}
+                  tone="neutral"
+                  size="xs"
+                >
+                  <RotateCcw class="w-4 h-4" aria-hidden="true" />
+                </ActionIconButton>
+              </Show>
+            </Show>
           </Show>
         </div>
       </TableCell>

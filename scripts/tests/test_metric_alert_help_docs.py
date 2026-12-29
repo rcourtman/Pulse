@@ -76,9 +76,13 @@ class MetricAlertHelpDocsTest(unittest.TestCase):
         self.assertEqual(source.encode(),
                          (ROOT / 'frontend-modern/public/docs/CONFIGURATION.md').read_bytes())
         guide = ' '.join(source.split(heading, 1)[1].split('\n### ', 1)[0].split())
+        controls = (ROOT / 'frontend-modern/src/components/Alerts/AlertResourceTableControls.tsx').read_text()
+        self.assertIn('export function AlertResourceMetricValue(', controls)
+        self.assertIn('when={props.hasActiveAlert}', controls)
+        self.assertIn('title="Active alert"', controls)
         for file in ('AlertResourceTableRow.tsx', 'AlertResourceTableMobile.tsx'):
             consumer = (ROOT / 'frontend-modern/src/components/Alerts' / file).read_text()
-            self.assertIn('title="Active alert"', consumer)
+            self.assertIn('<AlertResourceMetricValue', consumer)
             self.assertIn('hasActiveAlert(', consumer)
         self.assertIn('current alert list contains an open alert for that row and metric', guide)
         self.assertIn('not a new reading, another threshold', guide)

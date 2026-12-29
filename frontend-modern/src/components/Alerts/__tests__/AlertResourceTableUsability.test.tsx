@@ -3,9 +3,15 @@ import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertResourceMetricEditor } from '../AlertResourceMetricEditor';
+import { AlertResourceTableDesktop } from '../AlertResourceTableDesktop';
 import { AlertResourceTableMobile } from '../AlertResourceTableMobile';
 import { AlertResourceTableRow } from '../AlertResourceTableRow';
-import { ResourceTable, type Resource, type ResourceTableProps } from '../ResourceTable';
+import {
+  ResourceTable,
+  type OfflineState,
+  type Resource,
+  type ResourceTableProps,
+} from '../ResourceTable';
 
 const makeResource = (overrides: Partial<Resource> = {}): Resource => ({
   id: 'vm-101',
@@ -357,5 +363,211 @@ describe('AlertResourceTable usability and semantic tokens', () => {
       />
     ));
     expect(screen.queryByText('No backup defaults.')).toBeNull();
+  });
+
+  it('updates mounted desktop row metric values and Off styling when defaults or overrides change', () => {
+    const [cpuDefault, setCpuDefault] = createSignal(80);
+    const [cpuOverride, setCpuOverride] = createSignal<number | undefined>(undefined);
+
+    render(() => (
+      <ResourceTable
+        {...makeTableProps({
+          resources: undefined,
+          columns: ['CPU %'],
+        })}
+        groupedResources={{
+          'pve-prod-01': [
+            makeResource({
+              defaults: { cpu: cpuDefault() },
+              thresholds: cpuOverride() === undefined ? {} : { cpu: cpuOverride() },
+              hasOverride: cpuOverride() !== undefined,
+            }),
+          ],
+        }}
+      />
+    ));
+
+    const trigger = screen.getByRole('button', {
+      name: 'Edit CPU % threshold for web-edge-01: 80%',
+    });
+    expect(trigger).toHaveTextContent('80%');
+    expect(trigger.querySelector('span')?.className).not.toContain('italic');
+
+    // Global default update while row stays mounted through PlatformWindowedRows
+    setCpuDefault(92);
+    expect(trigger).toHaveTextContent('92%');
+    expect(trigger).toHaveAccessibleName('Edit CPU % threshold for web-edge-01: 92%');
+
+    // Override disables the metric on the same mounted row
+    setCpuOverride(0);
+    expect(trigger).toHaveTextContent('Off');
+    expect(trigger.querySelector('span')?.className).toContain('italic');
+    expect(trigger.querySelector('[title="Disabled (no alerts for this metric)"]')).not.toBeNull();
+
+    // Reverting the override restores the inherited threshold and enabled styling
+    setCpuOverride(undefined);
+    expect(trigger).toHaveTextContent('92%');
+    expect(trigger.querySelector('span')?.className).not.toContain('italic');
+    expect(trigger.querySelector('span')?.className).not.toContain('font-bold');
+  });
+
+  it('keeps desktop alert delay inputs reactive, labeled, and absent for Backup/Snapshot columns', () => {
+    const onMetricDelayChange = vi.fn();
+    const [globalDelaySeconds, setGlobalDelaySeconds] = createSignal(10);
+    const [metricDelaySeconds, setMetricDelaySeconds] = createSignal<Record<string, number>>({
+      cpu: 45,
+    });
+
+    render(() => (
+      <AlertResourceTableDesktop
+        table={makeTableProps({
+          columns: ['CPU %', 'Backup', 'Snapshot', 'Disk %'],
+          showDelayColumn: true,
+          get globalDelaySeconds() {
+            return globalDelaySeconds();
+          },
+          get metricDelaySeconds() {
+            return metricDelaySeconds();
+          },
+          onMetricDelayChange,
+        })}
+        hasRows={() => true}
+        hasCustomGlobalDefaults={() => false}
+        isActiveLayout={() => true}
+        activeMetricInput={() => null}
+        setActiveMetricInput={vi.fn()}
+        showDelayRow={() => true}
+        setShowDelayRow={vi.fn()}
+        selectedIds={() => new Set<string>()}
+        toggleSelection={vi.fn()}
+        toggleAll={vi.fn()}
+        allSelected={() => false}
+        someSelected={() => false}
+      />
+    ));
+
+    const cpuDelay = screen.getByLabelText('CPU % alert delay in seconds') as HTMLInputElement;
+    const diskDelay = screen.getByLabelText('Disk % alert delay in seconds') as HTMLInputElement;
+    expect(screen.queryByLabelText('Backup alert delay in seconds')).toBeNull();
+    expect(screen.queryByLabelText('Snapshot alert delay in seconds')).toBeNull();
+    expect(cpuDelay.value).toBe('45');
+    expect(cpuDelay.placeholder).toBe('10');
+    expect(diskDelay.value).toBe('');
+    expect(diskDelay.placeholder).toBe('10');
+
+    // Resetting delays and returning to factory default delay updates the open desktop inputs live
+    setMetricDelaySeconds({});
+    setGlobalDelaySeconds(5);
+    expect(cpuDelay.value).toBe('');
+    expect(cpuDelay.placeholder).toBe('300');
+    expect(diskDelay.placeholder).toBe('5');
+
+    // Entering the updated default clears the override using the live defaultDelay
+    fireEvent.input(cpuDelay, { target: { value: '300' } });
+    expect(onMetricDelayChange).toHaveBeenLastCalledWith('cpu', null);
+  });
+
+  it('preserves keyboard focus across Alerts and Offline state toggles on desktop and mobile', () => {
+    const [rowDisabled, setRowDisabled] = createSignal(false);
+    const [globalOfflineState, setGlobalOfflineState] = createSignal<OfflineState>('warning');
+    const [rowOfflineState, setRowOfflineState] = createSignal<OfflineState>('warning');
+
+    const severityFor = (state: OfflineState): 'warning' | 'critical' | undefined =>
+      state === 'off' ? undefined : state;
+
+    render(() => (
+      <ResourceTable
+        {...makeTableProps({
+          resources: undefined,
+          columns: ['CPU %'],
+          showOfflineAlertsColumn: true,
+          onToggleDisabled: () => setRowDisabled((value) => !value),
+          onSetGlobalOfflineState: setGlobalOfflineState,
+          onSetOfflineState: (_id, next) => setRowOfflineState(next),
+          globalDisableOfflineFlag: () => globalOfflineState() === 'off',
+        })}
+        globalOfflineSeverity={globalOfflineState() === 'critical' ? 'critical' : 'warning'}
+        groupedResources={{
+          'pve-prod-01': [
+            makeResource({
+              disabled: rowDisabled(),
+              disableConnectivity: rowOfflineState() === 'off',
+              poweredOffSeverity: severityFor(rowOfflineState()),
+            }),
+          ],
+        }}
+      />
+    ));
+
+    const alertsSwitch = screen.getByRole('button', { name: 'Alerts for web-edge-01' });
+    alertsSwitch.focus();
+    fireEvent.click(alertsSwitch);
+    expect(alertsSwitch).toHaveFocus();
+    expect(alertsSwitch).toHaveAttribute('aria-pressed', 'false');
+
+    const globalOffline = screen.getByRole('button', { name: 'Offline alerts default: Warn' });
+    globalOffline.focus();
+    fireEvent.click(globalOffline);
+    expect(globalOffline).toHaveFocus();
+    expect(globalOffline).toHaveAccessibleName('Offline alerts default: Crit');
+    fireEvent.click(globalOffline);
+    expect(globalOffline).toHaveFocus();
+    expect(globalOffline).toHaveAccessibleName('Offline alerts default: Off');
+
+    const rowOffline = screen.getByRole('button', {
+      name: 'Offline alerts for web-edge-01: Warn',
+    });
+    rowOffline.focus();
+    fireEvent.click(rowOffline);
+    expect(rowOffline).toHaveFocus();
+    expect(rowOffline).toHaveAccessibleName('Offline alerts for web-edge-01: Crit');
+
+    cleanup();
+
+    const [mobileGlobalOffline, setMobileGlobalOffline] = createSignal<OfflineState>('warning');
+    const [mobileRowOffline, setMobileRowOffline] = createSignal<OfflineState>('warning');
+
+    render(() => (
+      <AlertResourceTableMobile
+        table={{
+          ...makeTableProps({
+            columns: ['CPU %'],
+            showOfflineAlertsColumn: true,
+            onSetGlobalOfflineState: setMobileGlobalOffline,
+            onSetOfflineState: (_id, next) => setMobileRowOffline(next),
+            globalDisableOfflineFlag: () => mobileGlobalOffline() === 'off',
+          }),
+          get globalOfflineSeverity() {
+            return mobileGlobalOffline() === 'critical' ? 'critical' : 'warning';
+          },
+          get resources() {
+            return [
+              makeResource({
+                disableConnectivity: mobileRowOffline() === 'off',
+                poweredOffSeverity: severityFor(mobileRowOffline()),
+              }),
+            ];
+          },
+        }}
+        hasRows={() => true}
+        hasCustomGlobalDefaults={() => false}
+        activeMetricInput={() => null}
+        setActiveMetricInput={vi.fn()}
+      />
+    ));
+
+    const mobileGlobalBtn = screen.getByRole('button', { name: 'Offline alerts default: Warn' });
+    mobileGlobalBtn.focus();
+    fireEvent.click(mobileGlobalBtn);
+    expect(mobileGlobalBtn).toHaveFocus();
+    expect(mobileGlobalBtn).toHaveAccessibleName('Offline alerts default: Crit');
+
+    const mobileRowBtn = screen.getByRole('button', {
+      name: 'Offline alerts for web-edge-01: Warn',
+    });
+    mobileRowBtn.focus();
+    fireEvent.click(mobileRowBtn);
+    expect(mobileRowBtn).toHaveFocus();
+    expect(mobileRowBtn).toHaveAccessibleName('Offline alerts for web-edge-01: Crit');
   });
 });
