@@ -58,10 +58,7 @@ func (q *NotificationQueue) prepareTelegramBatchLocked(row *QueuedNotification, 
 		return false, err
 	}
 	*row = *current
-	select {
-	case q.notifyChan <- struct{}{}: // children are independently due
-	default:
-	}
+	q.wake() // children are independently due
 	return true, nil
 }
 

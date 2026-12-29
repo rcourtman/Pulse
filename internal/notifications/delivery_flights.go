@@ -296,10 +296,7 @@ func (nq *NotificationQueue) releaseDestination(key string) {
 	delete(nq.busyDestinations, key)
 	nq.mu.Unlock()
 	if more {
-		select {
-		case nq.notifyChan <- struct{}{}:
-		default:
-		}
+		nq.wake()
 	}
 }
 

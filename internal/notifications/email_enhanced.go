@@ -370,59 +370,69 @@ func buildEmailMessageID(from *mail.Address, now time.Time) string {
 	return fmt.Sprintf("<%d.%s@%s>", now.UnixNano(), token, domain)
 }
 
-func buildMultipartEmailMessage(addresses resolvedEmailAddresses, subject, htmlBody, textBody, threadID string, now time.Time) ([]byte, error) {
-	var message bytes.Buffer
-	var body bytes.Buffer
-
-	multipartWriter := multipart.NewWriter(&body)
-
-	if _, err := fmt.Fprintf(&message, "From: %s\r\n", addresses.from.String()); err != nil {
-		return nil, fmt.Errorf("write from header: %w", err)
+func writeEmailMessageHeaders(message *bytes.Buffer, addresses resolvedEmailAddresses, subject, contentType, threadID string, now time.Time) error {
+	if _, err := fmt.Fprintf(message, "From: %s\r\n", addresses.from.String()); err != nil {
+		return fmt.Errorf("write from header: %w", err)
 	}
-	if _, err := fmt.Fprintf(&message, "To: %s\r\n", formatHeaderAddresses(addresses.to)); err != nil {
-		return nil, fmt.Errorf("write to header: %w", err)
+	if _, err := fmt.Fprintf(message, "To: %s\r\n", formatHeaderAddresses(addresses.to)); err != nil {
+		return fmt.Errorf("write to header: %w", err)
 	}
 	if addresses.replyTo != nil {
-		if _, err := fmt.Fprintf(&message, "Reply-To: %s\r\n", addresses.replyTo.String()); err != nil {
-			return nil, fmt.Errorf("write reply-to header: %w", err)
+		if _, err := fmt.Fprintf(message, "Reply-To: %s\r\n", addresses.replyTo.String()); err != nil {
+			return fmt.Errorf("write reply-to header: %w", err)
 		}
 	}
-	if _, err := fmt.Fprintf(&message, "Subject: %s\r\n", emailSubjectHeader(subject)); err != nil {
-		return nil, fmt.Errorf("write subject header: %w", err)
+	if _, err := fmt.Fprintf(message, "Subject: %s\r\n", emailSubjectHeader(subject)); err != nil {
+		return fmt.Errorf("write subject header: %w", err)
 	}
-	if _, err := fmt.Fprintf(&message, "Date: %s\r\n", now.Format(time.RFC1123Z)); err != nil {
-		return nil, fmt.Errorf("write date header: %w", err)
+	if _, err := fmt.Fprintf(message, "Date: %s\r\n", now.Format(time.RFC1123Z)); err != nil {
+		return fmt.Errorf("write date header: %w", err)
 	}
-	if _, err := fmt.Fprintf(&message, "Message-ID: %s\r\n", buildEmailMessageID(addresses.from, now)); err != nil {
-		return nil, fmt.Errorf("write message-id header: %w", err)
+	if _, err := fmt.Fprintf(message, "Message-ID: %s\r\n", buildEmailMessageID(addresses.from, now)); err != nil {
+		return fmt.Errorf("write message-id header: %w", err)
 	}
-	if err := writeEmailThreadingHeaders(&message, threadID); err != nil {
-		return nil, err
+	if err := writeEmailThreadingHeaders(message, threadID); err != nil {
+		return err
 	}
 	if _, err := message.WriteString("MIME-Version: 1.0\r\n"); err != nil {
-		return nil, fmt.Errorf("write mime-version header: %w", err)
+		return fmt.Errorf("write mime-version header: %w", err)
 	}
-	if _, err := fmt.Fprintf(&message, "Content-Type: multipart/alternative; boundary=%q\r\n", multipartWriter.Boundary()); err != nil {
-		return nil, fmt.Errorf("write content-type header: %w", err)
+	if _, err := fmt.Fprintf(message, "Content-Type: %s\r\n", contentType); err != nil {
+		return fmt.Errorf("write content-type header: %w", err)
 	}
 	if _, err := message.WriteString("X-Mailer: Pulse Monitoring System\r\n\r\n"); err != nil {
-		return nil, fmt.Errorf("write x-mailer header: %w", err)
+		return fmt.Errorf("write x-mailer header: %w", err)
 	}
+	return nil
+}
 
-	if err := writeMultipartBodyPart(multipartWriter, "text/plain", textBody); err != nil {
+func buildAlternativeBody(textBody, htmlBody string) (string, []byte, error) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	if err := writeMultipartBodyPart(writer, "text/plain", textBody); err != nil {
+		return "", nil, err
+	}
+	if err := writeMultipartBodyPart(writer, "text/html", htmlBody); err != nil {
+		return "", nil, err
+	}
+	if err := writer.Close(); err != nil {
+		return "", nil, fmt.Errorf("close multipart writer: %w", err)
+	}
+	return writer.Boundary(), body.Bytes(), nil
+}
+
+func buildMultipartEmailMessage(addresses resolvedEmailAddresses, subject, htmlBody, textBody, threadID string, now time.Time) ([]byte, error) {
+	boundary, body, err := buildAlternativeBody(textBody, htmlBody)
+	if err != nil {
 		return nil, err
 	}
-	if err := writeMultipartBodyPart(multipartWriter, "text/html", htmlBody); err != nil {
+	var message bytes.Buffer
+	if err := writeEmailMessageHeaders(&message, addresses, subject, fmt.Sprintf("multipart/alternative; boundary=%q", boundary), threadID, now); err != nil {
 		return nil, err
 	}
-	if err := multipartWriter.Close(); err != nil {
-		return nil, fmt.Errorf("close multipart writer: %w", err)
-	}
-
-	if _, err := message.Write(body.Bytes()); err != nil {
+	if _, err := message.Write(body); err != nil {
 		return nil, fmt.Errorf("write multipart body: %w", err)
 	}
-
 	return message.Bytes(), nil
 }
 
@@ -434,58 +444,21 @@ func buildMultipartEmailMessageWithAttachments(addresses resolvedEmailAddresses,
 	var message bytes.Buffer
 	var body bytes.Buffer
 	mixedWriter := multipart.NewWriter(&body)
-
-	if _, err := fmt.Fprintf(&message, "From: %s\r\n", addresses.from.String()); err != nil {
-		return nil, fmt.Errorf("write from header: %w", err)
-	}
-	if _, err := fmt.Fprintf(&message, "To: %s\r\n", formatHeaderAddresses(addresses.to)); err != nil {
-		return nil, fmt.Errorf("write to header: %w", err)
-	}
-	if addresses.replyTo != nil {
-		if _, err := fmt.Fprintf(&message, "Reply-To: %s\r\n", addresses.replyTo.String()); err != nil {
-			return nil, fmt.Errorf("write reply-to header: %w", err)
-		}
-	}
-	if _, err := fmt.Fprintf(&message, "Subject: %s\r\n", emailSubjectHeader(subject)); err != nil {
-		return nil, fmt.Errorf("write subject header: %w", err)
-	}
-	if _, err := fmt.Fprintf(&message, "Date: %s\r\n", now.Format(time.RFC1123Z)); err != nil {
-		return nil, fmt.Errorf("write date header: %w", err)
-	}
-	if _, err := fmt.Fprintf(&message, "Message-ID: %s\r\n", buildEmailMessageID(addresses.from, now)); err != nil {
-		return nil, fmt.Errorf("write message-id header: %w", err)
-	}
-	if err := writeEmailThreadingHeaders(&message, threadID); err != nil {
+	if err := writeEmailMessageHeaders(&message, addresses, subject, fmt.Sprintf("multipart/mixed; boundary=%q", mixedWriter.Boundary()), threadID, now); err != nil {
 		return nil, err
-	}
-	if _, err := message.WriteString("MIME-Version: 1.0\r\n"); err != nil {
-		return nil, fmt.Errorf("write mime-version header: %w", err)
-	}
-	if _, err := fmt.Fprintf(&message, "Content-Type: multipart/mixed; boundary=%q\r\n", mixedWriter.Boundary()); err != nil {
-		return nil, fmt.Errorf("write content-type header: %w", err)
-	}
-	if _, err := message.WriteString("X-Mailer: Pulse Monitoring System\r\n\r\n"); err != nil {
-		return nil, fmt.Errorf("write x-mailer header: %w", err)
 	}
 
-	var alternativeBody bytes.Buffer
-	alternativeWriter := multipart.NewWriter(&alternativeBody)
-	if err := writeMultipartBodyPart(alternativeWriter, "text/plain", textBody); err != nil {
+	altBoundary, altBody, err := buildAlternativeBody(textBody, htmlBody)
+	if err != nil {
 		return nil, err
-	}
-	if err := writeMultipartBodyPart(alternativeWriter, "text/html", htmlBody); err != nil {
-		return nil, err
-	}
-	if err := alternativeWriter.Close(); err != nil {
-		return nil, fmt.Errorf("close alternative writer: %w", err)
 	}
 	alternativeHeader := textproto.MIMEHeader{}
-	alternativeHeader.Set("Content-Type", fmt.Sprintf("multipart/alternative; boundary=%q", alternativeWriter.Boundary()))
+	alternativeHeader.Set("Content-Type", fmt.Sprintf("multipart/alternative; boundary=%q", altBoundary))
 	alternativePart, err := mixedWriter.CreatePart(alternativeHeader)
 	if err != nil {
 		return nil, fmt.Errorf("create alternative part: %w", err)
 	}
-	if _, err := alternativePart.Write(alternativeBody.Bytes()); err != nil {
+	if _, err := alternativePart.Write(altBody); err != nil {
 		return nil, fmt.Errorf("write alternative part: %w", err)
 	}
 
