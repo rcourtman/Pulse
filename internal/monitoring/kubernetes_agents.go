@@ -220,6 +220,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 	}
 
 	nodes := make([]models.KubernetesNode, 0, len(report.Nodes))
+	nodeByName := make(map[string]models.KubernetesNode, len(report.Nodes))
 	for _, n := range report.Nodes {
 		var usageCPUMilli int64
 		var usageMemoryBytes int64
@@ -228,7 +229,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			usageMemoryBytes = n.Usage.MemoryBytes
 		}
 		roles := append([]string(nil), n.Roles...)
-		nodes = append(nodes, models.KubernetesNode{
+		node := models.KubernetesNode{
 			UID:                     strings.TrimSpace(n.UID),
 			Name:                    strings.TrimSpace(n.Name),
 			MachineID:               strings.TrimSpace(n.MachineID),
@@ -251,14 +252,10 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			UsageCPUPercent:         kubernetesCPUUsagePercent(usageCPUMilli, n.Allocatable.CPUCores, n.Capacity.CPUCores),
 			UsageMemoryPercent:      kubernetesMemoryUsagePercent(usageMemoryBytes, n.Allocatable.MemoryBytes, n.Capacity.MemoryBytes),
 			Roles:                   roles,
-		})
-	}
-
-	nodeByName := make(map[string]models.KubernetesNode, len(nodes))
-	for _, node := range nodes {
-		nodeName := strings.TrimSpace(node.Name)
-		if nodeName != "" {
-			nodeByName[nodeName] = node
+		}
+		nodes = append(nodes, node)
+		if node.Name != "" {
+			nodeByName[node.Name] = node
 		}
 	}
 
@@ -286,8 +283,8 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		if memoryObserved {
 			usageMemoryBytes = p.Usage.MemoryBytes
 		}
-		allocCPU, capacityCPU := nodeAllocCPU(nodeByName, p.NodeName), nodeCapacityCPU(nodeByName, p.NodeName)
-		allocMemory, capacityMemory := nodeAllocMemory(nodeByName, p.NodeName), nodeCapacityMemory(nodeByName, p.NodeName)
+		nodeName := strings.TrimSpace(p.NodeName)
+		node := nodeByName[nodeName]
 		if p.Usage != nil {
 			networkRxBytes = p.Usage.NetworkRxBytes
 			networkTxBytes = p.Usage.NetworkTxBytes
@@ -314,7 +311,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			UID:                           strings.TrimSpace(p.UID),
 			Name:                          strings.TrimSpace(p.Name),
 			Namespace:                     strings.TrimSpace(p.Namespace),
-			NodeName:                      strings.TrimSpace(p.NodeName),
+			NodeName:                      nodeName,
 			Phase:                         strings.TrimSpace(p.Phase),
 			Reason:                        strings.TrimSpace(p.Reason),
 			Message:                       strings.TrimSpace(p.Message),
@@ -324,10 +321,10 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			Restarts:                      p.Restarts,
 			UsageCPUMilliCores:            usageCPUMilli,
 			UsageMemoryBytes:              usageMemoryBytes,
-			UsageCPUPercent:               kubernetesCPUUsagePercent(int64(usageCPUMilli), allocCPU, capacityCPU),
-			UsageCPUPercentValid:          cpuObserved && (allocCPU > 0 || capacityCPU > 0),
-			UsageMemoryPercent:            kubernetesMemoryUsagePercent(usageMemoryBytes, allocMemory, capacityMemory),
-			UsageMemoryPercentValid:       memoryObserved && (allocMemory > 0 || capacityMemory > 0),
+			UsageCPUPercent:               kubernetesCPUUsagePercent(int64(usageCPUMilli), node.AllocCPU, node.CapacityCPU),
+			UsageCPUPercentValid:          cpuObserved && (node.AllocCPU > 0 || node.CapacityCPU > 0),
+			UsageMemoryPercent:            kubernetesMemoryUsagePercent(usageMemoryBytes, node.AllocMemoryBytes, node.CapacityMemoryBytes),
+			UsageMemoryPercentValid:       memoryObserved && (node.AllocMemoryBytes > 0 || node.CapacityMemoryBytes > 0),
 			NetworkRxBytes:                networkRxBytes,
 			NetworkTxBytes:                networkTxBytes,
 			EphemeralStorageUsedBytes:     ephemeralStorageUsedBytes,
@@ -1124,34 +1121,6 @@ func kubernetesDiskUsagePercent(usedBytes, capacityBytes int64) float64 {
 		return 100
 	}
 	return percent
-}
-
-func nodeAllocCPU(nodes map[string]models.KubernetesNode, nodeName string) int64 {
-	if node, ok := nodes[strings.TrimSpace(nodeName)]; ok {
-		return node.AllocCPU
-	}
-	return 0
-}
-
-func nodeCapacityCPU(nodes map[string]models.KubernetesNode, nodeName string) int64 {
-	if node, ok := nodes[strings.TrimSpace(nodeName)]; ok {
-		return node.CapacityCPU
-	}
-	return 0
-}
-
-func nodeAllocMemory(nodes map[string]models.KubernetesNode, nodeName string) int64 {
-	if node, ok := nodes[strings.TrimSpace(nodeName)]; ok {
-		return node.AllocMemoryBytes
-	}
-	return 0
-}
-
-func nodeCapacityMemory(nodes map[string]models.KubernetesNode, nodeName string) int64 {
-	if node, ok := nodes[strings.TrimSpace(nodeName)]; ok {
-		return node.CapacityMemoryBytes
-	}
-	return 0
 }
 
 func (m *Monitor) recordKubernetesPodMetrics(cluster models.KubernetesCluster, networkValidity []models.IORateValidity, followed []bool, timestamp time.Time) {

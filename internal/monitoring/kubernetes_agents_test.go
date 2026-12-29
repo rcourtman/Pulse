@@ -321,25 +321,17 @@ func TestApplyKubernetesReport_PodNetworkAndEphemeralMetrics(t *testing.T) {
 	report := agentsk8s.Report{
 		Agent:   agentsk8s.AgentInfo{ID: "agent-1", IntervalSeconds: 10},
 		Cluster: agentsk8s.ClusterInfo{ID: "cluster-1", Name: "cluster"},
-		Nodes: []agentsk8s.Node{
-			{
-				Name: "node-a",
-				Capacity: agentsk8s.NodeResources{
-					CPUCores:    4,
-					MemoryBytes: 16 * 1024 * 1024 * 1024,
-				},
-				Allocatable: agentsk8s.NodeResources{
-					CPUCores:    4,
-					MemoryBytes: 16 * 1024 * 1024 * 1024,
-				},
-			},
-		},
+		Nodes: []agentsk8s.Node{{
+			Name:        " node-a",
+			Capacity:    agentsk8s.NodeResources{CPUCores: 8, MemoryBytes: 16 << 30},
+			Allocatable: agentsk8s.NodeResources{CPUCores: 4},
+		}},
 		Pods: []agentsk8s.Pod{
 			{
 				UID:       "pod-1",
 				Name:      "api-0",
 				Namespace: "default",
-				NodeName:  "node-a",
+				NodeName:  "node-a ",
 				Phase:     "Running",
 				Usage: &agentsk8s.PodUsage{
 					CPUMilliCores:                 400,
@@ -363,6 +355,10 @@ func TestApplyKubernetesReport_PodNetworkAndEphemeralMetrics(t *testing.T) {
 	}
 
 	firstPod := firstCluster.Pods[0]
+	if firstPod.NodeName != "node-a" || !firstPod.UsageCPUPercentValid || firstPod.UsageCPUPercent != 10 ||
+		!firstPod.UsageMemoryPercentValid || firstPod.UsageMemoryPercent != 6.25 {
+		t.Fatalf("expected allocatable CPU and capacity memory for node-a, got %+v", firstPod)
+	}
 	if firstPod.DiskUsagePercent <= 0 {
 		t.Fatalf("expected non-zero disk usage percent from ephemeral storage, got %f", firstPod.DiskUsagePercent)
 	}
@@ -370,6 +366,7 @@ func TestApplyKubernetesReport_PodNetworkAndEphemeralMetrics(t *testing.T) {
 		t.Fatalf("expected first sample network rates to be zero, got in=%f out=%f", firstPod.NetInRate, firstPod.NetOutRate)
 	}
 
+	report.Nodes = nil
 	report.Timestamp = baseTime.Add(10 * time.Second)
 	report.Pods[0].Usage.NetworkRxBytes = 61000
 	report.Pods[0].Usage.NetworkTxBytes = 42000
@@ -379,6 +376,10 @@ func TestApplyKubernetesReport_PodNetworkAndEphemeralMetrics(t *testing.T) {
 		t.Fatalf("ApplyKubernetesReport(second): %v", err)
 	}
 	secondPod := secondCluster.Pods[0]
+	if secondPod.UsageCPUPercentValid || secondPod.UsageCPUPercent != 0 ||
+		secondPod.UsageMemoryPercentValid || secondPod.UsageMemoryPercent != 0 {
+		t.Fatalf("pod retained percentages without its node: %+v", secondPod)
+	}
 	if secondPod.NetInRate <= 0 || secondPod.NetOutRate <= 0 {
 		t.Fatalf("expected positive network rates, got in=%f out=%f", secondPod.NetInRate, secondPod.NetOutRate)
 	}
