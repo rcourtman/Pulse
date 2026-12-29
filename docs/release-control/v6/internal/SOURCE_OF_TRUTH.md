@@ -675,11 +675,14 @@ Assertion design rules:
     or other release surface. Broad, multi-platform, release-surface,
     migration, destructive-state, trust-boundary, cross-repo, and promotion-
     lineage validation remains on the governed RC path. Successful reporter
-    confirmation does not force a release: the fix ships in the next candidate
-    the release train cuts from `main`, or sooner through an early cut.
+    confirmation does not force a release. A fix waits for the next cycle
+    unless it qualifies for a blocker repair or a stable patch.
 22. A published release candidate is a cohort checkpoint, not a per-fix delivery
     mechanism. After the first RC on a version line, at least 24 hours of public
-    observation must elapse before another RC on that line is published.
+    observation must elapse before another RC on that line is published,
+    except when a confirmed blocker rules out the current RC. Publish its
+    reviewed repair as soon as it qualifies. The replacement starts its own
+    full 24-hour soak at publication.
     Compatible fixes, release packets, drafts, and dry runs may continue during
     the window. Narrow reporter confirmation uses the issue-scoped test-image
     path and cannot force or bypass another public RC.
