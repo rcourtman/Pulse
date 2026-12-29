@@ -169,11 +169,10 @@ func isPrivateIP(ip net.IP) bool {
 	return false
 }
 
-// isPrivateIPLiteral checks the address exactly as given against the private
-// and special-use ranges.
-func isPrivateIPLiteral(ip net.IP) bool {
-	// Private and special-use ranges that should not be reachable via webhooks.
-	privateRanges := []string{
+// privateWebhookIPNets lists private and special-use ranges that must not be
+// reachable via webhooks unless explicitly allowlisted, parsed once at init.
+var privateWebhookIPNets = func() []*net.IPNet {
+	cidrs := []string{
 		"10.0.0.0/8",      // RFC1918
 		"172.16.0.0/12",   // RFC1918
 		"192.168.0.0/16",  // RFC1918
@@ -191,12 +190,19 @@ func isPrivateIPLiteral(ip net.IP) bool {
 		"fe80::/10",       // IPv6 link-local
 		"fc00::/7",        // IPv6 unique local
 	}
-
-	for _, cidr := range privateRanges {
-		_, ipnet, err := net.ParseCIDR(cidr)
-		if err != nil {
-			continue
+	nets := make([]*net.IPNet, 0, len(cidrs))
+	for _, cidr := range cidrs {
+		if _, ipnet, err := net.ParseCIDR(cidr); err == nil {
+			nets = append(nets, ipnet)
 		}
+	}
+	return nets
+}()
+
+// isPrivateIPLiteral checks the address exactly as given against the private
+// and special-use ranges.
+func isPrivateIPLiteral(ip net.IP) bool {
+	for _, ipnet := range privateWebhookIPNets {
 		if ipnet.Contains(ip) {
 			return true
 		}

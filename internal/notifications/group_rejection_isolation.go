@@ -137,10 +137,7 @@ func (nq *NotificationQueue) isolateRejectedGroup(notif *QueuedNotification, err
 		return false, err
 	}
 
-	select {
-	case nq.notifyChan <- struct{}{}:
-	default:
-	}
+	nq.wake()
 	return true, nil
 }
 

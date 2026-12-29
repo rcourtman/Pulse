@@ -200,6 +200,19 @@ func builtInWebhookServiceTemplate(service string) (WebhookTemplate, bool) {
 	return WebhookTemplate{}, false
 }
 
+// deleteWebhookHeadersCaseInsensitive removes any case-variant spellings of
+// keys so map iteration in executeWebhookRequest cannot race on duplicates.
+func deleteWebhookHeadersCaseInsensitive(headers map[string]string, keys ...string) {
+	for existing := range headers {
+		for _, key := range keys {
+			if strings.EqualFold(existing, key) {
+				delete(headers, existing)
+				break
+			}
+		}
+	}
+}
+
 // withWebhookTemplateHeaders returns a copy of webhook whose headers carry the
 // template's static headers, replacing stored values under any spelling of the
 // same name. Templated values are skipped, as executeWebhookRequest skips them.
@@ -212,11 +225,7 @@ func withWebhookTemplateHeaders(webhook WebhookConfig, templateHeaders map[strin
 		if webhook.Headers == nil {
 			webhook.Headers = make(map[string]string, len(templateHeaders))
 		}
-		for stored := range webhook.Headers {
-			if strings.EqualFold(stored, key) {
-				delete(webhook.Headers, stored)
-			}
-		}
+		deleteWebhookHeadersCaseInsensitive(webhook.Headers, key)
 		webhook.Headers[key] = value
 	}
 	return webhook
@@ -393,6 +402,7 @@ func withNtfyAlertHeaders(webhook WebhookConfig, alertList []*alerts.Alert) Webh
 		}
 	}
 
+	deleteWebhookHeadersCaseInsensitive(webhook.Headers, "Content-Type", "Title", "Priority", "Tags")
 	webhook.Headers["Content-Type"] = "text/plain"
 	webhook.Headers["Title"] = webhookHeaderValue(fmt.Sprintf("%s%s: %s", reasonPrefix(groupReason(alertList)), levelLabel, titleSubject))
 	webhook.Headers["Priority"] = priority
@@ -712,11 +722,7 @@ func (n webhookDelivery) sendResolvedWebhookNtfy(webhook WebhookConfig, alertLis
 	}
 	for key, value := range webhook.Headers {
 		if !strings.Contains(value, "{{") {
-			for existing := range headers {
-				if strings.EqualFold(existing, key) {
-					delete(headers, existing)
-				}
-			}
+			deleteWebhookHeadersCaseInsensitive(headers, key)
 			headers[key] = value
 		}
 	}

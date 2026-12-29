@@ -741,31 +741,25 @@ func (n *NotificationManager) SetGroupingConfig(enabled bool, seconds int, byNod
 	var appriseConfig AppriseConfig
 	var initialTarget notificationDeliveryTarget
 	var queue *NotificationQueue
-	taken := n.queue.lastPendingFiring()
-	if (!enabled || seconds == 0) && n.lifecycle.accepting() {
-		resolved = n.takePendingResolvedLocked()
+	var taken int64
+	admitted := false
+	if !enabled || seconds == 0 {
 		// Only a live manager may flush to delivery; Stop checkpoints any
 		// remaining buffer without bypassing its deadline.
-		if len(n.pendingAlerts) > 0 && n.lifecycle.admit() {
-			pending = append(pending, n.pendingAlerts...)
+		admitted = n.lifecycle.admit()
+		if admitted {
+			resolved = n.takePendingResolvedLocked()
+			pending, taken = n.takePendingFiringLocked()
+			emailConfig = copyEmailConfig(n.emailConfig)
+			webhooks = copyWebhookConfigs(n.webhooks)
+			appriseConfig = copyAppriseConfig(n.appriseConfig)
+			initialTarget = n.initialTarget
+			queue = n.queue
 		}
-		clear(n.pendingAlerts)
-		n.pendingAlerts = n.pendingAlerts[:0]
-		n.pendingAlertIndex = nil
-		if n.groupTimer != nil {
-			n.groupTimer.Stop()
-			n.groupTimer = nil
-			n.groupDeadline = time.Time{}
-		}
-		emailConfig = copyEmailConfig(n.emailConfig)
-		webhooks = copyWebhookConfigs(n.webhooks)
-		appriseConfig = copyAppriseConfig(n.appriseConfig)
-		initialTarget = n.initialTarget
-		queue = n.queue
 	}
 	n.mu.Unlock()
 	n.destinationMu.Unlock()
-	if len(pending) > 0 {
+	if admitted {
 		defer n.lifecycle.release()
 	}
 
@@ -775,7 +769,9 @@ func (n *NotificationManager) SetGroupingConfig(enabled bool, seconds int, byNod
 	for _, alert := range pending {
 		n.dispatchFiringAlerts(emailConfig, webhooks, appriseConfig, []*alerts.Alert{alert}, initialTarget, nil, queue)
 	}
-	queue.forgetPendingFiring(pending, taken)
+	if len(pending) > 0 {
+		queue.forgetPendingFiring(pending, taken)
+	}
 
 	log.Info().
 		Bool("enabled", enabled).
@@ -934,14 +930,7 @@ func (n *NotificationManager) SetEnabled(enabled bool) {
 	resumeAt := time.Now().Add(n.groupWindow + resumedFiringDelay)
 	if !enabled && queue == nil {
 		n.takePendingResolvedLocked()
-		clear(n.pendingAlerts)
-		n.pendingAlerts = n.pendingAlerts[:0]
-		n.pendingAlertIndex = nil
-		if n.groupTimer != nil {
-			n.groupTimer.Stop()
-			n.groupTimer = nil
-			n.groupDeadline = time.Time{}
-		}
+		n.takePendingFiringLocked()
 	}
 	n.mu.Unlock()
 
@@ -1296,21 +1285,25 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 		Int("alertCount", len(notif.Alerts)).
 		Msg("processing queued notification")
 
-	var (
-		err          error
-		deliveredJob notificationDeliveryJob
-	)
 	if notif.ProviderAcceptedAt == nil && !n.IsEnabled() {
 		return errNotificationDeliveryPaused
+	}
+	deliveredJob := notificationDeliveryJob{
+		QueueID:           notif.ID,
+		Type:              baseType,
+		ReceiptEpoch:      queuedReceiptEpoch(notif),
+		ReceiptEpochBound: notif.ReceiptEpoch != nil,
+		Event:             event,
+		Alerts:            notif.Alerts,
+		ResolvedAt:        resolvedTimeFromAlerts(notif.Alerts),
 	}
 	switch baseType {
 	case "email":
 		var emailConfig EmailConfig
-		if err = json.Unmarshal(notif.Config, &emailConfig); err != nil {
+		if err := json.Unmarshal(notif.Config, &emailConfig); err != nil {
 			return failNotificationConfiguration("failed to unmarshal email config", err)
 		}
-		currentEmailConfig := n.GetEmailConfig()
-		if notif.ProviderAcceptedAt == nil && (!currentEmailConfig.Enabled) {
+		if notif.ProviderAcceptedAt == nil && !n.GetEmailConfig().Enabled {
 			log.Info().
 				Str("notificationID", notif.ID).
 				Str("type", baseType).
@@ -1318,26 +1311,14 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 				Msg("skipping queued email notification because email delivery is disabled")
 			return ErrNotificationDeliverySkipped
 		}
-		deliveredJob = notificationDeliveryJob{
-			QueueID:      notif.ID,
-			Type:         "email",
-			ReceiptEpoch: queuedReceiptEpoch(notif), ReceiptEpochBound: notif.ReceiptEpoch != nil,
-			Event:       event,
-			Alerts:      notif.Alerts,
-			ResolvedAt:  resolvedTimeFromAlerts(notif.Alerts),
-			EmailConfig: &emailConfig,
-		}
-		deliveredJob, err = n.prepareQueuedReceiptEpoch(notif, deliveredJob)
-		if err == nil {
-			err = n.deliverQueuedNotificationJob(notif, deliveredJob)
-		}
+		deliveredJob.EmailConfig = &emailConfig
 
 	case "webhook":
 		var webhookConfig WebhookConfig
-		if err = json.Unmarshal(notif.Config, &webhookConfig); err != nil {
+		if err := json.Unmarshal(notif.Config, &webhookConfig); err != nil {
 			return failNotificationConfiguration("failed to unmarshal webhook config", err)
 		}
-		if notif.ProviderAcceptedAt == nil && (!n.isQueuedWebhookStillEnabled(webhookConfig)) {
+		if notif.ProviderAcceptedAt == nil && !n.isQueuedWebhookStillEnabled(webhookConfig) {
 			log.Info().
 				Str("notificationID", notif.ID).
 				Str("type", baseType).
@@ -1346,27 +1327,14 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 				Msg("skipping queued webhook notification because delivery is disabled")
 			return ErrNotificationDeliverySkipped
 		}
-		deliveredJob = notificationDeliveryJob{
-			QueueID:      notif.ID,
-			Type:         "webhook",
-			ReceiptEpoch: queuedReceiptEpoch(notif), ReceiptEpochBound: notif.ReceiptEpoch != nil,
-			Event:         event,
-			Alerts:        notif.Alerts,
-			ResolvedAt:    resolvedTimeFromAlerts(notif.Alerts),
-			WebhookConfig: &webhookConfig,
-		}
-		deliveredJob, err = n.prepareQueuedReceiptEpoch(notif, deliveredJob)
-		if err == nil {
-			err = n.deliverQueuedNotificationJob(notif, deliveredJob)
-		}
+		deliveredJob.WebhookConfig = &webhookConfig
 
 	case "apprise":
 		var appriseConfig AppriseConfig
-		if err = json.Unmarshal(notif.Config, &appriseConfig); err != nil {
+		if err := json.Unmarshal(notif.Config, &appriseConfig); err != nil {
 			return failNotificationConfiguration("failed to unmarshal apprise config", err)
 		}
-		currentAppriseConfig := n.GetAppriseConfig()
-		if notif.ProviderAcceptedAt == nil && (!currentAppriseConfig.Enabled) {
+		if notif.ProviderAcceptedAt == nil && !n.GetAppriseConfig().Enabled {
 			log.Info().
 				Str("notificationID", notif.ID).
 				Str("type", baseType).
@@ -1374,22 +1342,15 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 				Msg("skipping queued Apprise notification because delivery is disabled")
 			return ErrNotificationDeliverySkipped
 		}
-		deliveredJob = notificationDeliveryJob{
-			QueueID:      notif.ID,
-			Type:         "apprise",
-			ReceiptEpoch: queuedReceiptEpoch(notif), ReceiptEpochBound: notif.ReceiptEpoch != nil,
-			Event:         event,
-			Alerts:        notif.Alerts,
-			ResolvedAt:    resolvedTimeFromAlerts(notif.Alerts),
-			AppriseConfig: &appriseConfig,
-		}
-		deliveredJob, err = n.prepareQueuedReceiptEpoch(notif, deliveredJob)
-		if err == nil {
-			err = n.deliverQueuedNotificationJob(notif, deliveredJob)
-		}
+		deliveredJob.AppriseConfig = &appriseConfig
 
 	default:
 		return FailfWithClass(NotificationFailureConfiguration, "unknown notification type")
+	}
+
+	deliveredJob, err := n.prepareQueuedReceiptEpoch(notif, deliveredJob)
+	if err == nil {
+		err = n.deliverQueuedNotificationJob(notif, deliveredJob)
 	}
 
 	var acknowledgementErr *notificationAcknowledgementError
