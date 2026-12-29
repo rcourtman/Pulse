@@ -612,6 +612,7 @@ jobs:
           restore-keys: |
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-
 
       - name: Verify backend with real frontend embed
         run: |
@@ -1495,6 +1496,7 @@ jobs:
           restore-keys: |
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-
 
       - name: Check idle proof guards
         run: python3 -m unittest discover -s internal/api/testdata -p test_chart_latency_proof.py -v
@@ -1665,6 +1667,7 @@ jobs:
           restore-keys: |
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ matrix.shard }}-
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-
 
       # Restored GOCACHE entries carry current mtimes, defeating Go's 5-day
       # trim sweep and letting the three shard caches grow past 1.6 GiB each

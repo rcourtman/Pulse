@@ -69,6 +69,7 @@ jobs:
           restore-keys: |
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('repos/pulse/go.mod', 'repos/pulse/go.sum') }}-1-
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('repos/pulse/go.mod', 'repos/pulse/go.sum') }}-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-
 
       - name: Set up Node.js for frontend governance
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

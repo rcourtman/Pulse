@@ -65,9 +65,18 @@ class E2EWorkflowContractTest(unittest.TestCase):
         self.assertEqual(
             restore_with.get("path"), "${{ steps.go-build-cache.outputs.path }}"
         )
-        self.assertIn("backend-bench-objects-v1-", restore_with.get("key", ""))
-        self.assertIn("-1-${{ github.sha }}", restore_with.get("key", ""))
-        self.assertIn("backend-bench-objects-v1-", restore_with.get("restore-keys", ""))
+        toolchain_prefix = (
+            "backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-"
+            "${{ steps.go-setup.outputs.go-version }}-"
+        )
+        mod_prefix = f"{toolchain_prefix}${{{{ hashFiles('go.mod', 'go.sum') }}}}-"
+        self.assertEqual(restore_with.get("key", ""), f"{mod_prefix}1-${{{{ github.sha }}}}")
+        restore_keys = [
+            line.strip()
+            for line in str(restore_with.get("restore-keys", "")).splitlines()
+            if line.strip()
+        ]
+        self.assertEqual(restore_keys, [f"{mod_prefix}1-", mod_prefix, toolchain_prefix])
 
         for step in steps:
             if str(step.get("uses", "")).startswith("actions/cache/save@"):

@@ -134,10 +134,11 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
         steps = {step["name"]: step for step in collector["steps"]}
         names = [step["name"] for step in collector["steps"]]
         cache_action = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-        prefix = (
+        toolchain_prefix = (
             "backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-"
-            "${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-"
+            "${{ steps.go-setup.outputs.go-version }}-"
         )
+        prefix = toolchain_prefix + "${{ hashFiles('go.mod', 'go.sum') }}-"
         setup = steps["Set up Go"]
         self.assertEqual(setup["id"], "go-setup")
         locate = steps["Locate benchmark Go build cache"]
@@ -151,7 +152,7 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
         self.assertEqual(restore["with"]["key"], prefix + "${{ matrix.shard }}-${{ github.sha }}")
         self.assertEqual(
             restore["with"]["restore-keys"].splitlines(),
-            [prefix + "${{ matrix.shard }}-", prefix],
+            [prefix + "${{ matrix.shard }}-", prefix, toolchain_prefix],
         )
         backdate = steps["Backdate benchmark Go build cache"]
         self.assertEqual(
@@ -226,10 +227,11 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
 
     def test_non_race_compile_jobs_reuse_shard_1_bench_cache_read_only(self) -> None:
         cache_action = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-        prefix = (
+        toolchain_prefix = (
             "backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-"
-            "${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-"
+            "${{ steps.go-setup.outputs.go-version }}-"
         )
+        prefix = toolchain_prefix + "${{ hashFiles('go.mod', 'go.sum') }}-"
         cases = (
             ("frontend-checks", "Set up Go for real-embed verification", "Verify backend with real frontend embed"),
             ("chart-latency-slo", "Set up Go", "Compile fixed candidate executable"),
@@ -250,7 +252,7 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
                 self.assertEqual(restore["with"]["key"], prefix + "1-${{ github.sha }}")
                 self.assertEqual(
                     restore["with"]["restore-keys"].splitlines(),
-                    [prefix + "1-", prefix],
+                    [prefix + "1-", prefix, toolchain_prefix],
                 )
                 self.assertFalse(
                     any("actions/cache/save@" in step.get("uses", "") for step in job["steps"]),
