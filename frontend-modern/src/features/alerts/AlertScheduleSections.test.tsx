@@ -908,5 +908,31 @@ describe('Alert schedule sections', () => {
 
     setEscalation({ enabled: true, levels: [], repeatCritical: false, repeatEvery: 30 });
     expect(screen.queryByText(/Level 1 delay adjusted/)).not.toBeInTheDocument();
+
+    // External reload/Discard with a fresh object still at the same boundary value also clears notices.
+    setCooldown({ enabled: true, minutes: 5, maxAlerts: 1 });
+    cooldownInput.value = '1';
+    fireEvent.change(cooldownInput);
+    expect(screen.getByText(/Cooldown period adjusted to 5 minutes/)).toBeInTheDocument();
+    setCooldown({ enabled: true, minutes: 5, maxAlerts: 1 });
+    expect(screen.queryByText(/Cooldown period adjusted/)).not.toBeInTheDocument();
+
+    setEscalation({
+      enabled: true,
+      levels: [{ after: 5, notify: 'webhook', destinationIds: ['webhook:pager'] }],
+      repeatCritical: true,
+      repeatEvery: 5,
+    });
+    const boundaryAfter = screen.getByRole('spinbutton', { name: 'After' }) as HTMLInputElement;
+    boundaryAfter.value = '1';
+    fireEvent.change(boundaryAfter);
+    expect(screen.getByText(/Level 1 delay adjusted to 5 min/)).toBeInTheDocument();
+    setEscalation({
+      enabled: true,
+      levels: [{ after: 5, notify: 'webhook', destinationIds: ['webhook:pager'] }],
+      repeatCritical: true,
+      repeatEvery: 5,
+    });
+    expect(screen.queryByText(/Level 1 delay adjusted/)).not.toBeInTheDocument();
   });
 });

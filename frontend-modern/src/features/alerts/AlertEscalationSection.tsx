@@ -50,6 +50,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
     on(
       () =>
         [
+          props.escalation,
           props.escalation.enabled,
           props.escalation.repeatCritical,
           props.escalation.repeatEvery,
@@ -71,24 +72,24 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
     </a>
   );
 
-  const handleAfterChange = (
-    index: number,
-    fallbackAfter: number,
+  const applyDelayChange = (
     event: Event & { currentTarget: HTMLInputElement },
+    label: string,
+    fallback: number,
+    commit: (raw: string) => void,
   ) => {
     const rawValue = event.currentTarget.value;
-    const parsed = Number.parseInt(rawValue, 10);
-    const clamped = clampEscalationDelayMinutes(parsed, fallbackAfter);
+    const clamped = clampEscalationDelayMinutes(Number.parseInt(rawValue, 10), fallback);
     applyingLocalAdjustment = true;
     try {
-      props.setEscalationAfter(index, rawValue);
+      commit(rawValue);
     } finally {
       applyingLocalAdjustment = false;
     }
     event.currentTarget.value = String(clamped);
     setAdjustmentNotice(
       getAlertNumericClampNotice(
-        `Level ${index + 1} delay`,
+        label,
         rawValue,
         clamped,
         ESCALATION_DELAY_MIN_MINUTES,
@@ -98,28 +99,19 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
     );
   };
 
-  const handleRepeatEveryChange = (event: Event & { currentTarget: HTMLInputElement }) => {
-    const rawValue = event.currentTarget.value;
-    const parsed = Number.parseInt(rawValue, 10);
-    const clamped = clampEscalationDelayMinutes(parsed, props.escalation.repeatEvery);
-    applyingLocalAdjustment = true;
-    try {
-      props.setEscalationRepeatEvery(rawValue);
-    } finally {
-      applyingLocalAdjustment = false;
-    }
-    event.currentTarget.value = String(clamped);
-    setAdjustmentNotice(
-      getAlertNumericClampNotice(
-        'Repeat every',
-        rawValue,
-        clamped,
-        ESCALATION_DELAY_MIN_MINUTES,
-        ESCALATION_DELAY_MAX_MINUTES,
-        'min',
-      ),
+  const handleAfterChange = (
+    index: number,
+    fallbackAfter: number,
+    event: Event & { currentTarget: HTMLInputElement },
+  ) =>
+    applyDelayChange(event, `Level ${index + 1} delay`, fallbackAfter, (raw) =>
+      props.setEscalationAfter(index, raw),
     );
-  };
+
+  const handleRepeatEveryChange = (event: Event & { currentTarget: HTMLInputElement }) =>
+    applyDelayChange(event, 'Repeat every', props.escalation.repeatEvery, (raw) =>
+      props.setEscalationRepeatEvery(raw),
+    );
 
   return (
     <SettingsPanel

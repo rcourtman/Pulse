@@ -37,7 +37,6 @@ import {
   isAlertResourceMetricOff,
   isAlertResourceMetricOverridden,
   normalizeAlertResourceMetricKey,
-  resolveAlertResourceRowOfflineState,
   type AlertResourceThresholdMap,
 } from './alertResourceTableModel';
 import type { Alert } from '@/types/api';
@@ -46,7 +45,7 @@ import type { Resource } from '@/features/alerts/thresholds/tableTypes';
 import { AlertResourceMetricEditor } from './AlertResourceMetricEditor';
 import {
   AlertResourceMetricValue,
-  AlertResourceOfflineStateButton,
+  AlertResourceRowOfflineControl,
 } from './AlertResourceTableControls';
 import { AlertResourceRelaxedTriggers } from './AlertResourceRelaxedTriggers';
 
@@ -167,9 +166,6 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
   const metricValueText = (metric: string, value: number) =>
     formatAlertResourceMetricValueText(metric, value, props.formatMetricValue);
 
-  const supportsTriStateOffline = () =>
-    typeof props.onSetOfflineState === 'function' &&
-    (props.resource.type === 'guest' || props.resource.type === 'dockerContainer');
   const showEditAction = () =>
     !isReadOnly() && props.resource.type !== 'dockerHost' && props.resource.editable !== false;
   const showRevertAction = () =>
@@ -502,46 +498,17 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
 
       <Show when={props.showOfflineAlertsColumn}>
         <TableCell class={`${getPlatformTableCellClassForKind('badge')} align-middle`}>
-          <Show
-            when={supportsTriStateOffline()}
-            fallback={
-              <Show
-                when={props.onToggleNodeConnectivity}
-                fallback={
-                  <span class="text-sm text-muted" aria-hidden="true">
-                    -
-                  </span>
-                }
-              >
-                <StatusBadge
-                  isEnabled={
-                    !(props.globalDisableOfflineFlag?.() ?? false) &&
-                    !props.resource.disableConnectivity
-                  }
-                  disabled={(props.globalDisableFlag?.() ?? false) || isReadOnly()}
-                  onToggle={() => {
-                    if ((props.globalDisableFlag?.() ?? false) || isReadOnly()) return;
-                    props.onToggleNodeConnectivity?.(props.resource.id);
-                  }}
-                  titleEnabled="Offline alerts enabled. Click to disable for this resource."
-                  titleDisabled="Offline alerts disabled. Click to enable for this resource."
-                  titleWhenDisabled="Offline alerts controlled globally"
-                  ariaLabel={`Offline alerts for ${resourceLabel()}`}
-                />
-              </Show>
-            }
-          >
-            <AlertResourceOfflineStateButton
-              state={resolveAlertResourceRowOfflineState(
-                props.resource,
-                props.globalDisableOfflineFlag?.() ?? false,
-                props.globalOfflineSeverity,
-              )}
-              disabled={(props.globalDisableFlag?.() ?? false) || isReadOnly()}
-              onSelect={(next) => props.onSetOfflineState?.(props.resource.id, next)}
-              name={`Offline alerts for ${resourceLabel()}`}
-            />
-          </Show>
+          <AlertResourceRowOfflineControl
+            resource={props.resource}
+            resourceLabel={resourceLabel()}
+            readOnly={isReadOnly()}
+            globalDisableFlag={props.globalDisableFlag?.() ?? false}
+            globalDisableOfflineFlag={props.globalDisableOfflineFlag?.() ?? false}
+            globalOfflineSeverity={props.globalOfflineSeverity}
+            onSetOfflineState={props.onSetOfflineState}
+            onToggleNodeConnectivity={props.onToggleNodeConnectivity}
+            showFallbackDash
+          />
         </TableCell>
       </Show>
 

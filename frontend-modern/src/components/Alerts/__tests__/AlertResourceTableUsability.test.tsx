@@ -570,4 +570,153 @@ describe('AlertResourceTable usability and semantic tokens', () => {
     expect(mobileRowBtn).toHaveFocus();
     expect(mobileRowBtn).toHaveAccessibleName('Offline alerts for web-edge-01: Crit');
   });
+
+  it('disables binary row Offline toggles on desktop and mobile when global offline alerts are off', () => {
+    const onToggleNodeConnectivity = vi.fn();
+    const [globalOfflineOff, setGlobalOfflineOff] = createSignal(true);
+    const nodeResource = makeResource({
+      id: 'node-pve-1',
+      name: 'pve-01',
+      type: 'agent',
+      disableConnectivity: false,
+    });
+
+    render(() => (
+      <ResourceTable
+        {...makeTableProps({
+          resources: [nodeResource],
+          columns: ['CPU %'],
+          showOfflineAlertsColumn: true,
+          onToggleNodeConnectivity,
+          globalDisableFlag: () => false,
+          globalDisableOfflineFlag: globalOfflineOff,
+        })}
+      />
+    ));
+
+    const desktopOffline = screen.getByRole('button', {
+      name: 'Offline alerts for pve-01: Disabled',
+    });
+    expect(desktopOffline).toBeDisabled();
+    expect(desktopOffline).toHaveAttribute('title', 'Offline alerts controlled globally');
+    fireEvent.click(desktopOffline);
+    expect(onToggleNodeConnectivity).not.toHaveBeenCalled();
+
+    setGlobalOfflineOff(false);
+    const desktopEnabled = screen.getByRole('button', {
+      name: 'Offline alerts for pve-01: Enabled',
+    });
+    expect(desktopEnabled).not.toBeDisabled();
+    fireEvent.click(desktopEnabled);
+    expect(onToggleNodeConnectivity).toHaveBeenCalledWith('node-pve-1');
+
+    cleanup();
+    onToggleNodeConnectivity.mockClear();
+    setGlobalOfflineOff(true);
+
+    render(() => (
+      <AlertResourceTableMobile
+        table={makeTableProps({
+          resources: [nodeResource],
+          columns: ['CPU %'],
+          showOfflineAlertsColumn: true,
+          onToggleNodeConnectivity,
+          globalDisableFlag: () => false,
+          globalDisableOfflineFlag: globalOfflineOff,
+        })}
+        hasRows={() => true}
+        hasCustomGlobalDefaults={() => false}
+        activeMetricInput={() => null}
+        setActiveMetricInput={vi.fn()}
+      />
+    ));
+
+    const mobileOffline = screen.getByRole('button', {
+      name: 'Offline alerts for pve-01: Disabled',
+    });
+    expect(mobileOffline).toBeDisabled();
+    expect(mobileOffline).toHaveAttribute('title', 'Offline alerts controlled globally');
+    fireEvent.click(mobileOffline);
+    expect(onToggleNodeConnectivity).not.toHaveBeenCalled();
+  });
+
+  it('rejects negative or non-integer alert delay inputs and resyncs on blur or external reset', () => {
+    const onMetricDelayChange = vi.fn();
+    const setHasUnsavedChanges = vi.fn();
+    const [metricDelaySeconds, setMetricDelaySeconds] = createSignal<Record<string, number>>({
+      cpu: 45,
+    });
+    const [showDelayRow, setShowDelayRow] = createSignal(true);
+
+    render(() => (
+      <ResourceTable
+        {...makeTableProps({
+          resources: [makeResource({ id: 'vm-101', name: 'web-edge-01' })],
+          columns: ['CPU %'],
+          globalDefaults: { cpu: 80 },
+          showDelayColumn: true,
+          globalDelaySeconds: 5,
+          onMetricDelayChange,
+          setHasUnsavedChanges,
+        })}
+        metricDelaySeconds={metricDelaySeconds()}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show alert delay settings' }));
+    const desktopDelay = screen.getByLabelText('CPU % alert delay in seconds') as HTMLInputElement;
+    expect(desktopDelay.value).toBe('45');
+
+    fireEvent.input(desktopDelay, { target: { value: '-5' } });
+    expect(desktopDelay).toHaveAttribute('aria-invalid', 'true');
+    expect(onMetricDelayChange).not.toHaveBeenCalled();
+    expect(setHasUnsavedChanges).not.toHaveBeenCalled();
+
+    fireEvent.blur(desktopDelay);
+    expect(desktopDelay).not.toHaveAttribute('aria-invalid');
+    expect(desktopDelay.value).toBe('45');
+
+    fireEvent.input(desktopDelay, { target: { value: '0' } });
+    expect(desktopDelay).not.toHaveAttribute('aria-invalid');
+    expect(onMetricDelayChange).toHaveBeenCalledWith('cpu', 0);
+
+    cleanup();
+    onMetricDelayChange.mockClear();
+    setHasUnsavedChanges.mockClear();
+
+    render(() => (
+      <AlertResourceTableMobile
+        table={{
+          ...makeTableProps({
+            resources: [makeResource({ id: 'vm-101', name: 'web-edge-01' })],
+            columns: ['CPU %'],
+            globalDefaults: { cpu: 80 },
+            showDelayColumn: true,
+            globalDelaySeconds: 5,
+            onMetricDelayChange,
+            setHasUnsavedChanges,
+          }),
+          get metricDelaySeconds() {
+            return metricDelaySeconds();
+          },
+        }}
+        hasRows={() => true}
+        hasCustomGlobalDefaults={() => false}
+        activeMetricInput={() => null}
+        setActiveMetricInput={vi.fn()}
+        showDelayRow={showDelayRow}
+        setShowDelayRow={setShowDelayRow}
+      />
+    ));
+
+    const mobileDelay = screen.getByLabelText('CPU % alert delay in seconds') as HTMLInputElement;
+    fireEvent.input(mobileDelay, { target: { value: '-10' } });
+    expect(mobileDelay).toHaveAttribute('aria-invalid', 'true');
+    expect(onMetricDelayChange).not.toHaveBeenCalled();
+
+    // External reset/discard clears the invalid draft and restores the reset value.
+    setMetricDelaySeconds({});
+    expect(mobileDelay).not.toHaveAttribute('aria-invalid');
+    expect(mobileDelay.value).toBe('');
+  });
 });
