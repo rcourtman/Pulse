@@ -6383,7 +6383,14 @@ notification APIs:
   health card mounted, `AlertDeliveryLogCard` displays the matching guidance
   from `getAlertDeliveryLogFailureClassGuidance` while a visible attempt still
   needs attention at an existing destination. A filter with only earlier
-  attempts, or no matches, must not suggest a settings change.
+  attempts, or no matches, must not suggest a settings change. The
+  unconfirmed cause points back to this log, so keep its explanation in
+  the health warning and show just the destination check in the log.
+- **Unconfirmed delivery** uses the existing `unknown` cause. A lost final
+  mail reply leaves acceptance uncertain. Ask the user to check the inbox
+  before retrying. When a later attempt succeeds, mark the earlier attempt
+  as unconfirmed and remove its retry advice. A confirmed retry cannot
+  establish whether the first message arrived.
 - **Phone touch targets:** Cause buttons in `AlertDeliveryHealthCard` and the
   cause and destination selects in `AlertDeliveryLogCard` use
   `min-h-11 sm:min-h-0` for 44px mobile touch targets.
@@ -6399,16 +6406,18 @@ notification APIs:
 Notifications → Delivery rehearsal** with the delivery-health and delivery-log
 triage contracts:
 
-- Destination rows surface plain-language failure categories and `Not retried`
-  badges (`isDeliveryFailureClassNotRetried`) inline alongside failure messages,
-  and `Delivery details` pairs `Attempts`, `Next eligible check`, and provider
-  diagnostics with actionable recovery guidance
-  (`getAlertDeliveryLogFailureClassGuidance`) without repeating the surfaced
-  category label twice.
-- `resolveRehearsalDestination` matches `webhook:<id>` entries against saved
-  webhooks (preserving identity even when a webhook is named `Email` or
-  `Apprise`) and resolves Email and Apprise entries only when
-  `destinationsAvailable` is true, staying fail-closed on config load errors.
+- Show `Not retried` only when a permanent error ended delivery on the
+  first attempt. Rehearsals and delivery activity share
+  `isUnretriedDeliveryFailure` for alerts and recoveries. A refusal on a
+  later attempt still shows its cause without contradicting the count.
+  Use the same destination-specific next step as recent activity
+  (`getAlertDeliveryLogNextStep`). Show it once beside a first refusal.
+  For a refused retry, keep the message check visible and the cause-specific
+  step in `Delivery details` with the attempt count and original error.
+- `rehearsalDestinationType` recognises a `webhook:<id>` even when named
+  `Email` or `Apprise`. This keeps the instructions accurate without settings
+  access. `resolveRehearsalDestination` only resolves settings links and
+  current status when `destinationsAvailable` is true.
   Disabled and removed destinations render truthful `Disabled` / `Removed`
   badges, and active or disabled destinations needing attention expose direct
   `Open settings` jump links (`min-h-11 sm:min-h-0`) to their destination card

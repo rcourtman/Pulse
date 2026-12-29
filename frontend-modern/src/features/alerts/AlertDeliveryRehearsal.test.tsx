@@ -483,15 +483,92 @@ describe('AlertDeliveryRehearsal', () => {
     expect(discordRow.getByTestId('rehearsal-not-retried')).toHaveTextContent('Not retried');
     fireEvent.click(discordRow.getByText('Delivery details', { exact: true }));
     expect(discordRow.getByTestId('rehearsal-failure-guidance')).toHaveTextContent(
-      /Check the URL path, recipient, and any custom payload template/,
+      /Check the destination URL, message format and size limit/,
     );
 
     const appriseRow = within(screen.getByRole('listitem', { name: 'Apprise' }));
     expect(appriseRow.getByText('Destination server error')).toBeVisible();
     expect(appriseRow.queryByTestId('rehearsal-not-retried')).toBeNull();
     fireEvent.click(appriseRow.getByText('Delivery details', { exact: true }));
-    expect(appriseRow.getByTestId('rehearsal-failure-guidance')).toBeVisible();
+    expect(appriseRow.getByTestId('rehearsal-failure-guidance')).toHaveTextContent(
+      'Check the Apprise service and its targets.',
+    );
   });
+
+  it('keeps a webhook named Email distinct from the mail server without settings access', async () => {
+    const run = fixture();
+    const mail = run.destinations[0];
+    mail.name = 'Email';
+    mail.firing = {
+      status: 'failed',
+      reason: 'delivery_failed',
+      message: 'Check for the message before retrying.',
+      attempts: 2,
+      failureClass: 'rejected',
+      diagnostic: 'SMTP 550',
+    };
+    run.destinations.push({
+      ...mail,
+      id: 'webhook:mail',
+      firing: {
+        ...mail.firing,
+        attempts: 1,
+        message: 'Check the error in Recent delivery activity.',
+        diagnostic: 'HTTP 400',
+      },
+    });
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+    render(() => <AlertDeliveryRehearsal destinationsAvailable={false} />);
+    open();
+
+    const [email, webhook] = await screen.findAllByRole('listitem', { name: 'Email' });
+    expect(email).toHaveTextContent('Check for the message before retrying.');
+    expect(webhook).toHaveTextContent('Check the destination URL, message format and size limit.');
+    fireEvent.click(within(email).getByText('Delivery details'));
+    fireEvent.click(within(webhook).getByText('Delivery details'));
+    expect(email).toHaveTextContent(
+      'Check the recipient address and the mail server’s message size limit.',
+    );
+    expect(email).not.toHaveTextContent('URL');
+    expect(email).toHaveTextContent('SMTP 550');
+    expect(webhook).toHaveTextContent('HTTP 400');
+    expect(within(webhook).getAllByText(/Check the destination URL/)).toHaveLength(1);
+    expect(screen.queryByText('Open settings')).toBeNull();
+  });
+
+  it.each(['firing', 'recovery'] as const)(
+    'does not describe a refused %s retry as Not retried',
+    async (phase) => {
+      const run = fixture();
+      const destination = run.destinations[0];
+      if (phase === 'recovery') {
+        run.recoveredAt = '2026-11-16T12:05:00Z';
+        destination.firing = {
+          status: 'passed',
+          reason: 'accepted',
+          message: 'Alert accepted.',
+          attempts: 1,
+        };
+      }
+      destination[phase] = {
+        status: 'failed',
+        reason: 'delivery_failed',
+        message: 'Check for the message before retrying.',
+        attempts: 2,
+        failureClass: 'rejected',
+      };
+      vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+      render(() => <AlertDeliveryRehearsal />);
+      open();
+
+      const row = within(await screen.findByRole('listitem', { name: 'Ops' }));
+      expect(row.getByText('Rejected by destination')).toBeVisible();
+      expect(row.getByText(/Check for the message before retrying/)).toBeVisible();
+      fireEvent.click(row.getByText('Delivery details', { exact: true }));
+      expect(row.getByText('2')).toBeVisible();
+      expect(row.queryByTestId('rehearsal-not-retried')).toBeNull();
+    },
+  );
 
   it('shows collapsed failure count alongside In progress for active failing rehearsals', async () => {
     const activeRun = fixture();
