@@ -2,19 +2,12 @@ import { For, Show, createMemo, createSignal, onCleanup } from 'solid-js';
 
 import { Button } from '@/components/shared/Button';
 import { Dialog } from '@/components/shared/Dialog';
-import { getActiveLocale } from '@/i18n';
+import { getActiveLocale, t } from '@/i18n';
 import { eventBus } from '@/stores/events';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import type { Alert } from '@/types/api';
-import {
-  getAlertOverviewCancelLabel,
-  getAlertOverviewResumeLabel,
-  getAlertOverviewSnoozeDescription,
-  getAlertOverviewSnoozeLabel,
-  getAlertOverviewSnoozeOptionLabel,
-  getAlertOverviewSnoozeTitle,
-} from '@/utils/alertOverviewPresentation';
+import { getAlertOverviewSnoozeOptionLabel } from '@/utils/alertOverviewPresentation';
 import { getOrgID } from '@/utils/apiClient';
 import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
@@ -127,22 +120,24 @@ export function AlertSnoozeAction(props: {
             }
           }}
         >
-          {snoozed() ? getAlertOverviewResumeLabel() : getAlertOverviewSnoozeLabel()}
+          {snoozed() ? t('alerts.overview.action.resume') : t('alerts.overview.action.snooze')}
         </Button>
         <Dialog
           isOpen={open()}
           onClose={() => setOpen(false)}
           panelClass="max-w-md"
-          ariaLabel={getAlertOverviewSnoozeTitle()}
+          ariaLabel={t('alerts.overview.snooze.title')}
         >
           <div class="p-5">
-            <h2 class="text-lg font-semibold text-base-content">{getAlertOverviewSnoozeTitle()}</h2>
+            <h2 class="text-lg font-semibold text-base-content">
+              {t('alerts.overview.snooze.title')}
+            </h2>
             <Show when={alertSubject()}>
               {(subject) => (
                 <p class="mt-0.5 text-xs font-medium wrap-anywhere text-muted">{subject()}</p>
               )}
             </Show>
-            <p class="mt-1 text-sm text-muted">{getAlertOverviewSnoozeDescription()}</p>
+            <p class="mt-1 text-sm text-muted">{t('alerts.overview.snooze.description')}</p>
             <div class="mt-4 grid gap-2" aria-busy={submittingPreset()}>
               <For each={presets}>
                 {(preset) => {
@@ -191,7 +186,7 @@ export function AlertSnoozeAction(props: {
             </div>
             <div class="mt-4 flex justify-end">
               <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-                {getAlertOverviewCancelLabel()}
+                {t('alerts.overview.action.cancel')}
               </Button>
             </div>
           </div>

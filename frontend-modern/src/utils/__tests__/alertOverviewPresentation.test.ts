@@ -2,75 +2,34 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import {
   getAlertHistoryFocusNotice,
-  ALERT_BUCKET_EMPTY_LABEL,
   ALERT_HISTORY_ALL_TIME_FILTER_LABEL,
-  ALERT_HISTORY_EMPTY_DESCRIPTION,
   ALERT_HISTORY_EMPTY_STATE,
   ALERT_HISTORY_LOADING_STATE,
+  ALERT_HISTORY_LOAD_FAILURE,
   ALERT_HISTORY_SEARCH_PLACEHOLDER,
-  ALERTS_PAGE_DEFAULT_TITLE,
-  ALERTS_PAGE_DEFAULT_DESCRIPTION,
-  ALERTS_PAGE_DESTINATIONS_TITLE,
-  ALERTS_PAGE_HISTORY_TITLE,
-  ALERTS_PAGE_OVERVIEW_TITLE,
-  ALERTS_PAGE_SCHEDULE_DESCRIPTION,
-  ALERTS_PAGE_SCHEDULE_TITLE,
-  ALERTS_PAGE_THRESHOLDS_DESCRIPTION,
-  ALERTS_PAGE_THRESHOLDS_TITLE,
-  getAlertOverviewAcknowledgedBadgeClass,
-  getAlertOverviewAcknowledgedBadgeLabel,
-  getAlertOverviewAcknowledgedNotification,
+  ALERT_OVERVIEW_STARTED_AT_CLASS,
   getAlertOverviewAcknowledgedToggleLabel,
-  getAlertOverviewActiveSectionTitle,
   getAlertOverviewBulkAcknowledgeFailureNotification,
-  getAlertOverviewBulkAcknowledgeGenericFailureNotification,
   getAlertOverviewBulkAcknowledgeLabel,
   getAlertOverviewBulkAcknowledgedNotification,
   getAlertOverviewCardPresentation,
   formatAlertOverviewStartedAgo,
-  getAlertOverviewEmptyState,
   getAlertOverviewGroupAcknowledgeLabel,
   getAlertOverviewGroupDisclosureLabel,
   getAlertOverviewHydrationState,
-  getAlertOverviewNodeLabel,
-  getAlertOverviewPausedState,
   getAlertOverviewPrimaryActionClass,
   getAlertOverviewPrimaryActionLabel,
-  getAlertOverviewRestoredNotification,
-  getAlertOverviewResumeLabel,
-  getAlertOverviewSecondaryActionClass,
-  getAlertOverviewSnoozeDescription,
   getAlertOverviewSnoozeFailureNotification,
-  getAlertOverviewSnoozeLabel,
   getAlertOverviewSnoozeOptionLabel,
-  getAlertOverviewSnoozedUntilLabel,
-  getAlertOverviewSnoozedNotification,
-  getAlertOverviewResumedNotification,
-  getAlertOverviewStartedAtLabel,
-  getAlertOverviewStartedAtClass,
   getAlertOverviewStatsLabels,
   getAlertOverviewTimelineActionLabel,
-  getAlertHistoryEmptyState,
-  getAlertHistoryLoadingState,
-  getAlertHistoryLoadFailure,
-  getAlertHistorySearchPlaceholder,
   getAlertBucketCountLabel,
   getAlertFilteredEmptyState,
-  getAlertTimelineAcknowledgedLabel,
-  getAlertTimelineClosedAtLabel,
-  getAlertTimelineEmptyState,
   getAlertTimelineEventTypeLabel,
   getAlertTimelineFailureState,
-  getAlertTimelineFilterEmptyState,
   getAlertTimelineFilterLabel,
-  getAlertTimelineHeading,
-  getAlertTimelineLoadingState,
-  getAlertTimelineNoteLabel,
-  getAlertTimelineNotePlaceholder,
-  getAlertTimelineOpenedAtLabel,
   getAlertTimelineQuickFilterLabel,
   getAlertTimelineSaveNoteLabel,
-  getAlertTimelineUnavailableState,
   getAlertListEmptyState,
   getAlertsPageHeaderMeta,
 } from '@/utils/alertOverviewPresentation';
@@ -107,14 +66,6 @@ describe('alertOverviewPresentation', () => {
   it('returns canonical alert overview empty-state copy', () => {
     expect(getAlertListEmptyState(true)).toBe('No active alerts');
     expect(getAlertListEmptyState(false)).toBe('No unacknowledged alerts');
-    expect(getAlertOverviewEmptyState()).toEqual({
-      title: 'No active alerts',
-      description: 'Alerts will appear here when thresholds are exceeded',
-    });
-    expect(getAlertOverviewPausedState()).toEqual({
-      title: 'Alerting is paused',
-      description: 'Toggle alerts on to resume monitoring and unlock configuration tabs',
-    });
     expect(getAlertOverviewHydrationState('pending')).toEqual({
       title: 'Checking active alerts',
       description: 'Pulse is confirming the current incident state before reporting an all-clear.',
@@ -137,20 +88,8 @@ describe('alertOverviewPresentation', () => {
   });
 
   it('presents snooze as a bounded delivery hold while monitoring continues', () => {
-    expect(getAlertOverviewSnoozeLabel()).toBe('Snooze');
-    expect(getAlertOverviewResumeLabel()).toBe('Resume');
-    expect(getAlertOverviewSnoozeDescription()).toBe(
-      'Pause notifications and escalation for this incident. Monitoring continues and resolution is still detected.',
-    );
     expect(getAlertOverviewSnoozeOptionLabel('oneHour')).toBe('For 1 hour');
     expect(getAlertOverviewSnoozeOptionLabel('tomorrowMorning')).toBe('Until tomorrow at 9:00');
-    expect(getAlertOverviewSnoozedUntilLabel('27/08/2026, 17:00')).toBe(
-      'Snoozed until 27/08/2026, 17:00',
-    );
-    expect(getAlertOverviewSnoozedNotification('27/08/2026, 17:00')).toBe(
-      'Alert snoozed until 27/08/2026, 17:00',
-    );
-    expect(getAlertOverviewResumedNotification()).toBe('Alert notifications resumed');
     expect(getAlertOverviewSnoozeFailureNotification(false)).toBe('Failed to snooze alert');
     expect(getAlertOverviewSnoozeFailureNotification(true)).toBe(
       'Failed to resume alert notifications',
@@ -159,11 +98,8 @@ describe('alertOverviewPresentation', () => {
 
   it('returns canonical alert history search and empty-state copy', () => {
     expect(ALERT_HISTORY_SEARCH_PLACEHOLDER).toBe('Find alerts');
-    expect(getAlertHistorySearchPlaceholder()).toBe('Find alerts');
     expect(ALERT_HISTORY_ALL_TIME_FILTER_LABEL).toBe('All time');
-    expect(ALERT_HISTORY_EMPTY_STATE).toBe('No alerts found');
-    expect(ALERT_HISTORY_EMPTY_DESCRIPTION).toBe('Try adjusting your filters or check back later');
-    expect(getAlertHistoryEmptyState()).toEqual({
+    expect(ALERT_HISTORY_EMPTY_STATE).toEqual({
       title: 'No alerts found',
       description: 'Try adjusting your filters or check back later',
     });
@@ -172,27 +108,9 @@ describe('alertOverviewPresentation', () => {
       description: 'Adjust the search or severity filter to see more TrueNAS alerts.',
     });
     expect(ALERT_HISTORY_LOADING_STATE).toBe('Loading alert history...');
-    expect(getAlertHistoryLoadingState()).toEqual({
-      text: 'Loading alert history...',
-    });
   });
 
   it('returns canonical alerts page header metadata', () => {
-    expect(ALERTS_PAGE_DEFAULT_TITLE).toBe('Alerts');
-    expect(ALERTS_PAGE_OVERVIEW_TITLE).toBe('Alerts Overview');
-    expect(ALERTS_PAGE_THRESHOLDS_TITLE).toBe('Alert Thresholds');
-    expect(ALERTS_PAGE_DESTINATIONS_TITLE).toBe('Notifications');
-    expect(ALERTS_PAGE_SCHEDULE_TITLE).toBe('Delivery Schedule');
-    expect(ALERTS_PAGE_HISTORY_TITLE).toBe('Alert History');
-    expect(ALERTS_PAGE_DEFAULT_DESCRIPTION).toBe(
-      'Review active incidents, inspect alert history, and manage thresholds, notifications, and schedules.',
-    );
-    expect(ALERTS_PAGE_THRESHOLDS_DESCRIPTION).toBe(
-      'Tune thresholds and scoped overrides for infrastructure, workloads, and integrations.',
-    );
-    expect(ALERTS_PAGE_SCHEDULE_DESCRIPTION).toBe(
-      'Define quiet hours, grouping, cooldowns, recovery, and escalation behavior for alert delivery.',
-    );
     expect(getAlertsPageHeaderMeta()).toEqual({
       overview: {
         title: 'Alerts Overview',
@@ -229,31 +147,16 @@ describe('alertOverviewPresentation', () => {
   });
 
   it('formats canonical alert bucket count labels', () => {
-    expect(ALERT_BUCKET_EMPTY_LABEL).toBe('No alerts');
     expect(getAlertBucketCountLabel(0)).toBe('No alerts');
     expect(getAlertBucketCountLabel(1)).toBe('1 alert');
     expect(getAlertBucketCountLabel(3)).toBe('3 alerts');
   });
 
   it('returns canonical incident timeline state copy', () => {
-    expect(getAlertTimelineLoadingState()).toEqual({ text: 'Loading timeline...' });
-    expect(getAlertTimelineFilterEmptyState()).toEqual({
-      text: 'No timeline events match the selected filters.',
-    });
-    expect(getAlertTimelineEmptyState()).toEqual({ text: 'No timeline events yet.' });
-    expect(getAlertTimelineUnavailableState()).toEqual({
-      text: 'No incident timeline available.',
-    });
     expect(getAlertTimelineFailureState()).toEqual({
       text: 'Failed to load timeline.',
       actionLabel: 'Retry',
     });
-    expect(getAlertTimelineHeading()).toBe('Incident');
-    expect(getAlertTimelineAcknowledgedLabel()).toBe('acknowledged');
-    expect(getAlertTimelineOpenedAtLabel('1/1/2026')).toBe('opened 1/1/2026');
-    expect(getAlertTimelineClosedAtLabel('1/2/2026')).toBe('closed 1/2/2026');
-    expect(getAlertTimelineNoteLabel()).toBe('Incident note');
-    expect(getAlertTimelineNotePlaceholder()).toBe('Add a note for this incident...');
     expect(getAlertTimelineSaveNoteLabel(false)).toBe('Save Note');
     expect(getAlertTimelineSaveNoteLabel(true)).toBe('Saving...');
     expect(getAlertTimelineFilterLabel('panel')).toBe('Filter events:');
@@ -296,18 +199,12 @@ describe('alertOverviewPresentation', () => {
       iconClassName: 'mr-2 shrink-0 transition-all text-yellow-600 dark:text-yellow-400',
       resourceClassName,
     });
-    expect(getAlertOverviewAcknowledgedBadgeClass()).toBe(
-      'px-2 py-0.5 text-xs bg-yellow-200 dark:bg-yellow-800 text-yellow-800 dark:text-yellow-200 rounded-sm',
-    );
-    expect(getAlertOverviewStartedAtClass()).toBe('text-xs text-muted');
+    expect(ALERT_OVERVIEW_STARTED_AT_CLASS).toBe('text-xs text-muted');
     expect(getAlertOverviewPrimaryActionClass(true)).toBe(
       'min-h-11 px-3 py-1.5 text-xs font-medium border rounded-md transition-all focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed sm:min-h-0 text-base-content border-border hover:bg-surface-hover',
     );
     expect(getAlertOverviewPrimaryActionClass(false)).toBe(
       'min-h-11 px-3 py-1.5 text-xs font-medium border rounded-md transition-all focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed sm:min-h-0 text-yellow-700 dark:text-yellow-300 border-yellow-300 dark:border-yellow-700 hover:bg-yellow-50 dark:hover:bg-yellow-900/25',
-    );
-    expect(getAlertOverviewSecondaryActionClass()).toBe(
-      'min-h-11 px-3 py-1.5 text-xs font-medium border rounded-md transition-all bg-surface text-base-content border-border hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0',
     );
   });
 
@@ -324,34 +221,24 @@ describe('alertOverviewPresentation', () => {
     // The alert-card footer is an items-center flex row that already carries the
     // top margin. A vertical margin on this child shifted the Started run below
     // the adjacent delivery-status span, which the reporter underlined.
-    const startedClass = getAlertOverviewStartedAtClass();
-    expect(startedClass.split(/\s+/)).not.toContain('mt-1');
-    expect(startedClass).toContain('text-xs');
-    expect(startedClass).toContain('text-muted');
+    expect(ALERT_OVERVIEW_STARTED_AT_CLASS.split(/\s+/)).not.toContain('mt-1');
+    expect(ALERT_OVERVIEW_STARTED_AT_CLASS).toContain('text-xs');
+    expect(ALERT_OVERVIEW_STARTED_AT_CLASS).toContain('text-muted');
   });
 
   it('localizes alert overview helper copy through the active locale', () => {
     setActiveLocale('es');
 
     expect(getAlertsPageHeaderMeta().overview.title).toBe('Resumen de alertas');
-    expect(getAlertOverviewActiveSectionTitle()).toBe('Alertas activas');
     expect(getAlertOverviewStatsLabels()).toEqual({
       last24Hours: 'Activadas (24h)',
       acknowledged: 'Reconocidas',
       workloadOverrides: 'Excepciones de cargas',
     });
-    expect(getAlertOverviewEmptyState()).toEqual({
-      title: 'No hay alertas activas',
-      description: 'Las alertas aparecerán aquí cuando se superen los umbrales',
-    });
-    expect(getAlertOverviewPausedState().title).toBe('Las alertas están pausadas');
     expect(getAlertListEmptyState(false)).toBe('No hay alertas sin reconocer');
     expect(getAlertOverviewAcknowledgedToggleLabel(true)).toBe('Ocultar reconocidas');
     expect(getAlertOverviewBulkAcknowledgeLabel(2, false)).toBe('Reconocer todas (2)');
     expect(getAlertOverviewBulkAcknowledgeLabel(2, true)).toBe('Reconociendo...');
-    expect(getAlertOverviewAcknowledgedBadgeLabel()).toBe('Reconocida');
-    expect(getAlertOverviewNodeLabel('pve-01')).toBe('en pve-01');
-    expect(getAlertOverviewStartedAtLabel('1/1/2026')).toBe('Inicio: 1/1/2026');
     expect(getAlertOverviewPrimaryActionLabel({ acknowledged: false, processing: false })).toBe(
       'Reconocer',
     );
@@ -362,14 +249,9 @@ describe('alertOverviewPresentation', () => {
       'Procesando...',
     );
     expect(getAlertOverviewTimelineActionLabel(false)).toBe('Línea de tiempo');
-    expect(getAlertOverviewAcknowledgedNotification()).toBe('Alerta reconocida');
-    expect(getAlertOverviewRestoredNotification()).toBe('Alerta restaurada');
     expect(getAlertOverviewBulkAcknowledgedNotification(2)).toBe('2 alertas reconocidas.');
     expect(getAlertOverviewBulkAcknowledgeFailureNotification(1)).toBe(
       'No se pudo reconocer 1 alerta.',
-    );
-    expect(getAlertOverviewBulkAcknowledgeGenericFailureNotification()).toBe(
-      'No se pudieron reconocer las alertas',
     );
     expect(getAlertTimelineFailureState()).toEqual({
       text: 'No se pudo cargar la línea de tiempo.',
@@ -381,19 +263,17 @@ describe('alertOverviewPresentation', () => {
 
     setActiveLocale('de');
 
-    expect(getAlertOverviewActiveSectionTitle()).toBe('Aktive Warnmeldungen');
-    expect(getAlertTimelineHeading()).toBe('Vorfall');
     expect(getAlertTimelineEventTypeLabel('alert_resolved')).toBe('Behoben');
   });
 
   it('describes a failed History read as incomplete evidence with a read-only retry', () => {
-    expect(getAlertHistoryLoadFailure()).toEqual({
+    expect(ALERT_HISTORY_LOAD_FAILURE).toEqual({
       title: 'Could not load alert history',
       description: 'Saved entries may be incomplete or out of date.',
       retryLabel: 'Retry history',
       retryingLabel: 'Retrying…',
     });
-    expect(getAlertHistoryLoadFailure().title).not.toBe(getAlertHistoryEmptyState().title);
+    expect(ALERT_HISTORY_LOAD_FAILURE.title).not.toBe(ALERT_HISTORY_EMPTY_STATE.title);
   });
 
   it('says how long ago an alert started in the active locale and moves with the clock', () => {

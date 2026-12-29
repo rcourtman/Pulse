@@ -120,7 +120,10 @@ describe('OverviewTab cards during a global acknowledgement', () => {
     fireEvent.click(
       screen.getByRole('button', { name: getAlertOverviewBulkAcknowledgeLabel(2, false) }),
     );
-    expect(bulkAcknowledge).toHaveBeenCalledWith(['a1', 'a2']);
+    expect(bulkAcknowledge).toHaveBeenCalledWith(['a1', 'a2'], undefined, {
+      expectedOrgID: 'default',
+      retry: false,
+    });
     const busyCards = screen.getAllByRole('button', { name: processingLabel() });
     expect(busyCards).toHaveLength(2);
     busyCards.forEach((button) => expect((button as HTMLButtonElement).disabled).toBe(true));
@@ -228,7 +231,10 @@ describe('OverviewTab cards during a global acknowledgement', () => {
       expect(groupAck).toHaveAttribute('aria-busy', 'false');
 
       fireEvent.click(screen.getAllByRole('button', { name: acknowledgeLabel() })[0]);
-      expect(acknowledge).toHaveBeenCalledWith('g1');
+      expect(acknowledge).toHaveBeenCalledWith('g1', undefined, {
+        expectedOrgID: 'default',
+        retry: false,
+      });
       expect(groupAck.disabled).toBe(true);
       expect(groupAck).toHaveAttribute('aria-busy', 'true');
 

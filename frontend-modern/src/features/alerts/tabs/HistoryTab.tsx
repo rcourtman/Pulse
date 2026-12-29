@@ -6,8 +6,8 @@ import { useWebSocket } from '@/contexts/appRuntime';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { Button } from '@/components/shared/Button';
 import {
+  ALERT_HISTORY_LOAD_FAILURE,
   getAlertHistoryFocusNotice,
-  getAlertHistoryLoadFailure,
   getAlertOverviewHydrationState,
 } from '@/utils/alertOverviewPresentation';
 
@@ -91,10 +91,8 @@ export function HistoryTab(props: HistoryTabProps) {
           role="alert"
         >
           <div class="min-w-0">
-            <p class="text-sm font-medium text-base-content">
-              {getAlertHistoryLoadFailure().title}
-            </p>
-            <p class="mt-1 text-sm text-muted">{getAlertHistoryLoadFailure().description}</p>
+            <p class="text-sm font-medium text-base-content">{ALERT_HISTORY_LOAD_FAILURE.title}</p>
+            <p class="mt-1 text-sm text-muted">{ALERT_HISTORY_LOAD_FAILURE.description}</p>
           </div>
           <Button
             size="sm"
@@ -104,8 +102,8 @@ export function HistoryTab(props: HistoryTabProps) {
             onClick={() => void historyState.retryHistory()}
           >
             {historyState.loading()
-              ? getAlertHistoryLoadFailure().retryingLabel
-              : getAlertHistoryLoadFailure().retryLabel}
+              ? ALERT_HISTORY_LOAD_FAILURE.retryingLabel
+              : ALERT_HISTORY_LOAD_FAILURE.retryLabel}
           </Button>
         </div>
       </Show>

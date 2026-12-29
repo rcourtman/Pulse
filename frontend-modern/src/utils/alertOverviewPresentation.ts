@@ -2,26 +2,21 @@ import { getActiveLocale, t } from '@/i18n';
 import { getAllFilterOptionLabel } from '@/components/shared/filterOptionPresentation';
 
 export const ALERT_HISTORY_SEARCH_PLACEHOLDER = 'Find alerts';
-export const ALERT_HISTORY_EMPTY_STATE = 'No alerts found';
-export const ALERT_HISTORY_EMPTY_DESCRIPTION = 'Try adjusting your filters or check back later';
-export const ALERT_BUCKET_EMPTY_LABEL = 'No alerts';
+export const ALERT_HISTORY_EMPTY_STATE = {
+  title: 'No alerts found',
+  description: 'Try adjusting your filters or check back later',
+} as const;
 export const ALERT_HISTORY_LOADING_STATE = 'Loading alert history...';
 export const ALERT_HISTORY_ALL_TIME_FILTER_LABEL = getAllFilterOptionLabel('time');
-export const ALERTS_PAGE_DEFAULT_TITLE = 'Alerts';
-export const ALERTS_PAGE_OVERVIEW_TITLE = 'Alerts Overview';
-export const ALERTS_PAGE_THRESHOLDS_TITLE = 'Alert Thresholds';
-export const ALERTS_PAGE_DESTINATIONS_TITLE = 'Notifications';
-// The page sets how alerts are delivered (quiet hours, cooldown, grouping,
-// recovery, escalation). Maintenance windows are a separate per-resource
-// feature, so the title must not promise them.
-export const ALERTS_PAGE_SCHEDULE_TITLE = 'Delivery Schedule';
-export const ALERTS_PAGE_HISTORY_TITLE = 'Alert History';
-export const ALERTS_PAGE_DEFAULT_DESCRIPTION =
-  'Review active incidents, inspect alert history, and manage thresholds, notifications, and schedules.';
-export const ALERTS_PAGE_THRESHOLDS_DESCRIPTION =
-  'Tune thresholds and scoped overrides for infrastructure, workloads, and integrations.';
-export const ALERTS_PAGE_SCHEDULE_DESCRIPTION =
-  'Define quiet hours, grouping, cooldowns, recovery, and escalation behavior for alert delivery.';
+export const ALERT_HISTORY_LOAD_FAILURE = {
+  title: 'Could not load alert history',
+  description: 'Saved entries may be incomplete or out of date.',
+  retryLabel: 'Retry history',
+  retryingLabel: 'Retrying…',
+} as const;
+// The footer flex row already carries the top margin; a margin on this child
+// shifts the Started run below its siblings under items-center (#2119).
+export const ALERT_OVERVIEW_STARTED_AT_CLASS = 'text-xs text-muted';
 
 interface AlertOverviewCardPresentation {
   cardClassName: string;
@@ -68,20 +63,6 @@ export function getAlertListEmptyState(showAcknowledged: boolean): string {
     : t('alerts.overview.filteredEmpty.unacknowledged');
 }
 
-export function getAlertOverviewEmptyState() {
-  return {
-    title: t('alerts.overview.empty.title'),
-    description: t('alerts.overview.empty.description'),
-  } as const;
-}
-
-export function getAlertOverviewPausedState() {
-  return {
-    title: t('alerts.overview.paused.title'),
-    description: t('alerts.overview.paused.description'),
-  } as const;
-}
-
 export function getAlertOverviewHydrationState(status: 'pending' | 'ready' | 'unavailable') {
   if (status === 'unavailable') {
     return {
@@ -104,10 +85,6 @@ export function getAlertOverviewStatsLabels() {
     acknowledged: t('alerts.overview.stats.acknowledged'),
     workloadOverrides: t('alerts.overview.stats.workloadOverrides'),
   } as const;
-}
-
-export function getAlertOverviewActiveSectionTitle(): string {
-  return t('alerts.overview.section.activeAlerts');
 }
 
 export function getAlertOverviewAcknowledgedToggleLabel(showAcknowledged: boolean): string {
@@ -141,18 +118,6 @@ export function getAlertOverviewGroupDisclosureLabel({
 
 export function getAlertOverviewGroupAcknowledgeLabel(count: number): string {
   return t('alerts.overview.group.acknowledge', { count });
-}
-
-export function getAlertOverviewAcknowledgedBadgeLabel(): string {
-  return t('alerts.overview.acknowledgedBadge');
-}
-
-export function getAlertOverviewNodeLabel(node: string): string {
-  return t('alerts.overview.nodePrefix', { node });
-}
-
-export function getAlertOverviewStartedAtLabel(startedAt: string): string {
-  return t('alerts.overview.startedAt', { startedAt });
 }
 
 export function getAlertOverviewPrimaryActionLabel({
@@ -210,70 +175,10 @@ export function getAlertOverviewSeverityCountLabel(
     : t('alerts.overview.summary.warning', { count });
 }
 
-export function getAlertOverviewSnoozeLabel(): string {
-  return t('alerts.overview.action.snooze');
-}
-
-export function getAlertOverviewSnoozedBadgeLabel(): string {
-  return t('alerts.overview.snoozedBadge');
-}
-
-export function getAlertOverviewResumeLabel(): string {
-  return t('alerts.overview.action.resume');
-}
-
-export function getAlertOverviewCancelLabel(): string {
-  return t('alerts.overview.action.cancel');
-}
-
-export function getAlertOverviewRemoveDockerHostLabel(): string {
-  return t('alerts.overview.removeDockerHost.label');
-}
-
-export function getAlertOverviewRemoveDockerHostOnline(name: string): string {
-  return t('alerts.overview.removeDockerHost.online', { name });
-}
-
-export function getAlertOverviewRemoveDockerHostTitle(name: string): string {
-  return t('alerts.overview.removeDockerHost.title', { name });
-}
-
-export function getAlertOverviewRemoveDockerHostDescription(): string {
-  return t('alerts.overview.removeDockerHost.description');
-}
-
-export function getAlertOverviewRemoveDockerHostDone(name: string): string {
-  return t('alerts.overview.removeDockerHost.done', { name });
-}
-
-export function getAlertOverviewRemoveDockerHostFailed(): string {
-  return t('alerts.overview.removeDockerHost.failed');
-}
-
-export function getAlertOverviewSnoozeTitle(): string {
-  return t('alerts.overview.snooze.title');
-}
-
-export function getAlertOverviewSnoozeDescription(): string {
-  return t('alerts.overview.snooze.description');
-}
-
 export function getAlertOverviewSnoozeOptionLabel(
   preset: 'oneHour' | 'twoHours' | 'eightHours' | 'tomorrowMorning' | 'sevenDays',
 ): string {
   return t(`alerts.overview.snooze.option.${preset}`);
-}
-
-export function getAlertOverviewSnoozedUntilLabel(until: string): string {
-  return t('alerts.overview.snoozedUntil', { until });
-}
-
-export function getAlertOverviewSnoozedNotification(until: string): string {
-  return t('alerts.overview.notification.snoozed', { until });
-}
-
-export function getAlertOverviewResumedNotification(): string {
-  return t('alerts.overview.notification.resumed');
 }
 
 export function getAlertOverviewSnoozeFailureNotification(resuming: boolean): string {
@@ -282,14 +187,6 @@ export function getAlertOverviewSnoozeFailureNotification(resuming: boolean): st
       ? 'alerts.overview.notification.resumeFailed'
       : 'alerts.overview.notification.snoozeFailed',
   );
-}
-
-export function getAlertOverviewRestoredNotification(): string {
-  return t('alerts.overview.notification.restored');
-}
-
-export function getAlertOverviewAcknowledgedNotification(): string {
-  return t('alerts.overview.notification.acknowledged');
 }
 
 export function getAlertOverviewAcknowledgementFailureNotification(
@@ -310,22 +207,6 @@ export function getAlertOverviewBulkAcknowledgeFailureNotification(count: number
   return count === 1
     ? t('alerts.overview.notification.bulkFailure.singular', { count })
     : t('alerts.overview.notification.bulkFailure.plural', { count });
-}
-
-export function getAlertOverviewBulkAcknowledgeGenericFailureNotification(): string {
-  return t('alerts.overview.notification.bulkFailureGeneric');
-}
-
-export function getAlertTimelineLoadingState() {
-  return {
-    text: t('alerts.timeline.loading'),
-  } as const;
-}
-
-export function getAlertTimelineFilterEmptyState() {
-  return {
-    text: t('alerts.timeline.filterEmpty'),
-  } as const;
 }
 
 export function getAlertTimelineFilterLabel(variant: 'panel' | 'compact'): string {
@@ -367,18 +248,6 @@ export function getAlertTimelineEventTypeLabel(type: string): string {
   }
 }
 
-export function getAlertTimelineEmptyState() {
-  return {
-    text: t('alerts.timeline.empty'),
-  } as const;
-}
-
-export function getAlertTimelineUnavailableState() {
-  return {
-    text: t('alerts.timeline.unavailable'),
-  } as const;
-}
-
 export function getAlertTimelineFailureState() {
   return {
     text: t('alerts.timeline.failure'),
@@ -386,43 +255,8 @@ export function getAlertTimelineFailureState() {
   } as const;
 }
 
-export function getAlertTimelineHeading(): string {
-  return t('alerts.timeline.heading');
-}
-
-export function getAlertTimelineAcknowledgedLabel(): string {
-  return t('alerts.timeline.acknowledged');
-}
-
-export function getAlertTimelineOpenedAtLabel(openedAt: string): string {
-  return t('alerts.timeline.openedAt', { openedAt });
-}
-
-export function getAlertTimelineClosedAtLabel(closedAt: string): string {
-  return t('alerts.timeline.closedAt', { closedAt });
-}
-
-export function getAlertTimelineNoteLabel(): string {
-  return t('alerts.timeline.noteLabel');
-}
-
-export function getAlertTimelineNotePlaceholder(): string {
-  return t('alerts.timeline.notePlaceholder');
-}
-
 export function getAlertTimelineSaveNoteLabel(noteSaving: boolean): string {
   return noteSaving ? t('alerts.timeline.savingNote') : t('alerts.timeline.saveNote');
-}
-
-export function getAlertHistorySearchPlaceholder() {
-  return ALERT_HISTORY_SEARCH_PLACEHOLDER;
-}
-
-export function getAlertHistoryEmptyState() {
-  return {
-    title: ALERT_HISTORY_EMPTY_STATE,
-    description: ALERT_HISTORY_EMPTY_DESCRIPTION,
-  } as const;
 }
 
 export function getAlertFilteredEmptyState(subject = 'alerts', filterLabel = 'active') {
@@ -431,21 +265,6 @@ export function getAlertFilteredEmptyState(subject = 'alerts', filterLabel = 'ac
   return {
     title: `No ${normalizedSubject} match current filters`,
     description: `Adjust the search or ${normalizedFilterLabel} filter to see more ${normalizedSubject}.`,
-  } as const;
-}
-
-export function getAlertHistoryLoadingState() {
-  return {
-    text: ALERT_HISTORY_LOADING_STATE,
-  } as const;
-}
-
-export function getAlertHistoryLoadFailure() {
-  return {
-    title: 'Could not load alert history',
-    description: 'Saved entries may be incomplete or out of date.',
-    retryLabel: 'Retry history',
-    retryingLabel: 'Retrying…',
   } as const;
 }
 
@@ -476,7 +295,7 @@ export function getAlertHistoryFocusNotice(options: {
 }
 
 export function getAlertBucketCountLabel(count: number) {
-  return count === 0 ? ALERT_BUCKET_EMPTY_LABEL : `${count} alert${count === 1 ? '' : 's'}`;
+  return count === 0 ? 'No alerts' : `${count} alert${count === 1 ? '' : 's'}`;
 }
 
 export function getAlertOverviewCardPresentation({
@@ -523,23 +342,9 @@ export function getAlertOverviewCardPresentation({
   };
 }
 
-export function getAlertOverviewAcknowledgedBadgeClass(): string {
-  return 'px-2 py-0.5 text-xs bg-yellow-200 dark:bg-yellow-800 text-yellow-800 dark:text-yellow-200 rounded-sm';
-}
-
-export function getAlertOverviewStartedAtClass(): string {
-  // The footer flex row already carries the top margin; a margin on this child
-  // shifts the Started run below its siblings under items-center (#2119).
-  return 'text-xs text-muted';
-}
-
 export function getAlertOverviewPrimaryActionClass(acknowledged: boolean): string {
   const stateClass = acknowledged
     ? 'text-base-content border-border hover:bg-surface-hover'
     : 'text-yellow-700 dark:text-yellow-300 border-yellow-300 dark:border-yellow-700 hover:bg-yellow-50 dark:hover:bg-yellow-900/25';
   return `min-h-11 px-3 py-1.5 text-xs font-medium border rounded-md transition-all focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed sm:min-h-0 ${stateClass}`;
-}
-
-export function getAlertOverviewSecondaryActionClass(): string {
-  return 'min-h-11 px-3 py-1.5 text-xs font-medium border rounded-md transition-all bg-surface text-base-content border-border hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0';
 }

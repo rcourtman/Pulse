@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "base_sha": "6916394cd998dd1e9ad3ea3395320cd62b419241",
+  "verified_at": "2026-12-29T07:14:44Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/alerts.ts",
+    "frontend-modern/src/api/monitoring.ts",
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryFiltersCard.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryTableSection.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/AlertRemoveDockerHostAction.tsx",
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx",
+    "frontend-modern/src/features/alerts/tabs/HistoryTab.tsx",
+    "frontend-modern/src/features/alerts/useAlertAcknowledgementState.ts",
+    "frontend-modern/src/features/alerts/useAlertHistoryState.ts",
+    "frontend-modern/src/features/alerts/useAlertOverviewState.ts",
+    "frontend-modern/src/features/alerts/useAlertSnoozeState.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/alerts.ts": "5b7e6016775303ebc5603b77924ce91ff1b999d158539cbad9bc0481494fed2c",
+    "frontend-modern/src/api/monitoring.ts": "4d214a2da7cdbe9d977535f64791e8eb92b1beb27fb08f42d3e18d6ad61e75c4",
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx": "9263921555bd4969276ee46b4466500b0511b434504a2a3413c07510119e129d",
+    "frontend-modern/src/features/alerts/AlertHistoryFiltersCard.tsx": "414b45f1e3481c9e4ac033cb0157c1ee39631933fa9222db0f1471e33ff0e9af",
+    "frontend-modern/src/features/alerts/AlertHistoryTableSection.tsx": "5166373c4c396a933fc7387eb5527da15079452d4bcbfdc8a5204859f5e67f02",
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx": "38358034c65dbd1106c9ea9391bc6d8fb33864ee14dc0dcaf5705862e8cafd88",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "e53486278907479c8b52a9c03bae235a54ff8f1bdc89e3e10563f9062ff8c6a0",
+    "frontend-modern/src/features/alerts/AlertRemoveDockerHostAction.tsx": "e6a0601314573dbc543dfccc02d5c42ae8a9a148a10bc93459eeee8f1f670091",
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx": "721171d23c5dc97a00d448f456fd821f0fd4d21142499b776a75b318f5860dfe",
+    "frontend-modern/src/features/alerts/tabs/HistoryTab.tsx": "d6604a2c0d442d245e7867df8894a5240bd2f56645bc4200502595c1d25a27b4",
+    "frontend-modern/src/features/alerts/useAlertAcknowledgementState.ts": "15643190b71fb2fe156dee0e4bb00fdce7da0ae4893a1b98442889638d1c8cb1",
+    "frontend-modern/src/features/alerts/useAlertHistoryState.ts": "a6a033be043c5280b3499bcf0161f976c29ebfa7d1849fb2008f84b4fd7bdbcb",
+    "frontend-modern/src/features/alerts/useAlertOverviewState.ts": "41a724baf3550f0959e0bb9d77a2d57834619acde33b62d440f3a2aea4602e86",
+    "frontend-modern/src/features/alerts/useAlertSnoozeState.ts": "f3caa1de44d17b04becd2b808aa566dc50d3e668db6d77996217f4f7eda0fb67",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "b1d196fbab29e1670bdc3d562abbc9e523e79f202364710f19842a95dfc740c4",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts": "0ddf571df3b5ae975090680c53264f3655b037888f0cedf45ce5f9532b784ea4"
+  },
+  "routes": [
+    "/alerts/history",
+    "/proxmox/backups/coverage",
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Alert History before and after clearing history with an earlier chart-bar period selected (stale filter cleared, live active alerts visible, zero console/page errors, 0px horizontal overflow)",
+    "Proxmox Backups Recovery Coverage detail expanded after toggling Exclude from coverage (Excluded posture shown, alertsActivation config refresh GET issued after PUT, zero console/page errors, 0px horizontal overflow)",
+    "Alerts Overview with active alerts before and after acknowledging an alert (status pill, toast, and delivery-diagnosis refresh intact after presentation wrapper cleanup, zero console/page errors, 0px horizontal overflow)"
+  ],
+  "interactions": [
+    "Select historical alert-frequency bar on /alerts/history, trigger Clear All History -> Confirm Clear All History, and verify period filter resets so active alerts remain visible",
+    "Expand pbs-appliance on /proxmox/backups/coverage, toggle Exclude from coverage, and verify PUT /api/alerts/config followed by GET /api/alerts/config refresh and Include in coverage state",
+    "Acknowledge active alert on /alerts/overview and verify POST /api/alerts/acknowledge, GET /api/alerts/delivery-diagnosis, and updated alert row/toast presentation"
+  ]
+}

@@ -7,21 +7,12 @@ import { IncidentTimelineEventCard } from '@/components/Alerts/IncidentTimelineE
 import { Button } from '@/components/shared/Button';
 import { FormTextarea } from '@/components/shared/FormTextarea';
 import { PlatformWindowedList } from '@/features/platformPage/PlatformWindowedList';
+import { t } from '@/i18n';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import {
-  getAlertTimelineEmptyState,
-  getAlertTimelineAcknowledgedLabel,
-  getAlertTimelineClosedAtLabel,
   getAlertTimelineFailureState,
-  getAlertTimelineFilterEmptyState,
-  getAlertTimelineHeading,
-  getAlertTimelineLoadingState,
-  getAlertTimelineNoteLabel,
-  getAlertTimelineNotePlaceholder,
-  getAlertTimelineOpenedAtLabel,
   getAlertTimelineSaveNoteLabel,
-  getAlertTimelineUnavailableState,
 } from '@/utils/alertOverviewPresentation';
 import {
   ALERT_INCIDENT_TIMELINE_HEADING_CLASS,
@@ -59,7 +50,7 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
     <>
       <Show when={props.loading() && timeline() === undefined && !props.error()}>
         <p class="text-xs text-muted" role="status">
-          {getAlertTimelineLoadingState().text}
+          {t('alerts.timeline.loading')}
         </p>
       </Show>
       <Show when={timeline() || props.error()}>
@@ -76,11 +67,11 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
                   return (
                     <div class={ALERT_INCIDENT_TIMELINE_META_ROW_CLASS}>
                       <span class={ALERT_INCIDENT_TIMELINE_HEADING_CLASS}>
-                        {getAlertTimelineHeading()}
+                        {t('alerts.timeline.heading')}
                       </span>
                       <span class={statusPresentation().className}>
                         {statusPresentation().label === 'acknowledged'
-                          ? getAlertTimelineAcknowledgedLabel()
+                          ? t('alerts.timeline.acknowledged')
                           : statusPresentation().label}
                       </span>
                       <Show
@@ -90,20 +81,20 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
                         }
                       >
                         <span class="px-2 py-0.5 rounded-sm bg-emerald-100 text-emerald-700 dark:bg-emerald-900/25 dark:text-emerald-300">
-                          {getAlertTimelineAcknowledgedLabel()}
+                          {t('alerts.timeline.acknowledged')}
                         </span>
                       </Show>
                       <Show when={formatIncidentEvidenceTime(loadedTimeline().openedAt)}>
                         {(openedAt) => (
                           <time dateTime={loadedTimeline().openedAt}>
-                            {getAlertTimelineOpenedAtLabel(openedAt())}
+                            {t('alerts.timeline.openedAt', { openedAt: openedAt() })}
                           </time>
                         )}
                       </Show>
                       <Show when={formatIncidentEvidenceTime(loadedTimeline().closedAt)}>
                         {(closedAt) => (
                           <time dateTime={loadedTimeline().closedAt as string}>
-                            {getAlertTimelineClosedAtLabel(closedAt())}
+                            {t('alerts.timeline.closedAt', { closedAt: closedAt() })}
                           </time>
                         )}
                       </Show>
@@ -157,7 +148,7 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
             </Show>
             <Show when={events().length > 0 && filteredEvents().length === 0}>
               <div class="flex flex-wrap items-center gap-2">
-                <p class="text-xs text-muted">{getAlertTimelineFilterEmptyState().text}</p>
+                <p class="text-xs text-muted">{t('alerts.timeline.filterEmpty')}</p>
                 <button
                   type="button"
                   class="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
@@ -168,18 +159,18 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
               </div>
             </Show>
             <Show when={events().length === 0}>
-              <p class="text-xs text-muted">{getAlertTimelineEmptyState().text}</p>
+              <p class="text-xs text-muted">{t('alerts.timeline.empty')}</p>
             </Show>
             <Show when={canAddNote()}>
               <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <div class="min-w-0 flex-1">
                   <FormTextarea
-                    label={getAlertTimelineNoteLabel()}
+                    label={t('alerts.timeline.noteLabel')}
                     labelClass="sr-only"
                     fieldBaseClass="contents"
                     textareaBaseClass="w-full rounded-sm border border-border bg-surface p-2 text-xs text-base-content"
                     rows={1}
-                    placeholder={getAlertTimelineNotePlaceholder()}
+                    placeholder={t('alerts.timeline.notePlaceholder')}
                     value={props.noteDraft()}
                     onInput={(event) => props.onNoteDraftChange(event.currentTarget.value)}
                   />
@@ -203,7 +194,7 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
       <Show when={!timeline() && !props.error() && (!props.loading() || timeline() === null)}>
         <div class="flex items-center justify-between gap-2">
           <p class="min-w-0 text-xs text-muted" role="status">
-            {getAlertTimelineUnavailableState().text}
+            {t('alerts.timeline.unavailable')}
           </p>
           <IncidentRefreshButton
             loading={props.loading()}
