@@ -2576,5 +2576,137 @@ describe('webhook test/save parity', () => {
       expect(onDismissTestResult).toHaveBeenCalledWith('temp-new-webhook');
       expect(onDismissTestResult).toHaveBeenCalledWith('wh-diag');
     });
+
+    it('blocks pasted Header: value names and trims webhook names, header keys, and custom field keys on save and test', async () => {
+      const addMock = vi.fn().mockResolvedValue(true);
+      const updateMock = vi.fn().mockResolvedValue(true);
+      const testMock = vi.fn();
+
+      const { unmount } = render(() => (
+        <WebhookConfig
+          webhooks={[]}
+          onAdd={addMock}
+          onUpdate={updateMock}
+          onDelete={vi.fn()}
+          onTest={testMock}
+        />
+      ));
+
+      fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
+      fireEvent.input(screen.getByLabelText('Name'), { target: { value: '  Ops Hook  ' } });
+      fireEvent.input(screen.getByLabelText('Webhook URL'), {
+        target: { value: '  https://example.com/hook  ' },
+      });
+
+      // Pasting "Authorization: Bearer secret" into Header name blocks Save and Test.
+      fireEvent.click(screen.getByRole('button', { name: '+ Add header' }));
+      const headerNameInput = screen.getByLabelText('Custom header 2 name');
+      const headerValueInput = screen.getByLabelText('Custom header 2 value');
+      fireEvent.input(headerNameInput, { target: { value: 'Authorization: Bearer secret' } });
+      expect(screen.getByText(/cannot contain ":"/)).toBeInTheDocument();
+      expect(headerNameInput).toHaveAttribute('aria-invalid', 'true');
+      expect(headerNameInput).toHaveAttribute('aria-describedby', 'alert-webhook-headers-issue');
+      expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Test' })).toBeDisabled();
+
+      // Fix header with padded key + whitespace-only row + padded custom field key.
+      fireEvent.input(headerNameInput, { target: { value: '  Authorization  ' } });
+      fireEvent.input(headerValueInput, { target: { value: 'Bearer secret' } });
+      fireEvent.click(screen.getByRole('button', { name: '+ Add header' }));
+      fireEvent.input(screen.getByLabelText('Custom header 3 name'), { target: { value: '   ' } });
+      fireEvent.click(screen.getByRole('button', { name: '+ Add custom field' }));
+      fireEvent.input(screen.getByLabelText('Custom field 1 key'), {
+        target: { value: '  env  ' },
+      });
+      fireEvent.input(screen.getByLabelText('Custom field 1 value'), { target: { value: 'prod' } });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+      expect(testMock).toHaveBeenCalledWith(
+        'temp-new-webhook',
+        expect.objectContaining({
+          name: 'Ops Hook',
+          url: 'https://example.com/hook',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer secret' },
+          customFields: { env: 'prod' },
+        }),
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add Webhook' }));
+      await waitFor(() => expect(addMock).toHaveBeenCalledTimes(1));
+      expect(addMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Ops Hook',
+          url: 'https://example.com/hook',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer secret' },
+          customFields: { env: 'prod' },
+        }),
+      );
+      expect(addMock.mock.calls[0][0]).not.toHaveProperty('payloadTemplate');
+
+      unmount();
+
+      // Editing omits frontend-only payloadTemplate and trims the updated name.
+      const saved = makeWebhook({
+        id: 'wh-edit-trim',
+        name: 'Saved Hook',
+        url: 'https://example.com/hook',
+        headers: { Authorization: 'Bearer old' },
+      });
+      render(() => (
+        <WebhookConfig
+          webhooks={[saved]}
+          onAdd={addMock}
+          onUpdate={updateMock}
+          onDelete={vi.fn()}
+          onTest={testMock}
+        />
+      ));
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Saved Hook' }));
+      fireEvent.input(screen.getByLabelText('Name'), { target: { value: '  Renamed Hook  ' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Update Webhook' }));
+      await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
+      expect(updateMock).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'wh-edit-trim', name: 'Renamed Hook' }),
+      );
+      expect(updateMock.mock.calls[0][0]).not.toHaveProperty('payloadTemplate');
+    });
+
+    it('keeps the Mention field editable on Discord webhooks when templates fail to load and clears stale list errors on Edit', async () => {
+      getWebhookTemplatesMock.mockRejectedValueOnce(new Error('Templates offline'));
+      const updateMock = vi.fn().mockResolvedValueOnce(false);
+      const saved = makeWebhook({
+        id: 'wh-discord-offline',
+        name: 'Discord Ops',
+        service: 'discord',
+        url: 'https://discord.com/api/webhooks/123/token',
+        mention: '@everyone',
+      });
+
+      render(() => (
+        <WebhookConfig
+          webhooks={[saved]}
+          onAdd={vi.fn()}
+          onUpdate={updateMock}
+          onDelete={vi.fn()}
+          onTest={vi.fn()}
+        />
+      ));
+
+      // Trigger a failed list toggle to create a mutationError banner.
+      fireEvent.click(screen.getByRole('button', { name: 'Enabled: Discord Ops' }));
+      await waitFor(() =>
+        expect(screen.getByText(/Could not confirm the change/)).toBeInTheDocument(),
+      );
+
+      // Opening Edit clears the stale list error and still shows Mention despite template load failure.
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Discord Ops' }));
+      expect(screen.queryByText(/Could not confirm the change/)).not.toBeInTheDocument();
+      const mentionInput = screen.getByLabelText(/Mention/);
+      expect(mentionInput).toHaveValue('@everyone');
+      expect(mentionInput).toHaveAttribute('placeholder', '@everyone or <@USER_ID> or <@&ROLE_ID>');
+      expect(
+        screen.getByText('Discord: Use @everyone, @here, <@USER_ID>, or <@&ROLE_ID>'),
+      ).toBeInTheDocument();
+    });
   });
 });

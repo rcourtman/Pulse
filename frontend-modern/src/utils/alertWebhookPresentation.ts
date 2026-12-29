@@ -68,8 +68,6 @@ const ALERT_WEBHOOK_SERVICE_PRESENTATION: Record<
   },
   'teams-adaptive': {
     label: 'Teams (Adaptive)',
-    mentionPlaceholder: '@General or user email',
-    mentionHelp: 'Teams: Use channel names like @General',
   },
   pagerduty: {
     label: 'PagerDuty',
@@ -118,17 +116,7 @@ const ALERT_WEBHOOK_CUSTOM_FIELD_PRESETS: Partial<
   ],
 };
 
-const ALERT_WEBHOOK_SETUP_INSTRUCTIONS_TITLE = 'Setup Instructions';
-const ALERT_WEBHOOK_NAME_PLACEHOLDER = 'My Webhook';
-const ALERT_WEBHOOK_URL_PLACEHOLDER = 'https://example.com/webhook';
-export const ALERT_WEBHOOK_URL_HELP_TEMPLATE_VARIABLE = '{{.Message}}';
-export const ALERT_WEBHOOK_URL_HELP_PATH = '{{urlpath ...}}';
-export const ALERT_WEBHOOK_URL_HELP_QUERY = '{{urlquery ...}}';
-export const ALERT_WEBHOOK_MENTION_HELP_LABEL = 'Optional — tag users or groups';
 const ALERT_WEBHOOK_MENTION_FALLBACK_PLACEHOLDER = '@everyone';
-export const ALERT_WEBHOOK_PAYLOAD_HELP_LABEL = 'Optional — leave empty to use default';
-export const ALERT_WEBHOOK_RECEIVER_CHANGE_HELP =
-  'Changing the URL, headers, custom fields, HTTP method, service or payload template starts a new destination for active incidents. It receives recovery messages only for alerts delivered after the change.';
 export const ALERT_WEBHOOK_PAYLOAD_TEMPLATE_PLACEHOLDER = `{
   "event": "{{.Event | jsonString}}",
   "message_key": "{{.MessageKey | jsonString}}",
@@ -140,26 +128,10 @@ export const ALERT_WEBHOOK_PAYLOAD_TEMPLATE_PLACEHOLDER = `{
 }`;
 export const ALERT_WEBHOOK_PAYLOAD_VARIABLES =
   '{{.ID}}, {{.Event}}, {{.MessageKey}}, {{.Level}}, {{.Type}}, {{.ResourceType}}, {{.ResourceName}}, {{.Node}}, {{.NodeDisplayName}}, {{.Message}}, {{.Value}}, {{.Threshold}}, {{.Duration}}, {{.Timestamp}}';
-export const ALERT_WEBHOOK_PAYLOAD_ESCAPE_HELP =
-  'Put | jsonString after every text variable, because alert text can contain quotes.';
-export const ALERT_WEBHOOK_CUSTOM_FIELDS_HELP = 'Available as';
-export const ALERT_WEBHOOK_CUSTOM_FIELDS_REFERENCE = '{{.CustomFields.<name>}}';
-export const ALERT_WEBHOOK_CUSTOM_FIELD_KEY_PLACEHOLDER = 'Field name';
-export const ALERT_WEBHOOK_CUSTOM_FIELD_VALUE_PLACEHOLDER = 'Value';
-export const ALERT_WEBHOOK_CUSTOM_FIELD_REMOVE_LABEL = 'Remove';
-export const ALERT_WEBHOOK_CUSTOM_FIELD_ADD_LABEL = '+ Add custom field';
 export const ALERT_WEBHOOK_CUSTOM_FIELDS_PUSHHOVER_HELP =
   'Need Pushover? Provide your Application Token and User Key here.';
 export const ALERT_WEBHOOK_CUSTOM_FIELDS_PAGERDUTY_HELP =
   'PagerDuty Events API v2 requires your Integration Key as routing_key.';
-export const ALERT_WEBHOOK_HEADERS_HELP_LABEL = 'Add authentication tokens or custom headers';
-export const ALERT_WEBHOOK_HEADER_KEY_PLACEHOLDER = 'Header name';
-export const ALERT_WEBHOOK_HEADER_VALUE_PLACEHOLDER = 'Header value';
-export const ALERT_WEBHOOK_HEADER_REMOVE_LABEL = 'Remove';
-export const ALERT_WEBHOOK_HEADER_ADD_LABEL = '+ Add header';
-export const ALERT_WEBHOOK_HEADER_HELP =
-  'Common headers: Authorization (Bearer token), X-API-Key, X-Auth-Token';
-export const ALERT_WEBHOOK_ENABLE_LABEL = 'Enable this webhook';
 export const ALERT_WEBHOOK_CANCEL_LABEL = 'Cancel';
 const ALERT_WEBHOOK_TEST_LABEL = 'Test';
 const ALERT_WEBHOOK_TESTING_LABEL = 'Testing…';
@@ -175,7 +147,6 @@ const ALERT_WEBHOOK_UPDATE_FAILURE = 'Failed to update webhook';
 const ALERT_WEBHOOK_DELETE_SUCCESS = 'Webhook deleted successfully';
 const ALERT_WEBHOOK_DELETE_FAILURE = 'Failed to delete webhook';
 export const ALERT_WEBHOOK_ADD_LABEL = 'Add Webhook';
-const ALERT_WEBHOOK_UPDATE_LABEL = 'Update Webhook';
 export const ALERT_WEBHOOK_EDIT_LABEL = 'Edit';
 export const ALERT_WEBHOOK_DELETE_LABEL = 'Delete';
 const ALERT_WEBHOOK_ENABLED_LABEL = 'Enabled';
@@ -186,14 +157,7 @@ export const ALERT_WEBHOOK_TEST_DISABLED_HINT = 'Enable a webhook to test it.';
 export const ALERT_WEBHOOK_DELETE_CONFIRM_LABEL = 'Confirm delete';
 export const ALERT_WEBHOOK_TEMPLATE_LOAD_WARNING =
   'Could not load service presets. You can still configure a Generic webhook manually.';
-export const ALERT_WEBHOOK_TEMPLATE_RETRY_LABEL = 'Retry';
-export const ALERT_WEBHOOK_TEMPLATE_RETRYING_LABEL = 'Retrying…';
 export const ALERT_WEBHOOK_REDACTED_VALUE = '***REDACTED***';
-export const ALERT_WEBHOOK_MASKED_SECRET_HELP =
-  'Saved values shown as ***REDACTED*** stay unchanged for the same host and port. Changing the webhook scheme, host, or port requires entering them again.';
-export const ALERT_WEBHOOK_CLEAR_MASKED_LABEL = 'Clear saved values';
-export const ALERT_WEBHOOK_VALIDATION_BLOCKED_HINT =
-  'Fix the highlighted webhook fields above to save or test.';
 
 interface AlertWebhookUrlIssue {
   message: string;
@@ -255,11 +219,12 @@ const ALERT_WEBHOOK_DEFAULT_URLS: Partial<Record<string, string>> = {
 };
 
 const ALERT_WEBHOOK_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+const ALERT_WEBHOOK_HEADER_NAME_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
-function hasControlCharacter(value: string): boolean {
+function hasControlCharacter(value: string, allowTab = false): boolean {
   for (let i = 0; i < value.length; i += 1) {
     const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) {
+    if ((code <= 0x1f && (!allowTab || code !== 0x09)) || code === 0x7f) {
       return true;
     }
   }
@@ -281,48 +246,10 @@ function formatHumanList(items: readonly string[]): string {
   return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
 }
 
-export function hasUnbalancedGoTemplateBraces(value: string): boolean {
-  let open = false;
-  let quote: '"' | '`' | null = null;
-
-  for (let i = 0; i < value.length; i += 1) {
-    const ch = value[i];
-    if (open) {
-      if (quote === '"') {
-        if (ch === '\\') {
-          i += 1;
-        } else if (ch === '"') {
-          quote = null;
-        }
-        continue;
-      }
-      if (quote === '`') {
-        if (ch === '`') {
-          quote = null;
-        }
-        continue;
-      }
-      if (ch === '"' || ch === '`') {
-        quote = ch;
-        continue;
-      }
-      if (ch === '{' && value[i + 1] === '{') {
-        return true;
-      }
-      if (ch === '}' && value[i + 1] === '}') {
-        open = false;
-        i += 1;
-      }
-    } else if (ch === '{' && value[i + 1] === '{') {
-      open = true;
-      i += 1;
-    }
-  }
-
-  return open;
-}
-
-function replaceGoTemplateExpressions(value: string, replacement: string): string {
+function scanGoTemplate(
+  value: string,
+  replacement?: string,
+): { unbalanced: boolean; replaced: string } {
   let out = '';
   let open = false;
   let quote: '"' | '`' | null = null;
@@ -331,31 +258,36 @@ function replaceGoTemplateExpressions(value: string, replacement: string): strin
     const ch = value[i];
     if (open) {
       if (quote === '"') {
-        if (ch === '\\') {
-          i += 1;
-        } else if (ch === '"') {
-          quote = null;
-        }
+        if (ch === '\\') i += 1;
+        else if (ch === '"') quote = null;
       } else if (quote === '`') {
-        if (ch === '`') {
-          quote = null;
-        }
+        if (ch === '`') quote = null;
       } else if (ch === '"' || ch === '`') {
         quote = ch;
+      } else if (ch === '{' && value[i + 1] === '{') {
+        return { unbalanced: true, replaced: out };
       } else if (ch === '}' && value[i + 1] === '}') {
         open = false;
         i += 1;
-        out += replacement;
+        if (replacement !== undefined) out += replacement;
       }
     } else if (ch === '{' && value[i + 1] === '{') {
       open = true;
       i += 1;
-    } else {
+    } else if (replacement !== undefined) {
       out += ch;
     }
   }
 
-  return out;
+  return { unbalanced: open, replaced: out };
+}
+
+export function hasUnbalancedGoTemplateBraces(value: string): boolean {
+  return scanGoTemplate(value).unbalanced;
+}
+
+function replaceGoTemplateExpressions(value: string, replacement: string): string {
+  return scanGoTemplate(value, replacement).replaced;
 }
 
 function parseNotificationOrigin(rawUrl: string): string | null {
@@ -886,13 +818,21 @@ export function getAlertWebhookHeadersIssue(
     if (!key && header.value.trim()) {
       return 'Enter a header name for each custom header value, or remove the row so it is not dropped on save.';
     }
-    if (key) {
-      const normalized = key.toLowerCase();
-      if (seen.has(normalized)) {
-        return `Duplicate header "${key}". HTTP header names are case-insensitive. Remove or merge the duplicate.`;
-      }
-      seen.set(normalized, key);
+    if (!key) continue;
+    if (key.includes(':')) {
+      return `Header name "${key}" cannot contain ":". Put the name in Header name and the value in Header value.`;
     }
+    if (!ALERT_WEBHOOK_HEADER_NAME_RE.test(key)) {
+      return `Header name "${key}" contains invalid characters. Use standard HTTP header characters with no spaces.`;
+    }
+    if (hasControlCharacter(header.value, true)) {
+      return `Header "${key}" value cannot contain line breaks or control characters.`;
+    }
+    const normalized = key.toLowerCase();
+    if (seen.has(normalized)) {
+      return `Duplicate header "${key}". HTTP header names are case-insensitive. Remove or merge the duplicate.`;
+    }
+    seen.set(normalized, key);
   }
   return null;
 }
@@ -951,8 +891,12 @@ export function getAlertWebhookServices(templates: AlertWebhookTemplate[] = []) 
   }));
 }
 
+function getServicePresentation(service: string): AlertWebhookServicePresentation | undefined {
+  return ALERT_WEBHOOK_SERVICE_PRESENTATION[service.trim().toLowerCase() as AlertWebhookService];
+}
+
 function getAlertWebhookServiceLabel(service: string) {
-  return ALERT_WEBHOOK_SERVICE_PRESENTATION[service as AlertWebhookService]?.label || service;
+  return getServicePresentation(service)?.label || service;
 }
 
 export function getAlertWebhookServiceLabelFromTemplates(
@@ -971,7 +915,13 @@ export function getAlertWebhookMentionPlaceholderFromTemplates(
   templates: AlertWebhookTemplate[] = [],
 ) {
   const template = templates.find((item) => item.service === service);
-  return template?.mentionPlaceholder?.trim() || ALERT_WEBHOOK_MENTION_FALLBACK_PLACEHOLDER;
+  if (template) {
+    return template.mentionPlaceholder?.trim() || ALERT_WEBHOOK_MENTION_FALLBACK_PLACEHOLDER;
+  }
+  return (
+    getServicePresentation(service)?.mentionPlaceholder ||
+    ALERT_WEBHOOK_MENTION_FALLBACK_PLACEHOLDER
+  );
 }
 
 export function getAlertWebhookMentionHelpFromTemplates(
@@ -979,7 +929,10 @@ export function getAlertWebhookMentionHelpFromTemplates(
   templates: AlertWebhookTemplate[] = [],
 ) {
   const template = templates.find((item) => item.service === service);
-  return template?.mentionHelp?.trim() || '';
+  if (template) {
+    return template.mentionHelp?.trim() || '';
+  }
+  return getServicePresentation(service)?.mentionHelp || '';
 }
 
 export function hasAlertWebhookMentionSupportFromTemplates(
@@ -987,7 +940,11 @@ export function hasAlertWebhookMentionSupportFromTemplates(
   templates: AlertWebhookTemplate[] = [],
 ) {
   const template = templates.find((item) => item.service === service);
-  return Boolean(template?.mentionPlaceholder?.trim() || template?.mentionHelp?.trim());
+  if (template) {
+    return Boolean(template.mentionPlaceholder?.trim() || template.mentionHelp?.trim());
+  }
+  const fallback = getServicePresentation(service);
+  return Boolean(fallback?.mentionPlaceholder || fallback?.mentionHelp);
 }
 
 export function getAlertWebhookCustomFieldPresets(service: string) {
@@ -1015,7 +972,9 @@ export function isAlertWebhookCustomFieldSatisfiedByHeaders(
   if (service.trim().toLowerCase() !== 'pagerduty' || fieldKey !== 'routing_key') {
     return false;
   }
-  return headers.some((header) => header.key === 'routing_key' && Boolean(header.value.trim()));
+  return headers.some(
+    (header) => header.key.trim() === 'routing_key' && Boolean(header.value.trim()),
+  );
 }
 
 export function getAlertWebhookCustomFieldInputs(
@@ -1072,18 +1031,6 @@ export function normalizeAlertWebhookCustomFields(
   return normalized;
 }
 
-export function getAlertWebhookSetupInstructionsTitle() {
-  return ALERT_WEBHOOK_SETUP_INSTRUCTIONS_TITLE;
-}
-
-export function getAlertWebhookNamePlaceholder(templateName?: string) {
-  return templateName || ALERT_WEBHOOK_NAME_PLACEHOLDER;
-}
-
-export function getAlertWebhookUrlPlaceholder(urlPattern?: string) {
-  return urlPattern || ALERT_WEBHOOK_URL_PLACEHOLDER;
-}
-
 export function getAlertWebhookSummaryLabel(enabledCount: number, totalCount: number) {
   return `${enabledCount} of ${totalCount} webhooks enabled`;
 }
@@ -1101,10 +1048,6 @@ export function getAlertWebhookTestLabel(isTesting: boolean, ascii = false) {
     return ALERT_WEBHOOK_TEST_LABEL;
   }
   return ascii ? ALERT_WEBHOOK_TESTING_ASCII_LABEL : ALERT_WEBHOOK_TESTING_LABEL;
-}
-
-export function getAlertWebhookSubmitLabel(isEditing: boolean) {
-  return isEditing ? ALERT_WEBHOOK_UPDATE_LABEL : ALERT_WEBHOOK_ADD_LABEL;
 }
 
 export function getAlertWebhookTestFailure() {

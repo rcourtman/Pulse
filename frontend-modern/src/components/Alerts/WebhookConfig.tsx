@@ -96,8 +96,8 @@ export function WebhookConfig(props: WebhookConfigProps) {
       <Show when={canWrite() && state.adding()}>
         <WebhookConfigForm
           editingId={state.editingId}
-          originalUrl={state.originalUrl}
           formData={state.formData}
+          formValidation={state.formValidation}
           setFormData={state.setFormData}
           templates={state.templates}
           currentTemplate={state.currentTemplate}
