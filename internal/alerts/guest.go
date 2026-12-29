@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -62,24 +63,7 @@ func (m *Manager) ReevaluateGuestAlert(guest any, guestID string) {
 			trackingKey = alertID
 		}
 
-		// Get the threshold for this metric
-		var threshold *HysteresisThreshold
-		switch metricType {
-		case "cpu":
-			threshold = thresholds.CPU
-		case "memory":
-			threshold = thresholds.Memory
-		case "disk":
-			threshold = thresholds.Disk
-		case "diskRead":
-			threshold = thresholds.DiskRead
-		case "diskWrite":
-			threshold = thresholds.DiskWrite
-		case "networkIn":
-			threshold = thresholds.NetworkIn
-		case "networkOut":
-			threshold = thresholds.NetworkOut
-		}
+		threshold := getThresholdForMetric(thresholds, metricType)
 
 		// If threshold is disabled or doesn't exist, clear the alert
 		if threshold == nil || threshold.Trigger <= 0 {
@@ -131,7 +115,7 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 	m.judgeSilentHostAgentsOfGuest(snapshot)
 	if disableAllGuests {
 		log.Debug().Msg("checkGuest: all guest alerts disabled")
-		if cleared := m.suppressGuestAlerts(snapshot.ID); cleared {
+		if cleared := m.suppressGuestAlertsWithOptions(snapshot.ID, false); cleared {
 			m.saveActiveAlertsAsync("all guest alerts disabled")
 		}
 		return
@@ -839,6 +823,19 @@ func applyRelaxedGuestThresholds(cfg ThresholdConfig) ThresholdConfig {
 }
 
 func (m *Manager) suppressGuestAlerts(guestID string) bool {
+	return m.suppressGuestAlertsWithOptions(guestID, true)
+}
+
+func deleteGuestTrackingKeys[V any](entries map[string]V, guestID string, includeRecovery bool) {
+	maps.DeleteFunc(entries, func(key string, _ V) bool {
+		if !strings.HasPrefix(key, guestID) {
+			return false
+		}
+		return includeRecovery || (!strings.Contains(key, "-backup-age") && !strings.Contains(key, "/snapshot:"))
+	})
+}
+
+func (m *Manager) suppressGuestAlertsWithOptions(guestID string, includeRecovery bool) bool {
 	var clears alertClearDiagnostics
 	m.mu.Lock()
 	defer func() {
@@ -851,7 +848,9 @@ func (m *Manager) suppressGuestAlerts(guestID string) bool {
 	for storageKey, alert := range m.activeAlerts {
 		alertID := effectiveAlertID(alert, storageKey)
 		trackingKey := canonicalTrackingKeyForAlert(alert)
-		if alert == nil {
+		if alert == nil || IsSystemAlert(alert) || IsRequestedAlertType(alert.Type) ||
+			alert.Type == packageUpdateAlert || availabilityCheckOfAlert(alert) != "" ||
+			(!includeRecovery && (alert.Type == "backup-age" || alert.Type == "snapshot-age")) {
 			continue
 		}
 		if alert.ResourceID == guestID || strings.HasPrefix(alert.ResourceID, guestID+"/") || strings.HasPrefix(alertID, guestID) ||
@@ -864,35 +863,22 @@ func (m *Manager) suppressGuestAlerts(guestID string) bool {
 		}
 	}
 
-	pendingDiskResources := make(map[string]struct{})
 	if m.core != nil {
 		m.core.DropPendingForResource(guestID)
 		for _, rid := range m.core.PendingResourceIDs() {
 			if strings.HasPrefix(rid, guestID+"-disk-") || guestDiskAlertBelongsToGuest(rid, guestID) {
-				pendingDiskResources[rid] = struct{}{}
+				m.core.DropPendingForResource(rid)
 			}
 		}
-		for rid := range pendingDiskResources {
-			m.core.DropPendingForResource(rid)
-		}
 	}
-	for key := range m.recentAlerts {
-		if strings.HasPrefix(key, guestID) {
-			delete(m.recentAlerts, key)
-		}
-	}
-	for key := range m.suppressedUntil {
-		if strings.HasPrefix(key, guestID) {
-			delete(m.suppressedUntil, key)
-		}
-	}
-	for key := range m.alertRateLimit {
-		if strings.HasPrefix(key, guestID) {
-			delete(m.alertRateLimit, key)
-		}
-	}
+	deleteGuestTrackingKeys(m.recentAlerts, guestID, includeRecovery)
+	deleteGuestTrackingKeys(m.suppressedUntil, guestID, includeRecovery)
+	deleteGuestTrackingKeys(m.alertRateLimit, guestID, includeRecovery)
 
 	for key, pending := range m.intentPending {
+		if pending.Signal == string(AlertIntentSignalAvailability) {
+			continue
+		}
 		if pending.ResourceID == guestID ||
 			strings.HasPrefix(pending.ResourceID, guestID+"/") ||
 			strings.HasPrefix(pending.ResourceID, guestID+"-disk-") ||

@@ -53,16 +53,14 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 	m.mu.RLock()
 	enabled := m.config.Enabled
 	disableAllStorage, _ := m.alertPolicyTypeSwitchesNoLock("storage")
+	disableAllPBS, _ := m.alertPolicyTypeSwitchesNoLock("pbs")
 	disableAllKubernetes, _ := m.alertPolicyTypeSwitchesNoLock("k8s-node")
 	disableAllTrueNAS, _ := m.alertPolicyTypeSwitchesNoLock("truenas-system")
 	disableAllVMware, _ := m.alertPolicyTypeSwitchesNoLock("vmware-host")
-	var disabledOverrides map[string]struct{}
+	disabledOverrides := map[string]bool{}
 	for id, override := range m.config.Overrides {
 		if override.Disabled {
-			if disabledOverrides == nil {
-				disabledOverrides = make(map[string]struct{})
-			}
-			disabledOverrides[id] = struct{}{}
+			disabledOverrides[id] = true
 		}
 	}
 	m.mu.RUnlock()
@@ -115,21 +113,19 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 				continue
 			}
 
-			if alertType, ok := unifiedAlertResourceType(resource); ok {
-				if disableAllKubernetes && isUnifiedKubernetesAlertType(alertType) {
+			if incident.Provider != string(unifiedresources.SourceAvailability) {
+				if alertType, ok := unifiedAlertResourceType(resource); ok &&
+					((disableAllKubernetes && isUnifiedKubernetesAlertType(alertType)) ||
+						(disableAllTrueNAS && isUnifiedTrueNASAlertType(alertType)) ||
+						(disableAllVMware && isUnifiedVMwareAlertType(alertType))) {
 					continue
 				}
-				if disableAllTrueNAS && isUnifiedTrueNASAlertType(alertType) {
-					continue
-				}
-				if disableAllVMware && isUnifiedVMwareAlertType(alertType) {
+				if (disableAllStorage && (resource.Type == unifiedresources.ResourceTypeStorage || resource.Type == unifiedresources.ResourceTypePhysicalDisk || resource.Type == unifiedresources.ResourceTypeCeph)) ||
+					(disableAllPBS && resource.Type == unifiedresources.ResourceTypePBS) {
 					continue
 				}
 			}
-			if disableAllStorage && (resource.Type == unifiedresources.ResourceTypeStorage || resource.Type == unifiedresources.ResourceTypePhysicalDisk) {
-				continue
-			}
-			if _, disabled := disabledOverrides[spec.ResourceID]; disabled {
+			if ident, ok := parseCanonicalGuestKey(spec.ResourceID); disabledOverrides[spec.ResourceID] || (ok && disabledOverrides[clusteredGuestOverrideKey(ident)]) {
 				continue
 			}
 			if shouldSuppressCanonicalUnifiedIncidentSpec(spec, providerSpecsByResource) {
