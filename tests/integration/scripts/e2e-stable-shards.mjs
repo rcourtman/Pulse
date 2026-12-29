@@ -131,22 +131,37 @@ function resolveReadOnlyParallelConfig(weightsData, specs, totalShards) {
   if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return null;
 
   const targetTotalShards = Number(cfg.totalShards);
-  const shard = Number(cfg.shard);
   const workers = Number(cfg.workers);
   const specList = Array.isArray(cfg.specs) ? cfg.specs : [];
+  const rawShards = Array.isArray(cfg.shards)
+    ? cfg.shards
+    : cfg.shard !== undefined
+      ? [cfg.shard]
+      : [];
 
   if (
     !Number.isInteger(targetTotalShards) ||
     targetTotalShards !== totalShards ||
-    !Number.isInteger(shard) ||
-    shard < 1 ||
-    shard > totalShards ||
     !Number.isInteger(workers) ||
     workers < 2 ||
+    rawShards.length === 0 ||
+    rawShards.length >= totalShards ||
     specList.length === 0
   ) {
     return null;
   }
+
+  const shardIndices = [];
+  const shardIndexSet = new Set();
+  for (const rawShard of rawShards) {
+    const shard = Number(rawShard);
+    if (!Number.isInteger(shard) || shard < 1 || shard > totalShards || shardIndexSet.has(shard - 1)) {
+      return null;
+    }
+    shardIndexSet.add(shard - 1);
+    shardIndices.push(shard - 1);
+  }
+  shardIndices.sort((a, b) => a - b);
 
   const specSet = new Set(specs);
   const readOnlySet = new Set();
@@ -156,10 +171,10 @@ function resolveReadOnlyParallelConfig(weightsData, specs, totalShards) {
     }
     readOnlySet.add(spec);
   }
-  if (readOnlySet.size === 0 || readOnlySet.size >= specs.length) {
+  if (readOnlySet.size < shardIndices.length || readOnlySet.size >= specs.length) {
     return null;
   }
-  return { shardIndex: shard - 1, workers, readOnlySet };
+  return { shardIndices, shardIndexSet, workers, readOnlySet };
 }
 
 export function partitionStableSpecs(specs, weightsData, totalShards) {
@@ -191,7 +206,9 @@ export function partitionStableSpecs(specs, weightsData, totalShards) {
 
   const parallelCfg = resolveReadOnlyParallelConfig(weightsData, specs, totalShards);
   if (parallelCfg) {
-    shardWorkers[parallelCfg.shardIndex] = parallelCfg.workers;
+    for (const shardIndex of parallelCfg.shardIndices) {
+      shardWorkers[shardIndex] = parallelCfg.workers;
+    }
   }
 
   for (const item of weighted) {
@@ -199,8 +216,18 @@ export function partitionStableSpecs(specs, weightsData, totalShards) {
       const effectiveWeight = item.weight / parallelCfg.workers;
       totalWeight += effectiveWeight;
       if (effectiveWeight > maxWeight) maxWeight = effectiveWeight;
-      buckets[parallelCfg.shardIndex].push(item.spec);
-      loads[parallelCfg.shardIndex] += effectiveWeight;
+      let bestIndex = -1;
+      for (const i of parallelCfg.shardIndices) {
+        if (
+          bestIndex === -1 ||
+          loads[i] < loads[bestIndex] ||
+          (loads[i] === loads[bestIndex] && buckets[i].length < buckets[bestIndex].length)
+        ) {
+          bestIndex = i;
+        }
+      }
+      buckets[bestIndex].push(item.spec);
+      loads[bestIndex] += effectiveWeight;
       continue;
     }
 
@@ -209,7 +236,7 @@ export function partitionStableSpecs(specs, weightsData, totalShards) {
 
     let bestIndex = -1;
     for (let i = 0; i < totalShards; i += 1) {
-      if (parallelCfg && i === parallelCfg.shardIndex) continue;
+      if (parallelCfg && parallelCfg.shardIndexSet.has(i)) continue;
       if (
         bestIndex === -1 ||
         loads[i] < loads[bestIndex] ||
