@@ -735,11 +735,10 @@ export function AppLayout(props: AppLayoutProps) {
       // Without AI, and with nothing asked of it, Patrol needs no tab (#905). The
       // route itself stays reachable for links and the settings handoff.
       // A new install leaves it out until somebody adds it or it has found something.
-      ...((
-        pageWaitsToBeAdded('patrol')
-          ? patrolFindingCount() > 0
-          : showsPatrolTab() || pageWasAdded('patrol')
-      )
+      ...(hasSettingsAccess() &&
+      (pageWaitsToBeAdded('patrol')
+        ? patrolFindingCount() > 0
+        : showsPatrolTab() || pageWasAdded('patrol'))
         ? [
             {
               id: 'ai' as const,

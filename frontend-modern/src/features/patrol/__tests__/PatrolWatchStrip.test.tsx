@@ -103,7 +103,10 @@ describe('PatrolWatchStrip', () => {
 
     setWatches(0, watch('a', 'vm-1', 'tripped'));
     expect(screen.getByRole('status')).toHaveTextContent('Patrol flagged 1 resource.');
-    expect(screen.getByRole('link', { name: 'Open Patrol' })).toHaveAttribute('href', '/patrol');
+    expect(screen.getByRole('link', { name: 'Open Patrol' })).toHaveAttribute(
+      'href',
+      '/patrol/protection',
+    );
     setWatches(0, watch('a', 'vm-1', 'unknown'));
     expect(container).toBeEmptyDOMElement();
 
@@ -138,12 +141,43 @@ describe('PatrolWatchStrip', () => {
     renderStrip(ids);
     expect(screen.getByRole('status')).toHaveTextContent('Patrol flagged 1 resource.');
     expect(screen.getByTestId('patrol-notice')).toHaveClass('bg-amber-50');
-    expect(screen.getByRole('link', { name: 'Open Patrol' })).toHaveAttribute('href', '/patrol');
+    expect(screen.getByRole('link', { name: 'Open Patrol' })).toHaveAttribute(
+      'href',
+      '/patrol/protection',
+    );
     setIds(['vm-2', 'elsewhere']);
     expect(screen.getByRole('status')).toHaveTextContent('Patrol flagged 2 resources.');
     setIds(['vm-1']);
     expect(screen.queryByTestId('patrol-watch-strip')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('links to instructions only while watches are the sole warning on this page', () => {
+    mocks.all = [watch('a', 'vm-1', 'tripped')];
+    const [rounds, setRounds] = createStore<typeof mocks.rounds>({
+      elsewhere: { state: 'attention', issues: [{ summary: 'Slow disk.' }] },
+    });
+    const [findings, setFindings] = createStore<typeof mocks.findings>([
+      { resourceId: 'elsewhere', status: 'active', title: 'A backup failed.' },
+    ]);
+    mocks.rounds = rounds;
+    mocks.findings = findings;
+    renderStrip();
+    const link = screen.getByRole('link', { name: 'Open Patrol' });
+    link.focus();
+    expect(link).toHaveAttribute('href', '/patrol/protection');
+
+    setRounds('vm-1', { state: 'attention', issues: [{ summary: 'Slow disk.' }] });
+    expect(link).toHaveAttribute('href', '/patrol');
+    expect(screen.getByRole('status')).toHaveTextContent('Patrol flagged 1 resource.');
+    setRounds('vm-1', { state: 'ok', issues: [{ summary: 'Slow disk.', accepted: true }] });
+    expect(link).toHaveAttribute('href', '/patrol/protection');
+    setFindings(1, { resourceId: 'vm-2', status: 'active', title: 'A backup failed.' });
+    expect(link).toHaveAttribute('href', '/patrol');
+    expect(screen.getByRole('status')).toHaveTextContent('Patrol flagged 2 resources.');
+    setFindings(1, 'status', 'resolved');
+    expect(link).toHaveAttribute('href', '/patrol/protection');
+    expect(link).toHaveFocus();
   });
 
   it('shows an active finding on this page until resolved, even without rounds or watches', () => {

@@ -11,7 +11,12 @@ import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { patrolWatchStore } from '@/stores/patrolWatches';
 import { createLocalStorageBooleanSignal } from '@/utils/localStorage';
 import { showError, showSuccess } from '@/utils/toast';
-import { patrolPresenceFor, usePatrolPresence } from './patrolPresence';
+import {
+  activePatrolFindings,
+  describePatrolPresence,
+  patrolPresenceFor,
+  usePatrolPresence,
+} from './patrolPresence';
 import { sessionCanManagePatrolObjectives } from './patrolSessionAccess';
 import { countPatrolWatches, describePatrolWatchCount } from './patrolWatchPresentation';
 import { buildPatrolWorkspacePath } from './patrolWorkspaceRouting';
@@ -133,6 +138,14 @@ export const PatrolWatchStrip: Component<{ resourceIds: readonly string[] }> = (
     introductionPending('patrolWithoutAI') &&
     !presentationPolicyIsReadOnly();
   const canOpen = () => !kioskMode() && sessionCanReadSettings();
+  // A tripped watch can mask a round issue or finding on the same resource.
+  // Keep Overview for mixed warnings. Only instructions explain a watch alone.
+  const watchOnly = () =>
+    watches().attention > 0 &&
+    !activePatrolFindings().some((finding) => here().has(finding.resourceId)) &&
+    !props.resourceIds.some(
+      (id) => describePatrolPresence([], patrolRoundsStore.forResource(id))?.tone === 'attention',
+    );
 
   return (
     <Show
@@ -162,7 +175,7 @@ export const PatrolWatchStrip: Component<{ resourceIds: readonly string[] }> = (
               </p>
               <Show when={canOpen()}>
                 <A
-                  href={buildPatrolWorkspacePath('inbox')}
+                  href={buildPatrolWorkspacePath(watchOnly() ? 'protection' : 'inbox')}
                   class="inline-flex min-h-11 items-center font-medium underline underline-offset-2 sm:min-h-0"
                 >
                   Open Patrol

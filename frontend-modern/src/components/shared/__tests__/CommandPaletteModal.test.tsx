@@ -64,6 +64,34 @@ describe('CommandPaletteModal', () => {
     aiAvailabilityStore.setEnabled(true);
   });
 
+  it('only offers and opens Patrol while the session can visit the page', () => {
+    const [hasSettingsAccess, setAccess] = createSignal(false);
+    const [kioskMode, setKiosk] = createSignal(false);
+    render(() => (
+      <CommandPaletteModal
+        isOpen={true}
+        onClose={vi.fn()}
+        platformVisibility={platformVisibility}
+        hasSettingsAccess={hasSettingsAccess}
+        kioskMode={kioskMode}
+      />
+    ));
+    const input = screen.getByPlaceholderText('Find a page, machine, IP or tag...');
+    fireEvent.input(input, { target: { value: 'patrol' } });
+    const patrol = () => screen.queryByRole('option', { name: /Go to Patrol/ });
+    expect(patrol()).toBeNull();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    setAccess(true);
+    expect(patrol()).toHaveTextContent('g r');
+    setKiosk(true);
+    expect(patrol()).toBeNull();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigateMock).not.toHaveBeenCalled();
+    setKiosk(false);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigateMock).toHaveBeenCalledExactlyOnceWith('/patrol');
+  });
+
   it('finds Software updates by what people call it', () => {
     render(() => (
       <CommandPaletteModal
