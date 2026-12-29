@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "be624da0071a417197ab4f6b0c1509a611081e09",
+  "verified_at": "2026-12-29T23:23:51Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts": "c942abd4ec64cf0c8aed2a5399b3b51bbd2198db800dee30dbb1c33c4784ca67",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "edcbfa2f2cbed879f042766fb13e6f0679aeb1a27038bb5d7b7559fce633a85a",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts": "70829124f80ed50009128bb8e3af7912fca88cef79483d78279e41c2d3b91924"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/proxmox/backups/date",
+    "/proxmox/replication",
+    "/proxmox/overview",
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Synthetic PBS inventory loading, protected workloads, empty results and recovery after a fresh poll.",
+    "Same-named PVE and PBS sources at 18m and 21m, fresh linked agent and a reported health age of 9m.",
+    "The group, datastore and expanded server labels agreed at 21m, advanced to 22m and returned to Healthy together.",
+    "Failed PBS collection with a dated reading and a zero timestamp, offline and degraded connections without poll badges, pending and healthy servers.",
+    "Stale and failed replication jobs, PVE overview and a 26m Docker host reading before recovery."
+  ],
+  "interactions": [
+    "Inspected Chromium screenshots and accessibility trees on desktop, touch tablet and dark touch phone. Checked scrolling, wrapping and page width.",
+    "Expanded notices, opened a datastore and its server, changed history to one hour and inspected failed and undated polls.",
+    "Advanced the clock with the server open. Checked that focus and the same status indicator survived the tick and WebSocket recovery.",
+    "Reset an empty search, filtered by poll failure, opened coverage and dated restore points and reloaded coverage after recovery.",
+    "Used pointer, touch, Enter and Escape. Checked focus return from backup and replication rows."
+  ]
+}

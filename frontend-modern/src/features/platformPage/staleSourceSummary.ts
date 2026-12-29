@@ -6,7 +6,7 @@ import {
   hasUnrelatedImpairedSourceFor,
 } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
-import { getResourceStaleness } from './resourceStaleness';
+import { getResourceStaleness, parseValidStaleTimestampMs } from './resourceStaleness';
 
 // Which resources a page's stale notice is about, and when the provider last
 // delivered each one. A notice that only says "some readings are stale" leaves
@@ -31,14 +31,8 @@ export const STALE_SOURCE_ITEMS_NAMED = 3;
 // The provider source's own last delivery for a resource. The resource's
 // overall last-seen time is not used: a linked agent keeps that current while
 // the provider poll is silent.
-export const getSourceLastReadingMs = (resource: Resource, source: string): number | null => {
-  const lastSeen = getResourceSourceStatus(resource, source)?.lastSeen;
-  if (typeof lastSeen !== 'string' || !lastSeen.trim()) return null;
-  const ms = Date.parse(lastSeen);
-  // Go encodes a never-set time as year 1; treat anything before 2000 as unset.
-  if (!Number.isFinite(ms) || ms < Date.UTC(2000, 0, 1)) return null;
-  return ms;
-};
+export const getSourceLastReadingMs = (resource: Resource, source: string): number | null =>
+  parseValidStaleTimestampMs(getResourceSourceStatus(resource, source)?.lastSeen);
 
 const REPORTED_AGE_UNIT_MS: Record<string, number> = {
   s: 1_000,
