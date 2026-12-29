@@ -360,6 +360,15 @@ export function TrueNASTableFrame<TStatus extends string>(props: {
   body: JSX.Element;
 }) {
   const noun = () => props.rowNoun;
+  // The toolbar also reads these options on click. An inline JSX conditional
+  // would create a Solid memo outside the component owner on every selection.
+  const statusOptions = () =>
+    props.precounted
+      ? props.statusOptions
+      : withPlatformStatusCounts(
+          props.statusOptions,
+          props.countForStatus ?? props.tableState.countForStatus,
+        );
   const hasActiveFilters = () =>
     props.hasActiveFilters ?? props.tableState.hasActiveFilters?.() ?? false;
   const resetFilters = () => {
@@ -394,14 +403,7 @@ export function TrueNASTableFrame<TStatus extends string>(props: {
             searchSuggestions={props.tableState.searchSuggestions}
             status={props.tableState.status()}
             onStatusChange={props.tableState.setStatus}
-            statusOptions={
-              props.precounted
-                ? props.statusOptions
-                : withPlatformStatusCounts(
-                    props.statusOptions,
-                    props.countForStatus ?? props.tableState.countForStatus,
-                  )
-            }
+            statusOptions={statusOptions()}
             filters={props.filters}
             visible={props.tableState.visible()}
             total={props.tableState.total()}
