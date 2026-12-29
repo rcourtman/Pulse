@@ -152,14 +152,13 @@ webhook (service **Telegram** with no custom template) handles both for you:
 - A single alert whose message is too long is shortened with `…` in Telegram.
   The alert itself is unchanged in Pulse.
 
-These protections do not apply in three cases:
+Pulse does not escape or shorten text from a custom template. It does not
+split a group **to fit the length limit** if you use a custom template, if the
+URL contains placeholders (`{{`) that could change the chat, or if Pulse has
+already tried to send the group.
 
-- **A custom template.** Pulse sends exactly what your template renders. It does
-  not escape, split or shorten the text.
-- **A URL containing template placeholders (`{{`).** The URL can choose a
-  different chat for each group, so the group is not split.
-- **A delivery that was already attempted.** Retrying an old failed or parked
-  group sends it with its original membership. It is not split afterwards.
+If Telegram returns HTTP 400, [Pulse can split a rejected group][rejections]
+even when the message was short. This starts in `v6.12.0`.
 
 To send your own Telegram format, add a **Generic** webhook with the same
 `sendMessage?chat_id=...` URL, because only Generic shows the custom template
@@ -184,8 +183,10 @@ short.
 
 Discord rejects a whole webhook message with HTTP 400 when any embed field
 name or value is empty, or when an embed exceeds Discord's character or count
-limits. Pulse records HTTP 400 as a terminal `rejected` failure that retries
-cannot fix. On releases through `v6.11.0`, Pulse's own system alerts (such as
+limits.
+See [how Pulse handles rejected groups][rejections].
+
+On releases through `v6.11.0`, Pulse's own system alerts (such as
 stalled monitoring, watchdog, notification delivery, or metrics persistence
 alerts, which have no node) could send an empty Node field, and large grouped
 alerts could overrun Discord's 4,096-character description limit.
@@ -220,9 +221,10 @@ shortening oversized embeds.
 Pushover rejects a whole Messages API request with HTTP 400 when `device` is
 invalid or unknown for the user, `timestamp` is not a Unix integer, `message`
 is blank or longer than 1,024 characters, `title`, `url`, or `url_title` exceed
-their limits, or emergency `priority: 2` omits `retry` and `expire`. Pulse
-records HTTP 400 as a terminal `rejected` failure that retries cannot fix. On
-releases through `v6.11.0`, the built-in Pushover template sent the resource
+their limits, or emergency `priority: 2` omits `retry` and `expire`.
+See [how Pulse handles rejected groups][rejections].
+
+On releases through `v6.11.0`, the built-in Pushover template sent the resource
 name as `device` when no `device` custom field was set, sent an RFC3339
 timestamp string instead of a Unix integer, omitted configured `device` values
 on resolved alerts, and had no length fitting or emergency `retry`/`expire`
@@ -264,8 +266,8 @@ fields.
 
 Slack Incoming Webhooks reject a whole Block Kit payload with HTTP 400
 (`invalid_blocks` or `no_text`) when any block exceeds Slack's character or
-element caps or contains an empty text object. Pulse records HTTP 400 as a
-terminal `rejected` failure that retries cannot fix.
+element caps or contains an empty text object.
+See [how Pulse handles rejected groups][rejections].
 
 Starting in `v6.12.0`, every **Slack** webhook send (live, grouped, resolved,
 and **Test**, with either the built-in format or a custom template) is fitted
@@ -296,8 +298,8 @@ or shortening oversized blocks.
 PagerDuty Events API v2 rejects a request with HTTP 400 when `payload.summary`
 is blank or longer than 1,024 characters, `payload.source` is blank,
 `dedup_key` exceeds 255 characters, or `client_url` or `links[].href` is blank
-or not a valid HTTP(S) URL. Pulse records HTTP 400 as a terminal `rejected`
-failure that retries cannot fix.
+or not a valid HTTP(S) URL.
+See [how Pulse handles rejected groups][rejections].
 
 Starting in `v6.12.0`, every **PagerDuty** webhook send (live, grouped,
 resolved, and **Test**, with either the built-in format or a custom template)
@@ -369,8 +371,7 @@ UTF-8 and no larger than the server's `message-size-limit`, which defaults to
 4,096 bytes. A larger body becomes a file attachment instead. On ntfy.sh the
 phone then shows "You received a file: attachment.txt" rather than the alert.
 A self-hosted server without an attachment cache rejects the publish with
-HTTP 400, which Pulse records as a terminal `rejected` failure that retries
-cannot fix.
+HTTP 400. See [how Pulse handles rejected groups][rejections].
 
 Every **ntfy** webhook send (single, grouped, resolved, and **Test**, with
 either the built-in format or a custom template) is fitted to that default
@@ -496,14 +497,18 @@ window to reopen instead of burning retry attempts in the same minute.
 
 | Observed failure | Automatic queue behaviour |
 | --- | --- |
-| Authentication, configuration or rejected request (most HTTP 4xx, including 400, 401 and 403) | Stops as soon as this failure is classified, even with attempts left; retains the delivery as a terminal failure. |
+| Authentication, configuration or rejected request (most HTTP 4xx, including 400, 401 and 403) | No automatic retry of the same request. Pulse keeps the failure unless it splits a rejected group as described below. |
 | HTTP 408, 421, 423, 425 or 429; HTTP 5xx; connectivity or unknown failure | Can retry with backoff while the saved attempt budget remains; exhaustion retains a terminal failure. |
 | TLS failure (certificate trust, expiry, hostname or HTTP-on-HTTPS mismatch) | Stops as soon as this failure is classified, even with attempts left. Retains the delivery as a terminal failure. Fix the server certificate or TLS settings rather than retrying, and do not disable verification. |
 
-Starting in `v6.12.0`, when a receiver rejects a grouped webhook with HTTP 400,
-413 or 422, Pulse splits the group and sends the smaller parts, so one alert the
-receiver won't accept doesn't stop the others. After eight splits, any part that
-is still rejected stops as a terminal failure.
+**Rejected groups.** From `v6.12.0`, if a receiver rejects a grouped webhook
+with HTTP 400, 413 or 422, Pulse splits the group and sends the smaller parts.
+That way, other alerts can still get through. A rejected single alert stops
+immediately. After eight splits across the original group, any part still
+rejected stops as a terminal failure. Check **Alerts → Notifications** to see
+which parts failed before you retry.
+
+[rejections]: WEBHOOKS.md#retries-and-retained-failures
 
 HTTP responses map to failure classes directly: `401`, `403`, and `407` record
 `authentication`, `402` records `configuration`, `408` and `421` record
