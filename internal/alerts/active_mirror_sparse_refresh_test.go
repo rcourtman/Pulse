@@ -13,6 +13,27 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
+// waitForActiveAlertsSaveIdle waits until any background saveActiveAlertsAsync
+// worker queued by setup mutations (such as checkPBSOffline or AcknowledgeAlert)
+// has finished so later filesystem/store assertions and fault injection run
+// deterministically without racing an in-flight async checkpoint.
+func waitForActiveAlertsSaveIdle(t *testing.T, m *Manager) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		m.stopMu.RLock()
+		idle := !m.activeSaveRunning && !m.activeSavePending
+		m.stopMu.RUnlock()
+		if idle {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for async active alert save worker to become idle")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 // Refreshing one of many open outages updates SQLite sparsely without rewriting
 // active-alerts.json on every poll, while preserving crash recovery from SQLite,
 // immediate mirror updates on structural changes, full mirror flush on clean
@@ -55,6 +76,7 @@ func TestSteadyOutageRefreshSkipsMirrorRewriteAndPreservesSafety(t *testing.T) {
 	if err := m.AcknowledgeAlert(ackTargetID, "operator"); err != nil {
 		t.Fatalf("AcknowledgeAlert(%s): %v", ackTargetID, err)
 	}
+	waitForActiveAlertsSaveIdle(t, m)
 	if err := m.SaveActiveAlerts(); err != nil {
 		t.Fatalf("baseline SaveActiveAlerts: %v", err)
 	}
@@ -153,6 +175,7 @@ func TestSteadyOutageRefreshSkipsMirrorRewriteAndPreservesSafety(t *testing.T) {
 	if err := crashRestarted.AcknowledgeAlert(secondAckID, "second-op"); err != nil {
 		t.Fatalf("AcknowledgeAlert(%s): %v", secondAckID, err)
 	}
+	waitForActiveAlertsSaveIdle(t, crashRestarted)
 	if err := crashRestarted.SaveActiveAlerts(); err != nil {
 		t.Fatalf("SaveActiveAlerts after structural change: %v", err)
 	}
@@ -221,6 +244,7 @@ func TestSteadyRefreshStillRepairsTamperedMirrorAndFallsBackOnSQLiteFailure(t *t
 		for range 3 {
 			m.checkPBSOffline(pbs)
 		}
+		waitForActiveAlertsSaveIdle(t, m)
 		if err := m.SaveActiveAlerts(); err != nil {
 			t.Fatalf("baseline SaveActiveAlerts: %v", err)
 		}
@@ -263,6 +287,7 @@ func TestSteadyRefreshStillRepairsTamperedMirrorAndFallsBackOnSQLiteFailure(t *t
 		for range 3 {
 			m.checkPBSOffline(pbs)
 		}
+		waitForActiveAlertsSaveIdle(t, m)
 		if err := m.SaveActiveAlerts(); err != nil {
 			t.Fatalf("baseline SaveActiveAlerts: %v", err)
 		}
@@ -271,6 +296,9 @@ func TestSteadyRefreshStillRepairsTamperedMirrorAndFallsBackOnSQLiteFailure(t *t
 		store := m.eventLogStore()
 		if store == nil {
 			t.Fatal("event log store unavailable")
+		}
+		if m.activeStateDegraded() {
+			t.Fatal("manager entered degraded state before SQLite close")
 		}
 		store.Close()
 
