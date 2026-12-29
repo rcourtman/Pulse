@@ -4,7 +4,10 @@ import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
 import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
 import {
+  getAlertOverviewAcknowledgedToggleLabel,
   getAlertOverviewBulkAcknowledgeLabel,
+  getAlertOverviewGroupAcknowledgeLabel,
+  getAlertOverviewGroupDisclosureLabel,
   getAlertOverviewPrimaryActionLabel,
 } from '@/utils/alertOverviewPresentation';
 
@@ -18,12 +21,16 @@ type BulkAcknowledgeResult = {
 };
 
 const getDeliveryDiagnoses = vi.fn<() => Promise<AlertDeliveryDiagnosis[]>>();
+const acknowledge = vi.fn<(alertIdentifier: string) => Promise<void>>();
 const bulkAcknowledge = vi.fn<(alertIdentifiers: string[]) => Promise<BulkAcknowledgeResult>>();
 
 vi.mock('@/api/alerts', () => ({
   AlertsAPI: {
     get getDeliveryDiagnoses() {
       return getDeliveryDiagnoses;
+    },
+    get acknowledge() {
+      return acknowledge;
     },
     get bulkAcknowledge() {
       return bulkAcknowledge;
@@ -45,7 +52,7 @@ vi.mock('@/components/Alerts/InvestigateAlertButton', () => ({
 
 import { OverviewTab } from '../OverviewTab';
 
-function makeAlert(id: string): Alert {
+function makeAlert(id: string, overrides: Partial<Alert> = {}): Alert {
   return {
     id,
     resourceId: `vm-${id}`,
@@ -56,6 +63,7 @@ function makeAlert(id: string): Alert {
     startTime: new Date().toISOString(),
     acknowledged: false,
     node: 'node1',
+    ...overrides,
   } as Alert;
 }
 
@@ -92,6 +100,7 @@ describe('OverviewTab cards during a global acknowledgement', () => {
     setActiveLocale(DEFAULT_LOCALE);
     getDeliveryDiagnoses.mockReset();
     getDeliveryDiagnoses.mockResolvedValue([]);
+    acknowledge.mockReset();
     bulkAcknowledge.mockReset();
   });
 
@@ -159,5 +168,100 @@ describe('OverviewTab cards during a global acknowledgement', () => {
       { timeout: 500 },
     );
     expect(bulkAcknowledge).toHaveBeenCalledTimes(1);
+  });
+
+  it('locks group Acknowledge all during single-alert or global acknowledgement and keeps 44px phone touch targets', async () => {
+    vi.useFakeTimers();
+    try {
+      const singleAck = deferred<void>();
+      acknowledge.mockReturnValueOnce(singleAck.promise);
+      const activeAlerts = {
+        g1: makeAlert('g1', {
+          resourceId: 'vm-shared',
+          resourceName: 'db-primary',
+          type: 'cpu',
+          level: 'critical',
+        }),
+        g2: makeAlert('g2', {
+          resourceId: 'vm-shared',
+          resourceName: 'db-primary',
+          type: 'memory',
+          level: 'warning',
+        }),
+        other1: makeAlert('other1', {
+          resourceId: 'vm-other',
+          resourceName: 'worker-01',
+          type: 'disk',
+          level: 'warning',
+        }),
+        ack1: makeAlert('ack1', {
+          resourceId: 'vm-cache',
+          resourceName: 'cache-01',
+          acknowledged: true,
+        }),
+      };
+
+      render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
+
+      const headerToggle = screen.getByRole('button', {
+        name: getAlertOverviewAcknowledgedToggleLabel(true),
+      });
+      const globalAck = screen.getByRole('button', {
+        name: getAlertOverviewBulkAcknowledgeLabel(3, false),
+      });
+      const groupDisclosure = screen.getByRole('button', {
+        name: getAlertOverviewGroupDisclosureLabel({
+          count: 1,
+          correlated: false,
+          expanded: false,
+        }),
+      });
+      const groupAck = screen.getByRole('button', {
+        name: getAlertOverviewGroupAcknowledgeLabel(2),
+      }) as HTMLButtonElement;
+
+      for (const control of [headerToggle, globalAck, groupDisclosure, groupAck]) {
+        expect(control).toHaveClass('min-h-11', 'sm:min-h-0', 'focus-visible:ring-2');
+      }
+      expect(globalAck).toHaveAttribute('aria-busy', 'false');
+      expect(groupAck.disabled).toBe(false);
+      expect(groupAck).toHaveAttribute('aria-busy', 'false');
+
+      fireEvent.click(screen.getAllByRole('button', { name: acknowledgeLabel() })[0]);
+      expect(acknowledge).toHaveBeenCalledWith('g1');
+      expect(groupAck.disabled).toBe(true);
+      expect(groupAck).toHaveAttribute('aria-busy', 'true');
+
+      fireEvent.click(groupAck);
+      expect(bulkAcknowledge).not.toHaveBeenCalled();
+
+      singleAck.resolve(undefined);
+      await Promise.resolve();
+      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(groupAck.disabled).toBe(false);
+      expect(groupAck).toHaveAttribute('aria-busy', 'false');
+
+      const bulk = deferred<BulkAcknowledgeResult>();
+      bulkAcknowledge.mockReturnValueOnce(bulk.promise);
+      fireEvent.click(globalAck);
+      expect(globalAck).toHaveAttribute('aria-busy', 'true');
+      expect(groupAck.disabled).toBe(true);
+      expect(groupAck).toHaveAttribute('aria-busy', 'true');
+
+      bulk.resolve({
+        results: [
+          { alertIdentifier: 'g1', success: false },
+          { alertIdentifier: 'g2', success: false },
+          { alertIdentifier: 'other1', success: false },
+        ],
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(groupAck.disabled).toBe(false);
+      expect(globalAck).toHaveAttribute('aria-busy', 'false');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

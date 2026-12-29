@@ -7,24 +7,8 @@ export const ALERT_ADMINISTRATION_CLEAR_HISTORY_WARNING =
 export const ALERT_ADMINISTRATION_CLEAR_HISTORY_ERROR =
   'Error clearing alert history: Please check your connection and try again.';
 
-export function getAlertAdministrationClearHistoryLabel() {
-  return ALERT_ADMINISTRATION_CLEAR_HISTORY_LABEL;
-}
-
 export function getAlertAdministrationClearHistoryConfirmLabel(clearing = false) {
   return clearing
     ? ALERT_ADMINISTRATION_CLEAR_HISTORY_CLEARING_LABEL
     : ALERT_ADMINISTRATION_CLEAR_HISTORY_CONFIRM_LABEL;
-}
-
-export function getAlertAdministrationClearHistoryCancelLabel() {
-  return ALERT_ADMINISTRATION_CLEAR_HISTORY_CANCEL_LABEL;
-}
-
-export function getAlertAdministrationClearHistoryWarning() {
-  return ALERT_ADMINISTRATION_CLEAR_HISTORY_WARNING;
-}
-
-export function getAlertAdministrationClearHistoryError() {
-  return ALERT_ADMINISTRATION_CLEAR_HISTORY_ERROR;
 }

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/te
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Alert } from '@/types/api';
+import { eventBus } from '@/stores/events';
 import type { AlertOverviewState } from '../useAlertOverviewState';
 import type { AlertIncidentTimelineState } from '../useAlertIncidentTimelineState';
 
@@ -137,5 +138,99 @@ describe('AlertSnoozeAction', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('closes the snooze dialog and skips timeline reload when switching organizations mid-request', async () => {
+    let finishSnooze: (() => void) | undefined;
+    const handleSnooze = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSnooze = resolve;
+        }),
+    );
+    const loadIncidentTimeline = vi.fn().mockResolvedValue(undefined);
+    const state = {
+      snoozeProcessingAlerts: () => new Set<string>(),
+      processingAlerts: () => new Set<string>(),
+      handleSnooze,
+      handleUnsnooze: vi.fn(),
+    } as unknown as AlertOverviewState;
+    const timelineState = {
+      expandedIncidents: () => new Set(['cpu:vm/100']),
+      loadIncidentTimeline,
+    } as unknown as AlertIncidentTimelineState;
+
+    render(() => (
+      <AlertSnoozeAction alert={makeAlert()} state={state} timelineState={timelineState} />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Snooze' }));
+    const dialog = screen.getByRole('dialog', { name: 'Snooze this alert' });
+    fireEvent.click(within(dialog).getByRole('button', { name: /^For 1 hour\b/ }));
+    expect(handleSnooze).toHaveBeenCalledOnce();
+
+    eventBus.emit('org_switched', 'org-b');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    finishSnooze?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(loadIncidentTimeline).not.toHaveBeenCalled();
+  });
+
+  it('skips timeline reload when an in-flight resume settles after org_switched or unmount', async () => {
+    let finishUnsnooze: (() => void) | undefined;
+    const handleUnsnooze = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishUnsnooze = resolve;
+        }),
+    );
+    const loadIncidentTimeline = vi.fn().mockResolvedValue(undefined);
+    const snoozedAlert: Alert = {
+      ...makeAlert(),
+      operationalRecord: {
+        id: 'alert:cpu:vm/100',
+        canonicalSpecId: 'cpu',
+        subjectResourceId: 'vm/100',
+        state: 'suppressed',
+        severity: 'critical',
+        firstObservedAt: '2026-08-27T11:00:00Z',
+        lastObservedAt: '2026-08-27T11:59:00Z',
+        stateChangedAt: new Date(Date.now() - 60_000).toISOString(),
+        evidenceIds: [],
+        causeKey: 'cpu:vm/100',
+        relatedResourceIds: [],
+        suppression: {
+          at: new Date(Date.now() - 60_000).toISOString(),
+          by: 'admin',
+          reason: 'user_snooze',
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        },
+      },
+    };
+    const state = {
+      snoozeProcessingAlerts: () => new Set<string>(),
+      processingAlerts: () => new Set<string>(),
+      handleSnooze: vi.fn(),
+      handleUnsnooze,
+    } as unknown as AlertOverviewState;
+    const timelineState = {
+      expandedIncidents: () => new Set(['cpu:vm/100']),
+      loadIncidentTimeline,
+    } as unknown as AlertIncidentTimelineState;
+
+    const { unmount } = render(() => (
+      <AlertSnoozeAction alert={snoozedAlert} state={state} timelineState={timelineState} />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(handleUnsnooze).toHaveBeenCalledOnce();
+    unmount();
+
+    finishUnsnooze?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(loadIncidentTimeline).not.toHaveBeenCalled();
   });
 });
