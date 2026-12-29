@@ -4217,6 +4217,48 @@ func TestRootInstallScriptUpdateDiskHeadroomGrowsWithTheArchive(t *testing.T) {
 	}
 }
 
+func TestRootInstallAgentCopyFailureKeepsInstalledFiles(t *testing.T) {
+	script := `
+set -euo pipefail
+INSTALL_DIR="$1/live"
+GITHUB_REPO=rcourtman/Pulse
+mkdir -p "$1/release/bin" "$INSTALL_DIR/bin"
+for file in pulse-agent-linux-amd64 pulse-agent-linux-amd64.sshsig; do
+    echo old > "$INSTALL_DIR/bin/$file"
+    echo new > "$1/release/bin/$file"
+done
+print_success() { echo "claimed success"; }
+print_info() { :; }
+print_error() { echo "$*"; }
+chown() { :; }
+` + extractRootInstallShellFunction(t, "copy_unified_agent_binaries_from_dir") + `
+` + extractRootInstallShellFunction(t, "install_additional_agent_binaries") + `
+run_as_pulse() { shift; "$@"; }
+sh() {
+    if [[ "$4" == "$failed" ]]; then
+        printf partial > "$4"
+        echo "write failed"
+        return 1
+    fi
+    command sh "$@"
+}
+failed=$2
+if install_additional_agent_binaries v6.12.0 "$1/release"; then exit 2; fi
+for file in pulse-agent-linux-amd64 pulse-agent-linux-amd64.sshsig; do
+    grep -qx old "$INSTALL_DIR/bin/$file"
+done
+[[ -z "$(find "$INSTALL_DIR/bin" -mindepth 1 -type d -print)" ]]
+`
+	for _, file := range []string{"pulse-agent-linux-amd64", "pulse-agent-linux-amd64.sshsig"} {
+		t.Run(file, func(t *testing.T) {
+			out, err := exec.Command("bash", "-c", script, "test", t.TempDir(), file).CombinedOutput()
+			if err != nil || !strings.Contains(string(out), "write failed") || strings.Contains(string(out), "claimed success") {
+				t.Fatalf("lost the old release or accepted a failed copy: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
 // Agents left by the previous version are not served, so they must not make the
 // installer report that every platform is covered.
 func TestRootInstallScriptSaysWhenOtherPlatformsNeedGitHub(t *testing.T) {

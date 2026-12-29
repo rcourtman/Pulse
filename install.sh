@@ -4334,7 +4334,12 @@ install_pulse_archive() {
     PULSE_BINARY_REPLACED=true
     rm -rf "$binary_stage"
 
-    install_additional_agent_binaries "$expected_release" "$extracted"
+    if ! install_additional_agent_binaries "$expected_release" "$extracted"; then
+        print_error "Pulse was replaced, but the agent files could not be installed. Check free space and permissions, then run this installer again."
+        rm -rf "$temp_extract"
+        recover_pulse_after_failed_replacement "$service_name"
+        return 1
+    fi
     local script_status=0
     deploy_agent_scripts "$extracted" || script_status=$?
     if [[ "$script_status" -ne 0 ]]; then
@@ -4530,43 +4535,49 @@ prefetch_pulse_archive_for_container() {
 }
 
 copy_unified_agent_binaries_from_dir() {
-    local source_dir="$1"
+    local source_dir="$1" agent_file base link bin_dir stage="" work=""
+    local -a names=()
 
-    if [[ -z "$source_dir" ]] || [[ ! -d "$source_dir/bin" ]]; then
-        return 1
-    fi
+    # A release without bundled agents is supported. An incomplete copy is not.
+    [[ -n "$source_dir" && -d "$source_dir/bin" ]] || return 2
+    for agent_file in "$source_dir"/bin/pulse-agent-*; do
+        [[ -e "$agent_file" ]] || continue
+        names+=("${agent_file##*/}")
+    done
+    (( ${#names[@]} )) || return 2
 
-    # The service account owns this folder, so it does the writing. Root only
-    # opens the release's own files.
-    local copied=0 agent_file bin_dir
+    # Finish all writes before replacing any served file. Even a failed
+    # signature copy must leave the previous program and signature together.
     pin_bin_dir "$source_dir" || return 1
     bin_dir="$PINNED_DIR"
     chown pulse:pulse "$bin_dir/." || true
-    shopt -s nullglob
-    for agent_file in "$source_dir"/bin/pulse-agent-*; do
-        [[ -e "$agent_file" ]] || continue
-
-        local base
-        base=$(basename "$agent_file")
-        # Skip the wrapper script (pulse-agent without arch suffix)
-        if [[ "$base" == "pulse-agent" ]]; then
-            continue
-        fi
-
-        if [[ -L "$agent_file" ]]; then
-            run_in_folder_as_pulse "$bin_dir" rm -rf -- "$base" || continue
-            run_in_folder_as_pulse "$bin_dir" ln -s -- "$(readlink "$agent_file")" "$base" || continue
-        else
-            write_file_as_pulse "$bin_dir" "$base" 755 < "$agent_file" || continue
-        fi
-        copied=1
-    done
-    shopt -u nullglob
-
-    if [[ $copied -eq 0 ]]; then
+    if ! stage=$(mktemp -d -- "$bin_dir/.pulse-stage-XXXXXX") || ! pin_staging_dir "$stage"; then
+        [[ -z "$stage" ]] || rmdir -- "$stage" 2>/dev/null || true
         return 1
     fi
-    return 0
+    work="$PINNED_DIR"
+    # The service account writes and renames the files. It can reach the
+    # pinned destination through its own inherited descriptor.
+    [[ "$bin_dir" != /proc/* ]] || bin_dir="/proc/self/fd/${bin_dir##*/}"
+    if ! (
+        mkdir -- "$work/next" && chown pulse:pulse "$work/next" || exit 1
+        for base in "${names[@]}"; do
+            agent_file="$source_dir/bin/$base"
+            if [[ -L "$agent_file" ]]; then
+                link=$(readlink "$agent_file") || exit 1
+                run_in_folder_as_pulse "$work/next" ln -s -- "$link" "$base" || exit 1
+            else
+                write_file_as_pulse "$work/next" "$base" 755 < "$agent_file" || exit 1
+            fi
+        done
+        for base in "${names[@]}"; do
+            run_in_folder_as_pulse "$work/next" mv -fT -- "$base" "$bin_dir/$base" || exit 1
+        done
+    ); then
+        rm -rf -- "$stage"
+        return 1
+    fi
+    rm -rf -- "$stage"
 }
 
 install_additional_agent_binaries() {
@@ -4583,6 +4594,8 @@ install_additional_agent_binaries() {
     # Prefer locally available agents from the extracted archive to avoid network reliance
     if copy_unified_agent_binaries_from_dir "$source_dir"; then
         local_unified_installed=1
+    elif [[ $? != 2 ]]; then
+        return 1
     fi
 
     # Agents an earlier version left behind do not count: Pulse does not serve

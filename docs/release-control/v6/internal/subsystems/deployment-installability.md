@@ -5204,6 +5204,15 @@ Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 `TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
 
+### Keep agent downloads intact on a failed write
+
+The service account prepares all bundled agent programs and sidecars in a
+private stage on the binary filesystem. Only complete writes may replace
+the served files. A failed write must keep the previous files and fail the
+installation. If the server was already replaced, say so and tell the
+owner to check the disk and rerun the installer. Only a previously running
+service gets a recovery start. Each rename is separate.
+
 ### Follow-up to the local security review (26 December 2026)
 
 - Root never writes agent programs into the install folder's `bin` by name. It refuses a
