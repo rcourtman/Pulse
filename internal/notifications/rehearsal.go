@@ -674,7 +674,6 @@ func (n *NotificationManager) GetDeliveryRehearsal(id string) (*DeliveryRehearsa
 		case QueueStatusFailed, QueueStatusDLQ:
 			out.Status = "failed"
 			out.Reason = "delivery_failed"
-			out.Message = "The destination did not accept this delivery. Inspect recent delivery activity before retrying."
 		case QueueStatusCancelled:
 			out.Status = "suppressed"
 			out.Reason = "cancelled"
@@ -685,14 +684,16 @@ func (n *NotificationManager) GetDeliveryRehearsal(id string) (*DeliveryRehearsa
 		case QueueStatusPending:
 			if row.Attempts > 0 {
 				out.Reason = "retry"
-				out.Message = "An attempt failed. The ordinary queue will retry."
+				out.Message = "Pulse will retry automatically."
 			}
 			if row.NextRetryAt != nil {
 				out.NextAt = row.NextRetryAt
 				if row.NextRetryAt.After(time.Now()) {
 					out.Status = "deferred"
 					out.Reason = "scheduled"
-					out.Message = "Waiting for the configured grouping, quiet-hours or retry deadline."
+					if row.Attempts == 0 {
+						out.Message = "Waiting for the configured grouping, quiet-hours or retry deadline."
+					}
 				}
 			}
 			if policy != nil {
@@ -717,11 +718,20 @@ func (n *NotificationManager) GetDeliveryRehearsal(id string) (*DeliveryRehearsa
 				if audit.status == QueueStatusDLQ || audit.status == QueueStatusFailed {
 					out.Status = "failed"
 					out.Reason = "delivery_failed"
+				} else {
+					out.Message = "The rehearsal ended before the next retry."
 				}
-				out.Message = "A delivery attempt failed. Further attempts were cancelled when the rehearsal ended."
 				if audit.message != "" {
 					out.Diagnostic = RedactWebhookDiagnosticForReader(audit.message)
 				}
+			}
+		}
+		// Base the advice on the final outcome, including failures retained
+		// after recovery. A refusal cannot rule out an earlier lost reply.
+		if out.Status == "failed" {
+			out.Message = "Check for the message before retrying."
+			if out.Attempts == 1 && !NotificationFailureClass(out.FailureClass).Retryable() {
+				out.Message = "Check the error in Recent delivery activity."
 			}
 		}
 		if event == eventResolved {

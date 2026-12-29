@@ -494,6 +494,19 @@ function checkReadback(stage, rows, steps, label, scenario) {
     assert.match(text, /^Sent later\nApprise\n/m);
     assert.doesNotMatch(text, /Open settings|\bRetrying\b/);
   }
+  if (scenario === 'close-before-accept' || scenario === 'lost-ack') {
+    // Either side of the lost reply looks the same to Pulse. The page can
+    // load before or after the automatic retry.
+    const email = rows.find((row) => row.includes('\nEmail\n'));
+    assert(email, 'missing unconfirmed email');
+    if (email.startsWith('Sent later\n')) {
+      assert.match(email, /Earlier attempt unconfirmed/);
+      assert.doesNotMatch(email, /Check the inbox/);
+    } else {
+      assert.match(email, /^Retrying\n/);
+      assert.match(email, /Delivery unconfirmed\nCheck the inbox before retrying\./);
+    }
+  }
   for (const [index, row] of rows.entries()) {
     assert.match(row, /\n(Local \w+|Email|Apprise)\n/, 'unidentified destination');
     if (/^(Sent later|Cancelled later|Earlier attempt|Retry queued)\n/.test(row)) {
@@ -528,7 +541,7 @@ function checkReadback(stage, rows, steps, label, scenario) {
             ? /Apprise service and its targets.*already have the message/
             : /service is running/,
         ],
-        ['Unclassified failure', /before retrying/],
+        ['Delivery unconfirmed', /before retrying/],
       ];
       // The retry badge and cause can occupy the same line. Chromium
       // leaves out the CSS gap in innerText.

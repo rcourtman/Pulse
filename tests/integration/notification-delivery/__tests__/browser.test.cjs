@@ -68,6 +68,25 @@ test('a dismissed warning stays behind the notification still retrying', () => {
   }
 });
 
+test('a lost mail reply leaves the first attempt unconfirmed even after success', () => {
+  const inbox = 'Check the inbox before retrying.';
+  const step = { text: inbox, insideDetails: false };
+  const active = ['Retrying', 'Email', 'Delivery unconfirmed', inbox, 'Open settings'].join('\n');
+  const past = 'Sent later\nEmail\nEarlier attempt unconfirmed';
+  for (const scenario of ['close-before-accept', 'lost-ack']) {
+    const review = (row, action) =>
+      checkReadback('problems', [row], [action], 'unconfirmed', scenario);
+    review(active, step);
+    review(past, null);
+    assert.throws(() =>
+      review(active.replace('Delivery unconfirmed', 'Rejected by destination'), step),
+    );
+    assert.throws(() => review(active.replace(inbox, login), { ...step, text: login }));
+    assert.throws(() => review(past.replace('Earlier attempt', 'Delivery'), null));
+    assert.throws(() => review(past + '\n' + inbox, step));
+  }
+});
+
 test('a repaired delivery must not keep a stale correction', () => {
   const repaired = 'Sent later\nEmail\nAuthentication failure';
   checkReadback('problems', [repaired], [null], 'repaired', 'actions');

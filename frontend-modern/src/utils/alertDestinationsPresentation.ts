@@ -604,6 +604,13 @@ export function isDeliveryFailureClassNotRetried(failureClass?: string): boolean
   return Boolean(failureClass && DELIVERY_FAILURE_CLASSES_NOT_RETRIED.has(failureClass));
 }
 
+// A permanent error can end a retry after an earlier attempt lost its reply.
+export function isUnretriedDeliveryFailure(
+  entry: Pick<NotificationDeliveryLogEntry, 'attempts' | 'failureClass'>,
+): boolean {
+  return entry.attempts === 1 && isDeliveryFailureClassNotRetried(entry.failureClass);
+}
+
 export function compareDeliveryFailureClasses(
   leftKey: string,
   leftCount: number,
@@ -638,7 +645,7 @@ const DELIVERY_FAILURE_CLASS_GUIDANCE: Record<string, string> = {
   server_error:
     'Check the destination service status and server logs. Wait for service to resume before retrying.',
   unknown:
-    'Pulse could not match these errors to a known cause. Read the error on each failed entry in Recent delivery activity below. An email whose final acceptance reply was lost may still have arrived, so check the inbox before retrying.',
+    'Open Technical details in Recent delivery activity. A message can arrive without confirmation. For email, check the inbox before retrying.',
 };
 
 function retainedFailuresForViewer(input: AlertDestinationsRetainedOutcomesInput) {
@@ -933,7 +940,10 @@ export function getAlertDeliveryLogOutcomeLabel(
   }
 }
 
-export function getAlertDeliveryLogFailureClassLabel(failureClass: string) {
+export function getAlertDeliveryLogFailureClassLabel(
+  failureClass: string,
+  followUp?: NotificationDeliveryLogEntry['followUp'],
+) {
   const labels: Record<string, string> = {
     authentication: 'Authentication failure',
     rate_limited: 'Rate limited',
@@ -942,7 +952,8 @@ export function getAlertDeliveryLogFailureClassLabel(failureClass: string) {
     configuration: 'Configuration problem',
     rejected: 'Rejected by destination',
     server_error: 'Destination server error',
-    unknown: 'Unclassified failure',
+    // If the final mail reply was lost, only the retry has a confirmed outcome.
+    unknown: followUp === 'sent' ? 'Earlier attempt unconfirmed' : 'Delivery unconfirmed',
   };
   return labels[failureClass] ?? labels.unknown;
 }
@@ -981,7 +992,7 @@ export function getAlertDeliveryLogNextStep(failureClass: string, type: string) 
       return 'Check whether the destination service is running and accepting messages.';
     default:
       return email
-        ? 'Check the inbox before retrying. The email may have arrived.'
+        ? 'Check the inbox before retrying.'
         : 'Check the destination for the message before retrying.';
   }
 }

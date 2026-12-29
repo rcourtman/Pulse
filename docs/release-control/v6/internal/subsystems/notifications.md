@@ -1852,6 +1852,13 @@ Explicit `EmailAcceptanceUnconfirmedError` also remains `unknown`: loss of
 the final DATA acknowledgement must not be presented as a definitive delivery
 or rejection, nor as an ordinary pre-acceptance connection failure.
 
+A failed rehearsal records the last result. A refusal on a second attempt
+cannot rule out acceptance on the first. `GetDeliveryRehearsal` directs
+users to the error for a single, definitive refusal. Otherwise it asks
+them to check for the message before retrying. The structured cause and
+retry policy stay independent of that wording. Covered by
+`TestDeliveryRehearsalRefusedRetryDoesNotRuleOutFirstDelivery`.
+
 Two rules follow and are not optional. A destination's response body must never
 determine its own failure class: every site that builds an error from an HTTP
 status classifies from the status code, so arbitrary body text is withheld and

@@ -502,8 +502,8 @@ status without those controls.
 #### What each failure cause means
 
 Pulse retries **Connectivity failure**, **Rate limited**, **Destination server
-error** and **Unclassified failure** on its own. The other four causes carry the **Not
-retried** tag and stop retrying as soon as they are recognised. Fix the cause, then follow the
+error** and **Delivery unconfirmed** on its own. The other four causes stop
+automatic retries. Fix the cause, then follow the
 [retained-failure recovery steps](TROUBLESHOOTING.md#recover-retained-delivery-failures)
 before deciding whether to retry.
 
@@ -560,9 +560,10 @@ before deciding whether to retry.
   manual tests and retries still make provider throttling worse.
 - **Destination server error:** the destination reported its own fault, such
   as an HTTP 5xx or a temporary SMTP 4xx reply.
-- **Unclassified failure:** read the error in **Recent delivery activity**. This
-  includes an email whose final acceptance reply was lost, which may still have
-  arrived. Check the inbox before retrying so you do not send it twice.
+- For **Delivery unconfirmed**, open **Technical details** in **Recent delivery
+  activity**. A mail server can accept an email and lose the reply. Check the
+  inbox before retrying. **Sent later** with **Earlier attempt unconfirmed**
+  means the retry succeeded. You may receive two copies.
 
 ### Read inline destination test results
 
@@ -593,18 +594,21 @@ destinations, never an unsaved destination draft.
 
 1. Choose a severity and optional comma-separated routing tags, then select
    **Send rehearsal alert**. The message is clearly labelled as a rehearsal.
-2. Inspect **Notification admission** and each destination's firing result.
-   **Passed** means the destination accepted the delivery. **Failed** means a
-   delivery failed. **Suppressed** means policy prevented delivery. **Pending**
-   and **Deferred** remain unfinished, including grouping, quiet hours and retries.
-   **Unavailable** means evidence cannot establish the outcome. Failing rows
-   show the plain-language failure category and a **Not retried** badge inline
-   when a terminal error will not be retried. Live destination status adds
-   **Disabled** or **Removed** badges when a rehearsed destination is currently
-   turned off or deleted (staying fail-closed if destination settings cannot be
-   read), and active or disabled destinations needing attention include an
-   **Open settings** link straight to that destination's settings card or
-   section.
+2. Check **Notification admission** and each destination.
+
+   - **Passed** means the destination accepted the alert.
+   - **Failed** means Pulse stopped without confirmation. Read the cause
+     next to the destination. A refused retry can follow a lost reply.
+     Check for the message before trying again.
+   - **Not retried** means a permanent error stopped delivery on the first attempt.
+   - **Suppressed** means a rule blocked delivery. **Pending** and **Deferred**
+     include grouping, quiet hours and retries. **Unavailable** means the
+     result is unknown.
+
+   When Pulse can read your settings, it marks destinations that are
+   **Disabled** or **Removed**. Use **Open settings** to fix a destination
+   that still exists.
+
 3. Confirm receipt in the intended inbox or service. When ready, select
    **Send recovery and finish rehearsal**. This cancels pending firing messages
    and sends recovery only to destinations with a successful firing receipt for

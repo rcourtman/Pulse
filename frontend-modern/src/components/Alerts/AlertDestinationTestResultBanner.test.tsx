@@ -176,7 +176,7 @@ describe('AlertDestinationTestResultBanner', () => {
     ));
 
     expect(screen.getByText('Something unusual happened')).toBeTruthy();
-    expect(screen.queryByText('Unclassified failure')).toBeNull();
+    expect(screen.queryByText('Delivery unconfirmed')).toBeNull();
     expect(screen.queryByText('Not retried')).toBeNull();
     expect(screen.queryByText(ALERT_DESTINATION_TEST_DETAILS_LABEL)).toBeNull();
   });

@@ -144,6 +144,47 @@ describe('AlertDeliveryLogCard', () => {
     expect(diagnostic).toBeVisible();
   });
 
+  it('keeps a missing confirmation on its own attempt when a later email succeeds', () => {
+    const [sentLater, setSentLater] = createSignal(false);
+    const error = 'mail server acceptance could not be confirmed';
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{
+          ...log,
+          entries: [
+            {
+              ...log.entries[1],
+              outcome: 'retry',
+              followUp: sentLater() ? 'sent' : undefined,
+              success: false,
+              failureClass: 'unknown',
+              errorMessage: error,
+            },
+          ],
+        }}
+        selectedFailureClass="unknown"
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+      />
+    ));
+
+    expect(screen.getByText('Retrying')).toBeVisible();
+    expect(screen.getByText('Delivery unconfirmed')).toBeVisible();
+    expect(screen.getByText('Check the inbox before retrying.')).toBeVisible();
+    expect(screen.getAllByText(/check the inbox before retrying/i)).toHaveLength(1);
+    expect(screen.queryByTestId('delivery-log-cause-guidance')).toBeNull();
+    expect(screen.getByText(error).closest('details')).not.toHaveAttribute('open');
+    setSentLater(true);
+    expect(screen.getByText('Sent later')).toBeVisible();
+    expect(screen.getByText('Earlier attempt unconfirmed')).toBeVisible();
+    expect(screen.queryByText('Delivery unconfirmed')).toBeNull();
+    expect(screen.queryByTestId('delivery-log-next-step')).toBeNull();
+    fireEvent.click(screen.getByText('Technical details'));
+    expect(screen.getByText(error)).toBeVisible();
+  });
+
   it('stops advising a settings change when the selected failures have been repaired', () => {
     const [entry, setEntry] = createSignal(log.entries[0]);
     render(() => (

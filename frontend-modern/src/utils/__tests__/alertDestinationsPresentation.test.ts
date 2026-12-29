@@ -441,11 +441,11 @@ describe('alert destinations delivery log copy', () => {
     expect(getAlertDeliveryLogNextStep(cause, type)).toContain(token);
   });
 
-  it('labels failure classes and falls back to unclassified for unknown values', () => {
+  it('labels known causes and leaves other deliveries unconfirmed', () => {
     expect(getAlertDeliveryLogFailureClassLabel('authentication')).toBe('Authentication failure');
     expect(getAlertDeliveryLogFailureClassLabel('rate_limited')).toBe('Rate limited');
     expect(getAlertDeliveryLogFailureClassLabel('server_error')).toBe('Destination server error');
-    expect(getAlertDeliveryLogFailureClassLabel('made-up-class')).toBe('Unclassified failure');
+    expect(getAlertDeliveryLogFailureClassLabel('made-up-class')).toBe('Delivery unconfirmed');
   });
 
   it('gives destination availability guidance for terminal server errors', () => {
@@ -457,11 +457,25 @@ describe('alert destinations delivery log copy', () => {
     expect(serverError.guidance).not.toContain('Review the local notification audit details');
   });
 
-  it('points unclassified failures at the per-entry errors shown below the card', () => {
+  it('distinguishes an unconfirmed attempt from a refusal and a later success', () => {
+    expect(getAlertDeliveryLogFailureClassLabel('unknown')).toBe('Delivery unconfirmed');
+    expect(getAlertDeliveryLogFailureClassLabel('unknown', 'sent')).toBe(
+      'Earlier attempt unconfirmed',
+    );
+    expect(getAlertDeliveryLogFailureClassLabel('rejected', 'sent')).toBe(
+      'Rejected by destination',
+    );
+    for (const type of ['email', 'email_resolved']) {
+      expect(getAlertDeliveryLogNextStep('unknown', type)).toBe('Check the inbox before retrying.');
+    }
+  });
+
+  it('points people to the details of an unconfirmed send', () => {
     const [unknown] = getAlertDestinationsDeliveryFailureBreakdown({ unknown: 4 }, true);
-    expect(unknown.label).toBe('Unclassified failure');
+    expect(unknown.label).toBe('Delivery unconfirmed');
+    expect(unknown.failureClass).toBe('unknown');
     expect(unknown.guidance).toBe(
-      'Pulse could not match these errors to a known cause. Read the error on each failed entry in Recent delivery activity below. An email whose final acceptance reply was lost may still have arrived, so check the inbox before retrying.',
+      'Open Technical details in Recent delivery activity. A message can arrive without confirmation. For email, check the inbox before retrying.',
     );
     // The card renders on the Notifications tab directly above the log, and
     // no separate "audit details" view exists for the guidance to name.
@@ -838,8 +852,8 @@ describe('alert destinations delivery paused copy', () => {
     expect(getAlertDeliveryLogFailureClassGuidance('connectivity')).toContain(
       'from the Pulse server or container',
     );
-    expect(getAlertDeliveryLogFailureClassGuidance('future_unknown_class')).toContain(
-      'could not match these errors to a known cause',
+    expect(getAlertDeliveryLogFailureClassGuidance('future_unknown_class')).toBe(
+      getAlertDeliveryLogFailureClassGuidance('unknown'),
     );
   });
 

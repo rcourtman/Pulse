@@ -250,10 +250,12 @@ func TestDeliveryRehearsalReportsTerminalFailureAndDoesNotInventRecovery(t *test
 	var run *DeliveryRehearsal
 	require.Eventually(t, func() bool {
 		run, err = m.GetDeliveryRehearsal(input.ID)
-		return err == nil && run.Destinations[0].Firing.Status == "failed"
+		return err == nil && run.Destinations[0].Firing.Status == "failed" &&
+			run.Destinations[0].Firing.FailureClass == "rejected"
 	}, 10*time.Second, 10*time.Millisecond)
 	require.Equal(t, int32(1), requests.Load())
 	require.Equal(t, 1, run.Destinations[0].Firing.Attempts)
+	require.Equal(t, "Check the error in Recent delivery activity.", run.Destinations[0].Firing.Message)
 	require.Contains(t, run.Destinations[0].Firing.Diagnostic, "HTTP 400")
 	require.NotContains(t, run.Destinations[0].Firing.Message, "process queued")
 	encoded, _ := json.Marshal(run)
@@ -261,6 +263,78 @@ func TestDeliveryRehearsalReportsTerminalFailureAndDoesNotInventRecovery(t *test
 	run, err = m.RecoverDeliveryRehearsal(input.ID)
 	require.NoError(t, err)
 	require.Equal(t, "failed", run.Destinations[0].Firing.Status, "finishing must retain an actual provider failure")
+	require.Equal(t, "Check the error in Recent delivery activity.", run.Destinations[0].Firing.Message)
+	require.Equal(t, "suppressed", run.Destinations[0].Recovery.Status)
+	require.Equal(t, int32(1), requests.Load())
+}
+
+func TestDeliveryRehearsalRefusedRetryDoesNotRuleOutFirstDelivery(t *testing.T) {
+	t.Parallel()
+	var requests, accepted atomic.Int32
+	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) == 1 {
+			if _, err := io.Copy(io.Discard, r.Body); err != nil {
+				t.Error(err)
+				return
+			}
+			accepted.Add(1)
+			// The receiver kept the message but never sent a reply.
+			panic(http.ErrAbortHandler)
+		}
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer server.Close()
+	m := openRehearsalManager(t, t.TempDir(), server.URL)
+	m.GetQueue().processorTicker.Reset(25 * time.Millisecond)
+	input := RehearsalRequest{ID: uuid.NewString(), Level: alerts.AlertLevelWarning}
+	_, err := m.StartDeliveryRehearsal(input)
+	require.NoError(t, err)
+	var run *DeliveryRehearsal
+	require.Eventually(t, func() bool {
+		run, err = m.GetDeliveryRehearsal(input.ID)
+		return err == nil && run.Destinations[0].Firing.Status == "failed" &&
+			run.Destinations[0].Firing.FailureClass == "rejected"
+	}, 15*time.Second, 20*time.Millisecond)
+	require.Equal(t, int32(2), requests.Load())
+	require.Equal(t, int32(1), accepted.Load())
+	firing := run.Destinations[0].Firing
+	require.Equal(t, 2, firing.Attempts)
+	require.Contains(t, firing.Diagnostic, "HTTP 400")
+	require.Equal(t, "Check for the message before retrying.", firing.Message)
+
+	run, err = m.RecoverDeliveryRehearsal(input.ID)
+	require.NoError(t, err)
+	require.Equal(t, firing.Message, run.Destinations[0].Firing.Message)
+	require.Equal(t, "suppressed", run.Destinations[0].Recovery.Status)
+	require.Equal(t, int32(2), requests.Load())
+}
+
+func TestDeliveryRehearsalFinishCancelsOnlyThePendingRetry(t *testing.T) {
+	t.Parallel()
+	var requests atomic.Int32
+	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	m := openRehearsalManager(t, t.TempDir(), server.URL)
+	input := RehearsalRequest{ID: uuid.NewString(), Level: alerts.AlertLevelWarning}
+	_, err := m.StartDeliveryRehearsal(input)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		run, err := m.GetDeliveryRehearsal(input.ID)
+		return err == nil && run.Destinations[0].Firing.Status == "deferred" &&
+			run.Destinations[0].Firing.FailureClass == "server_error"
+	}, 10*time.Second, 10*time.Millisecond)
+
+	run, err := m.RecoverDeliveryRehearsal(input.ID)
+	require.NoError(t, err)
+	firing := run.Destinations[0].Firing
+	require.Equal(t, "suppressed", firing.Status)
+	require.Equal(t, "The rehearsal ended before the next retry.", firing.Message)
+	require.Equal(t, "server_error", firing.FailureClass)
+	require.Equal(t, 1, firing.Attempts)
 	require.Equal(t, "suppressed", run.Destinations[0].Recovery.Status)
 	require.Equal(t, int32(1), requests.Load())
 }
@@ -291,6 +365,7 @@ func TestDeliveryRehearsalRetryUsesOrdinaryQueueAndKeepsAttemptEvidence(t *testi
 			run.Destinations[0].Firing.FailureClass == "server_error"
 	}, 10*time.Second, 10*time.Millisecond)
 	require.Equal(t, "server_error", run.Destinations[0].Firing.FailureClass)
+	require.Equal(t, "Pulse will retry automatically.", run.Destinations[0].Firing.Message)
 	require.Eventually(t, func() bool {
 		run, err = m.GetDeliveryRehearsal(input.ID)
 		return err == nil && run.Destinations[0].Firing.Status == "passed"

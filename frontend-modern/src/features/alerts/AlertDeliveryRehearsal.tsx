@@ -29,7 +29,8 @@ import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import {
   getAlertDeliveryLogFailureClassGuidance,
   getAlertDeliveryLogFailureClassLabel,
-  isDeliveryFailureClassNotRetried,
+  getAlertDeliveryLogNextStep,
+  isUnretriedDeliveryFailure,
 } from '@/utils/alertDestinationsPresentation';
 import {
   formatAlertSeverityLabel,
@@ -81,8 +82,17 @@ function OutcomeBadge(props: { outcome: RehearsalOutcome }) {
 const WEBHOOK_DESTINATION_PREFIX = 'webhook:';
 
 interface ResolvedRehearsalDestination {
+  type: DeliveryLogDestinationTarget['type'] | undefined;
   status: 'active' | 'disabled' | 'removed' | 'unknown';
   target: DeliveryLogDestinationTarget | null;
+}
+
+function rehearsalDestinationType(destination: DeliveryRehearsal['destinations'][number]) {
+  // A webhook named Email is still a webhook, even without settings access.
+  if (destination.id.startsWith(WEBHOOK_DESTINATION_PREFIX)) return 'webhook';
+  if (destination.name === 'Email') return 'email';
+  if (destination.name === 'Apprise') return 'apprise';
+  return undefined;
 }
 
 function resolveRehearsalDestination(
@@ -94,37 +104,41 @@ function resolveRehearsalDestination(
     appriseEnabled?: boolean;
   },
 ): ResolvedRehearsalDestination {
+  const type = rehearsalDestinationType(destination);
   if (options.destinationsAvailable !== true) {
-    return { status: 'unknown', target: null };
+    return { type, status: 'unknown', target: null };
   }
-  if (destination.id.startsWith(WEBHOOK_DESTINATION_PREFIX)) {
+  if (type === 'webhook') {
     const webhookId = destination.id.slice(WEBHOOK_DESTINATION_PREFIX.length);
     const webhook = options.webhooks?.find((candidate) => candidate.id === webhookId);
     if (webhook) {
       return {
+        type,
         status: webhook.enabled ? 'active' : 'disabled',
         target: {
-          type: 'webhook',
+          type,
           sectionId: 'webhook-notifications',
           webhookId: webhook.id,
         },
       };
     }
-    return { status: 'removed', target: null };
+    return { type, status: 'removed', target: null };
   }
-  if (destination.name === 'Email') {
+  if (type === 'email') {
     return {
+      type,
       status: options.emailEnabled === false ? 'disabled' : 'active',
-      target: { type: 'email', sectionId: 'email-notifications' },
+      target: { type, sectionId: 'email-notifications' },
     };
   }
-  if (destination.name === 'Apprise') {
+  if (type === 'apprise') {
     return {
+      type,
       status: options.appriseEnabled === false ? 'disabled' : 'active',
-      target: { type: 'apprise', sectionId: 'apprise-notifications' },
+      target: { type, sectionId: 'apprise-notifications' },
     };
   }
-  return { status: 'unknown', target: null };
+  return { type, status: 'unknown', target: null };
 }
 
 const isFailedOutcome = (status: RehearsalStatus): boolean =>
@@ -161,11 +175,16 @@ function definiteRehearsalRejection(error: unknown): { status: number; message: 
   return { status, message };
 }
 
+function wasNotRetried(outcome?: RehearsalOutcome) {
+  return outcome?.status === 'failed' && isUnretriedDeliveryFailure(outcome);
+}
+
 function OutcomeDetails(props: {
   title: string;
   outcome: RehearsalOutcome;
   hideMessage?: boolean;
   hideFailureClass?: boolean;
+  guidance?: string;
 }) {
   return (
     <div class="min-w-0 space-y-2">
@@ -197,7 +216,7 @@ function OutcomeDetails(props: {
               <dd class="inline font-medium text-base-content">
                 {getAlertDeliveryLogFailureClassLabel(failureClass())}
               </dd>
-              <Show when={isDeliveryFailureClassNotRetried(failureClass())}>
+              <Show when={wasNotRetried(props.outcome)}>
                 <span
                   class="inline-flex items-center rounded-sm border border-border px-1.5 py-0.5 text-[11px] font-medium leading-none text-base-content"
                   data-testid="rehearsal-not-retried"
@@ -209,15 +228,13 @@ function OutcomeDetails(props: {
           )}
         </Show>
       </dl>
-      <Show when={props.outcome.failureClass}>
-        {(failureClass) => (
-          <p
-            class="break-words text-xs leading-relaxed text-muted"
-            data-testid="rehearsal-failure-guidance"
-          >
-            {getAlertDeliveryLogFailureClassGuidance(failureClass())}
-          </p>
-        )}
+      <Show when={props.guidance}>
+        <p
+          class="break-words text-xs leading-relaxed text-muted"
+          data-testid="rehearsal-failure-guidance"
+        >
+          {props.guidance}
+        </p>
       </Show>
       <Show when={props.outcome.diagnostic}>
         <p class="break-words rounded-sm bg-surface-alt p-2 text-xs leading-relaxed text-muted">
@@ -258,6 +275,22 @@ function DestinationResult(props: {
   const jumpTarget = () =>
     needsAttention() && props.onJumpToDestination ? props.resolved.target : null;
   const noteFailureClass = () => note()?.outcome.failureClass;
+  const guidance = (outcome: RehearsalOutcome) => {
+    if (!outcome.failureClass) return undefined;
+    return props.resolved.type
+      ? getAlertDeliveryLogNextStep(outcome.failureClass, props.resolved.type)
+      : getAlertDeliveryLogFailureClassGuidance(outcome.failureClass);
+  };
+  // After a retry the first copy may have arrived. Keep that warning visible
+  // and put the fix for the last attempt in the disclosure.
+  const inlineFix = () => {
+    const outcome = note()?.outcome;
+    return outcome?.reason === 'delivery_failed' && wasNotRetried(outcome)
+      ? guidance(outcome)
+      : undefined;
+  };
+  const detailGuidance = (phase: 'firing' | 'recovery') =>
+    note()?.phase === phase && inlineFix() ? undefined : guidance(props.destination[phase]);
 
   return (
     <li class="min-w-0 py-4" aria-labelledby={props.id}>
@@ -286,7 +319,7 @@ function DestinationResult(props: {
           <Show when={noteFailureClass()}>
             {(failureClass) => (
               <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-                <Show when={isDeliveryFailureClassNotRetried(failureClass())}>
+                <Show when={wasNotRetried(note()?.outcome)}>
                   <span
                     class="inline-flex items-center rounded-sm border border-border px-1.5 py-0.5 text-[11px] font-medium leading-none text-base-content"
                     data-testid="rehearsal-not-retried"
@@ -306,7 +339,7 @@ function DestinationResult(props: {
                 {(reason) => (
                   <p class="min-w-0 flex-1 break-words text-xs leading-relaxed text-muted">
                     <span class="font-medium">{reason().label}: </span>
-                    {reason().outcome.message}
+                    {inlineFix() ?? reason().outcome.message}
                   </p>
                 )}
               </Show>
@@ -346,12 +379,14 @@ function DestinationResult(props: {
         <OutcomeDetails
           title="Firing notification"
           outcome={props.destination.firing}
+          guidance={detailGuidance('firing')}
           hideMessage={note()?.phase === 'firing'}
           hideFailureClass={Boolean(noteFailureClass()) && note()?.phase === 'firing'}
         />
         <OutcomeDetails
           title="Recovery notification"
           outcome={props.destination.recovery}
+          guidance={detailGuidance('recovery')}
           hideMessage={note()?.phase === 'recovery'}
           hideFailureClass={Boolean(noteFailureClass()) && note()?.phase === 'recovery'}
         />

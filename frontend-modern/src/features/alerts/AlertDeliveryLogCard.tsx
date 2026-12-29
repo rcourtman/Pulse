@@ -23,7 +23,7 @@ import {
   getAlertDestinationsHeldEventsLoading,
   getAlertDestinationsHeldEventsUnavailable,
   getAlertDestinationsDeliveryRefreshLabel,
-  isDeliveryFailureClassNotRetried,
+  isUnretriedDeliveryFailure,
 } from '@/utils/alertDestinationsPresentation';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -461,7 +461,9 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
   };
   const causeNeedingAttention = createMemo(() => {
     const cause = selectedFailureClass();
-    if (!cause || props.showFailureCauseGuidance === false) return null;
+    // The unconfirmed help points users to this log. Each destination here
+    // already has its own check, even when the technical error is missing.
+    if (!cause || cause === 'unknown' || props.showFailureCauseGuidance === false) return null;
     return visibleRows().some(
       (row) =>
         row.kind === 'attempt' &&
@@ -720,8 +722,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                   const notRetried =
                     activeFailure &&
                     (outcome === 'failed' || outcome === 'dead_letter') &&
-                    row.entry.attempts === 1 &&
-                    isDeliveryFailureClassNotRetried(failureClass);
+                    isUnretriedDeliveryFailure(row.entry);
                   const badge =
                     followUp === 'requeued'
                       ? 'retry'
@@ -829,7 +830,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                                         : 'font-medium'
                                     }
                                   >
-                                    {getAlertDeliveryLogFailureClassLabel(cause())}
+                                    {getAlertDeliveryLogFailureClassLabel(cause(), followUp)}
                                   </span>
                                 )}
                               </Show>
