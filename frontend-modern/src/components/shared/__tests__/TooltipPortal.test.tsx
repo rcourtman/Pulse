@@ -1,4 +1,4 @@
-import { For, createSignal } from 'solid-js';
+import { For, createEffect, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { TooltipPortal } from '@/components/shared/TooltipPortal';
@@ -6,8 +6,82 @@ import { TooltipPortal } from '@/components/shared/TooltipPortal';
 describe('TooltipPortal', () => {
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('disposes computations from a compound visibility prop after deferred positioning', () => {
+    vi.useFakeTimers();
+    const [detailsOpen, setDetailsOpen] = createSignal(false);
+    const readDetailsOpen = vi.fn(() => detailsOpen());
+    const [hovered, setHovered] = createSignal(false);
+    const [x, setX] = createSignal(120);
+    const [reading, setReading] = createSignal('48%');
+    const observed = vi.fn();
+    const Content = () => {
+      createEffect(() => observed(reading()));
+      return <span>{reading()}</span>;
+    };
+
+    // Like StackedMemoryBar, this JSX condition creates a memo in the prop getter.
+    const { unmount } = render(() => (
+      <TooltipPortal when={!readDetailsOpen() && hovered()} x={x()} y={90}>
+        <Content />
+      </TooltipPortal>
+    ));
+    const portal = () => document.querySelector('[data-tooltip-portal]');
+
+    setHovered(true);
+    vi.advanceTimersToNextFrame();
+    expect(portal()).toHaveTextContent('48%');
+    setReading('61%');
+    setX(200);
+    window.dispatchEvent(new Event('resize'));
+    vi.advanceTimersToNextFrame();
+    expect(portal()).toHaveTextContent('61%');
+    expect(portal()?.closest('foreignObject')).toHaveAttribute('x', '200');
+
+    setHovered(false);
+    expect(portal()).toBeNull();
+    observed.mockClear();
+    setReading('73%');
+    expect(observed).not.toHaveBeenCalled();
+    setHovered(true);
+    vi.advanceTimersToNextFrame();
+    expect(portal()).toHaveTextContent('73%');
+
+    unmount();
+    observed.mockClear();
+    readDetailsOpen.mockClear();
+    setReading('80%');
+    setDetailsOpen(true);
+    expect(observed).not.toHaveBeenCalled();
+    expect(readDetailsOpen).not.toHaveBeenCalled();
+  });
+
+  it('cancels pending measurements on a rapid leave and on unmount', () => {
+    vi.useFakeTimers();
+    const measure = vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect');
+    const [visible, setVisible] = createSignal(false);
+    const { unmount } = render(() => (
+      <TooltipPortal when={visible()} x={120} y={90}>
+        Memory
+      </TooltipPortal>
+    ));
+
+    setVisible(true);
+    setVisible(false);
+    vi.advanceTimersToNextFrame();
+    expect(measure).not.toHaveBeenCalled();
+    setVisible(true);
+    vi.advanceTimersToNextFrame();
+    expect(measure).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event('resize'));
+    unmount();
+    vi.advanceTimersToNextFrame();
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-tooltip-portal]')).toBeNull();
   });
 
   it('does not render floating portal content for a coarse touch pointer', () => {
