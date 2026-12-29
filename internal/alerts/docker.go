@@ -826,17 +826,21 @@ func (m *Manager) HandleDockerHostRemoved(host models.DockerHost) {
 	m.clearDockerHostContainerAlerts(host)
 }
 
-// resetDockerHostContainerRuns drops pending container metric runs (and
-// restarts firing recovery runs) across one Docker host when forget is false.
-// When forget is true (Docker host alerts disabled), it forgets both metric
-// and runtime-state pending runs.
+// interruptDockerHostContainerUsageMetricRuns drops pending container CPU,
+// memory and writable-layer usage runs and restarts firing recovery runs for
+// every container on one Docker host, without opening or resolving anything.
+// The first report after the gap starts a fresh run.
+func (m *Manager) interruptDockerHostContainerUsageMetricRuns(hostID string) {
+	m.resetDockerHostContainerRuns(hostID, "docker host telemetry expired", false)
+}
+
 func (m *Manager) resetDockerHostContainerRuns(hostID, saveReason string, forget bool) {
 	hostID = strings.TrimSpace(hostID)
 	if hostID == "" {
 		return
 	}
 	prefix := DockerHostResourceID(hostID) + "/"
-	metrics := [...]string{"cpu", "memory", "disk"}
+	metrics := []string{"cpu", "memory", "disk"}
 	m.mu.Lock()
 	containers := make(map[string]struct{})
 	if m.core != nil {
@@ -905,7 +909,7 @@ func (m *Manager) HandleDockerHostAwaited(host models.DockerHost) {
 	if host.ID == "" {
 		return
 	}
-	m.resetDockerHostContainerRuns(host.ID, "docker host telemetry expired", false)
+	m.interruptDockerHostContainerUsageMetricRuns(host.ID)
 	m.mu.RLock()
 	enabled := m.config.Enabled
 	disabled, _ := m.alertPolicyTypeSwitchesNoLock("docker-host")
@@ -929,7 +933,7 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 		return
 	}
 
-	m.resetDockerHostContainerRuns(host.ID, "docker host telemetry expired", false)
+	m.interruptDockerHostContainerUsageMetricRuns(host.ID)
 
 	m.mu.RLock()
 	if !m.config.Enabled {
