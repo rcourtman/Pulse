@@ -50,7 +50,10 @@ import {
   getAlertDestinationsDeliveryLogLoading,
   getAlertDestinationsHeldEventsLoading,
   getAlertDestinationsHeldEventsUnavailable,
+  getAlertDestinationsAppriseApiKeyHeaderIssue,
   getAlertDestinationsAppriseApiKeyIssue,
+  getAlertDestinationsAppriseBlockingIssue,
+  getAlertDestinationsAppriseConfigKeyIssue,
   getAlertDestinationsAppriseServerUrlIssue,
   getAlertDestinationsAppriseServerUrlNotice,
   getAlertDestinationsAppriseTargetsHelp,
@@ -789,11 +792,69 @@ describe('alert destinations delivery paused copy', () => {
     ).toEqual({
       message:
         'Pulse appends /notify/<config key> automatically. Use only the base Apprise server URL here and set Config key below.',
+      actionLabel: 'Move key to Config key',
+      suggestedUrl: 'https://apprise.internal:8000',
+      suggestedConfigKey: 'ops',
     });
     expect(
       getAlertDestinationsAppriseServerUrlNotice('https://10.0.0.50:8000', false)?.message,
     ).toContain('Using https:// with an IP address will fail TLS verification');
     expect(getAlertDestinationsAppriseServerUrlNotice('https://10.0.0.50:8000', true)).toBeNull();
+  });
+
+  it('validates Apprise config keys, API key header names, control characters, and unified blocking checks', () => {
+    expect(getAlertDestinationsAppriseConfigKeyIssue('')).toBeNull();
+    expect(getAlertDestinationsAppriseConfigKeyIssue('prod-alerts_1')).toBeNull();
+    expect(getAlertDestinationsAppriseConfigKeyIssue('/notify/ops')).toEqual({
+      message: 'Enter only the config key without /notify/.',
+      actionLabel: 'Use "ops"',
+      suggestedValue: 'ops',
+    });
+    expect(getAlertDestinationsAppriseConfigKeyIssue('notify/homelab/')).toEqual({
+      message: 'Enter only the config key without /notify/.',
+      actionLabel: 'Use "homelab"',
+      suggestedValue: 'homelab',
+    });
+    expect(getAlertDestinationsAppriseConfigKeyIssue('ops/prod')?.message).toContain(
+      'cannot contain /, ?, or #',
+    );
+    expect(getAlertDestinationsAppriseConfigKeyIssue('my key')?.message).toContain(
+      'cannot contain spaces or control characters',
+    );
+
+    expect(getAlertDestinationsAppriseApiKeyHeaderIssue('')).toBeNull();
+    expect(getAlertDestinationsAppriseApiKeyHeaderIssue('X-API-KEY')).toBeNull();
+    expect(getAlertDestinationsAppriseApiKeyHeaderIssue('X-API-KEY: secret')).toBe(
+      'Enter only the header name, without a colon or value.',
+    );
+    expect(getAlertDestinationsAppriseApiKeyHeaderIssue('X API KEY')).toBe(
+      'API key header name must use standard HTTP header characters without spaces.',
+    );
+
+    expect(
+      getAlertDestinationsAppriseApiKeyIssue({
+        enabled: true,
+        mode: 'http',
+        serverUrl: 'https://apprise.internal:8000',
+        apiKey: 'secret\nline',
+        hasApiKey: false,
+        skipTlsVerify: false,
+      }),
+    ).toBe('Apprise API key cannot contain control characters or line breaks.');
+
+    expect(
+      getAlertDestinationsAppriseBlockingIssue({
+        enabled: true,
+        mode: 'http',
+        targets: [],
+        serverUrl: 'https://apprise.internal:8000',
+        configKey: 'ops',
+        apiKey: '',
+        apiKeyHeader: 'X API KEY',
+        hasApiKey: false,
+        skipTlsVerify: false,
+      }),
+    ).toBe('API key header name must use standard HTTP header characters without spaces.');
   });
 
   it('requires re-entering a saved Apprise API key when server origin or TLS verification weakens', () => {

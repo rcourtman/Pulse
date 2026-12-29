@@ -13,10 +13,8 @@ import { logger } from '@/utils/logger';
 import { getOrgID } from '@/utils/apiClient';
 import {
   beginAlertDestinationTest,
-  getAlertDestinationsAppriseApiKeyIssue,
-  getAlertDestinationsAppriseServerUrlIssue,
+  getAlertDestinationsAppriseBlockingIssue,
   getAlertDestinationsAppriseTestFailure,
-  getAlertDestinationsAppriseValidationError,
   getAlertDestinationsEmailTestFailure,
   markAlertDestinationTestResultEdited,
   type AlertDestinationTestResult,
@@ -161,32 +159,13 @@ export function useAlertDestinationsTabState(
   const apprise = destinationTest(
     'apprise',
     () => {
-      const config = buildAppriseConfigPayload(appriseState());
-
-      if (!config.enabled) {
-        throw new Error(getAlertDestinationsAppriseValidationError('disabled'));
-      }
-
-      const targets = (config.targets || []).filter((target) => !target.startsWith('-'));
-      if (config.mode === 'cli' && targets.length === 0) {
-        throw new Error(getAlertDestinationsAppriseValidationError('missingTargets'));
-      }
-      if (config.mode === 'http' && !config.serverUrl) {
-        throw new Error(getAlertDestinationsAppriseValidationError('missingServerUrl'));
-      }
-      if (config.mode === 'http') {
-        const serverUrlIssue = getAlertDestinationsAppriseServerUrlIssue(config.serverUrl || '', {
-          required: true,
-        });
-        if (serverUrlIssue) {
-          throw new Error(serverUrlIssue.message);
-        }
-        const apiKeyIssue = getAlertDestinationsAppriseApiKeyIssue(appriseState());
-        if (apiKeyIssue) {
-          throw new Error(apiKeyIssue);
-        }
-      }
-
+      const draft = appriseState();
+      const config = buildAppriseConfigPayload(draft);
+      const issue = getAlertDestinationsAppriseBlockingIssue(
+        { ...draft, targets: config.targets || [] },
+        { forTest: true },
+      );
+      if (issue) throw new Error(issue);
       return config;
     },
     getAlertDestinationsAppriseTestFailure,

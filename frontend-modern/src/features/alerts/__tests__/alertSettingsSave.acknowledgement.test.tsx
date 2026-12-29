@@ -513,6 +513,36 @@ describe('alert settings save acknowledgement', () => {
 
     result.setAppriseConfig({
       ...result.appriseConfig(),
+      mode: 'http',
+      serverUrl: 'https://apprise.saved.example.test',
+      configKey: '/notify/ops',
+      apiKey: '',
+    });
+    await result.saveAlertConfiguration();
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(result.blockedThresholdValidationIssue()).toEqual({
+      message: 'Enter only the config key without /notify/.',
+      locationLabel: 'Notifications → Apprise',
+      path: '/alerts/notifications#apprise-notifications',
+    });
+
+    result.setAppriseConfig({
+      ...result.appriseConfig(),
+      mode: 'http',
+      serverUrl: 'https://apprise.saved.example.test',
+      configKey: 'ops',
+      apiKeyHeader: 'X-API-KEY: secret',
+    });
+    await result.saveAlertConfiguration();
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(result.blockedThresholdValidationIssue()).toEqual({
+      message: 'Enter only the header name, without a colon or value.',
+      locationLabel: 'Notifications → Apprise',
+      path: '/alerts/notifications#apprise-notifications',
+    });
+
+    result.setAppriseConfig({
+      ...result.appriseConfig(),
       mode: 'cli',
       targetsText: '--verbose',
     });

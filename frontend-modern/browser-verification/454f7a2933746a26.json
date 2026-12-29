@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "5090aef9211c5049a7f7afbc343b191980225266",
+  "verified_at": "2026-12-29T21:17:49Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/alertDestinationsModel.ts",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx": "253f911c4a411bff241cd0b0fb6c747d5c36d8550823bd0d028c270b2dd102e7",
+    "frontend-modern/src/features/alerts/alertDestinationsModel.ts": "3e1b4abff423b58bdf21c587ebb163d0ead02f972ec0f0807045e6cb50d59e75",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts": "e9bd122d005b8fae0d99b5cbd8be695f25d321643bc1fbbb6fcf33ca7647f4bd",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "52e404eace2a7144316c6360421a358a16691aebf1bde9a036c3a46432bab61a",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "d45db95a11309d3ff512b0eaf1a36fc1db7ae73dfc76b9ceb117d8587bfc7a83"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop (1280x900 light) and phone (390x844 light) on /alerts/notifications#apprise-notifications: entering /notify/ops in Server URL, /notify/homelab in Config key, X-API-KEY: secret in API key header, and blurring Timeout=300 displays Use base URL on Server URL, inline red alerts with aria-invalid=true and Use \"homelab\" quick-fix on Config key, inline red alert with aria-invalid=true on API key header, amber clamp notice Timeout adjusted to 120 seconds (allowed: 5\u2013120 seconds) on Timeout, and disables Send test. 0 page errors, 0px horizontal overflow.",
+    "Desktop (1280x900 light) and phone (390x844 light) on /alerts/notifications#apprise-notifications: clicking Use \"homelab\" cleans Config key, clearing Config key switches Server URL quick-fix to Move key to Config key which sets Server URL to https://apprise.internal:8000 and Config key to ops, fixing API key header to X-API-KEY and entering whitespace-only API key enables Send test and sends trimmed apiKey=\"\" in POST /api/notifications/test (preserving saved key) with Test passed banner. 0 page errors, 0px horizontal overflow."
+  ],
+  "interactions": [
+    "Filled Server URL with https://apprise.internal:8000/notify/ops, Config key with /notify/homelab, API key header with X-API-KEY: secret, and Timeout with 300 then blurred; verified inline alerts, aria-invalid=true, clamp notice, and disabled Send test at 1280x900 and 390x844.",
+    "Clicked Use \"homelab\" quick-fix on Config key, cleared Config key, clicked Move key to Config key on Server URL, fixed API key header to X-API-KEY, entered whitespace-only API key, clicked Send test, and verified intercepted POST /api/notifications/test payload carried trimmed apiKey=\"\" and configKey=\"ops\" with Test passed."
+  ]
+}
