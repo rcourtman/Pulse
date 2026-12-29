@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"sync/atomic"
@@ -59,15 +60,10 @@ func TestScheduleRetryTerminalResetsBudgetClearsRateLimitAndWakes(t *testing.T) 
 	require.NoError(t, q.noteDestinationRateLimit(workerKey, now.Add(10*time.Minute)))
 	require.True(t, q.destinationRateLimited(workerKey))
 
-	// Drain any earlier wake signals so we observe the wake from ScheduleRetry.
-	for len(q.notifyChan) > 0 {
-		<-q.notifyChan
-	}
-
 	// Simulate POST /api/notifications/dlq/retry.
 	require.NoError(t, q.ScheduleRetry(row.ID, 0))
 
-	// Verify attempt budget reset, immediate eligibility, cleared error, cleared rate limit, wake, and health callback.
+	// Verify attempt budget reset, immediate eligibility, cleared error, cleared rate limit, and health callback.
 	var (
 		status      string
 		attempts    int
@@ -95,8 +91,55 @@ func TestScheduleRetryTerminalResetsBudgetClearsRateLimitAndWakes(t *testing.T) 
 	require.LessOrEqual(t, *nextRetryAt, time.Now().Unix()+1)
 	require.False(t, q.destinationRateLimited(workerKey), "manual DLQ retry must clear in-memory destination rate limit")
 	require.Zero(t, rlRows, "manual DLQ retry must clear persisted destination rate limit")
-	require.NotEmpty(t, q.notifyChan, "manual DLQ retry must wake the queue worker")
 	require.Equal(t, int32(1), healthCallbacks.Load())
+
+	// Now verify live worker wake and fresh retry budget end-to-end:
+	// put the row back into exhausted DLQ + rate-limit cooldown, attach a processor,
+	// and confirm ScheduleRetry wakes delivery well below the 5s poll ticker and
+	// keeps the row pending on a transient error instead of bouncing back to DLQ.
+	q.mu.Lock()
+	_, err = q.db.Exec(
+		`UPDATE notification_queue SET status = 'dlq', attempts = 8, last_attempt = ?, last_error = 'HTTP 429', next_retry_at = NULL, completed_at = ? WHERE id = ?`,
+		now.Unix(), now.Unix(), row.ID,
+	)
+	q.mu.Unlock()
+	require.NoError(t, err)
+	require.NoError(t, q.noteDestinationRateLimit(workerKey, time.Now().Add(10*time.Minute)))
+
+	called := make(chan int, 1)
+	q.SetProcessor(func(notif *QueuedNotification) error {
+		if notif.ID == row.ID {
+			select {
+			case called <- notif.Attempts:
+			default:
+			}
+		}
+		return errors.New("dial tcp 192.0.2.1:443: i/o timeout")
+	})
+
+	start := time.Now()
+	require.NoError(t, q.ScheduleRetry(row.ID, 0))
+
+	select {
+	case attemptNum := <-called:
+		require.Equal(t, 1, attemptNum, "retried DLQ row must run with fresh attempt 1")
+		require.Less(t, time.Since(start), 2*time.Second, "manual DLQ retry must wake worker immediately instead of waiting for 5s ticker")
+	case <-time.After(2 * time.Second):
+		t.Fatal("manual DLQ retry did not wake queue worker promptly")
+	}
+
+	require.Eventually(t, func() bool {
+		var curStatus string
+		var curAttempts int
+		var curNextRetry *int64
+		q.mu.RLock()
+		scanErr := q.db.QueryRow(
+			`SELECT status, attempts, next_retry_at FROM notification_queue WHERE id = ?`,
+			row.ID,
+		).Scan(&curStatus, &curAttempts, &curNextRetry)
+		q.mu.RUnlock()
+		return scanErr == nil && curStatus == string(QueueStatusPending) && curAttempts == 1 && curNextRetry != nil
+	}, 2*time.Second, 20*time.Millisecond, "transient error on attempt 1 of a manually retried DLQ row must reschedule rather than re-enter DLQ")
 }
 
 func TestScheduleRetryAndCancelRejectAcknowledgedAndActiveInFlight(t *testing.T) {
