@@ -56,6 +56,7 @@ interface AlertResourceTableMobileProps {
   table: ResourceTableProps;
   hasRows: () => boolean;
   hasCustomGlobalDefaults: () => boolean;
+  onResetDefaults?: () => (() => void) | undefined;
   activeMetricInput: () => { resourceId: string; metric: string } | null;
   setActiveMetricInput: (value: { resourceId: string; metric: string } | null) => void;
   showDelayRow?: () => boolean;
@@ -213,11 +214,13 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
               </Show>
               <Show
                 when={
-                  !isReadOnly() && props.hasCustomGlobalDefaults() && props.table.onResetDefaults
+                  !isReadOnly() &&
+                  props.hasCustomGlobalDefaults() &&
+                  (props.onResetDefaults?.() ?? props.table.onResetDefaults)
                 }
               >
                 <ActionIconButton
-                  onClick={() => props.table.onResetDefaults?.()}
+                  onClick={() => (props.onResetDefaults?.() ?? props.table.onResetDefaults)?.()}
                   label={ALERT_RESOURCE_TABLE_RESET_FACTORY_DEFAULTS_LABEL}
                   title={ALERT_RESOURCE_TABLE_RESET_FACTORY_DEFAULTS_LABEL}
                   tone="danger"

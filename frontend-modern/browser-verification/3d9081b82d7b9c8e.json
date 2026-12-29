@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "base_sha": "a4954f850f281e665b6427e118f2d06a593b127d",
+  "verified_at": "2026-12-29T13:51:01Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx",
+    "frontend-modern/src/components/Alerts/ResourceTable.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsResourcesSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerContainersSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableKubernetesTab.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxBackupsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxNodesSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPBSSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxSnapshotsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxStorageSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableTrueNASTab.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableVMwareTab.tsx",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts",
+    "frontend-modern/src/components/Alerts/useAlertResourceTableState.ts",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx",
+    "frontend-modern/src/features/alerts/thresholds/types.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationSnapshotState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx": "4d9061395339bcd8d6b859c18e0fb297dd666d62584e59767d00450f4a4210d0",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "265a41d290da461f741ec4c31a4584301481f0a50f72aef1415ddd0f02c3b4fe",
+    "frontend-modern/src/components/Alerts/ResourceTable.tsx": "b6b7b73c0e6ae6f4c466a5ba93a3b9c34c8b3ce1d576fdcd26adffaaa099025a",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsResourcesSection.tsx": "2b5a20003a774d3ff1c02d2a0ab22f6293a07db5d70da5cca008b69dcc74cc23",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerContainersSection.tsx": "b0429338fc3fad9b1f14e1592ce84dfce1a90aa91dbf16bec9f18663de1f4a58",
+    "frontend-modern/src/components/Alerts/ThresholdsTableKubernetesTab.tsx": "0b7627218cd37ea5feb25d7322761afecf922a7e1478e32d7fbb18bc50f88469",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxBackupsSection.tsx": "e478c177fc79cda35d79bbb4c29d624d3d5cdaff641f687d369da8acc5ba63ce",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestsSection.tsx": "12eda38a01b213ccd5ba4532f343c1522ef88b5ea93f546d0fbb3903b028db87",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxNodesSection.tsx": "fa59026fba990a04e0fb837821999fc92f108c58e1dfde8f1030045368d2481e",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPBSSection.tsx": "737384f46cee68138a3a6bf9448c9698ce80dc954a5886f3b99c3e2776e667d6",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxSnapshotsSection.tsx": "2aa75a3c8a784f6977db289b8f08c6fb6257502334ebcf83580c821ae3b5401b",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxStorageSection.tsx": "90d7d3b818edddf09d52241f04f76ddf8991979c790c9dc8b0dff772966fc97e",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx": "809efb014abe637574168ed43f3fd7e782cf6cee4a7e9f937421e6fd162036be",
+    "frontend-modern/src/components/Alerts/ThresholdsTableTrueNASTab.tsx": "7a3dbf8843d046eb4e74a02dafa5cf8d7d951fcc23b4ed227634f60580bd1505",
+    "frontend-modern/src/components/Alerts/ThresholdsTableVMwareTab.tsx": "75d328b72f20624e75b164bd4959e09ed2f0652d4e39a325608afabbcbf2755b",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts": "599ea396888ccbc976b87370ae1ca17a02291437f8f4c5e79fc2941011d3207b",
+    "frontend-modern/src/components/Alerts/useAlertResourceTableState.ts": "d4b6e64b3f20cefef9748d1472257d9dcfd6ce6e57f5ba1ae885bf1df8290ff2",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "88a7eebff114c32b81aaed0a274b43d6544a0607ebe384d3b83b99de1efdb91e",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx": "8845cbb8ac3fba8896d8ab85ba9bd0b0647386b609cb537893cf1fdc2716191b",
+    "frontend-modern/src/features/alerts/thresholds/types.ts": "6e54a032e06ce6bb528ae1c517927fb6a6872e0fd07877b2c79ae2fbb449cb6e",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationSnapshotState.ts": "4940f0731209c85a8f018de3483aeb8185c74fbdab9942cf40ff0dda47686df2"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/systems",
+    "/alerts/thresholds/docker",
+    "/alerts/thresholds/truenas"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Proxmox Recovery (Backups) after clicking Reset to factory defaults at 1280x900 and 390x844 (before vs after)",
+    "Systems Machines initial state with customized SMART and NVMe disk temperature defaults at 1280x900 and 390x844 (before vs after)",
+    "Systems Machines after customizing CPU and clicking Reset to factory defaults at 1280x900 (before vs after)",
+    "Docker Container update alerts and Swarm service alerts after resetting Containers Global Defaults at 1280x900 (before vs after)",
+    "TrueNAS Systems and Pools after resetting Pools Global Defaults at 1280x900 (before vs after)"
+  ],
+  "interactions": [
+    "Expanded Proxmox Recovery (Backups) section and clicked Reset to factory defaults; confirmed Fresh/Stale/Warning/Critical reset while Recovery remained enabled, Orphaned alerts remained off, and Ignore VMIDs 101 and 202 stayed intact",
+    "Expanded Systems Machines section; confirmed Custom badge and reset button no longer leak from SMART rules, edited CPU % to 93, clicked Reset to factory defaults, and confirmed CPU returned to 80 while NVMe 75C and SMART thresholds (reallocated 5, life warning 25%) stayed intact",
+    "Expanded Docker Containers section and clicked Reset to factory defaults; confirmed Container CPU returned to 80 while Container update alerts remained disabled and Swarm warning/critical gaps stayed at 25% and 60%",
+    "Expanded TrueNAS Systems and Pools sections and clicked Reset to factory defaults on Pools; confirmed Pools Usage returned to 85% while Systems CPU stayed at 91% with its Custom badge"
+  ]
+}

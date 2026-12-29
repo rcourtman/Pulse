@@ -60,7 +60,6 @@ export function ThresholdsTableVMwareTab(props: ThresholdsTableSectionProps) {
         defaults={vmwareDefaults()}
         factoryDefaults={props.tableProps.factoryVMwareDefaults}
         setGlobalDefaults={props.tableProps.setVMwareDefaults}
-        onResetDefaults={props.tableProps.resetVMwareDefaults}
       />
       <ThresholdsTableResourceSection
         {...props}
@@ -76,7 +75,6 @@ export function ThresholdsTableVMwareTab(props: ThresholdsTableSectionProps) {
         defaults={vmwareDefaults()}
         factoryDefaults={props.tableProps.factoryVMwareDefaults}
         setGlobalDefaults={props.tableProps.setVMwareDefaults}
-        onResetDefaults={props.tableProps.resetVMwareDefaults}
       />
       <ThresholdsTableResourceSection
         {...props}
@@ -96,7 +94,6 @@ export function ThresholdsTableVMwareTab(props: ThresholdsTableSectionProps) {
             : undefined
         }
         setGlobalDefaults={setDatastoreDefaults}
-        onResetDefaults={props.tableProps.resetVMwareDefaults}
       />
       <ThresholdsTableResourceSection
         {...props}

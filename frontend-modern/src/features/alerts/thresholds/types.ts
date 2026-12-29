@@ -176,17 +176,7 @@ export interface ThresholdsTableProps {
   setGuestTagBlacklist: (value: string[] | ((prev: string[]) => string[])) => void;
   storageDefault: () => number;
   setStorageDefault: (value: number) => void;
-  resetGuestDefaults?: () => void;
-  resetNodeDefaults?: () => void;
-  resetPBSDefaults?: () => void;
-  resetKubernetesDefaults?: () => void;
-  resetTrueNASDefaults?: () => void;
-  resetTrueNASDiskDefaults?: () => void;
-  resetVMwareDefaults?: () => void;
-  resetAgentDefaults?: () => void;
-  resetDockerDefaults?: () => void;
   resetDockerIgnoredPrefixes?: () => void;
-  resetStorageDefault?: () => void;
   factoryGuestDefaults?: Record<string, number | undefined>;
   factoryNodeDefaults?: Record<string, number | undefined>;
   factoryPBSDefaults?: Record<string, number | undefined>;
@@ -234,13 +224,11 @@ export interface ThresholdsTableProps {
     value: SnapshotAlertConfig | ((prev: SnapshotAlertConfig) => SnapshotAlertConfig),
   ) => void;
   snapshotFactoryDefaults?: SnapshotAlertConfig;
-  resetSnapshotDefaults?: () => void;
   backupDefaults: () => BackupAlertConfig;
   setBackupDefaults: (
     value: BackupAlertConfig | ((prev: BackupAlertConfig) => BackupAlertConfig),
   ) => void;
   backupFactoryDefaults?: BackupAlertConfig;
-  resetBackupDefaults?: () => void;
   setHasUnsavedChanges: (value: boolean) => void;
   /** Reports a changed row that is still open, with the function that keeps it. */
   setOpenEdit?: (commit: (() => void) | null) => void;

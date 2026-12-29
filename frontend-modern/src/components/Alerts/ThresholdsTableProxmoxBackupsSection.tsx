@@ -156,14 +156,6 @@ export function ThresholdsTableProxmoxBackupsSection(props: ThresholdsTableSecti
               }))
             }
             factoryDefaults={state.backupFactoryDefaultsRecord()}
-            onResetDefaults={() => {
-              if (tableProps.resetBackupDefaults) {
-                tableProps.resetBackupDefaults();
-                tableProps.setHasUnsavedChanges(true);
-              } else {
-                state.updateBackupDefaults(state.backupFactoryConfig());
-              }
-            }}
           />
 
           <ThresholdPairValidationBanner
