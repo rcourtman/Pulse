@@ -2809,10 +2809,10 @@ describe('InfrastructureMapSurface spotlight, thermal/disk telemetry, and traffi
     fireEvent.pointerOver(tile(container, 'appliance'));
     const inspector = await screen.findByTestId('infrastructure-map-inspector');
     expect(inspector).toHaveTextContent('Memory 96% (may include cache)');
-    expect(inspector).not.toHaveTextContent('High memory');
+    expect(inspector).not.toHaveTextContent(/high memory/i);
 
     fireEvent.pointerOver(tile(container, 'measured'));
-    await waitFor(() => expect(inspector).toHaveTextContent('High memory (96%)'));
+    await waitFor(() => expect(inspector).toHaveTextContent('Map load: high memory (96%)'));
   });
 
   it('displays host temperature and physical disk summary in hover tooltips and drawer rows', async () => {

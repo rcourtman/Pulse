@@ -26,6 +26,8 @@ export interface Resource {
   subtitle?: string;
   /** Explanation beside a non-current reading; not threshold or alert state. */
   readingMessage?: string;
+  /** Linked node limits apply only until a machine override is saved. Never seed a draft with them. */
+  inheritedThresholds?: AlertResourceThresholdMap;
   thresholds?: AlertResourceThresholdMap;
   defaults?: AlertResourceThresholdMap;
   /** Defaults are display-only (no inherited policy), so an Off value is no override. */
