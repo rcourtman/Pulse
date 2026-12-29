@@ -18,10 +18,12 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/build-and-test.yml"
 CACHE_ACTION = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-CACHE_PREFIX = (
+CACHE_TOOLCHAIN_PREFIX = (
     "backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-"
-    "${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-"
+    "${{ steps.go-setup.outputs.go-version }}-"
 )
+CACHE_PREFIX = CACHE_TOOLCHAIN_PREFIX + "${{ hashFiles('go.mod', 'go.sum') }}-"
+CACHE_RESTORE_KEYS = f"{CACHE_PREFIX}\n{CACHE_TOOLCHAIN_PREFIX}\n"
 CACHE_PATH = "${{ steps.go-build-cache.outputs.path }}"
 RESTORE = "Restore backend race build objects"
 SAVE = "Save backend race build objects"
@@ -78,7 +80,7 @@ class BackendBuildCacheTest(unittest.TestCase):
                 self.assertEqual(restore["with"], {
                     "path": CACHE_PATH,
                     "key": CACHE_PREFIX + "${{ github.sha }}",
-                    "restore-keys": CACHE_PREFIX,
+                    "restore-keys": CACHE_RESTORE_KEYS,
                 })
                 # No module tree, source, binary, credentials or alternate ref
                 # is exported. The Go tool validates each restored build object.

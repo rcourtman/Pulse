@@ -695,8 +695,11 @@ class WorkflowTest(unittest.TestCase):
         # the complete pinned, read-only restore can be optional: not the job,
         # admission, source-listed task queue or its coverage upload.
         self.assertNotIn('continue-on-error', job)
-        prefix = ("backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-"
-                  "${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-")
+        toolchain_prefix = (
+            "backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-"
+            "${{ steps.go-setup.outputs.go-version }}-"
+        )
+        prefix = toolchain_prefix + "${{ hashFiles('go.mod', 'go.sum') }}-"
         optional_restore = {
             'name': 'Restore backend race build objects',
             'if': "needs.changes.outputs.code == 'true'",
@@ -704,7 +707,8 @@ class WorkflowTest(unittest.TestCase):
             'continue-on-error': True,
             'uses': 'actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9',
             'with': {'path': '${{ steps.go-build-cache.outputs.path }}',
-                     'key': prefix + '${{ github.sha }}', 'restore-keys': prefix},
+                     'key': prefix + '${{ github.sha }}',
+                     'restore-keys': f'{prefix}\n{toolchain_prefix}\n'},
         }
         optional_steps = [step for step in job['steps'] if 'continue-on-error' in step]
         self.assertLessEqual(len(optional_steps), 1)
@@ -830,7 +834,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(extra['if'], "needs.changes.outputs.rest_shards == '4' && matrix.index >= 3")
         self.assertEqual(api['if'], "needs.changes.outputs.code == 'true' && !(" + extra['if'] + ")")
         self.assertEqual(jobs['changes']['outputs']['rest_shards'],
-                         "${{ github.event_name == 'pull_request' && github.base_ref == 'main' && "
+                         "${{ ((github.event_name == 'pull_request' && github.base_ref == 'main') || "
+                         "(github.event_name == 'push' && github.ref == 'refs/heads/main')) && "
                          "steps.filter.outputs.code == 'true' && steps.component.outputs.only != 'true' "
                          "&& '4' || '2' }}")
         self.assertEqual(jobs['backend-api-verdict']['needs'], ['changes', 'test-compile', 'backend-api'])

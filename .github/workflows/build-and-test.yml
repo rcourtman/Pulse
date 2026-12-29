@@ -42,7 +42,7 @@ jobs:
       component_only: ${{ steps.component.outputs.only }}
       # Both matrices use one allocation. An unavailable output keeps the
       # complete two-rest/five-API layout in both consumers.
-      rest_shards: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && steps.filter.outputs.code == 'true' && steps.component.outputs.only != 'true' && '4' || '2' }}
+      rest_shards: ${{ ((github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.filter.outputs.code == 'true' && steps.component.outputs.only != 'true' && '4' || '2' }}
       frontend_deps: ${{ steps.filter.outputs.frontend_deps }}
       go_compile: ${{ steps.filter.outputs.go_compile }}
       triage_helper: ${{ steps.filter.outputs.triage_helper }}
@@ -897,7 +897,9 @@ jobs:
         with:
           path: ${{ steps.go-build-cache.outputs.path }}
           key: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
-          restore-keys: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+          restore-keys: |
+            backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-
 
       - name: Provide frontend test embed stub
         run: bash scripts/ensure_test_assets.sh
@@ -992,7 +994,9 @@ jobs:
         with:
           path: ${{ steps.go-build-cache.outputs.path }}
           key: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
-          restore-keys: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+          restore-keys: |
+            backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-
 
       - name: Provide frontend embed stub
         if: needs.changes.outputs.code == 'true'
@@ -1080,7 +1084,7 @@ jobs:
       # Leave hosted runners available for open PRs during post-merge validation.
       max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 3 || 5 }}
       matrix:
-        # Full PRs to main use three API workers and two extra rest workers (4 rest total).
+        # Full main runs (PRs and pushes) use three API workers and two extra rest workers (4 rest total).
         # Other full runs use five API workers. Component PRs use one.
         index: ${{ fromJSON(needs.changes.outputs.component_only == 'true' && '[0]' || '[0, 1, 2, 3, 4]') }}
     env:
@@ -1134,7 +1138,9 @@ jobs:
         with:
           path: ${{ steps.go-build-cache.outputs.path }}
           key: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
-          restore-keys: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+          restore-keys: |
+            backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-
 
       - name: Provide frontend embed stub
         if: needs.changes.outputs.code == 'true'
