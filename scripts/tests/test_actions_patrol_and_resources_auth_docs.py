@@ -569,7 +569,7 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
 
         for token in (
             "export function resolveAlertHistoryRowDuration(",
-            "if (item.status !== 'active') return item.duration;",
+            "if (!isOpenAlertHistoryItem(item)) return item.duration;",
         ):
             with self.subTest(source="alertHistoryModel.ts", token=token):
                 self.assertIn(token, history_model)
@@ -578,7 +578,7 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             'title="Alert frequency"',
             "Filtered Range",
             "selectedBucketSummary",
-            "if (event.key === 'Escape') hideTooltip();",
+            "if (event.key === 'Escape') closeBucketTooltip();",
         ):
             with self.subTest(source="AlertHistoryFrequencyCard.tsx", token=token):
                 self.assertIn(token, frequency_tsx)

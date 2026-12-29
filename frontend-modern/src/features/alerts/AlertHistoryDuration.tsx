@@ -2,13 +2,17 @@ import { Show } from 'solid-js';
 
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
-import { resolveAlertHistoryRowDuration, type HistoryItem } from './alertHistoryModel';
+import {
+  isOpenAlertHistoryItem,
+  resolveAlertHistoryRowDuration,
+  type HistoryItem,
+} from './alertHistoryModel';
 
 interface AlertHistoryDurationProps {
   alert: HistoryItem;
 }
 
-// Only active rows subscribe to the clock.
+// Only open rows subscribe to the clock.
 function LiveDuration(props: AlertHistoryDurationProps) {
   const now = useRelativeTimeNow();
   return <>{resolveAlertHistoryRowDuration(props.alert, now)}</>;
@@ -17,7 +21,7 @@ function LiveDuration(props: AlertHistoryDurationProps) {
 export function AlertHistoryDuration(props: AlertHistoryDurationProps) {
   return (
     <Show
-      when={props.alert.status === 'active'}
+      when={isOpenAlertHistoryItem(props.alert)}
       fallback={props.alert.duration ?? <span class="sr-only">Unknown</span>}
     >
       <LiveDuration alert={props.alert} />

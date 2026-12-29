@@ -73,7 +73,67 @@ describe('alertHistoryModel', () => {
         now,
       ),
     ).toBe('5m');
+    expect(
+      resolveAlertHistoryRowDuration(
+        {
+          status: 'acknowledged',
+          startTime: '2026-03-22T10:00:00.000Z',
+          endTime: '2026-03-22T10:25:00.000Z',
+          duration: '25m',
+        },
+        now,
+      ),
+    ).toBe('25m');
+    expect(
+      resolveAlertHistoryRowDuration(
+        { status: 'acknowledged', startTime: '2026-03-22T10:00:00.000Z', duration: null },
+        now,
+      ),
+    ).toBeNull();
     expect(now).toHaveBeenCalledTimes(1);
+
+    expect(
+      resolveAlertHistoryRowDuration(
+        { status: 'acknowledged', startTime: '2026-03-22T10:00:00.000Z', duration: '30m' },
+        now,
+      ),
+    ).toBe('1h 15m');
+    expect(now).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves acknowledged status and live reading for open acknowledged alerts', () => {
+    const acknowledgedOpen: Alert = {
+      id: 'ack-live-1',
+      type: 'cpu',
+      level: 'critical',
+      resourceId: 'resource-1',
+      resourceName: 'vm-101',
+      node: 'px1',
+      message: 'CPU high',
+      startTime: '2026-03-22T09:00:00.000Z',
+      lastSeen: '2026-03-22T09:15:00.000Z',
+      value: 92,
+      threshold: 80,
+      acknowledged: true,
+    } as Alert;
+
+    const items = buildAlertHistoryItems({
+      activeAlerts: { [acknowledgedOpen.id]: acknowledgedOpen },
+      alertHistory: [acknowledgedOpen],
+      getResource: () => undefined,
+      allResources: [],
+      now: Date.UTC(2026, 2, 22, 10, 0, 0),
+    });
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      id: 'ack-live-1',
+      status: 'acknowledged',
+      acknowledged: true,
+      duration: '1h 0m',
+    });
+    expect(items[0].endTime).toBeUndefined();
+    expect(items[0].liveAlert).toBe(acknowledgedOpen);
   });
 
   it('builds history items using canonical resource type resolution', () => {
@@ -333,6 +393,30 @@ describe('alertHistoryModel', () => {
     });
 
     expect(sorted.map((item) => item.id)).toEqual(['newest', 'alpha', 'mid', 'zeta']);
+  });
+
+  it('includes alerts at the exact upper window boundary when selecting the latest period bar', () => {
+    const now = Date.UTC(2026, 2, 22, 10, 0, 0);
+    const items = [
+      { id: 'at-now', startTime: new Date(now).toISOString(), severity: 'critical' },
+      {
+        id: 'earlier',
+        startTime: new Date(now - 2 * 60 * 60 * 1000).toISOString(),
+        severity: 'warning',
+      },
+    ] as HistoryItem[];
+    const trends = buildAlertTrends(items, '24h', now);
+    const lastIndex = trends.buckets.length - 1;
+    expect(trends.buckets[lastIndex]).toBe(1);
+
+    const selected = applyAlertHistoryWindow({
+      filteredItems: items,
+      timeFilter: '24h',
+      selectedBarIndex: lastIndex,
+      trends,
+      now,
+    });
+    expect(selected.map((item) => item.id)).toEqual(['at-now']);
   });
 });
 
