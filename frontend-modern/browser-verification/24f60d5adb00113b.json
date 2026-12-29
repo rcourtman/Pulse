@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "be624da0071a417197ab4f6b0c1509a611081e09",
+  "verified_at": "2026-12-29T23:05:41Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx": "2b8c5054460e4a1f81ff1f6c6ec4006339357ac73a231383a5f023cef8760c95"
+  },
+  "routes": [
+    "/truenas/services",
+    "/truenas/services?q=no-such-service",
+    "/truenas/overview",
+    "/truenas/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Local Vite and synthetic data in Chromium. Checked 54 states across two light layouts and a dark touch phone.",
+    "Services showed six rows. Attention showed NFS, then SMART and SNMP after a live refresh. Stopped with no search matches showed zero. Running and Disabled showed the expected rows.",
+    "Overview hid the toolbar and updated CPU to 37%. Protection showed three events and one failed replication under Attention. Remounted Services defaulted to All.",
+    "Compared filter screenshots, accessible names, pressed states, counts, focus, page width and hit targets against the baseline. Only small border pixel differences appeared."
+  ],
+  "interactions": [
+    "Selected status filters with clicks, Enter, Space and touch. Refreshed rows over a simulated WebSocket with Attention selected and verified its count changed from one to two.",
+    "Searched for no-such-service, reset from the empty state, verified the URL and cleared Running. Tapped Disabled and collapsed and reopened filters on the phone.",
+    "Navigated to Overview and Protection, selected Attention and restored All. Reopened Services, selected Attention and navigated away again. Recorded no warnings or page errors across 21 status selections."
+  ]
+}
