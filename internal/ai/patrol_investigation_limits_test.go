@@ -347,3 +347,98 @@ func TestRecoverStuckInvestigationsRecordsTimedOutOnAbandonedSession(t *testing.
 		t.Fatal("closed session CompletedAt was not set")
 	}
 }
+
+type countingFindingSessionsStore struct {
+	aicontracts.InvestigationStore
+	byFinding map[string][]*InvestigationSession
+	fullCalls int
+}
+
+func (s *countingFindingSessionsStore) GetByFinding(findingID string) []*InvestigationSession {
+	s.fullCalls++
+	return s.byFinding[findingID]
+}
+
+type directFindingSessionsStore struct {
+	*countingFindingSessionsStore
+	directCalls int
+}
+
+func (s *directFindingSessionsStore) GetByFindingAndSessionID(findingID, chatSessionID string) *InvestigationSession {
+	s.directCalls++
+	for _, session := range s.byFinding[findingID] {
+		if session != nil && session.SessionID == chatSessionID {
+			return session
+		}
+	}
+	return nil
+}
+
+func TestRecordedInvestigationSessionLookupBranches(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	older := &InvestigationSession{ID: "inv-1", FindingID: "f1", SessionID: "chat-1", Status: aicontracts.InvestigationStatusRunning, StartedAt: now.Add(-time.Minute)}
+	newer := &InvestigationSession{ID: "inv-2", FindingID: "f1", SessionID: "chat-2", Status: aicontracts.InvestigationStatusPending, StartedAt: now}
+
+	t.Run("direct optional lookup hit and miss", func(t *testing.T) {
+		counting := &countingFindingSessionsStore{byFinding: map[string][]*InvestigationSession{"f1": {older, newer}}}
+		store := &directFindingSessionsStore{countingFindingSessionsStore: counting}
+		orch := &sessionReportingOrchestrator{sessions: map[string]*InvestigationSession{"f1": newer}, store: store}
+
+		got, known := recordedInvestigationSession(orch, runningInvestigationFinding("f1", "chat-1", nil))
+		if !known || got != older {
+			t.Fatalf("direct hit = (%+v, %v), want (%+v, true)", got, known, older)
+		}
+		got, known = recordedInvestigationSession(orch, runningInvestigationFinding("f1", "chat-missing", nil))
+		if !known || got != nil {
+			t.Fatalf("direct miss = (%+v, %v), want (nil, true)", got, known)
+		}
+		if store.directCalls != 2 || counting.fullCalls != 0 {
+			t.Fatalf("direct=%d full=%d, want direct=2 full=0", store.directCalls, counting.fullCalls)
+		}
+
+		// End-to-end stuck sweep with a direct-lookup miss marks the orphan interrupted without calling GetByFinding.
+		findings := NewFindingsStore()
+		findings.Add(runningInvestigationFinding("f1", "chat-missing", nil))
+		patrol := &PatrolService{findings: findings, investigationOrchestrator: orch}
+		patrol.recoverStuckInvestigations()
+		assertInvestigationState(t, findings, "f1", InvestigationStatusFailed, InvestigationOutcomeInterrupted)
+		if store.directCalls != 3 || counting.fullCalls != 0 {
+			t.Fatalf("after sweep direct=%d full=%d, want direct=3 full=0", store.directCalls, counting.fullCalls)
+		}
+	})
+
+	t.Run("legacy GetByFinding fallback", func(t *testing.T) {
+		counting := &countingFindingSessionsStore{byFinding: map[string][]*InvestigationSession{"f1": {older, newer}}}
+		orch := &sessionReportingOrchestrator{sessions: map[string]*InvestigationSession{"f1": newer}, store: counting}
+
+		got, known := recordedInvestigationSession(orch, runningInvestigationFinding("f1", "chat-1", nil))
+		if !known || got != older {
+			t.Fatalf("legacy hit = (%+v, %v), want (%+v, true)", got, known, older)
+		}
+		got, known = recordedInvestigationSession(orch, runningInvestigationFinding("f1", "chat-missing", nil))
+		if !known || got != nil {
+			t.Fatalf("legacy miss = (%+v, %v), want (nil, true)", got, known)
+		}
+		if counting.fullCalls != 2 {
+			t.Fatalf("legacy full calls = %d, want 2", counting.fullCalls)
+		}
+	})
+
+	t.Run("without store falls back to latest", func(t *testing.T) {
+		orch := &sessionReportingOrchestrator{sessions: map[string]*InvestigationSession{"f1": newer}}
+
+		got, known := recordedInvestigationSession(orch, runningInvestigationFinding("f1", "chat-2", nil))
+		if !known || got != newer {
+			t.Fatalf("latest match = (%+v, %v), want (%+v, true)", got, known, newer)
+		}
+		got, known = recordedInvestigationSession(orch, runningInvestigationFinding("f1", "chat-1", nil))
+		if known || got != nil {
+			t.Fatalf("latest mismatch = (%+v, %v), want (nil, false)", got, known)
+		}
+		got, known = recordedInvestigationSession(orch, runningInvestigationFinding("f-empty", "chat-none", nil))
+		if !known || got != nil {
+			t.Fatalf("latest nil = (%+v, %v), want (nil, true)", got, known)
+		}
+	})
+}

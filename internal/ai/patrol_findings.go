@@ -1916,12 +1916,7 @@ type investigationStoreProvider interface {
 func recordedInvestigationSession(orchestrator InvestigationOrchestrator, f *Finding) (session *InvestigationSession, known bool) {
 	if provider, ok := orchestrator.(investigationStoreProvider); ok {
 		if store := provider.GetStore(); store != nil {
-			for _, recorded := range store.GetByFinding(f.ID) {
-				if recorded != nil && recorded.SessionID == f.InvestigationSessionID {
-					return recorded, true
-				}
-			}
-			return nil, true
+			return aicontracts.FindInvestigationSessionByFindingAndSessionID(store, f.ID, f.InvestigationSessionID), true
 		}
 	}
 	latest := orchestrator.GetInvestigationByFinding(f.ID)

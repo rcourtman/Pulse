@@ -182,3 +182,115 @@ func TestOrchestratorRunCloseThatDoesNotLandIsNotFinalized(t *testing.T) {
 		t.Fatalf("a close that did not land was finalized: %+v", sent)
 	}
 }
+
+type countingInvestigationStore struct {
+	*testInvestigationStore
+	getByFindingCalls int
+}
+
+func (s *countingInvestigationStore) GetByFinding(findingID string) []*aicontracts.InvestigationSession {
+	s.getByFindingCalls++
+	return s.testInvestigationStore.GetByFinding(findingID)
+}
+
+type directLookupTestInvestigationStore struct {
+	*countingInvestigationStore
+	directCalls int
+}
+
+func (s *directLookupTestInvestigationStore) GetByFindingAndSessionID(findingID, chatSessionID string) *aicontracts.InvestigationSession {
+	s.directCalls++
+	for _, session := range s.testInvestigationStore.GetByFinding(findingID) {
+		if session != nil && session.SessionID == chatSessionID {
+			return session
+		}
+	}
+	return nil
+}
+
+func TestOrchestratorFindingsAdapterSessionLookup(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		direct         bool
+		wantDirect     int
+		wantFullLookup int
+	}{
+		{name: "direct optional lookup", direct: true, wantDirect: 5, wantFullLookup: 0},
+		{name: "legacy GetByFinding fallback", direct: false, wantDirect: 0, wantFullLookup: 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			findings := ai.NewFindingsStore()
+			findings.Add(investigatedFinding("finding-1"))
+
+			base := newTestInvestigationStore()
+			base.Create("finding-1", "chat-1")
+			base.Create("finding-1", "chat-2")
+			target := base.Create("finding-1", "chat-3")
+			target.Summary = "before-measured"
+			base.Update(target)
+
+			counting := &countingInvestigationStore{testInvestigationStore: base}
+			var store aicontracts.InvestigationStore = counting
+			var direct *directLookupTestInvestigationStore
+			if tc.direct {
+				direct = &directLookupTestInvestigationStore{countingInvestigationStore: counting}
+				store = direct
+			}
+
+			var measuredSummary, closedSummary string
+			adapter := &orchestratorFindingsAdapter{
+				store:    &findingsStoreWrapper{store: findings},
+				sessions: store,
+				measured: func(s *aicontracts.InvestigationSession) {
+					measuredSummary = s.Summary
+					updated := base.Get(s.ID)
+					updated.Summary = "after-measured"
+					base.Update(updated)
+				},
+				closed: func(_ string, s *aicontracts.InvestigationSession) {
+					closedSummary = s.Summary
+				},
+			}
+
+			now := time.Now().UTC()
+			if !adapter.Update(&aicontracts.Finding{
+				ID:                     "finding-1",
+				InvestigationSessionID: "chat-3",
+				InvestigationStatus:    string(aicontracts.InvestigationStatusRunning),
+				LastInvestigatedAt:     &now,
+				InvestigationAttempts:  1,
+			}) {
+				t.Fatal("start Update returned false")
+			}
+
+			if !adapter.Update(&aicontracts.Finding{
+				ID:                     "finding-1",
+				InvestigationSessionID: "chat-3",
+				InvestigationStatus:    string(aicontracts.InvestigationStatusCompleted),
+				InvestigationOutcome:   string(aicontracts.OutcomeResolved),
+				LastInvestigatedAt:     &now,
+				InvestigationAttempts:  1,
+			}) {
+				t.Fatal("close Update returned false")
+			}
+
+			if measuredSummary != "before-measured" {
+				t.Fatalf("measured saw summary %q, want %q", measuredSummary, "before-measured")
+			}
+			if closedSummary != "after-measured" {
+				t.Fatalf("closed saw summary %q, want fresh post-callback read %q", closedSummary, "after-measured")
+			}
+			if got := adapter.session("finding-1", "chat-missing"); got != nil {
+				t.Fatalf("missing session returned %+v, want nil", got)
+			}
+
+			gotDirect := 0
+			if direct != nil {
+				gotDirect = direct.directCalls
+			}
+			if gotDirect != tc.wantDirect || counting.getByFindingCalls != tc.wantFullLookup {
+				t.Fatalf("direct=%d full=%d, want direct=%d full=%d", gotDirect, counting.getByFindingCalls, tc.wantDirect, tc.wantFullLookup)
+			}
+		})
+	}
+}
