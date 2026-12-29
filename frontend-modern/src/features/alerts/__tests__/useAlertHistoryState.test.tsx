@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertsAPI } from '@/api/alerts';
 import { eventBus } from '@/stores/events';
+import { setOrgID } from '@/utils/apiClient';
 
 import { useAlertHistoryState } from '../useAlertHistoryState';
 
@@ -71,7 +72,10 @@ vi.mock('@/utils/logger', () => ({
   },
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  setOrgID(null);
+  cleanup();
+});
 
 describe('useAlertHistoryState', () => {
   beforeEach(() => {
@@ -690,5 +694,46 @@ describe('useAlertHistoryState', () => {
 
     await waitFor(() => expect(result.focusedAlert()?.resourceName).toBe('org-b-disk'));
     expect(result.focusRequest()?.alert.resourceName).toBe('org-b-disk');
+  });
+
+  it('binds history reads and clearHistory to the active organization and clears stale bucket and timeline state', async () => {
+    setOrgID('org-alpha');
+    const historyRow = row('cleared-1');
+    vi.mocked(AlertsAPI.getHistory).mockResolvedValueOnce([historyRow]);
+    vi.mocked(AlertsAPI.getIncidentTimeline).mockResolvedValueOnce({
+      id: 'inc-1',
+      alertIdentifier: historyRow.id,
+      alertType: 'cpu',
+      level: 'warning',
+      resourceId: historyRow.resourceId,
+      resourceName: historyRow.resourceName,
+      status: 'resolved',
+      openedAt: historyRow.startTime,
+      acknowledged: false,
+      events: [],
+    } as any);
+    vi.mocked(AlertsAPI.clearHistory).mockResolvedValueOnce({ success: true });
+
+    const { result } = mount();
+    await waitFor(() => expect(result.loading()).toBe(false));
+    expect(AlertsAPI.getHistory).toHaveBeenCalledWith(expect.any(Object), {
+      expectedOrgID: 'org-alpha',
+    });
+
+    const rowKey = result.getIncidentRowKey(result.alertData()[0]);
+    result.setSelectedBarIndex(result.alertTrends().buckets.length - 1);
+    await result.toggleIncidentTimeline(rowKey, historyRow.id, historyRow.startTime);
+    expect(result.selectedBarIndex()).not.toBeNull();
+    expect(result.expandedIncidents().has(rowKey)).toBe(true);
+
+    await result.clearAlertHistory();
+    expect(AlertsAPI.clearHistory).toHaveBeenCalledWith({
+      expectedOrgID: 'org-alpha',
+      retry: false,
+    });
+    expect(result.alertHistory()).toEqual([]);
+    expect(result.selectedBarIndex()).toBeNull();
+    expect(result.expandedIncidents().size).toBe(0);
+    expect(result.focusedAlert()).toBeNull();
   });
 });

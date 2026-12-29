@@ -215,7 +215,10 @@ describe('useAlertOverviewState', () => {
 
     await result.handleAlertAcknowledgement(activeAlerts().warning);
 
-    expect(AlertsAPI.acknowledge).toHaveBeenCalledWith('warning');
+    expect(AlertsAPI.acknowledge).toHaveBeenCalledWith('warning', undefined, {
+      expectedOrgID: 'default',
+      retry: false,
+    });
     expect(updateAlert).toHaveBeenCalledWith(
       'warning',
       expect.objectContaining({ acknowledged: true }),
@@ -248,7 +251,10 @@ describe('useAlertOverviewState', () => {
     vi.advanceTimersByTime(1500);
     await result.handleBulkAcknowledge();
 
-    expect(AlertsAPI.bulkAcknowledge).toHaveBeenCalledWith(['old']);
+    expect(AlertsAPI.bulkAcknowledge).toHaveBeenCalledWith(['old'], undefined, {
+      expectedOrgID: 'default',
+      retry: false,
+    });
     expect(updateAlert).toHaveBeenCalledWith(
       'warning',
       expect.objectContaining({ acknowledged: true }),
@@ -300,6 +306,7 @@ describe('useAlertOverviewState', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(AlertsAPI.getHistory).toHaveBeenCalledWith(
       expect.objectContaining({ startTime: ago(24 * 60) }),
+      { expectedOrgID: 'default' },
     );
     expect(result.alertStats()).toMatchObject({ active: 1, total24h: 3 });
 
@@ -585,14 +592,20 @@ describe('useAlertOverviewState', () => {
 
     await result.handleAlertAcknowledgement(alertsById.a1);
     await Promise.resolve();
-    expect(AlertsAPI.unacknowledge).toHaveBeenCalledWith('a1');
+    expect(AlertsAPI.unacknowledge).toHaveBeenCalledWith('a1', {
+      expectedOrgID: 'default',
+      retry: false,
+    });
     expect(AlertsAPI.getDeliveryDiagnoses).toHaveBeenCalledTimes(2);
     expect(result.deliveryDiagnoses()).toEqual({ a1: restoredDiagnosis });
 
     vi.advanceTimersByTime(1500);
     await result.handleAlertAcknowledgement(alertsById.a1);
     await Promise.resolve();
-    expect(AlertsAPI.acknowledge).toHaveBeenCalledWith('a1');
+    expect(AlertsAPI.acknowledge).toHaveBeenCalledWith('a1', undefined, {
+      expectedOrgID: 'default',
+      retry: false,
+    });
     expect(AlertsAPI.getDeliveryDiagnoses).toHaveBeenCalledTimes(3);
     expect(result.deliveryDiagnoses()).toEqual({ a1: ackDiagnosis });
     cleanup();

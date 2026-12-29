@@ -10,11 +10,11 @@ import {
 } from '@/stores/alertAcknowledgementRequests';
 import { notificationStore } from '@/stores/notifications';
 import type { Alert } from '@/types/api';
+import { t } from '@/i18n';
 import { logger } from '@/utils/logger';
 import {
   getAlertOverviewBulkAcknowledgedNotification,
   getAlertOverviewBulkAcknowledgeFailureNotification,
-  getAlertOverviewBulkAcknowledgeGenericFailureNotification,
 } from '@/utils/alertOverviewPresentation';
 
 import { useAlertAcknowledgementState } from '../useAlertAcknowledgementState';
@@ -156,7 +156,10 @@ describe('useAlertAcknowledgementState', () => {
     expect(unacknowledgedIds(result)).toEqual(['alert-1', 'alert-2']);
 
     await result.handleAlertAcknowledgement(result.alerts()[0]);
-    expect(AlertsAPI.acknowledge).toHaveBeenCalledWith('alert-1');
+    expect(AlertsAPI.acknowledge).toHaveBeenCalledWith('alert-1', undefined, {
+      expectedOrgID: 'default',
+      retry: false,
+    });
     expect(notificationStore.success).toHaveBeenCalledWith('Alert acknowledged');
     expect(unacknowledgedIds(result)).toEqual(['alert-2']);
 
@@ -183,7 +186,10 @@ describe('useAlertAcknowledgementState', () => {
     expect(unacknowledgedIds(result)).toEqual([]);
 
     await result.handleAlertAcknowledgement(result.alerts()[0]);
-    expect(AlertsAPI.unacknowledge).toHaveBeenCalledWith('alert-1');
+    expect(AlertsAPI.unacknowledge).toHaveBeenCalledWith('alert-1', {
+      expectedOrgID: 'default',
+      retry: false,
+    });
     expect(notificationStore.success).toHaveBeenCalledWith('Alert restored');
     expect(unacknowledgedIds(result)).toEqual(['alert-1']);
 
@@ -220,8 +226,9 @@ describe('useAlertAcknowledgementState', () => {
     vi.advanceTimersByTime(1500);
     expect(result.processingAlerts().has('alert-1')).toBe(false);
 
+    const defaultWriteOptions = { expectedOrgID: 'default', retry: false };
     await result.handleAlertAcknowledgement(result.alerts()[1]);
-    expect(AlertsAPI.unacknowledge).toHaveBeenCalledWith('alert-2');
+    expect(AlertsAPI.unacknowledge).toHaveBeenCalledWith('alert-2', defaultWriteOptions);
     expect(result.updateAlert).toHaveBeenCalledWith(
       'alert-2',
       expect.objectContaining({ acknowledged: false }),
@@ -230,13 +237,19 @@ describe('useAlertAcknowledgementState', () => {
     expect(unacknowledgedIds(result)).toEqual(['alert-2', 'alert-3']);
 
     await result.handleBulkAcknowledge();
-    expect(AlertsAPI.bulkAcknowledge).toHaveBeenCalledWith(['alert-2', 'alert-3']);
+    expect(AlertsAPI.bulkAcknowledge).toHaveBeenCalledWith(
+      ['alert-2', 'alert-3'],
+      undefined,
+      defaultWriteOptions,
+    );
     expect(notificationStore.success).toHaveBeenCalledWith('Acknowledged 1 alert.');
     expect(notificationStore.error).toHaveBeenCalledWith('Failed to acknowledge 1 alert.');
     expect(unacknowledgedIds(result)).toEqual(['alert-3']);
   });
 
   describe('group acknowledgement', () => {
+    const defaultWriteOptions = { expectedOrgID: 'default', retry: false };
+
     it('reports the alerts a group acknowledgement could not acknowledge', async () => {
       const { result } = renderWithAlertStore([
         makeAlert('alert-1'),
@@ -247,7 +260,11 @@ describe('useAlertAcknowledgementState', () => {
       vi.mocked(AlertsAPI.bulkAcknowledge).mockReturnValueOnce(response.promise);
 
       const settled = result.handleGroupAcknowledge(result.alerts());
-      expect(AlertsAPI.bulkAcknowledge).toHaveBeenCalledWith(['alert-1', 'alert-2', 'alert-3']);
+      expect(AlertsAPI.bulkAcknowledge).toHaveBeenCalledWith(
+        ['alert-1', 'alert-2', 'alert-3'],
+        undefined,
+        defaultWriteOptions,
+      );
       expect([...result.processingAlerts()]).toEqual(['alert-1', 'alert-2', 'alert-3']);
       expect(notificationStore.success).not.toHaveBeenCalled();
 
@@ -310,7 +327,12 @@ describe('useAlertAcknowledgementState', () => {
       expect(result.processingAlerts().has('alert-1')).toBe(true);
 
       await result.handleGroupAcknowledge(result.alerts());
-      expect(AlertsAPI.bulkAcknowledge).toHaveBeenNthCalledWith(2, ['alert-1']);
+      expect(AlertsAPI.bulkAcknowledge).toHaveBeenNthCalledWith(
+        2,
+        ['alert-1'],
+        undefined,
+        defaultWriteOptions,
+      );
       expect(unacknowledgedIds(result)).toEqual([]);
     });
 
@@ -350,7 +372,11 @@ describe('useAlertAcknowledgementState', () => {
 
       const card = result.handleAlertAcknowledgement(result.alerts()[0]);
       const group = result.handleGroupAcknowledge(result.alerts());
-      expect(AlertsAPI.bulkAcknowledge).toHaveBeenCalledWith(['alert-2']);
+      expect(AlertsAPI.bulkAcknowledge).toHaveBeenCalledWith(
+        ['alert-2'],
+        undefined,
+        defaultWriteOptions,
+      );
 
       single.resolve({ success: true });
       await card;
@@ -378,12 +404,20 @@ describe('useAlertAcknowledgementState', () => {
         .mockReturnValueOnce(groupResponse.promise);
 
       const globalAck = result.handleBulkAcknowledge();
-      expect(AlertsAPI.bulkAcknowledge).toHaveBeenLastCalledWith(['alert-1', 'alert-2']);
+      expect(AlertsAPI.bulkAcknowledge).toHaveBeenLastCalledWith(
+        ['alert-1', 'alert-2'],
+        undefined,
+        defaultWriteOptions,
+      );
 
       // Another session unacknowledges alert-3 while the global request is out.
       result.serverSends(makeAlert('alert-3'));
       const groupAck = result.handleGroupAcknowledge([result.alerts()[1], result.alerts()[2]]);
-      expect(AlertsAPI.bulkAcknowledge).toHaveBeenLastCalledWith(['alert-3']);
+      expect(AlertsAPI.bulkAcknowledge).toHaveBeenLastCalledWith(
+        ['alert-3'],
+        undefined,
+        defaultWriteOptions,
+      );
 
       globalResponse.resolve({
         results: [
@@ -416,8 +450,18 @@ describe('useAlertAcknowledgementState', () => {
 
       const groupAck = result.handleGroupAcknowledge([result.alerts()[0], result.alerts()[1]]);
       const globalAck = result.handleBulkAcknowledge();
-      expect(AlertsAPI.bulkAcknowledge).toHaveBeenNthCalledWith(1, ['alert-1', 'alert-2']);
-      expect(AlertsAPI.bulkAcknowledge).toHaveBeenNthCalledWith(2, ['alert-3']);
+      expect(AlertsAPI.bulkAcknowledge).toHaveBeenNthCalledWith(
+        1,
+        ['alert-1', 'alert-2'],
+        undefined,
+        defaultWriteOptions,
+      );
+      expect(AlertsAPI.bulkAcknowledge).toHaveBeenNthCalledWith(
+        2,
+        ['alert-3'],
+        undefined,
+        defaultWriteOptions,
+      );
 
       globalResponse.resolve({ results: [{ alertIdentifier: 'alert-3', success: true }] });
       await globalAck;
@@ -480,7 +524,7 @@ describe('useAlertAcknowledgementState', () => {
       await settled;
 
       expect(vi.mocked(notificationStore.error).mock.calls).toEqual([
-        [getAlertOverviewBulkAcknowledgeGenericFailureNotification()],
+        [t('alerts.overview.notification.bulkFailureGeneric')],
       ]);
       expect(notificationStore.success).not.toHaveBeenCalled();
       expect(result.updateAlert).not.toHaveBeenCalled();
@@ -556,14 +600,15 @@ describe('useAlertAcknowledgementState', () => {
 
       await result.handleBulkAcknowledge();
       expect(vi.mocked(notificationStore.error).mock.calls).toEqual([
-        [getAlertOverviewBulkAcknowledgeGenericFailureNotification()],
+        [t('alerts.overview.notification.bulkFailureGeneric')],
       ]);
       expect(result.processingAlerts().size).toBe(0);
 
       const retried = result.handleBulkAcknowledge();
+      const defaultWriteOptions = { expectedOrgID: 'default', retry: false };
       expect(vi.mocked(AlertsAPI.bulkAcknowledge).mock.calls).toEqual([
-        [['alert-1']],
-        [['alert-1']],
+        [['alert-1'], undefined, defaultWriteOptions],
+        [['alert-1'], undefined, defaultWriteOptions],
       ]);
       retry.resolve({ results: [{ alertIdentifier: 'alert-1', success: true }] });
       await retried;
@@ -612,7 +657,10 @@ describe('useAlertAcknowledgementState', () => {
       // The restore's own broadcast reaches the store before its HTTP response.
       result.serverSends(makeAlert('alert-1'));
       const globalAck = result.handleBulkAcknowledge();
-      expect(AlertsAPI.bulkAcknowledge).toHaveBeenCalledWith(['alert-2']);
+      expect(AlertsAPI.bulkAcknowledge).toHaveBeenCalledWith(['alert-2'], undefined, {
+        expectedOrgID: 'default',
+        retry: false,
+      });
 
       restore.resolve({ success: true });
       await restoring;
@@ -655,9 +703,10 @@ describe('useAlertAcknowledgementState', () => {
       ]);
       const globalAck = second.result.handleBulkAcknowledge();
       expect(AlertsAPI.acknowledge).not.toHaveBeenCalled();
+      const defaultWriteOptions = { expectedOrgID: 'default', retry: false };
       expect(vi.mocked(AlertsAPI.bulkAcknowledge).mock.calls).toEqual([
-        [['alert-1', 'alert-2']],
-        [['alert-3']],
+        [['alert-1', 'alert-2'], undefined, defaultWriteOptions],
+        [['alert-3'], undefined, defaultWriteOptions],
       ]);
 
       // The first view's request answers after the second view mounted.
@@ -770,9 +819,10 @@ describe('useAlertAcknowledgementState', () => {
       const cardAck = result.handleAlertAcknowledgement(result.alerts()[0]);
       const groupAck = result.handleGroupAcknowledge([result.alerts()[1], result.alerts()[2]]);
       const globalAck = result.handleBulkAcknowledge();
+      const defaultWriteOptions = { expectedOrgID: 'default', retry: false };
       expect(vi.mocked(AlertsAPI.bulkAcknowledge).mock.calls).toEqual([
-        [['alert-2', 'alert-3']],
-        [['alert-4']],
+        [['alert-2', 'alert-3'], undefined, defaultWriteOptions],
+        [['alert-4'], undefined, defaultWriteOptions],
       ]);
 
       // An organization switch: the scope ends and the next one holds alerts
@@ -782,7 +832,11 @@ describe('useAlertAcknowledgementState', () => {
       expect(result.processingAlerts().size).toBe(0);
       expect(result.bulkAckProcessing()).toBe(false);
       const nextAck = result.handleBulkAcknowledge();
-      expect(vi.mocked(AlertsAPI.bulkAcknowledge).mock.calls.at(-1)).toEqual([ids]);
+      expect(vi.mocked(AlertsAPI.bulkAcknowledge).mock.calls.at(-1)).toEqual([
+        ids,
+        undefined,
+        defaultWriteOptions,
+      ]);
 
       // The old scope answers: a success, a partial failure and a rejection.
       oldCard.resolve({ success: true });

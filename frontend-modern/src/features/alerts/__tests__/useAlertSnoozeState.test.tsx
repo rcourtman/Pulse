@@ -54,7 +54,10 @@ describe('useAlertSnoozeState', () => {
 
     await result.handleSnooze(alerts()[0], new Date('2026-08-27T14:00:00Z'));
     expect(isAlertSnoozed(result.effectiveAlerts()[0])).toBe(true);
-    expect(AlertsAPI.snooze).toHaveBeenCalledWith('cpu:vm/100', '2026-08-27T14:00:00.000Z');
+    expect(AlertsAPI.snooze).toHaveBeenCalledWith('cpu:vm/100', '2026-08-27T14:00:00.000Z', {
+      expectedOrgID: 'default',
+      retry: false,
+    });
     expect(notificationStore.success).toHaveBeenCalledWith(
       expect.stringMatching(/^Alert snoozed until /),
     );
@@ -62,7 +65,10 @@ describe('useAlertSnoozeState', () => {
     await result.handleUnsnooze(result.effectiveAlerts()[0]);
     expect(isAlertSnoozed(result.effectiveAlerts()[0])).toBe(false);
     expect(result.effectiveAlerts()[0].operationalRecord?.state).toBe('open');
-    expect(AlertsAPI.unsnooze).toHaveBeenCalledWith('cpu:vm/100');
+    expect(AlertsAPI.unsnooze).toHaveBeenCalledWith('cpu:vm/100', {
+      expectedOrgID: 'default',
+      retry: false,
+    });
   });
 
   it('restores the prior record when snooze persistence fails', async () => {

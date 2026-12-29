@@ -7,15 +7,12 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { t } from '@/i18n';
 import type { Alert } from '@/types/api';
 import {
-  getAlertHistoryEmptyState,
-  getAlertHistorySearchPlaceholder,
+  ALERT_HISTORY_EMPTY_STATE,
+  ALERT_HISTORY_SEARCH_PLACEHOLDER,
   getAlertOverviewAcknowledgedToggleLabel,
-  getAlertOverviewActiveSectionTitle,
   getAlertOverviewBulkAcknowledgeLabel,
-  getAlertOverviewEmptyState,
   getAlertOverviewGroupAcknowledgeLabel,
   getAlertOverviewGroupDisclosureLabel,
-  getAlertOverviewPausedState,
   getAlertListEmptyState,
 } from '@/utils/alertOverviewPresentation';
 
@@ -123,7 +120,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
     <div>
       <div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <SectionHeader title={getAlertOverviewActiveSectionTitle()} size="md" />
+          <SectionHeader title={t('alerts.overview.section.activeAlerts')} size="md" />
           <AlertOverviewStatsCards state={props.state} />
         </div>
         <Show
@@ -181,8 +178,8 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                       <line x1="4" y1="4" x2="20" y2="20" stroke-width="2" stroke-linecap="round" />
                     </svg>
                   </div>
-                  <p class="text-sm">{getAlertOverviewPausedState().title}</p>
-                  <p class="text-xs mt-1">{getAlertOverviewPausedState().description}</p>
+                  <p class="text-sm">{t('alerts.overview.paused.title')}</p>
+                  <p class="text-xs mt-1">{t('alerts.overview.paused.description')}</p>
                 </>
               }
             >
@@ -209,8 +206,8 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                   />
                 </svg>
               </div>
-              <p class="text-sm">{getAlertOverviewEmptyState().title}</p>
-              <p class="text-xs mt-1">{getAlertOverviewEmptyState().description}</p>
+              <p class="text-sm">{t('alerts.overview.empty.title')}</p>
+              <p class="text-xs mt-1">{t('alerts.overview.empty.description')}</p>
             </Show>
           </div>
         }
@@ -222,7 +219,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
           search={{
             value: props.state.searchTerm,
             setValue: props.state.setSearchTerm,
-            placeholder: getAlertHistorySearchPlaceholder(),
+            placeholder: ALERT_HISTORY_SEARCH_PLACEHOLDER,
             clearOnEscape: true,
           }}
           filters={buildFilters()}
@@ -236,8 +233,8 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                 when={props.state.activeFilterCount() > 0}
                 fallback={getAlertListEmptyState(props.showAcknowledged)}
               >
-                <p class="text-sm">{getAlertHistoryEmptyState().title}</p>
-                <p class="mt-1 text-xs">{getAlertHistoryEmptyState().description}</p>
+                <p class="text-sm">{ALERT_HISTORY_EMPTY_STATE.title}</p>
+                <p class="mt-1 text-xs">{ALERT_HISTORY_EMPTY_STATE.description}</p>
                 <button
                   type="button"
                   onClick={props.state.clearFilters}

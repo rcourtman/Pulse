@@ -7,7 +7,7 @@ import { usePersistentSignal } from '@/hooks/usePersistentSignal';
 import { STORAGE_KEYS } from '@/utils/localStorage';
 import {
   ALERT_HISTORY_ALL_TIME_FILTER_LABEL,
-  getAlertHistorySearchPlaceholder,
+  ALERT_HISTORY_SEARCH_PLACEHOLDER,
 } from '@/utils/alertOverviewPresentation';
 import type { AlertHistoryRange, AlertSeverityFilter } from './alertHistoryModel';
 import type { AlertHistoryState } from './useAlertHistoryState';
@@ -85,7 +85,7 @@ export function AlertHistoryFiltersCard(props: AlertHistoryFiltersCardProps) {
       search={{
         value: props.state.searchTerm,
         setValue: props.state.setSearchTerm,
-        placeholder: getAlertHistorySearchPlaceholder(),
+        placeholder: ALERT_HISTORY_SEARCH_PLACEHOLDER,
         historyKey: STORAGE_KEYS.ALERTS_SEARCH_HISTORY,
         clearOnEscape: true,
       }}

@@ -6,26 +6,20 @@ import OctagonAlertIcon from 'lucide-solid/icons/octagon-alert';
 
 import { InvestigateAlertButton } from '@/components/Alerts/InvestigateAlertButton';
 import { IncidentTimelinePanel } from '@/components/Alerts/IncidentTimelinePanel';
+import { t } from '@/i18n';
 import type { Alert } from '@/types/api';
 import {
   formatAlertSeverityLabel,
   getAlertSeverityBadgeClass,
 } from '@/utils/alertSeverityPresentation';
 import {
-  getAlertOverviewAcknowledgedBadgeClass,
-  getAlertOverviewAcknowledgedBadgeLabel,
+  ALERT_OVERVIEW_STARTED_AT_CLASS,
   getAlertOverviewCardPresentation,
-  getAlertOverviewNodeLabel,
   getAlertOverviewPrimaryActionLabel,
   getAlertOverviewPrimaryActionClass,
-  getAlertOverviewSecondaryActionClass,
-  getAlertOverviewStartedAtLabel,
-  getAlertOverviewStartedAtClass,
   getAlertOverviewTimelineActionLabel,
   getAlertOverviewMoreActionsLabel,
   formatAlertOverviewStartedAgo,
-  getAlertOverviewSnoozedUntilLabel,
-  getAlertOverviewSnoozedBadgeLabel,
 } from '@/utils/alertOverviewPresentation';
 
 import { alertTypeDisplayLabel } from './helpers';
@@ -606,19 +600,21 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                   nodeLabel() !== props.alert.resourceName
                 }
               >
-                <span class="text-xs text-muted">{getAlertOverviewNodeLabel(nodeLabel()!)}</span>
+                <span class="text-xs text-muted">
+                  {t('alerts.overview.nodePrefix', { node: nodeLabel()! })}
+                </span>
               </Show>
               <Show when={props.scopeLabel}>
                 {(scope) => <span class="text-xs text-muted">{scope()}</span>}
               </Show>
               <Show when={props.alert.acknowledged}>
-                <span class={getAlertOverviewAcknowledgedBadgeClass()}>
-                  {getAlertOverviewAcknowledgedBadgeLabel()}
+                <span class="px-2 py-0.5 text-xs bg-yellow-200 dark:bg-yellow-800 text-yellow-800 dark:text-yellow-200 rounded-sm">
+                  {t('alerts.overview.acknowledgedBadge')}
                 </span>
               </Show>
               <Show when={snoozed()}>
                 <span class="shrink-0 rounded-sm bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:bg-blue-900/50 dark:text-blue-300">
-                  {getAlertOverviewSnoozedBadgeLabel()}
+                  {t('alerts.overview.snoozedBadge')}
                 </span>
               </Show>
             </div>
@@ -658,10 +654,10 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
         >
           <time
             dateTime={startTimeFormatted() ? props.alert.startTime : undefined}
-            class={`${getAlertOverviewStartedAtClass()} shrink-0 whitespace-nowrap`}
+            class={`${ALERT_OVERVIEW_STARTED_AT_CLASS} shrink-0 whitespace-nowrap`}
             title={
               startTimeFormatted()
-                ? getAlertOverviewStartedAtLabel(startTimeFormatted()!)
+                ? t('alerts.overview.startedAt', { startedAt: startTimeFormatted()! })
                 : undefined
             }
           >
@@ -813,7 +809,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
               <Show when={snoozedUntil()}>
                 {(expires) => (
                   <time dateTime={expires().raw} class="text-xs text-blue-700 dark:text-blue-300">
-                    {getAlertOverviewSnoozedUntilLabel(expires().formatted)}
+                    {t('alerts.overview.snoozedUntil', { until: expires().formatted })}
                   </time>
                 )}
               </Show>
@@ -824,7 +820,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
             <InvestigateAlertButton alert={props.alert} variant="text" size="sm" />
             <button
               type="button"
-              class={getAlertOverviewSecondaryActionClass()}
+              class="min-h-11 px-3 py-1.5 text-xs font-medium border rounded-md transition-all bg-surface text-base-content border-border hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
               aria-expanded={timelineOpen()}
               onClick={() => {
                 void props.timelineState.toggleIncidentTimeline(

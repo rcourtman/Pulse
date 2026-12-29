@@ -121,7 +121,7 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
       return;
     }
     try {
-      const list = await AlertsAPI.getDeliveryDiagnoses();
+      const list = await AlertsAPI.getDeliveryDiagnoses({ expectedOrgID: expectedOrg });
       if (
         diagnosisStateDisposed ||
         requestVersion !== diagnosisRequestVersion ||
@@ -159,7 +159,9 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     const requestVersion = ++historyRequestVersion;
     const expectedOrg = getOrgID() || 'default';
     try {
-      const history = await AlertsAPI.getHistory(buildAlertHistoryParams('24h'));
+      const history = await AlertsAPI.getHistory(buildAlertHistoryParams('24h'), {
+        expectedOrgID: expectedOrg,
+      });
       if (
         diagnosisStateDisposed ||
         requestVersion !== historyRequestVersion ||

@@ -20,18 +20,22 @@ export interface BackupAlertPreviewDraft {
 export class AlertsAPI {
   private static baseUrl = '/api/alerts';
 
-  static async getActive(): Promise<Alert[]> {
-    return apiFetchJSON(`${this.baseUrl}/active`);
+  static async getActive(options?: APIContextOptions): Promise<Alert[]> {
+    const url = `${this.baseUrl}/active`;
+    return (options ? apiFetchJSON(url, options) : apiFetchJSON(url)) as Promise<Alert[]>;
   }
 
-  static async getHistory(params?: {
-    limit?: number;
-    offset?: number;
-    startTime?: string;
-    endTime?: string;
-    severity?: 'info' | 'warning' | 'critical' | 'all';
-    resourceId?: string;
-  }): Promise<Alert[]> {
+  static async getHistory(
+    params?: {
+      limit?: number;
+      offset?: number;
+      startTime?: string;
+      endTime?: string;
+      severity?: 'info' | 'warning' | 'critical' | 'all';
+      resourceId?: string;
+    },
+    options?: APIContextOptions,
+  ): Promise<Alert[]> {
     const queryParams = new URLSearchParams();
     if (params) {
       Object.entries(params).forEach(([key, value]) => {
@@ -41,13 +45,17 @@ export class AlertsAPI {
       });
     }
 
-    return apiFetchJSON(`${this.baseUrl}/history?${queryParams}`);
+    const url = `${this.baseUrl}/history?${queryParams}`;
+    return (options ? apiFetchJSON(url, options) : apiFetchJSON(url)) as Promise<Alert[]>;
   }
 
-  static async getDeliveryDiagnoses(): Promise<AlertDeliveryDiagnosis[]> {
-    const diagnoses = (await apiFetchJSON(
-      `${this.baseUrl}/delivery-diagnosis`,
-    )) as AlertDeliveryDiagnosis[];
+  static async getDeliveryDiagnoses(
+    options?: APIContextOptions,
+  ): Promise<AlertDeliveryDiagnosis[]> {
+    const url = `${this.baseUrl}/delivery-diagnosis`;
+    const diagnoses = (await (options
+      ? apiFetchJSON(url, options)
+      : apiFetchJSON(url))) as AlertDeliveryDiagnosis[];
     return arrayOrEmpty<AlertDeliveryDiagnosis>(diagnoses);
   }
 
@@ -121,17 +129,26 @@ export class AlertsAPI {
     }) as Promise<{ success: boolean }>;
   }
 
-  static async acknowledge(alertIdentifier: string, user?: string): Promise<{ success: boolean }> {
+  static async acknowledge(
+    alertIdentifier: string,
+    user?: string,
+    options?: APIContextOptions,
+  ): Promise<{ success: boolean }> {
     // Use body-based endpoint to avoid URL encoding issues with reverse proxies
     return apiFetchJSON(`${this.baseUrl}/acknowledge`, {
+      ...options,
       method: 'POST',
       body: JSON.stringify({ alertIdentifier, user }),
     });
   }
 
-  static async unacknowledge(alertIdentifier: string): Promise<{ success: boolean }> {
+  static async unacknowledge(
+    alertIdentifier: string,
+    options?: APIContextOptions,
+  ): Promise<{ success: boolean }> {
     // Use body-based endpoint to avoid URL encoding issues with reverse proxies
     return apiFetchJSON(`${this.baseUrl}/unacknowledge`, {
+      ...options,
       method: 'POST',
       body: JSON.stringify({ alertIdentifier }),
     });
@@ -140,15 +157,21 @@ export class AlertsAPI {
   static async snooze(
     alertIdentifier: string,
     until: string,
+    options?: APIContextOptions,
   ): Promise<{ success: boolean; snoozedUntil: string }> {
     return apiFetchJSON(`${this.baseUrl}/snooze`, {
+      ...options,
       method: 'POST',
       body: JSON.stringify({ alertIdentifier, until }),
     });
   }
 
-  static async unsnooze(alertIdentifier: string): Promise<{ success: boolean }> {
+  static async unsnooze(
+    alertIdentifier: string,
+    options?: APIContextOptions,
+  ): Promise<{ success: boolean }> {
     return apiFetchJSON(`${this.baseUrl}/unsnooze`, {
+      ...options,
       method: 'POST',
       body: JSON.stringify({ alertIdentifier }),
     });
@@ -224,8 +247,9 @@ export class AlertsAPI {
     });
   }
 
-  static async clearHistory(): Promise<{ success: boolean }> {
+  static async clearHistory(options?: APIContextOptions): Promise<{ success: boolean }> {
     return apiFetchJSON(`${this.baseUrl}/history`, {
+      ...options,
       method: 'DELETE',
     });
   }
@@ -233,10 +257,12 @@ export class AlertsAPI {
   static async bulkAcknowledge(
     alertIdentifiers: string[],
     user?: string,
+    options?: APIContextOptions,
   ): Promise<{
     results: Array<{ alertIdentifier: string; success: boolean; error?: string }>;
   }> {
     const response = (await apiFetchJSON(`${this.baseUrl}/bulk/acknowledge`, {
+      ...options,
       method: 'POST',
       body: JSON.stringify({ alertIdentifiers, user }),
     })) as {
