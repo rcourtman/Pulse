@@ -47,7 +47,7 @@ function renderSection(warn = 10, crit = 50) {
   } as unknown as ThresholdsTableSectionProps;
 
   const utils = render(() => <ThresholdsTableDockerServiceGapSection {...props} />);
-  return { ...utils, dockerDefaults, setHasUnsavedChanges };
+  return { ...utils, dockerDefaults, setDockerDefaultsSignal, setHasUnsavedChanges };
 }
 
 afterEach(cleanup);
@@ -120,5 +120,27 @@ describe('ThresholdsTableDockerServiceGapSection', () => {
     expect(dockerDefaults().serviceCriticalGapPercent).toBe(65);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(warnInput).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('clears stale clamp notices when docker defaults reset externally', () => {
+    const { setDockerDefaultsSignal } = renderSection(10, 50);
+
+    const warnInput = screen.getByLabelText('Warning gap %') as HTMLInputElement;
+    const critInput = screen.getByLabelText('Critical gap %') as HTMLInputElement;
+
+    fireEvent.input(warnInput, { target: { value: '0' } });
+    fireEvent.input(critInput, { target: { value: '150' } });
+    expect(screen.getByText('Adjusted to 1% (allowed: 1 to 100%).')).toBeInTheDocument();
+    expect(screen.getByText('Adjusted to 100% (allowed: 1 to 100%).')).toBeInTheDocument();
+
+    setDockerDefaultsSignal((prev) => ({
+      ...prev,
+      serviceWarnGapPercent: 10,
+      serviceCriticalGapPercent: 50,
+    }));
+    expect(warnInput.value).toBe('10');
+    expect(critInput.value).toBe('50');
+    expect(screen.queryByText('Adjusted to 1% (allowed: 1 to 100%).')).toBeNull();
+    expect(screen.queryByText('Adjusted to 100% (allowed: 1 to 100%).')).toBeNull();
   });
 });

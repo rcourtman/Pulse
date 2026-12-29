@@ -83,6 +83,38 @@ describe('ThresholdsTableSMARTDefaultsCard', () => {
     expect(screen.queryByText('Adjusted to 100% (allowed: 0 to 100%).')).toBeNull();
   });
 
+  it('clears stale clamp notices when agent defaults reset externally', async () => {
+    const [agentDefaults, setAgentDefaults] = createSignal<Record<string, number | undefined>>({
+      smartLifeWarning: 10,
+      smartSpareWarning: 20,
+    });
+
+    render(() => (
+      <ThresholdsTableSMARTDefaultsCard
+        state={{} as never}
+        tableProps={
+          {
+            get agentDefaults() {
+              return agentDefaults();
+            },
+            setAgentDefaults,
+            setHasUnsavedChanges: vi.fn(),
+          } as never
+        }
+      />
+    ));
+
+    const lifeInput = screen.getByLabelText(
+      'Life remaining warning percentage',
+    ) as HTMLInputElement;
+    await fireEvent.input(lifeInput, { target: { value: '150' } });
+    expect(screen.getByText('Adjusted to 100% (allowed: 0 to 100%).')).toBeInTheDocument();
+
+    setAgentDefaults({ smartLifeWarning: 10, smartSpareWarning: 20 });
+    expect(lifeInput.value).toBe('10');
+    expect(screen.queryByText('Adjusted to 100% (allowed: 0 to 100%).')).toBeNull();
+  });
+
   it('shows inline alert, aria-invalid, quick fixes, and equal-tier notice for inverted SMART pairs without mutating warning mid-type', async () => {
     const [agentDefaults, setAgentDefaults] = createSignal<Record<string, number | undefined>>({
       smartLifeWarning: 10,

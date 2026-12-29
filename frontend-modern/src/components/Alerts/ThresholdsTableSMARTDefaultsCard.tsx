@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, on } from 'solid-js';
 import ShieldAlert from 'lucide-solid/icons/shield-alert';
 
 import { TogglePrimitive } from '@/components/shared/Toggle';
@@ -113,25 +113,39 @@ const SMART_PERCENT_PAIRS: readonly SmartPercentPair[] = [
 export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionProps) {
   const isReadOnly = () => props.tableProps.canWritePolicy?.() === false;
   const [clampNotices, setClampNotices] = createSignal<Record<string, string>>({});
+  let applyingLocalInputKey: string | null = null;
+
+  const setFieldNotice = (key: string, notice?: string) => {
+    setClampNotices((prev) => {
+      if (!notice) {
+        if (!(key in prev)) return prev;
+        const { [key]: _removed, ...rest } = prev;
+        return rest;
+      }
+      return prev[key] === notice ? prev : { ...prev, [key]: notice };
+    });
+  };
+
+  createEffect(
+    on(
+      () => SMART_NUMERIC_RULES.map((rule) => props.tableProps.agentDefaults[rule.key] ?? 0),
+      (values, previous) => {
+        if (!previous) return;
+        SMART_NUMERIC_RULES.forEach((rule, index) => {
+          if (values[index] !== previous[index] && applyingLocalInputKey !== rule.key) {
+            setFieldNotice(rule.key);
+          }
+        });
+      },
+      { defer: true },
+    ),
+  );
 
   const updateValue = (key: string, value: number) => {
     if (isReadOnly()) return;
     const normalized = Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
     props.tableProps.setAgentDefaults((previous) => ({ ...previous, [key]: normalized }));
     props.tableProps.setHasUnsavedChanges(true);
-  };
-
-  const setFieldNotice = (key: string, notice: string | undefined) => {
-    setClampNotices((previous) => {
-      if (!notice) {
-        if (!(key in previous)) return previous;
-        const next = { ...previous };
-        delete next[key];
-        return next;
-      }
-      if (previous[key] === notice) return previous;
-      return { ...previous, [key]: notice };
-    });
   };
 
   const handleNumericInput = (rule: SmartNumericRule, input: HTMLInputElement) => {
@@ -157,71 +171,54 @@ export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionPr
     } else {
       setFieldNotice(rule.key, undefined);
     }
-    updateValue(rule.key, clamped);
+    applyingLocalInputKey = rule.key;
+    try {
+      updateValue(rule.key, clamped);
+    } finally {
+      applyingLocalInputKey = null;
+    }
   };
 
   const handleNumericBlur = (key: string, input: HTMLInputElement) => {
     input.value = String(props.tableProps.agentDefaults[key] ?? 0);
   };
 
-  const pairIssues = createMemo<ThresholdPairIssue[]>(() => {
-    const issues: ThresholdPairIssue[] = [];
-    for (const pair of SMART_PERCENT_PAIRS) {
+  const invalidPairs = createMemo(() =>
+    SMART_PERCENT_PAIRS.flatMap((pair) => {
       const warn = props.tableProps.agentDefaults[pair.warningKey] ?? 0;
       const crit = props.tableProps.agentDefaults[pair.criticalKey] ?? 0;
       const message = getSMARTBelowPairValidationError(pair.label, warn, crit);
-      if (message) {
-        issues.push({
-          id: pair.id,
-          message,
-          quickFixes: [
-            {
-              label: `Raise warning to ${crit}%`,
-              apply: () => {
-                setFieldNotice(pair.warningKey, undefined);
-                updateValue(pair.warningKey, crit);
-              },
-            },
-            {
-              label: `Lower critical to ${warn}%`,
-              apply: () => {
-                setFieldNotice(pair.criticalKey, undefined);
-                updateValue(pair.criticalKey, warn);
-              },
-            },
-          ],
-        });
-      }
-    }
-    return issues;
-  });
+      return message ? [{ pair, warn, crit, message }] : [];
+    }),
+  );
 
-  const invalidKeys = createMemo(() => {
-    const keys = new Set<string>();
-    for (const pair of SMART_PERCENT_PAIRS) {
+  const pairIssues = createMemo<ThresholdPairIssue[]>(() =>
+    invalidPairs().map(({ pair, warn, crit, message }) => ({
+      id: pair.id,
+      message,
+      quickFixes: [
+        { label: `Raise warning to ${crit}%`, apply: () => updateValue(pair.warningKey, crit) },
+        { label: `Lower critical to ${warn}%`, apply: () => updateValue(pair.criticalKey, warn) },
+      ],
+    })),
+  );
+
+  const invalidKeys = createMemo(
+    () =>
+      new Set<string>(invalidPairs().flatMap(({ pair }) => [pair.warningKey, pair.criticalKey])),
+  );
+
+  const equalTierNotes = createMemo(() =>
+    SMART_PERCENT_PAIRS.flatMap((pair) => {
       const warn = props.tableProps.agentDefaults[pair.warningKey] ?? 0;
       const crit = props.tableProps.agentDefaults[pair.criticalKey] ?? 0;
-      if (getSMARTBelowPairValidationError(pair.label, warn, crit)) {
-        keys.add(pair.warningKey);
-        keys.add(pair.criticalKey);
-      }
-    }
-    return keys;
-  });
-
-  const equalTierNotes = createMemo(() => {
-    const notes: string[] = [];
-    for (const pair of SMART_PERCENT_PAIRS) {
-      const warn = props.tableProps.agentDefaults[pair.warningKey] ?? 0;
-      const crit = props.tableProps.agentDefaults[pair.criticalKey] ?? 0;
-      if (warn > 0 && crit === warn) {
-        notes.push(
-          `${pair.label} warning and critical are both ${warn}%. Disks at or below ${warn}% trigger critical directly without a warning tier.`,
-        );
-      }
-    }
-    return notes;
-  });
+      return warn > 0 && crit === warn
+        ? [
+            `${pair.label} warning and critical are both ${warn}%. Disks at or below ${warn}% trigger critical directly without a warning tier.`,
+          ]
+        : [];
+    }),
+  );
 
   return (
     <section
@@ -268,12 +265,10 @@ export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionPr
             const isInvalid = () => invalidKeys().has(rule.key);
             const notice = () => clampNotices()[rule.key];
             const noticeId = `smart-notice-${rule.key}`;
-            const describedBy = () => {
-              const ids: string[] = [];
-              if (isInvalid()) ids.push(SMART_PAIR_ALERT_ID);
-              if (notice()) ids.push(noticeId);
-              return ids.length > 0 ? ids.join(' ') : undefined;
-            };
+            const describedBy = () =>
+              [isInvalid() && SMART_PAIR_ALERT_ID, notice() && noticeId]
+                .filter(Boolean)
+                .join(' ') || undefined;
 
             return (
               <label class={`block ${SMART_RULE_CARD_CLASS}`}>

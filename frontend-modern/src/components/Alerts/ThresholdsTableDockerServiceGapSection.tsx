@@ -1,10 +1,12 @@
-import { Show, createMemo, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, on } from 'solid-js';
 
 import { Card } from '@/components/shared/Card';
 import Toggle from '@/components/shared/Toggle';
 import { ThresholdPairValidationBanner } from './Thresholds/ThresholdPairValidationBanner';
 import type { ThresholdPairIssue } from '@/features/alerts/thresholds/helpers';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
+
+type ServiceGapFieldKey = 'serviceWarnGapPercent' | 'serviceCriticalGapPercent';
 
 const SERVICE_GAP_ALERT_ID = 'docker-service-gap-validation-alert';
 const SERVICE_GAP_INPUT_BASE_CLASS =
@@ -17,47 +19,73 @@ const SERVICE_GAP_INPUT_INVALID_CLASS =
 export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
   const isReadOnly = () => tableProps.canWritePolicy?.() === false;
-  const [warnNotice, setWarnNotice] = createSignal('');
-  const [critNotice, setCritNotice] = createSignal('');
+  const [notices, setNotices] = createSignal<Partial<Record<ServiceGapFieldKey, string>>>({});
+  let applyingLocalField: ServiceGapFieldKey | null = null;
 
-  const warnNoticeId = `${state.serviceWarnInputId}-notice`;
-  const critNoticeId = `${state.serviceCriticalInputId}-notice`;
+  const setFieldNotice = (field: ServiceGapFieldKey, notice = '') => {
+    setNotices((prev) => {
+      if (!notice) {
+        if (!(field in prev)) return prev;
+        const { [field]: _removed, ...rest } = prev;
+        return rest;
+      }
+      return prev[field] === notice ? prev : { ...prev, [field]: notice };
+    });
+  };
+
+  createEffect(
+    on(
+      () =>
+        [
+          tableProps.dockerDefaults.serviceWarnGapPercent,
+          tableProps.dockerDefaults.serviceCriticalGapPercent,
+        ] as const,
+      ([warn, crit], previous) => {
+        if (!previous) return;
+        if (warn !== previous[0] && applyingLocalField !== 'serviceWarnGapPercent') {
+          setFieldNotice('serviceWarnGapPercent');
+        }
+        if (crit !== previous[1] && applyingLocalField !== 'serviceCriticalGapPercent') {
+          setFieldNotice('serviceCriticalGapPercent');
+        }
+      },
+      { defer: true },
+    ),
+  );
 
   const hasValidationError = () => Boolean(state.serviceGapValidationMessage());
 
-  const handleGapInput = (
-    field: 'serviceWarnGapPercent' | 'serviceCriticalGapPercent',
-    input: HTMLInputElement,
-    setNotice: (value: string) => void,
-  ) => {
+  const updateGapField = (field: ServiceGapFieldKey, value: number) => {
+    tableProps.setDockerDefaults((prev) => ({ ...prev, [field]: value }));
+    tableProps.setHasUnsavedChanges(true);
+  };
+
+  const handleGapInput = (field: ServiceGapFieldKey, input: HTMLInputElement) => {
     if (isReadOnly()) return;
     const raw = input.value.trim();
-    if (!raw) {
-      setNotice('');
-      return;
-    }
+    if (!raw) return setFieldNotice(field);
     const parsed = Number(raw);
     if (!Number.isFinite(parsed)) return;
-    const rounded = Math.round(parsed);
-    const clamped = Math.max(1, Math.min(100, rounded));
+    const clamped = Math.max(1, Math.min(100, Math.round(parsed)));
     if (parsed < 1 || parsed > 100) {
       input.value = String(clamped);
-      setNotice(`Adjusted to ${clamped}% (allowed: 1 to 100%).`);
+      setFieldNotice(field, `Adjusted to ${clamped}% (allowed: 1 to 100%).`);
     } else {
-      setNotice('');
+      setFieldNotice(field);
     }
-    tableProps.setDockerDefaults((prev) => ({
-      ...prev,
-      [field]: clamped,
-    }));
-    tableProps.setHasUnsavedChanges(true);
+    applyingLocalField = field;
+    try {
+      updateGapField(field, clamped);
+    } finally {
+      applyingLocalField = null;
+    }
   };
 
   const gapIssues = createMemo<ThresholdPairIssue[]>(() => {
     const message = state.serviceGapValidationMessage();
     if (!message) return [];
-    const warn = tableProps.dockerDefaults.serviceWarnGapPercent;
-    const crit = tableProps.dockerDefaults.serviceCriticalGapPercent;
+    const { serviceWarnGapPercent: warn, serviceCriticalGapPercent: crit } =
+      tableProps.dockerDefaults;
     return [
       {
         id: 'docker-service-gap',
@@ -65,47 +93,44 @@ export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSec
         quickFixes: [
           {
             label: `Set critical to ${warn}%`,
-            apply: () => {
-              setCritNotice('');
-              tableProps.setDockerDefaults((prev) => ({
-                ...prev,
-                serviceCriticalGapPercent: warn,
-              }));
-              tableProps.setHasUnsavedChanges(true);
-            },
+            apply: () => updateGapField('serviceCriticalGapPercent', warn),
           },
           {
             label: `Set warning to ${crit}%`,
-            apply: () => {
-              setWarnNotice('');
-              tableProps.setDockerDefaults((prev) => ({
-                ...prev,
-                serviceWarnGapPercent: crit,
-              }));
-              tableProps.setHasUnsavedChanges(true);
-            },
+            apply: () => updateGapField('serviceWarnGapPercent', crit),
           },
         ],
       },
     ];
   });
 
-  const describeField = (noticeId: string, notice: string) => {
-    const ids: string[] = [];
-    if (hasValidationError()) ids.push(SERVICE_GAP_ALERT_ID);
-    if (notice) ids.push(noticeId);
-    return ids.length > 0 ? ids.join(' ') : undefined;
-  };
+  const p = state.dockerServicePresentation;
+  const gapFields = [
+    {
+      field: 'serviceWarnGapPercent' as const,
+      id: state.serviceWarnInputId,
+      label: p.warningGapLabel,
+      description: p.warningGapDescription,
+    },
+    {
+      field: 'serviceCriticalGapPercent' as const,
+      id: state.serviceCriticalInputId,
+      label: p.criticalGapLabel,
+      description: p.criticalGapDescription,
+    },
+  ];
+
+  const describeField = (noticeId: string, notice: string | undefined) =>
+    [hasValidationError() && SERVICE_GAP_ALERT_ID, notice && noticeId].filter(Boolean).join(' ') ||
+    undefined;
 
   return (
     <div ref={state.registerSection?.('dockerServiceGap')} class="scroll-mt-24">
       <Card padding="md" tone="card" class="mb-6">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 class="text-sm font-semibold text-base-content">
-              {state.dockerServicePresentation.title}
-            </h3>
-            <p class="mt-1 text-xs text-muted">{state.dockerServicePresentation.description}</p>
+            <h3 class="text-sm font-semibold text-base-content">{p.title}</h3>
+            <p class="mt-1 text-xs text-muted">{p.description}</p>
           </div>
           <Toggle
             checked={!tableProps.disableAllDockerServices()}
@@ -115,99 +140,57 @@ export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSec
               tableProps.setDisableAllDockerServices(!tableProps.disableAllDockerServices());
               tableProps.setHasUnsavedChanges(true);
             }}
-            label={
-              <span class="text-sm font-medium text-base-content">
-                {state.dockerServicePresentation.toggleLabel}
-              </span>
-            }
-            description={
-              <span class="text-xs text-muted">
-                {state.dockerServicePresentation.toggleDescription}
-              </span>
-            }
+            label={<span class="text-sm font-medium text-base-content">{p.toggleLabel}</span>}
+            description={<span class="text-xs text-muted">{p.toggleDescription}</span>}
             size="sm"
           />
         </div>
 
         <div class="mt-4 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label
-              for={state.serviceWarnInputId}
-              class="text-xs font-medium uppercase tracking-wide text-muted"
-            >
-              {state.dockerServicePresentation.warningGapLabel}
-            </label>
-            <input
-              type="number"
-              min="1"
-              max="100"
-              step="1"
-              id={state.serviceWarnInputId}
-              disabled={isReadOnly()}
-              value={tableProps.dockerDefaults.serviceWarnGapPercent}
-              aria-invalid={hasValidationError() ? 'true' : undefined}
-              aria-describedby={describeField(warnNoticeId, warnNotice())}
-              onInput={(event) =>
-                handleGapInput('serviceWarnGapPercent', event.currentTarget, setWarnNotice)
-              }
-              onBlur={(event) => {
-                event.currentTarget.value = String(tableProps.dockerDefaults.serviceWarnGapPercent);
-              }}
-              class={`${SERVICE_GAP_INPUT_BASE_CLASS} ${hasValidationError() ? SERVICE_GAP_INPUT_INVALID_CLASS : SERVICE_GAP_INPUT_VALID_CLASS}`}
-            />
-            <Show when={warnNotice()}>
-              <p
-                id={warnNoticeId}
-                role="status"
-                class="mt-1 text-xs text-amber-700 dark:text-amber-300"
-              >
-                {warnNotice()}
-              </p>
-            </Show>
-            <p class="mt-1 text-xs text-muted">
-              {state.dockerServicePresentation.warningGapDescription}
-            </p>
-          </div>
-          <div>
-            <label
-              for={state.serviceCriticalInputId}
-              class="text-xs font-medium uppercase tracking-wide text-muted"
-            >
-              {state.dockerServicePresentation.criticalGapLabel}
-            </label>
-            <input
-              type="number"
-              min="1"
-              max="100"
-              step="1"
-              id={state.serviceCriticalInputId}
-              disabled={isReadOnly()}
-              value={tableProps.dockerDefaults.serviceCriticalGapPercent}
-              aria-invalid={hasValidationError() ? 'true' : undefined}
-              aria-describedby={describeField(critNoticeId, critNotice())}
-              onInput={(event) =>
-                handleGapInput('serviceCriticalGapPercent', event.currentTarget, setCritNotice)
-              }
-              onBlur={(event) => {
-                event.currentTarget.value = String(
-                  tableProps.dockerDefaults.serviceCriticalGapPercent,
-                );
-              }}
-              class={`${SERVICE_GAP_INPUT_BASE_CLASS} ${hasValidationError() ? SERVICE_GAP_INPUT_INVALID_CLASS : SERVICE_GAP_INPUT_VALID_CLASS}`}
-            />
-            <Show when={critNotice()}>
-              <p
-                id={critNoticeId}
-                role="status"
-                class="mt-1 text-xs text-amber-700 dark:text-amber-300"
-              >
-                {critNotice()}
-              </p>
-            </Show>
-            <p class="mt-1 text-xs text-muted">
-              {state.dockerServicePresentation.criticalGapDescription}
-            </p>
-          </div>
+          <For each={gapFields}>
+            {(item) => {
+              const notice = () => notices()[item.field];
+              const noticeId = `${item.id}-notice`;
+              return (
+                <div>
+                  <label
+                    for={item.id}
+                    class="text-xs font-medium uppercase tracking-wide text-muted"
+                  >
+                    {item.label}
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="1"
+                    id={item.id}
+                    disabled={isReadOnly()}
+                    value={tableProps.dockerDefaults[item.field]}
+                    aria-invalid={hasValidationError() ? 'true' : undefined}
+                    aria-describedby={describeField(noticeId, notice())}
+                    onInput={(event) => handleGapInput(item.field, event.currentTarget)}
+                    onBlur={(event) => {
+                      event.currentTarget.value = String(tableProps.dockerDefaults[item.field]);
+                    }}
+                    class={`${SERVICE_GAP_INPUT_BASE_CLASS} ${hasValidationError() ? SERVICE_GAP_INPUT_INVALID_CLASS : SERVICE_GAP_INPUT_VALID_CLASS}`}
+                  />
+                  <Show when={notice()}>
+                    {(text) => (
+                      <p
+                        id={noticeId}
+                        role="status"
+                        class="mt-1 text-xs text-amber-700 dark:text-amber-300"
+                      >
+                        {text()}
+                      </p>
+                    )}
+                  </Show>
+                  <p class="mt-1 text-xs text-muted">{item.description}</p>
+                </div>
+              );
+            }}
+          </For>
         </div>
 
         <ThresholdPairValidationBanner

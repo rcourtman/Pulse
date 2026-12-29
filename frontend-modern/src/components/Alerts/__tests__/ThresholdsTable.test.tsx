@@ -1989,4 +1989,64 @@ describe('AlertResourceMetricEditor range entry', () => {
     expect(temperature()).toBe(150);
     expect(temperatureInput.value).toBe('150');
   });
+
+  it('clears invalid state when toggling Off/On or when an external reset replaces the threshold', () => {
+    const [memory, setMemory] = createSignal<number | undefined>(80);
+    const [cpuDefault, setCpuDefault] = createSignal<number | undefined>(85);
+    const onConfirm = vi.fn();
+
+    render(() => (
+      <div>
+        <AlertResourceMetricEditor
+          metric="memory"
+          column="Memory %"
+          scope="override"
+          layout="table"
+          value={memory()}
+          inheritedDefault={85}
+          resourceName="c9800"
+          onChange={setMemory}
+          onConfirm={onConfirm}
+        />
+        <AlertResourceMetricEditor
+          metric="cpu"
+          column="CPU %"
+          scope="default"
+          layout="table"
+          value={cpuDefault()}
+          onChange={setCpuDefault}
+        />
+      </div>
+    ));
+
+    // Type out-of-range "0" on override row, then click the Off toggle (which
+    // prevents blur via onMouseDown): invalid state must clear and Enter must confirm.
+    const memoryInput = screen.getByLabelText('Memory % for c9800') as HTMLInputElement;
+    memoryInput.value = '0';
+    fireEvent.input(memoryInput);
+    expect(memoryInput).toHaveAttribute('aria-invalid', 'true');
+
+    fireEvent.keyDown(memoryInput, { key: 'Enter' });
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    const memoryToggle = screen.getByRole('button', { name: /^Memory % for c9800 alerts/i });
+    fireEvent.mouseDown(memoryToggle);
+    fireEvent.click(memoryToggle);
+    expect(memory()).toBe(-1);
+    expect(memoryInput).not.toHaveAttribute('aria-invalid');
+    expect(memoryInput.value).toBe('');
+
+    fireEvent.keyDown(memoryInput, { key: 'Enter' });
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+
+    // External reset on a default input with out-of-range "0" clears invalid state and syncs DOM.
+    const cpuInput = screen.getByLabelText('CPU % default') as HTMLInputElement;
+    cpuInput.value = '0';
+    fireEvent.input(cpuInput);
+    expect(cpuInput).toHaveAttribute('aria-invalid', 'true');
+
+    setCpuDefault(80);
+    expect(cpuInput).not.toHaveAttribute('aria-invalid');
+    expect(cpuInput.value).toBe('80');
+  });
 });

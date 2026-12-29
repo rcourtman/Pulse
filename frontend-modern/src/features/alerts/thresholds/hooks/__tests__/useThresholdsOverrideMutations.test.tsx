@@ -684,4 +684,115 @@ describe('useThresholdsOverrideMutations', () => {
       },
     });
   });
+
+  it('saveEdit uses dockerDisableConnectivity for Docker containers and avoids stamping disableConnectivity on threshold-only edits', () => {
+    // Case 1: Docker offline alerts globally OFF, Proxmox guest offline alerts ON.
+    // A Docker container with explicit poweredOffSeverity must keep disableConnectivity: false.
+    const overrideSignal1 = createSignal<any[]>([]);
+    const harness1 = buildTableProps(overrideSignal1);
+    const props1 = {
+      ...harness1.props,
+      guestDisableConnectivity: () => false,
+      dockerDisableConnectivity: () => true,
+    };
+    const dockerWithOwnSeverity: TableResource = {
+      id: 'docker:host-1/postgres',
+      overrideStorageId: 'docker:host-1/postgres',
+      overrideIdCandidates: ['docker:host-1/postgres'],
+      name: 'postgres',
+      type: 'dockerContainer',
+      resourceType: 'Container',
+      defaults: { cpu: 80 },
+      thresholds: {},
+      poweredOffSeverity: 'critical',
+    };
+    const { result: result1 } = renderHook(() =>
+      useThresholdsOverrideMutations({
+        props: props1,
+        resources: {
+          nodesWithOverrides: () => [],
+          agentsWithOverrides: () => [],
+          agentDisksWithOverrides: () => [],
+          dockerHostsWithOverrides: () => [],
+          guestsFlat: () => [],
+          dockerContainersFlat: () => [dockerWithOwnSeverity],
+          pbsServersWithOverrides: () => [],
+          pmgServersWithOverrides: () => [],
+          storageWithOverrides: () => [],
+        },
+        editingThresholds: () => ({ cpu: 92 }),
+        editingNote: () => '',
+        bulkEditIds: () => [],
+        cancelEdit: vi.fn(),
+      }),
+    );
+
+    result1.saveEdit('docker:host-1/postgres');
+    expect(harness1.rawOverridesConfig()).toEqual({
+      'docker:host-1/postgres': {
+        cpu: { clear: 87, trigger: 92 },
+        disableConnectivity: false,
+        poweredOffSeverity: 'critical',
+      },
+    });
+
+    // Case 2: Proxmox guest offline alerts globally OFF, Docker offline alerts ON.
+    // Threshold-only edits on either a guest or Docker container without a row-level
+    // poweredOffSeverity must not stamp disableConnectivity: false.
+    const overrideSignal2 = createSignal<any[]>([]);
+    const harness2 = buildTableProps(overrideSignal2);
+    const props2 = {
+      ...harness2.props,
+      guestDisableConnectivity: () => true,
+      dockerDisableConnectivity: () => false,
+    };
+    const guestThresholdOnly: TableResource = {
+      id: 'cluster-a:node-2:101',
+      name: 'vm-web-01',
+      type: 'guest',
+      resourceType: 'VM',
+      vmid: 101,
+      node: 'node-2',
+      instance: 'cluster-a',
+      defaults: { cpu: 80 },
+      thresholds: {},
+    };
+    const dockerThresholdOnly: TableResource = {
+      id: 'docker:host-1/nginx',
+      overrideStorageId: 'docker:host-1/nginx',
+      overrideIdCandidates: ['docker:host-1/nginx'],
+      name: 'nginx',
+      type: 'dockerContainer',
+      resourceType: 'Container',
+      defaults: { cpu: 80 },
+      thresholds: {},
+    };
+    const { result: result2 } = renderHook(() =>
+      useThresholdsOverrideMutations({
+        props: props2,
+        resources: {
+          nodesWithOverrides: () => [],
+          agentsWithOverrides: () => [],
+          agentDisksWithOverrides: () => [],
+          dockerHostsWithOverrides: () => [],
+          guestsFlat: () => [guestThresholdOnly],
+          dockerContainersFlat: () => [dockerThresholdOnly],
+          pbsServersWithOverrides: () => [],
+          pmgServersWithOverrides: () => [],
+          storageWithOverrides: () => [],
+        },
+        editingThresholds: () => ({ cpu: 95 }),
+        editingNote: () => '',
+        bulkEditIds: () => [],
+        cancelEdit: vi.fn(),
+      }),
+    );
+
+    result2.saveEdit('cluster-a:node-2:101');
+    result2.saveEdit('docker:host-1/nginx');
+    expect(harness2.rawOverridesConfig()).toEqual({
+      'guest:cluster-a:101': { cpu: { clear: 90, trigger: 95 } },
+      'docker:host-1/nginx': { cpu: { clear: 90, trigger: 95 } },
+    });
+  });
 });

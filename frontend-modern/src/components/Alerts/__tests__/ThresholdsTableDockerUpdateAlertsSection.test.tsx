@@ -37,7 +37,7 @@ function renderSection(initialDelayHours: number) {
   } as unknown as ThresholdsTableSectionProps;
 
   const utils = render(() => <ThresholdsTableDockerUpdateAlertsSection {...props} />);
-  return { ...utils, dockerDefaults, setHasUnsavedChanges };
+  return { ...utils, dockerDefaults, setDockerDefaultsSignal, setHasUnsavedChanges };
 }
 
 afterEach(cleanup);
@@ -110,5 +110,28 @@ describe('ThresholdsTableDockerUpdateAlertsSection', () => {
 
     fireEvent.blur(input);
     expect(input.value).toBe('24');
+  });
+
+  it('clears stale clamp notice and syncs remembered delay on external defaults updates', () => {
+    const { dockerDefaults, setDockerDefaultsSignal } = renderSection(24);
+
+    const input = screen.getByLabelText('Delay (hours)') as HTMLInputElement;
+    fireEvent.input(input, { target: { value: '0' } });
+    expect(screen.getByRole('status')).toHaveTextContent('Adjusted to 1 hour (minimum: 1 hour).');
+
+    // Editing an unrelated dockerDefaults field must not clear this field's clamp notice.
+    setDockerDefaultsSignal((prev) => ({ ...prev, serviceCriticalGapPercent: 80 }));
+    expect(screen.getByRole('status')).toHaveTextContent('Adjusted to 1 hour (minimum: 1 hour).');
+
+    setDockerDefaultsSignal((prev) => ({ ...prev, updateAlertDelayHours: 72 }));
+    expect(input.value).toBe('72');
+    expect(screen.queryByRole('status')).toBeNull();
+
+    // Toggling off and back on restores the externally loaded delay (72h), not the initial 24h.
+    const toggle = screen.getByRole('button', { pressed: true });
+    fireEvent.click(toggle);
+    expect(dockerDefaults().updateAlertDelayHours).toBe(-1);
+    fireEvent.click(toggle);
+    expect(dockerDefaults().updateAlertDelayHours).toBe(72);
   });
 });
