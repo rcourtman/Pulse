@@ -53,13 +53,14 @@ func TestReconcileActiveRecoveryHistoryPreservesDurableInternalFields(t *testing
 		escalated.LastEscalation = 1
 		escalated.EscalationTimes = []time.Time{escalatedAt}
 		escalated.CriticalNotice = criticalNoticeEased
-		snapshot, err := json.Marshal(cloneAlertForOutput(escalated))
+		escalatedOut := cloneAlertForOutput(escalated)
+		snapshot, err := json.Marshal(escalatedOut)
 		if err != nil {
 			t.Fatalf("marshal escalated snapshot: %v", err)
 		}
 		if err := store.AppendDurable(eventlog.Event{
 			Type:       eventlog.TypeEscalated,
-			AlertID:    existing.ID,
+			AlertID:    escalatedOut.ID,
 			OccurredAt: escalatedAt,
 			Snapshot:   snapshot,
 		}); err != nil {
@@ -119,13 +120,14 @@ func TestReconcileActiveRecoveryHistoryPreservesDurableInternalFields(t *testing
 		unacked.AckUser = ""
 		unacked.LastSeen = unackAt
 		unacked.LastNotified = &secondNotified
-		snapshot, err := json.Marshal(cloneAlertForOutput(unacked))
+		unackedOut := cloneAlertForOutput(unacked)
+		snapshot, err := json.Marshal(unackedOut)
 		if err != nil {
 			t.Fatalf("marshal unack snapshot: %v", err)
 		}
 		if err := store.AppendDurable(eventlog.Event{
 			Type:       eventlog.TypeUnacknowledged,
-			AlertID:    existing.ID,
+			AlertID:    unackedOut.ID,
 			OccurredAt: unackAt,
 			Snapshot:   snapshot,
 		}); err != nil {
