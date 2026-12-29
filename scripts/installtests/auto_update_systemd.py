@@ -451,17 +451,14 @@ class NativeLab:
         self.dropin.mkdir()
         self.owned_dropin = True
         binary = self.root / "install/bin/pulse"
-        start = (f"ExecStart=\nExecStart=/bin/sh -c 'case \"$$({binary} --version)\" in "
-                 f"*{TAGS[1]}*) exit 1 ;; esac; exec {binary}'\n")
-        for name, restart, reason in (
-                ("failed-start-stopped", "no", b"did not come back up"),
-                ("failed-start-looping", "always", None)):
-            (self.dropin / "fault.conf").write_text(f"[Service]\nRestart={restart}\n{start}")
+        # Refuse the new release before ExecStart, so the restored one still runs
+        # as the unit's own process and the updater can verify its executable.
+        refuse = f"ExecStartPre=/bin/sh -c '! {binary} --version | grep -q {TAGS[1]}'\n"
+        for name, restart in (("failed-start-stopped", "no"), ("failed-start-looping", "always")):
+            (self.dropin / "fault.conf").write_text(f"[Service]\nRestart={restart}\n{refuse}")
             self.run("systemctl", "daemon-reload")
             self.phase(name, TAGS[1], 1, fault="start")
-            output = (self.root / (name + ".log")).read_bytes()
-            reasons = (reason,) if reason else (b"did not come back up", b"stops as soon as it starts")
-            if not any(text in output for text in reasons):
+            if b"did not come back up" not in (self.root / (name + ".log")).read_bytes():
                 raise RuntimeError("the new release's failed start was not exercised")
         self.operation = "restore-start"
         shutil.rmtree(self.dropin)
