@@ -870,6 +870,13 @@ failed/partial inventory before any service observation or installer call.
 - A unit in systemd's `auto-restart` substate has no process and may be stopped
   and replaced. The unattended helper accepts a release only after it has run for
   30 seconds without restarting, and otherwise restores the previous binary.
+- Helpers up to v6.11.1 restore it only once the unit is `inactive`, and one of
+  them runs the first update to any later release. When the new release will not
+  start, an installer run by the helper therefore stops the unit and clears its
+  failed state before it exits with an error. An installer run by hand, or by the
+  `update` command, leaves systemd's own retries in place.
+  Proof: `test_failed_start_is_left_stopped_only_for_the_automatic_updater` and the
+  `failed-start-*` phases of `auto_update_systemd.py`.
 - An installer that ends between stopping and starting an active Pulse queues a
   start on exit. An automatic run that finds the selected version installed but
   stopped, or with an older `VERSION` file, installs it again. A disabled or
