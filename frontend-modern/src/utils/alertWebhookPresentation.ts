@@ -116,6 +116,12 @@ const ALERT_WEBHOOK_CUSTOM_FIELD_PRESETS: Partial<
   ],
 };
 
+export const ALERT_WEBHOOK_NAME_PLACEHOLDER = 'My Webhook';
+export const ALERT_WEBHOOK_URL_PLACEHOLDER = 'https://example.com/webhook';
+export const ALERT_WEBHOOK_MENTION_HELP_LABEL = 'Optional — tag users or groups';
+export const ALERT_WEBHOOK_CUSTOM_FIELD_ADD_LABEL = '+ Add custom field';
+export const ALERT_WEBHOOK_HEADER_ADD_LABEL = '+ Add header';
+export const ALERT_WEBHOOK_ENABLE_LABEL = 'Enable this webhook';
 const ALERT_WEBHOOK_MENTION_FALLBACK_PLACEHOLDER = '@everyone';
 export const ALERT_WEBHOOK_PAYLOAD_TEMPLATE_PLACEHOLDER = `{
   "event": "{{.Event | jsonString}}",

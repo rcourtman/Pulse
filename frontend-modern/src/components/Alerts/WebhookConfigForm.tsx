@@ -5,9 +5,15 @@ import type { WebhookTemplate } from '@/api/notifications';
 import {
   ALERT_WEBHOOK_ADD_LABEL,
   ALERT_WEBHOOK_CANCEL_LABEL,
+  ALERT_WEBHOOK_CUSTOM_FIELD_ADD_LABEL,
+  ALERT_WEBHOOK_ENABLE_LABEL,
+  ALERT_WEBHOOK_HEADER_ADD_LABEL,
+  ALERT_WEBHOOK_MENTION_HELP_LABEL,
+  ALERT_WEBHOOK_NAME_PLACEHOLDER,
   ALERT_WEBHOOK_PAYLOAD_TEMPLATE_PLACEHOLDER,
   ALERT_WEBHOOK_PAYLOAD_VARIABLES,
   ALERT_WEBHOOK_TEMPLATE_LOAD_WARNING,
+  ALERT_WEBHOOK_URL_PLACEHOLDER,
   getAlertWebhookCustomFieldsHelp,
   getAlertWebhookHeadersNotice,
   getAlertWebhookMentionHelpFromTemplates,
@@ -266,7 +272,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
             type="text"
             value={props.formData().name}
             onInput={(e) => props.setFormData((prev) => ({ ...prev, name: e.currentTarget.value }))}
-            placeholder={props.currentTemplate()?.name || 'My Webhook'}
+            placeholder={props.currentTemplate()?.name || ALERT_WEBHOOK_NAME_PLACEHOLDER}
             class={WEBHOOK_INPUT_CLASS}
           />
         </div>
@@ -295,7 +301,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
           type="url"
           value={props.formData().url}
           onInput={(e) => props.setFormData((prev) => ({ ...prev, url: e.currentTarget.value }))}
-          placeholder={props.currentTemplate()?.urlPattern || 'https://example.com/webhook'}
+          placeholder={props.currentTemplate()?.urlPattern || ALERT_WEBHOOK_URL_PLACEHOLDER}
           aria-invalid={Boolean(urlIssue() || maskedSecretOriginIssue()) || undefined}
           aria-describedby={urlDescribedBy()}
           class={controlClass('px-2 py-1.5 font-mono')}
@@ -424,7 +430,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
         <div class={formField}>
           <label for="alert-webhook-mention" class={labelClass('flex items-center gap-2')}>
             Mention
-            <span class="text-xs text-muted">Optional — tag users or groups</span>
+            <span class="text-xs text-muted">{ALERT_WEBHOOK_MENTION_HELP_LABEL}</span>
           </label>
           <input
             id="alert-webhook-mention"
@@ -570,7 +576,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
               onClick={props.addCustomFieldInput}
               class="min-h-11 w-full rounded-sm border border-dashed border-border px-2 py-1 text-xs hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
             >
-              + Add custom field
+              {ALERT_WEBHOOK_CUSTOM_FIELD_ADD_LABEL}
             </button>
           </div>
           <Show when={customFieldsIssue()}>
@@ -631,7 +637,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
             onClick={props.addHeaderInput}
             class="min-h-11 w-full rounded-sm border border-dashed border-border px-2 py-1 text-xs hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
           >
-            + Add header
+            {ALERT_WEBHOOK_HEADER_ADD_LABEL}
           </button>
         </div>
         <Show when={headersIssue()}>
@@ -669,7 +675,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
             }
             class={formCheckbox}
           />
-          <span>Enable this webhook</span>
+          <span>{ALERT_WEBHOOK_ENABLE_LABEL}</span>
         </label>
       </div>
 
