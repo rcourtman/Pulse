@@ -3591,6 +3591,13 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    After a passing lab and before attestation, the workflow must hand the
    evidence directory to the runner user without altering its content, so the
    attester can read the receipt and write the attestation beside it.
+   Between `helper_update_watchdog_rollback` and
+   `helper_update_interrupted_recovery`, the lab must verify the durable
+   `/var/lib/pulse-agent/.pulse-update-failed.json` cooldown record for `V4`
+   (`failures == 1`, `retryAt` one hour after recovery) and remove that
+   per-scenario record before advertising `V4` again, keeping
+   `qualify-secure-runtime-release.yml` within its 45-minute budget without
+   weakening the production failed-update cooldown.
    PVE jobs must consume their runner users' persistent local Go and npm caches
    directly; disposable-runner Actions cache restore/save phases must remain
    disabled because archiving those same caches adds network work after the
