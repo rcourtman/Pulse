@@ -24,9 +24,13 @@ func (m *Manager) ReevaluateGuestAlert(guest any, guestID string) {
 		value, trigger, clear float64
 	}
 	var diagnostics []diagnostic
+	clearedAny := false
 	m.mu.Lock()
 	defer func() {
 		m.mu.Unlock()
+		if clearedAny {
+			m.saveActiveAlertsAsync("guest alert reevaluated")
+		}
 		for _, entry := range diagnostics {
 			if entry.cleared {
 				logClearedAlert(entry.publicID)
@@ -65,24 +69,26 @@ func (m *Manager) ReevaluateGuestAlert(guest any, guestID string) {
 
 		threshold := getThresholdForMetric(thresholds, metricType)
 
-		// If threshold is disabled or doesn't exist, clear the alert
-		if threshold == nil || threshold.Trigger <= 0 {
+		// If guest alerts or this metric threshold are disabled, clear the alert.
+		if thresholds.Disabled || threshold == nil || threshold.Trigger <= 0 {
 			publicID, cleared := m.resolveActiveAlertNoLock(trackingKey)
+			clearedAny = clearedAny || cleared
 			diagnostics = append(diagnostics, diagnostic{
 				alertID: alertID, metric: metricType, publicID: publicID, cleared: cleared, disabled: true,
 			})
 			continue
 		}
 
-		// Check if alert should be cleared based on new threshold
-		clearThreshold := threshold.Clear
-		if clearThreshold <= 0 {
-			clearThreshold = threshold.Trigger
+		if alertMetadataString(alert, capacityAlertOriginKey) == capacityAlertOriginForecast {
+			continue
 		}
 
-		if alert.Value <= clearThreshold || alert.Value < threshold.Trigger {
+		clearThreshold := threshold.Clear
+		hasRecoveryBand := clearThreshold > 0 && clearThreshold < threshold.Trigger
+		if (hasRecoveryBand && alert.Value <= clearThreshold) || alert.Value < threshold.Trigger {
 			value := alert.Value
 			publicID, cleared := m.resolveActiveAlertNoLock(trackingKey)
+			clearedAny = clearedAny || cleared
 			diagnostics = append(diagnostics, diagnostic{
 				alertID: alertID, metric: metricType, publicID: publicID, cleared: cleared,
 				value: value, trigger: threshold.Trigger, clear: clearThreshold,

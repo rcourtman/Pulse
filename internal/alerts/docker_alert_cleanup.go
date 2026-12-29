@@ -58,7 +58,7 @@ func (m *Manager) OrphanedDockerAlertHosts(knownHosts map[string]struct{}) []mod
 }
 
 func dockerAlertCleanupCandidateID(alert *Alert) string {
-	if alert == nil {
+	if alert == nil || isIndependentResourceAlert(alert) {
 		return ""
 	}
 	// Match the output projection's legacy/canonical resource backfill.
