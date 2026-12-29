@@ -328,7 +328,7 @@ func (m *Manager) SyncStorageAlertsForInstance(instanceName string, storages []m
 // Gated on the storage resourceType metadata that v6 stamps on storage alerts
 // plus the ZFS pool/offline alert types; anything else is left untouched.
 func isStorageInventoryAlert(alert *Alert) bool {
-	if alert == nil {
+	if alert == nil || isIndependentResourceAlert(alert) {
 		return false
 	}
 	if resourceType := alertMetadataResourceType(alert); resourceType != "" {

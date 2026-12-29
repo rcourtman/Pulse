@@ -413,6 +413,22 @@ func (m *Manager) effectivePreviewOverridesNoLock(draft BackupAlertPreviewDraft)
 	return m.config.Overrides
 }
 
+func hasEffectiveBackupThresholds(defaults BackupAlertConfig, overrides map[string]ThresholdConfig) bool {
+	if defaults.WarningDays > 0 || defaults.CriticalDays > 0 {
+		return true
+	}
+	for _, override := range overrides {
+		if override.Disabled || override.Backup == nil {
+			continue
+		}
+		if (override.Backup.WarningDays > 0 || override.Backup.CriticalDays > 0) &&
+			(override.Backup.Enabled || (override.Backup.InheritEnabled && defaults.Enabled)) {
+			return true
+		}
+	}
+	return false
+}
+
 // PreviewAlertsEnabled reports whether saving draft would evaluate backup
 // and/or snapshot alerts under the current global switch and effective overrides.
 func (m *Manager) PreviewAlertsEnabled(draft BackupAlertPreviewDraft) (backupsEnabled, snapshotsEnabled bool) {
@@ -427,7 +443,7 @@ func (m *Manager) PreviewAlertsEnabled(draft BackupAlertPreviewDraft) (backupsEn
 		Overrides:        m.effectivePreviewOverridesNoLock(draft),
 	}
 	backupsEnabled = previewCfg.BackupAlertsEnabled() &&
-		(previewCfg.BackupDefaults.WarningDays > 0 || previewCfg.BackupDefaults.CriticalDays > 0)
+		hasEffectiveBackupThresholds(previewCfg.BackupDefaults, previewCfg.Overrides)
 	snapshotsEnabled = previewCfg.SnapshotAlertsEnabled()
 	return backupsEnabled, snapshotsEnabled
 }
@@ -829,11 +845,12 @@ func (m *Manager) CheckBackupsWithInventory(
 	inventoryScope *BackupInventoryScope,
 ) {
 	m.mu.RLock()
-	enabled := m.config.Enabled && m.config.BackupAlertsEnabled()
+	enabled := m.config.Enabled && m.config.BackupAlertsEnabled() &&
+		hasEffectiveBackupThresholds(m.config.BackupDefaults, m.config.Overrides)
 	backupCfg := m.config.BackupDefaults
 	m.mu.RUnlock()
 
-	if !enabled || (backupCfg.WarningDays <= 0 && backupCfg.CriticalDays <= 0) {
+	if !enabled {
 		m.clearBackupAlerts()
 		return
 	}
