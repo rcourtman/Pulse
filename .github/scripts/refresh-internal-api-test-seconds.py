@@ -116,7 +116,7 @@ def main() -> int:
     parser.add_argument("--run", action="append", default=[], help="Build and Test run id to download artifacts from")
     parser.add_argument("--dir", action="append", default=[], type=Path, help="directory of downloaded artifacts")
     parser.add_argument("--repo", default="rcourtman/Pulse")
-    parser.add_argument("--min-seconds", type=float, default=0.5)
+    parser.add_argument("--min-seconds", type=float, default=0.1)
     parser.add_argument("--output", type=Path, default=WEIGHTS)
     parser.add_argument("--tests", type=Path, help="go test -list output, to print the resulting shard cut")
     parser.add_argument("--shards", type=int, help="shard count for --tests (default: API_SHARD_COUNT from the workflow)")
