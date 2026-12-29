@@ -241,6 +241,30 @@ describe('useAlertHistoryState', () => {
     expect(result.alertData().map(({ id }) => id)).toEqual(['long-1']);
   });
 
+  it('prefers an open acknowledged alert over older closed occurrences when linked', async () => {
+    setMockLocation('?alert=ack-1');
+    const openAck = {
+      ...row('ack-1'),
+      acknowledged: true,
+      startTime: new Date(Date.now() - 20 * 60 * 1000).toISOString(),
+    };
+    const closedLater = {
+      ...row('ack-1'),
+      acknowledged: false,
+      startTime: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+    };
+    vi.mocked(AlertsAPI.getHistory).mockResolvedValueOnce([closedLater, openAck]);
+    const { result } = renderHook(() =>
+      useAlertHistoryState({
+        activeAlerts: () => ({ [openAck.id]: openAck }),
+        getResource: () => undefined,
+        allResources: () => [],
+      }),
+    );
+    await waitFor(() => expect(result.focusRequest()?.alert.startTime).toBe(openAck.startTime));
+    expect(result.focusRequest()?.alert.status).toBe('acknowledged');
+  });
+
   it('leaves a later range choice to the operator', async () => {
     setMockLocation('?alert=two-days');
     const twoDays = {

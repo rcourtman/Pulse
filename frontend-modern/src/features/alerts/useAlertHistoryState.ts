@@ -37,6 +37,7 @@ import {
   getAlertBucketDurationLabel,
   getIncidentRowKey,
   groupAlertHistoryItems,
+  isOpenAlertHistoryItem,
   type AlertHistoryRange,
   type AlertSeverityFilter,
   type HistoryItem,
@@ -398,7 +399,7 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
       .filter((item) => item.source === 'alert')
       .sort(
         (left, right) =>
-          Number(right.status === 'active') - Number(left.status === 'active') ||
+          Number(isOpenAlertHistoryItem(right)) - Number(isOpenAlertHistoryItem(left)) ||
           Date.parse(right.startTime) - Date.parse(left.startTime),
       );
     if (!latest) return;
