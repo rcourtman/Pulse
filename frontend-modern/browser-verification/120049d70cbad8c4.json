@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "103af6d09012a5b55d5f12aeb3f21ed6b5aa208d",
+  "verified_at": "2026-12-29T17:24:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx": "8892baae90840c0b665148c170adb0366459ff044fc700e999b28377b99e5b26",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx": "42fd7da30293910611ee5bfd3d7aecb924cbc306f95527138b40e61f6f943296",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts": "a4ce6c3ce52ae00248a5e234da2317da882defe21659ddd3a72fc06db3780cec",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts": "75bc8676b0b7711b28cc8c523bfa736178a713039776de9c237da9a022f9012d"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Matched BEFORE (base 103af6d09012) and AFTER production Vite builds served locally and verified via pulse-worker-browser (Chromium 141.0.7390.37) at 1280x900 and 390x844 with 0px horizontal overflow across all 8 captures",
+    "Add Webhook form with pasted 'Authorization: Bearer secret' in Header name: BEFORE shows no error and leaves Test and Add Webhook enabled; AFTER displays the inline RFC 7230 colon-guidance banner (#alert-webhook-headers-issue), sets aria-invalid='true' and aria-describedby on the header name input, and disables both Test and Add Webhook at desktop and mobile viewports",
+    "Valid save payload verification: AFTER trims leading/trailing whitespace on webhook name, header keys, and custom field keys when submitting POST /api/notifications/webhooks",
+    "Edit existing Discord webhook when GET /api/notifications/webhook-templates returns 500 and after a failed list toggle error: BEFORE hides the Mention input and retains the stale toggle error banner; AFTER clears the stale mutationError on Edit and preserves the Mention input (@everyone) with Discord help copy via built-in fallback metadata (used only when no server template loaded; teams-adaptive has no mention fallback)",
+    "Console check: zero unexpected console errors; only the two intentionally mocked HTTP 500 responses for /api/notifications/webhook-templates and PUT /api/notifications/webhooks/wh-discord-1 in the offline-templates/stale-error scenario"
+  ],
+  "interactions": [
+    "Opened /alerts/notifications, clicked Add Webhook, entered webhook name/URL, added a custom header with 'Authorization: Bearer secret', and inspected inline header validation, aria-invalid, and Test/Add Webhook disabled states at 1280x900 and 390x844",
+    "Corrected header key/value with surrounding spaces, added a custom field with surrounding spaces, submitted Add Webhook, and verified trimmed name, headers, and customFields in the intercepted POST payload",
+    "Simulated GET /api/notifications/webhook-templates returning 500 and a failed toggle PUT returning 500, clicked Edit on the Discord webhook, and verified stale list error clearance and visible Mention field preserving @everyone at 1280x900 and 390x844"
+  ]
+}
