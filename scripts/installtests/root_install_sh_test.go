@@ -3628,6 +3628,7 @@ func TestRootInstallStartupRequiresActiveReadback(t *testing.T) {
 	runPythonFixtureControls(t, repoFile("scripts", "tests", "test_server_start_admission.py"), "ServerStartAdmission", []string{
 		"test_unconfirmed_start_fails_for_fresh_and_prior_active_installations",
 		"test_a_crash_loop_is_not_a_successful_start",
+		"test_failed_start_is_left_stopped_only_for_the_automatic_updater",
 		"test_confirmed_active_and_delayed_start_consume_liveness_flag",
 		"test_retry_is_bounded_and_only_restores_prior_active_service",
 		"test_modelled_clock_ignores_wall_time_during_manager_read",

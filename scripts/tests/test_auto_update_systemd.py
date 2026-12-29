@@ -761,8 +761,10 @@ else: sys.exit(97)
                     lab.run(sys.executable, "-c", "import time; time.sleep(60)", timeout=0.05)
                 if primary == "assertion":
                     raise RuntimeError("confined persistence assertion")
+            def failed_starts():
+                lab.receipt["phases"] = [{"name": "confined-control"}] * 2
             def exercise():
-                lab.receipt["phases"] = [{"name": "confined-control"}] * 7
+                lab.receipt["phases"] += [{"name": "confined-control"}] * 7
             def cleanup():
                 lab.operation = "cleanup"
                 if cleanup_fails:
@@ -774,6 +776,7 @@ else: sys.exit(97)
                  patch.object(sys, "argv", argv), patch.object(native, "hosted_admission"), \
                  patch.object(native, "NativeLab", return_value=lab), \
                  patch.object(lab, "prepare", side_effect=prepare), \
+                 patch.object(lab, "failed_starts", side_effect=failed_starts), \
                  patch.object(lab, "exercise", side_effect=exercise), \
                  patch.object(lab, "cleanup", side_effect=cleanup), \
                  contextlib.redirect_stdout(io.StringIO()):

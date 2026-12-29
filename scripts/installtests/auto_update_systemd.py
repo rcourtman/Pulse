@@ -106,6 +106,7 @@ printf 'attempted\n' >> "$PULSE_NATIVE_ROOT/installer-calls"
 install_pulse_archive "$PULSE_NATIVE_ROOT/archives/pulse-$2-linux-amd64.tar.gz" "$2"
 # Fail after real signed replacement, not before the interesting transaction.
 case "${PULSE_NATIVE_FAULT:-}" in installer|restore) exit 23 ;; esac
+if [[ "${PULSE_NATIVE_FAULT:-}" == start ]]; then start_pulse || exit 1; fi
 if [[ "$PULSE_WAS_ACTIVE" == true ]]; then
     PULSE_RESTART_OWED=""  # as start_pulse does, which this stands in for
     systemctl start "$SERVICE_NAME"
@@ -121,6 +122,24 @@ if [[ "${PULSE_NATIVE_FAULT:-}" == restore ]]; then
     cp() {
         if [[ "${*: -1}" == *.rollback.* ]]; then return 71; fi
         command cp "$@"
+    }
+fi
+# The updater already on a v6.11.1 machine runs its first update, so a new
+# release must still recover under that updater's stricter stop check (verbatim).
+if [[ "${PULSE_NATIVE_FAULT:-}" == start ]]; then
+    stop_update_service_for_rollback() {
+        local service_name=$1 state=""
+        state=$(read_update_service_state "$service_name") || return 1
+        case "$state" in
+            inactive) return 0 ;;
+            active|failed) ;;
+            *) log error "Pulse service state is not settled ($service_name); refusing rollback"; return 1 ;;
+        esac
+        if ! timeout -k 1 5 systemctl stop "$service_name" 2>/dev/null; then
+            return 1
+        fi
+        state=$(read_update_service_state "$service_name") || return 1
+        [[ "$state" == inactive ]]
     }
 fi
 status=0
@@ -149,7 +168,9 @@ class NativeLab:
                     "PULSE_PROFILE_PATH": str(self.root / "profile"),
                     "PULSE_BASHRC_PATH": str(self.root / "bashrc"), "FRONTEND_PORT": str(PORT)}
         self.unit = Path("/etc/systemd/system") / (UNIT + ".service")
+        self.dropin = Path(str(self.unit) + ".d")
         self.owned_unit = False
+        self.owned_dropin = False
         self.owned_root = False
         self.owned_user = False
         self.operation = "prepare-admission"
@@ -423,6 +444,31 @@ class NativeLab:
                                        "output_sha256": hashlib.sha256(result.stdout).hexdigest()})
         print("NATIVE_UPDATER_PHASE=" + name, flush=True)
 
+    def failed_starts(self):
+        """The new release exits at startup under the v6.11.1 updater's stop check."""
+        self.operation = "prepare-failed-start"
+        self.run("systemctl", "enable", self.unit.name)  # start_pulse enables it anyway.
+        self.dropin.mkdir()
+        self.owned_dropin = True
+        binary = self.root / "install/bin/pulse"
+        start = (f"ExecStart=\nExecStart=/bin/sh -c 'case \"$$({binary} --version)\" in "
+                 f"*{TAGS[1]}*) exit 1 ;; esac; exec {binary}'\n")
+        for name, restart, reason in (
+                ("failed-start-stopped", "no", b"did not come back up"),
+                ("failed-start-looping", "always", None)):
+            (self.dropin / "fault.conf").write_text(f"[Service]\nRestart={restart}\n{start}")
+            self.run("systemctl", "daemon-reload")
+            self.phase(name, TAGS[1], 1, fault="start")
+            output = (self.root / (name + ".log")).read_bytes()
+            reasons = (reason,) if reason else (b"did not come back up", b"stops as soon as it starts")
+            if not any(text in output for text in reasons):
+                raise RuntimeError("the new release's failed start was not exercised")
+        self.operation = "restore-start"
+        shutil.rmtree(self.dropin)
+        self.owned_dropin = False
+        self.run("systemctl", "daemon-reload")
+        self.run("systemctl", "disable", self.unit.name)
+
     def exercise(self):
         self.phase("forward", TAGS[1])
         self.phase("manual-reverse", TAGS[0], manual=True)
@@ -467,6 +513,8 @@ class NativeLab:
                 raise RuntimeError("fixture service did not stop")
             # A failed writer may have left a file not yet known to the manager.
             self.unit.unlink(missing_ok=True)
+            if self.owned_dropin:
+                shutil.rmtree(self.dropin)
             self.run("systemctl", "daemon-reload")
             self.run("systemctl", "reset-failed", self.unit.name, ok=(0, 1))
             if self.state()["LoadState"] != "not-found" or self.state()["MainPID"] != "0":
@@ -504,6 +552,7 @@ def main():
     failed = False
     try:
         lab.prepare()
+        lab.failed_starts()
         lab.exercise()
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         failed = True
@@ -525,7 +574,7 @@ def main():
         if transaction_failure is not None:
             lab.receipt["command_failure"] = transaction_failure
         receipt.write_text(json.dumps(lab.receipt, indent=2) + "\n")
-    if failed or len(lab.receipt["phases"]) != 7:
+    if failed or len(lab.receipt["phases"]) != 9:
         raise SystemExit("Native updater proof incomplete; inspect the bounded receipt.")
     print("NATIVE_UPDATER_COMPLETE=" + source)
 
