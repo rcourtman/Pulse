@@ -87,6 +87,7 @@ import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
 import {
   RAID_LAST_KNOWN_DEVICE_BADGE_CLASS,
   getRaidDeviceBadgeClass,
+  getRaidOperation,
   getRaidLastKnownDeviceLabel,
   getRaidStateTextClass,
   getRaidStateVariant,
@@ -683,14 +684,14 @@ const AgentMachineRaidCell: Component<{
       maxWidth={400}
       trigger={
         <span
-          class="max-w-full truncate text-[11px] font-medium"
+          class="max-w-full whitespace-pre-line wrap-anywhere text-[11px] font-medium leading-tight"
           classList={{
             'text-base-content': hasDetails() && !lastKnownTitle(),
             'text-muted': !hasDetails() || Boolean(lastKnownTitle()),
           }}
           data-raid-reading={lastKnownTitle() ? 'last-known' : 'current'}
         >
-          {triggerLabel()}
+          {triggerLabel().replaceAll(' · ', '\n')}
           <Show when={hasDetails() && lastKnownTitle()}>
             <span class="sr-only">, last known</span>
           </Show>
@@ -704,6 +705,7 @@ const AgentMachineRaidCell: Component<{
         <div class="max-h-[300px] space-y-2 overflow-y-auto pr-1">
           <For each={shownArrays()}>
             {(array, index) => {
+              const operation = () => getRaidOperation(array.operation);
               const rebuildPercent = () => array.rebuildPercent ?? 0;
               const devices = () => array.devices ?? [];
               const rebuilding = () => Number.isFinite(rebuildPercent()) && rebuildPercent() > 0;
@@ -779,20 +781,28 @@ const AgentMachineRaidCell: Component<{
                       when={!lastKnownTitle()}
                       fallback={
                         <div class="mt-1.5 text-[9px] text-muted">
-                          Rebuild was at {Math.round(rebuildPercent())}%
+                          {operation().label} was at {Math.round(rebuildPercent())}%
                         </div>
                       }
                     >
                       <div class="mt-1.5">
                         <div class="mb-0.5 flex items-center justify-between gap-3 text-[9px]">
-                          <span class="text-amber-600 dark:text-amber-400">Rebuilding</span>
+                          <span
+                            class={
+                              operation().maintenance
+                                ? 'text-base-content'
+                                : 'text-amber-600 dark:text-amber-400'
+                            }
+                          >
+                            {operation().active}
+                          </span>
                           <span class="font-mono text-base-content">
                             {Math.round(rebuildPercent())}%
                           </span>
                         </div>
                         <div class="h-1 overflow-hidden rounded-full bg-surface-alt">
                           <div
-                            class="h-full rounded-full bg-amber-500"
+                            class={`h-full rounded-full ${operation().maintenance ? 'bg-blue-500' : 'bg-amber-500'}`}
                             style={{ width: rebuildWidth(rebuildPercent()) }}
                           />
                         </div>
