@@ -1,12 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALERT_INCIDENT_TIMELINE_DIALOG_TITLE,
+  ALERT_INCIDENT_TIMELINE_HEADING_CLASS,
+  ALERT_INCIDENT_TIMELINE_META_ROW_CLASS,
+  ALERT_INCIDENT_TIMELINE_OUTPUT_CLASS,
   ALERT_RESOURCE_INCIDENT_EMPTY_STATE,
   ALERT_RESOURCE_INCIDENT_LOADING_STATE,
+  ALERT_RESOURCE_INCIDENT_LOAD_FAILURE,
   ALERT_RESOURCE_INCIDENT_NO_EVENTS_FILTERED_STATE,
+  ALERT_RESOURCE_INCIDENT_NOTE_SAVED,
+  ALERT_RESOURCE_INCIDENT_NOTE_SAVE_FAILURE,
   ALERT_RESOURCE_INCIDENT_PANEL_TITLE,
   ALERT_RESOURCE_INCIDENT_REFRESHING_LABEL,
   ALERT_RESOURCE_INCIDENT_REFRESH_LABEL,
+  ALERT_RESOURCE_INCIDENT_TIMELINE_FAILURE,
+  ALERT_RESOURCE_INCIDENT_VIEW_TITLE,
   ALERT_HISTORY_CLOSED_STATUS,
   ALERT_HISTORY_MOVED_STATUS,
   ALERT_HISTORY_MUTED_STATUS,
@@ -14,35 +22,16 @@ import {
   getAlertHistoryStatusPresentation,
   getAlertIncidentLevelBadgeClass,
   getAlertResolutionDetail,
-  getAlertIncidentTimelineDialogTitle,
   getAlertHistoryInvestigationDialogTitle,
   getAlertResourceIncidentAcknowledgedByLabel,
   getAlertResourceIncidentCountLabel,
-  getAlertResourceIncidentEmptyState,
-  getAlertResourceIncidentFilteredEventsEmptyState,
-  getAlertResourceIncidentLoadingState,
-  getAlertResourceIncidentPanelTitle,
   getAlertResourceIncidentRefreshLabel,
   getAlertResourceIncidentToggleLabel,
   getAlertIncidentStatusPresentation,
-  getAlertIncidentEventFilterActionButtonClass,
   getAlertIncidentEventFilterChipClass,
   getAlertIncidentEventFilterContainerClass,
   getAlertIncidentEventFilterLabelClass,
-  getAlertIncidentAcknowledgedBadgeClass,
-  getAlertIncidentNoteSaveButtonClass,
-  getAlertIncidentNoteTextareaClass,
   getAlertIncidentTimelineEventCardClass,
-  getAlertIncidentTimelineMetaRowClass,
-  getAlertIncidentTimelineHeadingClass,
-  getAlertIncidentTimelineDetailClass,
-  getAlertIncidentTimelineCommandClass,
-  getAlertIncidentTimelineOutputClass,
-  getAlertResourceIncidentActivityChipClass,
-  getAlertResourceIncidentActivitySummaryClass,
-  getAlertResourceIncidentCardClass,
-  getAlertResourceIncidentSummaryRowClass,
-  getAlertResourceIncidentToggleButtonClass,
   getAlertResourceIncidentTruncatedEventsLabel,
   normalizeAlertIncidentStatus,
   getAlertHistoryResourceActionLabel,
@@ -204,16 +193,13 @@ describe('alertIncidentPresentation', () => {
     expect(ALERT_RESOURCE_INCIDENT_NO_EVENTS_FILTERED_STATE).toBe(
       'No events match the selected filters.',
     );
-    expect(getAlertResourceIncidentPanelTitle()).toBe('Resource incidents');
-    expect(getAlertIncidentTimelineDialogTitle()).toBe('Incident timeline');
+    expect(ALERT_RESOURCE_INCIDENT_LOAD_FAILURE).toBe('Failed to load resource incidents');
+    expect(ALERT_RESOURCE_INCIDENT_TIMELINE_FAILURE).toBe('Failed to load incident timeline');
+    expect(ALERT_RESOURCE_INCIDENT_NOTE_SAVED).toBe('Incident note saved');
+    expect(ALERT_RESOURCE_INCIDENT_NOTE_SAVE_FAILURE).toBe('Failed to save incident note');
+    expect(ALERT_RESOURCE_INCIDENT_VIEW_TITLE).toBe('View incidents for this resource');
     expect(getAlertHistoryInvestigationDialogTitle('resource')).toBe('Resource incidents');
     expect(getAlertHistoryInvestigationDialogTitle('timeline')).toBe('Incident timeline');
-    expect(getAlertResourceIncidentLoadingState()).toEqual({
-      text: 'Loading incidents...',
-    });
-    expect(getAlertResourceIncidentEmptyState()).toEqual({
-      text: 'No incidents recorded for this resource yet.',
-    });
     expect(getAlertResourceIncidentCountLabel(1)).toBe('1 incident');
     expect(getAlertResourceIncidentCountLabel(3)).toBe('3 incidents');
     expect(getAlertResourceIncidentRefreshLabel(false)).toBe('Refresh');
@@ -221,9 +207,6 @@ describe('alertIncidentPresentation', () => {
     expect(getAlertResourceIncidentAcknowledgedByLabel('alice')).toBe('Acknowledged by alice');
     expect(getAlertResourceIncidentToggleLabel(false, '2/8')).toBe('Events (2/8)');
     expect(getAlertResourceIncidentToggleLabel(true, '2/8')).toBe('Hide events');
-    expect(getAlertResourceIncidentFilteredEventsEmptyState()).toEqual({
-      text: 'No events match the selected filters.',
-    });
   });
 
   it('returns canonical incident event filter presentation classes', () => {
@@ -239,9 +222,6 @@ describe('alertIncidentPresentation', () => {
     expect(getAlertIncidentEventFilterLabelClass('panel')).toBe(
       'mr-1 text-xs font-medium text-muted',
     );
-    expect(getAlertIncidentEventFilterActionButtonClass()).toBe(
-      'px-2 py-0.5 rounded-sm border border-border text-muted hover:bg-surface-hover',
-    );
     expect(getAlertIncidentEventFilterChipClass(true, 'compact')).toBe(
       'px-2 py-0.5 rounded-sm border text-[10px] transition-colors border-blue-300 bg-blue-100 text-blue-700 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-300',
     );
@@ -254,48 +234,20 @@ describe('alertIncidentPresentation', () => {
   });
 
   it('returns canonical incident timeline presentation classes', () => {
-    expect(getAlertIncidentAcknowledgedBadgeClass()).toBe(
-      'px-2 py-0.5 rounded-sm bg-emerald-100 text-emerald-700 dark:bg-emerald-900/25 dark:text-emerald-300',
-    );
     expect(getAlertIncidentTimelineEventCardClass('alt')).toBe(
       'rounded-sm border border-border bg-surface-alt p-2 whitespace-normal wrap-break-word',
     );
     expect(getAlertIncidentTimelineEventCardClass('surface')).toBe(
       'rounded-sm border border-border bg-surface p-2 whitespace-normal wrap-break-word',
     );
-    expect(getAlertIncidentNoteTextareaClass()).toBe(
-      'w-full rounded-sm border border-border bg-surface p-2 text-xs text-base-content',
-    );
-    expect(getAlertIncidentNoteSaveButtonClass()).toBe(
-      'px-3 py-1.5 text-xs font-medium border rounded-md transition-all bg-surface text-base-content border-border hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed',
-    );
-    expect(getAlertIncidentTimelineMetaRowClass()).toBe(
+    expect(ALERT_INCIDENT_TIMELINE_META_ROW_CLASS).toBe(
       'flex flex-wrap items-center gap-2 text-xs text-muted',
     );
-    expect(getAlertIncidentTimelineHeadingClass()).toBe('font-medium text-base-content');
-    expect(getAlertIncidentTimelineDetailClass()).toBe(
-      'mt-1 text-xs text-base-content whitespace-pre-wrap',
-    );
-    expect(getAlertIncidentTimelineCommandClass()).toBe('mt-1 font-mono text-xs text-base-content');
-    expect(getAlertIncidentTimelineOutputClass()).toBe('mt-1 text-xs text-muted');
+    expect(ALERT_INCIDENT_TIMELINE_HEADING_CLASS).toBe('font-medium text-base-content');
+    expect(ALERT_INCIDENT_TIMELINE_OUTPUT_CLASS).toBe('mt-1 text-xs text-muted');
   });
 
-  it('returns canonical resource incident card presentation classes', () => {
-    expect(getAlertResourceIncidentCardClass()).toBe(
-      'rounded-sm border border-border bg-surface p-3',
-    );
-    expect(getAlertResourceIncidentSummaryRowClass()).toBe(
-      'mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted',
-    );
-    expect(getAlertResourceIncidentActivitySummaryClass()).toBe(
-      'flex flex-wrap items-center gap-1.5',
-    );
-    expect(getAlertResourceIncidentActivityChipClass()).toBe(
-      'rounded-sm bg-surface-alt px-2 py-0.5 text-[10px] font-medium text-base-content',
-    );
-    expect(getAlertResourceIncidentToggleButtonClass()).toBe(
-      'px-2 py-1 text-[10px] border rounded-md border-border text-muted hover:bg-surface-hover',
-    );
+  it('returns canonical resource incident truncated event labels', () => {
     expect(getAlertResourceIncidentTruncatedEventsLabel(6)).toBe('Showing last 6 events');
     expect(getAlertResourceIncidentTruncatedEventsLabel(6, 6)).toBe('Showing 6 events');
     expect(getAlertResourceIncidentTruncatedEventsLabel(6, 9)).toBe('Showing last 6 of 9 events');

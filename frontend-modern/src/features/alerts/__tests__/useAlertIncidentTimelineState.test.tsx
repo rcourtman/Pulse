@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlertsAPI } from '@/api/alerts';
 import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
+import { setOrgID } from '@/utils/apiClient';
 
 import { INCIDENT_EVENT_TYPES } from '../types';
 import { useAlertIncidentTimelineState } from '../useAlertIncidentTimelineState';
@@ -30,6 +31,7 @@ vi.mock('@/utils/logger', () => ({
 
 describe('useAlertIncidentTimelineState', () => {
   beforeEach(() => {
+    setOrgID('default');
     vi.mocked(AlertsAPI.getIncidentTimeline).mockReset();
     vi.mocked(AlertsAPI.addIncidentNote).mockReset();
     vi.mocked(notificationStore.success).mockReset();
@@ -89,20 +91,29 @@ describe('useAlertIncidentTimelineState', () => {
     finishOld(oldIncident);
     await oldLoad;
 
-    expect(AlertsAPI.getIncidentTimeline).toHaveBeenNthCalledWith(1, 'alert-1', oldStart);
-    expect(AlertsAPI.getIncidentTimeline).toHaveBeenNthCalledWith(2, 'alert-1', newStart);
+    expect(AlertsAPI.getIncidentTimeline).toHaveBeenNthCalledWith(1, 'alert-1', oldStart, {
+      expectedOrgID: 'default',
+    });
+    expect(AlertsAPI.getIncidentTimeline).toHaveBeenNthCalledWith(2, 'alert-1', newStart, {
+      expectedOrgID: 'default',
+    });
     expect(result.incidentTimelines()['old-row']).toEqual(oldIncident);
     expect(result.incidentTimelines()['new-row']).toEqual(newIncident);
     result.setIncidentNoteDraft('old-row', '  historical note  ');
     result.setIncidentNoteDraft('new-row', 'current draft');
     await result.saveIncidentNote('old-row', 'alert-1', oldStart);
 
-    expect(AlertsAPI.addIncidentNote).toHaveBeenCalledExactlyOnceWith({
-      alertIdentifier: 'alert-1',
-      incidentId: 'incident-old',
-      note: 'historical note',
+    expect(AlertsAPI.addIncidentNote).toHaveBeenCalledExactlyOnceWith(
+      {
+        alertIdentifier: 'alert-1',
+        incidentId: 'incident-old',
+        note: 'historical note',
+      },
+      { expectedOrgID: 'default' },
+    );
+    expect(AlertsAPI.getIncidentTimeline).toHaveBeenNthCalledWith(3, 'alert-1', oldStart, {
+      expectedOrgID: 'default',
     });
-    expect(AlertsAPI.getIncidentTimeline).toHaveBeenNthCalledWith(3, 'alert-1', oldStart);
     expect(result.incidentNoteDrafts()['old-row']).toBe('');
     expect(result.incidentNoteDrafts()['new-row']).toBe('current draft');
     expect(result.incidentTimelines()['new-row']).toEqual(newIncident);
@@ -128,17 +139,22 @@ describe('useAlertIncidentTimelineState', () => {
     await result.toggleIncidentTimeline('row-1', 'alert-1', '2026-03-01T00:00:00Z');
 
     expect(result.expandedIncidents().has('row-1')).toBe(true);
-    expect(AlertsAPI.getIncidentTimeline).toHaveBeenCalledWith('alert-1', '2026-03-01T00:00:00Z');
+    expect(AlertsAPI.getIncidentTimeline).toHaveBeenCalledWith('alert-1', '2026-03-01T00:00:00Z', {
+      expectedOrgID: 'default',
+    });
     expect(result.incidentTimelines()['row-1']).toMatchObject({ id: 'incident-1' });
 
     result.setIncidentNoteDraft('row-1', 'operator note');
     await result.saveIncidentNote('row-1', 'alert-1', '2026-03-01T00:00:00Z');
 
-    expect(AlertsAPI.addIncidentNote).toHaveBeenCalledWith({
-      alertIdentifier: 'alert-1',
-      incidentId: 'incident-1',
-      note: 'operator note',
-    });
+    expect(AlertsAPI.addIncidentNote).toHaveBeenCalledWith(
+      {
+        alertIdentifier: 'alert-1',
+        incidentId: 'incident-1',
+        note: 'operator note',
+      },
+      { expectedOrgID: 'default' },
+    );
     expect(notificationStore.success).toHaveBeenCalledWith('Incident note saved');
     expect(result.incidentNoteDrafts()['row-1']).toBe('');
 
@@ -284,4 +300,51 @@ describe('useAlertIncidentTimelineState', () => {
       cleanup();
     },
   );
+
+  it('re-checks the server on reopen when an earlier load returned no incident', async () => {
+    type Timeline = Awaited<ReturnType<typeof AlertsAPI.getIncidentTimeline>>;
+    const recorded = { id: 'inc-recorded-later', events: [] } as unknown as Timeline;
+    vi.mocked(AlertsAPI.getIncidentTimeline)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(recorded);
+
+    const { result, cleanup } = renderHook(() => useAlertIncidentTimelineState());
+    await result.toggleIncidentTimeline('row-1', 'alert-1');
+    expect(result.incidentTimelines()['row-1']).toBeNull();
+
+    // Close and reopen: a cached null must re-query so newly written incidents appear.
+    await result.toggleIncidentTimeline('row-1', 'alert-1');
+    await result.toggleIncidentTimeline('row-1', 'alert-1');
+    expect(AlertsAPI.getIncidentTimeline).toHaveBeenCalledTimes(2);
+    expect(result.incidentTimelines()['row-1']).toEqual(recorded);
+    cleanup();
+  });
+
+  it('binds requests to the originating org and drops stale completions even without resetOnOrgSwitch', async () => {
+    type Timeline = Awaited<ReturnType<typeof AlertsAPI.getIncidentTimeline>>;
+    let resolveLoad!: (timeline: Timeline) => void;
+    vi.mocked(AlertsAPI.getIncidentTimeline).mockImplementationOnce(
+      () =>
+        new Promise<Timeline>((resolve) => {
+          resolveLoad = resolve;
+        }),
+    );
+
+    setOrgID('org-a');
+    const { result, cleanup } = renderHook(() =>
+      useAlertIncidentTimelineState({ resetOnOrgSwitch: false }),
+    );
+    const pending = result.loadIncidentTimeline('row-1', 'alert-1');
+    expect(AlertsAPI.getIncidentTimeline).toHaveBeenCalledWith('alert-1', undefined, {
+      expectedOrgID: 'org-a',
+    });
+
+    setOrgID('org-b');
+    resolveLoad({ id: 'org-a-incident', events: [] } as unknown as Timeline);
+    await pending;
+
+    expect(result.incidentTimelines()['row-1']).toBeUndefined();
+    setOrgID('default');
+    cleanup();
+  });
 });

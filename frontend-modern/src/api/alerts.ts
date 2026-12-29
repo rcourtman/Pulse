@@ -73,33 +73,44 @@ export class AlertsAPI {
   static async getIncidentTimeline(
     alertIdentifier: string,
     startedAt?: string,
+    options?: APIContextOptions,
   ): Promise<Incident | null> {
     const query = new URLSearchParams({ alertIdentifier });
     if (startedAt) {
       query.set('started_at', startedAt);
     }
-    const incident = (await apiFetchJSON(
-      `${this.baseUrl}/incidents?${query.toString()}`,
-    )) as Incident | null;
+    const url = `${this.baseUrl}/incidents?${query.toString()}`;
+    const incident = (await (options
+      ? apiFetchJSON(url, options)
+      : apiFetchJSON(url))) as Incident | null;
     return incident;
   }
 
-  static async getIncidentsForResource(resourceId: string, limit?: number): Promise<Incident[]> {
+  static async getIncidentsForResource(
+    resourceId: string,
+    limit?: number,
+    options?: APIContextOptions,
+  ): Promise<Incident[]> {
     const query = new URLSearchParams({ resource_id: resourceId });
     if (limit) query.set('limit', String(limit));
-    const incidents = (await apiFetchJSON(
-      `${this.baseUrl}/incidents?${query.toString()}`,
-    )) as Incident[];
+    const url = `${this.baseUrl}/incidents?${query.toString()}`;
+    const incidents = (await (options
+      ? apiFetchJSON(url, options)
+      : apiFetchJSON(url))) as Incident[];
     return arrayOrEmpty<Incident>(incidents);
   }
 
-  static async addIncidentNote(params: {
-    alertIdentifier?: string;
-    incidentId?: string;
-    note: string;
-    user?: string;
-  }): Promise<{ success: boolean }> {
+  static async addIncidentNote(
+    params: {
+      alertIdentifier?: string;
+      incidentId?: string;
+      note: string;
+      user?: string;
+    },
+    options?: APIContextOptions,
+  ): Promise<{ success: boolean }> {
     return apiFetchJSON(`${this.baseUrl}/incidents/note`, {
+      ...options,
       method: 'POST',
       body: JSON.stringify({
         alertIdentifier: params.alertIdentifier,

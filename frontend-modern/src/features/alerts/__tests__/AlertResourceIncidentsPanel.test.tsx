@@ -87,7 +87,7 @@ describe('AlertResourceIncidentsPanel', () => {
         },
       ]);
       await waitFor(() => expect(screen.getByText('Retained connection incident')).toBeVisible());
-      expect(read).toHaveBeenLastCalledWith('resource-1', 10);
+      expect(read).toHaveBeenLastCalledWith('resource-1', 10, { expectedOrgID: 'default' });
       expect(screen.getByRole('button', { name: 'Refresh' })).toBe(retry);
       expect(retry).toHaveFocus();
       expect(retry).toHaveAttribute('aria-disabled', 'false');
@@ -587,5 +587,66 @@ describe('AlertResourceIncidentsPanel', () => {
       'aria-busy',
       'true',
     );
+  });
+
+  it('resets expanded show-all-events state when switching to another resource', () => {
+    const [panel, setPanel] = createSignal({ resourceId: 'res-a', resourceName: 'Host A' });
+    const [expandedIncidentIds] = createSignal(new Set(['shared-inc-id']));
+    const [eventFilters, setEventFilters] = createSignal(new Set(['note']));
+    const makeEvents = (prefix: string) =>
+      Array.from({ length: 8 }, (_, idx) => ({
+        id: `${prefix}-e${idx}`,
+        type: 'note',
+        timestamp: `2026-08-21T09:0${idx}:00Z`,
+        summary: `${prefix} event ${idx}`,
+      }));
+
+    render(() => (
+      <AlertResourceIncidentsPanel
+        state={
+          {
+            resourceIncidentPanel: panel,
+            resourceIncidents: () => ({
+              'res-a': [
+                {
+                  id: 'shared-inc-id',
+                  alertType: 'cpu',
+                  level: 'warning',
+                  status: 'open',
+                  acknowledged: false,
+                  openedAt: '2026-08-21T09:00:00Z',
+                  events: makeEvents('res-a'),
+                },
+              ],
+              'res-b': [
+                {
+                  id: 'shared-inc-id',
+                  alertType: 'cpu',
+                  level: 'warning',
+                  status: 'open',
+                  acknowledged: false,
+                  openedAt: '2026-08-21T09:00:00Z',
+                  events: makeEvents('res-b'),
+                },
+              ],
+            }),
+            resourceIncidentError: () => ({}),
+            resourceIncidentLoading: () => ({}),
+            expandedResourceIncidentIds: expandedIncidentIds,
+            resourceIncidentEventFilters: eventFilters,
+            setResourceIncidentEventFilters: setEventFilters,
+            refreshResourceIncidentPanel: vi.fn(),
+            setResourceIncidentPanel: vi.fn(),
+            toggleResourceIncidentDetails: vi.fn(),
+          } as any
+        }
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 8 events' }));
+    expect(screen.getByRole('button', { name: 'Show last 6 events' })).toBeVisible();
+
+    setPanel({ resourceId: 'res-b', resourceName: 'Host B' });
+    expect(screen.getByRole('button', { name: 'Show all 8 events' })).toBeVisible();
   });
 });

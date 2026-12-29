@@ -267,6 +267,43 @@ describe('AlertsAPI', () => {
 
       expect(result).toEqual([]);
     });
+
+    it('forwards expectedOrgID on incident timeline, resource incident, and note requests', async () => {
+      vi.mocked(apiFetchJSON)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce({ success: true });
+
+      await AlertsAPI.getIncidentTimeline('canonical:a1', '2026-03-01T00:00:00Z', {
+        expectedOrgID: 'org-a',
+      });
+      await AlertsAPI.getIncidentsForResource('resource-1', 10, { expectedOrgID: 'org-a' });
+      await AlertsAPI.addIncidentNote(
+        { alertIdentifier: 'canonical:a1', incidentId: 'inc-1', note: 'checked' },
+        { expectedOrgID: 'org-a' },
+      );
+
+      expect(apiFetchJSON).toHaveBeenNthCalledWith(
+        1,
+        '/api/alerts/incidents?alertIdentifier=canonical%3Aa1&started_at=2026-03-01T00%3A00%3A00Z',
+        { expectedOrgID: 'org-a' },
+      );
+      expect(apiFetchJSON).toHaveBeenNthCalledWith(
+        2,
+        '/api/alerts/incidents?resource_id=resource-1&limit=10',
+        { expectedOrgID: 'org-a' },
+      );
+      expect(apiFetchJSON).toHaveBeenNthCalledWith(3, '/api/alerts/incidents/note', {
+        expectedOrgID: 'org-a',
+        method: 'POST',
+        body: JSON.stringify({
+          alertIdentifier: 'canonical:a1',
+          incident_id: 'inc-1',
+          note: 'checked',
+          user: undefined,
+        }),
+      });
+    });
   });
 
   describe('collection normalization', () => {

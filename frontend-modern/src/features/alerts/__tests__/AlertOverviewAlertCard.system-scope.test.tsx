@@ -4,6 +4,8 @@ import { createOpenAlertRows, type AlertOverviewState } from '../useAlertOvervie
 import type { AlertIncidentTimelineState } from '../useAlertIncidentTimelineState';
 import { makeSystemAlert, SYSTEM_ALERT_TYPES } from '../__fixtures__/systemAlerts';
 import { openAlertRows } from '../__fixtures__/openAlertRows';
+import { eventBus } from '@/stores/events';
+import { setOrgID } from '@/utils/apiClient';
 import { temperatureStore } from '@/utils/temperature';
 
 vi.mock('@solidjs/router', () => ({
@@ -933,6 +935,53 @@ describe('Pulse system-alert overview scope', () => {
       expect(
         validResult.container.querySelector(`time[datetime="${futureExpiry}"]`),
       ).toHaveTextContent(/Snoozed until/);
+    });
+
+    it('skips post-acknowledge timeline reload if the organization switches while ack is in flight', async () => {
+      let finishAck!: () => void;
+      const loadIncidentTimeline = vi.fn();
+      const ackPromise = new Promise<void>((resolve) => {
+        finishAck = resolve;
+      });
+      const alert = makeSystemAlert('cpu', {
+        id: 'vm-101-cpu',
+        resourceId: 'vm-101',
+        resourceName: 'web-edge-01',
+        startTime: '2026-12-06T12:00:00Z',
+        metadata: { resourceType: 'vm' },
+      });
+      const scopedState = {
+        ...state,
+        handleAlertAcknowledgement: vi.fn(() => ackPromise),
+      } as unknown as AlertOverviewState;
+      const scopedTimeline = {
+        ...timelineState,
+        expandedIncidents: () => new Set([alert.id]),
+        incidentLoading: () => ({}),
+        incidentErrors: () => ({}),
+        incidentTimelines: () => ({}),
+        eventFilters: () => new Set<string>(),
+        setEventFilters: vi.fn(),
+        incidentNoteDrafts: () => ({}),
+        setIncidentNoteDraft: vi.fn(),
+        incidentNoteSaving: () => new Set<string>(),
+        saveIncidentNote: vi.fn(),
+        loadIncidentTimeline,
+      } as unknown as AlertIncidentTimelineState;
+
+      setOrgID('org-a');
+      render(() => (
+        <AlertOverviewAlertCard alert={alert} state={scopedState} timelineState={scopedTimeline} />
+      ));
+      fireEvent.click(screen.getByRole('button', { name: 'Acknowledge' }));
+      setOrgID('org-b');
+      eventBus.emit('org_switched', 'org-b');
+      finishAck();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(loadIncidentTimeline).not.toHaveBeenCalled();
+      setOrgID('default');
     });
   });
 });

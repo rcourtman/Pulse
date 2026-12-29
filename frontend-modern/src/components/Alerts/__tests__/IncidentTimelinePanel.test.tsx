@@ -99,6 +99,44 @@ describe('IncidentTimelinePanel', () => {
     setState({ loading: false, error: false, timeline: undefined });
 
     expect(screen.getByRole('status')).toHaveTextContent('No incident timeline available.');
+    expect(screen.getByRole('button', { name: 'Refresh timeline' })).toBeVisible();
+  });
+
+  it('offers an operable Refresh action when no incident timeline has been recorded yet', () => {
+    const [filters, setFilters] = createSignal(new Set(['command']));
+    const [loading, setLoading] = createSignal(false);
+    const [timeline, setTimeline] = createSignal<Incident | null>(null);
+    const onRetry = vi.fn(() => setLoading(true));
+
+    render(() => (
+      <IncidentTimelinePanel
+        loading={loading}
+        error={() => false}
+        timeline={timeline}
+        filters={filters}
+        setFilters={setFilters}
+        filterVariant="panel"
+        eventCardVariant="alt"
+        noteDraft={() => ''}
+        onNoteDraftChange={vi.fn()}
+        noteSaving={() => false}
+        onSaveNote={vi.fn()}
+        onRetry={onRetry}
+      />
+    ));
+
+    expect(screen.getByRole('status')).toHaveTextContent('No incident timeline available.');
+    const refresh = screen.getByRole('button', { name: 'Refresh timeline' });
+    refresh.focus();
+    fireEvent.click(refresh);
+    expect(onRetry).toHaveBeenCalledOnce();
+    expect(refresh).toHaveFocus();
+    expect(refresh).toHaveAttribute('aria-disabled', 'true');
+    expect(refresh).toHaveAttribute('aria-busy', 'true');
+
+    setTimeline(makeTimeline());
+    setLoading(false);
+    expect(screen.getByText('Command executed')).toBeVisible();
   });
 
   it('keeps failure recovery operable and out of implicit form submission', () => {

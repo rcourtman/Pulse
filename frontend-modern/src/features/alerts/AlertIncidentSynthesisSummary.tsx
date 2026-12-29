@@ -30,7 +30,7 @@ export function AlertIncidentSynthesisSummary(props: AlertIncidentSynthesisSumma
           <p class="mt-1 text-sm">{correlation()!.reason}</p>
           <p class="mt-1 text-xs text-muted">{value().counts}</p>
           <details class="mt-2">
-            <summary class="cursor-pointer text-xs font-medium text-blue-700 dark:text-blue-300">
+            <summary class="cursor-pointer rounded-sm py-3.5 text-xs font-medium text-blue-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:py-0 dark:text-blue-300">
               {value().review}
             </summary>
             <div class="mt-2 space-y-2 border-l-2 border-border pl-3">
