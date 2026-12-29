@@ -783,4 +783,130 @@ describe('Alert schedule sections', () => {
     expect(after).toHaveValue(20);
     expect(after).toHaveFocus();
   });
+
+  it('clears stale clamp notices when cooldown or escalation state resets, toggles, or reorders', () => {
+    const [cooldown, setCooldown] = createSignal<CooldownConfig>({
+      enabled: true,
+      minutes: 30,
+      maxAlerts: 3,
+    });
+    const [escalation, setEscalation] = createSignal<EscalationConfig>({
+      enabled: true,
+      levels: [
+        { after: 30, notify: 'webhook', destinationIds: ['webhook:pager'] },
+        { after: 15, notify: 'webhook', destinationIds: ['webhook:pager'] },
+      ],
+      repeatCritical: true,
+      repeatEvery: 30,
+    });
+
+    render(() => (
+      <>
+        <AlertCooldownSection
+          cooldown={cooldown()}
+          setCooldownEnabled={(enabled) => setCooldown((prev) => ({ ...prev, enabled }))}
+          setCooldownMinutes={(raw) =>
+            setCooldown((prev) => ({
+              ...prev,
+              minutes: Math.min(120, Math.max(5, Number.parseInt(raw, 10) || prev.minutes)),
+            }))
+          }
+          setCooldownMaxAlerts={(raw) =>
+            setCooldown((prev) => ({
+              ...prev,
+              maxAlerts: Math.min(10, Math.max(1, Number.parseInt(raw, 10) || prev.maxAlerts)),
+            }))
+          }
+        />
+        <AlertEscalationSection
+          escalation={escalation()}
+          setEscalationEnabled={(enabled) => setEscalation((prev) => ({ ...prev, enabled }))}
+          setEscalationAfter={(index, raw) =>
+            setEscalation((prev) => ({
+              ...prev,
+              levels: prev.levels.map((level, currentIndex) =>
+                currentIndex === index
+                  ? { ...level, after: Math.min(180, Math.max(5, Number.parseInt(raw, 10) || 5)) }
+                  : level,
+              ),
+            }))
+          }
+          destinations={[{ id: 'webhook:pager', label: 'Pager', kind: 'webhook', enabled: true }]}
+          setEscalationDestinationIds={vi.fn()}
+          setEscalationRepeatCritical={(repeatCritical) =>
+            setEscalation((prev) => ({ ...prev, repeatCritical }))
+          }
+          setEscalationRepeatEvery={(raw) =>
+            setEscalation((prev) => ({
+              ...prev,
+              repeatEvery: Math.min(180, Math.max(5, Number.parseInt(raw, 10) || 30)),
+            }))
+          }
+          removeEscalationLevel={(index) =>
+            setEscalation((prev) => ({
+              ...prev,
+              levels: prev.levels.filter((_, currentIndex) => currentIndex !== index),
+            }))
+          }
+          addEscalationLevel={() =>
+            setEscalation((prev) => ({
+              ...prev,
+              levels: [
+                ...prev.levels,
+                { after: 60, notify: 'webhook', destinationIds: ['webhook:pager'] },
+              ],
+            }))
+          }
+          sortEscalationLevelsByDelay={() =>
+            setEscalation((prev) => ({
+              ...prev,
+              levels: [...prev.levels].sort((a, b) => a.after - b.after),
+            }))
+          }
+        />
+      </>
+    ));
+
+    const cooldownInput = screen.getByRole('spinbutton', {
+      name: 'Cooldown period',
+    }) as HTMLInputElement;
+    cooldownInput.value = '1';
+    fireEvent.change(cooldownInput);
+    expect(screen.getByText(/Cooldown period adjusted to 5 minutes/)).toBeInTheDocument();
+
+    // External reset (such as Reset to defaults or Discard) clears stale cooldown clamp notice.
+    setCooldown({ enabled: true, minutes: 30, maxAlerts: 3 });
+    expect(screen.queryByText(/Cooldown period adjusted/)).not.toBeInTheDocument();
+
+    const firstAfter = screen.getAllByRole('spinbutton', { name: 'After' })[0] as HTMLInputElement;
+    firstAfter.value = '999';
+    fireEvent.change(firstAfter);
+    expect(screen.getByText(/Level 1 delay adjusted to 180 min/)).toBeInTheDocument();
+
+    // Sorting levels clears stale notice referencing pre-sort level index.
+    fireEvent.click(screen.getByRole('button', { name: 'Sort levels by delay' }));
+    expect(screen.queryByText(/Level 1 delay adjusted/)).not.toBeInTheDocument();
+
+    // Toggling escalation off and back on does not revive a stale notice.
+    const repeatInput = screen.getByRole('spinbutton', {
+      name: 'Repeat every',
+    }) as HTMLInputElement;
+    repeatInput.value = '1';
+    fireEvent.change(repeatInput);
+    expect(screen.getByText(/Repeat every adjusted to 5 min/)).toBeInTheDocument();
+
+    const escalationToggle = screen.getByRole('button', { name: 'Alert escalation Enabled' });
+    fireEvent.click(escalationToggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Alert escalation Disabled' }));
+    expect(screen.queryByText(/Repeat every adjusted/)).not.toBeInTheDocument();
+
+    // External reset (such as Reset to defaults or Discard) clears stale escalation notice.
+    const secondAfter = screen.getAllByRole('spinbutton', { name: 'After' })[0] as HTMLInputElement;
+    secondAfter.value = '999';
+    fireEvent.change(secondAfter);
+    expect(screen.getByText(/Level 1 delay adjusted to 180 min/)).toBeInTheDocument();
+
+    setEscalation({ enabled: true, levels: [], repeatCritical: false, repeatEvery: 30 });
+    expect(screen.queryByText(/Level 1 delay adjusted/)).not.toBeInTheDocument();
+  });
 });

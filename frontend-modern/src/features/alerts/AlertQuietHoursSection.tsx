@@ -5,11 +5,6 @@ import { FormSelect } from '@/components/shared/FormSelect';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import { Toggle } from '@/components/shared/Toggle';
 import {
-  ALERT_CONFIG_QUIET_HOURS_DESCRIPTION,
-  ALERT_CONFIG_QUIET_HOURS_END_TIME_LABEL,
-  ALERT_CONFIG_QUIET_HOURS_START_TIME_LABEL,
-  ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL,
-  ALERT_CONFIG_QUIET_HOURS_TITLE,
   formatAlertQuietHoursDays,
   getAlertConfigToggleStatusLabel,
   getQuietHoursSameTimeWarning,
@@ -69,8 +64,8 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
     <SettingsPanel
       id="quiet-hours"
       titleId={fieldIds.title}
-      title={ALERT_CONFIG_QUIET_HOURS_TITLE}
-      description={ALERT_CONFIG_QUIET_HOURS_DESCRIPTION}
+      title="Quiet hours"
+      description="Hold non-critical notifications."
       action={
         <Toggle
           checked={props.quietHours.enabled}
@@ -92,7 +87,7 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div class={formField}>
               <label for={fieldIds.start} class={labelClass('text-xs uppercase tracking-[0.08em]')}>
-                {ALERT_CONFIG_QUIET_HOURS_START_TIME_LABEL}
+                Start time
               </label>
               <input
                 id={fieldIds.start}
@@ -105,7 +100,7 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
             </div>
             <div class={formField}>
               <label for={fieldIds.end} class={labelClass('text-xs uppercase tracking-[0.08em]')}>
-                {ALERT_CONFIG_QUIET_HOURS_END_TIME_LABEL}
+                End time
               </label>
               <input
                 id={fieldIds.end}
@@ -118,7 +113,7 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
             </div>
             <FormSelect
               id={fieldIds.timezone}
-              label={ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL}
+              label="Timezone"
               labelClass="text-xs uppercase tracking-[0.08em]"
               fieldClass="sm:col-span-2"
               value={props.quietHours.timezone}

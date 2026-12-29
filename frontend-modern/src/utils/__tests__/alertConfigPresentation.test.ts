@@ -1,66 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
   shouldConfirmAlertsLeave,
-  ALERT_CONFIG_COOLDOWN_DESCRIPTION,
-  ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP,
   ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL,
-  ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX,
-  ALERT_CONFIG_COOLDOWN_PERIOD_HELP,
   ALERT_CONFIG_COOLDOWN_PERIOD_LABEL,
-  ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX,
   ALERT_CONFIG_COOLDOWN_TITLE,
-  ALERT_CONFIG_DELIVERY_DESCRIPTION,
-  ALERT_CONFIG_DELIVERY_HELP,
-  ALERT_CONFIG_DELIVERY_TARGET_LABEL,
-  ALERT_CONFIG_DELIVERY_TITLE,
-  ALERT_CONFIG_ESCALATION_DESCRIPTION,
-  ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP,
-  ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED,
-  ALERT_CONFIG_ESCALATION_DESTINATION_REMOVED,
-  ALERT_CONFIG_ESCALATION_DESTINATION_UNAVAILABLE,
-  ALERT_CONFIG_ESCALATION_HELP,
+  ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL,
   ALERT_CONFIG_ESCALATION_REMOVE_UNAVAILABLE_LABEL,
   ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL,
-  ALERT_CONFIG_ESCALATION_NOTIFY_ALL,
-  ALERT_CONFIG_ESCALATION_NOTIFY_APPRISE,
-  ALERT_CONFIG_ESCALATION_NOTIFY_EMAIL,
-  ALERT_CONFIG_ESCALATION_NOTIFY_WEBHOOKS,
-  ALERT_CONFIG_ESCALATION_REPEAT_EVERY_LABEL,
-  ALERT_CONFIG_ESCALATION_REPEAT_HELP,
-  ALERT_CONFIG_ESCALATION_REPEAT_LABEL,
-  ALERT_CONFIG_ESCALATION_TITLE,
-  ALERT_CONFIG_GROUPING_BY_GUEST,
-  ALERT_CONFIG_GROUPING_BY_NODE,
-  ALERT_CONFIG_GROUPING_DESCRIPTION,
-  ALERT_CONFIG_GROUPING_STRATEGY_LABEL,
-  ALERT_CONFIG_GROUPING_WINDOW_HELP,
-  ALERT_CONFIG_GROUPING_WINDOW_LABEL,
-  ALERT_CONFIG_GROUPING_TITLE,
   ALERT_CONFIG_DISCARDED_SUCCESS,
-  ALERT_CONFIG_DISCARDING_LABEL,
-  ALERT_CONFIG_DISCARD_LABEL,
   ALERT_CONFIG_LOADING,
   ALERT_CONFIG_LOAD_ERROR,
-  ALERT_CONFIG_QUIET_HOURS_TITLE,
-  ALERT_CONFIG_QUIET_HOURS_DESCRIPTION,
-  ALERT_CONFIG_QUIET_HOURS_END_TIME_LABEL,
-  ALERT_CONFIG_QUIET_HOURS_START_TIME_LABEL,
-  ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL,
   ALERT_CONFIG_RELOAD_FAILURE,
   ALERT_CONFIG_RELOAD_LABEL,
-  ALERT_CONFIG_RECOVERY_DESCRIPTION,
   ALERT_CONFIG_RECOVERY_TITLE,
-  ALERT_CONFIG_RESET_DEFAULTS,
-  ALERT_CONFIG_RESET_DEFAULTS_TITLE,
   ALERT_CONFIG_SAVE_FAILURE,
-  ALERT_CONFIG_SAVE_SUCCESS,
-  ALERT_CONFIG_SAVE_CHANGES,
-  ALERT_CONFIG_TOGGLE_DISABLED,
-  ALERT_CONFIG_TOGGLE_ENABLED,
   ALERT_CONFIG_UNSAVED_CHANGES,
   getAlertConfigDiscardLabel,
   getAlertConfigEscalationNotifyLabel,
-  getAlertConfigQuietHourSuppressOptions,
   getAlertConfigLeaveConfirmation,
   getAlertConfigSaveChangesLabel,
   getAlertConfigSaveSuccess,
@@ -90,98 +46,19 @@ describe('alertConfigPresentation', () => {
     expect(getAlertConfigSaveSuccess(true)).toBe(
       'Settings from this save were accepted. Your newer changes are still unsaved.',
     );
-    expect(getAlertConfigSaveSuccess(false)).toBe(ALERT_CONFIG_SAVE_SUCCESS);
+    expect(getAlertConfigSaveSuccess(false)).toBe('Configuration saved successfully!');
   });
 
-  it('returns canonical alert config shell vocabulary', () => {
+  it('returns canonical alert config shell vocabulary and formatters', () => {
     expect(ALERT_CONFIG_UNSAVED_CHANGES).toBe('You have unsaved changes');
-    expect(ALERT_CONFIG_SAVE_CHANGES).toBe('Save Changes');
-    expect(ALERT_CONFIG_RESET_DEFAULTS).toBe('Reset to defaults');
-    expect(ALERT_CONFIG_RESET_DEFAULTS_TITLE).toBe(
-      'Restore quiet hours, cooldown, grouping, delivery, and escalation settings to their defaults',
-    );
-    expect(ALERT_CONFIG_QUIET_HOURS_TITLE).toBe('Quiet hours');
-    expect(ALERT_CONFIG_QUIET_HOURS_DESCRIPTION).toBe('Hold non-critical notifications.');
-    expect(ALERT_CONFIG_QUIET_HOURS_START_TIME_LABEL).toBe('Start time');
-    expect(ALERT_CONFIG_QUIET_HOURS_END_TIME_LABEL).toBe('End time');
-    expect(ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL).toBe('Timezone');
     expect(ALERT_CONFIG_COOLDOWN_TITLE).toBe('Alert cooldown');
-    expect(ALERT_CONFIG_COOLDOWN_DESCRIPTION).toBe('How often open alerts repeat.');
     expect(ALERT_CONFIG_COOLDOWN_PERIOD_LABEL).toBe('Cooldown period');
-    expect(ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX).toBe('minutes');
-    expect(ALERT_CONFIG_COOLDOWN_PERIOD_HELP).toBe(
-      '5 to 120 minutes. Repeats usage and temperature alerts. Others, such as RAID or offline, are sent once.',
-    );
     expect(ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL).toBe('Max alerts / hour');
-    expect(ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX).toBe('alerts');
-    expect(ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP).toBe(
-      '1 to 10, for each metric on each resource.',
-    );
-    expect(ALERT_CONFIG_GROUPING_TITLE).toBe('Smart grouping');
-    expect(ALERT_CONFIG_GROUPING_DESCRIPTION).toBe('Bundle similar alerts together.');
-    expect(ALERT_CONFIG_GROUPING_WINDOW_LABEL).toBe('Grouping window');
-    expect(ALERT_CONFIG_GROUPING_WINDOW_HELP).toBe(
-      'Alerts within this window are grouped together. Set to 0 to send immediately.',
-    );
-    expect(ALERT_CONFIG_GROUPING_STRATEGY_LABEL).toBe('Grouping strategy');
-    expect(ALERT_CONFIG_GROUPING_BY_NODE).toBe('By node');
-    expect(ALERT_CONFIG_GROUPING_BY_GUEST).toBe('By workload');
-    expect(getAlertConfigQuietHourSuppressOptions()).toEqual([
-      {
-        key: 'performance',
-        label: 'Performance alerts',
-        description: 'CPU, memory, disk, network, temperature, and sensor thresholds stay quiet.',
-      },
-      {
-        key: 'storage',
-        label: 'Storage alerts',
-        description: 'Silence storage usage, disk health, RAID, ZFS, backup age, and snapshot age.',
-      },
-      {
-        key: 'offline',
-        label: 'Offline & power state',
-        description:
-          'Hold connectivity and power-off notifications even when no backup is running.',
-      },
-    ]);
     expect(ALERT_CONFIG_RECOVERY_TITLE).toBe('Recovery notifications');
-    expect(ALERT_CONFIG_RECOVERY_DESCRIPTION).toBe(
-      'Send a follow-up when an alert returns to normal.',
-    );
-    expect(ALERT_CONFIG_ESCALATION_TITLE).toBe('Alert escalation');
-    expect(ALERT_CONFIG_ESCALATION_DESCRIPTION).toBe(
-      'Notify additional contacts for persistent issues.',
-    );
-    expect(ALERT_CONFIG_DELIVERY_TITLE).toBe('Initial delivery');
-    expect(ALERT_CONFIG_DELIVERY_DESCRIPTION).toBe(
-      'Choose where firing and recovery notifications are sent.',
-    );
-    expect(ALERT_CONFIG_DELIVERY_TARGET_LABEL).toBe('Send initial alerts to');
-    expect(ALERT_CONFIG_DELIVERY_HELP).toBe(
-      'Escalation levels can use a different destination for persistent alerts.',
-    );
-    expect(ALERT_CONFIG_ESCALATION_NOTIFY_EMAIL).toBe('Email');
-    expect(ALERT_CONFIG_ESCALATION_NOTIFY_WEBHOOKS).toBe('Webhooks');
-    expect(ALERT_CONFIG_ESCALATION_NOTIFY_APPRISE).toBe('Apprise');
-    expect(ALERT_CONFIG_ESCALATION_NOTIFY_ALL).toBe('All channels');
-    expect(ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP).toContain('exact destinations');
-    expect(ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED).toBe('disabled');
-    expect(ALERT_CONFIG_ESCALATION_DESTINATION_UNAVAILABLE).toBe('Unavailable destination');
-    expect(ALERT_CONFIG_ESCALATION_REPEAT_LABEL).toBe(
-      'Repeat critical escalation until acknowledged',
-    );
-    expect(ALERT_CONFIG_ESCALATION_REPEAT_EVERY_LABEL).toBe('Repeat every');
-    expect(ALERT_CONFIG_ESCALATION_REPEAT_HELP).toContain(
-      'acknowledged, resolved, snoozed, or notifications are paused',
-    );
+    expect(ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL).toBe('Open Notifications');
     expect(ALERT_CONFIG_DISCARDED_SUCCESS).toBe('Changes discarded');
     expect(ALERT_CONFIG_RELOAD_FAILURE).toBe('Failed to reload configuration');
-    expect(ALERT_CONFIG_SAVE_SUCCESS).toBe('Configuration saved successfully!');
     expect(ALERT_CONFIG_SAVE_FAILURE).toBe('Failed to save configuration');
-    expect(ALERT_CONFIG_DISCARD_LABEL).toBe('Discard');
-    expect(ALERT_CONFIG_DISCARDING_LABEL).toBe('Discarding...');
-    expect(ALERT_CONFIG_TOGGLE_ENABLED).toBe('Enabled');
-    expect(ALERT_CONFIG_TOGGLE_DISABLED).toBe('Disabled');
     expect(getAlertConfigSaveChangesLabel()).toBe('Save Changes');
     expect(getAlertConfigSaveSuccess()).toBe('Configuration saved successfully!');
     expect(getAlertConfigDiscardLabel(false)).toBe('Discard');
@@ -203,7 +80,6 @@ describe('alertConfigPresentation', () => {
       '1 minute',
       '1 minute 30 seconds',
     ]);
-    expect(ALERT_CONFIG_ESCALATION_HELP).toBe('Define escalation levels for unresolved alerts:');
     expect(getAlertConfigEscalationNotifyLabel('email')).toBe('Email');
     expect(getAlertConfigEscalationNotifyLabel('webhook')).toBe('Webhooks');
     expect(getAlertConfigEscalationNotifyLabel('apprise')).toBe('Apprise');
@@ -297,7 +173,6 @@ describe('alertConfigPresentation', () => {
   });
 
   it('classifies escalation level destination gaps and summarizes undeliverable or removed targets', () => {
-    expect(ALERT_CONFIG_ESCALATION_DESTINATION_REMOVED).toBe('removed');
     expect(ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL).toBe('Use enabled destinations');
     expect(ALERT_CONFIG_ESCALATION_REMOVE_UNAVAILABLE_LABEL).toBe('Remove unavailable');
 

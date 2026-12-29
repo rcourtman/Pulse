@@ -135,14 +135,14 @@ describe('ResourcePatrolSection', () => {
     expect(screen.getByRole('textbox')).toHaveValue('something');
   });
 
-  it('says so when nobody would be notified', async () => {
+  it('says so when nobody would be notified and points directly to canonical notifications', async () => {
     delivery.enabled = false;
     saved = [watch()];
     show();
     expect(await screen.findByText(/Notifications are off/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Turn them on' })).toHaveAttribute(
       'href',
-      '/alerts/destinations',
+      '/alerts/notifications',
     );
   });
 

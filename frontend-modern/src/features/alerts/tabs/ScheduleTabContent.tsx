@@ -1,10 +1,5 @@
 import { createEffect, Show } from 'solid-js';
 import { useLocation } from '@solidjs/router';
-import {
-  ALERT_CONFIG_RESET_DEFAULTS,
-  ALERT_CONFIG_RESET_DEFAULTS_TITLE,
-  getAlertConfigQuietHourSuppressOptions,
-} from '@/utils/alertConfigPresentation';
 import { AlertCooldownSection } from '../AlertCooldownSection';
 import { AlertEscalationSection } from '../AlertEscalationSection';
 import { AlertGroupingSection } from '../AlertGroupingSection';
@@ -16,6 +11,28 @@ import { useAlertScheduleState } from '../useAlertScheduleState';
 import type { QuietHoursConfig } from '../types';
 import type { ScheduleTabProps } from './ScheduleTab';
 
+const QUIET_HOUR_SUPPRESS_OPTIONS: {
+  key: keyof QuietHoursConfig['suppress'];
+  label: string;
+  description: string;
+}[] = [
+  {
+    key: 'performance',
+    label: 'Performance alerts',
+    description: 'CPU, memory, disk, network, temperature, and sensor thresholds stay quiet.',
+  },
+  {
+    key: 'storage',
+    label: 'Storage alerts',
+    description: 'Silence storage usage, disk health, RAID, ZFS, backup age, and snapshot age.',
+  },
+  {
+    key: 'offline',
+    label: 'Offline & power state',
+    description: 'Hold connectivity and power-off notifications even when no backup is running.',
+  },
+];
+
 function ScheduleTabContent(props: ScheduleTabProps) {
   let location: ReturnType<typeof useLocation> | undefined;
   try {
@@ -23,9 +40,6 @@ function ScheduleTabContent(props: ScheduleTabProps) {
   } catch {
     location = undefined;
   }
-  const quietHourSuppressOptions = getAlertConfigQuietHourSuppressOptions().map((option) => ({
-    ...option,
-  }));
   const scheduleState = useAlertScheduleState(props);
   const destinationsAvailable = () => props.destinationsAvailable?.() !== false;
   const destinationsStatus = () =>
@@ -51,7 +65,7 @@ function ScheduleTabContent(props: ScheduleTabProps) {
             type="button"
             onClick={scheduleState.resetToDefaults}
             class="inline-flex min-h-11 items-center gap-2 self-start rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium shadow-xs transition-colors hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface"
-            title={ALERT_CONFIG_RESET_DEFAULTS_TITLE}
+            title="Restore quiet hours, cooldown, grouping, delivery, and escalation settings to their defaults"
           >
             <svg
               aria-hidden="true"
@@ -67,7 +81,7 @@ function ScheduleTabContent(props: ScheduleTabProps) {
                 d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
               />
             </svg>
-            {ALERT_CONFIG_RESET_DEFAULTS}
+            Reset to defaults
           </button>
         </Show>
       </div>
@@ -79,7 +93,7 @@ function ScheduleTabContent(props: ScheduleTabProps) {
         <SettingsPanelStack>
           <AlertQuietHoursSection
             quietHours={props.quietHours()}
-            quietHourSuppressOptions={quietHourSuppressOptions}
+            quietHourSuppressOptions={QUIET_HOUR_SUPPRESS_OPTIONS}
             setQuietHoursEnabled={scheduleState.setQuietHoursEnabled}
             setQuietHoursStart={scheduleState.setQuietHoursStart}
             setQuietHoursEnd={scheduleState.setQuietHoursEnd}
