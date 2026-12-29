@@ -3,7 +3,6 @@ package notifications
 import (
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -104,7 +103,7 @@ func TestSetEmailConfigPreservesRateLimiterAcrossNonTransportEdits(t *testing.T)
 
 	// Record sends against the initial transport's rate limiter.
 	initialMgr.rateLimit.mu.Lock()
-	initialMgr.rateLimit.count = 4
+	initialMgr.rateLimit.sentCount = 4
 	initialMgr.rateLimit.lastSent = time.Now()
 	initialMgr.rateLimit.mu.Unlock()
 
@@ -122,7 +121,7 @@ func TestSetEmailConfigPreservesRateLimiterAcrossNonTransportEdits(t *testing.T)
 	require.Equal(t, 5, afterEditMgr.config.RateLimit)
 	require.Equal(t, "SendGrid", afterEditMgr.config.Provider)
 	afterEditMgr.rateLimit.mu.Lock()
-	require.Equal(t, 4, afterEditMgr.rateLimit.count)
+	require.Equal(t, 4, afterEditMgr.rateLimit.sentCount)
 	afterEditMgr.rateLimit.mu.Unlock()
 
 	// Changing the SMTP host must allocate a fresh rate limiter.
@@ -160,7 +159,7 @@ func TestCancelAlertCleansDeliveryCooldownPerOccurrence(t *testing.T) {
 		otherKey := notificationDeliveryReceiptKey(otherAlert, "webhook:dest-1")
 
 		// Cancelling the older occurrence clears only the older cooldown entry.
-		nm.CancelResolvedAlert(oldAlert.ID, oldStart)
+		nm.CancelResolvedAlert(oldAlert)
 		nm.mu.RLock()
 		_, hasOld := nm.deliveryCooldown[oldKey]
 		_, hasNew := nm.deliveryCooldown[newKey]
@@ -181,11 +180,14 @@ func TestCancelAlertCleansDeliveryCooldownPerOccurrence(t *testing.T) {
 	})
 
 	t.Run("queued_preserves_newer_occurrence", func(t *testing.T) {
+		queue, err := NewNotificationQueue(t.TempDir())
+		require.NoError(t, err)
+		defer func() { _ = queue.Stop() }()
 		nm := NewNotificationManager("")
 		defer nm.Stop()
-		queue, err := NewNotificationQueue(filepath.Join(t.TempDir(), "queue.db"))
-		require.NoError(t, err)
-		nm.SetQueue(queue)
+		nm.mu.Lock()
+		nm.queue = queue
+		nm.mu.Unlock()
 
 		oldKey := notificationDeliveryReceiptKey(oldAlert, "webhook:dest-1")
 		newKey := notificationDeliveryReceiptKey(newAlert, "webhook:dest-1")
@@ -194,7 +196,7 @@ func TestCancelAlertCleansDeliveryCooldownPerOccurrence(t *testing.T) {
 		nm.deliveryCooldown[newKey] = notificationRecord{lastSent: newStart, alertStart: newStart, level: newAlert.Level}
 		nm.mu.Unlock()
 
-		nm.CancelResolvedAlert(oldAlert.ID, oldStart)
+		nm.CancelResolvedAlert(oldAlert)
 		nm.mu.RLock()
 		_, hasOld := nm.deliveryCooldown[oldKey]
 		_, hasNew := nm.deliveryCooldown[newKey]
