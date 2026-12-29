@@ -700,37 +700,28 @@ func (n webhookDelivery) sendResolvedWebhookNtfy(webhook WebhookConfig, alertLis
 		body.WriteString(ntfyResolvedList(header, entries, ntfyMessageByteLimit))
 	}
 
-	method := webhook.Method
-	if method == "" {
-		method = "POST"
-	}
-
 	// Fit before signing so the signature covers the exact bytes ntfy receives.
 	payload := fitNtfyBody([]byte(body.String()))
-	targetURL, err := securityutil.NormalizeAbsoluteHTTPURL(webhook.URL)
-	if err != nil {
-		return FailfWithClass(NotificationFailureConfiguration, "failed to normalize ntfy request URL: %w", err)
-	}
-	req, err := securityutil.NewValidatedRequestWithContext(context.Background(), method, targetURL, bytes.NewReader(payload))
-	if err != nil {
-		return FailfWithClass(NotificationFailureConfiguration, "failed to create ntfy request: %w", err)
-	}
 
-	req.Header.Set("Content-Type", "text/plain")
-	req.Header.Set("Title", webhookHeaderValue(title))
-	req.Header.Set("Priority", "default")
-	req.Header.Set("Tags", tags)
-	req.Header.Set("User-Agent", "Pulse-Monitoring/2.0")
-
-	// Apply any custom headers from webhook config
+	reqWebhook := copyWebhookConfig(webhook)
+	reqWebhook.Service = "ntfy"
+	headers := map[string]string{
+		"Title":    webhookHeaderValue(title),
+		"Priority": "default",
+		"Tags":     tags,
+	}
 	for key, value := range webhook.Headers {
 		if !strings.Contains(value, "{{") {
-			req.Header.Set(key, value)
+			for existing := range headers {
+				if strings.EqualFold(existing, key) {
+					delete(headers, existing)
+				}
+			}
+			headers[key] = value
 		}
 	}
+	reqWebhook.Headers = headers
 
-	// Recovery follows the same signing contract as firing, over the exact
-	// plain-text bytes ntfy receives. Custom headers cannot replace integrity.
 	eventID := ""
 	for _, alert := range alertList {
 		if alert != nil {
@@ -738,41 +729,30 @@ func (n webhookDelivery) sendResolvedWebhookNtfy(webhook WebhookConfig, alertLis
 			break
 		}
 	}
-	setWebhookIntegrityHeaders(req, webhook.SigningSecret, eventID, payload)
 
-	resp, err := n.webhookClient.Do(req)
+	result, err := n.executeWebhookRequest(reqWebhook, payload, webhookRequestOptions{
+		alertType: "resolved",
+		eventID:   eventID,
+		timeout:   WebhookTimeout,
+		userAgent: "Pulse-Monitoring/2.0",
+	})
 	if err != nil {
-		err = redactWebhookTransportError(err)
-		log.Error().
-			Err(err).
-			Str("webhook", webhook.Name).
-			Msg("failed to send resolved ntfy webhook")
-		return fmt.Errorf("failed to send ntfy webhook: %w", err)
-	}
-	defer resp.Body.Close()
-
-	result, err := readWebhookResponse(resp, webhook.Service)
-	if err == nil {
-		log.Info().
-			Str("webhook", webhook.Name).
-			Str("service", "ntfy").
-			Str("type", "resolved").
-			Int("status", resp.StatusCode).
-			Int("alertCount", len(alertList)).
-			Msg("resolved ntfy webhook sent successfully")
-		return nil
+		if result == nil {
+			log.Error().Err(err).Str("webhook", webhook.Name).Msg("failed to send resolved ntfy webhook")
+		} else {
+			log.Warn().Err(err).Str("webhook", webhook.Name).Str("service", "ntfy").Int("status", result.statusCode).Msg("resolved ntfy webhook response did not complete successfully")
+		}
+		return fmt.Errorf("ntfy %w", err)
 	}
 
-	log.Warn().
-		Err(err).
+	log.Info().
 		Str("webhook", webhook.Name).
 		Str("service", "ntfy").
-		Int("status", resp.StatusCode).
-		Int64("responseBytes", result.responseBytes).
-		Bool("responseLimitReached", result.responseLimitReached).
-		Bool("responseIncomplete", result.responseIncomplete).
-		Msg("resolved ntfy webhook response did not complete successfully")
-	return fmt.Errorf("ntfy %w", err)
+		Str("type", "resolved").
+		Int("status", result.statusCode).
+		Int("alertCount", len(alertList)).
+		Msg("resolved ntfy webhook sent successfully")
+	return nil
 }
 
 // localWebhookRateLimitError builds a NotificationFailureRateLimited error

@@ -2703,6 +2703,7 @@ func (nq *NotificationQueue) performCleanup() {
 		log.Error().Err(err).Msg("Failed to remove expired notification rate limits")
 	}
 	var diagnostics []func()
+	healthChanged := false
 	nq.mu.Lock()
 
 	// Keep completed/failed for 7 days, DLQ for 30 days
@@ -2739,6 +2740,7 @@ func (nq *NotificationQueue) performCleanup() {
 		})
 	} else {
 		if rows, _ := result.RowsAffected(); rows > 0 {
+			healthChanged = true
 			deletedRows := rows
 			diagnostics = append(diagnostics, func() {
 				log.Info().
@@ -2781,6 +2783,7 @@ func (nq *NotificationQueue) performCleanup() {
 		})
 	} else {
 		if rows, _ := result.RowsAffected(); rows > 0 {
+			healthChanged = true
 			deletedRows := rows
 			diagnostics = append(diagnostics, func() {
 				log.Info().
@@ -2822,6 +2825,9 @@ func (nq *NotificationQueue) performCleanup() {
 	}
 	nq.mu.Unlock()
 
+	if healthChanged {
+		nq.notifyDeliveryHealthChanged()
+	}
 	for _, logDiagnostic := range diagnostics {
 		logDiagnostic()
 	}
@@ -3229,6 +3235,7 @@ func (nq *NotificationQueue) CancelByTypes(types []string, reason string) error 
 	defer func() {
 		nq.mu.Unlock()
 		if cancelledCount > 0 {
+			nq.notifyDeliveryHealthChanged()
 			log.Info().
 				Str("component", "notification_queue").
 				Str("action", "cancel_types").
@@ -3247,7 +3254,7 @@ func (nq *NotificationQueue) CancelByTypes(types []string, reason string) error 
 	}
 
 	query := fmt.Sprintf(`
-		SELECT id
+		SELECT id, status
 		FROM notification_queue
 		WHERE status IN ('pending', 'sending') AND NOT EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1)
 		  AND type IN (%s)
@@ -3259,10 +3266,13 @@ func (nq *NotificationQueue) CancelByTypes(types []string, reason string) error 
 	}
 	var notificationIDs []string
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var id, status string
+		if err := rows.Scan(&id, &status); err != nil {
 			_ = rows.Close()
 			return fmt.Errorf("scan notification by type: %w", err)
+		}
+		if _, owned := nq.processingNotifications[id]; owned && status == string(QueueStatusSending) {
+			continue
 		}
 		notificationIDs = append(notificationIDs, id)
 	}
