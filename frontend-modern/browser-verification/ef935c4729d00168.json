@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "aa222f0298aa13709da3709e29cc4b38be7859dc",
+  "verified_at": "2026-12-29T00:23:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/InlineDetailTableRow.tsx",
+    "frontend-modern/src/components/shared/SummaryRowActionButton.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/InlineDetailTableRow.tsx": "4f6eff207a1861f3dce6f5c9c67cfaedd753d7ac7d0bc50f14fb1a5fa3a09ace",
+    "frontend-modern/src/components/shared/SummaryRowActionButton.tsx": "1b0537b02e1ccd0d5d5820ee7bc677c1686fe8bd696b2ea42dc52d5613ea608a"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/proxmox/overview?resource=guest-0",
+    "/proxmox/overview?kiosk=1",
+    "/standalone/machines",
+    "/standalone/machines?q=Cobalt",
+    "/standalone/machines?kiosk=1",
+    "/docker/overview",
+    "/docker/overview?host=Elm",
+    "/docker/overview?q=Garden",
+    "/docker/overview?kiosk=1",
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Local Vite app in Chromium with synthetic API and WebSocket data. Inspected pixels, accessibility snapshots and focus at both desktop sizes and in dark touch mode at 393 by 852.",
+    "Closed and expanded Proxmox node and guest, machine, Docker host and container rows. Also checked concurrent parent and child rows, filters, empty lists, disabled actions and restored rows.",
+    "History editor, native range selector, Actions menus, View preferences, Split Merged Resource dialog, user-selected kiosk and monitoring-only kiosk."
+  ],
+  "interactions": [
+    "Used row clicks or taps, disclosure clicks, Enter and Space. Checked Tab order, focus rings, rapid activation, explicit close and Escape from the opener and detail. Focus returned to the matching disclosure. Other expanded rows and filters stayed intact.",
+    "Dismissed the editor, native selector, Actions menu or dialog before the drawer. Checked outside presses, dialog Tab containment, trigger focus and a second Escape. No action submitted.",
+    "Verified that Escape handled by the drawer left kiosk navigation hidden. Page-level Escape still exited user-selected kiosk and revealed the header in monitoring-only kiosk.",
+    "Checked Back, Forward, reload, guest deep links, metric updates and resizing. Removing and restoring the selected guest through the synthetic feed preserved focus on main."
+  ]
+}
