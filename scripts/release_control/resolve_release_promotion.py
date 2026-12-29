@@ -9,6 +9,7 @@ import fnmatch
 import json
 import re
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Callable
@@ -327,6 +328,71 @@ def version_pin_only_change(base_tag: str, path: str, *, repo_root: Path | None 
     return bool(changed) and all(pin.fullmatch(line) for line in changed)
 
 
+def reviewed_rc_replacement(previous_tag: str, version: str) -> bool:
+    """Match the reviewed blocker selection on main to the exact prepared snapshot."""
+    if int(version.rsplit(".", 1)[1]) <= int(previous_tag.rsplit(".", 1)[1]):
+        return False
+    main = "refs/remotes/origin/main"
+    path = f"docs/release-control/v6/candidate-repairs/{previous_tag}.json"
+
+    def git(*args: str, root: Path | None = None, check: bool = True) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", *args], cwd=root or REPO_ROOT, env=git_env(root or REPO_ROOT), check=check,
+                              capture_output=True, text=True)
+
+    record = git("show", f"{main}:{path}", check=False)
+    if record.returncode:
+        return False
+    plan = json.loads(record.stdout)
+    source = tag_commit(previous_tag)
+    fixes = plan.get("fixes")
+    if (plan.get("source") != source or not head_descends_from(source)
+            or not isinstance(fixes, list) or not fixes):
+        return False
+
+    # The train commits the repairs first and then prepares release metadata.
+    # Rebuild the former from the frozen tag, never from the moving main tree.
+    prepared_paths = git("diff", "--no-renames", "--name-only", "HEAD^", "HEAD").stdout.splitlines()
+    if any(not RELEASE_METADATA_PATH_RE.fullmatch(name) and not version_pin_only_change("HEAD^", name)
+           for name in prepared_paths):
+        return False
+    with tempfile.TemporaryDirectory(prefix="pulse-rc-repair-") as tmp:
+        root = Path(tmp) / "pulse"
+        git("clone", "--quiet", "--shared", "--no-checkout", str(REPO_ROOT), str(root))
+        git("checkout", "--quiet", "--detach", source, root=root)
+        tree = git("write-tree", root=root).stdout.strip()
+        for fix in fixes:
+            merge = fix.get("merge_sha")
+            if (any(type(fix.get(key)) is not int or fix[key] <= 0 for key in ("issue", "pr"))
+                    or not isinstance(merge, str) or not re.fullmatch("[0-9a-f]{40}", merge)
+                    or git("merge-base", "--is-ancestor", merge, main, check=False).returncode
+                    or not git("merge-base", "--is-ancestor", merge, source, check=False).returncode):
+                return False
+            selected = "commits" in fix
+            commits = fix.get("commits", [merge])
+            if selected:
+                parents = git("rev-list", "--parents", "-1", merge).stdout.split()[1:]
+                if len(parents) != 2 or not isinstance(commits, list) or not commits:
+                    return False
+                own = set(git("rev-list", "--no-merges", f"{parents[0]}..{parents[1]}").stdout.split())
+                if not all(isinstance(commit, str) and commit in own for commit in commits):
+                    return False
+            for commit in commits:
+                args = [] if selected else ["-m", "1"]
+                pick = git("cherry-pick", "--no-commit", *args, commit, root=root, check=False)
+                # Selected commits leave the candidate's internal notes intact.
+                notes = "docs/release-control/v6/internal/"
+                if pick.returncode:
+                    conflicts = git("diff", "--name-only", "--diff-filter=U", root=root).stdout.splitlines()
+                    if not selected or not conflicts or not all(p.startswith(notes) for p in conflicts):
+                        return False
+                if selected and git("ls-files", "--", notes, root=root).stdout:
+                    git("restore", f"--source={tree}", "--staged", "--worktree", "--", notes, root=root)
+                before, tree = tree, git("write-tree", root=root).stdout.strip()
+                if tree == before:
+                    return False
+        return tree == git("rev-parse", "HEAD~1^{tree}").stdout.strip()
+
+
 def classify_routine_patch_risks(paths: list[str]) -> list[str]:
     risks: list[str] = []
     for path in sorted(set(paths)):
@@ -471,7 +537,8 @@ def resolve_metadata(
                 observation_seconds = now_unix - previous_published_unix
                 observation_hours = int(observation_seconds / 3600)
                 prerelease_observation_hours = str(observation_hours)
-                if observation_seconds < MIN_PRERELEASE_OBSERVATION_HOURS * 3600:
+                if (observation_seconds < MIN_PRERELEASE_OBSERVATION_HOURS * 3600
+                        and not (stage == "rc" and reviewed_rc_replacement(previous_prerelease_tag, version))):
                     next_publish_at = datetime.fromtimestamp(
                         previous_published_unix + MIN_PRERELEASE_OBSERVATION_HOURS * 3600,
                         tz=timezone.utc,
@@ -664,7 +731,8 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help=(
             "Reject a public alpha, beta, or RC publication less than 24 hours after "
-            "the prior same-version checkpoint at the same maturity stage."
+            "the prior same-version checkpoint at the same maturity stage, except "
+            "for a reviewed blocker repair of the previous RC."
         ),
     )
     return parser.parse_args()

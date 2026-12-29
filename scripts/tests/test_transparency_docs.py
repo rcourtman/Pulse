@@ -54,7 +54,11 @@ class TransparencyDocsTest(unittest.TestCase):
                 self.assertIn("does not replace a soaking candidate or bring stable publication forward", text)
                 self.assertIn("Once an RC is published, that version never goes back to beta", text)
                 self.assertIn("starts from the published RC and includes only reviewed fixes", text)
-                self.assertIn("same required checks and a new full 24-hour soak", text)
+                self.assertIn("If a confirmed blocker rules out an RC", text)
+                self.assertIn("publishes it as soon as it passes the required checks", text)
+                self.assertIn("Its own 24 hours of testing start at publication", text)
+                self.assertIn("Time spent testing a beta or the previous RC does not count", text)
+                self.assertNotIn("published at least 24 hours apart", text)
                 self.assertNotIn("Every replacement goes through a new beta", text)
                 self.assertNotIn("can bring", text)
 
