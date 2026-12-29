@@ -73,6 +73,20 @@ class E2EWorkflowContractTest(unittest.TestCase):
                     str(step.get("with", {}).get("key", "")),
                 )
 
+    def test_e2e_shards_cache_portal_frontend_lockfile(self) -> None:
+        data = yaml.safe_load(WORKFLOW.read_text())
+        steps = data["jobs"]["e2e"]["steps"]
+        setup_node = next(
+            step for step in steps if step.get("name") == "Set up Node.js"
+        )
+        cache_paths = str(
+            setup_node.get("with", {}).get("cache-dependency-path", "")
+        ).splitlines()
+        self.assertIn("tests/integration/package-lock.json", cache_paths)
+        self.assertIn(
+            "internal/cloudcp/portal/frontend/package-lock.json", cache_paths
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
