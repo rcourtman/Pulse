@@ -22,7 +22,7 @@ const test = base.extend<{}, WorkerFixtures>({
         '..',
         'tmp',
         'playwright-auth',
-        `pbs-history-targets-${workerInfo.project.name}.json`,
+        `pbs-history-targets-${workerInfo.project.name}-w${workerInfo.parallelIndex}.json`,
       );
       fs.mkdirSync(path.dirname(storageStatePath), { recursive: true });
       await createAuthenticatedStorageState(browser, storageStatePath);

@@ -116,6 +116,52 @@ export async function listStableSpecFiles({ testsRoot, probationSpecs, quarantin
   return specs.sort();
 }
 
+function hasExplicitWorkersArg(args) {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--workers' || arg.startsWith('--workers=') || arg === '-j' || arg.startsWith('-j=')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function resolveReadOnlyParallelConfig(weightsData, specs, totalShards) {
+  const cfg = weightsData?.readOnlyParallel;
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return null;
+
+  const targetTotalShards = Number(cfg.totalShards);
+  const shard = Number(cfg.shard);
+  const workers = Number(cfg.workers);
+  const specList = Array.isArray(cfg.specs) ? cfg.specs : [];
+
+  if (
+    !Number.isInteger(targetTotalShards) ||
+    targetTotalShards !== totalShards ||
+    !Number.isInteger(shard) ||
+    shard < 1 ||
+    shard > totalShards ||
+    !Number.isInteger(workers) ||
+    workers < 2 ||
+    specList.length === 0
+  ) {
+    return null;
+  }
+
+  const specSet = new Set(specs);
+  const readOnlySet = new Set();
+  for (const spec of specList) {
+    if (typeof spec !== 'string' || !specSet.has(spec)) {
+      return null;
+    }
+    readOnlySet.add(spec);
+  }
+  if (readOnlySet.size === 0 || readOnlySet.size >= specs.length) {
+    return null;
+  }
+  return { shardIndex: shard - 1, workers, readOnlySet };
+}
+
 export function partitionStableSpecs(specs, weightsData, totalShards) {
   const rawDefault = Number(weightsData?.defaultSeconds);
   const defaultSeconds = Number.isFinite(rawDefault) && rawDefault > 0 ? rawDefault : 10.0;
@@ -134,6 +180,7 @@ export function partitionStableSpecs(specs, weightsData, totalShards) {
   weighted.sort((a, b) => (b.weight !== a.weight ? b.weight - a.weight : a.spec.localeCompare(b.spec)));
 
   const buckets = Array.from({ length: totalShards }, () => []);
+  const shardWorkers = Array.from({ length: totalShards }, () => 1);
   const fixedLoads = Array.from({ length: totalShards }, (_, index) => {
     const raw = Number(rawFixed[String(index + 1)]);
     return Number.isFinite(raw) && raw > 0 ? raw : 0;
@@ -142,13 +189,29 @@ export function partitionStableSpecs(specs, weightsData, totalShards) {
   let totalWeight = 0;
   let maxWeight = 0;
 
+  const parallelCfg = resolveReadOnlyParallelConfig(weightsData, specs, totalShards);
+  if (parallelCfg) {
+    shardWorkers[parallelCfg.shardIndex] = parallelCfg.workers;
+  }
+
   for (const item of weighted) {
+    if (parallelCfg && parallelCfg.readOnlySet.has(item.spec)) {
+      const effectiveWeight = item.weight / parallelCfg.workers;
+      totalWeight += effectiveWeight;
+      if (effectiveWeight > maxWeight) maxWeight = effectiveWeight;
+      buckets[parallelCfg.shardIndex].push(item.spec);
+      loads[parallelCfg.shardIndex] += effectiveWeight;
+      continue;
+    }
+
     totalWeight += item.weight;
     if (item.weight > maxWeight) maxWeight = item.weight;
 
-    let bestIndex = 0;
-    for (let i = 1; i < totalShards; i += 1) {
+    let bestIndex = -1;
+    for (let i = 0; i < totalShards; i += 1) {
+      if (parallelCfg && i === parallelCfg.shardIndex) continue;
       if (
+        bestIndex === -1 ||
         loads[i] < loads[bestIndex] ||
         (loads[i] === loads[bestIndex] && buckets[i].length < buckets[bestIndex].length)
       ) {
@@ -164,7 +227,7 @@ export function partitionStableSpecs(specs, weightsData, totalShards) {
   }
 
   const totalLoad = loads.reduce((sum, value) => sum + value, 0);
-  return { buckets, loads, fixedLoads, totalWeight, totalLoad, maxWeight };
+  return { buckets, loads, fixedLoads, shardWorkers, totalWeight, totalLoad, maxWeight };
 }
 
 export async function resolveWeightedStableShardArgs(args, env = process.env, options = {}) {
@@ -200,7 +263,7 @@ export async function resolveWeightedStableShardArgs(args, env = process.env, op
     return { weighted: false, args };
   }
 
-  const { buckets, loads, fixedLoads, totalLoad, maxWeight } = partitionStableSpecs(
+  const { buckets, loads, fixedLoads, shardWorkers, totalWeight, totalLoad, maxWeight } = partitionStableSpecs(
     specs,
     weightsData,
     shard.total,
@@ -208,20 +271,29 @@ export async function resolveWeightedStableShardArgs(args, env = process.env, op
 
   // If a single spec outweighs an ideal shard (for example, 8-shard main runs
   // where Playwright's native sharding splits one multi-project spec across
-  // shards) or a fixed shard offset would leave any shard empty, fall back
-  // uniformly to native --shard=i/N so we never worsen peak load or drop specs.
-  if (maxWeight > totalLoad / shard.total || buckets.some((bucket) => bucket.length === 0)) {
+  // shards) or a fixed shard offset would leave any shard empty or dominate
+  // the entire suite, fall back uniformly to native --shard=i/N so we never
+  // worsen peak load or drop specs.
+  if (
+    maxWeight > totalLoad / shard.total ||
+    Math.max(...fixedLoads) >= totalWeight ||
+    buckets.some((bucket) => bucket.length === 0)
+  ) {
     return { weighted: false, args };
   }
 
   const selected = buckets[shard.index - 1];
+  const configuredWorkers = shardWorkers[shard.index - 1];
+  const applyWorkers = configuredWorkers > 1 && !hasExplicitWorkersArg(shard.remainingArgs);
+  const workerArgs = applyWorkers ? [`--workers=${configuredWorkers}`] : [];
 
   return {
     weighted: true,
-    args: [...shard.remainingArgs, ...selected.map((spec) => `tests/${spec}`)],
+    args: [...shard.remainingArgs, ...workerArgs, ...selected.map((spec) => `tests/${spec}`)],
     shardIndex: shard.index,
     totalShards: shard.total,
     specCount: selected.length,
+    workers: applyWorkers ? configuredWorkers : 1,
     estimatedSeconds: loads[shard.index - 1],
     fixedSeconds: fixedLoads[shard.index - 1],
   };
