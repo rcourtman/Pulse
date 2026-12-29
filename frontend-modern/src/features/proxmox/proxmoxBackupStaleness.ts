@@ -2,10 +2,10 @@ import {
   ensureStaleNoticeSentence,
   getResourceStaleness,
   hasUnrelatedImpairedSourceFor,
+  parseValidStaleTimestampMs,
 } from '@/features/platformPage/resourceStaleness';
 import {
   compareStaleSourceItems,
-  getSourceLastReadingMs,
   pickLongerReportedAge,
   resolveStaleSourceAge,
   type StaleSourceItem,
@@ -152,7 +152,7 @@ export const resolveProxmoxSourceStaleness = (
         asTrimmedString(resource.platformId) ||
         asTrimmedString(resource.name) ||
         'Proxmox');
-  const lastReadingMs = getSourceLastReadingMs(resource, kind);
+  const lastReadingMs = parseValidStaleTimestampMs(source?.lastSeen);
   const age = isCollectionFailure
     ? resolveCollectionFailureAge(lastReadingMs, nowMs)
     : resolveBackupStaleAge(lastReadingMs, staleness?.age ?? null, nowMs);
@@ -260,7 +260,7 @@ export const getPBSServerPollStaleness = (
   const connStale = connHealth === 'stale';
   if (!srcImpaired && !connStale && !staleness) return null;
 
-  const lastReadingMs = getSourceLastReadingMs(server, 'pbs');
+  const lastReadingMs = parseValidStaleTimestampMs(source?.lastSeen);
   const age =
     kind === 'collection-error'
       ? resolveCollectionFailureAge(lastReadingMs, nowMs)

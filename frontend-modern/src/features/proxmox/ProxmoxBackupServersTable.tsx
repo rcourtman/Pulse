@@ -423,16 +423,20 @@ const inventoryPendingLabel = (state: BackupInventoryState | undefined) =>
 // scan keeps its single-line cells, but hover titles are not an inspection path
 // on a phone. Keep the selected store's full identity and admitted readings in
 // its existing disclosure, without changing the host inspector's identity.
-function BackupServerDatastoreContext(props: {
+function BackupServerDetailRow(props: {
   row: BackupServerRow;
+  detailRowId: string;
+  colSpan: number;
+  operatorSummary?: ResourceOperatorMonitoringSummary | null;
   inventoryState?: BackupInventoryState;
   historyIncomplete: boolean;
   collectionOff?: PBSBackupCollectionOffPresentation | null;
   forecast?: DatastoreFillForecast | null;
-  onClose?: () => void;
+  onClose: () => void;
 }) {
   const id = createUniqueId();
   const headingId = () => `backup-datastore-drawer-${id}`;
+  // Only the expanded row subscribes. Its datastore and server share one poll age.
   const now = useRelativeTimeNow();
   const livePollStaleness = createMemo(() => {
     if (!props.row.pollStale) return null;
@@ -473,11 +477,7 @@ function BackupServerDatastoreContext(props: {
             normalizedDatastoreStatus(props.row.datastore) === 'read_only'
           ? { variant: 'warning' as const, label: 'Datastore is read-only' }
           : status;
-    return withPBSPollFreshness(
-      displayStatus,
-      props.row.pollStale,
-      livePollStaleness()?.badge ?? props.row.pollStaleBadge,
-    );
+    return withPBSPollFreshness(displayStatus, props.row.pollStale, livePollStaleness()?.badge);
   });
   const capacityText = () => {
     const datastore = props.row.datastore;
@@ -506,7 +506,7 @@ function BackupServerDatastoreContext(props: {
     return usagePressure(reading.percent);
   };
 
-  return (
+  const datastoreContext = (
     <section class="mb-3 space-y-2" aria-label="Selected PBS datastore">
       {/* A datastore row's drawer is about the datastore; its server is one
           click away below. A server row with no datastore is about the server,
@@ -515,7 +515,7 @@ function BackupServerDatastoreContext(props: {
         {(datastore) => (
           <ObjectDrawerHeader
             collapseLabel={`Collapse ${datastore().name} details`}
-            onCollapse={() => props.onClose?.()}
+            onCollapse={props.onClose}
           >
             <DrawerSubjectHeading
               headingId={headingId()}
@@ -581,6 +581,35 @@ function BackupServerDatastoreContext(props: {
         ]}
       />
     </section>
+  );
+
+  return (
+    <PlatformResourceDetailTableRow
+      resource={props.row.resource}
+      statusIndicator={withPBSPollFreshness(
+        { variant: props.row.connectionVariant, label: props.row.connectionLabel },
+        props.row.pollStale,
+        livePollStaleness()?.badge,
+      )}
+      open
+      detailRowId={props.detailRowId}
+      colSpan={props.colSpan}
+      context={datastoreContext}
+      initialShowHostDetails
+      collapseResource={
+        props.row.datastore
+          ? {
+              title: 'Server',
+              summary: props.operatorSummary
+                ? `${props.row.serverName} · ${props.operatorSummary.badgeLabel} · CPU, memory, network, disk, monitoring`
+                : `${props.row.serverName} · CPU, memory, network, disk, monitoring`,
+              showLabel: 'Show server',
+              hideLabel: 'Hide server',
+            }
+          : undefined
+      }
+      onClose={props.onClose}
+    />
   );
 }
 
@@ -1601,41 +1630,19 @@ export function ProxmoxBackupServersTable(props: {
                           </TableCell>
                         </Show>
                       </TableRow>
-                      <PlatformResourceDetailTableRow
-                        resource={row.resource}
-                        statusIndicator={withPBSPollFreshness(
-                          { variant: row.connectionVariant, label: row.connectionLabel },
-                          row.pollStale,
-                          row.pollStaleBadge,
-                        )}
-                        open={isExpanded()}
-                        detailRowId={detailRowId()}
-                        colSpan={visibleColumns().length}
-                        context={
-                          <BackupServerDatastoreContext
-                            row={row}
-                            inventoryState={props.backupInventoryState}
-                            historyIncomplete={rowHistoryIncomplete()}
-                            collectionOff={rowCollectionOff()}
-                            forecast={forecast()}
-                            onClose={() => detail.close(rowIdentity)}
-                          />
-                        }
-                        initialShowHostDetails
-                        collapseResource={
-                          row.datastore
-                            ? {
-                                title: 'Server',
-                                summary: operatorSummaryFor(row.resource.id)
-                                  ? `${row.serverName} · ${operatorSummaryFor(row.resource.id)!.badgeLabel} · CPU, memory, network, disk, monitoring`
-                                  : `${row.serverName} · CPU, memory, network, disk, monitoring`,
-                                showLabel: 'Show server',
-                                hideLabel: 'Hide server',
-                              }
-                            : undefined
-                        }
-                        onClose={() => detail.close(rowIdentity)}
-                      />
+                      <Show when={isExpanded()}>
+                        <BackupServerDetailRow
+                          row={row}
+                          detailRowId={detailRowId()}
+                          colSpan={visibleColumns().length}
+                          operatorSummary={operatorSummaryFor(row.resource.id)}
+                          inventoryState={props.backupInventoryState}
+                          historyIncomplete={rowHistoryIncomplete()}
+                          collectionOff={rowCollectionOff()}
+                          forecast={forecast()}
+                          onClose={() => detail.close(rowIdentity)}
+                        />
+                      </Show>
                     </>
                   );
                 }}
