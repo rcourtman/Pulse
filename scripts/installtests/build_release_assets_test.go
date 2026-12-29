@@ -4640,8 +4640,10 @@ func TestBackendAPIShardsKeepRequiredCheckExhaustive(t *testing.T) {
 		// test or converter failure fatal behind the recorder.
 		"set -euo pipefail",
 		`(cd internal/api && "$api_bin" -test.paniconexit0 -test.v=test2json -test.timeout=50m "${filter[@]}") 2>&1 \
-            | go tool test2json -t -p "$package" \
-            | python3 .github/scripts/record-internal-api-test-seconds.py "$timings/api-${API_SHARD_INDEX}.txt"`,
+              | go tool test2json -t -p "$package" \
+              | python3 .github/scripts/record-internal-api-test-seconds.py "$timings/api-${API_SHARD_INDEX}.txt"`,
+		`python3 .github/scripts/record-internal-api-test-seconds.py --merge \`,
+		`GOMAXPROCS=2 PULSE_DATA_DIR="$sub_dir/data-${sub_idx}" TMPDIR="$sub_dir/tmp-${sub_idx}"`,
 		`printf '%s\n' "$selected" > "$timings/api-${API_SHARD_INDEX}.selected"`,
 		`package=$(go list ./internal/api)`,
 		`"$timings/api-${API_SHARD_INDEX}.selected" "$package"`,

@@ -923,6 +923,89 @@ func TestParallelSubtests(t *testing.T) {
             self.assertIn('TestParB 4.00\n', text)
             self.assertIn('TestSeqA 4.00\n', text)
 
+    def test_merge_combines_passing_sub_slices_and_rejects_failure_or_omission(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pkg = 'github.com/rcourtman/pulse-go-rewrite/internal/api'
+
+            def run_part(name: str, selected: list[str], events: list[dict]) -> Path:
+                sec = root / f'{name}.txt'
+                sel = root / f'{name}.selected'
+                sel.write_text('\n'.join(selected) + '\n', encoding='utf-8')
+                payload = '\n'.join(json.dumps(e) for e in events) + '\n'
+                res = subprocess.run(
+                    [sys.executable, str(RECORDER), str(sec), str(sel), pkg],
+                    input=payload, text=True, capture_output=True, timeout=10)
+                return sec, res.returncode
+
+            p0, rc0 = run_part('sub0', ['TestAlpha'], [
+                {'Action': 'start', 'Package': pkg},
+                {'Action': 'run', 'Package': pkg, 'Test': 'TestAlpha'},
+                {'Action': 'pass', 'Package': pkg, 'Test': 'TestAlpha', 'Elapsed': 1.25},
+                {'Action': 'pass', 'Package': pkg, 'Elapsed': 1.50},
+            ])
+            p1, rc1 = run_part('sub1', ['TestBeta'], [
+                {'Action': 'start', 'Package': pkg},
+                {'Action': 'run', 'Package': pkg, 'Test': 'TestBeta'},
+                {'Action': 'pass', 'Package': pkg, 'Test': 'TestBeta', 'Elapsed': 2.00},
+                {'Action': 'pass', 'Package': pkg, 'Elapsed': 2.50},
+            ])
+            self.assertEqual((rc0, rc1), (0, 0))
+
+            combined_sel = root / 'api-0.selected'
+            combined_sel.write_text('TestAlpha\nTestBeta\n', encoding='utf-8')
+            combined_sec = root / 'api-0.txt'
+            merge_ok = subprocess.run(
+                [sys.executable, str(RECORDER), '--merge',
+                 str(combined_sec), str(combined_sel), str(p0), str(p1)],
+                text=True, capture_output=True, timeout=10)
+            self.assertEqual(merge_ok.returncode, 0, merge_ok.stderr)
+            self.assertEqual(
+                combined_sec.read_text(encoding='utf-8'),
+                '# package-seconds 4.00\nTestAlpha 1.25\nTestBeta 2.00\n',
+            )
+            idx = json.loads(Path(str(combined_sec) + '.failures.json').read_text(encoding='utf-8'))
+            self.assertEqual(idx['recorder_exit_code'], 0)
+            self.assertEqual(idx['selected_test_count'], 2)
+            self.assertEqual(idx['completed_top_level_test_count'], 2)
+            self.assertEqual(idx['package_terminal_action'], 'pass')
+
+            # Missing a selected test must fail closed.
+            combined_sel.write_text('TestAlpha\nTestBeta\nTestGamma\n', encoding='utf-8')
+            merge_missing = subprocess.run(
+                [sys.executable, str(RECORDER), '--merge',
+                 str(combined_sec), str(combined_sel), str(p0), str(p1)],
+                text=True, capture_output=True, timeout=10)
+            self.assertNotEqual(merge_missing.returncode, 0)
+            idx_missing = json.loads(Path(str(combined_sec) + '.failures.json').read_text(encoding='utf-8'))
+            self.assertEqual(idx_missing['missing_selected_tests']['names'], ['TestGamma'])
+
+            # Duplicate test across sub-slices must fail closed.
+            combined_sel.write_text('TestAlpha\n', encoding='utf-8')
+            merge_dup = subprocess.run(
+                [sys.executable, str(RECORDER), '--merge',
+                 str(combined_sec), str(combined_sel), str(p0), str(p0)],
+                text=True, capture_output=True, timeout=10)
+            self.assertNotEqual(merge_dup.returncode, 0)
+
+            # Failing sub-slice must fail closed and surface failed_top_level_tests.
+            p_fail, rc_fail = run_part('sub_fail', ['TestBeta'], [
+                {'Action': 'start', 'Package': pkg},
+                {'Action': 'run', 'Package': pkg, 'Test': 'TestBeta'},
+                {'Action': 'fail', 'Package': pkg, 'Test': 'TestBeta', 'Elapsed': 0.50},
+                {'Action': 'fail', 'Package': pkg, 'Elapsed': 0.60},
+            ])
+            self.assertNotEqual(rc_fail, 0)
+            combined_sel.write_text('TestAlpha\nTestBeta\n', encoding='utf-8')
+            merge_fail = subprocess.run(
+                [sys.executable, str(RECORDER), '--merge',
+                 str(combined_sec), str(combined_sel), str(p0), str(p_fail)],
+                text=True, capture_output=True, timeout=10)
+            self.assertNotEqual(merge_fail.returncode, 0)
+            idx_fail = json.loads(Path(str(combined_sec) + '.failures.json').read_text(encoding='utf-8'))
+            self.assertEqual(idx_fail['failed_top_level_tests']['names'], ['TestBeta'])
+            self.assertEqual(idx_fail['package_terminal_action'], 'fail')
+
 
 if __name__ == '__main__':
     unittest.main()
