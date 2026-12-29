@@ -9,6 +9,7 @@ import {
   getAgentMachineHottestSmartDiskType,
   getAgentMachineNetworkInterfaceDetails,
   getAgentMachineRaidArrayDetails,
+  getAgentMachineRaidSummary,
   getAgentMachineTemperatureCelsius,
   getAgentMachineTemperatureDetailSections,
   getAgentMachineTemperatureMetric,
@@ -122,6 +123,31 @@ describe('agentMachineTableModel', () => {
         readBytes: 0,
       },
     ]);
+  });
+
+  it('counts each RAID operation separately unless a failed device takes priority', () => {
+    const array = {
+      device: 'md0',
+      state: 'clean',
+      level: 'raid1',
+      totalDevices: 2,
+      activeDevices: 2,
+      workingDevices: 2,
+      failedDevices: 0,
+      spareDevices: 0,
+      rebuildPercent: 20,
+    };
+    const raid = ['check', 'resync', 'recovery', 'unknown'].map((operation, i) => ({
+      ...array,
+      device: `md${i}`,
+      operation,
+    }));
+    const machine = resource({ agent: { raid } });
+    expect(getAgentMachineRaidSummary(machine)).toBe(
+      '2/4 rebuilding · 1/4 checking · 1/4 resyncing',
+    );
+    raid[0].failedDevices = 1;
+    expect(getAgentMachineRaidSummary(machine)).toBe('1/4 degraded');
   });
 
   it('normalizes agent RAID array details for table inspection', () => {

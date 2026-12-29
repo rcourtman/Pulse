@@ -29,6 +29,23 @@ const degradedArray = (): HostRAIDArray => ({
 const LAST_KNOWN_TITLE = 'Last known reading, not current: host agent stopped reporting';
 
 describe('RaidCard', () => {
+  it.each([
+    ['check', 'Check'],
+    [' RESYNC ', 'Resync'],
+    ['reshape', 'Reshape'],
+    ['recovery', 'Rebuild'],
+    ['unknown', 'Rebuild'],
+  ])('labels current and retained %s progress', (operation, label) => {
+    const [reason, setReason] = createSignal('');
+    const array = { ...degradedArray(), operation };
+    render(() => <RaidCard arrays={[array]} lastKnownReason={reason()} />);
+    const progress = () => screen.getByTestId('raid-card-rebuild');
+    expect(progress()).toHaveTextContent(`${label}: 45% · 98000K/sec`);
+    setReason('agent offline');
+    expect(progress()).toHaveTextContent(`${label} was at 45%`);
+    expect(progress()).not.toHaveTextContent('98000K/sec');
+  });
+
   it('shows a current array with live state colour and rebuild progress', () => {
     render(() => <RaidCard arrays={[degradedArray()]} />);
 

@@ -1478,6 +1478,41 @@ describe('AgentsMachinesTable', () => {
     expect(screen.getByText('360 ms')).toBeInTheDocument();
   });
 
+  it('gives each RAID operation its own line without splitting the accessible label and styles maintenance checks neutrally', async () => {
+    const raid = ['check', 'recovery'].map((operation, i) => ({
+      device: `/dev/md${i}`,
+      level: 'raid1',
+      state: 'clean',
+      totalDevices: 2,
+      activeDevices: 2,
+      workingDevices: 2,
+      failedDevices: 0,
+      spareDevices: 0,
+      operation,
+      rebuildPercent: operation === 'check' ? 68 : 20,
+    }));
+    const { container } = render(() => (
+      <AgentsMachinesTable
+        resources={[resource({ agent: { raid } })]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+    await openMachineColumnPicker();
+    await fireEvent.click(screen.getByLabelText('RAID'));
+    const trigger = container.querySelector('[data-agent-machine-raid-trigger]');
+    expect(trigger).toHaveAttribute('aria-label', 'RAID details: 1/2 rebuilding · 1/2 checking');
+    expect(trigger?.querySelector('[data-raid-reading]')?.textContent).toBe(
+      '1/2 rebuilding\n1/2 checking',
+    );
+
+    if (!trigger) return;
+    await fireEvent.mouseEnter(trigger);
+    expect(await screen.findByText('Checking')).toHaveClass('text-base-content');
+    expect(screen.getByText('Rebuilding')).toHaveClass('text-amber-600');
+  });
+
   it('shows structured agent RAID array details from the RAID value', async () => {
     const { container } = render(() => (
       <AgentsMachinesTable

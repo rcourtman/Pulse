@@ -667,6 +667,7 @@ export interface HostRAIDArray {
   devices?: HostRAIDDevice[];
   rebuildPercent?: number;
   rebuildSpeed?: string;
+  operation?: string;
 }
 
 export interface HostRAIDDevice {

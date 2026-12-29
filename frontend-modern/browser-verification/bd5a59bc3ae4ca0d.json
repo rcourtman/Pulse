@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "525271f666ca22c78c106d280a57669ee789e9e5",
+  "verified_at": "2026-12-29T02:33:21Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/cards/RaidCard.tsx",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/agentMachineTableModel.ts",
+    "frontend-modern/src/types/api.ts",
+    "frontend-modern/src/utils/raidPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/cards/RaidCard.tsx": "47eb362a00967d20a99d3ab1e86ef46a729a14461d243d131037985382bc763f",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "afcfae70f7e7ae00acf9e3540583fa176b86805bdfd0170c3933b7c541acef88",
+    "frontend-modern/src/features/standalone/agentMachineTableModel.ts": "8779275478e8c7147d2f85a0bbc8dcf49854b95bb4446e68b4d2b2b7e8d790fd",
+    "frontend-modern/src/types/api.ts": "fa667708cf7058773bcdef4f27e4c24997005388630a4526ed195d5cfee2e7e3",
+    "frontend-modern/src/utils/raidPresentation.ts": "90c47aa9a3e966c1cc620774f34c90a2bce56bf5b116cd905ff6225e89421164"
+  },
+  "routes": [
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1600,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Matched before (525271f666c) and after production Vite bundles in Chromium 141.0.7390.37 (light theme) on /standalone/machines: mixed recovery + check machine (nas-mixed), routine resync machine (nas-resync), and offline last-known check machine (nas-stale) across RAID column, hover tooltip, and live/stale RaidCard in machine detail drawer"
+  ],
+  "interactions": [
+    "Open View preferences -> Columns -> enable RAID column, verify stacked operation counts and accessible single-line aria-label, hover nas-mixed RAID cell to inspect amber Rebuilding vs neutral/blue Checking progress bars, expand nas-mixed and nas-stale inline machine detail drawers and Details -> Machine section to inspect live Check/Rebuild and stale Check was at 54% RaidCard states at 1600x900 desktop and 390x844 phone viewports"
+  ]
+}

@@ -3,6 +3,7 @@ import type { HostDiskIO, HostRAIDArray, HostRAIDDevice } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { getPlatformTableFiniteMetric } from '@/features/platformPage/sharedPlatformPage';
 import { isPhysicalDiskTemperatureCurrent } from '@/features/storageBackups/diskTemperaturePresentation';
+import { getRaidOperation } from '@/utils/raidPresentation';
 import { getFullestDiskPercent } from '@/utils/filesystemByteUsage';
 import { formatBytes, normalizeDiskArray } from '@/utils/format';
 import { asTrimmedString } from '@/utils/stringUtils';
@@ -715,6 +716,7 @@ export const getAgentMachineRaidArrayDetails = (machine: Resource): AgentMachine
       array.failedDevices,
       array.spareDevices,
     ].map(nonNegativeMetric);
+    const operation = asTrimmedString(array.operation);
     const rebuildPercent = nonNegativeMetric(array.rebuildPercent);
     const rebuildSpeed = asTrimmedString(array.rebuildSpeed);
 
@@ -741,6 +743,7 @@ export const getAgentMachineRaidArrayDetails = (machine: Resource): AgentMachine
       failedDevices: counts[3],
       spareDevices: counts[4],
       devices,
+      ...(operation ? { operation } : {}),
       rebuildPercent,
       ...(rebuildSpeed ? { rebuildSpeed } : {}),
     });
@@ -756,9 +759,17 @@ export const getAgentMachineRaidSummary = (machine: Resource): string => {
     return `${failed}/${arrays.length} degraded`;
   }
 
-  const rebuilding = arrays.filter((array) => (array.rebuildPercent ?? 0) > 0).length;
-  if (rebuilding > 0) {
-    return `${rebuilding}/${arrays.length} rebuilding`;
+  const progress = arrays.filter((array) => (array.rebuildPercent ?? 0) > 0);
+  if (progress.length) {
+    const counts = new Map<string, number>();
+    const operations = progress.map((array) => getRaidOperation(array.operation));
+    for (const operation of operations.sort(
+      (a, b) => Number(a.maintenance) - Number(b.maintenance),
+    )) {
+      const action = operation.active.toLowerCase();
+      counts.set(action, (counts.get(action) ?? 0) + 1);
+    }
+    return [...counts].map(([action, count]) => `${count}/${arrays.length} ${action}`).join(' · ');
   }
 
   const states = new Set(
