@@ -424,7 +424,7 @@ class GitTreeScopeTest(unittest.TestCase):
         for path in ("frontend-modern/src/components/Settings/types.d.ts",
                      "frontend-modern/src/api/connections.ts", "frontend-modern/src/routing/resourceLinks.ts",
                      "frontend-modern/package-lock.json",
-                     "frontend-modern/src/App.tsx", "go.mod", "install.sh", "internal/api/server.go",
+                     "frontend-modern/src/index.tsx", "go.mod", "install.sh", "internal/api/server.go",
                      ".github/workflows/build-and-test.yml", "scripts/ci_component_only.py",
                      "frontend-modern/src/components/Bad\nName.tsx"):
             with self.subTest(path=path):

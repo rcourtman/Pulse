@@ -39,9 +39,17 @@ TYPE_MODULE = re.compile(
 I18N_MODULE = re.compile(
     rb"frontend-modern/src/i18n/(?:[A-Za-z][A-Za-z0-9_-]*|messages\.[a-z]{2}(?:-[A-Za-z]{2,4})?)\.ts"
 )
-APP_LAYOUT_COMPONENT = b"frontend-modern/src/AppLayout.tsx"
-APP_LAYOUT_TEST = re.compile(
-    rb"frontend-modern/src/__tests__/AppLayout(?:\.[A-Za-z0-9_-]+)*\.(?:test|spec)\.tsx?"
+APP_SHELL_COMPONENTS = frozenset(
+    {
+        b"frontend-modern/src/App.tsx",
+        b"frontend-modern/src/AppLayout.tsx",
+        b"frontend-modern/src/useAppRuntimeState.ts",
+        b"frontend-modern/src/index.css",
+        b"frontend-modern/src/tailwind-palette.css",
+    }
+)
+APP_SHELL_TEST = re.compile(
+    rb"frontend-modern/src/__tests__/(?:App|AppLayout|useAppRuntimeState)(?:\.[A-Za-z0-9_-]+)*\.(?:test|spec)\.tsx?"
 )
 COMPANION_RELEASE_NOTES = b"docs/releases/RELEASE_NOTES_UNRELEASED.md"
 EXCLUDED_UTIL_STEMS = frozenset(
@@ -178,7 +186,7 @@ def is_admitted_component_source(path):
     if path in EXCLUDED_UTIL_MODULES or path in EXCLUDED_API_MODULES:
         return False
     return bool(
-        path == APP_LAYOUT_COMPONENT
+        path in APP_SHELL_COMPONENTS
         or COMPONENT.fullmatch(path)
         or COMPONENT_STYLE.fullmatch(path)
         or FEATURE_HELPER.fullmatch(path)
@@ -196,7 +204,7 @@ def is_admitted_component_source(path):
 def is_admitted_component_test(path):
     if EXCLUDED_UTIL_TEST.fullmatch(path) or EXCLUDED_API_TEST.fullmatch(path):
         return False
-    return bool(TEST.fullmatch(path) or APP_LAYOUT_TEST.fullmatch(path))
+    return bool(TEST.fullmatch(path) or APP_SHELL_TEST.fullmatch(path))
 
 
 def is_admitted_companion_doc(path):
