@@ -72,7 +72,7 @@ func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanup
 		}
 	}
 
-	now := time.Now()
+	now := m.policyNow()
 	var autoAcked []*Alert
 
 	lastSeenTooOld := func(alert *Alert, cutoff time.Duration) bool {
@@ -146,51 +146,10 @@ func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanup
 		}
 	}
 
-	pruneAckState := func(records map[string]ackRecord, isActive func(string) bool) {
-		for key, record := range records {
-			if isActive(key) {
-				continue
-			}
-			checkTime := record.inactiveAt
-			if checkTime.IsZero() {
-				checkTime = record.time
-			}
-			if now.Sub(checkTime) > 1*time.Hour {
-				delete(records, key)
-			}
-		}
-	}
-	pruneAckState(m.ackState, m.hasActiveAlertNoLock)
-	pruneAckState(m.ackStateByCanonical, m.hasActiveAlertTrackingKeyNoLock)
-
-	suppressionWindow := time.Duration(m.config.SuppressionWindow) * time.Minute
-	if suppressionWindow == 0 {
-		suppressionWindow = 5 * time.Minute
-	}
-	for id, alert := range m.recentAlerts {
-		if now.Sub(alert.StartTime) > suppressionWindow {
-			delete(m.recentAlerts, id)
-		}
-	}
-
-	for id := range m.suppressedUntil {
-		m.expireSuppressionNoLock(id, now)
-	}
-
-	cutoff := now.Add(-1 * time.Hour)
-	for alertID, times := range m.alertRateLimit {
-		var recentTimes []time.Time
-		for _, t := range times {
-			if t.After(cutoff) {
-				recentTimes = append(recentTimes, t)
-			}
-		}
-		if len(recentTimes) == 0 {
-			delete(m.alertRateLimit, alertID)
-		} else {
-			m.alertRateLimit[alertID] = recentTimes
-		}
-	}
+	m.pruneAckStateMapsNoLock(now, 1*time.Hour)
+	m.pruneRecentAlertsNoLock(now, false)
+	m.expireSuppressionsNoLock(now)
+	m.pruneAlertRateLimitNoLock(now, 1*time.Hour)
 
 	m.resolvedMutex.Lock()
 	m.pruneRecentlyResolvedUnlocked(now)
@@ -200,31 +159,21 @@ func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanup
 	// mid-run would otherwise linger in the core forever.
 	m.core.PruneStalePending(now.Add(-10 * time.Minute))
 
-	flappingCleanupAge := 1 * time.Hour
-	for alertID := range m.flappingHistory {
-		if !m.hasActiveAlertTrackingKeyNoLock(alertID) {
-			if suppressUntil, suppressed := m.suppressedUntil[alertID]; !suppressed || now.After(suppressUntil.Add(flappingCleanupAge)) {
-				delete(m.flappingHistory, alertID)
-				delete(m.flappingActive, alertID)
-				recordDebug("alertID", alertID, "Cleaned up flapping history for inactive alert", "", time.Time{})
-			}
-		}
-	}
-
-	for resourceID, record := range m.dockerRestartTracking {
-		if now.Sub(record.lastChecked) > 24*time.Hour {
-			delete(m.dockerRestartTracking, resourceID)
-			recordDebug("resourceID", resourceID, "Cleaned up stale Docker restart tracking entry", "", time.Time{})
-		}
-	}
+	m.pruneFlappingHistoryNoLock(now, 0, func(alertID string) {
+		recordDebug("alertID", alertID, "Cleaned up flapping history for inactive alert", "", time.Time{})
+	})
 
 	staleTrackerAge := 24 * time.Hour
+	m.pruneStaleTrackersNoLock(now, staleTrackerAge, func(resourceID string) {
+		recordDebug("resourceID", resourceID, "Cleaned up stale Docker restart tracking entry", "", time.Time{})
+	}, func(resourceID string) {
+		recordDebug("resourceID", resourceID, "Cleaned up stale SMART counter snapshot", "", time.Time{})
+	})
+
 	for pmgID, tracker := range m.pmgAnomalyTrackers {
-		if tracker != nil && !tracker.LastSampleTime.IsZero() {
-			if now.Sub(tracker.LastSampleTime) > staleTrackerAge {
-				delete(m.pmgAnomalyTrackers, pmgID)
-				recordDebug("pmgID", pmgID, "Cleaned up stale PMG anomaly tracker", "lastSampleTime", tracker.LastSampleTime)
-			}
+		if tracker != nil && !tracker.LastSampleTime.IsZero() && now.Sub(tracker.LastSampleTime) > staleTrackerAge {
+			delete(m.pmgAnomalyTrackers, pmgID)
+			recordDebug("pmgID", pmgID, "Cleaned up stale PMG anomaly tracker", "lastSampleTime", tracker.LastSampleTime)
 		}
 	}
 
@@ -235,22 +184,132 @@ func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanup
 			recordDebug("pmgID", pmgID, "Cleaned up empty PMG quarantine history", "", time.Time{})
 			continue
 		}
-
-		lastSnapshot := snapshots[len(snapshots)-1]
-		if now.Sub(lastSnapshot.Timestamp) > staleHistoryAge {
+		if last := snapshots[len(snapshots)-1]; now.Sub(last.Timestamp) > staleHistoryAge {
 			delete(m.pmgQuarantineHistory, pmgID)
-			recordDebug("pmgID", pmgID, "Cleaned up stale PMG quarantine history", "lastSnapshot", lastSnapshot.Timestamp)
-		}
-	}
-
-	for resourceID, snapshot := range m.smartCounterSnapshots {
-		if snapshot.LastObserved.IsZero() || now.Sub(snapshot.LastObserved) > staleTrackerAge {
-			delete(m.smartCounterSnapshots, resourceID)
-			recordDebug("resourceID", resourceID, "Cleaned up stale SMART counter snapshot", "", time.Time{})
+			recordDebug("pmgID", pmgID, "Cleaned up stale PMG quarantine history", "lastSnapshot", last.Timestamp)
 		}
 	}
 
 	return autoAcked, diagnostics, eventLogs
+}
+
+func (m *Manager) expireSuppressionsNoLock(now time.Time) int {
+	cleaned := 0
+	for id := range m.suppressedUntil {
+		if m.expireSuppressionNoLock(id, now) {
+			cleaned++
+		}
+	}
+	return cleaned
+}
+
+func (m *Manager) pruneRecentAlertsNoLock(now time.Time, byLastSeen bool) int {
+	window := time.Duration(m.config.SuppressionWindow) * time.Minute
+	if window <= 0 {
+		window = 5 * time.Minute
+	}
+	cleaned := 0
+	for id, alert := range m.recentAlerts {
+		ref := alert.StartTime
+		if byLastSeen {
+			ref = alert.LastSeen
+		}
+		if now.Sub(ref) > window {
+			delete(m.recentAlerts, id)
+			cleaned++
+		}
+	}
+	return cleaned
+}
+
+func (m *Manager) pruneStaleTrackersNoLock(now time.Time, maxAge time.Duration, onDocker, onSMART func(string)) int {
+	cleaned := 0
+	for resourceID, record := range m.dockerRestartTracking {
+		if record != nil && now.Sub(record.lastChecked) > maxAge {
+			delete(m.dockerRestartTracking, resourceID)
+			cleaned++
+			if onDocker != nil {
+				onDocker(resourceID)
+			}
+		}
+	}
+	for resourceID, snapshot := range m.smartCounterSnapshots {
+		if snapshot.LastObserved.IsZero() || now.Sub(snapshot.LastObserved) > maxAge {
+			delete(m.smartCounterSnapshots, resourceID)
+			cleaned++
+			if onSMART != nil {
+				onSMART(resourceID)
+			}
+		}
+	}
+	return cleaned
+}
+
+func (m *Manager) pruneAckStateMapsNoLock(now time.Time, maxIdle time.Duration) int {
+	cleaned := 0
+	prune := func(records map[string]ackRecord, isActive func(string) bool) {
+		for key, record := range records {
+			if isActive(key) {
+				continue
+			}
+			checkTime := record.inactiveAt
+			if checkTime.IsZero() {
+				checkTime = record.time
+			}
+			if now.Sub(checkTime) > maxIdle {
+				delete(records, key)
+				cleaned++
+			}
+		}
+	}
+	prune(m.ackState, m.hasActiveAlertNoLock)
+	prune(m.ackStateByCanonical, m.hasActiveAlertTrackingKeyNoLock)
+	return cleaned
+}
+
+func (m *Manager) pruneAlertRateLimitNoLock(now time.Time, window time.Duration) int {
+	cutoff := now.Add(-window)
+	cleaned := 0
+	for alertID, times := range m.alertRateLimit {
+		var recent []time.Time
+		for _, t := range times {
+			if t.After(cutoff) {
+				recent = append(recent, t)
+			}
+		}
+		if len(recent) == 0 {
+			delete(m.alertRateLimit, alertID)
+			cleaned++
+		} else if len(recent) < len(times) {
+			m.alertRateLimit[alertID] = recent
+		}
+	}
+	return cleaned
+}
+
+func (m *Manager) pruneFlappingHistoryNoLock(now time.Time, maxIdle time.Duration, onDelete func(string)) int {
+	if window := time.Duration(m.config.FlappingWindowSeconds) * time.Second; window > maxIdle {
+		maxIdle = window
+	}
+	cleaned := 0
+	for alertID, history := range m.flappingHistory {
+		if m.hasActiveAlertTrackingKeyNoLock(alertID) {
+			continue
+		}
+		if suppressUntil, suppressed := m.suppressedUntil[alertID]; suppressed && !now.After(suppressUntil.Add(time.Hour)) {
+			continue
+		}
+		if len(history) > 0 && now.Sub(history[len(history)-1]) <= maxIdle {
+			continue
+		}
+		delete(m.flappingHistory, alertID)
+		delete(m.flappingActive, alertID)
+		cleaned++
+		if onDelete != nil {
+			onDelete(alertID)
+		}
+	}
+	return cleaned
 }
 
 func alertMetadataResourceType(alert *Alert) string {

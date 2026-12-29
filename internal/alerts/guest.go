@@ -826,12 +826,26 @@ func (m *Manager) suppressGuestAlerts(guestID string) bool {
 	return m.suppressGuestAlertsWithOptions(guestID, true)
 }
 
+func hasGuestIDPrefix(value, guestID string) bool {
+	if guestID == "" || !strings.HasPrefix(value, guestID) {
+		return false
+	}
+	return len(value) == len(guestID) || strings.ContainsRune("-/:", rune(value[len(guestID)]))
+}
+
+func isIndependentGuestTrackingKey(guestID, key string, includeRecovery bool) bool {
+	if !includeRecovery && (strings.Contains(key, "-backup-age") || strings.Contains(key, "/snapshot:")) {
+		return true
+	}
+	if _, subKey, ok := strings.Cut(key, "::"); ok && isIndependentResourcePendingSpec(guestID, subKey) {
+		return true
+	}
+	return strings.Contains(key, string(alertspecs.AlertSpecKindProviderIncident))
+}
+
 func deleteGuestTrackingKeys[V any](entries map[string]V, guestID string, includeRecovery bool) {
 	maps.DeleteFunc(entries, func(key string, _ V) bool {
-		if !strings.HasPrefix(key, guestID) {
-			return false
-		}
-		return includeRecovery || (!strings.Contains(key, "-backup-age") && !strings.Contains(key, "/snapshot:"))
+		return hasGuestIDPrefix(key, guestID) && !isIndependentGuestTrackingKey(guestID, key, includeRecovery)
 	})
 }
 
@@ -846,14 +860,12 @@ func (m *Manager) suppressGuestAlertsWithOptions(guestID string, includeRecovery
 	cleared := false
 
 	for storageKey, alert := range m.activeAlerts {
-		alertID := effectiveAlertID(alert, storageKey)
-		trackingKey := canonicalTrackingKeyForAlert(alert)
-		if alert == nil || IsSystemAlert(alert) || IsRequestedAlertType(alert.Type) ||
-			alert.Type == packageUpdateAlert || availabilityCheckOfAlert(alert) != "" ||
-			(!includeRecovery && (alert.Type == "backup-age" || alert.Type == "snapshot-age")) {
+		if alert == nil || (isIndependentResourceAlert(alert) && (!includeRecovery || (alert.Type != "backup-age" && alert.Type != "snapshot-age"))) {
 			continue
 		}
-		if alert.ResourceID == guestID || strings.HasPrefix(alert.ResourceID, guestID+"/") || strings.HasPrefix(alertID, guestID) ||
+		alertID := effectiveAlertID(alert, storageKey)
+		trackingKey := canonicalTrackingKeyForAlert(alert)
+		if alert.ResourceID == guestID || strings.HasPrefix(alert.ResourceID, guestID+"/") || hasGuestIDPrefix(alertID, guestID) ||
 			guestAlertBelongsToGuest(alert.ResourceID, guestID) {
 			clears.resolveNoLock(m, alertID)
 			delete(m.recentAlerts, trackingKey)
@@ -864,10 +876,19 @@ func (m *Manager) suppressGuestAlertsWithOptions(guestID string, includeRecovery
 	}
 
 	if m.core != nil {
-		m.core.DropPendingForResource(guestID)
+		dropGuestPending := func(resourceID string) {
+			m.core.DropPendingForResourceMatching(resourceID, func(subKey string) bool {
+				if isIndependentResourcePendingSpec(resourceID, subKey) {
+					return false
+				}
+				return includeRecovery || (subKey != resourceID+"-backup-age" && !strings.Contains(subKey, "/snapshot:"))
+			})
+		}
+		dropGuestPending(guestID)
 		for _, rid := range m.core.PendingResourceIDs() {
-			if strings.HasPrefix(rid, guestID+"-disk-") || guestDiskAlertBelongsToGuest(rid, guestID) {
-				m.core.DropPendingForResource(rid)
+			if strings.HasPrefix(rid, guestID+"-disk-") || guestDiskAlertBelongsToGuest(rid, guestID) ||
+				(includeRecovery && strings.HasPrefix(rid, guestID+"/snapshot:")) {
+				dropGuestPending(rid)
 			}
 		}
 	}
