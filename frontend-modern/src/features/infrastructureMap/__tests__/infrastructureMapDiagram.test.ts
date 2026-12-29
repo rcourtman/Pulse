@@ -626,10 +626,11 @@ describe('layoutServiceDiagram', () => {
       palette: MAP_PALETTES.light,
       now: new Date('2026-11-18T12:00:00Z'),
     });
-    expect(width).toBe(1480);
+    expect(width).toBe(1640);
     expect(svg).toContain('Infrastructure map');
     expect(svg).toContain('Drawn by Pulse · 2026-11-18');
     expect(svg).toContain('HOME AUTOMATION');
+    expect(svg).toContain('NETWORK TOOLS');
     expect(svg).toContain('fill="#00A4DC"');
   });
 
@@ -736,7 +737,7 @@ describe('layoutServiceDiagram', () => {
     expect(saved.width).toBeGreaterThan(1480);
     expect(saved.height).toBeLessThan(narrow.height * 0.93);
     // A small estate gains nothing from the width and keeps the narrow image.
-    expect(poster(estate()).width).toBe(1480);
+    expect(poster(estate().filter((entry) => entry.name !== 'adguard')).width).toBe(1480);
   });
 
   it('draws with the theme’s own variables on the page and with literal colours in a file', () => {
@@ -1193,7 +1194,7 @@ describe('layoutServiceDiagram', () => {
       for (const node of ofKind(scene, 'hit')) {
         if (node.hit.id === 'pve') {
           expect(node.hit.links).toEqual([
-            'Media 3 · Ways in 2 · Home automation 2 · Other 2 · Apps 1 · Monitoring 1 · Databases 1 · Development 1',
+            'Media 3 · Home automation 2 · Other 2 · Ways in 1 · Apps 1 · Monitoring 1 · Databases 1 · Development 1 · Network tools 1',
             'Backs up to pbs-delly',
           ]);
           continue;
@@ -3817,9 +3818,9 @@ describe('layoutServiceDiagram', () => {
           status: 'running',
         }),
         resource({
-          id: 'adguard',
+          id: 'tailscale',
           type: 'system-container',
-          name: 'adguard',
+          name: 'tailscale',
           platformType: 'proxmox-pve',
           parentId: 'pve-tall',
           status: 'running',

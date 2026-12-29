@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "base_sha": "ccc31cdeee6f0f87321ab61792c4521c50025cff",
+  "verified_at": "2026-12-29T00:42:39Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx",
+    "frontend-modern/src/features/actions/aptActionPresentation.ts",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx",
+    "frontend-modern/src/features/alerts/useAlertSnoozeState.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapCatalogue.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts",
+    "frontend-modern/src/features/patrol/patrolNeeds.ts",
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/summaryModel.ts",
+    "frontend-modern/src/features/summary/updatesFact.ts",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx": "3e71628ded8bb28692638d8750f5098e825d099d8291b3e7a1337ab63841f09b",
+    "frontend-modern/src/features/actions/aptActionPresentation.ts": "e6587eea6e37909a1d8448065d31e7b739f74e5dfcdf35fa8965e58215d59645",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "1baca6aebeba09298a0bd8102d8b15f19254c30598a0f86cdb0412fee9f44bb1",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx": "655c06069946d9963a4fe2cdd3cb4b37f4671200f46c249a131887bf2adcd693",
+    "frontend-modern/src/features/alerts/useAlertSnoozeState.ts": "864a6e7315aa34138806ff57d2e39df5895d75fe65bf6e29c202ddbfd5b69cd9",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapCatalogue.ts": "4294409b33a821bd5047433f75cc0ba57da1827a8af50aa5a968f68a38971ae9",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "9deccca1f6d3a1d4d2d1ef3bd432307b18b644e952ff345bc8e154b74903d799",
+    "frontend-modern/src/features/patrol/patrolNeeds.ts": "fea406c3e2da0b9e574821b60fef7b29e7c1d53aa007b96e8b740eef9fc299bd",
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx": "c57cf048ab92e1c020f17768d4b38141073c64a93a7459caec5ec21fe779a15b",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx": "008f4fe6ef0262ea3ebd0b9c9a05b465d4de8ca6afeafdf019b7cf1d511eaefd",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "51cf81165677d0b35e9f42096a55cd03ff5234232ff26c799bb18243ec3fa8a6",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "212158d304b4ca4a6fd965362b1da45a6a1a890e5c891011041b3abe5360e28c",
+    "frontend-modern/src/features/summary/summaryModel.ts": "b4f738f4cbc869e5b450930908d49ba801a966f66a0914291c050dab07a31a50",
+    "frontend-modern/src/features/summary/updatesFact.ts": "eea58e7fd4ccd0d09565682519db580e60e787a64f87d209660838aa794d7d94",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "d01bdb973046b4932f2bccf35563697c575374accdb99ac509c5d231e63f3d8d"
+  },
+  "routes": [
+    "/summary",
+    "/software-updates",
+    "/software-updates (ActionReviewDialog)",
+    "/patrol",
+    "/alerts/notifications",
+    "/alerts/schedule",
+    "/alerts/overview",
+    "/map (By host)",
+    "/map (By role)"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 light theme comparing matched production Vite builds of 88852517e4a (before) vs ccc31cdeee6 (after) with 0 console errors, 0 page errors, and 0px horizontal overflow across all 42 captures (21 before/after pairs).",
+    "Summary /summary (#7619 + #7615): Proxmox resources carry sources:[\"proxmox-pve\"] with fresh per-load clock (no stale banner); both desktop and scrolled phone show Backups changing from Last backup failed: legacy-billing-old to Last backup failed: billing-db and Updates gaining With security fixes: 1 alongside Couldn't check: 2.",
+    "Software updates /software-updates (#7615) + ActionReviewDialog (#7622): linked LXC 601 shows both failed inside-guest agent check with advice and Proxmox node 1-security finding; files-ct review dialog shows updated restorability check wording.",
+    "Patrol /patrol (#7610): both desktop and scrolled phone show Disk and storage health moving from 1 to fix to 1 to know while Running stays 1 to fix and Disk space stays 1 to fix / 1 not checked.",
+    "Alerts /alerts/notifications, /alerts/schedule, /alerts/overview (Replaces #7626/#7628/#7629 + c1d3f46f7ac + d3cf2a85b7f): desktop and phone Webhooks card shows long webhook name and delete confirmation wrapping with Delete -> Cancel -> Escape restoring focus to Delete; Recent delivery activity switched to All (2) shows deferred long resource name wrapping cleanly on phone; Escalation wraps long destination cleanly; Snooze failure handles HTTP 500 cleanly.",
+    "Infrastructure Map /map (Discussion #7738): both desktop and phone By host and By role views move pihole and adguard out of Ways in (3 -> 1, leaving only cloudflared under Internet -> Ways in) onto host frame pve1 (5 -> 7 guests) in By host and into Network tools (2) in By role."
+  ],
+  "interactions": [
+    "Verified /summary on desktop and scrolled to Backups/Updates cards on phone.",
+    "Expanded linked LXC 601 on /software-updates and opened ActionReviewDialog for files-ct via Install updates button, then dismissed with Escape.",
+    "Scrolled What Patrol checks into view on /patrol phone to verify Disk and storage health and Running rows.",
+    "Scrolled #webhook-notifications into view on /alerts/notifications (desktop and phone), clicked Delete (verified Cancel focus), pressed Escape (verified Delete focus return), then scrolled #notification-delivery-activity into view and clicked All (2) (aria-pressed=true).",
+    "Expanded active alert row on /alerts/overview, opened Snooze menu, selected 1 hour against HTTP 500, and verified rollback and error toast.",
+    "Opened /map in By host and switched to By role (toolbar button on desktop, Options menuitemradio on phone) to verify DNS placement in both layouts."
+  ]
+}

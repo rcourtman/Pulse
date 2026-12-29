@@ -146,8 +146,21 @@ describe('resolveMapApp', () => {
 
   it('ignores a number on the end of a name with no separator', () => {
     expect(resolveMapApp({ name: 'tailscale2' })).toMatchObject({ id: 'tailscale', role: 'VPN' });
-    expect(resolveMapApp({ name: 'pihole2' })).toMatchObject({ id: 'pihole', role: 'DNS' });
+    expect(resolveMapApp({ name: 'pihole2' })).toMatchObject({ id: 'pihole', category: 'network' });
+    expect(resolveMapApp({ name: 'pihole2' })?.role).toBeUndefined();
     expect(resolveMapApp({ name: 'pi-hole02' })?.id).toBe('pihole');
+    expect(resolveMapApp({ name: 'adguard' })).toMatchObject({
+      id: 'adguard',
+      category: 'network',
+    });
+    expect(resolveMapApp({ name: 'technitium' })).toMatchObject({
+      id: 'technitium',
+      category: 'network',
+    });
+    expect(resolveMapApp({ name: 'unbound' })).toMatchObject({
+      id: 'unbound',
+      category: 'network',
+    });
     expect(resolveMapApp({ name: 'lab-plex2-old' })?.id).toBe('plex');
     expect(resolveMapApp({ name: 'nginx-proxy-manager2' })?.id).toBe('nginxproxymanager');
     expect(resolveMapApp({ name: 'pulse2' })?.id).toBe('pulse');
@@ -237,7 +250,13 @@ describe('resolveMapCategory', () => {
 describe('buildServiceDiagram', () => {
   it('boxes what runs by purpose and names the host under each thing', () => {
     const diagram = diagramOf(homelab());
-    expect(diagram.groups.map((group) => group.key)).toEqual(['media', 'data', 'ai', 'other']);
+    expect(diagram.groups.map((group) => group.key)).toEqual([
+      'media',
+      'data',
+      'ai',
+      'network',
+      'other',
+    ]);
     expect(names(diagram.groups[0])).toEqual(['jellyfin', 'rstack-curator']);
     expect(diagram.groups[0].tiles[0]).toMatchObject({
       caption: 'delly',
@@ -247,13 +266,18 @@ describe('buildServiceDiagram', () => {
       typeLabel: 'Jellyfin · LXC',
     });
     expect(diagram.groups[1].tiles[0]).toMatchObject({ name: 'authentik-redis', caption: 'Tower' });
+    expect(diagram.groups[3].tiles[0]).toMatchObject({
+      name: 'adguard',
+      caption: 'minipc',
+      categoryLabel: 'Network tools',
+    });
     expect(diagram.serviceCount).toBe(9);
   });
 
   it('keeps a stopped app it can name and folds away stopped things it cannot', () => {
     const diagram = diagramOf(homelab());
     expect(diagram.groups[2].tiles[0]).toMatchObject({ name: 'ollama', health: 'off' });
-    const other = diagram.groups[3];
+    const other = diagram.groups[4];
     expect(names(other)).toEqual(['ps4-ctrl', '+2']);
     expect(other.tiles[1]).toMatchObject({ caption: 'switched off', navigable: false });
   });
@@ -262,7 +286,6 @@ describe('buildServiceDiagram', () => {
     const diagram = diagramOf(homelab());
     expect(diagram.internet).toEqual({ label: 'tunnel' });
     expect(diagram.access?.tiles.map((tile) => [tile.name, tile.caption])).toEqual([
-      ['adguard', 'DNS'],
       ['cloudflared', 'tunnel'],
     ]);
 
@@ -270,16 +293,29 @@ describe('buildServiceDiagram', () => {
       entry.name === 'cloudflared' ? ({ ...entry, status: 'stopped' } as Resource) : entry,
     );
     expect(diagramOf(stopped).internet).toBeUndefined();
-    const dnsOnly = homelab().filter((entry) => entry.name !== 'cloudflared');
-    expect(diagramOf(dnsOnly).internet).toBeUndefined();
-    expect(names(diagramOf(dnsOnly).access)).toEqual(['adguard']);
+    const remoteDesktopOnly = [
+      ...homelab().filter((entry) => entry.name !== 'cloudflared'),
+      guest('rustdesk', 'pve2'),
+    ];
+    expect(diagramOf(remoteDesktopOnly).internet).toBeUndefined();
+    expect(names(diagramOf(remoteDesktopOnly).access)).toEqual(['rustdesk']);
+    expect(names(diagramOf(remoteDesktopOnly).groups.find((g) => g.key === 'network'))).toEqual([
+      'adguard',
+    ]);
   });
 
   it('names only the Internet paths left in Ways in after a filter', () => {
-    const model = buildInfrastructureMapModel([...homelab(), guest('traefik', 'pve2')]);
+    const model = buildInfrastructureMapModel([
+      ...homelab(),
+      guest('traefik', 'pve2'),
+      guest('rustdesk', 'pve2'),
+    ]);
     expect(buildServiceDiagram(model).internet?.label).toBe('tunnel · reverse proxy');
     const filterBy = (query: string) => buildServiceDiagram(model, { filter: { query } });
-    expect(names(filterBy('adguard').access)).toEqual(['adguard']);
+    expect(names(filterBy('rustdesk').access)).toEqual(['rustdesk']);
+    expect(filterBy('rustdesk').internet).toBeUndefined();
+    expect(filterBy('adguard').access).toBeUndefined();
+    expect(names(filterBy('adguard').groups.find((g) => g.key === 'network'))).toEqual(['adguard']);
     expect(filterBy('adguard').internet).toBeUndefined();
     expect(filterBy('traefik').internet?.label).toBe('reverse proxy');
     expect(filterBy('cloudflared').internet?.label).toBe('tunnel');
@@ -829,6 +865,7 @@ describe('buildServiceDiagram', () => {
       ['media', 2],
       ['data', 1],
       ['ai', 1],
+      ['network', 1],
       // One running thing and the two switched off that fold into one tile.
       ['other', 3],
       ['checks', 1],
@@ -1245,10 +1282,10 @@ describe('buildServiceDiagram', () => {
     it('joins a machine to what runs on it and says what kind of things those are', () => {
       const diagram = diagramOf(homelab());
       expect(tileOf(diagram, 'pve')?.links?.[0]).toBe('Other 3 · Media 1 · AI 1');
-      expect(tileOf(diagram, 'pve2')?.links?.[0]).toBe('Ways in 2 · Media 1');
+      expect(tileOf(diagram, 'pve2')?.links?.[0]).toBe('Ways in 1 · Media 1 · Network tools 1');
       const host = diagram.hostFrames.find((frame) => frame.id === 'pve2');
-      expect(host?.allTiles).toHaveLength(1);
-      expect(host?.host.links?.[0]).toBe('Media 1');
+      expect(host?.allTiles).toHaveLength(2);
+      expect(host?.host.links?.[0]).toBe('Media 1 · Network tools 1');
       expect(joined(diagram, 'pve')).toEqual(
         ['ct-jellyfin', 'ct-ollama', 'ct-ps4-ctrl', 'pbs-store', 'zfs-a'].sort(),
       );
@@ -2472,15 +2509,21 @@ describe('buildServiceDiagram', () => {
       expect(pveFrame.linkSpeedMbps).toBe(10000);
       // Child workload traffic propagates onto the host frame trafficTier.
       expect(pveFrame.trafficTier).toBe('medium');
-      // Access tile (adguard) lives in WAYS IN, never duplicated inside hostFrames.
-      expect(pveFrame.looseTiles.map((tile) => tile.id)).toEqual(['vm-notes']);
+      // DNS resolver (adguard) lives in Network tools and stays on its host frame, never under Ways in.
+      expect(pveFrame.looseTiles.map((tile) => tile.id)).toEqual(['vm-notes', 'ct-adguard']);
       expect(pveFrame.looseTiles[0]).toMatchObject({
         vmid: 102,
         hostId: 'pve-1',
         hostName: 'pve-01',
       });
+      expect(pveFrame.looseTiles[1]).toMatchObject({
+        vmid: 105,
+        hostId: 'pve-1',
+        hostName: 'pve-01',
+        categoryLabel: 'Network tools',
+      });
       expect(pveFrame.attentionCount).toBe(1);
-      expect(pveFrame.totalCount).toBe(1);
+      expect(pveFrame.totalCount).toBe(2);
       expect(pveFrame.overflowCount).toBe(0);
       // Local non-backup pool appears on the host frame, while backup pool stays in backups.
       expect(pveFrame.pools).toHaveLength(1);

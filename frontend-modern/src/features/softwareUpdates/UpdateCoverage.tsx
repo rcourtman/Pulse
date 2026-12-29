@@ -87,7 +87,7 @@ export function UpdateCoverage(props: {
                   onChange={(bucket) => bucket && toggle(kind, bucket)}
                   options={outcomes.map(([bucket, machineLabel, imageLabel, tone]) => {
                     const label = machines ? machineLabel : imageLabel;
-                    const count = counts()[bucket];
+                    const count = counts()[bucket] + (machines ? props.coverage.linked[bucket] : 0);
                     // Without any current evidence, a zero could read as an all-clear.
                     const unavailable =
                       !current() && (bucket === 'pending' || bucket === 'reported');
@@ -106,6 +106,16 @@ export function UpdateCoverage(props: {
                     };
                   })}
                 />
+                <Show
+                  when={
+                    machines && (props.coverage.linked.unknown || props.coverage.linked.excluded)
+                  }
+                >
+                  <p class="text-xs text-muted">
+                    A container can appear in more than one filter when its agent and its Proxmox
+                    node report different results.
+                  </p>
+                </Show>
               </div>
             </Show>
           );

@@ -289,7 +289,7 @@ export const DIAGRAM_MAX_TILES_PER_GROUP = 24;
 const DIAGRAM_MAX_GATEWAYS = 3;
 
 const SERVICE_SECTION = /^(vms|lxcs|containers|ns:.*)$/;
-// DNS and remote desktop are ways in without being a path to the Internet.
+// Remote desktop is a way in without being a path to the Internet.
 const INTERNET_ROLES: readonly MapAppRole[] = ['tunnel', 'VPN', 'reverse proxy'];
 
 const HEALTH_RANK: Record<MapHealth, number> = {
@@ -1629,7 +1629,7 @@ export function buildServiceDiagram(
   const hardwareTiles = filterTiles(hardwareSorted, 'Hardware');
 
   const access = group('access');
-  // A DNS-only search must not inherit a proxy or VPN from a filtered-out tile.
+  // A remote-desktop-only search must not inherit a proxy or VPN from a filtered-out tile.
   const internetRoles = INTERNET_ROLES.filter((role) =>
     access?.allTiles.some((tile) => tile.appRole === role && tile.health !== 'off'),
   );

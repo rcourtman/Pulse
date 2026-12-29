@@ -680,7 +680,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
             <ul
               tabIndex={0}
               aria-labelledby={titleId}
-              class="max-h-80 divide-y divide-border overflow-y-auto rounded-sm focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+              class="max-h-96 divide-y divide-border overflow-y-auto rounded-sm focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
             >
               <For each={visibleRows()}>
                 {(row, index) => {
@@ -697,10 +697,10 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                           >
                             {row.event.type === 'notification_deferred' ? 'Deferred' : 'Held'}
                           </span>
-                          <span class="min-w-0 truncate text-sm font-medium text-base-content">
+                          <span class="min-w-0 [overflow-wrap:anywhere] text-sm font-medium text-base-content">
                             {heldResourceLabel(row.event)}
                           </span>
-                          <span class="min-w-0 truncate text-sm text-muted">
+                          <span class="min-w-0 [overflow-wrap:anywhere] text-sm text-muted">
                             {describeAlertEventReason(row.event.reason)}
                           </span>
                           <DeliveryLogTimestamp value={row.event.occurredAt} />
@@ -750,7 +750,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                             <span data-testid="delivery-log-not-retried">Not retried</span>
                           </Show>
                         </span>
-                        <span class="min-w-0 truncate text-sm font-medium text-base-content">
+                        <span class="min-w-0 [overflow-wrap:anywhere] text-sm font-medium text-base-content">
                           {destination().label}
                         </span>
                         <Show when={isResolvedEntry(row.entry)}>
@@ -778,7 +778,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                           when={row.entry.alertIds.length > 1}
                           fallback={
                             <span
-                              class="min-w-0 truncate text-sm text-muted"
+                              class="min-w-0 [overflow-wrap:anywhere] text-sm text-muted"
                               title={row.entry.alertIds.join(', ')}
                             >
                               {alertSummary(row.entry)}
@@ -789,7 +789,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                             type="button"
                             aria-expanded={expanded()}
                             aria-controls={batchId}
-                            class="min-w-0 truncate rounded-xs text-left text-sm text-muted underline decoration-border underline-offset-2 transition hover:text-base-content hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+                            class="min-w-0 [overflow-wrap:anywhere] rounded-xs text-left text-sm text-muted underline decoration-border underline-offset-2 transition hover:text-base-content hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
                             onClick={() => setExpanded((value) => !value)}
                           >
                             {alertSummary(row.entry)}

@@ -909,9 +909,9 @@ describe('the backup someone could go back to', () => {
     return screen.queryByTestId('action-guest-backup')?.textContent;
   };
 
-  it('shows a recent backup without a warning', () => {
+  it('asks the operator to check a recent backup rather than promising a restore', () => {
     expect(note({ lastAt: daysAgo(3) })).toBe(
-      'Last backup: 3 days ago. If an update breaks something, you can restore it in Proxmox.',
+      'Last backup: 3 days ago. Before updating, check that you can restore this backup in Proxmox.',
     );
     expect(screen.getByTestId('action-guest-backup').className).not.toContain('amber');
   });

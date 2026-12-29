@@ -1,4 +1,4 @@
-import { sectionFor, type UpdateRow } from '@/features/softwareUpdates/model';
+import { needsChecking, type UpdateRow } from '@/features/softwareUpdates/model';
 import type { SummaryTone } from './summaryModel';
 
 interface UpdatesFact {
@@ -13,7 +13,7 @@ export function updatesFact(rows: readonly UpdateRow[]): UpdatesFact | undefined
   const count = (matches: (row: UpdateRow) => boolean) => rows.filter(matches).length;
   const waiting = count((row) => row.state === 'pending');
   const security = count((row) => row.security > 0);
-  const unchecked = count((row) => sectionFor(row) === 'verify');
+  const unchecked = count(needsChecking);
   const checked = rows.some((row) => row.state !== 'unknown');
   return {
     // Waiting updates are upkeep. Only a security fix is worth a warning.

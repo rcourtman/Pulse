@@ -82,11 +82,15 @@ function foundBesides<F extends Finding>(
   resource: PatrolRoundResource,
   findings: readonly F[],
 ): F | undefined {
+  if (resource.repeats) return undefined;
   const finding = findings.find((item) => covers(item, resource.resource_id, check.id));
   if (!finding) return undefined;
-  if (resource.issues?.some((issue) => issue.id === check.id && !issue.accepted)) return undefined;
-  if (listed(check.gaps, resource.resource_id) || listed(check.noted, resource.resource_id)) {
-    return finding;
+  if (
+    resource.issues?.some(
+      (issue) => !issue.accepted && covers(finding, resource.resource_id, issue.id),
+    )
+  ) {
+    return undefined;
   }
   if (check.id === 'health' || check.id === 'running') {
     // One category, two checks. Each thing is looked at by one of them.

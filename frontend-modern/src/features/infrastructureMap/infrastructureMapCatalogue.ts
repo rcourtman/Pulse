@@ -56,7 +56,7 @@ export const MAP_CATEGORY_LABEL: Record<MapCategoryId, string> = {
 };
 
 /** How an app in the `access` group lets traffic in or out. */
-export type MapAppRole = 'tunnel' | 'VPN' | 'reverse proxy' | 'DNS' | 'remote desktop';
+export type MapAppRole = 'tunnel' | 'VPN' | 'reverse proxy' | 'remote desktop';
 
 export interface MapApp {
   id: string;
@@ -122,10 +122,6 @@ const CATALOGUE: Record<MapCategoryId, Entry[]> = {
     ],
     ['nginx', 'Nginx', 'nginx swag', { role: 'reverse proxy', plainWord: true }],
     ['haproxy', 'HAProxy', 'haproxy', { role: 'reverse proxy' }],
-    ['pihole', 'Pi-hole', 'pihole', { role: 'DNS' }],
-    ['adguard', 'AdGuard Home', 'adguard adguardhome', { role: 'DNS' }],
-    ['technitium', 'Technitium DNS', 'technitium', { role: 'DNS' }],
-    ['unbound', 'Unbound', 'unbound', { role: 'DNS' }],
     ['rustdesk', 'RustDesk', 'rustdesk', { role: 'remote desktop' }],
     ['guacamole', 'Guacamole', 'guacamole', { role: 'remote desktop', icon: 'apacheguacamole' }],
   ],
@@ -268,6 +264,10 @@ const CATALOGUE: Record<MapCategoryId, Entry[]> = {
     ['sonarqube', 'SonarQube', 'sonarqube'],
   ],
   network: [
+    ['pihole', 'Pi-hole', 'pihole'],
+    ['adguard', 'AdGuard Home', 'adguard adguardhome'],
+    ['technitium', 'Technitium DNS', 'technitium'],
+    ['unbound', 'Unbound', 'unbound'],
     ['unifi', 'UniFi', 'unifi unificontroller unifinetworkapplication', { icon: 'ubiquiti' }],
     ['omada', 'Omada', 'omada omadacontroller'],
     ['opnsense', 'OPNsense', 'opnsense'],
