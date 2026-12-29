@@ -150,6 +150,23 @@ describe('useAlertScheduleState', () => {
     result.setCooldownMinutes('999');
     result.setCooldownMaxAlerts('50');
     expect(cooldown()).toMatchObject({ minutes: 120, maxAlerts: 10 });
+
+    // No-op clamps at existing boundaries or NaN inputs must not mark unsaved.
+    setHasUnsavedChanges(false);
+    result.setCooldownMinutes('999');
+    result.setCooldownMinutes('not-a-number');
+    result.setCooldownMaxAlerts('99');
+    result.setGroupingWindow('not-a-number');
+    result.setGroupingWindow(String(grouping().window));
+    setEscalation({
+      enabled: true,
+      levels: [{ after: 5, notify: 'all' }],
+      repeatCritical: true,
+      repeatEvery: 5,
+    });
+    result.setEscalationAfter(0, '1');
+    result.setEscalationRepeatEvery('1');
+    expect(hasUnsavedChanges()).toBe(false);
   });
 
   it('offers every time zone the browser knows, and keeps a saved one it does not', () => {

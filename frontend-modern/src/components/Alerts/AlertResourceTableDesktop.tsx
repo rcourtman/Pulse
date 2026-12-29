@@ -5,7 +5,6 @@ import Trash2 from 'lucide-solid/icons/trash-2';
 import { ActionIconButton } from '@/components/shared/Button';
 import { Card } from '@/components/shared/Card';
 import { TogglePrimitive } from '@/components/shared/Toggle';
-import { StatusBadge } from '@/components/shared/StatusBadge';
 import {
   Table,
   TableHeader,
@@ -26,7 +25,10 @@ import {
 } from '@/features/platformPage/sharedPlatformPage';
 import { PlatformWindowedRows } from '@/features/platformPage/PlatformWindowedRows';
 import { AlertResourceMetricEditor } from './AlertResourceMetricEditor';
-import { AlertResourceOfflineStateButton } from './AlertResourceTableControls';
+import {
+  AlertResourceDelayInput,
+  AlertResourceGlobalOfflineControl,
+} from './AlertResourceTableControls';
 import { AlertResourceTableRow } from './AlertResourceTableRow';
 import { AlertResourceGroupHeader } from './AlertResourceGroupHeader';
 import {
@@ -43,8 +45,6 @@ import {
   getAlertResourceMetricDelayOverride,
   isAlertResourceDelayMetric,
   normalizeAlertResourceMetricKey,
-  parseAlertResourceDelayInput,
-  resolveAlertResourceGlobalOfflineState,
 } from './alertResourceTableModel';
 import type { Resource, ResourceTableProps } from './ResourceTable';
 
@@ -287,45 +287,15 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
               </For>
               <Show when={props.table.showOfflineAlertsColumn}>
                 <TableCell class={`${getPlatformTableCellClassForKind('badge')} align-middle`}>
-                  <Show
-                    when={props.table.onSetGlobalOfflineState}
-                    fallback={
-                      <Show
-                        when={props.table.onToggleGlobalDisableOffline}
-                        fallback={
-                          <span class="text-sm text-slate-400" aria-hidden="true">
-                            -
-                          </span>
-                        }
-                      >
-                        <StatusBadge
-                          isEnabled={!(props.table.globalDisableOfflineFlag?.() ?? false)}
-                          disabled={isReadOnly()}
-                          size="md"
-                          onToggle={() => {
-                            if (isReadOnly()) return;
-                            props.table.onToggleGlobalDisableOffline?.();
-                            props.table.setHasUnsavedChanges?.(true);
-                          }}
-                          labelEnabled="On"
-                          labelDisabled="Off"
-                          titleEnabled="Offline alerts currently enabled by default. Click to disable."
-                          titleDisabled="Offline alerts currently disabled by default. Click to enable."
-                          ariaLabel="Offline alerts default"
-                        />
-                      </Show>
-                    }
-                  >
-                    <AlertResourceOfflineStateButton
-                      state={resolveAlertResourceGlobalOfflineState(
-                        props.table.globalDisableOfflineFlag?.() ?? false,
-                        props.table.globalOfflineSeverity,
-                      )}
-                      disabled={(props.table.globalDisableFlag?.() ?? false) || isReadOnly()}
-                      onSelect={(next) => props.table.onSetGlobalOfflineState?.(next)}
-                      name="Offline alerts default"
-                    />
-                  </Show>
+                  <AlertResourceGlobalOfflineControl
+                    readOnly={isReadOnly()}
+                    globalDisableFlag={props.table.globalDisableFlag?.() ?? false}
+                    globalDisableOfflineFlag={props.table.globalDisableOfflineFlag?.() ?? false}
+                    globalOfflineSeverity={props.table.globalOfflineSeverity}
+                    onSetGlobalOfflineState={props.table.onSetGlobalOfflineState}
+                    onToggleGlobalDisableOffline={props.table.onToggleGlobalDisableOffline}
+                    onChanged={() => props.table.setHasUnsavedChanges?.(true)}
+                  />
                 </TableCell>
               </Show>
               <TableCell class={`${getPlatformTableCellClassForKind('badge')} align-middle`}>
@@ -431,22 +401,15 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
                         }
                       >
                         <div class="relative flex justify-center w-full">
-                          <input
-                            type="number"
-                            min="0"
-                            disabled={isReadOnly()}
-                            aria-label={`${column} alert delay in seconds`}
-                            value={overrideDelay() !== undefined ? overrideDelay() : ''}
-                            placeholder={String(defaultDelay())}
-                            class={`w-16 rounded-sm border border-border bg-surface px-2 py-0.5 text-sm text-center text-base-content focus:border-blue-500 focus:ring-1 focus:ring-blue-500 ${isReadOnly() ? 'cursor-not-allowed opacity-70' : ''}`.trim()}
-                            onInput={(e) => {
-                              if (isReadOnly()) return;
-                              const parsed = parseAlertResourceDelayInput(
-                                e.currentTarget.value,
-                                defaultDelay(),
-                              );
-                              if (!parsed.valid) return;
-                              props.table.onMetricDelayChange?.(metric, parsed.value);
+                          <AlertResourceDelayInput
+                            column={column}
+                            metric={metric}
+                            overrideDelay={overrideDelay()}
+                            defaultDelay={defaultDelay()}
+                            readOnly={isReadOnly()}
+                            layout="table"
+                            onChange={(delayMetric, delayValue) => {
+                              props.table.onMetricDelayChange?.(delayMetric, delayValue);
                               props.table.setHasUnsavedChanges?.(true);
                             }}
                           />

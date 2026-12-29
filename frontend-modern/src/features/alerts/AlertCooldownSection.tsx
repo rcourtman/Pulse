@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal, createUniqueId, on } from 'solid-js';
+import { For, Show, createEffect, createSignal, createUniqueId, on } from 'solid-js';
 
 import { controlClass, formHelpText, formField, labelClass } from '@/components/shared/Form';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
@@ -40,7 +40,13 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
 
   createEffect(
     on(
-      () => [props.cooldown.enabled, props.cooldown.minutes, props.cooldown.maxAlerts] as const,
+      () =>
+        [
+          props.cooldown,
+          props.cooldown.enabled,
+          props.cooldown.minutes,
+          props.cooldown.maxAlerts,
+        ] as const,
       () => {
         if (!applyingLocalAdjustment) setAdjustmentNotice(null);
       },
@@ -48,50 +54,48 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
     ),
   );
 
-  const handleMinutesChange = (event: Event & { currentTarget: HTMLInputElement }) => {
+  const fields = [
+    {
+      id: fieldIds.minutes,
+      label: ALERT_CONFIG_COOLDOWN_PERIOD_LABEL,
+      min: COOLDOWN_MIN_MINUTES,
+      max: COOLDOWN_MAX_MINUTES,
+      unit: 'minutes',
+      help: '5 to 120 minutes. Repeats usage and temperature alerts. Others, such as RAID or offline, are sent once.',
+      value: () => props.cooldown.minutes,
+      clamp: clampCooldownMinutes,
+      commit: (raw: string) => props.setCooldownMinutes(raw),
+    },
+    {
+      id: fieldIds.maxAlerts,
+      label: ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL,
+      min: MAX_ALERTS_MIN,
+      max: MAX_ALERTS_MAX,
+      unit: 'alerts',
+      help: '1 to 10, for each metric on each resource.',
+      value: () => props.cooldown.maxAlerts,
+      clamp: clampMaxAlertsPerHour,
+      commit: (raw: string) => props.setCooldownMaxAlerts(raw),
+    },
+  ] as const;
+
+  const handleFieldChange = (
+    field: (typeof fields)[number],
+    event: Event & { currentTarget: HTMLInputElement },
+  ) => {
     const rawValue = event.currentTarget.value;
     const parsed = Number.parseInt(rawValue, 10);
-    const clamped = Number.isNaN(parsed) ? props.cooldown.minutes : clampCooldownMinutes(parsed);
+    const clamped = Number.isNaN(parsed) ? field.value() : field.clamp(parsed);
     applyingLocalAdjustment = true;
     try {
-      props.setCooldownMinutes(rawValue);
+      field.commit(rawValue);
     } finally {
       applyingLocalAdjustment = false;
     }
     // Sync DOM value explicitly when clamping returns the already-stored bound.
     event.currentTarget.value = String(clamped);
     setAdjustmentNotice(
-      getAlertNumericClampNotice(
-        ALERT_CONFIG_COOLDOWN_PERIOD_LABEL,
-        rawValue,
-        clamped,
-        COOLDOWN_MIN_MINUTES,
-        COOLDOWN_MAX_MINUTES,
-        'minutes',
-      ),
-    );
-  };
-
-  const handleMaxAlertsChange = (event: Event & { currentTarget: HTMLInputElement }) => {
-    const rawValue = event.currentTarget.value;
-    const parsed = Number.parseInt(rawValue, 10);
-    const clamped = Number.isNaN(parsed) ? props.cooldown.maxAlerts : clampMaxAlertsPerHour(parsed);
-    applyingLocalAdjustment = true;
-    try {
-      props.setCooldownMaxAlerts(rawValue);
-    } finally {
-      applyingLocalAdjustment = false;
-    }
-    event.currentTarget.value = String(clamped);
-    setAdjustmentNotice(
-      getAlertNumericClampNotice(
-        ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL,
-        rawValue,
-        clamped,
-        MAX_ALERTS_MIN,
-        MAX_ALERTS_MAX,
-        'alerts',
-      ),
+      getAlertNumericClampNotice(field.label, rawValue, clamped, field.min, field.max, field.unit),
     );
   };
 
@@ -121,56 +125,30 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
       <Show when={props.cooldown.enabled}>
         <div class="space-y-4">
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div class={formField}>
-              <label
-                for={fieldIds.minutes}
-                class={labelClass('text-xs uppercase tracking-[0.08em]')}
-              >
-                {ALERT_CONFIG_COOLDOWN_PERIOD_LABEL}
-              </label>
-              <div class="relative">
-                <input
-                  id={fieldIds.minutes}
-                  type="number"
-                  min={COOLDOWN_MIN_MINUTES}
-                  max={COOLDOWN_MAX_MINUTES}
-                  value={props.cooldown.minutes}
-                  onChange={handleMinutesChange}
-                  class={controlClass('pr-16')}
-                />
-                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">
-                  minutes
-                </span>
-              </div>
-              <p class={`${formHelpText} mt-1`}>
-                5 to 120 minutes. Repeats usage and temperature alerts. Others, such as RAID or
-                offline, are sent once.
-              </p>
-            </div>
-
-            <div class={formField}>
-              <label
-                for={fieldIds.maxAlerts}
-                class={labelClass('text-xs uppercase tracking-[0.08em]')}
-              >
-                {ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL}
-              </label>
-              <div class="relative">
-                <input
-                  id={fieldIds.maxAlerts}
-                  type="number"
-                  min={MAX_ALERTS_MIN}
-                  max={MAX_ALERTS_MAX}
-                  value={props.cooldown.maxAlerts}
-                  onChange={handleMaxAlertsChange}
-                  class={controlClass('pr-16')}
-                />
-                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">
-                  alerts
-                </span>
-              </div>
-              <p class={`${formHelpText} mt-1`}>1 to 10, for each metric on each resource.</p>
-            </div>
+            <For each={fields}>
+              {(field) => (
+                <div class={formField}>
+                  <label for={field.id} class={labelClass('text-xs uppercase tracking-[0.08em]')}>
+                    {field.label}
+                  </label>
+                  <div class="relative">
+                    <input
+                      id={field.id}
+                      type="number"
+                      min={field.min}
+                      max={field.max}
+                      value={field.value()}
+                      onChange={(event) => handleFieldChange(field, event)}
+                      class={controlClass('pr-16')}
+                    />
+                    <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">
+                      {field.unit}
+                    </span>
+                  </div>
+                  <p class={`${formHelpText} mt-1`}>{field.help}</p>
+                </div>
+              )}
+            </For>
           </div>
 
           <Show when={adjustmentNotice()}>

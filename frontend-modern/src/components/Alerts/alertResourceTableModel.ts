@@ -603,11 +603,11 @@ export function parseAlertResourceDelayInput(
   raw: string,
   defaultDelay: number,
 ): { valid: boolean; value: number | null } {
-  if (raw === '') return { valid: true, value: null };
-  const parsed = parseInt(raw, 10);
-  if (Number.isNaN(parsed)) return { valid: false, value: null };
-  const sanitized = Math.max(0, parsed);
-  return { valid: true, value: sanitized === defaultDelay ? null : sanitized };
+  const trimmed = raw.trim();
+  if (trimmed === '') return { valid: true, value: null };
+  if (!/^\d+$/.test(trimmed)) return { valid: false, value: null };
+  const parsed = Number.parseInt(trimmed, 10);
+  return { valid: true, value: parsed === defaultDelay ? null : parsed };
 }
 
 export function nextAlertResourceOfflineState(
