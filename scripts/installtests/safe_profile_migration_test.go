@@ -1387,21 +1387,22 @@ func TestSafeProfileTrueNASAndImmutableLayoutsRefusedEarly(t *testing.T) {
 	baseScript := string(rawScript)
 
 	type layoutCase struct {
-		name               string
-		args               []string
-		euid               string
-		hostname           string
-		etcVersion         string
-		hasDataDir         bool
-		hasBootstrapScript bool
-		useFindmnt         bool
-		mountOpts          string
-		procMounts         string
-		installDirWritable bool
-		wantExit           int
-		wantSubstrings     []string
-		forbidSubstrings   []string
-		wantNoWrites       bool
+		name                 string
+		args                 []string
+		euid                 string
+		hostname             string
+		etcVersion           string
+		hasDataDir           bool
+		hasBootstrapScript   bool
+		useFindmnt           bool
+		mountOpts            string
+		procMounts           string
+		symlinkInstallParent bool
+		installDirWritable   bool
+		wantExit             int
+		wantSubstrings       []string
+		forbidSubstrings     []string
+		wantNoWrites         bool
 	}
 
 	cases := []layoutCase{
@@ -1469,6 +1470,20 @@ func TestSafeProfileTrueNASAndImmutableLayoutsRefusedEarly(t *testing.T) {
 			wantExit:           1,
 			wantSubstrings:     []string{"platform_supported=false", "Safe-profile migration is unsupported on this platform"},
 			wantNoWrites:       true,
+		},
+		{
+			name:                 "inspect-immutable-data-procmounts-ro-fallback-symlink-parent",
+			args:                 []string{"--safe-profile-inspect"},
+			euid:                 "1000",
+			hostname:             "nas01",
+			hasDataDir:           true,
+			useFindmnt:           false,
+			procMounts:           "rootfs / rootfs rw 0 0\nboot-pool/usr __USR__ zfs ro,relatime 0 0\n",
+			symlinkInstallParent: true,
+			installDirWritable:   false,
+			wantExit:             1,
+			wantSubstrings:       []string{"platform_supported=false", "Safe-profile migration is unsupported on this platform"},
+			wantNoWrites:         true,
 		},
 		{
 			name:               "inspect-debian-with-data-and-remount-ro-supported-nonroot",
@@ -1621,6 +1636,17 @@ func TestSafeProfileTrueNASAndImmutableLayoutsRefusedEarly(t *testing.T) {
 			systemdDir := filepath.Join(etcDir, "systemd", "system")
 			toolsDir := filepath.Join(root, "tools")
 			mustMkdirAll(t, etcDir, installDir, stateDir, systemdDir, toolsDir)
+			resolvedUsrDir, err := filepath.EvalSymlinks(usrDir)
+			if err != nil {
+				t.Fatalf("resolve usrDir symlinks: %v", err)
+			}
+			if tc.symlinkInstallParent {
+				usrLink := filepath.Join(root, "usr-link")
+				if err := os.Symlink(usrDir, usrLink); err != nil {
+					t.Fatalf("symlink usrLink: %v", err)
+				}
+				installDir = filepath.Join(usrLink, "local", "bin")
+			}
 			if tc.hasDataDir {
 				mustMkdirAll(t, filepath.Join(dataDir, "pulse-agent"))
 			}
@@ -1632,7 +1658,7 @@ func TestSafeProfileTrueNASAndImmutableLayoutsRefusedEarly(t *testing.T) {
 			}
 			procMountsPath := filepath.Join(root, "proc-mounts")
 			if tc.procMounts != "" {
-				mustWrite(t, procMountsPath, strings.ReplaceAll(tc.procMounts, "__USR__", usrDir))
+				mustWrite(t, procMountsPath, strings.ReplaceAll(tc.procMounts, "__USR__", resolvedUsrDir))
 			} else {
 				mustWrite(t, procMountsPath, "/dev/sda1 / ext4 rw,relatime 0 0\n")
 			}
