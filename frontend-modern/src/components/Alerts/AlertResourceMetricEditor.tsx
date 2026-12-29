@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal } from 'solid-js';
+import { Show, createEffect, createSignal, on } from 'solid-js';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import {
   ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_PROPS,
@@ -58,6 +58,27 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
       ? defaultCell().enableValue
       : resolveAlertResourceMetricEnableValue(props.inheritedDefault, props.metric);
 
+  // A number field takes one keystroke at a time, so typing 150 into a 1-100
+  // threshold passes through 1 and 15. Above the range the field saves and
+  // shows its maximum at once. Below it nothing is saved, so the field is
+  // marked invalid until it loses focus, then shows the threshold it keeps.
+  const [outOfRange, setOutOfRange] = createSignal(false);
+  let inputRef: HTMLInputElement | undefined;
+  const shownValue = () => (isOff() || follows() ? '' : (props.value ?? ''));
+
+  // Clear invalid state on Off/On toggle (whose wrapper prevents blur) or external reset.
+  createEffect(
+    on(
+      () => [props.value, isOff()] as const,
+      () => {
+        if (!outOfRange()) return;
+        setOutOfRange(false);
+        if (inputRef) inputRef.value = String(shownValue());
+      },
+      { defer: true },
+    ),
+  );
+
   // A default switched Off and back On returns the threshold it had, not a
   // stock one. The last enabled value is followed, not noted at the click,
   // because one default can show in two tables and go off in the other.
@@ -66,19 +87,9 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
     if (isDefault() && !isOff()) valueBeforeOff = props.value;
   });
   const toggleOff = () => {
-    if (isOff()) {
-      props.onChange(valueBeforeOff ?? enableValue());
-      return;
-    }
-    props.onChange(ALERT_RESOURCE_METRIC_OFF_VALUE);
+    setOutOfRange(false);
+    props.onChange(isOff() ? (valueBeforeOff ?? enableValue()) : ALERT_RESOURCE_METRIC_OFF_VALUE);
   };
-
-  // A number field takes one keystroke at a time, so typing 150 into a 1-100
-  // threshold passes through 1 and 15. Above the range the field saves and
-  // shows its maximum at once. Below it nothing is saved, so the field is
-  // marked invalid until it loses focus, then shows the threshold it keeps.
-  const [outOfRange, setOutOfRange] = createSignal(false);
-  const shownValue = () => (isOff() || follows() ? '' : (props.value ?? ''));
 
   // Enabled fields share one tone; an entry below the range swaps the neutral
   // border and blue focus ring for red ones.
@@ -107,6 +118,7 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
       <div class={`relative ${props.layout === 'card' && isDefault() ? 'flex-1 min-w-0' : ''}`}>
         <input
           ref={(input) => {
+            inputRef = input;
             queueMicrotask(() => {
               if (!props.autoFocus || !input.isConnected) return;
               input.focus();

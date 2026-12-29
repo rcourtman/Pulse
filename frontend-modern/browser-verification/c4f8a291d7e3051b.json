@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "30eec061850f345a1c50837ee93d4c9015d3d4d3",
+  "verified_at": "2026-12-29T11:46:13Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerServiceGapSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerUpdateAlertsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx": "940fd7da7004f8f97f16e447a09dd3aad7e10ee35bd42b06996a25534a7f6d7d",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerServiceGapSection.tsx": "e0f1c8010b7640812757e4cad6c42537e44e92eb86c20cf91a005c0e095ca6b0",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerUpdateAlertsSection.tsx": "fa8b167fc5e2355c8a2f4eff2c081bc4837d2c0e2ccb2696fc72016b5222b32e",
+    "frontend-modern/src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx": "2759883640d89a7796115b234ee1b0a0d76ebbe75119c787f01fc0c6fc0adbfa",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts": "885789211ade406b18bc911b3b7db2d3c6850cad948385eee901930fac688dd5"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/docker",
+    "/alerts/thresholds/systems"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Matched before/after production Vite builds (base 30eec061850f345a1c50837ee93d4c9015d3d4d3 vs candidate) served locally in headless Chromium 141.0.7390.37 via pulse-worker-browser with identical light-theme API and WebSocket fixtures, 0 console errors, 0 page errors, and 0 px horizontal overflow at 1440x900 and 390x844.",
+    "Proxmox Virtualization Hosts (/alerts/thresholds/proxmox, 1440x900 and 390x844): entering 0 in pve-01 CPU % override and toggling the adjacent On/Off button to Off left aria-invalid=true (red invalid border on mobile card and Enter blocked from saving) before, and clears aria-invalid while allowing Enter to confirm and close edit mode after.",
+    "Docker Containers (/alerts/thresholds/docker, 1440x900 and 390x844): clamping Container update alerts Delay (hours) (0 -> 1) and Swarm service alerts Critical gap % (150 -> 100) then clicking Reset to factory defaults left both stale orange clamp notices visible alongside reset values 24 and 50 before, and clears both notices cleanly after.",
+    "Machines SMART alert rules (/alerts/thresholds/systems, 1440x900 and 390x844): clamping Life remaining warning (150 -> 100) then clicking Reset to factory defaults left the stale orange notice 'Adjusted to 100% (allowed: 0 to 100%).' visible under reset value 10 before, and clears it cleanly after."
+  ],
+  "interactions": [
+    "Expanded Virtualization Hosts on /alerts/thresholds/proxmox at 1440x900 and 390x844, entered 0 in Global Defaults CPU % and toggled CPU % default alerts Off and back On, edited pve-01 CPU % to 0, toggled CPU % for pve-01 alerts to Off, verified aria-invalid and visual styling, and pressed Enter to save and close row editing.",
+    "Expanded Containers on /alerts/thresholds/docker at 1440x900 and 390x844, entered 0 in Delay (hours) and 150 in Critical gap % to trigger both clamp notices, clicked Reset to factory defaults, and verified values returned to 24 and 50 with both notices cleared.",
+    "Expanded Machines on /alerts/thresholds/systems at 1440x900 and 390x844, entered 150 in Life remaining warning percentage to trigger the clamp notice, clicked Reset to factory defaults, and verified value returned to 10 with the notice cleared."
+  ]
+}

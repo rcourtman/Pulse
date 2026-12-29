@@ -73,39 +73,15 @@ export function useThresholdsOverrideMutations({
   bulkEditIds,
   cancelEdit,
 }: ThresholdsOverrideMutationProps) {
-  const optionalResources = (accessor?: Accessor<TableResource[]>): TableResource[] =>
-    accessor?.() ?? [];
-
-  const proxmoxResources = () => [
-    ...resources.nodesWithOverrides(),
-    ...resources.agentsWithOverrides(),
-    ...resources.agentDisksWithOverrides(),
-    ...optionalResources(resources.agentSensorsWithOverrides),
-    ...optionalResources(resources.guestDisksWithOverrides),
-    ...resources.dockerHostsWithOverrides(),
-    ...resources.pbsServersWithOverrides(),
-    ...resources.pmgServersWithOverrides(),
-    ...resources.storageWithOverrides(),
-    ...optionalResources(resources.kubernetesClustersWithOverrides),
-    ...optionalResources(resources.kubernetesNodesWithOverrides),
-    ...optionalResources(resources.kubernetesNamespacesWithOverrides),
-    ...optionalResources(resources.kubernetesDeploymentsWithOverrides),
-    ...optionalResources(resources.kubernetesPodsWithOverrides),
-    ...optionalResources(resources.trueNASSystemsWithOverrides),
-    ...optionalResources(resources.trueNASPoolsWithOverrides),
-    ...optionalResources(resources.trueNASDatasetsWithOverrides),
-    ...optionalResources(resources.trueNASDisksWithOverrides),
-    ...optionalResources(resources.vmwareHostsWithOverrides),
-    ...optionalResources(resources.vmwareVMsWithOverrides),
-    ...optionalResources(resources.vmwareDatastoresWithOverrides),
-    ...optionalResources(resources.vmwareNetworksWithOverrides),
-  ];
-
   const guestLikeResources = () => [...resources.guestsFlat(), ...resources.dockerContainersFlat()];
 
-  const allThresholdResources = () => [...proxmoxResources(), ...guestLikeResources()];
-  const findThresholdResource = (resourceId: string) =>
-    allThresholdResources().find((entry) => entry.id === resourceId);
+  const findThresholdResource = (resourceId: string) => {
+    for (const accessor of Object.values(resources)) {
+      const match = accessor?.().find((entry: TableResource) => entry.id === resourceId);
+      if (match) return match;
+    }
+    return undefined;
+  };
 
   // An edited value that equals the row's default stores nothing. Where the
   // defaults are presentation-only (machine sensors, which have no default),
@@ -132,6 +108,46 @@ export function useThresholdsOverrideMutations({
           props,
         )
       : [];
+
+  const copyPreservedRawFields = (
+    previousRaw: RawOverrideConfig | undefined,
+    includeNote = false,
+  ): RawOverrideConfig => {
+    const next: RawOverrideConfig = {};
+    if (!previousRaw) return next;
+    if (previousRaw.disabled !== undefined) next.disabled = previousRaw.disabled;
+    if (previousRaw.disableConnectivity !== undefined) {
+      next.disableConnectivity = previousRaw.disableConnectivity;
+    }
+    if (previousRaw.poweredOffSeverity) next.poweredOffSeverity = previousRaw.poweredOffSeverity;
+    if (includeNote && previousRaw.note !== undefined) next.note = previousRaw.note;
+    if (previousRaw.backup) next.backup = previousRaw.backup;
+    if (previousRaw.snapshot) next.snapshot = previousRaw.snapshot;
+    return next;
+  };
+
+  const buildUpdatedOverride = (
+    resource: TableResource,
+    storageId: string,
+    thresholds: Record<string, number | undefined>,
+    note: string | undefined,
+    existingOverride?: Override,
+  ): Override => ({
+    id: storageId,
+    name: resource.name,
+    type: resource.type as OverrideType,
+    resourceType: resource.resourceType,
+    vmid: 'vmid' in resource ? resource.vmid : undefined,
+    node: 'node' in resource ? resource.node : undefined,
+    instance: 'instance' in resource ? resource.instance : undefined,
+    disabled: resource.disabled,
+    disableConnectivity: resource.disableConnectivity,
+    poweredOffSeverity: resource.poweredOffSeverity,
+    note,
+    backup: existingOverride?.backup,
+    snapshot: existingOverride?.snapshot,
+    thresholds,
+  });
 
   const removeOverride = (resourceId: string) => {
     const resource = findThresholdResource(resourceId);
@@ -198,43 +214,23 @@ export function useThresholdsOverrideMutations({
       return;
     }
 
-    const override: Override = {
-      id: storageId,
-      name: resource.name,
-      type: resource.type as OverrideType,
-      resourceType: resource.resourceType,
-      vmid: 'vmid' in resource ? resource.vmid : undefined,
-      node: 'node' in resource ? resource.node : undefined,
-      instance: 'instance' in resource ? resource.instance : undefined,
-      disabled: resource.disabled,
-      disableConnectivity: resource.disableConnectivity,
-      poweredOffSeverity: resource.poweredOffSeverity,
-      note: noteForOverride,
-      backup: existingOverride?.backup,
-      snapshot: existingOverride?.snapshot,
-      thresholds: overrideThresholds,
-    };
+    const override = buildUpdatedOverride(
+      resource,
+      storageId,
+      overrideThresholds,
+      noteForOverride,
+      existingOverride,
+    );
 
     props.setOverrides(
       upsertOverride(stripOverrideCandidates(isolated.overrides, resource), override),
     );
 
     const previousRaw = findRawOverrideConfigForResource(isolated.rawOverridesConfig, resource);
-    let hysteresisThresholds: RawOverrideConfig = {};
-
-    if (previousRaw) {
-      if (previousRaw.disabled !== undefined) hysteresisThresholds.disabled = previousRaw.disabled;
-      if (previousRaw.disableConnectivity !== undefined) {
-        hysteresisThresholds.disableConnectivity = previousRaw.disableConnectivity;
-      }
-      if (previousRaw.poweredOffSeverity) {
-        hysteresisThresholds.poweredOffSeverity = previousRaw.poweredOffSeverity;
-      }
-      if (previousRaw.backup) hysteresisThresholds.backup = previousRaw.backup;
-      if (previousRaw.snapshot) hysteresisThresholds.snapshot = previousRaw.snapshot;
-    }
-
-    hysteresisThresholds = withThresholdEntries(hysteresisThresholds, overrideThresholds);
+    let hysteresisThresholds = withThresholdEntries(
+      copyPreservedRawFields(previousRaw),
+      overrideThresholds,
+    );
 
     if (resource.disabled) {
       hysteresisThresholds.disabled = true;
@@ -246,17 +242,24 @@ export function useThresholdsOverrideMutations({
       hysteresisThresholds.disableConnectivity = true;
       delete hysteresisThresholds.poweredOffSeverity;
     } else {
-      if (
-        (resource.type === 'guest' || resource.type === 'dockerContainer') &&
-        props.guestDisableConnectivity()
-      ) {
-        hysteresisThresholds.disableConnectivity = false;
-      } else {
-        delete hysteresisThresholds.disableConnectivity;
-      }
+      // Only a row carrying its own powered-off severity re-enables offline
+      // alerts over a disabled default; Docker containers follow Docker's own
+      // state default rather than Proxmox guest defaults.
+      const defaultOfflineDisabled =
+        resource.type === 'dockerContainer'
+          ? props.dockerDisableConnectivity()
+          : resource.type === 'guest'
+            ? props.guestDisableConnectivity()
+            : false;
       if (resource.poweredOffSeverity) {
+        if (defaultOfflineDisabled) {
+          hysteresisThresholds.disableConnectivity = false;
+        } else {
+          delete hysteresisThresholds.disableConnectivity;
+        }
         hysteresisThresholds.poweredOffSeverity = resource.poweredOffSeverity;
       } else {
+        delete hysteresisThresholds.disableConnectivity;
         delete hysteresisThresholds.poweredOffSeverity;
       }
     }
@@ -337,22 +340,13 @@ export function useThresholdsOverrideMutations({
         continue;
       }
 
-      const override: Override = {
-        id: storageId,
-        name: resource.name,
-        type: resource.type as OverrideType,
-        resourceType: resource.resourceType,
-        vmid: 'vmid' in resource ? resource.vmid : undefined,
-        node: 'node' in resource ? resource.node : undefined,
-        instance: 'instance' in resource ? resource.instance : undefined,
-        disabled: resource.disabled,
-        disableConnectivity: resource.disableConnectivity,
-        poweredOffSeverity: resource.poweredOffSeverity,
-        note: existingOverride?.note,
-        backup: existingOverride?.backup,
-        snapshot: existingOverride?.snapshot,
-        thresholds: newThresholds,
-      };
+      const override = buildUpdatedOverride(
+        resource,
+        storageId,
+        newThresholds,
+        existingOverride?.note,
+        existingOverride,
+      );
 
       const existingIndex = nextOverrides.findIndex((entry) => candidateIds.includes(entry.id));
       if (existingIndex >= 0) {
@@ -361,23 +355,7 @@ export function useThresholdsOverrideMutations({
         nextOverrides.push(override);
       }
 
-      let hysteresisThresholds: RawOverrideConfig = {};
-      if (previousRaw) {
-        if (previousRaw.disabled !== undefined)
-          hysteresisThresholds.disabled = previousRaw.disabled;
-        if (previousRaw.disableConnectivity !== undefined) {
-          hysteresisThresholds.disableConnectivity = previousRaw.disableConnectivity;
-        }
-        if (previousRaw.poweredOffSeverity !== undefined) {
-          hysteresisThresholds.poweredOffSeverity = previousRaw.poweredOffSeverity;
-        }
-        if (previousRaw.note !== undefined) hysteresisThresholds.note = previousRaw.note;
-        if (previousRaw.backup !== undefined) hysteresisThresholds.backup = previousRaw.backup;
-        if (previousRaw.snapshot !== undefined) {
-          hysteresisThresholds.snapshot = previousRaw.snapshot;
-        }
-      }
-
+      const hysteresisThresholds = copyPreservedRawFields(previousRaw, true);
       candidateIds.forEach((candidate) => delete nextRawConfig[candidate]);
       nextRawConfig[storageId] = withThresholdEntries(hysteresisThresholds, newThresholds);
     }
