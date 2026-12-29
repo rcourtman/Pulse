@@ -4258,7 +4258,7 @@ install_pulse_archive() {
         return 1
     fi
     if ! fill_binary_stage "$pulse_binary_path" "$binary_stage"; then
-        print_error "Could not prepare the Pulse binary; Pulse has not been stopped"
+        print_error "Could not prepare the Pulse binary. Pulse has not been stopped. Check free space and permissions, then retry."
         rm -rf "$binary_stage" "$temp_extract"
         return 1
     fi
@@ -4304,6 +4304,24 @@ install_pulse_archive() {
         rm -rf "$binary_stage" "$temp_extract"
         return 1
     fi
+
+    # Space can disappear during a long stop. Root may still be able to
+    # rename the executable when Pulse cannot write its files or open a store.
+    local destination="" available=""
+    for destination in "$INSTALL_DIR" "$bin_dir/." "$CONFIG_DIR"; do
+        [[ -d "$destination" ]] || continue
+        if available=$(get_available_bytes_for_path "$destination") && [[ "$available" == 0 ]]; then
+            print_error "The disk is full. The previous Pulse files are unchanged."
+            if [[ "$PULSE_WAS_ACTIVE" == true ]]; then
+                print_error "Free disk space, run 'systemctl restart $service_name', then retry the update."
+            else
+                print_error "Free disk space and retry the installation."
+            fi
+            rm -rf "$binary_stage" "$temp_extract"
+            recover_pulse_after_failed_replacement "$service_name"
+            return 1
+        fi
+    done
 
     # Both paths are on the same filesystem. If rename fails the old binary is
     # untouched; do not move it aside, delete it or re-extract an admitted file.

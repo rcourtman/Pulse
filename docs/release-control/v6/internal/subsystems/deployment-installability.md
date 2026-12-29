@@ -1717,6 +1717,13 @@ readback. An inactive/failed service is not started by this failure recovery.
 Recovery cannot turn the failed update into success. Successful replacement
 preserves prior-active attribution for the existing post-update liveness check.
 
+For an archive install, check the install, binary and settings filesystems
+again after the stop. If any reports zero space available to the service,
+keep the old release and fail the update. Only restart a service that was
+running. Tell the owner to free space and restart that service before retrying.
+A service can appear active while its notification database is unavailable.
+A failed binary copy before the stop must also tell the owner what to check.
+
 The opt-in source-build path also stages the compiled executable, its mode and
 owner on the destination filesystem before stopping Pulse. It requires a
 successful, bounded, nonblank `--version` result and a nonempty

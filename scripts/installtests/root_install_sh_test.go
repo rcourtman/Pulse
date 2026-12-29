@@ -1989,6 +1989,8 @@ func TestRootInstallDeployAgentScriptsDeploysSignatureSidecars(t *testing.T) {
 // manager/build doubles; no host service or published payload is exercised.
 func TestRootInstallAgentScriptPublicationPreservesPreviousBundle(t *testing.T) {
 	runPythonFixtureControls(t, repoFile("scripts", "tests", "test_server_script_publication.py"), "ServerScriptPublication", []string{
+		"test_binary_copy_failure_gives_a_next_step_before_stop",
+		"test_full_disk_at_replacement_keeps_the_old_release",
 		"test_preparation_failures_preserve_the_complete_old_bundle",
 		"test_failed_or_skipped_publication_restores_old_bundle",
 		"test_failed_restore_retains_original_bundle_and_names_its_location",
