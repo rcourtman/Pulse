@@ -340,6 +340,54 @@ raise SystemExit(result['exit'])
                 self.assertEqual(index["missing_selected_tests"]["names"], [])
                 self.assertEqual(index["completed_top_level_test_count"], 1)
 
+    @unittest.skipUnless(shutil.which("go"), "native cache fixture requires Go (provided by script-smoke CI)")
+    def test_real_api_workflow_runs_two_concurrent_sub_slices_with_isolated_env(self):
+        steps = self.jobs["backend-api"]["steps"]
+        script = next(step["run"] for step in steps
+                      if step.get("name", "").startswith("Go unit tests (internal/api shard"))
+        with tempfile.TemporaryDirectory(prefix="API Go sub-slices ") as temporary:
+            root = Path(temporary)
+            package = root / "internal/api"
+            package.mkdir(parents=True)
+            (root / "go.mod").write_text("module example.invalid/apisubslice\n\ngo 1.23\n")
+            (package / "sub_test.go").write_text(
+                'package api\nimport ("os"; "testing")\n'
+                'func TestSubA(t *testing.T) { if os.Getenv("PULSE_DATA_DIR") == "" { t.Fatal("missing data dir") } }\n'
+                'func TestSubB(t *testing.T) { if os.Getenv("GOMAXPROCS") != "2" { t.Fatalf("GOMAXPROCS=%q", os.Getenv("GOMAXPROCS")) } }\n'
+                'func TestSubC(t *testing.T) { if os.Getenv("FAIL_SUBC") == "1" { t.Fatal("sub1 failure") } }\n'
+                'func TestSubD(t *testing.T) {}\n'
+            )
+            scripts = root / ".github/scripts"
+            scripts.mkdir(parents=True)
+            for name in ("select-internal-api-shard.sh", "internal-api-test-seconds.txt",
+                         "record-internal-api-test-seconds.py"):
+                shutil.copyfile(ROOT / ".github/scripts" / name, scripts / name)
+            receipts = root / "receipts"
+            base_env = {**fixture_go_environment(), "GOWORK": "off", "GOENV": "off",
+                        "GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local",
+                        "API_SHARD_COUNT": "1", "API_SHARD_INDEX": "0",
+                        "RUNNER_TEMP": str(receipts)}
+            ok = subprocess.run(["bash", "-euo", "pipefail", "-c", script],
+                                cwd=root, env=base_env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+            timings_dir = receipts / "internal-api-test-seconds"
+            self.assertEqual(sorted(p.name for p in timings_dir.iterdir()),
+                             ["api-0.selected", "api-0.txt", "api-0.txt.failures.json"])
+            idx = json.loads((timings_dir / "api-0.txt.failures.json").read_text())
+            self.assertEqual(idx["recorder_exit_code"], 0)
+            self.assertEqual(idx["selected_test_count"], 4)
+            self.assertEqual(idx["completed_top_level_test_count"], 4)
+            self.assertEqual(idx["package_terminal_action"], "pass")
+
+            fail = subprocess.run(["bash", "-euo", "pipefail", "-c", script],
+                                  cwd=root, env={**base_env, "FAIL_SUBC": "1"},
+                                  capture_output=True, text=True, timeout=120)
+            self.assertNotEqual(fail.returncode, 0)
+            self.assertIn("sub1 failure", fail.stdout + fail.stderr)
+            fail_idx = json.loads((timings_dir / "api-0.txt.failures.json").read_text())
+            self.assertEqual(fail_idx["failed_top_level_tests"]["names"], ["TestSubC"])
+            self.assertEqual(fail_idx["package_terminal_action"], "fail")
+
     @unittest.skipUnless(shutil.which("go"), "native execution fixture requires Go (provided by script-smoke CI)")
     def test_real_ordinary_worker_reconciles_listed_roots_with_completed_execution(self):
         driver = '''

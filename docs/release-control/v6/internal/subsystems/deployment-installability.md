@@ -2024,8 +2024,14 @@ targeting `main` and pushes to `main`) use three API partitions and four rest
 partitions across the seven workers. The fourth and fifth workers in the API
 matrix (`index` 3 and 4) run `rest-2` and `rest-3`, so their results remain
 required by the protected API verdict; pushes to `main` retain `max-parallel: 3`
-on the API matrix to leave hosted runners available for open PRs. Other full
-runs (release branches and manual dispatches) use five API and two rest
+on the API matrix to leave hosted runners available for open PRs. When an API
+shard selects at least two tests, it splits its contiguous selection into two
+balanced contiguous halves through `select-internal-api-shard.sh` and runs both
+processes concurrently on the same 4-vCPU runner with `GOMAXPROCS=2` and
+isolated `PULSE_DATA_DIR`/`TMPDIR`, then merges their per-test timing and
+failure-index receipts fail-closed via `record-internal-api-test-seconds.py --merge`
+so the uploaded `internal-api-test-seconds-N` artifact schema is unchanged.
+Other full runs (release branches and manual dispatches) use five API and two rest
 partitions. The backend race build-object cache (`backend-race-objects-v1`)
 restores by exact commit, then same module graph, then same Go toolchain so
 dependency bumps reuse unchanged stdlib and third-party race objects before

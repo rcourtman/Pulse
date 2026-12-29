@@ -1274,13 +1274,74 @@ jobs:
           # The non-.txt suffix keeps selection names out of timing refreshes.
           printf '%s\n' "$selected" > "$timings/api-${API_SHARD_INDEX}.selected"
           package=$(go list ./internal/api)
+          selected_count=$(printf '%s\n' "$selected" | wc -l | tr -d ' ')
           # Pipe the compiled binary into go tool test2json stdin mode rather
           # than running the binary as a child of test2json (cmd/test2json
-          # ignores SIGINT before execing a child).
-          (cd internal/api && "$api_bin" -test.paniconexit0 -test.v=test2json -test.timeout=50m "${filter[@]}") 2>&1 \
-            | go tool test2json -t -p "$package" \
-            | python3 .github/scripts/record-internal-api-test-seconds.py "$timings/api-${API_SHARD_INDEX}.txt" \
-                "$timings/api-${API_SHARD_INDEX}.selected" "$package"
+          # ignores SIGINT before execing a child). When a shard holds multiple
+          # tests, run two contiguous halves concurrently with isolated data and
+          # temp directories so a 4-vCPU runner executes the mostly-sequential
+          # internal/api suite in parallel without adding extra runners.
+          if [ "$selected_count" -lt 2 ]; then
+            (cd internal/api && "$api_bin" -test.paniconexit0 -test.v=test2json -test.timeout=50m "${filter[@]}") 2>&1 \
+              | go tool test2json -t -p "$package" \
+              | python3 .github/scripts/record-internal-api-test-seconds.py "$timings/api-${API_SHARD_INDEX}.txt" \
+                  "$timings/api-${API_SHARD_INDEX}.selected" "$package"
+          else
+            sub_dir="$RUNNER_TEMP/internal-api-sub-${API_SHARD_INDEX}"
+            rm -rf "$sub_dir"
+            mkdir -p "$sub_dir"
+            trap 'rm -f "$api_bin"; rm -rf "$sub_dir"' EXIT
+            run_sub() {
+              local sub_idx="$1"
+              local sub_selected sub_others sub_pattern sub_skip
+              local -a sub_filter
+              sub_selected=$(printf '%s\n' "$selected" | bash .github/scripts/select-internal-api-shard.sh \
+                .github/scripts/internal-api-test-seconds.txt 2 "$sub_idx")
+              if [ -z "$sub_selected" ]; then
+                echo "::error::internal/api shard ${API_SHARD_INDEX} sub-slice ${sub_idx} resolved to an empty test list"
+                return 1
+              fi
+              sub_others=$(printf '%s\n' "$tests" | grep -vxF -f <(printf '%s\n' "$sub_selected") || true)
+              sub_pattern="^($(printf '%s\n' "$sub_selected" | paste -sd '|' -))\$"
+              sub_filter=(-test.run "$sub_pattern")
+              if [ -n "$sub_others" ]; then
+                sub_skip="^($(printf '%s\n' "$sub_others" | paste -sd '|' -))\$"
+                if [ "${#sub_skip}" -lt "${#sub_pattern}" ]; then
+                  sub_pattern=$sub_skip
+                  sub_filter=(-test.skip "$sub_pattern")
+                fi
+              fi
+              if [ "${#sub_pattern}" -gt 120000 ]; then
+                echo "::error::internal/api sub-slice pattern is ${#sub_pattern} bytes"
+                return 1
+              fi
+              printf '%s\n' "$sub_selected" > "$sub_dir/sub${sub_idx}.selected"
+              mkdir -p "$sub_dir/data-${sub_idx}" "$sub_dir/tmp-${sub_idx}"
+              (cd internal/api && GOMAXPROCS=2 PULSE_DATA_DIR="$sub_dir/data-${sub_idx}" TMPDIR="$sub_dir/tmp-${sub_idx}" \
+                "$api_bin" -test.paniconexit0 -test.v=test2json -test.timeout=50m "${sub_filter[@]}") 2>&1 \
+                | go tool test2json -t -p "$package" \
+                | python3 .github/scripts/record-internal-api-test-seconds.py "$sub_dir/sub${sub_idx}.txt" \
+                    "$sub_dir/sub${sub_idx}.selected" "$package"
+            }
+            run_sub 0 > "$sub_dir/sub0.log" 2>&1 &
+            pid0=$!
+            run_sub 1 > "$sub_dir/sub1.log" 2>&1 &
+            pid1=$!
+            rc0=0
+            rc1=0
+            wait "$pid0" || rc0=$?
+            wait "$pid1" || rc1=$?
+            cat "$sub_dir/sub0.log"
+            cat "$sub_dir/sub1.log"
+            merge_rc=0
+            python3 .github/scripts/record-internal-api-test-seconds.py --merge \
+              "$timings/api-${API_SHARD_INDEX}.txt" \
+              "$timings/api-${API_SHARD_INDEX}.selected" \
+              "$sub_dir/sub0.txt" "$sub_dir/sub1.txt" || merge_rc=$?
+            if [ "$rc0" -ne 0 ] || [ "$rc1" -ne 0 ] || [ "$merge_rc" -ne 0 ]; then
+              exit 1
+            fi
+          fi
 
       - name: Retain extra rest partition coverage
         if: always() && needs.changes.outputs.rest_shards == '4' && matrix.index >= 3
