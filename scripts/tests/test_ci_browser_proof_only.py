@@ -684,7 +684,7 @@ class WorkflowScopeTest(unittest.TestCase):
     def test_completion_skip_keeps_required_runtime_verdicts_honest(self):
         workflow = BUILD.read_text()
         frontend = step_script(job_block(workflow, "frontend"), "Require complete frontend proof")
-        env = {**os.environ, "CHANGE_RESULT": "success", "CODE_CHANGED": "false",
+        env = {**os.environ, "CHANGE_RESULT": "success", "CODE_CHANGED": "false", "BACKEND_ONLY": "false",
                "BUILD_RESULT": "skipped", "CHECKS_RESULT": "skipped", "UNIT_RESULT": "skipped"}
         def run(command, variables):
             return subprocess.run(["bash", "-c", command], env=variables,
@@ -693,7 +693,7 @@ class WorkflowScopeTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("no frontend tests ran", result.stdout)
         self.assertNotIn("passed", result.stdout)
-        for key in ("CHANGE_RESULT", "CODE_CHANGED", "BUILD_RESULT", "CHECKS_RESULT", "UNIT_RESULT"):
+        for key in ("CHANGE_RESULT", "CODE_CHANGED", "BACKEND_ONLY", "BUILD_RESULT", "CHECKS_RESULT", "UNIT_RESULT"):
             self.assertNotEqual(run(frontend, {**env, key: ""}).returncode, 0)
         command = step_script(job_block(workflow, "backend"), "Require compiled backend tests")
         admitted = {**os.environ, "CODE_CHANGED": "false", "COMPILE_REQUIRED": "false",
