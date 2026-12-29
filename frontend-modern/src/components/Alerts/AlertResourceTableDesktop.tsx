@@ -26,15 +26,14 @@ import {
 } from '@/features/platformPage/sharedPlatformPage';
 import { PlatformWindowedRows } from '@/features/platformPage/PlatformWindowedRows';
 import { AlertResourceMetricEditor } from './AlertResourceMetricEditor';
+import { AlertResourceOfflineStateButton } from './AlertResourceTableControls';
 import { AlertResourceTableRow } from './AlertResourceTableRow';
 import { AlertResourceGroupHeader } from './AlertResourceGroupHeader';
 import {
   ALERT_RESOURCE_TABLE_ALERT_DELAY_LABEL,
   ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL,
-  ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER,
   ALERT_RESOURCE_TABLE_RESET_FACTORY_DEFAULTS_LABEL,
   getAlertResourceTableEmptyState,
-  getAlertResourceTableOfflineStatePresentation,
   getAlertResourceTableNoResultsState,
 } from '@/utils/alertResourceTablePresentation';
 import {
@@ -42,9 +41,12 @@ import {
   getAlertResourceColumnHeaderTooltip,
   getAlertResourceMetricDefaultDelay,
   getAlertResourceMetricDelayOverride,
+  isAlertResourceDelayMetric,
   normalizeAlertResourceMetricKey,
+  parseAlertResourceDelayInput,
+  resolveAlertResourceGlobalOfflineState,
 } from './alertResourceTableModel';
-import type { OfflineState, Resource, ResourceTableProps } from './ResourceTable';
+import type { Resource, ResourceTableProps } from './ResourceTable';
 
 type AlertResourceRenderItem =
   { kind: 'group'; key: string } | { kind: 'resource'; key: string; resource: Resource };
@@ -77,52 +79,6 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
     (props.table.showAlertsColumn === false ? 0 : 1) +
     (props.table.showOfflineAlertsColumn ? 1 : 0) +
     (canBulkEdit() ? 1 : 0);
-
-  const nextOfflineState = (state: OfflineState): OfflineState => {
-    const idx = ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.indexOf(state);
-    return ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER[
-      (idx + 1) % ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.length
-    ];
-  };
-
-  const renderOfflineStateButton = (
-    state: OfflineState,
-    disabled: boolean,
-    onToggle: () => void,
-    // What the button sets; its visible state word ends the accessible name.
-    name: string,
-  ) => {
-    const config = getAlertResourceTableOfflineStatePresentation(state);
-
-    return (
-      <button
-        type="button"
-        class={`inline-flex items-center justify-center px-2 py-0.5 text-xs font-medium rounded-sm transition-colors duration-150 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1 ${config.className} ${disabled ? 'opacity-60 cursor-not-allowed pointer-events-none' : ''}`.trim()}
-        disabled={disabled}
-        onClick={() => {
-          if (disabled) return;
-          onToggle();
-        }}
-        title={config.title}
-        aria-label={`${name}: ${config.label}`}
-      >
-        {config.label}
-      </button>
-    );
-  };
-
-  const renderToggleBadge = (config: {
-    isEnabled: boolean;
-    disabled?: boolean;
-    size?: 'sm' | 'md';
-    onToggle?: () => void;
-    labelEnabled?: string;
-    labelDisabled?: string;
-    titleEnabled?: string;
-    titleDisabled?: string;
-    titleWhenDisabled?: string;
-    ariaLabel?: string;
-  }) => <StatusBadge {...config} />;
 
   const resourceRows = createMemo<AlertResourceRenderItem[]>(() => {
     if (props.table.groupedResources) {
@@ -342,51 +298,33 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
                           </span>
                         }
                       >
-                        {(() => {
-                          const defaultDisabled = props.table.globalDisableOfflineFlag?.() ?? false;
-
-                          return renderToggleBadge({
-                            isEnabled: !defaultDisabled,
-                            disabled: isReadOnly(),
-                            size: 'md',
-                            onToggle: () => {
-                              if (isReadOnly()) return;
-                              props.table.onToggleGlobalDisableOffline?.();
-                              props.table.setHasUnsavedChanges?.(true);
-                            },
-                            labelEnabled: 'On',
-                            labelDisabled: 'Off',
-                            titleEnabled:
-                              'Offline alerts currently enabled by default. Click to disable.',
-                            titleDisabled:
-                              'Offline alerts currently disabled by default. Click to enable.',
-                            ariaLabel: 'Offline alerts default',
-                          });
-                        })()}
+                        <StatusBadge
+                          isEnabled={!(props.table.globalDisableOfflineFlag?.() ?? false)}
+                          disabled={isReadOnly()}
+                          size="md"
+                          onToggle={() => {
+                            if (isReadOnly()) return;
+                            props.table.onToggleGlobalDisableOffline?.();
+                            props.table.setHasUnsavedChanges?.(true);
+                          }}
+                          labelEnabled="On"
+                          labelDisabled="Off"
+                          titleEnabled="Offline alerts currently enabled by default. Click to disable."
+                          titleDisabled="Offline alerts currently disabled by default. Click to enable."
+                          ariaLabel="Offline alerts default"
+                        />
                       </Show>
                     }
                   >
-                    {(() => {
-                      const disabledGlobally = props.table.globalDisableFlag?.() ?? false;
-                      const defaultDisabled = props.table.globalDisableOfflineFlag?.() ?? false;
-                      const defaultSeverity = props.table.globalOfflineSeverity ?? 'warning';
-                      const state: OfflineState = defaultDisabled
-                        ? 'off'
-                        : defaultSeverity === 'critical'
-                          ? 'critical'
-                          : 'warning';
-
-                      return renderOfflineStateButton(
-                        state,
-                        disabledGlobally || isReadOnly(),
-                        () => {
-                          if (disabledGlobally || isReadOnly()) return;
-                          const next = nextOfflineState(state);
-                          props.table.onSetGlobalOfflineState?.(next);
-                        },
-                        'Offline alerts default',
-                      );
-                    })()}
+                    <AlertResourceOfflineStateButton
+                      state={resolveAlertResourceGlobalOfflineState(
+                        props.table.globalDisableOfflineFlag?.() ?? false,
+                        props.table.globalOfflineSeverity,
+                      )}
+                      disabled={(props.table.globalDisableFlag?.() ?? false) || isReadOnly()}
+                      onSelect={(next) => props.table.onSetGlobalOfflineState?.(next)}
+                      name="Offline alerts default"
+                    />
                   </Show>
                 </TableCell>
               </Show>
@@ -475,50 +413,45 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
               <For each={props.table.columns}>
                 {(column) => {
                   const metric = normalizeAlertResourceMetricKey(column);
-                  const defaultDelay = getAlertResourceMetricDefaultDelay(
-                    props.table.globalDelaySeconds,
-                    metric,
-                  );
-                  const overrideDelay = getAlertResourceMetricDelayOverride(
-                    props.table.metricDelaySeconds,
-                    metric,
-                  );
+                  const defaultDelay = () =>
+                    getAlertResourceMetricDefaultDelay(props.table.globalDelaySeconds, metric);
+                  const overrideDelay = () =>
+                    getAlertResourceMetricDelayOverride(props.table.metricDelaySeconds, metric);
 
                   return (
                     <TableCell
                       class={`${getPlatformTableCellClassForKind(getAlertResourceColumnKind(column))} align-middle`}
                     >
-                      <div class="relative flex justify-center w-full">
-                        <input
-                          type="number"
-                          min="0"
-                          disabled={isReadOnly()}
-                          value={overrideDelay !== undefined ? overrideDelay : ''}
-                          placeholder={String(defaultDelay)}
-                          class={`w-16 rounded-sm border border-border bg-surface px-2 py-0.5 text-sm text-center text-base-content focus:border-blue-500 focus:ring-1 focus:ring-blue-500 ${isReadOnly() ? 'cursor-not-allowed opacity-70' : ''}`.trim()}
-                          onInput={(e) => {
-                            if (isReadOnly()) return;
-                            const raw = e.currentTarget.value;
-                            if (raw === '') {
-                              props.table.onMetricDelayChange?.(metric, null);
+                      <Show
+                        when={isAlertResourceDelayMetric(metric)}
+                        fallback={
+                          <span class="text-sm text-muted" aria-hidden="true">
+                            -
+                          </span>
+                        }
+                      >
+                        <div class="relative flex justify-center w-full">
+                          <input
+                            type="number"
+                            min="0"
+                            disabled={isReadOnly()}
+                            aria-label={`${column} alert delay in seconds`}
+                            value={overrideDelay() !== undefined ? overrideDelay() : ''}
+                            placeholder={String(defaultDelay())}
+                            class={`w-16 rounded-sm border border-border bg-surface px-2 py-0.5 text-sm text-center text-base-content focus:border-blue-500 focus:ring-1 focus:ring-blue-500 ${isReadOnly() ? 'cursor-not-allowed opacity-70' : ''}`.trim()}
+                            onInput={(e) => {
+                              if (isReadOnly()) return;
+                              const parsed = parseAlertResourceDelayInput(
+                                e.currentTarget.value,
+                                defaultDelay(),
+                              );
+                              if (!parsed.valid) return;
+                              props.table.onMetricDelayChange?.(metric, parsed.value);
                               props.table.setHasUnsavedChanges?.(true);
-                              return;
-                            }
-
-                            const parsed = parseInt(raw, 10);
-                            if (Number.isNaN(parsed)) {
-                              return;
-                            }
-
-                            const sanitized = Math.max(0, parsed);
-                            props.table.onMetricDelayChange?.(
-                              metric,
-                              sanitized === defaultDelay ? null : sanitized,
-                            );
-                            props.table.setHasUnsavedChanges?.(true);
-                          }}
-                        />
-                      </div>
+                            }}
+                          />
+                        </div>
+                      </Show>
                     </TableCell>
                   );
                 }}
