@@ -988,7 +988,11 @@ sandbox or authenticated browser recovery.
 
 After the same checkout's production frontend, backend build and vet, ordinary
 Frontend CI links two real server executables with **synthetic** v0.0.1/v0.0.2
-version ldflags. On that fresh GitHub-hosted VM, `auto_update_systemd.py` uses
+version ldflags (skipped only on classified `component_only` main pull requests
+where `go_compile == false` and zero Go or installer/script files changed, while
+real-embed `go build`/`go vet` still runs and `main`, release, backend, and mixed
+runs keep both `auto_update_systemd.py` and `check_notification_runtime.py`
+unconditional). On that fresh GitHub-hosted VM, `auto_update_systemd.py` uses
 real installer archive staging, unit/helper writers, the unattended transaction
 and generated manual recovery helper. It observes actual systemd load/activity,
 mask/enablement, installed and running executable hashes, healthy served version,

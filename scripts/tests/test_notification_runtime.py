@@ -187,11 +187,12 @@ class NotificationRuntimeControls(unittest.TestCase):
         workflow = (ROOT / '.github/workflows/build-and-test.yml').read_text()
         section = workflow.split('- name: Check ordinary notification policy and restart', 1)[1]
         section = section.split('\n  frontend-unit:', 1)[0]
+        self.assertIn("if: needs.changes.outputs.component_only != 'true'", section)
         self.assertIn('timeout-minutes: 3', section)
         self.assertIn('--binary "$RUNNER_TEMP/pulse-real-embed"', section)
         self.assertIn('--expected-source-sha "${{ github.sha }}"', section)
         self.assertIn('--receipt "$RUNNER_TEMP/pulse-notification-runtime.json"', section)
-        self.assertIn('if: always()', section)
+        self.assertIn("if: always() && needs.changes.outputs.component_only != 'true'", section)
         self.assertIn('notification-runtime-${{ github.run_id }}-${{ github.run_attempt }}', section)
         self.assertNotIn('sudo', section)
         self.assertNotIn('go build', section)

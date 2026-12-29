@@ -209,14 +209,17 @@ class SmokeWorkflowTest(unittest.TestCase):
         backend = jobs["frontend-checks"]
         self.assertEqual(backend["if"], "${{ !cancelled() && needs.changes.outputs.code == 'true' && needs.frontend-build.outputs.runtime_admitted == 'true' }}")
         self.assertNotIn("continue-on-error", backend)
-        required = {"Verify backend with real frontend embed",
-                    "Check current-source unattended recovery on native systemd",
-                    "Check ordinary notification policy and restart"}
+        go_runtime = {"Check current-source unattended recovery on native systemd",
+                      "Check ordinary notification policy and restart"}
+        required = {"Verify backend with real frontend embed"} | go_runtime
         found = {step["name"] for step in backend["steps"] if step["name"] in required}
         self.assertEqual(found, required)
         for step in backend["steps"]:
             if step["name"] in required:
-                self.assertNotIn("if", step)
+                if step["name"] in go_runtime:
+                    self.assertEqual(step.get("if"), "needs.changes.outputs.component_only != 'true'")
+                else:
+                    self.assertNotIn("if", step)
                 self.assertNotIn("continue-on-error", step)
 
     def run_adapters(self, shard: int, failing: str = ""):

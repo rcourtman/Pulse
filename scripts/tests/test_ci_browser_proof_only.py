@@ -463,8 +463,12 @@ class GitTreeScopeTest(unittest.TestCase):
         self.assertEqual(scope["env"], {"BASE_SHA": "${{ github.event.pull_request.base.sha }}",
                                         "TESTED_SHA": "${{ github.sha }}"})
         self.assertEqual(jobs["changes"]["outputs"]["component_only"], "${{ steps.component.outputs.only }}")
-        for name in ("frontend-build", "frontend-unit", "frontend-checks", "frontend", "script-smoke", "scripts-and-build"):
+        for name in ("frontend-build", "frontend-unit", "frontend", "script-smoke", "scripts-and-build"):
             self.assertNotIn("component_only", str(jobs[name]))
+        self.assertNotIn("component_only", str(jobs["frontend-checks"]["if"]))
+        embed_step = next(s for s in jobs["frontend-checks"]["steps"]
+                          if s.get("name") == "Verify backend with real frontend embed")
+        self.assertNotIn("component_only", str(embed_step))
         self.assertEqual(jobs["frontend-unit"]["strategy"], {"fail-fast": False, "matrix": {"shard": [1, 2]}})
         self.assertEqual(jobs["script-smoke"]["strategy"]["matrix"]["shard"], [0, 1])
 
