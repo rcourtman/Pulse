@@ -1239,6 +1239,11 @@ Normal completion, failed download/admission and failed readiness remove only
 the owned archive and sidecar and an empty parent. A deliberate `--archive`
 input and its sidecar are never treated as owned download scratch.
 
+If wget reports a file I/O error while saving the archive or signature,
+name the file that failed and ask the owner to check free space and write
+access before retrying. Stop before extraction. A failed download must
+never be accepted as a signed release.
+
 The piped Proxmox bootstrap downloads its installer, signature and transport
 diagnostic inside a separate owner-only directory. It resolves one exact
 installer URL, requires the existing pinned-key verifier, and admits the

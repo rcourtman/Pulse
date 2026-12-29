@@ -4112,16 +4112,30 @@ download_release_archive() {
         return 1
     fi
 
-    if ! wget -q --timeout=60 --tries=2 -O "$archive_path" "$download_url"; then
-        print_error "Failed to download Pulse release"
-        print_info "This can happen due to network issues or GitHub rate limiting"
-        print_info "You can try downloading manually from: $download_url"
+    # GNU wget reports file I/O errors with exit code 3. Quiet mode hides
+    # the write error, so a full disk otherwise looks like a network issue.
+    local download_status=0
+    local write_help="Check free space and write access, then retry the download."
+    wget -q --timeout=60 --tries=2 -O "$archive_path" "$download_url" || download_status=$?
+    if (( download_status != 0 )); then
+        if (( download_status == 3 )); then
+            print_error "Could not save the Pulse release. $write_help"
+        else
+            print_error "Failed to download Pulse release"
+            print_info "This can happen due to network issues or GitHub rate limiting"
+            print_info "You can try downloading manually from: $download_url"
+        fi
         return 1
     fi
 
-    if ! wget -q --timeout=60 --tries=2 -O "$signature_file" "$signature_url"; then
+    wget -q --timeout=60 --tries=2 -O "$signature_file" "$signature_url" || download_status=$?
+    if (( download_status != 0 )); then
         rm -f "$signature_file" "$archive_path"
-        print_error "Failed to download signature for Pulse release"
+        if (( download_status == 3 )); then
+            print_error "Could not save the Pulse signature. $write_help"
+        else
+            print_error "Failed to download signature for Pulse release"
+        fi
         print_info "Refusing to install without signature verification"
         return 1
     fi

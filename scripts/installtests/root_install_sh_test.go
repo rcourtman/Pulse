@@ -632,6 +632,51 @@ func TestRootInstallScriptReportsSpaceBelowTenGigabytesInMegabytes(t *testing.T)
 	}
 }
 
+func TestRootInstallReleaseDownloadErrors(t *testing.T) {
+	script := `
+set -euo pipefail
+GITHUB_REPO=rcourtman/Pulse
+print_info() { echo "$*"; }
+print_error() { echo "$*"; }
+require_release_signature_verifier() { return 0; }
+verify_release_signature() { echo "unexpected verification"; return 1; }
+wget() {
+    if [[ "${!#}" == *.sshsig ]]; then
+        echo signature-request
+    elif [[ "$failure" == signature ]]; then
+        echo release > "$archive"
+        return 0
+    fi
+    return "$status"
+}
+` + extractRootInstallShellFunction(t, "download_release_archive") + `
+failure=$1 status=$2 archive="$3/release.tar.gz"
+if download_release_archive v6.0.0 amd64 "$archive"; then exit 1; fi
+[[ ! -e "$archive" && ! -e "$archive.sshsig" ]]
+`
+	for _, tc := range []struct{ file, status string }{
+		{"archive", "3"}, {"signature", "3"}, {"archive", "4"}, {"signature", "4"},
+	} {
+		t.Run(tc.file+"-exit-"+tc.status, func(t *testing.T) {
+			out, err := exec.Command("bash", "-c", script, "test", tc.file, tc.status, t.TempDir()).CombinedOutput()
+			if err != nil {
+				t.Fatalf("download failure not handled: %v\n%s", err, out)
+			}
+			msg := string(out)
+			if strings.Contains(msg, "unexpected verification") || strings.Contains(msg, "signature-request") != (tc.file == "signature") {
+				t.Fatalf("continued after a failed download:\n%s", msg)
+			}
+			if tc.status == "3" {
+				if !strings.Contains(msg, "free space") || !strings.Contains(msg, "retry") || strings.Contains(msg, "network issues") {
+					t.Fatalf("missing disk recovery advice:\n%s", msg)
+				}
+			} else if strings.Contains(msg, "free space") || !strings.Contains(msg, "Failed to download") {
+				t.Fatalf("misleading network error:\n%s", msg)
+			}
+		})
+	}
+}
+
 func TestRootInstallScriptUpdateDiskHeadroomRejectsSharedLowSpaceFilesystem(t *testing.T) {
 	script := `
 		set -euo pipefail
