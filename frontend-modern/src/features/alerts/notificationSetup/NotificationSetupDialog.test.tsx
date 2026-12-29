@@ -1,5 +1,5 @@
 import { MemoryRouter, Route } from '@solidjs/router';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationSetupDialog } from './NotificationSetupDialog';
@@ -107,6 +107,54 @@ describe('NotificationSetupDialog', () => {
       'https://discord.com/api/webhooks/1/abc',
     );
     expect(screen.getByRole('button', { name: 'Skip the test' })).toBeTruthy();
+  });
+
+  it('does not verify a topic changed while the test was in flight', async () => {
+    open();
+    press('ntfy');
+    type('Topic', 'on-call');
+    press('Send a test');
+    type('Topic', 'different-topic');
+    await waitFor(() => expect(screen.getByRole('button', { name: /Send .*test/ })).toBeEnabled());
+    expect(screen.queryByText(/Test sent/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'It arrived' })).toBeNull();
+    expect(screen.getByLabelText('Topic')).toHaveValue('different-topic');
+
+    press('Send a test');
+    await screen.findByText(/Test sent/);
+    expect(api.testWebhook).toHaveBeenCalledTimes(2);
+    expect(api.testWebhook.mock.calls[1][0].url).toBe('https://ntfy.sh/different-topic');
+    expect(api.createWebhook).not.toHaveBeenCalled();
+  });
+
+  it('identifies a late refusal as belonging to the earlier settings', async () => {
+    api.testWebhook.mockRejectedValueOnce(
+      Object.assign(new Error('HTTP 400 from previous topic'), { failureClass: 'rejected' }),
+    );
+    open();
+    press('ntfy');
+    type('Topic', 'on-call');
+    press('Send a test');
+    type('Topic', 'different-topic');
+    const result = await screen.findByTestId('destination-test-result');
+    expect(result).toHaveTextContent('Settings changed since this test.');
+    expect(result.querySelector('details pre')).toHaveTextContent('HTTP 400 from previous topic');
+    expect(screen.getByLabelText('Topic')).toHaveValue('different-topic');
+    expect(screen.queryByRole('button', { name: 'It arrived' })).toBeNull();
+  });
+
+  it('keeps a classified refusal in details beside the setup correction', async () => {
+    api.testWebhook.mockRejectedValueOnce(
+      Object.assign(new Error('Destination returned HTTP 400'), { failureClass: 'rejected' }),
+    );
+    open();
+    press('Discord');
+    type('Webhook link', 'https://discord.com/api/webhooks/1/abc');
+    press('Send a test');
+    const result = await screen.findByTestId('destination-test-result');
+    expect(result).toHaveTextContent('Check the destination URL, message format and size limit.');
+    expect(result.querySelector('details pre')).toHaveTextContent('Destination returned HTTP 400');
+    expect(result.querySelectorAll('p')).toHaveLength(1);
   });
 
   it('does not add the place twice when only turning on failed', async () => {

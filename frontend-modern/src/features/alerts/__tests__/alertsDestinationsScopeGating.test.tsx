@@ -48,12 +48,14 @@ vi.mock('@/stores/license', () => ({
   hasFeature: (feature: string) => feature === 'relay',
 }));
 
+const [deliveryEnabled, setDeliveryEnabled] = createSignal(true);
+
 vi.mock('@/stores/alertsActivation', () => ({
   useAlertsActivation: () => ({
     config: () => ({ enabled: true }),
-    activationState: () => 'active',
+    activationState: () => (deliveryEnabled() ? 'active' : 'pending_review'),
     detectionEnabled: () => true,
-    notificationDeliveryEnabled: () => true,
+    notificationDeliveryEnabled: deliveryEnabled,
     isWritingActivation: () => false,
     activate: vi.fn(),
   }),
@@ -121,6 +123,7 @@ function renderDestinations() {
 describe('Alerts destinations and intent-policy write-scope gating', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    setDeliveryEnabled(true);
     syncSessionPresentationPolicy(null);
     vi.mocked(NotificationsAPI.getHealth).mockResolvedValue({
       queue: {
@@ -215,6 +218,87 @@ describe('Alerts destinations and intent-policy write-scope gating', () => {
       'settings:write',
     );
     expect(screen.queryByRole('button', { name: 'Send rehearsal alert' })).toBeNull();
+  });
+
+  it('directs a settings editor to an administrator when only tests are available', async () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read', 'settings:write'],
+    });
+    setDeliveryEnabled(false);
+    vi.mocked(NotificationsAPI.testNotification).mockResolvedValueOnce({
+      status: 'success',
+      deliveryPaused: true,
+    } as never);
+    renderDestinations();
+    expect(await screen.findByText(/Only test messages go out/)).toHaveTextContent(
+      'Ask an administrator to turn on delivery.',
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Test Ops Discord' }));
+    const result = await screen.findByTestId('destination-test-result');
+    expect(result).toHaveTextContent('Ask an administrator to turn on delivery.');
+    expect(result).not.toHaveTextContent('at the top');
+    expect(screen.queryByRole('button', { name: 'Turn on delivery' })).toBeNull();
+  });
+
+  it('keeps three pending test results consistent with confirmed activation', async () => {
+    setDeliveryEnabled(false);
+    vi.mocked(NotificationsAPI.testNotification)
+      .mockResolvedValueOnce({ status: 'success', deliveryPaused: true } as never)
+      .mockResolvedValueOnce({ status: 'success', deliveryPaused: true } as never)
+      .mockRejectedValueOnce(new Error('Apprise is unreachable'));
+    renderDestinations();
+    fireEvent.click(await screen.findByRole('button', { name: 'Test Ops Discord' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send test email' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send test' }));
+    expect(NotificationsAPI.testNotification).toHaveBeenCalledTimes(3);
+    expect(screen.queryAllByTestId('destination-test-result')).toHaveLength(0);
+    setDeliveryEnabled(true);
+
+    await waitFor(() => expect(screen.getAllByTestId('destination-test-result')).toHaveLength(3));
+    expect(screen.getAllByText('Test passed')).toHaveLength(2);
+    expect(screen.getByText('Check your inbox.')).toBeInTheDocument();
+    expect(screen.getByText('Apprise is unreachable')).toBeInTheDocument();
+    expect(screen.queryByText(/Turn on delivery/)).toBeNull();
+  });
+
+  it('trusts a paused test reply over an unchanged local view', async () => {
+    vi.mocked(NotificationsAPI.testNotification).mockResolvedValueOnce({
+      status: 'success',
+      deliveryPaused: true,
+    } as never);
+    renderDestinations();
+    fireEvent.click(await screen.findByRole('button', { name: 'Test Ops Discord' }));
+    expect(await screen.findByTestId('destination-test-result')).toHaveAttribute(
+      'data-test-status',
+      'paused',
+    );
+  });
+
+  it('clears only obsolete pause warnings when the server confirms activation', async () => {
+    setDeliveryEnabled(false);
+    vi.mocked(NotificationsAPI.testNotification)
+      .mockResolvedValueOnce({ status: 'success', deliveryPaused: true } as never)
+      .mockResolvedValueOnce({ status: 'success', deliveryPaused: true } as never)
+      .mockRejectedValueOnce(new Error('Apprise is unreachable'));
+    renderDestinations();
+    expect(screen.getByRole('button', { name: 'Turn on delivery' })).toBeEnabled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Test Ops Discord' }));
+    expect(await screen.findByTestId('destination-test-result')).toHaveTextContent(
+      'Turn on delivery',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Send test email' }));
+    await waitFor(() => expect(screen.getAllByText('Test sent, delivery paused')).toHaveLength(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Send test' }));
+    await screen.findByText('Apprise is unreachable');
+    setDeliveryEnabled(true);
+    expect(screen.queryByText('Test sent, delivery paused')).toBeNull();
+    expect(screen.queryByText('Notifications are paused')).toBeNull();
+    expect(screen.getByTestId('destination-test-result')).toHaveTextContent(
+      'Apprise is unreachable',
+    );
+    setDeliveryEnabled(false);
+    expect(screen.queryByText('Test sent, delivery paused')).toBeNull();
   });
 
   it('splits destination and watchdog editability for partial write-scope tokens', async () => {

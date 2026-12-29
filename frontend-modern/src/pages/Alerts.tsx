@@ -281,11 +281,12 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
   return (
     <div class="space-y-6">
       <PageHeader
+        class="flex-wrap"
         title={headerMeta().title}
         description={headerMeta().description}
         actions={
           <Show when={activeTab() === 'overview' && canToggleNotificationDelivery()}>
-            <label class="flex cursor-pointer items-center gap-3">
+            <label class="flex min-h-11 cursor-pointer items-center gap-3 sm:min-h-0">
               <span class="text-sm font-medium text-base-content">
                 {alertActivationPresentation().label}
               </span>
@@ -299,7 +300,9 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
                     void handleNotificationDeliveryChange(event.currentTarget.checked);
                   }}
                 />
-                <span class={alertActivationPresentation().trackClass}>
+                <span
+                  class={`${alertActivationPresentation().trackClass} peer-focus-visible:outline-solid peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-500`}
+                >
                   <span class={alertActivationPresentation().thumbClass} />
                 </span>
               </span>

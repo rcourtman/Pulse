@@ -1,4 +1,4 @@
-import { createMemo, Show } from 'solid-js';
+import { createMemo, onCleanup, onMount, Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 
 import { Card } from '@/components/shared/Card';
@@ -24,6 +24,29 @@ import {
   useAlertsConfigurationState,
   type AlertsConfigurationSurfaceProps,
 } from './useAlertsConfigurationState';
+
+// Scroll targets must clear the whole fixed bar, including any wrapped
+// validation message. A spacer alone only helps at the end of the page.
+function reserveSaveBarSpace(bar: HTMLDivElement) {
+  onMount(() => {
+    const shell = bar.closest<HTMLElement>('.app-scroll-shell');
+    if (!shell) return;
+    const measure = () => {
+      const inset = shell.getBoundingClientRect().bottom - bar.getBoundingClientRect().top;
+      shell.style.setProperty('--pulse-alert-actions-inset', `${Math.max(0, Math.ceil(inset))}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    observer.observe(shell);
+    window.addEventListener('resize', measure);
+    onCleanup(() => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+      shell.style.removeProperty('--pulse-alert-actions-inset');
+    });
+  });
+}
 
 export function AlertsConfigurationSurface(
   props: AlertsConfigurationSurfaceProps & { requestedRehearsalID?: () => string | undefined },
@@ -134,6 +157,7 @@ export function AlertsConfigurationSurface(
 
       <Show when={showUnsavedChangesBar()}>
         <div
+          ref={reserveSaveBarSpace}
           data-testid="alerts-unsaved-changes-bar"
           data-fixed-bottom-actions=""
           class="fixed inset-x-3 bottom-20 z-30 mx-auto max-w-4xl sm:inset-x-6 xl:bottom-4"
@@ -471,7 +495,7 @@ export function AlertsConfigurationSurface(
       <Show when={showUnsavedChangesBar()}>
         <div
           data-testid="alerts-unsaved-changes-spacer"
-          class="h-52 sm:h-40 xl:h-28"
+          class="h-52 min-h-(--pulse-alert-actions-inset) sm:h-40 xl:h-28"
           aria-hidden="true"
         />
       </Show>

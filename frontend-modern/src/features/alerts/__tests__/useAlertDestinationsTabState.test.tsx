@@ -458,6 +458,8 @@ describe('useAlertDestinationsTabState', () => {
       expect.objectContaining({ id: 'hook-1', service: 'generic' }),
     ]);
 
+    expect(result.emailTestResult()).toEqual({ status: 'success', message: 'Check your inbox.' });
+    expect(result.appriseTestResult()).toEqual({ status: 'success' });
     result.updateApprise({ mode: 'http', serverUrl: 'https://apprise.internal' });
     expect(result.appriseState()).toEqual(
       expect.objectContaining({ mode: 'http', serverUrl: 'https://apprise.internal' }),
@@ -469,7 +471,7 @@ describe('useAlertDestinationsTabState', () => {
     await waitFor(() => expect(NotificationsAPI.getHealth).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(NotificationsAPI.getDeliveryLog).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(AlertsAPI.getEvents).toHaveBeenCalledTimes(2));
-    expect(notificationStore.success).toHaveBeenCalledTimes(2);
+    expect(notificationStore.success).not.toHaveBeenCalled();
     expect(notificationStore.warning).not.toHaveBeenCalled();
     expect(showErrorWithDetail).not.toHaveBeenCalled();
   });
@@ -515,13 +517,13 @@ describe('useAlertDestinationsTabState', () => {
     expect(result.hasLoadError()).toBeFalsy();
     await result.testEmailConfig();
     expect(NotificationsAPI.testNotification).toHaveBeenCalledOnce();
-    expect(notificationStore.warning).toHaveBeenCalledWith(
-      expect.stringContaining('delivery is paused'),
-    );
-    expect(notificationStore.success).not.toHaveBeenCalled();
+    expect(result.emailTestResult()).toEqual({
+      status: 'paused',
+    });
 
     await result.testApprise();
-    expect(notificationStore.warning).toHaveBeenCalledTimes(2);
+    expect(result.appriseTestResult()).toEqual(result.emailTestResult());
+    expect(notificationStore.warning).not.toHaveBeenCalled();
     expect(notificationStore.success).not.toHaveBeenCalled();
   });
 
@@ -637,10 +639,11 @@ describe('useAlertDestinationsTabState', () => {
     setAppriseConfig({ ...buildAppriseConfig(), mode: 'cli', targetsText: '--attach=/etc/passwd' });
     await result.testApprise();
     expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
-    expect(showErrorWithDetail).toHaveBeenCalledWith(
-      'Add at least one Apprise target to test CLI delivery.',
-      undefined,
-    );
+    expect(result.appriseTestResult()).toMatchObject({
+      status: 'error',
+      message: 'Add at least one Apprise target to test CLI delivery.',
+    });
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
 
     vi.mocked(showErrorWithDetail).mockClear();
     setAppriseConfig({
@@ -650,10 +653,11 @@ describe('useAlertDestinationsTabState', () => {
     });
     await result.testApprise();
     expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
-    expect(showErrorWithDetail).toHaveBeenCalledWith(
-      'Apprise server URL must start with http:// or https://.',
-      undefined,
-    );
+    expect(result.appriseTestResult()).toMatchObject({
+      status: 'error',
+      message: 'Apprise server URL must start with http:// or https://.',
+    });
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
 
     vi.mocked(showErrorWithDetail).mockClear();
     setAppriseConfig({
@@ -663,10 +667,11 @@ describe('useAlertDestinationsTabState', () => {
     });
     await result.testApprise();
     expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
-    expect(showErrorWithDetail).toHaveBeenCalledWith(
-      'Apprise server URL cannot include a query string.',
-      undefined,
-    );
+    expect(result.appriseTestResult()).toMatchObject({
+      status: 'error',
+      message: 'Apprise server URL cannot include a query string.',
+    });
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
 
     vi.mocked(showErrorWithDetail).mockClear();
     setAppriseConfig({
@@ -680,10 +685,12 @@ describe('useAlertDestinationsTabState', () => {
     });
     await result.testApprise();
     expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
-    expect(showErrorWithDetail).toHaveBeenCalledWith(
-      'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
-      undefined,
-    );
+    expect(result.appriseTestResult()).toMatchObject({
+      status: 'error',
+      message:
+        'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
+    });
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
 
     cleanup();
   });
@@ -728,19 +735,22 @@ describe('useAlertDestinationsTabState', () => {
     setEmailConfig({ ...emailConfig(), from: '' });
     await result.testEmailConfig();
     expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
-    expect(showErrorWithDetail).toHaveBeenCalledWith(
-      'Enter a From address. Without one, no alert email can be sent.',
-      undefined,
-    );
+    expect(result.emailTestResult()).toMatchObject({
+      status: 'error',
+      message: 'Enter a From address. Without one, no alert email can be sent.',
+    });
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
 
     vi.mocked(showErrorWithDetail).mockClear();
     setEmailConfig({ ...emailConfig(), from: 'pulse@example.com', server: 'smtp.other.example' });
     await result.testEmailConfig();
     expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
-    expect(showErrorWithDetail).toHaveBeenCalledWith(
-      'Changing the SMTP server, port, or turning off encryption requires entering the password again.',
-      undefined,
-    );
+    expect(result.emailTestResult()).toMatchObject({
+      status: 'error',
+      message:
+        'Changing the SMTP server, port, or turning off encryption requires entering the password again.',
+    });
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
 
     vi.mocked(showErrorWithDetail).mockClear();
     setEmailConfig({
@@ -813,7 +823,7 @@ describe('useAlertDestinationsTabState', () => {
       else result.markEmailTestResultEdited();
       await retest;
       expect(banner()?.status).toBe('success');
-      expect(notificationStore.success).toHaveBeenCalledOnce();
+      expect(notificationStore.success).not.toHaveBeenCalled();
     },
   );
 
@@ -883,6 +893,9 @@ describe('useAlertDestinationsTabState', () => {
     });
     await result.testApprise();
     expect(result.appriseTestResult()?.status).toBe('paused');
+
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
+    expect(notificationStore.warning).not.toHaveBeenCalled();
 
     // Editing Apprise clears the paused/passing banner so unverified edits never show as tested.
     result.updateApprise({ targetsText: 'discord://token' });

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import {
   ALERT_DESTINATION_ALL_SEVERITIES_LABEL,
+  beginAlertDestinationTest,
   createAlertDestinationTestErrorResult,
+  createAlertDestinationTestSentResult,
   markAlertDestinationTestResultEdited,
   normalizeAlertDestinationTestFailureClass,
   ALERT_DESTINATION_CRITICAL_ONLY_LABEL,
@@ -30,11 +32,9 @@ import {
   ALERT_DESTINATIONS_APPRISE_PANEL_TITLE,
   ALERT_DESTINATIONS_APPRISE_TARGETS_PLACEHOLDER,
   ALERT_DESTINATIONS_APPRISE_TEST_FAILURE,
-  ALERT_DESTINATIONS_APPRISE_TEST_SUCCESS,
   ALERT_DESTINATIONS_EMAIL_OFF_MESSAGE,
   ALERT_DESTINATIONS_EMAIL_PANEL_TITLE,
   ALERT_DESTINATIONS_EMAIL_TEST_FAILURE,
-  ALERT_DESTINATIONS_EMAIL_TEST_SUCCESS,
   ALERT_DESTINATIONS_LOAD_ERROR_RISK_NOTICE,
   ALERT_DESTINATIONS_RETRYING_LABEL,
   ALERT_DESTINATIONS_RETRY_LABEL,
@@ -50,7 +50,6 @@ import {
   getAlertDestinationsDeliveryLogLoading,
   getAlertDestinationsHeldEventsLoading,
   getAlertDestinationsHeldEventsUnavailable,
-  getAlertDestinationsTestPausedWarning,
   getAlertDestinationsAppriseApiKeyIssue,
   getAlertDestinationsAppriseServerUrlIssue,
   getAlertDestinationsAppriseServerUrlNotice,
@@ -58,7 +57,6 @@ import {
   getAlertDestinationsAppriseTestLabel,
   getAlertDestinationsAppriseTestError,
   getAlertDestinationsAppriseTestFailure,
-  getAlertDestinationsAppriseTestSuccess,
   getAlertDestinationsAppriseValidationError,
   isValidAppriseServerUrl,
   getAlertDestinationsConfigLoadError,
@@ -74,7 +72,6 @@ import {
   getAlertDestinationsDeliveryRetryConfirmation,
   getAlertDestinationsDeliveryRetryLabel,
   getAlertDestinationsEmailTestFailure,
-  getAlertDestinationsEmailTestSuccess,
   getAlertDestinationSeverityLabel,
   getAlertDestinationsLoadErrorBanner,
   getAlertDestinationsRetryLabel,
@@ -140,13 +137,9 @@ describe('alertDestinationsPresentation', () => {
     expect(getAlertDestinationsAppriseValidationError('missingServerUrl')).toBe(
       ALERT_DESTINATIONS_APPRISE_MISSING_SERVER_URL_ERROR,
     );
-    expect(ALERT_DESTINATIONS_EMAIL_TEST_SUCCESS).toBe('Test email sent. Check your inbox.');
     expect(ALERT_DESTINATIONS_EMAIL_TEST_FAILURE).toBe('Unable to send the test email.');
-    expect(getAlertDestinationsEmailTestSuccess()).toBe('Test email sent. Check your inbox.');
     expect(getAlertDestinationsEmailTestFailure()).toBe('Unable to send the test email.');
-    expect(ALERT_DESTINATIONS_APPRISE_TEST_SUCCESS).toBe('Test Apprise notification sent.');
     expect(ALERT_DESTINATIONS_APPRISE_TEST_FAILURE).toBe('Unable to send the test notification.');
-    expect(getAlertDestinationsAppriseTestSuccess()).toBe('Test Apprise notification sent.');
     expect(getAlertDestinationsAppriseTestFailure()).toBe('Unable to send the test notification.');
   });
 
@@ -593,12 +586,38 @@ describe('alert destinations delivery log copy', () => {
     }
   });
 
-  it('warns that a passing test does not mean live alerts flow while delivery is paused', () => {
-    const warning = getAlertDestinationsTestPausedWarning();
-    expect(warning).toContain('Test sent');
-    expect(warning).toContain('delivery is paused');
-    expect(warning).toContain('real alerts are not being sent');
+  it('applies a confirmed change during a test and preserves a pause reported during loading', () => {
+    let enabled: boolean | null = null;
+    const loading = beginAlertDestinationTest('webhook', () => enabled);
+    enabled = true;
+    expect(loading.sent(true)).toEqual({ status: 'paused' });
+
+    const beforePause = beginAlertDestinationTest('email', () => enabled);
+    enabled = false;
+    expect(beforePause.sent()).toEqual({ status: 'paused' });
+
+    const beforeResume = beginAlertDestinationTest('email', () => enabled);
+    enabled = true;
+    expect(beforeResume.sent(true)).toEqual({ status: 'success', message: 'Check your inbox.' });
   });
+
+  it('only adds a next step to a successful test when there is one', () => {
+    expect(createAlertDestinationTestSentResult('email', false)).toEqual({
+      status: 'success',
+      message: 'Check your inbox.',
+    });
+    expect(createAlertDestinationTestSentResult('webhook')).toEqual({ status: 'success' });
+    expect(createAlertDestinationTestSentResult('apprise', false)).toEqual({ status: 'success' });
+  });
+
+  it.each(['email', 'apprise', 'webhook'] as const)(
+    'warns that live alerts are off after a successful %s test while paused',
+    (type) => {
+      expect(createAlertDestinationTestSentResult(type, true)).toEqual({
+        status: 'paused',
+      });
+    },
+  );
 });
 
 describe('alert destinations delivery paused copy', () => {
@@ -610,28 +629,34 @@ describe('alert destinations delivery paused copy', () => {
       const description = getAlertDestinationsDeliveryPausedDescription(reason);
       // The whole point of the card: say that nothing reaches the destinations,
       // and that a passing test is not evidence delivery works.
-      expect(description).toContain('none of them will be sent to the destinations below');
-      expect(description).toContain('Test messages bypass the pause');
+      expect(description).toContain('Only test messages go out.');
+      expect(description).not.toContain('Notification delivery is turned off.');
     }
 
     expect(getAlertDestinationsDeliveryPausedDescription('detection_off')).toContain(
-      'Alerts are switched off',
+      'Alert detection is off.',
     );
     // With alerts off nothing new is detected, so no surface may claim it is.
     expect(getAlertDestinationsDeliveryPausedDescription('detection_off')).not.toContain(
       'still detecting',
     );
     expect(getAlertDestinationsDeliveryPausedDescription('detection_off', 'overview')).toBe(
-      'Alerts are switched off in the alert configuration. Pulse is not raising new alerts while they are switched off, so nobody is being notified.',
+      'Alert detection is off.',
     );
     // Pending delivery covers a fresh install and a deliberate switch-off, so
     // the cause claims only that delivery is off, never that it was never on.
     expect(getAlertDestinationsDeliveryPausedDescription('not_activated', 'overview')).toBe(
-      'Notification delivery is turned off. Pulse is still detecting the alerts below, but nobody is being notified about them.',
+      'Pulse still detects alerts.',
+    );
+    expect(getAlertDestinationsDeliveryPausedDescription('snoozed', 'overview')).toBe(
+      'Delivery is snoozed. Pulse still detects alerts.',
+    );
+    expect(getAlertDestinationsDeliveryPausedDescription('detection_off', 'overview', false)).toBe(
+      'Alert detection is off. Ask an administrator to turn on delivery.',
     );
     expect(getAlertDestinationsDeliveryPausedDescription('snoozed')).toContain('snoozed');
-    expect(getAlertDestinationsDeliveryPausedDescription('not_activated')).toContain(
-      'Notification delivery is turned off.',
+    expect(getAlertDestinationsDeliveryPausedDescription('not_activated')).toBe(
+      'Pulse still detects alerts. Only test messages go out.',
     );
     for (const locale of ['de', 'es'] as const) {
       setActiveLocale(locale);

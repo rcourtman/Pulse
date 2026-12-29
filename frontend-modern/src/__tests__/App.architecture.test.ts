@@ -664,6 +664,14 @@ describe('mobile bottom navigation clearance', () => {
     expect(appStylesSource).toContain(NAV_HEIGHT_VARIABLE);
   });
 
+  it('keeps scroll targets above both the mobile bar and a taller alert Save bar', () => {
+    const styles = appStylesSource.replace(/\s+/g, ' ');
+    expect(styles).toContain('scroll-padding-bottom: var(--pulse-alert-actions-inset, 0px)');
+    expect(styles).toMatch(
+      /scroll-padding-bottom: max\(\s*var\(--pulse-mobile-nav-height, 0px\),\s*var\(--pulse-alert-actions-inset, 0px\)\s*\)/,
+    );
+  });
+
   it('keeps every consumer reading that property instead of its own copy', () => {
     // The Assistant panel, its backdrop, the star banner and both halves of
     // the former filter-popover docking rule each carried their own

@@ -71,7 +71,10 @@ import {
   ALERT_DESTINATION_RESOURCE_TAG_HELP,
   type AlertDestinationTestResult,
 } from '@/utils/alertDestinationsPresentation';
-import { AlertDestinationTestResultBanner } from './AlertDestinationTestResultBanner';
+import {
+  AlertDestinationTestResultBanner,
+  createDestinationTestFocus,
+} from './AlertDestinationTestResultBanner';
 import { DestinationSeveritySelect } from './DestinationSeveritySelect';
 
 type SetterLike<T> = (value: T | ((prev: T) => T)) => T;
@@ -153,6 +156,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
   };
 
   const isTestingForm = () => props.testing === (props.editingId() || 'temp-new-webhook');
+  const testFocus = createDestinationTestFocus(isTestingForm);
   const urlIssue = () => getAlertWebhookUrlIssue(props.formData().url, props.formData().service);
   const urlNotice = () =>
     getAlertWebhookUrlNotice(
@@ -751,6 +755,8 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
       <Show when={props.testResult?.()}>
         {(result) => (
           <AlertDestinationTestResultBanner
+            destinationType="webhook"
+            focus={testFocus}
             result={result()}
             destinationLabel={props.formData().name.trim() || 'webhook'}
             onDismiss={props.onDismissTestResult}
@@ -765,6 +771,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
         <Show when={props.formData().url.trim() && props.formData().name.trim()}>
           <button
             type="button"
+            ref={testFocus.setButton}
             onClick={props.testWebhookForm}
             disabled={Boolean(props.testing) || !canSubmitOrTest()}
             aria-busy={isTestingForm()}

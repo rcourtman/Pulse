@@ -9,21 +9,16 @@ import {
 
 import { NotificationsAPI, type AppriseConfig, type Webhook } from '@/api/notifications';
 import type { Setter } from 'solid-js';
-import { notificationStore } from '@/stores/notifications';
 import { logger } from '@/utils/logger';
-import { showErrorWithDetail } from '@/utils/toast';
 import { getOrgID } from '@/utils/apiClient';
 import {
+  beginAlertDestinationTest,
   clampAppriseTimeoutSeconds,
-  createAlertDestinationTestErrorResult,
   getAlertDestinationsAppriseApiKeyIssue,
   getAlertDestinationsAppriseServerUrlIssue,
   getAlertDestinationsAppriseTestFailure,
-  getAlertDestinationsAppriseTestSuccess,
   getAlertDestinationsAppriseValidationError,
   getAlertDestinationsEmailTestFailure,
-  getAlertDestinationsEmailTestSuccess,
-  getAlertDestinationsTestPausedWarning,
   markAlertDestinationTestResultEdited,
   type AlertDestinationTestResult,
 } from '@/utils/alertDestinationsPresentation';
@@ -56,7 +51,10 @@ export interface AlertDestinationsTabStateProps {
   setWebhooks?: Setter<Webhook[]>;
 }
 
-export function useAlertDestinationsTabState(props: AlertDestinationsTabStateProps) {
+export function useAlertDestinationsTabState(
+  props: AlertDestinationsTabStateProps,
+  deliveryEnabled?: Accessor<boolean | null>,
+) {
   const org = getOrgID() || 'default';
   const requestOptions = { expectedOrgID: org, retry: false } as const;
   let disposed = false;
@@ -94,6 +92,7 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
     webhooks: props.webhooks,
     setWebhooks: props.setWebhooks,
     autoLoad: props.webhooks === undefined,
+    deliveryEnabled,
   });
 
   const isLoading = createMemo(
@@ -128,14 +127,13 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
   function destinationTest(
     type: 'email' | 'apprise',
     buildConfig: () => AppriseConfig | Record<string, unknown>,
-    success: () => string,
     failure: () => string,
   ) {
     const [testing, setTesting] = createSignal(false);
     const [result, setResult] = createSignal<AlertDestinationTestResult | null>(null);
-    let pending: { edited: boolean } | null = null;
+    let pending: ReturnType<typeof beginAlertDestinationTest> | null = null;
     const edited = () => {
-      if (pending) pending.edited = true;
+      pending?.edit();
       setResult(markAlertDestinationTestResultEdited);
     };
     const clear = () => {
@@ -145,7 +143,7 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
     const test = async () => {
       if (!isCurrentReader() || hasLoadError() || isLoading() || testing()) return;
       clear();
-      const active = { edited: false };
+      const active = beginAlertDestinationTest(type, deliveryEnabled);
       pending = active;
       setTesting(true);
       try {
@@ -153,22 +151,12 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
           { type, config: buildConfig() },
           requestOptions,
         );
-        if (!isCurrentReader() || pending !== active || active.edited) return;
-        const message = response.deliveryPaused
-          ? getAlertDestinationsTestPausedWarning()
-          : success();
-        setResult({ status: response.deliveryPaused ? 'paused' : 'success', message });
-        if (response.deliveryPaused) notificationStore.warning(message);
-        else notificationStore.success(message);
+        if (!isCurrentReader() || pending !== active) return;
+        setResult(active.sent(response.deliveryPaused));
       } catch (error) {
         if (!isCurrentReader() || pending !== active) return;
         logger.error(failure(), error);
-        const message = error instanceof Error ? error.message : failure();
-        const detail = (error as Error & { detail?: string })?.detail;
-        const failureClass = (error as Error & { failureClass?: string })?.failureClass;
-        const diagnostic = createAlertDestinationTestErrorResult(message, detail, failureClass);
-        setResult(active.edited ? markAlertDestinationTestResultEdited(diagnostic) : diagnostic);
-        if (!active.edited) showErrorWithDetail(message, detail);
+        setResult(active.failed(error, failure()));
       } finally {
         if (pending === active) pending = null;
         if (isCurrentReader()) setTesting(false);
@@ -207,7 +195,6 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
 
       return buildEmailConfigPayload(draft) as unknown as Record<string, unknown>;
     },
-    getAlertDestinationsEmailTestSuccess,
     getAlertDestinationsEmailTestFailure,
   );
 
@@ -242,7 +229,6 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
 
       return config;
     },
-    getAlertDestinationsAppriseTestSuccess,
     getAlertDestinationsAppriseTestFailure,
   );
 

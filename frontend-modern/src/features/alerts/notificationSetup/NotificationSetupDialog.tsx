@@ -4,14 +4,17 @@ import CheckCircle2Icon from 'lucide-solid/icons/check-circle-2';
 import X from 'lucide-solid/icons/x';
 
 import { NotificationsAPI, type EmailProvider } from '@/api/notifications';
-import { AlertDestinationTestResultBanner } from '@/components/Alerts/AlertDestinationTestResultBanner';
+import {
+  AlertDestinationTestResultBanner,
+  createDestinationTestFocus,
+} from '@/components/Alerts/AlertDestinationTestResultBanner';
 import { Button } from '@/components/shared/Button';
 import { Dialog } from '@/components/shared/Dialog';
 import { controlClass, formField, formHelpText, labelClass } from '@/components/shared/Form';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { eventBus } from '@/stores/events';
 import {
-  createAlertDestinationTestErrorResult,
+  beginAlertDestinationTest,
   getAlertDestinationSeverityLabel,
   getAlertEmailTestGuidance,
   type AlertDestinationTestResult,
@@ -56,6 +59,8 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
   const [busy, setBusy] = createSignal(false);
   const [saved, setSaved] = createSignal(false);
   const [testResult, setTestResult] = createSignal<AlertDestinationTestResult>();
+  const testFocus = createDestinationTestFocus(busy);
+  let pendingTest: ReturnType<typeof beginAlertDestinationTest> | undefined;
   const [problem, setProblem] = createSignal<string>();
   let heading: HTMLHeadingElement | undefined;
 
@@ -148,6 +153,7 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
   };
 
   const edited = () => {
+    pendingTest?.edit();
     setTestResult(undefined);
     setProblem(undefined);
   };
@@ -157,9 +163,12 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
     const blocked = issue();
     if (blocked) return setProblem(blocked);
     setBusy(true);
-    edited();
+    setProblem(undefined);
+    setTestResult(undefined);
+    const chosen = service();
+    const test = beginAlertDestinationTest(chosen ? 'webhook' : 'email');
+    pendingTest = test;
     try {
-      const chosen = service();
       if (chosen) {
         await NotificationsAPI.testWebhook(
           buildSetupWebhook(chosen, values(), severity() === 'critical'),
@@ -174,21 +183,14 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
           requestOptions,
         );
       }
-      if (current()) setTestResult({ status: 'success', message: 'Pulse sent a test message.' });
+      // In setup, turning on delivery is a separate step after the test.
+      if (current()) setTestResult(test.sent() ?? undefined);
     } catch (error) {
-      if (!current()) return;
-      const { message, detail, failureClass } = error as Error & {
-        detail?: string;
-        failureClass?: string;
-      };
-      setTestResult(
-        createAlertDestinationTestErrorResult(
-          message || 'The test message was not sent.',
-          detail,
-          failureClass,
-        ),
-      );
+      if (current()) {
+        setTestResult(test.failed(error, 'The test message was not sent.') ?? undefined);
+      }
     } finally {
+      pendingTest = undefined;
       if (current()) setBusy(false);
     }
   };
@@ -400,31 +402,32 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
               )}
             </Show>
             <Problem />
-            <div aria-live="polite">
-              <Show when={testResult()}>
-                {(result) => (
-                  <Show
-                    when={result().status === 'success'}
-                    fallback={
-                      <AlertDestinationTestResultBanner
-                        result={result()}
-                        guidance={
-                          place() === 'email' ? getAlertEmailTestGuidance(result()) : undefined
-                        }
-                      />
-                    }
+            <Show when={testResult()}>
+              {(result) => (
+                <Show
+                  when={result().status === 'success'}
+                  fallback={
+                    <AlertDestinationTestResultBanner
+                      focus={testFocus}
+                      destinationType={place() === 'email' ? 'email' : 'webhook'}
+                      result={result()}
+                      guidance={
+                        place() === 'email' ? getAlertEmailTestGuidance(result()) : undefined
+                      }
+                    />
+                  }
+                >
+                  <div
+                    ref={testFocus.setBanner}
+                    role="status"
+                    class="flex items-start gap-2 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2.5 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-100"
                   >
-                    <p class="flex items-start gap-2 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2.5 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-100">
-                      <CheckCircle2Icon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                      <span>
-                        Test sent. Check {service()?.name ?? 'your inbox'}. If nothing arrives,
-                        check what you entered and send another.
-                      </span>
-                    </p>
-                  </Show>
-                )}
-              </Show>
-            </div>
+                    <CheckCircle2Icon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    <span>Test sent. Check {service()?.name ?? 'your inbox'}.</span>
+                  </div>
+                </Show>
+              )}
+            </Show>
           </Match>
 
           <Match when={step() === 'turn-on'}>
@@ -521,6 +524,7 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
               variant={testResult()?.status === 'success' ? 'secondary' : 'primary'}
               class="min-h-11 sm:min-h-9"
               disabled={busy()}
+              ref={testFocus.setButton}
               onClick={() => void sendTest()}
             >
               {busy() ? 'Sending…' : testResult() ? 'Send another test' : 'Send a test'}

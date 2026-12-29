@@ -6252,6 +6252,17 @@ as alert webhooks. The rules now live in `pkg/securityutil/webhook_url_redaction
 Proof: `internal/api/platform_connection_secret_address_test.go`,
 `pkg/audit/webhook_redaction_test.go`.
 
+### Test results reflect who can activate delivery (29 December 2026)
+
+A settings editor can test a notification destination without authority
+to change alert policy. When the server reports `deliveryPaused`, use
+`sessionCanWriteAlertPolicy()` and the read-only policy to decide whether
+to point to the activation button or ask an administrator. The translated
+instructions confer no additional permission. Keep the pause warning until
+delivery is confirmed active or the test is dismissed or superseded.
+`alertsDestinationsScopeGating.test.tsx` covers the split permissions and
+the transition back to live delivery.
+
 ### Tighter token and role checks (24 December 2026)
 
 - `ensureAdminSession`, `ensureOrgAdminSession` and `requestCarriesInstanceAuthority`

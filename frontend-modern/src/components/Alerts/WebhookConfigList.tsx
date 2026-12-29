@@ -21,7 +21,10 @@ import {
   type AlertDestinationTestResult,
 } from '@/utils/alertDestinationsPresentation';
 
-import { AlertDestinationTestResultBanner } from './AlertDestinationTestResultBanner';
+import {
+  AlertDestinationTestResultBanner,
+  createDestinationTestFocus,
+} from './AlertDestinationTestResultBanner';
 import type { WebhookListError } from './useWebhookConfigState';
 
 interface WebhookConfigListProps {
@@ -117,6 +120,7 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
       <For each={props.webhooks.map((hook) => hook.id)}>
         {(_, index) => {
           const webhook = () => props.webhooks[index()];
+          const testFocus = createDestinationTestFocus(() => props.testing === webhook().id);
           let deleteButton: HTMLButtonElement | undefined;
           let cancelButton: HTMLButtonElement | undefined;
           const cancel = () => {
@@ -199,6 +203,8 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
               >
                 {(result) => (
                   <AlertDestinationTestResultBanner
+                    destinationType="webhook"
+                    focus={testFocus}
                     class="mt-3"
                     result={result()}
                     destinationLabel={webhook().name}
@@ -218,6 +224,7 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
                       <>
                         <button
                           type="button"
+                          ref={testFocus.setButton}
                           aria-label={`${getAlertWebhookTestLabel(props.testing === webhook().id)} ${webhook().name}`}
                           aria-busy={props.testing === webhook().id}
                           aria-describedby={webhook().enabled ? undefined : disabledHintId}

@@ -8,8 +8,7 @@ export const ES_MESSAGE_OVERRIDES = {
   'pricing.handoff.title.publicPricing': 'Redirigiendo a precios',
   'pricing.handoff.title.pulseAccount': 'Redirigiendo a Pulse Account',
   'alerts.activation.switchLabel': 'Enviar notificaciones',
-  'alerts.activation.toast.activated':
-    'Notificaciones activadas. Ahora recibirás avisos cuando se detecten problemas.',
+  'alerts.activation.toast.activated': 'Notificaciones activadas.',
   'alerts.activation.toast.activateFailed':
     'No se pudieron activar las notificaciones. Inténtalo de nuevo.',
   'alerts.activation.toast.deactivated':
@@ -91,8 +90,6 @@ export const ES_MESSAGE_OVERRIDES = {
   'alerts.overview.notification.resumeFailed': 'No se pudieron reanudar las notificaciones',
   'alerts.overview.notification.snoozed': 'Alerta pospuesta hasta {until}',
   'alerts.overview.notification.snoozeFailed': 'No se pudo posponer la alerta',
-  'alerts.overview.paused.description':
-    'Activa las alertas para reanudar la monitorización y desbloquear las pestañas de configuración',
   'alerts.overview.paused.title': 'Las alertas están pausadas',
   'alerts.overview.section.activeAlerts': 'Alertas activas',
   'alerts.overview.summary.warning': 'Avisos: {count}',
@@ -100,18 +97,17 @@ export const ES_MESSAGE_OVERRIDES = {
   'alerts.delivery.paused.title': 'Las notificaciones están en pausa',
   'alerts.delivery.paused.action': 'Activar el envío',
   'alerts.delivery.paused.setupLink': 'Configurar adónde van las alertas',
-  'alerts.delivery.paused.reason.detectionOff':
-    'Las alertas están desactivadas en la configuración de alertas.',
   'alerts.delivery.paused.reason.snoozed': 'El envío de notificaciones está pospuesto.',
-  'alerts.delivery.paused.reason.notActivated': 'El envío de notificaciones está desactivado.',
-  'alerts.delivery.paused.consequence.destinations':
-    'Pulse sigue detectando alertas, pero ninguna se enviará a los destinos de abajo. Los mensajes de prueba omiten la pausa, así que una prueba correcta no significa que las alertas reales lleguen.',
-  'alerts.delivery.paused.consequence.destinationsDetectionOff':
-    'Mientras las alertas estén desactivadas, Pulse no genera alertas nuevas y ninguna se enviará a los destinos de abajo. Los mensajes de prueba omiten la pausa, así que una prueba correcta no significa que las alertas reales lleguen.',
-  'alerts.delivery.paused.consequence.overview':
-    'Pulse sigue detectando las alertas de abajo, pero nadie recibe avisos sobre ellas.',
-  'alerts.delivery.paused.consequence.overviewDetectionOff':
-    'Mientras las alertas estén desactivadas, Pulse no genera alertas nuevas y nadie recibe avisos.',
+  'alerts.delivery.paused.detectionOn': 'Pulse sigue detectando alertas.',
+  'alerts.delivery.paused.detectionOff': 'La detección de alertas está desactivada.',
+  'alerts.delivery.paused.testsOnly': 'Solo se envían mensajes de prueba.',
+  'alerts.delivery.paused.testSent': 'Prueba enviada, envío en pausa',
+  'alerts.delivery.test.dismiss': 'Cerrar',
+  'alerts.delivery.test.dismissResult': 'Cerrar el resultado de la prueba',
+  'alerts.delivery.test.dismissFor': 'Cerrar el resultado de la prueba de {destination}',
+  'alerts.delivery.paused.testAction':
+    'Selecciona «Activar el envío» en la parte superior de la página.',
+  'alerts.delivery.paused.askAdmin': 'Pide a un administrador que active el envío.',
   'alerts.overview.removeDockerHost.label': 'Quitar host',
   'alerts.overview.removeDockerHost.online':
     '{name} vuelve a enviar informes, así que no se ha quitado.',

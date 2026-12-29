@@ -189,13 +189,16 @@ describe('i18n foundation', () => {
       'alerts.delivery.paused.title',
       'alerts.delivery.paused.action',
       'alerts.delivery.paused.setupLink',
-      'alerts.delivery.paused.reason.detectionOff',
       'alerts.delivery.paused.reason.snoozed',
-      'alerts.delivery.paused.reason.notActivated',
-      'alerts.delivery.paused.consequence.destinations',
-      'alerts.delivery.paused.consequence.destinationsDetectionOff',
-      'alerts.delivery.paused.consequence.overview',
-      'alerts.delivery.paused.consequence.overviewDetectionOff',
+      'alerts.delivery.paused.detectionOn',
+      'alerts.delivery.paused.detectionOff',
+      'alerts.delivery.paused.testsOnly',
+      'alerts.delivery.paused.testSent',
+      'alerts.delivery.test.dismiss',
+      'alerts.delivery.test.dismissResult',
+      'alerts.delivery.test.dismissFor',
+      'alerts.delivery.paused.testAction',
+      'alerts.delivery.paused.askAdmin',
       'alerts.overview.action.moreActions',
       'alerts.overview.action.lessActions',
     ] as const;
@@ -515,16 +518,14 @@ describe('i18n foundation', () => {
     }
   });
 
-  // Switching delivery off stores the same pending state as a fresh install,
-  // so the paused banner may say delivery is off but never that it was never on.
-  it('describes pending notification delivery as off, not as never turned on', () => {
-    expect(I18N_MESSAGES.en['alerts.delivery.paused.reason.notActivated']).toBe(
-      'Notification delivery is turned off.',
-    );
-    for (const locale of ['en', 'de', 'es'] as const) {
-      expect(I18N_MESSAGES[locale]['alerts.delivery.paused.reason.notActivated']).not.toMatch(
-        /yet|noch nicht|aún no/i,
-      );
+  // A fresh install and an intentional pause share the same pending state.
+  it('describes the present state without assuming delivery was never on', () => {
+    expect(I18N_MESSAGES.en['alerts.delivery.paused.title']).toBe('Notifications are paused');
+    for (const locale of SUPPORTED_LOCALES) {
+      const messages = I18N_MESSAGES[locale];
+      expect(
+        `${messages['alerts.delivery.paused.title']} ${messages['alerts.delivery.paused.detectionOn']}`,
+      ).not.toMatch(/yet|noch nicht|aún no|pas encore/i);
     }
   });
 

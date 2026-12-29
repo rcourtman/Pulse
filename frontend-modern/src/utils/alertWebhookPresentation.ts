@@ -164,7 +164,6 @@ export const ALERT_WEBHOOK_CANCEL_LABEL = 'Cancel';
 const ALERT_WEBHOOK_TEST_LABEL = 'Test';
 const ALERT_WEBHOOK_TESTING_LABEL = 'Testing…';
 const ALERT_WEBHOOK_TESTING_ASCII_LABEL = 'Testing...';
-export const ALERT_WEBHOOK_TEST_SUCCESS = 'Test webhook sent successfully!';
 export const ALERT_WEBHOOK_TEST_FAILURE = 'Failed to send test webhook';
 const ALERT_WEBHOOKS_SECTION_TITLE = 'Webhooks';
 const ALERT_WEBHOOKS_SECTION_DESCRIPTION =
@@ -1106,10 +1105,6 @@ export function getAlertWebhookTestLabel(isTesting: boolean, ascii = false) {
 
 export function getAlertWebhookSubmitLabel(isEditing: boolean) {
   return isEditing ? ALERT_WEBHOOK_UPDATE_LABEL : ALERT_WEBHOOK_ADD_LABEL;
-}
-
-export function getAlertWebhookTestSuccess() {
-  return ALERT_WEBHOOK_TEST_SUCCESS;
 }
 
 export function getAlertWebhookTestFailure() {

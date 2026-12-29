@@ -2490,6 +2490,48 @@ describe('webhook test/save parity', () => {
   });
 
   describe('inline test result diagnostics', () => {
+    it('returns focus after testing and dismissal without taking it from another control', async () => {
+      const hook = makeWebhook({ id: 'wh-1', name: 'Ops' });
+      const [testing, setTesting] = createSignal<string | null>(null);
+      const [passed, setPassed] = createSignal(false);
+      render(() => (
+        <WebhookConfig
+          webhooks={[hook]}
+          onAdd={vi.fn()}
+          onUpdate={vi.fn()}
+          onDelete={vi.fn()}
+          onTest={(id) => setTesting(id)}
+          testing={testing()}
+          testResults={passed() ? { 'wh-1': { status: 'success' } } : {}}
+          onDismissTestResult={() => setPassed(false)}
+        />
+      ));
+
+      const test = screen.getByRole('button', { name: 'Test Ops' });
+      vi.spyOn(test, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 80, 44));
+      test.focus();
+      fireEvent.click(test);
+      expect(test).toBeDisabled();
+      test.blur();
+      setPassed(true);
+      setTesting(null);
+      await waitFor(() => expect(test).toHaveFocus());
+
+      const dismiss = screen.getByRole('button', { name: 'Dismiss test result for Ops' });
+      dismiss.focus();
+      fireEvent.click(dismiss);
+      expect(screen.queryByTestId('destination-test-result')).toBeNull();
+      expect(test).toHaveFocus();
+
+      fireEvent.click(test);
+      const edit = screen.getByRole('button', { name: 'Edit Ops' });
+      edit.focus();
+      setPassed(true);
+      setTesting(null);
+      expect(screen.getByText('Test passed')).toBeTruthy();
+      expect(edit).toHaveFocus();
+    });
+
     it('moves a webhook test failure from the card into the edit form, marks edits stale, and clears on cancel after edit', async () => {
       const hook = makeWebhook({ id: 'wh-diag', name: 'Discord Ops' });
       const onDismissTestResult = vi.fn();

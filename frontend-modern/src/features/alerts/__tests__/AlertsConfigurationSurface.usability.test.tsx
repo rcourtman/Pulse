@@ -88,6 +88,46 @@ describe('AlertsConfigurationSurface action accessibility', () => {
     stateMock.saveError.mockReturnValue(null);
   });
 
+  it('reserves the measured save bar while editing and releases it on discard', () => {
+    const [dirty, setDirty] = createSignal(true);
+    let resize: () => void = () => {};
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resize = callback;
+        }
+        observe() {}
+        disconnect = disconnect;
+      },
+    );
+    try {
+      render(() => (
+        <div class="app-scroll-shell">
+          <AlertsConfigurationSurface {...baseProps()} hasUnsavedChanges={dirty} />
+        </div>
+      ));
+      const bar = screen.getByTestId('alerts-unsaved-changes-bar');
+      const shell = bar.closest<HTMLElement>('.app-scroll-shell')!;
+      const inset = () => shell.style.getPropertyValue('--pulse-alert-actions-inset');
+      shell.getBoundingClientRect = () => new DOMRect(0, 0, 320, 740);
+      bar.getBoundingClientRect = () => new DOMRect(12, 560, 296, 100);
+      resize();
+      expect(inset()).toBe('180px');
+      bar.getBoundingClientRect = () => new DOMRect(12, 500.5, 296, 159.5);
+      resize();
+      expect(inset()).toBe('240px');
+      setDirty(false);
+      expect(inset()).toBe('');
+      expect(disconnect).toHaveBeenCalled();
+      window.dispatchEvent(new Event('resize'));
+      expect(inset()).toBe('');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('gives Save Changes and Discard buttons touch-safe mobile targets and focus-visible rings', () => {
     render(() => <AlertsConfigurationSurface {...baseProps()} />);
 

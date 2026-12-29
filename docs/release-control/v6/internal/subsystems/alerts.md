@@ -5571,13 +5571,13 @@ plain-language policy reason even when no delivery attempt exists. The event
 read is independent and fail-soft: an unavailable event log removes held rows
 without delaying, hiding, or marking the notifications-owned attempt log as
 unavailable. Refreshing delivery evidence starts both reads from one operator
-action while preserving that failure isolation. Test-send results that report
-`deliveryPaused` surface as a warning toast, never plain success, across the
-email, Apprise, and webhook test actions in `useAlertDestinationsTabState`
-and `useAlertWebhookDestinationsState`. Delivery evidence remains
-notification truth: the delivery log card must not resolve, suppress, or
-re-evaluate alerts, and it does not alter the `AlertConfig.enabled` versus
-`activationState` ownership boundary above.
+action while preserving that failure isolation. Direct tests have one persistent
+result beside the tested destination. A `deliveryPaused` response points
+to the delivery control or to an administrator. A confirmed change to live
+delivery during the test takes precedence over a delayed reply.
+Delivery evidence remains notification truth. The delivery log card
+must not resolve, suppress, or re-evaluate alerts. It preserves the distinction
+between `AlertConfig.enabled` and `activationState` above.
 
 The full delivery health card on this route points its guidance at that
 evidence rather than at a view it cannot show: unclassified failures send the
@@ -7074,8 +7074,8 @@ it says and which moves keep a draft are unchanged.
 
 ### Persistent inline alert destination test diagnostics with server-authoritative failure classes (20 December 2026)
 
-- `AlertDestinationTestResultBanner` (`frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx`) renders persistent, dismissible inline test-result diagnostics attached directly to each saved webhook card, the webhook add/edit form, Email, and Apprise on `/alerts/notifications`, closing the feedback blind spot where test sends skip the delivery queue and previously disappeared after a 5-second toast.
-- Failure classification comes solely from the server's authoritative `failureClass` field (`notifications.ClassifyNotificationFailureError` and `notifications.ClassFromHTTPStatus`), normalized by `normalizeAlertDestinationTestFailureClass` in `alertDestinationsPresentation.ts` with zero browser-side regex inference. Actionable classes (`authentication`, `rate_limited`, `connectivity`, `tls`, `configuration`, `rejected`, `server_error`) show the same plain-language label, `Not retried` badge (only when `isDeliveryFailureClassNotRetried` is true), and recovery guidance (`getAlertDeliveryLogFailureClassGuidance`) used in Delivery Health and Delivery Rehearsal; missing or `unknown` classes omit badges and guidance cleanly.
+- `AlertDestinationTestResultBanner` owns the result of a direct test on `/alerts/notifications`. Saved webhooks, the webhook editor, email and Apprise share `createAlertDestinationTestSentResult`. The heading gives the outcome once. Email adds an inbox check. The test actions in `useAlertDestinationsTabState` and `useAlertWebhookDestinationsState` leave the result beside the control until it is dismissed or superseded. A separate popup must not repeat it.
+- Failure classification comes solely from the server's authoritative `failureClass` field (`notifications.ClassifyNotificationFailureError` and `notifications.ClassFromHTTPStatus`), normalized by `normalizeAlertDestinationTestFailureClass` in `alertDestinationsPresentation.ts` with zero browser-side regex inference. For actionable classes, show the plain-language cause and one destination-specific check from `getAlertDeliveryLogNextStep`. Preserve a specific email security correction where available. Keep the server response in Technical details. `Not retried` applies only when `isDeliveryFailureClassNotRetried` is true. Show unclassified messages directly.
 - Passing tests while alert delivery is paused (`deliveryPaused: true`) render an amber `Test sent, delivery paused` banner. Editing a destination clears passing/paused banners immediately while retaining failed banners with `Settings changed since this test. Send another test to verify.` so operators can read diagnostics while fixing fields. Opening `Edit` on a saved webhook moves its banner into the form without duplicating it, and saving, deleting, or cancelling clears stale test state.
 - Verified by `AlertDestinationTestResultBanner.test.tsx`, `WebhookConfig.test.tsx`, `useAlertDestinationsTabState.test.tsx`, `useAlertWebhookDestinationsState.test.tsx`, `alertDestinationsPresentation.test.ts`, `apiClient.error.test.ts`, `internal/api/alerting/notifications_test.go`, and comparable before/after desktop and phone Chromium captures on `/alerts/notifications`.
 

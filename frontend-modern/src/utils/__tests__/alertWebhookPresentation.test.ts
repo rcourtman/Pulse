@@ -6,7 +6,6 @@ import {
   ALERT_WEBHOOK_PAYLOAD_VARIABLES,
   ALERT_WEBHOOK_REDACTED_VALUE,
   ALERT_WEBHOOK_TEST_FAILURE,
-  ALERT_WEBHOOK_TEST_SUCCESS,
   getAlertWebhookCustomFieldsHelp,
   getAlertWebhookCustomFieldsIssue,
   getAlertWebhookDefaultUrl,
@@ -26,7 +25,6 @@ import {
   getAlertWebhookMissingRequiredMessage,
   getAlertWebhookServiceLabelFromTemplates,
   getAlertWebhookTestFailure,
-  getAlertWebhookTestSuccess,
   getAlertWebhookUrlIssue,
   getAlertWebhookUrlNotice,
   getAlertWebhooksSectionDescription,
@@ -65,10 +63,8 @@ describe('alertWebhookPresentation', () => {
     expect(variables).toEqual(expect.arrayContaining(numbers));
   });
 
-  it('returns canonical webhook test-result copy', () => {
-    expect(ALERT_WEBHOOK_TEST_SUCCESS).toBe('Test webhook sent successfully!');
+  it('returns the fallback when a webhook test fails', () => {
     expect(ALERT_WEBHOOK_TEST_FAILURE).toBe('Failed to send test webhook');
-    expect(getAlertWebhookTestSuccess()).toBe('Test webhook sent successfully!');
     expect(getAlertWebhookTestFailure()).toBe('Failed to send test webhook');
   });
 

@@ -36,9 +36,7 @@ describe('getAlertActivationPresentation', () => {
   });
 
   it('returns canonical activation feedback copy', () => {
-    expect(getAlertActivationSuccess()).toBe(
-      "Notifications enabled. You'll now receive notifications when issues are detected.",
-    );
+    expect(getAlertActivationSuccess()).toBe('Notifications enabled.');
     expect(getAlertActivationFailure()).toBe('Unable to enable notifications. Please try again.');
     expect(getAlertDeactivationSuccess()).toBe(
       'Notifications paused. Pulse will keep detecting and showing active alerts.',
@@ -51,9 +49,7 @@ describe('getAlertActivationPresentation', () => {
 
     expect(getAlertActivationPresentation({ isActive: true }).label).toBe('Enviar notificaciones');
     expect(getAlertActivationPresentation({ isActive: false }).label).toBe('Enviar notificaciones');
-    expect(getAlertActivationSuccess()).toBe(
-      'Notificaciones activadas. Ahora recibirás avisos cuando se detecten problemas.',
-    );
+    expect(getAlertActivationSuccess()).toBe('Notificaciones activadas.');
     expect(getAlertActivationFailure()).toBe(
       'No se pudieron activar las notificaciones. Inténtalo de nuevo.',
     );

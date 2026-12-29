@@ -79,7 +79,6 @@ const ALERT_DESTINATIONS_APPRISE_ONLY_DASH_TARGETS_ERROR =
   'Targets starting with "-" are discarded by Pulse for CLI security. Add a valid Apprise URL, or saving will disable Apprise.';
 const ALERT_DESTINATIONS_APPRISE_SOME_DASH_TARGETS_WARNING =
   'Targets starting with "-" are discarded by Pulse for CLI security and will not receive alerts.';
-export const ALERT_DESTINATIONS_EMAIL_TEST_SUCCESS = 'Test email sent. Check your inbox.';
 export const ALERT_DESTINATIONS_EMAIL_TEST_FAILURE = 'Unable to send the test email.';
 export const ALERT_DESTINATIONS_PUSH_PANEL_TITLE = 'Mobile push notifications';
 export const ALERT_DESTINATIONS_PUSH_PANEL_DESCRIPTION =
@@ -89,7 +88,6 @@ export const ALERT_DESTINATIONS_PUSH_READY_MESSAGE =
 export const ALERT_DESTINATIONS_PUSH_MINIMUM_SEVERITY_HELP =
   'Choose whether phones receive warning and critical pushes or critical pushes only. Push copy stays private. Open Pulse Mobile for current alert state.';
 export const ALERT_DESTINATIONS_PUSH_SETUP_LINK_LABEL = 'Open Pulse Mobile settings';
-export const ALERT_DESTINATIONS_APPRISE_TEST_SUCCESS = 'Test Apprise notification sent.';
 export const ALERT_DESTINATIONS_APPRISE_TEST_FAILURE = 'Unable to send the test notification.';
 const ALERT_DESTINATIONS_DELIVERY_DEGRADED_TITLE = 'Notification delivery needs attention';
 const ALERT_DESTINATIONS_DELIVERY_UNAVAILABLE_TITLE = 'Notification delivery status is unavailable';
@@ -526,16 +524,8 @@ export function getAlertDestinationsAppriseValidationError(
   return getAlertDestinationsAppriseTestError(type);
 }
 
-export function getAlertDestinationsEmailTestSuccess() {
-  return ALERT_DESTINATIONS_EMAIL_TEST_SUCCESS;
-}
-
 export function getAlertDestinationsEmailTestFailure() {
   return ALERT_DESTINATIONS_EMAIL_TEST_FAILURE;
-}
-
-export function getAlertDestinationsAppriseTestSuccess() {
-  return ALERT_DESTINATIONS_APPRISE_TEST_SUCCESS;
 }
 
 export function getAlertDestinationsAppriseTestFailure() {
@@ -872,17 +862,6 @@ export function getAlertDestinationsDeliveryDismissConfirmation(count: number, r
   return `${question} ${effect}${otherRetries} Delivery history remains available.`;
 }
 
-// Shown instead of the plain test-success toast when the backend reports the
-// test went out while real alert delivery is paused. Without this, a
-// successful test is exactly how installs come to believe delivery works
-// while every live alert is being suppressed.
-const ALERT_DESTINATIONS_TEST_PAUSED_WARNING =
-  'Test sent, but notification delivery is paused: real alerts are not being sent. Turn on delivery at the top of this page.';
-
-export function getAlertDestinationsTestPausedWarning() {
-  return ALERT_DESTINATIONS_TEST_PAUSED_WARNING;
-}
-
 const ALERT_DESTINATIONS_DELIVERY_LOG_TITLE = 'Recent delivery activity';
 const ALERT_DESTINATIONS_DELIVERY_LOG_EMPTY = 'No alert deliveries were attempted in this window.';
 const ALERT_DESTINATIONS_DELIVERY_LOG_UNAVAILABLE =
@@ -1007,8 +986,6 @@ export function getAlertDeliveryLogNextStep(failureClass: string, type: string) 
   }
 }
 
-export type AlertDestinationTestStatus = 'success' | 'paused' | 'error';
-
 export type AlertDestinationTestFailureClass =
   | 'authentication'
   | 'rate_limited'
@@ -1018,29 +995,96 @@ export type AlertDestinationTestFailureClass =
   | 'rejected'
   | 'server_error';
 
-export interface AlertDestinationTestResult {
-  status: AlertDestinationTestStatus;
-  message: string;
+export type AlertDestinationTestResult = {
   detail?: string;
   failureClass?: AlertDestinationTestFailureClass | null;
   staleAfterEdit?: boolean;
+} & ({ status: 'success' | 'paused'; message?: string } | { status: 'error'; message: string });
+
+export type AlertDestinationTestStatus = AlertDestinationTestResult['status'];
+
+// The banner names the outcome. Only add a next step. A direct test can
+// succeed even when Pulse is holding back every live alert.
+export function createAlertDestinationTestSentResult(
+  type: 'email' | 'apprise' | 'webhook',
+  deliveryPaused = false,
+): AlertDestinationTestResult {
+  if (deliveryPaused) return { status: 'paused' };
+  return type === 'email'
+    ? { status: 'success', message: 'Check your inbox.' }
+    : { status: 'success' };
+}
+
+// A test belongs to the settings submitted with it. All three editors and
+// first-time setup keep an earlier error for reference, but a late success
+// cannot verify an edit. The server's delivery flag is authoritative unless
+// we confirmed a change to live delivery while the request was outstanding.
+export function beginAlertDestinationTest(
+  type: 'email' | 'apprise' | 'webhook',
+  deliveryEnabled?: () => boolean | null,
+) {
+  const enabledAtStart = deliveryEnabled?.();
+  let edited = false;
+  return {
+    edit() {
+      edited = true;
+    },
+    sent(paused = false) {
+      if (edited) return null;
+      const enabled = deliveryEnabled?.();
+      const changed = enabledAtStart != null && enabled != null && enabledAtStart !== enabled;
+      return createAlertDestinationTestSentResult(type, changed ? !enabled : paused);
+    },
+    failed(error: unknown, fallback: string) {
+      const { message, detail, failureClass } = (error ?? {}) as {
+        message?: string;
+        detail?: string;
+        failureClass?: string;
+      };
+      const result = createAlertDestinationTestErrorResult(
+        message || fallback,
+        detail,
+        failureClass,
+      );
+      return edited ? markAlertDestinationTestResultEdited(result) : result;
+    },
+  };
+}
+
+export function getAlertDestinationTestPausedGuidance(canActivate: boolean) {
+  return t(canActivate ? 'alerts.delivery.paused.testAction' : 'alerts.delivery.paused.askAdmin');
 }
 
 const EMAIL_STARTTLS_REFUSED = /STARTTLS failed: 5\d\d\b/i;
 
 /** What to change after a failed test email, where the cause is known to be the email settings. */
 export function getAlertEmailTestGuidance(result: AlertDestinationTestResult): string | undefined {
+  if (result.status !== 'error') return undefined;
   if (!EMAIL_STARTTLS_REFUSED.test(`${result.message} ${result.detail ?? ''}`)) return undefined;
   return 'This mail server does not accept STARTTLS. Under Show advanced options, set Security to TLS/SSL if the server offers it. Choose None only for a server on a network you trust, because the message and password are then sent unencrypted.';
 }
 
 export const ALERT_DESTINATION_TEST_PASSED_LABEL = 'Test passed';
-export const ALERT_DESTINATION_TEST_PAUSED_LABEL = 'Test sent, delivery paused';
 export const ALERT_DESTINATION_TEST_FAILED_LABEL = 'Test failed';
 export const ALERT_DESTINATION_TEST_STALE_NOTE =
   'Settings changed since this test. Send another test to verify.';
 export const ALERT_DESTINATION_TEST_DETAILS_LABEL = 'Technical details';
-export const ALERT_DESTINATION_TEST_DISMISS_LABEL = 'Dismiss';
+export function getAlertDestinationTestLabel(status: AlertDestinationTestStatus) {
+  if (status === 'paused') return t('alerts.delivery.paused.testSent');
+  return status === 'success'
+    ? ALERT_DESTINATION_TEST_PASSED_LABEL
+    : ALERT_DESTINATION_TEST_FAILED_LABEL;
+}
+
+export function getAlertDestinationTestDismissLabel() {
+  return t('alerts.delivery.test.dismiss');
+}
+
+export function getAlertDestinationTestDismissDescription(destination?: string) {
+  return destination
+    ? t('alerts.delivery.test.dismissFor', { destination })
+    : t('alerts.delivery.test.dismissResult');
+}
 
 const ACTIONABLE_TEST_FAILURE_CLASSES: ReadonlySet<AlertDestinationTestFailureClass> = new Set([
   'authentication',
@@ -1109,33 +1153,22 @@ export function getAlertDestinationsDeliverySetupLinkLabel() {
   return t('alerts.delivery.paused.setupLink');
 }
 
-// Describes why nothing will reach anyone. On the destinations tab the
-// test-send caveat is deliberate: test messages bypass the delivery pause, so
-// a successful test is not evidence that live alerts are getting through. The
-// overview has no destinations below it; there the consequence is that nobody
-// is told about the alerts listed on the page. With alerts switched off Pulse
-// is not detecting anything new, so neither surface may claim it still is.
+// The heading says delivery is paused. Detection is independent of both
+// delivery and the current alert count. Only the destinations page offers tests.
 export function getAlertDestinationsDeliveryPausedDescription(
   reason: AlertDestinationsDeliveryPausedReason,
   surface: 'destinations' | 'overview' = 'destinations',
+  canManageDelivery = true,
 ) {
-  const detectionOff = reason === 'detection_off';
-  const consequence =
-    surface === 'overview'
-      ? t(
-          detectionOff
-            ? 'alerts.delivery.paused.consequence.overviewDetectionOff'
-            : 'alerts.delivery.paused.consequence.overview',
-        )
-      : t(
-          detectionOff
-            ? 'alerts.delivery.paused.consequence.destinationsDetectionOff'
-            : 'alerts.delivery.paused.consequence.destinations',
-        );
-  const cause = detectionOff
-    ? t('alerts.delivery.paused.reason.detectionOff')
-    : reason === 'snoozed'
-      ? t('alerts.delivery.paused.reason.snoozed')
-      : t('alerts.delivery.paused.reason.notActivated');
-  return `${cause} ${consequence}`;
+  const detection =
+    reason === 'detection_off'
+      ? t('alerts.delivery.paused.detectionOff')
+      : t('alerts.delivery.paused.detectionOn');
+  const description =
+    reason === 'snoozed' ? `${t('alerts.delivery.paused.reason.snoozed')} ${detection}` : detection;
+  const message =
+    surface === 'destinations'
+      ? `${description} ${t('alerts.delivery.paused.testsOnly')}`
+      : description;
+  return canManageDelivery ? message : `${message} ${t('alerts.delivery.paused.askAdmin')}`;
 }
