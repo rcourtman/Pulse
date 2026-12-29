@@ -44,6 +44,7 @@ import {
 import { useUnifiedResources } from '@/hooks/useUnifiedResources';
 import { AVAILABILITY_QUERY_PARAMS } from '@/routing/resourceLinks';
 import { notificationStore } from '@/stores/notifications';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { sessionCanReadAvailabilitySettings } from '@/stores/sessionSettingsCapabilities';
 import type { Resource, ResourceAvailabilityMeta } from '@/types/resource';
 import { buildProbeAgentOptions } from '@/utils/availabilityProbeAgents';
@@ -86,7 +87,9 @@ export const AvailabilityPageSurface: Component = () => {
   const [deleteError, setDeleteError] = createSignal<string | null>(null);
   const [historyRefreshToken, setHistoryRefreshToken] = createSignal(0);
 
-  const canManage = createMemo(() => sessionCanReadAvailabilitySettings());
+  const canManage = createMemo(
+    () => sessionCanReadAvailabilitySettings() && !presentationPolicyIsReadOnly(),
+  );
   const model = createMemo(() => buildStandalonePageModel(resources()));
   const checks = createMemo(() => model().availabilityChecks);
   const probeAgentOptions = createMemo(() => buildProbeAgentOptions(model().machines));
@@ -334,7 +337,7 @@ export const AvailabilityPageSurface: Component = () => {
     if (current.mode === 'edit' && current.target) {
       return `${getAvailabilityTargetMethodLabel(current.target)} · ${getAvailabilityTargetAddressLabel(current.target)}`;
     }
-    return 'Monitor websites, APIs, routers, and devices with ICMP ping, TCP, UDP, HTTP/HTTPS, and TLS certificate checks.';
+    return 'Monitor websites, APIs, routers, and devices with ICMP ping, TCP, UDP, DNS, HTTP/HTTPS, and TLS certificate checks.';
   });
 
   const showLoading = createMemo(
@@ -415,7 +418,7 @@ export const AvailabilityPageSurface: Component = () => {
               historyRefreshToken={historyRefreshToken()}
               emptyIcon={availabilityIcon()}
               emptyTitle="No availability checks yet"
-              emptyDescription="Add ICMP ping, TCP, UDP, or HTTP/HTTPS checks (with automatic TLS certificate expiry monitoring) to track uptime for websites, services, routers, and devices."
+              emptyDescription="Add ICMP ping, TCP, UDP, DNS, or HTTP/HTTPS checks (with automatic TLS certificate expiry monitoring) to track uptime for websites, services, routers, and devices."
             />
           </div>
         </Show>
