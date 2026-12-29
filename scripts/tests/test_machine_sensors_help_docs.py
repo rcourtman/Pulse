@@ -41,7 +41,7 @@ class MachineSensorsHelpDocsTest(unittest.TestCase):
         thresholds_src = (
             ROOT / "frontend-modern/src/utils/alertThresholdsPresentation.ts"
         ).read_text(encoding="utf-8")
-        self.assertIn("ALERT_THRESHOLDS_SECTION_TITLE_AGENT_SENSORS = 'Machine Sensors'", thresholds_src)
+        self.assertIn("agentSensors: 'Machine Sensors',", thresholds_src)
 
         pbs_table_src = (
             ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
