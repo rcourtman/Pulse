@@ -1194,4 +1194,133 @@ describe('AlertIntentPolicyPanel', () => {
     );
     expect(screen.queryByText('Would wait before alerting')).not.toBeInTheDocument();
   });
+
+  it('preserves unsaved per-resource override edits when saving defaults and normalizes override inputs on save', async () => {
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const offlineGraceInput = (await screen.findByLabelText(
+      /^VM \/ container powered-off tolerance \(seconds\)/,
+    )) as HTMLInputElement;
+    const overrideGraceInput = screen.getByLabelText(
+      /^Wait before alerting \(seconds\)/,
+    ) as HTMLInputElement;
+    const operatorModeSelect = screen.getByLabelText('Maintenance and muting') as HTMLSelectElement;
+    const backupModeSelect = screen.getByLabelText('During backups') as HTMLSelectElement;
+
+    fireEvent.input(overrideGraceInput, { target: { value: '0090' } });
+    fireEvent.change(operatorModeSelect, { target: { value: 'ignore' } });
+    fireEvent.change(backupModeSelect, { target: { value: 'enabled' } });
+    fireEvent.input(offlineGraceInput, { target: { value: '180' } });
+
+    expect(
+      screen.getByText(
+        'Preview checks the saved policy. Save defaults and override first to preview your edits.',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+    expect(await screen.findByText('Defaults saved.')).toBeInTheDocument();
+
+    // Unsaved per-resource override edits must survive saving defaults.
+    expect(overrideGraceInput.value).toBe('0090');
+    expect(operatorModeSelect.value).toBe('ignore');
+    expect(backupModeSelect.value).toBe('enabled');
+    expect(
+      screen.getByText(
+        'Preview checks the saved policy. Save override first to preview your edits.',
+      ),
+    ).toBeInTheDocument();
+
+    // Saving the override normalizes leading zeros and clears the unsaved preview notice.
+    fireEvent.click(screen.getByRole('button', { name: 'Save override' }));
+    expect(await screen.findByText('Override saved.')).toBeInTheDocument();
+    expect(overrideGraceInput.value).toBe('90');
+    expect(screen.queryByText(/Preview checks the saved policy\./)).not.toBeInTheDocument();
+  });
+
+  it('recovers from a 409 revision conflict with plain guidance and a Reload latest policies action', async () => {
+    vi.mocked(AlertIntentPoliciesAPI.update)
+      .mockRejectedValueOnce(new Error('alert_intent_policy_revision_conflict: got 0 want 1'))
+      .mockImplementationOnce(async (doc) => ({ ...doc, revision: doc.revision + 1 }));
+    vi.mocked(AlertIntentPoliciesAPI.get)
+      .mockResolvedValueOnce(baseDocument())
+      .mockResolvedValueOnce({
+        ...baseDocument(),
+        revision: 1,
+        resourceTypes: {
+          guest: {
+            'state.offline': {
+              graceSeconds: 45,
+              honorOperatorState: true,
+              backupOffline: { enabled: true, postGraceSeconds: 60, maxDeferralSeconds: 3600 },
+            },
+          },
+        },
+      });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const offlineGraceInput = (await screen.findByLabelText(
+      /^VM \/ container powered-off tolerance \(seconds\)/,
+    )) as HTMLInputElement;
+    fireEvent.input(offlineGraceInput, { target: { value: '240' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Alert delays were updated elsewhere. Reload the latest policies before saving again.',
+    );
+    expect(alert).not.toHaveTextContent('alert_intent_policy_revision_conflict');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reload latest policies' }));
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(offlineGraceInput.value).toBe('45'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    fireEvent.input(offlineGraceInput, { target: { value: '240' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+    expect(await screen.findByText('Defaults saved.')).toBeInTheDocument();
+    expect(vi.mocked(AlertIntentPoliciesAPI.update).mock.calls[1][0].revision).toBe(1);
+  });
+
+  it('warns next to Preview when defaults have unsaved edits, marks invalid inputs aria-invalid, and clears stale banners on edit', async () => {
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const offlineGraceInput = (await screen.findByLabelText(
+      /^VM \/ container powered-off tolerance \(seconds\)/,
+    )) as HTMLInputElement;
+    fireEvent.input(offlineGraceInput, { target: { value: '120' } });
+    expect(
+      screen.getByText(
+        'Preview checks the saved policy. Save defaults first to preview your edits.',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+    expect(await screen.findByText('Defaults saved.')).toBeInTheDocument();
+
+    const overrideGraceInput = screen.getByLabelText(
+      /^Wait before alerting \(seconds\)/,
+    ) as HTMLInputElement;
+    fireEvent.input(overrideGraceInput, { target: { value: '1.5' } });
+    // Editing clears stale save confirmation.
+    expect(screen.queryByText('Defaults saved.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save override' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Wait before alerting must be a whole number of seconds.',
+    );
+    expect(overrideGraceInput).toHaveAttribute('aria-invalid', 'true');
+
+    // Fixing the invalid input clears both aria-invalid and the validation alert.
+    fireEvent.input(overrideGraceInput, { target: { value: '60' } });
+    expect(overrideGraceInput).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

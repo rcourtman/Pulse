@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "6fa41121b4deedd3f922d97918460eb709f89aab",
+  "verified_at": "2026-12-29T18:02:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx",
+    "frontend-modern/src/utils/alertIntentPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx": "bc3d3d3103081bb34023ff5824f454448569f3949d433a735f689fbd29dd5cae",
+    "frontend-modern/src/utils/alertIntentPresentation.ts": "9e22753b2e16be5b2ee6ae09c00c19347188766c5c8f1e69c2ecf19a17100872"
+  },
+  "routes": [
+    "/alerts/thresholds"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop (1280x900 light) and phone (390x844 light) on /alerts/thresholds: editing Defaults and Per-resource override shows truthful unsaved preview warnings for defaults-only and defaults+override edits, saving Defaults preserves unsaved Per-resource override edits (0090, Alert anyway), editing a field clears the stale Defaults saved banner, and submitting invalid decimal seconds (1.5) highlights Wait before alerting with aria-invalid=true and red border. 0 page errors, 0 unexpected console errors, 0px horizontal overflow.",
+    "Desktop (1280x900 light) and phone (390x844 light) on /alerts/thresholds: HTTP 409 alert_intent_policy_revision_conflict renders plain-English recovery guidance ('Alert delays were updated elsewhere. Reload the latest policies before saving again.') with a Reload latest policies button; clicking Reload latest policies refreshes the server value (45) without unmounting the form and lets a subsequent save succeed. 0 page errors, 0 unexpected console errors, 0px horizontal overflow."
+  ],
+  "interactions": [
+    "Expanded Alert delays and exceptions on /alerts/thresholds, edited VM / container powered-off tolerance to 180 and verified defaults unsaved preview warning, edited override Wait before alerting to 0090 and Maintenance and muting to Alert anyway and verified combined unsaved preview warning, clicked Save defaults and confirmed override edits remained intact, typed 1.5 into Wait before alerting and confirmed stale Defaults saved banner cleared, clicked Save override and verified aria-invalid=true and red border.",
+    "Expanded Alert delays and exceptions on /alerts/thresholds, edited VM / container powered-off tolerance to 240, clicked Save defaults against a mocked HTTP 409 alert_intent_policy_revision_conflict response, verified plain-English message and Reload latest policies button, clicked Reload latest policies to load updated value 45, edited to 75, and clicked Save defaults to confirm recovery save succeeded."
+  ]
+}
