@@ -556,23 +556,46 @@ func reconcileActiveRecoveryHistory(recovered []*Alert, store *eventlog.Store, b
 			if existing.StartTime.Equal(incoming.StartTime) {
 				// A lifecycle fact owns its transition fields, not a later detector
 				// observation. Replaying a conservative floor must not roll back level,
-				// fingerprint metadata or other unjournalled presentation updates.
+				// fingerprint metadata or other unjournalled presentation updates, nor
+				// wipe durable internal fields stripped from public event snapshots.
 				merged := existing.Clone()
 				if incoming.LastSeen.After(existing.LastSeen) {
 					merged = incoming.Clone()
 					merged.Acknowledged, merged.AckTime, merged.AckUser = existing.Acknowledged, existing.AckTime, existing.AckUser
+					merged.LastNotified, merged.LastEscalation, merged.EscalationTimes = existing.LastNotified, existing.LastEscalation, existing.EscalationTimes
+					merged.NotificationHeld, merged.FlappingUntil, merged.HeldAt = existing.NotificationHeld, existing.FlappingUntil, existing.HeldAt
+					merged.EscalationFrom, merged.CriticalNotice = existing.EscalationFrom, existing.CriticalNotice
+					merged.OperationalRecord, merged.LatestTransition, merged.Transitions = existing.OperationalRecord, existing.LatestTransition, existing.Transitions
 				}
 				switch event.Type {
 				case eventlog.TypeAcknowledged, eventlog.TypeUnacknowledged:
 					merged.Acknowledged, merged.AckTime, merged.AckUser = incoming.Acknowledged, incoming.AckTime, incoming.AckUser
+					if event.Type == eventlog.TypeUnacknowledged {
+						if event.OccurredAt.After(merged.EscalationFrom) {
+							merged.EscalationFrom = event.OccurredAt
+						}
+						if merged.LastNotified == nil {
+							merged.NotificationHeld = true
+						}
+					}
 				case eventlog.TypeSnoozed, eventlog.TypeUnsnoozed:
 					merged.OperationalRecord = incoming.OperationalRecord
 					merged.LatestTransition, merged.Transitions = incoming.LatestTransition, incoming.Transitions
 				case eventlog.TypeEscalated:
-					merged.LastEscalation, merged.EscalationTimes, merged.CriticalNotice = incoming.LastEscalation, incoming.EscalationTimes, incoming.CriticalNotice
+					merged.LastEscalation, merged.EscalationTimes = incoming.LastEscalation, incoming.EscalationTimes
+					if incoming.CriticalNotice != "" {
+						merged.CriticalNotice = incoming.CriticalNotice
+					} else if merged.CriticalNotice == criticalNoticeSent && NormalizeAlertLevel(incoming.Level) != AlertLevelCritical {
+						merged.CriticalNotice = criticalNoticeEased
+					}
 				}
 				if incoming.LastNotified != nil && (merged.LastNotified == nil || incoming.LastNotified.After(*merged.LastNotified)) {
-					merged.LastNotified, merged.CriticalNotice = incoming.LastNotified, incoming.CriticalNotice
+					merged.LastNotified = incoming.LastNotified
+					if incoming.CriticalNotice != "" {
+						merged.CriticalNotice = incoming.CriticalNotice
+					} else if NormalizeAlertLevel(incoming.Level) == AlertLevelCritical {
+						merged.CriticalNotice = criticalNoticeSent
+					}
 				}
 				incoming = *merged
 			}

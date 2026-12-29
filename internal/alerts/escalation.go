@@ -75,6 +75,7 @@ func (m *Manager) applyEscalations() []escalationDiagnostic {
 	// the alert lock or delay admission for other alerts in this scan.
 	var diagnostics []escalationDiagnostic
 	info := logging.IsLevelEnabled(zerolog.InfoLevel)
+	escalated := false
 	for _, alert := range m.activeAlerts {
 		if alert == nil {
 			continue
@@ -119,6 +120,7 @@ func (m *Manager) applyEscalations() []escalationDiagnostic {
 					// Like a reminder, it tells people that the alert eased.
 					alert.CriticalNotice = criticalNoticeEased
 				}
+				escalated = true
 
 				if info {
 					diagnostics = append(diagnostics, escalationDiagnostic{
@@ -150,6 +152,7 @@ func (m *Manager) applyEscalations() []escalationDiagnostic {
 		}
 
 		alert.EscalationTimes = append(alert.EscalationTimes, now)
+		escalated = true
 		if info {
 			diagnostics = append(diagnostics, escalationDiagnostic{
 				alertID: alert.ID, trackingKey: canonicalTrackingKeyForAlert(alert),
@@ -157,6 +160,9 @@ func (m *Manager) applyEscalations() []escalationDiagnostic {
 			})
 		}
 		m.safeCallEscalationRepeatCallback(alert, len(escalation.Levels))
+	}
+	if escalated {
+		m.saveActiveAlertsAsync("alert escalation")
 	}
 	return diagnostics
 }
@@ -186,14 +192,20 @@ func (m *Manager) PrepareEscalationNotification(snapshot *Alert, level int) (*Al
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !m.config.Enabled || m.config.ActivationState != ActivationActive || !m.config.Schedule.Escalation.Enabled || level <= 0 || level > len(m.config.Schedule.Escalation.Levels) {
+	escalation := m.config.Schedule.Escalation
+	if !m.config.Enabled || m.config.ActivationState != ActivationActive || !escalation.Enabled || level <= 0 || level > len(escalation.Levels) {
 		return nil, EscalationLevel{}, false
 	}
 	active, ok := m.getActiveAlertNoLock(snapshot.ID)
 	if !ok || active == nil || !active.StartTime.Equal(snapshot.StartTime) || m.escalationSuppressedNoLock(active, m.policyNow()) {
 		return nil, EscalationLevel{}, false
 	}
-	target := m.config.Schedule.Escalation.Levels[level-1]
+	if snapshot.Reminder && (!escalation.RepeatCritical || escalation.RepeatEvery <= 0 || active.Level != AlertLevelCritical || level != len(escalation.Levels)) {
+		return nil, EscalationLevel{}, false
+	}
+	target := escalation.Levels[level-1]
 	target.DestinationIDs = append([]string(nil), target.DestinationIDs...)
-	return cloneAlertForOutput(active), target, true
+	out := cloneAlertForOutput(active)
+	out.Reminder = snapshot.Reminder
+	return out, target, true
 }

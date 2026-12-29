@@ -113,9 +113,6 @@ func (m *Manager) cleanupStaleMaps() {
 		}
 	}
 
-	if len(resolved) > 0 {
-		m.saveActiveAlertsAsync("stale cleanup")
-	}
 	m.mu.Unlock()
 
 	// Diagnostics must not make other resources wait on the log sink. Use

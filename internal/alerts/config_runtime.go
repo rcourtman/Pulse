@@ -160,13 +160,13 @@ func (m *Manager) updateConfigLocked(config AlertConfig) alertConfigDiagnostics 
 			m.saveActiveAlertsAsync("alerts disabled globally")
 		}
 	} else {
-		// Pending-only temperature runs have no active alert to re-evaluate.
-		// Disabling and re-enabling between reports must not reuse their grace.
-		if m.reevaluateHostDiskTemperaturePendingNoLock() {
-			m.saveActiveAlertsAsync("disk temperature pending policy disabled")
-		}
-		if m.reevaluateHostNativeSensorPendingNoLock() {
-			m.saveActiveAlertsAsync("native sensor pending policy removed")
+		// Pending-only runs have no active alert to re-evaluate. Disabling and
+		// re-enabling a policy between reports must not reuse stale grace or
+		// confirmation counts.
+		pendingChanged := m.reevaluateHostDiskTemperaturePendingNoLock()
+		pendingChanged = m.reevaluateHostNativeSensorPendingNoLock() || pendingChanged
+		if m.dropDisabledPendingRunsNoLock() || pendingChanged {
+			m.saveActiveAlertsAsync("policy disabled pending runs")
 		}
 	}
 
@@ -295,6 +295,89 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() []string {
 		resetDockerUpdateTracking()
 	}
 	return cleared
+}
+
+// dropDisabledPendingRunsNoLock discards pending reducer confirmations and
+// intent grace belonging to globally disabled resource or offline families so
+// toggling a switch off and back on between polls never reuses stale runs.
+// Caller must hold m.mu.
+func (m *Manager) dropDisabledPendingRunsNoLock() bool {
+	intentChanged := false
+	dropMatching := func(resourceID string, match func(string) bool) {
+		if m.core != nil {
+			m.core.DropPendingForResourceMatching(resourceID, match)
+		}
+	}
+	nonIndependent := func(resourceID string) func(string) bool {
+		return func(subKey string) bool { return !isIndependentResourcePendingSpec(resourceID, subKey) }
+	}
+	for key, pending := range m.intentPending {
+		if pending.Signal == string(AlertIntentSignalAvailability) {
+			continue
+		}
+		keys := CanonicalResourceTypeKeys(alertconfig.CanonicalAlertResourceType(pending.ResourceType))
+		if len(keys) == 0 {
+			continue
+		}
+		typeKey := keys[0]
+		if typeKey == "guest" || typeKey == "oci-container" {
+			typeKey = "vm"
+		} else if slices.Contains(keys, "agent") {
+			typeKey = "agent"
+		}
+		allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock(typeKey)
+		if !allDisabled && !(offlineDisabled && pending.Signal == string(AlertIntentSignalOffline)) {
+			continue
+		}
+		if allDisabled {
+			dropMatching(pending.ResourceID, nonIndependent(pending.ResourceID))
+		} else {
+			dropMatching(pending.ResourceID, func(subKey string) bool {
+				return subKey == canonicalConnectivitySpecID(pending.ResourceID) || subKey == canonicalPoweredStateSpecID(pending.ResourceID)
+			})
+		}
+		intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
+	}
+	if m.core == nil {
+		return intentChanged
+	}
+	agentsAll, agentsOffline := m.alertPolicyTypeSwitchesNoLock("agent")
+	guestsAll, guestsOffline := m.alertPolicyTypeSwitchesNoLock("vm")
+	dockerHostsAll, dockerHostsOffline := m.alertPolicyTypeSwitchesNoLock("docker-host")
+	containersAll, _ := m.alertPolicyTypeSwitchesNoLock("app-container")
+	servicesAll, _ := m.alertPolicyTypeSwitchesNoLock("docker-service")
+	if !(agentsAll || agentsOffline || guestsAll || guestsOffline || dockerHostsAll || dockerHostsOffline || containersAll || servicesAll) {
+		return intentChanged
+	}
+	for _, resourceID := range m.core.PendingResourceIDs() {
+		if guestsAll || guestsOffline {
+			dropMatching(resourceID, func(subKey string) bool { return subKey == canonicalPoweredStateSpecID(resourceID) })
+		}
+		if strings.HasPrefix(resourceID, "agent:") {
+			if agentsAll {
+				dropMatching(resourceID, nonIndependent(resourceID))
+			} else if agentsOffline && !strings.Contains(resourceID, "/") {
+				dropMatching(resourceID, func(subKey string) bool {
+					return subKey == canonicalConnectivitySpecID(resourceID) || subKey == canonicalDiscreteStateSpecID(resourceID, externalProbeUnavailableStateKey)
+				})
+			}
+		}
+		if host, child, ok := dockerAlertResourcePath(&Alert{ResourceID: resourceID}); ok {
+			switch {
+			case (dockerHostsAll || dockerHostsOffline) && child == "" && host != "":
+				dropMatching(resourceID, func(subKey string) bool {
+					return (dockerHostsAll && !isIndependentResourcePendingSpec(resourceID, subKey)) || subKey == canonicalConnectivitySpecID(resourceID)
+				})
+			case containersAll && child != "" && !strings.HasPrefix(child, "service/"):
+				dropMatching(resourceID, nonIndependent(resourceID))
+			case servicesAll && strings.HasPrefix(child, "service/"):
+				dropMatching(resourceID, nonIndependent(resourceID))
+			}
+		} else if servicesAll && strings.HasPrefix(strings.TrimSpace(resourceID), "docker-service:") {
+			dropMatching(resourceID, nonIndependent(resourceID))
+		}
+	}
+	return intentChanged
 }
 
 // resolveConfigClearsNoLock settles the original alert occurrences while
@@ -520,6 +603,7 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 	report := logging.IsLevelEnabled(zerolog.InfoLevel)
 	alertsToResolve := make([]string, 0)
 	resolve := func(storageKey string) { alertsToResolve = append(alertsToResolve, storageKey) }
+	levelChanged := false
 
 	for storageKey, alert := range m.activeAlerts {
 		if alert == nil {
@@ -693,8 +777,10 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 			case "docker-container-state":
 				if disableState, severity := m.dockerContainerStatePolicyNoLock(override, hasOverride); disableState {
 					resolve(storageKey)
-				} else {
+				} else if alert.Level != severity {
 					alert.Level = severity
+					m.setActiveRecoveryAlert(alert, storageKey)
+					levelChanged = true
 				}
 				continue
 			case "docker-container-restart-loop":
@@ -746,8 +832,10 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 			if alert.Type == "powered-off" {
 				if offlineDisabled || guestThresholds.DisableConnectivity {
 					resolve(storageKey)
-				} else {
-					alert.Level = NormalizePoweredOffSeverity(guestThresholds.PoweredOffSeverity)
+				} else if severity := NormalizePoweredOffSeverity(guestThresholds.PoweredOffSeverity); alert.Level != severity {
+					alert.Level = severity
+					m.setActiveRecoveryAlert(alert, storageKey)
+					levelChanged = true
 				}
 				continue
 			}
@@ -807,7 +895,7 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 		}
 	}
 
-	if len(alertsToResolve) > 0 {
+	if levelChanged {
 		m.saveActiveAlertsAsync("config update")
 	}
 	return diagnostics
