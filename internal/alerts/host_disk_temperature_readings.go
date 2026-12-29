@@ -13,15 +13,19 @@ func (m *Manager) clearHostDiskTemperatureResources(resourceIDs map[string]struc
 	}
 
 	var clears alertClearDiagnostics
+	intentChanged := false
 	m.mu.Lock()
 	defer func() {
 		m.mu.Unlock()
+		if intentChanged {
+			m.saveActiveAlertsAsync("disk temperature excluded")
+		}
 		clears.emit()
 	}()
 
 	var storageKeys []string
 	for storageKey, alert := range m.activeAlerts {
-		if alert == nil {
+		if alert == nil || isIndependentResourceAlert(alert) {
 			continue
 		}
 		if _, ok := resourceIDs[alert.ResourceID]; ok {
@@ -29,7 +33,8 @@ func (m *Manager) clearHostDiskTemperatureResources(resourceIDs map[string]struc
 		}
 	}
 	for resourceID := range resourceIDs {
-		m.core.DropPendingForResource(resourceID)
+		intentChanged = m.interruptHostDiskTemperatureRunNoLock(resourceID) || intentChanged
+		delete(m.hostDiskTempAbsences, resourceID)
 	}
 	for _, storageKey := range storageKeys {
 		clears.resolveNoLock(m, storageKey)

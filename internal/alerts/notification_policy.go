@@ -396,7 +396,7 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 	}
 
 	reminder := alert.LastNotified != nil && m.shouldNotifyAfterCooldown(alert)
-	notifiedAt := time.Now()
+	notifiedAt := m.policyNow()
 	backToCritical := m.recordAlertNotifiedNoLock(alert, notifiedAt, reminder)
 	m.saveActiveAlertsAsync("alert-dispatch")
 	m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationDispatched, alert, "",
@@ -649,30 +649,27 @@ func (m *Manager) recordAlertNotifiedNoLock(alert *Alert, notifiedAt time.Time, 
 	case reminder && notice == criticalNoticeSent:
 		notice = criticalNoticeEased
 	}
-	alert.CriticalNotice = notice
-
-	if alert.LastNotified == nil {
-		alert.EscalationFrom = m.policyNow()
+	now := m.policyNow()
+	applyNotified := func(target *Alert) {
+		if target.LastNotified == nil {
+			target.EscalationFrom = now
+		}
+		setAlertLastNotified(target, notifiedAt)
+		target.NotificationHeld = false
+		target.FlappingUntil = time.Time{}
+		target.CriticalNotice = notice
 	}
-	setAlertLastNotified(alert, notifiedAt)
-	alert.NotificationHeld = false
+	applyNotified(alert)
 
+	var active *Alert
 	if trackingKey := canonicalTrackingKeyForAlert(alert); trackingKey != "" {
-		if active, exists := m.getActiveAlertNoLock(trackingKey); exists && active != nil {
-			if active.LastNotified == nil {
-				active.EscalationFrom = m.policyNow()
-			}
-			setAlertLastNotified(active, notifiedAt)
-			active.NotificationHeld = false
-			active.CriticalNotice = notice
-			return backToCritical
-		}
+		active, _ = m.getActiveAlertNoLock(trackingKey)
 	}
-	if alert.ID != "" {
-		if active, exists := m.getActiveAlertNoLock(alert.ID); exists && active != nil {
-			setAlertLastNotified(active, notifiedAt)
-			active.CriticalNotice = notice
-		}
+	if active == nil && alert.ID != "" {
+		active, _ = m.getActiveAlertNoLock(alert.ID)
+	}
+	if active != nil && active != alert {
+		applyNotified(active)
 	}
 	return backToCritical
 }
@@ -1138,7 +1135,7 @@ func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 // Level-escalation re-notifications are handled separately at the call site.
 // Returns true if a notification should be sent, false otherwise.
 func (m *Manager) shouldNotifyAfterCooldown(alert *Alert) bool {
-	return m.cooldownAllowsDeliveryLocked(alert, time.Now())
+	return m.cooldownAllowsDeliveryLocked(alert, m.policyNow())
 }
 
 // DiagnoseAlertDelivery reports the current notification policy outcome for
