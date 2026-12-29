@@ -315,47 +315,42 @@ func (n *NotificationManager) sendWebhookWithRetry(webhook EnhancedWebhookConfig
 
 	for attempt := 0; attempt <= maxRetries; attempt++ {
 		if attempt > 0 {
-			// Check for Retry-After header from previous response (overrides backoff)
-			// Service-unavailable responses can advertise recovery time too
-			// (RFC 9110 section 10.2.3). Keep the same bounded parser and budget.
+			// Check for Retry-After header (or structured RetryAfter parsed from
+			// Discord X-RateLimit-Reset-After / Telegram retry_after) from the
+			// previous 429/503 response. Preserve the exponential schedule so a
+			// zero delay cannot erase later failure backoff.
+			wait := backoff
+			usedHint := false
 			if lastResp != nil && (lastResp.statusCode == http.StatusTooManyRequests || lastResp.statusCode == http.StatusServiceUnavailable) {
-				usedBackoff := false
 				if retryAfter := lastResp.headers.Get("Retry-After"); retryAfter != "" {
 					if customBackoff, ok := parseRetryAfterBackoff(retryAfter, time.Now()); ok {
-						log.Debug().
-							Str("webhook", webhook.Name).
-							Dur("retryAfter", customBackoff).
-							Msg("using Retry-After header for backoff")
-						time.Sleep(customBackoff)
-						// The header overrides this wait only. Preserve the exponential
-						// schedule so a zero delay cannot erase later failure backoff.
-						usedBackoff = true
+						wait, usedHint = customBackoff, true
 					} else {
 						log.Debug().
 							Str("webhook", webhook.Name).
 							Msg("invalid Retry-After header; falling back to exponential backoff")
 					}
 				}
-				if !usedBackoff {
-					// No Retry-After, use exponential backoff
-					log.Debug().
-						Str("webhook", webhook.Name).
-						Int("attempt", attempt).
-						Int("maxRetries", maxRetries).
-						Dur("backoff", backoff).
-						Msg("retrying webhook after backoff")
-					time.Sleep(backoff)
+				if !usedHint {
+					if customBackoff, ok := RetryAfterFromError(lastErr); ok {
+						wait, usedHint = min(customBackoff, WebhookMaxBackoff), true
+					}
 				}
+			}
+			if usedHint {
+				log.Debug().
+					Str("webhook", webhook.Name).
+					Dur("retryAfter", wait).
+					Msg("using Retry-After header for backoff")
 			} else {
-				// No supported retry hint, use exponential backoff
 				log.Debug().
 					Str("webhook", webhook.Name).
 					Int("attempt", attempt).
 					Int("maxRetries", maxRetries).
-					Dur("backoff", backoff).
+					Dur("backoff", wait).
 					Msg("retrying webhook after backoff")
-				time.Sleep(backoff)
 			}
+			time.Sleep(wait)
 
 			// Exponential backoff for next iteration
 			backoff *= 2

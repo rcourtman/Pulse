@@ -73,10 +73,10 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 	}
 
 	// Block localhost and loopback addresses (SSRF protection) unless allowlisted
-	if host == "localhost" || host == "127.0.0.1" || host == "::1" || strings.HasPrefix(host, "127.") {
-		// Check if localhost is in the allowlist
-		localhostIP := net.ParseIP("127.0.0.1")
-		if !n.isIPInAllowlist(localhostIP) {
+	if ip := net.ParseIP(host); (ip != nil && ip.IsLoopback()) || host == "localhost" {
+		allowed := (ip != nil && n.isIPInAllowlist(ip)) ||
+			(ip == nil && (n.isIPInAllowlist(net.IPv4(127, 0, 0, 1)) || n.isIPInAllowlist(net.IPv6loopback)))
+		if !allowed {
 			return FailfWithClass(NotificationFailureConfiguration, "webhook URLs pointing to localhost are not allowed for security reasons")
 		}
 		log.Debug().

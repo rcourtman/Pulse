@@ -1070,17 +1070,18 @@ func (n *NotificationManager) SendTestNotification(method string) error {
 
 	switch method {
 	case "email":
+		emailConfig := n.GetEmailConfig()
 		log.Info().
-			Bool("enabled", n.emailConfig.Enabled).
-			Str("smtp", n.emailConfig.SMTPHost).
-			Int("port", n.emailConfig.SMTPPort).
-			Str("from", n.emailConfig.From).
-			Int("toCount", len(n.emailConfig.To)).
+			Bool("enabled", emailConfig.Enabled).
+			Str("smtp", emailConfig.SMTPHost).
+			Int("port", emailConfig.SMTPPort).
+			Str("from", emailConfig.From).
+			Int("toCount", len(emailConfig.To)).
 			Msg("testing email notification")
-		if !n.emailConfig.Enabled {
+		if !emailConfig.Enabled {
 			return fmt.Errorf("email notifications are not enabled")
 		}
-		return n.sendSingleEmailWithError(testAlert, n.emailConfig)
+		return n.sendSingleEmailWithError(testAlert, emailConfig)
 	case "webhook":
 		n.mu.RLock()
 		if len(n.webhooks) == 0 {
@@ -1092,7 +1093,7 @@ func (n *NotificationManager) SendTestNotification(method string) error {
 		for _, webhook := range n.webhooks {
 			if webhook.Enabled {
 				// Copy webhook to avoid race condition
-				webhookCopy := webhook
+				webhookCopy := copyWebhookConfig(webhook)
 				webhookToTest = &webhookCopy
 				break
 			}
@@ -1104,9 +1105,7 @@ func (n *NotificationManager) SendTestNotification(method string) error {
 		}
 		return n.SendTestWebhook(*webhookToTest)
 	case "apprise":
-		n.mu.RLock()
-		appriseConfig := n.appriseConfig
-		n.mu.RUnlock()
+		appriseConfig := n.GetAppriseConfig()
 
 		log.Info().
 			Bool("enabled", appriseConfig.Enabled).
