@@ -71,7 +71,6 @@ export function ThresholdsTableProxmoxPBSSection(props: ThresholdsTableSectionPr
             metricDelaySeconds={tableProps.metricTimeThresholds().pbs ?? {}}
             onMetricDelayChange={(metric, value) => state.updateMetricDelay('pbs', metric, value)}
             factoryDefaults={tableProps.factoryPBSDefaults}
-            onResetDefaults={tableProps.resetPBSDefaults}
           />
         </div>
       </CollapsibleSection>

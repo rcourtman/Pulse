@@ -359,9 +359,6 @@ export function AlertsConfigurationSurface(
           setGuestTagBlacklist={state.setGuestTagBlacklist}
           storageDefault={state.storageDefault}
           setStorageDefault={state.setStorageDefault}
-          resetGuestDefaults={state.resetGuestDefaults}
-          resetNodeDefaults={state.resetNodeDefaults}
-          resetAgentDefaults={state.resetAgentDefaults}
           timeThresholds={state.timeThresholds}
           metricTimeThresholds={state.metricTimeThresholds}
           setMetricTimeThresholds={state.setMetricTimeThresholds}
@@ -417,16 +414,7 @@ export function AlertsConfigurationSurface(
           setDisableAllPMGOffline={state.setDisableAllPMGOffline}
           disableAllDockerHostsOffline={state.disableAllDockerHostsOffline}
           setDisableAllDockerHostsOffline={state.setDisableAllDockerHostsOffline}
-          resetPBSDefaults={state.resetPBSDefaults}
-          resetKubernetesDefaults={state.resetKubernetesDefaults}
-          resetTrueNASDefaults={state.resetTrueNASDefaults}
-          resetTrueNASDiskDefaults={state.resetTrueNASDiskDefaults}
-          resetVMwareDefaults={state.resetVMwareDefaults}
-          resetDockerDefaults={state.resetDockerDefaults}
           resetDockerIgnoredPrefixes={state.resetDockerIgnoredPrefixes}
-          resetStorageDefault={state.resetStorageDefault}
-          resetSnapshotDefaults={state.resetSnapshotDefaults}
-          resetBackupDefaults={state.resetBackupDefaults}
           factoryGuestDefaults={state.factoryGuestDefaults}
           factoryNodeDefaults={state.factoryNodeDefaults}
           factoryPBSDefaults={state.factoryPBSDefaults}

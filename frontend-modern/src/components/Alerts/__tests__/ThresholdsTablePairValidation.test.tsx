@@ -107,7 +107,6 @@ describe('Threshold pair character-by-character editing and inline quick fixes',
             timeThresholds: () => ({ guest: 5 }),
             metricTimeThresholds: () => ({}),
             factoryDockerDefaults: FACTORY_DOCKER_DEFAULTS,
-            resetDockerDefaults: vi.fn(),
           } as unknown as ThresholdsTableSectionProps['tableProps']
         }
       />
@@ -451,7 +450,6 @@ describe('Threshold pair character-by-character editing and inline quick fixes',
               timeThresholds: () => ({ guest: 5 }),
               metricTimeThresholds: () => ({}),
               factoryDockerDefaults: FACTORY_DOCKER_DEFAULTS,
-              resetDockerDefaults: vi.fn(),
               activeAlerts: {},
             } as unknown as ThresholdsTableSectionProps['tableProps']
           }

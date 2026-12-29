@@ -40,7 +40,6 @@ interface ThresholdsTableResourceSectionProps extends ThresholdsTableSectionProp
       | Record<string, number | undefined>
       | ((prev: Record<string, number | undefined>) => Record<string, number | undefined>),
   ) => void;
-  onResetDefaults?: () => void;
   defaultsSummary?: string;
   globalDefaultFallbacks?: Record<string, AlertResourceGlobalDefaultFallback>;
   columnTooltips?: Record<string, string>;
@@ -110,7 +109,6 @@ export function ThresholdsTableResourceSection(props: ThresholdsTableResourceSec
               state.updateMetricDelay(props.typeKey, metric, value)
             }
             factoryDefaults={props.factoryDefaults}
-            onResetDefaults={props.onResetDefaults}
           />
         </div>
       </CollapsibleSection>

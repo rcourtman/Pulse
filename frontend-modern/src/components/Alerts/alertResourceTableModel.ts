@@ -98,19 +98,63 @@ export function hasAlertResourceTableRows<T extends AlertResourceTableResourceLi
   return Boolean(globalDefaults);
 }
 
+export function getAlertResourceColumnFactoryKeys(
+  columns: readonly string[],
+  factoryDefaults?: AlertResourceThresholdMap,
+): string[] {
+  if (!factoryDefaults) return [];
+  const keys: string[] = [];
+  for (const column of columns) {
+    const metric = normalizeAlertResourceMetricKey(column);
+    if (
+      metric !== 'backup' &&
+      metric !== 'snapshot' &&
+      Object.prototype.hasOwnProperty.call(factoryDefaults, metric) &&
+      !keys.includes(metric)
+    ) {
+      keys.push(metric);
+    }
+  }
+  return keys;
+}
+
 export function hasCustomAlertResourceGlobalDefaults(
   globalDefaults?: AlertResourceThresholdMap,
   factoryDefaults?: AlertResourceThresholdMap,
+  columns?: readonly string[],
 ): boolean {
   if (!globalDefaults || !factoryDefaults) {
     return false;
   }
 
-  return Object.keys(factoryDefaults).some((key) => {
+  const keys = columns
+    ? getAlertResourceColumnFactoryKeys(columns, factoryDefaults)
+    : Object.keys(factoryDefaults);
+
+  return keys.some((key) => {
     const current = globalDefaults[key];
     const factory = factoryDefaults[key];
     return current !== undefined && !alertResourceThresholdsEquivalent(current, factory);
   });
+}
+
+/**
+ * Resets only the metric keys shown in this table back to their factory
+ * defaults so tables sharing an underlying defaults object (for example,
+ * Machines + SMART rules, Docker Containers + Swarm/Updates, TrueNAS
+ * Systems + Pools, vSphere Hosts/VMs + Datastores, or Backups/Snapshots
+ * toggles) never wipe unrelated sections.
+ */
+export function resetAlertResourceGlobalDefaults(
+  current: AlertResourceThresholdMap,
+  columns: readonly string[],
+  factoryDefaults: AlertResourceThresholdMap,
+): AlertResourceThresholdMap {
+  const next: AlertResourceThresholdMap = { ...current };
+  for (const key of getAlertResourceColumnFactoryKeys(columns, factoryDefaults)) {
+    next[key] = factoryDefaults[key];
+  }
+  return next;
 }
 
 export function normalizeAlertResourceMetricKey(column: string): string {

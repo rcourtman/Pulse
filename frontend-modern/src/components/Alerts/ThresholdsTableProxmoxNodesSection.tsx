@@ -71,7 +71,6 @@ export function ThresholdsTableProxmoxNodesSection(props: ThresholdsTableSection
             metricDelaySeconds={tableProps.metricTimeThresholds().node ?? {}}
             onMetricDelayChange={(metric, value) => state.updateMetricDelay('node', metric, value)}
             factoryDefaults={tableProps.factoryNodeDefaults}
-            onResetDefaults={tableProps.resetNodeDefaults}
           />
         </div>
       </CollapsibleSection>

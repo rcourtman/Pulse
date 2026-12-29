@@ -58,6 +58,7 @@ interface AlertResourceTableDesktopProps {
   table: ResourceTableProps;
   hasRows: () => boolean;
   hasCustomGlobalDefaults: () => boolean;
+  onResetDefaults?: () => (() => void) | undefined;
   isActiveLayout: () => boolean;
   activeMetricInput: () => { resourceId: string; metric: string } | null;
   setActiveMetricInput: (value: { resourceId: string; metric: string } | null) => void;
@@ -326,11 +327,11 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
                     when={
                       !isReadOnly() &&
                       props.hasCustomGlobalDefaults() &&
-                      props.table.onResetDefaults
+                      (props.onResetDefaults?.() ?? props.table.onResetDefaults)
                     }
                   >
                     <ActionIconButton
-                      onClick={() => props.table.onResetDefaults?.()}
+                      onClick={() => (props.onResetDefaults?.() ?? props.table.onResetDefaults)?.()}
                       label={ALERT_RESOURCE_TABLE_RESET_FACTORY_DEFAULTS_LABEL}
                       tone="danger"
                       size="xs"
@@ -341,7 +342,9 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
                   <Show
                     when={
                       !props.table.showDelayColumn &&
-                      (isReadOnly() || !props.hasCustomGlobalDefaults())
+                      (isReadOnly() ||
+                        !props.hasCustomGlobalDefaults() ||
+                        !(props.onResetDefaults?.() ?? props.table.onResetDefaults))
                     }
                   >
                     <span class="text-sm text-slate-400" aria-hidden="true">

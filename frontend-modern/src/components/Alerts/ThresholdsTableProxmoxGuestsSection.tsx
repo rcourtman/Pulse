@@ -109,7 +109,6 @@ export function ThresholdsTableProxmoxGuestsSection(props: ThresholdsTableSectio
             metricDelaySeconds={tableProps.metricTimeThresholds().guest ?? {}}
             onMetricDelayChange={(metric, value) => state.updateMetricDelay('guest', metric, value)}
             factoryDefaults={tableProps.factoryGuestDefaults}
-            onResetDefaults={tableProps.resetGuestDefaults}
           />
         </div>
       </CollapsibleSection>
