@@ -12358,6 +12358,15 @@ pending first-ping status, hidden outbound test actions for push checks, and
 mobile-safe wrapping (`min-w-0`, wrapped `curl` snippet) inside the shared
 availability editor dialog.
 
+The Availability page offers no `Test now` for a push check, because Pulse
+cannot call the job. It hides Add check, Test now, Pause and Edit when the
+instance is read-only, as well as from sessions without availability settings
+access. `PUSH_CHECKS.md` is a held guide: the docs page refuses it, and
+`lint:feature-releases` rejects links to it, until the feature is released.
+In the check editor an untouched failure threshold follows the method, whether
+a preset or the Probe field sets it: 1 for push, 2 otherwise. Any other number
+the user typed is kept.
+
 ### Infrastructure Map live traffic toggle and network drawer metrics (27 November 2026)
 
 `InfrastructureMapSurface.tsx` adds a **Live traffic** toolbar toggle using the

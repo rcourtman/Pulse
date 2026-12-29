@@ -11626,6 +11626,14 @@ and result formatting (`waiting for ping`, `missed`, `failed`, `ok`, or measured
 duration) for unified availability resources backed by `protocol: "push"` checks
 without exposing ping tokens in unified resource payloads.
 
+An enabled push check with no report yet is waiting, not failing.
+`isPushCheckWaiting` decides this for the status dot, the posture counts, the
+drawer's observed state and the availability card. All of them say
+`Waiting for ping` in a muted tone, so it is counted as unknown and never as
+needing attention. The card describes a push check as a job: it shows
+`Run time`, and leaves out the target, reachability and `Responding normally`,
+which only a probe can establish.
+
 ### Host tables share one alert presentation (22 December 2026)
 
 Proxmox, Docker, vSphere, TrueNAS and Machines host rows read their alerts from

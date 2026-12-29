@@ -18,7 +18,10 @@ import { TagBadges } from '@/components/shared/TagBadges';
 import { formatBytes, formatRelativeTime, formatUptime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getAgentFirstReportStatusIndicator } from '@/utils/agentResources';
-import { isAvailabilityCheckUnobserved } from '@/utils/availabilityProbePresentation';
+import {
+  isAvailabilityCheckUnobserved,
+  isPushCheckWaiting,
+} from '@/utils/availabilityProbePresentation';
 import { isAgentlessAvailabilityResource } from '@/features/standalone/standalonePageModel';
 import { getDockerImageRegistryLink } from '@/features/docker/dockerImageReference';
 import { getDockerContainerUpdateAction } from '@/features/docker/dockerContainerUpdateAction';
@@ -490,7 +493,10 @@ const observedStateRow = (resource: Resource, lastSeen: string | undefined) => {
   if (resource.availability && isAgentlessAvailabilityResource(resource)) {
     if (resource.availability.enabled === false) return makeDetailRow('Observed state', 'Paused');
     if (isAvailabilityCheckUnobserved(resource.availability)) {
-      return makeDetailRow('Observed state', 'Not checked yet');
+      return makeDetailRow(
+        'Observed state',
+        isPushCheckWaiting(resource.availability) ? 'Waiting for ping' : 'Not checked yet',
+      );
     }
   }
   const state = (resource.status || 'unknown').trim().toLowerCase();

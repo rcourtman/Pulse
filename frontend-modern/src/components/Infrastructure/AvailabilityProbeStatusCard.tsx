@@ -48,6 +48,8 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
   const now = useRelativeTimeNow();
   // Neither a paused check nor a new one has a result, so neither is down.
   const isPaused = () => props.availability.enabled === false;
+  // Pulse contacts nothing for a push check: the job calls Pulse.
+  const isPush = () => props.availability.protocol === 'push';
   const hasResult = () => !isPaused() && !isAvailabilityCheckUnobserved(props.availability);
   const aggregateState = () => (hasResult() ? props.availability.aggregateState : undefined);
   const isUp = () =>
@@ -92,6 +94,7 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
   };
   const certificate = () => props.availability.certificate;
   const transportLabel = () => {
+    if (isPush()) return null;
     switch (props.availability.transportOutcome) {
       case 'reachable':
         return 'Endpoint answered';
@@ -193,12 +196,14 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
                     ? 'Down'
                     : isPaused()
                       ? 'Paused'
-                      : 'Not checked'}
+                      : isPush()
+                        ? 'Waiting for ping'
+                        : 'Not checked'}
         </span>
       </div>
       <div class="space-y-1.5 text-[11px]">
         <InfoCardKeyValueRow
-          label="Latency"
+          label={isPush() ? 'Run time' : 'Latency'}
           value={
             <Show
               when={isUp() && latency()}
@@ -267,12 +272,14 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
           </div>
         </Show>
         <InfoCardKeyValueRow label="Method" value={method()} valueTitle={targetAddr()} />
-        <InfoCardKeyValueRow
-          label="Target"
-          value={targetAddr()}
-          valueClass="truncate"
-          valueTitle={targetAddr()}
-        />
+        <Show when={targetAddr()}>
+          <InfoCardKeyValueRow
+            label="Target"
+            value={targetAddr()}
+            valueClass="truncate"
+            valueTitle={targetAddr()}
+          />
+        </Show>
         <Show when={lastChecked()}>
           <InfoCardKeyValueRow label="Checked" value={lastChecked()} valueClass="" />
         </Show>
@@ -378,7 +385,7 @@ export function AvailabilityProbeStatusCard(props: AvailabilityProbeStatusCardPr
             <span class="text-[10px] text-red-600 dark:text-red-400">{failureLabel()}</span>
           </div>
         </Show>
-        <Show when={isFreshUp()}>
+        <Show when={isFreshUp() && !isPush()}>
           <div class="flex items-center gap-1 mt-1.5 pt-1.5 border-t border-border">
             <Check class="h-3 w-3 text-emerald-500 shrink-0" aria-hidden="true" />
             <span class="text-[10px] text-muted">Responding normally</span>
