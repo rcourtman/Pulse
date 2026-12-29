@@ -4324,6 +4324,16 @@ install_pulse_archive() {
     # account could have renamed that folder to one this step hands over.
     chown_install_dir_for_pulse
 
+    # A rename can reach disk before the new file contents. A power cut at
+    # first start then leaves a working server serving empty agent downloads.
+    # Flush the whole release, including sidecars and a separately mounted bin.
+    if ! timeout -k 5 120 sync -f -- "$INSTALL_DIR/." "$bin_dir/."; then
+        print_error "Could not save all Pulse files to disk. Check free space and disk errors, then run the installer again."
+        rm -rf "$temp_extract"
+        recover_pulse_after_failed_replacement "$service_name"
+        return 1
+    fi
+
     print_success "Pulse binary installed to $INSTALL_DIR/bin/pulse"
     install_binary_symlink "$INSTALL_DIR/bin/pulse" "$BINARY_LINK_PATH"
 

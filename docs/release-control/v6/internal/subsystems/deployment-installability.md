@@ -240,6 +240,14 @@ Do not overwrite an unexpected destination to force restoration. This is not
 a concurrent-writer or power-loss transaction guarantee: there is a short gap
 between the two directory renames while the server is stopped.
 
+The archive installer must flush the installed release to disk before it
+reports success and starts Pulse. This covers the scripts, their signatures,
+the version file and the programs, even when `bin` has its own filesystem.
+Otherwise a power cut at first start can leave the server offering an empty
+agent installer. If the flush fails or times out, tell the owner to check
+the disk and rerun the installer. Only a previously running service can
+use the recovery start. The installation still fails.
+
 Ordinary preparation failures and successful bundle restoration can use only
 the existing prior-active recovery-start path. The binary at the replacement
 destination has already changed; starting the existing unit is not a binary

@@ -94,6 +94,16 @@ else
     install_additional_agent_binaries() { :; }
     install_binary_symlink() { :; }
     restore_selinux_contexts() { :; }
+    sync() {
+        # Check both filesystems without flushing anything on the test host.
+        [[ "$1" == -f && "$2" == -- && "$3" -ef "$INSTALL_DIR" && "$4" -ef "$INSTALL_DIR/bin" ]] || return 31
+        local path
+        for path in VERSION bin/pulse scripts/install.sh scripts/install.sh.sig scripts/install.sh.sshsig; do
+            cmp -s "$FIXTURE/input/$path" "$INSTALL_DIR/$path" || return 32
+        done
+        record sync
+        [[ "$FAULT" != sync ]]
+    }
     systemctl() {
         record "$*"
         case "$1" in
@@ -200,6 +210,7 @@ class ServerScriptPublication(unittest.TestCase):
             binary.chmod(0o755)
             (install / "bin/pulse").write_bytes(b"old executable")
             (install / "VERSION").write_text("v6.5.0\n")
+            (f / "input/VERSION").write_text("v6.6.0\n")
             saved_state = {
                 f / "config/.encryption.key": b"synthetic saved key",
                 f / "config/.env": b"PULSE_MOCK_MODE=false\n",
@@ -322,6 +333,26 @@ class ServerScriptPublication(unittest.TestCase):
                         self.assertNotIn("completion", e["events"])
                         self.assertNotIn("Version verified:", e["result"].stdout)
                         self.assertNotIn("Successfully built and installed", e["result"].stdout)
+
+    def test_archive_syncs_the_installed_release_before_start(self):
+        e = self.exercise(flow="main-pinned")
+        self.assertEqual(e["result"].returncode, 0, e["result"].stderr)
+        events = e["events"]
+        self.assertIn("sync", events)
+        self.assertLess(events.index("publish"), events.index("sync"))
+        self.assertLess(events.index("sync"), events.index("start pulse-script-fixture"))
+
+    def test_failed_release_sync_reports_failure_and_recovers_only_prior_activity(self):
+        for prior in (False, True):
+            with self.subTest(prior=prior):
+                e = self.exercise("sync", "main-pinned", prior)
+                self.assertNotEqual(e["result"].returncode, 0, e["result"].stdout)
+                self.assertIn("sync", e["events"])
+                self.assertEqual(e["restarted"], prior)
+                self.assertNotIn("marker", e["events"])
+                self.assertNotIn("completion", e["events"])
+                self.assertIn("disk", e["result"].stderr)
+                self.assertIn("run the installer again", e["result"].stderr)
 
     def test_recovery_message_does_not_claim_previous_binary(self):
         for flow in ("archive", "source"):
