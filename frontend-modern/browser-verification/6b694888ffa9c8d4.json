@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "bbbe8cca0f411d037edc7df57bd486aa681cb511",
+  "verified_at": "2026-12-29T02:03:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/components/WhatsNewCard.tsx",
+    "frontend-modern/src/stores/featureIntroductions.ts",
+    "frontend-modern/src/utils/settingsRoutes.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "bf57facd06b688e856e439094f1a7c33fa074f345b2dc367fb50312066a76b54",
+    "frontend-modern/src/AppLayout.tsx": "4f0152b254495cc6b0d30ed839e4bd947f24ea04c69d5c6235d4363390c6208a",
+    "frontend-modern/src/components/WhatsNewCard.tsx": "5177c33ae8f47e48194b62cac0f4986ceec39267d7f94c6857d3ea71ba056531",
+    "frontend-modern/src/stores/featureIntroductions.ts": "7e64e2419aba73c2c31bb1b07368644a76928e91dc59e1718916416afacaaa7b",
+    "frontend-modern/src/utils/settingsRoutes.ts": "d88a3fc525fec51e516745d8ced8d67b462aa0cd4e8bc2a923c26cab53248771"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/alerts/history",
+    "/patrol",
+    "/settings",
+    "/alerts/thresholds"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Matched production Vite bundles of bbbe8cca0f4 (before) vs candidate (after) in Chromium 141.0.7390.37 (light theme, 0 console errors, 0 page errors, 0px horizontal overflow across all 18 pixel-reviewed captures).",
+    "Scoped monitoring-only session (tokenScopes: monitoring:read, alerts:read; hasSettingsAccess=false; featurePreview=true; v6.12.0-beta.3): What's New dialog hides dead Open Patrol (New pages + visual highlight) and Open Alerts (/alerts/thresholds) buttons while keeping release notes, screenshots, Open Summary, Open Software updates, and Open Alerts (/alerts/history), and leaving pulse-announced-patrolWithoutAI unset.",
+    "Full-access session (tokenScopes: *; hasSettingsAccess=true; featurePreview=true; v6.12.0-beta.3): What's New dialog retains all Open Patrol, Open Summary, Open Software updates, and Open Alerts buttons and records pulse-announced-patrolWithoutAI."
+  ],
+  "interactions": [
+    "Opened What's New manually from the footer version button at desktop (1280x900) and phone (390x844) viewports in both monitoring-only and full-access sessions.",
+    "Switched the Visual highlights filmstrip across New watch list (/patrol?tab=watch), Alert thresholds editor (/alerts/thresholds), and Alert history timeline (/alerts/history), verifying dead action buttons disappear in monitoring-only sessions while clicking Open Alerts on Alert history navigates to /alerts/history.",
+    "Navigated directly to /patrol, /settings, and /alerts/thresholds in the monitoring-only session and verified AppLayout redirects all three via shared requiresSettingsAccess."
+  ]
+}

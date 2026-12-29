@@ -47,9 +47,9 @@ export const newFeaturesIn = (version: string): NewFeature[] => {
 };
 
 /** Keeps the pages this version brought from being called new in a later one. */
-export const markFeaturesAnnounced = (version: string): void => {
+export const markFeaturesAnnounced = (version: string, features = openableNewFeatures()): void => {
   try {
-    for (const { id } of openableNewFeatures()) {
+    for (const { id } of features) {
       if (announcedIn(id) === null) localStorage.setItem(announcedKey(id), version);
     }
   } catch {

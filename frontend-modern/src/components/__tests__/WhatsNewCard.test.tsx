@@ -203,6 +203,67 @@ describe('WhatsNewCard', () => {
     expect(localStorage.getItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN)).toBe('6.1.0-rc.1');
   });
 
+  it('keeps manual notes without advertising or recording unreachable links', async () => {
+    const version = '6.12.0-beta.3';
+    versionInfoMock.mockReturnValue({
+      version,
+      isDevelopment: false,
+      isSourceBuild: false,
+      featurePreview: true,
+    });
+    getReleaseNotesMock.mockResolvedValue({
+      version,
+      releaseNotes: [
+        '## Highlights',
+        '- Longer history on every plan.',
+        '## See the difference',
+        '### New watch list',
+        '',
+        '_Patrol_ · `/patrol?tab=watch`',
+        '',
+        'Read the latest watch.',
+        '',
+        `![Watch](https://github.com/rcourtman/Pulse/releases/download/v${version}/release-note-watch-now.png)`,
+        '',
+        '### Alert thresholds editor',
+        '',
+        '_Alerts_ · `/alerts/thresholds`',
+        '',
+        'Tune thresholds per guest.',
+        '',
+        `![Thresholds](https://github.com/rcourtman/Pulse/releases/download/v${version}/release-note-thresholds-now.png)`,
+        '',
+        '### Alert history timeline',
+        '',
+        '_Alerts_ · `/alerts/history`',
+        '',
+        'Inspect past alerts.',
+        '',
+        `![History](https://github.com/rcourtman/Pulse/releases/download/v${version}/release-note-history-now.png)`,
+      ].join('\n'),
+    });
+    const onNavigate = vi.fn();
+    const { WhatsNewCard, openWhatsNewDialog } = await import('../WhatsNewCard');
+    render(() => <WhatsNewCard hasSettingsAccess={false} onNavigate={onNavigate} />);
+    openWhatsNewDialog();
+    expect(await screen.findByRole('heading', { name: 'New watch list' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open Patrol' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open Summary' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Open Software updates' })).toBeVisible();
+    expect(localStorage.getItem('pulse-announced-summary')).toBe(version);
+    expect(localStorage.getItem('pulse-announced-softwareUpdates')).toBe(version);
+    expect(localStorage.getItem('pulse-announced-patrolWithoutAI')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Alert thresholds editor/ }));
+    expect(screen.queryByRole('button', { name: 'Open Alerts' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Alert history timeline/ }));
+    const openAlerts = screen.getByRole('button', { name: 'Open Alerts' });
+    expect(openAlerts).toBeVisible();
+    fireEvent.click(openAlerts);
+    expect(onNavigate).toHaveBeenCalledWith('/alerts/history');
+  });
+
   it('names the new pages in the notice and opens them from the dialog', async () => {
     localStorage.setItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN, '6.11.0');
     localStorage.setItem('pulse-introduced-summary', 'true');
@@ -550,7 +611,7 @@ describe('WhatsNewCard', () => {
     });
 
     const { WhatsNewCard, openWhatsNewDialog } = await import('../WhatsNewCard');
-    render(() => <WhatsNewCard allowAutoNotice={false} />);
+    render(() => <WhatsNewCard hasSettingsAccess={false} />);
 
     expect(screen.queryByTestId('whats-new-notice')).not.toBeInTheDocument();
     expect(getReleaseNotesMock).not.toHaveBeenCalled();

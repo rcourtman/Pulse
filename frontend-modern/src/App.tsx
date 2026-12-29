@@ -609,7 +609,7 @@ function App() {
                           </Show>
                         </Show>
                         <Show when={!kioskMode()}>
-                          <WhatsNewCard allowAutoNotice={hasSettingsAccess()} />
+                          <WhatsNewCard hasSettingsAccess={hasSettingsAccess()} />
                         </Show>
                         {/* Main layout container: the content area scrolls independently */}
                         <div class="flex min-h-[60vh] flex-1 overflow-hidden">

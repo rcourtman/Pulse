@@ -1,3 +1,4 @@
+import { requiresSettingsAccess } from '@/utils/settingsRoutes';
 import {
   ErrorBoundary,
   For,
@@ -510,22 +511,8 @@ export function AppLayout(props: AppLayoutProps) {
     // whether or not kiosk is currently on (#1650).
     if (!kioskMode() && hasSettingsAccess()) return;
     const normalizedPath = location.pathname.replace(/\/+$/, '') || '/';
-    const blockedPrefixes = ['/settings', '/patrol'];
-    const isBlocked = blockedPrefixes.some(
-      (prefix) => normalizedPath === prefix || normalizedPath.startsWith(prefix + '/'),
-    );
-
-    const isAlertsPath = normalizedPath === '/alerts' || normalizedPath.startsWith('/alerts/');
-    const isAlertConfigTab =
-      isAlertsPath &&
-      normalizedPath !== '/alerts' &&
-      normalizedPath !== '/alerts/overview' &&
-      normalizedPath !== '/alerts/history' &&
-      !normalizedPath.startsWith('/alerts/overview/') &&
-      !normalizedPath.startsWith('/alerts/history/');
-
     const targetPath = primaryWorkspacePath();
-    if ((isBlocked || isAlertConfigTab) && normalizedPath !== targetPath) {
+    if (requiresSettingsAccess(normalizedPath) && normalizedPath !== targetPath) {
       navigate(targetPath, { replace: true });
     }
   });
