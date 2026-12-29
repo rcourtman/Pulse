@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "e9291271f523512e94cb9986b518b40f845fbd4a",
+  "verified_at": "2026-12-29T01:24:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/hooks/useUnifiedResources.ts",
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "094ee46385c355cf71705c3a48afaf51c57b5c964db7b8cba6322d1ccf569f5d",
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "56afe5302cb2dfc8588c21aa9646541411a32393bea4c8bdc395e6cf1014fdff",
+    "frontend-modern/src/types/resource.ts": "ba81c80b757ceea20ce93077c40f89d9d0265bf382ebf2232f9b44725e6043db"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Matched production Vite builds of base 912f3112fdf (before) and commit e9291271f52 (after) in Chromium 141.0.7390.37 light theme with 11 guests on PBS datastore store-main (topConsumers capped at 5, consumerIds listing all 11) and 7 guests on Proxmox ZFS pool nvme-pool",
+    "Focused PBS datastore store-main at 1280x900 and 390x844: moved from 5 highlighted guests and 'Holds backups of ct-01, ct-02, ct-03 +2' to all 11 highlighted guests and 'Holds backups of ct-01, ct-02, ct-03 +8'",
+    "Focused 11th guest vm-11 (beyond topConsumers cap): gained backups arc to store-main and 'Backed up to store-main' in the inspector bar",
+    "Focused 7th guest vm-07 (beyond topConsumers cap on both nvme-pool and store-main): gained storage arc to nvme-pool ('Data on nvme-pool') and backups arc to store-main ('Backed up to store-main')",
+    "0 console errors, 0 page errors, and 0px horizontal overflow across all 12 directly pixel-reviewed captures"
+  ],
+  "interactions": [
+    "Loaded /map in By host view at 1280x900 and 390x844 on both before and after builds",
+    "Focused store-main, vm-11, vm-07, and nvme-pool map hits and verified highlighted ring counts, SVG arcs, and MapInspectorBar text"
+  ]
+}
