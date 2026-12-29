@@ -108,7 +108,7 @@ func TestReconcileActiveRecoveryHistoryPreservesDurableInternalFields(t *testing
 			LastNotified:   &firstNotified,
 			CriticalNotice: criticalNoticeSent,
 			OperationalRecord: &operationaltrust.OperationalRecord{
-				State: operationaltrust.OperationalActive,
+				State: operationaltrust.OperationalOpen,
 			},
 		}
 		boundary := store.JournalBoundary()
@@ -149,7 +149,7 @@ func TestReconcileActiveRecoveryHistoryPreservesDurableInternalFields(t *testing
 		if got.LastNotified == nil || !got.LastNotified.Equal(secondNotified) {
 			t.Fatalf("LastNotified = %v, want %v", got.LastNotified, secondNotified)
 		}
-		if got.OperationalRecord == nil || got.OperationalRecord.State != operationaltrust.OperationalActive {
+		if got.OperationalRecord == nil || got.OperationalRecord.State != operationaltrust.OperationalOpen {
 			t.Fatalf("OperationalRecord lost on replay: %+v", got.OperationalRecord)
 		}
 	})
