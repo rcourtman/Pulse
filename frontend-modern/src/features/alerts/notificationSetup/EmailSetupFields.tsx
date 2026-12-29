@@ -18,6 +18,7 @@ import {
   getAlertEmailPasswordPlaceholder,
   getAlertEmailUsernamePlaceholder,
   parseAlertEmailRecipients,
+  resolveAlertEmailProviderChangeUsername,
 } from '@/utils/alertEmailPresentation';
 
 import type { UIEmailConfig } from '../types';
@@ -42,14 +43,19 @@ export function EmailSetupFields(props: {
   const change = (patch: Partial<UIEmailConfig>) => props.onChange({ ...props.config, ...patch });
   const chooseProvider = (name: string) => {
     const next = props.providers.find((item) => item.name === name);
-    if (!next) return change({ provider: '' });
+    const username = resolveAlertEmailProviderChangeUsername(
+      next?.name ?? '',
+      props.config.provider,
+      props.config.username,
+    );
+    if (!next) return change({ provider: '', username });
     change({
       provider: next.name,
       server: next.smtpHost,
       port: next.smtpPort,
       tls: next.tls,
       startTLS: next.startTLS,
-      username: next.name === 'SendGrid' ? 'apikey' : props.config.username,
+      username,
     });
   };
   // Known providers bring their own server, so only the others have to type one.

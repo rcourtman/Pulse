@@ -817,4 +817,31 @@ describe('AlertDeadManDestinationSection', () => {
     fireEvent.click(summary);
     expect(details).not.toHaveAttribute('open');
   });
+
+  it('does not render or invoke URL quick-fix or keep-saved actions when read-only', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-27T12:00:30Z') });
+    const setPingUrl = vi.fn();
+    const setHasUnsavedChanges = vi.fn();
+
+    render(() => (
+      <AlertDeadManDestinationSection
+        pingUrl={() => 'https://hc-ping.com/11111111-2222-3333-4444-555555555555/fail'}
+        setPingUrl={setPingUrl}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+        savedConfigured={() => true}
+        canWrite={false}
+      />
+    ));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Heartbeat healthy'));
+    const input = screen.getByLabelText('Healthchecks-compatible success ping URL');
+    expect(input).toBeDisabled();
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByTestId('deadman-url-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('deadman-pending-change')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use base URL' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Keep saved URL' })).not.toBeInTheDocument();
+    expect(setPingUrl).not.toHaveBeenCalled();
+    expect(setHasUnsavedChanges).not.toHaveBeenCalled();
+  });
 });

@@ -7,7 +7,9 @@ import {
   ALERT_EMAIL_PASSWORD_HELP,
   ALERT_EMAIL_PASSWORD_PLACEHOLDER,
   ALERT_EMAIL_PASSWORD_REENTRY_ERROR,
+  ALERT_EMAIL_PASSWORD_REQUIRED_ERROR,
   ALERT_EMAIL_PASSWORD_SAVED_PLACEHOLDER,
+  ALERT_EMAIL_PROVIDER_API_KEY_REQUIRED_ERROR,
   ALERT_EMAIL_PROVIDER_LABEL,
   ALERT_EMAIL_PROVIDER_LOAD_ERROR,
   ALERT_EMAIL_PROVIDER_RETRY_LABEL,
@@ -23,8 +25,10 @@ import {
   ALERT_EMAIL_TEST_DISABLED_HINT,
   ALERT_EMAIL_TEST_VALIDATION_BLOCKED_HINT,
   ALERT_EMAIL_TESTING_LABEL,
+  ALERT_EMAIL_USERNAME_REQUIRED_ERROR,
   emailConfigKeepsSavedSmtpServer,
   getAlertEmailAdvancedToggleLabel,
+  getAlertEmailBlockingIssue,
   getAlertEmailFromIssue,
   getAlertEmailPasswordIssue,
   getAlertEmailPasswordPlaceholder,
@@ -36,8 +40,10 @@ import {
   getAlertEmailSetupInstructionsToggleLabel,
   getAlertEmailTestButtonLabel,
   getAlertEmailTransportNotice,
+  getAlertEmailUsernameIssue,
   getAlertEmailUsernamePlaceholder,
   parseAlertEmailRecipients,
+  resolveAlertEmailProviderChangeUsername,
 } from '@/utils/alertEmailPresentation';
 
 describe('alertEmailPresentation', () => {
@@ -324,5 +330,83 @@ describe('alertEmailPresentation', () => {
 
     // Blank server defers to serverIssue rather than duplicating a password error.
     expect(getAlertEmailPasswordIssue({ ...savedBase, server: '  ' })).toBeNull();
+  });
+
+  it('validates partial SMTP credentials and fixed-login provider usernames to match backend rules', () => {
+    const base = {
+      provider: '',
+      server: 'smtp.example.com',
+      port: 587,
+      tls: false,
+      startTLS: true,
+      from: 'alerts@example.com',
+      to: ['ops@example.com'],
+      username: '',
+      password: '',
+      hasPassword: false,
+    };
+
+    // Unauthenticated relay (both blank) is valid.
+    expect(getAlertEmailUsernameIssue(base, { required: true })).toBeNull();
+    expect(getAlertEmailPasswordIssue(base, { required: true })).toBeNull();
+    expect(getAlertEmailBlockingIssue(base)).toBeNull();
+
+    // Username without password fails.
+    expect(
+      getAlertEmailPasswordIssue({ ...base, username: 'ops@example.com' }, { required: true }),
+    ).toBe(ALERT_EMAIL_PASSWORD_REQUIRED_ERROR);
+    expect(getAlertEmailBlockingIssue({ ...base, username: 'ops@example.com' })).toBe(
+      ALERT_EMAIL_PASSWORD_REQUIRED_ERROR,
+    );
+
+    // Password without username fails for non-implicit providers.
+    expect(getAlertEmailUsernameIssue({ ...base, password: 'secret' }, { required: true })).toBe(
+      ALERT_EMAIL_USERNAME_REQUIRED_ERROR,
+    );
+    expect(getAlertEmailBlockingIssue({ ...base, password: 'secret' })).toBe(
+      ALERT_EMAIL_USERNAME_REQUIRED_ERROR,
+    );
+
+    // Fixed-username providers require an API key and allow blank username when API key is set.
+    for (const [provider, placeholder] of [
+      ['SendGrid', 'apikey'],
+      ['SparkPost', 'SMTP_Injection'],
+      ['Resend', 'resend'],
+    ] as const) {
+      expect(getAlertEmailUsernamePlaceholder(provider)).toBe(placeholder);
+      expect(resolveAlertEmailProviderChangeUsername(provider, '', 'custom')).toBe(placeholder);
+      expect(resolveAlertEmailProviderChangeUsername('Gmail', provider, placeholder)).toBe('');
+      expect(resolveAlertEmailProviderChangeUsername('', provider, placeholder)).toBe('');
+      expect(getAlertEmailBlockingIssue({ ...base, provider })).toBe(
+        ALERT_EMAIL_PROVIDER_API_KEY_REQUIRED_ERROR,
+      );
+      expect(getAlertEmailBlockingIssue({ ...base, provider, username: placeholder })).toBe(
+        ALERT_EMAIL_PROVIDER_API_KEY_REQUIRED_ERROR,
+      );
+      expect(getAlertEmailBlockingIssue({ ...base, provider, password: 'api-key' })).toBeNull();
+    }
+
+    // Postmark derives username from API token/password on the backend.
+    expect(
+      getAlertEmailBlockingIssue({ ...base, provider: 'Postmark', password: 'pm-token' }),
+    ).toBeNull();
+    expect(
+      getAlertEmailBlockingIssue({ ...base, provider: 'Postmark', username: 'pm-token' }),
+    ).toBe(ALERT_EMAIL_PASSWORD_REQUIRED_ERROR);
+
+    // Destination change requiring saved-password re-entry does not double-flag Username.
+    const changedHost = {
+      ...base,
+      server: 'smtp.other.example',
+      hasPassword: true,
+      savedServer: 'smtp.example.com',
+      savedPort: 587,
+      savedTls: false,
+      savedStartTLS: true,
+    };
+    expect(getAlertEmailUsernameIssue(changedHost, { required: true })).toBeNull();
+    expect(getAlertEmailPasswordIssue(changedHost, { required: true })).toBe(
+      ALERT_EMAIL_PASSWORD_REENTRY_ERROR,
+    );
   });
 });

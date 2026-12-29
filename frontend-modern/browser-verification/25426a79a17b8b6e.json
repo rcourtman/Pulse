@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "f86611858ef9af32cfb70293d62f4094da5c075b",
+  "verified_at": "2026-12-29T19:43:04Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/components/Alerts/useEmailProviderSelectState.ts",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx",
+    "frontend-modern/src/features/alerts/alertDestinationsModel.ts",
+    "frontend-modern/src/features/alerts/notificationSetup/EmailSetupFields.tsx",
+    "frontend-modern/src/utils/alertEmailPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "a03fb46dbe10e5a66e5031be337bf193aca712436b3ac5ec8e08ebad51d56cfc",
+    "frontend-modern/src/components/Alerts/useEmailProviderSelectState.ts": "d69cd9b41b59e1e336b4ff612418bf33a3cbf76b5335392ac2570bf0cd693913",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "152a287a136e17d0fbfad23a358aebeb528d9098421d505bf945348d2a1fe33e",
+    "frontend-modern/src/features/alerts/alertDestinationsModel.ts": "f7b743e4abbb128d23a90dcde8a6940641f1a0e66b37d99755265322a14b1081",
+    "frontend-modern/src/features/alerts/notificationSetup/EmailSetupFields.tsx": "161cc9648a9ea4e84d89a9c2f19aa5dea6d091bb0c8dad42587912cdbf6290d7",
+    "frontend-modern/src/utils/alertEmailPresentation.ts": "2e6026accbc7e21018ef87a364a7f1c53b6bb6360a164637f228a059977e618e"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/overview?setup=notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop (1280x900 light) and phone (390x844 light) on /alerts/notifications#email-notifications: selecting SendGrid auto-fills Username='apikey', displays the inline red API-key alert on Password / API key with aria-invalid=true, and disables Send test email. 0 page errors, 0px horizontal overflow.",
+    "Desktop (1280x900 light) and phone (390x844 light) on /alerts/notifications#email-notifications: switching from SendGrid to Manual configuration clears 'apikey', entering a password without Username displays the inline red alert under Username with aria-invalid=true and disables Send test email, and completing Username with surrounding whitespace enables Send test email and sends trimmed server/from/username while preserving password verbatim. 0 page errors, 0px horizontal overflow.",
+    "Desktop (1280x900 light) on /alerts/overview?setup=notifications (Email setup): selecting SendGrid auto-fills 'apikey' and blocks Send a test with the missing API-key message; switching to Gmail clears 'apikey' to empty.",
+    "Desktop (1280x900 light) on /alerts/notifications#external-watchdog with alertPolicyWrite=false and requiresAuth=true: ping URL input is disabled and neither Use base URL nor Keep saved URL mutation buttons render."
+  ],
+  "interactions": [
+    "Selected SendGrid in #alert-email-provider-select, verified Username='apikey', aria-invalid=true and red alert on Password / API key, and disabled Send test email at 1280x900 and 390x844.",
+    "Switched to Manual configuration, verified Username cleared from 'apikey' to empty, filled whitespace-padded server/from and password with empty Username, verified aria-invalid=true and red alert on Username and disabled Send test email, then filled whitespace-padded Username, clicked Send test email, and verified intercepted POST /api/notifications/test payload trimmed server/from/username while preserving password.",
+    "Opened /alerts/overview?setup=notifications, chose Email, selected SendGrid, clicked Send a test to verify client-side block, and switched to Gmail / Google Workspace to verify 'apikey' cleared.",
+    "Opened /alerts/notifications#external-watchdog in an authenticated context with alertPolicyWrite=false and verified the disabled input hides Use base URL and Keep saved URL buttons."
+  ]
+}

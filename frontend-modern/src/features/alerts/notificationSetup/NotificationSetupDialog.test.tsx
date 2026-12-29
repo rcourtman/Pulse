@@ -335,4 +335,54 @@ describe('NotificationSetupDialog', () => {
       { expectedOrgID: 'default', retry: false },
     );
   });
+
+  it('clears fixed provider usernames when switching providers and blocks partial email credentials', async () => {
+    api.getEmailProviders.mockResolvedValue([
+      {
+        name: 'SendGrid',
+        smtpHost: 'smtp.sendgrid.net',
+        smtpPort: 587,
+        tls: false,
+        startTLS: true,
+        instructions: 'Use an API key.',
+      },
+      {
+        name: 'Gmail',
+        smtpHost: 'smtp.gmail.com',
+        smtpPort: 587,
+        tls: false,
+        startTLS: true,
+        instructions: 'Use an app password.',
+      },
+    ]);
+    api.getEmailConfig.mockResolvedValue({
+      enabled: false,
+      provider: '',
+      server: '',
+      port: 587,
+      username: '',
+      hasPassword: false,
+      from: 'pulse@example.com',
+      to: [],
+      tls: false,
+      startTLS: true,
+    });
+
+    open();
+    press('Email');
+    const providerSelect = await screen.findByLabelText('Email provider');
+    const usernameInput = screen.getByLabelText('Username');
+
+    fireEvent.change(providerSelect, { target: { value: 'SendGrid' } });
+    expect(usernameInput).toHaveValue('apikey');
+
+    press('Send a test');
+    expect(api.testNotification).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('Enter your provider API key to authenticate with this mail provider.'),
+    ).toBeVisible();
+
+    fireEvent.change(providerSelect, { target: { value: 'Gmail' } });
+    expect(usernameInput).toHaveValue('');
+  });
 });

@@ -1169,6 +1169,7 @@ describe('EmailProviderSelect', () => {
         port: 587,
         startTLS: true,
         tls: false,
+        username: 'alerts@example.com',
         hasPassword: true,
         savedServer: 'smtp.example.com',
         savedPort: 587,
@@ -1282,5 +1283,39 @@ describe('EmailProviderSelect', () => {
     rejectProviders(new Error('late unmount error'));
     await Promise.resolve();
     expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('flags partial SMTP credentials inline and disables Send test email until completed', async () => {
+    const [config, setConfig] = createSignal(
+      makeConfig({ server: 'smtp.example.com', username: 'ops@example.com', password: '' }),
+    );
+    render(() => (
+      <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} />
+    ));
+
+    const usernameInput = screen.getByLabelText('Username');
+    const passwordInput = screen.getByLabelText('Password / API key');
+    const testButton = screen.getByRole('button', { name: 'Send test email' });
+
+    expect(passwordInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter a password or API key for this SMTP username, or clear the username for an unauthenticated relay.',
+    );
+    expect(testButton).toBeDisabled();
+
+    fireEvent.input(usernameInput, { target: { value: '' } });
+    fireEvent.input(passwordInput, { target: { value: 'smtp-secret' } });
+    expect(usernameInput).toHaveAttribute('aria-invalid', 'true');
+    expect(passwordInput).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter an SMTP username when using a password, or clear the password for an unauthenticated relay.',
+    );
+    expect(testButton).toBeDisabled();
+
+    fireEvent.input(usernameInput, { target: { value: 'ops@example.com' } });
+    expect(usernameInput).toHaveAttribute('aria-invalid', 'false');
+    expect(passwordInput).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(testButton).not.toBeDisabled();
   });
 });

@@ -52,6 +52,7 @@ vi.mock('@/utils/toast', () => ({
 const buildEmailConfig = (): UIEmailConfig => ({
   enabled: true,
   from: 'pulse@example.com',
+  hasPassword: true,
   password: '',
   port: 587,
   provider: 'smtp',
@@ -978,4 +979,62 @@ describe('useAlertDestinationsTabState', () => {
       cleanup();
     },
   );
+
+  it('blocks email tests with partial credentials and trims host, sender, and username while keeping password verbatim', async () => {
+    vi.mocked(NotificationsAPI.getHealth).mockResolvedValue({
+      queue: { status: 'healthy' },
+    } as never);
+    vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValue({ entries: [] } as never);
+    vi.mocked(AlertsAPI.getEvents).mockResolvedValue([]);
+    vi.mocked(NotificationsAPI.testNotification).mockReset();
+
+    const [emailConfig, setEmailConfig] = createSignal<UIEmailConfig>({
+      ...buildEmailConfig(),
+      hasPassword: false,
+      username: '  ops@example.com  ',
+      password: '',
+      server: '  smtp.example.com  ',
+      from: '  pulse@example.com  ',
+    });
+    const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+
+    const { result, cleanup } = renderHook(() =>
+      useAlertDestinationsTabState({
+        appriseConfig,
+        setAppriseConfig,
+        emailConfig,
+        configLoadError: () => null,
+        isLoadingDestinations: () => false,
+        isRetrying: () => false,
+        onRetryLoad: vi.fn(),
+        webhooks: () => [],
+      }),
+    );
+
+    await result.testEmailConfig();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(result.emailTestResult()?.status).toBe('error');
+    expect(result.emailTestResult()?.message).toContain('Enter a password or API key');
+
+    setEmailConfig({ ...emailConfig(), password: '  keep-spaces  ' });
+    vi.mocked(NotificationsAPI.testNotification).mockResolvedValueOnce({
+      status: 'success',
+      deliveryPaused: false,
+    } as never);
+    await result.testEmailConfig();
+    expect(NotificationsAPI.testNotification).toHaveBeenCalledWith(
+      {
+        type: 'email',
+        config: expect.objectContaining({
+          server: 'smtp.example.com',
+          from: 'pulse@example.com',
+          username: 'ops@example.com',
+          password: '  keep-spaces  ',
+        }),
+      },
+      { expectedOrgID: 'default', retry: false },
+    );
+
+    cleanup();
+  });
 });
