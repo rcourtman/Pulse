@@ -517,12 +517,9 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 		}
 		alertID := effectiveAlertID(alert, storageKey)
 		backfillCanonicalIdentity(alert)
-		if alert.Type == packageUpdateAlert {
-			// A policy edit is not a package recovery.
-			continue
-		}
-		if IsRequestedAlertType(alert.Type) {
-			// Its limit is in the request, not in the alert settings.
+		if alert.Type == packageUpdateAlert || IsRequestedAlertType(alert.Type) || IsSystemAlert(alert) {
+			// Package alerts retire silently on policy changes, Patrol requested
+			// alerts carry their own limit, and system alerts report Pulse health.
 			continue
 		}
 		if alert.Type == "docker-container-update" || strings.HasPrefix(alertID, "docker-container-update-") {
@@ -550,6 +547,27 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 
 		if connectionType, ok := connectionTypeFromAlert(alert); ok {
 			if m.connectionDegradedPolicyDisabledNoLock(resourceID, metadataStringValue(alert.Metadata, "policyResourceID"), connectionType) {
+				resolve(storageKey)
+			}
+			continue
+		}
+
+		if availabilityCheckOfAlert(alert) != "" {
+			override, ok := m.thresholdOverrideForResourceNoLock(resourceID)
+			if (ok && override.Disabled) ||
+				(slices.Contains(resourceTypeKeys, "guest") && m.resolveGuestAlertThresholdsNoLock(alert, resourceID).Disabled) {
+				resolve(storageKey)
+			}
+			continue
+		}
+
+		if alert.Type == "snapshot-age" || alert.Type == "backup-age" {
+			// Backup and snapshot posture alerts have their own global switches
+			// (BackupDefaults / SnapshotDefaults), independent of DisableAllGuests.
+			guestThresholds := m.resolveGuestAlertThresholdsNoLock(alert, resourceID)
+			if guestThresholds.Disabled ||
+				(alert.Type == "snapshot-age" && !snapshotAlertStillTriggered(alert, m.resolvedSnapshotAlertConfigNoLock(guestThresholds))) ||
+				(alert.Type == "backup-age" && !backupAlertStillTriggered(alert, m.resolvedBackupAlertConfigNoLock(guestThresholds))) {
 				resolve(storageKey)
 			}
 			continue
@@ -704,25 +722,14 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 				continue
 			}
 
-		default:
+		case primaryResourceType == "" || slices.Contains(resourceTypeKeys, "guest"):
 			allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock("vm")
 			guestThresholds := m.resolveGuestAlertThresholdsNoLock(alert, resourceID)
 			if allDisabled || guestThresholds.Disabled {
 				resolve(storageKey)
 				continue
 			}
-			switch alert.Type {
-			case "snapshot-age":
-				if !snapshotAlertStillTriggered(alert, m.resolvedSnapshotAlertConfigNoLock(guestThresholds)) {
-					resolve(storageKey)
-				}
-				continue
-			case "backup-age":
-				if !backupAlertStillTriggered(alert, m.resolvedBackupAlertConfigNoLock(guestThresholds)) {
-					resolve(storageKey)
-				}
-				continue
-			case "powered-off":
+			if alert.Type == "powered-off" {
 				if offlineDisabled || guestThresholds.DisableConnectivity {
 					resolve(storageKey)
 				} else {
@@ -731,6 +738,12 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 				continue
 			}
 			threshold = getThresholdForMetric(guestThresholds, metricType)
+
+		default:
+			if override, ok := m.thresholdOverrideForResourceNoLock(resourceID); ok && override.Disabled {
+				resolve(storageKey)
+			}
+			continue
 		}
 
 		// Provider-owned incidents and other non-metric alerts are not threshold
