@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal, createUniqueId } from 'solid-js';
+import { Show, createEffect, createSignal, createUniqueId, on } from 'solid-js';
 
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import { TlsVerificationWarningBanner } from '@/components/shared/TlsVerificationWarningBanner';
@@ -71,6 +71,7 @@ interface AlertAppriseDestinationsSectionProps {
   testResult?: AlertDestinationTestResult | null;
   onDismissTestResult?: () => void;
   canWrite?: boolean;
+  revealRequest?: number;
 }
 
 export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsSectionProps) {
@@ -98,6 +99,16 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
   const testFocus = createDestinationTestFocus(() => props.testing);
   let settingsRegion: HTMLDivElement | undefined;
   let timeoutInputRef: HTMLInputElement | undefined;
+
+  createEffect(
+    on(
+      () => props.revealRequest,
+      (request) => {
+        if (request) setShowSettings(true);
+      },
+      { defer: true },
+    ),
+  );
 
   createEffect(() => {
     const next = String(props.config.timeoutSeconds);

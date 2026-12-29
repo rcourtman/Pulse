@@ -19,6 +19,7 @@ import {
   getAlertEmailTestGuidance,
   type AlertDestinationTestResult,
 } from '@/utils/alertDestinationsPresentation';
+import { getAlertEmailBlockingIssue } from '@/utils/alertEmailPresentation';
 import { getAPIWriteRefusalReason } from '@/utils/apiAccessError';
 import { getOrgID } from '@/utils/apiClient';
 import type { NotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
@@ -26,7 +27,7 @@ import { logger } from '@/utils/logger';
 
 import { buildEmailConfigPayload, normalizeEmailConfigFromAPI } from '../alertDestinationsModel';
 import type { UIEmailConfig } from '../types';
-import { EmailSetupFields, emailSetupIssue } from './EmailSetupFields';
+import { EmailSetupFields } from './EmailSetupFields';
 import {
   SETUP_SERVICES,
   buildSetupWebhook,
@@ -149,8 +150,10 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
     const chosen = service();
     if (chosen) return webhookSetupIssue(chosen, values());
     const config = email();
-    return config ? emailSetupIssue(config) : null;
+    return config ? getAlertEmailBlockingIssue(config) : null;
   };
+  const emailUsesManualServer = () =>
+    !providers().find((item) => item.name === email()?.provider)?.smtpHost;
 
   const edited = () => {
     pendingTest?.edit();
@@ -412,7 +415,12 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
                       destinationType={place() === 'email' ? 'email' : 'webhook'}
                       result={result()}
                       guidance={
-                        place() === 'email' ? getAlertEmailTestGuidance(result()) : undefined
+                        place() === 'email'
+                          ? getAlertEmailTestGuidance(
+                              result(),
+                              emailUsesManualServer() ? 'inline' : 'manual-provider',
+                            )
+                          : undefined
                       }
                     />
                   }

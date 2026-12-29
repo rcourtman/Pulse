@@ -32,7 +32,6 @@ export interface SetupField {
   placeholder?: string;
   help?: string;
   initial?: string;
-  secret?: boolean;
 }
 
 export interface SetupService {
@@ -67,7 +66,6 @@ export const SETUP_SERVICES: readonly SetupService[] = [
         key: 'url',
         label: 'Webhook link',
         placeholder: 'https://discord.com/api/webhooks/…',
-        secret: true,
       },
     ],
     url: pastedLink,
@@ -81,7 +79,7 @@ export const SETUP_SERVICES: readonly SetupService[] = [
       'Find your chat ID by messaging a bot such as @userinfobot.',
     ],
     fields: [
-      { key: 'token', label: 'Bot token', placeholder: '123456789:AAE…', secret: true },
+      { key: 'token', label: 'Bot token', placeholder: '123456789:AAE…' },
       {
         key: 'chat',
         label: 'Chat ID',
@@ -123,7 +121,6 @@ export const SETUP_SERVICES: readonly SetupService[] = [
         key: 'url',
         label: 'Webhook link',
         placeholder: 'https://hooks.slack.com/services/…',
-        secret: true,
       },
     ],
     url: pastedLink,
@@ -136,8 +133,8 @@ export const SETUP_SERVICES: readonly SetupService[] = [
       'Create an application there called Pulse and copy its token.',
     ],
     fields: [
-      { key: 'user', label: 'User key', secret: true },
-      { key: 'token', label: 'Application token', secret: true },
+      { key: 'user', label: 'User key' },
+      { key: 'token', label: 'Application token' },
     ],
     url: () => getAlertWebhookDefaultUrl('pushover') ?? '',
     customFields: ['token', 'user'],
@@ -148,7 +145,7 @@ export const SETUP_SERVICES: readonly SetupService[] = [
     steps: ['In Gotify, open Apps, create one called Pulse and copy its token.'],
     fields: [
       { key: 'server', label: 'Gotify address', placeholder: 'https://gotify.example.com' },
-      { key: 'token', label: 'Application token', secret: true },
+      { key: 'token', label: 'Application token' },
     ],
     url: ({ server, token }) =>
       `${serverAddress(server)}/message?token=${encodeURIComponent(token.trim())}`,

@@ -1,4 +1,4 @@
-import { Show, createSignal, createUniqueId } from 'solid-js';
+import { Show, createEffect, createSignal, createUniqueId, on } from 'solid-js';
 
 import { EmailProviderSelect } from '@/components/Alerts/EmailProviderSelect';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
@@ -21,6 +21,7 @@ interface AlertEmailDestinationsSectionProps {
   testResult?: AlertDestinationTestResult | null;
   onDismissTestResult?: () => void;
   canWrite?: boolean;
+  revealRequest?: number;
 }
 
 export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSectionProps) {
@@ -28,6 +29,15 @@ export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSecti
   const titleId = `alert-email-destinations-${createUniqueId()}-title`;
   const [showSettings, setShowSettings] = createSignal(false);
   let settingsRegion: HTMLDivElement | undefined;
+  createEffect(
+    on(
+      () => props.revealRequest,
+      (request) => {
+        if (request) setShowSettings(true);
+      },
+      { defer: true },
+    ),
+  );
   // The summary's button unmounts as the form renders, so hand keyboard focus
   // to the first revealed control instead of dropping it on the document.
   const revealSettings = () => {

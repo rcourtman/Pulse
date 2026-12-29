@@ -582,6 +582,19 @@ export function getAlertEmailPasswordPlaceholder(hasPassword?: boolean): string 
   return hasPassword ? ALERT_EMAIL_PASSWORD_SAVED_PLACEHOLDER : ALERT_EMAIL_PASSWORD_PLACEHOLDER;
 }
 
+export function getAlertEmailBlockingIssue(
+  config: AlertEmailSavedDestinationState & { from: string; to: readonly string[] },
+): string | null {
+  return (
+    getAlertEmailServerIssue(config.server, { required: true })?.message ??
+    getAlertEmailPortIssue(config.port) ??
+    getAlertEmailFromIssue(config.from, { required: true }) ??
+    getAlertEmailPasswordIssue(config) ??
+    getAlertEmailRecipientsIssue(config.to)?.message ??
+    null
+  );
+}
+
 export function getAlertEmailTransportNotice(config: {
   port: number;
   tls: boolean;
