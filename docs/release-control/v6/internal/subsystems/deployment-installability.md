@@ -2902,7 +2902,7 @@ first strategy change. See `docs/KUBERNETES.md`.
 13. `.github/workflows/build-release-candidate.yml`
 13a. `.github/workflows/compile-release-payload.yml`
 13b. `.github/workflows/qualify-secure-runtime-release.yml`
-14. `.github/workflows/build-and-test.yml` uses `scripts/ci_component_only.py` to select the component-only PR checks.
+14. `.github/workflows/build-and-test.yml` uses `scripts/ci_component_only.py` to select the component-only PR checks and `scripts/ci_backend_only.py` to select the backend-only PR fast path that skips Vitest `frontend-unit` shards.
 14a. `scripts/release_control/run_go_package_slice.py`
 14. `.github/workflows/create-release.yml`
 14. `.github/workflows/deploy-demo-server.yml`
@@ -10399,10 +10399,19 @@ the integration panel. New cross-language test dependencies belong here too.
 Frontend build, lint, type checking, the full unit suite, real-embed runtime,
 script smoke and browser evidence retain their usual checks. Dependency,
 shared TypeScript, installer and CI edits take their existing validation paths.
-Full Go runtime coverage still runs on the main push. Benchmarks run wherever
-Go test compilation does, on pull requests and on the main push: a change with
-no Go, module, benchmark-script or Build and Test input cannot move a Go
-benchmark, so both benchmark jobs are skipped together.
+Full Go runtime coverage still runs on the main push. Symmetrically, on pull
+requests targeting main where `go_compile == 'true'`, `scripts/ci_backend_only.py`
+checks the complete first-parent-verified diff from the PR base to the tested
+merge tree: when every change is a regular Go file under `internal/`, `cmd/`,
+`pkg/`, or `tests/` (excluding Go files referenced by `frontend-modern` tests,
+enforced repo-wide by `scripts/tests/test_ci_backend_only.py`) plus optional
+companion subsystem contract docs (excluding `unified-resources.md`),
+`frontend-unit` Vitest shards are skipped while `frontend-build`,
+`frontend-checks`, `script-smoke`, `test-compile`, and all backend Go shards
+still run, and the `Frontend` verdict fails closed on every inconsistent tuple.
+Benchmarks run wherever Go test compilation does, on pull requests and on the
+main push: a change with no Go, module, benchmark-script or Build and Test
+input cannot move a Go benchmark, so both benchmark jobs are skipped together.
 
 Both backend matrices admit only three explicit classifier/compiler tuples:
 code=true/compile=true/success, code=true/compile=false/skipped, or

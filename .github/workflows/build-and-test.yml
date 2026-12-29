@@ -40,6 +40,7 @@ jobs:
       help_only: ${{ (steps.help-scope.outputs.selected == 'true' || steps.docs-help.outputs.selected == 'true') && 'true' || 'false' }}
       code: ${{ steps.help-scope.outputs.selected == 'true' && 'false' || steps.filter.outputs.code }}
       component_only: ${{ steps.component.outputs.only }}
+      backend_only: ${{ steps.backend-only.outputs.only == 'true' && 'true' || 'false' }}
       # Both matrices use one allocation. An unavailable output keeps the
       # complete two-rest/five-API layout in both consumers.
       rest_shards: ${{ ((github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.filter.outputs.code == 'true' && steps.component.outputs.only != 'true' && '4' || '2' }}
@@ -226,6 +227,16 @@ jobs:
           TESTED_SHA: ${{ github.sha }}
         run: |
           only=$(python3 scripts/ci_component_only.py --base "$BASE_SHA" --head "$TESTED_SHA")
+          echo "only=$only" >> "$GITHUB_OUTPUT"
+
+      - name: Identify backend-only pull requests
+        id: backend-only
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && steps.filter.outputs.code == 'true' && steps.filter.outputs.go_compile == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          TESTED_SHA: ${{ github.sha }}
+        run: |
+          only=$(python3 scripts/ci_backend_only.py --base "$BASE_SHA" --head "$TESTED_SHA")
           echo "only=$only" >> "$GITHUB_OUTPUT"
 
       - name: Validate backend worker contracts before compilation
@@ -683,7 +694,7 @@ jobs:
     # alongside the build, so the 1,250+ file unit suite finishes before or
     # alongside the separate native proof without requesting four+ workers.
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.backend_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -842,14 +853,17 @@ jobs:
         env:
           CHANGE_RESULT: ${{ needs.changes.result }}
           CODE_CHANGED: ${{ needs.changes.outputs.code }}
+          BACKEND_ONLY: ${{ needs.changes.outputs.backend_only }}
           BUILD_RESULT: ${{ needs.frontend-build.result }}
           CHECKS_RESULT: ${{ needs.frontend-checks.result }}
           UNIT_RESULT: ${{ needs.frontend-unit.result }}
         run: |
-          case "$CHANGE_RESULT:$CODE_CHANGED:$BUILD_RESULT:$CHECKS_RESULT:$UNIT_RESULT" in
-            success:true:success:success:success)
+          case "$CHANGE_RESULT:$CODE_CHANGED:$BACKEND_ONLY:$BUILD_RESULT:$CHECKS_RESULT:$UNIT_RESULT" in
+            success:true:false:success:success:success)
               echo "Frontend build, complete audit, runtime and the unit suite passed." ;;
-            success:false:skipped:skipped:skipped)
+            success:true:true:success:success:skipped)
+              echo "Frontend build, complete audit and backend runtime passed; Vitest unit shards were skipped for this classified backend-only pull request." ;;
+            success:false:false:skipped:skipped:skipped)
               echo "Application runtime checks are not applicable to this classified change; no frontend tests ran in the runtime jobs." ;;
             *)
               echo "::error::Frontend proof is incomplete or failed. Inspect changed-area classification, build/audit/runtime and unit suite."
