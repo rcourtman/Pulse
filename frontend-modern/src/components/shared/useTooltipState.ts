@@ -48,6 +48,7 @@ function useTooltipLayoutState(options: TooltipLayoutStateOptions): {
 } {
   let tooltipRef: HTMLDivElement | undefined;
   let positionRafId: number | null = null;
+  let activeLayout: (TooltipOptions & { x: number; y: number }) | undefined;
   const [position, setPosition] = createSignal<TooltipPosition>({ left: 0, top: 0 });
   const [viewport, setViewport] = createSignal<TooltipViewportRect>({
     height: typeof window === 'undefined' ? 0 : window.innerHeight,
@@ -60,18 +61,15 @@ function useTooltipLayoutState(options: TooltipLayoutStateOptions): {
   };
 
   const updatePosition = () => {
-    if (typeof window === 'undefined' || !tooltipRef || !options.visible()) return;
+    if (typeof window === 'undefined' || !tooltipRef || !activeLayout) return;
     updateViewport();
     const rect = tooltipRef.getBoundingClientRect();
     setPosition(
       resolveTooltipPosition({
-        align: options.align(),
-        direction: options.direction(),
+        ...activeLayout,
         rect,
         viewportHeight: window.innerHeight,
         viewportWidth: window.innerWidth,
-        x: options.x(),
-        y: options.y(),
       }),
     );
   };
@@ -102,26 +100,27 @@ function useTooltipLayoutState(options: TooltipLayoutStateOptions): {
   });
 
   createEffect(() => {
-    const visible = options.visible();
-    // Read the live layout inputs here so pointer-driven coordinate changes
-    // retrigger portal positioning while the tooltip remains visible.
-    const layoutInputs = {
+    if (!options.visible()) {
+      activeLayout = undefined;
+      tooltipRef = undefined;
+      if (typeof window !== 'undefined' && positionRafId !== null) {
+        window.cancelAnimationFrame(positionRafId);
+        positionRafId = null;
+      }
+      setPosition({ left: options.x(), top: options.y() });
+      return;
+    }
+
+    // JSX prop getters can create memos (for example, a compound `when`).
+    // Read them under this effect's owner. The animation frame only measures
+    // the DOM and positions it using the latest snapshot.
+    activeLayout = {
       align: options.align(),
       direction: options.direction(),
       maxWidth: options.maxWidth(),
       x: options.x(),
       y: options.y(),
     };
-
-    if (!visible) {
-      if (typeof window !== 'undefined' && positionRafId !== null) {
-        window.cancelAnimationFrame(positionRafId);
-        positionRafId = null;
-      }
-      setPosition({ left: layoutInputs.x, top: layoutInputs.y });
-      return;
-    }
-
     schedulePositionUpdate();
   });
 
@@ -138,7 +137,7 @@ function useTooltipLayoutState(options: TooltipLayoutStateOptions): {
     position,
     setTooltipRef: (el) => {
       tooltipRef = el;
-      if (options.visible()) {
+      if (activeLayout) {
         schedulePositionUpdate();
       }
     },
