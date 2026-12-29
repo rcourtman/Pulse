@@ -1,5 +1,6 @@
 import { renderHook } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
+import { createStore, unwrap } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertsAPI } from '@/api/alerts';
@@ -324,5 +325,121 @@ describe('useAlertSnoozeState', () => {
     await pending;
 
     expect(notificationStore.success).not.toHaveBeenCalled();
+  });
+
+  it.each(['snooze', 'resume'] as const)(
+    'keeps a newer server update when %s fails late',
+    async (action) => {
+      const [alerts, setAlert] = createStore([makeAlert()]);
+      const updateAlert = (_id: string, updates: Partial<Alert>) =>
+        setAlert(0, structuredClone(unwrap(updates)));
+      const { result } = renderHook(() =>
+        useAlertSnoozeState({ alerts: () => alerts, updateAlert }),
+      );
+      const until = new Date('2026-08-27T14:00:00Z');
+      const failure = new Error('offline');
+
+      if (action === 'resume') {
+        vi.mocked(AlertsAPI.snooze).mockResolvedValueOnce({
+          success: true,
+          snoozedUntil: until.toISOString(),
+        });
+        await result.handleSnooze(alerts[0], until);
+        vi.mocked(AlertsAPI.unsnooze).mockRejectedValueOnce(failure);
+      } else {
+        vi.mocked(AlertsAPI.snooze).mockRejectedValueOnce(failure);
+      }
+
+      const pending =
+        action === 'resume'
+          ? result.handleUnsnooze(alerts[0])
+          : result.handleSnooze(alerts[0], until);
+      // A refresh reconciles the same record object in place before rejection arrives.
+      const changedAt = '2026-08-27T12:00:05Z';
+      setAlert(0, 'operationalRecord', 'stateChangedAt', changedAt);
+      await expect(pending).rejects.toThrow('offline');
+      expect(alerts[0].operationalRecord?.stateChangedAt).toBe(changedAt);
+      expect(isAlertSnoozed(result.effectiveAlerts()[0])).toBe(action === 'snooze');
+      expect(result.processing().size).toBe(0);
+    },
+  );
+
+  it.each(['snooze', 'resume'] as const)(
+    'restores the prior store record when %s fails without a newer server update',
+    async (action) => {
+      const initialUntil = '2026-08-27T14:00:00.000Z';
+      const initialAlert: Alert = {
+        ...makeAlert(),
+        operationalRecord: {
+          id: 'alert:cpu:vm/100',
+          canonicalSpecId: 'cpu',
+          subjectResourceId: 'vm/100',
+          state: action === 'resume' ? 'suppressed' : 'open',
+          severity: 'critical',
+          firstObservedAt: '2026-08-27T11:00:00Z',
+          lastObservedAt: '2026-08-27T11:55:00Z',
+          stateChangedAt: '2026-08-27T11:55:00Z',
+          suppression:
+            action === 'resume'
+              ? {
+                  at: '2026-08-27T11:55:00Z',
+                  by: 'admin',
+                  reason: 'user_snooze',
+                  expiresAt: initialUntil,
+                }
+              : undefined,
+          evidenceIds: [],
+          causeKey: 'cpu:vm/100',
+          relatedResourceIds: [],
+        },
+      };
+      const [alerts, setAlert] = createStore([initialAlert]);
+      const updateAlert = (_id: string, updates: Partial<Alert>) =>
+        setAlert(0, { ...alerts[0], ...structuredClone(unwrap(updates)) });
+      const { result } = renderHook(() =>
+        useAlertSnoozeState({ alerts: () => alerts, updateAlert }),
+      );
+
+      if (action === 'resume') {
+        vi.mocked(AlertsAPI.unsnooze).mockRejectedValueOnce(new Error('offline'));
+        await expect(result.handleUnsnooze(result.effectiveAlerts()[0])).rejects.toThrow('offline');
+        expect(isAlertSnoozed(result.effectiveAlerts()[0])).toBe(true);
+        expect(alerts[0].operationalRecord?.state).toBe('suppressed');
+        expect(alerts[0].operationalRecord?.suppression?.expiresAt).toBe(initialUntil);
+      } else {
+        vi.mocked(AlertsAPI.snooze).mockRejectedValueOnce(new Error('offline'));
+        await expect(
+          result.handleSnooze(result.effectiveAlerts()[0], new Date('2026-08-27T13:00:00Z')),
+        ).rejects.toThrow('offline');
+        expect(isAlertSnoozed(result.effectiveAlerts()[0])).toBe(false);
+        expect(alerts[0].operationalRecord?.state).toBe('open');
+        expect(alerts[0].operationalRecord?.suppression).toBeUndefined();
+      }
+      expect(result.processing().size).toBe(0);
+    },
+  );
+
+  it('restores diagnosed snooze state when resume fails after a live update dropped operationalRecord', async () => {
+    const [alerts, setAlerts] = createSignal([makeAlert()]);
+    const updateAlert = (id: string, updates: Partial<Alert>) =>
+      setAlerts((current) =>
+        current.map((alert) => (alert.id === id ? { ...alert, ...updates } : alert)),
+      );
+    const [deliveryDiagnoses] = createSignal<Record<string, AlertDeliveryDiagnosis>>({
+      'cpu:vm/100': {
+        reason: 'snoozed',
+        suppressedUntil: '2026-08-27T14:00:00.000Z',
+      } as AlertDeliveryDiagnosis,
+    });
+    vi.mocked(AlertsAPI.unsnooze).mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderHook(() =>
+      useAlertSnoozeState({ alerts, updateAlert, deliveryDiagnoses }),
+    );
+
+    expect(isAlertSnoozed(result.effectiveAlerts()[0])).toBe(true);
+    await expect(result.handleUnsnooze(result.effectiveAlerts()[0])).rejects.toThrow('offline');
+    expect(alerts()[0].operationalRecord).toBeUndefined();
+    expect(isAlertSnoozed(result.effectiveAlerts()[0])).toBe(true);
+    expect(result.processing().size).toBe(0);
   });
 });

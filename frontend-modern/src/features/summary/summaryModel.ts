@@ -158,6 +158,7 @@ interface SummaryUnread {
 }
 
 export interface SummaryModel {
+  backupGuests: ReadonlyMap<string, string>;
   needs: SummaryNeed[];
   /** Backups that didn't fail but need a look, separate from routine maintenance. */
   backupReview?: SummaryUpkeep;
@@ -427,6 +428,22 @@ const mountedCephPools = (
 export function buildSummaryModel(input: SummaryInput): SummaryModel {
   const { resources, map, nowMs } = input;
   const byId = new Map(resources.map((resource) => [resource.id, resource] as const));
+  // Alert and Patrol names can predate a rename. Use the same current identity
+  // for the backup verdict and its issue, even when a different alert leads.
+  const backupGuests = new Map<string, string>();
+  const seen = new Map<string, string>();
+  for (const guest of resources) {
+    if (
+      guest.platformType !== 'proxmox-pve' ||
+      (guest.type !== 'vm' && guest.type !== 'system-container')
+    )
+      continue;
+    const name = resourceName(guest);
+    const previous = seen.get(name);
+    if (previous) backupGuests.set(previous, `${name} (${previous})`);
+    else seen.set(name, guest.id);
+    backupGuests.set(guest.id, previous ? `${name} (${guest.id})` : name);
+  }
   const activeAlerts = Object.fromEntries(input.alerts.map((alert) => [alert.id, alert] as const));
 
   const mapHosts = map.blocks.flatMap((block) =>
@@ -744,8 +761,13 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     resources: (input.rounds.resources ?? []).filter((round) => !mounts.has(round.resource_id)),
   };
   for (const group of groupPatrolRoundIssues(roundsOnce, alreadySaid)) {
-    const things = group.issues.map(({ resourceId, name, check }): SummaryUpkeepThing => {
+    const things = group.issues.map(({ resourceId, name: reported, check }): SummaryUpkeepThing => {
       const resource = byId.get(resourceId);
+      const name =
+        backupGuests.get(resourceId) ??
+        (!resource && group.id === 'backup'
+          ? `${resourceId} (last reported as ${reported})`
+          : reported);
       const where = resource && placeOf(resource, ownerName(resource) ?? '');
       return {
         id: resourceId,
@@ -817,6 +839,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     return {
       id,
       ...first,
+      subject: backupGuests.get(id) ?? first.subject,
       lastSeenMs: lastSeen(id),
       ...(list.some((problem) => problem.alerted) ? { alerted: true } : {}),
       others: [...new Set(more.map((problem) => problem.text))].filter(
@@ -1097,6 +1120,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
 
   const { rounds } = input;
   return {
+    backupGuests,
     needs: needs.map(withoutOnlyHost),
     backupReview: backupReview && {
       ...backupReview,
@@ -1121,6 +1145,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
 }
 
 export const EMPTY_SUMMARY: SummaryModel = {
+  backupGuests: new Map(),
   needs: [],
   upkeep: [],
   resting: [],

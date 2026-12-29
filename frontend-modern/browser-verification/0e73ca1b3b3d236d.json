@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "1fcd1a2e4278baa0644d00c23214c1fed98cfb95",
+  "verified_at": "2026-12-27T20:51:56Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/actions/aptActionPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/actions/aptActionPresentation.ts": "7bb9c8f48df475d7cd6877a7b62895d29b31d4f698a65b499da9dec4d319925e"
+  },
+  "routes": [
+    "/actions (ActionReviewDialog mounted in isolation)"
+  ],
+  "viewports": [
+    {
+      "width": 1200,
+      "height": 850
+    },
+    {
+      "width": 390,
+      "height": 850
+    }
+  ],
+  "states": [
+    "Pending package update in the real Solid dialog with light theme and fixed UTC clock. Last backup three days ago: check restorability in Proxmox before updating, no promise of recovery.",
+    "Forty days old: one month and data loss warning. Empty and one day ahead: missing backup warning. No change to approval authority."
+  ],
+  "interactions": [
+    "Scroll the backup note into view, check its age, warning style, width and enabled Approve button, dismiss with Escape without dispatching."
+  ],
+  "evidence": [
+    "RECEIPTS.md",
+    "before.log",
+    "after.log"
+  ]
+}

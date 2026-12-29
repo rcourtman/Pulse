@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "a3a2b1dbfec199c41219bd5c2ace83e57dfcc253",
+  "verified_at": "2026-12-27T21:27:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/features/summary/updatesFact.ts",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx": "c57cf048ab92e1c020f17768d4b38141073c64a93a7459caec5ec21fe779a15b",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx": "008f4fe6ef0262ea3ebd0b9c9a05b465d4de8ca6afeafdf019b7cf1d511eaefd",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "b6848574774e85b699448fef811b242148ba0401f62ce9d966c3df5c0f3ccf57",
+    "frontend-modern/src/features/summary/updatesFact.ts": "eea58e7fd4ccd0d09565682519db580e60e787a64f87d209660838aa794d7d94",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "68442515940fb01fb5d536229aa235379d1360514075d31b4ea259654b5f2934"
+  },
+  "routes": [
+    "/summary",
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1200,
+      "height": 850
+    },
+    {
+      "width": 390,
+      "height": 850
+    }
+  ],
+  "states": [
+    "Chromium fixture: Summary Updates fact and Software updates page, linked LXC reports in both orders with partial package lists, failed and disabled local checks"
+  ],
+  "interactions": [
+    "Followed Summary via Enter, filtered by Needs checking, Off and Security, searched both package sources and expanded the agent match to compare versions and install control ownership."
+  ]
+}

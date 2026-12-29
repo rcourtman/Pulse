@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "711f42979c420cb89c9f61c9264a807a15c7c464",
+  "verified_at": "2026-12-27T23:07:31Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/summaryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "f52dc729b904e63409cea5af726329509621bcf77443ff94e17e28b61f9dfe25",
+    "frontend-modern/src/features/summary/summaryModel.ts": "b4f738f4cbc869e5b450930908d49ba801a966f66a0914291c050dab07a31a50"
+  },
+  "routes": [
+    "Summary (isolated /?round, /?cpu, /?current, /?duplicate, /?absent)"
+  ],
+  "viewports": [
+    {
+      "width": 1200,
+      "height": 850
+    },
+    {
+      "width": 390,
+      "height": 850
+    }
+  ],
+  "states": [
+    "Chromium 141 light theme, real Summary with simulated resources, postures, alerts and Patrol rounds",
+    "Failed backup and overdue peer, old CPU or Patrol name, matching name, duplicate names and absent guest"
+  ],
+  "interactions": [
+    "Expanded the secondary issue on the critical CPU row",
+    "Clicked issue, Backups and overdue guest links, checked router destinations and returned via Back"
+  ]
+}

@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from 'solid-js';
+import { unwrap } from 'solid-js/store';
 
 import { AlertsAPI } from '@/api/alerts';
 import { eventBus } from '@/stores/events';
@@ -124,10 +125,14 @@ export function useAlertSnoozeState(props: {
     const version = scopeVersion;
     const isCurrentScope = () =>
       !disposed && version === scopeVersion && (getOrgID() || 'default') === org;
+    const current = () =>
+      props.alerts().find((candidate) => getCanonicalAlertId(candidate) === id)?.operationalRecord;
     const previous = alert.operationalRecord;
-    const sourceBaseline = props
-      .alerts()
-      .find((candidate) => getCanonicalAlertId(candidate) === id)?.operationalRecord;
+    const baseline = current();
+    // Snapshot before updateAlert: setStore merges objects in place on proxies.
+    const restore = baseline
+      ? { suppression: undefined, ...structuredClone(unwrap(baseline)) }
+      : undefined;
     const now = new Date(getServerNow()).toISOString();
     const untilISO = until?.toISOString();
     const optimistic = untilISO
@@ -139,11 +144,15 @@ export function useAlertSnoozeState(props: {
           suppression: undefined,
         };
     setProcessingAlert(id, true);
-    setOverrides((current) => ({
-      ...current,
-      [id]: { record: optimistic, baseline: sourceBaseline },
+    setOverrides((entries) => ({
+      ...entries,
+      [id]: { record: optimistic, baseline },
     }));
     props.updateAlert(id, { operationalRecord: optimistic });
+    // The store clones local writes and reconciles incoming records in place.
+    // Only undo our own write, never a newer suppression or resumption.
+    const written = current();
+    const snapshot = JSON.stringify(written);
     try {
       await (untilISO ? AlertsAPI.snooze(id, untilISO) : AlertsAPI.unsnooze(id));
       if (!isCurrentScope()) return;
@@ -157,12 +166,14 @@ export function useAlertSnoozeState(props: {
     } catch (error) {
       logger.error(until ? 'Failed to snooze alert:' : 'Failed to resume alert:', error);
       if (!isCurrentScope()) return;
-      setOverrides((current) => {
-        const next = { ...current };
+      setOverrides((entries) => {
+        const next = { ...entries };
         delete next[id];
         return next;
       });
-      props.updateAlert(id, { operationalRecord: previous });
+      if (current() === written && JSON.stringify(written) === snapshot) {
+        props.updateAlert(id, { operationalRecord: restore });
+      }
       notificationStore.error(getAlertOverviewSnoozeFailureNotification(!until));
       throw error;
     } finally {
