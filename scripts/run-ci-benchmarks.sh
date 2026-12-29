@@ -64,11 +64,11 @@ fi
 # Declare package order and shard membership together. A slot suffix
 # selects half of a split package's benchmark names, not half its Go graph.
 BENCHMARK_INVENTORY=(
-  ./pkg/metrics/,1:0,2:1
+  ./pkg/metrics/,1
   ./pkg/auth/,1
   ./internal/api/,1
   ./internal/monitoring/,0:0,2:1
-  ./internal/unifiedresources/,0:0,1:1
+  ./internal/unifiedresources/,0:0,2:1
   ./internal/dockeragent/,0
   ./cmd/pulse-agent/,2
   ./internal/hostagent/,0
@@ -80,7 +80,7 @@ for entry in "${BENCHMARK_INVENTORY[@]}"; do
   package="${entry%%,*}"
   assignments="${entry#*,}"
   case "${assignments}" in
-    0|1|2|0:0,1:1|0:0,2:1|1:0,2:1) ;;
+    0|1|2|0:0,2:1) ;;
     *) echo "Benchmark package has no valid shard: ${package}" >&2; exit 2 ;;
   esac
   if [[ "${SHARD}" == all ]]; then
@@ -232,32 +232,16 @@ fi
 
 # Balance benchmark work across the three isolated runners while keeping every
 # benchmark function's baseline, candidate, warm-up and all ten paired rounds on
-# the same host. The three heaviest packages (internal/monitoring,
-# internal/unifiedresources, and pkg/metrics) split their discovered top-level
-# Benchmark* union across two shards using measured per-sample medians from four
-# 28 Dec 2026 hosted PR runs (52245806190, 52236435851, 52222456878,
-# 52206680608; unknown/new benchmarks default to 1.00s and still land in
-# exactly one shard).
+# the same host. The two heaviest packages (internal/monitoring and
+# internal/unifiedresources) split their discovered top-level Benchmark* union
+# across shards 0 and 2 using measured per-sample medians from four 28 Dec 2026
+# hosted PR runs (52245806190, 52236435851, 52222456878, 52206680608;
+# unknown/new benchmarks default to 1.00s and still land in exactly one shard),
+# while shard 1 pairs internal/api (the heaviest compile, reused by non-race Go
+# build caches) with whole pkg/metrics and pkg/auth.
 # Fail closed if the package inventory grows without a shard assignment.
 benchmark_weight_table() {
   cat <<'WEIGHTS'
-./pkg/metrics/ BenchmarkQuerySingleMetricOfWideResource 3.46
-./pkg/metrics/ BenchmarkQueryAllBatch 1.37
-./pkg/metrics/ BenchmarkLoadTest500Nodes_ConcurrentDashboardLoad 1.26
-./pkg/metrics/ BenchmarkLoadTest500Nodes_QuerySingle 1.25
-./pkg/metrics/ BenchmarkLoadTest500Nodes_QueryAllDashboard 1.22
-./pkg/metrics/ BenchmarkLoadTest500Nodes_QueryAllBatchDashboard 1.18
-./pkg/metrics/ BenchmarkLoadTest500Nodes_RollupTierBatched 0.97
-./pkg/metrics/ BenchmarkWriteBatchSync 0.56
-./pkg/metrics/ BenchmarkQueryAll 0.44
-./pkg/metrics/ BenchmarkQuery 0.41
-./pkg/metrics/ BenchmarkRollupCandidate 0.37
-./pkg/metrics/ BenchmarkLoadTest500Nodes_RollupAtScale 0.31
-./pkg/metrics/ BenchmarkLoadTest500Nodes_WriteBatch 0.25
-./pkg/metrics/ BenchmarkConcurrentReadWrite 0.21
-./pkg/metrics/ BenchmarkQueryManyResources 0.20
-./pkg/metrics/ BenchmarkWriteBuffered 0.18
-./pkg/metrics/ BenchmarkRollupTierBatched 0.16
 ./internal/monitoring/ BenchmarkBroadcastMetricsSnapshot 6.69
 ./internal/monitoring/ BenchmarkMetadataMonitorProjection 5.94
 ./internal/monitoring/ BenchmarkPMGBackupReadPoll 1.42
