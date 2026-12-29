@@ -2015,11 +2015,17 @@ shard. The required check name
 shard succeeded. `Backend tests (rest-0)` and `Backend tests (rest-1)`
 keep their original names, compile dependencies and two-worker matrix. Within
 each worker the ordinary source-listed packages exclude exactly `internal/api`,
-`internal/monitoring` and `scripts/installtests`. Full PRs to main use three
-API partitions and four rest partitions across the seven workers. The fourth
-and fifth workers in the API matrix (`index` 3 and 4) run `rest-2` and `rest-3`,
-so their results remain required by the protected API verdict. Other full runs
-use five API and two rest partitions.
+`internal/monitoring` and `scripts/installtests`. Full runs on `main` (PRs
+targeting `main` and pushes to `main`) use three API partitions and four rest
+partitions across the seven workers. The fourth and fifth workers in the API
+matrix (`index` 3 and 4) run `rest-2` and `rest-3`, so their results remain
+required by the protected API verdict; pushes to `main` retain `max-parallel: 3`
+on the API matrix to leave hosted runners available for open PRs. Other full
+runs (release branches and manual dispatches) use five API and two rest
+partitions. The backend race build-object cache (`backend-race-objects-v1`)
+restores by exact commit, then same module graph, then same Go toolchain so
+dependency bumps reuse unchanged stdlib and third-party race objects before
+pruning stale entries.
 Each rest worker runs one contiguous source-listed partition of each slow
 package through `scripts/release_control/run_go_package_slice.py`. The worker
 verifies that the partitions rebuild the original test list in order.
@@ -10414,7 +10420,7 @@ count. Release branch pushes, release PRs, manual runs and the twice-daily
 scheduled run on `main` use eight browser partitions, at most four at once for
 the scheduled run, and also exercise the probation tier, which gates nothing. The five slots in the API matrix can run
 concurrently on full-suite PRs, including the `rest-2` and `rest-3` workers on
-PRs to main.
+`main` runs (capped at three parallel API-matrix slots on `push` to `main`).
 
 The API aggregate also requires successful classification and every expanded
 shard. It reports runtime success only for code=true; code=false explicitly
