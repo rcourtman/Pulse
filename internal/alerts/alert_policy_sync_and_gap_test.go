@@ -140,7 +140,7 @@ func TestSyncUnifiedResourceIncidentsRespectsAllFamilySwitchesMutesAndOverrides(
 	// host agent (raw host ID), and Docker container (stable host/name key).
 	cfg.DockerIgnoredContainerPrefixes = nil
 	cfg.Overrides = map[string]ThresholdConfig{
-		"pve1::101":                       {Disabled: true},
+		"guest:pve1:101":                  {Disabled: true},
 		"host-1":                          {Disabled: true},
 		"docker:dhost-1/ephemeral-worker": {Disabled: true},
 	}
