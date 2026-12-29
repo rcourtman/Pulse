@@ -320,6 +320,22 @@ func (d *canonicalDiscreteDiagnostic) emit() {
 	event.Msg(d.message)
 }
 
+func (m *Manager) dispatchCanonicalAlertNoLock(trackingKey string, alert *Alert, rateLimit, async bool, rateLimitMsg string, dispatchLogs *notificationPolicyDiagnostics, diagnostic *canonicalDiscreteDiagnostic) {
+	if !rateLimit {
+		m.dispatchAlertLocked(alert, async, dispatchLogs)
+		return
+	}
+	if !m.checkRateLimit(trackingKey) {
+		if diagnostic != nil && rateLimitMsg != "" {
+			*diagnostic = canonicalDiscreteDiagnostic{
+				message: rateLimitMsg, alertID: trackingKey, trackingKey: trackingKey, maxPerHour: m.config.Schedule.MaxAlertsHour,
+			}
+		}
+		return
+	}
+	m.dispatchRateLimitedWithAsyncNoLock(trackingKey, alert, async, dispatchLogs)
+}
+
 func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlertParams) (alertspecs.EvaluationResult, bool) {
 	if params.Evidence.ObservedAt.IsZero() {
 		params.Evidence.ObservedAt = time.Now()
@@ -561,11 +577,9 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 				if params.AddToHistoryOnSeverityChange {
 					historyLog = m.historyManager.addAlertWithDeferredLog(*alert, true)
 				}
-				m.owedRiseNoLock(alert, storageKey)
+				m.owedRiseNoLock(alert, storageKey, params.NotifyOnSeverityChange)
 				if params.NotifyOnSeverityChange {
-					if !params.RateLimit || m.checkRateLimit(trackingKey) {
-						m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
-					}
+					m.dispatchCanonicalAlertNoLock(trackingKey, alert, params.RateLimit, params.DispatchAsync, "", &dispatchLogs, nil)
 				}
 			}
 			return result, true
@@ -594,10 +608,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 				m.historyManager.UpdateAlertLastSeenForAlert(alert, alert.LastSeen)
 			}
 			diagnostic = canonicalDiscreteDiagnostic{message: "Alert re-fired within cooldown, reactivated without new history entry", alertID: storageKey}
-			if params.RateLimit && !m.checkRateLimit(trackingKey) {
-				return result, true
-			}
-			m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
+			m.dispatchCanonicalAlertNoLock(trackingKey, alert, params.RateLimit, params.DispatchAsync, "", &dispatchLogs, nil)
 			return result, true
 		}
 
@@ -605,15 +616,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 			historyLog = m.historyManager.addAlertWithDeferredLog(*alert, hadResolvedOccurrence)
 		}
 
-		if params.RateLimit && !m.checkRateLimit(trackingKey) {
-			diagnostic = canonicalDiscreteDiagnostic{
-				message: "Lifecycle alert notification suppressed due to rate limit",
-				alertID: storageKey, trackingKey: trackingKey, maxPerHour: m.config.Schedule.MaxAlertsHour,
-			}
-			return result, true
-		}
-
-		m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
+		m.dispatchCanonicalAlertNoLock(trackingKey, alert, params.RateLimit, params.DispatchAsync, "Lifecycle alert notification suppressed due to rate limit", &dispatchLogs, &diagnostic)
 		return result, true
 	}
 
@@ -859,10 +862,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 					m.historyManager.UpdateAlertLastSeenForAlert(alert, alert.LastSeen)
 				}
 				diagnostic = canonicalDiscreteDiagnostic{message: "Stateful alert re-fired within cooldown, reactivated without new history entry", alertID: storageKey}
-				if params.RateLimit && !m.checkRateLimit(trackingKey) {
-					return result, true
-				}
-				m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
+				m.dispatchCanonicalAlertNoLock(trackingKey, alert, params.RateLimit, params.DispatchAsync, "", &dispatchLogs, nil)
 				return result, true
 			}
 
@@ -870,14 +870,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 			if params.AddToHistory {
 				historyLog = m.historyManager.addAlertWithDeferredLog(*alert, hadResolvedOccurrence)
 			}
-			if params.RateLimit && !m.checkRateLimit(trackingKey) {
-				diagnostic = canonicalDiscreteDiagnostic{
-					message: "Stateful alert notification suppressed due to rate limit",
-					alertID: storageKey, trackingKey: trackingKey, maxPerHour: m.config.Schedule.MaxAlertsHour,
-				}
-				return result, true
-			}
-			m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
+			m.dispatchCanonicalAlertNoLock(trackingKey, alert, params.RateLimit, params.DispatchAsync, "Stateful alert notification suppressed due to rate limit", &dispatchLogs, &diagnostic)
 			return result, true
 		}
 
@@ -890,21 +883,14 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		escalated := primary == reducer.EventSeverityChanged && level == AlertLevelCritical
 		severityChanged := primary == reducer.EventSeverityChanged && (escalated || params.NotifyOnSeverityChange)
 		if primary == reducer.EventSeverityChanged {
-			m.owedRiseNoLock(alert, storageKey)
+			m.owedRiseNoLock(alert, storageKey, true)
 		}
 		if severityChanged ||
 			(backupRevalidated && m.shouldNotifyAfterCooldown(alert)) {
 			if severityChanged && params.AddToHistoryOnSeverityChange {
 				historyLog = m.historyManager.addAlertWithDeferredLog(*alert, true)
 			}
-			if (escalated || params.RateLimit) && !m.checkRateLimit(trackingKey) {
-				diagnostic = canonicalDiscreteDiagnostic{
-					message: "Stateful escalation notification suppressed due to rate limit",
-					alertID: storageKey, trackingKey: trackingKey, maxPerHour: m.config.Schedule.MaxAlertsHour,
-				}
-				return result, true
-			}
-			m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
+			m.dispatchCanonicalAlertNoLock(trackingKey, alert, escalated || params.RateLimit, params.DispatchAsync, "Stateful escalation notification suppressed due to rate limit", &dispatchLogs, &diagnostic)
 		}
 		m.setActiveAlertNoLock(storageKey, alert)
 		return result, true
