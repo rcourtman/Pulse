@@ -343,9 +343,17 @@ module.exports = ({ page, activity, record, label, url, open }) => {
       );
       await test.press('Enter');
       assert((await sent).ok(), 'test of the repaired webhook failed');
-      const result = page.getByText('Test webhook sent successfully!').first();
-      await result.waitFor();
+      const card = page.locator('[data-webhook-id]').filter({ has: test });
+      const result = card.getByTestId('destination-test-result');
+      await result.getByText('Test passed', { exact: true }).waitFor();
+      assert.equal(await result.getAttribute('role'), 'status');
+      await waitFocused(test);
       await record('tested', test);
+      const popups = page.getByRole('region', { name: 'Notifications', exact: true });
+      checkSavedTestFeedback(
+        await page.getByTestId('destination-test-result').allInnerTexts(),
+        await popups.allInnerTexts(),
+      );
     },
     async submit() {
       const action = label.split('-')[0];
@@ -401,3 +409,14 @@ module.exports = ({ page, activity, record, label, url, open }) => {
     },
   };
 };
+
+function checkSavedTestFeedback(results, popups) {
+  assert.deepEqual(
+    results.map((text) => text.trim().replace(/\s+/g, ' ')),
+    ['Test passed Dismiss'],
+    'the saved webhook should report the result once beside Test',
+  );
+  assert(!popups.some((text) => /\btest\b/i.test(text)), 'a popup repeated the test result');
+}
+
+module.exports.checkSavedTestFeedback = checkSavedTestFeedback;

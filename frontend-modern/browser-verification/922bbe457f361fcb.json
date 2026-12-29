@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "base_sha": "1f9214838e64cd9da486a79cefb9263040c17705",
+  "verified_at": "2026-12-29T11:52:54Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx",
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryPausedCard.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/notificationSetup/NotificationSetupDialog.tsx",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx",
+    "frontend-modern/src/features/alerts/useAlertDeliveryPausedReason.ts",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts",
+    "frontend-modern/src/features/alerts/useAlertWebhookDestinationsState.ts",
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts",
+    "frontend-modern/src/index.css",
+    "frontend-modern/src/pages/Alerts.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx": "5a2312d71545c07821544df3e3e7ab23c634705d7b274eaad96a0d7b03de0f5c",
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "43d13b97dbd666ab821089c92b1fc7213becf1c208d6328dc07cad10ae7127c1",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx": "22e0ea3c524f5c476b63097d6a1659072ed5594e56d20b661cbddd734ee16a69",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx": "2d2fde540f4f2e0f1f2a704d34a05bab34767df2f343b4da9081c187fc995854",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx": "16d654e9a75ca9df19e24b98d21c0e93f880ce5964d31254fa6429c47418b0c7",
+    "frontend-modern/src/features/alerts/AlertDeliveryPausedCard.tsx": "25eae8b12543c650785d533b3d4d166ea2072fc9d47bea2ba3e1f39bd9f1c798",
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx": "f699d976a72498bd40cdf60194f02c8a48665697e607f140dd137f204ecbe608",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "6599f7d087af2affdddb4a91a385d1e74e280405020a04bd1d2df9a972728393",
+    "frontend-modern/src/features/alerts/notificationSetup/NotificationSetupDialog.tsx": "3cbd3ff3f60920c97957eb68ae2b8ffea6f47d7fa14ece001281df40b03e8f67",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx": "38fba9fd78f1394fb6c573df40d2852b49d30611160e5d90b1bf485b9e5cf7eb",
+    "frontend-modern/src/features/alerts/useAlertDeliveryPausedReason.ts": "69a86b6b57bac481890002ed6e1e774249a428ff7a0b6aac5fedc9aa9b8375ec",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts": "a8bb0a9f3f6452616fa8bbfe5503983f671be901f87215099944ced884439c44",
+    "frontend-modern/src/features/alerts/useAlertWebhookDestinationsState.ts": "909ac2e63cc419968cc28cb901b01a9d7f2d3b9eb4b06447b1b3f55bfebdecd9",
+    "frontend-modern/src/i18n/messages.de.ts": "b76b3798a50e223fc5f562706295c488d1b8fa43627e9ab7d790f7aa4d080186",
+    "frontend-modern/src/i18n/messages.es.ts": "5c76686b56ec5913d4250428714207228c83fd74f294daac8e5304ee3b34ff65",
+    "frontend-modern/src/i18n/messages.fr.ts": "6767357b8827986fb6631bd04da47c7fa5d2c417363b1d5a05ce5258d6a42d88",
+    "frontend-modern/src/i18n/messages.ts": "046049e59a438a32bc250e722bc9e0b09ae750f0b2435298e4c00b32d91054dd",
+    "frontend-modern/src/index.css": "c3ee7061af0304d608fdb95723fb0aca5b4caccf83046c66d076a9ff8c6f078a",
+    "frontend-modern/src/pages/Alerts.tsx": "fd4622cf810ff87d6cfcfffcabbceba26b1ce7a05148ca4a8f9ec3d517b3e745",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "7b56e18b9c1c45fe718555273fda4c4803709dfe8c2f91c5c7c7a485caa111ad",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts": "08531c7deaafebf475f7ea398daafb119aa0af0af9bf5fa2ec5de3045bc638ef"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/notifications#notification-delivery-activity",
+    "/alerts/overview",
+    "/alerts/overview?setup=notifications",
+    "/docs/ALERTING#read-inline-destination-test-results"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Enabled, pending review, snoozed, disabled detection and empty Overview. Checked the header, keyboard focus and available actions for an administrator and a settings editor in English, German, Spanish and French.",
+    "Saved and draft webhook, email and Apprise tests. Inspected idle, busy, accepted, refused, unreachable, edited, corrected, dismissed and read-only states with and without unsaved changes.",
+    "First-time ntfy and email setup. Checked test refusal, expanded server reply, correction, success and both kinds of delayed reply after a settings edit.",
+    "Checked failed and successful activation while other responses were pending. Simulated limited permissions, failed reads and a refused activation in Chromium. All test messages stayed on loopback."
+  ],
+  "interactions": [
+    "Used Tab and Shift+Tab to focus the delivery switch. Checked its focus outline, touch target and separation from the title. Enabled delivery with Space or the paused notice button. Reloaded to confirm the setting.",
+    "Followed the setup link from Overview with Enter. Hovered and tested each destination. Verified one result at the right control, focus return, retained focus elsewhere, keyboard dismissal, technical details, outside click, Escape and scrolling above the Save bar and navigation.",
+    "Held three test replies, enabled delivery and released the replies in reverse order. A failed test stayed visible and no test told the user to resume delivery again.",
+    "Edited the topic or mail server while a reply was pending. Checked that old successes could not confirm an edit. Inspected the earlier error and tested again. Opened the matching inline results guide.",
+    "Checked delivery activity, repaired a destination, tested a saved webhook, retried and dismissed affected deliveries. Compared actual receiver counts to the recorded history and checked unrelated firings and recoveries."
+  ]
+}

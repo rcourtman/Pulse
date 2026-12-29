@@ -1860,14 +1860,17 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
 
         for phrase in (
             "### Read inline destination test results",
-            "persistent, dismissible inline banner beside that destination",
-            "**Test passed:** the destination accepted the direct test send and live alert delivery is active.",
-            "**Test sent, delivery paused:** the direct test send succeeded, but live alert delivery is currently paused",
-            "**Test failed:** shows the error summary together with the server's plain-language failure category",
-            "a **Not retried** badge for non-retryable causes, and matching troubleshooting guidance.",
-            "expand **Technical details** to inspect it.",
+            "The result stays beside the destination until you dismiss it or test again.",
+            "**Test passed** means the destination accepted the test.",
+            "**Test sent, delivery paused** means only tests can go out.",
+            "Select **Turn on delivery** at the top of the page or ask an administrator.",
+            "The warning clears when delivery resumes.",
+            "**Test failed** shows what to check.",
+            "**Not retried** marks a cause you need to fix first.",
+            "Open **Technical details** to copy the server response.",
+            "If Pulse cannot identify the cause, it shows the error directly.",
             "**Settings changed since this test. Send another test to verify.**",
-            "**Dismiss** closes any result manually.",
+            "**Dismiss** to close it.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, norm)
@@ -1875,20 +1878,29 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         runtime_checks = {
             "frontend-modern/src/utils/alertDestinationsPresentation.ts": (
                 "export const ALERT_DESTINATION_TEST_PASSED_LABEL = 'Test passed';",
-                "export const ALERT_DESTINATION_TEST_PAUSED_LABEL = 'Test sent, delivery paused';",
+                "t('alerts.delivery.paused.testSent')",
                 "export const ALERT_DESTINATION_TEST_FAILED_LABEL = 'Test failed';",
                 "'Settings changed since this test. Send another test to verify.';",
                 "export const ALERT_DESTINATION_TEST_DETAILS_LABEL = 'Technical details';",
-                "export const ALERT_DESTINATION_TEST_DISMISS_LABEL = 'Dismiss';",
+                "t('alerts.delivery.test.dismiss')",
+            ),
+            "frontend-modern/src/i18n/messages.ts": (
+                "'alerts.delivery.paused.testSent': 'Test sent, delivery paused',",
+                "'alerts.delivery.test.dismiss': 'Dismiss',",
+                "'alerts.delivery.paused.action': 'Turn on delivery',",
+                "'alerts.delivery.paused.askAdmin': 'Ask an administrator to turn on delivery.',",
             ),
             "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx": (
                 "Not retried",
                 "getAlertDeliveryLogFailureClassLabel",
-                "getAlertDeliveryLogFailureClassGuidance",
+                "getAlertDeliveryLogNextStep(cls(), props.destinationType)",
+                "getAlertDestinationTestPausedGuidance",
+                "sessionCanWriteAlertPolicy()",
                 "isDeliveryFailureClassNotRetried",
                 "ALERT_DESTINATION_TEST_STALE_NOTE",
                 "ALERT_DESTINATION_TEST_DETAILS_LABEL",
-                "ALERT_DESTINATION_TEST_DISMISS_LABEL",
+                "getAlertDestinationTestLabel(props.result.status)",
+                "getAlertDestinationTestDismissLabel()",
             ),
             "internal/api/alerting/notifications.go": (
                 "ClassifyNotificationFailureError",

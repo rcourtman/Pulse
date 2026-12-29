@@ -1,14 +1,11 @@
 import { createSignal, onCleanup, onMount, type Accessor, type Setter } from 'solid-js';
 
 import { NotificationsAPI, type Webhook } from '@/api/notifications';
-import { notificationStore } from '@/stores/notifications';
 import { getAPIWriteRefusalReason } from '@/utils/apiAccessError';
 import { logger } from '@/utils/logger';
-import { showErrorWithDetail } from '@/utils/toast';
 import { getOrgID } from '@/utils/apiClient';
 import {
-  createAlertDestinationTestErrorResult,
-  getAlertDestinationsTestPausedWarning,
+  beginAlertDestinationTest,
   getAlertDestinationsWebhookLoadError,
   markAlertDestinationTestResultEdited,
   type AlertDestinationTestResult,
@@ -16,7 +13,6 @@ import {
 import {
   getAlertWebhookMutationFailure,
   getAlertWebhookTestFailure,
-  getAlertWebhookTestSuccess,
 } from '@/utils/alertWebhookPresentation';
 
 const normalizeWebhook = (webhook: Webhook): Webhook => ({
@@ -28,6 +24,7 @@ interface AlertWebhookDestinationsStateOptions {
   webhooks?: Accessor<Webhook[]>;
   setWebhooks?: Setter<Webhook[]>;
   autoLoad?: boolean;
+  deliveryEnabled?: Accessor<boolean | null>;
 }
 
 export function useAlertWebhookDestinationsState(
@@ -52,7 +49,7 @@ export function useAlertWebhookDestinationsState(
 
   // Tests are single-flight. A dismissed draft must stay dismissed even if
   // the next form reuses its key before the response arrives.
-  let pending: { edited: boolean } | null = null;
+  let pending: ReturnType<typeof beginAlertDestinationTest> | null = null;
   const setWebhookTestResult = (id: string, result: AlertDestinationTestResult | null) => {
     setWebhookTestResults((current) => {
       if ((current[id] ?? null) === result) return current;
@@ -69,7 +66,7 @@ export function useAlertWebhookDestinationsState(
   };
 
   const markWebhookTestResultEdited = (id: string) => {
-    if (pending && testingWebhook() === id) pending.edited = true;
+    if (testingWebhook() === id) pending?.edit();
     setWebhookTestResult(
       id,
       markAlertDestinationTestResultEdited(webhookTestResults()[id] ?? null),
@@ -105,36 +102,20 @@ export function useAlertWebhookDestinationsState(
   const testWebhook = async (webhookId: string, webhookData?: Omit<Webhook, 'id'>) => {
     if (!isCurrentReader() || webhookLoadError() || isLoadingWebhooks() || testingWebhook()) return;
     clearWebhookTestResult(webhookId);
-    pending = { edited: false };
+    const test = beginAlertDestinationTest('webhook', options.deliveryEnabled);
+    pending = test;
     setTestingWebhook(webhookId);
     try {
       const result = webhookData
         ? await NotificationsAPI.testWebhook(webhookData, requestOptions)
         : await NotificationsAPI.testNotification({ type: 'webhook', webhookId }, requestOptions);
-      if (!isCurrentReader() || !pending || pending.edited) return;
-      if (result.deliveryPaused) {
-        const pausedMessage = getAlertDestinationsTestPausedWarning();
-        setWebhookTestResult(webhookId, { status: 'paused', message: pausedMessage });
-        notificationStore.warning(pausedMessage);
-      } else {
-        const successMessage = getAlertWebhookTestSuccess();
-        setWebhookTestResult(webhookId, { status: 'success', message: successMessage });
-        notificationStore.success(successMessage);
-      }
+      if (!isCurrentReader() || pending !== test) return;
+      setWebhookTestResult(webhookId, test.sent(result.deliveryPaused));
     } catch (error) {
-      if (!isCurrentReader() || !pending) return;
-      const failure = createAlertDestinationTestErrorResult(
-        error instanceof Error ? error.message : getAlertWebhookTestFailure(),
-        (error as Error & { detail?: string })?.detail,
-        (error as Error & { failureClass?: string })?.failureClass,
-      );
-      setWebhookTestResult(
-        webhookId,
-        pending.edited ? markAlertDestinationTestResultEdited(failure) : failure,
-      );
-      if (!pending.edited) showErrorWithDetail(failure.message, failure.detail);
+      if (!isCurrentReader() || pending !== test) return;
+      setWebhookTestResult(webhookId, test.failed(error, getAlertWebhookTestFailure()));
     } finally {
-      pending = null;
+      if (pending === test) pending = null;
       if (isCurrentReader()) setTestingWebhook(null);
     }
   };

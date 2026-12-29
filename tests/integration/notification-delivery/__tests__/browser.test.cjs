@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { checkHold, checkReadback } = require('../browser.cjs');
+const { checkSavedTestFeedback } = require('../operator.cjs');
 
 const login = 'Check the login, token and permissions for this destination.';
 const certificate = 'Check that the certificate is trusted, current and matches the server name.';
@@ -74,4 +75,15 @@ test('a repaired delivery must not keep a stale correction', () => {
     () => checkReadback('problems', [repaired + '\nOpen settings'], [null], 'repaired', 'actions'),
     /stale correction/,
   );
+});
+
+test('one saved webhook test has one persistent result', () => {
+  const pass = 'Test passed\nDismiss';
+  const repeated = 'Test webhook sent successfully!';
+  checkSavedTestFeedback([pass], []);
+  checkSavedTestFeedback([pass], ['Settings saved']);
+  assert.throws(() => checkSavedTestFeedback([], [repeated]));
+  assert.throws(() => checkSavedTestFeedback([pass, pass], []));
+  assert.throws(() => checkSavedTestFeedback([pass + '\n' + repeated], []));
+  assert.throws(() => checkSavedTestFeedback([pass], [repeated]));
 });

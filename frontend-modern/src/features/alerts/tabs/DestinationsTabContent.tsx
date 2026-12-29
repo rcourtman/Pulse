@@ -34,7 +34,10 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
   } catch {
     location = undefined;
   }
-  const state = useAlertDestinationsTabState(props);
+  // Destinations configured here are inert while delivery is gated off, so the
+  // pause has to be visible on this surface rather than only on the overview.
+  const deliveryPaused = useAlertDeliveryPausedReason();
+  const state = useAlertDestinationsTabState(props, deliveryPaused.deliveryEnabled);
   const [selectedFailureClass, setSelectedFailureClass] = createSignal<string | null>(null);
   const section = () => location?.hash?.replace(/^#/, '');
   const reviewingActivity = () => section() === DELIVERY_ACTIVITY_ID;
@@ -71,9 +74,18 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
       },
     ),
   );
-  // Destinations configured here are inert while delivery is gated off, so the
-  // pause has to be visible on this surface rather than only on the overview.
-  const deliveryPaused = useAlertDeliveryPausedReason();
+  // Only a confirmed change to live delivery supersedes the pause warning.
+  // A rejected activation must leave it, and other test results, intact.
+  createEffect(
+    on(deliveryPaused.deliveryEnabled, (enabled, wasEnabled) => {
+      if (!enabled || wasEnabled !== false) return;
+      if (state.emailTestResult()?.status === 'paused') state.clearEmailTestResult();
+      if (state.appriseTestResult()?.status === 'paused') state.clearAppriseTestResult();
+      for (const [id, result] of Object.entries(state.webhookTestResults())) {
+        if (result.status === 'paused') state.clearWebhookTestResult(id);
+      }
+    }),
+  );
   // Mirrors RequireOrgManager + settings:write on /api/notifications/{webhooks,email,apprise,test,rehearsals}.
   const canWriteDestinations = () =>
     !presentationPolicyIsReadOnly() &&

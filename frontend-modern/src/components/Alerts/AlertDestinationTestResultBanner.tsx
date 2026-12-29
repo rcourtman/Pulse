@@ -1,25 +1,65 @@
-import { Show } from 'solid-js';
+import { createEffect, on, Show, type Accessor } from 'solid-js';
 import AlertTriangleIcon from 'lucide-solid/icons/alert-triangle';
 import CheckCircle2Icon from 'lucide-solid/icons/check-circle-2';
 import CircleAlertIcon from 'lucide-solid/icons/circle-alert';
 
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanWriteAlertPolicy } from '@/stores/sessionSettingsCapabilities';
 import {
   ALERT_DESTINATION_TEST_DETAILS_LABEL,
-  ALERT_DESTINATION_TEST_DISMISS_LABEL,
-  ALERT_DESTINATION_TEST_FAILED_LABEL,
-  ALERT_DESTINATION_TEST_PASSED_LABEL,
-  ALERT_DESTINATION_TEST_PAUSED_LABEL,
   ALERT_DESTINATION_TEST_STALE_NOTE,
-  getAlertDeliveryLogFailureClassGuidance,
   getAlertDeliveryLogFailureClassLabel,
+  getAlertDeliveryLogNextStep,
+  getAlertDestinationTestDismissDescription,
+  getAlertDestinationTestDismissLabel,
+  getAlertDestinationTestLabel,
+  getAlertDestinationTestPausedGuidance,
   isDeliveryFailureClassNotRetried,
   normalizeAlertDestinationTestFailureClass,
   type AlertDestinationTestResult,
 } from '@/utils/alertDestinationsPresentation';
 
+// A pending test disables its button, which can drop keyboard focus onto the
+// page. Keep the result and the button together unless the user has moved on.
+export function createDestinationTestFocus(testing: Accessor<boolean>) {
+  let button: HTMLButtonElement | undefined;
+  let banner: HTMLDivElement | undefined;
+
+  createEffect(
+    on(testing, (busy, wasBusy) => {
+      if (busy || !wasBusy || !button?.isConnected || button.disabled || !banner?.isConnected)
+        return;
+      if (document.activeElement !== document.body && document.activeElement !== button) return;
+      const inView = (el: HTMLElement) => {
+        const rect = el.getBoundingClientRect();
+        return rect.top < window.innerHeight && rect.bottom > 0;
+      };
+      if (!inView(button) && !inView(banner)) return;
+      button.focus({ preventScroll: true });
+      button.scrollIntoView?.({ block: 'nearest' });
+      banner.scrollIntoView?.({ block: 'nearest' });
+    }),
+  );
+
+  return {
+    setButton: (el: HTMLButtonElement) => {
+      button = el;
+    },
+    setBanner: (el: HTMLDivElement) => {
+      banner = el;
+    },
+    returnFocus: () => {
+      button?.focus({ preventScroll: true });
+      button?.scrollIntoView?.({ block: 'nearest' });
+    },
+  };
+}
+
 export interface AlertDestinationTestResultBannerProps {
   result: AlertDestinationTestResult;
+  destinationType: 'email' | 'apprise' | 'webhook';
   destinationLabel?: string;
+  focus?: ReturnType<typeof createDestinationTestFocus>;
   /** Replaces the general advice for the failure's class. */
   guidance?: string;
   onDismiss?: () => void;
@@ -41,24 +81,27 @@ const ICON_TONE_CLASSES: Record<AlertDestinationTestResult['status'], string> = 
   error: 'text-red-700 dark:text-red-300',
 };
 
-const STATUS_LABELS: Record<AlertDestinationTestResult['status'], string> = {
-  success: ALERT_DESTINATION_TEST_PASSED_LABEL,
-  paused: ALERT_DESTINATION_TEST_PAUSED_LABEL,
-  error: ALERT_DESTINATION_TEST_FAILED_LABEL,
-};
-
 export function AlertDestinationTestResultBanner(props: AlertDestinationTestResultBannerProps) {
   const failureClass = () =>
     props.result.status === 'error'
       ? normalizeAlertDestinationTestFailureClass(props.result.failureClass)
       : null;
-  const dismissLabel = () =>
-    props.destinationLabel
-      ? `Dismiss test result for ${props.destinationLabel}`
-      : 'Dismiss test result';
+  // A classified failure has one cause and one next step. Preserve the
+  // server's wording for inspection. With no class it is the only explanation.
+  const message = () => {
+    if (props.result.status === 'paused') {
+      return getAlertDestinationTestPausedGuidance(
+        !presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy(),
+      );
+    }
+    return failureClass() ? undefined : props.result.message;
+  };
+  const diagnostic = () =>
+    [failureClass() && props.result.message, props.result.detail].filter(Boolean).join('\n');
 
   return (
     <div
+      ref={(el) => props.focus?.setBanner(el)}
       data-testid="destination-test-result"
       data-test-status={props.result.status}
       role={props.result.status === 'error' ? 'alert' : 'status'}
@@ -66,25 +109,27 @@ export function AlertDestinationTestResultBanner(props: AlertDestinationTestResu
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-          <Show when={props.result.status === 'success'}>
-            <CheckCircle2Icon
-              class={`h-4 w-4 shrink-0 ${ICON_TONE_CLASSES.success}`}
-              aria-hidden="true"
-            />
-          </Show>
-          <Show when={props.result.status === 'paused'}>
-            <AlertTriangleIcon
-              class={`h-4 w-4 shrink-0 ${ICON_TONE_CLASSES.paused}`}
-              aria-hidden="true"
-            />
-          </Show>
-          <Show when={props.result.status === 'error'}>
-            <CircleAlertIcon
-              class={`h-4 w-4 shrink-0 ${ICON_TONE_CLASSES.error}`}
-              aria-hidden="true"
-            />
-          </Show>
-          <span class="font-semibold">{STATUS_LABELS[props.result.status]}</span>
+          <span class="inline-flex min-w-0 items-center gap-1.5">
+            <Show when={props.result.status === 'success'}>
+              <CheckCircle2Icon
+                class={`h-4 w-4 shrink-0 ${ICON_TONE_CLASSES.success}`}
+                aria-hidden="true"
+              />
+            </Show>
+            <Show when={props.result.status === 'paused'}>
+              <AlertTriangleIcon
+                class={`h-4 w-4 shrink-0 ${ICON_TONE_CLASSES.paused}`}
+                aria-hidden="true"
+              />
+            </Show>
+            <Show when={props.result.status === 'error'}>
+              <CircleAlertIcon
+                class={`h-4 w-4 shrink-0 ${ICON_TONE_CLASSES.error}`}
+                aria-hidden="true"
+              />
+            </Show>
+            <span class="font-semibold">{getAlertDestinationTestLabel(props.result.status)}</span>
+          </span>
           <Show when={failureClass()}>
             {(cls) => (
               <>
@@ -105,22 +150,26 @@ export function AlertDestinationTestResultBanner(props: AlertDestinationTestResu
           {(onDismiss) => (
             <button
               type="button"
-              aria-label={dismissLabel()}
-              onClick={() => onDismiss()()}
+              aria-label={getAlertDestinationTestDismissDescription(props.destinationLabel)}
+              onClick={() => {
+                const focus = props.focus;
+                onDismiss()();
+                focus?.returnFocus();
+              }}
               class="inline-flex min-h-11 shrink-0 items-center rounded-sm border border-current/25 bg-surface px-2.5 py-1 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
             >
-              {ALERT_DESTINATION_TEST_DISMISS_LABEL}
+              {getAlertDestinationTestDismissLabel()}
             </button>
           )}
         </Show>
       </div>
 
-      <p class="min-w-0 break-words">{props.result.message}</p>
+      <Show when={message()}>{(text) => <p class="min-w-0 break-words">{text()}</p>}</Show>
 
       <Show when={failureClass()}>
         {(cls) => (
           <p class="min-w-0 break-words opacity-90">
-            {props.guidance ?? getAlertDeliveryLogFailureClassGuidance(cls())}
+            {props.guidance ?? getAlertDeliveryLogNextStep(cls(), props.destinationType)}
           </p>
         )}
       </Show>
@@ -129,13 +178,13 @@ export function AlertDestinationTestResultBanner(props: AlertDestinationTestResu
         <p class="font-medium opacity-90">{ALERT_DESTINATION_TEST_STALE_NOTE}</p>
       </Show>
 
-      <Show when={props.result.detail}>
+      <Show when={diagnostic()}>
         {(detail) => (
           <details class="min-w-0">
-            <summary class="inline-flex min-h-11 cursor-pointer items-center text-xs font-medium underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0">
+            <summary class="min-h-11 w-fit cursor-pointer rounded-xs py-3 text-xs font-medium underline decoration-current/40 underline-offset-2 hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:py-0">
               {ALERT_DESTINATION_TEST_DETAILS_LABEL}
             </summary>
-            <pre class="mt-1.5 max-h-40 overflow-auto rounded-xs border border-border bg-surface p-2 font-mono text-[11px] leading-4 whitespace-pre-wrap break-all text-base-content">
+            <pre class="mt-1.5 max-h-40 overflow-auto rounded-xs border border-border bg-surface p-2 font-mono text-[11px] leading-4 whitespace-pre-wrap text-base-content [overflow-wrap:anywhere]">
               {detail()}
             </pre>
           </details>

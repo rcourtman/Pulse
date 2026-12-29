@@ -12544,6 +12544,20 @@ the panel first, because that would drop the draft before the operator answers.
 
 ### Inline destination test diagnostic banner and 44px phone controls (20 December 2026)
 
+A test has one persistent status or alert beside its button. A second
+announcement in the notification popup would cover the next control on a
+phone and could outlast a corrected test. The heading alone confirms a
+successful webhook or Apprise test. Email adds a prompt to check the inbox.
+Keep the corrective action on a paused or failed test and let people expand
+any technical detail. Restore focus after the busy state and on Dismiss.
+A late response must leave another focused control or a different scroll
+position alone.
+
+The alert settings Save bar measures its overlap with the app scroll area.
+The scroll area reserves the larger of that inset and the mobile navigation
+height. Remove the inset when the bar closes so subsequent focus and
+scroll targets use the available space.
+
 `frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx`, `EmailProviderSelect.tsx`, `WebhookConfig*.tsx`, `useWebhookConfigState.ts`, and `frontend-modern/src/features/alerts/{AlertAppriseDestinationsSection,AlertEmailDestinationsSection,AlertWebhookDestinationsSection,tabs/DestinationsTabContent,useAlertDestinationsTabState,useAlertWebhookDestinationsState}.ts(x)` compose semantic alert/status banners (`role="alert"` / `role="status"`), server-authoritative failure-category and `Not retried` badges, collapsible `Technical details` `<details>` blocks, and `Dismiss` buttons with `min-h-11 sm:min-h-0` (44px mobile) touch targets and `0px` horizontal overflow on desktop and `390px` phone viewports. Shared primitives are unchanged; verified by `AlertDestinationTestResultBanner.test.tsx`, `WebhookConfig.test.tsx`, `useAlertDestinationsTabState.test.tsx`, `useAlertWebhookDestinationsState.test.tsx`, and comparable before/after desktop/phone Chromium captures on `/alerts/notifications`.
 
 ### Proxmox Backups disabled collection banner, coverage cues, and PBS server cues (20 December 2026)

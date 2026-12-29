@@ -437,7 +437,10 @@ describe('Alerts read-only presentation', () => {
     render(() => <Alerts securityStatus={admittedStatus} />);
 
     expect(await screen.findByTestId('overview-tab')).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Send notifications' })).toBeChecked();
+    const toggle = screen.getByRole('checkbox', { name: 'Send notifications' });
+    expect(toggle).toBeChecked();
+    // A long translated label must be able to move below the page title.
+    expect(toggle.closest('[data-page-header]')).toHaveClass('flex-wrap');
     expect(screen.queryByText('Notifications enabled')).not.toBeInTheDocument();
   });
 

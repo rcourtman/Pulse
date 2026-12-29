@@ -36,8 +36,8 @@ interface AlertDeliveryPausedCardProps {
 export function AlertDeliveryPausedCard(props: AlertDeliveryPausedCardProps) {
   const canOpenSetup = () => !presentationPolicyIsReadOnly() && sessionCanAccessAlertDestinations();
   // Mirrors POST /api/alerts/activate (`requireAlertPolicyManager` + `ScopeMonitoringWrite`) and read-only policy.
-  const canActivateDelivery = () =>
-    !props.setupFirst && !presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy();
+  const canManageDelivery = () => !presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy();
+  const canActivateDelivery = () => !props.setupFirst && canManageDelivery();
 
   return (
     <Card
@@ -57,7 +57,11 @@ export function AlertDeliveryPausedCard(props: AlertDeliveryPausedCardProps) {
               {getAlertDestinationsDeliveryPausedTitle()}
             </h3>
             <p class="mt-0.5 text-xs leading-snug text-amber-800 dark:text-amber-200">
-              {getAlertDestinationsDeliveryPausedDescription(props.reason, props.surface)}
+              {getAlertDestinationsDeliveryPausedDescription(
+                props.reason,
+                props.surface,
+                canManageDelivery(),
+              )}
             </p>
           </div>
         </div>

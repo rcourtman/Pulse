@@ -8,8 +8,7 @@ export const DE_MESSAGE_OVERRIDES = {
   'pricing.handoff.title.publicPricing': 'Weiterleitung zu den Preisen',
   'pricing.handoff.title.pulseAccount': 'Weiterleitung zu Pulse Account',
   'alerts.activation.switchLabel': 'Benachrichtigungen senden',
-  'alerts.activation.toast.activated':
-    'Benachrichtigungen aktiviert. Sie erhalten jetzt Hinweise, wenn Probleme erkannt werden.',
+  'alerts.activation.toast.activated': 'Benachrichtigungen aktiviert.',
   'alerts.activation.toast.activateFailed':
     'Benachrichtigungen konnten nicht aktiviert werden. Bitte versuchen Sie es erneut.',
   'alerts.activation.toast.deactivated':
@@ -94,8 +93,6 @@ export const DE_MESSAGE_OVERRIDES = {
   'alerts.overview.notification.resumeFailed': 'Warnmeldungen konnten nicht fortgesetzt werden',
   'alerts.overview.notification.snoozed': 'Warnmeldung zurückgestellt bis {until}',
   'alerts.overview.notification.snoozeFailed': 'Warnmeldung konnte nicht zurückgestellt werden',
-  'alerts.overview.paused.description':
-    'Schalten Sie Warnmeldungen ein, um die Überwachung fortzusetzen und Konfigurationstabs freizugeben',
   'alerts.overview.paused.title': 'Warnmeldungen sind pausiert',
   'alerts.overview.section.activeAlerts': 'Aktive Warnmeldungen',
   'alerts.overview.summary.warning': 'Warnung: {count}',
@@ -103,20 +100,18 @@ export const DE_MESSAGE_OVERRIDES = {
   'alerts.delivery.paused.title': 'Benachrichtigungen sind pausiert',
   'alerts.delivery.paused.action': 'Zustellung einschalten',
   'alerts.delivery.paused.setupLink': 'Ziele für Warnmeldungen einrichten',
-  'alerts.delivery.paused.reason.detectionOff':
-    'Warnmeldungen sind in der Warnkonfiguration ausgeschaltet.',
   'alerts.delivery.paused.reason.snoozed':
     'Die Zustellung von Benachrichtigungen ist zurückgestellt.',
-  'alerts.delivery.paused.reason.notActivated':
-    'Die Zustellung von Benachrichtigungen ist ausgeschaltet.',
-  'alerts.delivery.paused.consequence.destinations':
-    'Pulse erkennt weiterhin Warnmeldungen, sendet aber keine davon an die Ziele unten. Testnachrichten umgehen die Pause, ein erfolgreicher Test bedeutet also nicht, dass echte Warnmeldungen ankommen.',
-  'alerts.delivery.paused.consequence.destinationsDetectionOff':
-    'Solange Warnmeldungen ausgeschaltet sind, meldet Pulse keine neuen, und keine wird an die Ziele unten gesendet. Testnachrichten umgehen die Pause, ein erfolgreicher Test bedeutet also nicht, dass echte Warnmeldungen ankommen.',
-  'alerts.delivery.paused.consequence.overview':
-    'Pulse erkennt die Warnmeldungen unten weiterhin, aber niemand wird darüber benachrichtigt.',
-  'alerts.delivery.paused.consequence.overviewDetectionOff':
-    'Solange Warnmeldungen ausgeschaltet sind, meldet Pulse keine neuen, und niemand wird benachrichtigt.',
+  'alerts.delivery.paused.detectionOn': 'Pulse erkennt weiterhin Warnmeldungen.',
+  'alerts.delivery.paused.detectionOff': 'Die Erkennung von Warnmeldungen ist aus.',
+  'alerts.delivery.paused.testsOnly': 'Nur Testnachrichten werden gesendet.',
+  'alerts.delivery.paused.testSent': 'Test gesendet, Zustellung pausiert',
+  'alerts.delivery.test.dismiss': 'Schließen',
+  'alerts.delivery.test.dismissResult': 'Testergebnis schließen',
+  'alerts.delivery.test.dismissFor': 'Testergebnis für {destination} schließen',
+  'alerts.delivery.paused.testAction': 'Wählen Sie oben auf dieser Seite „Zustellung einschalten“.',
+  'alerts.delivery.paused.askAdmin':
+    'Bitten Sie einen Administrator, die Zustellung einzuschalten.',
   'alerts.overview.removeDockerHost.label': 'Host entfernen',
   'alerts.overview.removeDockerHost.online':
     '{name} meldet sich wieder und wurde deshalb nicht entfernt.',

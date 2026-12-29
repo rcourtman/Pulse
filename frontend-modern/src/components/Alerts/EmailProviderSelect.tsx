@@ -59,7 +59,10 @@ import { FormSelect } from '@/components/shared/FormSelect';
 import { FormTextarea } from '@/components/shared/FormTextarea';
 import { TagInput } from '@/components/shared/TagInput';
 import { DestinationSeveritySelect } from './DestinationSeveritySelect';
-import { AlertDestinationTestResultBanner } from './AlertDestinationTestResultBanner';
+import {
+  AlertDestinationTestResultBanner,
+  createDestinationTestFocus,
+} from './AlertDestinationTestResultBanner';
 import {
   ALERT_DESTINATION_RESOURCE_TAG_HELP,
   getAlertEmailTestGuidance,
@@ -88,6 +91,7 @@ const EMAIL_WARNING_ACTION_CLASS =
 
 export function EmailProviderSelect(props: EmailProviderSelectProps) {
   const canWrite = () => props.canWrite !== false;
+  const testFocus = createDestinationTestFocus(() => Boolean(props.testing));
   const state = useEmailProviderSelectState(props);
   const serverIssue = () =>
     getAlertEmailServerIssue(props.config.server, { required: props.config.enabled });
@@ -619,6 +623,8 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
       <Show when={props.testResult}>
         {(result) => (
           <AlertDestinationTestResultBanner
+            destinationType="email"
+            focus={testFocus}
             result={result()}
             destinationLabel="Email"
             guidance={getAlertEmailTestGuidance(result())}
@@ -641,6 +647,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
           </Show>
           <button
             type="button"
+            ref={testFocus.setButton}
             onClick={props.onTest}
             disabled={props.testing || !props.config.enabled || hasBlockingIssue()}
             aria-busy={Boolean(props.testing)}

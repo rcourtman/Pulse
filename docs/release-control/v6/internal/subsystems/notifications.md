@@ -953,6 +953,11 @@ the test. Capturing a manually centred log can hide a broken link.
 Run `node --test __tests__/browser.test.cjs` in the receiver directory to
 check the browser assertions against missing, repeated and stale guidance.
 
+In `actions`, test the repaired saved webhook. Check for one acceptance at
+that receiver, no change to recorded alert attempts and one persistent
+result on the matching card. Keyboard focus returns to Test. Reject a second
+result in the card or a popup repeating the test.
+
 The Telegram receiver parses the balanced HTML tags used by the built-in
 templates and measures decoded text. It rejects declarations, comments
 and malformed tags. The HTTP and mail certificate tests use TLS 1.2 or
@@ -1646,8 +1651,15 @@ result is exactly how installs come to believe delivery works while every
 real alert is suppressed. Successful responses from
 `POST /api/notifications/test` and `POST /api/notifications/webhooks/test`
 must therefore report `deliveryPaused: true` whenever the notification
-manager is disabled, and the destinations UI must surface that as a warning
-instead of a plain success toast.
+manager is disabled. Show one warning by that destination explaining how
+to resume live alerts. Direct people without alert policy access to an
+administrator. Dismissal, a settings edit, a new test or confirmed live
+delivery clears the warning. Activation must leave failed tests visible.
+A delayed reply must respect a confirmed change to delivery while the
+test was running. First-time setup and settings use the same test state.
+An edit during the request invalidates a success and marks a failure as
+belonging to earlier settings. Setup requires a fresh test before offering
+the arrival confirmation for the changed destination.
 
 A webhook test must also send the headers a real delivery sends. When a
 built-in service has no custom template, Pulse renders that service's body,

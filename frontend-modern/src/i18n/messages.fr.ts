@@ -8,8 +8,7 @@ export const FR_MESSAGE_OVERRIDES = {
   'pricing.handoff.title.publicPricing': 'Redirection vers les tarifs',
   'pricing.handoff.title.pulseAccount': 'Redirection vers Pulse Account',
   'alerts.activation.switchLabel': 'Envoyer les notifications',
-  'alerts.activation.toast.activated':
-    'Notifications activées. Vous serez désormais averti lorsque des problèmes seront détectés.',
+  'alerts.activation.toast.activated': 'Notifications activées.',
   'alerts.activation.toast.activateFailed':
     "Impossible d'activer les notifications. Veuillez réessayer.",
   'alerts.activation.toast.deactivated':
@@ -92,8 +91,6 @@ export const FR_MESSAGE_OVERRIDES = {
   'alerts.overview.notification.resumeFailed': "Échec de la reprise des notifications de l'alerte",
   'alerts.overview.notification.snoozed': "Alerte reportée jusqu'à {until}",
   'alerts.overview.notification.snoozeFailed': "Échec du report de l'alerte",
-  'alerts.overview.paused.description':
-    'Réactivez les alertes pour reprendre la supervision et débloquer les onglets de configuration',
   'alerts.overview.paused.title': 'Les alertes sont en pause',
   'alerts.overview.section.activeAlerts': 'Alertes actives',
   'alerts.overview.summary.warning': 'Avertissement : {count}',
@@ -101,18 +98,16 @@ export const FR_MESSAGE_OVERRIDES = {
   'alerts.delivery.paused.title': 'Les notifications sont en pause',
   'alerts.delivery.paused.action': "Activer l'envoi",
   'alerts.delivery.paused.setupLink': 'Configurer la destination des alertes',
-  'alerts.delivery.paused.reason.detectionOff':
-    'Les alertes sont désactivées dans la configuration des alertes.',
   'alerts.delivery.paused.reason.snoozed': "L'envoi des notifications est reporté.",
-  'alerts.delivery.paused.reason.notActivated': "L'envoi des notifications est désactivé.",
-  'alerts.delivery.paused.consequence.destinations':
-    'Pulse continue de détecter les alertes, mais aucune ne sera envoyée aux destinations ci-dessous. Les messages de test contournent la pause : un test réussi ne signifie donc pas que les alertes réelles sont transmises.',
-  'alerts.delivery.paused.consequence.destinationsDetectionOff':
-    "Pulse ne déclenche pas de nouvelles alertes tant qu'elles sont désactivées, et aucune ne sera envoyée aux destinations ci-dessous. Les messages de test contournent la pause : un test réussi ne signifie donc pas que les alertes réelles sont transmises.",
-  'alerts.delivery.paused.consequence.overview':
-    "Pulse continue de détecter les alertes ci-dessous, mais personne n'en est averti.",
-  'alerts.delivery.paused.consequence.overviewDetectionOff':
-    "Pulse ne déclenche pas de nouvelles alertes tant qu'elles sont désactivées, donc personne n'est averti.",
+  'alerts.delivery.paused.detectionOn': 'Pulse continue de détecter les alertes.',
+  'alerts.delivery.paused.detectionOff': 'La détection des alertes est désactivée.',
+  'alerts.delivery.paused.testsOnly': 'Seuls les messages de test sont envoyés.',
+  'alerts.delivery.paused.testSent': 'Test envoyé, envoi en pause',
+  'alerts.delivery.test.dismiss': 'Fermer',
+  'alerts.delivery.test.dismissResult': 'Fermer le résultat du test',
+  'alerts.delivery.test.dismissFor': 'Fermer le résultat du test pour {destination}',
+  'alerts.delivery.paused.testAction': "Sélectionnez « Activer l'envoi » en haut de cette page.",
+  'alerts.delivery.paused.askAdmin': "Demandez à un administrateur d'activer l'envoi.",
   'alerts.overview.removeDockerHost.label': 'Retirer l’hôte',
   'alerts.overview.removeDockerHost.online':
     '{name} envoie de nouveau des rapports et n’a donc pas été retiré.',

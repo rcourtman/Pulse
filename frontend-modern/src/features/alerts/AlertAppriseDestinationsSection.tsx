@@ -6,7 +6,10 @@ import { Toggle } from '@/components/shared/Toggle';
 import { formControl, formField, formHelpText, labelClass } from '@/components/shared/Form';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { FormTextarea } from '@/components/shared/FormTextarea';
-import { AlertDestinationTestResultBanner } from '@/components/Alerts/AlertDestinationTestResultBanner';
+import {
+  AlertDestinationTestResultBanner,
+  createDestinationTestFocus,
+} from '@/components/Alerts/AlertDestinationTestResultBanner';
 import { DestinationSeveritySelect } from '@/components/Alerts/DestinationSeveritySelect';
 import { parseAppriseTargets } from './helpers';
 import type { UIAppriseConfig } from './types';
@@ -92,6 +95,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
   };
   const [showSettings, setShowSettings] = createSignal(false);
   const [timeoutText, setTimeoutText] = createSignal(String(props.config.timeoutSeconds));
+  const testFocus = createDestinationTestFocus(() => props.testing);
   let settingsRegion: HTMLDivElement | undefined;
   let timeoutInputRef: HTMLInputElement | undefined;
 
@@ -177,6 +181,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
               class="min-h-11 rounded-sm border border-blue-500 px-3 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 dark:border-blue-400 dark:text-blue-300 dark:hover:bg-blue-900/25 dark:focus-visible:ring-offset-surface"
               disabled={!props.config.enabled || props.testing || hasBlockingIssue()}
               aria-busy={props.testing}
+              ref={testFocus.setButton}
               onClick={props.onTest}
             >
               {getAlertDestinationsAppriseTestLabel(props.testing)}
@@ -200,6 +205,8 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
           <Show when={props.testResult}>
             {(result) => (
               <AlertDestinationTestResultBanner
+                destinationType="apprise"
+                focus={testFocus}
                 result={result()}
                 destinationLabel="Apprise"
                 onDismiss={props.onDismissTestResult}

@@ -17,6 +17,7 @@ import { logger } from '@/utils/logger';
 
 interface AlertDeliveryPausedState {
   pausedReason: Accessor<AlertDestinationsDeliveryPausedReason | null>;
+  deliveryEnabled: Accessor<boolean | null>;
   activating: Accessor<boolean>;
   activate: () => Promise<void>;
 }
@@ -75,15 +76,15 @@ export function useAlertDeliveryPausedReason(): AlertDeliveryPausedState {
     () => !presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy(),
   );
 
+  // Loading the policy is different from a confirmed pause. Test responses
+  // and the banner must observe the same transition when delivery resumes.
+  const deliveryEnabled = createMemo(() =>
+    alertsActivation.config() && alertsActivation.activationState() !== null
+      ? alertsActivation.notificationDeliveryEnabled()
+      : null,
+  );
   const pausedReason = createMemo<AlertDestinationsDeliveryPausedReason | null>(() => {
-    // Until the alert config resolves, activation state is null and would read
-    // as paused; staying quiet avoids a false warning on every page open.
-    if (!alertsActivation.config() || alertsActivation.activationState() === null) {
-      return null;
-    }
-    if (alertsActivation.notificationDeliveryEnabled()) {
-      return null;
-    }
+    if (deliveryEnabled() !== false) return null;
     if (!alertsActivation.detectionEnabled()) {
       return 'detection_off';
     }
@@ -97,5 +98,10 @@ export function useAlertDeliveryPausedReason(): AlertDeliveryPausedState {
     await setDeliveryEnabled(true);
   };
 
-  return { pausedReason, activating: alertsActivation.isWritingActivation, activate };
+  return {
+    pausedReason,
+    deliveryEnabled,
+    activating: alertsActivation.isWritingActivation,
+    activate,
+  };
 }

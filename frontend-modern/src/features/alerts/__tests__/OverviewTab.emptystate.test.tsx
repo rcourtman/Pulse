@@ -80,9 +80,7 @@ describe('OverviewTab empty state', () => {
     render(() => <OverviewTab {...defaultProps({ alertsDisabled: () => true })} />);
 
     expect(screen.getByText('Alerting is paused')).toBeInTheDocument();
-    expect(
-      screen.getByText('Toggle alerts on to resume monitoring and unlock configuration tabs'),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/unlock configuration tabs/)).not.toBeInTheDocument();
     expect(screen.queryByText('No active alerts')).not.toBeInTheDocument();
   });
 
@@ -101,11 +99,7 @@ describe('OverviewTab empty state', () => {
     render(() => <OverviewTab {...defaultProps({ alertsDisabled: () => true })} />);
 
     expect(screen.getByText('Las alertas están pausadas')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Activa las alertas para reanudar la monitorización y desbloquear las pestañas de configuración',
-      ),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/desbloquear las pestañas/)).not.toBeInTheDocument();
     expect(screen.queryByText('Alerting is paused')).not.toBeInTheDocument();
   });
 });
@@ -131,8 +125,9 @@ describe('OverviewTab delivery paused banner', () => {
 
     render(() => <OverviewTab {...defaultProps()} />);
 
-    expect(screen.getByText(/Notification delivery is turned off\./)).toBeInTheDocument();
-    expect(screen.queryByText(/for this install yet/)).not.toBeInTheDocument();
+    expect(screen.getByText('Notifications are paused')).toBeInTheDocument();
+    expect(screen.getByText('Pulse still detects alerts.')).toBeInTheDocument();
+    expect(screen.queryByText(/for this install yet|the alerts below/)).not.toBeInTheDocument();
   });
 
   it('keeps the new workspace resume button usable while the old request is outstanding', async () => {
@@ -207,17 +202,13 @@ describe('OverviewTab delivery paused banner', () => {
     render(() => (
       <OverviewTab {...defaultProps({ alertsDisabled: () => !store.detectionEnabled() })} />
     ));
-    expect(
-      screen.getByText(/Alerts are switched off in the alert configuration/),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Alert detection is off.')).toBeInTheDocument();
     expect(screen.getByText('Alerting is paused')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Turn on delivery' }));
 
     await waitFor(() =>
-      expect(notificationStore.success).toHaveBeenCalledWith(
-        "Notifications enabled. You'll now receive notifications when issues are detected.",
-      ),
+      expect(notificationStore.success).toHaveBeenCalledWith('Notifications enabled.'),
     );
     expect(updateConfigMock).toHaveBeenCalledWith(
       { enabled: true },
@@ -319,7 +310,7 @@ describe('OverviewTab zero-destination setup card', () => {
 
     expect(card()).toBeNull();
     expect(screen.getByText('No active alerts')).toBeInTheDocument();
-    expect(screen.queryByText(/Notification delivery is turned off/)).toBeNull();
+    expect(screen.queryByText('Notifications are paused')).toBeNull();
 
     finishConfig({ enabled: true, activationState: 'active' });
     await readingConfig;
@@ -384,7 +375,8 @@ describe('OverviewTab zero-destination setup card', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(screen.getByText(/Notification delivery is turned off\./)).toBeInTheDocument();
+    expect(screen.getByText('Notifications are paused')).toBeInTheDocument();
+    expect(screen.getByText('Pulse still detects alerts.')).toBeInTheDocument();
     expect(card()).toBeNull();
   });
 });

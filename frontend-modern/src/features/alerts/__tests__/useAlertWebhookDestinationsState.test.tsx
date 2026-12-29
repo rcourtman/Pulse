@@ -176,12 +176,13 @@ describe('useAlertWebhookDestinationsState', () => {
       { expectedOrgID: 'default', retry: false },
     );
 
+    expect(result.webhookTestResults()['hook-2']).toEqual({ status: 'success' });
     await result.deleteWebhook('hook-1');
     expect(result.webhooks().map((hook) => hook.id)).toEqual(['hook-2']);
 
     await result.loadWebhooks();
     expect(NotificationsAPI.getWebhooks).toHaveBeenCalledTimes(2);
-    expect(notificationStore.success).toHaveBeenCalled();
+    expect(notificationStore.success).not.toHaveBeenCalled();
     expect(showErrorWithDetail).not.toHaveBeenCalled();
   });
 
@@ -296,7 +297,11 @@ describe('useAlertWebhookDestinationsState', () => {
       headers: saved.headers,
       enabled: saved.enabled,
     });
-    expect(result.webhookTestResults()['hook-1']?.status).toBe('paused');
+    expect(result.webhookTestResults()['hook-1']).toEqual({
+      status: 'paused',
+    });
+    expect(notificationStore.warning).not.toHaveBeenCalled();
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
 
     // Editing after a passing/paused test clears it instead of keeping an unverified pass.
     result.markWebhookTestResultEdited('hook-1');
@@ -305,7 +310,8 @@ describe('useAlertWebhookDestinationsState', () => {
     // Updating or deleting clears any retained result for that webhook.
     vi.mocked(NotificationsAPI.testNotification).mockResolvedValueOnce({ status: 'success' });
     await result.testWebhook('hook-1');
-    expect(result.webhookTestResults()['hook-1']?.status).toBe('success');
+    expect(result.webhookTestResults()['hook-1']).toEqual({ status: 'success' });
+    expect(notificationStore.success).not.toHaveBeenCalled();
     vi.mocked(NotificationsAPI.updateWebhook).mockResolvedValueOnce(saved);
     await result.updateWebhook(saved);
     expect(result.webhookTestResults()['hook-1']).toBeUndefined();

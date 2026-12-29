@@ -179,7 +179,6 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                     </svg>
                   </div>
                   <p class="text-sm">{t('alerts.overview.paused.title')}</p>
-                  <p class="text-xs mt-1">{t('alerts.overview.paused.description')}</p>
                 </>
               }
             >
