@@ -240,6 +240,14 @@ Do not overwrite an unexpected destination to force restoration. This is not
 a concurrent-writer or power-loss transaction guarantee: there is a short gap
 between the two directory renames while the server is stopped.
 
+The archive installer must flush the installed release to disk before it
+reports success and starts Pulse. This covers the scripts, their signatures,
+the version file and the programs, even when `bin` has its own filesystem.
+Otherwise a power cut at first start can leave the server offering an empty
+agent installer. If the flush fails or times out, tell the owner to check
+the disk and rerun the installer. Only a previously running service can
+use the recovery start. The installation still fails.
+
 Ordinary preparation failures and successful bundle restoration can use only
 the existing prior-active recovery-start path. The binary at the replacement
 destination has already changed; starting the existing unit is not a binary
@@ -1238,6 +1246,11 @@ Normal completion, failed download/admission and failed readiness remove only
 the owned archive and sidecar and an empty parent. A deliberate `--archive`
 input and its sidecar are never treated as owned download scratch.
 
+If wget reports a file I/O error while saving the archive or signature,
+name the file that failed and ask the owner to check free space and write
+access before retrying. Stop before extraction. A failed download must
+never be accepted as a signed release.
+
 The piped Proxmox bootstrap downloads its installer, signature and transport
 diagnostic inside a separate owner-only directory. It resolves one exact
 installer URL, requires the existing pinned-key verifier, and admits the
@@ -1710,6 +1723,13 @@ confirmed stopped after being `active` is started again, with bounded active
 readback. An inactive/failed service is not started by this failure recovery.
 Recovery cannot turn the failed update into success. Successful replacement
 preserves prior-active attribution for the existing post-update liveness check.
+
+For an archive install, check the install, binary and settings filesystems
+again after the stop. If any reports zero space available to the service,
+keep the old release and fail the update. Only restart a service that was
+running. Tell the owner to free space and restart that service before retrying.
+A service can appear active while its notification database is unavailable.
+A failed binary copy before the stop must also tell the owner what to check.
 
 The opt-in source-build path also stages the compiled executable, its mode and
 owner on the destination filesystem before stopping Pulse. It requires a
@@ -5190,6 +5210,15 @@ Proof: `TestAgentFileCopyNeverWritesThroughALink`,
   JSON, escaped `sig` values and URL passwords without a user name masked.
 Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 `TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Keep agent downloads intact on a failed write
+
+The service account prepares all bundled agent programs and sidecars in a
+private stage on the binary filesystem. Only complete writes may replace
+the served files. A failed write must keep the previous files and fail the
+installation. If the server was already replaced, say so and tell the
+owner to check the disk and rerun the installer. Only a previously running
+service gets a recovery start. Each rename is separate.
 
 ### Follow-up to the local security review (26 December 2026)
 
@@ -9983,6 +10012,10 @@ recovery, or after the replacement version and required liveness are verified.
 Previously inactive services are not started by rollback. The RETURN trap still
 disarms itself and cannot leak locals into a later caller's return.
 
+After recovery the helper names the restored server version. The installer
+may already have replaced the agent downloads. The helper tells the owner
+to check them against the signed checksums for the restored version.
+
 This strengthens the existing binary/version recovery guarantee, not full
 configuration, database, power-loss or authenticated/native acceptance. Stable
 selection, Pro exclusion, signature identity/key/namespace, opt-in policy and
@@ -10703,6 +10736,10 @@ Pulse is still being restarted, before any completion marker or success message.
 shows the port is taken, the output names the effective port and the drop-in
 that changes it. `current_frontend_port` reads the data directory's `.env`,
 then the unit's effective environment, so drop-ins are honoured.
+
+After an upgrade or reinstall, show the server port and tell the owner to
+keep using their usual address. The first host IP can be unreachable when
+Pulse listens only on loopback behind a proxy. Fresh installs still show a URL.
 
 `install_dependencies` leaves apt alone when every tool is present, does not
 stop on a failed index refresh, and prints apt's own error when the packages

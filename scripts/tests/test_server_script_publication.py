@@ -29,6 +29,10 @@ record() { printf '%s\n' "$*" >> "$FIXTURE/events"; }
 run_as_pulse() { shift; "$@"; }
 cp() {
     [[ "$FAULT" != preserve-copy || "$1" != -a ]] || return 23
+    if [[ "$FAULT" == binary-copy && "$PWD" == */.pulse-stage-* ]]; then
+        printf partial > ./pulse
+        return 1
+    fi
     command cp "$@"
 }
 # The installer creates each file through: sh -c SCRIPT sh NAME MODE
@@ -88,12 +92,33 @@ else
     detect_service_name() { printf 'pulse-script-fixture\n'; }
     detect_pulse_architecture() { printf 'amd64\n'; }
     ensure_update_disk_headroom() { :; }
+    get_available_bytes_for_path() {
+        # The disk filled after preflight, while the service was stopping.
+        if [[ -e "$FIXTURE/stopped" || "$PRIOR" == false ]]; then
+            case "$FAULT" in
+                full-install) [[ ! "$1" -ef "$INSTALL_DIR" ]] || { echo 0; return; } ;;
+                full-bin) [[ ! "$1" -ef "$INSTALL_DIR/bin" ]] || { echo 0; return; } ;;
+                full-config) [[ ! "$1" -ef "$CONFIG_DIR" ]] || { echo 0; return; } ;;
+            esac
+        fi
+        echo 2147483648
+    }
     run_upgrade_readiness_preflight() { :; }
     verify_release_signature() { :; } # synthetic archive only
     validate_pulse_binary_architecture() { :; }
     install_additional_agent_binaries() { :; }
     install_binary_symlink() { :; }
     restore_selinux_contexts() { :; }
+    sync() {
+        # Check both filesystems without flushing anything on the test host.
+        [[ "$1" == -f && "$2" == -- && "$3" -ef "$INSTALL_DIR" && "$4" -ef "$INSTALL_DIR/bin" ]] || return 31
+        local path
+        for path in VERSION bin/pulse scripts/install.sh scripts/install.sh.sig scripts/install.sh.sshsig; do
+            cmp -s "$FIXTURE/input/$path" "$INSTALL_DIR/$path" || return 32
+        done
+        record sync
+        [[ "$FAULT" != sync ]]
+    }
     systemctl() {
         record "$*"
         case "$1" in
@@ -200,6 +225,7 @@ class ServerScriptPublication(unittest.TestCase):
             binary.chmod(0o755)
             (install / "bin/pulse").write_bytes(b"old executable")
             (install / "VERSION").write_text("v6.5.0\n")
+            (f / "input/VERSION").write_text("v6.6.0\n")
             saved_state = {
                 f / "config/.encryption.key": b"synthetic saved key",
                 f / "config/.env": b"PULSE_MOCK_MODE=false\n",
@@ -235,6 +261,28 @@ class ServerScriptPublication(unittest.TestCase):
                         stages=list(install.glob(".pulse-scripts-*")), retained=retained,
                         installed_binary=(install / "bin/pulse").read_bytes(),
                         events=events, restarted=(f / "restarted").exists())
+
+    def test_binary_copy_failure_gives_a_next_step_before_stop(self):
+        e = self.exercise("binary-copy", "main-pinned")
+        self.assertNotEqual(e["result"].returncode, 0)
+        self.assertEqual(e["installed_binary"], b"old executable")
+        self.assertNotIn("stop pulse-script-fixture", e["events"])
+        self.assertIn("free space", e["result"].stderr)
+        self.assertIn("retry", e["result"].stderr)
+
+    def test_full_disk_at_replacement_keeps_the_old_release(self):
+        for fault in ("full-install", "full-bin", "full-config"):
+            for prior in (False, True):
+                with self.subTest(fault=fault, prior=prior):
+                    e = self.exercise(fault, "main-pinned", prior)
+                    self.assertNotEqual(e["result"].returncode, 0)
+                    self.assertEqual(e["installed_binary"], b"old executable")
+                    self.assertEqual(e["contents"], e["original"])
+                    self.assertEqual(e["restarted"], prior)
+                    self.assertNotIn("publish", e["events"])
+                    self.assertNotIn("completion", e["events"])
+                    self.assertIn("Free disk space", e["result"].stderr)
+                    self.assertEqual("systemctl restart pulse-script-fixture" in e["result"].stderr, prior)
 
     def test_preparation_failures_preserve_the_complete_old_bundle(self):
         for fault in ("copy", "mode", "owner", "directory", "allocation", "sidecar-copy", "sidecar-mode", "preserve-copy"):
@@ -322,6 +370,26 @@ class ServerScriptPublication(unittest.TestCase):
                         self.assertNotIn("completion", e["events"])
                         self.assertNotIn("Version verified:", e["result"].stdout)
                         self.assertNotIn("Successfully built and installed", e["result"].stdout)
+
+    def test_archive_syncs_the_installed_release_before_start(self):
+        e = self.exercise(flow="main-pinned")
+        self.assertEqual(e["result"].returncode, 0, e["result"].stderr)
+        events = e["events"]
+        self.assertIn("sync", events)
+        self.assertLess(events.index("publish"), events.index("sync"))
+        self.assertLess(events.index("sync"), events.index("start pulse-script-fixture"))
+
+    def test_failed_release_sync_reports_failure_and_recovers_only_prior_activity(self):
+        for prior in (False, True):
+            with self.subTest(prior=prior):
+                e = self.exercise("sync", "main-pinned", prior)
+                self.assertNotEqual(e["result"].returncode, 0, e["result"].stdout)
+                self.assertIn("sync", e["events"])
+                self.assertEqual(e["restarted"], prior)
+                self.assertNotIn("marker", e["events"])
+                self.assertNotIn("completion", e["events"])
+                self.assertIn("disk", e["result"].stderr)
+                self.assertIn("run the installer again", e["result"].stderr)
 
     def test_recovery_message_does_not_claim_previous_binary(self):
         for flow in ("archive", "source"):

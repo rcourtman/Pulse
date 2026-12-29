@@ -632,6 +632,51 @@ func TestRootInstallScriptReportsSpaceBelowTenGigabytesInMegabytes(t *testing.T)
 	}
 }
 
+func TestRootInstallReleaseDownloadErrors(t *testing.T) {
+	script := `
+set -euo pipefail
+GITHUB_REPO=rcourtman/Pulse
+print_info() { echo "$*"; }
+print_error() { echo "$*"; }
+require_release_signature_verifier() { return 0; }
+verify_release_signature() { echo "unexpected verification"; return 1; }
+wget() {
+    if [[ "${!#}" == *.sshsig ]]; then
+        echo signature-request
+    elif [[ "$failure" == signature ]]; then
+        echo release > "$archive"
+        return 0
+    fi
+    return "$status"
+}
+` + extractRootInstallShellFunction(t, "download_release_archive") + `
+failure=$1 status=$2 archive="$3/release.tar.gz"
+if download_release_archive v6.0.0 amd64 "$archive"; then exit 1; fi
+[[ ! -e "$archive" && ! -e "$archive.sshsig" ]]
+`
+	for _, tc := range []struct{ file, status string }{
+		{"archive", "3"}, {"signature", "3"}, {"archive", "4"}, {"signature", "4"},
+	} {
+		t.Run(tc.file+"-exit-"+tc.status, func(t *testing.T) {
+			out, err := exec.Command("bash", "-c", script, "test", tc.file, tc.status, t.TempDir()).CombinedOutput()
+			if err != nil {
+				t.Fatalf("download failure not handled: %v\n%s", err, out)
+			}
+			msg := string(out)
+			if strings.Contains(msg, "unexpected verification") || strings.Contains(msg, "signature-request") != (tc.file == "signature") {
+				t.Fatalf("continued after a failed download:\n%s", msg)
+			}
+			if tc.status == "3" {
+				if !strings.Contains(msg, "free space") || !strings.Contains(msg, "retry") || strings.Contains(msg, "network issues") {
+					t.Fatalf("missing disk recovery advice:\n%s", msg)
+				}
+			} else if strings.Contains(msg, "free space") || !strings.Contains(msg, "Failed to download") {
+				t.Fatalf("misleading network error:\n%s", msg)
+			}
+		})
+	}
+}
+
 func TestRootInstallScriptUpdateDiskHeadroomRejectsSharedLowSpaceFilesystem(t *testing.T) {
 	script := `
 		set -euo pipefail
@@ -1944,6 +1989,8 @@ func TestRootInstallDeployAgentScriptsDeploysSignatureSidecars(t *testing.T) {
 // manager/build doubles; no host service or published payload is exercised.
 func TestRootInstallAgentScriptPublicationPreservesPreviousBundle(t *testing.T) {
 	runPythonFixtureControls(t, repoFile("scripts", "tests", "test_server_script_publication.py"), "ServerScriptPublication", []string{
+		"test_binary_copy_failure_gives_a_next_step_before_stop",
+		"test_full_disk_at_replacement_keeps_the_old_release",
 		"test_preparation_failures_preserve_the_complete_old_bundle",
 		"test_failed_or_skipped_publication_restores_old_bundle",
 		"test_failed_restore_retains_original_bundle_and_names_its_location",
@@ -1952,6 +1999,8 @@ func TestRootInstallAgentScriptPublicationPreservesPreviousBundle(t *testing.T) 
 		"test_success_publishes_scripts_and_both_sidecars_preserving_other_files",
 		"test_unsigned_source_scripts_do_not_inherit_stale_release_sidecars",
 		"test_archive_and_source_consumers_fail_and_only_recover_prior_active_service",
+		"test_archive_syncs_the_installed_release_before_start",
+		"test_failed_release_sync_reports_failure_and_recovers_only_prior_activity",
 		"test_recovery_message_does_not_claim_previous_binary",
 		"test_uncertain_bundle_restore_does_not_restart_the_server",
 		"test_every_main_consumer_stops_before_markers_or_completion",
@@ -3113,6 +3162,41 @@ echo CONTINUED
 	}
 }
 
+func TestRootInstallCompletionKeepsExistingAddress(t *testing.T) {
+	// The server listens on loopback behind a proxy. The first host IP
+	// cannot tell the installer where the owner reaches Pulse.
+	script := `
+set -euo pipefail
+GREEN= YELLOW= NC= SERVICE_NAME=pulse
+hostname() { echo 192.0.2.10; }
+current_frontend_port() { echo 17822; }
+print_header() { :; }
+print_success() { :; }
+print_info() { echo "$1"; }
+print_auto_update_status() { :; }
+build_printed_management_command() { echo /bin/update; }
+` + extractRootInstallShellFunction(t, "print_completion") + `
+print_completion "$@"
+`
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("bash", append([]string{"-c", script, "bash"}, args...)...)
+		cmd.Env = append(os.Environ(), "CONFIG_DIR="+t.TempDir())
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("print_completion: %v\n%s", err, out)
+		}
+		return string(out)
+	}
+	if got := run("existing"); strings.Contains(got, "192.0.2.10") ||
+		!strings.Contains(got, "usual Pulse address") || !strings.Contains(got, "port 17822") {
+		t.Fatalf("upgrade should keep the owner's address and report the server port:\n%s", got)
+	}
+	if got := run(); !strings.Contains(got, "http://192.0.2.10:17822") {
+		t.Fatalf("fresh install lost its address:\n%s", got)
+	}
+}
+
 func TestRootInstallCompletionShowsTheEffectivePort(t *testing.T) {
 	run := func(environment, envFile string) string {
 		t.Helper()
@@ -4166,6 +4250,48 @@ func TestRootInstallScriptUpdateDiskHeadroomGrowsWithTheArchive(t *testing.T) {
 	`
 	if out, err := exec.Command("bash", "-c", script, "headroom", archive).CombinedOutput(); err != nil {
 		t.Fatalf("bash: %v\n%s", err, out)
+	}
+}
+
+func TestRootInstallAgentCopyFailureKeepsInstalledFiles(t *testing.T) {
+	script := `
+set -euo pipefail
+INSTALL_DIR="$1/live"
+GITHUB_REPO=rcourtman/Pulse
+mkdir -p "$1/release/bin" "$INSTALL_DIR/bin"
+for file in pulse-agent-linux-amd64 pulse-agent-linux-amd64.sshsig; do
+    echo old > "$INSTALL_DIR/bin/$file"
+    echo new > "$1/release/bin/$file"
+done
+print_success() { echo "claimed success"; }
+print_info() { :; }
+print_error() { echo "$*"; }
+chown() { :; }
+` + extractRootInstallShellFunction(t, "copy_unified_agent_binaries_from_dir") + `
+` + extractRootInstallShellFunction(t, "install_additional_agent_binaries") + `
+run_as_pulse() { shift; "$@"; }
+sh() {
+    if [[ "$4" == "$failed" ]]; then
+        printf partial > "$4"
+        echo "write failed"
+        return 1
+    fi
+    command sh "$@"
+}
+failed=$2
+if install_additional_agent_binaries v6.12.0 "$1/release"; then exit 2; fi
+for file in pulse-agent-linux-amd64 pulse-agent-linux-amd64.sshsig; do
+    grep -qx old "$INSTALL_DIR/bin/$file"
+done
+[[ -z "$(find "$INSTALL_DIR/bin" -mindepth 1 -type d -print)" ]]
+`
+	for _, file := range []string{"pulse-agent-linux-amd64", "pulse-agent-linux-amd64.sshsig"} {
+		t.Run(file, func(t *testing.T) {
+			out, err := exec.Command("bash", "-c", script, "test", t.TempDir(), file).CombinedOutput()
+			if err != nil || !strings.Contains(string(out), "write failed") || strings.Contains(string(out), "claimed success") {
+				t.Fatalf("lost the old release or accepted a failed copy: %v\n%s", err, out)
+			}
+		})
 	}
 }
 

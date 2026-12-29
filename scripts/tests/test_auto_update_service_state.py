@@ -812,7 +812,7 @@ child.wait()
         self.assertIn("Installer journal write stopped (exit 124)", r["output"], r)
         observed = "Installer pipeline failed (installer exit: 0; log collector exit: 124)"
         self.assertIn(observed, r["output"], r)
-        self.assertLess(r["output"].index(observed), r["output"].index("Previous installation restored"), r)
+        self.assertLess(r["output"].index(observed), r["output"].index("Restored Pulse server v6.5.0"), r)
         self.assertEqual(r["exit"], 1, r)
         self.assertTrue(r["stopped"] and r["started"], r)
         self.assertEqual(r["state"], "active", r)
@@ -1016,7 +1016,7 @@ class UpdateServiceState(UpdaterFixture):
                     self.assertEqual(r["backups"], [b"#!/bin/sh\necho 'Pulse v6.5.0'\n"], r)
                     self.assertEqual(len(r["calls"]), 4, r)
                     self.assertIn("manual recovery required", r["output"])
-                    self.assertNotIn("Previous installation restored", r["output"])
+                    self.assertNotIn("Restored Pulse server", r["output"])
                     self.assertNotIn("private fixture manager diagnostic", r["output"] + r["error"])
 
     def test_success_cannot_claim_unverified_running_executable(self):
@@ -1046,7 +1046,7 @@ class UpdateServiceState(UpdaterFixture):
         self.assertEqual(r["version"], "v6.5.0\n")
         self.assertEqual(r["backups"], [b"#!/bin/sh\necho 'Pulse v6.5.0'\n"])
         self.assertIn("Restored running Pulse executable is unverified; backup retained", r["output"])
-        self.assertNotIn("Previous installation restored", r["output"])
+        self.assertNotIn("Restored Pulse server", r["output"])
 
     def test_unknown_initial_state_refuses_before_backup_download_or_installer(self):
         cases = [(m, "active", "loaded") for m in
@@ -1166,7 +1166,11 @@ class UpdateServiceState(UpdaterFixture):
         r = self.run_fixture(mode="crash-loop", success=True, installer_state="active")
         self.assertEqual(r["exit"], 1, r)
         self.assertIn("Pulse v6.6.0 keeps stopping right after it starts", r["output"], r)
-        self.assertIn("Previous installation restored", r["output"], r)
+        # The timer saves the server and VERSION, not the agent downloads.
+        self.assertNotIn("Previous installation restored", r["output"], r)
+        self.assertIn("Restored Pulse server v6.5.0", r["output"], r)
+        self.assertIn("Agent downloads may still be from v6.6.0", r["output"], r)
+        self.assertIn("signed v6.5.0 checksums", r["output"], r)
         self.assertEqual(r["binary"], b"#!/bin/sh\necho 'Pulse v6.5.0'\n", r)
         self.assertEqual(r["version"], "v6.5.0\n", r)
         self.assertTrue(r["started"], r)

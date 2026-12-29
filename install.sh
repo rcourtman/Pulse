@@ -4112,16 +4112,30 @@ download_release_archive() {
         return 1
     fi
 
-    if ! wget -q --timeout=60 --tries=2 -O "$archive_path" "$download_url"; then
-        print_error "Failed to download Pulse release"
-        print_info "This can happen due to network issues or GitHub rate limiting"
-        print_info "You can try downloading manually from: $download_url"
+    # GNU wget reports file I/O errors with exit code 3. Quiet mode hides
+    # the write error, so a full disk otherwise looks like a network issue.
+    local download_status=0
+    local write_help="Check free space and write access, then retry the download."
+    wget -q --timeout=60 --tries=2 -O "$archive_path" "$download_url" || download_status=$?
+    if (( download_status != 0 )); then
+        if (( download_status == 3 )); then
+            print_error "Could not save the Pulse release. $write_help"
+        else
+            print_error "Failed to download Pulse release"
+            print_info "This can happen due to network issues or GitHub rate limiting"
+            print_info "You can try downloading manually from: $download_url"
+        fi
         return 1
     fi
 
-    if ! wget -q --timeout=60 --tries=2 -O "$signature_file" "$signature_url"; then
+    wget -q --timeout=60 --tries=2 -O "$signature_file" "$signature_url" || download_status=$?
+    if (( download_status != 0 )); then
         rm -f "$signature_file" "$archive_path"
-        print_error "Failed to download signature for Pulse release"
+        if (( download_status == 3 )); then
+            print_error "Could not save the Pulse signature. $write_help"
+        else
+            print_error "Failed to download signature for Pulse release"
+        fi
         print_info "Refusing to install without signature verification"
         return 1
     fi
@@ -4244,7 +4258,7 @@ install_pulse_archive() {
         return 1
     fi
     if ! fill_binary_stage "$pulse_binary_path" "$binary_stage"; then
-        print_error "Could not prepare the Pulse binary; Pulse has not been stopped"
+        print_error "Could not prepare the Pulse binary. Pulse has not been stopped. Check free space and permissions, then retry."
         rm -rf "$binary_stage" "$temp_extract"
         return 1
     fi
@@ -4291,6 +4305,24 @@ install_pulse_archive() {
         return 1
     fi
 
+    # Space can disappear during a long stop. Root may still be able to
+    # rename the executable when Pulse cannot write its files or open a store.
+    local destination="" available=""
+    for destination in "$INSTALL_DIR" "$bin_dir/." "$CONFIG_DIR"; do
+        [[ -d "$destination" ]] || continue
+        if available=$(get_available_bytes_for_path "$destination") && [[ "$available" == 0 ]]; then
+            print_error "The disk is full. The previous Pulse files are unchanged."
+            if [[ "$PULSE_WAS_ACTIVE" == true ]]; then
+                print_error "Free disk space, run 'systemctl restart $service_name', then retry the update."
+            else
+                print_error "Free disk space and retry the installation."
+            fi
+            rm -rf "$binary_stage" "$temp_extract"
+            recover_pulse_after_failed_replacement "$service_name"
+            return 1
+        fi
+    done
+
     # Both paths are on the same filesystem. If rename fails the old binary is
     # untouched; do not move it aside, delete it or re-extract an admitted file.
     if ! mv -fT "$binary_stage/pulse" "$bin_dir/pulse"; then
@@ -4302,7 +4334,12 @@ install_pulse_archive() {
     PULSE_BINARY_REPLACED=true
     rm -rf "$binary_stage"
 
-    install_additional_agent_binaries "$expected_release" "$extracted"
+    if ! install_additional_agent_binaries "$expected_release" "$extracted"; then
+        print_error "Pulse was replaced, but the agent files could not be installed. Check free space and permissions, then run this installer again."
+        rm -rf "$temp_extract"
+        recover_pulse_after_failed_replacement "$service_name"
+        return 1
+    fi
     local script_status=0
     deploy_agent_scripts "$extracted" || script_status=$?
     if [[ "$script_status" -ne 0 ]]; then
@@ -4323,6 +4360,16 @@ install_pulse_archive() {
     # Root reads nothing more from the unpacked release after this. The service
     # account could have renamed that folder to one this step hands over.
     chown_install_dir_for_pulse
+
+    # A rename can reach disk before the new file contents. A power cut at
+    # first start then leaves a working server serving empty agent downloads.
+    # Flush the whole release, including sidecars and a separately mounted bin.
+    if ! timeout -k 5 120 sync -f -- "$INSTALL_DIR/." "$bin_dir/."; then
+        print_error "Could not save all Pulse files to disk. Check free space and disk errors, then run the installer again."
+        rm -rf "$temp_extract"
+        recover_pulse_after_failed_replacement "$service_name"
+        return 1
+    fi
 
     print_success "Pulse binary installed to $INSTALL_DIR/bin/pulse"
     install_binary_symlink "$INSTALL_DIR/bin/pulse" "$BINARY_LINK_PATH"
@@ -4488,43 +4535,49 @@ prefetch_pulse_archive_for_container() {
 }
 
 copy_unified_agent_binaries_from_dir() {
-    local source_dir="$1"
+    local source_dir="$1" agent_file base link bin_dir stage="" work=""
+    local -a names=()
 
-    if [[ -z "$source_dir" ]] || [[ ! -d "$source_dir/bin" ]]; then
-        return 1
-    fi
+    # A release without bundled agents is supported. An incomplete copy is not.
+    [[ -n "$source_dir" && -d "$source_dir/bin" ]] || return 2
+    for agent_file in "$source_dir"/bin/pulse-agent-*; do
+        [[ -e "$agent_file" ]] || continue
+        names+=("${agent_file##*/}")
+    done
+    (( ${#names[@]} )) || return 2
 
-    # The service account owns this folder, so it does the writing. Root only
-    # opens the release's own files.
-    local copied=0 agent_file bin_dir
+    # Finish all writes before replacing any served file. Even a failed
+    # signature copy must leave the previous program and signature together.
     pin_bin_dir "$source_dir" || return 1
     bin_dir="$PINNED_DIR"
     chown pulse:pulse "$bin_dir/." || true
-    shopt -s nullglob
-    for agent_file in "$source_dir"/bin/pulse-agent-*; do
-        [[ -e "$agent_file" ]] || continue
-
-        local base
-        base=$(basename "$agent_file")
-        # Skip the wrapper script (pulse-agent without arch suffix)
-        if [[ "$base" == "pulse-agent" ]]; then
-            continue
-        fi
-
-        if [[ -L "$agent_file" ]]; then
-            run_in_folder_as_pulse "$bin_dir" rm -rf -- "$base" || continue
-            run_in_folder_as_pulse "$bin_dir" ln -s -- "$(readlink "$agent_file")" "$base" || continue
-        else
-            write_file_as_pulse "$bin_dir" "$base" 755 < "$agent_file" || continue
-        fi
-        copied=1
-    done
-    shopt -u nullglob
-
-    if [[ $copied -eq 0 ]]; then
+    if ! stage=$(mktemp -d -- "$bin_dir/.pulse-stage-XXXXXX") || ! pin_staging_dir "$stage"; then
+        [[ -z "$stage" ]] || rmdir -- "$stage" 2>/dev/null || true
         return 1
     fi
-    return 0
+    work="$PINNED_DIR"
+    # The service account writes and renames the files. It can reach the
+    # pinned destination through its own inherited descriptor.
+    [[ "$bin_dir" != /proc/* ]] || bin_dir="/proc/self/fd/${bin_dir##*/}"
+    if ! (
+        mkdir -- "$work/next" && chown pulse:pulse "$work/next" || exit 1
+        for base in "${names[@]}"; do
+            agent_file="$source_dir/bin/$base"
+            if [[ -L "$agent_file" ]]; then
+                link=$(readlink "$agent_file") || exit 1
+                run_in_folder_as_pulse "$work/next" ln -s -- "$link" "$base" || exit 1
+            else
+                write_file_as_pulse "$work/next" "$base" 755 < "$agent_file" || exit 1
+            fi
+        done
+        for base in "${names[@]}"; do
+            run_in_folder_as_pulse "$work/next" mv -fT -- "$base" "$bin_dir/$base" || exit 1
+        done
+    ); then
+        rm -rf -- "$stage"
+        return 1
+    fi
+    rm -rf -- "$stage"
 }
 
 install_additional_agent_binaries() {
@@ -4541,6 +4594,8 @@ install_additional_agent_binaries() {
     # Prefer locally available agents from the extracted archive to avoid network reliance
     if copy_unified_agent_binaries_from_dir "$source_dir"; then
         local_unified_installed=1
+    elif [[ $? != 2 ]]; then
+        return 1
     fi
 
     # Agents an earlier version left behind do not count: Pulse does not serve
@@ -6140,9 +6195,6 @@ create_marker_file() {
 }
 
 print_completion() {
-    local IP=$(hostname -I | awk '{print $1}')
-    
-    # Get the port from the service file or use default
     local PORT
     PORT=$(current_frontend_port)
     
@@ -6150,9 +6202,13 @@ print_completion() {
     print_header
     print_success "Pulse installation completed!"
     echo
-    local PULSE_URL="http://${IP}:${PORT}"
-
-    echo -e "${GREEN}Access Pulse at:${NC} ${PULSE_URL}"
+    if [[ "${1:-}" == existing ]]; then
+        # A proxy or an explicit bind address can make the host's first IP unusable.
+        print_info "Keep using your usual Pulse address. The server uses port $PORT."
+    else
+        local IP=$(hostname -I | awk '{print $1}')
+        echo -e "${GREEN}Access Pulse at:${NC} http://${IP}:${PORT}"
+    fi
     echo
     echo -e "${YELLOW}Quick commands:${NC}"
     echo "  systemctl status $SERVICE_NAME    - Check status"
@@ -6304,7 +6360,7 @@ main() {
 
             start_pulse || return 1
             create_marker_file
-            print_completion
+            print_completion existing
             exit 0
         fi
         # If a specific version was requested, just update to it
@@ -6353,7 +6409,7 @@ main() {
 
             start_pulse || return 1
             create_marker_file
-            print_completion
+            print_completion existing
             return 0
         fi
         
@@ -6592,7 +6648,7 @@ main() {
                 
                 start_pulse || return 1
                 create_marker_file
-                print_completion
+                print_completion existing
                 exit 0
                 ;;
             reinstall)
@@ -6624,7 +6680,7 @@ main() {
                 
                 start_pulse || return 1
                 create_marker_file
-                print_completion
+                print_completion existing
                 exit 0
                 ;;
             remove)
