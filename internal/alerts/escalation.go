@@ -79,11 +79,10 @@ func (m *Manager) applyEscalations() []escalationDiagnostic {
 		if alert == nil {
 			continue
 		}
-		// A supported symptom has a primary delivery owner. Like monitor-only
-		// alerts, it stays visible without its own escalation or critical repeat.
-		_, snoozed := alertSnoozeUntil(alert, now)
-		if snoozed || alert.Acknowledged || isMonitorOnlyAlert(alert) || isSupportedInfrastructureSymptom(alert) ||
-			m.answeredByRequestNoLock(alert) || m.awaitsBackupRevalidationNoLock(alert) {
+		// Pause escalation while delivery for this alert is suppressed or its
+		// initial notification is still held back, so levels never fire through
+		// a hold or arrive overdue when it ends.
+		if m.escalationSuppressedNoLock(alert, now) {
 			alert.EscalationFrom = now
 			continue
 		}
@@ -162,6 +161,21 @@ func (m *Manager) applyEscalations() []escalationDiagnostic {
 	return diagnostics
 }
 
+// escalationSuppressedNoLock reports whether escalation and critical repeats
+// must pause for alert. Caller MUST hold m.mu.
+func (m *Manager) escalationSuppressedNoLock(alert *Alert, now time.Time) bool {
+	if alert == nil || alert.Acknowledged || isMonitorOnlyAlert(alert) || isSupportedInfrastructureSymptom(alert) ||
+		m.answeredByRequestNoLock(alert) || m.awaitsBackupRevalidationNoLock(alert) ||
+		(alert.NotificationHeld && alert.LastNotified == nil) {
+		return true
+	}
+	if _, snoozed := alertSnoozeUntil(alert, now); snoozed || m.suppressionWindowActiveNoLock(canonicalTrackingKeyForAlert(alert), now) {
+		return true
+	}
+	suppressed, _ := m.operatorSuppressionForAlertNoLock(alert, now.UTC())
+	return suppressed
+}
+
 // PrepareEscalationNotification revalidates an asynchronously dispatched
 // escalation against the current policy and occurrence. The callback snapshot
 // is not authority to send after recovery, acknowledgement or a policy edit.
@@ -176,13 +190,7 @@ func (m *Manager) PrepareEscalationNotification(snapshot *Alert, level int) (*Al
 		return nil, EscalationLevel{}, false
 	}
 	active, ok := m.getActiveAlertNoLock(snapshot.ID)
-	if !ok || active == nil || !active.StartTime.Equal(snapshot.StartTime) || active.Acknowledged || isMonitorOnlyAlert(active) || isSupportedInfrastructureSymptom(active) || m.answeredByRequestNoLock(active) {
-		return nil, EscalationLevel{}, false
-	}
-	if m.awaitsBackupRevalidationNoLock(active) {
-		return nil, EscalationLevel{}, false
-	}
-	if _, snoozed := alertSnoozeUntil(active, m.policyNow()); snoozed {
+	if !ok || active == nil || !active.StartTime.Equal(snapshot.StartTime) || m.escalationSuppressedNoLock(active, m.policyNow()) {
 		return nil, EscalationLevel{}, false
 	}
 	target := m.config.Schedule.Escalation.Levels[level-1]
