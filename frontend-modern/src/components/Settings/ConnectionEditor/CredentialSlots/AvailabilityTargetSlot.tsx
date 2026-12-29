@@ -375,6 +375,15 @@ const presetSensitiveFormKeys: ReadonlySet<keyof AvailabilityForm> = new Set([
   'dnsExpectedValue',
 ]);
 
+const defaultFailureThreshold = (protocol: AvailabilityProbeProtocol) =>
+  protocol === 'push' ? '1' : '2';
+
+/** One missed job matters; one dropped probe may not. A number the user chose stays. */
+const failureThresholdFor = (form: AvailabilityForm, protocol: AvailabilityProbeProtocol) =>
+  form.failureThreshold === defaultFailureThreshold(form.protocol)
+    ? defaultFailureThreshold(protocol)
+    : form.failureThreshold;
+
 const initialPresetForTargetKind = (
   targetKind: AvailabilityTargetKind | undefined,
 ): AvailabilityTargetPresetID =>
@@ -566,7 +575,10 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
     setError(null);
     setTestResult(null);
     if (presetId === CUSTOM_AVAILABILITY_PRESET_ID) return;
-    setForm((current) => applyAvailabilityTargetPreset(current, presetId));
+    setForm((current) => {
+      const next = applyAvailabilityTargetPreset(current, presetId);
+      return { ...next, failureThreshold: failureThresholdFor(current, next.protocol) };
+    });
   };
 
   // Pause and Resume in the footer save at once. The form keeps its other edits
@@ -741,9 +753,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
               const nextProtocol = event.currentTarget.value as AvailabilityProbeProtocol;
               updateForm({
                 protocol: nextProtocol,
-                ...(nextProtocol === 'push' && form().failureThreshold === '2'
-                  ? { failureThreshold: '1' }
-                  : {}),
+                failureThreshold: failureThresholdFor(form(), nextProtocol),
               });
             }}
           >

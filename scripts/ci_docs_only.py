@@ -143,11 +143,13 @@ DOCUMENT = re.compile(
 )
 # Guides whose rendered route, heading, or link structure is asserted by
 # Playwright Core E2E specs (19-telemetry-disclosure, 20-local-doc-links,
-# 71-infrastructure-map, 73-cloud-companion). Edits to these keep full E2E.
+# 71-infrastructure-map, 73-availability-push-checks, 73-cloud-companion).
+# Edits to these keep full E2E.
 E2E_ASSERTED_DOC_SLUGS = frozenset({
     b"README.md",
     b"MAP.md",
     b"CLOUD_COMPANION.md",
+    b"PUSH_CHECKS.md",
     b"PRIVACY.md",
     b"PROXY_AUTH.md",
     b"CONFIGURATION.md",

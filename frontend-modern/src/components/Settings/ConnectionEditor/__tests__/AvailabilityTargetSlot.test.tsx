@@ -1038,6 +1038,22 @@ describe('AvailabilityTargetSlot', () => {
       expect(screen.queryByTestId('availability-push-config')).not.toBeInTheDocument();
     });
 
+    it('follows the method with the failure threshold until the user sets one', () => {
+      render(() => <AvailabilityTargetSlot onCancel={vi.fn()} onSaved={vi.fn()} />);
+      const threshold = () => screen.getByLabelText(/^Failure threshold/);
+      const choose = (label: string, value: string) =>
+        fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+      choose('Preset', 'push-job');
+      expect(threshold()).toHaveValue('1');
+      choose('Probe', 'icmp');
+      expect(threshold()).toHaveValue('2');
+
+      fireEvent.input(threshold(), { target: { value: '4' } });
+      choose('Preset', 'push-job');
+      expect(threshold()).toHaveValue('4');
+    });
+
     it('creates a push check, reveals the generated ping URL, and rotates the token', async () => {
       const onSaved = vi.fn();
       mockedCreate.mockResolvedValueOnce({
@@ -1097,6 +1113,7 @@ describe('AvailabilityTargetSlot', () => {
             name: 'Nightly restic backup',
             protocol: 'push',
             address: '',
+            failureThreshold: 1,
             push: {
               scheduleType: 'cron',
               cronExpression: '0 3 * * *',

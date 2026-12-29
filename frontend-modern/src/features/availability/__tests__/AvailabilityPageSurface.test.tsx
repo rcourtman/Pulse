@@ -6,6 +6,7 @@ import type { Resource } from '@/types/resource';
 import { AvailabilityTargetsAPI, type AvailabilityTarget } from '@/api/availabilityTargets';
 import { notificationStore } from '@/stores/notifications';
 import { AvailabilityHistoryAPI } from '@/api/availabilityHistory';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import { WebSocketContext } from '@/contexts/appRuntime';
 import { AvailabilityPageSurface } from '../AvailabilityPageSurface';
@@ -149,6 +150,7 @@ describe('AvailabilityPageSurface', () => {
 
   afterEach(() => {
     cleanup();
+    syncSessionPresentationPolicy(null);
     vi.restoreAllMocks();
   });
 
@@ -179,6 +181,23 @@ describe('AvailabilityPageSurface', () => {
     expect(screen.queryByTestId('availability-add-check-button')).toBeNull();
 
     fireEvent.click(screen.getByText('Jellyfin'));
+    expect(screen.queryByTestId('availability-drawer-edit-button')).toBeNull();
+    expect(screen.queryByTestId('availability-drawer-test-button')).toBeNull();
+    expect(screen.queryByTestId('availability-drawer-toggle-button')).toBeNull();
+  });
+
+  it('hides mutating controls on a read-only instance', async () => {
+    syncSessionPresentationPolicy({
+      settingsCapabilities: { availabilityRead: true },
+      presentationPolicy: { readOnly: true },
+    } as never);
+    setMockResources([makeEndpointResource()]);
+
+    renderPage();
+
+    fireEvent.click(await screen.findByText('Jellyfin'));
+    expect(await findDrawerControl('availability-probe-status')).toBeInTheDocument();
+    expect(screen.queryByTestId('availability-posture-add-button')).toBeNull();
     expect(screen.queryByTestId('availability-drawer-edit-button')).toBeNull();
     expect(screen.queryByTestId('availability-drawer-test-button')).toBeNull();
     expect(screen.queryByTestId('availability-drawer-toggle-button')).toBeNull();

@@ -116,6 +116,21 @@ describe('standalonePageModel', () => {
     });
   });
 
+  it('does not call a push check a problem before its job first reports', () => {
+    const waiting = resource({
+      id: 'waiting',
+      type: 'network-endpoint',
+      platformType: 'availability',
+      status: 'unknown',
+      availability: { protocol: 'push', enabled: true, available: false },
+    });
+    expect(getStandaloneResourceStatusIndicator(waiting)).toEqual({
+      variant: 'muted',
+      label: 'Waiting for ping',
+    });
+    expect(buildStandalonePostureSummary([waiting])).toMatchObject({ attention: 0, unknown: 1 });
+  });
+
   it('treats an online agent that stopped reporting as attention', () => {
     const summary = buildStandalonePostureSummary(
       [resource({ id: 'stale-agent', status: 'online', lastSeen: 1_700_000_000_000 })],

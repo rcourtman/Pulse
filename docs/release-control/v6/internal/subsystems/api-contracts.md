@@ -15781,6 +15781,8 @@ can still be edited, rotated, paused and deleted, so hiding the feature never
 silently stops monitoring. Verified by `availability_push_handlers_test.go`,
 `availability_handlers_test.go`, `route_inventory_test.go`,
 `AvailabilityTargetSlot.test.tsx`, and `npm run lint:feature-releases`.
+The editor sends `failureThreshold: 1` for a push check and `2` for any other
+method unless the user typed another number, matching the server's defaults.
 
 
 ### Live infrastructure topology API, CLI, and MCP capability (29 November 2026)
