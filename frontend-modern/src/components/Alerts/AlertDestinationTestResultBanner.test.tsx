@@ -36,6 +36,13 @@ describe('AlertDestinationTestResultBanner', () => {
     expect(
       getAlertEmailTestGuidance({ ...result, detail: 'STARTTLS failed: x509: unknown authority' }),
     ).toBeUndefined();
+    expect(getAlertEmailTestGuidance(result, 'inline')).toContain(
+      'This mail server does not accept STARTTLS. Set Security to TLS/SSL',
+    );
+    expect(getAlertEmailTestGuidance(result, 'inline')).not.toContain('Show advanced options');
+    expect(getAlertEmailTestGuidance(result, 'manual-provider')).toContain(
+      'Choose Another mail server above and set Security to TLS/SSL',
+    );
   });
 
   it.each(['webhook', 'apprise'] as const)('confirms a %s test in one line', (type) => {

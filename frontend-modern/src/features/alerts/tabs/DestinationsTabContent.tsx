@@ -39,6 +39,8 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
   const deliveryPaused = useAlertDeliveryPausedReason();
   const state = useAlertDestinationsTabState(props, deliveryPaused.deliveryEnabled);
   const [selectedFailureClass, setSelectedFailureClass] = createSignal<string | null>(null);
+  const [revealEmailRequest, setRevealEmailRequest] = createSignal(0);
+  const [revealAppriseRequest, setRevealAppriseRequest] = createSignal(0);
   const section = () => location?.hash?.replace(/^#/, '');
   const reviewingActivity = () => section() === DELIVERY_ACTIVITY_ID;
   // Initially a warning brings delivery above settings. Once someone is
@@ -111,6 +113,8 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
     return 'Ask an administrator to change the external watchdog.';
   };
   const jumpToDestination = (target: DeliveryLogDestinationTarget) => {
+    if (target.type === 'email') setRevealEmailRequest((count) => count + 1);
+    else if (target.type === 'apprise') setRevealAppriseRequest((count) => count + 1);
     let destinationEl: HTMLElement | null = null;
     if (target.type === 'webhook' && target.webhookId) {
       const candidates = document.querySelectorAll<HTMLElement>('[data-webhook-id]');
@@ -270,6 +274,7 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
               testResult={state.emailTestResult()}
               onDismissTestResult={state.clearEmailTestResult}
               canWrite={canWriteDestinations()}
+              revealRequest={revealEmailRequest()}
             />
 
             <AlertAppriseDestinationsSection
@@ -281,6 +286,7 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
               testResult={state.appriseTestResult()}
               onDismissTestResult={state.clearAppriseTestResult}
               canWrite={canWriteDestinations()}
+              revealRequest={revealAppriseRequest()}
             />
           </SettingsPanelStack>
         </Show>

@@ -1,4 +1,5 @@
 import type { AppriseConfig, EmailConfig } from '@/api/notifications';
+import { clampAppriseTimeoutSeconds } from '@/utils/alertDestinationsPresentation';
 
 import {
   formatAppriseTargets,
@@ -70,12 +71,12 @@ export function buildAppriseConfigPayload(config: UIAppriseConfig): AppriseConfi
     enabled: config.enabled,
     mode: config.mode,
     targets: parseAppriseTargets(config.targetsText),
-    cliPath: config.cliPath,
-    timeoutSeconds: config.timeoutSeconds,
-    serverUrl: config.serverUrl,
-    configKey: config.configKey,
+    cliPath: config.cliPath?.trim() || 'apprise',
+    timeoutSeconds: clampAppriseTimeoutSeconds(config.timeoutSeconds),
+    serverUrl: (config.serverUrl || '').trim(),
+    configKey: config.configKey.trim(),
     apiKey: config.apiKey,
-    apiKeyHeader: config.apiKeyHeader,
+    apiKeyHeader: (config.apiKeyHeader || '').trim() || 'X-API-KEY',
     skipTlsVerify: config.skipTlsVerify,
     minimumSeverity: normalizeNotificationMinimumSeverity(config.minimumSeverity),
   } as AppriseConfig;

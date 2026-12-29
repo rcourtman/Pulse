@@ -698,4 +698,57 @@ describe('DestinationsTab recovery while editing SMTP', () => {
       }
     }
   });
+
+  it('reveals a collapsed disabled Email panel when Open settings is clicked from delivery activity', async () => {
+    vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValueOnce({
+      entries: [
+        {
+          notificationId: 'email-disabled-jump',
+          type: 'email',
+          destinationId: 'destination:email',
+          outcome: 'failed',
+          success: false,
+          alertIds: ['disk-1'],
+          alertCount: 1,
+          attempts: 1,
+          failureClass: 'authentication',
+          errorMessage: '535 Authentication failed',
+          timestamp: '2026-12-20T03:00:00Z',
+        },
+      ],
+      windowDays: 7,
+      completedRetentionDays: 7,
+      deadLetterRetentionDays: 30,
+    });
+    const [emailConfig, setEmailConfig] = createSignal({ ...buildEmailConfig(), enabled: false });
+    const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+    const dirty = vi.fn();
+    render(() => (
+      <DestinationsTab
+        emailConfig={emailConfig}
+        setEmailConfig={setEmailConfig}
+        appriseConfig={appriseConfig}
+        setAppriseConfig={setAppriseConfig}
+        setHasUnsavedChanges={dirty}
+        configLoadError={() => null}
+        isRetrying={() => false}
+        isLoadingDestinations={() => false}
+        onRetryLoad={vi.fn()}
+        webhooks={() => []}
+        deadManPingUrl={() => ''}
+        setDeadManPingUrl={vi.fn()}
+        pushMinimumSeverity={() => 'all'}
+        setPushMinimumSeverity={vi.fn()}
+      />
+    ));
+
+    await screen.findByText('Send alerts through your SMTP server.');
+    expect(screen.queryByRole('textbox', { name: 'SMTP server' })).toBeNull();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open settings for Email' }));
+
+    expect(await screen.findByRole('textbox', { name: 'SMTP server' })).toBeInTheDocument();
+    expect(emailConfig().enabled).toBe(false);
+    expect(dirty).not.toHaveBeenCalled();
+  });
 });

@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AlertAppriseDestinationsSection } from './AlertAppriseDestinationsSection';
@@ -353,5 +354,23 @@ describe('AlertAppriseDestinationsSection', () => {
     fireEvent.blur(timeoutInput, { target: { value: '300' } });
     expect(timeoutInput.value).toBe('120');
     expect(updateApprise).toHaveBeenLastCalledWith({ timeoutSeconds: 120 });
+  });
+
+  it('reveals collapsed disabled Apprise settings when revealRequest increments', () => {
+    const [revealRequest, setRevealRequest] = createSignal(0);
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({ enabled: false })}
+        updateApprise={vi.fn()}
+        setHasUnsavedChanges={vi.fn()}
+        onTest={vi.fn()}
+        testing={false}
+        revealRequest={revealRequest()}
+      />
+    ));
+
+    expect(screen.queryByRole('combobox', { name: 'Delivery mode' })).not.toBeInTheDocument();
+    setRevealRequest(1);
+    expect(screen.getByRole('combobox', { name: 'Delivery mode' })).toBeInTheDocument();
   });
 });
