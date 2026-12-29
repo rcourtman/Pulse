@@ -737,6 +737,11 @@ func (n webhookDelivery) sendResolvedWebhookNtfy(webhook WebhookConfig, alertLis
 		userAgent: "Pulse-Monitoring/2.0",
 	})
 	if err != nil {
+		if result == nil {
+			log.Error().Err(err).Str("webhook", webhook.Name).Msg("failed to send resolved ntfy webhook")
+		} else {
+			log.Warn().Err(err).Str("webhook", webhook.Name).Str("service", "ntfy").Int("status", result.statusCode).Msg("resolved ntfy webhook response did not complete successfully")
+		}
 		return fmt.Errorf("ntfy %w", err)
 	}
 
