@@ -11,7 +11,7 @@ import (
 func TestSetEmailConfigPreservesRateLimiterAcrossNonTransportEdits(t *testing.T) {
 	t.Parallel()
 
-	nm := NewNotificationManager("")
+	nm := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	defer nm.Stop()
 
 	base := EmailConfig{
@@ -80,8 +80,11 @@ func TestCancelAlertCleansDeliveryCooldownPerOccurrence(t *testing.T) {
 	otherAlert := &alerts.Alert{ID: "node2-mem", Level: alerts.AlertLevelWarning, StartTime: oldStart}
 
 	t.Run("queueless", func(t *testing.T) {
-		nm := NewNotificationManager("")
-		defer nm.Stop()
+		nm := &NotificationManager{
+			lastNotified:     make(map[string]notificationRecord),
+			deliveryCooldown: make(map[string]notificationRecord),
+		}
+		require.Nil(t, nm.queue)
 
 		nm.cacheDeliveryReceipt(oldAlert, "webhook:dest-1", oldStart.Add(5*time.Second), eventAlert)
 		nm.cacheDeliveryReceipt(newAlert, "webhook:dest-1", newStart.Add(5*time.Second), eventAlert)
@@ -113,18 +116,16 @@ func TestCancelAlertCleansDeliveryCooldownPerOccurrence(t *testing.T) {
 	})
 
 	t.Run("queued_preserves_newer_occurrence", func(t *testing.T) {
-		queue, err := NewNotificationQueue(t.TempDir())
-		require.NoError(t, err)
-		defer func() { _ = queue.Stop() }()
-		nm := NewNotificationManager("")
+		nm := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 		defer nm.Stop()
-		nm.mu.Lock()
-		nm.queue = queue
-		nm.mu.Unlock()
+		require.NotNil(t, nm.queue)
 
 		oldKey := notificationDeliveryReceiptKey(oldAlert, "webhook:dest-1")
 		newKey := notificationDeliveryReceiptKey(newAlert, "webhook:dest-1")
 		nm.mu.Lock()
+		if nm.deliveryCooldown == nil {
+			nm.deliveryCooldown = make(map[string]notificationRecord)
+		}
 		nm.deliveryCooldown[oldKey] = notificationRecord{lastSent: oldStart, alertStart: oldStart, level: oldAlert.Level}
 		nm.deliveryCooldown[newKey] = notificationRecord{lastSent: newStart, alertStart: newStart, level: newAlert.Level}
 		nm.mu.Unlock()
