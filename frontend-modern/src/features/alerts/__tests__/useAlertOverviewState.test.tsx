@@ -547,4 +547,54 @@ describe('useAlertOverviewState', () => {
     expect(result.alertStats().total24h).toBe(1);
     cleanup();
   });
+
+  it('refreshes delivery diagnoses immediately after restoring or acknowledging an alert', async () => {
+    const [alertsById, setAlertsById] = createStore<Record<string, Alert>>({
+      a1: makeAlert('a1', new Date().toISOString(), true),
+    });
+    const ackDiagnosis = {
+      alertIdentifier: 'a1',
+      status: 'suppressed',
+      reason: 'acknowledged',
+    } as AlertDeliveryDiagnosis;
+    const restoredDiagnosis = {
+      alertIdentifier: 'a1',
+      status: 'suppressed',
+      reason: 'rate_limited',
+    } as AlertDeliveryDiagnosis;
+
+    vi.mocked(AlertsAPI.getDeliveryDiagnoses)
+      .mockResolvedValueOnce([ackDiagnosis])
+      .mockResolvedValueOnce([restoredDiagnosis])
+      .mockResolvedValueOnce([ackDiagnosis]);
+    vi.mocked(AlertsAPI.unacknowledge).mockResolvedValue({ success: true });
+    vi.mocked(AlertsAPI.acknowledge).mockResolvedValue({ success: true });
+
+    const { result, cleanup } = renderHook(() =>
+      useAlertOverviewState({
+        activeAlerts: () => alertsById,
+        overrides: () => [],
+        showAcknowledged: () => true,
+        updateAlert: (id, updates) => setAlertsById(id, { ...alertsById[id], ...updates }),
+        acknowledgementRequests: createAlertAcknowledgementRequests(),
+      }),
+    );
+
+    await Promise.resolve();
+    expect(result.deliveryDiagnoses()).toEqual({ a1: ackDiagnosis });
+
+    await result.handleAlertAcknowledgement(alertsById.a1);
+    await Promise.resolve();
+    expect(AlertsAPI.unacknowledge).toHaveBeenCalledWith('a1');
+    expect(AlertsAPI.getDeliveryDiagnoses).toHaveBeenCalledTimes(2);
+    expect(result.deliveryDiagnoses()).toEqual({ a1: restoredDiagnosis });
+
+    vi.advanceTimersByTime(1500);
+    await result.handleAlertAcknowledgement(alertsById.a1);
+    await Promise.resolve();
+    expect(AlertsAPI.acknowledge).toHaveBeenCalledWith('a1');
+    expect(AlertsAPI.getDeliveryDiagnoses).toHaveBeenCalledTimes(3);
+    expect(result.deliveryDiagnoses()).toEqual({ a1: ackDiagnosis });
+    cleanup();
+  });
 });

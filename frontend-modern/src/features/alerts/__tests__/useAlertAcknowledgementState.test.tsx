@@ -818,5 +818,41 @@ describe('useAlertAcknowledgementState', () => {
         ids.map((id) => `next scope ${id}`),
       );
     });
+
+    it('refreshes delivery diagnoses for current-scope ack/restore/bulk changes and skips retired scopes', async () => {
+      const store = createAlertStore([makeAlert('alert-1'), acknowledgedBy('alert-2', 'admin')]);
+      const acknowledgementRequests = createAlertAcknowledgementRequests();
+      const refreshDeliveryDiagnoses = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+      const { result } = renderHook(() => {
+        const alerts = createMemo(() => Object.values(store.alertsById));
+        return {
+          ...useAlertAcknowledgementState({
+            alerts,
+            updateAlert: store.updateAlert,
+            acknowledgementRequests,
+            refreshDeliveryDiagnoses,
+            allowRestore: true,
+          }),
+          alerts,
+        };
+      });
+
+      await result.handleAlertAcknowledgement(result.alerts()[1]);
+      expect(refreshDeliveryDiagnoses).toHaveBeenCalledTimes(1);
+
+      vi.mocked(AlertsAPI.bulkAcknowledge).mockResolvedValueOnce({
+        results: [{ alertIdentifier: 'alert-1', success: true }],
+      });
+      await result.handleBulkAcknowledge();
+      expect(refreshDeliveryDiagnoses).toHaveBeenCalledTimes(2);
+
+      const retired = deferred<{ success: boolean }>();
+      vi.mocked(AlertsAPI.acknowledge).mockReturnValueOnce(retired.promise);
+      const pending = result.handleAlertAcknowledgement(result.alerts()[1]);
+      acknowledgementRequests.reset();
+      retired.resolve({ success: true });
+      await pending;
+      expect(refreshDeliveryDiagnoses).toHaveBeenCalledTimes(2);
+    });
   });
 });

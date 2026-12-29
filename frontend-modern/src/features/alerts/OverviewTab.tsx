@@ -73,14 +73,17 @@ export function OverviewTab(props: {
     if (!canReadDeliveryHealth()) return;
     void deliveryHealthState.loadDeliveryHealth();
   });
-  // The setup steps can add the first destination, so read again when they turn
-  // delivery on or close.
+  // The setup steps can add the first destination, and turning delivery on or
+  // off changes every card's delivery diagnosis, so refresh when either shifts.
   createEffect(
     on(
       [() => notificationSetupRequested(location.search), deliveryPaused.pausedReason],
-      (_now, before) => {
+      (now, before) => {
         if (before?.[0] && canReadDeliveryHealth()) {
           void deliveryHealthState.loadDeliveryHealth();
+        }
+        if (before && (now[1] !== before[1] || before[0])) {
+          void overviewState.refreshDeliveryDiagnoses();
         }
       },
     ),

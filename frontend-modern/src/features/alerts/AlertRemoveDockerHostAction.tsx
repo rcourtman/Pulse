@@ -1,13 +1,15 @@
-import { Show, createSignal } from 'solid-js';
+import { Show, createSignal, onCleanup } from 'solid-js';
 
 import { MonitoringAPI } from '@/api/monitoring';
 import { apiErrorStatus } from '@/api/responseUtils';
 import { Button } from '@/components/shared/Button';
 import { Dialog } from '@/components/shared/Dialog';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { sessionCanManageDocker } from '@/stores/sessionSettingsCapabilities';
 import type { Alert } from '@/types/api';
+import { getOrgID } from '@/utils/apiClient';
 import {
   getAlertOverviewCancelLabel,
   getAlertOverviewRemoveDockerHostDescription,
@@ -28,6 +30,19 @@ export function AlertRemoveDockerHostAction(props: { alert: Alert }) {
   const [open, setOpen] = createSignal(false);
   const [removing, setRemoving] = createSignal(false);
   const [error, setError] = createSignal('');
+  let scopeVersion = 0;
+  let disposed = false;
+  const unsubscribeOrgSwitched = eventBus.on('org_switched', () => {
+    scopeVersion += 1;
+    setOpen(false);
+    setRemoving(false);
+    setError('');
+  });
+  onCleanup(() => {
+    disposed = true;
+    scopeVersion += 1;
+    unsubscribeOrgSwitched();
+  });
 
   // A failure must stay readable, so the question can't be closed meanwhile.
   const close = () => {
@@ -35,22 +50,36 @@ export function AlertRemoveDockerHostAction(props: { alert: Alert }) {
   };
 
   const remove = async () => {
-    if (removing()) return;
+    if (removing() || disposed) return;
+    const targetHostId = hostId();
+    const targetName = name();
+    const version = scopeVersion;
+    const org = getOrgID() || 'default';
+    const isCurrentScope = () =>
+      !disposed && scopeVersion === version && (getOrgID() || 'default') === org;
     setRemoving(true);
     setError('');
     try {
       // Only a host Pulse does not list needs force, which would also remove
       // one that has just come back online.
-      const response = await MonitoringAPI.deleteDockerRuntime(hostId());
-      if (!response.success) await MonitoringAPI.deleteDockerRuntime(hostId(), { force: true });
+      const response = await MonitoringAPI.deleteDockerRuntime(targetHostId);
+      if (!isCurrentScope()) return;
+      if (!response.success) {
+        await MonitoringAPI.deleteDockerRuntime(targetHostId, { force: true });
+        if (!isCurrentScope()) return;
+      }
       setOpen(false);
-      notificationStore.success(getAlertOverviewRemoveDockerHostDone(name()));
+      notificationStore.success(getAlertOverviewRemoveDockerHostDone(targetName));
     } catch (err) {
+      if (!isCurrentScope()) return;
       // Pulse answers 410 when the host is reporting again.
-      if (apiErrorStatus(err) === 410) setError(getAlertOverviewRemoveDockerHostOnline(name()));
-      else setError(err instanceof Error ? err.message : getAlertOverviewRemoveDockerHostFailed());
+      if (apiErrorStatus(err) === 410) {
+        setError(getAlertOverviewRemoveDockerHostOnline(targetName));
+      } else {
+        setError(err instanceof Error ? err.message : getAlertOverviewRemoveDockerHostFailed());
+      }
     } finally {
-      setRemoving(false);
+      if (isCurrentScope()) setRemoving(false);
     }
   };
 

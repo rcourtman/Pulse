@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "e52f022ecabfbfaae917b745df75c2be3227b79b",
+  "verified_at": "2026-12-29T04:05:23Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertRemoveDockerHostAction.tsx",
+    "frontend-modern/src/features/alerts/OverviewTab.tsx",
+    "frontend-modern/src/features/alerts/useAlertAcknowledgementState.ts",
+    "frontend-modern/src/features/alerts/useAlertOverviewState.ts",
+    "frontend-modern/src/stores/alertsActivation.ts",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertRemoveDockerHostAction.tsx": "5ce671343132d83b692dc4b167bfec51825524c8cf3dafe63ec47558c8d6028c",
+    "frontend-modern/src/features/alerts/OverviewTab.tsx": "44872e5874d78db352dfd7b981f2e1597819a2723cf41cfbfc80e844afaba94d",
+    "frontend-modern/src/features/alerts/useAlertAcknowledgementState.ts": "5c0ff2ffbfc0a84a764afd49064be37892ee17795e9228a0e4625ddd9573aa3b",
+    "frontend-modern/src/features/alerts/useAlertOverviewState.ts": "735a89d64dce681e1519156d184aa2962c10880db12ffd4ac627433140b4757c",
+    "frontend-modern/src/stores/alertsActivation.ts": "8664d20b236b122948a0b95689fa8a5731dcb8e64267301f377d5d3af70d3198",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts": "e1836e8c56bceef2436ae26fc962a5bc002f010489ad271902a8da445ec66c54"
+  },
+  "routes": [
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Verified before/after at 1280x900 and 390x844: clicking Turn on delivery in AlertDeliveryPausedCard clears the paused banner; before kept stale BellOff icon and Notification delivery not turned on (diagnosesAfter=1), after immediately refreshes diagnoses (diagnosesAfter=2) and displays Notification pending with no BellOff icon.",
+    "Verified before/after at 1280x900 and 390x844: clicking Unacknowledge on an acknowledged alert restores it; before hid the rate-limited delivery status (diagnosesAfter=1), after immediately refreshes diagnoses (diagnosesAfter=2) and displays BellOff icon plus Hourly notification limit reached.",
+    "Verified before/after at 1280x900 and 390x844: expanding an offline Docker host alert and opening Remove host renders the confirmation modal cleanly with 0px horizontal overflow and 0 page errors. All 12 paired captures inspected with the native image tool."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served matched production Vite builds (before e52f022ecab and after) in offline Chromium 141.0.7390.37 via pulse-worker-browser with deterministic REST fixtures.",
+    "Clicked Turn on delivery, expanded db-primary alert row, and verified delivery diagnosis refresh and rendered status text.",
+    "Clicked Unacknowledge on cache-01, expanded alert row, and verified delivery diagnosis refresh and amber rate-limited indicator.",
+    "Expanded docker-edge offline alert and clicked Remove host to verify modal rendering and layout."
+  ],
+  "browser": "Playwright / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

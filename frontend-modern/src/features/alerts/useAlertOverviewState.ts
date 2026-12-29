@@ -97,6 +97,7 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     alerts: activeAlerts,
     updateAlert: props.updateAlert,
     acknowledgementRequests: props.acknowledgementRequests,
+    refreshDeliveryDiagnoses: () => refreshDeliveryDiagnoses(),
     allowRestore: true,
   });
   // Delivery diagnoses answer "did/will this alert notify?" per card. One
@@ -171,7 +172,6 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     }
   };
   const unsubscribeOrgSwitched = eventBus.on('org_switched', () => {
-    ++diagnosisRequestVersion;
     setDeliveryDiagnoses({});
     setRecentHistory(null);
     void refreshDeliveryDiagnoses();

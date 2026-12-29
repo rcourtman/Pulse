@@ -4,7 +4,6 @@ import type { AlertConfig, ActivationState as ActivationStateType } from '@/type
 import type { Resource } from '@/types/resource';
 import { getOrgID, type APIContextOptions } from '@/utils/apiClient';
 import { setGlobalAlertsDetectionEnabled } from '@/utils/alertsActivation';
-import { FACTORY_NODE_DEFAULTS } from '@/utils/alertThresholdDefaults';
 import { logger } from '@/utils/logger';
 import {
   type AlertThresholdScope,
@@ -16,7 +15,6 @@ import {
   resolveTrueNASDiskTemperatureDisplayThresholds,
 } from '@/utils/metricThresholds';
 import { eventBus } from './events';
-import { getServerNow, useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 
 const ALERT_SETTINGS_FALLBACK_ERROR =
   'Pulse could not read or change the alert settings. Reload the page to check them.';
@@ -152,31 +150,11 @@ const deactivate = async (): Promise<boolean> => updateActivationState('pending_
 
 const snooze = async (): Promise<boolean> => updateActivationState('snoozed');
 
-// Check if past observation window
-const isPastObservationWindow = (): boolean => {
-  const cfg = config();
-  if (!cfg || !cfg.activationTime || !cfg.observationWindowHours) {
-    return false;
-  }
-
-  useServerClockOffsetMs()();
-  const activationTime = new Date(cfg.activationTime);
-  const windowMs = cfg.observationWindowHours * 60 * 60 * 1000;
-  const expiryTime = activationTime.getTime() + windowMs;
-
-  return getServerNow() > expiryTime;
-};
-
 // Backup indicator limits for a guest: its own backup override's Fresh and
 // Stale Hours where set, else the global defaults. Without resource IDs only
 // the global defaults apply.
 const getBackupThresholds = (resourceIds?: string | string[]): BackupDisplayThresholds =>
   resolveBackupDisplayThresholds(config(), resourceIds);
-
-// Get temperature threshold from config (for display coloring)
-const getTemperatureThreshold = (): number => {
-  return getMetricThresholds('node', 'temperature')?.critical ?? FACTORY_NODE_DEFAULTS.temperature;
-};
 
 const getMetricThresholds = (
   scope: AlertThresholdScope,
@@ -235,9 +213,7 @@ export const useAlertsActivation = () => ({
   lastError,
 
   // Computed
-  isPastObservationWindow,
   getBackupThresholds,
-  getTemperatureThreshold,
   getMetricThresholds,
   getDiskTemperatureThresholds,
   getTrueNASDiskTemperatureThresholds,
