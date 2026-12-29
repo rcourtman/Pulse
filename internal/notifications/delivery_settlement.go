@@ -581,7 +581,7 @@ func (q *NotificationQueue) deferWithReasonUntil(row *QueuedNotification, claime
 	if err != nil {
 		return err
 	}
-	_, err = q.db.Exec(`UPDATE notification_queue SET status='pending',attempts=MAX(0,attempts-?),last_attempt=CASE WHEN ? THEN ? ELSE last_attempt END,last_error=?,next_retry_at=?,completed_at=NULL,operational_links=?,method=CASE WHEN ? AND method LIKE 'resolved-group%' THEN 'telegram-sized' ELSE method END WHERE id=? AND (status IN ('pending','sending') OR (? AND status IN ('cancelled','failed','dlq')))`, decrement, decrement, previousSeconds, message, retryAt.Unix(), string(encoded), message == webhookRateHoldMessage, row.ID, row.ProviderAcceptedAt != nil)
+	_, err = q.db.Exec(`UPDATE notification_queue SET status='pending',attempts=MAX(0,attempts-?),last_attempt=CASE WHEN ? THEN ? ELSE last_attempt END,last_error=?,next_retry_at=?,completed_at=NULL,operational_links=?,method=CASE WHEN ? AND method LIKE 'resolved-group%' THEN CASE WHEN type LIKE 'email%' THEN 'rate-held' ELSE 'telegram-sized' END ELSE method END WHERE id=? AND (status IN ('pending','sending') OR (? AND status IN ('cancelled','failed','dlq')))`, decrement, decrement, previousSeconds, message, retryAt.Unix(), string(encoded), message == webhookRateHoldMessage, row.ID, row.ProviderAcceptedAt != nil)
 	if err != nil {
 		return fmt.Errorf("defer notification settlement: %w", err)
 	}

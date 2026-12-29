@@ -645,6 +645,7 @@ type EnhancedEmailManager struct {
 	config        EmailProviderConfig
 	rateLimit     *RateLimiter
 	localHostname func() (string, error)
+	queued        bool
 }
 
 func (e *EnhancedEmailManager) ehloHostname() string {
@@ -678,11 +679,7 @@ func (e *EnhancedEmailManager) dialSMTP(addr string) (net.Conn, error) {
 // dialSMTPTLS is dialSMTP followed by a TLS handshake.
 func (e *EnhancedEmailManager) dialSMTPTLS(addr string, tlsConfig *tls.Config) (net.Conn, error) {
 	if e.config.OutboundPolicy == "" {
-		conn, err := smtpTLSDialWithDialer(&net.Dialer{Timeout: smtpConnectTimeout}, "tcp", addr, tlsConfig)
-		if err != nil {
-			return nil, err
-		}
-		return conn, nil
+		return smtpTLSDialWithDialer(&net.Dialer{Timeout: smtpConnectTimeout}, "tcp", addr, tlsConfig)
 	}
 	rawConn, err := e.dialSMTP(addr)
 	if err != nil {
@@ -799,10 +796,11 @@ func (e *EnhancedEmailManager) sendEmailWithOptions(subject, htmlBody, textBody 
 
 		// Check rate limit
 		if err := e.checkRateLimit(); err != nil {
-			// Pulse's own window refused the send, so no transport attempt was
-			// made. Sleeping RetryDelay here would hold a queue worker and then
-			// spend another check on the same window. Return the declared
-			// rate-limited failure so the queue retries after the reset.
+			if e.queued {
+				return err
+			}
+			// Direct sends have no queue row to hold; return immediately rather
+			// than sleeping RetryDelay inside the same exhausted window.
 			return fmt.Errorf("email withheld after %d send attempts: %w", attempt, err)
 		}
 
@@ -857,11 +855,10 @@ func (e *EnhancedEmailManager) checkRateLimit() error {
 	}
 
 	if e.rateLimit.sentCount >= e.config.RateLimit {
-		// The queue retries a rate-limited row after this delay rather than
-		// its 1s/2s/4s backoff, which otherwise dead-letters a burst before
-		// the one-minute window could reopen. Round up to the next whole
-		// second because queued retry times are stored in Unix seconds.
 		reset := e.rateLimit.lastSent.Add(time.Minute)
+		if e.queued {
+			return &webhookRateHold{retryAt: reset}
+		}
 		wait := reset.Truncate(time.Second).Add(time.Second).Sub(now)
 		return FailfWithClassAndRetryAfter(NotificationFailureRateLimited, wait,
 			"local rate limit exceeded: %d emails per minute", e.config.RateLimit)

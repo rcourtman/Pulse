@@ -29,12 +29,15 @@ func TestWaitingRecoveryIsSentOnceAndOnlyWhileTrue(t *testing.T) {
 		require.NoError(t, err)
 	}
 	for name, tc := range map[string]struct {
-		attempts int
-		then     func(*testing.T, *NotificationQueue)
-		left     []string
+		attempts  int
+		lastError string
+		then      func(*testing.T, *NotificationQueue)
+		left      []string
 	}{
 		"nothing happened since": {then: func(*testing.T, *NotificationQueue) {}, left: []string{"disk", "cpu"}},
 		"a retry after it fired again": {attempts: 3, left: []string{"cpu"},
+			then: func(t *testing.T, q *NotificationQueue) { firedAgain(t, q, epoch) }},
+		"a local rate-hold wait after it fired again": {lastError: webhookRateHoldMessage, left: []string{"cpu"},
 			then: func(t *testing.T, q *NotificationQueue) { firedAgain(t, q, epoch) }},
 		"a first attempt": {left: []string{"disk", "cpu"},
 			then: func(t *testing.T, q *NotificationQueue) { firedAgain(t, q, epoch) }},
@@ -51,6 +54,10 @@ func TestWaitingRecoveryIsSentOnceAndOnlyWhileTrue(t *testing.T) {
 			now := time.Now()
 			q := newQuietReplayQueue(t, t.TempDir(), &now)
 			first := recovery("first", tc.attempts, alert, other)
+			if tc.lastError != "" {
+				msg := tc.lastError
+				first.LastError = &msg
+			}
 			require.NoError(t, q.Enqueue(first))
 			tc.then(t, q)
 			ready, err := q.dropSupersededRecoveries(first)

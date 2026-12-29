@@ -3,8 +3,11 @@ package notifications
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/textproto"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -519,4 +522,277 @@ func TestTelegramFloodControlCoolsDownDestinationBatch(t *testing.T) {
 		require.Zero(t, stats[string(QueueStatusPending)])
 		require.Zero(t, stats[string(QueueStatusDLQ)])
 	})
+}
+
+func installInMemorySMTPFixture(t *testing.T, expectedAddr string, received *atomic.Int32) func() {
+	t.Helper()
+	var servers sync.WaitGroup
+	originalDial := smtpDialTimeout
+	smtpDialTimeout = func(_, addr string, _ time.Duration) (net.Conn, error) {
+		if addr != expectedAddr {
+			return nil, fmt.Errorf("unexpected SMTP address %q", addr)
+		}
+		client, server := net.Pipe()
+		servers.Add(1)
+		go func() {
+			defer servers.Done()
+			defer server.Close()
+			conn := textproto.NewConn(server)
+			if err := conn.PrintfLine("220 fixture ESMTP"); err != nil {
+				return
+			}
+			for {
+				line, err := conn.ReadLine()
+				if err != nil {
+					return
+				}
+				fields := strings.Fields(line)
+				if len(fields) == 0 {
+					return
+				}
+				switch strings.ToUpper(fields[0]) {
+				case "EHLO", "HELO", "MAIL", "RCPT":
+					if err := conn.PrintfLine("250 OK"); err != nil {
+						return
+					}
+				case "DATA":
+					if err := conn.PrintfLine("354 Send message"); err != nil {
+						return
+					}
+					if _, err := conn.ReadDotBytes(); err != nil {
+						return
+					}
+					received.Add(1)
+					if err := conn.PrintfLine("250 Accepted"); err != nil {
+						return
+					}
+				case "QUIT":
+					_ = conn.PrintfLine("221 Bye")
+					return
+				default:
+					_ = conn.PrintfLine("500 Unknown command")
+					return
+				}
+			}
+		}()
+		return client, nil
+	}
+	return func() {
+		smtpDialTimeout = originalDial
+		servers.Wait()
+	}
+}
+
+func TestQueuedEmailsHoldLocalRateLimitWithoutRecordingFailures(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var received atomic.Int32
+		cleanupSMTP := installInMemorySMTPFixture(t, "smtp.example.test:25", &received)
+		defer cleanupSMTP()
+
+		m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
+		defer func() {
+			m.Stop()
+			// Drain in-flight SMTP QUIT goroutines inside the synctest bubble.
+			cleanupSMTP()
+		}()
+		m.SetGroupingConfig(false, 0, false, false)
+		m.SetNotifyOnResolve(true)
+		require.NoError(t, m.SetEmailConfig(EmailConfig{
+			Enabled:   true,
+			SMTPHost:  "smtp.example.test",
+			SMTPPort:  25,
+			From:      "pulse@example.test",
+			To:        []string{"ops@example.test"},
+			RateLimit: 2,
+		}))
+		require.NoError(t, m.StartQueueProcessing())
+
+		// 10 firing alerts at 2/min span 5 full windows (> 2 minutes and > 4
+		// pacing cycles), which previously tripped stuckDeliveriesLocked and
+		// recorded false rate_limited audit failures.
+		start := time.Now().Add(-time.Minute)
+		sentAlerts := make([]*alerts.Alert, 10)
+		for i := range sentAlerts {
+			sentAlerts[i] = quietReplayAlert(fmt.Sprintf("email-burst-%d", i), alerts.AlertLevelWarning, start)
+			m.SendAlert(sentAlerts[i])
+		}
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		require.Equal(t, int32(2), received.Load())
+
+		// Resolve the first delivered alert while the local email window is full.
+		m.CancelResolvedAlert(sentAlerts[0])
+		m.SendResolvedAlert(&alerts.ResolvedAlert{Alert: sentAlerts[0], ResolvedTime: time.Now()})
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		require.Equal(t, int32(2), received.Load(), "local email rate limit must hold excess queued rows")
+
+		q := m.GetQueue()
+		var held int
+		for _, row := range quietReplayRows(t, q) {
+			if row.Status != QueueStatusPending {
+				continue
+			}
+			held++
+			require.Zero(t, row.Attempts, "local email rate hold must not spend attempts")
+			require.Nil(t, row.LastAttempt, "local email rate hold must not record an attempt time")
+			require.NotNil(t, row.LastError)
+			require.Equal(t, webhookRateHoldMessage, *row.LastError)
+			require.NotNil(t, row.NextRetryAt)
+			require.True(t, row.NextRetryAt.After(time.Now()))
+			require.False(t, q.destinationRateLimited(destinationWorkerKey(row)), "local email pacing must not persist a provider-429 wait")
+		}
+		require.Equal(t, 9, held)
+
+		// Advance through every remaining minute window; DeliveryHealth must stay
+		// healthy throughout and zero rate_limited failures may be recorded.
+		for window := 1; window <= 5; window++ {
+			entries, err := q.GetDeliveryLog(time.Now().Add(-time.Hour), 100)
+			require.NoError(t, err)
+			for _, entry := range entries {
+				require.True(t, entry.Success, "local email pacing must not record failed audit rows")
+			}
+			telemetry, err := q.GetTelemetryStats(time.Now().Add(-time.Hour))
+			require.NoError(t, err)
+			require.Zero(t, telemetry.Failures)
+			require.Zero(t, telemetry.FailureClasses.RateLimited)
+			health := m.DeliveryHealth()
+			require.Equal(t, DeliveryHealthy, health.Status)
+			require.True(t, health.Healthy)
+			require.Zero(t, health.AttentionRequired)
+
+			time.Sleep(65 * time.Second)
+			synctest.Wait()
+		}
+
+		require.Equal(t, int32(11), received.Load())
+		stats, err := q.GetQueueStats()
+		require.NoError(t, err)
+		require.Equal(t, 11, stats[string(QueueStatusSent)])
+		require.Zero(t, stats[string(QueueStatusPending)])
+		require.Zero(t, stats[string(QueueStatusDLQ)])
+
+		telemetry, err := q.GetTelemetryStats(time.Now().Add(-time.Hour))
+		require.NoError(t, err)
+		require.Equal(t, 11, telemetry.Attempts)
+		require.Equal(t, 11, telemetry.Deliveries)
+		require.Zero(t, telemetry.Failures)
+		require.Zero(t, telemetry.FailureClasses.RateLimited)
+	})
+}
+
+func TestQueuedEmailResolvedGroupLeavesGroupingMethodOnLocalRateHold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var received atomic.Int32
+		cleanupSMTP := installInMemorySMTPFixture(t, "smtp.example.test:25", &received)
+		defer cleanupSMTP()
+
+		m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
+		defer func() {
+			m.Stop()
+			cleanupSMTP()
+		}()
+		m.SetGroupingConfig(false, 0, false, false)
+		m.SetNotifyOnResolve(true)
+		cfg := EmailConfig{
+			Enabled:   true,
+			SMTPHost:  "smtp.example.test",
+			SMTPPort:  25,
+			From:      "pulse@example.test",
+			To:        []string{"ops@example.test"},
+			RateLimit: 2,
+		}
+		require.NoError(t, m.SetEmailConfig(cfg))
+		require.NoError(t, m.StartQueueProcessing())
+
+		// Fill the 2/min local email window with two delivered firings.
+		start := time.Now().Add(-time.Minute)
+		first := quietReplayAlert("email-rg-1", alerts.AlertLevelWarning, start)
+		second := quietReplayAlert("email-rg-2", alerts.AlertLevelWarning, start)
+		m.SendAlert(first)
+		m.SendAlert(second)
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		require.Equal(t, int32(2), received.Load())
+
+		// Enable a 5s grouping window and resolve the first alert; its
+		// resolved-group row becomes due while the 2/min window is still full.
+		m.SetGroupingConfig(true, 5, false, false)
+		m.CancelResolvedAlert(first)
+		m.SendResolvedAlert(&alerts.ResolvedAlert{Alert: first, ResolvedTime: time.Now()})
+		time.Sleep(10 * time.Second)
+		synctest.Wait()
+		require.Equal(t, int32(2), received.Load())
+
+		q := m.GetQueue()
+		var held *QueuedNotification
+		for _, row := range quietReplayRows(t, q) {
+			if row.Status == QueueStatusPending {
+				require.Nil(t, held)
+				held = row
+			}
+		}
+		require.NotNil(t, held)
+		require.Zero(t, held.Attempts)
+		require.Nil(t, held.LastAttempt)
+		require.NotNil(t, held.LastError)
+		require.Equal(t, webhookRateHoldMessage, *held.LastError)
+		require.Equal(t, "rate-held", held.Method, "a rate-held email recovery group must leave resolved-group so new recoveries do not merge into it")
+
+		// A fresh recovery arriving while the first batch waits for a send slot
+		// must open its own row instead of mutating the already-due batch.
+		m.CancelResolvedAlert(second)
+		m.SendResolvedAlert(&alerts.ResolvedAlert{Alert: second, ResolvedTime: time.Now()})
+		synctest.Wait()
+		heldAfter := loadQuietReplay(t, q, held.ID)
+		require.Len(t, heldAfter.Alerts, 1)
+
+		// Once the 1-minute window resets, both recoveries deliver cleanly.
+		time.Sleep(65 * time.Second)
+		synctest.Wait()
+		require.Equal(t, int32(4), received.Load())
+		stats, err := q.GetQueueStats()
+		require.NoError(t, err)
+		require.Equal(t, 4, stats[string(QueueStatusSent)])
+		require.Zero(t, stats[string(QueueStatusPending)])
+		require.Zero(t, stats[string(QueueStatusDLQ)])
+	})
+}
+
+func TestDirectEmailStillReturnsLocalRateLimitErrorWhenWindowFull(t *testing.T) {
+	var received atomic.Int32
+	cleanupSMTP := installInMemorySMTPFixture(t, "smtp.example.test:25", &received)
+	defer cleanupSMTP()
+
+	m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
+	defer m.Stop()
+	cfg := EmailConfig{
+		Enabled:   true,
+		SMTPHost:  "smtp.example.test",
+		SMTPPort:  25,
+		From:      "pulse@example.test",
+		To:        []string{"ops@example.test"},
+		RateLimit: 1,
+	}
+	require.NoError(t, m.SetEmailConfig(cfg))
+
+	alert := quietReplayAlert("direct-email-limit", alerts.AlertLevelWarning, time.Now().Add(-time.Minute))
+	job := notificationDeliveryJob{
+		Type:        "email",
+		Event:       eventAlert,
+		Alerts:      []*alerts.Alert{alert},
+		EmailConfig: &cfg,
+	}
+	require.NoError(t, m.deliverNotificationJob(job))
+	require.Equal(t, int32(1), received.Load())
+
+	err := m.deliverNotificationJob(job)
+	require.Error(t, err)
+	var hold *webhookRateHold
+	require.False(t, errors.As(err, &hold), "direct email sends have no queue row to hold")
+	require.Equal(t, NotificationFailureRateLimited, ClassifyNotificationFailureError(err))
+	retryAfter, ok := RetryAfterFromError(err)
+	require.True(t, ok)
+	require.Greater(t, retryAfter, time.Duration(0))
+	require.Equal(t, int32(1), received.Load(), "rate-limited direct email must not dial SMTP")
 }

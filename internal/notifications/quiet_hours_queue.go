@@ -431,7 +431,7 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 				reason = "A later message says the same"
 				continue
 			}
-			if notif.Attempts == 0 && notif.Method != quietHoursReplayMethod && alert.QuietHoursReplayAfter(time.Time{}) == nil {
+			if notif.Attempts == 0 && notif.Method != quietHoursReplayMethod && (notif.LastError == nil || *notif.LastError != webhookRateHoldMessage) && alert.QuietHoursReplayAfter(time.Time{}) == nil {
 				kept = append(kept, alert) // It did not wait.
 				continue
 			}

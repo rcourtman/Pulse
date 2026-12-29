@@ -13,7 +13,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 )
 
-const webhookRateHoldMessage = "Waiting for the local webhook send limit"
+const webhookRateHoldMessage = "Waiting for the local send limit"
 
 type webhookRateHold struct{ retryAt time.Time }
 
