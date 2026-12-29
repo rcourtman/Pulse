@@ -324,6 +324,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   const {
     nodesWithOverrides: rawNodesWithOverrides,
     agentsWithOverrides: rawAgentsWithOverrides,
+    agentsTotal,
     agentDisksTotal,
     agentDisksWithOverrides: rawAgentDisksWithOverrides,
     agentDisksGroupedByAgent: rawAgentDisksGroupedByAgent,
@@ -679,7 +680,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
           matched: agentsWithOverrides().length,
           overrides: countOverrides(rawAgentsWithOverrides()),
           tab: 'systems',
-          total: props.agents?.length ?? 0,
+          total: agentsTotal?.() ?? props.agents?.length ?? 0,
         },
         {
           key: 'agentDisks',

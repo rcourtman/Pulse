@@ -10,7 +10,6 @@ import { formatTemperature } from '@/utils/temperature';
 import type { GroupHeaderMeta, Resource as TableResource } from '../tableTypes';
 import { ThresholdsDataInputs } from '../thresholdsResourceModel';
 import {
-  agentAlertResourceId,
   agentDiskResourceId,
   buildAgentHeaderMeta,
   buildMachineQualifiers,
@@ -20,12 +19,13 @@ import {
   hasThresholdDiff,
   hostActionId,
   hostOverrideIdCandidates,
-  hostScopedOverrideId,
+  machineOverrideIdentity,
   machineLabel,
   matchesThresholdResourceSearch,
   platformData,
   readRecord,
   readString,
+  thresholdMachines,
   uniqueIds,
 } from '../thresholdsResourceModel';
 
@@ -33,6 +33,16 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
   const { props, editingId, searchTerm } = inputs;
 
   const machineQualifiers = createMemo(() => buildMachineQualifiers(props.agents ?? []));
+
+  const machines = createMemo(() => thresholdMachines(props.agents ?? []));
+  const linkedMachines = createMemo(() => {
+    const nodeIds = new Set((props.nodes ?? []).map((node) => node.id));
+    return new Map(
+      machines()
+        .filter((machine) => nodeIds.has(machine.id))
+        .map((machine) => [machine.id, machineOverrideIdentity(machine)] as const),
+    );
+  });
 
   const nodesWithOverrides = createMemo<TableResource[]>((prev = []) => {
     if (editingId()) {
@@ -45,6 +55,9 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
     const nameOf = buildThresholdsNodeNames(props.nodes ?? []);
     const nodes = (props.nodes ?? []).map((node) => {
       const override = overridesMap.get(node.id);
+      const machine = linkedMachines().get(node.id);
+      const machineOverride =
+        machine && findOverrideByCandidates(overridesMap, machine.overrideIdCandidates);
       const data = platformData(node);
       const clusterName = (data?.clusterName as string | undefined) ?? undefined;
       const isClusterMember =
@@ -76,6 +89,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         // with its Pulse agent hands CPU, memory and disk to the agent, whose
         // alerts its Machines row shows against the agent's limits.
         alertResourceIds: uniqueIds(node.proxmox?.sourceId, node.id),
+        subtitle: machine ? (machineOverride ? 'Set in Machines' : 'Linked agent') : undefined,
         name: sanitizedName,
         displayName: sanitizedName,
         rawName: originalDisplayName,
@@ -105,22 +119,18 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
     return search ? nodes.filter((node) => matchesThresholdResourceSearch(node, search)) : nodes;
   }, []);
 
-  const agentsWithOverrides = createMemo<TableResource[]>((prev = []) => {
+  const allAgentsWithOverrides = createMemo<TableResource[]>((prev = []) => {
     if (editingId()) {
       return prev;
     }
 
-    const search = searchTerm().toLowerCase();
     const overridesMap = createOverridesMap(props.overrides());
-    const seen = new Set<string>();
-
-    const agents: TableResource[] = (props.agents ?? []).map((agentResource) => {
-      const bareIds = hostOverrideIdCandidates(agentResource);
-      const scopedIds = uniqueIds(...bareIds.map(hostScopedOverrideId));
-      const idCandidates = uniqueIds(...scopedIds, ...bareIds);
-      const rowId = bareIds[0] || agentResource.id;
-      const storageId = scopedIds[0] || hostScopedOverrideId(rowId);
-      const override = findOverrideByCandidates(overridesMap, idCandidates);
+    const seen = new Set((props.nodes ?? []).map((node) => node.id));
+    const agents: TableResource[] = machines().map((agentResource) => {
+      const identity = machineOverrideIdentity(agentResource);
+      const override = findOverrideByCandidates(overridesMap, identity.overrideIdCandidates);
+      const linked = linkedMachines().has(agentResource.id);
+      const inherited = linked && !override ? overridesMap.get(agentResource.id) : undefined;
       const note = typeof override?.note === 'string' ? override.note : undefined;
       const hasNote = Boolean(note && note.trim().length > 0);
       const hasCustomThresholds = hasThresholdDiff(
@@ -131,17 +141,13 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
       const data = platformData(agentResource);
       const agentData = readRecord(data?.agent);
 
-      idCandidates.forEach((candidate) => seen.add(candidate));
-      seen.add(rowId);
-      seen.add(storageId);
+      identity.overrideIdCandidates.forEach((candidate) => seen.add(candidate));
 
       return {
-        id: rowId,
-        alertResourceIds: [
-          agentAlertResourceId(
-            readString(agentResource.agent?.agentId) || hostActionId(agentResource),
-          ),
-        ],
+        ...identity,
+        alertResourceIds: [identity.overrideStorageId],
+        subtitle: inherited ? 'From Proxmox' : linked ? 'Linked to Proxmox' : undefined,
+        inheritedThresholds: inherited?.thresholds,
         name: displayName,
         displayName,
         rawName: agentResource.identity?.hostname ?? agentResource.name,
@@ -165,8 +171,6 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         disableConnectivity: override?.disableConnectivity || false,
         thresholds: override?.thresholds || {},
         defaults: props.agentDefaults,
-        overrideIdCandidates: idCandidates,
-        overrideStorageId: storageId,
         note,
       } satisfies TableResource;
     });
@@ -185,6 +189,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
           node: '',
           instance: '',
           status: 'unknown',
+          subtitle: 'No matching agent',
           hasOverride: true,
           disabled: override.disabled || false,
           disableConnectivity: override.disableConnectivity || false,
@@ -194,10 +199,16 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         } satisfies TableResource);
       });
 
+    return agents;
+  }, []);
+
+  const agentsWithOverrides = createMemo(() => {
+    const search = searchTerm().toLowerCase();
+    const agents = allAgentsWithOverrides();
     return search
       ? agents.filter((agent) => matchesThresholdResourceSearch(agent, search))
       : agents;
-  }, []);
+  });
 
   const allAgentDisksWithOverrides = createMemo<TableResource[]>((prev = []) => {
     if (editingId()) {
@@ -506,6 +517,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
   return {
     nodesWithOverrides,
     agentsWithOverrides,
+    agentsTotal: () => allAgentsWithOverrides().length,
     agentDisksTotal,
     agentDisksWithOverrides,
     agentDisksGroupedByAgent,

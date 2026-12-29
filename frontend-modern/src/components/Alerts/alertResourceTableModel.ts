@@ -68,6 +68,8 @@ export interface AlertResourceTableResourceLike {
   rawName?: string;
   qualifier?: string;
   type?: string;
+  /** Linked node limits apply only until a machine override is saved. Never seed a draft with them. */
+  inheritedThresholds?: AlertResourceThresholdMap;
   thresholds?: AlertResourceThresholdMap;
   defaults?: AlertResourceThresholdMap;
   note?: string;
@@ -567,7 +569,7 @@ export function getAlertResourceMetricDisplayValue(
     return fallback !== undefined ? fallback : 0;
   }
 
-  const liveValue = extract(resource.thresholds as Record<string, unknown> | undefined);
+  const liveValue = extract(resource.thresholds) ?? extract(resource.inheritedThresholds);
   if (liveValue !== undefined) {
     return liveValue;
   }
