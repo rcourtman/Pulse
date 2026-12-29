@@ -394,6 +394,7 @@ function App() {
     const hasSettingsAccess = createMemo(() =>
       sessionHasSettingsAccess(runtime.securityStatus()?.tokenScopes),
     );
+    const patrolShortcutVisible = () => !kioskMode() && hasSettingsAccess() && showsPatrolTab();
     const canReadUpdateStatus = createMemo(() =>
       sessionCanReadUpdateStatus(runtime.securityStatus()),
     );
@@ -520,7 +521,7 @@ function App() {
       // until the overlay opened over the next page.
       enabled: () => !runtime.needsAuth() && !isPublicRoute(),
       platformVisibility: platformNavigationVisibility,
-      patrolVisible: showsPatrolTab,
+      patrolVisible: patrolShortcutVisible,
       isShortcutsOpen: shortcutsOpen,
       isCommandPaletteOpen: commandPaletteOpen,
       onToggleShortcuts: () => {
@@ -650,7 +651,7 @@ function App() {
                           isOpen={shortcutsOpen()}
                           onClose={() => setShortcutsOpen(false)}
                           platformVisibility={platformNavigationVisibility}
-                          patrolVisible={showsPatrolTab}
+                          patrolVisible={patrolShortcutVisible}
                         />
                       </Show>
                       <Show when={commandPaletteOpen()}>

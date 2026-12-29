@@ -715,11 +715,21 @@ describe('the Patrol page header', () => {
     const status = screen.getByTestId('patrol-status');
     expect(status).toHaveTextContent('Patrol checked 4 things. 2 things need you.');
     fireEvent.click(screen.getByRole('button', { name: 'Look now' }));
-    await waitFor(() =>
-      expect(status).toHaveTextContent('Patrol checked 4 things. Nothing needs you.'),
-    );
+    await waitFor(() => expect(status).toHaveTextContent('Patrol checked 4 things. Last look'));
     expect(api.changePatrolRounds).toHaveBeenCalledWith({ now: true });
   });
+
+  it.each([undefined, 0, 1])(
+    'reports only the completed round when accepted issues leave no count and instructions are %s',
+    async (instructions) => {
+      const accepted = round().resources.filter((resource) => resource.resource_id === 'old');
+      await show(PatrolPageHeader, round({ attention: 0, resources: accepted, instructions }));
+      const status = screen.getByTestId('patrol-status');
+      expect(status).toHaveTextContent('Patrol checked 4 things. Last look');
+      expect(status).not.toHaveTextContent(/needs? you/);
+      expect(api.getPatrolObjectives).not.toHaveBeenCalled();
+    },
+  );
 
   it('offers to turn the checks back on', async () => {
     api.changePatrolRounds.mockResolvedValue(round());
@@ -935,7 +945,7 @@ describe('the shared round', () => {
       round({ completed_at: '2026-12-23T10:05:00Z', attention: 0, resources: [] }),
     );
     await patrolRoundsStore.refresh();
-    expect(status).toHaveTextContent('Nothing needs you.');
+    expect(status).toHaveTextContent('Patrol checked 4 things. Last look');
     expect(patrolRoundsStore.forResource('plex')).toBeUndefined();
   });
 

@@ -461,6 +461,20 @@ describe('AppLayout navigation icons', () => {
     onTestFinished(() => spy.mockRestore());
   };
 
+  it('hides Patrol from both navigation bars when the session cannot open it', () => {
+    onTestFinished(() => updateRuntimeDisplayFromResponse({}));
+    patrolFindingMockState.openCount = 1;
+    renderLayout([], '/docker/overview', undefined, ['monitoring:read', 'ai:execute']);
+    const tabs = () => screen.queryAllByRole('link', { name: /^Patrol\b/ });
+    expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument();
+    expect(tabs()).toHaveLength(0);
+
+    updateRuntimeDisplayFromResponse({ addedPages: { patrol: false, summary: false } });
+    expect(tabs()).toHaveLength(0);
+    updateRuntimeDisplayFromResponse({ addedPages: { patrol: true, summary: false } });
+    expect(tabs()).toHaveLength(0);
+  });
+
   it('gives Patrol no count where Summary lists what needs you', () => {
     patrolFindingMockState.openCount = 2;
     renderLayout();

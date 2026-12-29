@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "aa222f0298aa13709da3709e29cc4b38be7859dc",
+  "verified_at": "2026-12-29T00:26:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/components/shared/useCommandPaletteState.ts",
+    "frontend-modern/src/features/patrol/PatrolPageHeader.tsx",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "60ad2eb5767a3b9d9d92a602ef1967dbc5da7b4b64861a722290142979727709",
+    "frontend-modern/src/AppLayout.tsx": "b9cb180fe56370a848f1bb5e8fa1726c9d33c503dcb867ac5dc0420b5f8b89f5",
+    "frontend-modern/src/components/shared/useCommandPaletteState.ts": "dd524feca23769b58e8f66cb81e7784c5f3dee7d69faf16dea057d3699f6c90b",
+    "frontend-modern/src/features/patrol/PatrolPageHeader.tsx": "c31759781136dbdbab89d6db1125271dc35e9e16288b52b6eb26e94944225421",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx": "456ed1a5ca9441ba6510338471bf013766cb9b5977d82bb9c2cb935d445e02f3"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker/overview",
+    "/standalone/machines",
+    "/patrol",
+    "/patrol/protection",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Chromium with Vite on loopback and synthetic data. Light desktop and tablet, dark touch phone. Inspected pixels, accessible names, live status, focus, scrolling and clipping.",
+    "Fresh install with optional Patrol hidden or added, existing install, Summary present or absent, AI on or off. Full access, read-only settings access, restricted settings, monitoring only and kiosk.",
+    "First round, healthy, accepted, tripped, recovered, no instructions, missing reading, loading, failed read and retry. Checked stale zero and absent instruction counts before and after a refresh.",
+    "Watch only, round only, active finding, same and separate resources, mixed and off-page issues. Verified positive counts, badges, quiet round details and the Summary handoff.",
+    "Compared the resource drawer with the parent revision. Its existing alert link accessibility finding is outside the changed Patrol controls."
+  ],
+  "interactions": [
+    "Checked global navigation, direct links, shortcut help, g r and command search. In restricted and kiosk sessions, g r left the user in place and direct links still redirected. Authorized readers could open Patrol.",
+    "Followed Open Patrol by pointer, keyboard and touch. Watch-only warnings selected Your instructions and showed the affected watch and failure. Mixed and round warnings opened Overview. Expanded round details and inspected the resource drawer.",
+    "Switched workspace tabs by arrow key and pointer, followed resource and Summary links, used history and reloaded. Checked Tab, Shift+Tab, Escape, outside dismissal, focus return and live kiosk changes.",
+    "Kept focus on Open Patrol as live readings changed the destination. Observed timed failure and recovery, retried a synthetic 503 and revisited Overview before the next round. The header retained the checked count and last look without claiming a stale all-clear."
+  ]
+}

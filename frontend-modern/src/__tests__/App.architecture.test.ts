@@ -280,12 +280,12 @@ describe('App architecture', () => {
     expect(appStylesSource).not.toMatch(/patrol-look|data-patrol-sweep/);
   });
 
-  it('offers the shortcut to Patrol exactly where Patrol has a tab (#905)', () => {
-    // The rule is tested in patrolRounds.test.ts and the tab in
-    // AppLayout.test.tsx; these are the App-level and bootstrap wiring that no
-    // render test reaches.
-    expect(appSource).toContain('patrolVisible: showsPatrolTab');
-    expect(appSource).toContain('patrolVisible={showsPatrolTab}');
+  it('keeps the Patrol shortcut and its help behind the same page access and availability checks', () => {
+    expect(appSource).toMatch(
+      /const patrolShortcutVisible = \(\) =>\s*!kioskMode\(\) && hasSettingsAccess\(\) && showsPatrolTab\(\)/,
+    );
+    expect(appSource).toContain('patrolVisible: patrolShortcutVisible');
+    expect(appSource).toContain('patrolVisible={patrolShortcutVisible}');
     expect(appRuntimeStateSource).toContain(
       'aiAvailabilityStore.setEnabled(securityData?.sessionCapabilities?.assistantEnabled === true)',
     );
