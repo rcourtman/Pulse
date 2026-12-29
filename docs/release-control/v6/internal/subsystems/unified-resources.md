@@ -12305,3 +12305,9 @@ registries and cloned across registry copies and `StoragePoolView.ConsumerIDs()`
 `protected_by` and `stores_on` edges from `storage.consumerIds`, falling back to `storage.topConsumers` only
 when `storage.consumerIds` is absent. Proof: `storage_consumers_test.go`, `pbs_guest_attribution_test.go`,
 `topology_test.go`, `clone_test.go`, `clone_arena_test.go`, and `views_test.go`.
+
+On the frontend, `ResourceStorageMeta` (`frontend-modern/src/types/resource.ts`) and `useUnifiedResources`
+preserve `storage.consumerIds`, and `toPool` in `infrastructureMapModel.ts` builds `MapPool.consumerIds`
+from cleaned, deduplicated non-self entries in `storage.consumerIds`, falling back to `storage.topConsumers`
+only when `storage.consumerIds` is absent or contains no usable IDs. Proof:
+`infrastructureMapModel.test.ts` and `useUnifiedResources.test.ts`.

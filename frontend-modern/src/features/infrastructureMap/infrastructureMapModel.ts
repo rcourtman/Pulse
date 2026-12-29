@@ -2033,9 +2033,24 @@ const toPool = (resource: Resource, snapshot: MapSnapshot): MapPool => {
   const zfsState = poolZfsStateOf(resource);
   const rebuildInProgress = poolRebuildInProgressOf(resource);
   const zfsErrorCount = zfsErrorCountOf(resource);
-  const consumerIds = (resource.storage?.topConsumers ?? [])
-    .map((consumer) => clean(consumer.resourceId))
-    .filter(Boolean);
+  const selfId = clean(resource.id);
+  const explicitConsumerIds = [
+    ...new Set(
+      (resource.storage?.consumerIds ?? [])
+        .map((id) => clean(id))
+        .filter((id) => Boolean(id) && id !== selfId),
+    ),
+  ];
+  const consumerIds =
+    explicitConsumerIds.length > 0
+      ? explicitConsumerIds
+      : [
+          ...new Set(
+            (resource.storage?.topConsumers ?? [])
+              .map((consumer) => clean(consumer.resourceId))
+              .filter((id) => Boolean(id) && id !== selfId),
+          ),
+        ];
   const health = resolveMapHealth(resource, snapshot.liveSamplesExpired);
   const { attentionReasons, hasCollectionError } = collectResourceAttention(
     resource,
