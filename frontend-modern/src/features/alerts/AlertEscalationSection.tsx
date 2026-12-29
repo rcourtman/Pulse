@@ -1,34 +1,15 @@
-import { Index, Show, createSignal, createUniqueId } from 'solid-js';
+import { Index, Show, createEffect, createSignal, createUniqueId, on } from 'solid-js';
 
 import { controlClass, formHelpText } from '@/components/shared/Form';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import { Toggle } from '@/components/shared/Toggle';
 import {
   ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL,
-  ALERT_CONFIG_ESCALATION_ADD_LABEL,
-  ALERT_CONFIG_ESCALATION_AFTER_LABEL,
-  ALERT_CONFIG_ESCALATION_DELAY_RANGE_HINT,
-  ALERT_CONFIG_ESCALATION_DESCRIPTION,
-  ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP,
   ALERT_CONFIG_ESCALATION_DESTINATIONS_LOAD_ERROR_HELP,
   ALERT_CONFIG_ESCALATION_DESTINATIONS_LOADING_HELP,
-  ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED,
-  ALERT_CONFIG_ESCALATION_DESTINATION_REMOVED,
-  ALERT_CONFIG_ESCALATION_DESTINATION_UNAVAILABLE,
-  ALERT_CONFIG_ESCALATION_EMPTY_WARNING,
-  ALERT_CONFIG_ESCALATION_HELP,
-  ALERT_CONFIG_ESCALATION_MINUTES_SUFFIX,
-  ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP,
-  ALERT_CONFIG_ESCALATION_NOTIFY_LABEL,
   ALERT_CONFIG_ESCALATION_REMOVE_UNAVAILABLE_LABEL,
-  ALERT_CONFIG_ESCALATION_REPEAT_EVERY_LABEL,
-  ALERT_CONFIG_ESCALATION_REPEAT_HELP,
-  ALERT_CONFIG_ESCALATION_REPEAT_LABEL,
-  ALERT_CONFIG_ESCALATION_SORT_LABEL,
-  ALERT_CONFIG_ESCALATION_TITLE,
   ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL,
   getAlertConfigEscalationNotifyLabel,
-  getAlertConfigEscalationRemoveLabel,
   getAlertConfigToggleStatusLabel,
   getAlertEscalationLevelDestinationIssue,
   getAlertEscalationOrderingIssue,
@@ -62,7 +43,33 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
   const fieldIdPrefix = `alert-escalation-${createUniqueId()}`;
   const titleId = `${fieldIdPrefix}-title`;
   const [adjustmentNotice, setAdjustmentNotice] = createSignal<string | null>(null);
+  let applyingLocalAdjustment = false;
   const orderingIssue = () => getAlertEscalationOrderingIssue(props.escalation.levels);
+
+  createEffect(
+    on(
+      () =>
+        [
+          props.escalation.enabled,
+          props.escalation.repeatCritical,
+          props.escalation.repeatEvery,
+          props.escalation.levels.map((level) => level.after).join(','),
+        ] as const,
+      () => {
+        if (!applyingLocalAdjustment) setAdjustmentNotice(null);
+      },
+      { defer: true },
+    ),
+  );
+
+  const renderNotificationsLink = () => (
+    <a
+      href="/alerts/notifications"
+      class="inline-flex min-h-11 items-center rounded-xs text-xs font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
+    >
+      {ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL} →
+    </a>
+  );
 
   const handleAfterChange = (
     index: number,
@@ -72,7 +79,12 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
     const rawValue = event.currentTarget.value;
     const parsed = Number.parseInt(rawValue, 10);
     const clamped = clampEscalationDelayMinutes(parsed, fallbackAfter);
-    props.setEscalationAfter(index, rawValue);
+    applyingLocalAdjustment = true;
+    try {
+      props.setEscalationAfter(index, rawValue);
+    } finally {
+      applyingLocalAdjustment = false;
+    }
     event.currentTarget.value = String(clamped);
     setAdjustmentNotice(
       getAlertNumericClampNotice(
@@ -81,7 +93,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
         clamped,
         ESCALATION_DELAY_MIN_MINUTES,
         ESCALATION_DELAY_MAX_MINUTES,
-        ALERT_CONFIG_ESCALATION_MINUTES_SUFFIX,
+        'min',
       ),
     );
   };
@@ -90,16 +102,21 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
     const rawValue = event.currentTarget.value;
     const parsed = Number.parseInt(rawValue, 10);
     const clamped = clampEscalationDelayMinutes(parsed, props.escalation.repeatEvery);
-    props.setEscalationRepeatEvery(rawValue);
+    applyingLocalAdjustment = true;
+    try {
+      props.setEscalationRepeatEvery(rawValue);
+    } finally {
+      applyingLocalAdjustment = false;
+    }
     event.currentTarget.value = String(clamped);
     setAdjustmentNotice(
       getAlertNumericClampNotice(
-        ALERT_CONFIG_ESCALATION_REPEAT_EVERY_LABEL,
+        'Repeat every',
         rawValue,
         clamped,
         ESCALATION_DELAY_MIN_MINUTES,
         ESCALATION_DELAY_MAX_MINUTES,
-        ALERT_CONFIG_ESCALATION_MINUTES_SUFFIX,
+        'min',
       ),
     );
   };
@@ -107,12 +124,15 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
   return (
     <SettingsPanel
       titleId={titleId}
-      title={ALERT_CONFIG_ESCALATION_TITLE}
-      description={ALERT_CONFIG_ESCALATION_DESCRIPTION}
+      title="Alert escalation"
+      description="Notify additional contacts for persistent issues."
       action={
         <Toggle
           checked={props.escalation.enabled}
-          onChange={(event) => props.setEscalationEnabled(event.currentTarget.checked)}
+          onChange={(event) => {
+            setAdjustmentNotice(null);
+            props.setEscalationEnabled(event.currentTarget.checked);
+          }}
           containerClass="sm:self-start"
           ariaLabelledBy={titleId}
           label={
@@ -126,13 +146,14 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
     >
       <Show when={props.escalation.enabled}>
         <div class="space-y-3">
-          <p class={formHelpText}>{ALERT_CONFIG_ESCALATION_HELP}</p>
+          <p class={formHelpText}>Define escalation levels for unresolved alerts:</p>
           <Show when={props.escalation.levels.length === 0}>
             <p
               role="status"
               class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
             >
-              {ALERT_CONFIG_ESCALATION_EMPTY_WARNING}
+              No escalation levels configured yet. Add at least one level below or disable
+              escalation.
             </p>
           </Show>
           <Show when={orderingIssue()}>
@@ -145,10 +166,13 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                 <Show when={issue().kind === 'out-of-order' && props.sortEscalationLevelsByDelay}>
                   <button
                     type="button"
-                    onClick={() => props.sortEscalationLevelsByDelay?.()}
+                    onClick={() => {
+                      setAdjustmentNotice(null);
+                      props.sortEscalationLevelsByDelay?.();
+                    }}
                     class="inline-flex min-h-11 items-center rounded-md border border-amber-400 bg-surface px-2.5 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:border-amber-700 dark:text-amber-100 dark:hover:bg-amber-900/40 dark:focus-visible:ring-offset-surface"
                   >
-                    {ALERT_CONFIG_ESCALATION_SORT_LABEL}
+                    Sort levels by delay
                   </button>
                 </Show>
               </div>
@@ -169,7 +193,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
           <Index each={props.escalation.levels}>
             {(level, index) => {
               const levelNumber = () => index + 1;
-              const removeLabel = () => getAlertConfigEscalationRemoveLabel(levelNumber());
+              const removeLabel = () => `Remove escalation level ${levelNumber()}`;
               const afterId = () => `${fieldIdPrefix}-after-${index}`;
               const destinationsId = () => `${fieldIdPrefix}-destinations-${index}`;
               const destinationsStatus = () =>
@@ -193,7 +217,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                   .filter((id) => !configuredDestinationIds().has(id))
                   .map((id) => ({
                     id,
-                    label: `${ALERT_CONFIG_ESCALATION_DESTINATION_UNAVAILABLE} (${id})`,
+                    label: `Unavailable destination (${id})`,
                     kind: (id === 'email'
                       ? 'email'
                       : id === 'apprise'
@@ -226,7 +250,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                       <label for={afterId()} class="text-xs font-medium text-muted">
-                        {ALERT_CONFIG_ESCALATION_AFTER_LABEL}
+                        After
                       </label>
                       <input
                         id={afterId()}
@@ -237,15 +261,10 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                         onChange={(event) => handleAfterChange(index, level().after, event)}
                         class={`${controlClass('px-2 py-1 text-sm')} w-20 max-w-20`}
                       />
-                      <span class="text-xs text-muted">
-                        {ALERT_CONFIG_ESCALATION_MINUTES_SUFFIX} (
-                        {ALERT_CONFIG_ESCALATION_DELAY_RANGE_HINT})
-                      </span>
+                      <span class="text-xs text-muted">min (5–180 min)</span>
                     </div>
                     <fieldset id={destinationsId()} class="space-y-2">
-                      <legend class="text-xs font-medium text-muted">
-                        {ALERT_CONFIG_ESCALATION_NOTIFY_LABEL}
-                      </legend>
+                      <legend class="text-xs font-medium text-muted">Notify</legend>
                       <Show
                         when={destinationsStatus() === 'ready'}
                         fallback={
@@ -264,14 +283,10 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                           fallback={
                             <div class="space-y-2">
                               <p class={formHelpText}>
-                                {ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP}
+                                No notification destinations are configured yet. Add a destination
+                                in Notifications to target specific channels.
                               </p>
-                              <a
-                                href="/alerts/notifications"
-                                class="inline-flex min-h-11 items-center rounded-xs text-xs font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
-                              >
-                                {ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL} →
-                              </a>
+                              {renderNotificationsLink()}
                             </div>
                           }
                         >
@@ -301,12 +316,12 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                                     </span>
                                     <Show when={destination().removed}>
                                       <span class="ml-auto shrink-0 rounded-sm border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                                        {ALERT_CONFIG_ESCALATION_DESTINATION_REMOVED}
+                                        removed
                                       </span>
                                     </Show>
                                     <Show when={!destination().removed && !destination().enabled}>
                                       <span class="ml-auto shrink-0 text-xs text-muted">
-                                        {ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED}
+                                        disabled
                                       </span>
                                     </Show>
                                   </label>
@@ -359,25 +374,26 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                                     </button>
                                   </Show>
                                   <Show when={issue().kind !== 'has-removed'}>
-                                    <a
-                                      href="/alerts/notifications"
-                                      class="inline-flex min-h-11 items-center rounded-xs text-xs font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
-                                    >
-                                      {ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL} →
-                                    </a>
+                                    {renderNotificationsLink()}
                                   </Show>
                                 </div>
                               </div>
                             )}
                           </Show>
-                          <p class={formHelpText}>{ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP}</p>
+                          <p class={formHelpText}>
+                            Choose the exact destinations for this level. Disabled destinations
+                            remain selected but will not receive alerts until they are enabled.
+                          </p>
                         </Show>
                       </Show>
                     </fieldset>
                   </div>
                   <button
                     type="button"
-                    onClick={() => props.removeEscalationLevel(index)}
+                    onClick={() => {
+                      setAdjustmentNotice(null);
+                      props.removeEscalationLevel(index);
+                    }}
                     class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md p-1.5 text-red-600 transition-colors hover:bg-red-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 sm:min-w-0 dark:text-red-400 dark:hover:bg-red-900/25 dark:focus-visible:ring-offset-surface"
                     title={removeLabel()}
                     aria-label={removeLabel()}
@@ -406,10 +422,13 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
             <div class="space-y-3 rounded-md border border-border bg-surface p-3">
               <Toggle
                 checked={props.escalation.repeatCritical}
-                onChange={(event) => props.setEscalationRepeatCritical(event.currentTarget.checked)}
+                onChange={(event) => {
+                  if (!event.currentTarget.checked) setAdjustmentNotice(null);
+                  props.setEscalationRepeatCritical(event.currentTarget.checked);
+                }}
                 label={
                   <span class="text-sm font-medium text-base-content">
-                    {ALERT_CONFIG_ESCALATION_REPEAT_LABEL}
+                    Repeat critical escalation until acknowledged
                   </span>
                 }
               />
@@ -419,7 +438,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                     for={`${fieldIdPrefix}-repeat-every`}
                     class="text-xs font-medium text-muted"
                   >
-                    {ALERT_CONFIG_ESCALATION_REPEAT_EVERY_LABEL}
+                    Repeat every
                   </label>
                   <input
                     id={`${fieldIdPrefix}-repeat-every`}
@@ -430,19 +449,22 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                     onChange={handleRepeatEveryChange}
                     class={`${controlClass('px-2 py-1 text-sm')} w-20 max-w-20`}
                   />
-                  <span class="text-xs text-muted">
-                    {ALERT_CONFIG_ESCALATION_MINUTES_SUFFIX} (
-                    {ALERT_CONFIG_ESCALATION_DELAY_RANGE_HINT})
-                  </span>
+                  <span class="text-xs text-muted">min (5–180 min)</span>
                 </div>
               </Show>
-              <p class={formHelpText}>{ALERT_CONFIG_ESCALATION_REPEAT_HELP}</p>
+              <p class={formHelpText}>
+                After the final level, repeat critical alerts at this interval. Repeats stop when
+                the alert is acknowledged, resolved, snoozed, or notifications are paused.
+              </p>
             </div>
           </Show>
 
           <button
             type="button"
-            onClick={props.addEscalationLevel}
+            onClick={() => {
+              setAdjustmentNotice(null);
+              props.addEscalationLevel();
+            }}
             class="flex min-h-11 w-full items-center justify-center gap-2 rounded-md border-2 border-dashed border-border py-2 text-sm text-muted transition-all hover:border-slate-400 hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface"
           >
             <svg
@@ -459,7 +481,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                 d="M12 6v6m0 0v6m0-6h6m-6 0H6"
               />
             </svg>
-            {ALERT_CONFIG_ESCALATION_ADD_LABEL}
+            Add Escalation Level
           </button>
         </div>
       </Show>

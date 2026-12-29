@@ -1,113 +1,26 @@
 import { getAllFilterOptionLabel } from '@/components/shared/filterOptionPresentation';
 
 export const ALERT_CONFIG_UNSAVED_CHANGES = 'You have unsaved changes';
-export const ALERT_CONFIG_SAVE_CHANGES = 'Save Changes';
-const ALERT_CONFIG_SAVING = 'Saving…';
-const ALERT_CONFIG_NEWER_CHANGES_UNSAVED =
-  'Settings from this save were accepted. Your newer changes are still unsaved.';
-export const ALERT_CONFIG_RESET_DEFAULTS = 'Reset to defaults';
-export const ALERT_CONFIG_RESET_DEFAULTS_TITLE =
-  'Restore quiet hours, cooldown, grouping, delivery, and escalation settings to their defaults';
-const ALERT_CONFIG_LEAVE_CONFIRMATION =
-  'You have unsaved changes that will be lost. Discard changes and leave?';
-
-export const ALERT_CONFIG_QUIET_HOURS_TITLE = 'Quiet hours';
-export const ALERT_CONFIG_QUIET_HOURS_DESCRIPTION = 'Hold non-critical notifications.';
-export const ALERT_CONFIG_QUIET_HOURS_START_TIME_LABEL = 'Start time';
-export const ALERT_CONFIG_QUIET_HOURS_END_TIME_LABEL = 'End time';
-export const ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL = 'Timezone';
 export const ALERT_CONFIG_COOLDOWN_TITLE = 'Alert cooldown';
-export const ALERT_CONFIG_COOLDOWN_DESCRIPTION = 'How often open alerts repeat.';
 export const ALERT_CONFIG_COOLDOWN_PERIOD_LABEL = 'Cooldown period';
-export const ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX = 'minutes';
-export const ALERT_CONFIG_COOLDOWN_PERIOD_HELP =
-  '5 to 120 minutes. Repeats usage and temperature alerts. Others, such as RAID or offline, are sent once.';
 export const ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL = 'Max alerts / hour';
-export const ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX = 'alerts';
-export const ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP = '1 to 10, for each metric on each resource.';
-export const ALERT_CONFIG_GROUPING_TITLE = 'Smart grouping';
-export const ALERT_CONFIG_GROUPING_DESCRIPTION = 'Bundle similar alerts together.';
-export const ALERT_CONFIG_GROUPING_WINDOW_LABEL = 'Grouping window';
 export const ALERT_CONFIG_GROUPING_WINDOW_HELP =
   'Alerts within this window are grouped together. Set to 0 to send immediately.';
-export const ALERT_CONFIG_GROUPING_STRATEGY_LABEL = 'Grouping strategy';
-export const ALERT_CONFIG_GROUPING_BY_NODE = 'By node';
-export const ALERT_CONFIG_GROUPING_BY_GUEST = 'By workload';
-const ALERT_CONFIG_QUIET_HOUR_SUPPRESS_OPTIONS = [
-  {
-    key: 'performance',
-    label: 'Performance alerts',
-    description: 'CPU, memory, disk, network, temperature, and sensor thresholds stay quiet.',
-  },
-  {
-    key: 'storage',
-    label: 'Storage alerts',
-    description: 'Silence storage usage, disk health, RAID, ZFS, backup age, and snapshot age.',
-  },
-  {
-    key: 'offline',
-    label: 'Offline & power state',
-    description: 'Hold connectivity and power-off notifications even when no backup is running.',
-  },
-] as const;
 export const ALERT_CONFIG_RECOVERY_TITLE = 'Recovery notifications';
-export const ALERT_CONFIG_RECOVERY_DESCRIPTION =
-  'Send a follow-up when an alert returns to normal.';
-export const ALERT_CONFIG_ESCALATION_TITLE = 'Alert escalation';
-export const ALERT_CONFIG_ESCALATION_DESCRIPTION =
-  'Notify additional contacts for persistent issues.';
-export const ALERT_CONFIG_DELIVERY_TITLE = 'Initial delivery';
-export const ALERT_CONFIG_DELIVERY_DESCRIPTION =
-  'Choose where firing and recovery notifications are sent.';
-export const ALERT_CONFIG_DELIVERY_TARGET_LABEL = 'Send initial alerts to';
-export const ALERT_CONFIG_DELIVERY_HELP =
-  'Escalation levels can use a different destination for persistent alerts.';
-export const ALERT_CONFIG_DELIVERY_SWITCH_ALL_LABEL = 'Switch to All channels';
 export const ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL = 'Open Notifications';
-export const ALERT_CONFIG_ESCALATION_HELP = 'Define escalation levels for unresolved alerts:';
-export const ALERT_CONFIG_ESCALATION_AFTER_LABEL = 'After';
-export const ALERT_CONFIG_ESCALATION_NOTIFY_LABEL = 'Notify';
-export const ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP =
-  'Choose the exact destinations for this level. Disabled destinations remain selected but will not receive alerts until they are enabled.';
-export const ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED = 'disabled';
-export const ALERT_CONFIG_ESCALATION_DESTINATION_REMOVED = 'removed';
-export const ALERT_CONFIG_ESCALATION_DESTINATION_UNAVAILABLE = 'Unavailable destination';
 export const ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL = 'Use enabled destinations';
 export const ALERT_CONFIG_ESCALATION_REMOVE_UNAVAILABLE_LABEL = 'Remove unavailable';
 export const ALERT_CONFIG_ESCALATION_DESTINATIONS_LOADING_HELP =
   'Loading notification destinations… Existing escalation targets are preserved.';
 export const ALERT_CONFIG_ESCALATION_DESTINATIONS_LOAD_ERROR_HELP =
   'Notification destinations could not be loaded. Reload settings to edit exact targets. Existing escalation targets are preserved.';
-export const ALERT_CONFIG_ESCALATION_REPEAT_LABEL = 'Repeat critical escalation until acknowledged';
-export const ALERT_CONFIG_ESCALATION_REPEAT_HELP =
-  'After the final level, repeat critical alerts at this interval. Repeats stop when the alert is acknowledged, resolved, snoozed, or notifications are paused.';
-export const ALERT_CONFIG_ESCALATION_REPEAT_EVERY_LABEL = 'Repeat every';
-export const ALERT_CONFIG_ESCALATION_MINUTES_SUFFIX = 'min';
-export const ALERT_CONFIG_ESCALATION_NOTIFY_EMAIL = 'Email';
-export const ALERT_CONFIG_ESCALATION_NOTIFY_WEBHOOKS = 'Webhooks';
-export const ALERT_CONFIG_ESCALATION_NOTIFY_APPRISE = 'Apprise';
-export const ALERT_CONFIG_ESCALATION_NOTIFY_ALL = getAllFilterOptionLabel('channels');
-const ALERT_CONFIG_ESCALATION_REMOVE_TITLE = 'Remove escalation level';
-export const ALERT_CONFIG_ESCALATION_ADD_LABEL = 'Add Escalation Level';
-export const ALERT_CONFIG_ESCALATION_SORT_LABEL = 'Sort levels by delay';
-export const ALERT_CONFIG_ESCALATION_DELAY_RANGE_HINT = '5–180 min';
-export const ALERT_CONFIG_ESCALATION_EMPTY_WARNING =
-  'No escalation levels configured yet. Add at least one level below or disable escalation.';
-export const ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP =
-  'No notification destinations are configured yet. Add a destination in Notifications to target specific channels.';
 export const ALERT_CONFIG_DISCARDED_SUCCESS = 'Changes discarded';
 export const ALERT_CONFIG_RELOAD_FAILURE = 'Failed to reload configuration';
 export const ALERT_CONFIG_LOAD_ERROR =
   'Saved alert settings could not be loaded. Reload them before editing or saving.';
 export const ALERT_CONFIG_LOADING = 'Loading saved alert settings…';
 export const ALERT_CONFIG_RELOAD_LABEL = 'Reload settings';
-export const ALERT_CONFIG_SAVE_SUCCESS = 'Configuration saved successfully!';
 export const ALERT_CONFIG_SAVE_FAILURE = 'Failed to save configuration';
-export const ALERT_CONFIG_DISCARD_LABEL = 'Discard';
-export const ALERT_CONFIG_DISCARDING_LABEL = 'Discarding...';
-
-export const ALERT_CONFIG_TOGGLE_ENABLED = 'Enabled';
-export const ALERT_CONFIG_TOGGLE_DISABLED = 'Disabled';
 
 export function getBackupAlertPreviewLabel(count: number): string {
   return count === 1
@@ -116,7 +29,7 @@ export function getBackupAlertPreviewLabel(count: number): string {
 }
 
 export function getAlertConfigSaveChangesLabel(isSaving = false) {
-  return isSaving ? ALERT_CONFIG_SAVING : ALERT_CONFIG_SAVE_CHANGES;
+  return isSaving ? 'Saving…' : 'Save Changes';
 }
 
 export const isAlertsConfigurationPath = (pathname: string): boolean => {
@@ -154,11 +67,11 @@ export function shouldConfirmAlertsLeave(
 }
 
 export function getAlertConfigLeaveConfirmation() {
-  return ALERT_CONFIG_LEAVE_CONFIRMATION;
+  return 'You have unsaved changes that will be lost. Discard changes and leave?';
 }
 
 export function getAlertConfigToggleStatusLabel(enabled: boolean) {
-  return enabled ? ALERT_CONFIG_TOGGLE_ENABLED : ALERT_CONFIG_TOGGLE_DISABLED;
+  return enabled ? 'Enabled' : 'Disabled';
 }
 
 const QUIET_DAY_SHORT_LABELS: ReadonlyArray<{
@@ -233,33 +146,27 @@ export function getAlertConfigGroupingWindowBadge(windowMinutes: number) {
     .join(' ');
 }
 
-export function getAlertConfigEscalationRemoveLabel(levelNumber: number) {
-  return `${ALERT_CONFIG_ESCALATION_REMOVE_TITLE} ${levelNumber}`;
-}
-
 export function getAlertConfigEscalationNotifyLabel(type: 'email' | 'webhook' | 'apprise' | 'all') {
   switch (type) {
     case 'email':
-      return ALERT_CONFIG_ESCALATION_NOTIFY_EMAIL;
+      return 'Email';
     case 'webhook':
-      return ALERT_CONFIG_ESCALATION_NOTIFY_WEBHOOKS;
+      return 'Webhooks';
     case 'apprise':
-      return ALERT_CONFIG_ESCALATION_NOTIFY_APPRISE;
+      return 'Apprise';
     default:
-      return ALERT_CONFIG_ESCALATION_NOTIFY_ALL;
+      return getAllFilterOptionLabel('channels');
   }
 }
 
 export function getAlertConfigSaveSuccess(hasNewerChanges = false) {
-  return hasNewerChanges ? ALERT_CONFIG_NEWER_CHANGES_UNSAVED : ALERT_CONFIG_SAVE_SUCCESS;
+  return hasNewerChanges
+    ? 'Settings from this save were accepted. Your newer changes are still unsaved.'
+    : 'Configuration saved successfully!';
 }
 
 export function getAlertConfigDiscardLabel(isReloading: boolean) {
-  return isReloading ? ALERT_CONFIG_DISCARDING_LABEL : ALERT_CONFIG_DISCARD_LABEL;
-}
-
-export function getAlertConfigQuietHourSuppressOptions() {
-  return ALERT_CONFIG_QUIET_HOUR_SUPPRESS_OPTIONS;
+  return isReloading ? 'Discarding...' : 'Discard';
 }
 
 interface AlertInitialDeliveryWarning {

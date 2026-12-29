@@ -46,6 +46,11 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
   patrolWatchStore.use();
   const now = useRelativeTimeNow();
   const alerts = useAlertsActivation();
+  const renderNotificationsLink = (label: string) => (
+    <a href="/alerts/notifications" class={LINK_CLASS}>
+      {label}
+    </a>
+  );
   const [text, setText] = createSignal('');
   const [parts, setParts] = createSignal<PatrolInstructionPart[] | null>(null);
   const [busy, setBusy] = createSignal(false);
@@ -381,17 +386,11 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
               fallback={
                 <>
                   Notifications are off, so Patrol only shows problems here.{' '}
-                  <a href="/alerts/destinations" class={LINK_CLASS}>
-                    Turn them on
-                  </a>
+                  {renderNotificationsLink('Turn them on')}
                 </>
               }
             >
-              Patrol tells you the same way as{' '}
-              <a href="/alerts/destinations" class={LINK_CLASS}>
-                your other alerts
-              </a>
-              .
+              Patrol tells you the same way as {renderNotificationsLink('your other alerts')}.
             </Show>
           </p>
         </Show>

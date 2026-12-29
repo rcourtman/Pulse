@@ -4,12 +4,7 @@ import { formHelpText } from '@/components/shared/Form';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import {
-  ALERT_CONFIG_DELIVERY_DESCRIPTION,
-  ALERT_CONFIG_DELIVERY_HELP,
   ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL,
-  ALERT_CONFIG_DELIVERY_SWITCH_ALL_LABEL,
-  ALERT_CONFIG_DELIVERY_TARGET_LABEL,
-  ALERT_CONFIG_DELIVERY_TITLE,
   getAlertConfigEscalationNotifyLabel,
   getAlertInitialDeliveryWarning,
 } from '@/utils/alertConfigPresentation';
@@ -28,13 +23,13 @@ export function AlertDeliveryRoutingSection(props: AlertDeliveryRoutingSectionPr
 
   return (
     <SettingsPanel
-      title={ALERT_CONFIG_DELIVERY_TITLE}
-      description={ALERT_CONFIG_DELIVERY_DESCRIPTION}
+      title="Initial delivery"
+      description="Choose where firing and recovery notifications are sent."
     >
       <div class="space-y-3">
         <FormSelect
           id={fieldId}
-          label={ALERT_CONFIG_DELIVERY_TARGET_LABEL}
+          label="Send initial alerts to"
           value={props.initialNotify}
           onChange={(event) =>
             props.setInitialNotifyTarget(event.currentTarget.value as NotificationDeliveryTarget)
@@ -59,7 +54,7 @@ export function AlertDeliveryRoutingSection(props: AlertDeliveryRoutingSectionPr
                     onClick={() => props.setInitialNotifyTarget('all')}
                     class="inline-flex min-h-11 items-center rounded-md border border-amber-400 bg-surface px-2.5 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:border-amber-700 dark:text-amber-100 dark:hover:bg-amber-900/40 dark:focus-visible:ring-offset-surface"
                   >
-                    {ALERT_CONFIG_DELIVERY_SWITCH_ALL_LABEL}
+                    Switch to All channels
                   </button>
                 </Show>
                 <a
@@ -72,7 +67,9 @@ export function AlertDeliveryRoutingSection(props: AlertDeliveryRoutingSectionPr
             </div>
           )}
         </Show>
-        <p class={formHelpText}>{ALERT_CONFIG_DELIVERY_HELP}</p>
+        <p class={formHelpText}>
+          Escalation levels can use a different destination for persistent alerts.
+        </p>
       </div>
     </SettingsPanel>
   );

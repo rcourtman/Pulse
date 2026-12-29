@@ -1,16 +1,11 @@
-import { Show, createSignal, createUniqueId } from 'solid-js';
+import { Show, createEffect, createSignal, createUniqueId, on } from 'solid-js';
 
 import { controlClass, formHelpText, formField, labelClass } from '@/components/shared/Form';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import { Toggle } from '@/components/shared/Toggle';
 import {
-  ALERT_CONFIG_COOLDOWN_DESCRIPTION,
-  ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP,
   ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL,
-  ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX,
-  ALERT_CONFIG_COOLDOWN_PERIOD_HELP,
   ALERT_CONFIG_COOLDOWN_PERIOD_LABEL,
-  ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX,
   ALERT_CONFIG_COOLDOWN_TITLE,
   getAlertConfigToggleStatusLabel,
   getAlertNumericClampNotice,
@@ -41,12 +36,28 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
     maxAlerts: `${fieldIdPrefix}-max-alerts`,
   };
   const [adjustmentNotice, setAdjustmentNotice] = createSignal<string | null>(null);
+  let applyingLocalAdjustment = false;
+
+  createEffect(
+    on(
+      () => [props.cooldown.enabled, props.cooldown.minutes, props.cooldown.maxAlerts] as const,
+      () => {
+        if (!applyingLocalAdjustment) setAdjustmentNotice(null);
+      },
+      { defer: true },
+    ),
+  );
 
   const handleMinutesChange = (event: Event & { currentTarget: HTMLInputElement }) => {
     const rawValue = event.currentTarget.value;
     const parsed = Number.parseInt(rawValue, 10);
     const clamped = Number.isNaN(parsed) ? props.cooldown.minutes : clampCooldownMinutes(parsed);
-    props.setCooldownMinutes(rawValue);
+    applyingLocalAdjustment = true;
+    try {
+      props.setCooldownMinutes(rawValue);
+    } finally {
+      applyingLocalAdjustment = false;
+    }
     // Sync DOM value explicitly when clamping returns the already-stored bound.
     event.currentTarget.value = String(clamped);
     setAdjustmentNotice(
@@ -56,7 +67,7 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
         clamped,
         COOLDOWN_MIN_MINUTES,
         COOLDOWN_MAX_MINUTES,
-        ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX,
+        'minutes',
       ),
     );
   };
@@ -65,7 +76,12 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
     const rawValue = event.currentTarget.value;
     const parsed = Number.parseInt(rawValue, 10);
     const clamped = Number.isNaN(parsed) ? props.cooldown.maxAlerts : clampMaxAlertsPerHour(parsed);
-    props.setCooldownMaxAlerts(rawValue);
+    applyingLocalAdjustment = true;
+    try {
+      props.setCooldownMaxAlerts(rawValue);
+    } finally {
+      applyingLocalAdjustment = false;
+    }
     event.currentTarget.value = String(clamped);
     setAdjustmentNotice(
       getAlertNumericClampNotice(
@@ -74,7 +90,7 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
         clamped,
         MAX_ALERTS_MIN,
         MAX_ALERTS_MAX,
-        ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX,
+        'alerts',
       ),
     );
   };
@@ -83,7 +99,7 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
     <SettingsPanel
       titleId={fieldIds.title}
       title={ALERT_CONFIG_COOLDOWN_TITLE}
-      description={ALERT_CONFIG_COOLDOWN_DESCRIPTION}
+      description="How often open alerts repeat."
       action={
         <Toggle
           checked={props.cooldown.enabled}
@@ -123,10 +139,13 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
                   class={controlClass('pr-16')}
                 />
                 <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">
-                  {ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX}
+                  minutes
                 </span>
               </div>
-              <p class={`${formHelpText} mt-1`}>{ALERT_CONFIG_COOLDOWN_PERIOD_HELP}</p>
+              <p class={`${formHelpText} mt-1`}>
+                5 to 120 minutes. Repeats usage and temperature alerts. Others, such as RAID or
+                offline, are sent once.
+              </p>
             </div>
 
             <div class={formField}>
@@ -147,10 +166,10 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
                   class={controlClass('pr-16')}
                 />
                 <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">
-                  {ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX}
+                  alerts
                 </span>
               </div>
-              <p class={`${formHelpText} mt-1`}>{ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP}</p>
+              <p class={`${formHelpText} mt-1`}>1 to 10, for each metric on each resource.</p>
             </div>
           </div>
 
