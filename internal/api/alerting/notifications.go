@@ -311,21 +311,21 @@ func (h *NotificationHandlers) UpdateEmailConfig(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if refuseTenantSMTPServer(w, r, config) {
-		return
-	}
-	config.OutboundPolicy = securityutil.ConnectionOutboundPolicyForContext(r.Context())
-
 	monitor := h.requireConfiguredMonitor(w, r)
 	if monitor == nil {
 		return
 	}
 	manager := monitor.GetNotificationManager()
 	existingConfig := manager.GetEmailConfig()
-	if existingConfig.OutboundPolicy == "" && notifications.SameSMTPServer(existingConfig, config) {
+	if keepsInstanceManagedSMTPServer(existingConfig, config) {
 		// An organization's administrator who edits recipients or wording
 		// leaves an instance-managed server as it was, as for Proxmox.
 		config.OutboundPolicy = ""
+	} else {
+		if refuseTenantSMTPServer(w, r, config) {
+			return
+		}
+		config.OutboundPolicy = securityutil.ConnectionOutboundPolicyForContext(r.Context())
 	}
 
 	// If password is empty, preserve the existing password only for the same destination
@@ -406,6 +406,12 @@ func redactAppriseConfig(config notifications.AppriseConfig) appriseConfigRespon
 	response := appriseConfigResponse{AppriseConfig: config, HasAPIKey: config.APIKey != ""}
 	response.APIKey = ""
 	return response
+}
+
+func keepsInstanceManagedSMTPServer(saved, requested notifications.EmailConfig) bool {
+	return saved.OutboundPolicy == "" &&
+		strings.TrimSpace(saved.SMTPHost) != "" &&
+		notifications.SameSMTPServer(saved, requested)
 }
 
 // refuseTenantSMTPServer answers 403 when an organization administrator
@@ -1087,14 +1093,21 @@ func (h *NotificationHandlers) TestNotification(w http.ResponseWriter, r *http.R
 			http.Error(w, fmt.Sprintf("Invalid email config: %v", err), http.StatusBadRequest)
 			return
 		}
-		if refuseTenantSMTPServer(w, r, emailConfig) {
-			return
-		}
 		emailConfig.OutboundPolicy = securityutil.ConnectionOutboundPolicyForContext(r.Context())
+		var savedConfig notifications.EmailConfig
+		if emailConfig.OutboundPolicy != "" || emailConfig.Password == "" {
+			savedConfig = monitor.GetNotificationManager().GetEmailConfig()
+		}
+		if emailConfig.OutboundPolicy != "" {
+			if keepsInstanceManagedSMTPServer(savedConfig, emailConfig) {
+				emailConfig.OutboundPolicy = ""
+			} else if refuseTenantSMTPServer(w, r, emailConfig) {
+				return
+			}
+		}
 
 		// If password is empty, use the saved password only for the same destination
 		if emailConfig.Password == "" {
-			savedConfig := monitor.GetNotificationManager().GetEmailConfig()
 			keepPassword, err := allowPreservingSavedSMTPDestination(emailConfig, savedConfig)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
@@ -1335,49 +1348,31 @@ func (h *NotificationHandlers) GetNotificationHealth(w http.ResponseWriter, r *h
 		failureClassesAvailable = true
 	}
 
-	queueStats := make(map[string]interface{})
-	stats, err := manager.GetQueueStats()
-	if err != nil {
+	queueStats := map[string]interface{}{
+		"completed_retention_days":        completedQueueRetentionDays,
+		"dead_letter_retention_days":      deadLetterQueueRetentionDays,
+		"counts_are_retention_bounded":    true,
+		"retry_attempts_affect_health":    true,
+		"terminal_failures_affect_health": true,
+		"failure_classes_7d":              failureClasses,
+		"failure_classes_available":       failureClassesAvailable,
+		"failure_class_window_days":       completedQueueRetentionDays,
+	}
+	if stats, err := manager.GetQueueStats(); err != nil {
 		log.Warn().Err(err).Msg("Failed to get queue stats for health check")
-		queueStats = map[string]interface{}{
-			"healthy":                         false,
-			"status":                          "unavailable",
-			"attention_required":              0,
-			"reason_codes":                    []string{"queue_stats_unavailable"},
-			"completed_retention_days":        completedQueueRetentionDays,
-			"dead_letter_retention_days":      deadLetterQueueRetentionDays,
-			"counts_are_retention_bounded":    true,
-			"retry_attempts_affect_health":    true,
-			"terminal_failures_affect_health": true,
-			"failure_classes_7d":              failureClasses,
-			"failure_classes_available":       failureClassesAvailable,
-			"failure_class_window_days":       completedQueueRetentionDays,
-		}
+		queueStats["healthy"] = false
+		queueStats["status"] = "unavailable"
+		queueStats["attention_required"] = 0
+		queueStats["reason_codes"] = []string{"queue_stats_unavailable"}
 	} else {
-		healthy, attentionRequired, reasonCodes := classifyNotificationQueueHealth(stats)
-		status := notifications.ClassifyQueueHealth(stats).Status
-		queueStats = map[string]interface{}{
-			"pending":                         stats["pending"],
-			"sending":                         stats["sending"],
-			"sent":                            stats["sent"],
-			"failed":                          stats["failed"],
-			"dlq":                             stats["dlq"],
-			"retrying":                        stats["retrying"],
-			"settlement_pending":              stats["settlement_pending"],
-			"occurrence_pending":              stats["occurrence_pending"],
-			"healthy":                         healthy,
-			"status":                          status,
-			"attention_required":              attentionRequired,
-			"reason_codes":                    reasonCodes,
-			"completed_retention_days":        completedQueueRetentionDays,
-			"dead_letter_retention_days":      deadLetterQueueRetentionDays,
-			"counts_are_retention_bounded":    true,
-			"retry_attempts_affect_health":    true,
-			"terminal_failures_affect_health": true,
-			"failure_classes_7d":              failureClasses,
-			"failure_classes_available":       failureClassesAvailable,
-			"failure_class_window_days":       completedQueueRetentionDays,
+		health := notifications.ClassifyQueueHealth(stats)
+		for _, key := range []string{"pending", "sending", "sent", "failed", "dlq", "retrying", "settlement_pending", "occurrence_pending"} {
+			queueStats[key] = stats[key]
 		}
+		queueStats["healthy"] = health.Healthy
+		queueStats["status"] = health.Status
+		queueStats["attention_required"] = health.AttentionRequired
+		queueStats["reason_codes"] = health.ReasonCodes
 	}
 
 	configurationUnavailable := manager.ConfigurationError() != nil
@@ -1468,14 +1463,6 @@ func (h *NotificationHandlers) GetDeliveryLog(w http.ResponseWriter, r *http.Req
 	})
 }
 
-// classifyNotificationQueueHealth delegates to the canonical rule in
-// internal/notifications so this endpoint and the monitoring loop that raises
-// the notification-delivery system alert cannot drift apart.
-func classifyNotificationQueueHealth(stats map[string]int) (bool, int, []string) {
-	health := notifications.ClassifyQueueHealth(stats)
-	return health.Healthy, health.AttentionRequired, health.ReasonCodes
-}
-
 func countEnabledWebhooks(webhooks []notifications.WebhookConfig) int {
 	count := 0
 	for _, wh := range webhooks {
@@ -1490,105 +1477,56 @@ func countEnabledWebhooks(webhooks []notifications.WebhookConfig) int {
 func (h *NotificationHandlers) HandleNotifications(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/api/notifications")
 
-	requireAnyScope := func(required string, scopes ...string) bool {
-		record := internalauth.GetAPIToken(r.Context())
-		if record == nil {
-			return true
-		}
-		for _, scope := range scopes {
-			if scope != "" && record.HasScope(scope) {
-				return true
+	dispatch := func(required string, handler http.HandlerFunc) {
+		if record := internalauth.GetAPIToken(r.Context()); record != nil {
+			allowed := record.HasScope(config.ScopeSettingsWrite) || (required == config.ScopeSettingsRead && record.HasScope(config.ScopeSettingsRead))
+			if !allowed {
+				apihttp.RespondMissingScope(w, required)
+				return
 			}
 		}
-		apihttp.RespondMissingScope(w, required)
-		return false
+		handler(w, r)
 	}
 
 	switch {
 	case path == "/email" && r.Method == http.MethodGet:
-		if !requireAnyScope(config.ScopeSettingsRead, config.ScopeSettingsRead, config.ScopeSettingsWrite) {
-			return
-		}
-		h.GetEmailConfig(w, r)
+		dispatch(config.ScopeSettingsRead, h.GetEmailConfig)
 	case path == "/email" && r.Method == http.MethodPut:
-		if !requireAnyScope(config.ScopeSettingsWrite, config.ScopeSettingsWrite) {
-			return
-		}
-		h.UpdateEmailConfig(w, r)
+		dispatch(config.ScopeSettingsWrite, h.UpdateEmailConfig)
 	case path == "/apprise" && r.Method == http.MethodGet:
-		if !requireAnyScope(config.ScopeSettingsRead, config.ScopeSettingsRead, config.ScopeSettingsWrite) {
-			return
-		}
-		h.GetAppriseConfig(w, r)
+		dispatch(config.ScopeSettingsRead, h.GetAppriseConfig)
 	case path == "/apprise" && r.Method == http.MethodPut:
-		if !requireAnyScope(config.ScopeSettingsWrite, config.ScopeSettingsWrite) {
-			return
-		}
-		h.UpdateAppriseConfig(w, r)
+		dispatch(config.ScopeSettingsWrite, h.UpdateAppriseConfig)
 	case path == "/webhooks" && r.Method == http.MethodGet:
-		if !requireAnyScope(config.ScopeSettingsRead, config.ScopeSettingsRead, config.ScopeSettingsWrite) {
-			return
-		}
-		h.GetWebhooks(w, r)
+		dispatch(config.ScopeSettingsRead, h.GetWebhooks)
 	case path == "/webhooks" && r.Method == http.MethodPost:
-		if !requireAnyScope(config.ScopeSettingsWrite, config.ScopeSettingsWrite) {
-			return
-		}
-		h.CreateWebhook(w, r)
+		dispatch(config.ScopeSettingsWrite, h.CreateWebhook)
 	case path == "/webhooks/test" && r.Method == http.MethodPost:
-		if !requireAnyScope(config.ScopeSettingsWrite, config.ScopeSettingsWrite) {
-			return
-		}
-		h.TestWebhook(w, r)
+		dispatch(config.ScopeSettingsWrite, h.TestWebhook)
 	case strings.HasPrefix(path, "/webhooks/") && r.Method == http.MethodPut:
-		if !requireAnyScope(config.ScopeSettingsWrite, config.ScopeSettingsWrite) {
-			return
-		}
-		h.UpdateWebhook(w, r)
+		dispatch(config.ScopeSettingsWrite, h.UpdateWebhook)
 	case strings.HasPrefix(path, "/webhooks/") && r.Method == http.MethodDelete:
-		if !requireAnyScope(config.ScopeSettingsWrite, config.ScopeSettingsWrite) {
-			return
-		}
-		h.DeleteWebhook(w, r)
+		dispatch(config.ScopeSettingsWrite, h.DeleteWebhook)
 	case path == "/webhook-templates" && r.Method == http.MethodGet:
-		if !requireAnyScope(config.ScopeSettingsRead, config.ScopeSettingsRead, config.ScopeSettingsWrite) {
-			return
-		}
-		h.GetWebhookTemplates(w, r)
+		dispatch(config.ScopeSettingsRead, h.GetWebhookTemplates)
 	case path == "/webhook-history" && r.Method == http.MethodGet:
-		if !requireAnyScope(config.ScopeSettingsRead, config.ScopeSettingsRead, config.ScopeSettingsWrite) {
-			return
-		}
-		h.GetWebhookHistory(w, r)
+		dispatch(config.ScopeSettingsRead, h.GetWebhookHistory)
 	case path == "/email-providers" && r.Method == http.MethodGet:
-		if !requireAnyScope(config.ScopeSettingsRead, config.ScopeSettingsRead, config.ScopeSettingsWrite) {
-			return
-		}
-		h.GetEmailProviders(w, r)
+		dispatch(config.ScopeSettingsRead, h.GetEmailProviders)
 	case path == "/test" && r.Method == http.MethodPost:
-		if !requireAnyScope(config.ScopeSettingsWrite, config.ScopeSettingsWrite) {
-			return
-		}
-		h.TestNotification(w, r)
+		dispatch(config.ScopeSettingsWrite, h.TestNotification)
 	case path == "/health" && r.Method == http.MethodGet:
-		if !requireAnyScope(config.ScopeSettingsRead, config.ScopeSettingsRead, config.ScopeSettingsWrite) {
-			return
-		}
-		h.GetNotificationHealth(w, r)
+		dispatch(config.ScopeSettingsRead, h.GetNotificationHealth)
 	case path == "/delivery-log" && r.Method == http.MethodGet:
-		if !requireAnyScope(config.ScopeSettingsRead, config.ScopeSettingsRead, config.ScopeSettingsWrite) {
-			return
-		}
-		h.GetDeliveryLog(w, r)
+		dispatch(config.ScopeSettingsRead, h.GetDeliveryLog)
 	case path == "/rehearsals" || strings.HasPrefix(path, "/rehearsals/"):
+		required := config.ScopeSettingsWrite
 		if r.Method == http.MethodGet {
-			if !requireAnyScope(config.ScopeSettingsRead, config.ScopeSettingsRead, config.ScopeSettingsWrite) {
-				return
-			}
-		} else if !requireAnyScope(config.ScopeSettingsWrite, config.ScopeSettingsWrite) {
-			return
+			required = config.ScopeSettingsRead
 		}
-		h.handleDeliveryRehearsals(w, r, strings.TrimPrefix(path, "/rehearsals"))
+		dispatch(required, func(w http.ResponseWriter, r *http.Request) {
+			h.handleDeliveryRehearsals(w, r, strings.TrimPrefix(path, "/rehearsals"))
+		})
 	default:
 		http.Error(w, "Not found", http.StatusNotFound)
 	}

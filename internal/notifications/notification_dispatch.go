@@ -780,9 +780,14 @@ func (n *NotificationManager) cancelAlert(alertID string, start *time.Time) bool
 		}
 	}
 
-	// Clean up cooldown record for resolved alert
+	// Clean up cooldown records for resolved alert
 	if start == nil || record.alertStart.Equal(*start) {
 		delete(n.lastNotified, alertID)
+	}
+	for key, cdRecord := range n.deliveryCooldown {
+		if strings.HasPrefix(key, alertID+"\x00") && (start == nil || cdRecord.alertStart.Equal(*start)) {
+			delete(n.deliveryCooldown, key)
+		}
 	}
 	remaining := len(n.pendingAlerts)
 	n.mu.Unlock()
@@ -811,15 +816,6 @@ func (n *NotificationManager) cancelAlert(alertID string, start *time.Time) bool
 		if err != nil {
 			log.Error().Err(err).Str("alertID", alertID).Msg("failed to cancel queued notifications")
 		}
-		n.destinationMu.Lock()
-		n.mu.Lock()
-		for key := range n.deliveryCooldown {
-			if strings.HasPrefix(key, alertID+"\x00") {
-				delete(n.deliveryCooldown, key)
-			}
-		}
-		n.mu.Unlock()
-		n.destinationMu.Unlock()
 	}
 
 	firingNeverDelivered := !firingDelivered && (removed > 0 || cancelledPending > 0)

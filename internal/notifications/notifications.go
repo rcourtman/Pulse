@@ -555,19 +555,11 @@ func (n *NotificationManager) SetEmailConfig(config EmailConfig) error {
 		newKey = ""
 	}
 
-	// Recreate email manager with new config to preserve rate limiting state
-	rateLimit := effectiveEmailRateLimit(config.RateLimit)
-	providerConfig := EmailProviderConfig{
-		EmailConfig:   config,
-		Provider:      "",
-		MaxRetries:    3,
-		RetryDelay:    5,
-		RateLimit:     rateLimit,
-		StartTLS:      config.StartTLS,
-		SkipTLSVerify: false,
-		AuthRequired:  config.Username != "" && config.Password != "",
+	// Recreate email manager with new config, preserving rate-limit state when SMTP transport is unchanged.
+	preparedManager := NewEnhancedEmailManager(emailProviderConfigFor(config, config.To, 3, 5))
+	if emailDeliveryTransportMatches(n.emailManager, config) {
+		preparedManager.rateLimit = n.emailManager.rateLimit
 	}
-	preparedManager := NewEnhancedEmailManager(providerConfig)
 	var queue *NotificationQueue
 	if !config.Enabled && n.queue != nil {
 		queue = n.queue
