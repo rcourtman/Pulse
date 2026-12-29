@@ -691,6 +691,48 @@ describe('useAlertDestinationsTabState', () => {
       message:
         'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
     });
+
+    setAppriseConfig({
+      ...buildAppriseConfig(),
+      mode: 'http',
+      serverUrl: 'https://apprise.internal:8000',
+      configKey: '/notify/ops',
+    });
+    await result.testApprise();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(result.appriseTestResult()).toMatchObject({
+      status: 'error',
+      message: 'Enter only the config key without /notify/.',
+    });
+
+    setAppriseConfig({
+      ...buildAppriseConfig(),
+      mode: 'http',
+      serverUrl: 'https://apprise.internal:8000',
+      configKey: 'ops',
+      apiKeyHeader: 'X-API-KEY: secret',
+    });
+    await result.testApprise();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(result.appriseTestResult()).toMatchObject({
+      status: 'error',
+      message: 'Enter only the header name, without a colon or value.',
+    });
+
+    setAppriseConfig({
+      ...buildAppriseConfig(),
+      mode: 'http',
+      serverUrl: 'https://apprise.internal:8000',
+      configKey: 'ops',
+      apiKey: 'secret\nline',
+      apiKeyHeader: 'X-API-KEY',
+    });
+    await result.testApprise();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(result.appriseTestResult()).toMatchObject({
+      status: 'error',
+      message: 'Apprise API key cannot contain control characters or line breaks.',
+    });
     expect(showErrorWithDetail).not.toHaveBeenCalled();
 
     cleanup();

@@ -24,11 +24,7 @@ import {
   getAlertConfigSaveSuccess,
 } from '@/utils/alertConfigPresentation';
 import { getDeadManPingUrlValidationError } from '@/utils/alertDeadManPresentation';
-import {
-  getAlertDestinationsAppriseApiKeyIssue,
-  getAlertDestinationsAppriseConfigNotice,
-  getAlertDestinationsAppriseServerUrlIssue,
-} from '@/utils/alertDestinationsPresentation';
+import { getAlertDestinationsAppriseBlockingIssue } from '@/utils/alertDestinationsPresentation';
 import { getAlertEmailBlockingIssue } from '@/utils/alertEmailPresentation';
 import { logger } from '@/utils/logger';
 import { getOrgID } from '@/utils/apiClient';
@@ -74,44 +70,16 @@ export function getDestinationSaveValidationIssue(args: {
   }
 
   if (appriseConfig?.enabled) {
-    const targets = parseAppriseTargets(appriseConfig.targetsText);
-    const validTargets = targets.filter((target) => !target.startsWith('-'));
-
-    if (appriseConfig.mode === 'cli' && validTargets.length === 0) {
-      const notice = getAlertDestinationsAppriseConfigNotice({
-        enabled: true,
-        mode: 'cli',
-        targets,
-        serverUrl: appriseConfig.serverUrl,
-      });
-      if (notice) {
-        return {
-          message: notice,
-          locationLabel: 'Notifications → Apprise',
-          path: '/alerts/notifications#apprise-notifications',
-        };
-      }
-    }
-
-    if (appriseConfig.mode === 'http') {
-      const serverUrlIssue = getAlertDestinationsAppriseServerUrlIssue(appriseConfig.serverUrl, {
-        required: true,
-      });
-      if (serverUrlIssue) {
-        return {
-          message: serverUrlIssue.message,
-          locationLabel: 'Notifications → Apprise',
-          path: '/alerts/notifications#apprise-notifications',
-        };
-      }
-      const apiKeyIssue = getAlertDestinationsAppriseApiKeyIssue(appriseConfig);
-      if (apiKeyIssue) {
-        return {
-          message: apiKeyIssue,
-          locationLabel: 'Notifications → Apprise',
-          path: '/alerts/notifications#apprise-notifications',
-        };
-      }
+    const appriseIssue = getAlertDestinationsAppriseBlockingIssue({
+      ...appriseConfig,
+      targets: parseAppriseTargets(appriseConfig.targetsText),
+    });
+    if (appriseIssue) {
+      return {
+        message: appriseIssue,
+        locationLabel: 'Notifications → Apprise',
+        path: '/alerts/notifications#apprise-notifications',
+      };
     }
   }
 
