@@ -5,14 +5,22 @@
   },
   "readOnlyParallel": {
     "totalShards": 4,
-    "shard": 2,
+    "shards": [2, 3],
     "workers": 2,
     "specs": [
+      "37-vmware-resource-history-drawer.spec.ts",
       "60-page-header-consistency.spec.ts",
       "63-pbs-history-targets.spec.ts",
+      "69-diagnostics-onboarding.spec.ts",
+      "72-standalone-vms.spec.ts",
       "83-product-trust-accessibility.spec.ts",
       "83-product-trust-layout-scroll.spec.ts",
-      "99-visual-crawl.spec.ts"
+      "93-alert-operator-qualification.spec.ts",
+      "99-visual-crawl.spec.ts",
+      "backup-availability.spec.ts",
+      "docker-network-update.spec.ts",
+      "package-update-alerts.spec.ts",
+      "software-updates.spec.ts"
     ]
   },
   "specs": {
@@ -50,6 +58,7 @@
     "69-diagnostics-onboarding.spec.ts": 27.0,
     "72-docker-workloads-host-filter.spec.ts": 1.3,
     "72-standalone-vms.spec.ts": 14.0,
+    "73-availability-push-checks.spec.ts": 20.6,
     "75-settings-infrastructure-fleet-status-coherence.spec.ts": 8.3,
     "82-autopilot-acknowledgement.spec.ts": 13.2,
     "83-product-trust-accessibility.spec.ts": 220.9,

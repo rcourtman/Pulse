@@ -69,9 +69,9 @@ test('live repository stable specs partition exhaustively and balance across 2, 
       assert.ok(resolved.specCount > 0);
       loads.push(resolved.estimatedSeconds);
       const specArgs = resolved.args.filter((arg) => !arg.startsWith('--workers='));
-      if (totalShards === 4 && i === 2) {
+      if (totalShards === 4 && (i === 2 || i === 3)) {
         assert.equal(resolved.workers, 2);
-        assert.ok(resolved.args.includes('--workers=2'), 'expected --workers=2 on read-only parallel shard 2/4');
+        assert.ok(resolved.args.includes('--workers=2'), `expected --workers=2 on read-only parallel shard ${i}/4`);
       } else {
         assert.equal(resolved.workers, 1);
         assert.equal(resolved.args.some((arg) => arg.startsWith('--workers=')), false);
@@ -184,6 +184,29 @@ test('readOnlyParallel isolates audited specs, respects explicit worker flags, a
   assert.deepEqual(shardWorkers, [2, 1]);
   assert.deepEqual(loads, [50, 60]);
 
+  const multiSpecs = ['ro-a.spec.ts', 'ro-b.spec.ts', 'ro-c.spec.ts', 'mut-1.spec.ts', 'mut-2.spec.ts', 'new-unlisted.spec.ts'];
+  const multiWeights = {
+    defaultSeconds: 15,
+    fixedShardSeconds: { '2': 20 },
+    readOnlyParallel: {
+      totalShards: 4,
+      shards: [2, 3],
+      workers: 2,
+      specs: ['ro-a.spec.ts', 'ro-b.spec.ts', 'ro-c.spec.ts'],
+    },
+    specs: {
+      'ro-a.spec.ts': 100,
+      'ro-b.spec.ts': 60,
+      'ro-c.spec.ts': 40,
+      'mut-1.spec.ts': 35,
+      'mut-2.spec.ts': 25,
+    },
+  };
+  const multi = partitionStableSpecs(multiSpecs, multiWeights, 4);
+  assert.deepEqual(multi.shardWorkers, [1, 2, 2, 1]);
+  assert.deepEqual([...multi.buckets[1], ...multi.buckets[2]].sort(), ['ro-a.spec.ts', 'ro-b.spec.ts', 'ro-c.spec.ts']);
+  assert.deepEqual([...multi.buckets[0], ...multi.buckets[3]].sort(), ['mut-1.spec.ts', 'mut-2.spec.ts', 'new-unlisted.spec.ts']);
+
   const explicit = await resolveWeightedStableShardArgs(
     ['--shard=2/4', '--workers=1'],
     { PULSE_E2E_TIER: 'stable' },
@@ -282,7 +305,12 @@ test('weights file has valid positive numbers and covers all live stable specs',
     assert.equal(typeof cfg, 'object');
     assert.ok(cfg !== null && !Array.isArray(cfg));
     assert.ok(Number.isInteger(cfg.totalShards) && cfg.totalShards >= 2);
-    assert.ok(Number.isInteger(cfg.shard) && cfg.shard >= 1 && cfg.shard <= cfg.totalShards);
+    const configuredShards = Array.isArray(cfg.shards) ? cfg.shards : [cfg.shard];
+    assert.ok(configuredShards.length >= 1 && configuredShards.length < cfg.totalShards);
+    assert.equal(new Set(configuredShards).size, configuredShards.length);
+    for (const shard of configuredShards) {
+      assert.ok(Number.isInteger(shard) && shard >= 1 && shard <= cfg.totalShards);
+    }
     assert.ok(Number.isInteger(cfg.workers) && cfg.workers >= 2);
     assert.ok(Array.isArray(cfg.specs) && cfg.specs.length > 0);
     for (const spec of cfg.specs) {
