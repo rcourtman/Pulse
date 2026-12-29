@@ -12,14 +12,16 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = ROOT / ".github/workflows/unified-agent-native.yml"
 CACHE_RESTORE_ACTION = "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-BENCH_CACHE_PREFIX = (
+BENCH_TOOLCHAIN_PREFIX = (
     "backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-"
-    "${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-"
+    "${{ steps.go-setup.outputs.go-version }}-"
 )
-RACE_CACHE_PREFIX = (
+BENCH_CACHE_PREFIX = f"{BENCH_TOOLCHAIN_PREFIX}${{{{ hashFiles('go.mod', 'go.sum') }}}}-"
+RACE_TOOLCHAIN_PREFIX = (
     "backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-"
-    "${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-"
+    "${{ steps.go-setup.outputs.go-version }}-"
 )
+RACE_CACHE_PREFIX = f"{RACE_TOOLCHAIN_PREFIX}${{{{ hashFiles('go.mod', 'go.sum') }}}}-"
 LINUX_X64_IF = "runner.os == 'Linux' && runner.arch == 'X64'"
 
 
@@ -81,7 +83,7 @@ class NativeAgentGoCacheTest(unittest.TestCase):
         ]
         self.assertEqual(
             restore_keys,
-            [f"{BENCH_CACHE_PREFIX}1-", BENCH_CACHE_PREFIX],
+            [f"{BENCH_CACHE_PREFIX}1-", BENCH_CACHE_PREFIX, BENCH_TOOLCHAIN_PREFIX],
         )
 
         for step in steps:
@@ -99,6 +101,14 @@ class NativeAgentGoCacheTest(unittest.TestCase):
         self.assert_non_race_restore(
             "windows-update-producer",
             "Produce exact-source Windows update inputs",
+        )
+
+    def test_installed_profile_systemd_reuses_shard1_non_race_go_cache_read_only(
+        self,
+    ) -> None:
+        self.assert_non_race_restore(
+            "installed-profile-systemd",
+            "Build exact-source installed profile inputs",
         )
 
     def test_native_agent_linux_x64_reuses_non_race_and_race_go_caches_read_only(
@@ -130,7 +140,15 @@ class NativeAgentGoCacheTest(unittest.TestCase):
             race_with.get("key"),
             f"{RACE_CACHE_PREFIX}${{{{ github.sha }}}}",
         )
-        self.assertEqual(race_with.get("restore-keys"), RACE_CACHE_PREFIX)
+        race_restore_keys = [
+            line.strip()
+            for line in str(race_with.get("restore-keys", "")).splitlines()
+            if line.strip()
+        ]
+        self.assertEqual(
+            race_restore_keys,
+            [RACE_CACHE_PREFIX, RACE_TOOLCHAIN_PREFIX],
+        )
 
         for step in steps:
             if step.get("name") != "Restore backend race build objects":

@@ -64,7 +64,7 @@ class GovernanceAndPatrolGoCacheTest(unittest.TestCase):
         ]
         self.assertEqual(
             restore_keys,
-            [f"{expected_prefix}1-", expected_prefix],
+            [f"{expected_prefix}1-", expected_prefix, BENCH_CACHE_PREFIX],
         )
 
         for step in steps:
