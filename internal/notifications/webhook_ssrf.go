@@ -117,11 +117,11 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 					Str("ip", ip.String()).
 					Str("url", diagnosticURL(webhookURL)).
 					Msg("webhook URL resolves to private IP in allowlist")
-			} else if n.isUnusedLocalhostIPv6Answer(host, ip, ips) {
+			} else if n.isUnusedLocalhostLoopbackAnswer(host, ip, ips) {
 				log.Debug().
 					Str("ip", ip.String()).
 					Str("url", diagnosticURL(webhookURL)).
-					Msg("localhost IPv6 answer is not allowlisted; delivery will use the allowlisted IPv4 loopback answer")
+					Msg("localhost loopback answer is not allowlisted; delivery will use the allowlisted loopback answer")
 			} else {
 				return blockedPrivateWebhookAddress("webhook URL resolves to private IP %s; private networks are not allowed by default", ip)
 			}
@@ -325,22 +325,25 @@ func (n *NotificationManager) lookupWebhookHostIPs(ctx context.Context, host str
 	return ips, nil
 }
 
-// isUnusedLocalhostIPv6Answer reports whether an unlisted answer can be passed
-// over during validation because delivery will never use it. Resolvers commonly
-// answer the exact name "localhost" with ::1 as well as 127.0.0.1, and the
-// localhost check asks operators to allowlist 127.0.0.1. Rejecting the whole
-// URL for the extra ::1 answer made that advice fail. The pinned dialer only
-// connects to allowlisted answers, so it drops ::1 and uses the allowlisted
-// IPv4 loopback answer. ::1 can be a different service from 127.0.0.1, so it is
-// never dialled without its own allowlist entry. This applies only to the exact
-// ::1 address, for the exact name, when the same lookup has an allowlisted
-// IPv4 loopback answer to deliver to instead.
-func (n *NotificationManager) isUnusedLocalhostIPv6Answer(host string, ip net.IP, ips []net.IP) bool {
-	if host != "localhost" || !ip.Equal(net.IPv6loopback) {
+// isUnusedLocalhostLoopbackAnswer reports whether an unlisted loopback answer
+// for the exact name "localhost" can be passed over during validation because
+// the same lookup includes an allowlisted loopback answer of the other IP
+// family. The pinned dialer connects only to allowlisted answers, so an
+// unlisted ::1 or 127.0.0.0/8 socket is never dialled.
+func (n *NotificationManager) isUnusedLocalhostLoopbackAnswer(host string, ip net.IP, ips []net.IP) bool {
+	if host != "localhost" || !ip.IsLoopback() {
+		return false
+	}
+	wantIPv4 := ip.Equal(net.IPv6loopback)
+	if !wantIPv4 && ip.To4() == nil {
 		return false
 	}
 	for _, candidate := range ips {
-		if candidate.To4() != nil && candidate.IsLoopback() && n.isIPInAllowlist(candidate) {
+		if wantIPv4 {
+			if candidate.To4() != nil && candidate.IsLoopback() && n.isIPInAllowlist(candidate) {
+				return true
+			}
+		} else if candidate.Equal(net.IPv6loopback) && n.isIPInAllowlist(candidate) {
 			return true
 		}
 	}

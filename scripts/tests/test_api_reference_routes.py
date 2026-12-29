@@ -114,7 +114,7 @@ ROUTE_ANCHORS = [
      "API token without instance-wide authority attempted quick security setup"),
     ("`PUT /api/notifications/email` (admin, `settings:write`)",
      "internal/api/alerting/notifications.go",
-     'case path == "/email" && r.Method == http.MethodPut:\n\t\tif !requireAnyScope(config.ScopeSettingsWrite'),
+     'case path == "/email" && r.Method == http.MethodPut:\n\t\tdispatch(config.ScopeSettingsWrite, h.UpdateEmailConfig)'),
     ("`POST /api/updates/rollback` (`settings:write`)",
      "internal/api/router_routes_registration.go",
      'r.mux.HandleFunc("/api/updates/rollback", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, updateHandlers.HandleRollbackUpdate)))'),

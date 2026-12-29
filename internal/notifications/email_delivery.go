@@ -76,30 +76,23 @@ func effectiveEmailRecipients(config EmailConfig) []string {
 	return recipients
 }
 
-func newEmailDeliveryManager(config EmailConfig, recipients []string) *EnhancedEmailManager {
-	rl := effectiveEmailRateLimit(config.RateLimit)
-	return NewEnhancedEmailManager(EmailProviderConfig{
-		EmailConfig: EmailConfig{
-			Provider:       config.Provider,
-			From:           config.From,
-			To:             recipients,
-			SMTPHost:       config.SMTPHost,
-			SMTPPort:       config.SMTPPort,
-			Username:       config.Username,
-			Password:       config.Password,
-			TLS:            config.TLS,
-			StartTLS:       config.StartTLS,
-			RateLimit:      config.RateLimit,
-			OutboundPolicy: config.OutboundPolicy,
-		},
+func emailProviderConfigFor(config EmailConfig, recipients []string, maxRetries, retryDelay int) EmailProviderConfig {
+	emailCfg := copyEmailConfig(config)
+	emailCfg.To = append([]string(nil), recipients...)
+	return EmailProviderConfig{
+		EmailConfig:   emailCfg,
 		Provider:      config.Provider,
+		MaxRetries:    maxRetries,
+		RetryDelay:    retryDelay,
+		RateLimit:     effectiveEmailRateLimit(config.RateLimit),
 		StartTLS:      config.StartTLS,
-		MaxRetries:    2,
-		RetryDelay:    3,
-		RateLimit:     rl,
 		SkipTLSVerify: false,
 		AuthRequired:  config.Username != "" && config.Password != "",
-	})
+	}
+}
+
+func newEmailDeliveryManager(config EmailConfig, recipients []string) *EnhancedEmailManager {
+	return NewEnhancedEmailManager(emailProviderConfigFor(config, recipients, 2, 3))
 }
 
 func emailDeliveryTransportMatches(manager *EnhancedEmailManager, config EmailConfig) bool {
@@ -136,13 +129,8 @@ func (n *NotificationManager) emailDeliveryManager(config EmailConfig) (*Enhance
 		// carrying different admitted envelopes. Keep the cached manager immutable:
 		// otherwise preparing one delivery changes another delivery's recipients,
 		// sender and rate policy while it is being sent or waiting to retry.
-		deliveryConfig := manager.config
-		deliveryConfig.EmailConfig = copyEmailConfig(config)
-		deliveryConfig.To = append([]string(nil), recipients...)
-		deliveryConfig.Provider = config.Provider
-		deliveryConfig.StartTLS = config.StartTLS
-		deliveryConfig.RateLimit = effectiveEmailRateLimit(config.RateLimit)
-		deliveryConfig.AuthRequired = config.Username != "" && config.Password != ""
+		deliveryConfig := emailProviderConfigFor(config, recipients, manager.config.MaxRetries, manager.config.RetryDelay)
+		deliveryConfig.ReplyTo = manager.config.ReplyTo
 		delivery = NewEnhancedEmailManager(deliveryConfig)
 		// Isolating envelopes must not give every delivery a fresh rate budget.
 		delivery.rateLimit = manager.rateLimit
