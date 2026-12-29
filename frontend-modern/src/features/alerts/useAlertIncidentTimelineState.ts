@@ -5,10 +5,11 @@ import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import type { Incident } from '@/types/api';
 import {
-  getAlertResourceIncidentNoteSaveFailure,
-  getAlertResourceIncidentNoteSavedLabel,
-  getAlertResourceIncidentTimelineFailure,
+  ALERT_RESOURCE_INCIDENT_NOTE_SAVED,
+  ALERT_RESOURCE_INCIDENT_NOTE_SAVE_FAILURE,
+  ALERT_RESOURCE_INCIDENT_TIMELINE_FAILURE,
 } from '@/utils/alertIncidentPresentation';
+import { getOrgID } from '@/utils/apiClient';
 import { logger } from '@/utils/logger';
 
 import { INCIDENT_EVENT_TYPES } from './types';
@@ -65,17 +66,21 @@ export function useAlertIncidentTimelineState(options?: { resetOnOrgSwitch?: boo
   const loadIncidentTimeline = async (key: string, alertIdentifier: string, startedAt?: string) => {
     if (disposed) return;
     const request = Symbol(key);
+    const org = getOrgID() || 'default';
     requests.set(key, request);
-    const ownsRequest = () => !disposed && requests.get(key) === request;
+    const ownsRequest = () =>
+      !disposed && requests.get(key) === request && (getOrgID() || 'default') === org;
     setIncidentLoading((prev) => ({ ...prev, [key]: true }));
     try {
-      const timeline = await AlertsAPI.getIncidentTimeline(alertIdentifier, startedAt);
+      const timeline = await AlertsAPI.getIncidentTimeline(alertIdentifier, startedAt, {
+        expectedOrgID: org,
+      });
       if (!ownsRequest()) return;
       setIncidentTimelines((prev) => ({ ...prev, [key]: timeline }));
       setIncidentErrors((prev) => ({ ...prev, [key]: false }));
     } catch (error) {
       if (!ownsRequest()) return;
-      logger.error(getAlertResourceIncidentTimelineFailure(), error);
+      logger.error(ALERT_RESOURCE_INCIDENT_TIMELINE_FAILURE, error);
       // The panel announces the failure beside Retry. A separate toast
       // would survive a successful retry or follow the user to another row.
       setIncidentErrors((prev) => ({ ...prev, [key]: true }));
@@ -102,7 +107,9 @@ export function useAlertIncidentTimelineState(options?: { resetOnOrgSwitch?: boo
     next.add(key);
     setExpandedIncidents(next);
 
-    if (!(key in incidentTimelines())) {
+    // Re-check when no incident has been cached yet (including a previous null
+    // response before an incident record was written).
+    if (!incidentTimelines()[key]) {
       await loadIncidentTimeline(key, alertIdentifier, startedAt);
     }
   };
@@ -118,22 +125,27 @@ export function useAlertIncidentTimelineState(options?: { resetOnOrgSwitch?: boo
     }
 
     const version = contextVersion;
-    const ownsSave = () => !disposed && contextVersion === version;
+    const org = getOrgID() || 'default';
+    const ownsSave = () =>
+      !disposed && contextVersion === version && (getOrgID() || 'default') === org;
     updateNoteSaving(key, true);
 
     try {
       const incidentId = incidentTimelines()[key]?.id;
-      await AlertsAPI.addIncidentNote({ alertIdentifier, incidentId, note });
+      await AlertsAPI.addIncidentNote(
+        { alertIdentifier, incidentId, note },
+        { expectedOrgID: org },
+      );
       if (!ownsSave()) return;
       // Text typed while the note was saving is a new draft; keep it.
       if ((incidentNoteDrafts()[key] || '').trim() === note) setIncidentNoteDraft(key, '');
       await loadIncidentTimeline(key, alertIdentifier, startedAt);
       if (!ownsSave()) return;
-      notificationStore.success(getAlertResourceIncidentNoteSavedLabel());
+      notificationStore.success(ALERT_RESOURCE_INCIDENT_NOTE_SAVED);
     } catch (error) {
       if (!ownsSave()) return;
-      logger.error(getAlertResourceIncidentNoteSaveFailure(), error);
-      notificationStore.error(getAlertResourceIncidentNoteSaveFailure());
+      logger.error(ALERT_RESOURCE_INCIDENT_NOTE_SAVE_FAILURE, error);
+      notificationStore.error(ALERT_RESOURCE_INCIDENT_NOTE_SAVE_FAILURE);
     } finally {
       if (ownsSave()) updateNoteSaving(key, false);
     }

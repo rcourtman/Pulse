@@ -450,7 +450,9 @@ describe('useAlertHistoryState', () => {
 
     await result.openResourceIncidentPanel('resource-1', 'db-01', 'row-1');
 
-    expect(AlertsAPI.getIncidentsForResource).toHaveBeenCalledWith('resource-1', 10);
+    expect(AlertsAPI.getIncidentsForResource).toHaveBeenCalledWith('resource-1', 10, {
+      expectedOrgID: 'default',
+    });
     expect(result.resourceIncidentPanel()).toEqual({
       resourceId: 'resource-1',
       resourceName: 'db-01',

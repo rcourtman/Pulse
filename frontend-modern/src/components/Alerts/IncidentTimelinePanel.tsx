@@ -24,16 +24,13 @@ import {
   getAlertTimelineUnavailableState,
 } from '@/utils/alertOverviewPresentation';
 import {
+  ALERT_INCIDENT_TIMELINE_HEADING_CLASS,
+  ALERT_INCIDENT_TIMELINE_META_ROW_CLASS,
   type AlertIncidentEventFilterVariant,
   formatIncidentEvidenceTime,
   INCIDENT_HISTORY_PARTIAL,
   INCIDENT_HISTORY_LEGACY,
-  getAlertIncidentAcknowledgedBadgeClass,
-  getAlertIncidentNoteSaveButtonClass,
-  getAlertIncidentNoteTextareaClass,
   getAlertIncidentStatusPresentation,
-  getAlertIncidentTimelineHeadingClass,
-  getAlertIncidentTimelineMetaRowClass,
 } from '@/utils/alertIncidentPresentation';
 
 interface IncidentTimelinePanelProps {
@@ -60,7 +57,7 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
 
   return (
     <>
-      <Show when={props.loading() && !timeline() && !props.error()}>
+      <Show when={props.loading() && timeline() === undefined && !props.error()}>
         <p class="text-xs text-muted" role="status">
           {getAlertTimelineLoadingState().text}
         </p>
@@ -77,8 +74,8 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
                       loadedTimeline().acknowledged,
                     );
                   return (
-                    <div class={getAlertIncidentTimelineMetaRowClass()}>
-                      <span class={getAlertIncidentTimelineHeadingClass()}>
+                    <div class={ALERT_INCIDENT_TIMELINE_META_ROW_CLASS}>
+                      <span class={ALERT_INCIDENT_TIMELINE_HEADING_CLASS}>
                         {getAlertTimelineHeading()}
                       </span>
                       <span class={statusPresentation().className}>
@@ -92,7 +89,7 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
                           statusPresentation().label !== 'acknowledged'
                         }
                       >
-                        <span class={getAlertIncidentAcknowledgedBadgeClass()}>
+                        <span class="px-2 py-0.5 rounded-sm bg-emerald-100 text-emerald-700 dark:bg-emerald-900/25 dark:text-emerald-300">
                           {getAlertTimelineAcknowledgedLabel()}
                         </span>
                       </Show>
@@ -180,7 +177,7 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
                     label={getAlertTimelineNoteLabel()}
                     labelClass="sr-only"
                     fieldBaseClass="contents"
-                    textareaBaseClass={getAlertIncidentNoteTextareaClass()}
+                    textareaBaseClass="w-full rounded-sm border border-border bg-surface p-2 text-xs text-base-content"
                     rows={1}
                     placeholder={getAlertTimelineNotePlaceholder()}
                     value={props.noteDraft()}
@@ -190,7 +187,7 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
                 <div class="flex shrink-0 justify-end">
                   <Button
                     size="sm"
-                    class={getAlertIncidentNoteSaveButtonClass()}
+                    class="px-3 py-1.5 text-xs font-medium border rounded-md transition-all bg-surface text-base-content border-border hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed"
                     disabled={props.noteSaving() || !props.noteDraft().trim()}
                     aria-busy={props.noteSaving()}
                     onClick={() => props.onSaveNote()}
@@ -203,10 +200,18 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
           </Show>
         </div>
       </Show>
-      <Show when={!props.loading() && !timeline() && !props.error()}>
-        <p class="text-xs text-muted" role="status">
-          {getAlertTimelineUnavailableState().text}
-        </p>
+      <Show when={!timeline() && !props.error() && (!props.loading() || timeline() === null)}>
+        <div class="flex items-center justify-between gap-2">
+          <p class="min-w-0 text-xs text-muted" role="status">
+            {getAlertTimelineUnavailableState().text}
+          </p>
+          <IncidentRefreshButton
+            loading={props.loading()}
+            failed={false}
+            refreshLabel="Refresh timeline"
+            onRefresh={props.onRetry}
+          />
+        </div>
       </Show>
     </>
   );

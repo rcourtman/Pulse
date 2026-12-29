@@ -60,7 +60,9 @@ describe('AlertIncidentSynthesisSummary', () => {
 
     expect(screen.getByText('Supported infrastructure cause')).toBeInTheDocument();
     expect(screen.getByText('1 affected resources · 2 observations')).toBeInTheDocument();
-    await fireEvent.click(screen.getByText('Review synthesis evidence'));
+    const summary = screen.getByText('Review synthesis evidence');
+    expect(summary).toHaveClass('py-3.5', 'sm:py-0', 'focus-visible:ring-2');
+    await fireEvent.click(summary);
     expect(screen.getByText('Checkout')).toBeInTheDocument();
     expect(screen.getByText('evidence_checkout')).toBeInTheDocument();
     expect(screen.getByText(/compare its timing before accepting this cause/i)).toBeInTheDocument();

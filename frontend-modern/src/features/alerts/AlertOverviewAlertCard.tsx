@@ -1,4 +1,4 @@
-import { Show } from 'solid-js';
+import { Show, onCleanup } from 'solid-js';
 import { A } from '@solidjs/router';
 import BellOffIcon from 'lucide-solid/icons/bell-off';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
@@ -41,7 +41,9 @@ import { ResourceMonitoringPolicyAction } from './ResourceMonitoringPolicyAction
 import { AlertRemoveDockerHostAction } from './AlertRemoveDockerHostAction';
 import { AlertSnoozeAction } from './AlertSnoozeAction';
 import { isAlertSnoozed } from './useAlertSnoozeState';
+import { eventBus } from '@/stores/events';
 import { isPulseSystemAlert } from '@/utils/alertScope';
+import { getOrgID } from '@/utils/apiClient';
 import { getShippedDocUrl } from '@/utils/docsLinks';
 import { formatTemperature } from '@/utils/temperature';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -224,6 +226,16 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
   // The started age and the live reading's stale cut-off and ages measure
   // from the wall clock, so a card that mounts between ticks is current.
   const now = useRelativeTimeNow();
+  let scopeVersion = 0;
+  let disposed = false;
+  const unsubscribeOrgSwitched = eventBus.on('org_switched', () => {
+    ++scopeVersion;
+  });
+  onCleanup(() => {
+    disposed = true;
+    ++scopeVersion;
+    unsubscribeOrgSwitched();
+  });
   const isReadOnly = () => presentationPolicyIsReadOnly();
   const canOpenAlertConfig = () => !isReadOnly() && sessionCanAccessAlertDestinations();
   const canWriteMonitoring = () => !isReadOnly() && sessionCanWriteMonitoringMetadata();
@@ -664,14 +676,17 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
               onClick={async (e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                const version = scopeVersion;
+                const org = getOrgID() || 'default';
+                const targetKey = alertKey();
+                const startedAt = props.alert.startTime;
                 await props.state.handleAlertAcknowledgement(props.alert);
+                if (disposed || scopeVersion !== version || (getOrgID() || 'default') !== org) {
+                  return;
+                }
                 // An open timeline names the acknowledgement, so read it again.
-                if (timelineOpen()) {
-                  await props.timelineState.loadIncidentTimeline(
-                    alertKey(),
-                    alertKey(),
-                    props.alert.startTime,
-                  );
+                if (timelineOpen() && alertKey() === targetKey) {
+                  await props.timelineState.loadIncidentTimeline(targetKey, targetKey, startedAt);
                 }
               }}
             >

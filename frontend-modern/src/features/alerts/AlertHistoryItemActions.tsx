@@ -4,9 +4,9 @@ import HistoryIcon from 'lucide-solid/icons/history';
 
 import { InvestigateAlertButton } from '@/components/Alerts/InvestigateAlertButton';
 import {
+  ALERT_RESOURCE_INCIDENT_VIEW_TITLE,
   getAlertHistoryResourceActionLabel,
   getAlertHistoryTimelineActionLabel,
-  getAlertResourceIncidentViewTitle,
 } from '@/utils/alertIncidentPresentation';
 
 import type { AlertHistoryState } from './useAlertHistoryState';
@@ -88,7 +88,7 @@ export function AlertHistoryItemActions(props: AlertHistoryItemActionsProps) {
           }
           data-alert-history-action="resource"
           aria-label={getAlertHistoryResourceActionLabel(props.alert.resourceName)}
-          title={getAlertResourceIncidentViewTitle()}
+          title={ALERT_RESOURCE_INCIDENT_VIEW_TITLE}
           onClick={() => {
             if (props.onResourceClick) {
               props.onResourceClick();

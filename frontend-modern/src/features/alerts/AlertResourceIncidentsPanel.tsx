@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal, createUniqueId } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on } from 'solid-js';
 
 import { IncidentEventFilters } from '@/components/Alerts/IncidentEventFilters';
 import { IncidentRefreshButton } from '@/components/Alerts/IncidentRefreshButton';
@@ -10,25 +10,20 @@ import { formatAlertSeverityLabel } from '@/utils/alertSeverityPresentation';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
 import {
+  ALERT_INCIDENT_TIMELINE_HEADING_CLASS,
+  ALERT_INCIDENT_TIMELINE_META_ROW_CLASS,
+  ALERT_INCIDENT_TIMELINE_OUTPUT_CLASS,
+  ALERT_RESOURCE_INCIDENT_EMPTY_STATE,
+  ALERT_RESOURCE_INCIDENT_LOAD_FAILURE,
+  ALERT_RESOURCE_INCIDENT_LOADING_STATE,
+  ALERT_RESOURCE_INCIDENT_NO_EVENTS_FILTERED_STATE,
+  ALERT_RESOURCE_INCIDENT_PANEL_TITLE,
   formatIncidentEvidenceTime,
   INCIDENT_HISTORY_PARTIAL,
   getAlertIncidentLevelBadgeClass,
   getAlertIncidentStatusPresentation,
-  getAlertIncidentTimelineHeadingClass,
-  getAlertIncidentTimelineMetaRowClass,
-  getAlertIncidentTimelineOutputClass,
   getAlertResourceIncidentAcknowledgedByLabel,
-  getAlertResourceIncidentActivityChipClass,
-  getAlertResourceIncidentActivitySummaryClass,
-  getAlertResourceIncidentCardClass,
   getAlertResourceIncidentCountLabel,
-  getAlertResourceIncidentEmptyState,
-  getAlertResourceIncidentFilteredEventsEmptyState,
-  getAlertResourceIncidentLoadingState,
-  getAlertResourceIncidentLoadFailure,
-  getAlertResourceIncidentPanelTitle,
-  getAlertResourceIncidentSummaryRowClass,
-  getAlertResourceIncidentToggleButtonClass,
   getAlertResourceIncidentToggleLabel,
   getAlertResourceIncidentTruncatedEventsLabel,
   normalizeAlertIncidentStatus,
@@ -58,6 +53,13 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
   const now = useRelativeTimeNow();
   const panelIdPrefix = `resource-incidents-${createUniqueId()}`;
   const [expandedAllEventsIds, setExpandedAllEventsIds] = createSignal<Set<string>>(new Set());
+  createEffect(
+    on(
+      () => props.state.resourceIncidentPanel()?.resourceId ?? null,
+      () => setExpandedAllEventsIds(new Set<string>()),
+      { defer: true },
+    ),
+  );
   const toggleShowAllEvents = (incidentId: string) => {
     setExpandedAllEventsIds((prev) => {
       const next = new Set(prev);
@@ -111,7 +113,7 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
               <div class="min-w-0 flex-1 wrap-anywhere">
                 <Show when={props.showTitle ?? true}>
                   <h3 class="text-sm font-semibold text-base-content">
-                    {getAlertResourceIncidentPanelTitle()}
+                    {ALERT_RESOURCE_INCIDENT_PANEL_TITLE}
                   </h3>
                 </Show>
                 <p class="text-xs text-muted">
@@ -125,7 +127,7 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                 </p>
                 <Show when={!isLoading() && hasError()}>
                   <p class="text-xs text-red-700 dark:text-red-400" role="alert">
-                    {getAlertResourceIncidentLoadFailure()}.
+                    {ALERT_RESOURCE_INCIDENT_LOAD_FAILURE}.
                   </p>
                 </Show>
               </div>
@@ -150,7 +152,7 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
             </div>
             <Show when={isLoading()}>
               <p class="sr-only" role="status">
-                {getAlertResourceIncidentLoadingState().text}
+                {ALERT_RESOURCE_INCIDENT_LOADING_STATE}
               </p>
             </Show>
             <Show when={!isLoading()}>
@@ -168,9 +170,7 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                 when={incidents().length > 0}
                 fallback={
                   <Show when={!hasError()}>
-                    <p class="mt-2 text-xs text-muted">
-                      {getAlertResourceIncidentEmptyState().text}
-                    </p>
+                    <p class="mt-2 text-xs text-muted">{ALERT_RESOURCE_INCIDENT_EMPTY_STATE}</p>
                   </Show>
                 }
               >
@@ -211,10 +211,10 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                           : `${events.length}`;
 
                       return (
-                        <div class={getAlertResourceIncidentCardClass()}>
+                        <div class="rounded-sm border border-border bg-surface p-3">
                           <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                            <div class={getAlertIncidentTimelineMetaRowClass()}>
-                              <span class={getAlertIncidentTimelineHeadingClass()}>
+                            <div class={ALERT_INCIDENT_TIMELINE_META_ROW_CLASS}>
+                              <span class={ALERT_INCIDENT_TIMELINE_HEADING_CLASS}>
                                 {alertTypeDisplayLabel(incident.alertType)}
                               </span>
                               <span class={getAlertIncidentLevelBadgeClass(incident.level)}>
@@ -249,7 +249,7 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                             when={livePresentation()}
                             fallback={
                               <Show when={incident.message}>
-                                <p class={getAlertIncidentTimelineOutputClass()}>
+                                <p class={ALERT_INCIDENT_TIMELINE_OUTPUT_CLASS}>
                                   {incident.message}
                                 </p>
                               </Show>
@@ -258,7 +258,7 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                             {(live) => (
                               <>
                                 <p
-                                  class={getAlertIncidentTimelineOutputClass()}
+                                  class={ALERT_INCIDENT_TIMELINE_OUTPUT_CLASS}
                                   title={live().lastBreach}
                                 >
                                   {live().summary}. {live().detail}
@@ -272,12 +272,12 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                             )}
                           </Show>
                           <Show when={incident.acknowledged && incident.ackUser}>
-                            <p class={getAlertIncidentTimelineOutputClass()}>
+                            <p class={ALERT_INCIDENT_TIMELINE_OUTPUT_CLASS}>
                               {getAlertResourceIncidentAcknowledgedByLabel(incident.ackUser ?? '')}
                             </p>
                           </Show>
                           <Show when={events.length > 0}>
-                            <div class={getAlertResourceIncidentSummaryRowClass()}>
+                            <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                               <Show
                                 when={filteredEvents().length > 0}
                                 fallback={
@@ -287,7 +287,7 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                                   >
                                     <div class="flex flex-wrap items-center gap-2">
                                       <span>
-                                        {getAlertResourceIncidentFilteredEventsEmptyState().text}
+                                        {ALERT_RESOURCE_INCIDENT_NO_EVENTS_FILTERED_STATE}
                                       </span>
                                       <button
                                         type="button"
@@ -304,13 +304,13 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                                   </Show>
                                 }
                               >
-                                <div class={getAlertResourceIncidentActivitySummaryClass()}>
+                                <div class="flex flex-wrap items-center gap-1.5">
                                   <span class="text-[10px] font-medium uppercase tracking-wide text-muted">
                                     Activity
                                   </span>
                                   <For each={eventSummary()}>
                                     {(summary) => (
-                                      <span class={getAlertResourceIncidentActivityChipClass()}>
+                                      <span class="rounded-sm bg-surface-alt px-2 py-0.5 text-[10px] font-medium text-base-content">
                                         {summary.label} {summary.count}
                                       </span>
                                     )}
@@ -329,7 +329,7 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                                 type="button"
                                 aria-expanded={isExpanded()}
                                 aria-controls={eventsContainerId}
-                                class={`${getAlertResourceIncidentToggleButtonClass()} min-h-11 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0`}
+                                class="min-h-11 rounded-md border border-border px-2 py-1 text-[10px] text-muted hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                                 onClick={() =>
                                   props.state.toggleResourceIncidentDetails(incident.id)
                                 }
@@ -345,7 +345,7 @@ export function AlertResourceIncidentsPanel(props: AlertResourceIncidentsPanelPr
                                 fallback={
                                   <div class="flex flex-wrap items-center gap-2">
                                     <p class="text-xs text-muted">
-                                      {getAlertResourceIncidentFilteredEventsEmptyState().text}
+                                      {ALERT_RESOURCE_INCIDENT_NO_EVENTS_FILTERED_STATE}
                                     </p>
                                     <button
                                       type="button"
