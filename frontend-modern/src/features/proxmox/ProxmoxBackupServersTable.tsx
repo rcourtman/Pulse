@@ -13,6 +13,7 @@ import { unwrap } from 'solid-js/store';
 
 import {
   buildNormalMonitoringOperatorStateInput,
+  getActiveOperatorStateOrgId,
   getResourceOperatorMonitoringSummary,
   getResourceOperatorState,
   setResourceOperatorState,
@@ -58,6 +59,7 @@ import {
   type StatusIndicatorVariant,
 } from '@/utils/status';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
@@ -1088,16 +1090,33 @@ export function ProxmoxBackupServersTable(props: {
     ).sort(),
   );
   const pbsServerIdsKey = createMemo(() => pbsServerIds().join('\u0000'));
+  const [orgScopeVersion, setOrgScopeVersion] = createSignal(0);
   const loadedOperatorStateIds = new Set<string>();
   let disposed = false;
+  let orgGeneration = 0;
+  const isCurrentOrgScope = (generation: number, org: string) =>
+    !disposed && generation === orgGeneration && getActiveOperatorStateOrgId() === org;
+  onCleanup(
+    eventBus.on('org_switched', () => {
+      ++orgGeneration;
+      loadedOperatorStateIds.clear();
+      setOperatorStates({});
+      setResumingServerId(null);
+      setOrgScopeVersion((version) => version + 1);
+    }),
+  );
   onCleanup(() => {
     disposed = true;
+    ++orgGeneration;
   });
 
   createEffect(() => {
+    orgScopeVersion();
     const key = pbsServerIdsKey();
     const ids = key ? key.split('\u0000') : [];
     const present = new Set(ids);
+    const generation = orgGeneration;
+    const org = getActiveOperatorStateOrgId();
     for (const id of Array.from(loadedOperatorStateIds)) {
       if (!present.has(id)) loadedOperatorStateIds.delete(id);
     }
@@ -1116,9 +1135,9 @@ export function ProxmoxBackupServersTable(props: {
     for (const id of ids) {
       if (loadedOperatorStateIds.has(id)) continue;
       loadedOperatorStateIds.add(id);
-      void getResourceOperatorState(id)
+      void getResourceOperatorState(id, { expectedOrgID: org })
         .then((state) => {
-          if (disposed || !loadedOperatorStateIds.has(id)) return;
+          if (!isCurrentOrgScope(generation, org) || !loadedOperatorStateIds.has(id)) return;
           setOperatorStates((prev) => ({ ...prev, [id]: state }));
         })
         .catch(() => {
@@ -1129,8 +1148,14 @@ export function ProxmoxBackupServersTable(props: {
   });
 
   onCleanup(
-    onResourceOperatorStateChanged((resourceId, nextState) => {
-      if (disposed || !pbsServerIds().includes(resourceId)) return;
+    onResourceOperatorStateChanged((resourceId, nextState, eventOrgId) => {
+      if (
+        disposed ||
+        (eventOrgId && eventOrgId !== getActiveOperatorStateOrgId()) ||
+        !pbsServerIds().includes(resourceId)
+      ) {
+        return;
+      }
       loadedOperatorStateIds.add(resourceId);
       setOperatorStates((prev) => ({ ...prev, [resourceId]: nextState }));
     }),
@@ -1141,25 +1166,30 @@ export function ProxmoxBackupServersTable(props: {
 
   const resumeServerMonitoring = async (serverId: string, serverName: string) => {
     if (!canEditMonitoring() || resumingServerId() === serverId || disposed) return;
+    const generation = orgGeneration;
+    const org = getActiveOperatorStateOrgId();
+    const requestOptions = { expectedOrgID: org };
     setResumingServerId(serverId);
     try {
       const latest =
-        (await getResourceOperatorState(serverId).catch(() => null)) ?? operatorStates()[serverId];
-      if (disposed) return;
+        (await getResourceOperatorState(serverId, requestOptions).catch(() => null)) ??
+        operatorStates()[serverId];
+      if (!isCurrentOrgScope(generation, org)) return;
       const persisted = await setResourceOperatorState(
         serverId,
         buildNormalMonitoringOperatorStateInput(latest),
+        requestOptions,
       );
-      if (disposed) return;
+      if (!isCurrentOrgScope(generation, org)) return;
       setOperatorStates((prev) => ({ ...prev, [serverId]: persisted }));
       notificationStore.success(`Normal monitoring saved for ${serverName}`);
     } catch (error) {
-      if (disposed) return;
+      if (!isCurrentOrgScope(generation, org)) return;
       notificationStore.error(
         error instanceof Error ? error.message : 'Failed to update resource monitoring',
       );
     } finally {
-      if (!disposed) {
+      if (isCurrentOrgScope(generation, org)) {
         setResumingServerId((current) => (current === serverId ? null : current));
       }
     }

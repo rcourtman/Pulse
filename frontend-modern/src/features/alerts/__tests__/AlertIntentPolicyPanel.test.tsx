@@ -8,6 +8,7 @@ import {
   setResourceOperatorState,
   type ResourceOperatorState,
 } from '@/api/resourceOperatorState';
+import { notifyResourceOperatorStateChanged } from '@/api/resourceOperatorStateEvents';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import type { Resource } from '@/types/resource';
 import { setOrgID } from '@/utils/apiClient';
@@ -524,6 +525,7 @@ describe('AlertIntentPolicyPanel', () => {
         neverAutoRemediate: true,
         note: 'Offsite PBS',
       }),
+      { expectedOrgID: 'default', retry: false },
     );
 
     expect(
@@ -1068,5 +1070,128 @@ describe('AlertIntentPolicyPanel', () => {
     await Promise.resolve();
 
     expect(screen.queryByText('Held back as expected')).not.toBeInTheDocument();
+  });
+
+  it('binds expectedOrgID on operator-state reads and quick-resume writes', async () => {
+    setOrgID('org-alpha');
+    const mutedState: ResourceOperatorState = {
+      canonicalId: resource.id,
+      monitoringMode: 'muted',
+      lifecycleState: 'active',
+      intentionallyOffline: false,
+      neverAutoRemediate: false,
+      setAt: '2026-12-29T04:00:00Z',
+    };
+    const normalState: ResourceOperatorState = {
+      ...mutedState,
+      monitoringMode: 'normal',
+      setAt: '2026-12-29T05:00:00Z',
+    };
+    vi.mocked(getResourceOperatorState).mockResolvedValue(mutedState);
+    vi.mocked(setResourceOperatorState).mockResolvedValueOnce(normalState);
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    await waitFor(() =>
+      expect(getResourceOperatorState).toHaveBeenCalledWith(resource.id, {
+        expectedOrgID: 'org-alpha',
+        retry: false,
+      }),
+    );
+
+    const resumeButton = await screen.findByRole('button', { name: 'Resume normal monitoring' });
+    fireEvent.click(resumeButton);
+
+    await waitFor(() =>
+      expect(setResourceOperatorState).toHaveBeenCalledWith(
+        resource.id,
+        expect.objectContaining({ monitoringMode: 'normal', intentionallyOffline: false }),
+        { expectedOrgID: 'org-alpha', retry: false },
+      ),
+    );
+  });
+
+  it('resyncs normalized default inputs after saving defaults and preserves unsaved default edits when saving an override', async () => {
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const offlineGraceInput = (await screen.findByLabelText(
+      /VM \/ container powered-off tolerance/i,
+    )) as HTMLInputElement;
+    fireEvent.input(offlineGraceInput, { target: { value: '00120' } });
+    expect(
+      screen.getByText(
+        'Defaults have unsaved edits. Save them to apply them to alerts and preview.',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+    expect(await screen.findByText('Defaults saved.')).toBeInTheDocument();
+    expect(offlineGraceInput.value).toBe('120');
+    expect(
+      screen.queryByText(
+        'Defaults have unsaved edits. Save them to apply them to alerts and preview.',
+      ),
+    ).not.toBeInTheDocument();
+
+    // Unsaved default edits must stay intact when saving a per-resource override.
+    fireEvent.input(offlineGraceInput, { target: { value: '240' } });
+    const overrideGraceInput = screen.getByLabelText(/^Wait before alerting \(seconds\)/);
+    fireEvent.input(overrideGraceInput, { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save override' }));
+    expect(await screen.findByText('Override saved.')).toBeInTheDocument();
+    expect(offlineGraceInput.value).toBe('240');
+    expect(
+      screen.getByText(
+        'Defaults have unsaved edits. Save them to apply them to alerts and preview.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('invalidates a stale preview on same-org operator-state changes and ignores cross-org notifications', async () => {
+    setOrgID('org-alpha');
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview current policy' }));
+    expect(await screen.findByText('Would wait before alerting')).toBeInTheDocument();
+
+    // Cross-org notification for the same resource ID must be ignored.
+    notifyResourceOperatorStateChanged(
+      resource.id,
+      {
+        canonicalId: resource.id,
+        monitoringMode: 'muted',
+        lifecycleState: 'active',
+        intentionallyOffline: false,
+        neverAutoRemediate: false,
+        setAt: '2026-12-29T05:00:00Z',
+      },
+      'org-beta',
+    );
+    expect(screen.queryByTestId('alert-intent-resource-operator-state')).not.toBeInTheDocument();
+    expect(screen.getByText('Would wait before alerting')).toBeInTheDocument();
+
+    // Same-org notification updates the banner and clears the now-stale preview.
+    notifyResourceOperatorStateChanged(
+      resource.id,
+      {
+        canonicalId: resource.id,
+        monitoringMode: 'muted',
+        lifecycleState: 'active',
+        intentionallyOffline: false,
+        neverAutoRemediate: false,
+        setAt: '2026-12-29T05:05:00Z',
+      },
+      'org-alpha',
+    );
+    expect(await screen.findByTestId('alert-intent-resource-operator-state')).toHaveTextContent(
+      'Resource monitoring mode: Alerts muted',
+    );
+    expect(screen.queryByText('Would wait before alerting')).not.toBeInTheDocument();
   });
 });

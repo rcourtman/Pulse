@@ -13,8 +13,8 @@ import type { ThresholdsTableProps } from '@/features/alerts/thresholds/types';
 import type { BackupAlertConfig, PMGThresholdDefaults, SnapshotAlertConfig } from '@/types/alerts';
 import { FACTORY_DOCKER_DEFAULTS } from '@/utils/alertThresholdDefaults';
 import {
-  getAlertThresholdsBackupOrphanedPresentation,
-  getAlertThresholdsSectionTitles,
+  ALERT_THRESHOLDS_BACKUP_ORPHANED_PRESENTATION,
+  ALERT_THRESHOLDS_SECTION_TITLES,
 } from '@/utils/alertThresholdsPresentation';
 
 /** Simulates select-all + typing each character into a numeric input. */
@@ -51,7 +51,7 @@ const sharedTableActions = {
   registerSection: () => () => undefined,
   hasActiveFilters: () => false,
   clearFilters: vi.fn(),
-  sectionTitles: getAlertThresholdsSectionTitles(),
+  sectionTitles: ALERT_THRESHOLDS_SECTION_TITLES,
 };
 
 afterEach(cleanup);
@@ -279,7 +279,7 @@ describe('Threshold pair character-by-character editing and inline quick fixes',
                 );
                 setHasUnsavedChanges(true);
               },
-              backupOrphanedPresentation: getAlertThresholdsBackupOrphanedPresentation(),
+              backupOrphanedPresentation: ALERT_THRESHOLDS_BACKUP_ORPHANED_PRESENTATION,
               BACKUP_THRESHOLDS_EMPTY_STATE: 'No backups',
             } as unknown as ThresholdsTableSectionProps['state']
           }

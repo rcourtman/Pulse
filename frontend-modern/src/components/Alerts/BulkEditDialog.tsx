@@ -3,7 +3,7 @@ import { Dialog } from '../shared/Dialog';
 import { StatusBadge } from '../shared/StatusBadge';
 import { ThresholdSlider } from '../Workloads/ThresholdSlider';
 import {
-  getAlertResourceTableMetricOffToggleProps,
+  ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_PROPS,
   getAlertResourceTableMetricPlaceholder,
 } from '@/utils/alertResourceTablePresentation';
 import {
@@ -167,7 +167,7 @@ export function BulkEditDialog(props: BulkEditDialogProps) {
                             : ALERT_RESOURCE_METRIC_OFF_VALUE,
                         }));
                       }}
-                      {...getAlertResourceTableMetricOffToggleProps()}
+                      {...ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_PROPS}
                       ariaLabel={`${column} alerts`}
                     />
                   </div>

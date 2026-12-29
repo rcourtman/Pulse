@@ -17,14 +17,14 @@ import { AlertResourceMetricEditor } from './AlertResourceMetricEditor';
 import { AlertResourceGroupHeader } from './AlertResourceGroupHeader';
 import { PlatformWindowedList } from '@/features/platformPage/PlatformWindowedList';
 import {
-  getAlertResourceTableAlertDelayLabel,
-  getAlertResourceTableCustomBadgeLabel,
-  getAlertResourceTableEditNotePlaceholder,
+  ALERT_RESOURCE_TABLE_ALERT_DELAY_LABEL,
+  ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL,
+  ALERT_RESOURCE_TABLE_EDIT_NOTE_PLACEHOLDER,
+  ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER,
+  ALERT_RESOURCE_TABLE_RESET_FACTORY_DEFAULTS_LABEL,
+  ALERT_RESOURCE_TABLE_REVERT_TO_DEFAULTS_LABEL,
   getAlertResourceTableEmptyState,
-  getAlertResourceTableOfflineStateOrder,
   getAlertResourceTableOfflineStatePresentation,
-  getAlertResourceTableResetFactoryDefaultsLabel,
-  getAlertResourceTableRevertToDefaultsLabel,
 } from '@/utils/alertResourceTablePresentation';
 import {
   alertResourceSupportsMetric,
@@ -131,9 +131,10 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
   };
 
   const nextOfflineState = (state: OfflineState): OfflineState => {
-    const order = getAlertResourceTableOfflineStateOrder();
-    const idx = order.indexOf(state);
-    return order[(idx + 1) % order.length];
+    const idx = ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.indexOf(state);
+    return ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER[
+      (idx + 1) % ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.length
+    ];
   };
 
   const renderOfflineStateButton = (
@@ -260,7 +261,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
               <span class="font-semibold text-sm">Global Defaults</span>
               <Show when={props.hasCustomGlobalDefaults()}>
                 <span class="text-[10px] px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/25 text-blue-700 dark:text-blue-300 rounded-sm">
-                  {getAlertResourceTableCustomBadgeLabel()}
+                  {ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL}
                 </span>
               </Show>
             </div>
@@ -295,8 +296,8 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
               >
                 <ActionIconButton
                   onClick={() => props.table.onResetDefaults?.()}
-                  label={getAlertResourceTableResetFactoryDefaultsLabel()}
-                  title={getAlertResourceTableResetFactoryDefaultsLabel()}
+                  label={ALERT_RESOURCE_TABLE_RESET_FACTORY_DEFAULTS_LABEL}
+                  title={ALERT_RESOURCE_TABLE_RESET_FACTORY_DEFAULTS_LABEL}
                   tone="danger"
                   size="sm"
                   class="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
@@ -412,7 +413,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
               class={`mt-3 pt-3 border-t border-blue-200 dark:border-blue-800 space-y-2 transition-opacity ${props.table.globalDisableFlag?.() ? 'opacity-60' : ''}`.trim()}
             >
               <div class="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-muted">
-                <span>{getAlertResourceTableAlertDelayLabel()}</span>
+                <span>{ALERT_RESOURCE_TABLE_ALERT_DELAY_LABEL}</span>
                 <HelpIcon contentId="alerts.thresholds.delay" size="xs" />
               </div>
               <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
@@ -562,7 +563,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                       </div>
                       <Show when={hasCustomOverride()}>
                         <span class="shrink-0 text-[10px] px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/25 text-blue-700 dark:text-blue-300 rounded-sm">
-                          {getAlertResourceTableCustomBadgeLabel()}
+                          {ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL}
                         </span>
                       </Show>
                     </div>
@@ -651,7 +652,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                     <ActionIconButton
                       onClick={() => props.table.onRemoveOverride(resource.id)}
                       label={`Revert to defaults for ${getAlertResourceLabel(resource)}`}
-                      title={getAlertResourceTableRevertToDefaultsLabel()}
+                      title={ALERT_RESOURCE_TABLE_REVERT_TO_DEFAULTS_LABEL}
                       tone="neutral"
                       size="sm"
                       class="min-h-11 min-w-11"
@@ -684,7 +685,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                   fieldBaseClass="w-full"
                   textareaBaseClass="w-full text-xs p-2 rounded-sm border border-border bg-surface-alt"
                   rows={2}
-                  placeholder={getAlertResourceTableEditNotePlaceholder()}
+                  placeholder={ALERT_RESOURCE_TABLE_EDIT_NOTE_PLACEHOLDER}
                   value={props.table.editingNote()}
                   onInput={(e) => props.table.setEditingNote(e.currentTarget.value)}
                 />

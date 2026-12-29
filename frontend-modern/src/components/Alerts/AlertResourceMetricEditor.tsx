@@ -1,8 +1,8 @@
 import { Show, createEffect, createSignal } from 'solid-js';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import {
+  ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_PROPS,
   getAlertResourceTableMetricInputTitle,
-  getAlertResourceTableMetricOffToggleProps,
   getAlertResourceTableMetricPlaceholder,
 } from '@/utils/alertResourceTablePresentation';
 import {
@@ -183,7 +183,7 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
               if (props.readOnly) return;
               toggleOff();
             }}
-            {...getAlertResourceTableMetricOffToggleProps()}
+            {...ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_PROPS}
             titleWhenDisabled={props.readOnly ? 'Read-only session' : undefined}
             ariaLabel={`${controlName()} alerts`}
           />

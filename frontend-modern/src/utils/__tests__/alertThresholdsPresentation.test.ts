@@ -3,34 +3,17 @@ import {
   AGENT_DISKS_EMPTY_STATE,
   AGENT_DISKS_FILTER_EMPTY_STATE,
   AGENT_THRESHOLDS_FILTER_EMPTY_STATE,
-  ALERT_THRESHOLDS_BACKUP_IGNORE_VMIDS_PLACEHOLDER,
-  ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_PLACEHOLDER,
-  ALERT_THRESHOLDS_DOCKER_SERVICES_TITLE,
-  ALERT_THRESHOLDS_DOCKER_SERVICES_DESCRIPTION,
-  ALERT_THRESHOLDS_DOCKER_SERVICES_TOGGLE_LABEL,
-  ALERT_THRESHOLDS_DOCKER_SERVICES_TOGGLE_DESCRIPTION,
-  ALERT_THRESHOLDS_DOCKER_SERVICES_WARNING_GAP_LABEL,
-  ALERT_THRESHOLDS_DOCKER_SERVICES_WARNING_GAP_DESCRIPTION,
-  ALERT_THRESHOLDS_DOCKER_SERVICES_CRITICAL_GAP_LABEL,
-  ALERT_THRESHOLDS_DOCKER_SERVICES_CRITICAL_GAP_DESCRIPTION,
-  ALERT_THRESHOLDS_DOCKER_SERVICES_GAP_VALIDATION_MESSAGE,
-  ALERT_THRESHOLDS_GUEST_IGNORED_PREFIXES_PLACEHOLDER,
-  ALERT_THRESHOLDS_GUEST_TAG_BLACKLIST_PLACEHOLDER,
-  ALERT_THRESHOLDS_GUEST_TAG_WHITELIST_PLACEHOLDER,
+  ALERT_THRESHOLDS_BACKUP_ORPHANED_PRESENTATION,
+  ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_PRESENTATION,
+  ALERT_THRESHOLDS_DOCKER_SERVICE_PRESENTATION,
+  ALERT_THRESHOLDS_DOCKER_UPDATE_PRESENTATION,
+  ALERT_THRESHOLDS_GUEST_FILTER_PRESENTATION,
+  ALERT_THRESHOLDS_HELP_BANNER,
   ALERT_THRESHOLDS_HELP_DISMISS_LABEL,
+  ALERT_THRESHOLDS_OVERRIDES_PRESENTATION,
   ALERT_THRESHOLDS_SEARCH_PLACEHOLDER,
-  ALERT_THRESHOLDS_SECTION_TITLE_AGENT_DISKS,
-  ALERT_THRESHOLDS_SECTION_TITLE_AGENTS,
   ALERT_THRESHOLDS_SECTION_TITLE_BACKUPS,
-  ALERT_THRESHOLDS_SECTION_TITLE_DOCKER_CONTAINERS,
-  ALERT_THRESHOLDS_SECTION_TITLE_DOCKER_HOSTS,
-  ALERT_THRESHOLDS_SECTION_TITLE_GUESTS,
-  ALERT_THRESHOLDS_SECTION_TITLE_GUEST_FILTERING,
-  ALERT_THRESHOLDS_SECTION_TITLE_NODES,
-  ALERT_THRESHOLDS_SECTION_TITLE_PBS,
-  ALERT_THRESHOLDS_SECTION_TITLE_PMG,
-  ALERT_THRESHOLDS_SECTION_TITLE_SNAPSHOTS,
-  ALERT_THRESHOLDS_SECTION_TITLE_STORAGE,
+  ALERT_THRESHOLDS_SECTION_TITLES,
   BACKUP_THRESHOLDS_EMPTY_STATE,
   CONTAINERS_FILTER_EMPTY_STATE,
   CONTAINER_RUNTIMES_FILTER_EMPTY_STATE,
@@ -45,16 +28,7 @@ import {
   SNAPSHOT_THRESHOLDS_EMPTY_STATE,
   STORAGE_THRESHOLDS_EMPTY_STATE,
   STORAGE_THRESHOLDS_FILTER_EMPTY_STATE,
-  getAlertThresholdsBackupOrphanedPresentation,
-  getAlertThresholdsDockerIgnoredPrefixesPresentation,
-  getAlertThresholdsDockerServicePresentation,
-  getAlertThresholdsGuestFilterPresentation,
-  getAlertThresholdsHelpBanner,
-  getAlertThresholdsHelpDismissLabel,
   getAlertThresholdsOverrideCountLabel,
-  getAlertThresholdsOverridesPresentation,
-  getAlertThresholdsSearchPlaceholder,
-  getAlertThresholdsSectionTitles,
 } from '../alertThresholdsPresentation';
 
 describe('alertThresholdsPresentation', () => {
@@ -92,10 +66,8 @@ describe('alertThresholdsPresentation', () => {
 
   it('exports canonical thresholds search and help-banner copy', () => {
     expect(ALERT_THRESHOLDS_SEARCH_PLACEHOLDER).toBe('Search resources...');
-    expect(getAlertThresholdsSearchPlaceholder()).toBe('Search resources...');
     expect(ALERT_THRESHOLDS_HELP_DISMISS_LABEL).toBe('Dismiss tips');
-    expect(getAlertThresholdsHelpDismissLabel()).toBe('Dismiss tips');
-    expect(getAlertThresholdsHelpBanner()).toEqual({
+    expect(ALERT_THRESHOLDS_HELP_BANNER).toEqual({
       title: 'How thresholds work',
       toggleGuidance: 'Use the On/Off control beside a metric to enable or disable its alerts.',
       inheritanceGuidance:
@@ -103,7 +75,7 @@ describe('alertThresholdsPresentation', () => {
       bulkGuidance: 'Select multiple resources to apply the same threshold changes in bulk.',
       collapseHint: 'Resource groups start collapsed. Open only the group you need.',
     });
-    expect(getAlertThresholdsOverridesPresentation()).toEqual({
+    expect(ALERT_THRESHOLDS_OVERRIDES_PRESENTATION).toEqual({
       title: 'Custom overrides',
       description:
         'These resources differ from the inherited defaults. Choose a group to review only its custom settings.',
@@ -112,12 +84,7 @@ describe('alertThresholdsPresentation', () => {
   });
 
   it('exports canonical thresholds auxiliary filter and backup vocabulary', () => {
-    expect(ALERT_THRESHOLDS_GUEST_IGNORED_PREFIXES_PLACEHOLDER).toBe('dev-');
-    expect(ALERT_THRESHOLDS_GUEST_TAG_WHITELIST_PLACEHOLDER).toBe('production');
-    expect(ALERT_THRESHOLDS_GUEST_TAG_BLACKLIST_PLACEHOLDER).toBe('maintenance');
-    expect(ALERT_THRESHOLDS_BACKUP_IGNORE_VMIDS_PLACEHOLDER).toBe('100, 200, 10*');
-    expect(ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_PLACEHOLDER).toBe('runner-');
-    expect(getAlertThresholdsGuestFilterPresentation()).toEqual({
+    expect(ALERT_THRESHOLDS_GUEST_FILTER_PRESENTATION).toEqual({
       ignoredPrefixes: {
         title: 'Ignored prefixes',
         description: 'Skip metrics for VMs and containers starting with:',
@@ -135,7 +102,7 @@ describe('alertThresholdsPresentation', () => {
         placeholder: 'maintenance',
       },
     });
-    expect(getAlertThresholdsBackupOrphanedPresentation()).toEqual({
+    expect(ALERT_THRESHOLDS_BACKUP_ORPHANED_PRESENTATION).toEqual({
       title: 'Orphaned backups',
       description: 'Alert when backups exist for VMIDs that are no longer in inventory.',
       toggleLabel: 'Alerts',
@@ -144,33 +111,14 @@ describe('alertThresholdsPresentation', () => {
       ignoreVmidsDescription: 'One per line. Use a trailing * to match a prefix (example: 10*).',
       ignoreVmidsPlaceholder: '100, 200, 10*',
     });
-    expect(getAlertThresholdsDockerIgnoredPrefixesPresentation()).toEqual({
+    expect(ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_PRESENTATION).toEqual({
       title: 'Ignored container patterns',
       description:
         'Containers matching any pattern below send no alerts. One per line, as a prefix or with * (runner-*, *-dev).',
       resetLabel: 'Reset',
       placeholder: 'runner-',
     });
-    expect(ALERT_THRESHOLDS_DOCKER_SERVICES_TITLE).toBe('Swarm service alerts');
-    expect(ALERT_THRESHOLDS_DOCKER_SERVICES_DESCRIPTION).toContain(
-      'running replicas fall behind the desired count',
-    );
-    expect(ALERT_THRESHOLDS_DOCKER_SERVICES_TOGGLE_LABEL).toBe('Alerts');
-    expect(ALERT_THRESHOLDS_DOCKER_SERVICES_TOGGLE_DESCRIPTION).toBe(
-      'Toggle Swarm service replica monitoring',
-    );
-    expect(ALERT_THRESHOLDS_DOCKER_SERVICES_WARNING_GAP_LABEL).toBe('Warning gap %');
-    expect(ALERT_THRESHOLDS_DOCKER_SERVICES_WARNING_GAP_DESCRIPTION).toBe(
-      'Convert to warning when at least this percentage of replicas are missing.',
-    );
-    expect(ALERT_THRESHOLDS_DOCKER_SERVICES_CRITICAL_GAP_LABEL).toBe('Critical gap %');
-    expect(ALERT_THRESHOLDS_DOCKER_SERVICES_CRITICAL_GAP_DESCRIPTION).toBe(
-      'Raise a critical alert when the missing replica gap meets or exceeds this value.',
-    );
-    expect(ALERT_THRESHOLDS_DOCKER_SERVICES_GAP_VALIDATION_MESSAGE).toBe(
-      'Critical gap must be greater than or equal to the warning gap when enabled.',
-    );
-    expect(getAlertThresholdsDockerServicePresentation()).toEqual({
+    expect(ALERT_THRESHOLDS_DOCKER_SERVICE_PRESENTATION).toEqual({
       title: 'Swarm service alerts',
       description:
         'Alerts when running replicas fall behind the desired count or a rollout gets stuck.',
@@ -185,22 +133,17 @@ describe('alertThresholdsPresentation', () => {
       gapValidationMessage:
         'Critical gap must be greater than or equal to the warning gap when enabled.',
     });
-  });
-
-  it('exports canonical thresholds section titles', () => {
-    expect(ALERT_THRESHOLDS_SECTION_TITLE_NODES).toBe('Virtualization Hosts');
-    expect(ALERT_THRESHOLDS_SECTION_TITLE_PBS).toBe('PBS Servers');
-    expect(ALERT_THRESHOLDS_SECTION_TITLE_GUESTS).toBe('VMs & Containers');
-    expect(ALERT_THRESHOLDS_SECTION_TITLE_GUEST_FILTERING).toBe('VM and Container Filtering');
+    expect(ALERT_THRESHOLDS_DOCKER_UPDATE_PRESENTATION).toEqual({
+      title: 'Container update alerts',
+      description:
+        'Warns when a container image update has been available for longer than the delay below.',
+      toggleLabel: 'Alerts',
+      toggleDescription: 'Toggle container image update alerts',
+      delayLabel: 'Delay (hours)',
+      delayDescription: 'Wait this many hours after an update is first seen before alerting.',
+    });
     expect(ALERT_THRESHOLDS_SECTION_TITLE_BACKUPS).toBe('Recovery');
-    expect(ALERT_THRESHOLDS_SECTION_TITLE_SNAPSHOTS).toBe('Snapshot Age');
-    expect(ALERT_THRESHOLDS_SECTION_TITLE_STORAGE).toBe('Storage Devices');
-    expect(ALERT_THRESHOLDS_SECTION_TITLE_PMG).toBe('Mail Gateway Thresholds');
-    expect(ALERT_THRESHOLDS_SECTION_TITLE_AGENTS).toBe('Machines');
-    expect(ALERT_THRESHOLDS_SECTION_TITLE_AGENT_DISKS).toBe('Machine Disks');
-    expect(ALERT_THRESHOLDS_SECTION_TITLE_DOCKER_HOSTS).toBe('Container Runtimes');
-    expect(ALERT_THRESHOLDS_SECTION_TITLE_DOCKER_CONTAINERS).toBe('Containers');
-    expect(getAlertThresholdsSectionTitles()).toEqual({
+    expect(ALERT_THRESHOLDS_SECTION_TITLES).toEqual({
       nodes: 'Virtualization Hosts',
       pbs: 'PBS Servers',
       guests: 'VMs & Containers',
