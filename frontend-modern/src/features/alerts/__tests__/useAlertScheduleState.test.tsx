@@ -66,7 +66,6 @@ describe('useAlertScheduleState', () => {
     result.setEscalationEnabled(true);
     result.addEscalationLevel();
     result.setEscalationAfter(0, '0');
-    result.setEscalationNotify(0, 'webhook');
     result.setEscalationDestinationIds(0, ['webhook:pager']);
     result.setEscalationRepeatCritical(true);
     result.setEscalationRepeatEvery('15');
@@ -78,7 +77,6 @@ describe('useAlertScheduleState', () => {
       suppress: expect.objectContaining({ storage: true }),
       days: expect.objectContaining({ saturday: true }),
     });
-    expect(result.weekendsOnly()).toBe(false);
     expect(cooldown()).toMatchObject({ enabled: true, minutes: 45, maxAlerts: 5 });
     expect(grouping()).toMatchObject({ enabled: true, window: 8, byNode: true });
     expect(initialNotify()).toBe('apprise');

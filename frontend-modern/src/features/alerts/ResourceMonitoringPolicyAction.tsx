@@ -5,14 +5,16 @@ import {
   type ResourceLifecycleState,
   type ResourceMonitoringMode,
   type ResourceOperatorState,
-  type ResourceOperatorStateInput,
+  buildResourceOperatorStateInput,
   getResourceOperatorState,
   setResourceOperatorState,
 } from '@/api/resourceOperatorState';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
+import { getOrgID } from '@/utils/apiClient';
 import { describeResourceInventoryOwnership } from '@/utils/resourceMonitoringPolicy';
 import { getServerNow } from '@/utils/relativeTimeClock';
 import { useMenuButton } from '@/components/shared/useMenuButton';
@@ -22,6 +24,7 @@ interface ResourceMonitoringPolicyActionProps {
   resourceName: string;
   resourceType?: string;
   platformType?: string;
+  onPolicyApplied?: () => void | Promise<void>;
 }
 
 interface PolicyChoice {
@@ -48,9 +51,25 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
   let menuRef: HTMLDivElement | undefined;
   let disposed = false;
   let loadSequence = 0;
+  let scopeVersion = 0;
+  const resetPolicyState = () => {
+    ++loadSequence;
+    setCurrentState(null);
+    setStateLoaded(false);
+    setLoadingState(false);
+    setLoadError(null);
+  };
+  const unsubscribeOrgSwitched = eventBus.on('org_switched', () => {
+    ++scopeVersion;
+    setMenuOpen(false);
+    setSaving(false);
+    resetPolicyState();
+  });
   onCleanup(() => {
     disposed = true;
+    ++scopeVersion;
     ++loadSequence;
+    unsubscribeOrgSwitched();
   });
   const menuButton = useMenuButton({
     isOpen: menuOpen,
@@ -62,30 +81,34 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
   // Reset cached policy when the card's target resource changes.
   createEffect(() => {
     props.resourceId;
-    ++loadSequence;
-    setCurrentState(null);
-    setStateLoaded(false);
-    setLoadingState(false);
-    setLoadError(null);
+    resetPolicyState();
   });
 
   const loadCurrentPolicyState = async (resourceId: string) => {
     const seq = ++loadSequence;
+    const org = getOrgID() || 'default';
+    const version = scopeVersion;
+    const isCurrentLoad = () =>
+      !disposed &&
+      version === scopeVersion &&
+      seq === loadSequence &&
+      props.resourceId === resourceId &&
+      (getOrgID() || 'default') === org;
     setLoadingState(true);
     setLoadError(null);
     try {
-      const state = await getResourceOperatorState(resourceId);
-      if (disposed || seq !== loadSequence || props.resourceId !== resourceId) return;
+      const state = await getResourceOperatorState(resourceId, { expectedOrgID: org });
+      if (!isCurrentLoad()) return;
       setCurrentState(state);
       setStateLoaded(true);
     } catch (error) {
-      if (disposed || seq !== loadSequence || props.resourceId !== resourceId) return;
+      if (!isCurrentLoad()) return;
       setStateLoaded(false);
       setLoadError(
         getAPIReadAccessErrorMessage(error) ?? 'Could not load current monitoring policy.',
       );
     } finally {
-      if (!disposed && seq === loadSequence && props.resourceId === resourceId) {
+      if (isCurrentLoad()) {
         setLoadingState(false);
       }
     }
@@ -185,34 +208,21 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
     if (saving() || disposed) return;
     const targetResourceId = props.resourceId;
     const targetResourceName = props.resourceName;
+    const org = getOrgID() || 'default';
+    const version = scopeVersion;
+    const requestOptions = { expectedOrgID: org };
+    const isCurrentScope = () =>
+      !disposed && version === scopeVersion && (getOrgID() || 'default') === org;
     setSaving(true);
     try {
-      const current = await getResourceOperatorState(targetResourceId);
-      if (disposed) return;
-      const monitoringMode =
-        choice.monitoringMode ??
-        current?.monitoringMode ??
-        (current?.intentionallyOffline ? 'expected_offline' : 'normal');
-      const lifecycleState = choice.lifecycleState ?? current?.lifecycleState ?? 'active';
-      const input: ResourceOperatorStateInput = {
-        monitoringMode,
-        lifecycleState,
-        intentionallyOffline: monitoringMode === 'expected_offline',
-        neverAutoRemediate: current?.neverAutoRemediate ?? false,
-        autoRemediationPolicy: current?.autoRemediationPolicy ?? {
-          enabled: false,
-          capabilityNames: [],
-        },
-        maintenanceStartAt: current?.maintenanceStartAt,
-        maintenanceEndAt: current?.maintenanceEndAt,
-        maintenanceRecurrence: current?.maintenanceRecurrence,
-        maintenanceScope: current?.maintenanceScope ?? 'resource',
-        maintenanceReason: current?.maintenanceReason,
-        criticality: current?.criticality ?? '',
-        note: current?.note,
-      };
-      const persisted = await setResourceOperatorState(targetResourceId, input);
-      if (disposed) return;
+      const current = await getResourceOperatorState(targetResourceId, requestOptions);
+      if (!isCurrentScope()) return;
+      const input = buildResourceOperatorStateInput(current, {
+        monitoringMode: choice.monitoringMode,
+        lifecycleState: choice.lifecycleState,
+      });
+      const persisted = await setResourceOperatorState(targetResourceId, input, requestOptions);
+      if (!isCurrentScope()) return;
       if (props.resourceId === targetResourceId) {
         ++loadSequence;
         setCurrentState(
@@ -225,14 +235,15 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
         setStateLoaded(true);
       }
       menuButton.closeMenu(true);
+      void props.onPolicyApplied?.();
       notificationStore.success(`${choice.label} saved for ${targetResourceName}`);
     } catch (error) {
-      if (disposed) return;
+      if (!isCurrentScope()) return;
       notificationStore.error(
         error instanceof Error ? error.message : 'Failed to update resource monitoring',
       );
     } finally {
-      if (!disposed) setSaving(false);
+      if (isCurrentScope()) setSaving(false);
     }
   };
 
