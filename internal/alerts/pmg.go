@@ -308,13 +308,15 @@ func pmgAlertResolvedByDefaults(alert *Alert, defaults PMGThresholdConfig) bool 
 	case "message-age":
 		warn, crit, isNode = defaults.OldestMessageWarnMins, defaults.OldestMessageCritMins, specID != alert.ResourceID+"-oldest-message"
 	case "quarantine-spam", "quarantine-virus":
-		absWarn, absCrit := defaults.QuarantineSpamWarn, defaults.QuarantineSpamCritical
+		warn, crit = defaults.QuarantineSpamWarn, defaults.QuarantineSpamCritical
 		if alert.Type == "quarantine-virus" {
-			absWarn, absCrit = defaults.QuarantineVirusWarn, defaults.QuarantineVirusCritical
+			warn, crit = defaults.QuarantineVirusWarn, defaults.QuarantineVirusCritical
 		}
-		return absWarn <= 0 && absCrit <= 0 &&
-			(defaults.QuarantineGrowthWarnPct <= 0 || defaults.QuarantineGrowthWarnMin <= 0) &&
+		growthOff := (defaults.QuarantineGrowthWarnPct <= 0 || defaults.QuarantineGrowthWarnMin <= 0) &&
 			(defaults.QuarantineGrowthCritPct <= 0 || defaults.QuarantineGrowthCritMin <= 0)
+		if !growthOff && (strings.Contains(alert.Message, "quarantine growing") || alert.Value <= 0) {
+			return false
+		}
 	default:
 		return false
 	}

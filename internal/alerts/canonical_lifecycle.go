@@ -343,7 +343,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 		}
 		migrationLog.emit()
 	}()
-	if m.dockerContainerResourceMutedNoLock(params.Spec.ResourceID) {
+	if !m.config.Enabled || m.dockerContainerResourceMutedNoLock(params.Spec.ResourceID) {
 		return alertspecs.EvaluationResult{}, false
 	}
 
@@ -668,10 +668,10 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		}
 		migrationLog.emit()
 	}()
-	if params.PolicyDisabledNoLock != nil && params.PolicyDisabledNoLock() {
+	if !m.config.Enabled || m.dockerContainerResourceMutedNoLock(params.Spec.ResourceID) {
 		return alertspecs.EvaluationResult{}, false
 	}
-	if m.dockerContainerResourceMutedNoLock(params.Spec.ResourceID) {
+	if params.PolicyDisabledNoLock != nil && params.PolicyDisabledNoLock() {
 		return alertspecs.EvaluationResult{}, false
 	}
 
