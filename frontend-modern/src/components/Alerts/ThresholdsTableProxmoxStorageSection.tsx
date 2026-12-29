@@ -81,7 +81,6 @@ export function ThresholdsTableProxmoxStorageSection(props: ThresholdsTableSecti
                 ? { usage: tableProps.factoryStorageDefault }
                 : undefined
             }
-            onResetDefaults={tableProps.resetStorageDefault}
           />
         </div>
       </CollapsibleSection>

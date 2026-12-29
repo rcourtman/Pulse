@@ -1005,6 +1005,80 @@ describe('ResourceTable', () => {
       fireEvent.click(resetBtn);
       expect(onResetDefaults).toHaveBeenCalled();
     });
+
+    it.each([false, true])(
+      'scopes Custom badge and factory reset to displayed columns when sharing a defaults map (mobile=%s)',
+      (mobile) => {
+        mockIsMobile.mockReturnValue(mobile);
+        let stored: Record<string, number | undefined> = {
+          cpu: 80,
+          memory: 85,
+          smartLifeWarning: 25,
+          usage: 92,
+        };
+        const setGlobalDefaults = vi.fn(
+          (
+            value:
+              | Record<string, number | undefined>
+              | ((prev: Record<string, number | undefined>) => Record<string, number | undefined>),
+          ) => {
+            stored = typeof value === 'function' ? value(stored) : value;
+          },
+        );
+        const setHasUnsavedChanges = vi.fn();
+        const factoryDefaults = {
+          cpu: 80,
+          memory: 85,
+          smartLifeWarning: 10,
+          usage: 85,
+        };
+
+        // Hidden keys (smartLifeWarning, usage) differ from factory, but visible
+        // CPU % and Memory % match factory: must not show Custom or Reset.
+        const firstRender = render(() => (
+          <ResourceTable
+            {...makeProps({
+              resources: [],
+              columns: ['CPU %', 'Memory %'],
+              globalDefaults: stored,
+              factoryDefaults,
+              setGlobalDefaults,
+              setHasUnsavedChanges,
+            })}
+          />
+        ));
+        expect(screen.queryByText('Custom')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Reset to factory defaults')).not.toBeInTheDocument();
+        firstRender.unmount();
+
+        // Once a displayed column is customized, Reset updates only displayed
+        // columns and preserves hidden keys in the shared map.
+        stored = { ...stored, cpu: 95 };
+        render(() => (
+          <ResourceTable
+            {...makeProps({
+              resources: [],
+              columns: ['CPU %', 'Memory %'],
+              globalDefaults: stored,
+              factoryDefaults,
+              setGlobalDefaults,
+              setHasUnsavedChanges,
+            })}
+          />
+        ));
+        expect(screen.getByText('Custom')).toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText('Reset to factory defaults'));
+
+        expect(setGlobalDefaults).toHaveBeenCalledTimes(1);
+        expect(stored).toEqual({
+          cpu: 80,
+          memory: 85,
+          smartLifeWarning: 25,
+          usage: 92,
+        });
+        expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
+      },
+    );
   });
 
   it.each([false, true])(

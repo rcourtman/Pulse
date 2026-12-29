@@ -10,6 +10,7 @@ import {
 interface UseAlertResourceTableStateOptions<T extends AlertResourceTableResourceLike> {
   resources?: T[];
   groupedResources?: Record<string, T[]>;
+  columns?: readonly string[];
   globalDefaults?: AlertResourceThresholdMap;
   factoryDefaults?: AlertResourceThresholdMap;
 }
@@ -31,7 +32,11 @@ export function useAlertResourceTableState<T extends AlertResourceTableResourceL
     hasAlertResourceTableRows(options.resources, options.groupedResources, options.globalDefaults),
   );
   const hasCustomGlobalDefaults = createMemo(() =>
-    hasCustomAlertResourceGlobalDefaults(options.globalDefaults, options.factoryDefaults),
+    hasCustomAlertResourceGlobalDefaults(
+      options.globalDefaults,
+      options.factoryDefaults,
+      options.columns,
+    ),
   );
 
   // Bulk edit changes only the rows in the list, so a row that a search or

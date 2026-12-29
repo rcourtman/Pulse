@@ -11,7 +11,10 @@ import { ActionIconButton } from '@/components/shared/Button';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
 import { useAlertResourceTableState } from './useAlertResourceTableState';
 import type { GroupHeaderMeta, Resource } from '@/features/alerts/thresholds/tableTypes';
-import type { AlertResourceGlobalDefaultFallback } from './alertResourceTableModel';
+import {
+  resetAlertResourceGlobalDefaults,
+  type AlertResourceGlobalDefaultFallback,
+} from './alertResourceTableModel';
 import { AlertResourceTableDesktop } from './AlertResourceTableDesktop';
 import { AlertResourceTableMobile } from './AlertResourceTableMobile';
 
@@ -122,6 +125,9 @@ export function ResourceTable(props: ResourceTableProps) {
     get groupedResources() {
       return props.groupedResources;
     },
+    get columns() {
+      return props.columns;
+    },
     get globalDefaults() {
       return props.globalDefaults;
     },
@@ -129,6 +135,16 @@ export function ResourceTable(props: ResourceTableProps) {
       return props.factoryDefaults;
     },
   });
+  const onResetDefaults = () =>
+    props.onResetDefaults ??
+    (props.factoryDefaults && props.setGlobalDefaults
+      ? () => {
+          props.setGlobalDefaults?.((prev) =>
+            resetAlertResourceGlobalDefaults(prev, props.columns, props.factoryDefaults!),
+          );
+          props.setHasUnsavedChanges?.(true);
+        }
+      : undefined);
   const canBulkEdit = () => !props.readOnly && Boolean(props.onBulkEdit);
   const totalColumnCount = createMemo(
     () =>
@@ -153,6 +169,7 @@ export function ResourceTable(props: ResourceTableProps) {
             table={props}
             hasRows={hasRows}
             hasCustomGlobalDefaults={hasCustomGlobalDefaults}
+            onResetDefaults={onResetDefaults}
             activeMetricInput={activeMetricInput}
             setActiveMetricInput={setActiveMetricInput}
             showDelayRow={showDelayRow}
@@ -169,6 +186,7 @@ export function ResourceTable(props: ResourceTableProps) {
           table={props}
           hasRows={hasRows}
           hasCustomGlobalDefaults={hasCustomGlobalDefaults}
+          onResetDefaults={onResetDefaults}
           isActiveLayout={() => !useCardLayout()}
           activeMetricInput={activeMetricInput}
           setActiveMetricInput={setActiveMetricInput}
