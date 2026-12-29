@@ -128,36 +128,29 @@ func (n *NotificationManager) emailDeliveryManager(config EmailConfig) (*Enhance
 	retryDelayOverride := n.testEmailRetryDelay
 	n.mu.RUnlock()
 
-	applyOverride := func(delivery *EnhancedEmailManager) (*EnhancedEmailManager, []string) {
-		if retryDelayOverride != nil {
-			delivery.config.RetryDelay = *retryDelayOverride
-		}
-		return delivery, recipients
+	var delivery *EnhancedEmailManager
+	if manager == nil || !emailDeliveryTransportMatches(manager, config) {
+		delivery = newEmailDeliveryManager(config, recipients)
+	} else {
+		// Concurrent queue workers and reports may share an SMTP transport while
+		// carrying different admitted envelopes. Keep the cached manager immutable:
+		// otherwise preparing one delivery changes another delivery's recipients,
+		// sender and rate policy while it is being sent or waiting to retry.
+		deliveryConfig := manager.config
+		deliveryConfig.EmailConfig = copyEmailConfig(config)
+		deliveryConfig.To = append([]string(nil), recipients...)
+		deliveryConfig.Provider = config.Provider
+		deliveryConfig.StartTLS = config.StartTLS
+		deliveryConfig.RateLimit = effectiveEmailRateLimit(config.RateLimit)
+		deliveryConfig.AuthRequired = config.Username != "" && config.Password != ""
+		delivery = NewEnhancedEmailManager(deliveryConfig)
+		// Isolating envelopes must not give every delivery a fresh rate budget.
+		delivery.rateLimit = manager.rateLimit
 	}
-
-	if manager == nil {
-		return applyOverride(newEmailDeliveryManager(config, recipients))
+	if retryDelayOverride != nil {
+		delivery.config.RetryDelay = *retryDelayOverride
 	}
-
-	if !emailDeliveryTransportMatches(manager, config) {
-		return applyOverride(newEmailDeliveryManager(config, recipients))
-	}
-
-	// Concurrent queue workers and reports may share an SMTP transport while
-	// carrying different admitted envelopes. Keep the cached manager immutable:
-	// otherwise preparing one delivery changes another delivery's recipients,
-	// sender and rate policy while it is being sent or waiting to retry.
-	deliveryConfig := manager.config
-	deliveryConfig.EmailConfig = copyEmailConfig(config)
-	deliveryConfig.To = append([]string(nil), recipients...)
-	deliveryConfig.Provider = config.Provider
-	deliveryConfig.StartTLS = config.StartTLS
-	deliveryConfig.RateLimit = effectiveEmailRateLimit(config.RateLimit)
-	deliveryConfig.AuthRequired = config.Username != "" && config.Password != ""
-	delivery := NewEnhancedEmailManager(deliveryConfig)
-	// Isolating envelopes must not give every delivery a fresh rate budget.
-	delivery.rateLimit = manager.rateLimit
-	return applyOverride(delivery)
+	return delivery, recipients
 }
 
 // sendHTMLEmailWithError sends an HTML email with multipart content and returns any error
@@ -181,6 +174,7 @@ func (n *NotificationManager) sendHTMLEmailForJob(job notificationDeliveryJob, s
 	// shared and direct sends retain their own retry policy.
 	if job.QueueID != "" {
 		manager.config.MaxRetries = 0
+		manager.queued = true
 	}
 
 	log.Info().
@@ -194,6 +188,9 @@ func (n *NotificationManager) sendHTMLEmailForJob(job notificationDeliveryJob, s
 	err := manager.SendEmailThreaded(subject, htmlBody, textBody, alertListThreadID(job.Alerts))
 
 	if err != nil {
+		if errors.As(err, new(*webhookRateHold)) {
+			return err
+		}
 		log.Error().
 			Err(err).
 			Str("smtp", fmt.Sprintf("%s:%d", config.SMTPHost, config.SMTPPort)).
