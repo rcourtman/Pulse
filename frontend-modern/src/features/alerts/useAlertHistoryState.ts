@@ -20,7 +20,7 @@ import type { Resource } from '@/types/resource';
 import { STORAGE_KEYS } from '@/utils/localStorage';
 import { logger } from '@/utils/logger';
 import { ALERT_HISTORY_QUERY_PARAMS } from '@/routing/resourceLinks';
-import { getAlertAdministrationClearHistoryError } from '@/utils/alertAdministrationPresentation';
+import { ALERT_ADMINISTRATION_CLEAR_HISTORY_ERROR } from '@/utils/alertAdministrationPresentation';
 import { getServerNow, useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 
 import {
@@ -479,8 +479,8 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
       setHistoryLoadError(false);
     } catch (error) {
       if (disposed || contextVersion !== historyContextVersion) return;
-      logger.error(getAlertAdministrationClearHistoryError(), error);
-      notificationStore.error(getAlertAdministrationClearHistoryError());
+      logger.error(ALERT_ADMINISTRATION_CLEAR_HISTORY_ERROR, error);
+      notificationStore.error(ALERT_ADMINISTRATION_CLEAR_HISTORY_ERROR);
     } finally {
       if (!disposed && contextVersion === historyContextVersion) {
         setClearingHistory(false);

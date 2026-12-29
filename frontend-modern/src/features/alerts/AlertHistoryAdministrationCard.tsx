@@ -4,10 +4,10 @@ import { Button } from '@/components/shared/Button';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { sessionCanWriteAlertPolicy } from '@/stores/sessionSettingsCapabilities';
 import {
-  getAlertAdministrationClearHistoryCancelLabel,
+  ALERT_ADMINISTRATION_CLEAR_HISTORY_CANCEL_LABEL,
+  ALERT_ADMINISTRATION_CLEAR_HISTORY_LABEL,
+  ALERT_ADMINISTRATION_CLEAR_HISTORY_WARNING,
   getAlertAdministrationClearHistoryConfirmLabel,
-  getAlertAdministrationClearHistoryLabel,
-  getAlertAdministrationClearHistoryWarning,
 } from '@/utils/alertAdministrationPresentation';
 
 import type { AlertHistoryState } from './useAlertHistoryState';
@@ -46,7 +46,7 @@ export function AlertHistoryAdministrationCard(props: AlertHistoryAdministration
               cancelButton?.focus();
             }}
           >
-            {getAlertAdministrationClearHistoryLabel()}
+            {ALERT_ADMINISTRATION_CLEAR_HISTORY_LABEL}
           </Button>
         </Show>
         <Show when={confirmingClear()}>
@@ -57,7 +57,7 @@ export function AlertHistoryAdministrationCard(props: AlertHistoryAdministration
             aria-describedby={warningId}
           >
             <p id={warningId} class="text-xs font-medium text-red-800 dark:text-red-200">
-              {getAlertAdministrationClearHistoryWarning()}
+              {ALERT_ADMINISTRATION_CLEAR_HISTORY_WARNING}
             </p>
             <div class="flex shrink-0 flex-wrap items-center gap-2">
               <Button
@@ -70,7 +70,7 @@ export function AlertHistoryAdministrationCard(props: AlertHistoryAdministration
                   clearButton?.focus();
                 }}
               >
-                {getAlertAdministrationClearHistoryCancelLabel()}
+                {ALERT_ADMINISTRATION_CLEAR_HISTORY_CANCEL_LABEL}
               </Button>
               <Button
                 variant="danger"

@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "21b27cbdc562aac4ed6ec1355cdc23a7c6e78179",
+  "verified_at": "2026-12-29T04:50:12Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx",
+    "frontend-modern/src/features/alerts/useAlertHistoryState.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts",
+    "frontend-modern/src/utils/alertAdministrationPresentation.ts",
+    "frontend-modern/src/utils/alertConfigPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx": "9afb55348cbc1fae77f3562f9866b0163406f2a6a053cde639bc4d454fc9da0c",
+    "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx": "71000791e7a1550c19556ae9fa64028e3f14300cab061289f3cd146b42e953de",
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx": "f940cdb34a8875b4377be658423d2a674214eb94cac0824b526d40669fa2bba8",
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx": "b1eca50c2f98faf5c1211a041241137401a054bb0afd12b46e16676d719543c3",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "493a764a0333f2c78ad5ad8cc8d809a87ca33b054a5200ecebd44e38a590e598",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx": "9414196d4089e1d72b54e98f3f04010d65aeb5db6f6de35589d6ed85cf24b94f",
+    "frontend-modern/src/features/alerts/useAlertHistoryState.ts": "00d0725e2d31c84710cacdb5d9bc48edfc1ede90c5b732d2c071692e14dbacc1",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "f8bd2ea210573ee573ca8284a8bca44ad81dc3e75903cb251432dd8fc04cf209",
+    "frontend-modern/src/utils/alertAdministrationPresentation.ts": "9da3ac830fbac271e5afd8f5f5f49fd153bc12876a4b1bd16a034df28cc40059",
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "5117864e85d0e49bfb4674a870da7f7a964deb510aab14624c260009adcc48c8"
+  },
+  "routes": [
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "active alert group on db-primary (3 alerts) with worker-01 and acknowledged cache-01 during in-flight primary alert acknowledgement (before vs after)",
+    "phone 390x844 touch target sizing (44px) for Hide acknowledged, Acknowledge all (4), +2 related, and Acknowledge all (3) with 0px horizontal overflow",
+    "Snooze this alert modal open and dismissed from expanded db-primary card at desktop 1280x900 and phone 390x844"
+  ],
+  "interactions": [
+    "clicked primary Acknowledge on db-primary while POST /api/alerts/acknowledge stayed pending and verified group Acknowledge all (3) became disabled with aria-busy=true (false before, true after)",
+    "measured bounding-box heights of header and group action buttons on phone 390x844 (16-26px before, 44px after) and desktop 1280x900 (preserved compact heights)",
+    "expanded More: db-primary, opened Snooze this alert dialog, inspected pixels, and dismissed with Cancel"
+  ]
+}

@@ -16,6 +16,7 @@ import {
   ALERT_CONFIG_ESCALATION_DESTINATION_REMOVED,
   ALERT_CONFIG_ESCALATION_DESTINATION_UNAVAILABLE,
   ALERT_CONFIG_ESCALATION_EMPTY_WARNING,
+  ALERT_CONFIG_ESCALATION_HELP,
   ALERT_CONFIG_ESCALATION_MINUTES_SUFFIX,
   ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP,
   ALERT_CONFIG_ESCALATION_NOTIFY_LABEL,
@@ -26,7 +27,6 @@ import {
   ALERT_CONFIG_ESCALATION_SORT_LABEL,
   ALERT_CONFIG_ESCALATION_TITLE,
   ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL,
-  getAlertConfigEscalationHelp,
   getAlertConfigEscalationNotifyLabel,
   getAlertConfigEscalationRemoveLabel,
   getAlertConfigToggleStatusLabel,
@@ -126,7 +126,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
     >
       <Show when={props.escalation.enabled}>
         <div class="space-y-3">
-          <p class={formHelpText}>{getAlertConfigEscalationHelp()}</p>
+          <p class={formHelpText}>{ALERT_CONFIG_ESCALATION_HELP}</p>
           <Show when={props.escalation.levels.length === 0}>
             <p
               role="status"

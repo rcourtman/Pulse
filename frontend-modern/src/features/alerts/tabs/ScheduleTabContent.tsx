@@ -1,9 +1,9 @@
 import { createEffect, Show } from 'solid-js';
 import { useLocation } from '@solidjs/router';
 import {
+  ALERT_CONFIG_RESET_DEFAULTS,
+  ALERT_CONFIG_RESET_DEFAULTS_TITLE,
   getAlertConfigQuietHourSuppressOptions,
-  getAlertConfigResetDefaultsLabel,
-  getAlertConfigResetDefaultsTitle,
 } from '@/utils/alertConfigPresentation';
 import { AlertCooldownSection } from '../AlertCooldownSection';
 import { AlertEscalationSection } from '../AlertEscalationSection';
@@ -51,7 +51,7 @@ function ScheduleTabContent(props: ScheduleTabProps) {
             type="button"
             onClick={scheduleState.resetToDefaults}
             class="inline-flex min-h-11 items-center gap-2 self-start rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium shadow-xs transition-colors hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface"
-            title={getAlertConfigResetDefaultsTitle()}
+            title={ALERT_CONFIG_RESET_DEFAULTS_TITLE}
           >
             <svg
               aria-hidden="true"
@@ -67,7 +67,7 @@ function ScheduleTabContent(props: ScheduleTabProps) {
                 d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
               />
             </svg>
-            {getAlertConfigResetDefaultsLabel()}
+            {ALERT_CONFIG_RESET_DEFAULTS}
           </button>
         </Show>
       </div>

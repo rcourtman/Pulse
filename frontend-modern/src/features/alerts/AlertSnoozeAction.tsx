@@ -1,8 +1,9 @@
-import { For, Show, createMemo, createSignal } from 'solid-js';
+import { For, Show, createMemo, createSignal, onCleanup } from 'solid-js';
 
 import { Button } from '@/components/shared/Button';
 import { Dialog } from '@/components/shared/Dialog';
 import { getActiveLocale } from '@/i18n';
+import { eventBus } from '@/stores/events';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import type { Alert } from '@/types/api';
@@ -14,6 +15,7 @@ import {
   getAlertOverviewSnoozeOptionLabel,
   getAlertOverviewSnoozeTitle,
 } from '@/utils/alertOverviewPresentation';
+import { getOrgID } from '@/utils/apiClient';
 import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 import { alertTypeDisplayLabel } from './helpers';
@@ -64,6 +66,17 @@ export function AlertSnoozeAction(props: {
     !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
   const [open, setOpen] = createSignal(false);
   const [submittingPreset, setSubmittingPreset] = createSignal(false);
+  let scopeVersion = 0;
+  const resetScope = () => {
+    scopeVersion += 1;
+    setOpen(false);
+    setSubmittingPreset(false);
+  };
+  const unsubscribeOrgSwitched = eventBus.on('org_switched', resetScope);
+  onCleanup(() => {
+    scopeVersion += 1;
+    unsubscribeOrgSwitched();
+  });
   const id = () => getCanonicalAlertId(props.alert);
   const snoozed = () => isAlertSnoozed(props.alert, now());
   const busy = () =>
@@ -79,10 +92,21 @@ export function AlertSnoozeAction(props: {
   ];
   const alertSubject = () =>
     [props.alert.resourceName, alertTypeDisplayLabel(props.alert.type)].filter(Boolean).join(' · ');
-  const refreshOpenTimeline = async () => {
-    if (props.timelineState.expandedIncidents().has(id())) {
-      await props.timelineState.loadIncidentTimeline(id(), id(), props.alert.startTime);
+  const refreshOpenTimeline = async (alertId: string, startTime: string) => {
+    if (props.timelineState.expandedIncidents().has(alertId)) {
+      await props.timelineState.loadIncidentTimeline(alertId, alertId, startTime);
     }
+  };
+  const runScoped = async (work: () => Promise<void>, closeOnSuccess: boolean) => {
+    const version = scopeVersion;
+    const org = getOrgID() || 'default';
+    const isCurrentScope = () => version === scopeVersion && (getOrgID() || 'default') === org;
+    const alertId = id();
+    const startTime = props.alert.startTime;
+    await work();
+    if (!isCurrentScope()) return;
+    await refreshOpenTimeline(alertId, startTime);
+    if (closeOnSuccess && isCurrentScope()) setOpen(false);
   };
 
   return (
@@ -95,10 +119,9 @@ export function AlertSnoozeAction(props: {
           disabled={busy()}
           onClick={() => {
             if (snoozed()) {
-              void props.state
-                .handleUnsnooze(props.alert)
-                .then(refreshOpenTimeline)
-                .catch(() => undefined);
+              void runScoped(() => props.state.handleUnsnooze(props.alert), false).catch(
+                () => undefined,
+              );
             } else {
               setOpen(true);
             }
@@ -135,18 +158,23 @@ export function AlertSnoozeAction(props: {
                       disabled={busy()}
                       onClick={async () => {
                         if (busy()) return;
+                        const version = scopeVersion;
                         setSubmittingPreset(true);
                         try {
-                          await props.state.handleSnooze(
-                            props.alert,
-                            preset === 'tomorrowMorning' ? expiry() : snoozePresetExpiry(preset),
+                          await runScoped(
+                            () =>
+                              props.state.handleSnooze(
+                                props.alert,
+                                preset === 'tomorrowMorning'
+                                  ? expiry()
+                                  : snoozePresetExpiry(preset),
+                              ),
+                            true,
                           );
-                          await refreshOpenTimeline();
-                          setOpen(false);
                         } catch {
                           // State owns rollback and user-visible failure reporting.
                         } finally {
-                          setSubmittingPreset(false);
+                          if (version === scopeVersion) setSubmittingPreset(false);
                         }
                       }}
                     >

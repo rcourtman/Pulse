@@ -4,12 +4,12 @@ import { useNavigate } from '@solidjs/router';
 import { Card } from '@/components/shared/Card';
 import { useResources } from '@/hooks/useResources';
 import {
+  ALERT_CONFIG_LOADING,
+  ALERT_CONFIG_RELOAD_LABEL,
+  ALERT_CONFIG_SAVE_FAILURE,
+  ALERT_CONFIG_UNSAVED_CHANGES,
   getAlertConfigDiscardLabel,
-  getAlertConfigLoadingLabel,
-  getAlertConfigReloadLabel,
   getAlertConfigSaveChangesLabel,
-  getAlertConfigSaveFailure,
-  getAlertConfigUnsavedChangesLabel,
   getBackupAlertPreviewLabel,
 } from '@/utils/alertConfigPresentation';
 import { logger } from '@/utils/logger';
@@ -117,7 +117,7 @@ export function AlertsConfigurationSurface(
               role={state.configLoadError() ? 'alert' : 'status'}
               class="text-sm text-base-content"
             >
-              {state.configLoadError() || getAlertConfigLoadingLabel()}
+              {state.configLoadError() || ALERT_CONFIG_LOADING}
             </p>
             <Show when={state.configLoadError()}>
               <button
@@ -125,7 +125,7 @@ export function AlertsConfigurationSurface(
                 class="min-h-11 shrink-0 rounded-md border border-border px-4 py-2 text-sm text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                 onClick={() => void state.loadAlertConfiguration()}
               >
-                {getAlertConfigReloadLabel()}
+                {ALERT_CONFIG_RELOAD_LABEL}
               </button>
             </Show>
           </div>
@@ -199,7 +199,7 @@ export function AlertsConfigurationSurface(
                   <line x1="12" y1="16" x2="12.01" y2="16"></line>
                 </svg>
                 <div class="min-w-0">
-                  <span class="text-sm font-medium">{getAlertConfigUnsavedChangesLabel()}</span>
+                  <span class="text-sm font-medium">{ALERT_CONFIG_UNSAVED_CHANGES}</span>
                   <Show when={state.newBackupAlerts?.()}>
                     {(count) => (
                       <p role="status" class="text-xs leading-5">
@@ -229,7 +229,7 @@ export function AlertsConfigurationSurface(
                       logger.error('Failed to save configuration:', error);
                       notificationStore.error(
                         state.saveError?.() ||
-                          (error instanceof Error ? error.message : getAlertConfigSaveFailure()),
+                          (error instanceof Error ? error.message : ALERT_CONFIG_SAVE_FAILURE),
                       );
                     }
                   }}

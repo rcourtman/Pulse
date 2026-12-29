@@ -17,10 +17,10 @@ import type { AlertConfig, RawOverrideConfig } from '@/types/alerts';
 import type { Alert } from '@/types/api';
 import type { Resource, ResourceType } from '@/types/resource';
 import {
-  getAlertConfigDiscardedSuccess,
-  getAlertConfigLoadError,
-  getAlertConfigReloadFailure,
-  getAlertConfigSaveFailure,
+  ALERT_CONFIG_DISCARDED_SUCCESS,
+  ALERT_CONFIG_LOAD_ERROR,
+  ALERT_CONFIG_RELOAD_FAILURE,
+  ALERT_CONFIG_SAVE_FAILURE,
   getAlertConfigSaveSuccess,
 } from '@/utils/alertConfigPresentation';
 import { getDeadManPingUrlValidationError } from '@/utils/alertDeadManPresentation';
@@ -391,14 +391,14 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
       setIsConfigLoaded(true);
 
       if (options.notify) {
-        notificationStore.success(getAlertConfigDiscardedSuccess());
+        notificationStore.success(ALERT_CONFIG_DISCARDED_SUCCESS);
       }
     } catch (error) {
       if (!ownsRead()) return;
-      setConfigLoadError(getAlertConfigLoadError());
+      setConfigLoadError(ALERT_CONFIG_LOAD_ERROR);
       logger.error('Failed to load alert configuration:', error);
       if (options.notify) {
-        notificationStore.error(getAlertConfigReloadFailure());
+        notificationStore.error(ALERT_CONFIG_RELOAD_FAILURE);
       }
     } finally {
       if (ownsRead()) {
@@ -523,7 +523,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
             ? detail
               ? `Thresholds and schedule were saved, but notification destinations failed to save: ${detail}`
               : 'Thresholds and schedule were saved, but notification destinations failed to save.'
-            : detail || getAlertConfigSaveFailure(),
+            : detail || ALERT_CONFIG_SAVE_FAILURE,
         );
         throw error;
       }

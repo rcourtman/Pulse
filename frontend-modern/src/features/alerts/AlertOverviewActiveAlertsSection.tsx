@@ -138,7 +138,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
               <button
                 type="button"
                 onClick={() => props.setShowAcknowledged(!props.showAcknowledged)}
-                class="text-xs text-muted hover:text-base-content transition-colors"
+                class="inline-flex min-h-11 items-center rounded-sm px-1 text-xs text-muted hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors sm:min-h-0"
               >
                 {getAlertOverviewAcknowledgedToggleLabel(props.showAcknowledged)}
               </button>
@@ -146,8 +146,9 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
             <Show when={canWriteMonitoring() && props.state.alertStats().active > 0}>
               <button
                 type="button"
-                class="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200 dark:hover:bg-blue-900/25"
+                class="inline-flex min-h-11 items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200 dark:hover:bg-blue-900/25"
                 disabled={props.state.bulkAckProcessing()}
+                aria-busy={props.state.bulkAckProcessing()}
                 onClick={() => {
                   void props.state.handleBulkAcknowledge();
                 }}
@@ -240,7 +241,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                 <button
                   type="button"
                   onClick={props.state.clearFilters}
-                  class="mt-2 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-base-content hover:bg-surface-hover"
+                  class="mt-2 inline-flex min-h-11 items-center rounded-md border border-border px-3 py-1.5 text-xs font-medium text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                 >
                   Clear filters
                 </button>
@@ -262,9 +263,14 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                 [group.primary, ...group.related].filter((alert) => !alert.acknowledged);
               const canAcknowledgeGroup = () => canWriteMonitoring() && unacknowledged().length > 0;
               const acknowledgingGroup = () =>
-                unacknowledged().every((alert) =>
-                  props.state.processingAlerts().has(getCanonicalAlertId(alert)),
-                );
+                props.state.bulkAckProcessing() ||
+                unacknowledged().some((alert) => {
+                  const id = getCanonicalAlertId(alert);
+                  return (
+                    props.state.processingAlerts().has(id) ||
+                    props.state.snoozeProcessingAlerts().has(id)
+                  );
+                });
               return (
                 <div>
                   <AlertIncidentSynthesisSummary alert={group.primary} />
@@ -279,11 +285,11 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                   <Show when={group.related.length > 0}>
                     <div class="divide-y divide-border border-t border-border pl-4 sm:pl-6">
                       <Show when={folded.length > 0 || canAcknowledgeGroup()}>
-                        <div class="flex items-center gap-3 px-3 py-1.5">
+                        <div class="flex flex-wrap items-center gap-3 px-3 py-1.5">
                           <Show when={folded.length > 0}>
                             <button
                               type="button"
-                              class="text-xs text-muted hover:text-base-content transition-colors"
+                              class="inline-flex min-h-11 items-center rounded-sm px-1 text-xs text-muted hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors sm:min-h-0"
                               aria-expanded={isGroupExpanded(group.key)}
                               onClick={() => toggleGroup(group.key)}
                             >
@@ -297,7 +303,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                           <Show when={canAcknowledgeGroup()}>
                             <button
                               type="button"
-                              class="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                              class="inline-flex min-h-11 items-center rounded-sm px-1 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
                               disabled={acknowledgingGroup()}
                               aria-busy={acknowledgingGroup()}
                               onClick={() => {

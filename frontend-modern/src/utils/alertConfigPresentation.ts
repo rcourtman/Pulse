@@ -64,7 +64,7 @@ export const ALERT_CONFIG_DELIVERY_HELP =
   'Escalation levels can use a different destination for persistent alerts.';
 export const ALERT_CONFIG_DELIVERY_SWITCH_ALL_LABEL = 'Switch to All channels';
 export const ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL = 'Open Notifications';
-const ALERT_CONFIG_ESCALATION_HELP = 'Define escalation levels for unresolved alerts:';
+export const ALERT_CONFIG_ESCALATION_HELP = 'Define escalation levels for unresolved alerts:';
 export const ALERT_CONFIG_ESCALATION_AFTER_LABEL = 'After';
 export const ALERT_CONFIG_ESCALATION_NOTIFY_LABEL = 'Notify';
 export const ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP =
@@ -95,18 +95,12 @@ export const ALERT_CONFIG_ESCALATION_EMPTY_WARNING =
   'No escalation levels configured yet. Add at least one level below or disable escalation.';
 export const ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP =
   'No notification destinations are configured yet. Add a destination in Notifications to target specific channels.';
-export const ALERT_CONFIG_ESCALATION_ALL_DISABLED_WARNING =
-  'All selected destinations for this level are currently disabled, so this level will not send notifications until one is enabled.';
-export const ALERT_CONFIG_ESCALATION_ALL_REMOVED_WARNING =
-  'All selected destinations for this level have been removed, so this level will not send notifications.';
-export const ALERT_CONFIG_ESCALATION_ALL_DISABLED_OR_REMOVED_WARNING =
-  'All selected destinations for this level are disabled or removed, so this level will not send notifications until an enabled destination is selected.';
 export const ALERT_CONFIG_DISCARDED_SUCCESS = 'Changes discarded';
 export const ALERT_CONFIG_RELOAD_FAILURE = 'Failed to reload configuration';
-const ALERT_CONFIG_LOAD_ERROR =
+export const ALERT_CONFIG_LOAD_ERROR =
   'Saved alert settings could not be loaded. Reload them before editing or saving.';
-const ALERT_CONFIG_LOADING = 'Loading saved alert settings…';
-const ALERT_CONFIG_RELOAD_LABEL = 'Reload settings';
+export const ALERT_CONFIG_LOADING = 'Loading saved alert settings…';
+export const ALERT_CONFIG_RELOAD_LABEL = 'Reload settings';
 export const ALERT_CONFIG_SAVE_SUCCESS = 'Configuration saved successfully!';
 export const ALERT_CONFIG_SAVE_FAILURE = 'Failed to save configuration';
 export const ALERT_CONFIG_DISCARD_LABEL = 'Discard';
@@ -121,32 +115,8 @@ export function getBackupAlertPreviewLabel(count: number): string {
     : `Saving raises ${count.toLocaleString()} backup and snapshot alerts straight away.`;
 }
 
-export function getAlertConfigUnsavedChangesLabel() {
-  return ALERT_CONFIG_UNSAVED_CHANGES;
-}
-
-export function getAlertConfigLoadError() {
-  return ALERT_CONFIG_LOAD_ERROR;
-}
-
-export function getAlertConfigLoadingLabel() {
-  return ALERT_CONFIG_LOADING;
-}
-
-export function getAlertConfigReloadLabel() {
-  return ALERT_CONFIG_RELOAD_LABEL;
-}
-
 export function getAlertConfigSaveChangesLabel(isSaving = false) {
   return isSaving ? ALERT_CONFIG_SAVING : ALERT_CONFIG_SAVE_CHANGES;
-}
-
-export function getAlertConfigResetDefaultsLabel() {
-  return ALERT_CONFIG_RESET_DEFAULTS;
-}
-
-export function getAlertConfigResetDefaultsTitle() {
-  return ALERT_CONFIG_RESET_DEFAULTS_TITLE;
 }
 
 export const isAlertsConfigurationPath = (pathname: string): boolean => {
@@ -267,10 +237,6 @@ export function getAlertConfigEscalationRemoveLabel(levelNumber: number) {
   return `${ALERT_CONFIG_ESCALATION_REMOVE_TITLE} ${levelNumber}`;
 }
 
-export function getAlertConfigEscalationHelp() {
-  return ALERT_CONFIG_ESCALATION_HELP;
-}
-
 export function getAlertConfigEscalationNotifyLabel(type: 'email' | 'webhook' | 'apprise' | 'all') {
   switch (type) {
     case 'email':
@@ -284,20 +250,8 @@ export function getAlertConfigEscalationNotifyLabel(type: 'email' | 'webhook' | 
   }
 }
 
-export function getAlertConfigDiscardedSuccess() {
-  return ALERT_CONFIG_DISCARDED_SUCCESS;
-}
-
-export function getAlertConfigReloadFailure() {
-  return ALERT_CONFIG_RELOAD_FAILURE;
-}
-
 export function getAlertConfigSaveSuccess(hasNewerChanges = false) {
   return hasNewerChanges ? ALERT_CONFIG_NEWER_CHANGES_UNSAVED : ALERT_CONFIG_SAVE_SUCCESS;
-}
-
-export function getAlertConfigSaveFailure() {
-  return ALERT_CONFIG_SAVE_FAILURE;
 }
 
 export function getAlertConfigDiscardLabel(isReloading: boolean) {
@@ -457,7 +411,8 @@ export function getAlertEscalationLevelDestinationIssue(
     if (removedIds.length > 0 && disabledCount === 0) {
       return {
         kind: 'all-removed',
-        message: ALERT_CONFIG_ESCALATION_ALL_REMOVED_WARNING,
+        message:
+          'All selected destinations for this level have been removed, so this level will not send notifications.',
         removedIds,
         canUseEnabledDestinations: hasAnyEnabled,
         canRemoveUnavailable: false,
@@ -466,7 +421,8 @@ export function getAlertEscalationLevelDestinationIssue(
     if (removedIds.length > 0 && disabledCount > 0) {
       return {
         kind: 'all-disabled-or-removed',
-        message: ALERT_CONFIG_ESCALATION_ALL_DISABLED_OR_REMOVED_WARNING,
+        message:
+          'All selected destinations for this level are disabled or removed, so this level will not send notifications until an enabled destination is selected.',
         removedIds,
         canUseEnabledDestinations: hasAnyEnabled,
         canRemoveUnavailable: false,
@@ -474,7 +430,8 @@ export function getAlertEscalationLevelDestinationIssue(
     }
     return {
       kind: 'all-disabled',
-      message: ALERT_CONFIG_ESCALATION_ALL_DISABLED_WARNING,
+      message:
+        'All selected destinations for this level are currently disabled, so this level will not send notifications until one is enabled.',
       removedIds: [],
       canUseEnabledDestinations: hasAnyEnabled,
       canRemoveUnavailable: false,

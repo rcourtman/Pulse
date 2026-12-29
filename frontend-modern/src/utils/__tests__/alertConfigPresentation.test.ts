@@ -18,6 +18,7 @@ import {
   ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED,
   ALERT_CONFIG_ESCALATION_DESTINATION_REMOVED,
   ALERT_CONFIG_ESCALATION_DESTINATION_UNAVAILABLE,
+  ALERT_CONFIG_ESCALATION_HELP,
   ALERT_CONFIG_ESCALATION_REMOVE_UNAVAILABLE_LABEL,
   ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL,
   ALERT_CONFIG_ESCALATION_NOTIFY_ALL,
@@ -38,12 +39,15 @@ import {
   ALERT_CONFIG_DISCARDED_SUCCESS,
   ALERT_CONFIG_DISCARDING_LABEL,
   ALERT_CONFIG_DISCARD_LABEL,
+  ALERT_CONFIG_LOADING,
+  ALERT_CONFIG_LOAD_ERROR,
   ALERT_CONFIG_QUIET_HOURS_TITLE,
   ALERT_CONFIG_QUIET_HOURS_DESCRIPTION,
   ALERT_CONFIG_QUIET_HOURS_END_TIME_LABEL,
   ALERT_CONFIG_QUIET_HOURS_START_TIME_LABEL,
   ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL,
   ALERT_CONFIG_RELOAD_FAILURE,
+  ALERT_CONFIG_RELOAD_LABEL,
   ALERT_CONFIG_RECOVERY_DESCRIPTION,
   ALERT_CONFIG_RECOVERY_TITLE,
   ALERT_CONFIG_RESET_DEFAULTS,
@@ -54,25 +58,15 @@ import {
   ALERT_CONFIG_TOGGLE_DISABLED,
   ALERT_CONFIG_TOGGLE_ENABLED,
   ALERT_CONFIG_UNSAVED_CHANGES,
-  getAlertConfigDiscardedSuccess,
   getAlertConfigDiscardLabel,
-  getAlertConfigEscalationHelp,
   getAlertConfigEscalationNotifyLabel,
   getAlertConfigQuietHourSuppressOptions,
   getAlertConfigLeaveConfirmation,
-  getAlertConfigLoadError,
-  getAlertConfigLoadingLabel,
-  getAlertConfigReloadLabel,
-  getAlertConfigReloadFailure,
-  getAlertConfigResetDefaultsLabel,
-  getAlertConfigResetDefaultsTitle,
-  getAlertConfigSaveFailure,
   getAlertConfigSaveChangesLabel,
   getAlertConfigSaveSuccess,
   getAlertConfigGroupingWindowBadge,
   getAlertConfigGroupingWindowValueText,
   getAlertConfigToggleStatusLabel,
-  getAlertConfigUnsavedChangesLabel,
   getAlertEscalationLevelDestinationIssue,
   getAlertEscalationOrderingIssue,
   getAlertInitialDeliveryWarning,
@@ -83,11 +77,11 @@ import {
 
 describe('alertConfigPresentation', () => {
   it('explains that a failed saved-settings read is not an editable default configuration', () => {
-    expect(getAlertConfigLoadError()).toBe(
+    expect(ALERT_CONFIG_LOAD_ERROR).toBe(
       'Saved alert settings could not be loaded. Reload them before editing or saving.',
     );
-    expect(getAlertConfigLoadingLabel()).toBe('Loading saved alert settings…');
-    expect(getAlertConfigReloadLabel()).toBe('Reload settings');
+    expect(ALERT_CONFIG_LOADING).toBe('Loading saved alert settings…');
+    expect(ALERT_CONFIG_RELOAD_LABEL).toBe('Reload settings');
   });
 
   it('distinguishes a pending save from accepted settings with newer unsaved edits', () => {
@@ -188,16 +182,8 @@ describe('alertConfigPresentation', () => {
     expect(ALERT_CONFIG_DISCARDING_LABEL).toBe('Discarding...');
     expect(ALERT_CONFIG_TOGGLE_ENABLED).toBe('Enabled');
     expect(ALERT_CONFIG_TOGGLE_DISABLED).toBe('Disabled');
-    expect(getAlertConfigUnsavedChangesLabel()).toBe('You have unsaved changes');
     expect(getAlertConfigSaveChangesLabel()).toBe('Save Changes');
-    expect(getAlertConfigResetDefaultsLabel()).toBe('Reset to defaults');
-    expect(getAlertConfigResetDefaultsTitle()).toBe(
-      'Restore quiet hours, cooldown, grouping, delivery, and escalation settings to their defaults',
-    );
-    expect(getAlertConfigDiscardedSuccess()).toBe('Changes discarded');
-    expect(getAlertConfigReloadFailure()).toBe('Failed to reload configuration');
     expect(getAlertConfigSaveSuccess()).toBe('Configuration saved successfully!');
-    expect(getAlertConfigSaveFailure()).toBe('Failed to save configuration');
     expect(getAlertConfigDiscardLabel(false)).toBe('Discard');
     expect(getAlertConfigDiscardLabel(true)).toBe('Discarding...');
     expect(getAlertConfigLeaveConfirmation()).toBe(
@@ -217,7 +203,7 @@ describe('alertConfigPresentation', () => {
       '1 minute',
       '1 minute 30 seconds',
     ]);
-    expect(getAlertConfigEscalationHelp()).toBe('Define escalation levels for unresolved alerts:');
+    expect(ALERT_CONFIG_ESCALATION_HELP).toBe('Define escalation levels for unresolved alerts:');
     expect(getAlertConfigEscalationNotifyLabel('email')).toBe('Email');
     expect(getAlertConfigEscalationNotifyLabel('webhook')).toBe('Webhooks');
     expect(getAlertConfigEscalationNotifyLabel('apprise')).toBe('Apprise');
