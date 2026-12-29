@@ -42,7 +42,7 @@ jobs:
       component_only: ${{ steps.component.outputs.only }}
       # Both matrices use one allocation. An unavailable output keeps the
       # complete two-rest/five-API layout in both consumers.
-      rest_shards: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && steps.filter.outputs.code == 'true' && steps.component.outputs.only != 'true' && '3' || '2' }}
+      rest_shards: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && steps.filter.outputs.code == 'true' && steps.component.outputs.only != 'true' && '4' || '2' }}
       frontend_deps: ${{ steps.filter.outputs.frontend_deps }}
       go_compile: ${{ steps.filter.outputs.go_compile }}
       triage_helper: ${{ steps.filter.outputs.triage_helper }}
@@ -1034,8 +1034,8 @@ jobs:
           # These controls travel with main's copied patch controls too; no
           # test-name allowlist or unrelated stable source is required.
           python3 scripts/release_control/run_go_package_slice_test.py
-          if [[ "${REST_SHARDS:-2}" == 3 ]]; then
-            exec python3 scripts/release_control/run_go_rest_shard.py --count 3 --from-source \
+          if [[ "${REST_SHARDS:-2}" == 4 ]]; then
+            exec python3 scripts/release_control/run_go_rest_shard.py --count 4 --from-source \
               --ordinary-command 'go test -race -timeout 50m $pkgs' \
               --index "$index" --output "$RUNNER_TEMP/backend-slices"
           fi
@@ -1067,7 +1067,7 @@ jobs:
   # time, and the `Backend tests (api)` job below keeps the required check
   # name by passing only when every shard passed.
   backend-api:
-    name: Backend tests (${{ needs.changes.outputs.rest_shards == '3' && matrix.index == 4 && 'rest-2' || format('api-{0}', matrix.index) }})
+    name: Backend tests (${{ needs.changes.outputs.rest_shards == '4' && matrix.index == 3 && 'rest-2' || needs.changes.outputs.rest_shards == '4' && matrix.index == 4 && 'rest-3' || format('api-{0}', matrix.index) }})
     needs: [changes, test-compile]
     # Run only for code-affecting changes. Non-runtime changes skip this matrix
     # and are verified directly by the required Backend tests (api) verdict job
@@ -1080,7 +1080,7 @@ jobs:
       # Leave hosted runners available for open PRs during post-merge validation.
       max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 3 || 5 }}
       matrix:
-        # Full PRs to main use four API workers and a third rest worker.
+        # Full PRs to main use three API workers and two extra rest workers (4 rest total).
         # Other full runs use five API workers. Component PRs use one.
         index: ${{ fromJSON(needs.changes.outputs.component_only == 'true' && '[0]' || '[0, 1, 2, 3, 4]') }}
     env:
@@ -1142,18 +1142,19 @@ jobs:
         # that forces every API shard to rebuild its heaviest package.
         run: bash scripts/ensure_test_assets.sh
 
-      - name: Go unit tests (shard rest-2)
-        if: needs.changes.outputs.rest_shards == '3' && matrix.index == 4
+      - name: Go unit tests (extra rest shard)
+        if: needs.changes.outputs.rest_shards == '4' && matrix.index >= 3
         env:
           PULSE_DATA_DIR: /tmp/pulse-test-data
           GOMAXPROCS: '2'
+          MATRIX_INDEX: ${{ matrix.index }}
         run: |
-          python3 scripts/release_control/run_go_rest_shard.py --count 3 --from-source \
+          python3 scripts/release_control/run_go_rest_shard.py --count 4 --from-source \
             --ordinary-command 'go test -race -timeout 50m $pkgs' \
-            --index 2 --output "$RUNNER_TEMP/backend-slices"
+            --index $((MATRIX_INDEX - 1)) --output "$RUNNER_TEMP/backend-slices"
 
       - name: Go unit tests (internal/api shard ${{ matrix.index }})
-        if: needs.changes.outputs.code == 'true' && !(needs.changes.outputs.rest_shards == '3' && matrix.index == 4)
+        if: needs.changes.outputs.code == 'true' && !(needs.changes.outputs.rest_shards == '4' && matrix.index >= 3)
         env:
           PULSE_DATA_DIR: /tmp/pulse-test-data
           API_SHARD_INDEX: ${{ matrix.index }}
@@ -1186,8 +1187,8 @@ jobs:
         # plain go test, and pipefail keeps a test or converter failure fatal.
         run: |
           set -euo pipefail
-          if [[ "${REST_SHARDS:-2}" == 3 ]]; then
-            API_SHARD_COUNT=4
+          if [[ "${REST_SHARDS:-2}" == 4 ]]; then
+            API_SHARD_COUNT=3
           fi
           mkdir -p "$RUNNER_TEMP"
           api_bin="$RUNNER_TEMP/internal-api-${API_SHARD_INDEX}.test"
@@ -1254,17 +1255,17 @@ jobs:
             | python3 .github/scripts/record-internal-api-test-seconds.py "$timings/api-${API_SHARD_INDEX}.txt" \
                 "$timings/api-${API_SHARD_INDEX}.selected" "$package"
 
-      - name: Retain third rest partition coverage
-        if: always() && needs.changes.outputs.rest_shards == '3' && matrix.index == 4
+      - name: Retain extra rest partition coverage
+        if: always() && needs.changes.outputs.rest_shards == '4' && matrix.index >= 3
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: backend-slices-rest-2
+          name: backend-slices-${{ matrix.index == 3 && 'rest-2' || 'rest-3' }}
           path: ${{ runner.temp }}/backend-slices/
           if-no-files-found: warn
           retention-days: 7
 
       - name: Upload internal/api test timings
-        if: always() && needs.changes.outputs.code == 'true' && !(needs.changes.outputs.rest_shards == '3' && matrix.index == 4)
+        if: always() && needs.changes.outputs.code == 'true' && !(needs.changes.outputs.rest_shards == '4' && matrix.index >= 3)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: internal-api-test-seconds-${{ matrix.index }}

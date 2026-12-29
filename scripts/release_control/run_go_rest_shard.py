@@ -458,7 +458,7 @@ def retain_results(output: Path, index: int, planned: list[str], results: dict,
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--index", type=int, required=True)
-    parser.add_argument("--count", type=int, choices=(2, 3), default=2)
+    parser.add_argument("--count", type=int, choices=(2, 3, 4), default=2)
     parser.add_argument("--from-source", action="store_true",
                         help="Use the checked-out Go package inventory directly.")
     parser.add_argument("--output", type=Path, required=True)
