@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "decision": "Select three focused screenshots covering Docker history preferences, failed backup visibility and the new home for Actions. The routes and labels were checked against the current source and merged PRs. The capture workflow supports clicks and waits, so the Docker screenshot shows the history controls instead of an active hover preview. Screenshots have not been rendered.",
+  "captures": [
+    {
+      "id": "patrol-overview",
+      "title": "Patrol shows what needs you",
+      "description": "Once AI is on, Patrol looks over everything Pulse monitors every five minutes and lists what needs you. These checks use no AI tokens and change nothing. Under Your instructions, ask it to watch something for you.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "image_url": "https://raw.githubusercontent.com/rcourtman/Pulse/c380bf95d03b8f18c0cde04dc695dd07e54921a5/docs/images/patrol-overview.png",
+        "pull_request_url": "https://github.com/rcourtman/Pulse/pull/7730"
+      },
+      "section": "Pulse Pro, AI and hosted"
+    },
+    {
+      "id": "docker-history-preferences",
+      "title": "Choose what appears when you hover",
+      "description": "Choose between recent performance charts and row details, and set the history range for Docker hosts and containers.",
+      "viewport": {
+        "width": 1240,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/docker",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "View",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "text",
+          "value": "History range",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "region",
+          "name": "View preferences",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "backup-coverage-failures",
+      "title": "Spot failed backups in Coverage",
+      "description": "See a failed backup alongside a protected workload so you can quickly identify which guest needs attention.",
+      "viewport": {
+        "width": 1360,
+        "height": 800
+      },
+      "before": null,
+      "after": {
+        "route": "/proxmox/backups/coverage?q=checkout-web",
+        "steps": [],
+        "ready": {
+          "kind": "role",
+          "role": "row",
+          "name": "checkout-web-02",
+          "exact": false,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "table",
+          "name": "​",
+          "exact": false,
+          "nth": 0
+        }
+      },
+      "section": "Proxmox, PBS and backups"
+    },
+    {
+      "id": "alerts-actions",
+      "title": "Review Actions inside Alerts",
+      "description": "Open Actions alongside your alerts to review outstanding approvals or switch to History to see previous decisions.",
+      "viewport": {
+        "width": 1120,
+        "height": 640
+      },
+      "before": null,
+      "after": {
+        "route": "/actions",
+        "steps": [],
+        "ready": {
+          "kind": "role",
+          "role": "button",
+          "name": "Refresh actions",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    }
+  ]
+}
