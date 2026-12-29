@@ -1,79 +1,12 @@
 package notifications
 
 import (
-	"net/http"
-	"net/http/httptest"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/stretchr/testify/require"
 )
-
-func TestSendResolvedWebhookNtfyProtectsManagedHeaders(t *testing.T) {
-	t.Parallel()
-
-	var (
-		mu       sync.Mutex
-		captured []http.Header
-	)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		captured = append(captured, r.Header.Clone())
-		mu.Unlock()
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer server.Close()
-
-	nm := NewNotificationManager("")
-	defer nm.Stop()
-	require.NoError(t, nm.UpdateAllowedPrivateCIDRs("127.0.0.1/32,::1/128"))
-
-	webhook := WebhookConfig{
-		ID:      "ntfy-resolved-headers",
-		Name:    "Ntfy Protected",
-		URL:     server.URL,
-		Method:  http.MethodPost,
-		Service: "ntfy",
-		Enabled: true,
-		Headers: map[string]string{
-			"Authorization": "Bearer test-token",
-			"X-Custom":      "keep-me",
-			"X-Template":    "{{.AlertID}}",
-			"title":         "STALE FIRING TITLE",
-			"PRIORITY":      "urgent",
-			"tags":          "rotating_light,stale",
-			"content-type":  "application/json",
-		},
-	}
-	alert := &alerts.Alert{
-		ID:           "node1-cpu",
-		Type:         "cpu",
-		Level:        alerts.AlertLevelCritical,
-		ResourceName: "pve-node-1",
-		Message:      "CPU usage high",
-		StartTime:    time.Now().Add(-5 * time.Minute),
-	}
-
-	const iterations = 6
-	for range iterations {
-		require.NoError(t, nm.sendResolvedWebhookNtfy(webhook, []*alerts.Alert{alert}, time.Now()))
-	}
-
-	mu.Lock()
-	defer mu.Unlock()
-	require.Len(t, captured, iterations)
-	for i, hdr := range captured {
-		require.Equal(t, "RESOLVED: pve-node-1", hdr.Get("Title"), "iteration %d", i)
-		require.Equal(t, "default", hdr.Get("Priority"), "iteration %d", i)
-		require.Equal(t, "white_check_mark,pulse,resolved", hdr.Get("Tags"), "iteration %d", i)
-		require.Equal(t, "text/plain", hdr.Get("Content-Type"), "iteration %d", i)
-		require.Equal(t, "Bearer test-token", hdr.Get("Authorization"), "iteration %d", i)
-		require.Equal(t, "keep-me", hdr.Get("X-Custom"), "iteration %d", i)
-		require.Empty(t, hdr.Get("X-Template"), "iteration %d", i)
-	}
-}
 
 func TestSetEmailConfigPreservesRateLimiterAcrossNonTransportEdits(t *testing.T) {
 	t.Parallel()

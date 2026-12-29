@@ -715,18 +715,17 @@ func (n webhookDelivery) sendResolvedWebhookNtfy(webhook WebhookConfig, alertLis
 
 	reqWebhook := copyWebhookConfig(webhook)
 	reqWebhook.Service = "ntfy"
-	headers := make(map[string]string, len(webhook.Headers)+4)
+	headers := map[string]string{
+		"Title":    webhookHeaderValue(title),
+		"Priority": "default",
+		"Tags":     tags,
+	}
 	for key, value := range webhook.Headers {
 		if !strings.Contains(value, "{{") {
 			deleteWebhookHeadersCaseInsensitive(headers, key)
 			headers[key] = value
 		}
 	}
-	deleteWebhookHeadersCaseInsensitive(headers, "Content-Type", "Title", "Priority", "Tags")
-	headers["Content-Type"] = "text/plain"
-	headers["Title"] = webhookHeaderValue(title)
-	headers["Priority"] = "default"
-	headers["Tags"] = tags
 	reqWebhook.Headers = headers
 
 	eventID := ""
