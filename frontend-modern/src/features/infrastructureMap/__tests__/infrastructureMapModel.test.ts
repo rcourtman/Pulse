@@ -16,6 +16,7 @@ import {
   type MapBlock,
   type MapHost,
 } from '../infrastructureMapModel';
+import { buildServiceDiagram } from '../infrastructureMapServices';
 
 const resource = (partial: Partial<Resource> & Pick<Resource, 'id' | 'type' | 'name'>): Resource =>
   ({
@@ -3025,5 +3026,181 @@ describe('live network telemetry extraction', () => {
     const anonTank = anonPve.pools.find((pool) => pool.id === 'storage:tank')!;
     expect(anonTank.attentionReasons).toEqual(['Collection error']);
     expect(JSON.stringify(anonTank.attentionReasons)).not.toContain('192.168.42.10');
+  });
+
+  it('links all storage and PBS datastore consumers from storage.consumerIds beyond the 5-item topConsumers cap', () => {
+    const pveNode = resource({
+      id: 'pve:node1',
+      type: 'agent',
+      name: 'pve1',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      proxmox: { instance: 'cluster1', nodeName: 'pve1' },
+    });
+    const pbsNode = resource({
+      id: 'pbs:backup01',
+      type: 'pbs',
+      name: 'pbs-backup',
+      platformType: 'proxmox-pbs',
+      status: 'online',
+    });
+
+    const guests = Array.from({ length: 11 }, (_, idx) => {
+      const n = idx + 1;
+      const padded = String(n).padStart(2, '0');
+      return resource({
+        id: `pve:node1:${100 + n}`,
+        type: n <= 4 ? 'system-container' : 'vm',
+        name: `guest-${padded}`,
+        platformType: 'proxmox-pve',
+        parentId: 'pve:node1',
+        status: 'running',
+        proxmox: { instance: 'cluster1', node: 'pve1', vmid: 100 + n },
+      });
+    });
+
+    const allGuestIds = guests.map((g) => g.id);
+    const firstFiveTopConsumers = guests.slice(0, 5).map((g) => ({
+      resourceId: g.id,
+      resourceType: g.type,
+      name: g.name,
+      diskCount: 1,
+    }));
+
+    const pbsDatastore = resource({
+      id: 'pbs:backup01:store-main',
+      type: 'datastore',
+      name: 'store-main',
+      platformType: 'proxmox-pbs',
+      parentId: 'pbs:backup01',
+      status: 'online',
+      disk: { current: 55, total: 4000 * GIB, used: 2200 * GIB },
+      storage: {
+        type: 'pbs-datastore',
+        content: 'backup',
+        consumerCount: 11,
+        // Include whitespace, a duplicate, and a self-reference to prove sanitization.
+        consumerIds: [
+          ` ${allGuestIds[0]} `,
+          allGuestIds[0],
+          'pbs:backup01:store-main',
+          '',
+          '   ',
+          ...allGuestIds.slice(1),
+        ],
+        topConsumers: firstFiveTopConsumers,
+      },
+    });
+
+    const pvePool = resource({
+      id: 'storage:pve:node1:nvme-pool',
+      type: 'storage',
+      name: 'nvme-pool',
+      platformType: 'proxmox-pve',
+      parentId: 'pve:node1',
+      status: 'online',
+      disk: { current: 42, total: 2000 * GIB, used: 840 * GIB },
+      storage: {
+        type: 'zfspool',
+        content: 'images,rootdir',
+        consumerCount: 7,
+        consumerIds: allGuestIds.slice(0, 7),
+        topConsumers: firstFiveTopConsumers,
+      },
+    });
+
+    const model = buildInfrastructureMapModel([pveNode, pbsNode, ...guests, pbsDatastore, pvePool]);
+    const pbsHost = hostNamed(model.blocks, 'pbs-backup');
+    const pveHost = hostNamed(model.blocks, 'pve1');
+
+    const pbsPool = pbsHost.pools.find((pool) => pool.id === 'pbs:backup01:store-main');
+    expect(pbsPool?.consumerIds).toEqual(allGuestIds);
+
+    const localPool = pveHost.pools.find((pool) => pool.id === 'storage:pve:node1:nvme-pool');
+    expect(localPool?.consumerIds).toEqual(allGuestIds.slice(0, 7));
+
+    const diagram = buildServiceDiagram(model);
+    const allLinks = diagram.hostLinks ?? diagram.links;
+
+    const backupLinks = allLinks.filter(
+      (link) =>
+        link.label === 'backups' &&
+        link.toId === 'pbs:backup01:store-main' &&
+        link.fromId !== 'pbs:backup01',
+    );
+    expect(backupLinks.map((link) => link.fromId).sort()).toEqual([...allGuestIds].sort());
+
+    const storageLinks = allLinks.filter(
+      (link) =>
+        link.label === 'storage' &&
+        link.toId === 'storage:pve:node1:nvme-pool' &&
+        link.fromId !== 'pve:node1',
+    );
+    expect(storageLinks.map((link) => link.fromId).sort()).toEqual(
+      [...allGuestIds.slice(0, 7)].sort(),
+    );
+
+    const backupTiles = [
+      ...(diagram.backups?.tiles ?? []),
+      ...diagram.hostFrames.flatMap((frame) => frame.pools ?? []),
+    ];
+    const pbsTile = backupTiles.find((tile) => tile.id === 'pbs:backup01:store-main');
+    expect(pbsTile?.links).toContain('Holds backups of guest-01, guest-02, guest-03 +8');
+
+    const eleventhGuestTile = diagram.hostFrames
+      .flatMap((frame) => frame.allTiles)
+      .find((tile) => tile.id === allGuestIds[10]);
+    expect(eleventhGuestTile?.links).toContain('Backed up to store-main');
+  });
+
+  it('falls back to storage.topConsumers when storage.consumerIds is absent or blank', () => {
+    const pveNode = resource({
+      id: 'pve:node1',
+      type: 'agent',
+      name: 'pve1',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      proxmox: { instance: 'cluster1', nodeName: 'pve1' },
+    });
+    const legacyOmitted = resource({
+      id: 'storage:pve:node1:legacy-omitted',
+      type: 'storage',
+      name: 'legacy-omitted',
+      platformType: 'proxmox-pve',
+      parentId: 'pve:node1',
+      status: 'online',
+      storage: {
+        type: 'dir',
+        topConsumers: [
+          { resourceId: ' pve:node1:101 ', resourceType: 'vm', name: 'vm-101' },
+          { resourceId: 'pve:node1:101', resourceType: 'vm', name: 'vm-101' },
+          { resourceId: 'storage:pve:node1:legacy-omitted', resourceType: 'storage', name: 'self' },
+          { resourceId: 'pve:node1:102', resourceType: 'vm', name: 'vm-102' },
+        ],
+      },
+    });
+    const blankConsumerIds = resource({
+      id: 'storage:pve:node1:blank-ids',
+      type: 'storage',
+      name: 'blank-ids',
+      platformType: 'proxmox-pve',
+      parentId: 'pve:node1',
+      status: 'online',
+      storage: {
+        type: 'dir',
+        consumerIds: ['', '   ', 'storage:pve:node1:blank-ids'],
+        topConsumers: [{ resourceId: 'pve:node1:103', resourceType: 'vm', name: 'vm-103' }],
+      },
+    });
+
+    const model = buildInfrastructureMapModel([pveNode, legacyOmitted, blankConsumerIds]);
+    const pveHost = hostNamed(model.blocks, 'pve1');
+
+    expect(
+      pveHost.pools.find((p) => p.id === 'storage:pve:node1:legacy-omitted')?.consumerIds,
+    ).toEqual(['pve:node1:101', 'pve:node1:102']);
+    expect(pveHost.pools.find((p) => p.id === 'storage:pve:node1:blank-ids')?.consumerIds).toEqual([
+      'pve:node1:103',
+    ]);
   });
 });

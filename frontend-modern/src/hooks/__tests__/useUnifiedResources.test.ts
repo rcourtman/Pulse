@@ -3946,4 +3946,45 @@ describe('useUnifiedResources', () => {
     expect(apiFetchMock.mock.calls.length).toBe(callsAfterDefault);
     dispose();
   });
+
+  it('preserves full storage.consumerIds alongside capped storage.topConsumers from /api/v2/resources', async () => {
+    const consumerIds = Array.from({ length: 11 }, (_, idx) => `pve:node1:${101 + idx}`);
+    const topConsumers = consumerIds.slice(0, 5).map((resourceId, idx) => ({
+      resourceId,
+      resourceType: 'vm',
+      name: `guest-${idx + 1}`,
+      diskCount: 1,
+    }));
+    const pbsStoreV2 = {
+      ...v2Resource,
+      id: 'pbs:backup01:store-main',
+      type: 'datastore',
+      name: 'store-main',
+      displayName: 'store-main',
+      platformType: 'proxmox-pbs',
+      storage: {
+        type: 'pbs-datastore',
+        content: 'backup',
+        consumerCount: 11,
+        consumerTypes: ['system-container', 'vm'],
+        consumerIds,
+        topConsumers,
+      },
+    };
+    apiFetchMock.mockResolvedValueOnce(resourceResponse([pbsStoreV2]));
+
+    let dispose!: () => void;
+    let hook!: ReturnType<typeof useUnifiedResources>;
+    createRoot((d) => {
+      dispose = d;
+      hook = useUnifiedResources({ query: 'type=datastore', cacheKey: 'pbs-consumer-ids-test' });
+    });
+
+    await waitForResourceCount(() => hook.resources().length);
+    const store = hook.resources()[0];
+    expect(store.storage?.consumerCount).toBe(11);
+    expect(store.storage?.topConsumers).toHaveLength(5);
+    expect(store.storage?.consumerIds).toEqual(consumerIds);
+    dispose();
+  });
 });

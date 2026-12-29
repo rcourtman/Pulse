@@ -425,6 +425,7 @@ export interface ResourceStorageMeta {
   riskSummary?: string;
   consumerCount?: number;
   consumerTypes?: string[];
+  consumerIds?: string[];
   topConsumers?: ResourceStorageConsumer[];
   consumerImpactSummary?: string;
   postureSummary?: string;

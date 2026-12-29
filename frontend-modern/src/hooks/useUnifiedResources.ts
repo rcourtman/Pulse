@@ -401,6 +401,7 @@ type APIResource = {
     riskSummary?: string;
     consumerCount?: number;
     consumerTypes?: string[];
+    consumerIds?: string[];
     topConsumers?: Array<{
       resourceId?: string;
       resourceType?: string;

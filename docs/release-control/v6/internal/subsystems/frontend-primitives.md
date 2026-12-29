@@ -12991,3 +12991,10 @@ Proof: `useAlertsConfigurationState.test.tsx`, `AlertDeadManDestinationSection.t
 
 `aptActionPresentation.ts` has one sentence and one next step for each reason code of a failed package
 refresh. A code it doesn't know falls back to the recorded summary. Proof: `aptActionPresentation.test.ts`.
+
+### Infrastructure Map reads uncapped storage consumer IDs (29 December 2026)
+
+`toPool` in `infrastructureMapModel.ts` prefers `storage.consumerIds` over the five-item
+`storage.topConsumers` summary (falling back to `topConsumers` when `consumerIds` is absent or empty) so
+PBS datastores and storage pools link every attributed guest on the Map. No shared primitive changed.
+Proof: `infrastructureMapModel.test.ts`.

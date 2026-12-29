@@ -11394,3 +11394,7 @@ It is observational relationship metadata only: backup coverage, verification po
 and incident summary formatting remain unchanged.
 Proof: `internal/unifiedresources/storage_consumers_test.go`, `internal/unifiedresources/pbs_guest_attribution_test.go`,
 `internal/unifiedresources/topology_test.go`.
+
+Frontend resource normalization (`useUnifiedResources.ts`) preserves `storage.consumerIds` alongside
+`storage.topConsumers` without altering backup coverage, verification posture, or storage summary views.
+Proof: `frontend-modern/src/hooks/__tests__/useUnifiedResources.test.ts`.
