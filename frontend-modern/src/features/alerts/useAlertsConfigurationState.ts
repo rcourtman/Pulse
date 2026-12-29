@@ -29,13 +29,7 @@ import {
   getAlertDestinationsAppriseConfigNotice,
   getAlertDestinationsAppriseServerUrlIssue,
 } from '@/utils/alertDestinationsPresentation';
-import {
-  getAlertEmailFromIssue,
-  getAlertEmailPasswordIssue,
-  getAlertEmailPortIssue,
-  getAlertEmailRecipientsIssue,
-  getAlertEmailServerIssue,
-} from '@/utils/alertEmailPresentation';
+import { getAlertEmailBlockingIssue } from '@/utils/alertEmailPresentation';
 import { logger } from '@/utils/logger';
 import { getOrgID } from '@/utils/apiClient';
 
@@ -69,42 +63,10 @@ export function getDestinationSaveValidationIssue(args: {
   const { emailConfig, appriseConfig, deadManPingUrl } = args;
 
   if (emailConfig?.enabled) {
-    const serverIssue = getAlertEmailServerIssue(emailConfig.server, { required: true });
-    if (serverIssue) {
+    const emailIssue = getAlertEmailBlockingIssue(emailConfig);
+    if (emailIssue) {
       return {
-        message: serverIssue.message,
-        locationLabel: 'Notifications → Email',
-        path: '/alerts/notifications#email-notifications',
-      };
-    }
-    const portIssue = getAlertEmailPortIssue(emailConfig.port);
-    if (portIssue) {
-      return {
-        message: portIssue,
-        locationLabel: 'Notifications → Email',
-        path: '/alerts/notifications#email-notifications',
-      };
-    }
-    const fromIssue = getAlertEmailFromIssue(emailConfig.from, { required: true });
-    if (fromIssue) {
-      return {
-        message: fromIssue,
-        locationLabel: 'Notifications → Email',
-        path: '/alerts/notifications#email-notifications',
-      };
-    }
-    const passwordIssue = getAlertEmailPasswordIssue(emailConfig);
-    if (passwordIssue) {
-      return {
-        message: passwordIssue,
-        locationLabel: 'Notifications → Email',
-        path: '/alerts/notifications#email-notifications',
-      };
-    }
-    const recipientsIssue = getAlertEmailRecipientsIssue(emailConfig.to);
-    if (recipientsIssue) {
-      return {
-        message: recipientsIssue.message,
+        message: emailIssue,
         locationLabel: 'Notifications → Email',
         path: '/alerts/notifications#email-notifications',
       };

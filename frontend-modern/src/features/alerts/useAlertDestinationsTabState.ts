@@ -13,7 +13,6 @@ import { logger } from '@/utils/logger';
 import { getOrgID } from '@/utils/apiClient';
 import {
   beginAlertDestinationTest,
-  clampAppriseTimeoutSeconds,
   getAlertDestinationsAppriseApiKeyIssue,
   getAlertDestinationsAppriseServerUrlIssue,
   getAlertDestinationsAppriseTestFailure,
@@ -25,15 +24,10 @@ import {
 
 import {
   ALERT_EMAIL_TEST_DISABLED_HINT,
-  getAlertEmailFromIssue,
-  getAlertEmailPasswordIssue,
-  getAlertEmailPortIssue,
-  getAlertEmailRecipientsIssue,
-  getAlertEmailServerIssue,
+  getAlertEmailBlockingIssue,
 } from '@/utils/alertEmailPresentation';
 
-import { buildEmailConfigPayload } from './alertDestinationsModel';
-import { parseAppriseTargets } from './helpers';
+import { buildAppriseConfigPayload, buildEmailConfigPayload } from './alertDestinationsModel';
 import type { UIAppriseConfig, UIEmailConfig } from './types';
 import { useNotificationDeliveryHealth } from './useNotificationDeliveryHealth';
 import { useNotificationDeliveryLog } from './useNotificationDeliveryLog';
@@ -106,24 +100,6 @@ export function useAlertDestinationsTabState(
     props.setAppriseConfig({ ...props.appriseConfig(), ...partial });
   };
 
-  const buildAppriseRequestConfig = (): AppriseConfig => {
-    const config = appriseState();
-    const serverUrl = (config.serverUrl || '').trim();
-    const apiKeyHeader = (config.apiKeyHeader || '').trim() || 'X-API-KEY';
-    return {
-      enabled: config.enabled,
-      mode: config.mode,
-      targets: parseAppriseTargets(config.targetsText),
-      cliPath: config.cliPath?.trim() || 'apprise',
-      timeoutSeconds: clampAppriseTimeoutSeconds(config.timeoutSeconds),
-      serverUrl,
-      configKey: config.configKey.trim(),
-      apiKey: config.apiKey,
-      apiKeyHeader,
-      skipTlsVerify: config.skipTlsVerify,
-    };
-  };
-
   function destinationTest(
     type: 'email' | 'apprise',
     buildConfig: () => AppriseConfig | Record<string, unknown>,
@@ -172,25 +148,9 @@ export function useAlertDestinationsTabState(
       if (!draft.enabled) {
         throw new Error(ALERT_EMAIL_TEST_DISABLED_HINT);
       }
-      const serverIssue = getAlertEmailServerIssue(draft.server, { required: true });
-      if (serverIssue) {
-        throw new Error(serverIssue.message);
-      }
-      const portIssue = getAlertEmailPortIssue(draft.port);
-      if (portIssue) {
-        throw new Error(portIssue);
-      }
-      const fromIssue = getAlertEmailFromIssue(draft.from, { required: true });
-      if (fromIssue) {
-        throw new Error(fromIssue);
-      }
-      const passwordIssue = getAlertEmailPasswordIssue(draft);
-      if (passwordIssue) {
-        throw new Error(passwordIssue);
-      }
-      const recipientsIssue = getAlertEmailRecipientsIssue(draft.to);
-      if (recipientsIssue) {
-        throw new Error(recipientsIssue.message);
+      const emailIssue = getAlertEmailBlockingIssue(draft);
+      if (emailIssue) {
+        throw new Error(emailIssue);
       }
 
       return buildEmailConfigPayload(draft) as unknown as Record<string, unknown>;
@@ -201,7 +161,7 @@ export function useAlertDestinationsTabState(
   const apprise = destinationTest(
     'apprise',
     () => {
-      const config = buildAppriseRequestConfig();
+      const config = buildAppriseConfigPayload(appriseState());
 
       if (!config.enabled) {
         throw new Error(getAlertDestinationsAppriseValidationError('disabled'));

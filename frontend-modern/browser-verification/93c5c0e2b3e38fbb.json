@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "base_sha": "ab058bc5af20887303fedce86fdc29ffb059f36a",
+  "verified_at": "2026-12-29T15:18:52Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertEmailDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/alertDestinationsModel.ts",
+    "frontend-modern/src/features/alerts/notificationSetup/EmailSetupFields.tsx",
+    "frontend-modern/src/features/alerts/notificationSetup/NotificationSetupDialog.tsx",
+    "frontend-modern/src/features/alerts/notificationSetup/notificationSetupModel.ts",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts",
+    "frontend-modern/src/utils/alertEmailPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx": "c43f4c168d96027bcdcbfe91877685dceee5d58b503ce082a5cdc32912f57761",
+    "frontend-modern/src/features/alerts/AlertEmailDestinationsSection.tsx": "aa1ea25166c86a62af502b9ba04dba01889e134ecc8de68b51b986c4f1882adf",
+    "frontend-modern/src/features/alerts/alertDestinationsModel.ts": "bbd1b8a5db10e37bbc44c66beaae9c694eabc88f2b0f51b71780edb887c2701b",
+    "frontend-modern/src/features/alerts/notificationSetup/EmailSetupFields.tsx": "47fbbaa95c5c4b3137319ae5f29711e6929d1c621243462829780186ae195307",
+    "frontend-modern/src/features/alerts/notificationSetup/NotificationSetupDialog.tsx": "1e8c8c9b8af1f4c385795eb34a6753b9802bfd60a946ae6178de2d91f2b72ee7",
+    "frontend-modern/src/features/alerts/notificationSetup/notificationSetupModel.ts": "e39ff9741697430d8e091279f15a61b3953e0af5a19ece0a1e6e3a9ec239a33b",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx": "280690e5c9995d2f156107c49ef047314d8d0497b1a458f9d795a40694bd0986",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts": "7cb94cdcefd22376b9bddf6b85df1078bddd4c71df52200890a79ed9dfa51aa6",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "b4cb0e3e8ae4ee635485995c685b1b8fa5f93f0be4fb443c50793c7d101b859b",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "5bf94d2ecd2646f7f86c9014ec26966ad717fe93e5df14e5bb942039cd943f52",
+    "frontend-modern/src/utils/alertEmailPresentation.ts": "afbfec9c0e632b93fdd1ae989e4c1da95fd88e7b8e053176e76948865af9db24"
+  },
+  "routes": [
+    "/alerts/overview?setup=notifications",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Guided Email setup manual SMTP STARTTLS failure banner (desktop 1280x900 and mobile 390x844, BEFORE vs AFTER)",
+    "Guided Email setup Fastmail preset STARTTLS failure banner (desktop 1280x900, BEFORE vs AFTER)",
+    "Guided Email setup Send from display-name input type and live Send to editing during in-flight test (desktop 1280x900, BEFORE vs AFTER)",
+    "Alert Destinations collapsed disabled Email panel after clicking Open settings from Recent delivery activity (desktop 1280x900 and mobile 390x844, BEFORE vs AFTER)",
+    "Alert Destinations collapsed disabled Apprise panel after clicking Open settings from Recent delivery activity (desktop 1280x900 and mobile 390x844, BEFORE vs AFTER)"
+  ],
+  "interactions": [
+    "Opened guided notification setup on /alerts/overview?setup=notifications and selected Email",
+    "Clicked Send a test against a STARTTLS failure response on Another mail server and verified inline Security guidance without nonexistent Show advanced options text",
+    "Selected Fastmail provider preset, entered app password, clicked Send a test, and verified guidance directs users to choose Another mail server above before setting Security to TLS/SSL",
+    "Typed into Send to with a trailing comma while a delayed email test was in flight and confirmed mid-typing punctuation stayed intact and stale Test sent status was suppressed",
+    "Clicked Open settings for Email and Open settings for Apprise from Recent delivery activity on /alerts/notifications and confirmed both collapsed disabled panels expanded cleanly without enabling them or showing the unsaved-changes bar"
+  ]
+}

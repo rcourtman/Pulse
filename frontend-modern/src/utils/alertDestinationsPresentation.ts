@@ -1057,11 +1057,22 @@ export function getAlertDestinationTestPausedGuidance(canActivate: boolean) {
 
 const EMAIL_STARTTLS_REFUSED = /STARTTLS failed: 5\d\d\b/i;
 
+export type AlertEmailTestGuidanceSurface = 'advanced' | 'inline' | 'manual-provider';
+
 /** What to change after a failed test email, where the cause is known to be the email settings. */
-export function getAlertEmailTestGuidance(result: AlertDestinationTestResult): string | undefined {
+export function getAlertEmailTestGuidance(
+  result: AlertDestinationTestResult,
+  surface: AlertEmailTestGuidanceSurface = 'advanced',
+): string | undefined {
   if (result.status !== 'error') return undefined;
   if (!EMAIL_STARTTLS_REFUSED.test(`${result.message} ${result.detail ?? ''}`)) return undefined;
-  return 'This mail server does not accept STARTTLS. Under Show advanced options, set Security to TLS/SSL if the server offers it. Choose None only for a server on a network you trust, because the message and password are then sent unencrypted.';
+  const securityStep =
+    surface === 'inline'
+      ? 'Set Security to TLS/SSL'
+      : surface === 'manual-provider'
+        ? 'Choose Another mail server above and set Security to TLS/SSL'
+        : 'Under Show advanced options, set Security to TLS/SSL';
+  return `This mail server does not accept STARTTLS. ${securityStep} if the server offers it. Choose None only for a server on a network you trust, because the message and password are then sent unencrypted.`;
 }
 
 export const ALERT_DESTINATION_TEST_PASSED_LABEL = 'Test passed';

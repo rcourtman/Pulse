@@ -1,4 +1,4 @@
-import { For, Show } from 'solid-js';
+import { createEffect, createSignal, For, Show, untrack } from 'solid-js';
 
 import type { EmailProvider } from '@/api/notifications';
 import { controlClass, formField, formHelpText, labelClass } from '@/components/shared/Form';
@@ -15,28 +15,12 @@ import {
   ALERT_EMAIL_SMTP_SERVER_LABEL,
   ALERT_EMAIL_SMTP_SERVER_PLACEHOLDER,
   ALERT_EMAIL_USERNAME_LABEL,
-  getAlertEmailFromIssue,
-  getAlertEmailPasswordIssue,
   getAlertEmailPasswordPlaceholder,
-  getAlertEmailPortIssue,
-  getAlertEmailRecipientsIssue,
-  getAlertEmailServerIssue,
   getAlertEmailUsernamePlaceholder,
   parseAlertEmailRecipients,
 } from '@/utils/alertEmailPresentation';
 
 import type { UIEmailConfig } from '../types';
-
-export function emailSetupIssue(config: UIEmailConfig): string | null {
-  return (
-    getAlertEmailServerIssue(config.server, { required: true })?.message ??
-    getAlertEmailPortIssue(config.port) ??
-    getAlertEmailFromIssue(config.from, { required: true }) ??
-    getAlertEmailPasswordIssue(config) ??
-    getAlertEmailRecipientsIssue(config.to)?.message ??
-    null
-  );
-}
 
 const securityOf = (config: UIEmailConfig) =>
   config.tls ? 'tls' : config.startTLS ? 'starttls' : 'none';
@@ -46,6 +30,14 @@ export function EmailSetupFields(props: {
   providers: EmailProvider[];
   onChange: (config: UIEmailConfig) => void;
 }) {
+  const [toText, setToText] = createSignal(props.config.to.join(', '));
+  createEffect(() => {
+    const parsed = parseAlertEmailRecipients(untrack(toText));
+    const next = props.config.to;
+    if (parsed.length !== next.length || parsed.some((item, index) => item !== next[index])) {
+      setToText(next.join(', '));
+    }
+  });
   const provider = () => props.providers.find((item) => item.name === props.config.provider);
   const change = (patch: Partial<UIEmailConfig>) => props.onChange({ ...props.config, ...patch });
   const chooseProvider = (name: string) => {
@@ -112,7 +104,10 @@ export function EmailSetupFields(props: {
               max="65535"
               class={controlClass()}
               value={props.config.port || ''}
-              onInput={(event) => change({ port: Number(event.currentTarget.value) || 0 })}
+              onInput={(event) => {
+                const parsed = Number.parseInt(event.currentTarget.value, 10);
+                change({ port: Number.isNaN(parsed) ? 0 : parsed });
+              }}
             />
           </div>
           <FormSelect
@@ -166,7 +161,8 @@ export function EmailSetupFields(props: {
         </label>
         <input
           id="alert-setup-email-from"
-          type="email"
+          type="text"
+          inputMode="email"
           class={controlClass()}
           placeholder={ALERT_EMAIL_FROM_ADDRESS_PLACEHOLDER}
           value={props.config.from}
@@ -183,8 +179,12 @@ export function EmailSetupFields(props: {
           inputMode="email"
           class={controlClass()}
           aria-describedby="alert-setup-email-to-help"
-          value={props.config.to.join(', ')}
-          onChange={(event) => change({ to: parseAlertEmailRecipients(event.currentTarget.value) })}
+          value={toText()}
+          onInput={(event) => {
+            const { value } = event.currentTarget;
+            setToText(value);
+            change({ to: parseAlertEmailRecipients(value) });
+          }}
         />
         <p id="alert-setup-email-to-help" class={formHelpText}>
           Leave empty to send to the address above. Separate several with commas.

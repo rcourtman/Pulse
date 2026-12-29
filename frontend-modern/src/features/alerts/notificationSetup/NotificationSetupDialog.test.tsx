@@ -233,4 +233,106 @@ describe('NotificationSetupDialog', () => {
     expect(screen.queryByRole('button', { name: 'Discord' })).toBeNull();
     expect(api.getHealth).not.toHaveBeenCalled();
   });
+
+  it('shows setup-accurate STARTTLS guidance for manual and preset email providers', async () => {
+    api.getEmailProviders.mockResolvedValue([
+      {
+        name: 'Fastmail',
+        smtpHost: 'smtp.fastmail.com',
+        smtpPort: 587,
+        tls: false,
+        startTLS: true,
+        instructions: 'Create an app password.',
+      },
+    ]);
+    api.getEmailConfig.mockResolvedValue({
+      enabled: false,
+      provider: '',
+      server: 'smtp.example.com',
+      port: 587,
+      username: 'me',
+      hasPassword: true,
+      from: 'Pulse Alerts <pulse@example.com>',
+      to: [],
+      tls: false,
+      startTLS: true,
+    });
+    api.testNotification.mockRejectedValue(
+      Object.assign(new Error('Test email failed.'), {
+        detail: 'STARTTLS failed: 502 "5.5.1 Error: command not implemented"',
+        failureClass: 'configuration',
+      }),
+    );
+
+    open();
+    press('Email');
+    const fromInput = await screen.findByLabelText('Send from');
+    expect(fromInput).toHaveAttribute('type', 'text');
+    expect(fromInput).toHaveAttribute('inputmode', 'email');
+
+    press('Send a test');
+    const manualBanner = await screen.findByTestId('destination-test-result');
+    expect(manualBanner).toHaveTextContent(
+      'This mail server does not accept STARTTLS. Set Security to TLS/SSL if the server offers it.',
+    );
+    expect(manualBanner).not.toHaveTextContent('Show advanced options');
+
+    fireEvent.change(screen.getByLabelText('Email provider'), { target: { value: 'Fastmail' } });
+    type('Password / API key', 'app-password');
+    press('Send a test');
+    const presetBanner = await screen.findByTestId('destination-test-result');
+    expect(presetBanner).toHaveTextContent(
+      'This mail server does not accept STARTTLS. Choose Another mail server above and set Security to TLS/SSL if the server offers it.',
+    );
+    expect(presetBanner).not.toHaveTextContent('Show advanced options');
+  });
+
+  it('invalidates an in-flight email test immediately when Send to is edited', async () => {
+    let finishTest!: () => void;
+    api.getEmailProviders.mockResolvedValue([]);
+    api.getEmailConfig.mockResolvedValue({
+      enabled: false,
+      provider: '',
+      server: 'smtp.example.com',
+      port: 587,
+      username: 'me',
+      hasPassword: true,
+      from: 'pulse@example.com',
+      to: ['ops@example.com'],
+      tls: false,
+      startTLS: true,
+    });
+    api.testNotification.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishTest = () => resolve({ deliveryPaused: true });
+      }),
+    );
+
+    open();
+    press('Email');
+    const sendToInput = await screen.findByLabelText('Send to');
+    expect(sendToInput).toHaveValue('ops@example.com');
+
+    press('Send a test');
+    fireEvent.input(sendToInput, { target: { value: 'ops@example.com, oncall@example.com, ' } });
+    expect(sendToInput).toHaveValue('ops@example.com, oncall@example.com, ');
+
+    finishTest();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Send .*test/ })).toBeEnabled());
+    expect(screen.queryByText(/Test sent/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'It arrived' })).toBeNull();
+
+    api.testNotification.mockResolvedValueOnce({ deliveryPaused: true });
+    press('Send a test');
+    await screen.findByText(/Test sent/);
+    expect(api.testNotification).toHaveBeenLastCalledWith(
+      {
+        type: 'email',
+        config: expect.objectContaining({
+          to: ['ops@example.com', 'oncall@example.com'],
+        }),
+      },
+      { expectedOrgID: 'default', retry: false },
+    );
+  });
 });
