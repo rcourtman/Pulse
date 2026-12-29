@@ -200,16 +200,17 @@ func builtInWebhookServiceTemplate(service string) (WebhookTemplate, bool) {
 	return WebhookTemplate{}, false
 }
 
-// setWebhookHeaderCaseInsensitive writes key/value after removing any existing
-// case-variant spelling of key so map iteration in executeWebhookRequest cannot
-// race between duplicate HTTP header names.
-func setWebhookHeaderCaseInsensitive(headers map[string]string, key, value string) {
+// deleteWebhookHeadersCaseInsensitive removes any case-variant spellings of
+// keys so map iteration in executeWebhookRequest cannot race on duplicates.
+func deleteWebhookHeadersCaseInsensitive(headers map[string]string, keys ...string) {
 	for existing := range headers {
-		if strings.EqualFold(existing, key) {
-			delete(headers, existing)
+		for _, key := range keys {
+			if strings.EqualFold(existing, key) {
+				delete(headers, existing)
+				break
+			}
 		}
 	}
-	headers[key] = value
 }
 
 // withWebhookTemplateHeaders returns a copy of webhook whose headers carry the
@@ -224,7 +225,8 @@ func withWebhookTemplateHeaders(webhook WebhookConfig, templateHeaders map[strin
 		if webhook.Headers == nil {
 			webhook.Headers = make(map[string]string, len(templateHeaders))
 		}
-		setWebhookHeaderCaseInsensitive(webhook.Headers, key, value)
+		deleteWebhookHeadersCaseInsensitive(webhook.Headers, key)
+		webhook.Headers[key] = value
 	}
 	return webhook
 }
@@ -400,10 +402,11 @@ func withNtfyAlertHeaders(webhook WebhookConfig, alertList []*alerts.Alert) Webh
 		}
 	}
 
-	setWebhookHeaderCaseInsensitive(webhook.Headers, "Content-Type", "text/plain")
-	setWebhookHeaderCaseInsensitive(webhook.Headers, "Title", webhookHeaderValue(fmt.Sprintf("%s%s: %s", reasonPrefix(groupReason(alertList)), levelLabel, titleSubject)))
-	setWebhookHeaderCaseInsensitive(webhook.Headers, "Priority", priority)
-	setWebhookHeaderCaseInsensitive(webhook.Headers, "Tags", fmt.Sprintf("%s,pulse,%s", severityTag, typeTag))
+	deleteWebhookHeadersCaseInsensitive(webhook.Headers, "Content-Type", "Title", "Priority", "Tags")
+	webhook.Headers["Content-Type"] = "text/plain"
+	webhook.Headers["Title"] = webhookHeaderValue(fmt.Sprintf("%s%s: %s", reasonPrefix(groupReason(alertList)), levelLabel, titleSubject))
+	webhook.Headers["Priority"] = priority
+	webhook.Headers["Tags"] = fmt.Sprintf("%s,pulse,%s", severityTag, typeTag)
 	return webhook
 }
 
@@ -719,7 +722,8 @@ func (n webhookDelivery) sendResolvedWebhookNtfy(webhook WebhookConfig, alertLis
 	}
 	for key, value := range webhook.Headers {
 		if !strings.Contains(value, "{{") {
-			setWebhookHeaderCaseInsensitive(headers, key, value)
+			deleteWebhookHeadersCaseInsensitive(headers, key)
+			headers[key] = value
 		}
 	}
 	reqWebhook.Headers = headers
