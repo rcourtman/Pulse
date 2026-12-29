@@ -320,8 +320,8 @@ class DependabotConfigTest(unittest.TestCase):
         required_types = {
             **dict.fromkeys(("playwright", "playwright-core", "@playwright/test"), all_semver),
             **dict.fromkeys(
-                ("typescript", "eslint", "lucide-solid", "solid-js", "vitest",
-                 "@vitest/coverage-v8", "jsdom", "vite"),
+                ("typescript", "eslint", "lucide-solid", "solid-js", "@solidjs/router",
+                 "vitest", "@vitest/coverage-v8", "jsdom", "vite"),
                 ["version-update:semver-major"],
             ),
         }
