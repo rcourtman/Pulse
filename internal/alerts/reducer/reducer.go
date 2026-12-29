@@ -684,14 +684,12 @@ func (s *State) Reset() {
 	s.acks = make(map[string]ackRecord)
 }
 
-// DropPendingForResource clears pending (not firing) incidents for one
-// resource — the mirror for the manager's per-resource pending resets
-// (guest suppression, threshold changes). It reports how many runs were
-// dropped so callers can tell whether anything was cleared.
-func (s *State) DropPendingForResource(resourceID string) int {
+// DropPendingForResourceMatching clears pending (not firing) incidents for one
+// resource whose sub-key satisfies match (nil matches every sub-key).
+func (s *State) DropPendingForResourceMatching(resourceID string, match func(subKey string) bool) int {
 	dropped := 0
 	for key, incident := range s.incidents {
-		if incident.ResourceID == resourceID && incident.State == StatePending {
+		if incident.ResourceID == resourceID && incident.State == StatePending && (match == nil || match(incident.Key)) {
 			delete(s.incidents, key)
 			dropped++
 		}
@@ -699,22 +697,21 @@ func (s *State) DropPendingForResource(resourceID string) int {
 	return dropped
 }
 
+// DropPendingForResource clears pending (not firing) incidents for one
+// resource — the mirror for the manager's per-resource pending resets
+// (guest suppression, threshold changes). It reports how many runs were
+// dropped so callers can tell whether anything was cleared.
+func (s *State) DropPendingForResource(resourceID string) int {
+	return s.DropPendingForResourceMatching(resourceID, nil)
+}
+
 // DropPendingForResourceExcept clears pending (not firing) incidents for one
 // resource except keepSubKey, so offline metric cleanup can discard pre-outage
 // runs without resetting an active offline confirmation run on the same resource.
 func (s *State) DropPendingForResourceExcept(resourceID, keepSubKey string) int {
-	keepKey := ""
-	if keepSubKey != "" {
-		keepKey = incidentKey(resourceID, keepSubKey)
-	}
-	dropped := 0
-	for key, incident := range s.incidents {
-		if incident.ResourceID == resourceID && incident.State == StatePending && key != keepKey {
-			delete(s.incidents, key)
-			dropped++
-		}
-	}
-	return dropped
+	return s.DropPendingForResourceMatching(resourceID, func(subKey string) bool {
+		return keepSubKey == "" || subKey != keepSubKey
+	})
 }
 
 // CollectPendingResourceIDs adds pending (not firing) resource IDs to an
