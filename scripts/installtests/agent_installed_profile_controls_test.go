@@ -549,7 +549,10 @@ func TestNativeInstalledProfileWorkflow(t *testing.T) {
 	prepareIndex, executeIndex := -1, -1
 	for i := range steps {
 		step := &steps[i]
-		if step.ContinueOnError {
+		isReadOnlyCacheRestore := step.Name == "Restore non-race Go build objects" &&
+			step.Uses == "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9" &&
+			strings.TrimSpace(step.Run) == ""
+		if step.ContinueOnError && !isReadOnlyCacheRestore {
 			t.Fatal("native profile failures must remain failures")
 		}
 		switch step.Name {
