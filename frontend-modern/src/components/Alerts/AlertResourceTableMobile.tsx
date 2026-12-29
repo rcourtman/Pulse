@@ -14,21 +14,24 @@ import { HelpIcon } from '@/components/shared/HelpIcon';
 import { TogglePrimitive } from '@/components/shared/Toggle';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { AlertResourceMetricEditor } from './AlertResourceMetricEditor';
+import {
+  AlertResourceMetricValue,
+  AlertResourceOfflineStateButton,
+} from './AlertResourceTableControls';
 import { AlertResourceGroupHeader } from './AlertResourceGroupHeader';
 import { PlatformWindowedList } from '@/features/platformPage/PlatformWindowedList';
 import {
   ALERT_RESOURCE_TABLE_ALERT_DELAY_LABEL,
   ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL,
   ALERT_RESOURCE_TABLE_EDIT_NOTE_PLACEHOLDER,
-  ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER,
   ALERT_RESOURCE_TABLE_RESET_FACTORY_DEFAULTS_LABEL,
   ALERT_RESOURCE_TABLE_REVERT_TO_DEFAULTS_LABEL,
   getAlertResourceTableEmptyState,
-  getAlertResourceTableOfflineStatePresentation,
 } from '@/utils/alertResourceTablePresentation';
 import {
   alertResourceSupportsMetric,
   buildAlertResourceEditPayload,
+  formatAlertResourceMetricValueText,
   getAlertResourceLabel,
   getAlertResourceMetricDefaultDelay,
   getAlertResourceMetricDelayOverride,
@@ -37,14 +40,18 @@ import {
   focusAlertResourceEditButton,
   getAlertResourceMetricDisplayValue,
   getAlertResourceRelaxedTriggerSummary,
+  isAlertResourceDelayMetric,
   isAlertResourceMetricOverridden,
   getAlertResourceIntentTargetLabel,
   getAlertResourcePreferredIntentSignal,
   normalizeAlertResourceMetricKey,
+  parseAlertResourceDelayInput,
+  resolveAlertResourceGlobalOfflineState,
+  resolveAlertResourceRowOfflineState,
 } from './alertResourceTableModel';
 import type { Resource } from '@/features/alerts/thresholds/tableTypes';
 import { AlertResourceRelaxedTriggers } from './AlertResourceRelaxedTriggers';
-import type { OfflineState, ResourceTableProps } from './ResourceTable';
+import type { ResourceTableProps } from './ResourceTable';
 
 interface AlertResourceTableMobileProps {
   table: ResourceTableProps;
@@ -130,81 +137,14 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
     focusAlertResourceEditButton(resource.id);
   };
 
-  const nextOfflineState = (state: OfflineState): OfflineState => {
-    const idx = ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.indexOf(state);
-    return ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER[
-      (idx + 1) % ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.length
-    ];
-  };
-
-  const renderOfflineStateButton = (
-    state: OfflineState,
-    disabled: boolean,
-    onToggle: () => void,
-    // What the button sets; its visible state word ends the accessible name.
-    name: string,
-  ) => {
-    const config = getAlertResourceTableOfflineStatePresentation(state);
-
-    return (
-      <button
-        type="button"
-        class={`inline-flex min-h-11 items-center justify-center px-2 py-0.5 text-xs font-medium rounded-sm transition-colors duration-150 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1 sm:min-h-0 ${config.className} ${disabled ? 'opacity-60 cursor-not-allowed pointer-events-none' : ''}`.trim()}
-        disabled={disabled}
-        onClick={() => {
-          if (disabled) return;
-          onToggle();
-        }}
-        title={config.title}
-        aria-label={`${name}: ${config.label}`}
-      >
-        {config.label}
-      </button>
-    );
-  };
-
-  // The value a metric cell shows, which its accessible name repeats so a
-  // screen reader hears the current threshold and voice control can say it.
   const metricValueText = (metric: string, value: number) =>
-    value <= 0 ? 'Off' : props.table.formatMetricValue(metric, value);
-
-  const MetricValueWithHeat = (metricProps: {
-    resource: Resource;
-    metric: string;
-    value: number;
-    isOverridden: boolean;
-  }) => {
-    const isDisabledMetric = () => metricProps.value <= 0;
-
-    return (
-      <div
-        class={`flex items-center justify-center gap-1 ${isDisabledMetric() ? 'opacity-60' : ''}`.trim()}
-        title={isDisabledMetric() ? 'Disabled (no alerts for this metric)' : ''}
-      >
-        <span
-          class={`text-sm ${
-            isDisabledMetric()
-              ? 'text-muted italic'
-              : metricProps.isOverridden
-                ? 'text-base-content font-bold'
-                : 'text-base-content'
-          }`}
-        >
-          {metricValueText(metricProps.metric, metricProps.value)}
-        </span>
-        <Show when={props.table.hasActiveAlert(metricProps.resource, metricProps.metric)}>
-          <div class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" title="Active alert" />
-        </Show>
-      </div>
-    );
-  };
+    formatAlertResourceMetricValueText(metric, value, props.table.formatMetricValue);
 
   const resourceCount = () => mobileItems().resources.size;
   const numericDefaultColumns = createMemo(() =>
-    props.table.columns.filter((column) => {
-      const metric = normalizeAlertResourceMetricKey(column);
-      return metric !== 'backup' && metric !== 'snapshot';
-    }),
+    props.table.columns.filter((column) =>
+      isAlertResourceDelayMetric(normalizeAlertResourceMetricKey(column)),
+    ),
   );
   const showBulkSelection = () =>
     !isReadOnly() && Boolean(props.table.onBulkEdit && props.selectedIds && props.toggleSelection);
@@ -229,17 +169,9 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
   const handleDelayInput = (metric: string, raw: string) => {
     if (isReadOnly()) return;
     const defaultDelay = getAlertResourceMetricDefaultDelay(props.table.globalDelaySeconds, metric);
-    if (raw === '') {
-      props.table.onMetricDelayChange?.(metric, null);
-      props.table.setHasUnsavedChanges?.(true);
-      return;
-    }
-    const parsed = parseInt(raw, 10);
-    if (Number.isNaN(parsed)) {
-      return;
-    }
-    const sanitized = Math.max(0, parsed);
-    props.table.onMetricDelayChange?.(metric, sanitized === defaultDelay ? null : sanitized);
+    const parsed = parseAlertResourceDelayInput(raw, defaultDelay);
+    if (!parsed.valid) return;
+    props.table.onMetricDelayChange?.(metric, parsed.value);
     props.table.setHasUnsavedChanges?.(true);
   };
 
@@ -382,26 +314,16 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                       </Show>
                     }
                   >
-                    {(() => {
-                      const disabledGlobally = props.table.globalDisableFlag?.() ?? false;
-                      const defaultDisabled = props.table.globalDisableOfflineFlag?.() ?? false;
-                      const defaultSeverity = props.table.globalOfflineSeverity ?? 'warning';
-                      const state: OfflineState = defaultDisabled
-                        ? 'off'
-                        : defaultSeverity === 'critical'
-                          ? 'critical'
-                          : 'warning';
-
-                      return renderOfflineStateButton(
-                        state,
-                        disabledGlobally || isReadOnly(),
-                        () => {
-                          if (disabledGlobally || isReadOnly()) return;
-                          props.table.onSetGlobalOfflineState?.(nextOfflineState(state));
-                        },
-                        'Offline alerts default',
-                      );
-                    })()}
+                    <AlertResourceOfflineStateButton
+                      state={resolveAlertResourceGlobalOfflineState(
+                        props.table.globalDisableOfflineFlag?.() ?? false,
+                        props.table.globalOfflineSeverity,
+                      )}
+                      disabled={(props.table.globalDisableFlag?.() ?? false) || isReadOnly()}
+                      onSelect={(next) => props.table.onSetGlobalOfflineState?.(next)}
+                      name="Offline alerts default"
+                      mobileTouchTarget
+                    />
                   </Show>
                 </div>
               </div>
@@ -515,6 +437,15 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                   props.table.editingThresholds(),
                   isEditing(),
                 );
+          const supportsRowTriStateOffline = () =>
+            typeof props.table.onSetOfflineState === 'function' &&
+            (resource.type === 'guest' || resource.type === 'dockerContainer');
+          const showRowOfflineTile = () =>
+            Boolean(
+              props.table.showOfflineAlertsColumn &&
+              (supportsRowTriStateOffline() || props.table.onToggleNodeConnectivity),
+            );
+          const disabledGlobally = () => props.table.globalDisableFlag?.() ?? false;
 
           return (
             <Card
@@ -747,11 +678,11 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                                 when={canEditResource()}
                                 fallback={
                                   <div class="font-mono text-xs font-medium px-1 -mx-1">
-                                    <MetricValueWithHeat
-                                      resource={resource}
-                                      metric={metric}
+                                    <AlertResourceMetricValue
                                       value={displayValue(metric)}
+                                      displayText={metricValueText(metric, displayValue(metric))}
                                       isOverridden={isOverridden(metric)}
+                                      hasActiveAlert={props.table.hasActiveAlert(resource, metric)}
                                     />
                                   </div>
                                 }
@@ -762,11 +693,11 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                                   class="min-h-11 min-w-11 font-mono text-xs font-medium cursor-pointer rounded-sm px-1 -mx-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400"
                                   aria-label={`Edit ${column} threshold for ${getAlertResourceLabel(resource)}: ${metricValueText(metric, displayValue(metric))}`}
                                 >
-                                  <MetricValueWithHeat
-                                    resource={resource}
-                                    metric={metric}
+                                  <AlertResourceMetricValue
                                     value={displayValue(metric)}
+                                    displayText={metricValueText(metric, displayValue(metric))}
                                     isOverridden={isOverridden(metric)}
+                                    hasActiveAlert={props.table.hasActiveAlert(resource, metric)}
                                   />
                                 </button>
                               </Show>
@@ -801,75 +732,42 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                       );
                     }}
                   </For>
-                  <Show when={props.table.showOfflineAlertsColumn}>
-                    {(() => {
-                      const supportsTriState =
-                        typeof props.table.onSetOfflineState === 'function' &&
-                        (resource.type === 'guest' || resource.type === 'dockerContainer');
-                      if (!supportsTriState && !props.table.onToggleNodeConnectivity) {
-                        return null;
-                      }
-                      const disabledGlobally = () => props.table.globalDisableFlag?.() ?? false;
-
-                      return (
-                        <div class="flex justify-between items-center p-1.5 bg-surface-alt rounded-sm">
-                          <span class="text-[10px] uppercase font-bold tracking-wider">
-                            Offline
-                          </span>
-                          <Show
-                            when={supportsTriState}
-                            fallback={
-                              <StatusBadge
-                                isEnabled={
-                                  !(props.table.globalDisableOfflineFlag?.() ?? false) &&
-                                  !resource.disableConnectivity
-                                }
-                                disabled={disabledGlobally() || isReadOnly()}
-                                onToggle={() => {
-                                  if (disabledGlobally() || isReadOnly()) return;
-                                  props.table.onToggleNodeConnectivity?.(resource.id);
-                                }}
-                                titleEnabled="Offline alerts enabled. Click to disable for this resource."
-                                titleDisabled="Offline alerts disabled. Click to enable for this resource."
-                                titleWhenDisabled="Offline alerts controlled globally"
-                                ariaLabel={`Offline alerts for ${getAlertResourceLabel(resource)}`}
-                              />
+                  <Show when={showRowOfflineTile()}>
+                    <div class="flex justify-between items-center p-1.5 bg-surface-alt rounded-sm">
+                      <span class="text-[10px] uppercase font-bold tracking-wider">Offline</span>
+                      <Show
+                        when={supportsRowTriStateOffline()}
+                        fallback={
+                          <StatusBadge
+                            isEnabled={
+                              !(props.table.globalDisableOfflineFlag?.() ?? false) &&
+                              !resource.disableConnectivity
                             }
-                          >
-                            {(() => {
-                              const defaultDisabled =
-                                props.table.globalDisableOfflineFlag?.() ?? false;
-                              const defaultSeverity =
-                                props.table.globalOfflineSeverity ?? 'warning';
-
-                              let state: OfflineState;
-                              if (resource.disableConnectivity) {
-                                state = 'off';
-                              } else if (resource.poweredOffSeverity) {
-                                state = resource.poweredOffSeverity;
-                              } else if (defaultDisabled) {
-                                state = 'off';
-                              } else {
-                                state = defaultSeverity === 'critical' ? 'critical' : 'warning';
-                              }
-
-                              return renderOfflineStateButton(
-                                state,
-                                disabledGlobally() || isReadOnly(),
-                                () => {
-                                  if (disabledGlobally() || isReadOnly()) return;
-                                  props.table.onSetOfflineState?.(
-                                    resource.id,
-                                    nextOfflineState(state),
-                                  );
-                                },
-                                `Offline alerts for ${getAlertResourceLabel(resource)}`,
-                              );
-                            })()}
-                          </Show>
-                        </div>
-                      );
-                    })()}
+                            disabled={disabledGlobally() || isReadOnly()}
+                            onToggle={() => {
+                              if (disabledGlobally() || isReadOnly()) return;
+                              props.table.onToggleNodeConnectivity?.(resource.id);
+                            }}
+                            titleEnabled="Offline alerts enabled. Click to disable for this resource."
+                            titleDisabled="Offline alerts disabled. Click to enable for this resource."
+                            titleWhenDisabled="Offline alerts controlled globally"
+                            ariaLabel={`Offline alerts for ${getAlertResourceLabel(resource)}`}
+                          />
+                        }
+                      >
+                        <AlertResourceOfflineStateButton
+                          state={resolveAlertResourceRowOfflineState(
+                            resource,
+                            props.table.globalDisableOfflineFlag?.() ?? false,
+                            props.table.globalOfflineSeverity,
+                          )}
+                          disabled={disabledGlobally() || isReadOnly()}
+                          onSelect={(next) => props.table.onSetOfflineState?.(resource.id, next)}
+                          name={`Offline alerts for ${getAlertResourceLabel(resource)}`}
+                          mobileTouchTarget
+                        />
+                      </Show>
+                    </div>
                   </Show>
                 </div>
               </Show>

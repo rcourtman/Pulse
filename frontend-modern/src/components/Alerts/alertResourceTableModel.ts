@@ -2,6 +2,10 @@ import type { AlertIntentSignal } from '@/api/alertIntentPolicies';
 import type { Resource as UnifiedResource, ResourcePolicy } from '@/types/resource';
 import type { PlatformTableColumnKind } from '@/features/platformPage/columnAlignment';
 import { DEFAULT_DELAY_SECONDS } from '@/features/alerts/helpers';
+import {
+  ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER,
+  type AlertResourceTableOfflineState,
+} from '@/utils/alertResourceTablePresentation';
 import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
 import { getPulseRelaxedGuestTrigger, type MetricType } from '@/utils/metricThresholds';
 
@@ -589,4 +593,58 @@ export function buildAlertResourceEditPayload(resource: AlertResourceTableResour
     defaults: resource.defaults ? { ...resource.defaults } : {},
     note: typeof resource.note === 'string' ? resource.note : undefined,
   };
+}
+
+export function isAlertResourceDelayMetric(metric: string): boolean {
+  return metric !== 'backup' && metric !== 'snapshot';
+}
+
+export function parseAlertResourceDelayInput(
+  raw: string,
+  defaultDelay: number,
+): { valid: boolean; value: number | null } {
+  if (raw === '') return { valid: true, value: null };
+  const parsed = parseInt(raw, 10);
+  if (Number.isNaN(parsed)) return { valid: false, value: null };
+  const sanitized = Math.max(0, parsed);
+  return { valid: true, value: sanitized === defaultDelay ? null : sanitized };
+}
+
+export function nextAlertResourceOfflineState(
+  state: AlertResourceTableOfflineState,
+): AlertResourceTableOfflineState {
+  const idx = ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.indexOf(state);
+  return ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER[
+    (idx + 1) % ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.length
+  ];
+}
+
+export function resolveAlertResourceGlobalOfflineState(
+  defaultDisabled: boolean,
+  defaultSeverity?: 'warning' | 'critical',
+): AlertResourceTableOfflineState {
+  if (defaultDisabled) return 'off';
+  return defaultSeverity === 'critical' ? 'critical' : 'warning';
+}
+
+export function resolveAlertResourceRowOfflineState(
+  resource: {
+    disableConnectivity?: boolean;
+    poweredOffSeverity?: 'warning' | 'critical';
+  },
+  defaultDisabled: boolean,
+  defaultSeverity?: 'warning' | 'critical',
+): AlertResourceTableOfflineState {
+  if (resource.disableConnectivity) return 'off';
+  if (resource.poweredOffSeverity) return resource.poweredOffSeverity;
+  return resolveAlertResourceGlobalOfflineState(defaultDisabled, defaultSeverity);
+}
+
+/** The value a metric cell shows, which its accessible name repeats. */
+export function formatAlertResourceMetricValueText(
+  metric: string,
+  value: number,
+  formatMetricValue: (metric: string, value: number | undefined) => string,
+): string {
+  return value <= 0 ? 'Off' : formatMetricValue(metric, value);
 }
