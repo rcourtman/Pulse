@@ -70,7 +70,7 @@ describe('webhook retry help', () => {
     expect(rows).toEqual([
       [
         'Authentication, configuration or rejected request (most HTTP 4xx, including 400, 401 and 403)',
-        'Stops as soon as this failure is classified, even with attempts left; retains the delivery as a terminal failure.',
+        'No automatic retry of the same request. Pulse keeps the failure unless it splits a rejected group as described below.',
       ],
       [
         'HTTP 408, 421, 423, 425 or 429; HTTP 5xx; connectivity or unknown failure',
@@ -87,9 +87,15 @@ describe('webhook retry help', () => {
     const retry = retryText();
     expect(retry).toContain('rejects a grouped webhook with HTTP 400, 413 or 422');
     expect(retry).toContain('Pulse splits the group and sends the smaller parts');
+    expect(retry).toContain('A rejected single alert stops immediately.');
     expect(retry).toContain(
-      'After eight splits, any part that is still rejected stops as a terminal failure',
+      'After eight splits across the original group, any part still rejected stops as a terminal failure',
     );
+    const guide = article('WEBHOOKS');
+    const link = guide.querySelector(
+      '#telegram-formatting-and-long-messages ~ p a[data-doc-link][href="/docs/WEBHOOKS#retries-and-retained-failures"]',
+    );
+    expect(link?.textContent).toBe('Pulse can split a rejected group');
   });
 
   it('bounds automatic recovery to recent retryable failures on the same destination', () => {
