@@ -146,6 +146,10 @@ export const isAvailabilityCheckUnobserved = (
   !availability?.aggregateState &&
   !(availability?.consecutiveFailures ?? 0);
 
+/** True for a push check that no job has reported to yet. */
+export const isPushCheckWaiting = (availability?: ResourceAvailabilityMeta | null): boolean =>
+  availability?.protocol === 'push' && isAvailabilityCheckUnobserved(availability);
+
 const getAvailabilityProbeFailureLabel = (availability: ResourceAvailabilityMeta): string => {
   if (isAvailabilityTimeoutError(availability.lastError)) return 'timed out';
   return getAvailabilityHttpErrorStatus(availability.lastError) ?? 'failed';

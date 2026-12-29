@@ -1,5 +1,8 @@
 import type { Resource, ResourceAvailabilityMeta } from '@/types/resource';
-import { getAvailabilityProbePresentation } from '@/utils/availabilityProbePresentation';
+import {
+  getAvailabilityProbePresentation,
+  isPushCheckWaiting,
+} from '@/utils/availabilityProbePresentation';
 import {
   getAgentFirstReportStatusIndicator,
   isPulseAgentPlatformResource,
@@ -184,6 +187,10 @@ export const isPausedAvailabilityCheck = (resource: Resource): boolean =>
 export const getStandaloneResourceStatusIndicator = (resource: Resource, nowMs = Date.now()) => {
   // Pulse is not looking at a paused check, so it is neither up nor a problem.
   if (isPausedAvailabilityCheck(resource)) return { variant: 'muted' as const, label: 'Paused' };
+  // Nor is a push check whose job has not run yet, which can take weeks.
+  if (isPushCheckWaiting(resource.availability)) {
+    return { variant: 'muted' as const, label: 'Waiting for ping' };
+  }
   const waiting = getAgentFirstReportStatusIndicator(resource);
   if (waiting) return waiting;
   const indicator = getSimpleStatusIndicator(resource.status);

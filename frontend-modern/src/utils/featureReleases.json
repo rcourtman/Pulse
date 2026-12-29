@@ -54,7 +54,7 @@
   "availabilityPushChecks": {
     "name": "Push checks",
     "stage": "build",
-    "guides": []
+    "guides": ["PUSH_CHECKS.md"]
   },
   "cloudCompanion": {
     "name": "Cloud Companion",
