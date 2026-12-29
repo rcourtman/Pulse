@@ -474,7 +474,7 @@ func (m *Manager) sendHeldNotifications() {
 	defer diagnostics.emit()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !m.config.Enabled || m.config.ActivationState != ActivationActive {
+	if !m.config.Enabled || m.config.ActivationState != ActivationActive || len(m.getAlertCallbacks()) == 0 {
 		return
 	}
 	now := m.policyNow()
@@ -482,7 +482,18 @@ func (m *Manager) sendHeldNotifications() {
 		if alert == nil || !alert.NotificationHeld || alert.Acknowledged || awaitsMetricReading(alert) {
 			continue
 		}
-		if _, snoozed := alertSnoozeUntil(alert, now); snoozed || m.answeredByRequestNoLock(alert) {
+		if _, snoozed := alertSnoozeUntil(alert, now); snoozed || m.answeredByRequestNoLock(alert) ||
+			m.awaitsBackupRevalidationNoLock(alert) || isSupportedInfrastructureSymptom(alert) {
+			continue
+		}
+		if suppressed, reason := m.operatorSuppressionForAlertNoLock(alert, now.UTC()); suppressed {
+			if reason != "operator_maintenance" {
+				alert.NotificationHeld = false
+			}
+			continue
+		}
+		if isMonitorOnlyAlert(alert) {
+			alert.NotificationHeld = false
 			continue
 		}
 		trackingKey := canonicalTrackingKeyForAlert(alert)
@@ -492,8 +503,7 @@ func (m *Manager) sendHeldNotifications() {
 		if !m.checkRateLimit(trackingKey) {
 			continue
 		}
-		alert.NotificationHeld = false
-		m.dispatchAlertLocked(alert, true, &diagnostics)
+		m.dispatchRateLimitedNoLock(trackingKey, alert, &diagnostics)
 	}
 }
 
@@ -1311,25 +1321,28 @@ func (m *Manager) policyNow() time.Time {
 }
 
 func (m *Manager) flappingSnapshotLocked(trackingKey string, now time.Time) (bool, int, *time.Time) {
-	if trackingKey == "" || !m.config.FlappingEnabled {
+	if trackingKey == "" {
 		return false, 0, nil
 	}
 
-	windowDuration := time.Duration(m.config.FlappingWindowSeconds) * time.Second
+	flapping := m.config.FlappingEnabled && m.flappingActive[trackingKey]
 	validCount := 0
-	for _, t := range m.flappingHistory[trackingKey] {
-		if now.Sub(t) <= windowDuration {
-			validCount++
+	if m.config.FlappingEnabled {
+		windowDuration := time.Duration(m.config.FlappingWindowSeconds) * time.Second
+		for _, t := range m.flappingHistory[trackingKey] {
+			if now.Sub(t) <= windowDuration {
+				validCount++
+			}
 		}
 	}
 
 	var suppressedUntil *time.Time
-	if until, ok := m.suppressedUntil[trackingKey]; ok {
+	if until, ok := m.suppressedUntil[trackingKey]; ok && (!m.flappingActive[trackingKey] || m.config.FlappingEnabled) {
 		u := until
 		suppressedUntil = &u
 	}
 
-	return m.flappingActive[trackingKey], validCount, suppressedUntil
+	return flapping, validCount, suppressedUntil
 }
 
 func (m *Manager) rateLimitCountLocked(trackingKey string, now time.Time) int {

@@ -85,7 +85,7 @@ func (m *Manager) lookupDockerContainerOverrideNoLock(hostID, containerName, leg
 		}
 	}
 	if legacyResourceID != "" {
-		if override, ok := m.config.Overrides[legacyResourceID]; ok {
+		if override, ok := m.thresholdOverrideForResourceNoLock(legacyResourceID); ok {
 			return override, true
 		}
 	}
@@ -476,7 +476,6 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 	nodeName := strings.TrimSpace(host.Hostname)
 	instanceName := dockerInstanceName(host)
 	resourceType := "app-container"
-	containerTags := dockerLabelTags(container.Labels)
 
 	// Resolve the metric thresholds while the lock is held: the Docker defaults
 	// are fields of m.config, which UpdateConfig replaces, and the override
@@ -516,36 +515,26 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 			m.clearDockerContainerStateAlert(resourceID)
 		}
 
+		checkMetric := func(metric string, value float64, threshold *HysteresisThreshold, metadata map[string]interface{}) {
+			metadata["restartCount"] = container.RestartCount
+			metadata["metric"] = metric
+			spec, err := buildCanonicalMetricSpec(resourceID, containerName, unifiedresources.ResourceTypeAppContainer, metric, threshold)
+			if err != nil {
+				log.Warn().Err(err).Str("resourceID", resourceID).Str("container", containerName).Str("metric", metric).
+					Msg("Skipping invalid canonical docker container metric spec")
+				return
+			}
+			m.checkMetricWithCanonicalSpec(spec, containerName, nodeName, instanceName, resourceType, value, threshold, &metricOptions{Metadata: metadata})
+		}
+
 		if thresholds.CPU != nil {
 			cpuCapacityPercent := models.DockerContainerCPUCapacityPercent(container, host.CPUs)
-			cpuMetadata := map[string]interface{}{
-				"resourceType":       resourceType,
-				"hostId":             host.ID,
-				"hostName":           host.DisplayName,
-				"hostHostname":       host.Hostname,
-				"containerId":        container.ID,
-				"containerName":      containerName,
-				"image":              container.Image,
-				"state":              container.State,
-				"status":             container.Status,
-				"restartCount":       container.RestartCount,
-				"metric":             "cpu",
-				"cpuPercent":         cpuCapacityPercent,
-				"cpuCapacityPercent": cpuCapacityPercent,
-				"cpuRawPercent":      container.CPUPercent,
-				"cpuCapacityCores":   host.CPUs,
-				"tags":               containerTags,
-			}
-			spec, err := buildCanonicalMetricSpec(resourceID, containerName, unifiedresources.ResourceTypeAppContainer, "cpu", thresholds.CPU)
-			if err != nil {
-				log.Warn().
-					Err(err).
-					Str("resourceID", resourceID).
-					Str("container", containerName).
-					Msg("Skipping invalid canonical docker container CPU metric spec")
-			} else {
-				m.checkMetricWithCanonicalSpec(spec, containerName, nodeName, instanceName, resourceType, cpuCapacityPercent, thresholds.CPU, &metricOptions{Metadata: cpuMetadata})
-			}
+			cpuMetadata := dockerContainerAlertMetadata(host, container, containerName)
+			cpuMetadata["cpuPercent"] = cpuCapacityPercent
+			cpuMetadata["cpuCapacityPercent"] = cpuCapacityPercent
+			cpuMetadata["cpuRawPercent"] = container.CPUPercent
+			cpuMetadata["cpuCapacityCores"] = host.CPUs
+			checkMetric("cpu", cpuCapacityPercent, thresholds.CPU, cpuMetadata)
 		} else {
 			m.clearDockerContainerMetricAlerts(resourceID, "cpu")
 		}
@@ -556,79 +545,29 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 			// The open limit alert is about the same reading.
 			m.forgetDockerContainerMetricRuns(resourceID, "docker container memory limit alert open", "memory")
 		} else if thresholds.Memory != nil {
-			memMetadata := map[string]interface{}{
-				"resourceType":     resourceType,
-				"hostId":           host.ID,
-				"hostName":         host.DisplayName,
-				"hostHostname":     host.Hostname,
-				"containerId":      container.ID,
-				"containerName":    containerName,
-				"image":            container.Image,
-				"state":            container.State,
-				"status":           container.Status,
-				"restartCount":     container.RestartCount,
-				"metric":           "memory",
-				"memoryPercent":    container.MemoryPercent,
-				"memoryUsageBytes": container.MemoryUsage,
-				"tags":             containerTags,
-			}
+			memMetadata := dockerContainerAlertMetadata(host, container, containerName)
+			memMetadata["memoryPercent"] = container.MemoryPercent
+			memMetadata["memoryUsageBytes"] = container.MemoryUsage
 			if container.MemoryLimit > 0 {
 				memMetadata["memoryLimitBytes"] = container.MemoryLimit
 			}
-			spec, err := buildCanonicalMetricSpec(resourceID, containerName, unifiedresources.ResourceTypeAppContainer, "memory", thresholds.Memory)
-			if err != nil {
-				log.Warn().
-					Err(err).
-					Str("resourceID", resourceID).
-					Str("container", containerName).
-					Msg("Skipping invalid canonical docker container memory metric spec")
-			} else {
-				m.checkMetricWithCanonicalSpec(spec, containerName, nodeName, instanceName, resourceType, container.MemoryPercent, thresholds.Memory, &metricOptions{Metadata: memMetadata})
-			}
+			checkMetric("memory", container.MemoryPercent, thresholds.Memory, memMetadata)
 		} else {
 			m.clearDockerContainerMetricAlerts(resourceID, "memory")
 		}
 
-		if thresholds.Disk != nil {
-			totalBytes := container.RootFilesystemBytes
-			usedBytes := container.WritableLayerBytes
-			if totalBytes > 0 && usedBytes >= 0 {
-				diskPercent := (float64(usedBytes) / float64(totalBytes)) * 100
-				diskMetadata := map[string]interface{}{
-					"resourceType":        resourceType,
-					"hostId":              host.ID,
-					"hostName":            host.DisplayName,
-					"hostHostname":        host.Hostname,
-					"containerId":         container.ID,
-					"containerName":       containerName,
-					"image":               container.Image,
-					"state":               container.State,
-					"status":              container.Status,
-					"restartCount":        container.RestartCount,
-					"metric":              "disk",
-					"diskPercent":         diskPercent,
-					"writableLayerBytes":  usedBytes,
-					"rootFilesystemBytes": totalBytes,
-					"mountCount":          len(container.Mounts),
-					"tags":                containerTags,
-				}
-				if container.BlockIO != nil {
-					diskMetadata["blockIoReadBytes"] = container.BlockIO.ReadBytes
-					diskMetadata["blockIoWriteBytes"] = container.BlockIO.WriteBytes
-				}
-				spec, err := buildCanonicalMetricSpec(resourceID, containerName, unifiedresources.ResourceTypeAppContainer, "disk", thresholds.Disk)
-				if err != nil {
-					log.Warn().
-						Err(err).
-						Str("resourceID", resourceID).
-						Str("container", containerName).
-						Msg("Skipping invalid canonical docker container disk metric spec")
-				} else {
-					m.checkMetricWithCanonicalSpec(spec, containerName, nodeName, instanceName, resourceType, diskPercent, thresholds.Disk, &metricOptions{Metadata: diskMetadata})
-				}
-			} else {
-				m.clearDockerContainerMetricAlerts(resourceID, "disk")
+		if thresholds.Disk != nil && container.RootFilesystemBytes > 0 && container.WritableLayerBytes >= 0 {
+			diskPercent := (float64(container.WritableLayerBytes) / float64(container.RootFilesystemBytes)) * 100
+			diskMetadata := dockerContainerAlertMetadata(host, container, containerName)
+			diskMetadata["diskPercent"] = diskPercent
+			diskMetadata["writableLayerBytes"] = container.WritableLayerBytes
+			diskMetadata["rootFilesystemBytes"] = container.RootFilesystemBytes
+			diskMetadata["mountCount"] = len(container.Mounts)
+			if container.BlockIO != nil {
+				diskMetadata["blockIoReadBytes"] = container.BlockIO.ReadBytes
+				diskMetadata["blockIoWriteBytes"] = container.BlockIO.WriteBytes
 			}
+			checkMetric("disk", diskPercent, thresholds.Disk, diskMetadata)
 		} else {
 			m.clearDockerContainerMetricAlerts(resourceID, "disk")
 		}
@@ -647,7 +586,7 @@ func (m *Manager) evaluateDockerService(host models.DockerHost, service models.D
 	disableAllServices, _ := m.alertPolicyTypeSwitchesNoLock("docker-service")
 	warnPct := m.config.DockerDefaults.ServiceWarnGapPct
 	critPct := m.config.DockerDefaults.ServiceCritGapPct
-	overrideConfig, hasOverride := m.config.Overrides[resourceID]
+	overrideConfig, hasOverride := m.thresholdOverrideForResourceNoLock(resourceID)
 	m.mu.RUnlock()
 
 	if disableAllServices {
@@ -2170,7 +2109,7 @@ func isLegacyDockerHostContainerAlert(alert *Alert, host models.DockerHost) bool
 // that host's to clear. Alerts stored without a recorded host are matched by
 // reference only.
 func dockerHostOwnsResourceAlert(alert *Alert, host models.DockerHost, prefix string) bool {
-	if alert == nil || !strings.HasPrefix(alert.ResourceID, prefix) {
+	if alert == nil || !strings.HasPrefix(alert.ResourceID, prefix) || isIndependentResourceAlert(alert) {
 		return false
 	}
 	recordedHostID := alertMetadataString(alert, "hostId")
@@ -2188,12 +2127,14 @@ func (m *Manager) dropDockerContainerRunsNoLock(prefix string, seen map[string]s
 	}
 	for _, resourceID := range m.core.PendingResourceIDs() {
 		if unseen(resourceID) {
-			m.core.DropPendingForResource(resourceID)
+			m.core.DropPendingForResourceMatching(resourceID, func(subKey string) bool {
+				return !isIndependentResourcePendingSpec(resourceID, subKey)
+			})
 		}
 	}
 	intentChanged := false
 	for key, pending := range m.intentPending {
-		if unseen(pending.ResourceID) {
+		if unseen(pending.ResourceID) && pending.Signal != string(AlertIntentSignalAvailability) {
 			intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
 		}
 	}

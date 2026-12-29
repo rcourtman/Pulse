@@ -42,6 +42,32 @@ func isPMGOffline(pmg models.PMGInstance) bool {
 	return status == "offline" || health == "error" || health == "failed" || health == "unhealthy"
 }
 
+// isIndependentResourceAlert reports alerts owned by a separate lifecycle
+// (system, availability check, requested, package update, connection degraded,
+// backup/snapshot) that a resource-family evaluator must never clear on its own.
+func isIndependentResourceAlert(alert *Alert) bool {
+	if alert == nil {
+		return false
+	}
+	if IsSystemAlert(alert) || IsRequestedAlertType(alert.Type) || availabilityCheckOfAlert(alert) != "" || isAvailabilityIncidentAlert(alert) {
+		return true
+	}
+	switch alert.Type {
+	case packageUpdateAlert, connectionDegradedAlertType, "backup-age", "snapshot-age":
+		return true
+	}
+	return false
+}
+
+// isIndependentResourcePendingSpec reports pending reducer sub-keys owned by
+// lifecycles independent of the resource's family evaluator.
+func isIndependentResourcePendingSpec(resourceID, subKey string) bool {
+	return subKey == resourceID+packageUpdateSpec ||
+		subKey == resourceID+securityUpdateSpec ||
+		subKey == canonicalDiscreteStateSpecID(resourceID, connectionDegradedStateKey) ||
+		strings.HasPrefix(subKey, canonicalDiscreteStateSpecID(resourceID, requestedAlertTypePrefix))
+}
+
 func (m *Manager) clearPMGMetricAlerts(pmgID string) {
 	pmgID = strings.TrimSpace(pmgID)
 	if pmgID == "" {
@@ -53,13 +79,10 @@ func (m *Manager) clearPMGMetricAlerts(pmgID string) {
 	m.mu.RLock()
 	alertIDs := make([]string, 0)
 	for storageKey, alert := range m.activeAlerts {
-		alertID := storageKey
-		if alertID == offlineAlertID {
+		if storageKey == offlineAlertID || alert == nil || alert.ResourceID != pmgID || isIndependentResourceAlert(alert) {
 			continue
 		}
-		if alert != nil && alert.ResourceID == pmgID {
-			alertIDs = append(alertIDs, alertID)
-		}
+		alertIDs = append(alertIDs, storageKey)
 	}
 	m.mu.RUnlock()
 
@@ -118,7 +141,7 @@ func (m *Manager) checkPMG(pmg models.PMGInstance, observe pmgQueueObservationFu
 	}
 
 	// Check if there's an override for this PMG instance
-	override, hasOverride := m.config.Overrides[pmg.ID]
+	override, hasOverride := m.thresholdOverrideForResourceNoLock(pmg.ID)
 	_, disablePMGOffline := m.alertPolicyTypeSwitchesNoLock("pmg")
 	pmgDefaults := m.config.PMGDefaults
 	m.mu.RUnlock()
@@ -182,15 +205,16 @@ func (m *Manager) dropPendingPMGMetricRuns(pmgID string, keepConnectivity bool, 
 	connStateID := canonicalConnectivityStateID(pmgID)
 	m.mu.Lock()
 	if m.core != nil {
-		if keepConnectivity {
-			m.core.DropPendingForResourceExcept(pmgID, connSpecID)
-		} else {
-			m.core.DropPendingForResource(pmgID)
-		}
+		m.core.DropPendingForResourceMatching(pmgID, func(subKey string) bool {
+			if keepConnectivity && subKey == connSpecID {
+				return false
+			}
+			return !isIndependentResourcePendingSpec(pmgID, subKey)
+		})
 	}
 	intentChanged := false
 	for key, pending := range m.intentPending {
-		if pending.ResourceID != pmgID {
+		if pending.ResourceID != pmgID || pending.Signal == string(AlertIntentSignalAvailability) {
 			continue
 		}
 		if keepConnectivity && key == connStateID {
@@ -210,7 +234,7 @@ func (m *Manager) dropPendingPMGMetricRuns(pmgID string, keepConnectivity bool, 
 func (m *Manager) checkPMGOffline(pmg models.PMGInstance) {
 	m.mu.RLock()
 	allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock("pmg")
-	override, hasOverride := m.config.Overrides[pmg.ID]
+	override, hasOverride := m.thresholdOverrideForResourceNoLock(pmg.ID)
 	m.mu.RUnlock()
 	m.checkPMGOfflineWithPolicy(pmg, allDisabled || offlineDisabled || (hasOverride && (override.Disabled || override.DisableConnectivity)))
 }
