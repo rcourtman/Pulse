@@ -6,16 +6,15 @@ import type {
   AlertAcknowledgementRequest,
   AlertAcknowledgementRequests,
 } from '@/stores/alertAcknowledgementRequests';
+import { t } from '@/i18n';
 import { notificationStore } from '@/stores/notifications';
 import type { Alert } from '@/types/api';
 import {
-  getAlertOverviewAcknowledgedNotification,
   getAlertOverviewAcknowledgementFailureNotification,
   getAlertOverviewBulkAcknowledgedNotification,
   getAlertOverviewBulkAcknowledgeFailureNotification,
-  getAlertOverviewBulkAcknowledgeGenericFailureNotification,
-  getAlertOverviewRestoredNotification,
 } from '@/utils/alertOverviewPresentation';
+import { getOrgID } from '@/utils/apiClient';
 import { logger } from '@/utils/logger';
 import { getServerNow } from '@/utils/relativeTimeClock';
 
@@ -103,11 +102,12 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
       return;
     }
 
+    const requestOptions = { expectedOrgID: getOrgID() || 'default', retry: false } as const;
     try {
       if (wasAcknowledged) {
-        await AlertsAPI.unacknowledge(alertIdentifier);
+        await AlertsAPI.unacknowledge(alertIdentifier, requestOptions);
       } else {
-        await AlertsAPI.acknowledge(alertIdentifier);
+        await AlertsAPI.acknowledge(alertIdentifier, undefined, requestOptions);
       }
       // A response from an ended alert scope neither writes nor reports.
       if (requests.isCurrent(request)) {
@@ -119,8 +119,8 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
         void props.refreshDeliveryDiagnoses?.();
         notificationStore.success(
           wasAcknowledged
-            ? getAlertOverviewRestoredNotification()
-            : getAlertOverviewAcknowledgedNotification(),
+            ? t('alerts.overview.notification.restored')
+            : t('alerts.overview.notification.acknowledged'),
         );
       }
     } catch (error) {
@@ -149,13 +149,18 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
       return;
     }
 
+    const requestOptions = { expectedOrgID: getOrgID() || 'default', retry: false } as const;
     try {
-      const result = await AlertsAPI.bulkAcknowledge([...request.alertIdentifiers]);
+      const result = await AlertsAPI.bulkAcknowledge(
+        [...request.alertIdentifiers],
+        undefined,
+        requestOptions,
+      );
       applyBulkAcknowledgeResult(request, result);
     } catch (error) {
       logger.error('Bulk acknowledge failed', error);
       if (requests.isCurrent(request)) {
-        notificationStore.error(getAlertOverviewBulkAcknowledgeGenericFailureNotification());
+        notificationStore.error(t('alerts.overview.notification.bulkFailureGeneric'));
       }
     } finally {
       requests.release(request);
@@ -174,13 +179,18 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
     );
     if (!request) return;
 
+    const requestOptions = { expectedOrgID: getOrgID() || 'default', retry: false } as const;
     try {
-      const result = await AlertsAPI.bulkAcknowledge([...request.alertIdentifiers]);
+      const result = await AlertsAPI.bulkAcknowledge(
+        [...request.alertIdentifiers],
+        undefined,
+        requestOptions,
+      );
       applyBulkAcknowledgeResult(request, result);
     } catch (error) {
       logger.error('Group acknowledge failed', error);
       if (requests.isCurrent(request)) {
-        notificationStore.error(getAlertOverviewBulkAcknowledgeGenericFailureNotification());
+        notificationStore.error(t('alerts.overview.notification.bulkFailureGeneric'));
       }
     } finally {
       requests.release(request);

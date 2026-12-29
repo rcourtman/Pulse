@@ -29,9 +29,10 @@ import {
   PROXMOX_BACKUPS_QUERY_PARAMS,
   type ProxmoxBackupsView,
 } from '@/routing/resourceLinks';
-import { apiFetch } from '@/utils/apiClient';
+import { apiFetch, getOrgID } from '@/utils/apiClient';
 import { AlertsAPI } from '@/api/alerts';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
+import { eventBus } from '@/stores/events';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import {
@@ -363,13 +364,28 @@ export const ProxmoxBackupsTable: Component<{
     key: string;
     message: string;
   } | null>(null);
+  let exclusionScopeVersion = 0;
+  let exclusionDisposed = false;
+  const unsubscribeExclusionOrgSwitch = eventBus.on('org_switched', () => {
+    exclusionScopeVersion += 1;
+    setSavingExclusionKey(null);
+    setExclusionError(null);
+  });
+  onCleanup(() => {
+    exclusionDisposed = true;
+    exclusionScopeVersion += 1;
+    unsubscribeExclusionOrgSwitch();
+  });
   const handleToggleCoverageExclusion = async (
     row: WorkloadCoverageRow,
     nextExcluded: boolean,
   ): Promise<void> => {
     // Each PUT replaces the entire overrides map. Don't let another row read
-    // the old map while this change is being saved and refreshed.
+    // the old map while this change is being saved and refreshed, and bind
+    // both read and write to the active organization so a switch cannot copy
+    // overrides into another organization.
     if (
+      exclusionDisposed ||
       !canManageCoverageExclusion() ||
       row.isOrphaned ||
       !row.workload.resourceId ||
@@ -377,17 +393,27 @@ export const ProxmoxBackupsTable: Component<{
     ) {
       return;
     }
+    const expectedOrg = getOrgID() || 'default';
+    const version = exclusionScopeVersion;
+    const isCurrentScope = () =>
+      !exclusionDisposed &&
+      version === exclusionScopeVersion &&
+      (getOrgID() || 'default') === expectedOrg;
+    const requestOptions = { expectedOrgID: expectedOrg, retry: false } as const;
     setSavingExclusionKey(row.key);
     setExclusionError((current) => (current?.key === row.key ? null : current));
     try {
       const { overrides } = buildCoverageExclusionAlertConfig(
-        await AlertsAPI.getConfig(),
+        await AlertsAPI.getConfig({ ...requestOptions, cache: 'no-store' }),
         row.workload,
         nextExcluded,
       );
-      await AlertsAPI.updateConfig({ overrides });
-      await protectionPostures.refetch();
+      if (!isCurrentScope()) return;
+      await AlertsAPI.updateConfig({ overrides }, requestOptions);
+      if (!isCurrentScope()) return;
+      await Promise.all([protectionPostures.refetch(), alertsActivation.refreshConfig()]);
     } catch (error) {
+      if (!isCurrentScope()) return;
       const detail =
         error instanceof Error && error.message.trim()
           ? error.message.trim()
@@ -397,7 +423,7 @@ export const ProxmoxBackupsTable: Component<{
         message: `Could not update Recovery Coverage exclusion. ${detail}`,
       });
     } finally {
-      setSavingExclusionKey(null);
+      if (isCurrentScope()) setSavingExclusionKey(null);
     }
   };
   // The protection read also carries provider completeness evidence. A

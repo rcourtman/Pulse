@@ -44,7 +44,7 @@ describe('AlertRemoveDockerHostAction', () => {
     render(() => <AlertRemoveDockerHostAction alert={makeAlert()} />);
     confirm();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(remove.mock.calls).toEqual([['box-id']]);
+    expect(remove.mock.calls).toEqual([['box-id', { expectedOrgID: 'default', retry: false }]]);
   });
 
   it('uses force only for a host Pulse does not list', async () => {
@@ -55,7 +55,10 @@ describe('AlertRemoveDockerHostAction', () => {
     render(() => <AlertRemoveDockerHostAction alert={makeAlert()} />);
     confirm();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(remove.mock.calls).toEqual([['box-id'], ['box-id', { force: true }]]);
+    expect(remove.mock.calls).toEqual([
+      ['box-id', { expectedOrgID: 'default', retry: false }],
+      ['box-id', { force: true, expectedOrgID: 'default', retry: false }],
+    ]);
   });
 
   it('keeps the dialog open and says why when removal fails', async () => {
@@ -130,6 +133,7 @@ describe('AlertRemoveDockerHostAction', () => {
     await Promise.resolve();
 
     expect(remove).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledWith('box-id', { expectedOrgID: 'org-alpha', retry: false });
     expect(successToast).not.toHaveBeenCalled();
   });
 });

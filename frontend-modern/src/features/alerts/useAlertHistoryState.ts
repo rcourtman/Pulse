@@ -18,6 +18,7 @@ import { notificationStore } from '@/stores/notifications';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { STORAGE_KEYS } from '@/utils/localStorage';
+import { getOrgID } from '@/utils/apiClient';
 import { logger } from '@/utils/logger';
 import { ALERT_HISTORY_QUERY_PARAMS } from '@/routing/resourceLinks';
 import { ALERT_ADMINISTRATION_CLEAR_HISTORY_ERROR } from '@/utils/alertAdministrationPresentation';
@@ -190,6 +191,9 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   const fetchHistory = async (range: AlertHistoryRange, { background = false } = {}) => {
     if (disposed) return;
     const requestId = ++fetchRequestId;
+    const expectedOrg = getOrgID() || 'default';
+    const ownsRequest = () =>
+      !disposed && requestId === fetchRequestId && (getOrgID() || 'default') === expectedOrg;
     if (requestedRange !== range) setHistoryLoadError(false);
     requestedRange = range;
     fetchedWithClockOffsetMs = untrack(serverClockOffsetMs);
@@ -198,8 +202,10 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
     if (!background || untrack(loadedHistoryRange) !== range) setLoading(true);
 
     try {
-      const alertHistoryData = await AlertsAPI.getHistory(buildAlertHistoryParams(range));
-      if (requestId === fetchRequestId) {
+      const alertHistoryData = await AlertsAPI.getHistory(buildAlertHistoryParams(range), {
+        expectedOrgID: expectedOrg,
+      });
+      if (ownsRequest()) {
         batch(() => {
           setAlertHistory(alertHistoryData);
           setLoadedHistoryRange(range);
@@ -207,12 +213,12 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
         });
       }
     } catch (error) {
-      if (requestId === fetchRequestId) {
+      if (ownsRequest()) {
         setHistoryLoadError(true);
         logger.error('Failed to load history:', error);
       }
     } finally {
-      if (requestId === fetchRequestId) {
+      if (ownsRequest()) {
         setLoading(false);
       }
     }
@@ -467,22 +473,36 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
     if (disposed || clearingHistory()) return;
 
     const contextVersion = historyContextVersion;
+    const expectedOrg = getOrgID() || 'default';
+    const ownsClear = () =>
+      !disposed &&
+      contextVersion === historyContextVersion &&
+      (getOrgID() || 'default') === expectedOrg;
     setClearingHistory(true);
     try {
-      await AlertsAPI.clearHistory();
-      if (disposed || contextVersion !== historyContextVersion) return;
+      await AlertsAPI.clearHistory({ expectedOrgID: expectedOrg, retry: false });
+      if (!ownsClear()) return;
       // Reads started before the clear completed may still contain deleted rows.
       fetchRequestId++;
-      setLoading(false);
-      setAlertHistory([]);
-      setLoadedHistoryRange(timeFilter());
-      setHistoryLoadError(false);
+      rangeCheckedFor = '';
+      openedFor = '';
+      batch(() => {
+        setLoading(false);
+        setAlertHistory([]);
+        setLoadedHistoryRange(timeFilter());
+        setHistoryLoadError(false);
+        setSelectedBarIndex(null);
+        setFocusedAlert(null);
+        setFocusRequest(null);
+        resourceIncidentsState.resetResourceIncidentsState();
+        resetState();
+      });
     } catch (error) {
-      if (disposed || contextVersion !== historyContextVersion) return;
+      if (!ownsClear()) return;
       logger.error(ALERT_ADMINISTRATION_CLEAR_HISTORY_ERROR, error);
       notificationStore.error(ALERT_ADMINISTRATION_CLEAR_HISTORY_ERROR);
     } finally {
-      if (!disposed && contextVersion === historyContextVersion) {
+      if (ownsClear()) {
         setClearingHistory(false);
       }
     }

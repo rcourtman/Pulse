@@ -2,15 +2,12 @@ import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from
 import { unwrap } from 'solid-js/store';
 
 import { AlertsAPI } from '@/api/alerts';
+import { t } from '@/i18n';
 import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
 import type { OperationalRecord } from '@/types/operationalTrust';
-import {
-  getAlertOverviewResumedNotification,
-  getAlertOverviewSnoozeFailureNotification,
-  getAlertOverviewSnoozedNotification,
-} from '@/utils/alertOverviewPresentation';
+import { getAlertOverviewSnoozeFailureNotification } from '@/utils/alertOverviewPresentation';
 import { getOrgID } from '@/utils/apiClient';
 import { logger } from '@/utils/logger';
 import { getServerNow } from '@/utils/relativeTimeClock';
@@ -153,15 +150,18 @@ export function useAlertSnoozeState(props: {
     // Only undo our own write, never a newer suppression or resumption.
     const written = current();
     const snapshot = JSON.stringify(written);
+    const requestOptions = { expectedOrgID: org, retry: false } as const;
     try {
-      await (untilISO ? AlertsAPI.snooze(id, untilISO) : AlertsAPI.unsnooze(id));
+      await (untilISO
+        ? AlertsAPI.snooze(id, untilISO, requestOptions)
+        : AlertsAPI.unsnooze(id, requestOptions));
       if (!isCurrentScope()) return;
       await props.refreshDeliveryDiagnoses?.();
       if (!isCurrentScope()) return;
       notificationStore.success(
         until
-          ? getAlertOverviewSnoozedNotification(until.toLocaleString())
-          : getAlertOverviewResumedNotification(),
+          ? t('alerts.overview.notification.snoozed', { until: until.toLocaleString() })
+          : t('alerts.overview.notification.resumed'),
       );
     } catch (error) {
       logger.error(until ? 'Failed to snooze alert:' : 'Failed to resume alert:', error);
