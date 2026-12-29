@@ -532,3 +532,81 @@ func TestInvestigationHandoffReasonIsClosedAdditiveMetadata(t *testing.T) {
 		t.Fatalf("empty attribution changed old wire shape: %s", legacy)
 	}
 }
+
+type legacyLookupInvestigationStore struct {
+	InvestigationStore
+	byFinding         map[string][]*InvestigationSession
+	getByFindingCalls int
+}
+
+func (s *legacyLookupInvestigationStore) GetByFinding(findingID string) []*InvestigationSession {
+	s.getByFindingCalls++
+	return s.byFinding[findingID]
+}
+
+type directLookupInvestigationStore struct {
+	*legacyLookupInvestigationStore
+	directCalls int
+}
+
+func (s *directLookupInvestigationStore) GetByFindingAndSessionID(findingID, chatSessionID string) *InvestigationSession {
+	s.directCalls++
+	for _, session := range s.byFinding[findingID] {
+		if session != nil && session.SessionID == chatSessionID {
+			return session
+		}
+	}
+	return nil
+}
+
+func TestFindInvestigationSessionByFindingAndSessionID(t *testing.T) {
+	storeType := reflect.TypeOf((*InvestigationStore)(nil)).Elem()
+	if _, ok := storeType.MethodByName("GetByFindingAndSessionID"); ok {
+		t.Fatal("InvestigationStore must not require optional GetByFindingAndSessionID")
+	}
+	if _, ok := reflect.TypeOf((*InvestigationSessionLookup)(nil)).Elem().MethodByName("GetByFindingAndSessionID"); !ok {
+		t.Fatal("InvestigationSessionLookup must declare GetByFindingAndSessionID")
+	}
+
+	if got := FindInvestigationSessionByFindingAndSessionID(nil, "f1", "chat-1"); got != nil {
+		t.Fatalf("nil store returned %+v, want nil", got)
+	}
+
+	first := &InvestigationSession{ID: "inv-1", FindingID: "f1", SessionID: "chat-target"}
+	second := &InvestigationSession{ID: "inv-2", FindingID: "f1", SessionID: "chat-target"}
+	other := &InvestigationSession{ID: "inv-0", FindingID: "f1", SessionID: "chat-other"}
+
+	legacy := &legacyLookupInvestigationStore{
+		byFinding: map[string][]*InvestigationSession{
+			"f1": {nil, other, first, second},
+		},
+	}
+	if got := FindInvestigationSessionByFindingAndSessionID(legacy, "f1", "chat-target"); got != first {
+		t.Fatalf("legacy hit = %+v, want first exact match %+v", got, first)
+	}
+	if got := FindInvestigationSessionByFindingAndSessionID(legacy, "f1", "chat-missing"); got != nil {
+		t.Fatalf("legacy miss = %+v, want nil", got)
+	}
+	if legacy.getByFindingCalls != 2 {
+		t.Fatalf("legacy GetByFinding calls = %d, want 2", legacy.getByFindingCalls)
+	}
+
+	directBase := &legacyLookupInvestigationStore{
+		byFinding: map[string][]*InvestigationSession{
+			"f1": {nil, other, first, second},
+		},
+	}
+	direct := &directLookupInvestigationStore{legacyLookupInvestigationStore: directBase}
+	if got := FindInvestigationSessionByFindingAndSessionID(direct, "f1", "chat-target"); got != first {
+		t.Fatalf("direct hit = %+v, want %+v", got, first)
+	}
+	if got := FindInvestigationSessionByFindingAndSessionID(direct, "f1", "chat-missing"); got != nil {
+		t.Fatalf("direct miss = %+v, want nil", got)
+	}
+	if direct.directCalls != 2 {
+		t.Fatalf("direct GetByFindingAndSessionID calls = %d, want 2", direct.directCalls)
+	}
+	if directBase.getByFindingCalls != 0 {
+		t.Fatalf("supported direct lookup fell back to GetByFinding %d times, want 0", directBase.getByFindingCalls)
+	}
+}

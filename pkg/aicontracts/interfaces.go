@@ -145,3 +145,29 @@ type InvestigationStore interface {
 type InvestigationActionStore interface {
 	SetAction(id string, action *ActionReference) bool
 }
+
+// InvestigationSessionLookup is an optional interface for investigation stores
+// that can return a single detached session for a finding and chat session ID
+// without copying the finding's full attempt history.
+type InvestigationSessionLookup interface {
+	GetByFindingAndSessionID(findingID, chatSessionID string) *InvestigationSession
+}
+
+// FindInvestigationSessionByFindingAndSessionID returns the first session
+// matching findingID and chatSessionID. When store implements
+// InvestigationSessionLookup, it uses the direct lookup exclusively without
+// falling back to GetByFinding on a miss; otherwise it scans GetByFinding.
+func FindInvestigationSessionByFindingAndSessionID(store InvestigationStore, findingID, chatSessionID string) *InvestigationSession {
+	if store == nil {
+		return nil
+	}
+	if lookup, ok := store.(InvestigationSessionLookup); ok {
+		return lookup.GetByFindingAndSessionID(findingID, chatSessionID)
+	}
+	for _, session := range store.GetByFinding(findingID) {
+		if session != nil && session.SessionID == chatSessionID {
+			return session
+		}
+	}
+	return nil
+}

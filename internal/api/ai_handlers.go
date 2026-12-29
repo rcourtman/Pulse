@@ -2352,15 +2352,7 @@ func (a *orchestratorFindingsAdapter) Update(f *aicontracts.Finding) bool {
 // session returns the orchestrator's session for a run, or nil when its
 // session store holds no record of the run.
 func (a *orchestratorFindingsAdapter) session(findingID, sessionID string) *aicontracts.InvestigationSession {
-	if a.sessions == nil {
-		return nil
-	}
-	for _, session := range a.sessions.GetByFinding(findingID) {
-		if session != nil && session.SessionID == sessionID {
-			return session
-		}
-	}
-	return nil
+	return aicontracts.FindInvestigationSessionByFindingAndSessionID(a.sessions, findingID, sessionID)
 }
 
 // runStartedAt returns when the orchestrator's session for a run started, or
