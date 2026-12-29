@@ -251,10 +251,17 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
                 ],
             ),
             (
-                "AppLayout component and test",
+                "App shell components, stylesheets, and root tests",
                 [
+                    "frontend-modern/src/App.tsx",
                     "frontend-modern/src/AppLayout.tsx",
+                    "frontend-modern/src/useAppRuntimeState.ts",
+                    "frontend-modern/src/index.css",
+                    "frontend-modern/src/tailwind-palette.css",
+                    "frontend-modern/src/__tests__/App.architecture.test.ts",
+                    "frontend-modern/src/__tests__/App.firstLoad.test.ts",
                     "frontend-modern/src/__tests__/AppLayout.test.tsx",
+                    "frontend-modern/src/__tests__/useAppRuntimeState.test.ts",
                     RECEIPT,
                 ],
             ),
@@ -334,6 +341,12 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             [
                 "frontend-modern/src/__tests__/AppLayout.test.tsx",
             ],
+            [
+                "frontend-modern/src/__tests__/App.architecture.test.ts",
+            ],
+            [
+                "frontend-modern/src/__tests__/useAppRuntimeState.test.ts",
+            ],
         ):
             with self.subTest(files=files):
                 self.git("reset", "--hard", self.base)
@@ -350,8 +363,10 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
         excluded_paths = (
             "frontend-modern/src/components/Settings/types.d.ts",
             "frontend-modern/src/components/Settings/catalog.generated.ts",
-            "frontend-modern/src/index.css",
             "frontend-modern/src/styles/theme.css",
+            "frontend-modern/src/index.tsx",
+            "frontend-modern/src/constants.ts",
+            "frontend-modern/src/vite-env.d.ts",
             "frontend-modern/src/features/platformPage/types.d.ts",
             "frontend-modern/src/utils/featureReleases.json",
             "frontend-modern/src/utils/featureReleases.ts",
@@ -383,9 +398,7 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             "frontend-modern/src/i18n/types.d.ts",
             "frontend-modern/src/i18n/catalog.generated.ts",
             "frontend-modern/src/i18n/nested/messages.ts",
-            "frontend-modern/src/App.tsx",
-            "frontend-modern/src/useAppRuntimeState.ts",
-            "frontend-modern/src/__tests__/App.architecture.test.ts",
+            "frontend-modern/src/__tests__/ConnectionStatusBadge.test.tsx",
             "docs/releases/v6.11.0.md",
             "frontend-modern/package.json",
             "frontend-modern/package-lock.json",
@@ -461,7 +474,7 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             ("internal/api/contract_test.go", "frontend-modern/src/components/Settings/AgentIntegrationsPanel.tsx"),
         }
         literal_re = re.compile(
-            r"(?:frontend-modern/)?(src/(?:(?:components|features|pages|stores|utils|api|hooks|types|routing|contexts|i18n|services)/[A-Za-z0-9_./-]+|AppLayout\.tsx))"
+            r"(?:frontend-modern/)?(src/(?:(?:components|features|pages|stores|utils|api|hooks|types|routing|contexts|i18n|services|__tests__)/[A-Za-z0-9_./-]+|App\.tsx|AppLayout\.tsx|useAppRuntimeState\.ts|index\.css|tailwind-palette\.css))"
         )
         join_re = re.compile(r'"frontend-modern"\s*,\s*"src"((?:\s*,\s*"[^"]+")+)')
 
