@@ -41,7 +41,8 @@ def recipe(source):
     order = list(steps)
     assert order.index("Verify backend with real frontend embed") < order.index(STEP) < order.index("Check ordinary notification policy and restart")
     step = steps[STEP]
-    assert not re.search(r"^        (if|continue-on-error|working-directory):", step, re.M)
+    assert "        if: needs.changes.outputs.component_only != 'true'\n" in step
+    assert not re.search(r"^        (continue-on-error|working-directory):", step, re.M)
     assert "runs-on: ubuntu-24.04" in job and "timeout-minutes: 30" in job
     assert "persist-credentials: false" in steps["Checkout repository"]
     assert "EXPECTED_SOURCE_SHA: ${{ github.sha }}" in step
@@ -58,7 +59,7 @@ def recipe(source):
         assert command in shell, command
     assert "GH_TOKEN" not in shell and "secrets." not in step
     retention = steps["Retain bounded native updater receipt"]
-    assert "if: always()" in retention and "retention-days: 7" in retention
+    assert "if: always() && needs.changes.outputs.component_only != 'true'" in retention and "retention-days: 7" in retention
     assert "path: ${{ runner.temp }}/pulse-native-updater.json" in retention
     assert "*.log" not in retention and "pulse-native-before" not in retention
     return shell

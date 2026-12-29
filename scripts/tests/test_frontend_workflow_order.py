@@ -190,6 +190,10 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
                    "Check current-source unattended recovery on native systemd",
                    "Check ordinary notification policy and restart"]
         self.assertEqual([names.index(name) for name in ordered], sorted(names.index(name) for name in ordered))
+        go_runtime_steps = {
+            "Check current-source unattended recovery on native systemd",
+            "Check ordinary notification policy and restart",
+        }
         for step in runtime["steps"]:
             if step["name"] == "Restore non-race Go build objects":
                 self.assertIs(step.get("continue-on-error"), True)
@@ -197,7 +201,9 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
             else:
                 self.assertNotIn("continue-on-error", step)
             if step["name"].startswith("Retain bounded "):
-                self.assertEqual(step["if"], "always()")
+                self.assertEqual(step["if"], "always() && needs.changes.outputs.component_only != 'true'")
+            elif step["name"] in go_runtime_steps:
+                self.assertEqual(step["if"], "needs.changes.outputs.component_only != 'true'")
             else:
                 self.assertNotIn("if", step)
 

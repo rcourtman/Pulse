@@ -641,7 +641,12 @@ jobs:
       # #2785: confined manager doubles cannot establish native recovery.
       # Reuse this job's real embed/cache on a fresh hosted VM, not a release,
       # customer LXC, privileged worker or new maintainer dispatcher.
+      # Classified component-only main PRs have go_compile == false and zero
+      # Go or installer/script changes; real-embed go build/vet above still
+      # runs on every code change, while main, release, backend, and mixed
+      # runs keep both Go runtime checks unconditional.
       - name: Check current-source unattended recovery on native systemd
+        if: needs.changes.outputs.component_only != 'true'
         env:
           EXPECTED_SOURCE_SHA: ${{ github.sha }}
         run: |
@@ -659,7 +664,7 @@ jobs:
               --receipt "$RUNNER_TEMP/pulse-native-updater.json"
 
       - name: Retain bounded native updater receipt
-        if: always()
+        if: always() && needs.changes.outputs.component_only != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-updater-${{ github.run_id }}-${{ github.run_attempt }}
@@ -671,6 +676,7 @@ jobs:
       # lifecycle callback. This owns only disposable loopback endpoints/data:
       # saved policy must reach ordinary alerts and survive a real restart.
       - name: Check ordinary notification policy and restart
+        if: needs.changes.outputs.component_only != 'true'
         timeout-minutes: 3
         run: >-
           python3 scripts/check_notification_runtime.py
@@ -679,7 +685,7 @@ jobs:
           --receipt "$RUNNER_TEMP/pulse-notification-runtime.json"
 
       - name: Retain bounded notification runtime receipt
-        if: always()
+        if: always() && needs.changes.outputs.component_only != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notification-runtime-${{ github.run_id }}-${{ github.run_attempt }}
