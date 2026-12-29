@@ -10,10 +10,10 @@ Open it from the **Map** tab on the left of the navigation bar (or the **Map** b
 
 | Part | What it shows |
 | --- | --- |
-| **Ways in** | Reverse proxies, VPNs, DNS, and your router, switches and access points |
+| **Ways in** | Reverse proxies, VPNs, tunnels, remote desktop, and your router, switches and access points |
 | Network pills | Each network, with how many things are on it, link speed and live throughput when active |
 | **By host** frames (default) | Each host with its platform or OS badge (`Unraid`, `TrueNAS`, `Podman`, `macOS`, `Linux`, `Windows`, and so on) or version (`PVE`, `PBS`, `TrueNAS`, `K8s`, `Docker`), CPU, RAM, live CPU/memory meters (or link speed when meters are absent), automatically grouped inside cluster containers and containing its guests, runtime sections (`VMS`, `LXCS` / `CONTAINERS`, `DOCKER`, `APPS`, `PODS`), Compose stacks, inline storage pool usage bars and physical `DISKS` summary strip |
-| **By role** boxes | Guests and containers grouped by purpose (**Media**, **Monitoring**, **Security**, and so on), with **Storage**, **Backups** and **Hardware** underneath |
+| **By role** boxes | Guests and containers grouped by purpose (**Media**, **Monitoring**, **Network tools**, **Security**, and so on), with **Storage**, **Backups** and **Hardware** underneath |
 | **Checks** | Availability checks on websites, services, machines without an agent and other devices |
 
 Switch between **By host** and **By role** in the toolbar, or in **Options** on a phone. Your browser saves the layout, the density (**Detailed** or **Compact**) and the **Live traffic** choice. **Hide names** and filters reset when you reload the page.
