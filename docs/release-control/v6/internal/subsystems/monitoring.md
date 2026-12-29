@@ -2862,8 +2862,11 @@ are untouched.
 directory boundary, real pre-usage collector admission and skip/override
 controls. `filesystem_mount_boundary_test.go` carries local mount counters
 through QGA aggregation and both report/state/canonical-read paths, and host
-usage alert onset/recovery. These synthetic controls do not establish native
-guest polling, installed agent recovery or completion of a reported incident.
+usage alert onset/recovery. FreeBSD `nullfs` mounts are also excluded as a
+virtual filesystem type across host/Docker report ingestion and QGA aggregation
+unless explicitly included (`TestAgentReportsFilterFreeBSDNullfsUnlessExplicitlyIncluded`).
+These synthetic controls do not establish native guest polling, installed agent
+recovery or completion of a reported incident.
 
 ### A Mac's disk is as full as its whole container
 

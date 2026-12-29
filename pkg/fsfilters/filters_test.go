@@ -159,6 +159,9 @@ func TestShouldSkipFilesystem(t *testing.T) {
 		{"proc", "proc", "/proc", 0, 0, true},
 		{"virtual fs case insensitive", "TMPFS", "/tmp", 1024, 512, true},
 		{"autofs automount", "autofs", "/mnt/samba/share", 0, 0, true},
+		{"freebsd nullfs unbound lib", "nullfs", "/var/unbound/lib", 85 * 1024 * 1024 * 1024, 10 * 1024 * 1024 * 1024, true},
+		{"freebsd nullfs unbound python", "nullfs", "/var/unbound/usr/local/lib/python3.13", 85 * 1024 * 1024 * 1024, 10 * 1024 * 1024 * 1024, true},
+		{"freebsd nullfs case insensitive", "NULLFS", "/var/unbound/lib", 85 * 1024 * 1024 * 1024, 10 * 1024 * 1024 * 1024, true},
 
 		// Network filesystem types
 		{"nfs mount", "nfs4", "/mnt/nas", 1000000, 500000, true},
@@ -213,6 +216,7 @@ func TestShouldSkipFilesystem(t *testing.T) {
 		{"xfs data", "xfs", "/data", 500 * 1024 * 1024 * 1024, 200 * 1024 * 1024 * 1024, false},
 		{"btrfs home", "btrfs", "/home", 200 * 1024 * 1024 * 1024, 100 * 1024 * 1024 * 1024, false},
 		{"zfs pool", "zfs", "/tank", 10 * 1024 * 1024 * 1024 * 1024, 5 * 1024 * 1024 * 1024 * 1024, false},
+		{"freebsd ufs root", "ufs", "/", 85 * 1024 * 1024 * 1024, 10 * 1024 * 1024 * 1024, false},
 
 		// Edge cases
 		{"empty fsType", "", "/mnt/data", 1000000, 500000, false},

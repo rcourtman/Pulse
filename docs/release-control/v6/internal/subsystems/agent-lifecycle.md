@@ -6079,6 +6079,12 @@ explicitly mapped administrator reaches the lifecycle handlers.
    purpose, unless explicitly selected. `mount_protection.go` keeps the mount
    flag and the filesystem flag apart, so a disk the kernel made read-only after
    an error stays reported.
+   FreeBSD `nullfs` loopback mounts (such as OPNsense Unbound chroot mounts)
+   join `virtualFSTypes` in `pkg/fsfilters` so the host collector skips them
+   before the usage syscall unless explicitly included via `--disk-include`,
+   preventing duplicate capacity counting alongside the backing root volume.
+   `TestCollectDisksExcludesFreeBSDNullfsBeforeUsage` pins both the pre-usage
+   skip and the explicit-include override.
 4. Keep host-agent test hooks, command-client factories, and timing overrides
    instance-scoped under `internal/hostagent/agent.go`; lifecycle-owned
    registration and update paths must not depend on package-global mutable test
