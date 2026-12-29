@@ -4,7 +4,7 @@ import { createSignal } from 'solid-js';
 
 import { ThresholdsTableDockerServiceGapSection } from '@/components/Alerts/ThresholdsTableDockerServiceGapSection';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
-import { getAlertThresholdsDockerServicePresentation } from '@/utils/alertThresholdsPresentation';
+import { ALERT_THRESHOLDS_DOCKER_SERVICE_PRESENTATION } from '@/utils/alertThresholdsPresentation';
 import { FACTORY_DOCKER_DEFAULTS } from '@/utils/alertThresholdDefaults';
 
 type DockerDefaultsShape = typeof FACTORY_DOCKER_DEFAULTS;
@@ -20,7 +20,7 @@ function renderSection(warn = 10, crit = 50) {
   const setDockerDefaults = vi.fn((update: (prev: DockerDefaultsShape) => DockerDefaultsShape) => {
     setDockerDefaultsSignal((prev) => update(prev));
   });
-  const presentation = getAlertThresholdsDockerServicePresentation();
+  const presentation = ALERT_THRESHOLDS_DOCKER_SERVICE_PRESENTATION;
 
   const props = {
     state: {

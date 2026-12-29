@@ -4,7 +4,7 @@ import { createSignal } from 'solid-js';
 
 import { ThresholdsTableDockerUpdateAlertsSection } from '@/components/Alerts/ThresholdsTableDockerUpdateAlertsSection';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
-import { getAlertThresholdsDockerUpdatePresentation } from '@/utils/alertThresholdsPresentation';
+import { ALERT_THRESHOLDS_DOCKER_UPDATE_PRESENTATION } from '@/utils/alertThresholdsPresentation';
 import { FACTORY_DOCKER_DEFAULTS } from '@/utils/alertThresholdDefaults';
 
 type DockerDefaultsShape = typeof FACTORY_DOCKER_DEFAULTS;
@@ -24,7 +24,7 @@ function renderSection(initialDelayHours: number) {
 
   const props = {
     state: {
-      dockerUpdatePresentation: getAlertThresholdsDockerUpdatePresentation(),
+      dockerUpdatePresentation: ALERT_THRESHOLDS_DOCKER_UPDATE_PRESENTATION,
       dockerUpdateDelayInputId: 'docker-update-alert-delay',
     },
     tableProps: {

@@ -191,8 +191,10 @@ class PMGDocsTest(unittest.TestCase):
         self.assertNotRegex(fields, r'json:"(?:spamRate|deliveryFailures)')
         self.assertIn("<ThresholdsTableProxmoxPMGSection", frontend(
             "components/Alerts/ThresholdsTableProxmoxTab.tsx"))
-        title = re.search(r"ALERT_THRESHOLDS_SECTION_TITLE_PMG = '([^']+)'",
-                          frontend("utils/alertThresholdsPresentation.ts"))
+        section_titles = frontend("utils/alertThresholdsPresentation.ts").split(
+            "export const ALERT_THRESHOLDS_SECTION_TITLES = {", 1
+        )[1]
+        title = re.search(r"pmg: '([^']+)'", section_titles)
         self.assertIsNotNone(title)
         self.assertIn(f"**{title[1]}**", self.text)
         for phrase in ("Alerts → Thresholds → Proxmox", "oldest-message age in minutes",

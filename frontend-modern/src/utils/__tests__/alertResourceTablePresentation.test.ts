@@ -2,32 +2,20 @@ import { describe, expect, it } from 'vitest';
 import {
   ALERT_RESOURCE_TABLE_ALERT_DELAY_LABEL,
   ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL,
+  ALERT_RESOURCE_TABLE_EDIT_METRIC_TITLE,
   ALERT_RESOURCE_TABLE_EDIT_NOTE_PLACEHOLDER,
   ALERT_RESOURCE_TABLE_EMPTY_STATE,
   ALERT_RESOURCE_TABLE_METRIC_DISABLED_PLACEHOLDER,
-  ALERT_RESOURCE_TABLE_OFFLINE_STATE_CRITICAL_LABEL,
-  ALERT_RESOURCE_TABLE_OFFLINE_STATE_CRITICAL_TITLE,
-  ALERT_RESOURCE_TABLE_OFFLINE_STATE_OFF_LABEL,
-  ALERT_RESOURCE_TABLE_OFFLINE_STATE_OFF_TITLE,
-  ALERT_RESOURCE_TABLE_OFFLINE_STATE_WARNING_LABEL,
-  ALERT_RESOURCE_TABLE_OFFLINE_STATE_WARNING_TITLE,
+  ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_PROPS,
+  ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER,
   ALERT_RESOURCE_TABLE_OVERRIDE_NOTE_PLACEHOLDER,
   ALERT_RESOURCE_TABLE_RESET_FACTORY_DEFAULTS_LABEL,
   ALERT_RESOURCE_TABLE_REVERT_TO_DEFAULTS_LABEL,
-  getAlertResourceTableAlertDelayLabel,
-  getAlertResourceTableCustomBadgeLabel,
-  getAlertResourceTableEditMetricTitle,
-  getAlertResourceTableEditNotePlaceholder,
   getAlertResourceTableEmptyState,
   getAlertResourceTableMetricInputTitle,
-  getAlertResourceTableMetricOffToggleProps,
   getAlertResourceTableMetricPlaceholder,
   getAlertResourceTableNoResultsState,
-  getAlertResourceTableOfflineStateOrder,
   getAlertResourceTableOfflineStatePresentation,
-  getAlertResourceTableOverrideNotePlaceholder,
-  getAlertResourceTableResetFactoryDefaultsLabel,
-  getAlertResourceTableRevertToDefaultsLabel,
 } from '@/utils/alertResourceTablePresentation';
 
 describe('alertResourceTablePresentation', () => {
@@ -54,29 +42,10 @@ describe('alertResourceTablePresentation', () => {
     expect(ALERT_RESOURCE_TABLE_RESET_FACTORY_DEFAULTS_LABEL).toBe('Reset to factory defaults');
     expect(ALERT_RESOURCE_TABLE_REVERT_TO_DEFAULTS_LABEL).toBe('Revert to defaults');
     expect(ALERT_RESOURCE_TABLE_ALERT_DELAY_LABEL).toBe('Alert Delay (s)');
-    expect(ALERT_RESOURCE_TABLE_OFFLINE_STATE_OFF_LABEL).toBe('Off');
-    expect(ALERT_RESOURCE_TABLE_OFFLINE_STATE_WARNING_LABEL).toBe('Warn');
-    expect(ALERT_RESOURCE_TABLE_OFFLINE_STATE_CRITICAL_LABEL).toBe('Crit');
-    expect(ALERT_RESOURCE_TABLE_OFFLINE_STATE_OFF_TITLE).toBe(
-      'Offline alerts disabled for this resource.',
-    );
-    expect(ALERT_RESOURCE_TABLE_OFFLINE_STATE_WARNING_TITLE).toBe(
-      'Offline alerts will raise warning-level notifications.',
-    );
-    expect(ALERT_RESOURCE_TABLE_OFFLINE_STATE_CRITICAL_TITLE).toBe(
-      'Offline alerts will raise critical-level notifications.',
-    );
-    expect(getAlertResourceTableCustomBadgeLabel()).toBe('Custom');
+    expect(ALERT_RESOURCE_TABLE_EDIT_METRIC_TITLE).toBe('Click to edit this metric');
     expect(getAlertResourceTableMetricPlaceholder(true)).toBe('Off');
     expect(getAlertResourceTableMetricPlaceholder(false)).toBe('');
-    expect(getAlertResourceTableOverrideNotePlaceholder()).toBe(
-      'Add a note about this override (optional)',
-    );
-    expect(getAlertResourceTableEditNotePlaceholder()).toBe('Add a note...');
-    expect(getAlertResourceTableResetFactoryDefaultsLabel()).toBe('Reset to factory defaults');
-    expect(getAlertResourceTableRevertToDefaultsLabel()).toBe('Revert to defaults');
-    expect(getAlertResourceTableAlertDelayLabel()).toBe('Alert Delay (s)');
-    expect(getAlertResourceTableOfflineStateOrder()).toEqual(['off', 'warning', 'critical']);
+    expect(ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER).toEqual(['off', 'warning', 'critical']);
     expect(getAlertResourceTableOfflineStatePresentation('off')).toEqual({
       label: 'Off',
       className: 'bg-surface-alt text-muted hover:bg-surface-hover',
@@ -98,11 +67,10 @@ describe('alertResourceTablePresentation', () => {
     expect(getAlertResourceTableMetricInputTitle(false)).toBe(
       'Use the Off control to disable alerts for this metric',
     );
-    expect(getAlertResourceTableEditMetricTitle()).toBe('Click to edit this metric');
   });
 
   it('exports the per-metric off-toggle badge props', () => {
-    expect(getAlertResourceTableMetricOffToggleProps()).toEqual({
+    expect(ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_PROPS).toEqual({
       labelEnabled: 'On',
       labelDisabled: 'Off',
       titleEnabled: 'Alerts enabled for this metric. Click to turn off.',

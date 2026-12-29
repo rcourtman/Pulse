@@ -19,7 +19,10 @@ vi.mock('@/utils/apiClient', async (importOriginal) => {
 });
 
 import { setResourceOperatorState, type ResourceOperatorState } from '@/api/resourceOperatorState';
+import { notifyResourceOperatorStateChanged } from '@/api/resourceOperatorStateEvents';
 import { ResourceOperatorStateSection } from '@/components/Infrastructure/ResourceOperatorStateSection';
+import { eventBus } from '@/stores/events';
+import { setOrgID } from '@/utils/apiClient';
 
 // Regression for issue #1621: rows saved with only "intentionally offline"
 // left the auto_remediation_policy_json column NULL, and the pre-fix read
@@ -768,5 +771,53 @@ describe('ResourceOperatorStateSection safety and maintenance UX regressions', (
     ).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Clear all overrides' })).toBeEnabled();
     expect(screen.queryByTestId('operator-state-remediation-readonly-notice')).toBeNull();
+  });
+
+  it('binds expectedOrgID on reads and writes and ignores cross-org state notifications', async () => {
+    setOrgID('org-alpha');
+    apiClientMock.apiFetchJSON.mockReset();
+    apiClientMock.apiFetchJSON.mockImplementation(
+      async (_url: string, init?: { method?: string }) => {
+        if (init?.method === 'PUT') {
+          return {
+            canonicalId: 'host:org-scoped',
+            monitoringMode: 'muted',
+            lifecycleState: 'active',
+            intentionallyOffline: false,
+            neverAutoRemediate: false,
+            setAt: '2026-12-29T05:10:00Z',
+            setBy: 'admin',
+          } satisfies ResourceOperatorState;
+        }
+        return { configured: false };
+      },
+    );
+
+    render(() => <ResourceOperatorStateSection resourceId="host:org-scoped" />);
+
+    await waitFor(() =>
+      expect(apiClientMock.apiFetchJSON).toHaveBeenCalledWith(
+        '/api/resources/host%3Aorg-scoped/operator-state?view=lookup',
+        expect.objectContaining({ expectedOrgID: 'org-alpha', cache: 'no-store' }),
+      ),
+    );
+
+    const callsAfterInitialLoad = apiClientMock.apiFetchJSON.mock.calls.length;
+    notifyResourceOperatorStateChanged('host:org-scoped', null, 'org-beta');
+    await Promise.resolve();
+    expect(apiClientMock.apiFetchJSON).toHaveBeenCalledTimes(callsAfterInitialLoad);
+
+    fireEvent.change(screen.getByLabelText('Monitoring'), { target: { value: 'muted' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save overrides' }));
+
+    await waitFor(() =>
+      expect(apiClientMock.apiFetchJSON).toHaveBeenCalledWith(
+        '/api/resources/host%3Aorg-scoped/operator-state',
+        expect.objectContaining({ method: 'PUT', expectedOrgID: 'org-alpha' }),
+      ),
+    );
+
+    setOrgID('default');
+    eventBus.emit('org_switched', 'default');
   });
 });

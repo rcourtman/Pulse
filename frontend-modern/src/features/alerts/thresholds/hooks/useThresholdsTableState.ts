@@ -13,17 +13,17 @@ import {
   AGENT_SENSORS_EMPTY_STATE,
   AGENT_SENSORS_FILTER_EMPTY_STATE,
   AGENT_THRESHOLDS_FILTER_EMPTY_STATE,
-  getAlertThresholdsHelpBanner,
-  getAlertThresholdsGuestFilterPresentation,
-  getAlertThresholdsHelpDismissLabel,
+  ALERT_THRESHOLDS_BACKUP_ORPHANED_PRESENTATION,
+  ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_PRESENTATION,
+  ALERT_THRESHOLDS_DOCKER_SERVICE_PRESENTATION,
+  ALERT_THRESHOLDS_DOCKER_UPDATE_PRESENTATION,
+  ALERT_THRESHOLDS_GUEST_FILTER_PRESENTATION,
+  ALERT_THRESHOLDS_HELP_BANNER,
+  ALERT_THRESHOLDS_HELP_DISMISS_LABEL,
+  ALERT_THRESHOLDS_OVERRIDES_PRESENTATION,
+  ALERT_THRESHOLDS_SEARCH_PLACEHOLDER,
+  ALERT_THRESHOLDS_SECTION_TITLES,
   getAlertThresholdsOverrideCountLabel,
-  getAlertThresholdsOverridesPresentation,
-  getAlertThresholdsBackupOrphanedPresentation,
-  getAlertThresholdsDockerServicePresentation,
-  getAlertThresholdsDockerUpdatePresentation,
-  getAlertThresholdsDockerIgnoredPrefixesPresentation,
-  getAlertThresholdsSearchPlaceholder,
-  getAlertThresholdsSectionTitles,
   BACKUP_THRESHOLDS_EMPTY_STATE,
   CONTAINERS_FILTER_EMPTY_STATE,
   CONTAINER_RUNTIMES_FILTER_EMPTY_STATE,
@@ -117,12 +117,12 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   const location = useLocation();
   const alertsActivation = useAlertsActivation();
   const alertsEnabled = alertsActivation.detectionEnabled;
-  const sectionTitles = getAlertThresholdsSectionTitles();
-  const guestFilterPresentation = getAlertThresholdsGuestFilterPresentation();
-  const backupOrphanedPresentation = getAlertThresholdsBackupOrphanedPresentation();
-  const dockerServicePresentation = getAlertThresholdsDockerServicePresentation();
-  const dockerUpdatePresentation = getAlertThresholdsDockerUpdatePresentation();
-  const dockerIgnoredPrefixesPresentation = getAlertThresholdsDockerIgnoredPrefixesPresentation();
+  const sectionTitles = ALERT_THRESHOLDS_SECTION_TITLES;
+  const guestFilterPresentation = ALERT_THRESHOLDS_GUEST_FILTER_PRESENTATION;
+  const backupOrphanedPresentation = ALERT_THRESHOLDS_BACKUP_ORPHANED_PRESENTATION;
+  const dockerServicePresentation = ALERT_THRESHOLDS_DOCKER_SERVICE_PRESENTATION;
+  const dockerUpdatePresentation = ALERT_THRESHOLDS_DOCKER_UPDATE_PRESENTATION;
+  const dockerIgnoredPrefixesPresentation = ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_PRESENTATION;
 
   const { isCollapsed, toggleSection, setCollapsed, expandAll, collapseAll } =
     useCollapsedSections();
@@ -1279,11 +1279,11 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     AGENT_SENSORS_EMPTY_STATE,
     AGENT_SENSORS_FILTER_EMPTY_STATE,
     AGENT_THRESHOLDS_FILTER_EMPTY_STATE,
-    getAlertThresholdsHelpBanner,
-    getAlertThresholdsHelpDismissLabel,
+    helpBanner: ALERT_THRESHOLDS_HELP_BANNER,
+    helpDismissLabel: ALERT_THRESHOLDS_HELP_DISMISS_LABEL,
     getAlertThresholdsOverrideCountLabel,
-    getAlertThresholdsOverridesPresentation,
-    getAlertThresholdsSearchPlaceholder,
+    overridesPresentation: ALERT_THRESHOLDS_OVERRIDES_PRESENTATION,
+    searchPlaceholder: ALERT_THRESHOLDS_SEARCH_PLACEHOLDER,
     revealCustomOverrides,
   } as const;
 }

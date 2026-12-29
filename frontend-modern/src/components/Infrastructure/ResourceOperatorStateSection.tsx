@@ -4,6 +4,7 @@ import { InlineNotice } from '@/components/shared/InlineNotice';
 import { Toggle } from '@/components/shared/Toggle';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { FormTextarea } from '@/components/shared/FormTextarea';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import {
   type ResourceCriticality,
@@ -12,6 +13,7 @@ import {
   type ResourceOperatorState,
   type ResourceOperatorStateInput,
   clearResourceOperatorState,
+  getActiveOperatorStateOrgId,
   getResourceOperatorState,
   setResourceOperatorState,
 } from '@/api/resourceOperatorState';
@@ -67,22 +69,23 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   // (the default no-state posture); load errors stay surfaced in
   // query.error() so a failed read never falls back to empty defaults
   // that could overwrite unseen server overrides on PUT.
+  let disposed = false;
+  let scopeVersion = 0;
+  const isCurrentScope = (version: number, org: string, resourceId: string) =>
+    !disposed &&
+    version === scopeVersion &&
+    getActiveOperatorStateOrgId() === org &&
+    props.resourceId === resourceId;
   const query = createNonSuspendingQuery<ResourceOperatorState | null, string>({
     source: () => props.resourceId || null,
-    fetcher: (id: string) => getResourceOperatorState(id),
+    fetcher: (id: string, signal: AbortSignal) =>
+      getResourceOperatorState(id, { expectedOrgID: getActiveOperatorStateOrgId(), signal }),
     initialValue: null,
     retainPreviousValueOnSourceChange: false,
     cacheKey: (id: string) => `resource-operator-state:${id}`,
   });
   const persisted = query.value;
   const loadError = () => query.error();
-
-  onCleanup(
-    onResourceOperatorStateChanged((changedResourceId) => {
-      if (changedResourceId !== props.resourceId || saving()) return;
-      void query.refetch();
-    }),
-  );
 
   // Local edit state, hydrated from the persisted record. Operators can
   // toggle either flag and the section dirty-tracks until they hit Save
@@ -101,6 +104,40 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   const [autoWindowStart, setAutoWindowStart] = createSignal('00:00');
   const [autoWindowEnd, setAutoWindowEnd] = createSignal('23:59');
   const [autoWindowTimezone, setAutoWindowTimezone] = createSignal('UTC');
+
+  createEffect(() => {
+    props.resourceId;
+    ++scopeVersion;
+    setSaving(false);
+  });
+
+  onCleanup(
+    eventBus.on('org_switched', () => {
+      ++scopeVersion;
+      setSaving(false);
+      setConfirmingLock(false);
+      setConfirmingClear(false);
+      setSchedulerOpen(false);
+    }),
+  );
+
+  onCleanup(() => {
+    disposed = true;
+    ++scopeVersion;
+  });
+
+  onCleanup(
+    onResourceOperatorStateChanged((changedResourceId, _nextState, eventOrgId) => {
+      if (
+        (eventOrgId && eventOrgId !== getActiveOperatorStateOrgId()) ||
+        changedResourceId !== props.resourceId ||
+        saving()
+      ) {
+        return;
+      }
+      void query.refetch();
+    }),
+  );
 
   const controlsDisabled = () => saving();
 
@@ -333,6 +370,31 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     };
   };
 
+  const runScopedMutation = async (options: {
+    mutate: (resourceId: string, requestOptions: { expectedOrgID: string }) => Promise<void>;
+    onSuccess?: () => void;
+    successMessage: string;
+    fallbackError: string;
+  }) => {
+    const targetResourceId = props.resourceId;
+    const org = getActiveOperatorStateOrgId();
+    const version = scopeVersion;
+    setSaving(true);
+    try {
+      await options.mutate(targetResourceId, { expectedOrgID: org });
+      if (!isCurrentScope(version, org, targetResourceId)) return;
+      await query.refetch();
+      if (!isCurrentScope(version, org, targetResourceId)) return;
+      options.onSuccess?.();
+      notificationStore.success(options.successMessage);
+    } catch (err) {
+      if (!isCurrentScope(version, org, targetResourceId)) return;
+      notificationStore.error(err instanceof Error ? err.message : options.fallbackError);
+    } finally {
+      if (isCurrentScope(version, org, targetResourceId)) setSaving(false);
+    }
+  };
+
   const handleSave = async () => {
     if (loadError()) return;
     const policyError = autoPolicyValidationError();
@@ -340,36 +402,28 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
       notificationStore.error(policyError);
       return;
     }
-    setSaving(true);
-    try {
-      const current = persisted();
-      const input: ResourceOperatorStateInput = {
-        monitoringMode: monitoringMode(),
-        intentionallyOffline: monitoringMode() === 'expected_offline',
-        ...remediationFieldsForSave(),
-        // Preserve any maintenance-window data the API currently holds
-        // — window scheduling is a separate action and clobbering it
-        // on save would surprise the operator.
-        maintenanceStartAt: current?.maintenanceStartAt,
-        maintenanceEndAt: current?.maintenanceEndAt,
-        maintenanceRecurrence: current?.maintenanceRecurrence,
-        maintenanceScope: current?.maintenanceScope ?? 'resource',
-        maintenanceReason: current?.maintenanceReason,
-        criticality: criticality(),
-        note: noteForSave(),
-      };
-      await setResourceOperatorState(props.resourceId, input);
-      // Refresh from server so the section displays the persisted
-      // attribution (setAt / setBy populated server-side).
-      await query.refetch();
-      notificationStore.success('Operator overrides saved');
-    } catch (err) {
-      notificationStore.error(
-        err instanceof Error ? err.message : 'Failed to save operator overrides',
-      );
-    } finally {
-      setSaving(false);
-    }
+    const current = persisted();
+    const input: ResourceOperatorStateInput = {
+      monitoringMode: monitoringMode(),
+      intentionallyOffline: monitoringMode() === 'expected_offline',
+      ...remediationFieldsForSave(),
+      // Preserve any maintenance-window data the API currently holds
+      // — window scheduling is a separate action and clobbering it
+      // on save would surprise the operator.
+      maintenanceStartAt: current?.maintenanceStartAt,
+      maintenanceEndAt: current?.maintenanceEndAt,
+      maintenanceRecurrence: current?.maintenanceRecurrence,
+      maintenanceScope: current?.maintenanceScope ?? 'resource',
+      maintenanceReason: current?.maintenanceReason,
+      criticality: criticality(),
+      note: noteForSave(),
+    };
+    await runScopedMutation({
+      mutate: (id, requestOptions) =>
+        setResourceOperatorState(id, input, requestOptions).then(() => undefined),
+      successMessage: 'Operator overrides saved',
+      fallbackError: 'Failed to save operator overrides',
+    });
   };
 
   const handleDiscard = () => {
@@ -396,30 +450,22 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   const handleClear = async () => {
     if (loadError() || !canClearAllOverrides()) return;
     setConfirmingClear(false);
-    setSaving(true);
-    try {
-      await clearResourceOperatorState(props.resourceId);
-      // Refresh from server — DELETE leaves no entry, so refetch will
-      // resolve to null and the section will return to the no-state
-      // posture.
-      await query.refetch();
-      setMonitoringMode('normal');
-      setLifecycleState('active');
-      setNeverAutoRemediate(false);
-      setCriticality('');
-      setNote('');
-      setAutoRemediationEnabled(false);
-      setAutoCapabilities([]);
-      setAutoWindowEnabled(false);
-      setSchedulerOpen(false);
-      notificationStore.success('Operator overrides cleared');
-    } catch (err) {
-      notificationStore.error(
-        err instanceof Error ? err.message : 'Failed to clear operator overrides',
-      );
-    } finally {
-      setSaving(false);
-    }
+    await runScopedMutation({
+      mutate: (id, requestOptions) => clearResourceOperatorState(id, requestOptions),
+      onSuccess: () => {
+        setMonitoringMode('normal');
+        setLifecycleState('active');
+        setNeverAutoRemediate(false);
+        setCriticality('');
+        setNote('');
+        setAutoRemediationEnabled(false);
+        setAutoCapabilities([]);
+        setAutoWindowEnabled(false);
+        setSchedulerOpen(false);
+      },
+      successMessage: 'Operator overrides cleared',
+      fallbackError: 'Failed to clear operator overrides',
+    });
   };
 
   const toggleAutoCapability = (name: string, checked: boolean) => {
@@ -693,41 +739,35 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     }
     const recurringStartMinute = parseTimeToMinute(scheduleRecurringStart());
     const recurringEndMinute = parseTimeToMinute(scheduleRecurringEnd());
-    setSaving(true);
-    try {
-      const input: ResourceOperatorStateInput = {
-        // Keep the toggle state intact when scheduling — operator
-        // editing one facet must not lose work on the other.
-        monitoringMode: monitoringMode(),
-        intentionallyOffline: monitoringMode() === 'expected_offline',
-        ...remediationFieldsForSave(),
-        maintenanceStartAt: scheduleKind() === 'once' ? start!.toISOString() : undefined,
-        maintenanceEndAt: scheduleKind() === 'once' ? end!.toISOString() : undefined,
-        maintenanceRecurrence:
-          scheduleKind() === 'recurring'
-            ? {
-                timezone: scheduleTimezone().trim(),
-                weekdays: scheduleWeekdays(),
-                startMinute: recurringStartMinute!,
-                endMinute: recurringEndMinute!,
-              }
-            : undefined,
-        maintenanceScope: scheduleScope(),
-        maintenanceReason: scheduleReason().trim() || undefined,
-        criticality: criticality(),
-        note: noteForSave(),
-      };
-      await setResourceOperatorState(props.resourceId, input);
-      await query.refetch();
-      setSchedulerOpen(false);
-      notificationStore.success('Maintenance window saved');
-    } catch (err) {
-      notificationStore.error(
-        err instanceof Error ? err.message : 'Failed to save maintenance window',
-      );
-    } finally {
-      setSaving(false);
-    }
+    const input: ResourceOperatorStateInput = {
+      // Keep the toggle state intact when scheduling — operator
+      // editing one facet must not lose work on the other.
+      monitoringMode: monitoringMode(),
+      intentionallyOffline: monitoringMode() === 'expected_offline',
+      ...remediationFieldsForSave(),
+      maintenanceStartAt: scheduleKind() === 'once' ? start!.toISOString() : undefined,
+      maintenanceEndAt: scheduleKind() === 'once' ? end!.toISOString() : undefined,
+      maintenanceRecurrence:
+        scheduleKind() === 'recurring'
+          ? {
+              timezone: scheduleTimezone().trim(),
+              weekdays: scheduleWeekdays(),
+              startMinute: recurringStartMinute!,
+              endMinute: recurringEndMinute!,
+            }
+          : undefined,
+      maintenanceScope: scheduleScope(),
+      maintenanceReason: scheduleReason().trim() || undefined,
+      criticality: criticality(),
+      note: noteForSave(),
+    };
+    await runScopedMutation({
+      mutate: (id, requestOptions) =>
+        setResourceOperatorState(id, input, requestOptions).then(() => undefined),
+      onSuccess: () => setSchedulerOpen(false),
+      successMessage: 'Maintenance window saved',
+      fallbackError: 'Failed to save maintenance window',
+    });
   };
 
   const handleClearMaintenanceWindow = async () => {
@@ -737,31 +777,25 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
       notificationStore.error(policyError);
       return;
     }
-    setSaving(true);
-    try {
-      const input: ResourceOperatorStateInput = {
-        monitoringMode: monitoringMode(),
-        intentionallyOffline: monitoringMode() === 'expected_offline',
-        ...remediationFieldsForSave(),
-        maintenanceStartAt: undefined,
-        maintenanceEndAt: undefined,
-        maintenanceRecurrence: undefined,
-        maintenanceScope: 'resource',
-        maintenanceReason: undefined,
-        criticality: criticality(),
-        note: noteForSave(),
-      };
-      await setResourceOperatorState(props.resourceId, input);
-      await query.refetch();
-      setSchedulerOpen(false);
-      notificationStore.success('Maintenance window cleared');
-    } catch (err) {
-      notificationStore.error(
-        err instanceof Error ? err.message : 'Failed to clear maintenance window',
-      );
-    } finally {
-      setSaving(false);
-    }
+    const input: ResourceOperatorStateInput = {
+      monitoringMode: monitoringMode(),
+      intentionallyOffline: monitoringMode() === 'expected_offline',
+      ...remediationFieldsForSave(),
+      maintenanceStartAt: undefined,
+      maintenanceEndAt: undefined,
+      maintenanceRecurrence: undefined,
+      maintenanceScope: 'resource',
+      maintenanceReason: undefined,
+      criticality: criticality(),
+      note: noteForSave(),
+    };
+    await runScopedMutation({
+      mutate: (id, requestOptions) =>
+        setResourceOperatorState(id, input, requestOptions).then(() => undefined),
+      onSuccess: () => setSchedulerOpen(false),
+      successMessage: 'Maintenance window cleared',
+      fallbackError: 'Failed to clear maintenance window',
+    });
   };
 
   return (

@@ -371,6 +371,16 @@ export function AlertIntentPolicyPanel(props: {
     );
   });
 
+  const syncDefaultFields = (loaded: AlertIntentPolicyDocument) => {
+    const defaults = resolveAlertIntentDefaults(loaded);
+    setOfflineGrace(optionalSecondsText(defaults.offlineGraceSeconds));
+    setAvailabilityGrace(optionalSecondsText(defaults.availabilityGraceSeconds));
+    setHonorOperatorState(defaults.honorOperatorState);
+    setBackupAware(defaults.backupOffline.enabled);
+    setBackupPostGrace(String(defaults.backupOffline.postGraceSeconds));
+    setBackupMaxDeferral(String(defaults.backupOffline.maxDeferralSeconds));
+  };
+
   const load = async () => {
     if (!isCurrentReader()) return;
     const seq = ++loadSeq;
@@ -381,13 +391,7 @@ export function AlertIntentPolicyPanel(props: {
       const loaded = await AlertIntentPoliciesAPI.get(requestOptions);
       if (!isCurrentReader() || seq !== loadSeq) return;
       setDocument(loaded);
-      const defaults = resolveAlertIntentDefaults(loaded);
-      setOfflineGrace(optionalSecondsText(defaults.offlineGraceSeconds));
-      setAvailabilityGrace(optionalSecondsText(defaults.availabilityGraceSeconds));
-      setHonorOperatorState(defaults.honorOperatorState);
-      setBackupAware(defaults.backupOffline.enabled);
-      setBackupPostGrace(String(defaults.backupOffline.postGraceSeconds));
-      setBackupMaxDeferral(String(defaults.backupOffline.maxDeferralSeconds));
+      syncDefaultFields(loaded);
       if (!resourceId() && resourceOptions().length > 0) setResourceId(resourceOptions()[0].id);
     } catch (cause) {
       if (!isCurrentReader() || seq !== loadSeq) return;
@@ -454,7 +458,7 @@ export function AlertIntentPolicyPanel(props: {
     const seq = ++operatorStateSeq;
     setSelectedOperatorState(null);
     if (!targetId) return;
-    void getResourceOperatorState(targetId)
+    void getResourceOperatorState(targetId, requestOptions)
       .then((state) => {
         if (!isCurrentReader() || seq !== operatorStateSeq || selectedResourceId() !== targetId) {
           return;
@@ -467,10 +471,17 @@ export function AlertIntentPolicyPanel(props: {
   });
 
   onCleanup(
-    onResourceOperatorStateChanged((changedResourceId, nextState) => {
-      if (!isCurrentReader() || selectedResourceId() !== changedResourceId) return;
+    onResourceOperatorStateChanged((changedResourceId, nextState, eventOrgId) => {
+      if (
+        !isCurrentReader() ||
+        (eventOrgId && eventOrgId !== org) ||
+        selectedResourceId() !== changedResourceId
+      ) {
+        return;
+      }
       ++operatorStateSeq;
       setSelectedOperatorState(nextState);
+      invalidatePreview();
     }),
   );
 
@@ -482,7 +493,11 @@ export function AlertIntentPolicyPanel(props: {
     () => PREVIEW_OPERATOR_SUPPRESSION_KINDS[preview()?.reason?.trim().toLowerCase() ?? ''] ?? null,
   );
 
-  const persist = async (next: AlertIntentPolicyDocument, successMessage: string) => {
+  const persist = async (
+    next: AlertIntentPolicyDocument,
+    successMessage: string,
+    options: { syncDefaults?: boolean } = {},
+  ) => {
     if (!isCurrentReader() || saving()) return;
     invalidatePreview();
     setSaving(true);
@@ -492,6 +507,7 @@ export function AlertIntentPolicyPanel(props: {
       const updated = await AlertIntentPoliciesAPI.update(next, requestOptions);
       if (!isCurrentReader()) return;
       setDocument(updated);
+      if (options.syncDefaults) syncDefaultFields(updated);
       setMessage(successMessage);
     } catch (cause) {
       if (!isCurrentReader()) return;
@@ -543,7 +559,7 @@ export function AlertIntentPolicyPanel(props: {
     if (defaultAvailabilityGrace === undefined) delete availability.graceSeconds;
     else availability.graceSeconds = defaultAvailabilityGrace;
     next.defaults['incident.availability'] = availability;
-    await persist(next, 'Defaults saved.');
+    await persist(next, 'Defaults saved.', { syncDefaults: true });
   };
 
   const saveOverride = async () => {
@@ -655,11 +671,13 @@ export function AlertIntentPolicyPanel(props: {
     const shouldRefreshPreview = preview()?.resourceId === resource.id;
     try {
       const latest =
-        (await getResourceOperatorState(resource.id).catch(() => null)) ?? selectedOperatorState();
+        (await getResourceOperatorState(resource.id, requestOptions).catch(() => null)) ??
+        selectedOperatorState();
       if (!isCurrentReader()) return;
       const persisted = await setResourceOperatorState(
         resource.id,
         buildNormalMonitoringOperatorStateInput(latest),
+        requestOptions,
       );
       if (!isCurrentReader()) return;
       if (selectedResource()?.id === resource.id) {

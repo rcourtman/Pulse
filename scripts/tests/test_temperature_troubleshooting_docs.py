@@ -56,7 +56,7 @@ class TemperatureTroubleshootingDocsTest(unittest.TestCase):
             ROOT / "frontend-modern/src/utils/alertThresholdsPresentation.ts"
         ).read_text(encoding="utf-8")
         self.assertIn(
-            "ALERT_THRESHOLDS_SECTION_TITLE_AGENT_SENSORS = 'Machine Sensors'",
+            "agentSensors: 'Machine Sensors',",
             thresholds_src,
         )
 

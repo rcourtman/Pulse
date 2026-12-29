@@ -29,12 +29,12 @@ import { AlertResourceMetricEditor } from './AlertResourceMetricEditor';
 import { AlertResourceTableRow } from './AlertResourceTableRow';
 import { AlertResourceGroupHeader } from './AlertResourceGroupHeader';
 import {
-  getAlertResourceTableAlertDelayLabel,
-  getAlertResourceTableCustomBadgeLabel,
+  ALERT_RESOURCE_TABLE_ALERT_DELAY_LABEL,
+  ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL,
+  ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER,
+  ALERT_RESOURCE_TABLE_RESET_FACTORY_DEFAULTS_LABEL,
   getAlertResourceTableEmptyState,
-  getAlertResourceTableOfflineStateOrder,
   getAlertResourceTableOfflineStatePresentation,
-  getAlertResourceTableResetFactoryDefaultsLabel,
   getAlertResourceTableNoResultsState,
 } from '@/utils/alertResourceTablePresentation';
 import {
@@ -79,9 +79,10 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
     (canBulkEdit() ? 1 : 0);
 
   const nextOfflineState = (state: OfflineState): OfflineState => {
-    const order = getAlertResourceTableOfflineStateOrder();
-    const idx = order.indexOf(state);
-    return order[(idx + 1) % order.length];
+    const idx = ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.indexOf(state);
+    return ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER[
+      (idx + 1) % ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.length
+    ];
   };
 
   const renderOfflineStateButton = (
@@ -286,7 +287,7 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
                   <span class="text-sm font-semibold text-base-content">Global Defaults</span>
                   <Show when={props.hasCustomGlobalDefaults()}>
                     <span class="text-xs px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/25 text-blue-700 dark:text-blue-300 rounded-sm">
-                      {getAlertResourceTableCustomBadgeLabel()}
+                      {ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL}
                     </span>
                   </Show>
                 </div>
@@ -422,7 +423,7 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
                   >
                     <ActionIconButton
                       onClick={() => props.table.onResetDefaults?.()}
-                      label={getAlertResourceTableResetFactoryDefaultsLabel()}
+                      label={ALERT_RESOURCE_TABLE_RESET_FACTORY_DEFAULTS_LABEL}
                       tone="danger"
                       size="xs"
                     >
@@ -467,7 +468,7 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
               </Show>
               <TableCell class={`${getPlatformTableCellClassForKind('name')} align-middle`}>
                 <span class="text-xs font-semibold uppercase tracking-wide text-muted inline-flex items-center gap-1">
-                  {getAlertResourceTableAlertDelayLabel()}
+                  {ALERT_RESOURCE_TABLE_ALERT_DELAY_LABEL}
                   <HelpIcon contentId="alerts.thresholds.delay" size="xs" />
                 </span>
               </TableCell>

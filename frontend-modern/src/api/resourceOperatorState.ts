@@ -1,4 +1,4 @@
-import { apiFetchJSON, type APIContextOptions } from '@/utils/apiClient';
+import { apiFetchJSON, getOrgID, type APIContextOptions } from '@/utils/apiClient';
 import {
   notifyResourceOperatorStateChanged,
   onResourceOperatorStateChanged,
@@ -6,6 +6,17 @@ import {
 } from './resourceOperatorStateEvents';
 
 export { onResourceOperatorStateChanged, type ResourceOperatorStateChangeListener };
+
+export const getActiveOperatorStateOrgId = (): string => {
+  try {
+    return getOrgID() || 'default';
+  } catch {
+    return 'default';
+  }
+};
+
+const resolveOperatorStateOrgId = (options?: APIContextOptions): string =>
+  options?.expectedOrgID ?? getActiveOperatorStateOrgId();
 
 /**
  * Operator-set per-resource intent. Mirrors the canonical Go shape from
@@ -259,7 +270,7 @@ export async function setResourceOperatorState(
     },
   );
   const normalized = normalizeResourceOperatorState(persisted);
-  notifyResourceOperatorStateChanged(resourceId, normalized);
+  notifyResourceOperatorStateChanged(resourceId, normalized, resolveOperatorStateOrgId(options));
   return normalized;
 }
 
@@ -275,5 +286,5 @@ export async function clearResourceOperatorState(
     `/api/resources/${encodeURIComponent(resourceId)}/operator-state`,
     options ? { ...options, method: 'DELETE' } : { method: 'DELETE' },
   );
-  notifyResourceOperatorStateChanged(resourceId, null);
+  notifyResourceOperatorStateChanged(resourceId, null, resolveOperatorStateOrgId(options));
 }

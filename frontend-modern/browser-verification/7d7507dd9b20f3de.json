@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "base_sha": "a883f5fa6dc5fe0e50fabbcc5e4c5f229608487e",
+  "verified_at": "2026-12-29T06:07:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/resourceOperatorState.ts",
+    "frontend-modern/src/api/resourceOperatorStateEvents.ts",
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx",
+    "frontend-modern/src/components/Alerts/BulkEditDialog.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTable.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx",
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx",
+    "frontend-modern/src/utils/alertResourceTablePresentation.ts",
+    "frontend-modern/src/utils/alertThresholdsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/resourceOperatorState.ts": "66710c527e457fa2616b77c5c623a457696f5238e35e57eaf15ea4180701e45e",
+    "frontend-modern/src/api/resourceOperatorStateEvents.ts": "61bbeb60eb85c2619271b0af0aff785ce119bdc64ac22c3e59fa0a38c2130972",
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx": "407097d017bba178723bc38f4687d689580dbd8dfc1e58a7c525273065198998",
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx": "a0fe22bf8b119b4effb3b78bb956ce9d8c2c8308d394b6e243ed472b5e4b0415",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "f0d7f02f4bc426bb820c02277a25ac99e9f3dc478639f74650b0e9bc9f10b8d9",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx": "5e91e46fc23359868b8eb603ff8b1c86f31de985b39e989568b07d7812fa1a28",
+    "frontend-modern/src/components/Alerts/BulkEditDialog.tsx": "acbfe19cfd245cc23c0e49ce2739f68c9aad687de3725af5537480c76981388a",
+    "frontend-modern/src/components/Alerts/ThresholdsTable.tsx": "b1c04751d0fb3674a00ef6c38faa542dc501ca3c85074c3ae4b59fd1cfb44b29",
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx": "873423c504040730c26713282348335b175a4bc300854cd2bdb42b256aac1990",
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx": "d740d90a3290941c70a25aaddf72cc1191d8ae9ca4ed562b67b1e2f32beb2350",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts": "f4d0d91bc84a59d2a98c141f1313033a6b7b2febbf614fe0b699ec5714d657a9",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "6f22e8cf85149c4cb7d7d4190d56cb3f29aa2c05cb29bba251b09ee5a627970a",
+    "frontend-modern/src/utils/alertResourceTablePresentation.ts": "06cbfec3bb962f882c2a7663e6c1e6f7551a0c34f6ac77521206533b8496bac8",
+    "frontend-modern/src/utils/alertThresholdsPresentation.ts": "026e8d65d45d98d20ae1796205400e4420c8db67522b5006648f5d9cc2d26168"
+  },
+  "routes": [
+    "/alerts/thresholds"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop (1280x900 light) and phone (390x844 light) on /alerts/thresholds with AlertIntentPolicyPanel expanded: verified matched before (a883f5fa6dc) vs after builds showing saved resource overrides, muted resource monitoring banner, and 44px phone button targets with 0px horizontal overflow and 0 console/page errors.",
+    "Desktop (1280x900 light) and phone (390x844 light) after saving normalized default input '00120' in VM / container powered-off tolerance: before build left '00120' and contradictory 'Defaults have unsaved edits. Save them to apply them to alerts and preview.' visible alongside 'Defaults saved.'; after build resyncs input to '120' and clears the unsaved-edits banner immediately (0px overflow, 0 console/page errors)."
+  ],
+  "interactions": [
+    "Expanded Alert delays and exceptions via Configure policies on desktop and phone, confirmed muted db-primary monitoring-mode banner and saved resource overrides rendered cleanly.",
+    "Entered '00120' into VM / container powered-off tolerance (seconds), verified unsaved-edits warning appeared, clicked Save defaults, verified 'Defaults saved.' appeared, input normalized to '120', and unsaved-edits warning cleared.",
+    "Clicked Preview current policy (observed 'Held back as expected' for muted db-primary), clicked Resume normal monitoring (observed PUT /api/resources/pve1%3Apve1%3A101/operator-state, 'Normal monitoring restored for db-primary.', and refreshed 'Would wait before alerting' preview)."
+  ]
+}

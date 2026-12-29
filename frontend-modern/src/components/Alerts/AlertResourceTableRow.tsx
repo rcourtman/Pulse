@@ -14,12 +14,12 @@ import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfa
 import { getPlatformTableCellClassForKind } from '@/features/platformPage/sharedPlatformPage';
 import { DockerHostQualifier } from '@/features/docker/dockerHostIdentity';
 import {
-  getAlertResourceTableCustomBadgeLabel,
-  getAlertResourceTableEditMetricTitle,
-  getAlertResourceTableOfflineStateOrder,
+  ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL,
+  ALERT_RESOURCE_TABLE_EDIT_METRIC_TITLE,
+  ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER,
+  ALERT_RESOURCE_TABLE_OVERRIDE_NOTE_PLACEHOLDER,
+  ALERT_RESOURCE_TABLE_REVERT_TO_DEFAULTS_LABEL,
   getAlertResourceTableOfflineStatePresentation,
-  getAlertResourceTableOverrideNotePlaceholder,
-  getAlertResourceTableRevertToDefaultsLabel,
 } from '@/utils/alertResourceTablePresentation';
 import {
   ALERT_RESOURCE_TABLE_SLIDER_METRICS,
@@ -213,9 +213,10 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
   }) => <StatusBadge {...config} />;
 
   const nextOfflineState = (state: OfflineState): OfflineState => {
-    const order = getAlertResourceTableOfflineStateOrder();
-    const idx = order.indexOf(state);
-    return order[(idx + 1) % order.length];
+    const idx = ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.indexOf(state);
+    return ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER[
+      (idx + 1) % ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.length
+    ];
   };
 
   const renderOfflineStateButton = (
@@ -355,7 +356,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
           </Show>
           <Show when={props.resource.hasOverride || props.resource.disableConnectivity}>
             <span class="text-xs px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/25 text-blue-700 dark:text-blue-300 rounded-sm">
-              {getAlertResourceTableCustomBadgeLabel()}
+              {ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL}
             </span>
           </Show>
           {/* The reading note joins the name on its line and ends in an
@@ -379,7 +380,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
             fieldBaseClass="mt-2 w-full"
             textareaBaseClass="w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
             rows={2}
-            placeholder={getAlertResourceTableOverrideNotePlaceholder()}
+            placeholder={ALERT_RESOURCE_TABLE_OVERRIDE_NOTE_PLACEHOLDER}
             value={props.editingNote()}
             onInput={(e) => props.setEditingNote(e.currentTarget.value)}
           />
@@ -477,7 +478,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                           }
                         }}
                         class="cursor-pointer hover:bg-surface-hover rounded-sm px-1 py-0.5 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400"
-                        title={getAlertResourceTableEditMetricTitle()}
+                        title={ALERT_RESOURCE_TABLE_EDIT_METRIC_TITLE}
                         aria-label={`Edit ${column} threshold for ${resourceLabel()}: ${metricValueText(metric, displayValue(metric))}`}
                       >
                         <MetricValueWithHeat
@@ -698,7 +699,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                     <ActionIconButton
                       onClick={() => props.onRemoveOverride(props.resource.id)}
                       label={`Revert to defaults for ${resourceLabel()}`}
-                      title={getAlertResourceTableRevertToDefaultsLabel()}
+                      title={ALERT_RESOURCE_TABLE_REVERT_TO_DEFAULTS_LABEL}
                       tone="neutral"
                       size="xs"
                     >
