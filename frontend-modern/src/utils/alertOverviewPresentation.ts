@@ -1,23 +1,12 @@
 import { getActiveLocale, t } from '@/i18n';
 import { getAllFilterOptionLabel } from '@/components/shared/filterOptionPresentation';
 
-export const ALERTS_EMPTY_STATE = 'No active alerts';
-export const ALERTS_THRESHOLD_HINT = 'Alerts will appear here when thresholds are exceeded';
-export const ALERT_TIMELINE_LOADING_STATE = 'Loading timeline...';
-export const ALERT_TIMELINE_FILTER_EMPTY_STATE = 'No timeline events match the selected filters.';
-export const ALERT_TIMELINE_EMPTY_STATE = 'No timeline events yet.';
-export const ALERT_TIMELINE_UNAVAILABLE_STATE = 'No incident timeline available.';
-export const ALERT_TIMELINE_FAILURE_STATE = 'Failed to load timeline.';
-export const ALERT_TIMELINE_RETRY_LABEL = 'Retry';
 export const ALERT_HISTORY_SEARCH_PLACEHOLDER = 'Find alerts';
 export const ALERT_HISTORY_EMPTY_STATE = 'No alerts found';
 export const ALERT_HISTORY_EMPTY_DESCRIPTION = 'Try adjusting your filters or check back later';
 export const ALERT_BUCKET_EMPTY_LABEL = 'No alerts';
 export const ALERT_HISTORY_LOADING_STATE = 'Loading alert history...';
 export const ALERT_HISTORY_ALL_TIME_FILTER_LABEL = getAllFilterOptionLabel('time');
-export const ALERT_OVERVIEW_ACKNOWLEDGED_LABEL = 'Acknowledged';
-export const ALERT_OVERVIEW_LAST_24_HOURS_LABEL = 'Triggered (24h)';
-export const ALERT_OVERVIEW_WORKLOAD_OVERRIDES_LABEL = 'Workload Overrides';
 export const ALERTS_PAGE_DEFAULT_TITLE = 'Alerts';
 export const ALERTS_PAGE_OVERVIEW_TITLE = 'Alerts Overview';
 export const ALERTS_PAGE_THRESHOLDS_TITLE = 'Alert Thresholds';

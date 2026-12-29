@@ -8,10 +8,6 @@ import {
   ALERT_HISTORY_EMPTY_STATE,
   ALERT_HISTORY_LOADING_STATE,
   ALERT_HISTORY_SEARCH_PLACEHOLDER,
-  ALERT_OVERVIEW_ACKNOWLEDGED_LABEL,
-  ALERT_OVERVIEW_LAST_24_HOURS_LABEL,
-  ALERT_OVERVIEW_WORKLOAD_OVERRIDES_LABEL,
-  ALERTS_EMPTY_STATE,
   ALERTS_PAGE_DEFAULT_TITLE,
   ALERTS_PAGE_DEFAULT_DESCRIPTION,
   ALERTS_PAGE_DESTINATIONS_TITLE,
@@ -21,13 +17,6 @@ import {
   ALERTS_PAGE_SCHEDULE_TITLE,
   ALERTS_PAGE_THRESHOLDS_DESCRIPTION,
   ALERTS_PAGE_THRESHOLDS_TITLE,
-  ALERT_TIMELINE_EMPTY_STATE,
-  ALERT_TIMELINE_FAILURE_STATE,
-  ALERT_TIMELINE_FILTER_EMPTY_STATE,
-  ALERT_TIMELINE_LOADING_STATE,
-  ALERT_TIMELINE_RETRY_LABEL,
-  ALERT_TIMELINE_UNAVAILABLE_STATE,
-  ALERTS_THRESHOLD_HINT,
   getAlertOverviewAcknowledgedBadgeClass,
   getAlertOverviewAcknowledgedBadgeLabel,
   getAlertOverviewAcknowledgedNotification,
@@ -116,8 +105,6 @@ describe('alertOverviewPresentation', () => {
   });
 
   it('returns canonical alert overview empty-state copy', () => {
-    expect(ALERTS_EMPTY_STATE).toBe('No active alerts');
-    expect(ALERTS_THRESHOLD_HINT).toBe('Alerts will appear here when thresholds are exceeded');
     expect(getAlertListEmptyState(true)).toBe('No active alerts');
     expect(getAlertListEmptyState(false)).toBe('No unacknowledged alerts');
     expect(getAlertOverviewEmptyState()).toEqual({
@@ -142,9 +129,6 @@ describe('alertOverviewPresentation', () => {
   });
 
   it('returns canonical alert overview stat labels', () => {
-    expect(ALERT_OVERVIEW_ACKNOWLEDGED_LABEL).toBe('Acknowledged');
-    expect(ALERT_OVERVIEW_LAST_24_HOURS_LABEL).toBe('Triggered (24h)');
-    expect(ALERT_OVERVIEW_WORKLOAD_OVERRIDES_LABEL).toBe('Workload Overrides');
     expect(getAlertOverviewStatsLabels()).toEqual({
       last24Hours: 'Triggered (24h)',
       acknowledged: 'Acknowledged',
@@ -252,25 +236,17 @@ describe('alertOverviewPresentation', () => {
   });
 
   it('returns canonical incident timeline state copy', () => {
-    expect(ALERT_TIMELINE_LOADING_STATE).toBe('Loading timeline...');
-    expect(ALERT_TIMELINE_FILTER_EMPTY_STATE).toBe(
-      'No timeline events match the selected filters.',
-    );
-    expect(ALERT_TIMELINE_EMPTY_STATE).toBe('No timeline events yet.');
-    expect(ALERT_TIMELINE_UNAVAILABLE_STATE).toBe('No incident timeline available.');
-    expect(ALERT_TIMELINE_FAILURE_STATE).toBe('Failed to load timeline.');
-    expect(ALERT_TIMELINE_RETRY_LABEL).toBe('Retry');
-    expect(getAlertTimelineLoadingState()).toEqual({ text: ALERT_TIMELINE_LOADING_STATE });
+    expect(getAlertTimelineLoadingState()).toEqual({ text: 'Loading timeline...' });
     expect(getAlertTimelineFilterEmptyState()).toEqual({
-      text: ALERT_TIMELINE_FILTER_EMPTY_STATE,
+      text: 'No timeline events match the selected filters.',
     });
-    expect(getAlertTimelineEmptyState()).toEqual({ text: ALERT_TIMELINE_EMPTY_STATE });
+    expect(getAlertTimelineEmptyState()).toEqual({ text: 'No timeline events yet.' });
     expect(getAlertTimelineUnavailableState()).toEqual({
-      text: ALERT_TIMELINE_UNAVAILABLE_STATE,
+      text: 'No incident timeline available.',
     });
     expect(getAlertTimelineFailureState()).toEqual({
-      text: ALERT_TIMELINE_FAILURE_STATE,
-      actionLabel: ALERT_TIMELINE_RETRY_LABEL,
+      text: 'Failed to load timeline.',
+      actionLabel: 'Retry',
     });
     expect(getAlertTimelineHeading()).toBe('Incident');
     expect(getAlertTimelineAcknowledgedLabel()).toBe('acknowledged');

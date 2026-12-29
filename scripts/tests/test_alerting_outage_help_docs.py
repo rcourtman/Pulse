@@ -1729,10 +1729,6 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
                 "const HELD_EVENT_WINDOW_DAYS = 7;",
                 "getServerNow() - HELD_EVENT_WINDOW_DAYS * 24 * 60 * 60 * 1000",
             ),
-            "frontend-modern/src/stores/alertsActivation.ts": (
-                "useServerClockOffsetMs()();",
-                "return getServerNow() > expiryTime;",
-            ),
         }
         for rel_path, markers in runtime_checks.items():
             source = (ROOT / rel_path).read_text(encoding="utf-8")

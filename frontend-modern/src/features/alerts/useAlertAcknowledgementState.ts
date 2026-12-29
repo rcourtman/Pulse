@@ -34,6 +34,7 @@ interface UseAlertAcknowledgementStateProps {
   // this view, so a remounted overview neither resends an alert in flight nor
   // shows it idle, and the request that carries an alert reports its outcome.
   acknowledgementRequests: AlertAcknowledgementRequests;
+  refreshDeliveryDiagnoses?: () => Promise<void>;
   allowRestore?: boolean;
 }
 
@@ -74,6 +75,7 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
     });
 
     if (successes.length > 0) {
+      void props.refreshDeliveryDiagnoses?.();
       notificationStore.success(getAlertOverviewBulkAcknowledgedNotification(successes.length));
     }
 
@@ -104,25 +106,22 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
     try {
       if (wasAcknowledged) {
         await AlertsAPI.unacknowledge(alertIdentifier);
-        // A response from an ended alert scope neither writes nor reports.
-        if (requests.isCurrent(request)) {
-          props.updateAlert(alertIdentifier, {
-            acknowledged: false,
-            ackTime: undefined,
-            ackUser: undefined,
-          });
-          notificationStore.success(getAlertOverviewRestoredNotification());
-        }
       } else {
         await AlertsAPI.acknowledge(alertIdentifier);
-        if (requests.isCurrent(request)) {
-          props.updateAlert(alertIdentifier, {
-            acknowledged: true,
-            ackTime: new Date(getServerNow()).toISOString(),
-            ackUser: undefined,
-          });
-          notificationStore.success(getAlertOverviewAcknowledgedNotification());
-        }
+      }
+      // A response from an ended alert scope neither writes nor reports.
+      if (requests.isCurrent(request)) {
+        props.updateAlert(alertIdentifier, {
+          acknowledged: !wasAcknowledged,
+          ackTime: wasAcknowledged ? undefined : new Date(getServerNow()).toISOString(),
+          ackUser: undefined,
+        });
+        void props.refreshDeliveryDiagnoses?.();
+        notificationStore.success(
+          wasAcknowledged
+            ? getAlertOverviewRestoredNotification()
+            : getAlertOverviewAcknowledgedNotification(),
+        );
       }
     } catch (error) {
       logger.error(`Failed to ${wasAcknowledged ? 'unacknowledge' : 'acknowledge'} alert:`, error);

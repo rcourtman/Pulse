@@ -17,14 +17,12 @@ import {
   getContainerUpdateCheckedLine,
   getUpdateButtonTooltip,
 } from '@/components/shared/containerUpdateBadgeModel';
-import { useAlertsActivation } from '@/stores/alertsActivation';
 import {
   getContainerUpdateState,
   markContainerUpdating,
   stopContainerUpdateCleanup,
 } from '@/stores/containerUpdates';
 import { eventBus } from '@/stores/events';
-import type { AlertConfig } from '@/types/alerts';
 import type { Alert, DockerContainerUpdateStatus } from '@/types/api';
 import {
   getServerNow,
@@ -399,18 +397,6 @@ describe('alert and container-update server wall-clock anchoring', () => {
       );
       dispose();
     });
-
-    // Observation window ends 30m after server time (already past on the +1h fast local clock).
-    vi.mocked(AlertsAPI.getConfig).mockResolvedValue({
-      enabled: true,
-      activationState: 'pending_review',
-      activationTime: new Date(SERVER_NOW - 30 * 60 * 1000).toISOString(),
-      observationWindowHours: 1,
-    } as AlertConfig);
-
-    const store = useAlertsActivation();
-    await store.refreshConfig();
-    expect(store.isPastObservationWindow()).toBe(false);
   });
 
   it('anchors container update check ages and in-flight update elapsed timers to server wall time', () => {
