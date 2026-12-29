@@ -8189,6 +8189,63 @@ func TestAgentReportsPreserveExplicitDiskIncludes(t *testing.T) {
 	})
 }
 
+func TestAgentReportsFilterFreeBSDNullfsUnlessExplicitlyIncluded(t *testing.T) {
+	t.Parallel()
+	const rootBytes = int64(85 * 1024 * 1024 * 1024)
+	disks := []agentshost.Disk{
+		{Device: "/dev/ada0p2", Mountpoint: "/", Filesystem: "ufs", Type: "ufs", TotalBytes: rootBytes, UsedBytes: 12 * 1024 * 1024 * 1024},
+		{Device: "/lib", Mountpoint: "/var/unbound/lib", Filesystem: "nullfs", Type: "nullfs", TotalBytes: rootBytes, UsedBytes: 12 * 1024 * 1024 * 1024},
+		{Device: "/usr/local/lib/python3.13", Mountpoint: "/var/unbound/usr/local/lib/python3.13", Filesystem: "nullfs", Type: "nullfs", TotalBytes: rootBytes, UsedBytes: 12 * 1024 * 1024 * 1024},
+		{Device: "/usr/local/share", Mountpoint: "/var/unbound/share", Filesystem: "nullfs", Type: "nullfs", TotalBytes: rootBytes, UsedBytes: 12 * 1024 * 1024 * 1024, ExplicitlyIncluded: true},
+	}
+	check := func(t *testing.T, got []models.Disk) {
+		t.Helper()
+		if len(got) != 2 {
+			t.Fatalf("accepted disks = %+v, want root and explicitly included nullfs only", got)
+		}
+		if got[0].Mountpoint != "/" || got[0].Total != rootBytes {
+			t.Fatalf("root disk = %+v", got[0])
+		}
+		if got[1].Mountpoint != "/var/unbound/share" || got[1].Type != "nullfs" {
+			t.Fatalf("explicitly included nullfs disk = %+v", got[1])
+		}
+	}
+	t.Run("host", func(t *testing.T) {
+		m := newTestMonitor(t)
+		host, err := m.ApplyHostReport(agentshost.Report{
+			Agent: agentshost.AgentInfo{ID: "opnsense-host", IntervalSeconds: 30},
+			Host:  agentshost.HostInfo{ID: "opnsense-machine", Hostname: "opnsense"},
+			Disks: disks, Timestamp: time.Now().UTC(),
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, host.Disks)
+	})
+	t.Run("docker", func(t *testing.T) {
+		m := newTestMonitor(t)
+		host, err := m.ApplyDockerReport(agentsdocker.Report{
+			Agent:     agentsdocker.AgentInfo{ID: "opnsense-docker", IntervalSeconds: 30},
+			Host:      agentsdocker.HostInfo{MachineID: "opnsense-docker-machine", Hostname: "opnsense-docker", Disks: disks},
+			Timestamp: time.Now().UTC(),
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, host.Disks)
+	})
+	t.Run("qga", func(t *testing.T) {
+		summary := (&Monitor{}).summarizeVMFSInfo("pve", proxmox.ClusterResource{}, []proxmox.VMFileSystem{
+			{Mountpoint: "/", Type: "ufs", Disk: "/dev/ada0p2", TotalBytes: uint64(rootBytes), UsedBytes: 12 * 1024 * 1024 * 1024},
+			{Mountpoint: "/var/unbound/lib", Type: "nullfs", Disk: "/lib", TotalBytes: uint64(rootBytes), UsedBytes: 12 * 1024 * 1024 * 1024},
+			{Mountpoint: "/var/unbound/usr/local/lib/python3.13", Type: "nullfs", Disk: "/usr/local/lib/python3.13", TotalBytes: uint64(rootBytes), UsedBytes: 12 * 1024 * 1024 * 1024},
+		})
+		if summary.totalBytes != uint64(rootBytes) || len(summary.individualDisks) != 1 || summary.individualDisks[0].Mountpoint != "/" {
+			t.Fatalf("QGA nullfs summary = %+v, want only root capacity", summary)
+		}
+	})
+}
+
 // Issue #1966: read-side registry rebuilds re-run the unified metric sync as
 // often as every two seconds, so one poll observation was re-written many
 // times between polls. The store upserts on (resource, metric, tier,
