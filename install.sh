@@ -6178,9 +6178,6 @@ create_marker_file() {
 }
 
 print_completion() {
-    local IP=$(hostname -I | awk '{print $1}')
-    
-    # Get the port from the service file or use default
     local PORT
     PORT=$(current_frontend_port)
     
@@ -6188,9 +6185,13 @@ print_completion() {
     print_header
     print_success "Pulse installation completed!"
     echo
-    local PULSE_URL="http://${IP}:${PORT}"
-
-    echo -e "${GREEN}Access Pulse at:${NC} ${PULSE_URL}"
+    if [[ "${1:-}" == existing ]]; then
+        # A proxy or an explicit bind address can make the host's first IP unusable.
+        print_info "Keep using your usual Pulse address. The server uses port $PORT."
+    else
+        local IP=$(hostname -I | awk '{print $1}')
+        echo -e "${GREEN}Access Pulse at:${NC} http://${IP}:${PORT}"
+    fi
     echo
     echo -e "${YELLOW}Quick commands:${NC}"
     echo "  systemctl status $SERVICE_NAME    - Check status"
@@ -6342,7 +6343,7 @@ main() {
 
             start_pulse || return 1
             create_marker_file
-            print_completion
+            print_completion existing
             exit 0
         fi
         # If a specific version was requested, just update to it
@@ -6391,7 +6392,7 @@ main() {
 
             start_pulse || return 1
             create_marker_file
-            print_completion
+            print_completion existing
             return 0
         fi
         
@@ -6630,7 +6631,7 @@ main() {
                 
                 start_pulse || return 1
                 create_marker_file
-                print_completion
+                print_completion existing
                 exit 0
                 ;;
             reinstall)
@@ -6662,7 +6663,7 @@ main() {
                 
                 start_pulse || return 1
                 create_marker_file
-                print_completion
+                print_completion existing
                 exit 0
                 ;;
             remove)

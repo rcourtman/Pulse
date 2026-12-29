@@ -3162,6 +3162,41 @@ echo CONTINUED
 	}
 }
 
+func TestRootInstallCompletionKeepsExistingAddress(t *testing.T) {
+	// The server listens on loopback behind a proxy. The first host IP
+	// cannot tell the installer where the owner reaches Pulse.
+	script := `
+set -euo pipefail
+GREEN= YELLOW= NC= SERVICE_NAME=pulse
+hostname() { echo 192.0.2.10; }
+current_frontend_port() { echo 17822; }
+print_header() { :; }
+print_success() { :; }
+print_info() { echo "$1"; }
+print_auto_update_status() { :; }
+build_printed_management_command() { echo /bin/update; }
+` + extractRootInstallShellFunction(t, "print_completion") + `
+print_completion "$@"
+`
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("bash", append([]string{"-c", script, "bash"}, args...)...)
+		cmd.Env = append(os.Environ(), "CONFIG_DIR="+t.TempDir())
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("print_completion: %v\n%s", err, out)
+		}
+		return string(out)
+	}
+	if got := run("existing"); strings.Contains(got, "192.0.2.10") ||
+		!strings.Contains(got, "usual Pulse address") || !strings.Contains(got, "port 17822") {
+		t.Fatalf("upgrade should keep the owner's address and report the server port:\n%s", got)
+	}
+	if got := run(); !strings.Contains(got, "http://192.0.2.10:17822") {
+		t.Fatalf("fresh install lost its address:\n%s", got)
+	}
+}
+
 func TestRootInstallCompletionShowsTheEffectivePort(t *testing.T) {
 	run := func(environment, envFile string) string {
 		t.Helper()

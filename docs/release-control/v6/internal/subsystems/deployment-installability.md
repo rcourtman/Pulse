@@ -10730,6 +10730,10 @@ shows the port is taken, the output names the effective port and the drop-in
 that changes it. `current_frontend_port` reads the data directory's `.env`,
 then the unit's effective environment, so drop-ins are honoured.
 
+After an upgrade or reinstall, show the server port and tell the owner to
+keep using their usual address. The first host IP can be unreachable when
+Pulse listens only on loopback behind a proxy. Fresh installs still show a URL.
+
 `install_dependencies` leaves apt alone when every tool is present, does not
 stop on a failed index refresh, and prints apt's own error when the packages
 cannot be installed. `build_printed_management_command` never repeats an
