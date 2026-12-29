@@ -74,6 +74,18 @@ type AlertDeliveryDiagnosis struct {
 	SuppressedUntil         *time.Time `json:"suppressedUntil,omitempty"`
 }
 
+func (m *Manager) suppressionWindowActiveNoLock(trackingKey string, now time.Time) bool {
+	return now.Before(m.suppressedUntil[trackingKey]) && (!m.flappingActive[trackingKey] || m.config.FlappingEnabled)
+}
+
+func (m *Manager) checkSuppressionCooldownNoLock(trackingKey string, now time.Time) bool {
+	if now.Before(m.suppressedUntil[trackingKey]) {
+		return true
+	}
+	m.expireSuppressionNoLock(trackingKey, now)
+	return false
+}
+
 // checkFlappingLocked detects alert flapping and returns whether the alert
 // should be suppressed and whether this call is the first transition into
 // the flapping state for the current cooldown window. justTransitioned is
@@ -90,22 +102,13 @@ func (m *Manager) checkFlappingLocked(trackingKey string) (suppress bool, justTr
 		return false, false
 	}
 
-	now := time.Now()
+	now := m.policyNow()
 	windowDuration := time.Duration(m.config.FlappingWindowSeconds) * time.Second
 
-	// Honour an active cooldown before anything else. The cooldown recorded
-	// below used to be write-only on this path: suppression was decided purely
-	// by the sliding-window count, so it ended the moment the count dipped
-	// under the threshold instead of holding for FlappingCooldownMinutes. A
-	// resource oscillating just under the threshold rate was therefore never
-	// damped at all, while the flapping postmortem told the operator that
-	// notifications had been suppressed for the configured cooldown and
-	// suggested raising a value that changed nothing.
-	if until, cooling := m.suppressedUntil[trackingKey]; cooling {
-		if now.Before(until) {
-			return true, false
-		}
-		m.expireSuppressionNoLock(trackingKey, now)
+	// Honour an active cooldown before anything else so suppression holds for
+	// FlappingCooldownMinutes even after the sliding-window count dips.
+	if m.checkSuppressionCooldownNoLock(trackingKey, now) {
+		return true, false
 	}
 
 	// Record this state change. dispatchAlert reaches here once per firing of
@@ -172,14 +175,7 @@ func (m *Manager) checkFlappingForDispatchLocked(trackingKey string, alert *Aler
 		return false, false
 	}
 	if alert != nil && alert.flappingCounted {
-		if until, cooling := m.suppressedUntil[trackingKey]; cooling {
-			now := time.Now()
-			if now.Before(until) {
-				return true, false
-			}
-			m.expireSuppressionNoLock(trackingKey, now)
-		}
-		return false, false
+		return m.checkSuppressionCooldownNoLock(trackingKey, m.policyNow()), false
 	}
 	if alert != nil {
 		alert.flappingCounted = true
@@ -481,16 +477,16 @@ func (m *Manager) sendHeldNotifications() {
 	if !m.config.Enabled || m.config.ActivationState != ActivationActive {
 		return
 	}
-	now := time.Now()
+	now := m.policyNow()
 	for _, alert := range m.activeAlerts {
 		if alert == nil || !alert.NotificationHeld || alert.Acknowledged || awaitsMetricReading(alert) {
 			continue
 		}
-		if _, snoozed := alertSnoozeUntil(alert, m.policyNow()); snoozed || m.answeredByRequestNoLock(alert) {
+		if _, snoozed := alertSnoozeUntil(alert, now); snoozed || m.answeredByRequestNoLock(alert) {
 			continue
 		}
 		trackingKey := canonicalTrackingKeyForAlert(alert)
-		if now.Before(m.suppressedUntil[trackingKey]) && (!m.flappingActive[trackingKey] || m.config.FlappingEnabled) {
+		if m.suppressionWindowActiveNoLock(trackingKey, now) {
 			continue
 		}
 		if !m.checkRateLimit(trackingKey) {
@@ -1030,25 +1026,21 @@ func (m *Manager) ShouldSuppressNotification(alert *Alert) bool {
 	if m.awaitsBackupRevalidationNoLock(alert) {
 		return true
 	}
-	if _, snoozed := alertSnoozeUntil(alert, m.policyNow()); snoozed {
+	now := m.policyNow()
+	if _, snoozed := alertSnoozeUntil(alert, now); snoozed ||
+		isSupportedInfrastructureSymptom(alert) ||
+		isMonitorOnlyAlert(alert) ||
+		m.answeredByRequestNoLock(alert) ||
+		m.suppressionWindowActiveNoLock(canonicalTrackingKeyForAlert(alert), now) {
 		clearQuietHoursNotificationReplay(alert)
 		return true
 	}
-	if isSupportedInfrastructureSymptom(alert) {
-		clearQuietHoursNotificationReplay(alert)
-		return true
-	}
-
-	if suppressed, reason := m.operatorSuppressionForAlertNoLock(alert, time.Now().UTC()); suppressed {
+	if suppressed, reason := m.operatorSuppressionForAlertNoLock(alert, now.UTC()); suppressed {
 		clearQuietHoursNotificationReplay(alert)
 		diagnostics.add("Notification suppressed by resource monitoring policy", log.Debug().
 			Str("alertID", alert.ID).
 			Str("type", alert.Type).
 			Str("operatorPolicy", reason))
-		return true
-	}
-	if isMonitorOnlyAlert(alert) {
-		clearQuietHoursNotificationReplay(alert)
 		return true
 	}
 
@@ -1089,12 +1081,13 @@ func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 			Str("type", alert.Type))
 		return true
 	}
-	if _, snoozed := alertSnoozeUntil(alert, m.policyNow()); snoozed {
+	now := m.policyNow()
+	if _, snoozed := alertSnoozeUntil(alert, now); snoozed {
 		clearQuietHoursNotificationReplay(alert)
 		diagnostics.add("Recovery notification suppressed for snoozed alert", log.Debug().Str("alertID", alert.ID))
 		return true
 	}
-	if suppressed, reason := m.operatorSuppressionForAlertNoLock(alert, time.Now().UTC()); suppressed {
+	if suppressed, reason := m.operatorSuppressionForAlertNoLock(alert, now.UTC()); suppressed {
 		clearQuietHoursNotificationReplay(alert)
 		if reason == "operator_maintenance" && !isMonitorOnlyAlert(alert) {
 			if alert.Metadata == nil {
@@ -1135,18 +1128,7 @@ func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 // Level-escalation re-notifications are handled separately at the call site.
 // Returns true if a notification should be sent, false otherwise.
 func (m *Manager) shouldNotifyAfterCooldown(alert *Alert) bool {
-	if alert.LastNotified == nil {
-		return true
-	}
-
-	if m.config.Schedule.Cooldown <= 0 {
-		return false
-	}
-
-	cooldownDuration := time.Duration(m.config.Schedule.Cooldown) * time.Minute
-	timeSinceLastNotification := time.Since(*alert.LastNotified)
-
-	return timeSinceLastNotification >= cooldownDuration
+	return m.cooldownAllowsDeliveryLocked(alert, time.Now())
 }
 
 // DiagnoseAlertDelivery reports the current notification policy outcome for
@@ -1431,7 +1413,7 @@ func (m *Manager) checkRateLimit(alertID string) bool {
 		return true
 	}
 
-	now := time.Now()
+	now := m.policyNow()
 	cutoff := now.Add(-1 * time.Hour)
 
 	// Clean old entries and count recent alerts
