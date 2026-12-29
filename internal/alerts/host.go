@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -140,10 +141,8 @@ func (m *Manager) resolveHostThresholdsNoLock(hostID, linkedNodeID, linkedVMID, 
 	return base
 }
 
-// hostThresholdOverrideNoLock returns the first override in the host-agent
-// resolution chain (host, linked node, linked guest), mirroring
-// resolveHostThresholdsNoLock's precedence. Callers must hold m.mu.
-func (m *Manager) hostThresholdOverrideNoLock(hostID, linkedNodeID, linkedVMID, linkedContainerID string) (ThresholdConfig, bool) {
+// machineOverrideNoLock looks up the machine's own row before link inheritance.
+func (m *Manager) machineOverrideNoLock(hostID string) (ThresholdConfig, bool) {
 	if hostID = strings.TrimSpace(hostID); hostID != "" {
 		// Prefer the Machine-scoped key ("agent:<hostID>") before legacy bare
 		// keys so Machine and Docker host overrides stay independent when both
@@ -163,11 +162,31 @@ func (m *Manager) hostThresholdOverrideNoLock(hostID, linkedNodeID, linkedVMID, 
 			}
 		}
 	}
+	return ThresholdConfig{}, false
+}
 
+// CPU and memory are handed to the reporting agent individually. An unrelated
+// machine edit must not hide the node limit when CheckNode releases that metric.
+// Other policies (including per-filesystem and guest settings) keep whole-row
+// precedence. Callers must hold m.mu.
+func (m *Manager) hostThresholdOverrideNoLock(hostID, linkedNodeID, linkedVMID, linkedContainerID string) (ThresholdConfig, bool) {
+	machine, hasMachine := m.machineOverrideNoLock(hostID)
+	if hasMachine && (machine.Disabled || (machine.CPU != nil && machine.Memory != nil)) {
+		return machine, true
+	}
 	if linkedNodeID = strings.TrimSpace(linkedNodeID); linkedNodeID != "" {
-		if override, exists := m.thresholdOverrideForResourceNoLock(linkedNodeID); exists {
-			return override, true
+		if node, ok := m.thresholdOverrideForResourceNoLock(linkedNodeID); ok {
+			if !hasMachine {
+				return node, true
+			}
+			if !node.Disabled {
+				machine.CPU = cmp.Or(machine.CPU, node.CPU)
+				machine.Memory = cmp.Or(machine.Memory, node.Memory)
+			}
 		}
+	}
+	if hasMachine {
+		return machine, true
 	}
 
 	if linkedVMID = strings.TrimSpace(linkedVMID); linkedVMID != "" {
