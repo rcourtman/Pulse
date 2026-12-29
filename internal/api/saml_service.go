@@ -505,9 +505,9 @@ func (s *SAMLService) initServiceProviderLocked() error {
 		ForceAuthn:        &forceAuthn,
 		// SOAP artifact resolution reaches the ArtifactResolutionService
 		// the IdP metadata names, so it keeps the SSO outbound boundary of
-		// the metadata fetch. crewjam/saml v0.6.3 also requires an https
+		// the metadata fetch. crewjam/saml v0.6.5 also requires an https
 		// endpoint (AllowInsecureSOAPEndpoints stays false) and follows no
-		// redirect off https.
+		// redirects on SOAP exchanges.
 		HTTPClient: s.httpClient,
 	}
 
@@ -814,7 +814,7 @@ func (s *SAMLService) AllowsIDPInitiated() bool {
 // content answers no request) is accepted in any browser and returns to its
 // posted RelayState, as before request binding existed. A Response that does
 // answer a request must still answer an unexpired AuthnRequest from
-// MakeAuthRequest (crewjam/saml v0.6.3 refuses any other InResponseTo), and it
+// MakeAuthRequest (crewjam/saml v0.6.5 refuses any other InResponseTo), and it
 // spends that request and returns to the path recorded with it, so a solicited
 // Response completes at most once and cannot be replayed as an unsolicited
 // one. The IdP's cross-site POST withholds the login cookie and this mode has
@@ -856,6 +856,13 @@ func (s *SAMLService) ProcessResponse(r *http.Request, browserKey string) (*SAML
 	assertion, err := sp.ParseResponse(r, possibleRequestIDs)
 	if err != nil {
 		return nil, relayState, fmt.Errorf("failed to validate saml response: %w", err)
+	}
+	// crewjam/saml v0.6.5 allows an assertion whose Subject omits NameID
+	// (SAML Core §2.4.1), while Pulse requires a stable NameID principal.
+	// Refuse before spending the browser's AuthnRequest so the redirect code
+	// and audit reason stay consistent.
+	if assertion == nil || assertion.Subject == nil || assertion.Subject.NameID == nil || strings.TrimSpace(assertion.Subject.NameID.Value) == "" {
+		return nil, relayState, fmt.Errorf("failed to validate saml response: %w", errSAMLMissingSubject)
 	}
 
 	// Completion is not permission to revive a replaced verifier. Rebinding

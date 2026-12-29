@@ -10014,8 +10014,12 @@ reviewed `internal/api` migration and its own proof. This is review isolation,
 not a pin or ignore: the `internal/api` migration to v0.6.3 (Dependabot
 PR #7187's module update with `ParseLogoutResponse`, the SSO outbound client
 for SOAP and the stricter IdP-initiated binding described in
-`api-contracts.md`) moves it, and `go-security` still proposes any advisory
-fix.
+`api-contracts.md`) moved it, and the subsequent v0.6.5 migration (superseding
+Dependabot PR #7757, adding indirect `code.dny.dev/ssrf v0.3.0` while keeping
+Pulse's explicit SSO outbound HTTP client on `ServiceProvider.HTTPClient`)
+enforces `ArtifactResponse` `<Issuer>` in test fixtures and preserves Pulse's
+non-blank `NameID` requirement before spending `AuthnRequest`s; `go-security`
+still proposes any advisory fix.
 
 `k8s.io/*` minor/patch proposals (`k8s.io/api`, `k8s.io/apimachinery`,
 `k8s.io/client-go`) likewise sit together in `go-kubernetes` and are excluded

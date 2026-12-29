@@ -39,7 +39,8 @@ func newSAMLHeldArtifact(t *testing.T, allowIDPInitiated bool) *samlHeldArtifact
 	release := make(chan struct{})
 	var once sync.Once
 	f.release = func() { once.Do(func() { close(release) }) }
-	// crewjam/saml v0.6.3 sends ArtifactResolve only to an https endpoint.
+	// crewjam/saml v0.6.5 sends ArtifactResolve only to an https endpoint and
+	// requires the ArtifactResponse to carry the IdP's Issuer (saml-profiles §5.4.2).
 	// The metadata stays on plain http, which the SSO fetch boundary allows.
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Path != "/artifact" || req.Method != http.MethodPost {
@@ -73,7 +74,7 @@ func newSAMLHeldArtifact(t *testing.T, allowIDPInitiated bool) *samlHeldArtifact
 		w.Header().Set("Content-Type", "text/xml")
 		// crewjam permits an unsigned outer ArtifactResponse only when its
 		// embedded Response/Assertion passes the ordinary signature checks.
-		_, _ = fmt.Fprintf(w, `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><samlp:ArtifactResponse xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="fixture-artifact-response" InResponseTo="%s" Version="2.0" IssueInstant="%s"><samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>%s</samlp:ArtifactResponse></soap:Body></soap:Envelope>`, envelope.Body.Resolve.ID, time.Now().UTC().Format(time.RFC3339Nano), f.response)
+		_, _ = fmt.Fprintf(w, `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><samlp:ArtifactResponse xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="fixture-artifact-response" InResponseTo="%s" Version="2.0" IssueInstant="%s"><saml:Issuer>%s</saml:Issuer><samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>%s</samlp:ArtifactResponse></soap:Body></soap:Envelope>`, envelope.Body.Resolve.ID, time.Now().UTC().Format(time.RFC3339Nano), samlManualCertTestIdPEntityID, f.response)
 	}))
 	t.Cleanup(server.Close)
 	t.Cleanup(f.release)

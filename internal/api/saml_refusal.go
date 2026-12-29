@@ -9,6 +9,11 @@ import (
 
 const samlMissingSubjectReason = "the assertion has no NameID"
 
+// errSAMLMissingSubject marks a verified SAML assertion whose Subject omits a
+// usable NameID. crewjam/saml v0.6.5 allows assertions without a NameID
+// (SAML Core §2.4.1), whereas Pulse requires a stable NameID principal.
+var errSAMLMissingSubject = errors.New(samlMissingSubjectReason)
+
 // samlRefusalReasons names each check a SAML response can fail. The order
 // matters: an error can carry several kinds, and the first match is reported.
 var samlRefusalReasons = []struct {
@@ -55,10 +60,13 @@ func samlRefusalReason(err error) string {
 }
 
 // isSAMLMissingSubject reports whether the assertion was refused for naming no
-// user. crewjam gives that no kind of its own, so its wording is matched too;
-// if the wording changes, sign-in falls back to the general message.
+// user. Pulse enforces a non-blank NameID with errSAMLMissingSubject; the
+// crewjam wording match stays as a fallback when crewjam refuses a missing Subject.
 func isSAMLMissingSubject(err error) bool {
 	cause := samlRefusalCause(err)
+	if errors.Is(cause, errSAMLMissingSubject) {
+		return true
+	}
 	return errors.Is(cause, saml.ErrMissingElement) &&
 		(strings.Contains(cause.Error(), "assertion Subject has no BaseID, NameID or EncryptedID") ||
 			strings.Contains(cause.Error(), "assertion has no Subject"))

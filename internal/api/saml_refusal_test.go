@@ -27,6 +27,11 @@ func TestSAMLRefusalNamesTheCause(t *testing.T) {
 			code:   "missing_subject",
 			reason: samlMissingSubjectReason,
 		},
+		"blank NameID": {
+			edit:   func(a *saml.Assertion) { a.Subject.NameID.Value = "   " },
+			code:   "missing_subject",
+			reason: samlMissingSubjectReason,
+		},
 		"another audience": {
 			edit: func(a *saml.Assertion) {
 				a.Conditions.AudienceRestrictions = []saml.AudienceRestriction{{Audience: saml.Audience{Value: private}}}
@@ -57,6 +62,9 @@ func TestSAMLRefusalNamesTheCause(t *testing.T) {
 			if want := "/?saml=error&saml_error=" + tc.code; rec.Header().Get("Location") != want {
 				t.Fatalf("location = %q, want %q", rec.Header().Get("Location"), want)
 			}
+			if _, ok := samlLoginRequests(service)[requestID]; !ok {
+				t.Fatal("refused response spent the browser's AuthnRequest")
+			}
 			var details string
 			for _, event := range logger.events {
 				if event.EventType == "saml_login" {
@@ -73,6 +81,9 @@ func TestSAMLRefusalNamesTheCause(t *testing.T) {
 			_, _, err := service.ProcessResponse(samlTestACSRequest(service, form), sessionHash(token))
 			if err == nil {
 				t.Fatal("response was accepted")
+			}
+			if _, ok := samlLoginRequests(service)[requestID]; !ok {
+				t.Fatal("refused ProcessResponse spent the browser's AuthnRequest")
 			}
 			if got := samlRefusalReason(err); got != tc.reason {
 				t.Fatalf("reason = %q, want %q", got, tc.reason)
