@@ -47,8 +47,6 @@ describe('Alert schedule sections', () => {
           { key: 'storage', label: 'Storage', description: 'Disk alerts' },
           { key: 'offline', label: 'Offline', description: 'Connectivity alerts' },
         ]}
-        weekdaysOnly={true}
-        weekendsOnly={false}
         setQuietHoursEnabled={vi.fn()}
         setQuietHoursStart={vi.fn()}
         setQuietHoursEnd={vi.fn()}
@@ -108,8 +106,6 @@ describe('Alert schedule sections', () => {
         quietHourSuppressOptions={[
           { key: 'performance', label: 'Performance', description: 'CPU and memory alerts' },
         ]}
-        weekdaysOnly={false}
-        weekendsOnly={false}
         setQuietHoursEnabled={vi.fn()}
         setQuietHoursStart={vi.fn()}
         setQuietHoursEnd={vi.fn()}
@@ -202,7 +198,6 @@ describe('Alert schedule sections', () => {
         escalation={escalation}
         setEscalationEnabled={vi.fn()}
         setEscalationAfter={vi.fn()}
-        setEscalationNotify={vi.fn()}
         destinations={[
           { id: 'email', label: 'Email', kind: 'email', enabled: true },
           { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: false },
@@ -268,8 +263,6 @@ describe('Alert schedule sections', () => {
         quietHourSuppressOptions={[
           { key: 'performance', label: 'Performance', description: 'CPU and memory alerts' },
         ]}
-        weekdaysOnly={true}
-        weekendsOnly={false}
         setQuietHoursEnabled={vi.fn()}
         setQuietHoursStart={vi.fn()}
         setQuietHoursEnd={vi.fn()}
@@ -301,7 +294,6 @@ describe('Alert schedule sections', () => {
           }}
           setEscalationEnabled={vi.fn()}
           setEscalationAfter={vi.fn()}
-          setEscalationNotify={vi.fn()}
           destinations={[{ id: 'email', label: 'Email', kind: 'email', enabled: true }]}
           setEscalationDestinationIds={vi.fn()}
           setEscalationRepeatCritical={vi.fn()}
@@ -353,7 +345,6 @@ describe('Alert schedule sections', () => {
           }}
           setEscalationEnabled={vi.fn()}
           setEscalationAfter={vi.fn()}
-          setEscalationNotify={vi.fn()}
           destinations={[]}
           setEscalationDestinationIds={vi.fn()}
           setEscalationRepeatCritical={vi.fn()}
@@ -387,7 +378,6 @@ describe('Alert schedule sections', () => {
           }}
           setEscalationEnabled={vi.fn()}
           setEscalationAfter={vi.fn()}
-          setEscalationNotify={vi.fn()}
           destinations={[
             { id: 'email', label: 'Email', kind: 'email', enabled: false },
             { id: 'webhook:pager', label: 'Pager', kind: 'webhook', enabled: true },
@@ -471,7 +461,6 @@ describe('Alert schedule sections', () => {
         }}
         setEscalationEnabled={vi.fn()}
         setEscalationAfter={setEscalationAfter}
-        setEscalationNotify={vi.fn()}
         destinations={[
           { id: 'email', label: 'Email', kind: 'email', enabled: false },
           { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: false },
@@ -535,8 +524,6 @@ describe('Alert schedule sections', () => {
           quietHourSuppressOptions={[
             { key: 'performance', label: 'Performance', description: 'CPU and memory alerts' },
           ]}
-          weekdaysOnly={true}
-          weekendsOnly={false}
           setQuietHoursEnabled={vi.fn()}
           setQuietHoursStart={vi.fn()}
           setQuietHoursEnd={vi.fn()}
@@ -584,7 +571,6 @@ describe('Alert schedule sections', () => {
         }}
         setEscalationEnabled={vi.fn()}
         setEscalationAfter={vi.fn()}
-        setEscalationNotify={vi.fn()}
         destinations={[]}
         destinationsAvailable={false}
         setEscalationDestinationIds={vi.fn()}
@@ -626,7 +612,6 @@ describe('Alert schedule sections', () => {
           }}
           setEscalationEnabled={vi.fn()}
           setEscalationAfter={vi.fn()}
-          setEscalationNotify={vi.fn()}
           destinations={[
             { id: 'email', label: 'Email', kind: 'email', enabled: false },
             { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: true },
@@ -689,7 +674,6 @@ describe('Alert schedule sections', () => {
         }}
         setEscalationEnabled={vi.fn()}
         setEscalationAfter={vi.fn()}
-        setEscalationNotify={vi.fn()}
         destinations={[
           { id: 'email', label: 'Email', kind: 'email', enabled: false },
           { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: true },
@@ -723,7 +707,6 @@ describe('Alert schedule sections', () => {
           }}
           setEscalationEnabled={vi.fn()}
           setEscalationAfter={vi.fn()}
-          setEscalationNotify={vi.fn()}
           destinations={[]}
           destinationsAvailable={false}
           destinationsStatus="error"
@@ -742,7 +725,6 @@ describe('Alert schedule sections', () => {
           }}
           setEscalationEnabled={vi.fn()}
           setEscalationAfter={vi.fn()}
-          setEscalationNotify={vi.fn()}
           destinations={[]}
           destinationsAvailable={false}
           destinationsStatus="loading"
@@ -777,7 +759,6 @@ describe('Alert schedule sections', () => {
         escalation={escalation()}
         setEscalationEnabled={vi.fn()}
         setEscalationAfter={(_index, value) => update({ after: Number(value) })}
-        setEscalationNotify={vi.fn()}
         destinations={[
           { id: 'email', label: 'Email', kind: 'email', enabled: true },
           { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: true },

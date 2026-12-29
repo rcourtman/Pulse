@@ -19,11 +19,14 @@ vi.mock('@/stores/notifications', () => ({
   notificationStore: { success: vi.fn(), error: vi.fn() },
 }));
 
+import { eventBus } from '@/stores/events';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
+import { setOrgID } from '@/utils/apiClient';
 import { ResourceMonitoringPolicyAction } from '../ResourceMonitoringPolicyAction';
 
 describe('ResourceMonitoringPolicyAction', () => {
   afterEach(() => {
+    setOrgID('default');
     syncSessionPresentationPolicy(null);
     cleanup();
     vi.clearAllMocks();
@@ -52,6 +55,7 @@ describe('ResourceMonitoringPolicyAction', () => {
           lifecycleState: 'active',
           intentionallyOffline: true,
         }),
+        { expectedOrgID: 'default' },
       );
     });
   });
@@ -190,6 +194,7 @@ describe('ResourceMonitoringPolicyAction', () => {
           monitoringMode: 'expected_offline',
           lifecycleState: 'retired',
         }),
+        { expectedOrgID: 'default' },
       );
     });
   });
@@ -232,6 +237,7 @@ describe('ResourceMonitoringPolicyAction', () => {
           maintenanceRecurrence: recurrence,
           maintenanceScope: 'resource_and_descendants',
         }),
+        { expectedOrgID: 'default' },
       );
     });
   });
@@ -382,5 +388,63 @@ describe('ResourceMonitoringPolicyAction', () => {
     const mutedChoice = await screen.findByRole('menuitem', { name: /Mute all attention/ });
     await waitFor(() => expect(mutedChoice).toHaveAttribute('aria-current', 'true'));
     expect(screen.queryByTestId('monitoring-policy-load-error')).not.toBeInTheDocument();
+  });
+
+  it('invokes onPolicyApplied after saving and aborts stale reads/writes across org switches', async () => {
+    setOrgID('org-alpha');
+    let resolvePolicyRead!: (value: unknown) => void;
+    operatorStateMock.get.mockResolvedValueOnce(null).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolvePolicyRead = resolve;
+      }),
+    );
+    operatorStateMock.set.mockResolvedValue({
+      canonicalId: 'vm:101',
+      monitoringMode: 'muted',
+      lifecycleState: 'active',
+      intentionallyOffline: false,
+      neverAutoRemediate: false,
+      setAt: '2026-12-29T02:00:00Z',
+    });
+    const onPolicyApplied = vi.fn();
+
+    render(() => (
+      <ResourceMonitoringPolicyAction
+        resourceId="vm:101"
+        resourceName="legacy-lxc"
+        resourceType="system-container"
+        onPolicyApplied={onPolicyApplied}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Monitoring' }));
+    await waitFor(() =>
+      expect(operatorStateMock.get).toHaveBeenCalledWith('vm:101', { expectedOrgID: 'org-alpha' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: /Mute all attention/ }));
+
+    // Switch organization before applyChoice finishes its pre-write read.
+    setOrgID('org-beta');
+    eventBus.emit('org_switched', 'org-beta');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    resolvePolicyRead(null);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(operatorStateMock.set).not.toHaveBeenCalled();
+    expect(onPolicyApplied).not.toHaveBeenCalled();
+    const { notificationStore } = await import('@/stores/notifications');
+    expect(notificationStore.success).not.toHaveBeenCalled();
+
+    // A fresh save in org-beta succeeds with org-beta's expectedOrgID and invokes onPolicyApplied.
+    operatorStateMock.get.mockResolvedValue(null);
+    fireEvent.click(screen.getByRole('button', { name: 'Monitoring' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Mute all attention/ }));
+    await waitFor(() => expect(onPolicyApplied).toHaveBeenCalledTimes(1));
+    expect(operatorStateMock.set).toHaveBeenCalledWith(
+      'vm:101',
+      expect.objectContaining({ monitoringMode: 'muted' }),
+      { expectedOrgID: 'org-beta' },
+    );
   });
 });

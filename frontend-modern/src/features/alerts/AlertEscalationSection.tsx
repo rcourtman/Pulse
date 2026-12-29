@@ -36,7 +36,7 @@ import {
   resolveEscalationLevelSelectedDestinationIds,
 } from '@/utils/alertConfigPresentation';
 
-import type { EscalationConfig, EscalationDestination, EscalationNotifyTarget } from './types';
+import type { EscalationConfig, EscalationDestination } from './types';
 import {
   ESCALATION_DELAY_MAX_MINUTES,
   ESCALATION_DELAY_MIN_MINUTES,
@@ -47,7 +47,6 @@ interface AlertEscalationSectionProps {
   escalation: EscalationConfig;
   setEscalationEnabled: (value: boolean) => void;
   setEscalationAfter: (index: number, value: string) => void;
-  setEscalationNotify: (index: number, value: EscalationNotifyTarget) => void;
   destinations: EscalationDestination[];
   destinationsAvailable?: boolean;
   destinationsStatus?: 'ready' | 'loading' | 'error' | 'restricted';

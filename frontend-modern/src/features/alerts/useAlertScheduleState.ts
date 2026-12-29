@@ -1,5 +1,3 @@
-import { createMemo } from 'solid-js';
-
 import {
   createDefaultCooldown,
   createDefaultEscalation,
@@ -131,32 +129,6 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
     markUnsaved();
   };
 
-  const weekdaysOnly = createMemo(() => {
-    const currentDays = props.quietHours().days;
-    return (
-      currentDays.monday &&
-      currentDays.tuesday &&
-      currentDays.wednesday &&
-      currentDays.thursday &&
-      currentDays.friday &&
-      !currentDays.saturday &&
-      !currentDays.sunday
-    );
-  });
-
-  const weekendsOnly = createMemo(() => {
-    const currentDays = props.quietHours().days;
-    return (
-      !currentDays.monday &&
-      !currentDays.tuesday &&
-      !currentDays.wednesday &&
-      !currentDays.thursday &&
-      !currentDays.friday &&
-      currentDays.saturday &&
-      currentDays.sunday
-    );
-  });
-
   const setCooldownEnabled = (enabled: boolean) => {
     const currentCooldown = props.cooldown();
     const nextCooldown: CooldownConfig = {
@@ -255,19 +227,6 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
     markUnsaved();
   };
 
-  const setEscalationNotify = (index: number, notify: EscalationNotifyTarget) => {
-    const nextLevels = [...props.escalation().levels];
-    nextLevels[index] = {
-      ...nextLevels[index],
-      notify,
-    };
-    props.setEscalation({
-      ...props.escalation(),
-      levels: nextLevels,
-    });
-    markUnsaved();
-  };
-
   const setEscalationDestinationIds = (index: number, destinationIds: string[]) => {
     if (destinationIds.length === 0) return;
     const destinations = props.escalationDestinations();
@@ -357,8 +316,6 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
   };
 
   return {
-    weekdaysOnly,
-    weekendsOnly,
     resetToDefaults,
     setQuietHoursEnabled,
     setQuietHoursStart,
@@ -377,7 +334,6 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
     setNotifyOnResolveEnabled,
     setEscalationEnabled,
     setEscalationAfter,
-    setEscalationNotify,
     setEscalationDestinationIds,
     setEscalationRepeatCritical,
     setEscalationRepeatEvery,

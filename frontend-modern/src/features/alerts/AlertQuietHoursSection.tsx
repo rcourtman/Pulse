@@ -33,8 +33,6 @@ interface QuietSuppressOption {
 interface AlertQuietHoursSectionProps {
   quietHours: QuietHoursConfig;
   quietHourSuppressOptions: QuietSuppressOption[];
-  weekdaysOnly: boolean;
-  weekendsOnly: boolean;
   setQuietHoursEnabled: (value: boolean) => void;
   setQuietHoursStart: (value: string) => void;
   setQuietHoursEnd: (value: string) => void;

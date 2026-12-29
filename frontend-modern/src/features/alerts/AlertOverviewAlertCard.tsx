@@ -829,6 +829,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                   resourceName={props.alert.resourceName || props.alert.resourceId}
                   resourceType={resourceTypeForPolicy()}
                   platformType={platformTypeForPolicy()}
+                  onPolicyApplied={() => props.state.refreshDeliveryDiagnoses?.()}
                 />
               </Show>
             </Show>

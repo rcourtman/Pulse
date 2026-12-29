@@ -6,6 +6,7 @@ vi.mock('@/utils/apiClient', () => ({
 
 import {
   buildNormalMonitoringOperatorStateInput,
+  buildResourceOperatorStateInput,
   clearResourceOperatorState,
   getResourceOperatorMonitoringSummary,
   getResourceOperatorState,
@@ -236,5 +237,64 @@ describe('resourceOperatorState api', () => {
         setAt: '2026-12-13T07:00:00Z',
       }),
     ).toMatchObject({ kind: 'retired', badgeLabel: 'Retired', canQuickResume: false });
+  });
+
+  it('forwards expectedOrgID request options and preserves unrelated fields in buildResourceOperatorStateInput', async () => {
+    apiFetchJSONMock
+      .mockResolvedValueOnce({ configured: false })
+      .mockResolvedValueOnce({
+        canonicalId: 'vm:101',
+        monitoringMode: 'muted',
+        lifecycleState: 'active',
+        intentionallyOffline: false,
+        neverAutoRemediate: true,
+        setAt: '2026-12-29T02:00:00Z',
+      } satisfies ResourceOperatorState)
+      .mockResolvedValueOnce(undefined as never);
+
+    await getResourceOperatorState('vm:101', { expectedOrgID: 'org-a' });
+    expect(apiFetchJSONMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/resources/vm%3A101/operator-state?view=lookup',
+      { expectedOrgID: 'org-a', cache: 'no-store' },
+    );
+
+    const input = buildResourceOperatorStateInput(
+      {
+        canonicalId: 'vm:101',
+        monitoringMode: 'expected_offline',
+        lifecycleState: 'active',
+        intentionallyOffline: true,
+        neverAutoRemediate: true,
+        maintenanceReason: 'Planned window',
+        criticality: 'high',
+        setAt: '2026-12-29T01:00:00Z',
+      },
+      { monitoringMode: 'muted' },
+    );
+    expect(input).toMatchObject({
+      monitoringMode: 'muted',
+      lifecycleState: 'active',
+      intentionallyOffline: false,
+      neverAutoRemediate: true,
+      maintenanceReason: 'Planned window',
+      criticality: 'high',
+    });
+
+    await setResourceOperatorState('vm:101', input, { expectedOrgID: 'org-a' });
+    expect(apiFetchJSONMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/resources/vm%3A101/operator-state',
+      expect.objectContaining({
+        method: 'PUT',
+        expectedOrgID: 'org-a',
+      }),
+    );
+
+    await clearResourceOperatorState('vm:101', { expectedOrgID: 'org-a' });
+    expect(apiFetchJSONMock).toHaveBeenNthCalledWith(3, '/api/resources/vm%3A101/operator-state', {
+      method: 'DELETE',
+      expectedOrgID: 'org-a',
+    });
   });
 });

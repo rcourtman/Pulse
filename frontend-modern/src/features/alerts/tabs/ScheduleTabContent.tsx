@@ -80,8 +80,6 @@ function ScheduleTabContent(props: ScheduleTabProps) {
           <AlertQuietHoursSection
             quietHours={props.quietHours()}
             quietHourSuppressOptions={quietHourSuppressOptions}
-            weekdaysOnly={scheduleState.weekdaysOnly()}
-            weekendsOnly={scheduleState.weekendsOnly()}
             setQuietHoursEnabled={scheduleState.setQuietHoursEnabled}
             setQuietHoursStart={scheduleState.setQuietHoursStart}
             setQuietHoursEnd={scheduleState.setQuietHoursEnd}
@@ -124,7 +122,6 @@ function ScheduleTabContent(props: ScheduleTabProps) {
             escalation={props.escalation()}
             setEscalationEnabled={scheduleState.setEscalationEnabled}
             setEscalationAfter={scheduleState.setEscalationAfter}
-            setEscalationNotify={scheduleState.setEscalationNotify}
             destinations={props.escalationDestinations()}
             destinationsAvailable={destinationsAvailable()}
             destinationsStatus={destinationsStatus()}

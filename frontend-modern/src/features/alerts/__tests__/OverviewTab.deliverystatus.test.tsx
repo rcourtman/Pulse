@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSignal } from 'solid-js';
-import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
 import { openAlertRows } from '../__fixtures__/openAlertRows';
@@ -12,6 +12,8 @@ vi.mock('@solidjs/router', () => ({
 }));
 
 const getDeliveryDiagnoses = vi.fn<() => Promise<AlertDeliveryDiagnosis[]>>();
+const getResourceOperatorStateMock = vi.fn();
+const setResourceOperatorStateMock = vi.fn();
 
 vi.mock('@/api/alerts', () => ({
   AlertsAPI: {
@@ -20,6 +22,15 @@ vi.mock('@/api/alerts', () => ({
     },
   },
 }));
+
+vi.mock('@/api/resourceOperatorState', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/resourceOperatorState')>();
+  return {
+    ...actual,
+    getResourceOperatorState: (...args: unknown[]) => getResourceOperatorStateMock(...args),
+    setResourceOperatorState: (...args: unknown[]) => setResourceOperatorStateMock(...args),
+  };
+});
 
 vi.mock('@/stores/notifications', () => ({
   notificationStore: { success: vi.fn(), error: vi.fn() },
@@ -94,6 +105,8 @@ describe('OverviewTab delivery status line', () => {
   beforeEach(() => {
     setActiveLocale(DEFAULT_LOCALE);
     getDeliveryDiagnoses.mockReset();
+    getResourceOperatorStateMock.mockReset();
+    setResourceOperatorStateMock.mockReset();
   });
 
   afterEach(() => {
@@ -275,5 +288,34 @@ describe('OverviewTab delivery status line', () => {
     });
     // An opened snoozed row keeps its single semantic <time> "Snoozed until ..." line without duplicating it.
     expect(screen.getAllByText(/^Snoozed until /)).toHaveLength(1);
+  });
+
+  it('refreshes delivery diagnoses immediately after changing a resource monitoring policy', async () => {
+    const activeAlerts: Record<string, Alert> = { a1: makeAlert('a1') };
+    getDeliveryDiagnoses
+      .mockResolvedValueOnce([makeDiagnosis('a1', { status: 'would_send', reason: 'ready' })])
+      .mockResolvedValueOnce([
+        makeDiagnosis('a1', { status: 'suppressed', reason: 'operator_muted' }),
+      ]);
+    getResourceOperatorStateMock.mockResolvedValue(null);
+    setResourceOperatorStateMock.mockResolvedValue({
+      canonicalId: 'vm-a1',
+      monitoringMode: 'muted',
+      lifecycleState: 'active',
+      intentionallyOffline: false,
+      neverAutoRemediate: false,
+      setAt: '2026-12-29T02:30:00Z',
+    });
+
+    render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
+    openAlertRows();
+
+    await waitFor(() => expect(screen.getByText('Notification pending')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Monitoring' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Mute all attention/ }));
+
+    await waitFor(() => expect(screen.getByText('Resource muted: no notifications')).toBeTruthy());
+    expect(getDeliveryDiagnoses).toHaveBeenCalledTimes(2);
   });
 });
