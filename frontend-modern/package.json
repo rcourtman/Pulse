@@ -56,7 +56,7 @@
     "check:bundlesize": "node scripts/check-bundle-size.mjs"
   },
   "dependencies": {
-    "@solidjs/router": "^1.0.0",
+    "@solidjs/router": "^2.0.1",
     "dompurify": "^3.5.1",
     "lucide-solid": "^0.577.0",
     "marked": "^18.4.2",
