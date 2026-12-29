@@ -463,8 +463,9 @@ input and cross-view retention without additional provider reads.
 Native summary disclosure and scope buttons retain their existing keydown-owned
 Space action. They cancel the corresponding keyup default as well: mobile
 Chromium can otherwise synthesize a second click and undo the activation.
-Enter, Escape, pointer actions, expanded/pressed semantics and focus ownership
-stay unchanged. Normal-suite `SummaryRowActionButton.test.tsx` checks both button
+Enter, pointer actions and expanded/pressed semantics stay unchanged.
+Scope buttons retain their Escape preview clearing and blur behavior.
+Normal-suite `SummaryRowActionButton.test.tsx` checks both button
 kinds and that Enter keyup is not suppressed. Browser proof must exercise actual
 App disclosure Space/Enter, touch and focus at desktop and narrow widths.
 
@@ -7695,6 +7696,14 @@ When focused detail content is removed, `InlineDetailTableRow` restores focus
 to its current `aria-controls` disclosure with `preventScroll`; live refresh,
 collapse, and row replacement must not move the surrounding application
 viewport merely to reveal that control.
+An expanded inline resource row owns plain Escape from its disclosure,
+detail content or closed Actions menu trigger. Close only that row and keep
+focus on its disclosure. A nested editor, menu or dialog takes its own Escape
+first. A handled Escape must not also clear another row or reveal kiosk
+navigation. When a whole-row click opens the detail and leaves focus on main,
+`SummaryRowActionButton` focuses the disclosure without scrolling. A row
+that reappears on refresh must leave focus alone. `InlineDetailTableRow.test.tsx`
+covers this order and focus return.
 The detail cell spans the summary row's visible cells, and `InlineDetailTableRow`
 re-measures that span while the row stays open: whenever summary cells are
 added, removed, or hidden (a column picker toggle, or a data-driven column
