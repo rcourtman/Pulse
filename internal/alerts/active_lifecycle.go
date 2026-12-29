@@ -125,6 +125,7 @@ func (m *Manager) clearAlertWithResolution(alertID string, resolution *AlertReso
 	m.addRecentlyResolvedUnlocked(resolvedAlert)
 
 	m.safeCallResolvedAlertCallback(resolvedAlert, publicID, false)
+	m.saveActiveAlertsAsync("alert-cleared")
 
 	log.Info().
 		Str("alertID", publicID).
@@ -820,12 +821,7 @@ func (m *Manager) resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID str
 		}
 	}
 
-	m.removeActiveAlertNoLock(alertID)
-
-	resolvedAlert := m.newResolvedAlert(alert, time.Now(), nil)
-	m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
-
-	m.safeCallResolvedAlertCallback(resolvedAlert, alertID, true)
+	m.resolveActiveAlertNoLock(alertID)
 
 	return discreteRecoveryDiagnostic{outcome: discreteRecoveryConfirmed, downtime: time.Since(alert.StartTime)}
 }
@@ -851,7 +847,6 @@ func (m *Manager) ClearAlert(alertID string) bool {
 	}
 	m.mu.Unlock()
 
-	m.saveActiveAlertsAsync("manual-clear")
 	// The operator's clear is settled. A slow diagnostic sink must not
 	// prevent unrelated alerts from being evaluated or read.
 	if cleared {
@@ -896,6 +891,7 @@ func (m *Manager) resolveActiveAlertNoLock(alertID string) (string, bool) {
 	m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
 
 	m.safeCallResolvedAlertCallback(resolvedAlert, publicID, true)
+	m.saveActiveAlertsAsync("alert-resolved")
 	return publicID, true
 }
 
