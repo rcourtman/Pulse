@@ -184,7 +184,7 @@ describe('alertDestinationsModel', () => {
         timeoutSeconds: 2,
         serverUrl: '  https://apprise.internal:8000  ',
         configKey: '  prod-alerts  ',
-        apiKey: 'secret-token',
+        apiKey: '  secret-token  ',
         apiKeyHeader: '   ',
         skipTlsVerify: false,
         hasApiKey: false,
@@ -203,5 +203,24 @@ describe('alertDestinationsModel', () => {
       skipTlsVerify: false,
       minimumSeverity: 'warning',
     });
+
+    // Whitespace-only API key must normalize to empty so the backend keeps the saved key
+    // instead of treating spaces as a replacement and trimming them to blank.
+    expect(
+      buildAppriseConfigPayload({
+        enabled: true,
+        mode: 'http',
+        targetsText: '',
+        cliPath: 'apprise',
+        timeoutSeconds: 15,
+        serverUrl: 'https://apprise.internal:8000',
+        configKey: '',
+        apiKey: '   ',
+        apiKeyHeader: 'X-API-KEY',
+        skipTlsVerify: false,
+        hasApiKey: true,
+        minimumSeverity: 'all',
+      }).apiKey,
+    ).toBe('');
   });
 });

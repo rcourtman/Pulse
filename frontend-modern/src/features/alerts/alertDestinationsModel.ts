@@ -75,7 +75,7 @@ export function buildAppriseConfigPayload(config: UIAppriseConfig): AppriseConfi
     timeoutSeconds: clampAppriseTimeoutSeconds(config.timeoutSeconds),
     serverUrl: (config.serverUrl || '').trim(),
     configKey: config.configKey.trim(),
-    apiKey: config.apiKey,
+    apiKey: (config.apiKey || '').trim(),
     apiKeyHeader: (config.apiKeyHeader || '').trim() || 'X-API-KEY',
     skipTlsVerify: config.skipTlsVerify,
     minimumSeverity: normalizeNotificationMinimumSeverity(config.minimumSeverity),
