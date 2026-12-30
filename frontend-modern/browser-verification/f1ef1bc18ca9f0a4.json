@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "36d5621e1da7b5d79abde8fafe3c420c68087eb4",
+  "verified_at": "2026-12-30T17:51:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/UpdateSetupDialog.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/UpdateSetupDialog.tsx": "e89149837db2d18738f45c950ed2878a9f87ebe90761a0aa6c90206fadf5033f"
+  },
+  "routes": [
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Chromium on local Vite with synthetic inventory. Checked 135 screenshots and accessibility trees on light desktop and tablet and a dark touch phone. Covered loading, failed load, retry, empty and mixed reports, filtered images and reload.",
+    "Machines and Container images with setup and alert links where authorized, and administrator guidance for restricted and read-only sessions. Verified the permissions for local APT reports, node-based LXC checks, list refresh, installation and image checks are visible without expanding any details.",
+    "Expanded reporting details and mutually exclusive on and off commands. Verified scrolling, wrapping, visible footer and controls, and the surrounding rows with commands off, Check now and Install updates."
+  ],
+  "interactions": [
+    "Opened Setup guide, Package setup and Image setup by keyboard, click and tap. Switched check types and verified initial focus, Tab and Shift+Tab wrapping, Enter, Space, Escape, close and backdrop dismissal with focus returning to the opener.",
+    "Expanded LXC and image rows, filtered by image, reopened after reload and retried a failed inventory read. Checked link destinations and copied both commands to a test clipboard without executing them. No write requests were issued."
+  ]
+}
