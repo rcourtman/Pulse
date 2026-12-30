@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "fc0feb56195f04c99f15aad730360f14fb0065ea",
+  "verified_at": "2026-12-30T02:08:56Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx": "94288c3a89de72b2eb5232edfc4ea5dac3d88bb65cdb1deee86abb7a2901cd6b",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts": "9d7f0afc85c0b044b199a3892f0682a96e03b148f782eab955c0ec6b743f3e1e"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Desktop (1366x850) and phone (393x852), light, real mock-mode backend: with a guest's saved overrides held in flight, all 6 controls in Operator overrides are disabled. 0 page errors, 0 horizontal overflow.",
+    "Desktop and phone: once loaded, the saved note and the scheduled maintenance window appear and the controls work.",
+    "Desktop and phone: after saving alert settings from the page, minimumDelta 7, suppressionWindow 11 and hysteresisMargin 3 set earlier through the API are unchanged."
+  ],
+  "interactions": [
+    "Seeded a note and a maintenance window through the API, opened the guest's Manage tab while GET operator-state was held, confirmed every control was disabled, then released it.",
+    "Edited the operator note, clicked Save overrides, and read back the new note with the maintenance window and its reason intact.",
+    "Toggled Recovery notifications on /alerts/schedule, clicked Save Changes, and read back the toggle together with the three unchanged values."
+  ]
+}

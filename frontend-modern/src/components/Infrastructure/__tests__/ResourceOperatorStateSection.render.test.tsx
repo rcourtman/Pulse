@@ -124,12 +124,37 @@ describe('maintenance schedule timestamps', () => {
   );
 });
 
+const findEnabledButton = async (name: string) => {
+  const button = await screen.findByRole('button', { name });
+  await waitFor(() => expect(button).toBeEnabled());
+  return button;
+};
+
 describe('operator override validation', () => {
+  it('keeps the form disabled until the saved overrides have loaded', async () => {
+    let finishLoad!: (value: unknown) => void;
+    apiClientMock.apiFetchJSON.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishLoad = resolve;
+        }),
+    );
+    render(() => <ResourceOperatorStateSection resourceId="slow-load" />);
+
+    const monitoring = screen.getByLabelText('Monitoring');
+    expect(monitoring).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Schedule window' })).toBeDisabled();
+
+    finishLoad({ canonicalId: 'slow-load', monitoringMode: 'muted' });
+    await waitFor(() => expect(monitoring).toBeEnabled());
+    expect(monitoring).toHaveValue('muted');
+  });
+
   it('keeps Save window disabled until a one-time window ends after it starts', async () => {
     apiClientMock.apiFetchJSON.mockResolvedValue({ canonicalId: 'schedule-validation' });
     render(() => <ResourceOperatorStateSection resourceId="schedule-validation" />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Schedule window' }));
+    fireEvent.click(await findEnabledButton('Schedule window'));
     const saveWindow = screen.getByRole('button', { name: 'Save window' });
     const start = screen.getByLabelText('Start') as HTMLInputElement;
     const end = screen.getByLabelText('End') as HTMLInputElement;
@@ -163,9 +188,7 @@ describe('operator override validation', () => {
       />
     ));
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Limit automatic actions for this resource' }),
-    );
+    fireEvent.click(await findEnabledButton('Limit automatic actions for this resource'));
     expect(screen.getByText('Select at least one eligible capability.')).toBeInTheDocument();
     const save = screen.getByRole('button', { name: 'Save overrides' });
     expect(save).toBeDisabled();
@@ -192,7 +215,7 @@ describe('operator override validation', () => {
     apiClientMock.apiFetchJSON.mockResolvedValue({ canonicalId: 'recurring-validation' });
     render(() => <ResourceOperatorStateSection resourceId="recurring-validation" />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Schedule window' }));
+    fireEvent.click(await findEnabledButton('Schedule window'));
     const oneTimeBtn = screen.getByRole('button', { name: 'One time' });
     const recurringBtn = screen.getByRole('button', { name: 'Recurring' });
     expect(oneTimeBtn).toHaveAttribute('aria-pressed', 'true');
