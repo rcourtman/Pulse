@@ -29,7 +29,9 @@ import { areSystemSettingsLoaded, shouldHideDockerUpdateActions } from '@/stores
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { sessionCanManageDocker } from '@/stores/sessionSettingsCapabilities';
+import type { Disk } from '@/types/api';
 import type { Resource } from '@/types/resource';
+import { resolveHostFilesystemDiskThresholds } from '@/utils/metricThresholds';
 import { getAlertsForUnifiedResource, getOwnAlertsForUnifiedResource } from '@/utils/alerts';
 import {
   formatBytes,
@@ -281,9 +283,14 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
       getOwnAlertsForUnifiedResource(props.host, activeAlerts, alertsActivation.detectionEnabled()),
       (props.historyGroups ?? []).flatMap((group) => group.series.map((series) => series.metric)),
     );
-  const diskThresholds = createMemo(() =>
-    alertsActivation.getMetricThresholds('agent', 'disk', hostOverrideIdCandidates(props.host)),
-  );
+  const diskThresholds = (disk: Disk) =>
+    typeof alertsActivation.config === 'function'
+      ? resolveHostFilesystemDiskThresholds(
+          alertsActivation.config(),
+          hostOverrideIdCandidates(props.host),
+          disk,
+        )
+      : alertsActivation.getMetricThresholds('agent', 'disk', hostOverrideIdCandidates(props.host));
   const temperatureThresholds = createMemo(() =>
     alertsActivation.getMetricThresholds(
       'node',
@@ -408,7 +415,7 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
   const perDiskItems = (): DrawerDiskListItem[] => {
     const disks = normalizeDiskArray(agent()?.disks) ?? [];
     if (disks.length < 2) return [];
-    return buildDrawerDiskListItems(disks, diskThresholds());
+    return buildDrawerDiskListItems(disks, diskThresholds);
   };
 
   const technicalSections = () =>

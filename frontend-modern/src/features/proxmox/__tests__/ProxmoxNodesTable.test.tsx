@@ -59,25 +59,38 @@ vi.mock('@/components/Workloads/StackedDiskBar', () => ({
   StackedDiskBar: (props: {
     mode?: string;
     summaryStrategy?: string;
+    disks?: Array<{ mountpoint?: string; device?: string }>;
     aggregateDisk?: { usage?: number; used?: number; total?: number };
     formatAggregatePercent?: (value: number) => string;
-    thresholds?: { warning: number; critical: number } | null;
-  }) => (
-    <div
-      data-testid="stacked-disk-bar"
-      data-mode={props.mode}
-      data-summary-strategy={props.summaryStrategy}
-      data-usage={props.aggregateDisk?.usage}
-      data-used={props.aggregateDisk?.used}
-      data-total={props.aggregateDisk?.total}
-      data-warning={props.thresholds?.warning}
-      data-critical={props.thresholds?.critical}
-    >
-      {props.aggregateDisk?.usage !== undefined && props.aggregateDisk.usage >= 0
-        ? props.formatAggregatePercent?.(props.aggregateDisk.usage)
-        : null}
-    </div>
-  ),
+    thresholds?:
+      | { warning: number; critical: number }
+      | ((disk: {
+          mountpoint?: string;
+          device?: string;
+        }) => { warning: number; critical: number } | null | undefined)
+      | null;
+  }) => {
+    const resolved = () =>
+      typeof props.thresholds === 'function'
+        ? props.thresholds(props.disks?.[0] ?? { mountpoint: '/' })
+        : props.thresholds;
+    return (
+      <div
+        data-testid="stacked-disk-bar"
+        data-mode={props.mode}
+        data-summary-strategy={props.summaryStrategy}
+        data-usage={props.aggregateDisk?.usage}
+        data-used={props.aggregateDisk?.used}
+        data-total={props.aggregateDisk?.total}
+        data-warning={resolved()?.warning}
+        data-critical={resolved()?.critical}
+      >
+        {props.aggregateDisk?.usage !== undefined && props.aggregateDisk.usage >= 0
+          ? props.formatAggregatePercent?.(props.aggregateDisk.usage)
+          : null}
+      </div>
+    );
+  },
 }));
 
 vi.mock('@/components/Workloads/MetricMiniSparkline', () => ({

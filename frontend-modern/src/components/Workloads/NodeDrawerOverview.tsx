@@ -31,7 +31,7 @@ import { NativeSensorChipRows } from '@/components/shared/cards/TemperaturesCard
 import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
 import { formatBytes, formatRelativeTime, normalizeDiskArray } from '@/utils/format';
-import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
+import type { DiskThresholdsResolver, MetricDisplayThresholds } from '@/utils/metricThresholds';
 import { getMemoryObservationPresentation } from '@/utils/memoryObservation';
 import { getProxmoxUpdateEvidencePresentation } from '@/utils/proxmoxUpdateEvidence';
 import { formatTemperature, getTemperatureTextClass } from '@/utils/temperature';
@@ -69,7 +69,7 @@ interface NodeDrawerOverviewProps {
   node: Node;
   lastKnown?: boolean;
   disks?: Disk[];
-  diskThresholds?: MetricDisplayThresholds | null;
+  diskThresholds?: DiskThresholdsResolver;
   temperatureThresholds?: MetricDisplayThresholds | null;
   alerts?: Alert[];
   historyTarget?: GuestDrawerHistoryTarget | null;

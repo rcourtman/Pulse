@@ -7972,7 +7972,6 @@
       "owned_files": [
         "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts",
         "frontend-modern/src/components/Infrastructure/useTableWindowing.ts",
-        "frontend-modern/src/components/Workloads/DiskList.tsx",
         "frontend-modern/src/components/Workloads/diskListModel.ts",
         "frontend-modern/src/components/Workloads/EnhancedCPUBar.tsx",
         "frontend-modern/src/components/Workloads/enhancedCpuBarModel.ts",
@@ -7992,7 +7991,6 @@
         "frontend-modern/src/components/Workloads/stackedMemoryBarModel.ts",
         "frontend-modern/src/components/Workloads/ThresholdSlider.tsx",
         "frontend-modern/src/components/Workloads/thresholdSliderModel.ts",
-        "frontend-modern/src/components/Workloads/useDiskListState.ts",
         "frontend-modern/src/components/Workloads/useEnhancedCPUBarState.ts",
         "frontend-modern/src/components/Workloads/useGroupedTableWindowing.ts",
         "frontend-modern/src/components/Workloads/useGuestDrawerState.ts",
@@ -8139,7 +8137,6 @@
             "match_files": [
               "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts",
               "frontend-modern/src/components/Infrastructure/useTableWindowing.ts",
-              "frontend-modern/src/components/Workloads/DiskList.tsx",
               "frontend-modern/src/components/Workloads/diskListModel.ts",
               "frontend-modern/src/components/Workloads/EnhancedCPUBar.tsx",
               "frontend-modern/src/components/Workloads/enhancedCpuBarModel.ts",
@@ -8159,7 +8156,6 @@
               "frontend-modern/src/components/Workloads/stackedMemoryBarModel.ts",
               "frontend-modern/src/components/Workloads/ThresholdSlider.tsx",
               "frontend-modern/src/components/Workloads/thresholdSliderModel.ts",
-              "frontend-modern/src/components/Workloads/useDiskListState.ts",
               "frontend-modern/src/components/Workloads/useEnhancedCPUBarState.ts",
               "frontend-modern/src/components/Workloads/useGroupedTableWindowing.ts",
               "frontend-modern/src/components/Workloads/useGuestDrawerState.ts",
