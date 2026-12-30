@@ -187,19 +187,18 @@ export function useSettingsAccess({
         .filter((group) => group.items.length > 0);
     }
 
+    const terms = q.split(/\s+/);
+    const headers = settingsHeaderMeta();
     return groups
-      .map((group) => {
-        const filteredItems = group.items.filter((item) => {
-          const matchLabel = item.label.toLowerCase().includes(q);
-          const description = settingsHeaderMeta()[item.id]?.description?.toLowerCase() || '';
-          const matchDesc = description.includes(q);
-          const matchKeyword = (item.keywords ?? []).some((keyword) =>
-            keyword.toLowerCase().includes(q),
-          );
-          return matchLabel || matchDesc || matchKeyword;
-        });
-        return { ...group, items: filteredItems };
-      })
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => {
+          const text = [item.label, headers[item.id]?.description, ...(item.keywords ?? [])]
+            .join(' ')
+            .toLowerCase();
+          return terms.every((term) => text.includes(term));
+        }),
+      }))
       .filter((group) => group.items.length > 0);
   });
 
