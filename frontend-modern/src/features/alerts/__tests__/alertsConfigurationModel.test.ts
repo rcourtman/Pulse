@@ -220,6 +220,17 @@ describe('alertsConfigurationModel', () => {
     );
   });
 
+  it('leaves settings without a control on this page out of the save', () => {
+    const { alertConfig } = buildAlertsConfigurationPayload({
+      snapshot: createDefaultAlertsConfigurationSnapshot(),
+      rawOverridesConfig: {},
+    });
+    expect(alertConfig).toBeDefined();
+    for (const key of ['minimumDelta', 'suppressionWindow', 'hysteresisMargin']) {
+      expect(alertConfig).not.toHaveProperty(key);
+    }
+  });
+
   it('returns the canonical docker-gap validation error before save', () => {
     const snapshot = createDefaultAlertsConfigurationSnapshot();
     snapshot.dockerDefaults.serviceWarnGapPercent = 60;
