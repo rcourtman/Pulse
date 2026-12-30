@@ -11398,3 +11398,12 @@ Proof: `internal/unifiedresources/storage_consumers_test.go`, `internal/unifiedr
 Frontend resource normalization (`useUnifiedResources.ts`) preserves `storage.consumerIds` alongside
 `storage.topConsumers` without altering backup coverage, verification posture, or storage summary views.
 Proof: `frontend-modern/src/hooks/__tests__/useUnifiedResources.test.ts`.
+
+### Event-timestamp AI cost export and patrol ResponseModel adapter (30 December 2026 — #7711)
+
+`HandleExportAICostHistory` in `internal/api/ai_handlers.go` prices exported AI cost history events
+at each event's own UTC timestamp via `cost.EstimateUsageUSDAt`, and `adaptPatrolTurnUsages` in
+`internal/api/chat_service_adapter.go` preserves `ResponseModel` across the adapter boundary.
+Persisted recovery-store schemas, checkpoints, and backup recovery posture are unchanged.
+Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
+`TestAdaptPatrolTurnUsagesPreservesResponseModel`.

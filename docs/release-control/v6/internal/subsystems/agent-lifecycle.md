@@ -13938,3 +13938,12 @@ Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.
 `New` in `internal/monitoring/monitor.go` restores what each push check last
 heard. Jobs report to push checks directly, so no agent runs one, and agent
 reports, assignment and enrolment are unchanged.
+
+### Event-timestamp AI cost export and patrol ResponseModel adapter (30 December 2026 — #7711)
+
+`HandleExportAICostHistory` in `internal/api/ai_handlers.go` prices exported AI cost events at each
+event's own UTC timestamp via `cost.EstimateUsageUSDAt`, and `adaptPatrolTurnUsages` in
+`internal/api/chat_service_adapter.go` preserves `ResponseModel` on adapted Patrol turn usages.
+Agent enrolment, reporting, heartbeat, update, and command dispatch contracts are unchanged.
+Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
+`TestAdaptPatrolTurnUsagesPreservesResponseModel`.

@@ -16659,3 +16659,14 @@ Proof: `internal/telemetry/availability_push_test.go`,
 `pkg/server/telemetry_consent_test.go`,
 `frontend-modern/src/api/__tests__/settings.test.ts`,
 `frontend-modern/src/components/Settings/__tests__/useSystemSettingsState.test.ts`.
+
+### Event-timestamp AI cost export and patrol ResponseModel adapter (30 December 2026 — #7711)
+
+`HandleExportAICostHistory` (`GET /api/ai/cost/export`, JSON and CSV) in `internal/api/ai_handlers.go`
+prices each exported event with `cost.EstimateUsageUSDAt(..., e.Timestamp)` so historical exports
+preserve the tariff in effect when each event occurred and match `cost.Store.GetSummary` across
+scheduled tariff transitions without altering route paths, auth scopes, or export columns.
+`adaptPatrolTurnUsages` in `internal/api/chat_service_adapter.go` preserves `ResponseModel` when
+adapting `chat.TurnUsage` to `ai.PatrolTurnUsage`.
+Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
+`TestAdaptPatrolTurnUsagesPreservesResponseModel`.
