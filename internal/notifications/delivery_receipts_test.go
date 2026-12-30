@@ -1,6 +1,7 @@
 package notifications
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -191,4 +192,61 @@ func TestDelayedRecoveryPreservesRecurringAndOtherDestinationReceipts(t *testing
 	assertReceipt(current, 0, false)
 	assertReceipt(current, 1, true)
 	assertReceipt(old, 1, true)
+}
+
+func TestSavedWebhookTestPreservesRecoveryReceipt(t *testing.T) {
+	t.Parallel()
+	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			t.Errorf("missing JSON content type on the test request")
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	manager := NewNotificationManagerWithDeferredQueue("", t.TempDir())
+	defer manager.Stop()
+	require.NoError(t, manager.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+	manager.AddWebhook(WebhookConfig{
+		ID: "ops", Name: "Ops", URL: server.URL, Method: "POST", Service: "generic",
+		Enabled: true, Headers: map[string]string{},
+	})
+	start := time.Now().Add(-time.Minute)
+	alert := &alerts.Alert{ID: "offline", StartTime: start, Level: alerts.AlertLevelCritical}
+	original := manager.GetWebhooks()[0]
+	firing := notificationDeliveryJob{
+		Type: "webhook", Event: eventAlert, WebhookConfig: &original,
+		Alerts: []*alerts.Alert{alert},
+	}
+	require.NoError(t, recordFixtureSuccessfulDelivery(manager, firing, start.Add(time.Second)))
+
+	// The test needs the template's headers only on its own request. A
+	// change in the saved headers would identify a different recipient.
+	require.NoError(t, manager.SendTestWebhook(manager.GetWebhooks()[0]))
+	saved := manager.GetWebhooks()
+	resolved := buildNotificationDeliveryJobs(EmailConfig{}, saved, AppriseConfig{}, firing.Alerts, eventResolved, time.Now())
+	require.Len(t, manager.filterResolvedJobsByDeliveryReceipt(resolved), 1)
+	require.Empty(t, saved[0].Headers)
+
+	saved[0].Headers["X-Tenant"] = "another-recipient"
+	changed := buildNotificationDeliveryJobs(EmailConfig{}, saved, AppriseConfig{}, firing.Alerts, eventResolved, time.Now())
+	require.Empty(t, manager.filterResolvedJobsByDeliveryReceipt(changed))
+	require.Empty(t, manager.GetWebhooks()[0].Headers)
+}
+
+func TestWebhookSnapshotOwnsEmptyFields(t *testing.T) {
+	t.Parallel()
+	original := WebhookConfig{
+		Headers: map[string]string{}, CustomFields: map[string]string{},
+		TagFilter: make([]string, 0, 1),
+	}
+	snapshot := copyWebhookConfigs([]WebhookConfig{original})[0]
+	require.Equal(t, original, snapshot)
+	snapshot.Headers["Content-Type"] = "application/json"
+	snapshot.CustomFields["channel"] = "ops"
+	snapshot.TagFilter = append(snapshot.TagFilter, "lab")
+	original.TagFilter = append(original.TagFilter, "production")
+	require.Empty(t, original.Headers)
+	require.Empty(t, original.CustomFields)
+	require.Equal(t, []string{"lab"}, snapshot.TagFilter)
+	require.Equal(t, WebhookConfig{}, copyWebhookConfig(WebhookConfig{}))
 }
