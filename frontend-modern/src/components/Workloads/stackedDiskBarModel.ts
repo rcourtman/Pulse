@@ -10,8 +10,39 @@ import {
   formatBytes,
   formatPercent,
 } from '@/utils/format';
-import { getMetricColorRgba } from '@/utils/metricThresholds';
-import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
+import {
+  getMetricColorRgba,
+  getMetricSeverity,
+  getMetricSeverityColorRgba,
+  resolveDiskDisplayThresholds,
+  type DiskThresholdsResolver,
+  type MetricDisplayThresholds,
+  type MetricSeverity,
+} from '@/utils/metricThresholds';
+
+const SEVERITY_RANK: Record<MetricSeverity, number> = { normal: 0, warning: 1, critical: 2 };
+
+/** Highest severity across measured filesystems under per-disk thresholds. */
+export function getWorstDiskSeverity(
+  disks: readonly Disk[],
+  thresholds: DiskThresholdsResolver,
+): MetricSeverity {
+  let worst: MetricSeverity = 'normal';
+  for (const disk of disks) {
+    const percent = getFilesystemByteUsagePercent(disk);
+    if (percent === null) continue;
+    const severity = getMetricSeverity(
+      percent,
+      'disk',
+      resolveDiskDisplayThresholds(thresholds, disk),
+    );
+    if (SEVERITY_RANK[severity] > SEVERITY_RANK[worst]) {
+      worst = severity;
+      if (worst === 'critical') break;
+    }
+  }
+  return worst;
+}
 
 export interface StackedDiskBarProps {
   disks?: Disk[];
@@ -22,7 +53,7 @@ export interface StackedDiskBarProps {
   summaryStrategy?: 'total' | 'max';
   showDiskCount?: boolean;
   anomaly?: AnomalyReport | null;
-  thresholds?: MetricDisplayThresholds | null;
+  thresholds?: DiskThresholdsResolver;
   statusMessage?: string;
   /** Source-owned classification; advisory text and capacity never establish freshness. */
   reading?: Pick<WorkloadGuestDiskRead, 'state' | 'message'> | null;
@@ -204,7 +235,7 @@ function buildTooltipContent(
     unavailable: boolean;
     inlineDiskMode: boolean;
     miniMode: boolean;
-    thresholds?: MetricDisplayThresholds | null;
+    thresholds?: DiskThresholdsResolver;
     verticalBarsMode: boolean;
   },
 ): StackedDiskTooltipItem[] {
@@ -225,12 +256,13 @@ function buildTooltipContent(
         };
       }
       const percentValue = getDiskUsagePercent(disk);
+      const diskThresholds = resolveDiskDisplayThresholds(options.thresholds, disk);
       return {
         color: !options.current
           ? UNKNOWN_DISK_COLOR
           : useUsageColors
-            ? getMetricColorRgba(percentValue, 'disk', options.thresholds)
-            : getStackedDiskColor(percentValue, index, options.thresholds),
+            ? getMetricColorRgba(percentValue, 'disk', diskThresholds)
+            : getStackedDiskColor(percentValue, index, diskThresholds),
         label: getDiskLabel(disk, index),
         percent: formatPercent(percentValue),
         total: formatBytes(disk.total ?? 0),
@@ -248,11 +280,12 @@ function buildTooltipContent(
       typeof aggregate.total === 'number' &&
       Number.isFinite(aggregate.total) &&
       aggregate.total > 0;
+    const aggregateThresholds = resolveDiskDisplayThresholds(options.thresholds, aggregate);
     return [
       {
         color:
           options.current && percentValue !== null
-            ? getMetricColorRgba(percentValue, 'disk', options.thresholds)
+            ? getMetricColorRgba(percentValue, 'disk', aggregateThresholds)
             : UNKNOWN_DISK_COLOR,
         label: 'Total',
         percent:
@@ -421,15 +454,22 @@ export function buildStackedDiskBarPresentation(
   const barColor = !current
     ? UNKNOWN_DISK_COLOR
     : (useMaxSummary || (aggregateMode && hasMultipleDisks)) && maxInfo
-      ? getMetricColorRgba(maxInfo.percent, 'disk', props.thresholds)
-      : getMetricColorRgba(overallPercent, 'disk', props.thresholds);
+      ? typeof props.thresholds === 'function'
+        ? getMetricSeverityColorRgba(getWorstDiskSeverity(disks, props.thresholds))
+        : getMetricColorRgba(maxInfo.percent, 'disk', props.thresholds)
+      : getMetricColorRgba(
+          overallPercent,
+          'disk',
+          resolveDiskDisplayThresholds(props.thresholds, disks[0] ?? aggregateDisk),
+        );
   const segments =
     useStackedSegments && totalCapacity > 0
       ? disks.map((disk, index) => {
           const diskUsagePercent = getDiskUsagePercent(disk);
+          const diskThresholds = resolveDiskDisplayThresholds(props.thresholds, disk);
           return {
             color: current
-              ? getStackedDiskColor(diskUsagePercent, index, props.thresholds)
+              ? getStackedDiskColor(diskUsagePercent, index, diskThresholds)
               : UNKNOWN_DISK_COLOR,
             disk,
             diskUsagePercent,
@@ -443,8 +483,9 @@ export function buildStackedDiskBarPresentation(
     const label = getDiskLabel(disk, index);
     const percentLabel = formatPercent(percent);
     const shortLabel = getShortDiskLabel(label);
+    const diskThresholds = resolveDiskDisplayThresholds(props.thresholds, disk);
     return {
-      color: current ? getMetricColorRgba(percent, 'disk', props.thresholds) : UNKNOWN_DISK_COLOR,
+      color: current ? getMetricColorRgba(percent, 'disk', diskThresholds) : UNKNOWN_DISK_COLOR,
       inlineText: getInlineDiskText(shortLabel, percentLabel, inlineDiskSlotWidth),
       label,
       percent,
@@ -457,10 +498,9 @@ export function buildStackedDiskBarPresentation(
     ? disks.map((disk, index) => {
         const percent = getDiskUsagePercent(disk);
         const label = getDiskLabel(disk, index);
+        const diskThresholds = resolveDiskDisplayThresholds(props.thresholds, disk);
         return {
-          color: current
-            ? getMetricColorRgba(percent, 'disk', props.thresholds)
-            : UNKNOWN_DISK_COLOR,
+          color: current ? getMetricColorRgba(percent, 'disk', diskThresholds) : UNKNOWN_DISK_COLOR,
           fillPercent: Math.max(0, Math.min(percent, 100)),
           title: `${valuePrefix}${label}: ${formatPercent(percent)} (${formatBytes(disk.used ?? 0)}/${formatBytes(disk.total ?? 0)})`,
         };

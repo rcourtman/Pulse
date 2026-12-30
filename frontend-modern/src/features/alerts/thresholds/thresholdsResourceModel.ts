@@ -8,6 +8,7 @@ import {
   isPulseAgentPlatformResource,
 } from '@/utils/agentResources';
 import { getAgentDiscoveryResourceId } from '@/utils/discoveryTarget';
+import { hostDiskOverrideResourceId } from '@/utils/resourceThresholds';
 import { getAlertResourceDisplayLabel } from '@/features/alerts/helpers';
 import { hostScopedOverrideId } from '../alertOverridesModel';
 import {
@@ -365,19 +366,8 @@ export function buildAgentHeaderMeta(agent: Resource, qualifiers: ReadonlyMap<st
   return { headerMeta, keys };
 }
 
-export const agentDiskResourceId = (
-  agentId: string,
-  mountpoint: string,
-  device?: string,
-): string => {
-  let label = (mountpoint?.trim() || device?.trim() || 'disk').toLowerCase();
-  label = label
-    .replace(/[^a-z0-9]/g, '-')
-    .replace(/-{2,}/g, '-')
-    .replace(/^-|-$/g, '');
-  if (!label) label = 'unknown';
-  return `agent:${agentId}/disk:${label}`;
-};
+export const agentDiskResourceId = (agentId: string, mountpoint: string, device?: string): string =>
+  hostDiskOverrideResourceId(agentId, { mountpoint, device });
 
 interface ActiveMetricAlertIndex {
   /** Metrics with an open alert, by the resource ID the alert was raised on. */

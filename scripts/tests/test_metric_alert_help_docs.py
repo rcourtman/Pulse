@@ -165,10 +165,13 @@ class MetricAlertHelpDocsTest(unittest.TestCase):
         self.assertIn('machine.Memory = cmp.Or(machine.Memory, node.Memory)', host_go)
         host_ui = (ROOT / 'frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts').read_text()
         self.assertIn('function linkedPolicy(', host_ui)
-        overview = (ROOT / 'frontend-modern/src/utils/metricThresholds.ts').read_text()
+        overview = (ROOT / 'frontend-modern/src/utils/resourceThresholds.ts').read_text()
         self.assertIn('export function resolveProxmoxUsageThresholds(', overview)
+        self.assertIn('export function resolveProxmoxFilesystemDiskThresholds(', overview)
         proxmox_table = (ROOT / 'frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx').read_text()
-        self.assertIn("usageThresholds('disk')", proxmox_table)
+        self.assertIn("usageThresholds('cpu')", proxmox_table)
+        self.assertIn("usageThresholds('memory')", proxmox_table)
+        self.assertIn('resolveProxmoxFilesystemDiskThresholds(', proxmox_table)
 
 
 if __name__ == '__main__':
