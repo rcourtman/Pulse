@@ -200,6 +200,15 @@ export function SystemCard(props: {
   /** Instead of what runs on it, when Pulse does not currently know. */
   const silence = () =>
     props.host.off ? 'Offline' : props.host.tone === 'quiet' ? 'No recent reading' : null;
+  const spokenStatus = () => {
+    const status = silence();
+    if (!status) return spoken(props.host);
+    const { note, tone } = props.host;
+    if (!isSummaryProblem(tone) || !note) return status;
+    return note.replace(/[.!?]+$/, '').toLowerCase() === status.toLowerCase()
+      ? status
+      : `${status}, ${note}`;
+  };
   const temperature = () =>
     props.host.temperatureC !== undefined ? formatTemperature(props.host.temperatureC) : '';
   /** What runs on it, and what should but doesn't. Trouble first, so it is never folded away. */
@@ -241,7 +250,7 @@ export function SystemCard(props: {
           >
             {props.host.name}
             <span class="sr-only">
-              {` ${props.host.platform}, ${silence() ?? ''}${silence() ? ', ' : ''}${spoken(props.host)}${
+              {` ${props.host.platform}, ${spokenStatus()}${
                 temperature() ? `, ${temperature()}` : ''
               }`}
             </span>

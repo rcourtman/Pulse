@@ -1023,6 +1023,61 @@ describe('buildSummaryModel', () => {
     expect(places).toEqual({ 'vm-1': 'Attic', 'vm-2': 'Attic', 'node-1': undefined });
   });
 
+  it('keeps the affected host with its link when its name is another host’s hostname', () => {
+    const host = (id: string, name: string, displayName: string) =>
+      resource({
+        id,
+        type: 'agent',
+        platformType: 'agent',
+        name,
+        displayName,
+        identity: { hostname: name },
+      });
+    const rows = [host('a', 'orion', 'Atlas'), host('b', 'atlas', 'Beacon')];
+    const model = build(rows, {
+      alerts: [
+        alert({
+          id: 'hot',
+          resourceId: 'a',
+          resourceName: 'Atlas',
+          level: 'critical',
+          message: 'Atlas is hot',
+        }),
+        alert({ id: 'busy', resourceId: 'b', resourceName: 'atlas', message: 'atlas is busy' }),
+      ],
+    });
+    expect(model.needs).toMatchObject([
+      { subject: 'Atlas', tone: 'critical', text: 'Hot', href: '/standalone/machines?q=orion' },
+      { subject: 'Beacon', tone: 'warning', text: 'Busy', href: '/standalone/machines?q=atlas' },
+    ]);
+  });
+
+  it('uses the current host name for an old agent alias and a Patrol finding after a rename', () => {
+    const rows = [
+      resource({
+        id: 'a',
+        type: 'agent',
+        name: 'orion',
+        displayName: 'West',
+        canonicalIdentity: { aliases: ['agent:old'] },
+      }),
+      resource({
+        id: 'b',
+        type: 'agent',
+        name: 'atlas',
+        displayName: 'East',
+        identity: { hostname: 'atlas' },
+      }),
+    ];
+    const old = { resourceName: 'atlas', resourceId: 'agent:old' };
+    expect(
+      build(rows, { alerts: [alert({ id: 'hot', ...old, message: 'atlas is hot' })] }).needs,
+    ).toMatchObject([{ id: 'a', subject: 'West', text: 'Hot' }]);
+    expect(
+      build(rows, { findings: [finding({ id: 'slow', ...old, title: 'atlas is slow' })] }).needs,
+    ).toMatchObject([{ id: 'a', subject: 'West', text: 'Slow', href: '/patrol' }]);
+  });
+
   it('calls a host by its name when an alert only knows its hostname', () => {
     const named = (id: string, displayName: string, hostname: string) =>
       resource({ id, type: 'agent', name: hostname, displayName, identity: { hostname } });
@@ -1051,6 +1106,10 @@ describe('buildSummaryModel', () => {
     // Two hosts with one hostname: saying either could be wrong.
     const twin = named('h-3', 'Shed', 'ops-01');
     expect(says([...rows, twin], web)).toEqual([['web', 'OPS-01', 'Slow']]);
+    expect(says([...rows, twin], host)).toEqual([['ops-01', undefined, 'Offline']]);
+    expect(says([...rows, twin], { ...host, resourceId: 'h-3' })).toEqual([
+      ['Shed', undefined, 'Offline'],
+    ]);
   });
 
   it('does not repeat where things are when there is only one host', () => {

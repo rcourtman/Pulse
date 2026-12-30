@@ -450,6 +450,53 @@ describe('SummarySurface', () => {
     expect(document.activeElement).toBe(before);
   });
 
+  it('stops announcing hidden readings until the host and its guests return', () => {
+    const [stale, setStale] = createSignal(false);
+    state.resources = () => {
+      const [host, ...guests] = estate();
+      return [
+        resource({
+          ...host,
+          health: stale()
+            ? { verdict: 'stale', reasons: [{ code: 'telemetry_stale' }] }
+            : host.health,
+          memory: { current: 48 },
+          disk: { current: 64 },
+        }),
+        ...guests,
+      ];
+    };
+    open();
+    const card = within(screen.getByTestId('summary-host'));
+    const link = card.getByRole('link', { name: /^alpha/ });
+    const live = 'alpha Proxmox, healthy, CPU 20%, memory 48%, disk 64%';
+    expect(link).toHaveAccessibleName(live);
+    link.focus();
+    setStale(true);
+    expect(link).toHaveAccessibleName('alpha Proxmox, No recent reading');
+    expect(card.queryByText('48%')).toBeNull();
+    expect(card.queryByRole('link', { name: /^payroll/ })).toBeNull();
+    setStale(false);
+    expect(link).toHaveFocus();
+    expect(link).toHaveAccessibleName(live);
+    expect(card.getByText('48%')).toBeVisible();
+    expect(card.getByRole('link', { name: /^payroll.*Disk is failing, CPU 12%$/ })).toBeVisible();
+  });
+
+  it.each([
+    ['offline', 'alpha is offline', 'Offline'],
+    ['offline', 'alpha is OFFLINE.', 'Offline'],
+    ['disk', 'Disk is failing', 'Offline, Disk is failing'],
+  ])('announces an offline host once when the %s alert says "%s"', (type, message, label) => {
+    state.resources = () => [
+      resource({ id: 'a', type: 'agent', name: 'alpha', status: 'offline' }),
+    ];
+    state.alerts = { a: alert('a', { type, resourceId: 'a', resourceName: 'alpha', message }) };
+    open();
+    const card = within(screen.getByTestId('summary-host'));
+    expect(card.getByRole('link')).toHaveAccessibleName(`alpha Proxmox, ${label}`);
+  });
+
   it('says each row aloud from what it shows, with the words sighted people get from colour', () => {
     open();
     const host = within(screen.getByTestId('summary-host'));

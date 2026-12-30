@@ -478,9 +478,9 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       : clusterOfPool.get(owner?.id ?? '') ||
         hostNames.get(owner?.parentId ?? '') ||
         nameOfHost(reported);
-  /** Only a host goes by its host's name: a guest can share its hostname. */
+  /** A reported name can be out of date or match a different host's hostname. */
   const subjectName = (owner: Resource | undefined, reported: string): string =>
-    !owner || hostNames.has(owner.id) ? nameOfHost(reported) : reported;
+    owner ? (hostNames.get(owner.id) ?? reported) : nameOfHost(reported);
 
   const ownerName = (resource: Resource): string | undefined => {
     const parent = resource.parentId ? byId.get(resource.parentId) : undefined;
