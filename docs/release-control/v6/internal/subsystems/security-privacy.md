@@ -2839,6 +2839,14 @@ description of the Actions section in Alerts. The strings are fixed interface
 copy. They carry no resource name, command, approver or action output, and no
 new value is stored or sent.
 
+### Incident timeline filters
+
+The filter summary uses only translated event types and selection counts.
+Never pass a note, command, resource name or event body into its translations.
+Changing or resetting the selection filters the loaded events locally.
+See `alertOverviewPresentation.test.ts`, `IncidentEventFilters.test.tsx`
+and `i18n.test.ts`.
+
 ## Forbidden Paths
 
 Removing the helper's private network globally or for an unproved platform in order to reach pmxcfs is forbidden. Partial telemetry does not justify root/sudo fallback, caller-selected commands or paths, token exposure, wider socket families, or a healthy empty inventory after a failed list.

@@ -163,6 +163,24 @@ describe('i18n foundation', () => {
     expect(new Set(messages).size).toBe(messages.length);
   });
 
+  it('keeps the omitted event and selection counts in every timeline filter summary', () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      const event = t('alerts.timeline.event.alertFired', undefined, locale);
+      expect(t('alerts.timeline.quickFilter.except', { event }, locale)).toContain(event);
+      const count = t('alerts.timeline.quickFilter.count', { selected: 3, total: 10 }, locale);
+      expect(count).toMatch(/3.*10/);
+      if (locale !== 'en') {
+        for (const key of [
+          'alerts.timeline.filterEmpty',
+          'alerts.timeline.filterGroup',
+          'alerts.timeline.showAll',
+        ] as const) {
+          expect(t(key, undefined, locale)).not.toBe(t(key, undefined, 'en'));
+        }
+      }
+    }
+  });
+
   it('localizes the alert snooze lifecycle across every supported locale', () => {
     expect(t('alerts.overview.action.snooze', undefined, 'en')).toBe('Snooze');
     expect(t('alerts.overview.action.snooze', undefined, 'de')).toBe('Zurückstellen');

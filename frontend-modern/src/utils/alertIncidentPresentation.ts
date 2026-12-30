@@ -21,8 +21,6 @@ export const ALERT_RESOURCE_INCIDENT_LOADING_STATE = 'Loading incidents...';
 export const ALERT_RESOURCE_INCIDENT_EMPTY_STATE = 'No incidents recorded for this resource yet.';
 export const ALERT_RESOURCE_INCIDENT_REFRESH_LABEL = 'Refresh';
 export const ALERT_RESOURCE_INCIDENT_REFRESHING_LABEL = 'Refreshing...';
-export const ALERT_RESOURCE_INCIDENT_NO_EVENTS_FILTERED_STATE =
-  'No events match the selected filters.';
 export const ALERT_RESOURCE_INCIDENT_LOAD_FAILURE = 'Failed to load resource incidents';
 export const ALERT_RESOURCE_INCIDENT_TIMELINE_FAILURE = 'Failed to load incident timeline';
 export const ALERT_RESOURCE_INCIDENT_NOTE_SAVED = 'Incident note saved';

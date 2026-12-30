@@ -230,7 +230,17 @@ describe('AlertResourceIncidentsPanel', () => {
             resourceIncidentPanel: () => ({ resourceId: 'homelab-minipc', resourceName: 'minipc' }),
             resourceIncidents: () => ({
               'homelab-minipc': [
-                occurrence({ id: 'open' }),
+                occurrence({
+                  id: 'open',
+                  events: [
+                    {
+                      id: 'first',
+                      type: 'alert_fired',
+                      timestamp: '2026-10-06T07:57:44Z',
+                      summary: 'Node temperature at 80.0°C',
+                    },
+                  ],
+                }),
                 // A cached row still marked open from an earlier start is a
                 // different occurrence and must not take this alert's reading.
                 occurrence({
@@ -276,7 +286,7 @@ describe('AlertResourceIncidentsPanel', () => {
             resourceIncidentError: () => ({}),
             resourceIncidentLoading: () => ({ 'homelab-minipc': false }),
             expandedResourceIncidentIds: () => new Set<string>(),
-            resourceIncidentEventFilters: () => new Set<string>(['opened']),
+            resourceIncidentEventFilters: () => new Set<string>(['alert_fired']),
             setResourceIncidentEventFilters: vi.fn(),
             refreshResourceIncidentPanel: vi.fn(),
             setResourceIncidentPanel: vi.fn(),
@@ -293,7 +303,10 @@ describe('AlertResourceIncidentsPanel', () => {
       'title',
       expect.stringMatching(/^Last reading at or above 80°C: 80°C, /),
     );
-    expect(screen.queryByText('Node temperature at 80.0°C')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Events (1)' })).toBeVisible();
+    expect(screen.queryByText(/Node temperature at 80.0°C/)).toBeNull();
+    expect(screen.queryByText('1 event')).toBeNull();
+    expect(screen.queryByText('Fired 1')).toBeNull();
     expect(screen.getByText('Node temperature at 83.0°C')).toBeInTheDocument();
     expect(screen.getByText('Node temperature at 81.0°C')).toBeInTheDocument();
     expect(screen.getAllByText(/now, back under the 80°C alert level/)).toHaveLength(1);
@@ -364,6 +377,8 @@ describe('AlertResourceIncidentsPanel', () => {
 
     expect(screen.queryByText('Connectivity incident opened')).not.toBeInTheDocument();
 
+    expect(screen.getByText('Latest: Connectivity restored')).toBeVisible();
+    expect(screen.queryByText('2 events')).toBeNull();
     const eventsToggle = screen.getByRole('button', { name: 'Events (2)' });
     expect(eventsToggle).toHaveAttribute('aria-expanded', 'false');
     expect(eventsToggle).toHaveClass('min-h-11', 'sm:min-h-0');
@@ -376,12 +391,16 @@ describe('AlertResourceIncidentsPanel', () => {
     const hideToggle = screen.getByRole('button', { name: 'Hide events' });
     expect(hideToggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Connectivity incident opened')).toBeVisible();
+    expect(screen.queryByText(/^Latest:/)).toBeNull();
+    expect(screen.queryByText('Showing 2 events')).toBeNull();
 
     setEventFilters(new Set<string>(['resolved']));
     expect(screen.queryByText('Connectivity incident opened')).not.toBeInTheDocument();
     expect(screen.getByText('Connectivity restored')).toBeVisible();
 
     await fireEvent.click(hideToggle);
+    expect(screen.getByRole('button', { name: 'Events (1/2)' })).toBeVisible();
+    expect(screen.getByText('Latest: Connectivity restored')).toBeVisible();
     expect(screen.queryByText('Connectivity incident opened')).not.toBeInTheDocument();
   });
 
@@ -514,7 +533,7 @@ describe('AlertResourceIncidentsPanel', () => {
     expect(screen.queryByText('Incident event #1')).not.toBeInTheDocument();
   });
 
-  it('shows a single filtered empty state with inline Show all events recovery and marks Refresh aria-busy', () => {
+  it('shows a single filtered empty state with inline Show all events recovery and marks Refresh aria-busy', async () => {
     const [expandedIncidentIds, setExpandedIncidentIds] = createSignal(new Set<string>());
     const [eventFilters, setEventFilters] = createSignal(new Set<string>());
     const [loading, setLoading] = createSignal(false);
@@ -570,17 +589,21 @@ describe('AlertResourceIncidentsPanel', () => {
     ));
 
     expect(screen.getByRole('button', { name: 'Refresh' })).toHaveAttribute('aria-busy', 'false');
-    expect(screen.getAllByText('No events match the selected filters.')).toHaveLength(1);
+    expect(screen.getAllByText('No matching events.')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Show all events' })).toBeVisible();
 
-    // Expanding must not duplicate the empty-state text
-    fireEvent.click(screen.getByRole('button', { name: 'Events (0/1)' }));
-    expect(screen.getAllByText('No events match the selected filters.')).toHaveLength(1);
-    expect(screen.getByText('0/1 events')).toBeVisible();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show all events' }));
+    expect(screen.queryByRole('button', { name: 'Events (0/1)' })).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Show all events' }));
     expect(screen.getByText('CPU threshold exceeded')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Hide events' })).toHaveFocus();
     expect(screen.queryByRole('button', { name: 'Show all events' })).toBeNull();
+
+    setEventFilters(new Set<string>());
+    expect(screen.queryByRole('button', { name: 'Hide events' })).toBeNull();
+    expect(screen.getAllByText('No matching events.')).toHaveLength(1);
+    await fireEvent.click(screen.getByRole('button', { name: 'Show all events' }));
+    expect(screen.getByText('CPU threshold exceeded')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Hide events' })).toHaveFocus();
 
     setLoading(true);
     expect(screen.getByRole('button', { name: 'Refreshing...' })).toHaveAttribute(

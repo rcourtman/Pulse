@@ -8664,6 +8664,14 @@ through the shared presentation helpers in
 `frontend-modern/src/pages/Alerts.tsx` and
 `frontend-modern/src/features/alerts/OverviewTab.tsx` to fork their own filter
 button styling.
+Keep the selection visible above the first event. Use the shared
+`IncidentEventFilters` disclosure to change it in both layouts.
+Use `getAlertTimelineEventTypeLabel` for both filters and event counts.
+Localize the selection in the shared catalog. Keep the event identifiers
+unchanged. See `alertOverviewPresentation.test.ts` and `i18n.test.ts`.
+Use `IncidentEventFilterReset` for the empty selection and reset action
+in both panels. Leave room between the focus outline and the first row of
+controls. See `IncidentTimelinePanel.test.tsx` for focus after a reset.
 
 Alert incident acknowledged badges, event cards, and note-editor controls must
 also route through `frontend-modern/src/utils/alertIncidentPresentation.ts`

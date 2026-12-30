@@ -1,7 +1,10 @@
 import { Show, createMemo, type Accessor } from 'solid-js';
 import type { Incident } from '@/types/api';
 import { filterIncidentEvents, INCIDENT_EVENT_TYPES } from '@/features/alerts/types';
-import { IncidentEventFilters } from '@/components/Alerts/IncidentEventFilters';
+import {
+  IncidentEventFilterReset,
+  IncidentEventFilters,
+} from '@/components/Alerts/IncidentEventFilters';
 import { IncidentRefreshButton } from '@/components/Alerts/IncidentRefreshButton';
 import { IncidentTimelineEventCard } from '@/components/Alerts/IncidentTimelineEventCard';
 import { Button } from '@/components/shared/Button';
@@ -41,6 +44,11 @@ interface IncidentTimelinePanelProps {
 
 export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
   const timeline = props.timeline;
+  let filterSummary: HTMLElement | undefined;
+  const restoreEvents = () => {
+    props.setFilters(new Set(INCIDENT_EVENT_TYPES));
+    filterSummary?.focus();
+  };
   const events = createMemo(() => timeline()?.events || []);
   const filteredEvents = createMemo(() => filterIncidentEvents(events(), props.filters()));
   // Mirrors POST /api/alerts/incidents/note (`ScopeMonitoringWrite`) and read-only policy.
@@ -126,6 +134,9 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
             </Show>
             <Show when={events().length > 0}>
               <IncidentEventFilters
+                summaryRef={(element) => {
+                  filterSummary = element;
+                }}
                 filters={props.filters}
                 setFilters={props.setFilters}
                 variant={props.filterVariant}
@@ -147,16 +158,7 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
               </div>
             </Show>
             <Show when={events().length > 0 && filteredEvents().length === 0}>
-              <div class="flex flex-wrap items-center gap-2">
-                <p class="text-xs text-muted">{t('alerts.timeline.filterEmpty')}</p>
-                <button
-                  type="button"
-                  class="inline-flex min-h-11 items-center rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
-                  onClick={() => props.setFilters(new Set(INCIDENT_EVENT_TYPES))}
-                >
-                  Show all events
-                </button>
-              </div>
+              <IncidentEventFilterReset onShowAll={restoreEvents} />
             </Show>
             <Show when={events().length === 0}>
               <p class="text-xs text-muted">{t('alerts.timeline.empty')}</p>
