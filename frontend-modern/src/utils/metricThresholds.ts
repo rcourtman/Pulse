@@ -6,6 +6,12 @@
  * in components — import from this module instead.
  */
 
+import type { Resource } from '@/types/resource';
+import {
+  getActionableAgentIdFromResource,
+  hasPulseAgentSourceEvidence,
+} from '@/utils/agentResources';
+import { hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
 import type {
   AlertConfig,
   AlertThresholds,
@@ -346,6 +352,51 @@ export const resolveMetricDisplayThresholds = (
   }
   return resolveThreshold(value, getFallbackCritical(scope, metric), margin);
 };
+
+// CheckNode hands CPU and memory to CheckHost independently. Use the
+// node's own policy when the agent no longer evaluates this metric.
+export function resolveProxmoxUsageThresholds(
+  config: AlertConfig | null,
+  node: Resource,
+  metric: 'cpu' | 'memory',
+  resourceIds: string[],
+): MetricDisplayThresholds | null {
+  const agentId = hasPulseAgentSourceEvidence(node) && getActionableAgentIdFromResource(node);
+  if (!agentId) return resolveMetricDisplayThresholds(config, 'node', metric, resourceIds);
+
+  // Keep Machine aliases out of the node fallback, even when the agent is off.
+  const nodeIds = [node.proxmox?.sourceId ?? '', node.id];
+  const nodeLimit = () => resolveMetricDisplayThresholds(config, 'node', metric, nodeIds);
+  const observation = node.memory?.observation;
+  if (
+    !config ||
+    config.disableAllAgents ||
+    config.agentDefaults?.disabled ||
+    node.agent?.stale ||
+    hasImpairedResourceSource(node, 'agent') ||
+    (metric === 'memory' &&
+      observation &&
+      (observation.state !== 'current' || observation.source !== 'agent'))
+  )
+    return nodeLimit();
+
+  // Match hostThresholdOverrideNoLock: the scoped (or legacy bare) Machine
+  // row wins. Only an absent field inherits the linked node's override.
+  const machine = findOverride(config.overrides, expandAgentOverrideIds(agentId));
+  const linked = findOverride(config.overrides, nodeIds);
+  if (machine?.disabled || (!machine && linked?.disabled)) return nodeLimit();
+  const value =
+    getOverrideValue(machine, metric) ??
+    getOverrideValue(linked?.disabled ? undefined : linked, metric) ??
+    getBaseThresholdValue(config.agentDefaults, metric);
+  return (
+    resolveThreshold(
+      value,
+      getFallbackCritical('agent', metric),
+      normalizeMargin(config.hysteresisMargin),
+    ) ?? nodeLimit()
+  );
+}
 
 const DEFAULT_BACKUP_FRESH_HOURS = 24;
 const DEFAULT_BACKUP_STALE_HOURS = 72;

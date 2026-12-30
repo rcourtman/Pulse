@@ -5,6 +5,7 @@ import {
   type AlertResourceTableOfflineState,
 } from '@/utils/alertResourceTablePresentation';
 import {
+  isRowOfflineDisabled,
   nextAlertResourceOfflineState,
   parseAlertResourceDelayInput,
   resolveAlertResourceGlobalOfflineState,
@@ -97,6 +98,8 @@ export function AlertResourceRowOfflineControl(props: {
     id: string;
     type?: string;
     disableConnectivity?: boolean;
+    linkedNodeOfflineDisabled?: boolean;
+    hasOverride?: boolean;
     poweredOffSeverity?: 'warning' | 'critical';
   };
   resourceLabel: string;
@@ -128,7 +131,7 @@ export function AlertResourceRowOfflineControl(props: {
           }
         >
           <StatusBadge
-            isEnabled={!props.globalDisableOfflineFlag && !props.resource.disableConnectivity}
+            isEnabled={!props.globalDisableOfflineFlag && !isRowOfflineDisabled(props.resource)}
             disabled={props.globalDisableFlag || props.globalDisableOfflineFlag || props.readOnly}
             onToggle={() => {
               if (props.globalDisableFlag || props.globalDisableOfflineFlag || props.readOnly)

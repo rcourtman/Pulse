@@ -1,14 +1,10 @@
 import type { RawOverrideConfig } from '@/types/alerts';
 import type { Resource } from '@/types/resource';
 
-import {
-  dockerHostOverrideIdCandidates,
-  dockerHostScopedOverrideId,
-  hostScopedOverrideId,
-} from '../alertOverridesModel';
+import { dockerHostOverrideIdCandidates, dockerHostScopedOverrideId } from '../alertOverridesModel';
 import { getAlertResourceDisplayLabel } from '../helpers';
 import { guestOverrideIdCandidates, guestOverrideStorageId } from '../guestOverrideIdentity';
-import { hostOverrideIdCandidates, uniqueIds } from './thresholdsResourceModel';
+import { machineOverrideIdentity, thresholdMachines, uniqueIds } from './thresholdsResourceModel';
 import { upsertOverride } from './thresholdsOverrideMutationModel';
 import type { Resource as TableResource } from './tableTypes';
 import type { Override } from './types';
@@ -101,21 +97,16 @@ export const buildSharedHostDockerSiblings = (
   const siblings = [...visibleSiblings];
 
   if (resource.type === 'dockerHost') {
-    for (const agentResource of unfilteredProps?.agents ?? []) {
-      const bareIds = hostOverrideIdCandidates(agentResource);
-      const scopedIds = uniqueIds(...bareIds.map(hostScopedOverrideId));
-      const rowId = bareIds[0] || agentResource.id;
-      const storageId = scopedIds[0] || hostScopedOverrideId(rowId);
-      if (!storageId || seenStorageIds.has(storageId)) continue;
-      seenStorageIds.add(storageId);
+    for (const agentResource of thresholdMachines(unfilteredProps?.agents ?? [])) {
+      const identity = machineOverrideIdentity(agentResource);
+      if (seenStorageIds.has(identity.overrideStorageId)) continue;
+      seenStorageIds.add(identity.overrideStorageId);
       siblings.push({
-        id: rowId,
+        ...identity,
         name: getAlertResourceDisplayLabel(agentResource),
         type: 'agent',
         resourceType: 'System',
         thresholds: {},
-        overrideIdCandidates: uniqueIds(...scopedIds, ...bareIds),
-        overrideStorageId: storageId,
       });
     }
   } else {

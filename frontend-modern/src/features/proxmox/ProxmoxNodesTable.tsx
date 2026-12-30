@@ -36,6 +36,7 @@ import { getMetricAlertPresentation } from '@/features/alerts/metricAlertPresent
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import type { StatusIndicator } from '@/utils/status';
+import { resolveProxmoxUsageThresholds } from '@/utils/metricThresholds';
 import { getResourceSourceHealth } from '@/utils/resourceSourceHealth';
 import { buildProxmoxNodeLabel, getProxmoxVeReadingIssue } from './proxmoxVeStaleSummary';
 import { getNodeExternalUrl } from '@/utils/nodes';
@@ -610,10 +611,13 @@ export const ProxmoxNodesTable: Component<{
                     ? `${presentation.summary}. ${presentation.detail}`
                     : alert?.message;
                 };
-                const cpuThresholds = () =>
-                  alertsActivation.getMetricThresholds('node', 'cpu', alertResourceIds());
-                const memoryThresholds = () =>
-                  alertsActivation.getMetricThresholds('node', 'memory', alertResourceIds());
+                const usageThresholds = (metric: 'cpu' | 'memory') =>
+                  resolveProxmoxUsageThresholds(
+                    alertsActivation.config(),
+                    node,
+                    metric,
+                    alertResourceIds(),
+                  );
                 const diskThresholds = () =>
                   alertsActivation.getMetricThresholds('node', 'disk', alertResourceIds());
                 const cpuPercent = () => getPlatformTableFiniteMetric(node.cpu?.current) ?? 0;
@@ -822,7 +826,7 @@ export const ProxmoxNodesTable: Component<{
                                   resourceId={metricsKey()}
                                   isRunning
                                   showMobile={false}
-                                  thresholds={cpuThresholds()}
+                                  thresholds={usageThresholds('cpu')}
                                 />
                               }
                             >
@@ -860,7 +864,7 @@ export const ProxmoxNodesTable: Component<{
                                   cacheInclusiveLabel="Shown in Proxmox"
                                   swapUsed={drawerNode()?.memory?.swapUsed || 0}
                                   swapTotal={drawerNode()?.memory?.swapTotal || 0}
-                                  thresholds={memoryThresholds()}
+                                  thresholds={usageThresholds('memory')}
                                 />
                               }
                             >

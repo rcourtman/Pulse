@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "d21a4a4c1bfc8ffec8a6a391e9c8d78970ec509d",
+  "verified_at": "2026-12-30T02:03:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/utils/metricThresholds.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "e912c1f93ecfab1287311f58d8f4bed8d649ae1ca592df7b996ac8562adb9ef4",
+    "frontend-modern/src/utils/metricThresholds.ts": "cd1bf84fdf8dcbd022a7f720e6fcd827fd9b28137c3f781212c9c370f81c04e3"
+  },
+  "routes": [
+    "/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 with Playwright 1.56.1, light, 1280x900 and 390x844. Real ProxmoxNodesTable, buildProxmoxPageModel and toResource with PI 9fc4224c84b 13-step settings and alert feed plus an API-only Proxmox control row; local dependencies differ from lock in 23 entries.",
+    "Compared d21a4a4c1bf (before) against candidate (after). Before had 5/13 memory-bar vs alert mismatches (steps 2, 3, 6, 10, 12) and 12/13 wrong CPU bars (steps 1-12) when node overrides shadowed agent:machine or fell back to nodeDefaults. Candidate had 0/13 mismatches across both widths.",
+    "Step 2 (node memory 75%, Machine CPU 92% / memory 96%, 83% usage, no active alert): pve.example.test CPU and memory bars changed from red to green. Step 6 (node memory 97%, Machine memory 55%, 83% CPU / 60% memory, active memory warning): CPU changed from red to green and memory changed from green to red matching the warning accent. API-only control row stayed unchanged (CPU red against nodeDefaults 80%, memory green against 95%) with zero horizontal overflow."
+  ],
+  "interactions": [
+    "Loaded all 13 synthetic editor settings and matching alert feeds at /overview?step=0..12 across 1280x900 and 390x844, asserting row alert accent, CPU bar tone, memory bar fill and scrollWidth against expected thresholds.",
+    "Hovered the stacked memory bar on pve.example.test at steps 2 and 6 on both viewports to verify the Memory Composition hover summary renders alongside the aligned bar colors. Inspected all 8 before/after captures."
+  ]
+}

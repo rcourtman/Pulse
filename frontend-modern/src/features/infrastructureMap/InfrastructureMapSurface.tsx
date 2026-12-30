@@ -506,7 +506,10 @@ const buildHitInspectorSummary = (
     );
   }
   if (hit.cpu !== undefined && hit.cpu >= 75 && !hasAnomalyMatching(/\bcpu\b/i)) {
-    pushAnomaly(`High CPU (${Math.round(hit.cpu)}%)`, hit.cpu >= 90 ? 'danger' : 'warning');
+    pushAnomaly(
+      `Map load: high CPU (${Math.round(hit.cpu)}%)`,
+      hit.cpu >= 90 ? 'danger' : 'warning',
+    );
   }
   const memoryPressure = memoryPressureOf(hit);
   if (
@@ -515,7 +518,7 @@ const buildHitInspectorSummary = (
     !hasAnomalyMatching(/\bmem(ory)?\b|\bram\b/i)
   ) {
     pushAnomaly(
-      `High memory (${Math.round(memoryPressure)}%)`,
+      `Map load: high memory (${Math.round(memoryPressure)}%)`,
       memoryPressure >= 90 ? 'danger' : 'warning',
     );
   }
@@ -3249,6 +3252,9 @@ export function InfrastructureMapSurface(
                     aria-hidden="true"
                   />
                   Off
+                </li>
+                <li>
+                  CPU and memory: amber at 75%, red at 90%. These are load levels, not alert limits.
                 </li>
                 <Show when={liveTraffic() && !model().liveSamplesExpired}>
                   <li

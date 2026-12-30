@@ -91,10 +91,15 @@ export function useThresholdsOverrideMutations({
     resource: TableResource,
     value: number | undefined,
     defaultValue: number | undefined,
+    key: string,
   ) =>
-    resource.presentationDefaults
-      ? alertResourceThresholdsEquivalent(value, defaultValue)
-      : value === defaultValue;
+    // An explicit Machine limit can coincide with the node's current
+    // limit. Keep it on unrelated edits; blank or reset still inherits.
+    resource.linkedMachine && value !== undefined && resource.thresholds?.[key] === value
+      ? false
+      : resource.presentationDefaults
+        ? alertResourceThresholdsEquivalent(value, defaultValue)
+        : value === defaultValue;
 
   const siblingsFor = (resource?: TableResource): TableResource[] =>
     resource
@@ -125,6 +130,14 @@ export function useThresholdsOverrideMutations({
     if (previousRaw.snapshot) next.snapshot = previousRaw.snapshot;
     return next;
   };
+
+  // The server omits false switches on reload. An empty Machine policy
+  // still explicitly enables alerts over a muted node until the row is reset.
+  const keepEnabledMachine = (resource: TableResource, existing?: Override) =>
+    (resource.linkedNodeDisabled || resource.linkedNodeOfflineDisabled) &&
+    existing &&
+    !existing.note &&
+    !Object.keys(existing.thresholds).length;
 
   const buildUpdatedOverride = (
     resource: TableResource,
@@ -190,7 +203,7 @@ export function useThresholdsOverrideMutations({
       if (key === 'backup' || key === 'snapshot') return;
       const editedValue = editedThresholdMap[key];
       const defaultValue = defaultThresholds[key];
-      if (editedValue !== undefined && !matchesDefault(resource, editedValue, defaultValue)) {
+      if (editedValue !== undefined && !matchesDefault(resource, editedValue, defaultValue, key)) {
         overrideThresholds[key] = editedValue;
       }
     });
@@ -198,6 +211,7 @@ export function useThresholdsOverrideMutations({
     const { storageId } = getOverridePersistenceIdentity(resource);
     const existingOverride = findOverrideForResource(isolated.overrides, resource);
     const hasStateOnlyOverride = Boolean(
+      keepEnabledMachine(resource, existingOverride) ||
       resource.disabled ||
       resource.disableConnectivity ||
       resource.poweredOffSeverity !== undefined ||
@@ -230,6 +244,7 @@ export function useThresholdsOverrideMutations({
     let hysteresisThresholds = withThresholdEntries(
       copyPreservedRawFields(previousRaw),
       overrideThresholds,
+      previousRaw,
     );
 
     if (resource.disabled) {
@@ -313,7 +328,7 @@ export function useThresholdsOverrideMutations({
         if (!alertResourceSupportsMetric(resource.type, key)) return;
         if (thresholds[key] !== undefined) {
           const value = thresholds[key];
-          if (matchesDefault(resource, value, defaultThresholds[key])) {
+          if (matchesDefault(resource, value, defaultThresholds[key], key)) {
             delete newThresholds[key];
           } else {
             newThresholds[key] = value as number;
@@ -322,6 +337,7 @@ export function useThresholdsOverrideMutations({
       });
 
       const hasStateOnlyOverride = Boolean(
+        keepEnabledMachine(resource, existingOverride) ||
         resource.disabled ||
         resource.disableConnectivity ||
         resource.poweredOffSeverity !== undefined ||
@@ -356,8 +372,13 @@ export function useThresholdsOverrideMutations({
       }
 
       const hysteresisThresholds = copyPreservedRawFields(previousRaw, true);
+      if (resource.disabled) hysteresisThresholds.disabled = true;
       candidateIds.forEach((candidate) => delete nextRawConfig[candidate]);
-      nextRawConfig[storageId] = withThresholdEntries(hysteresisThresholds, newThresholds);
+      nextRawConfig[storageId] = withThresholdEntries(
+        hysteresisThresholds,
+        newThresholds,
+        previousRaw,
+      );
     }
 
     batch(() => {
