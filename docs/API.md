@@ -1540,6 +1540,9 @@ Common reporting error codes:
     alert identifiers, outcomes, timestamps, failure classes, and redacted error
     text. Completed attempts are retained for 7 days; dead-letter attempts are
     retained for 30 days, so the response reports both windows explicitly.
+  - For a failed attempt with `failureClass` set to `connectivity`, the optional
+    `connectionIssue` identifies a name lookup (`dns`), refused connection
+    (`refused`), timeout (`timeout`) or interrupted connection (`interrupted`).
   - `limit` defaults to 50 and is capped at 200.
 - `GET /api/notifications/queue/stats` (admin, `settings:read` and `monitoring:read`)
   - Returns counts for all rows still retained by the queue. Status counts have

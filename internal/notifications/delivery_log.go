@@ -47,13 +47,14 @@ type DeliveryLogEntry struct {
 	AlertIDs []string `json:"alertIds"`
 	// Alerts names the alerts behind AlertIDs while their queue row is
 	// retained, so a reader sees a machine and a reading, not an identifier.
-	Alerts       []DeliveryLogAlert `json:"alerts,omitempty"`
-	AlertCount   int                `json:"alertCount"`
-	Attempts     int                `json:"attempts"`
-	Success      bool               `json:"success"`
-	ErrorMessage string             `json:"errorMessage,omitempty"`
-	FailureClass string             `json:"failureClass,omitempty"`
-	Timestamp    time.Time          `json:"timestamp"`
+	Alerts          []DeliveryLogAlert `json:"alerts,omitempty"`
+	AlertCount      int                `json:"alertCount"`
+	Attempts        int                `json:"attempts"`
+	Success         bool               `json:"success"`
+	ErrorMessage    string             `json:"errorMessage,omitempty"`
+	FailureClass    string             `json:"failureClass,omitempty"`
+	ConnectionIssue string             `json:"connectionIssue,omitempty"`
+	Timestamp       time.Time          `json:"timestamp"`
 }
 
 // DeliveryLogAlert is what a delivery attempt was about, in the alert's words.
@@ -111,7 +112,7 @@ func (nq *NotificationQueue) GetDeliveryLog(since time.Time, limit int) ([]Deliv
 	rows, err := nq.db.Query(`
 		SELECT a.notification_id, a.type, a.method, a.status, a.alert_identifiers,
 			a.alert_count, a.operational_links, a.attempts, a.success, a.error_message,
-			a.failure_class, a.destination_id, a.timestamp, q.alerts,
+			a.failure_class, a.connection_issue, a.destination_id, a.timestamp, q.alerts,
 			CASE WHEN TRIM(COALESCE(a.destination_id, '')) = '' AND q.type = a.type THEN q.config END,
 			CASE
 				WHEN a.success = 1 OR a.status = 'cancelled' THEN ''
@@ -166,6 +167,7 @@ func (nq *NotificationQueue) GetDeliveryLog(since time.Time, limit int) ([]Deliv
 			&success,
 			&errorMessage,
 			&failureClass,
+			&entry.ConnectionIssue,
 			&destinationID,
 			&timestamp,
 			&queuedAlerts,

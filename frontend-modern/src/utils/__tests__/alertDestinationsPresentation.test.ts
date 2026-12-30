@@ -39,6 +39,7 @@ import {
   ALERT_DESTINATIONS_RETRYING_LABEL,
   ALERT_DESTINATIONS_RETRY_LABEL,
   ALERT_DESTINATIONS_WEBHOOK_LOAD_ERROR,
+  getAlertDeliveryLogDiagnosis,
   getAlertDeliveryLogFailureClassGuidance,
   getAlertDeliveryLogFailureClassLabel,
   getAlertDeliveryLogNextStep,
@@ -413,6 +414,43 @@ describe('alertDestinationsPresentation', () => {
 });
 
 describe('alert destinations delivery log copy', () => {
+  it('uses the recorded connection issue and ignores error text on older attempts', () => {
+    const attempt = {
+      notificationId: 'update',
+      type: 'webhook',
+      outcome: 'retry' as const,
+      alertIds: ['cpu'],
+      alertCount: 1,
+      attempts: 1,
+      success: false,
+      failureClass: 'connectivity' as const,
+      errorMessage: 'hostname lookup timed out',
+      timestamp: '2026-08-20T12:00:00Z',
+    };
+    expect(getAlertDeliveryLogDiagnosis(attempt)).toEqual({
+      label: 'Connectivity failure',
+      step: getAlertDeliveryLogNextStep('connectivity', 'webhook'),
+    });
+    expect(getAlertDeliveryLogDiagnosis({ ...attempt, connectionIssue: 'refused' }).label).toBe(
+      'Connection refused',
+    );
+    expect(
+      getAlertDeliveryLogDiagnosis({
+        ...attempt,
+        type: 'apprise_resolved',
+        connectionIssue: 'timeout',
+      }).step,
+    ).toContain('Apprise targets');
+    expect(
+      getAlertDeliveryLogDiagnosis({
+        ...attempt,
+        type: 'email',
+        failureClass: 'unknown',
+        followUp: 'sent',
+      }).label,
+    ).toBe('Earlier attempt unconfirmed');
+  });
+
   it('labels every delivery outcome in plain language, not queue jargon', () => {
     expect(getAlertDeliveryLogOutcomeLabel('sent')).toBe('Sent');
     expect(getAlertDeliveryLogOutcomeLabel('retry')).toBe('Retrying');

@@ -936,6 +936,43 @@ export function getAlertDeliveryLogOutcomeLabel(
   }
 }
 
+// The filter still describes the whole class. Each attempt can narrow
+// that down using the connection problem recorded by the sender.
+export function getAlertDeliveryLogDiagnosis(entry: NotificationDeliveryLogEntry) {
+  const { failureClass, followUp, connectionIssue, type } = entry;
+  if (failureClass === 'connectivity') {
+    switch (connectionIssue) {
+      case 'dns':
+        return {
+          label: 'Name lookup failed',
+          step: 'Check the hostname and DNS on the Pulse server.',
+        };
+      case 'refused':
+        return {
+          label: 'Connection refused',
+          step: 'Check that the service is running on the configured port.',
+        };
+      case 'timeout':
+        return {
+          label: 'Timed out',
+          step:
+            type === 'apprise' || type === 'apprise_resolved'
+              ? 'Check for the message, then check the Apprise targets and timeout.'
+              : 'Check for the message, then check how quickly the service responds.',
+        };
+      case 'interrupted':
+        return {
+          label: 'No complete reply',
+          step: 'Check for the message before retrying.',
+        };
+    }
+  }
+  return {
+    label: getAlertDeliveryLogFailureClassLabel(failureClass ?? 'unknown', followUp),
+    step: getAlertDeliveryLogNextStep(failureClass ?? 'unknown', type),
+  };
+}
+
 export function getAlertDeliveryLogFailureClassLabel(
   failureClass: string,
   followUp?: NotificationDeliveryLogEntry['followUp'],

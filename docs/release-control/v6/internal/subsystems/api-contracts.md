@@ -7753,7 +7753,10 @@ read spans the longest retained class (30 days) so dead-letter evidence is not
 silently excluded, while `completed_retention_days: 7` and
 `dead_letter_retention_days: 30` disclose the mixed completeness of that
 window. `limit` defaults to 50 and is capped at 200; the Alerts evidence view
-requests that bounded maximum. The
+requests that bounded maximum. An attempt with failure class
+`connectivity` can include a `connectionIssue` of `dns`, `refused`, `timeout`
+or `interrupted`. Existing records need no value. Ignore any other
+value or one attached to a success or another class. The
 frontend transport in `frontend-modern/src/api/notifications.ts` validates
 entry shape and drops malformed rows rather than rendering them. A failed
 attempt can also carry a `followUp` of `sent`, `cancelled`, `retried` or

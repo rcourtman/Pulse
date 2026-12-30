@@ -1670,6 +1670,13 @@ operator evidence view requests that bounded maximum. This per-attempt surface i
 deliberately distinct from the content-free telemetry aggregate above, which
 remains identity-free. Test sends bypass the queue and must not appear in the
 delivery log, and the destinations UI says so where the log renders.
+For connectivity failures the audit writer also keeps a fixed connection
+issue when the sender's error identifies it. Preserve DNS errors ahead
+of timeouts or refusals from the resolver. A closed connection cannot
+prove delivery. Keep the original class, outcome, retry policy and
+telemetry. Read older attempts with no issue and never infer one from
+their text. See `TestGetDeliveryLogKeepsTheConnectionIssueAfterRestart`
+and `TestGetDeliveryLogUpgradesWithoutGuessingAtOldErrors`.
 The frontend client normalizes the `entries` collection through the shared API
 collection helper before validating each record, so a malformed collection or
 row cannot bypass the canonical client boundary or create a module-local

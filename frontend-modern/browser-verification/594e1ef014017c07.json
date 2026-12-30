@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "33b3894e5d301d9057b46a7ff3f3b488268f4048",
+  "verified_at": "2026-12-30T20:54:51Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/notifications.ts",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "bfbedab44ca139b0bf8562b646ffa3bb0879e39feb237985bee7d0a6e3bb838f",
+    "frontend-modern/src/api/notifications.ts": "a6ab09dd9cedab4005b023bb427385ad2ae6dc3018bcca72f0c1b887ec9ae192",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "6706ee00d7503e853bfc5ae827b3c2725bc53d439e818861fa8becbeb7dc7c27"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/notifications#notification-delivery-activity",
+    "/docs/ALERTING#read-delivery-health-and-status-banners",
+    "/docs/API#queue-and-dead-letter-tools"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Name lookup failed, connection refused, reply timed out or interrupted, Apprise timeout, authentication failure and recovery",
+    "Mixed current failures, repeated causes, later success, older records, removed destination, read-only permissions, empty list and unavailable history"
+  ],
+  "interactions": [
+    "Compared the instructions with local failures and replayed a mixed history. Opened Technical details with Enter, checked the full instruction there, then closed it with Space.",
+    "Filtered by cause and destination, cleared both, opened settings for the selected destination, returned to Overview and reloaded.",
+    "Held a refresh, checked the disabled control, recovered from a failed read and verified the guidance in the shipped alerting and API guides."
+  ]
+}

@@ -1319,6 +1319,44 @@ describe('AlertDeliveryLogCard', () => {
     expect(steps()[0].closest('li')).toHaveTextContent('Email');
   });
 
+  it('shows the recorded connection problem while keeping the filter and past attempts', () => {
+    const base = {
+      ...log.entries[0],
+      failureClass: 'connectivity' as const,
+      errorMessage: 'unrelated text',
+    };
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{
+          ...log,
+          entries: [
+            { ...base, notificationId: 'one', connectionIssue: 'dns' },
+            { ...base, notificationId: 'two', connectionIssue: 'refused' },
+            { ...base, notificationId: 'three', connectionIssue: 'timeout' },
+            { ...base, notificationId: 'four', connectionIssue: 'interrupted' },
+            { ...base, notificationId: 'five', connectionIssue: 'interrupted', followUp: 'sent' },
+          ],
+        }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        selectedFailureClass="connectivity"
+      />
+    ));
+    expect(screen.getByText('Name lookup failed')).toBeVisible();
+    expect(screen.getByText(/Check the hostname and DNS/)).toBeVisible();
+    expect(screen.getByText('Connection refused')).toBeVisible();
+    expect(screen.getByText(/running on the configured port/)).toBeVisible();
+    expect(screen.getByText('Timed out')).toBeVisible();
+    expect(screen.getByText(/how quickly the service responds/)).toBeVisible();
+    expect(screen.getAllByText('No complete reply')).toHaveLength(2);
+    expect(screen.getByText('Check for the message before retrying.')).toBeVisible();
+    expect(screen.getByText('Sent later')).toBeVisible();
+    expect(screen.queryByText(/DNS, a firewall/)).toBeNull();
+    expect(screen.queryByText(/Check the address and port/)).toBeNull();
+  });
+
   it('keeps different instructions visible for adjacent failures of the same class', () => {
     const web = { ...log.entries[0], failureClass: 'rejected' as const };
     const mail = { ...web, type: 'email', destinationId: 'email:other', notificationId: 'mail' };

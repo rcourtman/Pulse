@@ -353,6 +353,34 @@ func ClassifyNotificationFailureError(err error) NotificationFailureClass {
 	return ClassifyNotificationFailure(err.Error())
 }
 
+// Connection failures share one retry policy. The attempt log can give
+// a more specific first check while the underlying error is available.
+// Never infer one from receiver text or a redacted error string.
+func notificationConnectionIssue(err error) string {
+	// HTTP 408 and 421 are connection failures too. A truncated error
+	// body does not override a rejection that the server already sent.
+	if status, ok := HTTPStatusFromError(err); ok && (status < 200 || status >= 300) {
+		return ""
+	}
+	var dns *net.DNSError
+	var transport net.Error
+	switch {
+	case errors.As(err, &dns):
+		// The resolver itself might have timed out or refused the request.
+		return "dns"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "refused"
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, syscall.ETIMEDOUT),
+		errors.As(err, &transport) && transport.Timeout():
+		return "timeout"
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF),
+		errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE):
+		return "interrupted"
+	default:
+		return ""
+	}
+}
+
 // Retryable reports whether another delivery attempt could plausibly succeed.
 //
 // Authentication, configuration, rejection, and TLS certificate or handshake
