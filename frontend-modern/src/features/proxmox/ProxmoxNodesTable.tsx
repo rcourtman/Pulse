@@ -593,7 +593,11 @@ export const ProxmoxNodesTable: Component<{
                 const temperature = () => node.temperature;
                 const alertResourceIds = () => hostOverrideIdCandidates(node);
                 const temperatureThresholds = () =>
-                  alertsActivation.getMetricThresholds('node', 'temperature', alertResourceIds());
+                  alertsActivation.getMetricThresholds(
+                    'node',
+                    'temperature',
+                    [node.proxmox?.sourceId, node.id].filter(Boolean) as string[],
+                  );
                 // The node's own temperature alert holds after the reading dips
                 // under its trigger; the cell keeps the alert's tone and says why
                 // instead of reading green beside a warning row.

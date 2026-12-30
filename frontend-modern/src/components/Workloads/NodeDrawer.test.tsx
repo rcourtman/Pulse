@@ -2,8 +2,39 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/te
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSignal } from 'solid-js';
 
+import type { AlertConfig } from '@/types/alerts';
 import type { Alert, Node } from '@/types/api';
 import { resetAIRuntimeState } from '@/stores/aiRuntimeState';
+import { resolveMetricDisplayThresholds } from '@/utils/metricThresholds';
+
+const alertsActivationMock = vi.hoisted(() => ({ config: null as AlertConfig | null }));
+
+vi.mock('@/stores/alertsActivation', async (original) => {
+  const actual = await original<typeof import('@/stores/alertsActivation')>();
+  return {
+    ...actual,
+    useAlertsActivation: () => {
+      const store = actual.useAlertsActivation();
+      return {
+        ...store,
+        config: () => alertsActivationMock.config ?? store.config(),
+        getMetricThresholds: (
+          scope: Parameters<typeof resolveMetricDisplayThresholds>[1],
+          metric: Parameters<typeof resolveMetricDisplayThresholds>[2],
+          resourceIds?: string | string[],
+          guestTags?: readonly string[] | null,
+        ) =>
+          resolveMetricDisplayThresholds(
+            alertsActivationMock.config ?? store.config(),
+            scope,
+            metric,
+            resourceIds,
+            guestTags,
+          ),
+      };
+    },
+  };
+});
 
 const chartsApiMocks = vi.hoisted(() => ({
   getMetricsHistory: vi.fn(),
@@ -234,6 +265,43 @@ describe('NodeDrawer', () => {
     expect(openTechnicalDetails().getAllByText('86°C')[0].closest('td')).toHaveClass(
       'text-rose-700',
     );
+  });
+
+  it('ignores bare linked-agent overrides when resolving fallback node temperature thresholds', () => {
+    alertsActivationMock.config = {
+      enabled: true,
+      guestDefaults: {},
+      nodeDefaults: { temperature: { trigger: 80, clear: 75 } },
+      storageDefault: { trigger: 85, clear: 80 },
+      overrides: {
+        'pve-agent': { cpu: { trigger: 90, clear: 85 } },
+        'agent:pve-node-1': { temperature: { trigger: 92, clear: 87 } },
+      },
+    };
+    try {
+      render(() => (
+        <NodeDrawer
+          node={makeNode({
+            linkedAgentId: 'pve-agent',
+            temperature: {
+              cpuPackage: 84,
+              cpuMax: 84,
+              cpuMin: 50,
+              cpuMaxRecord: 84,
+              available: true,
+              hasCPU: true,
+              lastUpdate: new Date().toISOString(),
+            },
+          })}
+        />
+      ));
+
+      const tempCell = openTechnicalDetails().getAllByText('84°C')[0].closest('td');
+      expect(tempCell).not.toHaveClass('text-rose-700');
+      expect(tempCell).not.toHaveClass('text-amber-700');
+    } finally {
+      alertsActivationMock.config = null;
+    }
   });
 
   it('shows typed NVIDIA telemetry reported by the linked PVE agent', () => {

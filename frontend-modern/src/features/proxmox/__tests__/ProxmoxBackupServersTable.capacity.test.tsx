@@ -1,15 +1,32 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AlertConfig } from '@/types/alerts';
 import type { Resource, ResourcePBSDatastore } from '@/types/resource';
+import { resolveMetricDisplayThresholds } from '@/utils/metricThresholds';
 import { canonicalizeRealtimeResource } from '@/utils/resourceStateAdapters';
 import { ProxmoxBackupServersTable } from '../ProxmoxBackupServersTable';
+
+let mockAlertConfig: AlertConfig | null = null;
+
+vi.mock('@/stores/alertsActivation', () => ({
+  useAlertsActivation: () => ({
+    getMetricThresholds: (
+      scope: Parameters<typeof resolveMetricDisplayThresholds>[1],
+      metric: Parameters<typeof resolveMetricDisplayThresholds>[2],
+      resourceIds?: string | string[],
+    ) => resolveMetricDisplayThresholds(mockAlertConfig, scope, metric, resourceIds),
+  }),
+}));
 
 vi.mock('@/components/Infrastructure/ResourceDetailDrawer', () => ({
   ResourceDetailDrawer: () => <div>Details</div>,
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  mockAlertConfig = null;
+  cleanup();
+});
 
 const datastore = (patch: Record<string, unknown> = {}): ResourcePBSDatastore =>
   ({
@@ -189,17 +206,83 @@ describe('PBS datastore capacity evidence', () => {
 
   it.each([
     [0, '0.0%', 'bg-emerald-500'],
-    [750, '75.0%', 'bg-amber-500'],
-    [900, '90.0%', 'bg-red-500'],
+    [750, '75.0%', 'bg-emerald-500'],
+    [800, '80.0%', 'bg-amber-500'],
+    [850, '85.0%', 'bg-red-500'],
     [1100, '110.0%', 'bg-red-500'],
-  ])('keeps measured usage %s and the existing warning thresholds', async (used, label, tone) => {
+  ])(
+    'aligns measured usage %s with default storage alert thresholds',
+    async (used, label, tone) => {
+      const { container } = render(() => (
+        <ProxmoxBackupServersTable
+          servers={[server(datastore({ used }))]}
+          layoutWidth={() => 1200}
+        />
+      ));
+      const cell = usedCell(container);
+      await waitFor(() => expect(within(cell).getByText(label)).toBeInTheDocument());
+      expect(cell.querySelector(`.${tone}`)).not.toBeNull();
+      expect(container.textContent).toContain('2.0×');
+    },
+  );
+
+  it('colors datastore usage and drawer capacity against custom storage defaults and per-datastore overrides', async () => {
+    mockAlertConfig = {
+      enabled: true,
+      guestDefaults: {},
+      nodeDefaults: {},
+      storageDefault: { trigger: 70, clear: 65 },
+      overrides: {
+        'pbs-capacity/archive': { usage: { trigger: 95, clear: 90 } },
+        'pbs-capacity-legacy': { usage: { trigger: 60, clear: 55 } },
+        'pbs-capacity/legacy': { usage: { trigger: 95, clear: 90 } },
+      },
+    };
+    const resource = server();
+    resource.pbs!.datastores = [
+      datastore({ name: 'archive', used: 880, available: 120 }),
+      datastore({ name: 'legacy', used: 620, available: 380 }),
+      datastore({ name: 'tank', used: 720, available: 280 }),
+    ];
     const { container } = render(() => (
-      <ProxmoxBackupServersTable servers={[server(datastore({ used }))]} layoutWidth={() => 1200} />
+      <ProxmoxBackupServersTable servers={[resource]} layoutWidth={() => 1200} />
     ));
-    const cell = usedCell(container);
-    await waitFor(() => expect(within(cell).getByText(label)).toBeInTheDocument());
-    expect(cell.querySelector(`.${tone}`)).not.toBeNull();
-    expect(container.textContent).toContain('2.0×');
+    const table = container.querySelector('table')!;
+    const usedCol = Array.from(table.querySelectorAll('th')).findIndex(
+      (head) => head.textContent === 'Used',
+    );
+    const dataRows = Array.from(table.querySelectorAll('tbody tr:not([data-backup-server-group])'));
+    const cellFor = (index: number) => dataRows[index].querySelectorAll('td')[usedCol];
+
+    // Rows sort alphabetically: archive (88% < 90% custom clear -> normal),
+    // legacy (62% >= 60% dashed legacy override -> danger), tank (72% >= 70% default -> danger).
+    expect(cellFor(0)).toHaveTextContent('88.0%');
+    expect(cellFor(0).querySelector('.bg-emerald-500')).not.toBeNull();
+    expect(cellFor(1)).toHaveTextContent('62.0%');
+    expect(cellFor(1).querySelector('.bg-red-500')).not.toBeNull();
+    expect(cellFor(2)).toHaveTextContent('72.0%');
+    expect(cellFor(2).querySelector('.bg-red-500')).not.toBeNull();
+
+    // Expanded datastore drawer carries the same alert-backed tone for Capacity.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Expand details for pbs-capacity · datastore archive' }),
+    );
+    const archiveDetail = selectedTank();
+    const archiveCapacity = within(archiveDetail)
+      .getByText(/88\.0% used/)
+      .closest('td');
+    expect(archiveCapacity).not.toHaveClass('text-rose-700');
+    expect(archiveCapacity).not.toHaveClass('text-amber-700');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Expand details for pbs-capacity · datastore tank' }),
+    );
+    const tankDetail = selectedTank();
+    expect(
+      within(tankDetail)
+        .getByText(/72\.0% used/)
+        .closest('td'),
+    ).toHaveClass('text-rose-700');
   });
 
   it('keeps a server without datastore inventory distinct from an unknown named store', () => {

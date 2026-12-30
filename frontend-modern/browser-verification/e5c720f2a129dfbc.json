@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "ad1d6e3d8763ca6b8ceeb61f74b5fa61f7a0fb5f",
+  "verified_at": "2026-12-30T16:29:08Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx": "920b38d6b20e386b6469681e967b7b7f15342604b6e4721de7952bb1f387cb9c",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "a8c7e2358311823464a05a0377bbc638c24acfff313aaf45de5ab33575ccd6d1",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "3008717e61db8d9a2251e2a006583774ca4278082479c346acdade66b3864d52"
+  },
+  "routes": [
+    "/proxmox/backups",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Populated ProxmoxBackupServersTable on /proxmox/backups comparing main ad1d6e3d8763 (before) vs modified working tree (after) at 1280x900 and 390x844 under storageDefault 70/65 with overrides pbs-main/archive 95/90 and pbs-main-legacy 60/55: archive (88.0%) shifts from warning amber to normal green, legacy (62.0%) shifts from normal green to critical red, and tank (72.0%) shifts from normal green to critical red in both the Used column and the expanded Selected PBS datastore Capacity row.",
+    "Linked Proxmox node pve-node-1 on /proxmox/overview comparing main ad1d6e3d8763 (before) vs modified working tree (after) at 1280x900 and 390x844 with CPU temperature 84C, nodeDefaults.temperature 80/75, bare Machine override agent-pve-node-1 (cpu 90/85, no temperature), and node override pve1-pve-node-1 (temperature 92/87): table TEMP cell shifts from critical red 84C to green normal 84C, and NodeDrawer removes the false Worth checking Temperature 84C warning banner."
+  ],
+  "interactions": [
+    "Expanded pbs-main datastore archive and datastore tank drawers on /proxmox/backups at 1280x900 (toggle button) and 390x844 (datastore row tap), confirming Capacity row tone matches the alert-backed Used cell tone (archive warning -> normal, tank normal -> danger).",
+    "Expanded pve-node-1 NodeDrawer and opened the Details disclosure on /proxmox/overview at 1280x900 and 390x844, confirming zero page errors, zero console errors, and zero horizontal overflow (1280/1280, 390/390)."
+  ]
+}
