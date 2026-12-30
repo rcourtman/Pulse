@@ -310,8 +310,13 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 	if spec.MetricThreshold.Recovery != nil {
 		clearThreshold = *spec.MetricThreshold.Recovery
 	}
+	signalResourceType := alertPolicyFamilySwitchKey(resourceType)
+	if signalResourceType == "" {
+		signalResourceType = alertPolicyFamilySwitchKey(string(spec.ResourceType))
+	}
 	events := m.core.ApplyMetric(reducer.MetricSignal{
 		ResourceID:       spec.ResourceID,
+		ResourceType:     signalResourceType,
 		Key:              spec.ID,
 		Metric:           metricType,
 		Value:            value,

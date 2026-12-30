@@ -883,21 +883,17 @@ func (m *Manager) suppressGuestAlertsWithOptions(guestID string, includeRecovery
 	}
 
 	if m.core != nil {
-		dropGuestPending := func(resourceID string) {
-			m.core.DropPendingForResourceMatching(resourceID, func(subKey string) bool {
-				if isIndependentResourcePendingSpec(resourceID, subKey) {
-					return false
-				}
-				return includeRecovery || (subKey != resourceID+"-backup-age" && !strings.Contains(subKey, "/snapshot:"))
-			})
-		}
-		dropGuestPending(guestID)
-		for _, rid := range m.core.PendingResourceIDs() {
-			if strings.HasPrefix(rid, guestID+"-disk-") || guestDiskAlertBelongsToGuest(rid, guestID) ||
-				(includeRecovery && strings.HasPrefix(rid, guestID+"/snapshot:")) {
-				dropGuestPending(rid)
+		m.core.DropPendingMatching(func(incident reducer.Incident) bool {
+			rid := incident.ResourceID
+			if rid != guestID && !strings.HasPrefix(rid, guestID+"-disk-") && !guestDiskAlertBelongsToGuest(rid, guestID) &&
+				(!includeRecovery || !strings.HasPrefix(rid, guestID+"/snapshot:")) {
+				return false
 			}
-		}
+			if isIndependentResourcePendingSpec(rid, incident.Key) {
+				return false
+			}
+			return includeRecovery || (incident.Key != rid+"-backup-age" && !strings.Contains(incident.Key, "/snapshot:"))
+		})
 	}
 	deleteGuestTrackingKeys(m.recentAlerts, guestID, includeRecovery)
 	deleteGuestTrackingKeys(m.suppressedUntil, guestID, includeRecovery)

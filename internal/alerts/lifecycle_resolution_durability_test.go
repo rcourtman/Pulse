@@ -423,3 +423,66 @@ func TestMetricHooksRecordCanonicalRecoveryGuestPowerOnAndManualAcknowledge(t *t
 		t.Fatalf("clearAlertWithResolution resolved hook count = %d, want 3", got)
 	}
 }
+
+func TestClearAlertWithResolutionAndClearActiveAlertsConcurrency(t *testing.T) {
+	m := NewManagerWithDataDir(t.TempDir())
+	defer m.Stop()
+
+	cfg := m.GetConfig()
+	cfg.Enabled = true
+	cfg.ActivationState = ActivationActive
+	cfg.GuestDefaults.DisableConnectivity = false
+	cfg.GuestDefaults.PoweredOffSeverity = AlertLevelWarning
+	m.UpdateConfig(cfg)
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(4)
+
+	go func() {
+		defer wg.Done()
+		<-start
+		for i := 0; i < 60; i++ {
+			guest := models.VM{
+				ID:       fmt.Sprintf("pve1:node1:%d", 700+i%10),
+				VMID:     700 + i%10,
+				Name:     fmt.Sprintf("race-vm-%d", i%10),
+				Node:     "node1",
+				Instance: "pve1",
+				Status:   "stopped",
+			}
+			m.CheckGuest(guest, "pve1")
+			m.CheckGuest(guest, "pve1")
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		<-start
+		for i := 0; i < 60; i++ {
+			id := canonicalPoweredStateStateID(fmt.Sprintf("pve1:node1:%d", 700+i%10))
+			m.clearAlertWithResolution(id, &AlertResolution{Reason: AlertResolutionMovedToAgent})
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		<-start
+		for i := 0; i < 15; i++ {
+			m.ClearActiveAlerts()
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		<-start
+		for i := 0; i < 100; i++ {
+			id := canonicalPoweredStateStateID(fmt.Sprintf("pve1:node1:%d", 700+i%10))
+			_ = m.GetResolvedAlert(id)
+			_ = m.GetRecentlyResolved()
+		}
+	}()
+
+	close(start)
+	wg.Wait()
+}

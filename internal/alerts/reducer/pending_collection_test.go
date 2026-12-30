@@ -70,3 +70,32 @@ func TestCollectPendingResourceIDs(t *testing.T) {
 		t.Fatalf("reset retained resources: %v", got)
 	}
 }
+
+func TestDropPendingMatchingPreservesFiringAndUnmatchedTypes(t *testing.T) {
+	s := NewState()
+	at := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+
+	s.ApplyMetric(MetricSignal{ResourceID: "agent:truenas-1", ResourceType: "truenas-system", Metric: "cpu", Value: 95, ObservedAt: at}, MetricRule{Trigger: 80, DelaySeconds: 60})
+	s.ApplyMetric(MetricSignal{ResourceID: "agent:linux-1", ResourceType: "agent", Metric: "cpu", Value: 95, ObservedAt: at}, MetricRule{Trigger: 80, DelaySeconds: 60})
+	s.ApplyDiscrete(DiscreteSignal{ResourceID: "node-1", ResourceType: "node", Key: "connectivity", Matched: true, ObservedAt: at}, DiscreteRule{Confirmations: 2})
+	s.SeedFiringIncident("agent:linux-1", "memory", SeverityCritical, at, true, "operator", at)
+
+	dropped := s.DropPendingMatching(func(incident Incident) bool {
+		return incident.ResourceType == "agent"
+	})
+	if dropped != 1 {
+		t.Fatalf("dropped = %d, want 1", dropped)
+	}
+	if _, ok := s.Incident("agent:linux-1", "cpu"); ok {
+		t.Fatal("expected matching pending agent incident to be dropped")
+	}
+	if _, ok := s.Incident("agent:linux-1", "memory"); !ok {
+		t.Fatal("expected firing incident to survive DropPendingMatching")
+	}
+	if inc, ok := s.Incident("agent:truenas-1", "cpu"); !ok || inc.ResourceType != "truenas-system" {
+		t.Fatalf("expected truenas pending incident to survive with resource type, got ok=%v inc=%+v", ok, inc)
+	}
+	if inc, ok := s.Incident("node-1", "connectivity"); !ok || inc.ResourceType != "node" {
+		t.Fatalf("expected node pending incident to survive with resource type, got ok=%v inc=%+v", ok, inc)
+	}
+}

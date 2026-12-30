@@ -750,12 +750,11 @@ func (m *Manager) ClearActiveAlerts() {
 	m.unifiedIncidentTracker = newUnifiedIncidentTracker()
 	m.dockerTracker = newDockerTracker()
 	m.pmgTracker = newPMGTracker()
-	m.mu.Unlock()
-
 	m.resolvedMutex.Lock()
 	m.recentlyResolved = make(map[string]*ResolvedAlert)
 	m.resolvedAlias = make(map[string]string)
 	m.resolvedMutex.Unlock()
+	m.mu.Unlock()
 
 	eventLogs.emit()
 	log.Info().Msg("cleared all active and pending alerts")

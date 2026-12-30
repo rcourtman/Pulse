@@ -101,21 +101,17 @@ func (m *Manager) clearAlert(alertID string) {
 func (m *Manager) clearAlertWithResolution(alertID string, resolution *AlertResolution) {
 	m.mu.Lock()
 	alert, exists := m.getActiveAlertNoLock(alertID)
-	if exists {
-		m.mirrorForgetAlertNoLock(alert)
-		m.removeActiveAlertNoLock(alertID)
-	}
-	m.mu.Unlock()
-
 	if !exists {
+		m.mu.Unlock()
 		return
 	}
-
 	publicID := effectiveAlertID(alert, alertID)
+	m.mirrorForgetAlertNoLock(alert)
+	m.removeActiveAlertNoLock(alertID)
 	alert.Resolution = resolution.Clone()
 	resolvedAlert := m.newResolvedAlert(alert, time.Now(), nil)
-
 	m.addRecentlyResolvedUnlocked(resolvedAlert)
+	m.mu.Unlock()
 
 	m.safeCallResolvedAlertCallback(resolvedAlert, publicID, false)
 	m.saveActiveAlertsAsync("alert-cleared")
