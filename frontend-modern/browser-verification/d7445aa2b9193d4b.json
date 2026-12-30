@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "36d5621e1da7b5d79abde8fafe3c420c68087eb4",
+  "verified_at": "2026-12-30T17:34:44Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolSuppressionRules.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolSuppressionRules.tsx": "0623dcd6e7f23d08bfdb4d92c6c752c3ad422211505fced5d6d0ad2575e94ea5"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/activity",
+    "/patrol/activity#patrol-suppression-rules",
+    "/patrol?attention=record-1"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Chromium with synthetic loopback responses on Vite. Light desktop and tablet, dark touch phone. Activity collapsed, loading, linked, reloaded and empty.",
+    "Named and unnamed resources, missing reason, long text and IDs, same-name resources and repeated scopes. All resources, all categories and both together.",
+    "Manual rules alongside automatic decisions and dismissals. Manager, viewer with triage, read-only and no execution permission.",
+    "Exact confirmation, cancellation, verification in progress, confirmed removal with an overlapping rule, denied and malformed lists, stale or missing rules, refused or unconfirmed deletion and failed readback."
+  ],
+  "interactions": [
+    "Opened Activity and followed management links after creating a synthetic rule from a finding and from the attention workbench. Reviewed the target and removed the new rule only.",
+    "Expanded and collapsed IDs without another request. Compared scope, reason, broad warnings and distinct accessible names against the screenshots and accessibility trees.",
+    "Used Tab, Shift+Tab, Enter, Space, pointer and touch. Scrolled a long reason. Checked initial Cancel focus and trigger restoration after Cancel, Escape and outside dismissal.",
+    "Held the check, deletion and readback in turn. Verified busy focus and disabled controls, one encoded DELETE after a fresh matching read and visible summary focus after confirmation.",
+    "Changed the rule or its source, simulated access and request failures, checked that stale actions and false success were absent, then reloaded. Checked read-only guidance and ID access."
+  ]
+}
