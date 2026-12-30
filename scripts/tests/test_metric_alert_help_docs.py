@@ -153,6 +153,7 @@ class MetricAlertHelpDocsTest(unittest.TestCase):
             'keeps the node\'s custom memory limit active',
             'do not mix per metric with the Proxmox node',
             'only while the Machine has no override of its own',
+            'reporting current CPU, memory or disk readings',
             'Proxmox overview bars colour against the active Machine limit',
             'fall back to the Proxmox node\'s own limit',
             'does not force an immediate repeat alert',
@@ -166,6 +167,8 @@ class MetricAlertHelpDocsTest(unittest.TestCase):
         self.assertIn('function linkedPolicy(', host_ui)
         overview = (ROOT / 'frontend-modern/src/utils/metricThresholds.ts').read_text()
         self.assertIn('export function resolveProxmoxUsageThresholds(', overview)
+        proxmox_table = (ROOT / 'frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx').read_text()
+        self.assertIn("usageThresholds('disk')", proxmox_table)
 
 
 if __name__ == '__main__':
