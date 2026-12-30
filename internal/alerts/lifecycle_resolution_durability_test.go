@@ -15,16 +15,23 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
-func waitForPersistedActiveAlertAbsence(t *testing.T, dir, forbiddenID string) {
+func waitForPersistedActiveAlertAbsence(t *testing.T, m *Manager, forbiddenID string) {
 	t.Helper()
-	path := filepath.Join(dir, "active-alerts.json")
+	path := filepath.Join(m.getAlertsDir(), "active-alerts.json")
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		raw, err := os.ReadFile(path)
 		if err == nil {
-			var persisted map[string]*Alert
+			var persisted []*Alert
 			if json.Unmarshal(raw, &persisted) == nil {
-				if _, exists := persisted[forbiddenID]; !exists {
+				found := false
+				for _, alert := range persisted {
+					if alert != nil && (alert.ID == forbiddenID || alert.CanonicalState == forbiddenID) {
+						found = true
+						break
+					}
+				}
+				if !found {
 					return
 				}
 			}
@@ -68,10 +75,10 @@ func TestResolveGuestPoweredOffAlertPersistsResolutionBeforeStop(t *testing.T) {
 	guest.Status = "running"
 	m.CheckGuest(guest, "pve1")
 
-	if _, exists := m.GetActiveAlert(alertID); exists {
+	if testHasActiveAlert(t, m, alertID) {
 		t.Fatalf("expected powered-off alert %q to be cleared", alertID)
 	}
-	waitForPersistedActiveAlertAbsence(t, dir, alertID)
+	waitForPersistedActiveAlertAbsence(t, m, alertID)
 }
 
 func TestCleanupRetirementForgetsReducerAndPersistsActiveAlerts(t *testing.T) {
@@ -143,7 +150,7 @@ func TestCleanupRetirementForgetsReducerAndPersistsActiveAlerts(t *testing.T) {
 
 	m.Cleanup(24 * time.Hour)
 
-	if _, exists := m.GetActiveAlert(stateID); exists {
+	if testHasActiveAlert(t, m, stateID) {
 		t.Fatalf("expected stale alert %q to be retired by Cleanup", stateID)
 	}
 	m.mu.RLock()
@@ -153,7 +160,7 @@ func TestCleanupRetirementForgetsReducerAndPersistsActiveAlerts(t *testing.T) {
 		t.Fatalf("expected reducer incident for %s/%s to be forgotten after retirement", resourceID, spec.ID)
 	}
 
-	waitForPersistedActiveAlertAbsence(t, dir, stateID)
+	waitForPersistedActiveAlertAbsence(t, m, stateID)
 
 	// Re-observing once must stay pending (ConfirmationsRequired=2), not fire immediately
 	// from a stranded reducer incident.
@@ -201,7 +208,7 @@ func TestNodeCleanupRetirementForgetsReducerIncident(t *testing.T) {
 		t.Fatalf("expected firing state, got %q", res.State.State)
 	}
 
-	m.CleanupAlertsForNodes([]string{"other-node"})
+	m.CleanupAlertsForNodes(map[string]bool{"other-node": true})
 
 	m.mu.RLock()
 	_, coreStillFiring := m.core.Incident(resourceID, spec.ID)
@@ -279,7 +286,7 @@ func TestResolveRemovedAlertsHoldsPrimaryLockAcrossActiveMapIteration(t *testing
 
 	for i := 1; i <= totalGuests; i++ {
 		alertID := canonicalPoweredStateStateID(fmt.Sprintf("pve1:node1:%d", 100+i))
-		if _, exists := m.GetActiveAlert(alertID); exists {
+		if testHasActiveAlert(t, m, alertID) {
 			t.Fatalf("expected removed guest alert %q to be resolved", alertID)
 		}
 	}
@@ -391,9 +398,28 @@ func TestMetricHooksRecordCanonicalRecoveryGuestPowerOnAndManualAcknowledge(t *t
 	}
 	m.CheckGuest(guest, "pve1")
 	m.CheckGuest(guest, "pve1")
+	testRequireActiveAlert(t, m, canonicalPoweredStateStateID(guest.ID))
 	guest.Status = "running"
 	m.CheckGuest(guest, "pve1")
 	if got := resolvedCount.Load(); got != 2 {
 		t.Fatalf("guest power-on resolved hook count = %d, want 2", got)
+	}
+
+	// 3. clearAlertWithResolution (e.g. handover to agent).
+	params.Evidence = alertspecs.AlertEvidence{
+		ObservedAt: now.Add(10 * time.Minute),
+		HealthAssessment: &alertspecs.HealthAssessmentEvidence{
+			Signal:   "pool-health",
+			Severity: alertspecs.AlertSeverityWarning,
+			Codes:    []string{"degraded"},
+		},
+	}
+	res, _ = m.evaluateCanonicalStatefulAlert(params)
+	if res.State.State != alertspecs.AlertStateFiring {
+		t.Fatalf("expected firing state before clearAlertWithResolution, got %q", res.State.State)
+	}
+	m.clearAlertWithResolution(stateID, &AlertResolution{Reason: AlertResolutionMovedToAgent})
+	if got := resolvedCount.Load(); got != 3 {
+		t.Fatalf("clearAlertWithResolution resolved hook count = %d, want 3", got)
 	}
 }
