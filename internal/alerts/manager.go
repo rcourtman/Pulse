@@ -140,6 +140,8 @@ type Manager struct {
 	// Restored backup occurrences stay visible, but cannot notify until a
 	// successful backup evaluation confirms they are still overdue. Under mu.
 	restoredBackupNotifications map[string]time.Time
+	// One first-reading signal per restored occurrence with a waiting firing. Under mu.
+	restoredReadings map[string]restoredReading
 
 	// Cached timezone for quiet hours
 	quietHoursLoc *time.Location

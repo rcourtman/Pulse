@@ -26,36 +26,122 @@ const resumedMethod = "resumed"
 // alertHoldRecheck is how often the queue asks whether a hold has ended.
 const alertHoldRecheck = time.Minute
 
-// withAlertHold adds the alert owner's holds to the quiet-hours rule. It asks
-// about each alert now, while no queue lock is held, so the result can run under
-// one. A row that was tried before is only held as a firing: a recovery that
-// left once must not wait for a window that began later.
-func (nq *NotificationQueue) withAlertHold(notif *QueuedNotification, policy func(*alerts.Alert, time.Time) *time.Time) func(*alerts.Alert, time.Time) *time.Time {
+// Check the alert owner's holds before taking the queue or delivery locks.
+// A recovery that left once must not wait for a window that began later.
+func (nq *NotificationQueue) withAlertHold(notif *QueuedNotification, snapshot *quietHoursSnapshot) {
 	nq.mu.RLock()
 	hold := nq.alertHold
 	nq.mu.RUnlock()
 	_, event := normalizeQueueType(notif.Type)
 	if hold == nil || notif.ProviderAcceptedAt != nil || (event == eventResolved && notif.Attempts > 0) {
-		return policy
+		return
 	}
-	held := make(map[pendingFiringOccurrence]bool)
 	for _, alert := range notif.Alerts {
-		if key, known := pendingFiringKey(alert); known && hold(alert, event == eventResolved) {
-			held[key] = true
+		key, known := pendingFiringKey(alert)
+		if !known {
+			continue
+		}
+		if state := hold(alert, event == eventResolved); state.Held {
+			if snapshot.holds == nil {
+				snapshot.holds = make(map[pendingFiringOccurrence]alerts.NotificationHold)
+			}
+			snapshot.holds[key] = state
 		}
 	}
-	if len(held) == 0 {
-		return policy
+}
+
+// The ordinary processor tick can notice a confirmed reading before a
+// hold's next scheduled check. Only rows waiting for their first reading
+// need a watch. No watcher owns a goroutine or acquires an alert lock.
+type readingWatch struct {
+	deadline int64
+	seen     []<-chan struct{}
+}
+
+func (nq *NotificationQueue) watchReadingsLocked(id string, deadline time.Time, seen []<-chan struct{}) {
+	if len(seen) == 0 {
+		delete(nq.readingWatches, id)
+		return
 	}
-	return func(alert *alerts.Alert, now time.Time) *time.Time {
-		if key, known := pendingFiringKey(alert); known && held[key] {
-			recheck := now.Add(alertHoldRecheck)
-			return &recheck
+	if nq.readingWatches == nil {
+		nq.readingWatches = make(map[string]readingWatch)
+	}
+	nq.readingWatches[id] = readingWatch{deadline: deadline.Unix(), seen: seen}
+}
+
+func (nq *NotificationQueue) recheckReadings(now time.Time) {
+	nq.mu.Lock()
+	defer nq.mu.Unlock()
+	var ready []string
+	for id, watch := range nq.readingWatches {
+		if watch.deadline <= now.Unix() {
+			delete(nq.readingWatches, id)
+			continue
 		}
-		if policy == nil {
-			return nil
+		for _, seen := range watch.seen {
+			select {
+			case <-seen:
+				ready = append(ready, id)
+			default:
+				continue
+			}
+			break
 		}
-		return policy(alert, now)
+	}
+	if len(ready) == 0 {
+		return
+	}
+	// A single reading can release a whole group across many destinations.
+	// Save the changes together, keeping failed rows for the next tick.
+	tx, err := nq.db.Begin()
+	if err != nil {
+		log.Error().Err(err).Msg("Could not start rechecking restored notifications")
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	saved := ready[:0]
+	for _, id := range ready {
+		// Cancellation, a retry or a new deadline may own the row now.
+		// Making it due only requests another full policy check.
+		if _, err := tx.Exec(`UPDATE notification_queue SET next_retry_at = ?
+  WHERE id = ? AND status = 'pending' AND method = ? AND next_retry_at = ?`,
+			now.Unix(), id, quietHoursReplayMethod, nq.readingWatches[id].deadline); err != nil {
+			log.Error().Err(err).Msg("Failed to recheck a restored notification")
+			continue
+		}
+		saved = append(saved, id)
+	}
+	if err := tx.Commit(); err != nil {
+		log.Error().Err(err).Msg("Could not save restored notification checks")
+		return
+	}
+	for _, id := range saved {
+		delete(nq.readingWatches, id)
+	}
+}
+
+// A second restart drops any in-memory watches while their timer is
+// still pending. Recheck untouched quiet firings once the owner and the
+// live schedule are both present. Retries and grouping keep their clocks.
+func (nq *NotificationQueue) restoreReadingWatches() {
+	nq.mu.Lock()
+	defer nq.mu.Unlock()
+	if nq.alertHold == nil || nq.quietHoursPolicy == nil {
+		return
+	}
+	now := time.Now()
+	if nq.now != nil {
+		now = nq.now()
+	}
+	// A first-reading wait can be at most one hold interval, rounded
+	// up to whole seconds for storage. Leave longer quiet periods alone.
+	latest := queueDeadline(now.Add(alertHoldRecheck))
+	if _, err := nq.db.Exec(`UPDATE notification_queue SET next_retry_at = ?
+  WHERE status = 'pending' AND method = ? AND next_retry_at > ? AND next_retry_at <= ?
+    AND attempts = 0
+    AND last_attempt IS NULL AND COALESCE(last_error, '') = '' AND type NOT LIKE '%' || ?`,
+		now.Unix(), quietHoursReplayMethod, now.Unix(), latest.Unix(), queueTypeSuffixResolved); err != nil {
+		log.Error().Err(err).Msg("Could not restore first-reading checks for held notifications")
 	}
 }
 
@@ -116,6 +202,7 @@ func (nq *NotificationQueue) untriedFirings() (map[pendingFiringOccurrence]struc
 }
 
 type quietHoursSnapshot struct {
+	holds    map[pendingFiringOccurrence]alerts.NotificationHold
 	policy   func(*alerts.Alert, time.Time) *time.Time
 	revision uint64
 }
@@ -247,10 +334,30 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 	if current.NextRetryAt != nil && current.NextRetryAt.After(now) {
 		return false, nil
 	}
+	delete(nq.readingWatches, current.ID)
 	var ready, held []*alerts.Alert
 	var replayAt *time.Time
+	var readings []<-chan struct{}
 	for _, alert := range current.Alerts {
-		at := snapshot.policy(alert, now)
+		var at *time.Time
+		key, known := pendingFiringKey(alert)
+		if hold, heldNow := snapshot.holds[key]; known && heldNow {
+			recheck := now.Add(alertHoldRecheck)
+			if !hold.CheckBy.IsZero() && hold.CheckBy.Before(recheck) {
+				if !hold.CheckBy.After(now) {
+					// The deadline elapsed while the worker checked the alert.
+					nq.wake()
+					return false, nil
+				}
+				recheck = hold.CheckBy
+			}
+			if hold.Confirmed != nil {
+				readings = append(readings, hold.Confirmed)
+			}
+			at = &recheck
+		} else if snapshot.policy != nil {
+			at = snapshot.policy(alert, now)
+		}
 		if at == nil || !at.After(now) {
 			ready = append(ready, alert)
 			continue
@@ -265,12 +372,7 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 		*notif = *current
 		return true, nil
 	}
-	// The queue stores second precision. Never round a policy deadline down
-	// into a provider send (or a busy retry loop) before it becomes eligible.
-	deadline := replayAt.Truncate(time.Second)
-	if deadline.Before(*replayAt) {
-		deadline = deadline.Add(time.Second)
-	}
+	deadline := queueDeadline(*replayAt)
 	// A recovery group has reached its admitted grouping deadline. It must not
 	// reopen that window and absorb later recoveries while quiet-held. The mark
 	// also tells dropSupersededRecoveries and recheckHeld that this one waited.
@@ -281,6 +383,7 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 		if err != nil {
 			return false, fmt.Errorf("postpone quiet-hours notification: %w", err)
 		}
+		nq.watchReadingsLocked(current.ID, deadline, readings)
 		current.NextRetryAt = &deadline
 		current.Method = method
 		*notif = *current
@@ -340,6 +443,7 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("commit quiet-hours partition: %w", err)
 	}
+	nq.watchReadingsLocked(current.ID, deadline, readings)
 	if flight, owned := nq.processingNotifications[current.ID]; owned {
 		nq.processingNotifications[childID] = flight
 	}

@@ -211,10 +211,11 @@ type NotificationQueue struct {
 	notifyChan              chan struct{}                   // Signal when new notifications are added
 	processor               func(*QueuedNotification) error // Notification processor function
 	quietHoursPolicy        func() func(*alerts.Alert, time.Time) *time.Time
-	quietHoursRevision      uint64                                        // Changes when a schedule edit wakes held notifications.
-	alertHold               func(alert *alerts.Alert, resolved bool) bool // See HoldNotification in the alerts package.
-	paused                  atomic.Bool                                   // Delivery is turned off: rows wait, nothing is claimed.
-	now                     func() time.Time                              // Queue scheduling clock; nil uses wall time.
+	quietHoursRevision      uint64 // Changes when a schedule edit wakes held notifications.
+	alertHold               func(alert *alerts.Alert, resolved bool) alerts.NotificationHold
+	readingWatches          map[string]readingWatch
+	paused                  atomic.Bool      // Delivery is turned off: rows wait, nothing is claimed.
+	now                     func() time.Time // Queue scheduling clock; nil uses wall time.
 	occurrenceLifecycle     func(string, time.Time) alerts.NotificationOccurrenceLifecycle
 	deliveryHealthChanged   func()                     // Reconcile the monitoring-owned delivery alert after health-changing transitions
 	busyDestinations        map[string]bool            // Destinations with a worker; true when more work came meanwhile. Guarded by mu.
@@ -2249,6 +2250,7 @@ func (nq *NotificationQueue) processQueue() {
 		case <-nq.stopChan:
 			return
 		case <-nq.processorTicker.C:
+			nq.recheckReadings(time.Now())
 			nq.startDeliveries()
 		case <-nq.notifyChan:
 			// Process immediately when notified
@@ -2388,7 +2390,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 	lifecycleProvider := nq.occurrenceLifecycle
 	nq.mu.RUnlock()
 	schedule := nq.quietHoursSnapshot()
-	schedule.policy = nq.withAlertHold(notif, schedule.policy)
+	nq.withAlertHold(notif, &schedule)
 	if notif.ProviderAcceptedAt == nil {
 		ready, policyErr := nq.revalidatePendingOccurrences(notif, lifecycleProvider)
 		if policyErr != nil {
@@ -2434,7 +2436,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 			return
 		}
 	}
-	if schedule.policy != nil && notif.ProviderAcceptedAt == nil {
+	if (schedule.policy != nil || len(schedule.holds) > 0) && notif.ProviderAcceptedAt == nil {
 		ready, err := nq.prepareQuietHoursDelivery(notif, schedule)
 		if err != nil {
 			log.Error().Err(err).Str("id", notif.ID).Msg("Failed to revalidate queued quiet-hours delivery")

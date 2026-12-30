@@ -4951,6 +4951,13 @@ reminders off it says so. A time in LastNotified records dispatch, so the
 message points to Recent delivery activity for the outcome of a send.
 `TestQuietHoursDiagnosisDistinguishesHeldDispatchFromReminder` covers both
 settings and a schedule edit.
+When a queued firing awaits confirmation after a restart, all destinations
+for that occurrence share the same observation. Updating the active alert
+with a fresh breach signals the waiters. Clearing the alert discards the
+wait and leaves cancellation in charge. The original grace deadline still
+applies if no new reading arrives. If the guest moves first, the wait
+follows the same occurrence to the new node. See
+`TestQuietHoursMoveConfirmsTheRestoredGuest`.
 The card's resource link resolves the owning platform page from alert
 metadata, never from message wording alone. Provider incidents land on
 canonical `vm`, `storage`, `network`, and `agent` resource types rather than a
