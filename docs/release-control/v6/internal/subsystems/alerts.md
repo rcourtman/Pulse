@@ -2146,6 +2146,13 @@ delay. Absent/failed checks remain unknown, not recovery. An unactivated pending
 timer remains process-local; this does not infer an update's first detection
 from its cached registry-check timestamp.
 
+A missing result, a registry error or a negative result without a local
+digest keeps the occurrence open for cleanup through `HeldAt`. These reports
+leave `LastSeen` at the last confirmed observation. After a restart they
+cannot release a warning that waited for quiet hours. A positive comparison
+confirms the update. A verified clear cancels a warning still in the queue.
+`TestQuietHoursDockerUpdateNeedsAComparisonAfterRestart` covers both stores.
+
 `TestDockerUpdateRestartRestoresActivePendingAge` in `update_alerts_test.go`
 exercises the public host checker, real JSON/durable checkpoint and restart,
 24/48-hour delays, acknowledged/unacknowledged incidents, stale saved observation,

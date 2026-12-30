@@ -307,14 +307,14 @@ func TestCheckDockerContainerImageUpdate(t *testing.T) {
 		}
 		_, tracked := m.dockerUpdateFirstSeen[testResourceID]
 		_, trackedByIdentity := m.dockerUpdateFirstSeenByIdentity[trackingKey]
-		afterLastSeen := alert.LastSeen
+		afterLastSeen, heldAt := alert.LastSeen, alert.HeldAt
 		m.mu.RUnlock()
 
 		if !tracked || !trackedByIdentity {
 			t.Fatal("expected update tracking to remain when update status is temporarily unavailable")
 		}
-		if !afterLastSeen.After(beforeLastSeen) {
-			t.Fatalf("expected LastSeen to refresh when update status is missing, before=%s after=%s", beforeLastSeen, afterLastSeen)
+		if !afterLastSeen.Equal(beforeLastSeen) || !heldAt.After(beforeLastSeen) {
+			t.Fatalf("expected a hold without a new observation when update status is missing, before=%s after=%s held=%s", beforeLastSeen, afterLastSeen, heldAt)
 		}
 	})
 
@@ -435,14 +435,14 @@ func TestCheckDockerContainerImageUpdate(t *testing.T) {
 		}
 		_, tracked := m.dockerUpdateFirstSeen[testResourceID]
 		_, trackedByIdentity := m.dockerUpdateFirstSeenByIdentity[trackingKey]
-		afterLastSeen := alert.LastSeen
+		afterLastSeen, heldAt := alert.LastSeen, alert.HeldAt
 		m.mu.RUnlock()
 
 		if !tracked || !trackedByIdentity {
 			t.Fatal("expected update tracking to remain after update check error")
 		}
-		if !afterLastSeen.After(beforeLastSeen) {
-			t.Fatalf("expected LastSeen to refresh after update check error, before=%s after=%s", beforeLastSeen, afterLastSeen)
+		if !afterLastSeen.Equal(beforeLastSeen) || !heldAt.After(beforeLastSeen) {
+			t.Fatalf("expected a hold without a new observation after update check error, before=%s after=%s held=%s", beforeLastSeen, afterLastSeen, heldAt)
 		}
 	})
 

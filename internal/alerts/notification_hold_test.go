@@ -193,3 +193,60 @@ func TestQuietHoursFiringWaitsForItsAlertAfterARestart(t *testing.T) {
 		})
 	}
 }
+
+// A live Docker host can report before it has a result from the image
+// registry. That report keeps the alert open, but cannot confirm a firing
+// that was waiting for quiet hours when Pulse stopped.
+func TestQuietHoursDockerUpdateNeedsAComparisonAfterRestart(t *testing.T) {
+	for name, durable := range map[string]bool{"mirror": false, "durable": true} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			first := newCleanupRetentionManager(t, dir, durable)
+			pending := &models.DockerContainerUpdateStatus{
+				UpdateAvailable: true, CurrentDigest: "sha256:old", LatestDigest: "sha256:new",
+				LastChecked: time.Now(),
+			}
+			host := models.DockerHost{ID: "host", AgentID: "agent", Hostname: "host", Containers: []models.DockerContainer{
+				{ID: "web", Name: "web", Image: "web:1", State: "running", UpdateStatus: pending},
+			}}
+			resource := DockerContainerResourceID(host.ID, "web", "")
+			age := time.Now().Add(-48 * time.Hour)
+			first.mu.Lock()
+			first.dockerUpdateFirstSeen[resource] = age
+			first.mu.Unlock()
+			first.CheckDockerHost(host)
+			open := first.GetActiveAlerts()
+			if len(open) != 1 || !open[0].StartTime.Equal(age) {
+				t.Fatalf("missing pending update: %+v", open)
+			}
+			queued := open[0].ForDelivery()
+			markQuietHoursNotificationReplay(queued, "critical-only", time.Now().Add(-time.Minute))
+			first.Stop()
+
+			second := newCleanupRetentionManager(t, dir, durable)
+			if !second.HoldNotification(queued, false) {
+				t.Fatal("restored update was not held")
+			}
+			for _, status := range []*models.DockerContainerUpdateStatus{
+				nil, {UpdateAvailable: true, Error: "registry unavailable"}, {UpdateAvailable: false},
+			} {
+				host.Containers[0].UpdateStatus = status
+				second.CheckDockerHost(host)
+				second.cleanupStaleMaps()
+				second.Cleanup(24 * time.Hour)
+				got := second.GetActiveAlerts()
+				if len(got) != 1 || got[0].ID != queued.ID || !got[0].StartTime.Equal(age) {
+					t.Fatalf("unknown check lost the pending update: %+v", got)
+				}
+				if !second.HoldNotification(queued, false) || !got[0].LastSeen.Equal(open[0].LastSeen) {
+					t.Errorf("inconclusive update check confirmed a waiting notification: %+v", status)
+				}
+			}
+			host.Containers[0].UpdateStatus = pending
+			second.CheckDockerHost(host)
+			if len(second.GetActiveAlerts()) != 1 || second.HoldNotification(queued, false) {
+				t.Fatal("a confirmed update did not release the waiting notification")
+			}
+		})
+	}
+}

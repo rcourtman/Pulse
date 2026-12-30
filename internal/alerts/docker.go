@@ -1870,15 +1870,6 @@ func (m *Manager) shouldResolveDockerContainerUpdateAlertLocked(alert *Alert) bo
 	return delayHours > 0 && !alert.StartTime.IsZero() && m.policyNow().Sub(alert.StartTime) < time.Duration(delayHours)*time.Hour
 }
 
-func (m *Manager) touchDockerContainerUpdateAlert(alertID string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if alert, exists := m.getActiveAlertNoLock(alertID); exists && alert != nil {
-		alert.LastSeen = time.Now()
-	}
-}
-
 // checkDockerContainerImageUpdate checks if an image update has been pending for too long
 func (m *Manager) checkDockerContainerImageUpdate(host models.DockerHost, container models.DockerContainer, resourceID, containerName, instanceName, nodeName string) {
 	alertID := fmt.Sprintf("docker-container-update-%s", resourceID)
@@ -1913,31 +1904,20 @@ func (m *Manager) checkDockerContainerImageUpdate(host models.DockerHost, contai
 	if _, exists := m.dockerUpdateFirstSeenByIdentity[updateTrackingKey]; exists {
 		m.dockerUpdateLastObserved[updateTrackingKey] = now
 	}
+	// A report without a comparison keeps the occurrence alive for cleanup.
+	// LastSeen must remain the last confirmed reading, or a restart during
+	// quiet hours can send a warning for an update that is no longer pending.
+	// An older agent can report no update without knowing the local digest
+	// after a failed image inspect (#2353). That result is unknown too.
+	status := container.UpdateStatus
+	if status == nil || status.Error != "" || (!status.UpdateAvailable && strings.TrimSpace(status.CurrentDigest) == "") {
+		if alert, exists := m.getActiveAlertNoLock(canonicalAlertID); exists && alert != nil {
+			alert.HeldAt = now
+		}
+		m.mu.Unlock()
+		return
+	}
 	m.mu.Unlock()
-
-	// Check if this container has an update status reported
-	if container.UpdateStatus == nil {
-		// Missing update status means the condition is unknown, not resolved.
-		// Preserve any active alert and first-seen tracking until we see an affirmative clear.
-		m.touchDockerContainerUpdateAlert(canonicalAlertID)
-		return
-	}
-
-	// Check for errors in update detection (don't alert on errors)
-	if container.UpdateStatus.Error != "" {
-		// A failed update check cannot confirm the pending update has been resolved.
-		m.touchDockerContainerUpdateAlert(canonicalAlertID)
-		return
-	}
-
-	// "No update" is a comparison result only when the agent knew the local
-	// digest. Agents before #2353 compared an empty digest after a failed image
-	// inspect and reported no update, which resolved a pending alert and
-	// restarted its delay. Without a current digest the result is unknown.
-	if !container.UpdateStatus.UpdateAvailable && strings.TrimSpace(container.UpdateStatus.CurrentDigest) == "" {
-		m.touchDockerContainerUpdateAlert(canonicalAlertID)
-		return
-	}
 
 	// Check if an update is available
 	if !container.UpdateStatus.UpdateAvailable {
