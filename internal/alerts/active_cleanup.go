@@ -713,7 +713,7 @@ func (m *Manager) ClearActiveAlerts() {
 		len(m.pmgQuarantineHistory) == 0 && len(m.pmgAnomalyTrackers) == 0 &&
 		len(m.dockerRestartTracking) == 0 && len(m.dockerUpdateFirstSeen) == 0 && len(m.dockerUpdateFirstSeenByIdentity) == 0 &&
 		len(m.recentAlerts) == 0 && len(m.suppressedUntil) == 0 && len(m.alertRateLimit) == 0 &&
-		len(m.ackState) == 0 && len(m.ackStateByCanonical) == 0 {
+		len(m.maintenanceRecoveries) == 0 && len(m.ackState) == 0 && len(m.ackStateByCanonical) == 0 {
 		m.resetActiveRecoveryState()
 		m.mu.Unlock()
 		return
@@ -743,6 +743,7 @@ func (m *Manager) ClearActiveAlerts() {
 	clear(m.alertRateLimit)
 	clear(m.flappingHistory)
 	clear(m.flappingActive)
+	clear(m.maintenanceRecoveries)
 	clear(m.ackState)
 	clear(m.ackStateByCanonical)
 	m.unifiedIncidentTracker = newUnifiedIncidentTracker()

@@ -35,6 +35,44 @@ func specConfirmationsRequired(spec alertspecs.ResourceAlertSpec) int {
 	}
 }
 
+// seedReducerIncidentNoLock installs an alert into the reducer core.
+func (m *Manager) seedReducerIncidentNoLock(resourceID, specID string, alert *Alert) {
+	if m == nil || m.core == nil || alert == nil || resourceID == "" || specID == "" {
+		return
+	}
+	var ackAt time.Time
+	if alert.AckTime != nil {
+		ackAt = *alert.AckTime
+	}
+	m.core.SeedFiringIncident(resourceID, specID, reducerSeverityForLevel(alert.Level), alert.StartTime, alert.Acknowledged, alert.AckUser, ackAt)
+}
+
+// ensureReducerIncidentSeededNoLock adopts an already-active alert that the
+// reducer core does not yet track (for example after migration or direct injection).
+func (m *Manager) ensureReducerIncidentSeededNoLock(resourceID, specID string, existing *Alert) {
+	if m == nil || m.core == nil || existing == nil {
+		return
+	}
+	if _, known := m.core.Incident(resourceID, specID); !known {
+		m.seedReducerIncidentNoLock(resourceID, specID, existing)
+	}
+}
+
+// applyReducerIncidentAuthority enforces the reducer core's authoritative
+// occurrence start and acknowledgement state after preserveAlertState.
+func applyReducerIncidentAuthority(alert *Alert, incident reducer.Incident) {
+	alert.StartTime = incident.StartedAt
+	alert.Acknowledged = incident.Acknowledged
+	alert.AckUser = incident.AckUser
+	if incident.Acknowledged && !incident.AckAt.IsZero() {
+		ackAt := incident.AckAt
+		alert.AckTime = &ackAt
+	} else if !incident.Acknowledged {
+		alert.AckTime = nil
+		alert.AckUser = ""
+	}
+}
+
 // seedReducerCoreNoLock installs the currently active canonical alerts as
 // firing incidents so a restart resumes them instead of re-running their
 // confirmations.
@@ -47,22 +85,7 @@ func (m *Manager) seedReducerCoreNoLock() {
 			continue
 		}
 		backfillCanonicalIdentity(alert)
-		if alert.ResourceID == "" || alert.CanonicalSpecID == "" {
-			continue
-		}
-		ackAt := time.Time{}
-		if alert.AckTime != nil {
-			ackAt = *alert.AckTime
-		}
-		m.core.SeedFiringIncident(
-			alert.ResourceID,
-			alert.CanonicalSpecID,
-			reducerSeverityForLevel(alert.Level),
-			alert.StartTime,
-			alert.Acknowledged,
-			alert.AckUser,
-			ackAt,
-		)
+		m.seedReducerIncidentNoLock(alert.ResourceID, alert.CanonicalSpecID, alert)
 	}
 }
 
