@@ -10862,6 +10862,12 @@ The notice still yields the session to another low-priority notice. The version 
 unseen, so the notice comes in the next session. It used to be marked as seen and never came.
 Proof: `WhatsNewCard.test.tsx`, `featureIntroductions.test.ts` and `newFeatures.test.ts`.
 
+### Update backup retention only touches its own folders (30 December 2026)
+
+Retention considers a folder only when its name is the managed prefix followed by the
+updater's own timestamp. Other `backup-…` folders in the data directory belong to the user.
+Proof: `TestPruneRetainedUpdateBackupsLeavesUserFoldersAlone`.
+
 ## Release-body updater ownership (30 September 2026)
 
 Each executable `/bin/update --version` example in a published body must carry

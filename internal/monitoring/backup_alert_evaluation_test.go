@@ -331,3 +331,23 @@ func TestMonitorPreviewBackupAlertsRespectsMaintenanceAndDraftExclusions(t *test
 	require.Equal(t, 2, count)
 	require.Empty(t, m.alertManager.GetActiveAlerts())
 }
+
+// A guest's own backup age applies even when the defaults set none.
+func TestBackupAlertFromOverrideAlone(t *testing.T) {
+	t.Parallel()
+	m, _ := backupEvaluationMonitor(t)
+	cfg := m.alertManager.GetConfig()
+	cfg.BackupDefaults.WarningDays, cfg.BackupDefaults.CriticalDays = 0, 0
+	cfg.Overrides = map[string]alerts.ThresholdConfig{
+		"pve1:node1:100": {Backup: &alerts.BackupAlertConfig{Enabled: true, WarningDays: 1, CriticalDays: 2}},
+	}
+	m.alertManager.UpdateConfig(cfg)
+	store, err := m.recoveryManager.StoreForOrg("default")
+	require.NoError(t, err)
+	old := time.Now().UTC().Add(-4 * 24 * time.Hour)
+	require.NoError(t, store.UpsertPoints(context.Background(), []recovery.RecoveryPoint{backupEvaluationPoint(old)}))
+	m.checkBackupAlerts(context.Background())
+	if _, ages := backupEvaluationAlerts(t, m); ages != 1 {
+		t.Fatalf("got %d backup-age alerts, want 1", ages)
+	}
+}

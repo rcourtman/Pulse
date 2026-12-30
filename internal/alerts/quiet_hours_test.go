@@ -722,7 +722,12 @@ func TestQuietHoursDiagnosisDistinguishesHeldDispatchFromReminder(t *testing.T) 
 		{"expired", -time.Minute, AlertDeliveryReasonCooldown},
 		{"original-end-moved", time.Hour, AlertDeliveryReasonQuietHours + ":non-critical"},
 	} {
-		a := &Alert{ID: tc.id, ResourceID: tc.id, Type: "cpu", Level: AlertLevelWarning, StartTime: last, LastNotified: &last}
+		// Saving the schedule also reevaluates thresholds. Keep these
+		// alerts above the limit so the post-save checks have live rows.
+		a := &Alert{
+			ID: tc.id, ResourceID: tc.id, Type: "cpu", Level: AlertLevelWarning,
+			Value: 87, Threshold: 80, StartTime: last, LastSeen: now, LastNotified: &last,
+		}
 		if tc.replay != 0 {
 			markQuietHoursNotificationReplay(a, "non-critical", now.Add(tc.replay))
 		}
@@ -736,6 +741,10 @@ func TestQuietHoursDiagnosisDistinguishesHeldDispatchFromReminder(t *testing.T) 
 		if !ok || d.Reason != tc.want {
 			t.Errorf("%s: %+v, want %s", a.ID, d, tc.want)
 		}
+		if tc.want == AlertDeliveryReasonCooldown && (d.NextEligibleAt != nil ||
+			!strings.Contains(d.Message, "Reminders are off") || !strings.Contains(d.Message, "Recent delivery activity")) {
+			t.Errorf("disabled reminders must not imply the first send is waiting: %+v", d)
+		}
 		if tc.replay > 0 && (d.QuietHoursReplayAt == nil || !d.QuietHoursReplayAt.Equal(now.Add(30*time.Minute))) {
 			t.Errorf("expected the current schedule, got %+v", d)
 		}
@@ -743,10 +752,23 @@ func TestQuietHoursDiagnosisDistinguishesHeldDispatchFromReminder(t *testing.T) 
 	cfg.Schedule.QuietHours.Enabled = false
 	m.UpdateConfig(cfg)
 	m.now = func() time.Time { return now }
-	for _, d := range m.DiagnoseActiveAlertDeliveries() {
+	diagnoses := m.DiagnoseActiveAlertDeliveries()
+	if len(diagnoses) != 3 {
+		t.Fatalf("schedule edit left %d active alerts, want 3", len(diagnoses))
+	}
+	for _, d := range diagnoses {
 		if d.QuietHoursReplayAt != nil || d.Status == AlertDeliveryStatusDeferred {
 			t.Errorf("stale quiet hours after turning them off: %+v", d)
 		}
+	}
+
+	cfg.Schedule.Cooldown = 5
+	m.UpdateConfig(cfg)
+	m.now = func() time.Time { return now }
+	d, ok := m.DiagnoseAlertDelivery("already-sent")
+	if !ok || d.Reason != AlertDeliveryReasonCooldown || d.NextEligibleAt == nil ||
+		!d.NextEligibleAt.Equal(last.Add(5*time.Minute)) || !strings.Contains(d.Message, "reminders") {
+		t.Errorf("a reminder delay must name what waits and preserve the deadline: %+v", d)
 	}
 }
 

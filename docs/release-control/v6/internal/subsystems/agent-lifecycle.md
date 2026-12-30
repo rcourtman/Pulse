@@ -13939,6 +13939,15 @@ Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.
 heard. Jobs report to push checks directly, so no agent runs one, and agent
 reports, assignment and enrolment are unchanged.
 
+### Docker and Kubernetes reports can confirm an update (30 December 2026)
+
+When the host module is off, a newly collected Docker or Kubernetes report accepted by the
+primary server confirms a pending helper update. Before, only the host module could, so
+those agents rolled back every healthy update. With the host module on, it alone decides.
+Buffered reports and observers never count.
+Proof: `TestOnlyPrimaryDockerAcceptanceIsReported`,
+`TestOnlyPrimaryKubernetesAcceptanceIsReported`.
+
 ### Event-timestamp AI cost export and patrol ResponseModel adapter (30 December 2026 — #7711)
 
 `HandleExportAICostHistory` in `internal/api/ai_handlers.go` prices exported AI cost events at each

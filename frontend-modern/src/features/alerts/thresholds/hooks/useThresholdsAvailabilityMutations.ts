@@ -1,3 +1,4 @@
+import { isRowOfflineDisabled } from '@/components/Alerts/alertResourceTableModel';
 import { matchesAlertIdentifier } from '@/features/alerts/identity';
 
 import type {
@@ -82,6 +83,7 @@ export function useThresholdsAvailabilityMutations({
     const { storageId } = getOverridePersistenceIdentity(resource);
     const rawOverride = Object.fromEntries(
       Object.entries({
+        ...(resource.disabled ? { disabled: true } : {}),
         ...findRawOverrideConfigForResource(isolated.rawOverridesConfig, resource),
         ...changes,
       }).filter(([, value]) => value !== undefined),
@@ -182,7 +184,10 @@ export function useThresholdsAvailabilityMutations({
     }
 
     const newDisabledState = forceState ?? !resource.disabled;
-    applyAvailability(resource, { disabled: newDisabledState || undefined });
+    // An empty Machine row is meaningful over a disabled linked node.
+    applyAvailability(resource, {
+      disabled: newDisabledState || (resource.linkedNodeDisabled ? false : undefined),
+    });
 
     if (newDisabledState && props.removeAlerts) {
       if (resource.type === 'guest') {
@@ -234,8 +239,10 @@ export function useThresholdsAvailabilityMutations({
       return;
     }
 
-    const newDisableConnectivity = forceState ?? !resource.disableConnectivity;
-    applyAvailability(resource, { disableConnectivity: newDisableConnectivity || undefined });
+    const mute = forceState ?? !isRowOfflineDisabled(resource);
+    applyAvailability(resource, {
+      disableConnectivity: mute || (resource.linkedNodeOfflineDisabled ? false : undefined),
+    });
 
     if (resource.type === 'dockerHost') {
       clearDockerHostConnectivityAlerts(resourceId);

@@ -654,12 +654,12 @@ webhook-only disable/zero-window flushes, and notification disable/re-enable.
 Stopping the manager cancels its firing timer and checkpoints its accepted
 snapshots as ordinary delayed queue work after workers quiesce. It preserves
 batch membership, current destination snapshots and the first admission's
-original deadline (rounded up to queue precision), or a later quiet-hours
-replay deadline. It does not flush, restart the window, invent a delivery
-receipt, or fall back to an early direct send if checkpoint storage fails.
-A restarted manager treats this committed batch as immutable; new admissions
-start their own window rather than merging into the old process's batch.
-Queue replay still applies current quiet hours and destination/enable policy.
+original deadline (rounded up to queue precision). At that deadline the worker
+applies current quiet hours and destination policy. Without a schedule provider
+the queue retains the later of the original deadline and the saved replay time.
+A new occurrence after restart starts its own window. A reminder can refresh
+the same occurrence that is still waiting. A checkpoint error cannot trigger
+an early direct send or create a delivery receipt.
 `firing_group_checkpoint_test.go` verifies exact occurrence/link snapshots,
 original deadlines after config edits, cancellation, pause/channel selection,
 tenant-directory isolation, concurrent timer/stop ownership and storage-error
@@ -1129,10 +1129,14 @@ let through, `dropSupersededRecoveries` cancels the older recovery, so
 (`internal/monitoring/monitor_recovery_delivery_test.go`). The same goes for
 a recovery that is being retried. One that a later waiting message repeats is
 dropped too. New messages go before those that quiet hours held.
-A changed schedule reaches every waiting message through `recheckHeld`, which reads the
-time in its alerts, but not one that delivery being off held (`resumedMethod`): a fresh
-message about the open alert replaces that.
-Proof: `internal/notifications/waiting_recovery_test.go`.
+A schedule edit wakes messages waiting for quiet hours, including older rows
+whose only hint is the replay time in their alerts. Grouping deadlines and
+the pause for a fresh replacement (`resumedMethod`) stay in force. A firing
+that enters the queue after a schedule edit uses the current rule for the
+whole batch. If a save overlaps admission, the writer rechecks held messages.
+A worker with an outdated snapshot leaves the row due for a fresh check.
+See `waiting_recovery_test.go`, `quiet_hours_reminder_test.go`,
+`quiet_hours_queue_test.go` and `firing_group_checkpoint_test.go`.
 `TestGuestRecoveryAfterQuietHoursReachesEveryDestinationType` there checks email,
 Apprise and every built-in webhook type.
 
@@ -1141,9 +1145,10 @@ Apprise and every built-in webhook type.
 `SendResolvedAlert` applies the configured grouping window to recoveries as
 well as firings. Event types are never mixed. With the persistent queue available,
 `internal/notifications/resolved_grouping.go` persists the first recovery's
-window and coalesces only untouched, not-yet-due pending jobs with identical
-notification type, destination configuration and quiet-hours schedule. Queue
-scheduling metadata identifies these groups; it is not the provider HTTP method.
+window and coalesces only untouched pending jobs within that window for the
+same notification type, destination configuration and receipt generation.
+With a live schedule the worker separates held recoveries from ready ones
+at the deadline. Otherwise the queue groups by saved replay time as well.
 Deadlines round up to queue timestamp precision, never shorten the grouping
 window, and do not slide with each added occurrence. Retry batches are immutable.
 No schema or driver modification is needed. Pending groups survive manager

@@ -82,6 +82,17 @@ func (m *Monitor) pollVMsAndContainersEfficientWithConfig(ctx context.Context, i
 	// Capture previous guest state once per poll cycle so fallback and grace-period
 	// behavior is based on a consistent pre-poll snapshot.
 	prevGuests := filterPreviousGuestContextForInstance(instanceCfg, m.previousGuestContextForInstance(instanceName))
+	// resources keeps every row: it also says which nodes answered and which
+	// guests are templates.
+	readResources = monitoredPVEGuestKinds(instanceCfg, readResources)
+	unreadResources = monitoredPVEGuestKinds(instanceCfg, unreadResources)
+	if instanceCfg != nil && instanceCfg.MonitorVMs != instanceCfg.MonitorContainers {
+		if instanceCfg.MonitorVMs {
+			prevGuests.containers, prevGuests.containersByID, prevGuests.containerOCIByVMID = nil, nil, nil
+		} else {
+			prevGuests.vms, prevGuests.vmsByID = nil, nil
+		}
+	}
 
 	allVMs, allContainers := m.collectGuestsFromClusterResources(
 		enrichmentCtx,
@@ -130,6 +141,22 @@ func (m *Monitor) pollVMsAndContainersEfficientWithConfig(ctx context.Context, i
 		Msg("VMs and containers polled efficiently with cluster/resources")
 
 	return true
+}
+
+// monitoredPVEGuestKinds leaves out VMs or containers when the connection
+// monitors only the other kind. With both off the guest poll does not run.
+func monitoredPVEGuestKinds(instanceCfg *config.PVEInstance, rows []proxmox.ClusterResource) []proxmox.ClusterResource {
+	if instanceCfg == nil || instanceCfg.MonitorVMs == instanceCfg.MonitorContainers {
+		return rows
+	}
+	kept := make([]proxmox.ClusterResource, 0, len(rows))
+	for _, row := range rows {
+		if (row.Type == "qemu" && !instanceCfg.MonitorVMs) || (row.Type == "lxc" && !instanceCfg.MonitorContainers) {
+			continue
+		}
+		kept = append(kept, row)
+	}
+	return kept
 }
 
 func (m *Monitor) resolveRemovedPVEGuestAlerts(instanceName string, nodes []proxmox.Node, vms []models.VM, containers []models.Container) {

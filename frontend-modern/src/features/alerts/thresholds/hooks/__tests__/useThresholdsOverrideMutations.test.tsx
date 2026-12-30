@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ThresholdsTableProps } from '@/features/alerts/thresholds/types';
 import type { Resource as TableResource } from '@/features/alerts/thresholds/tableTypes';
 
+import { useThresholdsAvailabilityMutations } from '../useThresholdsAvailabilityMutations';
 import { useThresholdsOverrideMutations } from '../useThresholdsOverrideMutations';
 
 const buildTableProps = (overridesSignal: ReturnType<typeof createSignal<any[]>>) => {
@@ -49,6 +50,113 @@ const buildTableProps = (overridesSignal: ReturnType<typeof createSignal<any[]>>
 };
 
 describe('useThresholdsOverrideMutations', () => {
+  it.each(['single', 'bulk'])(
+    'keeps linked Offline inheritance separate from a %s edit',
+    (mode) => {
+      const { props, rawOverridesConfig } = buildTableProps(createSignal<any[]>([]));
+      const node = { disableConnectivity: true };
+      const key = 'agent:box';
+      props.setRawOverridesConfig({ node });
+      const empty = () => [];
+      const resources = {
+        nodesWithOverrides: empty,
+        agentDisksWithOverrides: empty,
+        dockerHostsWithOverrides: empty,
+        guestsFlat: empty,
+        dockerContainersFlat: empty,
+        pbsServersWithOverrides: empty,
+        pmgServersWithOverrides: empty,
+        storageWithOverrides: empty,
+        agentsWithOverrides: () => [
+          {
+            id: 'box',
+            name: 'box',
+            type: 'agent',
+            linkedMachine: true,
+            linkedNodeOfflineDisabled: true,
+            hasOverride: Boolean(props.overrides().length),
+            overrideStorageId: key,
+            overrideIdCandidates: [key],
+          },
+        ],
+      };
+      let draft = {};
+      const { result } = renderHook(() => ({
+        ...useThresholdsAvailabilityMutations({ props, resources }),
+        ...useThresholdsOverrideMutations({
+          props,
+          resources,
+          editingThresholds: () => draft,
+          editingNote: () => '',
+          bulkEditIds: () => ['box'],
+          cancelEdit: vi.fn(),
+        }),
+      }));
+      const save = () =>
+        mode === 'single' ? result.saveEdit('box') : result.handleSaveBulkEdit(draft);
+      result.toggleNodeConnectivity('box');
+      expect(rawOverridesConfig()).toEqual({ node, [key]: { disableConnectivity: false } });
+      props.setRawOverridesConfig({ node, [key]: {} });
+      save();
+      expect(rawOverridesConfig()).toEqual({ node, [key]: {} });
+      result.removeOverride('box');
+      expect(rawOverridesConfig()).toEqual({ node });
+      draft = { cpu: 92 };
+      save();
+      expect(rawOverridesConfig()).toEqual({ node, [key]: { cpu: { trigger: 92, clear: 87 } } });
+      result.removeOverride('box');
+      expect(rawOverridesConfig()).toEqual({ node });
+    },
+  );
+
+  it('stores a Machine default above a linked limit without pinning the sibling metric', () => {
+    const { props, rawOverridesConfig } = buildTableProps(createSignal<any[]>([]));
+    const node = { memory: { trigger: 75, clear: 69 }, cpu: { trigger: 82, clear: 77 } };
+    const original = { cpu: { trigger: 82, clear: 73 } };
+    props.setRawOverridesConfig({ node, 'agent:machine': original });
+    const machine: TableResource = {
+      id: 'machine',
+      name: 'machine',
+      type: 'agent',
+      linkedMachine: true,
+      hasOverride: true,
+      defaults: { cpu: 82, memory: 75 },
+      thresholds: { cpu: 82 },
+      overrideIdCandidates: ['agent:machine'],
+      overrideStorageId: 'agent:machine',
+    };
+    const empty = () => [];
+    const { result } = renderHook(() =>
+      useThresholdsOverrideMutations({
+        props,
+        resources: {
+          nodesWithOverrides: empty,
+          agentsWithOverrides: () => [machine],
+          agentDisksWithOverrides: empty,
+          dockerHostsWithOverrides: empty,
+          guestsFlat: empty,
+          dockerContainersFlat: empty,
+          pbsServersWithOverrides: empty,
+          pmgServersWithOverrides: empty,
+          storageWithOverrides: empty,
+        },
+        editingThresholds: () => ({ cpu: 82, memory: 96 }),
+        editingNote: () => '',
+        bulkEditIds: () => ['machine'],
+        cancelEdit: vi.fn(),
+      }),
+    );
+    result.saveEdit('machine');
+    expect(rawOverridesConfig()).toEqual({
+      node,
+      'agent:machine': { ...original, memory: { trigger: 96, clear: 91 } },
+    });
+    result.handleSaveBulkEdit({ memory: 75 });
+    expect(rawOverridesConfig()).toEqual({ node, 'agent:machine': original });
+    result.removeOverride('machine');
+    expect(rawOverridesConfig()).toEqual({ node });
+  });
+
   it('owns threshold override save persistence outside the table-state shell', () => {
     const overrideSignal = createSignal<any[]>([]);
     const { props, rawOverridesConfig, setHasUnsavedChanges } = buildTableProps(overrideSignal);

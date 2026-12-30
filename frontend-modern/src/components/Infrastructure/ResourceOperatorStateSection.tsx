@@ -139,7 +139,9 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     }),
   );
 
-  const controlsDisabled = () => saving();
+  // Until the saved overrides arrive the form shows defaults. Saving those
+  // would wipe a maintenance window or lock nobody has seen yet.
+  const controlsDisabled = () => saving() || !query.resolvedOnce();
 
   const eligibleAutoCapabilities = createMemo(() =>
     (props.capabilities ?? []).filter(
@@ -396,7 +398,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   };
 
   const handleSave = async () => {
-    if (loadError()) return;
+    if (loadError() || controlsDisabled()) return;
     const policyError = autoPolicyValidationError();
     if (policyError) {
       notificationStore.error(policyError);
@@ -448,7 +450,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   };
 
   const handleClear = async () => {
-    if (loadError() || !canClearAllOverrides()) return;
+    if (loadError() || controlsDisabled() || !canClearAllOverrides()) return;
     setConfirmingClear(false);
     await runScopedMutation({
       mutate: (id, requestOptions) => clearResourceOperatorState(id, requestOptions),
@@ -724,7 +726,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   });
 
   const handleScheduleSave = async () => {
-    if (loadError()) return;
+    if (loadError() || controlsDisabled()) return;
     const policyError = autoPolicyValidationError();
     if (policyError) {
       notificationStore.error(policyError);
@@ -771,7 +773,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   };
 
   const handleClearMaintenanceWindow = async () => {
-    if (loadError()) return;
+    if (loadError() || controlsDisabled()) return;
     const policyError = autoPolicyValidationError();
     if (policyError) {
       notificationStore.error(policyError);
@@ -1005,7 +1007,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
               density="compact"
               value={criticality()}
               onChange={(e) => setCriticality(e.currentTarget.value as ResourceCriticality)}
-              disabled={saving()}
+              disabled={controlsDisabled()}
               help="Orders this resource among same-severity Patrol findings."
               helpClass="text-[11px] leading-tight"
             >
@@ -1021,7 +1023,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
               value={note()}
               onInput={(e) => setNote(e.currentTarget.value)}
               placeholder="e.g. Production database. Page before rebooting"
-              disabled={saving()}
+              disabled={controlsDisabled()}
               maxLength={500}
             />
           </div>
@@ -1044,7 +1046,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                   <button
                     type="button"
                     onClick={handleOpenScheduler}
-                    disabled={saving()}
+                    disabled={controlsDisabled()}
                     class={`min-h-11 self-start rounded-sm border border-border px-2.5 py-1 text-xs font-medium text-base-content hover:bg-surface-hover disabled:opacity-50 sm:min-h-0 ${FOCUS_RING}`}
                   >
                     Schedule window
@@ -1055,7 +1057,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                   <button
                     type="button"
                     onClick={handleOpenScheduler}
-                    disabled={saving()}
+                    disabled={controlsDisabled()}
                     class={`min-h-11 px-2.5 py-1 text-xs font-medium text-base-content border border-border rounded-sm hover:bg-surface-hover disabled:opacity-50 sm:min-h-0 ${FOCUS_RING}`}
                   >
                     Edit window
@@ -1080,7 +1082,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                 <button
                   type="button"
                   aria-pressed={scheduleKind() === 'once'}
-                  disabled={saving()}
+                  disabled={controlsDisabled()}
                   onClick={() => handleScheduleKindChange('once')}
                   class={`min-h-11 rounded-sm px-2.5 py-1 disabled:opacity-50 sm:min-h-0 ${FOCUS_RING} ${scheduleKind() === 'once' ? 'bg-blue-600 text-white' : 'text-muted hover:text-base-content hover:bg-surface-hover'}`}
                 >
@@ -1089,7 +1091,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                 <button
                   type="button"
                   aria-pressed={scheduleKind() === 'recurring'}
-                  disabled={saving()}
+                  disabled={controlsDisabled()}
                   onClick={() => handleScheduleKindChange('recurring')}
                   class={`min-h-11 rounded-sm px-2.5 py-1 disabled:opacity-50 sm:min-h-0 ${FOCUS_RING} ${scheduleKind() === 'recurring' ? 'bg-blue-600 text-white' : 'text-muted hover:text-base-content hover:bg-surface-hover'}`}
                 >
@@ -1106,7 +1108,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                       value={scheduleStart()}
                       onInput={(e) => setScheduleStart(e.currentTarget.value)}
                       class={`mt-0.5 min-h-11 w-full text-xs rounded-sm border border-border bg-surface px-2 py-1 text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
-                      disabled={saving()}
+                      disabled={controlsDisabled()}
                     />
                   </label>
                   <label class="block">
@@ -1116,7 +1118,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                       value={scheduleEnd()}
                       onInput={(e) => setScheduleEnd(e.currentTarget.value)}
                       class={`mt-0.5 min-h-11 w-full text-xs rounded-sm border border-border bg-surface px-2 py-1 text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
-                      disabled={saving()}
+                      disabled={controlsDisabled()}
                     />
                   </label>
                 </div>
@@ -1127,7 +1129,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                       <button
                         type="button"
                         onClick={() => applyPresetDuration(hours)}
-                        disabled={saving()}
+                        disabled={controlsDisabled()}
                         class={`min-h-11 min-w-11 px-1.5 py-0.5 rounded-sm border border-border text-base-content hover:bg-surface-hover disabled:opacity-50 sm:min-h-0 sm:min-w-0 ${FOCUS_RING}`}
                       >
                         {hours}h
@@ -1147,7 +1149,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                           <button
                             type="button"
                             aria-pressed={scheduleWeekdays().includes(value)}
-                            disabled={saving()}
+                            disabled={controlsDisabled()}
                             onClick={() => toggleMaintenanceWeekday(value)}
                             class={`min-h-11 rounded-sm border px-2 text-xs disabled:opacity-50 sm:min-h-8 ${FOCUS_RING} ${scheduleWeekdays().includes(value) ? 'border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950/25 dark:text-blue-200' : 'border-border text-muted hover:text-base-content hover:bg-surface-hover'}`}
                           >
@@ -1164,7 +1166,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                         type="time"
                         value={scheduleRecurringStart()}
                         onInput={(event) => setScheduleRecurringStart(event.currentTarget.value)}
-                        disabled={saving()}
+                        disabled={controlsDisabled()}
                         class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                       />
                     </label>
@@ -1174,7 +1176,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                         type="time"
                         value={scheduleRecurringEnd()}
                         onInput={(event) => setScheduleRecurringEnd(event.currentTarget.value)}
-                        disabled={saving()}
+                        disabled={controlsDisabled()}
                         class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                       />
                     </label>
@@ -1184,7 +1186,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                         type="text"
                         value={scheduleTimezone()}
                         onInput={(event) => setScheduleTimezone(event.currentTarget.value)}
-                        disabled={saving()}
+                        disabled={controlsDisabled()}
                         class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                       />
                     </label>
@@ -1199,7 +1201,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                 label="Applies to"
                 density="compact"
                 value={scheduleScope()}
-                disabled={saving()}
+                disabled={controlsDisabled()}
                 onChange={(event) =>
                   setScheduleScope(
                     event.currentTarget.value as 'resource' | 'resource_and_descendants',
@@ -1220,7 +1222,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                   onInput={(e) => setScheduleReason(e.currentTarget.value)}
                   placeholder="e.g. Q3 storage upgrade, kernel patch reboot"
                   class={`mt-0.5 min-h-11 w-full text-xs rounded-sm border border-border bg-surface px-2 py-1 text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
-                  disabled={saving()}
+                  disabled={controlsDisabled()}
                   maxLength={200}
                 />
               </label>
@@ -1288,7 +1290,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                     if (!canEditRemediation()) return;
                     setAutoRemediationEnabled(event.currentTarget.checked);
                   }}
-                  disabled={saving() || neverAutoRemediate() || !canEditRemediation()}
+                  disabled={controlsDisabled() || neverAutoRemediate() || !canEditRemediation()}
                 />
               </div>
 
@@ -1306,7 +1308,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                           onChange={(event) =>
                             toggleAutoCapability(capability.name, event.currentTarget.checked)
                           }
-                          disabled={saving() || !canEditRemediation()}
+                          disabled={controlsDisabled() || !canEditRemediation()}
                           class="mt-0.5"
                         />
                         <span class="min-w-0">
@@ -1342,7 +1344,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                         if (!canEditRemediation()) return;
                         setAutoWindowEnabled(event.currentTarget.checked);
                       }}
-                      disabled={saving() || !canEditRemediation()}
+                      disabled={controlsDisabled() || !canEditRemediation()}
                     />
                   </div>
 
@@ -1357,7 +1359,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                             if (!canEditRemediation()) return;
                             setAutoWindowStart(event.currentTarget.value);
                           }}
-                          disabled={saving() || !canEditRemediation()}
+                          disabled={controlsDisabled() || !canEditRemediation()}
                           class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                         />
                       </label>
@@ -1370,7 +1372,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                             if (!canEditRemediation()) return;
                             setAutoWindowEnd(event.currentTarget.value);
                           }}
-                          disabled={saving() || !canEditRemediation()}
+                          disabled={controlsDisabled() || !canEditRemediation()}
                           class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                         />
                       </label>
@@ -1383,7 +1385,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                             if (!canEditRemediation()) return;
                             setAutoWindowTimezone(event.currentTarget.value);
                           }}
-                          disabled={saving() || !canEditRemediation()}
+                          disabled={controlsDisabled() || !canEditRemediation()}
                           class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                         />
                       </label>

@@ -26,6 +26,10 @@ export interface Resource {
   subtitle?: string;
   /** Explanation beside a non-current reading; not threshold or alert state. */
   readingMessage?: string;
+  linkedMachine?: boolean;
+  /** A Machine may need its own enabled switch to supersede a disabled node. */
+  linkedNodeDisabled?: boolean;
+  linkedNodeOfflineDisabled?: boolean;
   thresholds?: AlertResourceThresholdMap;
   defaults?: AlertResourceThresholdMap;
   /** Defaults are display-only (no inherited policy), so an Off value is no override. */

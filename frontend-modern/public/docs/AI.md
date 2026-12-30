@@ -1254,15 +1254,25 @@ excerpt.
 
 ## Cost Tracking
 
-Pulse tracks token usage and costs:
+In **Settings → Pulse Intelligence → Provider & Models**, choose **30d** under
+**Provider Usage & Spend**. Compare **Estimated spend** across all AI features
+with your **30-day Budget**. Patrol's schedule preview is a forecast, not the
+amount you've spent.
 
-- View usage summary: `GET /api/ai/cost/summary`
-- Reset counters: `POST /api/ai/cost/reset` (admin)
-- Set a budget: **30-day budget (USD)** in **Settings → Pulse Intelligence → Provider & Models**
+Before Patrol starts an AI analysis, Pulse checks the last 30 days of usage.
+If estimated spend has reached your budget, Pulse skips the analysis. Set
+the budget to zero to turn off this check.
 
-Pulse also counts tokens from answers that broke off. Where it knows a separate
-price for prompt caching it uses that price, and otherwise the model's ordinary
-input price, so the amount is an estimate and not your provider's bill.
+**This isn't a cap on your bill.** Check your provider's usage and set a
+spending limit there if available. Pulse counts tokens even from interrupted
+answers, but calls without a known price add nothing to the dollar total.
+Cached tokens use the ordinary input rate unless Pulse has a separate price.
+An update can change the estimate for past calls because Pulse uses the
+prices in your installed version.
+
+- View usage summary: `GET /api/ai/cost/summary` (admin).
+- Reset counters: `POST /api/ai/cost/reset` (admin). This clears the usage
+  behind the budget check, not your provider's charges.
 
 ---
 

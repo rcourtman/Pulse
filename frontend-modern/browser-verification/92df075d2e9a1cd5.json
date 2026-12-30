@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "fc0feb56195f04c99f15aad730360f14fb0065ea",
+  "verified_at": "2026-12-30T02:28:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailSummary.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx": "069559000281382429d961d34860e8b555e6490b76cc8f4a225354d0053cfe7f",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailSummary.tsx": "8b5a3d313184dd5ff5c411ab43c31135c795b80613e62a1b68119d1b7319b3a8"
+  },
+  "routes": [
+    "/standalone/machines",
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    },
+    {
+      "width": 683,
+      "height": 425
+    }
+  ],
+  "states": [
+    "Machines showed a single primary IPv4 or IPv6 address. Checked secondary-only and missing addresses, failed coverage, stale and offline readings, unknown status and first report.",
+    "Docker showed one full image reference. Checked project and service separately, conflicting raw labels, failing probes, restarts, exit logs, unknown status and an optional platform ID.",
+    "Verified the complete drawer with warnings above Details and runtime, identity and platform diagnostics inside. Checked light desktop and tablet, dark touch and a 200% desktop layout."
+  ],
+  "interactions": [
+    "Opened neighboring rows by pointer, keyboard and touch. Expanded alerts, Details and machine diagnostics, inspected interfaces and sensors, then switched between Overview and Manage.",
+    "Tested Tab and Shift+Tab through tags, Enter, Space, Escape and focus return. Dragged and copied addresses and wrapped digests. Checked 2x touch zoom and no horizontal overflow.",
+    "Added, changed, cleared and restored synthetic fields. Unrelated updates preserved selection, disclosure focus and expanded details. Reloaded and reopened both drawers.",
+    "Inspected Chromium screenshots and accessibility trees on local Vite with synthetic responses. Checked contrast and scanned open drawers with axe."
+  ]
+}

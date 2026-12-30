@@ -10,6 +10,7 @@ import {
   resolveBackupDisplayThresholds,
   resolveDiskTemperatureDisplayThresholds,
   resolveMetricDisplayThresholds,
+  resolveProxmoxUsageThresholds,
   resolveTrueNASDiskTemperatureDisplayThresholds,
   METRIC_THRESHOLDS,
   type MetricType,
@@ -22,9 +23,92 @@ import {
   FACTORY_TRUENAS_DISK_DEFAULTS,
   FACTORY_VMWARE_DEFAULTS,
 } from '@/utils/alertThresholdDefaults';
+import type { Resource } from '@/types/resource';
 import type { AlertConfig, HysteresisThreshold } from '@/types/alerts';
 
 describe('metricThresholds', () => {
+  describe('linked Proxmox usage thresholds', () => {
+    const node = {
+      id: 'registry',
+      sources: ['agent', 'proxmox'],
+      agent: { agentId: 'machine' },
+      proxmox: { sourceId: 'cluster-pve' },
+    } as Resource;
+    const ids = ['machine', 'cluster-pve', 'registry', 'agent:machine'];
+    const limit = (trigger: number) => ({ trigger, clear: trigger - 5 });
+    const config: AlertConfig = {
+      enabled: true,
+      guestDefaults: {},
+      storageDefault: limit(85),
+      agentDefaults: { cpu: limit(90), memory: limit(85) },
+      nodeDefaults: { cpu: limit(80), memory: limit(95) },
+      overrides: {
+        registry: { memory: { trigger: 75, clear: 69 } },
+        machine: { memory: limit(55) },
+        'agent:machine': { cpu: limit(92) },
+      },
+    };
+
+    it('uses scoped CPU and inherits memory with its own clear point, not the shadowed bare row', () => {
+      expect(resolveProxmoxUsageThresholds(config, node, 'cpu', ids)).toEqual({
+        critical: 92,
+        warning: 87,
+      });
+      expect(resolveProxmoxUsageThresholds(config, node, 'memory', ids)).toEqual({
+        critical: 75,
+        warning: 69,
+      });
+    });
+
+    it('keeps group defaults, node-first and Machine-first saves distinct', () => {
+      const registry = { memory: limit(75) };
+      const own = { memory: limit(96) };
+      for (const overrides of [
+        { registry, 'agent:machine': own },
+        { 'agent:machine': own, registry },
+      ]) {
+        const saved = { ...config, overrides };
+        expect(resolveProxmoxUsageThresholds(saved, node, 'cpu', ids)?.critical).toBe(90);
+        expect(resolveProxmoxUsageThresholds(saved, node, 'memory', ids)?.critical).toBe(96);
+      }
+      expect(
+        resolveProxmoxUsageThresholds(
+          { ...config, overrides: { registry, machine: own } },
+          node,
+          'memory',
+          ids,
+        )?.critical,
+      ).toBe(96);
+      expect(
+        resolveProxmoxUsageThresholds({ ...config, overrides: {} }, node, 'memory', ids)?.critical,
+      ).toBe(85);
+    });
+
+    it('returns unevaluated metrics to the node without borrowing Machine limits', () => {
+      for (const n of [
+        { ...node, agent: { ...node.agent, stale: true } },
+        { ...node, sourceStatus: { agent: { status: 'offline' } } },
+      ]) {
+        expect(resolveProxmoxUsageThresholds(config, n, 'cpu', ids)?.critical).toBe(80);
+      }
+      expect(
+        resolveProxmoxUsageThresholds({ ...config, disableAllAgents: true }, node, 'cpu', ids)
+          ?.critical,
+      ).toBe(80);
+      const off = {
+        ...config,
+        overrides: { ...config.overrides, 'agent:machine': { cpu: limit(0), memory: limit(96) } },
+      };
+      expect(resolveProxmoxUsageThresholds(off, node, 'cpu', ids)?.critical).toBe(80);
+      expect(resolveProxmoxUsageThresholds(off, node, 'memory', ids)?.critical).toBe(96);
+      const api = {
+        ...node,
+        memory: { current: 83, observation: { state: 'current', source: 'proxmox' } },
+      };
+      expect(resolveProxmoxUsageThresholds(off, api, 'memory', ids)?.critical).toBe(75);
+    });
+  });
+
   describe('getMetricSeverity', () => {
     describe('cpu', () => {
       const metric: MetricType = 'cpu';

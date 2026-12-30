@@ -212,6 +212,11 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 		}
 
 		m.interruptGuestMetricRuns(guestID, "guest-not-running")
+		if status == "unknown" {
+			// Nobody could read this guest, so nothing shows that its CPU,
+			// memory or disk recovered. Keep the open alerts until it is seen.
+			return
+		}
 		alertsCleared := m.clearGuestMetricAlerts(guestID)
 
 		if alertsCleared > 0 {

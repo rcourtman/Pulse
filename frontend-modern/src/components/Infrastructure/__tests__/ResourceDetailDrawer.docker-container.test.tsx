@@ -278,11 +278,12 @@ describe('ResourceDetailDrawer for Docker containers', () => {
 
     // The facts line names the image and Compose service in front.
     const facts = screen.getByTestId('resource-drawer-facts');
-    expect(facts).toHaveTextContent('ghcr.io/example/edge-web:2026.05');
-    expect(facts).toHaveTextContent(/Compose orion/);
+    expect(facts).toHaveTextContent('Image ghcr.io/example/edge-web:2026.05');
+    expect(facts).toHaveTextContent('Compose project orion');
+    expect(facts).toHaveTextContent('Compose service web');
+    expect(screen.getAllByText('ghcr.io/example/edge-web:2026.05')).toHaveLength(1);
     const section = screen.getByTestId('resource-docker-container-section');
-    expect(within(section).getByText('Image')).toBeInTheDocument();
-    expect(within(section).getByText('ghcr.io/example/edge-web:2026.05')).toBeInTheDocument();
+    expect(section).not.toHaveTextContent('ghcr.io/example/edge-web:2026.05');
     // An available update is something to act on, so it is lifted in front.
     const updateRow = screen.getByTestId('resource-drawer-exceptions');
     expect(within(updateRow).getByText('Image update')).toBeInTheDocument();
@@ -309,10 +310,11 @@ describe('ResourceDetailDrawer for Docker containers', () => {
     expect(within(section).getByText('pod-123')).toBeInTheDocument();
     expect(within(section).getByText('Podman infra')).toBeInTheDocument();
     expect(within(section).getByText('Yes')).toBeInTheDocument();
-    expect(within(section).getByText('Compose project')).toBeInTheDocument();
-    expect(within(section).getByText('orion')).toBeInTheDocument();
+    expect(within(section).queryByText('Compose project')).toBeNull();
+    expect(within(section).queryByText('Compose service')).toBeNull();
+    expect(section).toHaveTextContent('com.docker.compose.project: legacy-project');
+    expect(section).toHaveTextContent('com.docker.compose.service: legacy-service');
     expect(within(section).queryByText('legacy-project')).not.toBeInTheDocument();
-    expect(within(section).getByText('Compose service')).toBeInTheDocument();
     expect(within(section).getByText('Auto-update')).toBeInTheDocument();
     expect(within(section).getByText('registry')).toBeInTheDocument();
     expect(within(section).getByText('User namespace')).toBeInTheDocument();
@@ -323,6 +325,32 @@ describe('ResourceDetailDrawer for Docker containers', () => {
     expect(within(section).getByText('2.00 MB')).toBeInTheDocument();
     expect(within(section).getByText('Labels')).toBeInTheDocument();
     expect(within(section).getByText(/traefik\.enable/)).toBeInTheDocument();
+  });
+
+  it('keeps the full image digest and distinguishes partial Compose membership across refreshes', () => {
+    const image = `registry.example/worker@sha256:${'a'.repeat(64)}`;
+    const container = (docker: Resource['docker']) =>
+      resource({ docker: { containerId: 'worker', containerState: 'running', ...docker } });
+    const [current, setCurrent] = createSignal(container({ image, composeService: 'batch' }));
+    render(() => <ResourceDetailDrawer resource={current()} />);
+    const facts = () => screen.getByTestId('resource-drawer-facts');
+    const section = () => screen.getByTestId('resource-docker-container-section');
+    expect(within(facts()).getByText(image)).toBeVisible();
+    expect(screen.getAllByText(image)).toHaveLength(1);
+    expect(facts()).not.toHaveTextContent('Compose project');
+    expect(within(section()).getByText('Compose service')).toBeInTheDocument();
+    expect(within(section()).getByText('batch')).toBeInTheDocument();
+
+    setCurrent(container({ image: 'worker:2', composeProject: 'batch' }));
+    expect(screen.queryByText(image)).toBeNull();
+    expect(facts()).toHaveTextContent('Image worker:2');
+    expect(facts()).toHaveTextContent('Compose project batch');
+    expect(facts()).not.toHaveTextContent('Compose service');
+    expect(screen.queryByTestId('resource-docker-container-section')).toBeNull();
+
+    setCurrent(container({}));
+    expect(screen.queryByTestId('resource-drawer-facts')).toBeNull();
+    expect(screen.queryByTestId('resource-docker-container-section')).toBeNull();
   });
 
   it('offers the update and the new image beside an available update in Worth checking', () => {

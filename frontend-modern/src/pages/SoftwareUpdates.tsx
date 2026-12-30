@@ -98,11 +98,12 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
     />
   );
   return (
-    <section class="space-y-3 text-base-content" aria-label="Software updates">
+    <section class="space-y-1 text-base-content sm:space-y-3" aria-label="Software updates">
       <Show when={!props.page}>
         <PageHeader
           title="Software updates"
           titleMeta={<FeaturePreviewTag feature="softwareUpdates" />}
+          class="max-sm:[&>div>div]:flex-wrap max-sm:[&>div>div]:gap-y-1"
         />
       </Show>
       <Switch>
@@ -156,15 +157,20 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
               query={query()}
               lists={(id) => !props.page || byId().has(id)}
             />
-            <Card padding="sm" class="space-y-2">
-              <div class="flex flex-wrap items-center gap-2">
+            <Card padding="sm" class="space-y-1 max-sm:p-1 sm:space-y-2">
+              <div
+                class="flex flex-wrap gap-1 sm:items-center sm:gap-2
+                  max-sm:[&>button]:flex-[1_0_5rem] max-sm:[&>button]:justify-center
+                  max-sm:[&>button]:p-1 max-sm:[&>button]:text-balance max-sm:[&>button>svg]:hidden"
+              >
                 <div class="w-full sm:min-w-80 sm:flex-1">
                   <SearchField
                     role="searchbox"
                     title="Search systems, packages or images"
                     placeholder="Search systems, packages or images"
                     value={search()}
-                    class="w-full"
+                    class="w-full max-[22rem]:[&>svg]:hidden"
+                    inputClass="max-sm:placeholder-shown:pr-2 max-sm:placeholder-shown:text-ellipsis max-[22rem]:pl-2"
                     clearOnFocusedEscape
                     onChange={(value) => select(filter(), value)}
                   />

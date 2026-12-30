@@ -187,3 +187,32 @@ func TestGuestRetentionUnavailableSource(t *testing.T) {
 		})
 	}
 }
+
+func TestClusterPollHonoursEachGuestSwitch(t *testing.T) {
+	nodes := []proxmox.Node{{Node: "a", Status: "online"}}
+	online := map[string]string{"a": "online"}
+	for name, cfg := range map[string]*config.PVEInstance{
+		"VMs only":        {MonitorVMs: true},
+		"containers only": {MonitorContainers: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, c, poll := newGuestRetentionPoll(t)
+			c.rows = []proxmox.ClusterResource{
+				{Node: "a", Type: "qemu", VMID: 701, Status: "stopped"},
+				{Node: "a", Type: "lxc", VMID: 702, Status: "stopped"},
+			}
+			poll(nodes, online)
+			if err := m.pollGuestsWithFallback(context.Background(), "lab", cfg, c, nodes, online); err != nil {
+				t.Fatal(err)
+			}
+			var vms, containers []string
+			if cfg.MonitorVMs {
+				vms = []string{"lab:a:701"}
+			} else {
+				containers = []string{"lab:a:702"}
+			}
+			assertGuestIDs(t, m.GetState().VMs, vms)
+			assertGuestIDs(t, m.GetState().Containers, containers)
+		})
+	}
+}

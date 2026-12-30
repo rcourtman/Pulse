@@ -269,7 +269,7 @@ func resolvedAlertListEntry(alert *alerts.Alert) string {
 	return entry
 }
 
-func notificationQueueBucketsForJob(job notificationDeliveryJob, now time.Time) []notificationQueueBucket {
+func notificationQueueBucketsForJob(job notificationDeliveryJob, now time.Time, policy func(*alerts.Alert, time.Time) *time.Time) []notificationQueueBucket {
 	if len(job.Alerts) == 0 {
 		return []notificationQueueBucket{{job: job}}
 	}
@@ -277,7 +277,13 @@ func notificationQueueBucketsForJob(job notificationDeliveryJob, now time.Time) 
 	buckets := make([]notificationQueueBucket, 0, len(job.Alerts))
 	bucketIndexes := make(map[string]int, len(job.Alerts))
 	for _, alert := range job.Alerts {
+		// A saved timestamp is only a hint. The schedule may have changed
+		// since the alert entered its grouping window. The worker checks
+		// again before sending, including alerts with no previous hold.
 		nextRetryAt := alert.QuietHoursReplayAfter(now)
+		if nextRetryAt != nil && policy != nil {
+			nextRetryAt = policy(alert, now)
+		}
 		key := "immediate"
 		if nextRetryAt != nil {
 			key = nextRetryAt.Format(time.RFC3339Nano)

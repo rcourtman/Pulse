@@ -6610,3 +6610,10 @@ Proof: `internal/telemetry/availability_push_test.go`,
 `pkg/server/telemetry_pulse_intelligence_test.go`,
 `pkg/server/telemetry_consent_test.go`,
 `pkg/server/server_test.go`.
+
+### Update confirmation without the host module (30 December 2026)
+
+`cmd/pulse-agent/main.go` also accepts a Docker or Kubernetes report as proof of a pending
+update when the host module is off. Only the authenticated primary destination counts.
+Privileges, helper checks and the data sent for updates are unchanged.
+Proof: `TestOnlyPrimaryDockerAcceptanceIsReported`.

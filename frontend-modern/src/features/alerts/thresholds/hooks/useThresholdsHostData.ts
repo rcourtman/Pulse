@@ -7,10 +7,10 @@ import {
 import { getAlertResourceDisplayLabel } from '@/features/alerts/helpers';
 import { formatTemperature } from '@/utils/temperature';
 
+import type { Override } from '../types';
 import type { GroupHeaderMeta, Resource as TableResource } from '../tableTypes';
 import { ThresholdsDataInputs } from '../thresholdsResourceModel';
 import {
-  agentAlertResourceId,
   agentDiskResourceId,
   buildAgentHeaderMeta,
   buildMachineQualifiers,
@@ -20,19 +20,64 @@ import {
   hasThresholdDiff,
   hostActionId,
   hostOverrideIdCandidates,
-  hostScopedOverrideId,
+  machineOverrideIdentity,
   machineLabel,
   matchesThresholdResourceSearch,
   platformData,
   readRecord,
   readString,
+  thresholdMachines,
   uniqueIds,
 } from '../thresholdsResourceModel';
+
+const usageMetrics = ['cpu', 'memory'] as const;
+
+function usageLabel(metrics: readonly string[]) {
+  return metrics.map((metric) => (metric === 'cpu' ? 'CPU' : 'Memory')).join(' & ');
+}
+
+// Match hostThresholdOverrideNoLock. A Machine policy replaces the entire
+// node policy except for CPU and memory, which fall back independently.
+// Keep the fallback in row defaults: display, edit and both save paths must
+// agree on what clearing a field means, without writing it to the Machine.
+function linkedPolicy(node?: Override, machine?: Override) {
+  if (machine?.disabled) return { subtitle: 'Off in Machines', inherited: {} };
+  if (node?.disabled) {
+    return machine
+      ? { subtitle: 'Proxmox off', inherited: {} }
+      : { subtitle: 'Off in Proxmox', inherited: node.thresholds };
+  }
+  const limits = usageMetrics.filter((key) => node?.thresholds[key] !== undefined);
+  const inherited = machine
+    ? Object.fromEntries(limits.map((key) => [key, node?.thresholds[key]]))
+    : node?.thresholds;
+  const metrics = limits.filter((key) => machine?.thresholds[key] === undefined);
+  const sources = [usageLabel(metrics), !machine && node?.disableConnectivity && 'Offline']
+    .filter(Boolean)
+    .join(' & ');
+  const subtitle =
+    !machine && node?.thresholds.disk !== undefined
+      ? 'From Proxmox'
+      : sources
+        ? sources + ' from Proxmox'
+        : 'Linked to Proxmox';
+  return { subtitle, inherited };
+}
 
 export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
   const { props, editingId, searchTerm } = inputs;
 
   const machineQualifiers = createMemo(() => buildMachineQualifiers(props.agents ?? []));
+
+  const machines = createMemo(() => thresholdMachines(props.agents ?? []));
+  const linkedMachines = createMemo(() => {
+    const nodeIds = new Set((props.nodes ?? []).map((node) => node.id));
+    return new Map(
+      machines()
+        .filter((machine) => nodeIds.has(machine.id))
+        .map((machine) => [machine.id, machineOverrideIdentity(machine)] as const),
+    );
+  });
 
   const nodesWithOverrides = createMemo<TableResource[]>((prev = []) => {
     if (editingId()) {
@@ -45,6 +90,12 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
     const nameOf = buildThresholdsNodeNames(props.nodes ?? []);
     const nodes = (props.nodes ?? []).map((node) => {
       const override = overridesMap.get(node.id);
+      const machine = linkedMachines().get(node.id);
+      const machineOverride =
+        machine && findOverrideByCandidates(overridesMap, machine.overrideIdCandidates);
+      const machineMetrics = usageMetrics.filter(
+        (key) => machineOverride?.thresholds[key] !== undefined,
+      );
       const data = platformData(node);
       const clusterName = (data?.clusterName as string | undefined) ?? undefined;
       const isClusterMember =
@@ -76,6 +127,13 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         // with its Pulse agent hands CPU, memory and disk to the agent, whose
         // alerts its Machines row shows against the agent's limits.
         alertResourceIds: uniqueIds(node.proxmox?.sourceId, node.id),
+        subtitle: !machine
+          ? undefined
+          : machineOverride?.disabled
+            ? 'Off in Machines'
+            : machineMetrics.length
+              ? usageLabel(machineMetrics) + ' in Machines'
+              : 'Linked agent',
         name: sanitizedName,
         displayName: sanitizedName,
         rawName: originalDisplayName,
@@ -105,43 +163,33 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
     return search ? nodes.filter((node) => matchesThresholdResourceSearch(node, search)) : nodes;
   }, []);
 
-  const agentsWithOverrides = createMemo<TableResource[]>((prev = []) => {
+  const allAgentsWithOverrides = createMemo<TableResource[]>((prev = []) => {
     if (editingId()) {
       return prev;
     }
 
-    const search = searchTerm().toLowerCase();
     const overridesMap = createOverridesMap(props.overrides());
-    const seen = new Set<string>();
-
-    const agents: TableResource[] = (props.agents ?? []).map((agentResource) => {
-      const bareIds = hostOverrideIdCandidates(agentResource);
-      const scopedIds = uniqueIds(...bareIds.map(hostScopedOverrideId));
-      const idCandidates = uniqueIds(...scopedIds, ...bareIds);
-      const rowId = bareIds[0] || agentResource.id;
-      const storageId = scopedIds[0] || hostScopedOverrideId(rowId);
-      const override = findOverrideByCandidates(overridesMap, idCandidates);
+    const seen = new Set((props.nodes ?? []).map((node) => node.id));
+    const agents: TableResource[] = machines().map((agentResource) => {
+      const identity = machineOverrideIdentity(agentResource);
+      const override = findOverrideByCandidates(overridesMap, identity.overrideIdCandidates);
+      const linked = linkedMachines().has(agentResource.id);
+      const node = linked ? overridesMap.get(agentResource.id) : undefined;
+      const policy = linked ? linkedPolicy(node, override) : undefined;
       const note = typeof override?.note === 'string' ? override.note : undefined;
-      const hasNote = Boolean(note && note.trim().length > 0);
-      const hasCustomThresholds = hasThresholdDiff(
-        override,
-        props.agentDefaults as Record<string, number | undefined>,
-      );
       const displayName = getAlertResourceDisplayLabel(agentResource);
       const data = platformData(agentResource);
       const agentData = readRecord(data?.agent);
 
-      idCandidates.forEach((candidate) => seen.add(candidate));
-      seen.add(rowId);
-      seen.add(storageId);
+      identity.overrideIdCandidates.forEach((candidate) => seen.add(candidate));
 
       return {
-        id: rowId,
-        alertResourceIds: [
-          agentAlertResourceId(
-            readString(agentResource.agent?.agentId) || hostActionId(agentResource),
-          ),
-        ],
+        ...identity,
+        alertResourceIds: [identity.overrideStorageId],
+        subtitle: policy?.subtitle,
+        linkedMachine: linked,
+        linkedNodeDisabled: node?.disabled,
+        linkedNodeOfflineDisabled: node?.disableConnectivity,
         name: displayName,
         displayName,
         rawName: agentResource.identity?.hostname ?? agentResource.name,
@@ -156,17 +204,18 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
           readString(data?.osName) ||
           '',
         status: agentResource.status,
-        hasOverride:
-          hasCustomThresholds ||
-          hasNote ||
-          Boolean(override?.disabled) ||
-          Boolean(override?.disableConnectivity),
-        disabled: override?.disabled || false,
+        // Even a Machine value equal to its group default can mask a
+        // different node limit. Keep that override visible and resettable.
+        hasOverride: linked
+          ? Boolean(override)
+          : hasThresholdDiff(override, props.agentDefaults) ||
+            Boolean(note?.trim() || override?.disabled || override?.disableConnectivity),
+        disabled: Boolean((override ?? node)?.disabled),
         disableConnectivity: override?.disableConnectivity || false,
         thresholds: override?.thresholds || {},
-        defaults: props.agentDefaults,
-        overrideIdCandidates: idCandidates,
-        overrideStorageId: storageId,
+        defaults: policy?.inherited
+          ? { ...props.agentDefaults, ...policy.inherited }
+          : props.agentDefaults,
         note,
       } satisfies TableResource;
     });
@@ -185,6 +234,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
           node: '',
           instance: '',
           status: 'unknown',
+          subtitle: 'No matching agent',
           hasOverride: true,
           disabled: override.disabled || false,
           disableConnectivity: override.disableConnectivity || false,
@@ -194,10 +244,16 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         } satisfies TableResource);
       });
 
+    return agents;
+  }, []);
+
+  const agentsWithOverrides = createMemo(() => {
+    const search = searchTerm().toLowerCase();
+    const agents = allAgentsWithOverrides();
     return search
       ? agents.filter((agent) => matchesThresholdResourceSearch(agent, search))
       : agents;
-  }, []);
+  });
 
   const allAgentDisksWithOverrides = createMemo<TableResource[]>((prev = []) => {
     if (editingId()) {
@@ -506,6 +562,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
   return {
     nodesWithOverrides,
     agentsWithOverrides,
+    agentsTotal: () => allAgentsWithOverrides().length,
     agentDisksTotal,
     agentDisksWithOverrides,
     agentDisksGroupedByAgent,

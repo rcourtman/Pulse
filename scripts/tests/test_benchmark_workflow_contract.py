@@ -32,7 +32,8 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
         self.assertIs(collector["strategy"]["fail-fast"], False)
         self.assertEqual(
             collector["strategy"]["max-parallel"],
-            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 1 || 3 }}",
+            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 1 || "
+            "github.event_name == 'pull_request' && github.base_ref == 'main' && 2 || 3 }}",
         )
         self.assertFalse(collector.get("continue-on-error", False))
         self.assertEqual(collector["env"]["PULSE_BENCH_SHARD"], "${{ matrix.shard }}")
@@ -290,10 +291,13 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     self.assert_contract(workflow)
 
-    def test_runner_limit_does_not_serialize_prs_or_other_refs(self) -> None:
+    def test_runner_limit_keeps_main_prs_parallel_without_full_fanout(self) -> None:
         for limit in (
             1,
+            2,
             3,
+            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 1 || 3 }}",
+            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 1 || 2 }}",
             "${{ github.event_name == 'push' && 1 || 3 }}",
             "${{ github.ref == 'refs/heads/main' && 1 || 3 }}",
         ):

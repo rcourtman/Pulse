@@ -1114,6 +1114,8 @@ func (n *NotificationManager) enqueueNotificationJobs(queue *NotificationQueue, 
 		groupWindow = 0
 	}
 	n.mu.RUnlock()
+	schedule := queue.quietHoursSnapshot()
+	defer queue.recheckIfScheduleChanged(schedule.revision)
 	anyFailed := false
 	for _, job := range jobs {
 		if !job.ReceiptEpochBound {
@@ -1125,7 +1127,7 @@ func (n *NotificationManager) enqueueNotificationJobs(queue *NotificationQueue, 
 			continue
 		}
 
-		for _, bucket := range notificationQueueBucketsForJob(job, time.Now()) {
+		for _, bucket := range notificationQueueBucketsForJob(job, time.Now(), schedule.policy) {
 			notif := &QueuedNotification{
 				Type:          queueTypeForNotificationDeliveryJob(bucket.job),
 				DestinationID: notificationDestinationIDForJob(bucket.job),

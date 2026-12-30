@@ -211,6 +211,7 @@ type NotificationQueue struct {
 	notifyChan              chan struct{}                   // Signal when new notifications are added
 	processor               func(*QueuedNotification) error // Notification processor function
 	quietHoursPolicy        func() func(*alerts.Alert, time.Time) *time.Time
+	quietHoursRevision      uint64                                        // Changes when a schedule edit wakes held notifications.
 	alertHold               func(alert *alerts.Alert, resolved bool) bool // See HoldNotification in the alerts package.
 	paused                  atomic.Bool                                   // Delivery is turned off: rows wait, nothing is claimed.
 	now                     func() time.Time                              // Queue scheduling clock; nil uses wall time.
@@ -2381,14 +2382,10 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 	// lifecycle callbacks that cancel queued work. The returned evaluator is
 	// immutable and must not acquire any owner locks.
 	nq.mu.RLock()
-	policyProvider := nq.quietHoursPolicy
 	lifecycleProvider := nq.occurrenceLifecycle
 	nq.mu.RUnlock()
-	var quietHoursPolicy func(*alerts.Alert, time.Time) *time.Time
-	if policyProvider != nil {
-		quietHoursPolicy = policyProvider()
-	}
-	quietHoursPolicy = nq.withAlertHold(notif, quietHoursPolicy)
+	schedule := nq.quietHoursSnapshot()
+	schedule.policy = nq.withAlertHold(notif, schedule.policy)
 	if notif.ProviderAcceptedAt == nil {
 		ready, policyErr := nq.revalidatePendingOccurrences(notif, lifecycleProvider)
 		if policyErr != nil {
@@ -2434,8 +2431,8 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 			return
 		}
 	}
-	if quietHoursPolicy != nil && notif.ProviderAcceptedAt == nil {
-		ready, err := nq.prepareQuietHoursDelivery(notif, quietHoursPolicy)
+	if schedule.policy != nil && notif.ProviderAcceptedAt == nil {
+		ready, err := nq.prepareQuietHoursDelivery(notif, schedule)
 		if err != nil {
 			log.Error().Err(err).Str("id", notif.ID).Msg("Failed to revalidate queued quiet-hours delivery")
 		}
