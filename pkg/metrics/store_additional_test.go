@@ -2178,3 +2178,31 @@ func TestWriteQueueSampleBudgetDropsAsyncBatch(t *testing.T) {
 		t.Fatalf("over-budget batch reached the store: %+v, %v", points, err)
 	}
 }
+
+// Readings left from before a long stop are past raw retention at the next
+// start. They must reach the minute tier before they are deleted.
+func TestStartupMaintenanceSummarisesBeforeDeleting(t *testing.T) {
+	dir := t.TempDir()
+	cfg := DefaultConfig(dir)
+	cfg.DBPath = filepath.Join(dir, "startup-rollup.db")
+	cfg.FlushInterval = time.Hour
+	store, err := NewStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.WaitForMaintenance(10 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().Add(-cfg.RetentionRaw - time.Hour)
+	store.WriteBatchSync([]WriteMetric{{ResourceType: "vm", ResourceID: "vm-1", MetricType: "cpu", Value: 42, Timestamp: at, Tier: TierRaw}})
+	store.runStartupMaintenance()
+
+	var raw, minute int
+	if err := store.db.QueryRow(`SELECT COALESCE(SUM(tier = 'raw'), 0), COALESCE(SUM(tier = 'minute'), 0) FROM metrics`).Scan(&raw, &minute); err != nil {
+		t.Fatal(err)
+	}
+	if raw != 0 || minute != 1 {
+		t.Fatalf("raw = %d, minute = %d, want 0 and 1", raw, minute)
+	}
+}

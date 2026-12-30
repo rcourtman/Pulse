@@ -1251,6 +1251,10 @@ func (s *Store) runStartupMaintenance() {
 		log.Warn().Err(err).Msg("Clustered metrics migration deferred until next startup")
 	}
 
+	// Summarise what the last run left behind first: after a few hours' downtime
+	// those readings are past raw retention and would be deleted uncounted.
+	s.runRollup()
+
 	// Run retention before the deferred auto-vacuum conversion so restart
 	// cleanup trims stale rows and redundant-index pages before SQLite
 	// potentially rewrites the file.
