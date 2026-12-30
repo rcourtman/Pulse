@@ -1064,6 +1064,41 @@ describe('one machine', () => {
 });
 
 describe('what Patrol did', () => {
+  it('names an unsuccessful attempt without calling it done', async () => {
+    const at = new Date(Date.now() - 60_000).toISOString();
+    api.getPatrolLog.mockResolvedValue([
+      { at, kind: 'failed', name: 'Plex', summary: 'Could not install updates.' },
+    ]);
+    await show(PatrolHandledPanel);
+    const card = within(await screen.findByTestId('patrol-handled'));
+    expect(card.getByRole('heading')).toHaveTextContent('Update attempts in the last 7 days');
+    expect(card.getByText('Update failed')).toBeVisible();
+    expect(card.getByText('Plex')).toBeVisible();
+    expect(card.getByRole('time')).toHaveAttribute('datetime', at);
+    expect(card.queryByRole('alert')).toBeNull();
+  });
+
+  it('counts failures beyond the four newest attempts and links to the full activity log', async () => {
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const names = ['Plex', 'Pi-hole', 'NAS', 'Proxy'];
+    api.getPatrolLog.mockResolvedValue([
+      { at, kind: 'skipped', name: 'Off' },
+      ...names.map((name) => ({ at, kind: 'updated', name })),
+      { at, kind: 'failed', name: 'Backup' },
+      { at: new Date(Date.now() - 7 * 86_400_000).toISOString(), kind: 'failed', name: 'Old' },
+    ]);
+    await show(PatrolHandledPanel);
+    const card = within(await screen.findByTestId('patrol-handled'));
+    expect(card.getByRole('heading')).toHaveTextContent('7-day update log · 5 attempts, 1 failed');
+    expect(card.getAllByRole('listitem').map((item) => item.textContent)).toEqual(
+      names.map((name) => expect.stringContaining(name)),
+    );
+    expect(card.getByRole('link', { name: 'See all activity' })).toHaveAttribute(
+      'href',
+      '/patrol/activity',
+    );
+  });
+
   it('lists what it handled this week, and not what it only noticed', async () => {
     const at = new Date(Date.now() - 3_600_000).toISOString();
     api.getPatrolLog.mockResolvedValue([
@@ -1117,6 +1152,72 @@ describe('more Patrol can do', () => {
 });
 
 describe('a log that could not be read', () => {
+  const at = new Date(Date.now() - 60_000).toISOString();
+  const refreshLog = async () => {
+    api.getPatrolRounds.mockResolvedValue(round({ completed_at: '2026-12-23T10:05:00Z' }));
+    await patrolRoundsStore.refresh();
+  };
+
+  it.each([401, 402, 403, 404])(
+    'withdraws earlier entries when the log returns %i',
+    async (status) => {
+      api.getPatrolLog.mockResolvedValue([{ at, kind: 'updated', name: 'Plex' }]);
+      await show(PatrolHandledPanel);
+      expect(await screen.findByText('Plex')).toBeVisible();
+      api.getPatrolLog.mockRejectedValueOnce({ status });
+      await refreshLog();
+      await waitFor(() => expect(screen.queryByTestId('patrol-handled')).toBeNull());
+      expect(screen.queryByRole('alert')).toBeNull();
+    },
+  );
+
+  it('keeps the expanded Updates filter through a failed refresh and retry', async () => {
+    const entries = [
+      { at, kind: 'problem', name: 'Printer' },
+      ...Array.from({ length: 12 }, (_, i) => ({ at, kind: 'updated', name: `Node ${i}` })),
+    ];
+    api.getPatrolLog.mockResolvedValue([...entries, { at, kind: 'failed', name: 'Plex' }]);
+    await show(PatrolLogPanel);
+    const log = within(await screen.findByTestId('patrol-log'));
+    fireEvent.click(log.getByRole('button', { name: 'Updates' }));
+    fireEvent.click(log.getByRole('button', { name: 'Show all 13' }));
+    expect(log.getByText('Update failed')).toBeVisible();
+    api.getPatrolLog.mockRejectedValueOnce({ status: 503 });
+    await refreshLog();
+    expect(await log.findByRole('alert')).toHaveTextContent('Showing the last known entries.');
+    expect(log.getByText('Update failed')).toBeVisible();
+    api.getPatrolLog.mockResolvedValue([...entries, { at, kind: 'skipped', name: 'Plex' }]);
+    fireEvent.click(log.getByRole('button', { name: 'Try again' }));
+    expect(await log.findByText('Update skipped')).toBeVisible();
+    expect(log.queryByRole('alert')).toBeNull();
+    expect(log.getByRole('button', { name: 'Updates' })).toHaveAttribute('aria-pressed', 'true');
+    expect(log.queryByText('Printer')).toBeNull();
+  });
+
+  it('ignores a late success that would replace a more recent failure', async () => {
+    let finish!: (entries: unknown[]) => void;
+    api.getPatrolLog.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    await show(PatrolLogPanel);
+    api.getPatrolLog.mockResolvedValue([{ at, kind: 'failed', name: 'Plex' }]);
+    await refreshLog();
+    expect(await screen.findByText('Update failed')).toBeVisible();
+    finish([{ at, kind: 'updated', name: 'Plex' }]);
+    await Promise.resolve();
+    expect(screen.getByText('Update failed')).toBeVisible();
+  });
+
+  it('ignores a late read error after a newer log arrives', async () => {
+    let fail!: (cause: unknown) => void;
+    api.getPatrolLog.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    await show(PatrolLogPanel);
+    api.getPatrolLog.mockResolvedValue([{ at, kind: 'updated', name: 'Plex' }]);
+    await refreshLog();
+    expect(await screen.findByText('Updated')).toBeVisible();
+    fail({ status: 503 });
+    await Promise.resolve();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('is not called nothing, and can be read again', async () => {
     api.getPatrolLog.mockRejectedValueOnce(Object.assign(new Error('boom'), { status: 500 }));
     await show(PatrolHandledPanel);
@@ -1197,6 +1298,21 @@ describe('the updates in the log', () => {
     await show(PatrolLogPanel);
     await screen.findByTestId('patrol-log');
     expect(screen.queryByRole('button', { name: 'Updates' })).toBeNull();
+  });
+
+  it('shows the remaining activity when a refresh removes the Updates filter', async () => {
+    api.getPatrolLog.mockResolvedValue([entry('skipped', 'Pi-hole'), entry('problem', 'Plex')]);
+    await show(PatrolLogPanel);
+    const log = within(await screen.findByTestId('patrol-log'));
+    fireEvent.click(log.getByRole('button', { name: 'Updates' }));
+    expect(log.getByText('Update skipped')).toBeVisible();
+    expect(log.queryByText('Plex')).toBeNull();
+    api.getPatrolLog.mockResolvedValue([entry('cleared', 'Plex')]);
+    api.getPatrolRounds.mockResolvedValue(round({ completed_at: '2026-12-23T10:05:00Z' }));
+    await patrolRoundsStore.refresh();
+    await waitFor(() => expect(log.queryByRole('button', { name: 'Updates' })).toBeNull());
+    expect(log.getByText('Fine again')).toBeVisible();
+    expect(log.getByText('Plex')).toBeVisible();
   });
 });
 

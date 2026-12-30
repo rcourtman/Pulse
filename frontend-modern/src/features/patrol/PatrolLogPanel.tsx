@@ -66,11 +66,11 @@ const LogEntry: Component<{
     </time>
   );
   return (
-    <li>
+    <li class="@container @max-[14rem]:[&_summary]:flex-wrap @max-[14rem]:[&_summary>:last-child]:basis-full">
       <Show
         when={props.entry.name}
         fallback={
-          <p class="flex min-h-11 items-center gap-2 py-1.5 pl-9 pr-3 text-sm sm:min-h-9 sm:pl-10 sm:pr-4">
+          <p class="flex min-h-11 flex-wrap items-center gap-x-2 py-1.5 pl-9 pr-3 text-sm sm:min-h-9 sm:pl-10 sm:pr-4 @max-xs:[&>time]:basis-full">
             <StatusDot variant={VARIANT[props.entry.kind]} />
             <span class="min-w-0 flex-1 wrap-break-word text-base-content">
               {describe(props.entry)}
@@ -92,10 +92,10 @@ const LogEntry: Component<{
             </>
           }
           aside={
-            <>
+            <span class="flex w-full items-center gap-2 @max-xs:flex-col @max-xs:items-end @max-xs:gap-0">
               <span>{RESULT[props.entry.kind]}</span>
               <When />
-            </>
+            </span>
           }
         >
           <p class="wrap-break-word text-muted">
@@ -114,13 +114,20 @@ function usePatrolLog() {
   const [entries, setEntries] = createSignal<PatrolLogEntry[]>([]);
   // An empty log and one that never arrived are different things to say.
   const [state, setState] = createSignal<'reading' | 'read' | 'failed' | 'hidden'>('reading');
+  let latest = 0;
   const load = async () => {
+    const request = ++latest;
     try {
-      setEntries(await getPatrolLog());
+      const log = await getPatrolLog();
+      if (request !== latest) return;
+      setEntries(log);
       setState('read');
     } catch (cause) {
+      if (request !== latest) return;
       // Without permission, or on an older server, there is no log to speak of.
-      setState(isPatrolReadUnavailable(cause) ? 'hidden' : 'failed');
+      const hidden = isPatrolReadUnavailable(cause);
+      if (hidden) setEntries([]);
+      setState(hidden ? 'hidden' : 'failed');
     }
   };
   createEffect(
@@ -132,22 +139,24 @@ function usePatrolLog() {
   return { entries, state, load };
 }
 
-const LogUnread: Component<{ onRetry: () => void; class?: string }> = (props) => (
+const LogUnread: Component<{ onRetry: () => void; retained: boolean }> = (props) => (
   <InlineNotice
     tone="warning"
     role="alert"
-    class={props.class}
+    class="m-3"
     actionLabel="Try again"
     actionOnClick={props.onRetry}
   >
-    Pulse could not load what Patrol did. This does not mean it did nothing.
+    {props.retained
+      ? 'Pulse could not refresh activity. Showing the last known entries.'
+      : 'Pulse could not load what Patrol did. This does not mean it did nothing.'}
   </InlineNotice>
 );
 
 const RECENT_MS = 7 * 24 * 60 * 60_000;
 const HANDLED = 4;
 
-/** What Patrol did by itself this week. */
+/** Updates Patrol tried to install. Skipped updates appear only in Activity. */
 export const PatrolHandledPanel: Component = () => {
   const now = useRelativeTimeNow();
   const { entries, state, load } = usePatrolLog();
@@ -159,24 +168,30 @@ export const PatrolHandledPanel: Component = () => {
         now() - Date.parse(entry.at) < RECENT_MS,
     ),
   );
+  const title = () => {
+    const attempts = handled();
+    if (attempts.length <= HANDLED) return 'Update attempts in the last 7 days';
+    const failures = attempts.filter((entry) => entry.kind === 'failed').length;
+    return `7-day update log · ${attempts.length} attempts${failures ? `, ${failures} failed` : ''}`;
+  };
 
   return (
     <Show when={patrolRoundsStore.on() && (handled().length > 0 || state() === 'failed')}>
       <PatrolCard
         id="patrol-handled-title"
-        title="Done for you this week"
+        title={title()}
         testId="patrol-handled"
         aside={
           <A
             href={buildPatrolWorkspacePath('activity')}
             class="inline-flex min-h-11 items-center text-blue-600 underline-offset-2 hover:underline sm:min-h-0 dark:text-blue-400"
           >
-            {handled().length > HANDLED ? `See all ${handled().length}` : 'See all activity'}
+            See all activity
           </A>
         }
       >
         <Show when={state() === 'failed'}>
-          <LogUnread class="m-3" onRetry={() => void load()} />
+          <LogUnread retained={handled().length > 0} onRetry={() => void load()} />
         </Show>
         <ol class="divide-y divide-border">
           <For each={handled().slice(0, HANDLED)}>
@@ -195,7 +210,8 @@ export const PatrolLogPanel: Component = () => {
   const [showsAll, setShowsAll] = createSignal(false);
   const [onlyUpdates, setOnlyUpdates] = createSignal(false);
   const updates = createMemo(() => entries().filter((entry) => UPDATES.has(entry.kind)));
-  const listed = createMemo(() => (onlyUpdates() ? updates() : entries()));
+  const canFilter = () => updates().length > 0 && updates().length < entries().length;
+  const listed = createMemo(() => (canFilter() && onlyUpdates() ? updates() : entries()));
   const visible = createMemo(() => (showsAll() ? listed() : listed().slice(0, PREVIEW)));
 
   return (
@@ -205,8 +221,12 @@ export const PatrolLogPanel: Component = () => {
         title="What Patrol noticed and did"
         testId="patrol-log"
         aside={
-          <Show when={updates().length > 0 && updates().length < entries().length}>
-            <div role="group" aria-label="Show" class="flex gap-1">
+          <Show when={canFilter()}>
+            <div
+              role="group"
+              aria-label="Show"
+              class="flex max-w-[calc(100vw-3rem)] flex-wrap justify-end gap-1"
+            >
               <SelectablePillButton
                 active={!onlyUpdates()}
                 class="min-h-11 sm:min-h-0"
@@ -226,7 +246,7 @@ export const PatrolLogPanel: Component = () => {
         }
       >
         <Show when={state() === 'failed'}>
-          <LogUnread class="m-3" onRetry={() => void load()} />
+          <LogUnread retained={entries().length > 0} onRetry={() => void load()} />
         </Show>
         <ol class="divide-y divide-border">
           <For each={visible()}>{(entry) => <LogEntry entry={entry} Name={Name} />}</For>
