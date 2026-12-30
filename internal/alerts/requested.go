@@ -211,7 +211,6 @@ func (m *Manager) RetireRequestedAlerts(wanted func(requestID, resourceID string
 		}
 	}
 	for _, key := range retired {
-		m.mirrorForgetAlertNoLock(m.activeAlerts[key])
 		m.retireActiveAlertNoLock(key, "request-removed", &logs)
 	}
 	if len(retired) > 0 {

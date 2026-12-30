@@ -187,8 +187,7 @@ func (m *Manager) preparePackageCheckNoLock(id string, next packageCheck, logs *
 	case tracked && !prev.sameReporter(next):
 		for _, spec := range []string{packageUpdateSpec, securityUpdateSpec} {
 			key := buildCanonicalStateID(id, id+spec)
-			if a, active := m.getActiveAlertNoLock(key); active {
-				m.mirrorForgetAlertNoLock(a)
+			if _, active := m.getActiveAlertNoLock(key); active {
 				m.retireActiveAlertNoLock(key, "package-reporter-changed", logs)
 				m.saveActiveAlertsAsync("retired package alert")
 			}
@@ -721,7 +720,6 @@ func (m *Manager) retirePackageAlertsNoLock(reason string, logs *notificationPol
 		if a == nil || a.Type != packageUpdateAlert || keep(key, a) {
 			continue
 		}
-		m.mirrorForgetAlertNoLock(a)
 		m.retireActiveAlertNoLock(key, reason, logs)
 		changed = true
 	}

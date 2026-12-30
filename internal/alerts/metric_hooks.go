@@ -10,9 +10,9 @@ var (
 
 // SetMetricHooks registers callbacks for recording alert metrics.
 // - fired: called when an alert is dispatched (in dispatchAlert)
-// - resolved: called when an alert is cleared (in clearAlertNoLock)
+// - resolved: called when an alert is resolved (in safeCallResolvedAlertCallback)
 // - suppressed: called when an alert is suppressed due to flapping
-// - acknowledged: called when an alert is acknowledged
+// - acknowledged: called when an alert is acknowledged (in safeCallAcknowledgedCallback)
 func SetMetricHooks(fired func(*Alert), resolved func(*Alert), suppressed func(string), acknowledged func()) {
 	recordAlertFired = fired
 	recordAlertResolved = resolved

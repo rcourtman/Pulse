@@ -14,7 +14,8 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// addRecentlyResolvedUnlocked records a resolved alert assuming the caller does not hold m.mu.
+// addRecentlyResolvedUnlocked records a resolved alert under resolvedMutex.
+// Callers may hold m.mu because lock order is strictly m.mu -> resolvedMutex.
 func (m *Manager) addRecentlyResolvedUnlocked(resolved *ResolvedAlert) {
 	m.resolvedMutex.Lock()
 	if resolved == nil || resolved.Alert == nil {
@@ -88,14 +89,6 @@ func (m *Manager) consumeRecentlyResolvedForRefireWithPrimaryLock(storageKey str
 	resolvedAt := resolved.ResolvedTime
 	m.removeResolvedAlertUnlocked(storageKey)
 	return startTime, resolvedAt, true, true
-}
-
-// addRecentlyResolvedWithPrimaryLock records a resolved alert while preserving the caller's
-// ownership of m.mu. Callers must hold m.mu before invoking this helper.
-func (m *Manager) addRecentlyResolvedWithPrimaryLock(resolved *ResolvedAlert) {
-	m.mu.Unlock()
-	m.addRecentlyResolvedUnlocked(resolved)
-	m.mu.Lock()
 }
 
 // clearAlert removes an alert if it exists.
@@ -879,15 +872,11 @@ func (m *Manager) resolveActiveAlertNoLock(alertID string) (string, bool) {
 	}
 	publicID := effectiveAlertID(alert, alertID)
 
-	if recordAlertResolved != nil {
-		recordAlertResolved(alert)
-	}
-
 	m.mirrorForgetAlertNoLock(alert)
 	m.removeActiveAlertNoLock(alertID)
 	resolvedAlert := m.newResolvedAlert(alert, time.Now(), nil)
 
-	m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
+	m.addRecentlyResolvedUnlocked(resolvedAlert)
 
 	m.safeCallResolvedAlertCallback(resolvedAlert, publicID, true)
 	m.saveActiveAlertsAsync("alert-resolved")
