@@ -11,6 +11,9 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 )
 
+// A live schedule is checked after the window, even for a rehearsal.
+const recoveryWindowMethod = "resolved-group:window"
+
 // enqueueResolvedGroup persists the window on the first resolution and appends
 // subsequent occurrences to that not-yet-due delivery. Only untouched pending
 // groups with identical destination configuration and quiet-hours schedule can
@@ -34,6 +37,12 @@ func (nq *NotificationQueue) enqueueResolvedGroup(notif *QueuedNotification, win
 	}
 	now := time.Now()
 	method := "resolved-group"
+	// With a live rule, only the grouping window is fixed. The worker
+	// checks quiet hours at its end, including across a restart.
+	if nq.quietHoursPolicy != nil {
+		method = recoveryWindowMethod
+		notif.NextRetryAt = nil
+	}
 	if len(notif.Alerts) > 0 {
 		if id := rehearsalID(notif.Alerts[0]); id != "" {
 			method += ":rehearsal:" + id
