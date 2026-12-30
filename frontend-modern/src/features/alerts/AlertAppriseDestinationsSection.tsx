@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal, createUniqueId, on } from 'solid-js';
+import { Show, createEffect, createSignal, createUniqueId } from 'solid-js';
 
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import { TlsVerificationWarningBanner } from '@/components/shared/TlsVerificationWarningBanner';
@@ -123,15 +123,9 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
     props.setHasUnsavedChanges(true);
   };
 
-  createEffect(
-    on(
-      () => props.revealRequest,
-      (request) => {
-        if (request) setShowSettings(true);
-      },
-      { defer: true },
-    ),
-  );
+  createEffect(() => {
+    if (props.revealRequest) setShowSettings(true);
+  });
 
   createEffect(() => {
     const next = String(props.config.timeoutSeconds);

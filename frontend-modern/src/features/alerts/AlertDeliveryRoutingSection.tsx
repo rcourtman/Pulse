@@ -1,4 +1,5 @@
 import { Show, createUniqueId } from 'solid-js';
+import { A, useLocation } from '@solidjs/router';
 
 import { formHelpText } from '@/components/shared/Form';
 import { FormSelect } from '@/components/shared/FormSelect';
@@ -10,6 +11,40 @@ import {
 } from '@/utils/alertConfigPresentation';
 
 import type { EscalationDestination, NotificationDeliveryTarget } from './types';
+
+const DESTINATION_SECTION_IDS = {
+  email: 'email-notifications',
+  apprise: 'apprise-notifications',
+  webhook: 'webhook-notifications',
+} as const;
+
+const OPEN_NOTIFICATIONS_LINK_CLASS =
+  'inline-flex min-h-11 items-center rounded-xs text-xs font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300';
+
+export const getAlertNotificationsHref = (kind?: NotificationDeliveryTarget) =>
+  kind && kind !== 'all'
+    ? `/alerts/notifications#${DESTINATION_SECTION_IDS[kind]}`
+    : '/alerts/notifications';
+
+export function AlertNotificationsLink(props: { kind?: NotificationDeliveryTarget }) {
+  let inRouter = true;
+  try {
+    useLocation();
+  } catch {
+    inRouter = false;
+  }
+  const href = () => getAlertNotificationsHref(props.kind);
+  const label = `${ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL} →`;
+  return inRouter ? (
+    <A href={href()} class={OPEN_NOTIFICATIONS_LINK_CLASS}>
+      {label}
+    </A>
+  ) : (
+    <a href={href()} class={OPEN_NOTIFICATIONS_LINK_CLASS}>
+      {label}
+    </a>
+  );
+}
 
 interface AlertDeliveryRoutingSectionProps {
   initialNotify: NotificationDeliveryTarget;
@@ -57,12 +92,7 @@ export function AlertDeliveryRoutingSection(props: AlertDeliveryRoutingSectionPr
                     Switch to All channels
                   </button>
                 </Show>
-                <a
-                  href="/alerts/notifications"
-                  class="inline-flex min-h-11 items-center rounded-xs text-xs font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
-                >
-                  {ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL} →
-                </a>
+                <AlertNotificationsLink kind={props.initialNotify} />
               </div>
             </div>
           )}

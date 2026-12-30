@@ -53,17 +53,32 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
   const keepOrder = () => {
     if (!reviewingActivity()) setPinnedOrder(deliveryBeforeSettings());
   };
+  const revealSection = (id: string) => {
+    if (id === 'email-notifications') setRevealEmailRequest((count) => count + 1);
+    else if (id === 'apprise-notifications') setRevealAppriseRequest((count) => count + 1);
+  };
+  const focusSection = (target: HTMLElement, smooth = false) => {
+    const reduced =
+      !smooth ||
+      (typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+    target.scrollIntoView?.(
+      smooth ? { behavior: reduced ? 'auto' : 'smooth', block: 'start' } : { block: 'start' },
+    );
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    target.focus?.({ preventScroll: true });
+  };
   createEffect(() => {
     const id = section();
     if (!id || state.isLoading()) return;
     if (id !== DELIVERY_ACTIVITY_ID && state.hasLoadError()) return;
+    revealSection(id);
     queueMicrotask(() => {
       if (section() !== id) return;
       const target = document.getElementById(id);
       if (!target?.isConnected) return;
-      target.scrollIntoView?.({ block: 'start' });
-      if (id === DELIVERY_ACTIVITY_ID) target.focus({ preventScroll: true });
-      else keepOrder();
+      if (id !== DELIVERY_ACTIVITY_ID) keepOrder();
+      focusSection(target);
     });
   });
   createEffect(
@@ -113,33 +128,15 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
     return 'Ask an administrator to change the external watchdog.';
   };
   const jumpToDestination = (target: DeliveryLogDestinationTarget) => {
-    if (target.type === 'email') setRevealEmailRequest((count) => count + 1);
-    else if (target.type === 'apprise') setRevealAppriseRequest((count) => count + 1);
-    let destinationEl: HTMLElement | null = null;
-    if (target.type === 'webhook' && target.webhookId) {
-      const candidates = document.querySelectorAll<HTMLElement>('[data-webhook-id]');
-      for (const candidate of candidates) {
-        if (candidate.dataset.webhookId === target.webhookId) {
-          destinationEl = candidate;
-          break;
-        }
-      }
-    }
-    if (!destinationEl) {
-      destinationEl = document.getElementById(target.sectionId);
-    }
-    if (!destinationEl?.isConnected) return;
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    destinationEl.scrollIntoView?.({
-      behavior: prefersReducedMotion ? 'auto' : 'smooth',
-      block: 'start',
-    });
-    if (!destinationEl.hasAttribute('tabindex')) {
-      destinationEl.setAttribute('tabindex', '-1');
-    }
-    destinationEl.focus?.({ preventScroll: true });
+    revealSection(target.sectionId);
+    const webhookEl =
+      target.type === 'webhook' && target.webhookId
+        ? Array.from(document.querySelectorAll<HTMLElement>('[data-webhook-id]')).find(
+            (candidate) => candidate.dataset.webhookId === target.webhookId,
+          )
+        : null;
+    const destinationEl = webhookEl ?? document.getElementById(target.sectionId);
+    if (destinationEl?.isConnected) focusSection(destinationEl, true);
   };
   const deliveryLog = () => (
     <AlertDeliveryLogCard

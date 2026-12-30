@@ -1,10 +1,11 @@
 import { Index, Show, createEffect, createSignal, createUniqueId, on } from 'solid-js';
+import Plus from 'lucide-solid/icons/plus';
+import Trash2 from 'lucide-solid/icons/trash-2';
 
 import { controlClass, formHelpText } from '@/components/shared/Form';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import { Toggle } from '@/components/shared/Toggle';
 import {
-  ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL,
   ALERT_CONFIG_ESCALATION_DESTINATIONS_LOAD_ERROR_HELP,
   ALERT_CONFIG_ESCALATION_DESTINATIONS_LOADING_HELP,
   ALERT_CONFIG_ESCALATION_REMOVE_UNAVAILABLE_LABEL,
@@ -17,6 +18,7 @@ import {
   resolveEscalationLevelSelectedDestinationIds,
 } from '@/utils/alertConfigPresentation';
 
+import { AlertNotificationsLink } from './AlertDeliveryRoutingSection';
 import type { EscalationConfig, EscalationDestination } from './types';
 import {
   ESCALATION_DELAY_MAX_MINUTES,
@@ -61,15 +63,6 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
       },
       { defer: true },
     ),
-  );
-
-  const renderNotificationsLink = () => (
-    <a
-      href="/alerts/notifications"
-      class="inline-flex min-h-11 items-center rounded-xs text-xs font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
-    >
-      {ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL} →
-    </a>
   );
 
   const applyDelayChange = (
@@ -223,6 +216,16 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                 destinationsStatus() === 'ready'
                   ? getAlertEscalationLevelDestinationIssue(level(), props.destinations)
                   : null;
+              const targetKind = () => {
+                const kinds = new Set(
+                  destinationOptions()
+                    .filter((option) => selectedDestinationIds().includes(option.id))
+                    .map((option) => option.kind),
+                );
+                const notify = level().notify;
+                if (kinds.size === 0 && notify !== 'all') kinds.add(notify);
+                return kinds.size === 1 ? [...kinds][0] : undefined;
+              };
               const unavailableDestinationHelp = () => {
                 switch (destinationsStatus()) {
                   case 'loading':
@@ -278,7 +281,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                                 No notification destinations are configured yet. Add a destination
                                 in Notifications to target specific channels.
                               </p>
-                              {renderNotificationsLink()}
+                              <AlertNotificationsLink />
                             </div>
                           }
                         >
@@ -366,7 +369,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                                     </button>
                                   </Show>
                                   <Show when={issue().kind !== 'has-removed'}>
-                                    {renderNotificationsLink()}
+                                    <AlertNotificationsLink kind={targetKind()} />
                                   </Show>
                                 </div>
                               </div>
@@ -390,20 +393,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                     title={removeLabel()}
                     aria-label={removeLabel()}
                   >
-                    <svg
-                      aria-hidden="true"
-                      class="h-4 w-4"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                      />
-                    </svg>
+                    <Trash2 aria-hidden="true" class="h-4 w-4" />
                   </button>
                 </div>
               );
@@ -459,20 +449,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
             }}
             class="flex min-h-11 w-full items-center justify-center gap-2 rounded-md border-2 border-dashed border-border py-2 text-sm text-muted transition-all hover:border-slate-400 hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface"
           >
-            <svg
-              aria-hidden="true"
-              class="h-4 w-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M12 6v6m0 0v6m0-6h6m-6 0H6"
-              />
-            </svg>
+            <Plus aria-hidden="true" class="h-4 w-4" />
             Add Escalation Level
           </button>
         </div>

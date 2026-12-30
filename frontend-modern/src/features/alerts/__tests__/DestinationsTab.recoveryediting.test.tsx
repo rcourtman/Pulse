@@ -751,4 +751,69 @@ describe('DestinationsTab recovery while editing SMTP', () => {
     expect(emailConfig().enabled).toBe(false);
     expect(dirty).not.toHaveBeenCalled();
   });
+
+  it('reveals and focuses a collapsed disabled destination when opened via section hash', async () => {
+    const scrollIntoView = vi.fn();
+    const previousScrollIntoView = Element.prototype.scrollIntoView;
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollIntoView,
+    });
+    try {
+      const history = createMemoryHistory();
+      history.set({ value: '/alerts/notifications#email-notifications' });
+      const [emailConfig, setEmailConfig] = createSignal({ ...buildEmailConfig(), enabled: false });
+      const [appriseConfig, setAppriseConfig] = createSignal({
+        ...buildAppriseConfig(),
+        enabled: false,
+      });
+      const dirty = vi.fn();
+
+      render(() => (
+        <MemoryRouter history={history}>
+          <Route
+            path="/alerts/notifications"
+            component={() => (
+              <DestinationsTab
+                emailConfig={emailConfig}
+                setEmailConfig={setEmailConfig}
+                appriseConfig={appriseConfig}
+                setAppriseConfig={setAppriseConfig}
+                setHasUnsavedChanges={dirty}
+                configLoadError={() => null}
+                isRetrying={() => false}
+                isLoadingDestinations={() => false}
+                onRetryLoad={vi.fn()}
+                webhooks={() => []}
+                deadManPingUrl={() => ''}
+                setDeadManPingUrl={vi.fn()}
+                pushMinimumSeverity={() => 'all'}
+                setPushMinimumSeverity={vi.fn()}
+              />
+            )}
+          />
+        </MemoryRouter>
+      ));
+
+      expect(await screen.findByRole('textbox', { name: 'SMTP server' })).toBeInTheDocument();
+      expect(emailConfig().enabled).toBe(false);
+      expect(dirty).not.toHaveBeenCalled();
+      await Promise.resolve();
+      const emailSection = document.getElementById('email-notifications');
+      expect(emailSection).not.toBeNull();
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+      expect(document.activeElement).toBe(emailSection);
+    } finally {
+      if (previousScrollIntoView) {
+        Object.defineProperty(Element.prototype, 'scrollIntoView', {
+          configurable: true,
+          writable: true,
+          value: previousScrollIntoView,
+        });
+      } else {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      }
+    }
+  });
 });

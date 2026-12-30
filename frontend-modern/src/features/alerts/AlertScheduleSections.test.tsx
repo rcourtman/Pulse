@@ -1,4 +1,5 @@
 import { createSignal } from 'solid-js';
+import { createMemoryHistory, MemoryRouter, Route, useLocation } from '@solidjs/router';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AlertCooldownSection } from './AlertCooldownSection';
@@ -423,7 +424,7 @@ describe('Alert schedule sections', () => {
     expect(setInitialNotifyTarget).toHaveBeenCalledWith('all');
 
     const notificationsLink = screen.getByRole('link', { name: /Open Notifications/ });
-    expect(notificationsLink).toHaveAttribute('href', '/alerts/notifications');
+    expect(notificationsLink).toHaveAttribute('href', '/alerts/notifications#email-notifications');
     expect(notificationsLink).toHaveClass('min-h-11', 'sm:min-h-0');
 
     cleanup();
@@ -652,7 +653,10 @@ describe('Alert schedule sections', () => {
 
     const notificationsLinks = screen.getAllByRole('link', { name: /Open Notifications/ });
     expect(notificationsLinks.length).toBeGreaterThanOrEqual(2);
-    expect(notificationsLinks[0]).toHaveAttribute('href', '/alerts/notifications');
+    expect(notificationsLinks[0]).toHaveAttribute(
+      'href',
+      '/alerts/notifications#webhook-notifications',
+    );
     expect(notificationsLinks[0]).toHaveClass('min-h-11', 'sm:min-h-0');
 
     cleanup();
@@ -934,5 +938,86 @@ describe('Alert schedule sections', () => {
       repeatEvery: 5,
     });
     expect(screen.queryByText(/Level 1 delay adjusted/)).not.toBeInTheDocument();
+  });
+
+  it('navigates in-app to the matching Notifications section from Initial delivery and Alert escalation', async () => {
+    const history = createMemoryHistory();
+    history.set({ value: '/alerts/schedule' });
+    let observedPath = '';
+    const LocationObserver = () => {
+      const loc = useLocation();
+      return (
+        <div data-testid="notifications-route">
+          {(() => {
+            observedPath = `${loc.pathname}${loc.hash}`;
+            return observedPath;
+          })()}
+        </div>
+      );
+    };
+
+    render(() => (
+      <MemoryRouter history={history}>
+        <Route
+          path="/alerts/schedule"
+          component={() => (
+            <>
+              <AlertDeliveryRoutingSection
+                initialNotify="email"
+                setInitialNotifyTarget={vi.fn()}
+                destinations={[
+                  { id: 'email', label: 'Email', kind: 'email', enabled: false },
+                  { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: false },
+                ]}
+              />
+              <AlertEscalationSection
+                escalation={{
+                  enabled: true,
+                  levels: [
+                    { after: 15, notify: 'apprise', destinationIds: ['apprise'] },
+                    { after: 30, notify: 'all', destinationIds: ['email', 'apprise'] },
+                  ],
+                  repeatCritical: false,
+                  repeatEvery: 30,
+                }}
+                setEscalationEnabled={vi.fn()}
+                setEscalationAfter={vi.fn()}
+                destinations={[
+                  { id: 'email', label: 'Email', kind: 'email', enabled: false },
+                  { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: false },
+                ]}
+                setEscalationDestinationIds={vi.fn()}
+                setEscalationRepeatCritical={vi.fn()}
+                setEscalationRepeatEvery={vi.fn()}
+                removeEscalationLevel={vi.fn()}
+                addEscalationLevel={vi.fn()}
+              />
+            </>
+          )}
+        />
+        <Route path="/alerts/notifications" component={LocationObserver} />
+      </MemoryRouter>
+    ));
+
+    const links = screen.getAllByRole('link', { name: /Open Notifications/ });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/alerts/notifications#email-notifications',
+      '/alerts/notifications#apprise-notifications',
+      '/alerts/notifications',
+    ]);
+
+    fireEvent.click(links[0]);
+    expect(await screen.findByTestId('notifications-route')).toHaveTextContent(
+      '/alerts/notifications#email-notifications',
+    );
+    expect(observedPath).toBe('/alerts/notifications#email-notifications');
+
+    history.set({ value: '/alerts/schedule' });
+    const linksAgain = await screen.findAllByRole('link', { name: /Open Notifications/ });
+    fireEvent.click(linksAgain[1]);
+    expect(await screen.findByTestId('notifications-route')).toHaveTextContent(
+      '/alerts/notifications#apprise-notifications',
+    );
+    expect(observedPath).toBe('/alerts/notifications#apprise-notifications');
   });
 });
