@@ -397,7 +397,7 @@ func TestSendEmail_UsesSharedDeliveryExecutor(t *testing.T) {
 		StartTime:    time.Now().Add(-10 * time.Minute),
 	}
 
-	if err := nm.sendSingleEmailWithError(alert, nm.emailConfig); err != nil {
+	if err := nm.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventAlert, EmailConfig: &nm.emailConfig, Alerts: []*alerts.Alert{alert}}); err != nil {
 		t.Fatalf("send alert email: %v", err)
 	}
 

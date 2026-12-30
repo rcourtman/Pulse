@@ -584,8 +584,8 @@ Editing a setting clears a successful result. A failure stays visible with
 **Settings changed since this test. Send another test to verify.** Select
 **Dismiss** to close it.
 
-A direct test checks one destination. Use **Delivery rehearsal** below to
-check saved routing, retries and recovery.
+Each email test makes one attempt. Use **Delivery rehearsal** below to check
+saved routing, retries and recovery.
 
 ### Rehearse the saved delivery path
 

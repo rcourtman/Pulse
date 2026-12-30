@@ -1871,6 +1871,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "### Read inline destination test results",
             "The result stays beside the destination until you dismiss it or test again.",
             "**Test passed** means the destination accepted the test.",
+            "Each email test makes one attempt.",
             "**Test sent, delivery paused** means only tests can go out.",
             "Select **Turn on delivery** at the top of the page or ask an administrator.",
             "The warning clears when delivery resumes.",

@@ -58,6 +58,7 @@ const (
 )
 
 type notificationDeliveryJob struct {
+	manualTest        bool
 	QueueID           string
 	Type              string
 	ReceiptEpoch      string
@@ -1071,7 +1072,7 @@ func (n *NotificationManager) SendTestNotification(method string) error {
 		if !emailConfig.Enabled {
 			return fmt.Errorf("email notifications are not enabled")
 		}
-		return n.sendSingleEmailWithError(testAlert, emailConfig)
+		return n.sendTestEmail(testAlert, emailConfig)
 	case "webhook":
 		n.mu.RLock()
 		if len(n.webhooks) == 0 {
@@ -1205,7 +1206,7 @@ func (n *NotificationManager) SendTestNotificationWithConfig(method string, conf
 			return fmt.Errorf("email configuration is incomplete: SMTP host and from address are required")
 		}
 
-		return n.sendSingleEmailWithError(testAlert, *config)
+		return n.sendTestEmail(testAlert, *config)
 
 	default:
 		return fmt.Errorf("unsupported method for config-based testing: %s", method)
