@@ -583,12 +583,11 @@ function KubernetesWorkloads(props: {
   controllers: Resource[];
   attentionCount?: number;
 }) {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const hasWorkloadInventory = createMemo(
     () => props.model.workloads.length > 0 || props.model.autoscaling.length > 0,
   );
   const toolbar = createKubernetesSharedToolbar();
-  const [kindFilter, setKindFilter] = createSignal<KubernetesWorkloadKindFilter>('');
   const sections = createMemo<Resource[][]>(() => [
     props.model.deployments,
     props.model.pods,
@@ -609,28 +608,29 @@ function KubernetesWorkloads(props: {
   const scopedAutoscaling = () => scope.scopedSections()[3];
 
   const kindOptions = createMemo(() => {
+    // A saved kind stays removable even when its last workload disappears.
+    const selected = searchParams.kind;
     const options: Array<{ value: KubernetesWorkloadKindFilter; label: string }> = [
       { value: '', label: 'All kinds' },
     ];
-    if (scopedDeployments().length > 0) {
+    if (scopedDeployments().length > 0 || selected === 'deployments') {
       options.push({ value: 'deployments', label: 'Deployments' });
     }
-    if (scopedPods().length > 0) {
+    if (scopedPods().length > 0 || selected === 'pods') {
       options.push({ value: 'pods', label: 'Pods' });
     }
-    if (scopedControllers().length > 0) {
+    if (scopedControllers().length > 0 || selected === 'controllers') {
       options.push({ value: 'controllers', label: 'Controllers' });
     }
-    if (scopedAutoscaling().length > 0) {
+    if (scopedAutoscaling().length > 0 || selected === 'autoscaling') {
       options.push({ value: 'autoscaling', label: 'Autoscaling' });
     }
     return options;
   });
 
-  const activeKindFilter = createMemo<KubernetesWorkloadKindFilter>(() => {
-    const current = kindFilter();
-    return kindOptions().some((opt) => opt.value === current) ? current : '';
-  });
+  const activeKindFilter = createMemo(
+    () => kindOptions().find((option) => option.value === searchParams.kind)?.value ?? '',
+  );
 
   const kindScopeFilter: FilterDef = {
     id: 'kind',
@@ -638,7 +638,7 @@ function KubernetesWorkloads(props: {
     group: 'scope',
     options: kindOptions,
     value: activeKindFilter,
-    setValue: (value: string) => setKindFilter(value as KubernetesWorkloadKindFilter),
+    setValue: (value: string) => setSearchParams({ kind: value || null }, { replace: true }),
     defaultValue: '',
   };
   const toolbarFilters = () => [
@@ -704,6 +704,8 @@ function KubernetesWorkloads(props: {
       const value = asTrimmedString(searchParams[key]);
       if (value) params.set(key, value);
     }
+    const kind = activeKindFilter();
+    if (kind) params.set('kind', kind);
     params.set(status, 'degraded');
     return `${buildKubernetesPath('workloads')}?${params.toString()}`;
   });
@@ -717,13 +719,12 @@ function KubernetesWorkloads(props: {
   );
   const hasActiveFilters = () =>
     toolbar.hasActiveFilters() || scope.hasActiveScope() || activeKindFilter() !== '';
-  const resetFilters = () => {
-    setKindFilter('');
+  const resetFilters = () =>
     toolbar.resetFilters({
       [KUBERNETES_QUERY_PARAMS.cluster]: null,
       [KUBERNETES_QUERY_PARAMS.namespace]: null,
+      kind: null,
     });
-  };
 
   return (
     <Show

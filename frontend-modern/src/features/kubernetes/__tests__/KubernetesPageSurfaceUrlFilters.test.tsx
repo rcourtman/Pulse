@@ -515,6 +515,64 @@ describe('Kubernetes URL-backed shared toolbar filters', () => {
     },
   );
 
+  it('keeps the counted kind when reviewing mixed workloads and clears it with the other filters', async () => {
+    const kubernetes = { clusterId: 'cluster-1', namespace: 'apps', message: 'api+db&cache=#1' };
+    setResources([
+      makeResource({ id: 'cluster-1', type: 'k8s-cluster' }),
+      makeResource({ id: 'web', type: 'k8s-deployment', status: 'degraded', kubernetes }),
+      makeResource({ id: 'worker', type: 'pod', status: 'offline', kubernetes }),
+      makeResource({ id: 'batch', type: 'pod', status: 'degraded', kubernetes }),
+    ]);
+    const q = 'api+db&cache=#1 -batch';
+    const params = new URLSearchParams({ cluster: 'cluster-1', namespace: 'apps', q });
+    renderSurfaceAt('/kubernetes/overview?' + params);
+
+    expect(screen.getByText('2 workloads need attention')).toBeInTheDocument();
+    const pods = screen.getByRole('option', { name: 'Kind: Pods' }) as HTMLOptionElement;
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filter' }), {
+      target: { value: pods.value },
+    });
+    expect(await screen.findByText('1 workload needs attention')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Review' }));
+
+    await waitFor(() => expect(window.location.pathname).toBe('/kubernetes/workloads'));
+    expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({
+      cluster: 'cluster-1',
+      namespace: 'apps',
+      q,
+      kind: 'pods',
+      status: 'degraded',
+    });
+    expect(screen.getByText(kubernetesName('worker'))).toBeInTheDocument();
+    expect(screen.queryByText('web')).not.toBeInTheDocument();
+    expect(screen.queryByText(kubernetesName('batch'))).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(screen.getByText('web')).toBeInTheDocument();
+    expect(screen.getByText(kubernetesName('batch'))).toBeInTheDocument();
+  });
+
+  it('keeps a saved kind with no matches until reset and ignores unknown kinds', async () => {
+    setResources([
+      makeResource({ id: 'cluster-1', type: 'k8s-cluster' }),
+      makeResource({ id: 'web', type: 'k8s-deployment', status: 'degraded' }),
+    ]);
+    renderSurfaceAt('/kubernetes/workloads?kind=pods');
+    expect(screen.getByText('No workloads match current filters')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    expect(await screen.findByText('web')).toBeInTheDocument();
+    expect(window.location.search).toBe('');
+
+    cleanup();
+    renderSurfaceAt('/kubernetes/overview?kind=unknown');
+    expect(screen.getByText('web')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute(
+      'href',
+      '/kubernetes/workloads?status=degraded',
+    );
+  });
+
   it('offers scope filters that become available after the page is open', () => {
     const deployment = (id: string, namespace: string) =>
       makeResource({
@@ -541,7 +599,7 @@ describe('Kubernetes URL-backed shared toolbar filters', () => {
     expect(screen.queryByRole('combobox', { name: 'Filter' })).not.toBeInTheDocument();
   });
 
-  it('offers a Kind scope filter on Workloads when multiple workload kinds exist', () => {
+  it('offers a Kind scope filter on Workloads when multiple workload kinds exist', async () => {
     setResources([
       makeResource({ id: 'cluster-1', type: 'k8s-cluster' }),
       makeResource({
@@ -562,7 +620,12 @@ describe('Kubernetes URL-backed shared toolbar filters', () => {
     const podsOption = screen.getByRole('option', { name: 'Kind: Pods' }) as HTMLOptionElement;
     fireEvent.change(addFilter, { target: { value: podsOption.value } });
 
+    await waitFor(() => expect(window.location.search).toBe('?kind=pods'));
     expect(screen.getByText(kubernetesName('worker-pod'))).toBeInTheDocument();
     expect(screen.queryByText('web-frontend')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Kind filter' }));
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(screen.getByText('web-frontend')).toBeInTheDocument();
   });
 });

@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "403b17518cb19ef78cdbf6a35b08520455d4060c",
+  "verified_at": "2026-12-30T13:48:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxHostTableModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx": "c5b66a22657fa25536fb7780f249fc24a64a99b39edde30e244721b1237909d1",
+    "frontend-modern/src/features/proxmox/proxmoxHostTableModel.ts": "a62c8cc65d48c6c769bfb9d5dd78a1f1938ed64ddd51c14d1937c6b90c468750"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/kubernetes/workloads",
+    "/proxmox/overview",
+    "/docker/overview",
+    "/truenas/overview",
+    "/vmware/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Local Vite and synthetic inventory in Chromium, including dark touch at 393 by 852. Compared healthy, fault, scoped, no matches, reset, empty and recovered views on all five platforms.",
+    "Kubernetes had two clusters, multiple namespaces and all four workload kinds. Checked saved, empty, default and unknown Kind values, hidden totals, loading, failed reads and recovery.",
+    "Proxmox had single and multiple clusters, running, stopped and degraded guests, compact and wide node counts, plus narrow layouts without count columns."
+  ],
+  "interactions": [
+    "Selected cluster, namespace and Kind, then searched for api+db&cache=#1 -batch. Followed Review from each kind and checked that the listed identities matched the attention count. Opened and closed workload details.",
+    "Checked Back, reload, direct links, removal of Kind and reset when the last matching pod disappeared. Checked keyboard focus, Escape, outside dismissal, touch, scrolling to the last option and Refresh after a failed read.",
+    "Sorted LXCs with Enter and pointer, checked both directions, accessible sort state, persistence under cts, and focus near the compact breakpoint. Filtered by node and LXCs, opened a container and reset.",
+    "Compared rendered pixels and accessibility trees. Checked host or severity filters, search, details, clear and recovery on the adjacent overview pages."
+  ]
+}
