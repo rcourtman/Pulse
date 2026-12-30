@@ -4586,12 +4586,18 @@ same regression as false "back online" notifications and missing downtime
 signal. Nodes, PBS, and PMG require three healthy confirmations before
 resolution, while storage requires two.
 
-Host-agent threshold ownership now follows the linked resource model.
-Explicit agent overrides still win, but when no host-agent override exists the
-alerts runtime must inherit linked node or guest overrides for that agent so
-metric and connectivity behavior match the logical machine the agent augments.
-Persisted host alerts must carry enough linked-resource metadata for
-reevaluation after threshold changes to honor that same inheritance rule.
+For a linked Proxmox node, each CPU and memory limit on the machine
+wins independently, including an explicit zero. If a machine override
+only sets another field, inherit the missing limit from the linked node's
+override (unless that row is disabled), then fall back to agent defaults.
+The node still evaluates a metric the agent releases. Do not mirror writes.
+Other policies keep whole-row precedence: only without a machine override
+does the agent inherit the linked node or guest row. A fresh host metric
+evaluation updates the open alert's link identity even during a recovery
+hold, so saving a former node's limits cannot clear it after unlinking.
+See `TestLinkedNodeUsageSurvivesUnrelatedMachineEdits` and
+`TestMachineAlertDropsPreviousNodeOnConfigSave` in
+`internal/alerts/linked_usage_test.go` (#7830).
 
 Alert resource tables, grouped node headers, and alert override reconstruction
 now route resource-backed names through the shared policy-aware alerts helper

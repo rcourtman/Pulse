@@ -586,5 +586,23 @@ func refreshMetricAlertClassification(alert *Alert, metadata map[string]interfac
 		alert.Metadata[key] = value
 		changed = true
 	}
+	// Only a host report supplies a complete link snapshot. A fallback
+	// observation for a silent agent does not, and must not erase its link.
+	// Refresh even during a hold: config saves re-evaluate the open occurrence
+	// against these IDs, not the links in effect at the last breach.
+	if metadata[alertPlatformTypeKey] == "agent" && metadataStringValue(metadata, "hostId") != "" {
+		for _, key := range []string{"linkedNodeId", "linkedVmId", "linkedContainerId"} {
+			value := metadataStringValue(metadata, key)
+			if metadataStringValue(alert.Metadata, key) == value {
+				continue
+			}
+			if value == "" {
+				delete(alert.Metadata, key)
+			} else {
+				alert.Metadata[key] = value
+			}
+			changed = true
+		}
+	}
 	return changed
 }
