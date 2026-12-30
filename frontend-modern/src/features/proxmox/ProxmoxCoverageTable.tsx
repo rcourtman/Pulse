@@ -85,7 +85,12 @@ import {
   COVERAGE_RESTORE_EVIDENCE_PAGE_SIZE,
   type CoverageColumnId,
 } from './proxmoxBackupsTablePresentation';
-import { compactBackupReasonLabel, unprotectedBackupReason } from './proxmoxBackupVerdict';
+import {
+  backupExceptionGroupKey,
+  backupExceptionGroupLabel,
+  compactBackupReasonLabel,
+  unprotectedBackupReason,
+} from './proxmoxBackupVerdict';
 import type { BackupStaleNotice } from './proxmoxBackupStaleness';
 import { PlatformWindowedRows } from '@/features/platformPage/PlatformWindowedRows';
 
@@ -754,7 +759,7 @@ export function ProxmoxCoverageTable(props: {
   // Full uncertainty words must fit even beside a Job column at 320px. Numeric
   // ages were short enough for the usual gutters; compact ages use that space.
   const ageCellClass = (kind: 'text' | 'numeric-value') =>
-    `${layoutMode() === 'compact' ? `px-0.5 py-1 ${kind === 'numeric-value' ? 'text-right' : ''}` : getPlatformTableCellClassForKind(kind)} text-base-content`;
+    `${layoutMode() === 'compact' ? `pl-0 pr-0.5 py-1 ${kind === 'numeric-value' ? 'text-right' : ''}` : getPlatformTableCellClassForKind(kind)} text-base-content`;
 
   return (
     <Show
@@ -895,7 +900,14 @@ export function ProxmoxCoverageTable(props: {
                     return staleNotice() && base === 'success' ? 'warning' : base;
                   };
                   const explanation = () => postureExplanation(row, props.guestMatchingUnavailable);
-                  const unprotectedReason = () => unprotectedBackupReason(row);
+                  const workloadReason = () => {
+                    if (row.posture === 'unprotected') return unprotectedBackupReason(row);
+                    // Compact rows already name the reason in Status. A group keyed
+                    // by the posture itself would repeat the visible state.
+                    if (layoutMode() === 'compact') return null;
+                    const key = backupExceptionGroupKey(row);
+                    return key && key !== row.posture ? backupExceptionGroupLabel(key, null) : null;
+                  };
                   const evidence = createMemo(() =>
                     selectCoverageRestoreEvidence(row.artifacts, evidenceLimit()),
                   );
@@ -971,7 +983,7 @@ export function ProxmoxCoverageTable(props: {
                                   )}
                                 </Show>
                               </div>
-                              <Show when={unprotectedReason()}>
+                              <Show when={workloadReason()}>
                                 {(reason) => (
                                   <span class="block whitespace-normal break-words text-[11px] leading-tight text-muted">
                                     {reason()}

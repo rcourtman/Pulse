@@ -72,6 +72,24 @@ const headerTexts = () =>
 afterEach(cleanup);
 
 describe('collapsed coverage reasons', () => {
+  const renderCollapsed = (rows: WorkloadCoverageRow[], width: number) =>
+    renderInRouter(() => (
+      <ProxmoxCoverageTable
+        rows={rows}
+        hasAnyRows
+        emptyIcon={<span />}
+        emptyTitle=""
+        emptyDescription=""
+        sortKey={() => 'posture'}
+        sortDirection={() => 'asc'}
+        onSort={() => {}}
+        expandedKey={null}
+        onToggleExpand={() => {}}
+        layoutWidth={() => width}
+        showTaskColumn
+      />
+    ));
+
   it.each([330, 1200])(
     'explains unprotected workloads independently of an OK task at %ipx',
     (width) => {
@@ -95,22 +113,7 @@ describe('collapsed coverage reasons', () => {
         assessmentRow('unspecified'),
         row,
       ];
-      renderInRouter(() => (
-        <ProxmoxCoverageTable
-          rows={rows}
-          hasAnyRows
-          emptyIcon={<span />}
-          emptyTitle=""
-          emptyDescription=""
-          sortKey={() => 'posture'}
-          sortDirection={() => 'asc'}
-          onSort={() => {}}
-          expandedKey={null}
-          onToggleExpand={() => {}}
-          layoutWidth={() => width}
-          showTaskColumn
-        />
-      ));
+      renderCollapsed(rows, width);
       for (const [name, reason] of [
         ['no-copy', 'No successful backup'],
         ['snapshot-copy', 'Only guest snapshots'],
@@ -125,6 +128,80 @@ describe('collapsed coverage reasons', () => {
       }
       expect(screen.queryByText(row.protectionPosture!.explanation)).not.toBeInTheDocument();
       expect(screen.queryByTestId('proxmox-coverage-detail')).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([330, 480, 824, 1200])('keeps the reason with the right VM at %ipx', (width) => {
+    const cases = [
+      ['attention', 'stale', 'Backup overdue', 'Overdue'],
+      ['attention', 'verification-overdue', 'Not verified recently', 'Verify late'],
+      ['attention', 'source-failed', 'Last backup failed', 'Failed'],
+      ['attention', 'history-partial', 'Backup history partly unreadable', 'Partial'],
+      ['unknown', 'history-unreadable', 'Backup history unreadable', "Can't read"],
+      ['unknown', 'no-history', 'Backup status unknown', 'Unknown'],
+    ] as const;
+    const rows = cases.map(([state, reason], index): WorkloadCoverageRow => {
+      const vmid = String(101 + index);
+      return {
+        ...row,
+        key: vmid,
+        workload: { ...row.workload, key: vmid, vmid, name: 'db', label: `db (VM ${vmid})` },
+        posture: state,
+        protectionPosture: {
+          ...protectionPosture(vmid),
+          state,
+          reason,
+          explanation: `Assessment ${vmid}`,
+        },
+        ageUnknown: { backup: true, pbs: true, archive: false, snapshot: false },
+        latestTask: { id: vmid, status: 'OK', label: 'OK', startedAt: '2026-12-01T00:00:00Z' },
+      };
+    });
+    renderCollapsed(rows, width);
+    cases.forEach(([state, , label, short], index) => {
+      const vmid = rows[index].workload.vmid;
+      const tr = screen
+        .getByRole('button', { name: new RegExp(`Expand details for db .*VM ${vmid}`) })
+        .closest('tr')!;
+      const cells = within(tr);
+      const status = state === 'attention' ? 'Needs attention' : 'Unknown';
+      expect(cells.getByLabelText(/^Unknown age\./)).toBeVisible();
+      expect(cells.getByText('OK')).toBeVisible();
+      if (width === 330) {
+        expect(
+          cells.getByRole('cell', { name: `${status}: Assessment ${vmid}` }),
+        ).toHaveTextContent(short);
+        expect(cells.queryByText(label)).not.toBeInTheDocument();
+        expect(tr).toHaveAccessibleName(new RegExp(`${status}: Assessment ${vmid}`));
+      } else {
+        expect(cells.getByText(label)).toBeVisible();
+        expect(cells.getByRole('cell', { name: status })).toBeVisible();
+        expect(tr).toHaveAccessibleName(new RegExp(label));
+      }
+    });
+    expect(screen.queryByTestId('proxmox-coverage-detail')).not.toBeInTheDocument();
+  });
+
+  it.each([undefined, 'future-reason'])(
+    'keeps only the state for an unnamed reason %s',
+    (reason) => {
+      renderCollapsed(
+        [
+          {
+            ...row,
+            posture: 'attention',
+            protectionPosture: {
+              ...protectionPosture(),
+              state: 'attention',
+              reason,
+              explanation: 'Check the policy.',
+            },
+          },
+        ],
+        1200,
+      );
+      expect(screen.getByText('Needs attention')).toBeVisible();
+      expect(screen.getByText('web').closest('td')).toHaveTextContent(/^web$/);
     },
   );
 });
