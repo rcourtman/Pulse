@@ -109,6 +109,7 @@ test('8-shard runs balance when all specs fit and fall back uniformly to native 
     specs: {
       ...liveWeights.specs,
       '83-product-trust-accessibility.spec.ts': 95,
+      'backup-availability.spec.ts': 95,
     },
   };
   const seen = new Set();
@@ -152,7 +153,7 @@ test('8-shard runs balance when all specs fit and fall back uniformly to native 
         readOnlyParallel: undefined,
         specs: {
           ...liveWeights.specs,
-          '83-product-trust-accessibility.spec.ts': 400,
+          '83-product-trust-accessibility.spec.ts': 600,
         },
       },
     },
