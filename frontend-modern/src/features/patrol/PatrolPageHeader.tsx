@@ -6,6 +6,7 @@ import { PulsePatrolLogo } from '@/components/Brand/PulsePatrolLogo';
 import { FeaturePreviewTag } from '@/components/FeatureRelease';
 import { settingsTabPath } from '@/components/Settings/settingsNavigationModel';
 import { Button } from '@/components/shared/Button';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { SUMMARY_PATH } from '@/routing/resourceLinks';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
@@ -62,6 +63,12 @@ export const PatrolPageHeader: Component = () => {
             </Show>
           }
         />
+        <Show when={patrolRoundsStore.unavailable()}>
+          <InlineNotice tone="warning" role="status" class="mt-1">
+            Pulse could not load the latest Patrol checks.
+            <Show when={rounds()}> Showing the last known status.</Show>
+          </InlineNotice>
+        </Show>
         <Show when={rounds()}>
           {(current) => (
             <p class="mt-1 text-base text-base-content" role="status" data-testid="patrol-status">

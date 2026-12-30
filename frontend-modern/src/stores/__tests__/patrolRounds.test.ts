@@ -89,6 +89,91 @@ describe('where Patrol shows', () => {
     expectShown(false);
   });
 
+  it('keeps the last result on a failed read and clears the warning on recovery', async () => {
+    build.showPatrolWithoutAI(true);
+    await load(round('2026-12-23T10:00:00Z'));
+    api.getPatrolRounds.mockRejectedValueOnce({ status: 503 });
+    const pending = patrolRoundsStore.refresh();
+    expect(patrolRoundsStore.unavailable()).toBe(false);
+    await pending;
+    expect(patrolRoundsStore.unavailable()).toBe(true);
+    expectShown(true);
+    await load(round('2026-12-23T10:05:00Z'));
+    expect(patrolRoundsStore.unavailable()).toBe(false);
+    expect(patrolRoundsStore.rounds()?.completed_at).toBe('2026-12-23T10:05:00Z');
+  });
+
+  it.each([403, 503])('ignores a late %i after a newer successful read', async (status) => {
+    build.showPatrolWithoutAI(true);
+    let reject!: (error: unknown) => void;
+    api.getPatrolRounds.mockImplementationOnce(() => new Promise((_, fail) => (reject = fail)));
+    const older = patrolRoundsStore.refresh();
+    await load(round('2026-12-23T10:05:00Z'));
+    reject({ status });
+    await older;
+    expect(patrolRoundsStore.unavailable()).toBe(false);
+    expectShown(true);
+  });
+
+  it('does not let a late success dismiss a newer failure', async () => {
+    build.showPatrolWithoutAI(true);
+    let resolve!: (result: PatrolRounds) => void;
+    api.getPatrolRounds.mockImplementationOnce(() => new Promise((done) => (resolve = done)));
+    const older = patrolRoundsStore.refresh();
+    api.getPatrolRounds.mockRejectedValueOnce({ status: 503 });
+    await patrolRoundsStore.refresh();
+    resolve(round('2026-12-23T10:00:00Z'));
+    await older;
+    expect(patrolRoundsStore.unavailable()).toBe(true);
+    expect(patrolRoundsStore.rounds()).toBeNull();
+  });
+
+  it.each([401, 402, 403, 404, 405])(
+    'stays quiet when access or the route is absent (%i)',
+    async (status) => {
+      build.showPatrolWithoutAI(true);
+      await load(round('2026-12-23T10:00:00Z'));
+      api.getPatrolRounds.mockRejectedValueOnce({ status });
+      await patrolRoundsStore.refresh();
+      expect(patrolRoundsStore.unavailable()).toBe(false);
+      expect(patrolRoundsStore.rounds()).toBeNull();
+      expect(patrolRoundsStore.forResource('plex')).toBeUndefined();
+      expect(countPatrolNeedsYou()).toBe(0);
+      expect(showsPatrolTab()).toBe(false);
+      // Whether someone can ask Patrol to watch a resource is independent of this read.
+      expect(showsPatrolFor('plex')).toBe(showsPatrolFor('another'));
+    },
+  );
+
+  it('forgets a failed read and ignores outgoing requests when the account changes', async () => {
+    build.showPatrolWithoutAI(true);
+    await load(round('2026-12-23T10:00:00Z'));
+    api.getPatrolRounds.mockRejectedValue(new TypeError('Offline'));
+    await patrolRoundsStore.refresh();
+    expect(patrolRoundsStore.unavailable()).toBe(true);
+    const outgoing = patrolRoundsStore.refresh();
+    patrolRoundsStore.clear();
+    await outgoing;
+    expect(patrolRoundsStore.unavailable()).toBe(false);
+    expect(patrolRoundsStore.rounds()).toBeNull();
+    expect(patrolRoundsStore.forResource('plex')).toBeUndefined();
+    expect(countPatrolNeedsYou()).toBe(0);
+  });
+
+  it('surfaces failed changes to the caller and clears a read failure on a successful change', async () => {
+    build.showPatrolWithoutAI(true);
+    api.changePatrolRounds.mockRejectedValueOnce(new Error('Save failed'));
+    await expect(patrolRoundsStore.change({ now: true })).rejects.toThrow('Save failed');
+    expect(patrolRoundsStore.unavailable()).toBe(false);
+    api.getPatrolRounds.mockRejectedValueOnce({ status: 503 });
+    await patrolRoundsStore.refresh();
+    expect(patrolRoundsStore.unavailable()).toBe(true);
+    api.changePatrolRounds.mockResolvedValueOnce(round('2026-12-23T10:05:00Z'));
+    await patrolRoundsStore.change({ now: true });
+    expect(patrolRoundsStore.unavailable()).toBe(false);
+    expectShown(true);
+  });
+
   it('shows with AI on, and in a build that shows it without AI', async () => {
     await load(round('2026-12-23T10:00:00Z'));
 
