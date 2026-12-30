@@ -307,7 +307,7 @@ export function UpdateGroup(props: {
                     document.activeElement,
                   );
                   if (
-                    props.standalone &&
+                    (props.standalone || row().kind === 'images') &&
                     expanded() &&
                     (fromDetail || summaryRow.contains(document.activeElement))
                   ) {
