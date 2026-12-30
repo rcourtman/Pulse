@@ -72,6 +72,11 @@ type Config struct {
 	IncludeAllPods        bool // Include all non-succeeded pods (still capped)
 	IncludeAllDeployments bool // Include all deployments, not just problem ones
 	MaxPods               int  // Max pods included in the report
+
+	// OnPrimaryReportAccepted is called each time a newly collected report is
+	// accepted by the authoritative destination. Buffered reports and observers
+	// do not count.
+	OnPrimaryReportAccepted func()
 }
 
 // TargetConfig describes one Pulse report destination. Exactly one target is
@@ -517,6 +522,9 @@ func (a *Agent) runOnce(ctx context.Context) {
 			continue
 		}
 		agenttarget.MarkDelivery("kubernetes", target.config.Name, kubernetesTargetRole(target.config), true)
+		if target.config.Authoritative && a.cfg.OnPrimaryReportAccepted != nil {
+			a.cfg.OnPrimaryReportAccepted()
+		}
 		a.flushTargetReports(ctx, target)
 	}
 	if len(a.targets) == 0 {
@@ -1882,9 +1890,10 @@ func toNodeResources(list corev1.ResourceList) agentsk8s.NodeResources {
 	pods := list[corev1.ResourcePods]
 
 	return agentsk8s.NodeResources{
-		CPUCores:    cpu.MilliValue() / 1000,
-		MemoryBytes: mem.Value(),
-		Pods:        pods.Value(),
+		CPUCores:      cpu.MilliValue() / 1000,
+		CPUMilliCores: cpu.MilliValue(),
+		MemoryBytes:   mem.Value(),
+		Pods:          pods.Value(),
 	}
 }
 

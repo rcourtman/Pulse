@@ -85,9 +85,12 @@ type Node struct {
 }
 
 type NodeResources struct {
-	CPUCores    int64 `json:"cpuCores,omitempty"`
-	MemoryBytes int64 `json:"memoryBytes,omitempty"`
-	Pods        int64 `json:"pods,omitempty"`
+	// CPUCores is rounded down. CPUMilliCores is exact, and absent from agents
+	// that predate it.
+	CPUCores      int64 `json:"cpuCores,omitempty"`
+	CPUMilliCores int64 `json:"cpuMilliCores,omitempty"`
+	MemoryBytes   int64 `json:"memoryBytes,omitempty"`
+	Pods          int64 `json:"pods,omitempty"`
 }
 
 // Pod represents a Kubernetes pod at report time.

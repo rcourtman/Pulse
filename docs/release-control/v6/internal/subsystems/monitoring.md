@@ -12532,3 +12532,9 @@ With only VMs or only containers monitored, the cluster poll publishes and check
 kind and drops earlier guests of the other. All rows still say which nodes answered and which
 guests are templates.
 Proof: `TestClusterPollHonoursEachGuestSwitch`.
+
+### Kubernetes CPU percentages use exact cores (30 December 2026)
+
+Agents send `cpuMilliCores` beside the rounded-down `cpuCores`. Node and pod percentages use
+the exact figure and fall back to whole cores for older agents.
+Proof: `TestKubernetesCPUPercentUsesFractionalCores`.
