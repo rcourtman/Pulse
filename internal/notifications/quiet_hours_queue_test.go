@@ -365,6 +365,59 @@ func TestQueuedQuietHoursPartitionRollbackAndRestart(t *testing.T) {
 	}
 }
 
+func TestQuietHoursScheduleEditsKeepProviderRetryDeadline(t *testing.T) {
+	now := time.Now().UTC()
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	owner := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(owner.Stop)
+	m, hook, sink := newQuietReplayNotifier(t, q, owner)
+	quiet := quietReplaySchedule(now.Add(-time.Hour).Format("15:04"), now.Add(time.Hour).Format("15:04"), "UTC")
+	setQuietReplaySchedule(owner, quiet)
+	row := seedQuietReplay(t, q, hook, now, quietReplayAlert("disk", alerts.AlertLevelWarning, now))
+	q.processNotification(row)
+	if row.Method != quietHoursReplayMethod || len(sink.all()) != 0 {
+		t.Fatal("expected an alert held for quiet hours")
+	}
+	setQuietReplaySchedule(owner, alerts.QuietHours{})
+	m.RecheckHeldNotifications()
+	now = time.Now()
+	row = loadQuietReplay(t, q, row.ID)
+	if row.NextRetryAt == nil || row.NextRetryAt.After(now) {
+		t.Fatal("quiet hours ended without releasing the first attempt")
+	}
+	if err := q.IncrementAttemptAndSetStatus(row.ID, QueueStatusSending); err != nil {
+		t.Fatal(err)
+	}
+	// A busy destination asked us to retry later. Editing the schedule
+	// cannot bring that attempt forward, even after a quiet period.
+	retry := now.Add(2 * time.Minute).Truncate(time.Second)
+	if err := q.scheduleRetryAt(row.ID, 1, retry, "503 Service Unavailable", false); err != nil {
+		t.Fatal(err)
+	}
+	setQuietReplaySchedule(owner, quiet)
+	m.RecheckHeldNotifications()
+	after := loadQuietReplay(t, q, row.ID)
+	if after.NextRetryAt == nil || !after.NextRetryAt.Equal(retry) ||
+		after.Attempts != 1 || after.LastError == nil || *after.LastError != "503 Service Unavailable" {
+		t.Fatalf("schedule change overrode the provider retry: %+v", after)
+	}
+
+	// When the retry becomes due, the schedule can hold it again. An
+	// edit must still wake this row even though it has already failed once.
+	now = retry.Add(time.Second)
+	q.processNotification(after)
+	if after.NextRetryAt == nil || !after.NextRetryAt.After(now) || len(sink.all()) != 0 {
+		t.Fatal("due retry did not respect the new quiet period")
+	}
+	setQuietReplaySchedule(owner, alerts.QuietHours{})
+	m.RecheckHeldNotifications()
+	q.processNotification(loadQuietReplay(t, q, row.ID))
+	sent := loadQuietReplay(t, q, row.ID)
+	if sent.Status != QueueStatusSent || sent.Attempts != 2 || len(sink.all()) != 1 {
+		t.Fatalf("a schedule hold after a failure did not release once: %+v", sent)
+	}
+}
+
 func TestQuietHoursEditBeforeClaimTakesAnotherSnapshot(t *testing.T) {
 	now := time.Now()
 	q := newQuietReplayQueue(t, t.TempDir(), &now)
