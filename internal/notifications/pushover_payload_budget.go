@@ -35,36 +35,10 @@ const (
 // returns the ordinary multi-line format unchanged; otherwise it lists as many
 // whole alert lines as fit and states how many were left out.
 func pushoverGroupedMessage(primary string, total int, others []string, messageBudget int) string {
-	head := fmt.Sprintf("%s\n\n%s:\n", primary, moreAlerts(total-1))
-	full := head + strings.Join(others, "\n")
-	if messageBudget <= 0 || utf8.RuneCountInString(full) <= messageBudget {
-		return full
+	if messageBudget <= 0 {
+		return fmt.Sprintf("%s\n\n%s:\n%s", primary, moreAlerts(total-1), strings.Join(others, "\n"))
 	}
-
-	used := utf8.RuneCountInString(head) + pushoverGroupedOmissionBuffer
-	var b strings.Builder
-	b.WriteString(head)
-	shown := 0
-	for _, line := range others {
-		cost := utf8.RuneCountInString(line)
-		if shown > 0 {
-			cost++ // leading newline
-		}
-		if used+cost > messageBudget {
-			break
-		}
-		if shown > 0 {
-			b.WriteByte('\n')
-		}
-		b.WriteString(line)
-		used += cost
-		shown++
-	}
-	if shown > 0 {
-		b.WriteByte('\n')
-	}
-	fmt.Fprintf(&b, "… and %d more not shown", len(others)-shown)
-	return b.String()
+	return fitGroupedAlertLines(primary, total, others, messageBudget, pushoverGroupedOmissionBuffer, pushoverTruncationMarker, "\n", utf8.RuneCountInString)
 }
 
 // pushoverGroupedResolvedMessage builds the message body of a grouped Pushover
@@ -72,36 +46,10 @@ func pushoverGroupedMessage(primary string, total int, others []string, messageB
 // fits it returns the ordinary semicolon-separated list unchanged; otherwise
 // it keeps whole entries and states how many were omitted.
 func pushoverGroupedResolvedMessage(verb string, total int, entries []string, messageBudget int) string {
-	head := fmt.Sprintf("%d alerts %s: ", total, verb)
-	full := head + strings.Join(entries, "; ")
-	if messageBudget <= 0 || utf8.RuneCountInString(full) <= messageBudget {
-		return full
+	if messageBudget <= 0 {
+		return fmt.Sprintf("%d alerts %s: %s", total, verb, strings.Join(entries, "; "))
 	}
-
-	used := utf8.RuneCountInString(head) + pushoverGroupedOmissionBuffer
-	var b strings.Builder
-	b.WriteString(head)
-	shown := 0
-	for _, entry := range entries {
-		cost := utf8.RuneCountInString(entry)
-		if shown > 0 {
-			cost += 2 // "; "
-		}
-		if used+cost > messageBudget {
-			break
-		}
-		if shown > 0 {
-			b.WriteString("; ")
-		}
-		b.WriteString(entry)
-		used += cost
-		shown++
-	}
-	if shown > 0 {
-		b.WriteString("; ")
-	}
-	fmt.Fprintf(&b, "… and %d more not shown", len(entries)-shown)
-	return b.String()
+	return fitGroupedResolvedEntries(verb, total, entries, messageBudget, pushoverGroupedOmissionBuffer, utf8.RuneCountInString)
 }
 
 // pushoverBuiltInFiringDetailsLen returns the exact rune count of the details
@@ -397,17 +345,5 @@ func parsePushoverIntField(raw any) (value int64, ok bool, converted bool) {
 // truncatePushoverText cuts text to at most limit code points, ending with an
 // ellipsis when anything was removed. It never splits a UTF-8 sequence.
 func truncatePushoverText(text string, limit int) (string, bool) {
-	if len(text) <= limit || utf8.RuneCountInString(text) <= limit {
-		return text, false
-	}
-	keep := limit - utf8.RuneCountInString(pushoverTruncationMarker)
-	if keep < 0 {
-		keep = 0
-	}
-	end := 0
-	for i := 0; i < keep; i++ {
-		_, size := utf8.DecodeRuneInString(text[end:])
-		end += size
-	}
-	return strings.TrimRight(text[:end], " \t\r\n,;") + pushoverTruncationMarker, true
+	return truncateWebhookText(text, limit, pushoverTruncationMarker)
 }

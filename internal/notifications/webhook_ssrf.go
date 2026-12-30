@@ -73,7 +73,7 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 	}
 
 	// Block localhost and loopback addresses (SSRF protection) unless allowlisted
-	if ip := net.ParseIP(host); (ip != nil && ip.IsLoopback()) || host == "localhost" {
+	if ip := net.ParseIP(host); (ip != nil && ip.IsLoopback()) || isLocalhostHost(host) {
 		allowed := (ip != nil && n.isIPInAllowlist(ip)) ||
 			(ip == nil && (n.isIPInAllowlist(net.IPv4(127, 0, 0, 1)) || n.isIPInAllowlist(net.IPv6loopback)))
 		if !allowed {
@@ -344,8 +344,12 @@ func (n *NotificationManager) lookupWebhookHostIPs(ctx context.Context, host str
 // never dialled without its own allowlist entry. This applies only to the exact
 // ::1 address, for the exact name, when the same lookup has an allowlisted
 // IPv4 loopback answer to deliver to instead.
+func isLocalhostHost(host string) bool {
+	return strings.EqualFold(strings.TrimSuffix(host, "."), "localhost")
+}
+
 func (n *NotificationManager) isUnusedLocalhostIPv6Answer(host string, ip net.IP, ips []net.IP) bool {
-	if host != "localhost" || !ip.Equal(net.IPv6loopback) {
+	if !isLocalhostHost(host) || !ip.Equal(net.IPv6loopback) {
 		return false
 	}
 	for _, candidate := range ips {
