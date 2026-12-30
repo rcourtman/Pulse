@@ -157,6 +157,8 @@ function CheckGuidance(props: { row: UpdateRow; check: UpdateCheck }) {
 
 function SourceDetails(props: { row: UpdateRow; check: UpdateCheck }) {
   const check = () => props.check;
+  const hasInstalled = () => !!check().installed?.trim();
+  const hasAvailable = () => !!check().available?.trim();
   return (
     <section class="min-w-0 space-y-1 text-xs [overflow-wrap:anywhere]">
       <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -221,15 +223,26 @@ function SourceDetails(props: { row: UpdateRow; check: UpdateCheck }) {
       <Show when={check().image}>
         <p>{check().image}</p>
       </Show>
-      <Show when={check().installed}>
-        <p>
-          Installed digest <code>{check().installed}</code>
-        </p>
-      </Show>
-      <Show when={check().available}>
-        <p>
-          Available digest <code>{check().available}</code>
-        </p>
+      <Show when={hasInstalled() || hasAvailable()}>
+        <details class="space-y-1">
+          <summary class="w-fit cursor-pointer rounded-xs py-3.5 font-medium text-blue-700 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:py-1 dark:text-blue-300">
+            {hasInstalled() && hasAvailable()
+              ? 'Installed digest · Available digest'
+              : hasInstalled()
+                ? 'Installed digest'
+                : 'Available digest'}
+          </summary>
+          <Show when={hasInstalled()}>
+            <p>
+              Installed <code>{check().installed}</code>
+            </p>
+          </Show>
+          <Show when={hasAvailable()}>
+            <p>
+              Available <code>{check().available}</code>
+            </p>
+          </Show>
+        </details>
       </Show>
     </section>
   );
@@ -273,10 +286,7 @@ export default function UpdateDetails(props: {
           />
         </div>
         <Show when={differs()}>
-          <p>
-            Proxmox also counts updates that need a new package, so its number can be higher than
-            the agent’s.
-          </p>
+          <p>APT and Proxmox report different package counts. The list shows the higher count.</p>
         </Show>
         <UpdateActions row={props.row} />
         <Show when={apt()}>

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "d3a6435939095ff943be3d103ed1f62213358b82",
+  "verified_at": "2026-12-30T20:55:04Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx": "7232678815efb4c060204aca51cbb7183bd0396a9f17ee017da0ac915b9e7fec",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx": "a5ebf85e6eef1933b67c597d90c7a8b60b1308ebfa994eeeb3b0d72f365a889c"
+  },
+  "routes": [
+    "/software-updates",
+    "/docker/updates"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Standalone and embedded Docker image reports in desktop light, tablet touch and dark phone touch layouts.",
+    "Current, unchanged, stale, failed, unchecked, old agent, pinned and local images with both, one, blank or missing digests.",
+    "APT higher, Proxmox higher, either zero, equal counts, stale, denied, failed and linked reports with live count changes.",
+    "Partial and held packages, security, restart, unknown list age, repair, setup, read-only and restricted permissions."
+  ],
+  "interactions": [
+    "Open and close image rows and digest details by touch and keyboard. Check exact values, wrapping, focus, accessible names and expanded state.",
+    "Use Tab, Shift+Tab, Enter, Space and Escape. Close from the owner link and digest control and verify focus returns to the matching row.",
+    "Replace, remove and restore image evidence while open and closed. Check warnings and action availability on both routes.",
+    "Search mixed-case tags and packages outside the preview, show all, fewer and matches, clear and filter. Open and close setup and check focus.",
+    "Compare original and final screenshots and controls with synthetic data. Check the 390 by 844 available digest label and page width."
+  ]
+}

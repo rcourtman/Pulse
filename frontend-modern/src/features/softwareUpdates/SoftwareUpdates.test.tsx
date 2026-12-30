@@ -445,6 +445,27 @@ describe('Updates as a section of another page', () => {
     );
   });
 
+  it.each(['digests', 'owner'])(
+    'returns focus to the Docker row on Escape from the %s',
+    async (from) => {
+      const app = container();
+      app.docker!.updateStatus!.currentDigest = 'sha256:installed';
+      setResources([app]);
+      render(() => <SoftwareUpdates page="docker" />);
+      const trigger = screen.getByRole('button', { name: 'Expand plex' });
+      fireEvent.click(trigger);
+      const control =
+        from === 'digests'
+          ? await screen.findByText('Installed digest', { selector: 'summary' })
+          : await screen.findByRole('link', { name: 'Open plex' });
+      control.focus();
+      expect(control).toHaveFocus();
+      fireEvent.keyDown(control, { key: 'Escape' });
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      expect(trigger).toHaveFocus();
+    },
+  );
+
   it('aligns phone findings with the first line of each result only on the full page', () => {
     const urgent = machine();
     urgent.agent!.packageUpdates!.packages = [{ name: 'openssl', security: true }];
@@ -766,6 +787,80 @@ describe('Software updates', () => {
     setResources([{ ...resource, agent: { ...resource.agent, aptCheckState: 'disabled' } }]);
     expect(row().textContent).toContain('APT checks are off');
     expect(row().textContent).not.toContain('refresh recorded');
+  });
+
+  it('explains either higher count only while both package reports are current', async () => {
+    const resource = server(2);
+    const proxmox = {
+      pendingUpdatesStatus: 'checked',
+      pendingUpdatesCheckedAt: new Date().toISOString(),
+    } as const;
+    const explanation =
+      'APT and Proxmox report different package counts. The list shows the higher count.';
+    setResources([{ ...resource, proxmox }]);
+    render(() => <SoftwareUpdates />);
+    fireEvent.click(button('Expand Web server'));
+    expect(await screen.findByText(explanation)).toBeVisible();
+    expect(screen.getByText('APT · 2 packages')).toBeVisible();
+    expect(screen.getByText('0 pending packages reported.')).toBeVisible();
+
+    const higher = { ...proxmox, pendingUpdates: 5 };
+    setResources([{ ...resource, proxmox: higher }]);
+    expect(screen.getByText(explanation)).toBeVisible();
+    expect(screen.getByText('Proxmox · 5 packages')).toBeVisible();
+    expect(screen.getByText('2 pending packages reported.')).toBeVisible();
+    expect(screen.getByText('5 pending packages reported.')).toBeVisible();
+
+    setResources([{ ...resource, proxmox: { ...proxmox, pendingUpdates: 2 } }]);
+    expect(screen.queryByText(explanation)).toBeNull();
+    setResources([{ ...resource, proxmox: { ...higher, pendingUpdatesStatus: 'unavailable' } }]);
+    expect(screen.queryByText(explanation)).toBeNull();
+    setResources([{ ...resource, proxmox: higher, agent: { ...resource.agent, stale: true } }]);
+    expect(screen.queryByText(explanation)).toBeNull();
+    expect(screen.getByText('The agent last reported 2 pending packages.')).toBeVisible();
+  });
+
+  it('keeps exact image digests behind one disclosure across live reports', async () => {
+    const currentDigest = 'sha256:' + 'a'.repeat(64);
+    const latestDigest = 'sha256:' + 'b'.repeat(64);
+    const status = {
+      updateAvailable: true,
+      currentDigest,
+      latestDigest,
+      lastChecked: new Date().toISOString(),
+    };
+    const report = (updateStatus: NonNullable<Resource['docker']>['updateStatus']) =>
+      setResources([{ ...image, docker: { ...image.docker, updateStatus } }, server(1)]);
+    report(status);
+    render(() => <SoftwareUpdates />);
+    fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'API:EDGE' } });
+    expect(screen.queryByText('Web server')).toBeNull();
+    fireEvent.click(button('Expand Worker'));
+    const summary = await screen.findByText(/Available digest/, { selector: 'summary' });
+    const details = summary.closest('details')!;
+    expect(summary).toHaveTextContent('Installed digest');
+    expect(details.open).toBe(false);
+    expect(screen.getByText('The registry reports a different image.')).toBeVisible();
+    fireEvent.click(summary);
+    expect(within(details).getByText(currentDigest)).toBeVisible();
+    expect(within(details).getByText(latestDigest)).toBeVisible();
+
+    const next = 'sha256:' + 'c'.repeat(64);
+    report({ ...status, latestDigest: next });
+    expect(within(details).getByText(next)).toBeVisible();
+    expect(screen.queryByText(latestDigest)).toBeNull();
+    fireEvent.click(summary);
+    expect(details.open).toBe(false);
+    report({ ...status, latestDigest: '   ' });
+    expect(summary).toHaveTextContent(/^Installed digest$/);
+    expect(details.querySelectorAll('code')).toHaveLength(1);
+    report({ ...status, currentDigest: undefined });
+    expect(summary).toHaveTextContent(/^Available digest$/);
+    expect(details.open).toBe(false);
+    report({ ...status, updateAvailable: false, currentDigest: '   ' });
+    expect(screen.queryByText(/digest/i, { selector: 'summary' })).toBeNull();
+    expect(screen.getByText('Update the Pulse agent on its host.')).toBeVisible();
+    expect(screen.queryByText(latestDigest)).toBeNull();
   });
 
   it('retains the expanded machine across updates and removes vanished rows', async () => {
