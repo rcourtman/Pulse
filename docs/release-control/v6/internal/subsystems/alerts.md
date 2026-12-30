@@ -960,6 +960,18 @@ Checkpointed re-fire timestamps reject earlier resolution replay and historical
 read repair. A later resolution still closes the occurrence, and replaying the
 older re-fire cannot reopen it. This does not change alert retention or delivery.
 
+Stateful checks publish the same durable reopening as connectivity checks.
+The reducer retains the original occurrence start even if an image update or
+overdue backup predates confirmation. A repeat reading adds no transition.
+When the detector supplies the same start as the last resolved occurrence,
+the reducer reopens it even after the cooldown. It can do this for an active
+alert restored without a history row. A different start after the cooldown
+opens a new occurrence. Acknowledgement expiry is unchanged. See
+`TestCanonicalStatefulRefireReopensRetainedOccurrence`,
+`TestCanonicalStatefulRefireAfterRetention`,
+`TestDiscreteRestoredOccurrenceOutlivesItsAcknowledgement` and
+`TestDiscreteRefireKeepsThePublishedStart`.
+
 `TestMonitorLifecycleRefireReopensRetainedOccurrence` covers both history paths,
 canonical reconstruction without an incident checkpoint, repeated replay and
 historical read repair. `TestIncidentRefireCheckpointPreservesTransitionOrder`
