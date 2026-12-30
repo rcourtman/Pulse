@@ -273,3 +273,66 @@ func TestProjectPatrolCost_HistoryCarriesPromptCacheBuckets(t *testing.T) {
 		t.Fatalf("per-run cost %.4f should price cache reads at a tenth of input", got.PerRunUSD)
 	}
 }
+
+func TestProjectPatrolCostAndBudget_GeminiJan2027TransitionsAndStraddlingWindow(t *testing.T) {
+	t.Parallel()
+	dec31 := time.Date(2026, time.December, 31, 23, 0, 0, 0, time.UTC)
+	jan1 := time.Date(2027, time.January, 1, 1, 0, 0, 0, time.UTC)
+	jan11 := time.Date(2027, time.January, 11, 23, 0, 0, 0, time.UTC)
+	jan12 := time.Date(2027, time.January, 12, 1, 0, 0, 0, time.UTC)
+
+	// 1. Patrol preview for gemini-3.8-flash stays on intro pricing on Dec 31 and doubles on Jan 1.
+	before := ProjectPatrolCost(PatrolCostProjectionInput{
+		Provider:        "gemini",
+		Model:           "gemini-3.8-flash",
+		IntervalMinutes: 360,
+		BudgetUSD30d:    20,
+		Now:             dec31,
+	})
+	after := ProjectPatrolCost(PatrolCostProjectionInput{
+		Provider:        "gemini",
+		Model:           "gemini-3.8-flash",
+		IntervalMinutes: 360,
+		BudgetUSD30d:    20,
+		Now:             jan1,
+	})
+	if !before.PricingKnown || before.InputUSDPerMTok != 0.75 || before.OutputUSDPerMTok != 3.75 || before.CacheReadUSDPerMTok != 0.075 {
+		t.Fatalf("Dec 31 projection = %+v, want intro rates", before)
+	}
+	if !after.PricingKnown || after.InputUSDPerMTok != 1.50 || after.OutputUSDPerMTok != 7.50 || after.CacheReadUSDPerMTok != 0.15 || after.PricingAsOf != "2027-01-01" {
+		t.Fatalf("Jan 1 projection = %+v, want standard rates", after)
+	}
+	if after.PerRunUSD <= before.PerRunUSD*1.9 || after.PerRunUSD >= before.PerRunUSD*2.1 {
+		t.Fatalf("expected Jan 1 per-run cost (%.4f) to double Dec 31 (%.4f)", after.PerRunUSD, before.PerRunUSD)
+	}
+
+	// 2. Gemini 4 preview shows no cache-write rate on Jan 11 and 1.25x on Jan 12, while Argon matches Carbon.
+	hBefore := ProjectPatrolCost(PatrolCostProjectionInput{Provider: "gemini", Model: "gemini-4-hydrogen", IntervalMinutes: 360, Now: jan11})
+	hAfter := ProjectPatrolCost(PatrolCostProjectionInput{Provider: "gemini", Model: "gemini-4-hydrogen", IntervalMinutes: 360, Now: jan12})
+	if hBefore.CacheWriteUSDPerMTok != 0 || hAfter.CacheWriteUSDPerMTok != 1.875 || hAfter.PricingAsOf != "2027-01-12" {
+		t.Fatalf("unexpected Hydrogen Jan 12 cache-write transition: before=%+v after=%+v", hBefore, hAfter)
+	}
+	argon := ProjectPatrolCost(PatrolCostProjectionInput{Provider: "gemini", Model: "gemini-4-argon", IntervalMinutes: 360, Now: dec31})
+	if !argon.PricingKnown || argon.InputUSDPerMTok != 4.00 || argon.OutputUSDPerMTok != 20.00 || argon.CacheReadUSDPerMTok != 0.20 {
+		t.Fatalf("expected Argon to price at Carbon rates, got %+v", argon)
+	}
+	lite35 := ProjectPatrolCost(PatrolCostProjectionInput{Provider: "gemini", Model: "gemini-3.5-flash-lite", IntervalMinutes: 360, Now: jan1})
+	if !lite35.PricingKnown || lite35.InputUSDPerMTok != 0.30 || lite35.OutputUSDPerMTok != 2.50 || lite35.CacheReadUSDPerMTok != 0.03 {
+		t.Fatalf("expected 3.5 Flash-Lite to stay at $0.30/$2.50/$0.03, got %+v", lite35)
+	}
+
+	// 3. Budget enforcement across a straddling 30-day window prices Dec 31 at $0.75 and Jan 1 at $1.50 ($2.25 total).
+	store := cost.NewStore(30)
+	store.SetNowFunc(func() time.Time { return time.Date(2027, time.January, 5, 12, 0, 0, 0, time.UTC) })
+	store.Record(cost.UsageEvent{Timestamp: dec31, Provider: "gemini", RequestModel: "gemini:gemini-3.8-flash", UseCase: "patrol", InputTokens: 1_000_000})
+	store.Record(cost.UsageEvent{Timestamp: jan1, Provider: "gemini", RequestModel: "gemini:gemini-3.8-flash", UseCase: "patrol", InputTokens: 1_000_000})
+
+	svcAllow := &Service{cfg: &config.AIConfig{CostBudgetUSD30d: 2.30}, costStore: store}
+	if err := svcAllow.enforceBudget("patrol"); err != nil {
+		t.Fatalf("expected $2.25 straddling spend under $2.30 budget to allow, got %v", err)
+	}
+	svcBlock := &Service{cfg: &config.AIConfig{CostBudgetUSD30d: 2.25}, costStore: store}
+	if err := svcBlock.enforceBudget("patrol"); !errors.Is(err, ErrCostBudgetExceeded) {
+		t.Fatalf("expected $2.25 straddling spend at $2.25 budget to block, got %v", err)
+	}
+}

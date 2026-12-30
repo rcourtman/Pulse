@@ -9949,3 +9949,17 @@ A schedule whose last run looked for updates or installed them has just fetched 
 neither the schedule nor the round says that nobody can tell their age. A failed refresh keeps
 `check_missed`, and the run names the cause from the agent's closed reason code. Proof:
 `TestPatrolRoundDoesNotTrustAZeroAfterAFailedRefresh`, `TestPatrolUpdateNamesTheCauseOfAFailedRefresh`.
+
+### Time-aware Gemini pricing, auto-routed aliases and modelVersion (30 December 2026 — #7711)
+
+`internal/ai/cost/pricing.go` supports timestamp-aware tariff lookup (`EstimateUSDAt`, `EstimateUsageUSDAt`)
+so `cost.Store` rollups and `ProjectPatrolCost` price each usage event or preview at the tariff in force on
+its own UTC timestamp rather than retroactively repricing retained history or applying future rates early.
+Verified against `ai.google.dev` pricing, deprecations, and caching documentation on 2026-12-30:
+- `gemini-3.5-flash-lite*` is ordered ahead of `gemini-3.5-flash*` at $0.30/$2.50/$0.03 cache read.
+- `gemini-4-argon*` (deprecated 2026-12-15, auto-routed to `gemini-4-carbon`) prices at Carbon rates ($4.00/$20.00/$0.20).
+- `gemini-3.8-flash*`, `gemini-3.6-flash*`, and auto-routed `gemini-3.7-flash*`, `gemini-3.5-flash*` (since 2026-10-08 -> `3.6`), and `gemini-2.5-pro*` (since 2026-12-01 -> `3.8`) price at $0.75/$3.75/$0.075 through 2026-12-31 UTC and transition to $1.50/$7.50/$0.15 on 2027-01-01 UTC.
+- Gemini 4 models schedule the 1.25x cache-write rate on 2027-01-12 UTC for explicit `CacheCreationInputTokens`; `providers/gemini.go` does not fabricate cache writes from uncached misses because Gemini `usageMetadata` exposes only `cachedContentTokenCount` (reads).
+- `providers/gemini.go` propagates `modelVersion` on `Chat`, `ChatStream` `DoneEvent`, and stopped-reply `UsageEvent`; `cost.ResolveProviderAndModel` prefers `ResponseModel` for native `gemini` while preserving the requested billing route for gateway providers such as OpenRouter (`google/gemini-3.8-flash` keeps its reviewed catalog rate until OpenRouter updates its Models API).
+- Unknown Gemini models stay `known=false, usd=0`, distinct from free models (`known=true, usd=0`).
+Proof: `internal/ai/cost/pricing_gemini_test.go`, `internal/ai/providers/cached_usage_test.go`, `internal/ai/patrol_cost_projection_test.go`, `internal/ai/chat/patrol_budget_accounting_test.go`.

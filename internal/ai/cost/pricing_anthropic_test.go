@@ -3,6 +3,7 @@ package cost
 import (
 	"math"
 	"testing"
+	"time"
 )
 
 func TestLookupPriceUsesCurrentAnthropicOpusPricing(t *testing.T) {
@@ -201,42 +202,55 @@ func TestEstimateUsageUSDUsesModelSpecificOpus55AndHaiku55CacheRates(t *testing.
 }
 
 func TestEstimateUsageUSDChargesPublishedCacheReadRates(t *testing.T) {
+	beforeDec2026 := time.Date(2026, time.November, 30, 12, 0, 0, 0, time.UTC)
+	dec2026 := time.Date(2026, time.December, 30, 12, 0, 0, 0, time.UTC)
+	jan2027 := time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		provider, model string
 		input, cached   int64
+		at              time.Time
 		want            float64
 	}{
-		{"openai", "gpt-4o", 8_000, 32_000, 0.04 + 0.04},
-		{"openai", "gpt-4o-mini", 0, 1_000_000, 0.075},
-		{"deepseek", "deepseek-v4-flash", 0, 1_000_000, 0.006},
-		{"deepseek", "deepseek-v4-pro", 0, 1_000_000, 0.044},
-		{"openrouter", "anthropic/claude-opus-4.8", 0, 1_000_000, 0.50},
-		{"openrouter", "anthropic/claude-sonnet-5", 0, 1_000_000, 0.20},
-		{"openrouter", "google/gemini-3.8-flash", 0, 1_000_000, 0.075},
-		{"openrouter", "openai/gpt-6-astra", 0, 200_000, 0.20},
-		{"openrouter", "openai/gpt-6-astra", 0, 300_000, 6.00}, // no published rate
-		{"gemini", "gemini-3.8-flash", 2_000, 8_000, 0.0015 + 0.0006},
-		{"gemini", "gemini-3.1-pro-preview", 0, 200_000, 0.04},
+		{"openai", "gpt-4o", 8_000, 32_000, dec2026, 0.04 + 0.04},
+		{"openai", "gpt-4o-mini", 0, 1_000_000, dec2026, 0.075},
+		{"deepseek", "deepseek-v4-flash", 0, 1_000_000, dec2026, 0.006},
+		{"deepseek", "deepseek-v4-pro", 0, 1_000_000, dec2026, 0.044},
+		{"openrouter", "anthropic/claude-opus-4.8", 0, 1_000_000, dec2026, 0.50},
+		{"openrouter", "anthropic/claude-sonnet-5", 0, 1_000_000, dec2026, 0.20},
+		{"openrouter", "google/gemini-3.8-flash", 0, 1_000_000, dec2026, 0.075},
+		{"openrouter", "openai/gpt-6-astra", 0, 200_000, dec2026, 0.20},
+		{"openrouter", "openai/gpt-6-astra", 0, 300_000, dec2026, 6.00}, // no published rate
+		{"gemini", "gemini-3.8-flash", 2_000, 8_000, dec2026, 0.0015 + 0.0006},
+		{"gemini", "gemini-3.8-flash", 2_000, 8_000, jan2027, 0.003 + 0.0012},
+		{"gemini", "gemini-3.1-pro-preview", 0, 200_000, dec2026, 0.04},
 		// The whole prompt picks the tier, cached or not.
-		{"gemini", "gemini-3.1-pro-preview", 100_000, 200_000, 0.40 + 0.08},
-		{"gemini", "gemini-2.5-pro", 0, 300_000, 0.075},
-		{"gemini", "gemini-2.0-flash", 0, 1_000_000, 0.10}, // no published rate
+		{"gemini", "gemini-3.1-pro-preview", 100_000, 200_000, dec2026, 0.40 + 0.08},
+		{"gemini", "gemini-2.5-pro", 0, 300_000, beforeDec2026, 0.075},
+		{"gemini", "gemini-2.5-pro", 0, 300_000, dec2026, 0.0225},
+		{"gemini", "gemini-2.5-pro", 0, 300_000, jan2027, 0.045},
+		{"gemini", "gemini-2.0-flash", 0, 1_000_000, dec2026, 0.10}, // no published rate
 	} {
-		usd, ok, _ := EstimateUsageUSD(tc.provider, tc.model, TokenUsage{InputTokens: tc.input, CacheReadInputTokens: tc.cached})
+		usd, ok, _ := EstimateUsageUSDAt(tc.provider, tc.model, TokenUsage{InputTokens: tc.input, CacheReadInputTokens: tc.cached}, tc.at)
 		if !ok || math.Abs(usd-tc.want) > 1e-9 {
-			t.Errorf("%s/%s %d+%d cached = %f (known=%v), want %f", tc.provider, tc.model, tc.input, tc.cached, usd, ok, tc.want)
+			t.Errorf("%s/%s @%s %d+%d cached = %f (known=%v), want %f", tc.provider, tc.model, tc.at.Format("2006-01-02"), tc.input, tc.cached, usd, ok, tc.want)
 		}
 	}
 }
 
 // A published cache read never costs more than ordinary input.
 func TestCacheReadRatesStayBelowInputRates(t *testing.T) {
+	checkTiers := func(provider, pattern string, tiers []priceTier) {
+		for _, tier := range tiers {
+			if tier.CacheReadUSDPerMTok > 0 && tier.CacheReadUSDPerMTok >= tier.InputUSDPerMTok {
+				t.Errorf("%s %s: cache read %f >= input %f", provider, pattern, tier.CacheReadUSDPerMTok, tier.InputUSDPerMTok)
+			}
+		}
+	}
 	for provider, prices := range providerPrices {
 		for _, price := range prices {
-			for _, tier := range price.Tiers {
-				if tier.CacheReadUSDPerMTok > 0 && tier.CacheReadUSDPerMTok >= tier.InputUSDPerMTok {
-					t.Errorf("%s %s: cache read %f >= input %f", provider, price.Pattern, tier.CacheReadUSDPerMTok, tier.InputUSDPerMTok)
-				}
+			checkTiers(provider, price.Pattern, price.Tiers)
+			for _, sched := range price.Scheduled {
+				checkTiers(provider, price.Pattern, sched.Tiers)
 			}
 		}
 	}

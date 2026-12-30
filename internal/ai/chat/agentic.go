@@ -679,6 +679,7 @@ type AgenticLoop struct {
 	totalOutputTokens        int
 	totalCacheCreationTokens int
 	totalCacheReadTokens     int
+	lastResponseModel        string
 	recordedTurns            []TurnUsage
 	totalToolCalls           int
 	totalModelTurns          int
@@ -1298,6 +1299,7 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 				case "usage":
 					if data, ok := event.Data.(providers.UsageEvent); ok {
 						a.recordTurnUsage(TurnUsage{
+							ResponseModel:            strings.TrimSpace(data.Model),
 							InputTokens:              data.InputTokens,
 							OutputTokens:             data.OutputTokens,
 							CacheCreationInputTokens: data.CacheCreationInputTokens,

@@ -217,6 +217,7 @@ func (a *AgenticLoop) SetExecutionID(executionID string) {
 
 // TurnUsage captures token usage reported by a single completed provider response.
 type TurnUsage struct {
+	ResponseModel            string `json:"response_model,omitempty"`
 	InputTokens              int
 	OutputTokens             int
 	CacheCreationInputTokens int
@@ -237,6 +238,7 @@ func (a *AgenticLoop) SetTurnUsageRecorder(fn func(TurnUsage)) {
 
 func (a *AgenticLoop) recordDoneUsage(data providers.DoneEvent) {
 	a.recordTurnUsage(TurnUsage{
+		ResponseModel:            strings.TrimSpace(data.Model),
 		InputTokens:              data.InputTokens,
 		OutputTokens:             data.OutputTokens,
 		CacheCreationInputTokens: data.CacheCreationInputTokens,
@@ -245,6 +247,10 @@ func (a *AgenticLoop) recordDoneUsage(data providers.DoneEvent) {
 }
 
 func (a *AgenticLoop) recordTurnUsage(usage TurnUsage) {
+	if model := strings.TrimSpace(usage.ResponseModel); model != "" {
+		usage.ResponseModel = model
+		a.lastResponseModel = model
+	}
 	a.totalInputTokens += usage.InputTokens
 	a.totalCacheCreationTokens += usage.CacheCreationInputTokens
 	a.totalCacheReadTokens += usage.CacheReadInputTokens
@@ -255,6 +261,11 @@ func (a *AgenticLoop) recordTurnUsage(usage TurnUsage) {
 			a.turnUsageRecorder(usage)
 		}
 	}
+}
+
+// GetResponseModel returns the last response model reported by the provider, if any.
+func (a *AgenticLoop) GetResponseModel() string {
+	return a.lastResponseModel
 }
 
 // GetTurnUsages returns a copy of per-response token usage records observed by this loop.
