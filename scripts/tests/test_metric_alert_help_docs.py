@@ -140,6 +140,33 @@ class MetricAlertHelpDocsTest(unittest.TestCase):
             with self.subTest(path=rel_path):
                 self.assertIn(marker, (ROOT / rel_path).read_text())
 
+    def test_linked_proxmox_machine_precedence_matches_runtime_and_overview(self):
+        source = (ROOT / 'docs/CONFIGURATION.md').read_text()
+        heading = '#### Linked Proxmox nodes and Machines\n'
+        self.assertEqual(source.count(heading), 1)
+        self.assertEqual(source.encode(),
+                         (ROOT / 'frontend-modern/public/docs/CONFIGURATION.md').read_bytes())
+        self.assertIn('(#linked-proxmox-nodes-and-machines)', source)
+        guide = ' '.join(source.split(heading, 1)[1].split('\n### ', 1)[0].split())
+        for phrase in (
+            'takes priority for that metric',
+            'keeps the node\'s custom memory limit active',
+            'do not mix per metric with the Proxmox node',
+            'only while the Machine has no override of its own',
+            'Proxmox overview bars colour against the active Machine limit',
+            'fall back to the Proxmox node\'s own limit',
+            'does not force an immediate repeat alert',
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide)
+        host_go = (ROOT / 'internal/alerts/host.go').read_text()
+        self.assertIn('machine.CPU = cmp.Or(machine.CPU, node.CPU)', host_go)
+        self.assertIn('machine.Memory = cmp.Or(machine.Memory, node.Memory)', host_go)
+        host_ui = (ROOT / 'frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts').read_text()
+        self.assertIn('function linkedPolicy(', host_ui)
+        overview = (ROOT / 'frontend-modern/src/utils/metricThresholds.ts').read_text()
+        self.assertIn('export function resolveProxmoxUsageThresholds(', overview)
+
 
 if __name__ == '__main__':
     unittest.main()

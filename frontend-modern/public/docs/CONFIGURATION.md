@@ -786,6 +786,31 @@ This changes the display only. Pulse still collects the reading, keeps its
 history and checks it against your alert rules. To stop the alerts as well,
 turn off that workload's metric rule as described above.
 
+#### Linked Proxmox nodes and Machines
+
+When a Proxmox node has a linked Pulse agent, **Alerts → Thresholds** shows both
+its **Proxmox Nodes** row and its **Machines** row:
+
+- **CPU and memory limits:** A value saved on the **Machines** row takes priority
+  for that metric. Leave either field blank on the Machine row to inherit the
+  linked Proxmox node's custom limit for that metric (or the agent default when
+  the node has none). Saving a CPU limit on the Machine row keeps the node's
+  custom memory limit active, and vice versa.
+- **Disk limits and Offline alerts:** A Machine's disk limit, **Offline** alert
+  switch and whole-row disable do not mix per metric with the Proxmox node. The
+  agent uses the node's custom disk limit or muted Offline switch only while the
+  Machine has no override of its own. Once you save a Machine override, its
+  Offline switch follows the Machine row until you reset the row or change
+  Offline directly.
+- **Proxmox overview bars:** When the linked agent is reporting current CPU or
+  memory readings, the Proxmox overview bars colour against the active Machine
+  limit. They fall back to the Proxmox node's own limit when the agent is
+  disabled, stale, impaired or not providing current memory readings.
+- **Resetting a Machine override:** Removing a Machine override restores the
+  linked Proxmox node's limits (or agent defaults). It does not force an
+  immediate repeat alert if the same metric already fired recently. Normal
+  repeat cooldown and delta rules still apply from the earlier alert.
+
 ### Read active-alert markers
 
 A pulsing red dot titled **Active alert** beside a metric in **Alerts →
@@ -799,7 +824,9 @@ notification was delivered.
   does not mean every disk is affected.
 - When a Proxmox node is linked to a Pulse agent, the agent's CPU, memory and
   disk alerts appear against its **Machines** row, not the node's corresponding
-  metric. Check the owning row rather than changing the node's limits.
+  metric. Check the owning row rather than changing the node's limits, and see
+  [Linked Proxmox nodes and Machines](#linked-proxmox-nodes-and-machines) for
+  how CPU, memory, disk and Offline settings inherit.
 
 **No dot is not proof that the workload is healthy or that no notification
 failed.** Check the matching alert and its current reading in Overview;
