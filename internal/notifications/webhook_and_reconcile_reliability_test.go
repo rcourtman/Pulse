@@ -244,7 +244,11 @@ func TestDestinationWorkerStopsImmediatelyWhenPausedMidBatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewNotificationQueue: %v", err)
 	}
-	defer q.Stop()
+	t.Cleanup(func() {
+		if err := q.Stop(); err != nil {
+			t.Errorf("q.Stop: %v", err)
+		}
+	})
 
 	cfg, _ := json.Marshal(WebhookConfig{ID: "hook-1", Name: "hook-1", URL: "https://hooks.example.test/p", Enabled: true})
 	for i := 0; i < 3; i++ {
