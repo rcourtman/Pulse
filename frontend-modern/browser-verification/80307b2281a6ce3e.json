@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "3bd17b0060e3c10cda1f700e26ead6848b8d7d05",
+  "verified_at": "2026-12-30T09:32:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/InfrastructureAgentDoctorPage.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/InfrastructureAgentDoctorPage.tsx": "0dd170a8c64afaace28001259ef8c90f3d0220d63f5d5ff84399c7f48d60ba77"
+  },
+  "routes": [
+    "/settings/infrastructure/agent-doctor",
+    "/settings/infrastructure/agent-doctor?agents=lab-1",
+    "/settings/infrastructure/agent-doctor?agents=lab-2"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Synthetic fleet in dark mode at all sizes, light desktop and dark touch phone",
+    "Host only, Docker only, both offline and each stream stale while the other is fresh",
+    "Docker without a timestamp, separate Docker status warning on a stale host, matching evidence and distinct timestamps",
+    "Healthy, warning, unknown platform, NAS, status only and blocked authentication repair",
+    "Scoped details, loading, empty fleet, diagnostics unavailable, recovered and read-only access"
+  ],
+  "interactions": [
+    "Filter critical agents, expand and collapse rows by keyboard, pointer and touch, and check focus returns on Escape and close",
+    "Open connection evidence and security details, tab through commands and inspect accessible names and expanded states",
+    "Check both warnings, Docker guidance, host power and connectivity instructions, command availability and text wrapping",
+    "Copy fleet and individual reports and compare evidence with the original reports after normalizing timestamps",
+    "Reload scoped links, retry a simulated diagnostics failure and verify read-only access does not request diagnostics"
+  ]
+}
