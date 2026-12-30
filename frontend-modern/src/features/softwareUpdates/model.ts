@@ -43,6 +43,8 @@ export type UpdateRow = {
   parent?: string;
   resource: Resource;
   guest?: string;
+  /** The other resource in a uniquely matched guest and agent pair. */
+  linkedResource?: { id: string; separateReport: boolean };
   sources?: [local: UpdateRow, node: UpdateRow];
   checks: UpdateCheck[];
   state: 'pending' | 'reported' | 'unknown';
@@ -396,7 +398,12 @@ function linkedRows(rows: UpdateRow[]) {
     host.guest = guest.guest;
     host.parent = guest.parent;
     covered.add(guest);
-    if (guest.checks.some((check) => check.fromNode)) {
+    host.linkedResource = {
+      id: guest.id,
+      separateReport: guest.checks.some((check) => check.fromNode),
+    };
+    if (host.linkedResource.separateReport) {
+      guest.linkedResource = { id: host.id, separateReport: true };
       host.sources = [{ ...host }, guest];
       host.checks = [...host.checks, ...guest.checks];
       if (guest.state === 'pending' || bucketFor(host.sources[0]) === 'excluded')

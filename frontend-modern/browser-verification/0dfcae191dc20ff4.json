@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "fc0feb56195f04c99f15aad730360f14fb0065ea",
+  "verified_at": "2026-12-30T01:40:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/patrolUpdateHold.ts",
+    "frontend-modern/src/features/softwareUpdates/UpdateActions.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/patrolUpdateHold.ts": "f1f5a25525fb941746f0ed01ad2fa6a985cd4bfcfb59f671fcc09a756da33daa",
+    "frontend-modern/src/features/softwareUpdates/UpdateActions.tsx": "05977a2c14ef37a81198e8c85e88027a3846213407cdc9cf74a5d2e233d7aae3",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "2fb2644b0bc9a369460dfc5fbd3e30b55ca8ca6a1552ce6ae8a23cf7ea01fc2f"
+  },
+  "routes": [
+    "/software-updates",
+    "/patrol/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Synthetic machine updates with and without a schedule, update checks off, no first report, commands disabled, changed identity, stopped changes and an expired schedule license.",
+    "Scheduled, held, waiting for another machine, stopped, installing, checking after an install, ready again and no updates waiting.",
+    "Linked VM with a single report and linked container with separate node and agent reports. Patrol was installing on either side of the verified pair.",
+    "Matching and distinct readiness refusals, matching plan refusal, busy package manager, approval required, delayed plan details and read-only access."
+  ],
+  "interactions": [
+    "Filtered and expanded reports using a mouse and keyboard in light mode and touch in dark mode. Inspected screenshots and accessibility trees for the explanation, action, progress and schedule link.",
+    "Refreshed active, ready and resumed installs. Checked one explanation and no duplicate install on either linked report, then verified manual install returned.",
+    "Opened install and check reviews, inspected the target and consent step and dismissed with Escape or Close. Verified focus returned. Closed a row or started a simulated Patrol install during preparation and checked late responses and recovery.",
+    "Inspected two simulated planning conflicts per viewport. Confirmed one copy of a shared reason, retained distinct reasons and checked that internal diagnostics stayed hidden.",
+    "Followed View Patrol schedules to Your instructions, inspected the matching schedule, expanded update-check guidance and dismissed command setup by keyboard, click and tap. Checked Back, reload and read-only controls. No changes were approved."
+  ]
+}

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PatrolUpdateHold } from '@/features/patrol/patrolUpdateHold';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import { setKioskMode } from '@/utils/url';
 import SoftwareUpdates from '@/pages/SoftwareUpdates';
@@ -11,16 +12,12 @@ const [resources, setResources] = createSignal<Resource[]>([]);
 const [loading, setLoading] = createSignal(false);
 const [error, setError] = createSignal(false);
 const refetch = vi.fn(async () => []);
-const { patrolHold, planned } = vi.hoisted(() => ({
-  patrolHold: {
-    current: undefined as undefined | { label: string; detail: string; held: boolean },
-  },
-  planned: { read: (): unknown[] => [] },
-}));
+const [patrolHold, setPatrolHold] = createSignal<PatrolUpdateHold>();
+const planned = vi.hoisted(() => ({ read: (): unknown[] => [] }));
 vi.mock('@/stores/patrolUpdates', () => ({
   patrolUpdatesStore: {
     use: () => undefined,
-    forResource: () => patrolHold.current,
+    forResource: (id: string) => (id === 'one' ? patrolHold() : undefined),
     subjects: () => planned.read(),
     stopped: () => false,
   },
@@ -55,7 +52,8 @@ afterEach(() => {
   setKioskMode(false);
   localStorage.clear();
   planAction.mockReset();
-  patrolHold.current = undefined;
+  getAction.mockReset();
+  setPatrolHold(undefined);
   planned.read = () => [];
   syncSessionPresentationPolicy({
     requiresAuth: false,
@@ -93,6 +91,14 @@ function server(count: number): Resource {
 }
 
 describe('Installing updates from the page', () => {
+  const running = { label: 'Updating', detail: 'Installing now.', held: true, installing: true };
+  const reason = 'The agent must run as a systemd service.';
+  const gap = {
+    label: 'Can’t update',
+    detail: `Patrol installs nothing here. ${reason}`,
+    reason,
+    held: false,
+  };
   const waiting = (): Resource => ({
     ...server(1),
     agent: { ...server(1).agent, commandsEnabled: true, aptCheckState: 'enabled' },
@@ -162,18 +168,188 @@ describe('Installing updates from the page', () => {
   });
 
   it('says what Patrol decided before somebody installs by hand', async () => {
-    patrolHold.current = {
+    setPatrolHold({
       label: 'Patrol stopped',
       detail: 'Patrol stopped after a failed update.',
       held: true,
-    };
+    });
     setResources([waiting()]);
     render(() => <SoftwareUpdates />);
     expect(screen.getByRole('row', { name: /Web server.*Patrol stopped/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
     expect(await screen.findByText(/Patrol stopped after a failed update/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open Patrol' })).toHaveAttribute('href', '/patrol');
+    expect(screen.getByRole('link', { name: 'View Patrol schedules' })).toHaveAttribute(
+      'href',
+      '/patrol/protection',
+    );
     expect(screen.getByRole('button', { name: 'Install updates on Web server' })).toBeEnabled();
+  });
+
+  it('only removes the manual install while Patrol is installing on this machine', async () => {
+    const install = () => screen.queryByRole('button', { name: 'Install updates on Web server' });
+    setPatrolHold(running);
+    setResources([waiting(), { ...waiting(), id: 'two', displayName: 'Backup' }]);
+    render(() => <SoftwareUpdates />);
+    fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+    expect(await screen.findByText(/Installing now/)).toBeInTheDocument();
+    expect(install()).toBeNull();
+    fireEvent.click(screen.getByRole('row', { name: /Backup/ }));
+    expect(await screen.findByRole('button', { name: 'Install updates on Backup' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+    setPatrolHold({ label: 'Checking', detail: 'Verifying the last update.', held: true });
+    expect(install()).toBeEnabled();
+    setPatrolHold(running);
+    expect(install()).toBeNull();
+    setPatrolHold({ label: 'Held', detail: 'An earlier update failed.', held: true });
+    expect(install()).toBeEnabled();
+    expect(planAction).not.toHaveBeenCalled();
+  });
+
+  it.each(['linked', 'missing', 'ambiguous', 'conflict'])(
+    'respects a %s guest identity when Patrol installs',
+    async (state) => {
+      const linkedVmId = 'node-101';
+      const host = waiting();
+      host.id = 'agent';
+      host.agent!.linkedVmId = linkedVmId;
+      if (state === 'conflict') host.agent!.identityConflict = { hostnames: ['web', 'db'] };
+      const guest: Resource = {
+        ...server(0),
+        type: 'vm',
+        agent: undefined,
+        displayName: 'Guest',
+        proxmox: { sourceId: linkedVmId, vmid: 101 },
+      };
+      setPatrolHold(running);
+      setResources([
+        host,
+        ...(state === 'missing' ? [] : [guest]),
+        ...(state === 'ambiguous' ? [{ ...guest, id: 'duplicate' }] : []),
+      ]);
+      render(() => <SoftwareUpdates />);
+      fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+      await screen.findByRole('heading', { name: 'APT' });
+      if (state === 'conflict')
+        expect(screen.getByText(/Resolve the shared agent identity/)).toBeInTheDocument();
+      const install = () => screen.queryByRole('button', { name: /Install updates on Web server/ });
+      if (state === 'linked') {
+        expect(screen.getByText(/Installing now/)).toBeInTheDocument();
+        expect(install()).toBeNull();
+        setPatrolHold(undefined);
+        expect(install()).toBeEnabled();
+      } else {
+        expect(screen.queryByText(/Installing now/)).toBeNull();
+        if (state === 'conflict') expect(install()).toBeNull();
+        else expect(install()).toBeEnabled();
+      }
+    },
+  );
+
+  it.each(['guest', 'agent'])(
+    'shows the %s install once across both container reports',
+    async (scheduled) => {
+      const linkedContainerId = 'node-601';
+      const local = waiting();
+      setPatrolHold(running);
+      setResources([
+        {
+          ...local,
+          id: scheduled === 'agent' ? 'one' : 'agent',
+          agent: { ...local.agent, linkedContainerId },
+        },
+        {
+          ...local,
+          id: scheduled === 'guest' ? 'one' : 'guest',
+          type: 'system-container',
+          agent: undefined,
+          displayName: 'Guest',
+          proxmox: {
+            sourceId: linkedContainerId,
+            vmid: 601,
+            packageUpdates: local.agent!.packageUpdates,
+          },
+        },
+      ]);
+      render(() => <SoftwareUpdates />);
+      fireEvent.click(screen.getByRole('row', { name: /LXC 601/ }));
+      expect(await screen.findByText(/Installing now/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Install updates on/ })).toBeNull();
+      setPatrolHold(undefined);
+      expect(screen.getAllByRole('button', { name: /Install updates on/ })).toHaveLength(2);
+    },
+  );
+
+  it('shows a shared refusal once and keeps a different manual refusal', async () => {
+    setPatrolHold(gap);
+    const refused = (message: string) => ({
+      ...waiting(),
+      actionReadiness: [{ name: 'install_os_updates', available: false, reason: message }],
+    });
+    setResources([refused(reason)]);
+    render(() => <SoftwareUpdates />);
+    fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+    expect(await screen.findByText(/Patrol installs nothing here/)).toBeInTheDocument();
+    expect(screen.getAllByText(/systemd service/)).toHaveLength(1);
+    setResources([refused('The agent is offline.')]);
+    expect(screen.getByText('The agent is offline.')).toBeInTheDocument();
+    expect(screen.getByText(/systemd service/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Install updates on/ })).toBeNull();
+  });
+
+  it('keeps a planning refusal visible once when Patrol reports the same reason', async () => {
+    setPatrolHold(gap);
+    planAction
+      .mockRejectedValueOnce(new Error(reason))
+      .mockRejectedValueOnce(new Error('The agent is offline.'));
+    setResources([waiting()]);
+    render(() => <SoftwareUpdates />);
+    fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+    const install = await screen.findByRole('button', { name: /Install updates on/ });
+    fireEvent.click(install);
+    expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+    expect(screen.getAllByText(/systemd service/)).toHaveLength(1);
+    fireEvent.click(install);
+    expect(await screen.findByText('The agent is offline.')).toBeInTheDocument();
+    expect(screen.getByText(/systemd service/)).toBeInTheDocument();
+  });
+
+  it.each(['Patrol starts installing', 'the row closes'])(
+    'skips a stale review when %s during preparation',
+    async (change) => {
+      planAction.mockResolvedValue({ allowed: true, actionId: 'act' });
+      getAction.mockImplementation(async () => {
+        if (change === 'the row closes')
+          fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+        else setPatrolHold(running);
+        return { audit: { id: 'act', request: { capabilityName: 'install_os_updates' } } };
+      });
+      setResources([waiting()]);
+      render(() => <SoftwareUpdates />);
+      fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+      fireEvent.click(await screen.findByRole('button', { name: /Install updates on/ }));
+      await vi.waitFor(() => expect(getAction).toHaveBeenCalledWith('act'));
+      expect(screen.queryByRole('button', { name: /Install updates on/ })).toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    },
+  );
+
+  it('uses the public refusal reason without exposing other plan details', async () => {
+    const reason = 'The host package manager is busy.';
+    planAction.mockRejectedValue(
+      Object.assign(new Error('Action execution is unavailable'), {
+        details: { reason, detail: 'Internal diagnostic' },
+      }),
+    );
+    setResources([waiting()]);
+    render(() => <SoftwareUpdates />);
+    fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Install updates on/ }));
+    expect((await screen.findByRole('alert')).textContent).toBe(reason);
+    setPatrolHold(running);
+    expect(screen.queryByRole('alert')).toBeNull();
+    setPatrolHold(undefined);
+    expect(screen.getByRole('button', { name: /Install updates on/ })).toBeEnabled();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('shows why the server refused', async () => {
