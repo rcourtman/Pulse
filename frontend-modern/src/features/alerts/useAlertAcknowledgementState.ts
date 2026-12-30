@@ -1,4 +1,4 @@
-import { createMemo } from 'solid-js';
+import { createMemo, createSignal } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
 import { AlertsAPI } from '@/api/alerts';
@@ -22,6 +22,8 @@ import { getCanonicalAlertId } from './identity';
 
 type BulkAcknowledgeResult = Awaited<ReturnType<typeof AlertsAPI.bulkAcknowledge>>;
 
+type AcknowledgementResult = { success: string } | { error: string; failed?: readonly string[] };
+
 interface UseAlertAcknowledgementStateProps {
   alerts: Accessor<Alert[]>;
   // The shared alert store owns the optimistic acknowledgement: it holds back
@@ -35,6 +37,28 @@ interface UseAlertAcknowledgementStateProps {
   acknowledgementRequests: AlertAcknowledgementRequests;
   refreshDeliveryDiagnoses?: () => Promise<void>;
   allowRestore?: boolean;
+  beginFeedback?: (
+    request: AlertAcknowledgementRequest,
+  ) => (result: AcknowledgementResult) => boolean;
+}
+
+// Keep the initiating button in the tab order while it is busy.
+// Other busy actions remain natively disabled.
+export function createAcknowledgementButtonState(busy: Accessor<boolean>) {
+  const [focused, setFocused] = createSignal(false);
+  return {
+    get disabled() {
+      return busy() && !focused();
+    },
+    get 'aria-disabled'() {
+      return busy();
+    },
+    get 'aria-busy'() {
+      return busy();
+    },
+    onFocus: () => setFocused(true),
+    onBlur: () => setFocused(false),
+  };
 }
 
 export function useAlertAcknowledgementState(props: UseAlertAcknowledgementStateProps) {
@@ -48,6 +72,16 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
     props.alerts().filter((alert) => !alert.acknowledged),
   );
 
+  // The request belongs to the app even when its view has closed.
+  const reporterFor = (request: AlertAcknowledgementRequest) => {
+    const inPlace = props.beginFeedback?.(request);
+    return (result: AcknowledgementResult) => {
+      if (inPlace?.(result)) return;
+      if ('success' in result) notificationStore.success(result.success);
+      else notificationStore.error(result.error);
+    };
+  };
+
   // Global and group actions share the bulk endpoint, so they read its
   // per-alert results one way: a partial result reports both counts. A
   // response from an ended alert scope (an organization switch or shutdown)
@@ -56,6 +90,7 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
   const applyBulkAcknowledgeResult = (
     request: AlertAcknowledgementRequest,
     result: BulkAcknowledgeResult,
+    report: ReturnType<typeof reporterFor>,
   ) => {
     if (!requests.isCurrent(request)) {
       return;
@@ -73,13 +108,17 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
       });
     });
 
-    if (successes.length > 0) {
-      void props.refreshDeliveryDiagnoses?.();
-      notificationStore.success(getAlertOverviewBulkAcknowledgedNotification(successes.length));
-    }
-
-    if (failures.length > 0) {
-      notificationStore.error(getAlertOverviewBulkAcknowledgeFailureNotification(failures.length));
+    if (successes.length > 0) void props.refreshDeliveryDiagnoses?.();
+    if (failures.length) {
+      report({
+        error: getAlertOverviewBulkAcknowledgeFailureNotification(
+          failures.length,
+          successes.length,
+        ),
+        failed: failures.map((entry) => entry.alertIdentifier),
+      });
+    } else if (successes.length) {
+      report({ success: getAlertOverviewBulkAcknowledgedNotification(successes.length) });
     }
   };
 
@@ -102,6 +141,7 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
       return;
     }
 
+    const report = reporterFor(request);
     const requestOptions = { expectedOrgID: getOrgID() || 'default', retry: false } as const;
     try {
       if (wasAcknowledged) {
@@ -117,18 +157,16 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
           ackUser: undefined,
         });
         void props.refreshDeliveryDiagnoses?.();
-        notificationStore.success(
-          wasAcknowledged
+        report({
+          success: wasAcknowledged
             ? t('alerts.overview.notification.restored')
             : t('alerts.overview.notification.acknowledged'),
-        );
+        });
       }
     } catch (error) {
       logger.error(`Failed to ${wasAcknowledged ? 'unacknowledge' : 'acknowledge'} alert:`, error);
       if (requests.isCurrent(request)) {
-        notificationStore.error(
-          getAlertOverviewAcknowledgementFailureNotification(wasAcknowledged),
-        );
+        report({ error: getAlertOverviewAcknowledgementFailureNotification(wasAcknowledged) });
       }
     } finally {
       requests.release(request);
@@ -149,6 +187,7 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
       return;
     }
 
+    const report = reporterFor(request);
     const requestOptions = { expectedOrgID: getOrgID() || 'default', retry: false } as const;
     try {
       const result = await AlertsAPI.bulkAcknowledge(
@@ -156,11 +195,11 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
         undefined,
         requestOptions,
       );
-      applyBulkAcknowledgeResult(request, result);
+      applyBulkAcknowledgeResult(request, result, report);
     } catch (error) {
       logger.error('Bulk acknowledge failed', error);
       if (requests.isCurrent(request)) {
-        notificationStore.error(t('alerts.overview.notification.bulkFailureGeneric'));
+        report({ error: t('alerts.overview.notification.bulkFailureGeneric') });
       }
     } finally {
       requests.release(request);
@@ -179,6 +218,7 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
     );
     if (!request) return;
 
+    const report = reporterFor(request);
     const requestOptions = { expectedOrgID: getOrgID() || 'default', retry: false } as const;
     try {
       const result = await AlertsAPI.bulkAcknowledge(
@@ -186,11 +226,11 @@ export function useAlertAcknowledgementState(props: UseAlertAcknowledgementState
         undefined,
         requestOptions,
       );
-      applyBulkAcknowledgeResult(request, result);
+      applyBulkAcknowledgeResult(request, result, report);
     } catch (error) {
       logger.error('Group acknowledge failed', error);
       if (requests.isCurrent(request)) {
-        notificationStore.error(t('alerts.overview.notification.bulkFailureGeneric'));
+        report({ error: t('alerts.overview.notification.bulkFailureGeneric') });
       }
     } finally {
       requests.release(request);

@@ -370,7 +370,11 @@ describe('alert and container-update server wall-clock anchoring', () => {
     vi.setSystemTime(new Date(2026, 11, 28, 0, 0, 2));
     fireEvent.click(morning);
     await waitFor(() =>
-      expect(handleSnooze).toHaveBeenCalledWith(expect.anything(), new Date(2026, 11, 28, 9)),
+      expect(handleSnooze).toHaveBeenCalledWith(
+        expect.anything(),
+        new Date(2026, 11, 28, 9),
+        expect.any(Function),
+      ),
     );
   });
 

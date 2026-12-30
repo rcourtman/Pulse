@@ -713,7 +713,7 @@ func (m *Manager) removeActiveAlertNoLock(alertID string) {
 		if currentAlert != nil {
 			trackingKey := canonicalTrackingKeyForAlert(currentAlert)
 			delete(m.restoredBackupNotifications, trackingKey)
-			delete(m.restoredReadings, trackingKey)
+			delete(m.firingWaits, trackingKey)
 		}
 		m.removeActiveRecoveryAlert(currentAlert, key)
 	}

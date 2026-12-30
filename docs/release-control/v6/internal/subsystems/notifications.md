@@ -1092,16 +1092,20 @@ applies the current rule and holds again what is still quiet. Only rows with the
 
 The alert owner can hold a row as well (`SetAlertHoldProvider`). A firing waits
 while its alert is acknowledged or snoozed, and a recovery that a maintenance
-window caused waits for that window. The queue asks before it takes any lock and
-asks again every minute. If the alert clears first, the firing is cancelled as
-usual. Turning recovery messages off cancels recoveries that still wait.
+window caused waits for that window. The queue asks before it takes any lock.
+It asks again in a minute or at the end of the hold, whichever comes first.
+The same rule applies while confirming a recovery. The delivery worker checks
+every hold again before sending. If the alert clears first, the firing is
+cancelled as usual. Turning recovery messages off cancels waiting recoveries.
 The five minutes to confirm a maintenance recovery start at the first
 eligible check after maintenance. Time while the alert is open, the resource
 is offline or an operator policy still applies cannot count towards that
 wait. All destinations for the same occurrence share the clock.
 A firing from quiet hours also waits after a start until a check sees the problem
 again, for at most five minutes. The problem may have ended while Pulse was off.
-The queue checks for a confirmed reading on its ordinary five-second tick.
+The queue checks for a confirmed reading or a change to a snooze or
+acknowledgement on its ordinary five-second tick. Resume never overrides
+quiet hours. See `TestQuietHoursResumeRechecksSchedule`.
 Only the rows still waiting on the same deadline can become due. The worker
 applies the current schedule and all other holds again. A second restart
 rechecks untried quiet firings after the schedule and hold providers load.

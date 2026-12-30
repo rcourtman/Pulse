@@ -2847,6 +2847,17 @@ Changing or resetting the selection filters the loaded events locally.
 See `alertOverviewPresentation.test.ts`, `IncidentEventFilters.test.tsx`
 and `i18n.test.ts`.
 
+### Alert snooze
+
+The localized explanation of what pauses is fixed text. The alert name
+and the local expiry remain separate from that translation. See the
+snooze checks in `i18n.test.ts`.
+
+Group acknowledgement uses the same catalog boundary. Only the size of
+the group and the two result counts enter the labels, never alert names,
+receiver messages or the key used to link the group. See the group
+and partial result checks in `i18n.test.ts`.
+
 ## Forbidden Paths
 
 Removing the helper's private network globally or for an unproved platform in order to reach pmxcfs is forbidden. Partial telemetry does not justify root/sudo fallback, caller-selected commands or paths, token exposure, wider socket families, or a healthy empty inventory after a failed list.

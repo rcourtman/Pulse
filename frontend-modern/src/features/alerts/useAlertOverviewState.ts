@@ -7,7 +7,8 @@ import type { AlertAcknowledgementRequests } from '@/stores/alertAcknowledgement
 import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
 import { getOrgID } from '@/utils/apiClient';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
-import { buildAlertHistoryParams } from './alertHistoryModel';
+import { buildAlertHistoryParams, getIncidentRowKey } from './alertHistoryModel';
+import { getCanonicalAlertId } from './identity';
 import type { Override } from './types';
 import { useAlertAcknowledgementState } from './useAlertAcknowledgementState';
 import { useAlertSnoozeState } from './useAlertSnoozeState';
@@ -86,6 +87,34 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     setSearchTerm('');
     setSeverityFilter('all');
   };
+  // A saved change is already visible on the row and in the counts.
+  // Announce it once. Keep a failure with the operation that needs attention.
+  type Failure = {
+    alerts: Map<string, string>;
+    message: string;
+    single: boolean;
+    groupKey?: string;
+  };
+  const [acknowledgementStatus, setAcknowledgementStatus] = createSignal<string>();
+  const [failures, setFailures] = createSignal<Failure[]>([]);
+  const acknowledgementError = (alert: Alert) =>
+    failures().find((item) => item.single && item.alerts.has(getCanonicalAlertId(alert)))?.message;
+  const bulkAcknowledgementErrors = createMemo(() => failures().filter((item) => !item.single));
+  const stateKey = (alert: Alert) => getIncidentRowKey(alert) + '/' + Boolean(alert.acknowledged);
+  // A removal, a new occurrence or another session fixing the problem
+  // makes that request's error obsolete, even without a local retry.
+  createEffect(() => {
+    const previous = failures();
+    if (!previous.length) return;
+    const current = new Map(
+      activeAlerts().map((a) => [getCanonicalAlertId(a), stateKey(a)] as const),
+    );
+    const next = previous.filter((item) =>
+      Array.from(item.alerts).every(([id, key]) => current.get(id) === key),
+    );
+    if (next.length !== previous.length) setFailures(next);
+  });
+  let disposed = false;
   const {
     unacknowledgedAlerts,
     processingAlerts,
@@ -99,6 +128,52 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     acknowledgementRequests: props.acknowledgementRequests,
     refreshDeliveryDiagnoses: () => refreshDeliveryDiagnoses(),
     allowRestore: true,
+    beginFeedback: (request) => {
+      const requested = new Set(request.alertIdentifiers);
+      const original = new Map<string, string>();
+      // A partial change can promote a different member to the first row.
+      // The result stays with the group even when only one alert remains.
+      let groupKey: string | undefined;
+      for (const alert of activeAlerts()) {
+        const id = getCanonicalAlertId(alert);
+        if (!requested.has(id)) continue;
+        original.set(id, stateKey(alert));
+        if (request.kind === 'group') groupKey ??= computeAlertGroupKey(alert);
+      }
+      setAcknowledgementStatus(undefined);
+      setFailures((previous) =>
+        previous.filter((item) => !request.alertIdentifiers.some((id) => item.alerts.has(id))),
+      );
+      return (result) => {
+        if (disposed) return false;
+        if ('success' in result) {
+          setAcknowledgementStatus(result.success);
+          return true;
+        }
+        const alerts = new Map<string, string>();
+        for (const id of result.failed ?? request.alertIdentifiers) {
+          const key = original.get(id);
+          if (key) alerts.set(id, key);
+        }
+        if (!alerts.size) return false;
+        // A partial result also stops being current if someone undoes
+        // a successful member. Remember those rows after the update.
+        if (result.failed && alerts.size < requested.size) {
+          for (const alert of activeAlerts()) {
+            const id = getCanonicalAlertId(alert);
+            if (requested.has(id) && !alerts.has(id)) alerts.set(id, stateKey(alert));
+          }
+        }
+        const failure = {
+          alerts,
+          single: request.kind === 'alert',
+          groupKey,
+          message: result.error,
+        };
+        setFailures((previous) => [...previous, failure]);
+        return true;
+      };
+    },
   });
   // Delivery diagnoses answer "did/will this alert notify?" per card. One
   // bulk request covers every active alert; a failed refresh keeps the last
@@ -106,10 +181,9 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
   const [deliveryDiagnoses, setDeliveryDiagnoses] = createSignal<
     Record<string, AlertDeliveryDiagnosis>
   >({});
-  let diagnosisStateDisposed = false;
   let diagnosisRequestVersion = 0;
   onCleanup(() => {
-    diagnosisStateDisposed = true;
+    disposed = true;
   });
   const refreshDeliveryDiagnoses = async () => {
     // A slower previous refresh must not replace a newer notification state.
@@ -123,7 +197,7 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     try {
       const list = await AlertsAPI.getDeliveryDiagnoses({ expectedOrgID: expectedOrg });
       if (
-        diagnosisStateDisposed ||
+        disposed ||
         requestVersion !== diagnosisRequestVersion ||
         (getOrgID() || 'default') !== expectedOrg
       )
@@ -163,7 +237,7 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
         expectedOrgID: expectedOrg,
       });
       if (
-        diagnosisStateDisposed ||
+        disposed ||
         requestVersion !== historyRequestVersion ||
         (getOrgID() || 'default') !== expectedOrg
       )
@@ -174,6 +248,8 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     }
   };
   const unsubscribeOrgSwitched = eventBus.on('org_switched', () => {
+    setAcknowledgementStatus(undefined);
+    setFailures([]);
     setDeliveryDiagnoses({});
     setRecentHistory(null);
     void refreshDeliveryDiagnoses();
@@ -282,8 +358,8 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
       const primaryIndex = alerts.findIndex((alert) => alert.correlation?.role === 'primary');
       const primary = primaryIndex >= 0 ? alerts[primaryIndex] : alerts[0];
       const related = alerts.filter((alert) => alert !== primary);
-      // The list renders by object identity. An unchanged group keeps its
-      // object, so a refresh does not rebuild a row someone is reading.
+      // Rows stay mounted by occurrence. Reuse unchanged group snapshots
+      // so a change elsewhere does not refresh all their bindings.
       const before = previousByKey.get(key);
       const unchanged =
         before?.primary === primary &&
@@ -313,6 +389,9 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     setAlertOpen,
     unacknowledgedAlerts,
     processingAlerts,
+    acknowledgementStatus,
+    acknowledgementError,
+    bulkAcknowledgementErrors,
     snoozeProcessingAlerts,
     bulkAckProcessing,
     deliveryDiagnoses,

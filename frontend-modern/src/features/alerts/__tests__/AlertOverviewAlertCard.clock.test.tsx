@@ -129,15 +129,15 @@ describe('Alert overview card clock', () => {
     const staleAt = OPENED_AT + 2 * RELATIVE_TIME_TICK_MS + 5_000;
     const now = Date.now();
     setActiveAlerts({ held: cpuAlert('held', now, staleAt - METRIC_ALERT_STATUS_STALE_MS) });
-    expect(screen.getByText('CPU 91%, above the 80% alert level')).toBeInTheDocument();
+    expect(screen.getByText('CPU 91% · Above 80%')).toBeInTheDocument();
 
     vi.advanceTimersByTime(OPENED_AT + 2 * RELATIVE_TIME_TICK_MS - Date.now());
-    expect(screen.getByText('CPU 91%, above the 80% alert level')).toBeInTheDocument();
+    expect(screen.getByText('CPU 91% · Above 80%')).toBeInTheDocument();
 
     // The next tick lands within one shared tick of the cut-off, not on the
     // overview's next minute.
     vi.advanceTimersByTime(RELATIVE_TIME_TICK_MS);
-    expect(screen.queryByText('CPU 91%, above the 80% alert level')).toBeNull();
+    expect(screen.queryByText('CPU 91% · Above 80%')).toBeNull();
     expect(screen.getByText('Last reading: CPU 91%, 10 mins ago')).toBeInTheDocument();
   });
 

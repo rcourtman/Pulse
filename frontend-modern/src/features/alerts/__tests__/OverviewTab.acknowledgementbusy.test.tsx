@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
@@ -109,6 +110,55 @@ describe('OverviewTab cards during a global acknowledgement', () => {
     setActiveLocale(DEFAULT_LOCALE);
   });
 
+  it.each(['primary', 'related'])(
+    'keeps the %s Snooze dialog only for the same occurrence',
+    async (role) => {
+      const a1 = makeAlert('a1', { level: 'critical' });
+      const a2 = makeAlert('a2', { resourceId: a1.resourceId, type: 'disk' });
+      const [active, setActive] = createSignal({ a1, a2 });
+      const props = defaultProps();
+      render(() => <OverviewTab {...props} activeAlerts={active()} />);
+
+      if (role === 'related') {
+        fireEvent.click(
+          screen.getByRole('button', {
+            name: getAlertOverviewGroupDisclosureLabel({
+              count: 1,
+              correlated: false,
+              expanded: false,
+            }),
+          }),
+        );
+      }
+      const id = role === 'primary' ? 'a1' : 'a2';
+      const expand = screen.getByRole('button', { name: new RegExp('^More: VM ' + id + ',') });
+      fireEvent.click(expand);
+      const snooze = screen.getByRole('button', { name: 'Snooze' });
+      snooze.focus();
+      fireEvent.click(snooze);
+      const dialog = screen.getByRole('dialog', { name: 'Snooze this alert' });
+      const choice = screen.getByRole('button', { name: /^For 2 hours/ });
+      choice.focus();
+
+      setActive({ a1: { ...a1 }, a2: { ...a2 } });
+      expect(screen.getByRole('dialog')).toBe(dialog);
+      expect(choice).toHaveFocus();
+      setActive((before) => ({
+        ...before,
+        [id]: { ...before[id], resourceName: 'updated-name' },
+      }));
+      expect(dialog).toHaveTextContent('updated-name');
+      expect(choice).toHaveFocus();
+
+      setActive((before) => ({
+        ...before,
+        [id]: { ...before[id], startTime: new Date(Date.now() + 1000).toISOString() },
+      }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(snooze).not.toBeInTheDocument();
+    },
+  );
+
   it('uses the row action alone when one alert needs acknowledgement', async () => {
     const activeAlerts = { a1: makeAlert('a1') };
     render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
@@ -119,6 +169,124 @@ describe('OverviewTab cards during a global acknowledgement', () => {
     fireEvent.click(single);
     await waitFor(() => expect(acknowledge).toHaveBeenCalledTimes(1));
     expect(bulkAcknowledge).not.toHaveBeenCalled();
+  });
+
+  it('keeps the initiating button focused and prevents a second acknowledgement', async () => {
+    const response = deferred<void>();
+    acknowledge.mockReturnValueOnce(response.promise);
+    const activeAlerts = { a1: makeAlert('a1') };
+    render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
+    const action = screen.getByRole('button', { name: acknowledgeLabel() });
+    action.focus();
+    fireEvent.click(action);
+    expect(action).toHaveFocus();
+    expect(action).toBeEnabled();
+    expect(action).toHaveAttribute('aria-disabled', 'true');
+    expect(action).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(action);
+    expect(acknowledge).toHaveBeenCalledOnce();
+    response.resolve();
+    await waitFor(() =>
+      expect(screen.getByText('Alert acknowledged')).toHaveAttribute('role', 'status'),
+    );
+    expect(action).toHaveFocus();
+  });
+
+  it('keeps a failed action on its own row while the other alert changes', async () => {
+    const a1 = makeAlert('a1', { level: 'critical' });
+    const a2 = makeAlert('a2');
+    const [active, setActive] = createSignal({ a1, a2 });
+    const props = defaultProps();
+    render(() => <OverviewTab {...props} activeAlerts={active()} />);
+    acknowledge.mockRejectedValueOnce(new Error('refused'));
+    fireEvent.click(screen.getAllByRole('button', { name: acknowledgeLabel() })[0]);
+    const failure = await screen.findByText('Failed to acknowledge alert');
+    expect(failure).toHaveAttribute('role', 'alert');
+    expect(failure.parentElement).toHaveTextContent('VM a1');
+    expect(failure.parentElement).not.toHaveTextContent('VM a2');
+    setActive({ a1: { ...a1 }, a2: { ...a2, acknowledged: true } });
+    expect(failure).toBeVisible();
+    setActive({ a1: { ...a1, acknowledged: true }, a2 });
+    expect(failure).not.toBeInTheDocument();
+  });
+
+  it('keeps a group failure with its remaining alert when the primary disappears', async () => {
+    const a1 = makeAlert('a1', { level: 'critical' });
+    const a2 = makeAlert('a2', { resourceId: a1.resourceId, type: 'memory' });
+    const a3 = makeAlert('a3');
+    const [active, setActive] = createSignal<Record<string, Alert>>({ a1, a2, a3 });
+    const props = defaultProps({
+      showAcknowledged: () => false,
+      updateAlert: (id: string, fields: Partial<Alert>) =>
+        setActive((current) => ({ ...current, [id]: { ...current[id], ...fields } })),
+    });
+    render(() => <OverviewTab {...props} activeAlerts={active()} />);
+    const group = screen.getByRole('button', { name: getAlertOverviewGroupAcknowledgeLabel(2) });
+    bulkAcknowledge.mockRejectedValueOnce(new Error('refused'));
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(group);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(group).toBeDisabled();
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(group).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
+    const failure = screen.getByText('Failed to acknowledge alerts');
+    expect(failure.parentElement).toHaveTextContent('VM a1');
+    expect(failure.parentElement).not.toHaveTextContent('VM a3');
+    expect(failure.parentElement).toContainElement(group);
+
+    bulkAcknowledge.mockResolvedValueOnce({
+      results: [
+        { alertIdentifier: 'a1', success: true },
+        { alertIdentifier: 'a2', success: false },
+      ],
+    });
+    fireEvent.click(group);
+    const partial = await screen.findByText('1 acknowledged, 1 failed.');
+    expect(failure).not.toBeInTheDocument();
+    expect(group).not.toBeInTheDocument();
+    expect(partial).toHaveAttribute('role', 'alert');
+    expect(partial.parentElement).toHaveTextContent('VM a2');
+    expect(partial.parentElement).not.toHaveTextContent('VM a3');
+    expect(active().a3.acknowledged).toBe(false);
+  });
+
+  it('reports a partial bulk change once and clears it on retry', async () => {
+    const activeAlerts = { a1: makeAlert('a1'), a2: makeAlert('a2') };
+    bulkAcknowledge.mockResolvedValueOnce({
+      results: [
+        { alertIdentifier: 'a1', success: true },
+        { alertIdentifier: 'a2', success: false },
+      ],
+    });
+    const [active, setActive] = createSignal<Record<string, Alert>>(activeAlerts);
+    const props = defaultProps({
+      updateAlert: (id: string, fields: Partial<Alert>) =>
+        setActive((current) => ({ ...current, [id]: { ...current[id], ...fields } })),
+    });
+    render(() => <OverviewTab {...props} activeAlerts={active()} />);
+    fireEvent.click(
+      screen.getByRole('button', { name: getAlertOverviewBulkAcknowledgeLabel(2, false) }),
+    );
+    const failure = await screen.findByText('1 acknowledged, 1 failed.');
+    expect(failure).toHaveAttribute('role', 'alert');
+    const response = deferred<void>();
+    acknowledge.mockReturnValueOnce(response.promise);
+    fireEvent.click(screen.getByRole('button', { name: acknowledgeLabel() }));
+    expect(acknowledge).toHaveBeenCalledWith('a2', undefined, {
+      expectedOrgID: 'default',
+      retry: false,
+    });
+    expect(failure).not.toBeInTheDocument();
+    response.resolve();
+    await waitFor(() =>
+      expect(screen.getByText('Alert acknowledged')).toHaveAttribute('role', 'status'),
+    );
+    expect(active().a1.acknowledged).toBe(true);
+    expect(active().a2.acknowledged).toBe(true);
   });
 
   it('shows the cards it carries as processing until it settles', async () => {
@@ -194,7 +362,37 @@ describe('OverviewTab cards during a global acknowledgement', () => {
     expect(bulkAcknowledge).toHaveBeenCalledTimes(1);
   });
 
-  it('locks group Acknowledge all during single-alert or global acknowledgement and keeps 44px phone touch targets', async () => {
+  it('offers a group action only for a distinct set of two or more alerts', () => {
+    const a1 = makeAlert('a1', { level: 'critical' });
+    const a2 = makeAlert('a2', { resourceId: a1.resourceId, type: 'memory' });
+    const peer = makeAlert('peer');
+    const [active, setActive] = createSignal<Record<string, Alert>>({ a1, a2 });
+    const props = defaultProps();
+    render(() => <OverviewTab {...props} activeAlerts={active()} />);
+
+    const all = (count: number) =>
+      screen.getByRole('button', {
+        name: getAlertOverviewBulkAcknowledgeLabel(count, false),
+      });
+    const group = (count: number) =>
+      screen.queryByRole('button', {
+        name: getAlertOverviewGroupAcknowledgeLabel(count),
+      });
+    expect(all(2)).toBeInTheDocument();
+    expect(group(2)).toBeNull();
+    setActive({ a1, a2, peer });
+    expect(all(3)).toBeInTheDocument();
+    expect(group(2)).toBeInTheDocument();
+    setActive({ a1, a2: { ...a2, acknowledged: true }, peer });
+    expect(all(2)).toBeInTheDocument();
+    expect(group(1)).toBeNull();
+    expect(screen.getAllByRole('button', { name: acknowledgeLabel() })).toHaveLength(2);
+    setActive({ a1, a2, peer: { ...peer, acknowledged: true } });
+    expect(all(2)).toBeInTheDocument();
+    expect(group(2)).toBeNull();
+  });
+
+  it('locks the group action during single-alert or global acknowledgement and keeps 44px phone touch targets', async () => {
     vi.useFakeTimers();
     try {
       const singleAck = deferred<void>();

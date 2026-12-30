@@ -28,6 +28,7 @@ import {
   describeAlertDeliveryStatus,
 } from './deliveryDiagnosisPresentation';
 import { getCanonicalAlertId } from './identity';
+import { createAcknowledgementButtonState } from './useAlertAcknowledgementState';
 import { getMetricAlertPresentation } from './metricAlertPresentation';
 import type { AlertIncidentTimelineState } from './useAlertIncidentTimelineState';
 import type { AlertOverviewState } from './useAlertOverviewState';
@@ -244,11 +245,11 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
     getAlertOverviewCardPresentation({
       level: props.alert.level ?? 'warning',
       acknowledged: props.alert.acknowledged,
-      processing: processing(),
       expanded: isOpen(),
     });
 
   const snoozed = () => isAlertSnoozed(props.alert, now());
+  const acknowledgement = createAcknowledgementButtonState(processing);
   const deliveryDiagnosis = () => props.state.deliveryDiagnoses()[alertKey()];
   const deliveryLine = () => {
     const diagnosis = deliveryDiagnosis();
@@ -533,9 +534,12 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
   };
 
   return (
-    <div id={`alert-${alertKey()}`} class={alertCardPresentation().cardClassName}>
+    <div
+      id={`alert-${alertKey()}`}
+      class={`@container/alert ${alertCardPresentation().cardClassName}`}
+    >
       <div
-        class="relative flex items-center gap-x-1 gap-y-2 px-2 py-1.5 hover:bg-surface-hover sm:gap-3 sm:px-3"
+        class="relative flex items-center gap-x-1 gap-y-2 px-2 py-1.5 hover:bg-surface-hover @max-xs/alert:flex-wrap sm:gap-3 sm:px-3"
         classList={{ 'max-sm:flex-wrap': isOpen() }}
       >
         {/* The arrow's target is the whole row; the name and the action sit above it. */}
@@ -649,7 +653,9 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                 {(reading) => (
                   <>
                     <span class="@3xs/reading:hidden">{reading()}</span>
-                    <span class="hidden @3xs/reading:inline">{reason()}</span>
+                    <span class="hidden @3xs/reading:inline">
+                      {reading()} · {metricPresentation()?.phaseLabel}
+                    </span>
                   </>
                 )}
               </Show>
@@ -668,10 +674,11 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
           </div>
         </div>
         <div
-          class="flex shrink-0 sm:items-center sm:gap-3"
+          class="flex shrink-0 @max-xs/alert:w-full @max-xs/alert:flex-wrap @max-xs/alert:items-center @max-xs/alert:justify-end @max-xs/alert:gap-3 sm:items-center sm:gap-3"
           classList={{
             'max-sm:w-full max-sm:items-center max-sm:justify-end max-sm:gap-3': isOpen(),
-            'max-sm:flex-col max-sm:items-end max-sm:gap-1': !isOpen(),
+            'max-sm:@xs/alert:flex-col max-sm:@xs/alert:items-end max-sm:@xs/alert:gap-1':
+              !isOpen(),
           }}
         >
           <time
@@ -689,11 +696,11 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
             <button
               type="button"
               class={`relative z-1 shrink-0 ${getAlertOverviewPrimaryActionClass(props.alert.acknowledged)}`}
-              disabled={processing()}
-              aria-busy={processing()}
+              {...acknowledgement}
               onClick={async (e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                if (processing()) return;
                 const version = scopeVersion;
                 const org = getOrgID() || 'default';
                 const targetKey = alertKey();
@@ -716,6 +723,13 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
           </Show>
         </div>
       </div>
+      <Show when={props.state.acknowledgementError?.(props.alert)}>
+        {(message) => (
+          <p role="alert" class="px-3 pb-2 text-sm text-red-700 dark:text-red-300">
+            {message()}
+          </p>
+        )}
+      </Show>
       <Show when={isOpen()}>
         <div id={detailsId()} class="border-t border-border bg-surface-alt px-3 py-3 sm:pl-12">
           {/* The open row shows its reason in full, so only what that leaves out is here. */}

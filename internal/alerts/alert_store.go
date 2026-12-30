@@ -122,7 +122,7 @@ func (m *Manager) setActiveAlertNoLock(storageKey string, alert *Alert) bool {
 		}
 	}
 	m.activeAlerts[storageKey] = alert
-	m.confirmReadingNoLock(alert)
+	m.recheckFiringWaitNoLock(alert)
 	m.registerActiveAlertAliasNoLock(storageKey, alert)
 	m.setActiveRecoveryAlert(alert, storageKey)
 	if m.historyManager != nil {

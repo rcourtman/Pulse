@@ -13,7 +13,7 @@ import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 import { alertTypeDisplayLabel } from './helpers';
 import { getCanonicalAlertId } from './identity';
-import { isAlertSnoozed } from './useAlertSnoozeState';
+import { isAlertSnoozed, type SnoozeResult } from './useAlertSnoozeState';
 import type { AlertOverviewState } from './useAlertOverviewState';
 import type { AlertIncidentTimelineState } from './useAlertIncidentTimelineState';
 
@@ -58,12 +58,14 @@ export function AlertSnoozeAction(props: {
   const canWriteMonitoring = () =>
     !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
   const [open, setOpen] = createSignal(false);
-  const [submittingPreset, setSubmittingPreset] = createSignal(false);
+  const [submittingPreset, setSubmittingPreset] = createSignal<SnoozePreset>();
+  const [result, setResult] = createSignal<SnoozeResult & { snoozed: boolean }>();
   let scopeVersion = 0;
   const resetScope = () => {
     scopeVersion += 1;
     setOpen(false);
-    setSubmittingPreset(false);
+    setResult(undefined);
+    setSubmittingPreset(undefined);
   };
   const unsubscribeOrgSwitched = eventBus.on('org_switched', resetScope);
   onCleanup(() => {
@@ -73,7 +75,7 @@ export function AlertSnoozeAction(props: {
   const id = () => getCanonicalAlertId(props.alert);
   const snoozed = () => isAlertSnoozed(props.alert, now());
   const busy = () =>
-    submittingPreset() ||
+    submittingPreset() !== undefined ||
     props.state.snoozeProcessingAlerts().has(id()) ||
     props.state.processingAlerts().has(id());
   const presets: SnoozePreset[] = [
@@ -90,16 +92,29 @@ export function AlertSnoozeAction(props: {
       await props.timelineState.loadIncidentTimeline(alertId, alertId, startTime);
     }
   };
-  const runScoped = async (work: () => Promise<void>, closeOnSuccess: boolean) => {
+  const closeChooser = () => {
+    setResult(undefined);
+    setOpen(false);
+  };
+  const currentResult = () => (result()?.snoozed === snoozed() ? result() : undefined);
+  const failure = () => currentResult()?.kind === 'error' && currentResult()?.message;
+  const runScoped = async (until?: Date) => {
     const version = scopeVersion;
     const org = getOrgID() || 'default';
     const isCurrentScope = () => version === scopeVersion && (getOrgID() || 'default') === org;
     const alertId = id();
     const startTime = props.alert.startTime;
-    await work();
+    setResult(undefined);
+    const reportInPlace = (outcome: SnoozeResult) => {
+      if (!isCurrentScope() || !canWriteMonitoring()) return false;
+      setResult({ ...outcome, snoozed: snoozed() });
+      return true;
+    };
+    if (until) await props.state.handleSnooze(props.alert, until, reportInPlace);
+    else await props.state.handleUnsnooze(props.alert, reportInPlace);
     if (!isCurrentScope()) return;
     await refreshOpenTimeline(alertId, startTime);
-    if (closeOnSuccess && isCurrentScope()) setOpen(false);
+    if (until && isCurrentScope()) setOpen(false);
   };
 
   return (
@@ -108,23 +123,36 @@ export function AlertSnoozeAction(props: {
         <Button
           variant="outline"
           size="sm"
-          class="text-muted hover:text-base-content"
-          disabled={busy()}
+          class="text-muted hover:text-base-content aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          aria-disabled={busy()}
+          aria-busy={busy()}
           onClick={() => {
+            // A native disabled button loses keyboard focus on Resume
+            // and cannot receive focus when the dialog closes.
+            if (busy()) return;
             if (snoozed()) {
-              void runScoped(() => props.state.handleUnsnooze(props.alert), false).catch(
-                () => undefined,
-              );
+              void runScoped().catch(() => undefined);
             } else {
+              setResult(undefined);
               setOpen(true);
             }
           }}
         >
           {snoozed() ? t('alerts.overview.action.resume') : t('alerts.overview.action.snooze')}
         </Button>
+        <span role="status" class="sr-only">
+          {!open() && currentResult()?.kind === 'success' && currentResult()?.message}
+        </span>
+        <Show when={!open() && failure()}>
+          {(message) => (
+            <p role="alert" class="order-last basis-full text-sm text-red-700 dark:text-red-300">
+              {message()}
+            </p>
+          )}
+        </Show>
         <Dialog
           isOpen={open()}
-          onClose={() => setOpen(false)}
+          onClose={closeChooser}
           panelClass="max-w-md"
           ariaLabel={t('alerts.overview.snooze.title')}
         >
@@ -137,8 +165,19 @@ export function AlertSnoozeAction(props: {
                 <p class="mt-0.5 text-xs font-medium wrap-anywhere text-muted">{subject()}</p>
               )}
             </Show>
-            <p class="mt-1 text-sm text-muted">{t('alerts.overview.snooze.description')}</p>
-            <div class="mt-4 grid gap-2" aria-busy={submittingPreset()}>
+            <Show
+              when={failure()}
+              fallback={
+                <p class="mt-1 text-sm text-muted">{t('alerts.overview.snooze.description')}</p>
+              }
+            >
+              {(message) => (
+                <p role="alert" class="mt-1 text-sm text-red-700 dark:text-red-300">
+                  {message()}
+                </p>
+              )}
+            </Show>
+            <div class="mt-4 grid gap-2" aria-busy={submittingPreset() !== undefined}>
               <For each={presets}>
                 {(preset) => {
                   // Midnight can pass between clock ticks. Keep the calendar choice
@@ -149,27 +188,21 @@ export function AlertSnoozeAction(props: {
                     <Button
                       variant="outline"
                       size="md"
-                      class="w-full rounded-lg text-left hover:border-blue-500 hover:bg-blue-50/70 dark:hover:border-blue-400 dark:hover:bg-blue-950/30"
-                      disabled={busy()}
+                      class="w-full rounded-lg text-left hover:border-blue-500 hover:bg-blue-50/70 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:hover:border-blue-400 dark:hover:bg-blue-950/30"
+                      disabled={busy() && submittingPreset() !== preset}
+                      aria-disabled={submittingPreset() === preset || undefined}
                       onClick={async () => {
                         if (busy()) return;
                         const version = scopeVersion;
-                        setSubmittingPreset(true);
+                        setSubmittingPreset(preset);
                         try {
                           await runScoped(
-                            () =>
-                              props.state.handleSnooze(
-                                props.alert,
-                                preset === 'tomorrowMorning'
-                                  ? expiry()
-                                  : snoozePresetExpiry(preset),
-                              ),
-                            true,
+                            preset === 'tomorrowMorning' ? expiry() : snoozePresetExpiry(preset),
                           );
                         } catch {
                           // State owns rollback and user-visible failure reporting.
                         } finally {
-                          if (version === scopeVersion) setSubmittingPreset(false);
+                          if (version === scopeVersion) setSubmittingPreset(undefined);
                         }
                       }}
                     >
@@ -185,7 +218,7 @@ export function AlertSnoozeAction(props: {
               </For>
             </div>
             <div class="mt-4 flex justify-end">
-              <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+              <Button variant="ghost" size="sm" onClick={closeChooser}>
                 {t('alerts.overview.action.cancel')}
               </Button>
             </div>
