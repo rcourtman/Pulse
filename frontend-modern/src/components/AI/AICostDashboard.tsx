@@ -1,4 +1,4 @@
-import { Component, Show, createMemo, createSignal, onMount, For } from 'solid-js';
+import { Component, Show, createMemo, createSignal, onCleanup, onMount, For } from 'solid-js';
 import { Card } from '@/components/shared/Card';
 import {
   Table,
@@ -12,6 +12,8 @@ import { SectionHeader } from '@/components/shared/SectionHeader';
 import { FilterSegmentedControl } from '@/components/shared/FilterToolbar';
 import { AIAPI } from '@/api/ai';
 import { aiRuntimeSettings, loadAIRuntimeSettings } from '@/stores/aiRuntimeState';
+import { eventBus } from '@/stores/events';
+import { getOrgID } from '@/utils/apiClient';
 import { formatNumber } from '@/utils/format';
 import { logger } from '@/utils/logger';
 import { notificationStore } from '@/stores/notifications';
@@ -45,6 +47,24 @@ const usdFormatter = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 2,
 });
 
+const OptionalUSD: Component<{ value: number | null }> = (props) => (
+  <Show
+    when={props.value != null}
+    fallback={
+      <span class="text-muted" aria-hidden="true">
+        —
+      </span>
+    }
+  >
+    {usdFormatter.format(props.value ?? 0)}
+  </Show>
+);
+
+const USE_CASE_CARDS = [
+  { key: 'chat', label: AI_COST_ASSISTANT_USE_CASE_LABEL },
+  { key: 'patrol', label: AI_COST_PATROL_USE_CASE_LABEL },
+] as const;
+
 const TinySparkline: Component<{
   values: number[];
   width?: number;
@@ -53,32 +73,25 @@ const TinySparkline: Component<{
 }> = (props) => {
   const width = () => props.width ?? 160;
   const height = () => props.height ?? 28;
-  const stroke = () => props.stroke ?? '#22c55e';
-
   const pathD = createMemo(() => {
     const values = props.values;
     const w = width();
     const h = height();
     if (!values || values.length === 0) return '';
 
-    const max = Math.max(...values, 0);
-    const safeMax = max <= 0 ? 1 : max;
-
-    // For single point, draw a horizontal line across the middle
+    const safeMax = Math.max(...values, 0) || 1;
     if (values.length === 1) {
       const y = h - (Math.max(0, values[0]) / safeMax) * h;
-      // Draw a short horizontal line to make the single point visible
       return `M0,${y.toFixed(2)} L${w.toFixed(2)},${y.toFixed(2)}`;
     }
 
     const xStep = w / (values.length - 1);
-    let d = '';
-    values.forEach((v, idx) => {
-      const x = idx * xStep;
-      const y = h - (Math.max(0, v) / safeMax) * h;
-      d += `${idx === 0 ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)} `;
-    });
-    return d.trim();
+    return values
+      .map(
+        (v, idx) =>
+          `${idx === 0 ? 'M' : 'L'}${(idx * xStep).toFixed(2)},${(h - (Math.max(0, v) / safeMax) * h).toFixed(2)}`,
+      )
+      .join(' ');
   });
 
   return (
@@ -86,7 +99,7 @@ const TinySparkline: Component<{
       <path
         d={pathD()}
         fill="none"
-        stroke={stroke()}
+        stroke={props.stroke ?? '#22c55e'}
         stroke-width="2"
         stroke-linecap="round"
         stroke-linejoin="round"
@@ -98,36 +111,32 @@ const TinySparkline: Component<{
 export const AICostDashboard: Component = () => {
   const [days, setDays] = createSignal(30);
   const [loading, setLoading] = createSignal(false);
+  const [resetting, setResetting] = createSignal(false);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const [summary, setSummary] = createSignal<AICostSummary | null>(null);
   const [showAllModels, setShowAllModels] = createSignal(false);
   let requestSeq = 0;
+  let disposed = false;
+  const busy = () => loading() || resetting();
 
-  const anyPricingKnown = createMemo(() => {
-    const data = summary();
-    if (!data) return false;
-    return data.provider_models.some((pm) => pm.pricing_known);
-  });
+  const anyPricingKnown = createMemo(
+    () => summary()?.provider_models.some((pm) => pm.pricing_known) ?? false,
+  );
 
-  const unpricedProviderModels = createMemo(() => {
-    const data = summary();
-    if (!data) return [];
-    return (data.provider_models ?? []).filter(
+  const unpricedProviderModels = createMemo(() =>
+    (summary()?.provider_models ?? []).filter(
       (pm) => !pm.pricing_known && (pm.total_tokens ?? 0) > 0,
-    );
-  });
+    ),
+  );
 
   const estimatedTotalUSD = createMemo(() => {
     const data = summary();
-    if (!data || !anyPricingKnown()) return null;
-    return data.totals.estimated_usd ?? 0;
+    return data && anyPricingKnown() ? (data.totals.estimated_usd ?? 0) : null;
   });
 
   const useCaseMap = createMemo(() => {
-    const data = summary();
     const map = new Map<string, { tokens: number; usd: number; pricingKnown: boolean }>();
-    if (!data) return map;
-    for (const uc of data.use_cases ?? []) {
+    for (const uc of summary()?.use_cases ?? []) {
       map.set(uc.use_case, {
         tokens: uc.total_tokens,
         usd: uc.estimated_usd ?? 0,
@@ -141,27 +150,21 @@ export const AICostDashboard: Component = () => {
   const dailyTokenValues = createMemo(() => dailyTotals().map((d) => d.total_tokens));
   const dailyUSDValues = createMemo(() => dailyTotals().map((d) => d.estimated_usd ?? 0));
 
-  // Trend cards average over the selected range (effective_days) so that
-  // avg/day x days reconciles with the headline total. Averaging only the
-  // days that recorded activity previously overstated the run-rate (e.g.
-  // $0.05/day next to a $0.50/30d total that implied $0.02/day).
+  // Trend cards average over the effective range so avg/day x days matches the total.
   const avgDailyUSD = createMemo(() => {
     const total = estimatedTotalUSD();
-    const days = summary()?.effective_days;
-    if (total == null || !days || days <= 0) return null;
-    return total / days;
+    const effective = summary()?.effective_days;
+    return total != null && effective && effective > 0 ? total / effective : null;
   });
 
   const avgDailyTokens = createMemo(() => {
     const data = summary();
-    const days = data?.effective_days;
-    if (!data || !days || days <= 0) return null;
-    return Math.round(data.totals.total_tokens / days);
+    return data && data.effective_days > 0
+      ? Math.round(data.totals.total_tokens / data.effective_days)
+      : null;
   });
 
-  // Surface the real cost driver first: priced models by spend (desc),
-  // then unpriced models by tokens (desc) so the rows the operator can
-  // actually act on aren't buried under flat / unknown rows.
+  // Surface priced spend drivers first, then unpriced models by token volume.
   const sortedProviderModels = createMemo(() => {
     const data = summary();
     if (!data) return [];
@@ -169,49 +172,41 @@ export const AICostDashboard: Component = () => {
       const aPriced = a.pricing_known ? 1 : 0;
       const bPriced = b.pricing_known ? 1 : 0;
       if (aPriced !== bPriced) return bPriced - aPriced;
-      if (aPriced) return (b.estimated_usd ?? 0) - (a.estimated_usd ?? 0);
-      return (b.total_tokens ?? 0) - (a.total_tokens ?? 0);
+      return aPriced
+        ? (b.estimated_usd ?? 0) - (a.estimated_usd ?? 0)
+        : (b.total_tokens ?? 0) - (a.total_tokens ?? 0);
     });
   });
 
-  // Keep the default view on the rows that carry the cost signal; the long
-  // tail of flat / unpriced rows stays one click away.
   const VISIBLE_MODEL_ROWS = 10;
   const visibleProviderModels = createMemo(() => {
     const all = sortedProviderModels();
-    if (showAllModels() || all.length <= VISIBLE_MODEL_ROWS) return all;
-    return all.slice(0, VISIBLE_MODEL_ROWS);
+    return showAllModels() || all.length <= VISIBLE_MODEL_ROWS
+      ? all
+      : all.slice(0, VISIBLE_MODEL_ROWS);
   });
 
   const formatUSD = (usd: number) => usdFormatter.format(usd);
 
   const loadSummary = async (rangeDays: number) => {
     const seq = ++requestSeq;
+    const expectedOrg = getOrgID() || 'default';
     const isInitialLoad = summary() === null;
     setLoading(true);
     setLoadError(null);
     try {
       const data = await AIAPI.getCostSummary(rangeDays);
-      if (seq !== requestSeq) return;
+      if (disposed || seq !== requestSeq || (getOrgID() || 'default') !== expectedOrg) return;
       setSummary(data);
     } catch (err) {
-      if (seq !== requestSeq) return;
+      if (disposed || seq !== requestSeq || (getOrgID() || 'default') !== expectedOrg) return;
       logger.error('[AICostDashboard] Failed to load cost summary:', err);
-      // Only show notification on refresh failures, not initial load
-      if (!isInitialLoad) {
-        notificationStore.error(getAICostRefreshErrorMessage());
-      }
-      const message =
-        err instanceof Error && err.message ? err.message : 'Failed to load usage data';
-      setLoadError(message);
+      if (!isInitialLoad) notificationStore.error(getAICostRefreshErrorMessage());
+      setLoadError(err instanceof Error && err.message ? err.message : 'Failed to load usage data');
     } finally {
-      if (seq === requestSeq) setLoading(false);
+      if (!disposed && seq === requestSeq) setLoading(false);
     }
   };
-
-  onMount(() => {
-    loadSummary(days());
-  });
 
   const loadBudgetSettings = async () => {
     try {
@@ -221,53 +216,74 @@ export const AICostDashboard: Component = () => {
     }
   };
 
+  const unsubscribeOrg = eventBus.on('org_switched', () => {
+    ++requestSeq;
+    setSummary(null);
+    setLoadError(null);
+    setShowAllModels(false);
+    void loadSummary(days());
+    void loadBudgetSettings();
+  });
+
+  onCleanup(() => {
+    disposed = true;
+    ++requestSeq;
+    unsubscribeOrg();
+  });
+
   onMount(() => {
-    loadBudgetSettings();
+    void loadSummary(days());
+    void loadBudgetSettings();
   });
 
   const parsedBudgetUSD30d = createMemo(() => {
-    const s = aiRuntimeSettings();
-    const n = s?.cost_budget_usd_30d;
-    if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return null;
-    return n;
+    const n = aiRuntimeSettings()?.cost_budget_usd_30d;
+    return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : null;
   });
 
-  // The range of the figures on screen. The buttons move first, and stay ahead
-  // when the new range fails to load.
-  const shownDays = () => summary()?.days || days();
+  // Effective window of the figures on screen: retention-clamped, and kept on
+  // the last loaded range when a newly clicked range fails to load.
+  const shownDays = () => summary()?.effective_days || summary()?.days || days();
 
   const budgetForRange = createMemo(() => {
     const budget30d = parsedBudgetUSD30d();
-    if (budget30d == null) return null;
-    return (budget30d * shownDays()) / 30;
+    return budget30d == null ? null : (budget30d * shownDays()) / 30;
   });
 
-  const isOverBudget = createMemo(() => {
+  // Match backend enforceBudget, which pauses AI calls once spend reaches budget.
+  const budgetReached = createMemo(() => {
     const budget = budgetForRange();
     const usd = estimatedTotalUSD();
-    if (budget == null || usd == null) return false;
-    return usd > budget;
+    return budget != null && usd != null && usd >= budget;
   });
 
   const resetHistory = async () => {
-    if (!confirm(getAICostResetHistoryConfirmationMessage())) return;
+    if (busy() || !confirm(getAICostResetHistoryConfirmationMessage())) return;
+    const expectedOrg = getOrgID() || 'default';
+    setResetting(true);
     try {
       const result = await AIAPI.resetCostHistory();
+      if (disposed || (getOrgID() || 'default') !== expectedOrg) return;
       notificationStore.success(getAICostResetHistorySuccessMessage(result.backup_file));
       await loadSummary(days());
     } catch (err) {
+      if (disposed || (getOrgID() || 'default') !== expectedOrg) return;
       logger.error('[AICostDashboard] Failed to reset AI cost history:', err);
       notificationStore.error(getAICostResetHistoryErrorMessage());
+    } finally {
+      if (!disposed) setResetting(false);
     }
   };
 
   const downloadExport = async (format: 'csv' | 'json') => {
+    if (busy()) return;
+    const expectedOrg = getOrgID() || 'default';
     try {
       const resp = await AIAPI.exportCostHistory(days(), format);
-      if (!resp.ok) {
-        throw new Error(`Export failed (${resp.status})`);
-      }
+      if (disposed || (getOrgID() || 'default') !== expectedOrg) return;
+      if (!resp.ok) throw new Error(`Export failed (${resp.status})`);
       const blob = await resp.blob();
+      if (disposed || (getOrgID() || 'default') !== expectedOrg) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -277,16 +293,20 @@ export const AICostDashboard: Component = () => {
       a.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
+      if (disposed || (getOrgID() || 'default') !== expectedOrg) return;
       logger.error('[AICostDashboard] Failed to export cost history:', err);
       notificationStore.error(getAICostExportHistoryErrorMessage());
     }
   };
 
   const handleRangeClick = (rangeDays: number) => {
-    if (loading() || rangeDays === days()) return;
+    if (busy() || rangeDays === days()) return;
     setDays(rangeDays);
-    loadSummary(rangeDays);
+    void loadSummary(rangeDays);
   };
+
+  const actionButtonClass = () =>
+    `min-h-10 sm:min-h-9 px-2.5 py-2 text-sm rounded-sm border border-border hover:bg-surface-hover ${busy() ? 'opacity-60 cursor-not-allowed' : ''}`;
 
   return (
     <Card padding="none" class="overflow-hidden border border-border" border={false}>
@@ -323,7 +343,7 @@ export const AICostDashboard: Component = () => {
               aria-label="Cost range"
               class="w-full justify-between sm:w-auto sm:justify-start"
               value={String(days())}
-              disabled={loading()}
+              disabled={busy()}
               onChange={(value) => handleRangeClick(Number(value))}
               options={[
                 { value: '1', label: '1d' },
@@ -349,10 +369,14 @@ export const AICostDashboard: Component = () => {
           </div>
         </Show>
 
-        <Show when={isOverBudget()}>
-          <div class="text-xs px-3 py-2 rounded-sm border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/25 text-red-900 dark:text-red-100">
-            Estimated spend ({formatUSD(estimatedTotalUSD() ?? 0)}) is above your budget (
-            {formatUSD(budgetForRange() ?? 0)}).
+        <Show when={budgetReached()}>
+          <div
+            role="alert"
+            class="text-xs px-3 py-2 rounded-sm border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/25 text-red-900 dark:text-red-100"
+          >
+            Estimated spend ({formatUSD(estimatedTotalUSD() ?? 0)}){' '}
+            {(estimatedTotalUSD() ?? 0) > (budgetForRange() ?? 0) ? 'is above' : 'has reached'} your
+            budget ({formatUSD(budgetForRange() ?? 0)}).
           </div>
         </Show>
 
@@ -365,9 +389,9 @@ export const AICostDashboard: Component = () => {
             <div class="truncate">Couldn’t refresh. Showing last loaded data. {loadError()}</div>
             <button
               type="button"
-              disabled={loading()}
-              onClick={() => loadSummary(days())}
-              class={`shrink-0 px-2 py-1 rounded-sm border border-amber-300 dark:border-amber-700 hover:bg-amber-100 dark:hover:bg-amber-900/25 ${loading() ? 'opacity-60 cursor-not-allowed' : ''}`}
+              disabled={busy()}
+              onClick={() => void loadSummary(days())}
+              class={`shrink-0 px-2 py-1 rounded-sm border border-amber-300 dark:border-amber-700 hover:bg-amber-100 dark:hover:bg-amber-900/25 ${busy() ? 'opacity-60 cursor-not-allowed' : ''}`}
             >
               Retry
             </button>
@@ -375,7 +399,20 @@ export const AICostDashboard: Component = () => {
         </Show>
 
         <Show when={!summary() && !loading() && loadError()}>
-          <div class="text-sm text-muted">{loadError()}</div>
+          <div role="alert" class="flex items-center justify-between gap-3 text-sm text-muted">
+            <span>{loadError()}</span>
+            <button
+              type="button"
+              disabled={busy()}
+              onClick={() => {
+                void loadSummary(days());
+                void loadBudgetSettings();
+              }}
+              class="shrink-0 px-2.5 py-1 text-xs rounded-sm border border-border text-base-content hover:bg-surface-hover"
+            >
+              Retry
+            </button>
+          </div>
         </Show>
 
         <Show when={!summary() && !loading() && !loadError()}>
@@ -389,16 +426,7 @@ export const AICostDashboard: Component = () => {
                 <div class="p-3 rounded-md bg-surface-alt border border-border">
                   <div class="text-xs text-muted">Estimated spend</div>
                   <div class="text-lg font-semibold text-base-content">
-                    <Show
-                      when={estimatedTotalUSD() != null}
-                      fallback={
-                        <span class="text-muted" aria-hidden="true">
-                          —
-                        </span>
-                      }
-                    >
-                      {formatUSD(estimatedTotalUSD() ?? 0)}
-                    </Show>
+                    <OptionalUSD value={estimatedTotalUSD()} />
                   </div>
                   <div class="text-[11px] text-muted mt-0.5">
                     over {data().effective_days} {data().effective_days === 1 ? 'day' : 'days'}
@@ -407,16 +435,7 @@ export const AICostDashboard: Component = () => {
                 <div class="p-3 rounded-md bg-surface-alt border border-border">
                   <div class="text-xs text-muted">{AI_COST_BUDGET_LABEL}</div>
                   <div class="text-lg font-semibold text-base-content mt-0.5">
-                    <Show
-                      when={parsedBudgetUSD30d() != null}
-                      fallback={
-                        <span class="text-muted" aria-hidden="true">
-                          —
-                        </span>
-                      }
-                    >
-                      {formatUSD(parsedBudgetUSD30d() ?? 0)}
-                    </Show>
+                    <OptionalUSD value={parsedBudgetUSD30d()} />
                   </div>
                   <div class="text-[11px] text-muted mt-0.5">
                     <Show when={budgetForRange() != null} fallback={<span>No budget set</span>}>
@@ -427,74 +446,70 @@ export const AICostDashboard: Component = () => {
               </div>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div class="p-3 rounded-md bg-surface-alt border border-border">
-                  <div class="text-xs text-muted">{AI_COST_ASSISTANT_USE_CASE_LABEL}</div>
-                  <div class="text-sm font-semibold text-base-content">
-                    {formatNumber(useCaseMap().get('chat')?.tokens ?? 0)} tokens
-                  </div>
-                  <div class="text-xs text-muted">
-                    <Show when={useCaseMap().get('chat')?.pricingKnown} fallback={<span>—</span>}>
-                      {formatUSD(useCaseMap().get('chat')?.usd ?? 0)}
-                    </Show>
-                  </div>
-                </div>
-                <div class="p-3 rounded-md bg-surface-alt border border-border">
-                  <div class="text-xs text-muted">{AI_COST_PATROL_USE_CASE_LABEL}</div>
-                  <div class="text-sm font-semibold text-base-content">
-                    {formatNumber(useCaseMap().get('patrol')?.tokens ?? 0)} tokens
-                  </div>
-                  <div class="text-xs text-muted">
-                    <Show when={useCaseMap().get('patrol')?.pricingKnown} fallback={<span>—</span>}>
-                      {formatUSD(useCaseMap().get('patrol')?.usd ?? 0)}
-                    </Show>
-                  </div>
-                </div>
+                <For each={USE_CASE_CARDS}>
+                  {(card) => {
+                    const stats = () => useCaseMap().get(card.key);
+                    return (
+                      <div class="p-3 rounded-md bg-surface-alt border border-border">
+                        <div class="text-xs text-muted">{card.label}</div>
+                        <div class="text-sm font-semibold text-base-content">
+                          {formatNumber(stats()?.tokens ?? 0)} tokens
+                        </div>
+                        <div class="text-xs text-muted">
+                          <Show when={stats()?.pricingKnown} fallback={<span>—</span>}>
+                            {formatUSD(stats()?.usd ?? 0)}
+                          </Show>
+                        </div>
+                      </div>
+                    );
+                  }}
+                </For>
               </div>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div class="p-3 rounded-md bg-surface-alt border border-border">
-                  <div class="flex items-center justify-between">
-                    <div class="text-xs text-muted">Spend trend</div>
-                    <div class="text-xs text-muted">
-                      <Show
-                        when={anyPricingKnown() && avgDailyUSD() != null}
-                        fallback={<span>—</span>}
-                      >
-                        {formatUSD(avgDailyUSD() ?? 0)} avg/day
-                      </Show>
+                <For
+                  each={[
+                    {
+                      title: 'Spend trend',
+                      avg: () =>
+                        anyPricingKnown() && avgDailyUSD() != null
+                          ? `${formatUSD(avgDailyUSD() ?? 0)} avg/day`
+                          : null,
+                      showChart: () => anyPricingKnown() && dailyUSDValues().length >= 2,
+                      values: dailyUSDValues,
+                      stroke: '#10b981',
+                      empty: AI_COST_DAILY_USD_EMPTY_STATE,
+                    },
+                    {
+                      title: 'Token trend',
+                      avg: () =>
+                        avgDailyTokens() != null
+                          ? `${formatNumber(avgDailyTokens() ?? 0)} avg/day`
+                          : null,
+                      showChart: () => dailyTokenValues().length >= 2,
+                      values: dailyTokenValues,
+                      stroke: '#3b82f6',
+                      empty: AI_COST_DAILY_TOKEN_EMPTY_STATE,
+                    },
+                  ]}
+                >
+                  {(trend) => (
+                    <div class="p-3 rounded-md bg-surface-alt border border-border">
+                      <div class="flex items-center justify-between text-xs text-muted">
+                        <div>{trend.title}</div>
+                        <div>{trend.avg() ?? '—'}</div>
+                      </div>
+                      <div class="mt-2">
+                        <Show
+                          when={trend.showChart()}
+                          fallback={<div class="text-xs text-muted">{trend.empty}</div>}
+                        >
+                          <TinySparkline values={trend.values()} stroke={trend.stroke} />
+                        </Show>
+                      </div>
                     </div>
-                  </div>
-                  <div class="mt-2">
-                    <Show
-                      when={anyPricingKnown() && dailyUSDValues().length >= 2}
-                      fallback={
-                        <div class="text-xs text-muted">{AI_COST_DAILY_USD_EMPTY_STATE}</div>
-                      }
-                    >
-                      <TinySparkline values={dailyUSDValues()} stroke="#10b981" />
-                    </Show>
-                  </div>
-                </div>
-                <div class="p-3 rounded-md bg-surface-alt border border-border">
-                  <div class="flex items-center justify-between">
-                    <div class="text-xs text-muted">Token trend</div>
-                    <div class="text-xs text-muted">
-                      <Show when={avgDailyTokens() != null} fallback={<span>—</span>}>
-                        {formatNumber(avgDailyTokens() ?? 0)} avg/day
-                      </Show>
-                    </div>
-                  </div>
-                  <div class="mt-2">
-                    <Show
-                      when={dailyTokenValues().length >= 2}
-                      fallback={
-                        <div class="text-xs text-muted">{AI_COST_DAILY_TOKEN_EMPTY_STATE}</div>
-                      }
-                    >
-                      <TinySparkline values={dailyTokenValues()} stroke="#3b82f6" />
-                    </Show>
-                  </div>
-                </div>
+                  )}
+                </For>
               </div>
 
               <div class="text-xs text-muted">
@@ -509,8 +524,10 @@ export const AICostDashboard: Component = () => {
                       )
                       .join('\n')}`}
                   >
-                    Estimated spend is partial — {unpricedProviderModels().length} model
-                    {unpricedProviderModels().length === 1 ? '' : 's'} have unknown pricing.
+                    Estimated spend is {anyPricingKnown() ? 'partial' : 'unavailable'} —{' '}
+                    {unpricedProviderModels().length}{' '}
+                    {unpricedProviderModels().length === 1 ? 'model has' : 'models have'} unknown
+                    pricing.
                   </span>
                 </Show>
                 <Show when={summary()?.pricing_as_of}>
@@ -523,30 +540,24 @@ export const AICostDashboard: Component = () => {
                   History retention: {data().retention_days} days
                 </div>
                 <div class="grid grid-cols-3 gap-2 sm:flex sm:items-center">
-                  <button
-                    type="button"
-                    disabled={loading()}
-                    onClick={() => downloadExport('csv')}
-                    class={`min-h-10 sm:min-h-9 px-2.5 py-2 text-sm rounded-sm border border-border hover:bg-surface-hover ${loading() ? 'opacity-60 cursor-not-allowed' : ''}`}
+                  <For
+                    each={[
+                      { label: 'Export CSV', onClick: () => void downloadExport('csv') },
+                      { label: 'Export JSON', onClick: () => void downloadExport('json') },
+                      { label: AI_COST_RESET_HISTORY_LABEL, onClick: () => void resetHistory() },
+                    ]}
                   >
-                    Export CSV
-                  </button>
-                  <button
-                    type="button"
-                    disabled={loading()}
-                    onClick={() => downloadExport('json')}
-                    class={`min-h-10 sm:min-h-9 px-2.5 py-2 text-sm rounded-sm border border-border hover:bg-surface-hover ${loading() ? 'opacity-60 cursor-not-allowed' : ''}`}
-                  >
-                    Export JSON
-                  </button>
-                  <button
-                    type="button"
-                    disabled={loading()}
-                    onClick={resetHistory}
-                    class={`min-h-10 sm:min-h-9 px-2.5 py-2 text-sm rounded-sm border border-border hover:bg-surface-hover ${loading() ? 'opacity-60 cursor-not-allowed' : ''}`}
-                  >
-                    {AI_COST_RESET_HISTORY_LABEL}
-                  </button>
+                    {(action) => (
+                      <button
+                        type="button"
+                        disabled={busy()}
+                        onClick={action.onClick}
+                        class={actionButtonClass()}
+                      >
+                        {action.label}
+                      </button>
+                    )}
+                  </For>
                 </div>
               </div>
 
@@ -587,16 +598,7 @@ export const AICostDashboard: Component = () => {
                           {pm.model}
                         </TableCell>
                         <TableCell class="px-1 py-2 text-right text-base-content whitespace-nowrap">
-                          <Show
-                            when={pm.pricing_known}
-                            fallback={
-                              <span class="text-muted" aria-hidden="true">
-                                —
-                              </span>
-                            }
-                          >
-                            {formatUSD(pm.estimated_usd ?? 0)}
-                          </Show>
+                          <OptionalUSD value={pm.pricing_known ? (pm.estimated_usd ?? 0) : null} />
                         </TableCell>
                         <TableCell class="ai-cost-detail-column px-2 py-2 text-right text-base-content">
                           {formatNumber(
