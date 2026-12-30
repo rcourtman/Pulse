@@ -78,6 +78,39 @@ const digest = (overrides: Partial<PatrolDigest> = {}): PatrolDigest => ({
   ...overrides,
 });
 
+const inactive = (): PatrolDigest =>
+  digest({
+    runs: {
+      total: 0,
+      scheduled: 0,
+      event_triggered: 0,
+      manual: 0,
+      failed: 0,
+      checks: 0,
+      resources_covered: 0,
+    },
+    findings: {
+      new: 0,
+      open_by_severity: { critical: 0, warning: 0, watch: 0, info: 0 },
+      resolved: 0,
+      auto_resolved: 0,
+      dismissed: 0,
+      suppressed: 0,
+    },
+    investigations: { total: 0, by_outcome: {} },
+    actions: {
+      proposed: 0,
+      approved: 0,
+      rejected: 0,
+      executed: 0,
+      verified: 0,
+      failed: 0,
+      pending: 0,
+    },
+    alerts: { reviewed: 0 },
+    spend: { calls: 0, estimated_usd: 0, pricing_known: true, input_tokens: 0, output_tokens: 0 },
+  });
+
 describe('PatrolWeeklyDigestCard', () => {
   beforeEach(() => apiMocks.getDigest.mockReset());
   afterEach(cleanup);
@@ -108,6 +141,22 @@ describe('PatrolWeeklyDigestCard', () => {
     },
   );
 
+  it('reports readiness once for the latest read even when the first read finishes late', async () => {
+    let reject!: (error: Error) => void;
+    apiMocks.getDigest
+      .mockReturnValueOnce(new Promise<PatrolDigest>((_, fail) => (reject = fail)))
+      .mockResolvedValueOnce(digest());
+    const ready = vi.fn();
+    render(() => <PatrolWeeklyDigestCard onInitialLoad={ready} />);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await screen.findByText('38');
+    expect(ready).toHaveBeenCalledTimes(1);
+    reject(new Error('late failure'));
+    await Promise.resolve();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(ready).toHaveBeenCalledTimes(1);
+  });
+
   it('does not report readiness to an unmounted Activity view', async () => {
     let finish!: (value: PatrolDigest) => void;
     apiMocks.getDigest.mockReturnValueOnce(
@@ -130,15 +179,24 @@ describe('PatrolWeeklyDigestCard', () => {
 
     expect(await screen.findByText('Patrol runs')).toBeInTheDocument();
     expect(apiMocks.getDigest).toHaveBeenCalledWith(7);
+    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual([
+      'New issues',
+      'Issues resolved',
+      'Fixes run',
+      'Investigated',
+      'Patrol runs',
+      'Estimated spend',
+    ]);
     expect(screen.getByText('38')).toBeInTheDocument();
-    expect(screen.getByText('1520 checks across 40 resources.')).toBeInTheDocument();
+    expect(screen.getByText('1520 checks. Up to 40 resources per run.')).toBeInTheDocument();
     expect(screen.getByText('5 alerts looked into.')).toBeInTheDocument();
     expect(screen.getByText('New issues')).toBeInTheDocument();
     expect(screen.getByText('4 still open (1 critical, 3 warning).')).toBeInTheDocument();
     expect(screen.getByText('7 cleared by Patrol on its own.')).toBeInTheDocument();
     expect(screen.getByText('2 dismissed by you.')).toBeInTheDocument();
     expect(screen.getByText('1 needs you,')).toBeInTheDocument();
-    expect(screen.getByText('2 fixed and verified.')).toBeInTheDocument();
+    expect(screen.getByText('2 fixed and verified,')).toBeInTheDocument();
+    expect(screen.getByText('1 resolved.')).toBeInTheDocument();
     expect(screen.getByText('1 of 2 verified afterwards.')).toBeInTheDocument();
     const pendingLink = screen.getByText('1 fix waiting for your approval');
     expect(pendingLink.closest('a')).toHaveAttribute('href', '/actions');
@@ -153,22 +211,17 @@ describe('PatrolWeeklyDigestCard', () => {
   });
 
   it('says plainly when Patrol has not run and when history is cut short', async () => {
-    apiMocks.getDigest.mockResolvedValueOnce(
-      digest({
-        runs: {
-          total: 0,
-          scheduled: 0,
-          event_triggered: 0,
-          manual: 0,
-          failed: 0,
-          checks: 0,
-          resources_covered: 0,
-        },
-      }),
-    );
+    apiMocks.getDigest.mockResolvedValueOnce(digest({ runs: inactive().runs }));
     render(() => <PatrolWeeklyDigestCard />);
     expect(await screen.findByText('Patrol has not run in the last 7 days')).toBeInTheDocument();
     expect(screen.queryByText('Patrol runs')).not.toBeInTheDocument();
+    // Approvals, usage and investigations are read independently of run history.
+    expect(screen.getByRole('link', { name: '1 fix waiting for your approval' })).toHaveAttribute(
+      'href',
+      '/actions',
+    );
+    expect(screen.getByText('1 needs you,')).toBeVisible();
+    expect(screen.getByText('$1.23')).toBeVisible();
     cleanup();
 
     apiMocks.getDigest.mockResolvedValueOnce(
@@ -183,7 +236,9 @@ describe('PatrolWeeklyDigestCard', () => {
       }),
     );
     render(() => <PatrolWeeklyDigestCard />);
-    expect(await screen.findByText(/older runs are no longer kept/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Last 7 days\. Runs since .*older runs are no longer kept/),
+    ).toBeVisible();
   });
 
   it('reports a failed load with role="alert" and Retry without pretending the week was empty', async () => {
@@ -228,12 +283,13 @@ describe('PatrolWeeklyDigestCard', () => {
       'Patrol is watch only, so it reports issues without investigating them.',
     ]);
     expect(byId.actions.details).toEqual(['Patrol is watch only, so no fixes were proposed.']);
+    expect(byId.spend.value).toBe('$0.50 (partial)');
     expect(byId.spend.details).toEqual([
       '3 model calls.',
       'Some calls used a model with no known price.',
     ]);
     expect(describeDigestOpenFindings(digest({ findings: { ...digest().findings, new: 0 } }))).toBe(
-      'Nothing new was raised.',
+      '4 still open (1 critical, 3 warning).',
     );
     expect(
       describeDigestOpenFindings(
@@ -244,10 +300,159 @@ describe('PatrolWeeklyDigestCard', () => {
           },
         }),
       ),
-    ).toBe('All of them have since cleared.');
+    ).toBe('None still open.');
     expect(
       describeDigestInvestigationOutcomes({ resolved: 3, fix_failed: 1, cannot_fix: 2 }),
     ).toEqual(['1 fix failed', '2 could not fix']);
+  });
+
+  it('does not present failed or unconfirmed work as successful', () => {
+    const base = digest();
+    const tiles = buildDigestTiles(
+      digest({
+        runs: { ...base.runs, failed: 3 },
+        findings: {
+          ...base.findings,
+          new: 0,
+          open_by_severity: { critical: 0, warning: 0, watch: 0, info: 0 },
+        },
+        actions: { ...base.actions, pending: 0, verified: 0, failed: 2 },
+        investigations: { total: 3, by_outcome: { needs_attention: 1, fix_failed: 1, failed: 1 } },
+      }),
+    );
+    expect(tiles.map((tile) => tile.tone)).not.toContain('positive');
+    const byId = Object.fromEntries(tiles.map((tile) => [tile.id, tile]));
+    expect(byId.new.details).toEqual(['No new issues recorded.']);
+    expect(byId.actions).toMatchObject({ value: '2', tone: 'attention' });
+    expect(byId.actions.details).toContain('2 actions failed.');
+    expect(byId.investigated.details).toContain('1 ended with an error.');
+    const unconfirmed = buildDigestTiles(digest({ actions: { ...base.actions, pending: 0 } }));
+    expect(unconfirmed.find((tile) => tile.id === 'actions')?.tone).not.toBe('positive');
+  });
+
+  it.each([undefined, 'not a date'])(
+    'keeps incomplete history explicit with a missing start (%s)',
+    async (since) => {
+      apiMocks.getDigest.mockResolvedValue(
+        digest({
+          window: { ...digest().window, history_complete: false, history_since: since },
+          findings: { ...digest().findings, new: 0 },
+          actions: { ...digest().actions, pending: 2 },
+        }),
+      );
+      render(() => <PatrolWeeklyDigestCard />);
+      expect(await screen.findByText(/partial run history/i)).toBeVisible();
+      expect(screen.getByText('4 still open (1 critical, 3 warning).')).toBeVisible();
+      expect(
+        screen.getByRole('link', { name: '2 fixes waiting for your approval' }),
+      ).toHaveAttribute('href', '/actions');
+    },
+  );
+
+  it.each([
+    [0, false, 'Unknown'],
+    [0.002, true, '<$0.01'],
+    [0, true, '$0.00'],
+  ] as const)('distinguishes recorded cost %s with pricing known %s', (amount, known, expected) => {
+    const spend = { ...digest().spend, estimated_usd: amount, pricing_known: known };
+    expect(buildDigestTiles(digest({ spend })).find((tile) => tile.id === 'spend')?.value).toBe(
+      expected,
+    );
+  });
+
+  it('shows only the empty message when no activity is recorded', async () => {
+    apiMocks.getDigest.mockResolvedValueOnce(inactive());
+    render(() => <PatrolWeeklyDigestCard />);
+    expect(await screen.findByText('Patrol has not run in the last 7 days')).toBeVisible();
+    expect(screen.queryByRole('term')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('keeps recorded approvals separate from current mode and execution', async () => {
+    const current = inactive();
+    current.actions.proposed = 2;
+    current.actions.approved = 1;
+    apiMocks.getDigest.mockResolvedValueOnce(current);
+    render(() => <PatrolWeeklyDigestCard effectiveAutonomyMode="monitor" />);
+    expect(await screen.findByText('Fixes run')).toBeVisible();
+    expect(screen.getByText('0')).toBeVisible();
+    expect(screen.getByText('2 proposed.')).toBeVisible();
+    expect(screen.getByText('1 approved.')).toBeVisible();
+    expect(screen.queryByText(/no fixes were proposed/)).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('keeps keyboard focus on the approval link during automatic refresh', async () => {
+    apiMocks.getDigest
+      .mockResolvedValueOnce(digest())
+      .mockResolvedValueOnce(digest({ actions: { ...digest().actions, pending: 2 } }));
+    render(() => <PatrolWeeklyDigestCard />);
+    (await screen.findByRole('link')).focus();
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(
+      await screen.findByRole('link', { name: '2 fixes waiting for your approval' }),
+    ).toHaveFocus();
+    const pendingOnly = inactive();
+    pendingOnly.actions.pending = 1;
+    apiMocks.getDigest.mockResolvedValueOnce(pendingOnly);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(
+      await screen.findByRole('link', { name: '1 fix waiting for your approval' }),
+    ).toHaveFocus();
+    expect(screen.getAllByRole('term')).toHaveLength(1);
+    apiMocks.getDigest.mockResolvedValueOnce(digest());
+    document.dispatchEvent(new Event('visibilitychange'));
+    await screen.findByText('Patrol runs');
+    expect(screen.getByRole('link')).toHaveFocus();
+  });
+
+  it('treats an empty response as a read failure and keeps the previous digest', async () => {
+    apiMocks.getDigest.mockResolvedValueOnce(digest()).mockResolvedValueOnce(null);
+    render(() => <PatrolWeeklyDigestCard />);
+    await screen.findByText('38');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Showing the last available summary.',
+    );
+    expect(screen.getByText('38')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+  });
+
+  it('identifies retained numbers after a failed refresh and recovers on Retry', async () => {
+    apiMocks.getDigest
+      .mockResolvedValueOnce(digest())
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(digest({ actions: { ...digest().actions, pending: 0 } }));
+    render(() => <PatrolWeeklyDigestCard />);
+    await screen.findByRole('link');
+    fireEvent.click(screen.getByRole('button', { name: /Refresh/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Showing the last available summary.',
+    );
+    expect(screen.getByText('offline')).toBeVisible();
+    expect(screen.getByText('$1.23')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.getByText('38')).toBeVisible();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('withdraws retained data on denial even when an older request succeeds later', async () => {
+    let finish!: (value: PatrolDigest) => void;
+    apiMocks.getDigest
+      .mockResolvedValueOnce(digest())
+      .mockReturnValueOnce(new Promise<PatrolDigest>((resolve) => (finish = resolve)))
+      .mockRejectedValueOnce(Object.assign(new Error('No access'), { status: 403 }));
+    render(() => <PatrolWeeklyDigestCard />);
+    await screen.findByRole('link');
+    document.dispatchEvent(new Event('visibilitychange'));
+    fireEvent.click(screen.getByRole('button', { name: /Refresh/ }));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('link')).toBeNull();
+    finish(digest());
+    await Promise.resolve();
+    expect(screen.getByRole('alert')).toHaveTextContent('No access');
+    expect(screen.queryByText('$1.23')).toBeNull();
   });
 
   it('counts a finding closed by a verified fix as resolved', () => {
@@ -335,7 +540,7 @@ describe('PatrolWeeklyDigestCard', () => {
     });
     expect(investigated({ total: 2, by_outcome: { unknown: 2 } }, 'monitor')?.details).toEqual([]);
     expect(investigated({ total: 0, by_outcome: {} })?.details).toEqual([
-      'No issues needed a closer look.',
+      'No investigations recorded.',
     ]);
   });
 

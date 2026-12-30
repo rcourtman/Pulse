@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "d3a6435939095ff943be3d103ed1f62213358b82",
+  "verified_at": "2026-12-30T20:54:13Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolWeeklyDigestCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolWeeklyDigestCard.tsx": "cb0b3e62d79206d5c5bd09705142ce3adb9b275de7f4d2bdf9d1d11fb8b217ad"
+  },
+  "routes": [
+    "/patrol/activity",
+    "/patrol",
+    "/actions"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Synthetic weekly summaries with new and still-open issues, verified and automatic closures, dismissals, failed runs, unconfirmed fixes and investigation outcomes.",
+    "Complete, partial and empty history, retained approvals without runs, known, partial, sub-cent and unknown spend, watch only and AI disabled.",
+    "Pending, failed, stale and recovered reads, empty responses, unavailable or withdrawn access and overlapping responses in both orders.",
+    "Activity with and without log rows, operator and viewer access, pending decisions with and without recorded policy evidence."
+  ],
+  "interactions": [
+    "Inspected screenshots and accessibility trees on light desktop and tablet and dark touch phone. Checked reading order, focus, wrapping and controls at 320 to 1366 px and 100% to 200% text.",
+    "Used keyboard, pointer and touch to enter Activity, expand findings, filter the log, reload and navigate back.",
+    "Used Refresh and Retry, changed visibility and waited for the one-minute refresh. Checked the run age, stale notices and approval focus as rows changed.",
+    "Followed the approval link to Actions and opened a review. Inspected policy evidence, focused the decision controls without submitting and checked Escape, outside click, Close and focus return."
+  ]
+}

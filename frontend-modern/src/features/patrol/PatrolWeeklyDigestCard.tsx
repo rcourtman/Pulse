@@ -1,5 +1,4 @@
-import { For, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
-import CalendarCheckIcon from 'lucide-solid/icons/calendar-check';
+import { For, Index, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import RefreshIcon from 'lucide-solid/icons/refresh-cw';
 import {
   getPatrolDigest,
@@ -11,14 +10,10 @@ import {
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { isPatrolReadUnavailable } from './patrolReadAccess';
 
-// "This week" answers one question for a paying customer: what did Patrol do
-// for me? Every tile is a rollup the backend already computed from records
-// Pulse keeps (docs/PATROL_WEEKLY_DIGEST.md). The card shows only numbers the
-// reader can act on; forensic detail stays in run history and Actions. The
-// effective Patrol mode is stated once by the page header, so the card only
-// carries mode-aware tile copy and never repeats that sentence.
-
+// The digest rolls up retained records. Open findings, approvals and spend
+// can still exist when no run history is available.
 const REFRESH_INTERVAL_MS = 60_000;
 
 const usdFormatter = new Intl.NumberFormat(undefined, {
@@ -58,8 +53,20 @@ const INVESTIGATION_OUTCOME_COPY: Array<{
 const plural = (count: number, singular: string, pluralForm = `${singular}s`): string =>
   `${count} ${count === 1 ? singular : pluralForm}`;
 
+const formatSpend = ({ calls, pricing_known, estimated_usd }: PatrolDigest['spend']): string => {
+  if (!calls) return usdFormatter.format(0);
+  if (!pricing_known && !estimated_usd) return 'Unknown';
+  const amount =
+    estimated_usd > 0 && estimated_usd < 0.01
+      ? `<${usdFormatter.format(0.01)}`
+      : usdFormatter.format(estimated_usd);
+  return pricing_known ? amount : `${amount} (partial)`;
+};
+
 const formatDigestError = (error: unknown): string =>
-  error instanceof Error ? error.message : 'The weekly summary could not be loaded.';
+  error instanceof Error && error.message
+    ? error.message
+    : 'The weekly summary could not be loaded.';
 
 const formatWindowDate = (iso: string): string => {
   const date = new Date(iso);
@@ -83,11 +90,13 @@ export function describeDigestInvestigationOutcomes(
   return lines;
 }
 
+const openCount = (open: PatrolDigest['findings']['open_by_severity']) =>
+  open.critical + open.warning + open.watch + open.info;
+
 export function describeDigestOpenFindings(digest: PatrolDigest): string {
   const open = digest.findings.open_by_severity;
-  const openTotal = open.critical + open.warning + open.watch + open.info;
-  if (digest.findings.new === 0) return 'Nothing new was raised.';
-  if (openTotal === 0) return 'All of them have since cleared.';
+  const openTotal = openCount(open);
+  if (!openTotal) return digest.findings.new ? 'None still open.' : 'No new issues recorded.';
   const parts: string[] = [];
   if (open.critical > 0) parts.push(`${open.critical} critical`);
   if (open.warning > 0) parts.push(`${open.warning} warning`);
@@ -97,6 +106,7 @@ export function describeDigestOpenFindings(digest: PatrolDigest): string {
 
 interface DigestTile {
   id: string;
+  visible: boolean;
   value: string;
   label: string;
   details: string[];
@@ -112,10 +122,11 @@ export function buildDigestTiles(
   const resolvedMode = effectiveMode ?? digest.mode;
 
   const runDetails = [
-    `${plural(runs.checks, 'check')} across ${plural(runs.resources_covered, 'resource')}.`,
+    runs.checks
+      ? `${plural(runs.checks, 'check')}. Up to ${plural(runs.resources_covered, 'resource')} per run.`
+      : 'No resource checks recorded.',
   ];
   if (alerts.reviewed > 0) runDetails.push(`${plural(alerts.reviewed, 'alert')} looked into.`);
-  if (runs.failed > 0) runDetails.push(`${plural(runs.failed, 'run')} failed.`);
   if (runs.last_run_at) {
     runDetails.push(`Last run ${formatRelativeTime(runs.last_run_at, { now: nowMs })}.`);
   }
@@ -134,23 +145,26 @@ export function buildDigestTiles(
     );
   }
 
-  const investigationDetails = describeDigestInvestigationOutcomes(investigations.by_outcome);
-  if (investigationDetails.length > 0) {
-    investigationDetails[investigationDetails.length - 1] += '.';
-    if (investigationDetails.length > 1) investigationDetails[0] += ',';
-  } else if (investigations.total === 0) {
+  const investigationDetails = describeDigestInvestigationOutcomes(
+    investigations.by_outcome,
+    INVESTIGATION_OUTCOME_COPY.length,
+  ).map((line, index, lines) => line + (index === lines.length - 1 ? '.' : ','));
+  if (investigations.total === 0) {
     // Runs whose outcome has no wording here still happened, so only an empty
     // week may say that nothing was investigated.
     investigationDetails.push(
       resolvedMode === 'monitor'
         ? 'Patrol is watch only, so it reports issues without investigating them.'
-        : 'No issues needed a closer look.',
+        : 'No investigations recorded.',
     );
   }
 
   const actionDetails: string[] = [];
   if (actions.executed > 0) {
     actionDetails.push(`${actions.verified} of ${actions.executed} verified afterwards.`);
+  } else {
+    if (actions.proposed) actionDetails.push(`${actions.proposed} proposed.`);
+    if (actions.approved) actionDetails.push(`${actions.approved} approved.`);
   }
   if (actions.failed > 0) actionDetails.push(`${plural(actions.failed, 'action')} failed.`);
   if (actions.rejected > 0) actionDetails.push(`${actions.rejected} declined by you.`);
@@ -158,7 +172,7 @@ export function buildDigestTiles(
     actionDetails.push(
       resolvedMode === 'monitor'
         ? 'Patrol is watch only, so no fixes were proposed.'
-        : 'No fixes were needed.',
+        : 'No fixes recorded.',
     );
   }
 
@@ -167,10 +181,13 @@ export function buildDigestTiles(
     spendDetails.push('Some calls used a model with no known price.');
   }
 
+  const hasRuns = runs.total > 0;
+  // Keep each row in the same slot so a quiet refresh cannot move the
+  // focused approval link when the other rows disappear or come back.
   return [
-    { id: 'runs', value: String(runs.total), label: 'Patrol runs', details: runDetails },
     {
       id: 'new',
+      visible: hasRuns || findings.new > 0 || openCount(findings.open_by_severity) > 0,
       value: String(findings.new),
       label: 'New issues',
       details: [describeDigestOpenFindings(digest)],
@@ -181,27 +198,46 @@ export function buildDigestTiles(
     },
     {
       id: 'resolved',
+      visible: hasRuns || findings.resolved + findings.dismissed + findings.suppressed > 0,
       value: String(findings.resolved),
       label: 'Issues resolved',
       details: resolvedDetails,
-      tone: findings.resolved > 0 ? 'positive' : 'default',
+      tone:
+        runs.checks > 0 &&
+        fixed > 0 &&
+        fixed === findings.resolved &&
+        digest.window.history_complete &&
+        !runs.failed &&
+        !actions.failed
+          ? 'positive'
+          : 'default',
+    },
+    {
+      id: 'actions',
+      visible: hasRuns || Object.values(actions).some((count) => count > 0),
+      value: String(actions.executed),
+      label: 'Fixes run',
+      details: actionDetails,
+      tone: actions.pending || actions.failed ? 'attention' : 'default',
     },
     {
       id: 'investigated',
+      visible: hasRuns || investigations.total > 0,
       value: String(investigations.total),
       label: 'Investigated',
       details: investigationDetails,
     },
     {
-      id: 'actions',
-      value: String(actions.executed),
-      label: 'Fixes run',
-      details: actionDetails,
-      tone: actions.pending > 0 ? 'attention' : actions.executed > 0 ? 'positive' : 'default',
+      id: 'runs',
+      visible: hasRuns,
+      value: String(runs.total),
+      label: 'Patrol runs',
+      details: runDetails,
     },
     {
       id: 'spend',
-      value: spend.calls > 0 ? usdFormatter.format(spend.estimated_usd) : usdFormatter.format(0),
+      visible: hasRuns || spend.calls > 0,
+      value: formatSpend(spend),
       label: 'Estimated spend',
       details: spendDetails,
     },
@@ -216,32 +252,41 @@ export function PatrolWeeklyDigestCard(
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal('');
 
+  let latest = 0;
+  let initial = true;
   const load = async (quiet = false) => {
+    const request = ++latest;
     if (!quiet) setLoading(true);
     try {
-      setDigest(await getPatrolDigest(PATROL_DIGEST_DEFAULT_DAYS));
+      const current = await getPatrolDigest(PATROL_DIGEST_DEFAULT_DAYS);
+      if (request !== latest) return;
+      if (!current) throw new Error('Pulse returned an empty summary.');
+      setDigest(current);
       setError('');
     } catch (cause) {
+      if (request !== latest) return;
+      if (isPatrolReadUnavailable(cause)) setDigest(null);
       setError(formatDigestError(cause));
     } finally {
-      if (!quiet) setLoading(false);
+      if (request === latest) {
+        setLoading(false);
+        if (initial) {
+          initial = false;
+          props.onInitialLoad?.();
+        }
+      }
     }
   };
 
   onMount(() => {
-    let disposed = false;
-    onCleanup(() => {
-      disposed = true;
-    });
-    void load().then(() => {
-      if (!disposed) props.onInitialLoad?.();
-    });
+    void load();
     const refresh = () => {
       if (document.visibilityState === 'visible') void load(true);
     };
     const timer = window.setInterval(refresh, REFRESH_INTERVAL_MS);
     document.addEventListener('visibilitychange', refresh);
     onCleanup(() => {
+      latest++;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     });
@@ -250,11 +295,11 @@ export function PatrolWeeklyDigestCard(
   const windowLabel = createMemo(() => {
     const current = digest();
     if (!current) return `Last ${PATROL_DIGEST_DEFAULT_DAYS} days`;
-    if (!current.window.history_complete && current.window.history_since) {
-      const since = formatWindowDate(current.window.history_since);
+    if (!current.window.history_complete) {
+      const since = current.window.history_since && formatWindowDate(current.window.history_since);
       return since
-        ? `Since ${since} (older runs are no longer kept)`
-        : `Last ${current.window.days} days`;
+        ? `Last ${current.window.days} days. Runs since ${since} (older runs are no longer kept)`
+        : `Last ${current.window.days} days (partial run history)`;
     }
     return `Last ${current.window.days} days`;
   });
@@ -265,24 +310,38 @@ export function PatrolWeeklyDigestCard(
   });
 
   const pendingCount = createMemo(() => digest()?.actions.pending ?? 0);
-  const hasRuns = createMemo(() => (digest()?.runs.total ?? 0) > 0);
+  const failedRuns = () => digest()?.runs.failed ?? 0;
+  const emptyHistory = () => {
+    const current = digest();
+    if (!current || current.runs.total) return '';
+    return current.window.history_complete
+      ? `Patrol has not run in the last ${current.window.days} days`
+      : 'No runs in the available history.';
+  };
 
   return (
     <section
-      class="overflow-hidden rounded-lg border border-border bg-surface"
+      class="@container overflow-hidden rounded-lg border border-border bg-surface wrap-anywhere"
       aria-labelledby="patrol-weekly-digest-title"
     >
-      <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-5">
+      <div class="flex items-center justify-between gap-3 border-b border-border bg-surface-alt px-3 py-2 sm:px-4">
         <div>
-          <h2 id="patrol-weekly-digest-title" class="text-base font-semibold text-base-content">
+          <h2 id="patrol-weekly-digest-title" class="text-sm font-semibold text-base-content">
             AI checks this week
           </h2>
-          <p class="mt-1 max-w-3xl text-sm leading-5 text-muted">{windowLabel()}.</p>
+          <p class="text-xs leading-5 text-muted">
+            {windowLabel()}.{' '}
+            <Show when={failedRuns() > 0}>
+              <span class="font-medium text-amber-700 dark:text-amber-300">
+                {plural(failedRuns(), 'run')} failed.
+              </span>
+            </Show>
+          </p>
         </div>
         <Button
           variant="secondary"
           size="sm"
-          class="min-h-11 gap-1.5 sm:min-h-0"
+          class="min-h-11 min-w-11 shrink-0 gap-1.5 sm:min-h-0 sm:min-w-0"
           onClick={() => void load()}
           disabled={loading()}
           aria-label="Refresh this week's summary"
@@ -300,10 +359,14 @@ export function PatrolWeeklyDigestCard(
           {(message) => (
             <div
               role="alert"
-              class="m-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-800/60 dark:bg-red-950/30 dark:text-red-200"
+              class="m-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800/60 dark:bg-red-950/30 dark:text-red-200"
             >
-              <div class="min-w-0 flex-1">
-                <p class="font-semibold">This week's summary is unavailable</p>
+              <div class="min-w-0 flex-[1_1_13rem]">
+                <p class="font-semibold">
+                  {digest()
+                    ? 'Refresh failed. Showing the last available summary.'
+                    : "This week's summary is unavailable"}
+                </p>
                 <p class="mt-1 text-xs leading-5">{message()}</p>
               </div>
               <Button
@@ -319,76 +382,56 @@ export function PatrolWeeklyDigestCard(
           )}
         </Show>
 
-        <Show
-          when={!loading() || digest()}
-          fallback={
-            <p role="status" class="px-4 py-8 text-center text-sm text-muted">
-              Adding up this week…
-            </p>
-          }
-        >
-          <Show when={digest()}>
-            {(current) => (
-              <Show
-                when={hasRuns()}
-                fallback={
-                  <div class="flex min-h-24 items-start gap-3 px-4 py-4 sm:px-5">
-                    <CalendarCheckIcon
-                      class="mt-0.5 h-5 w-5 shrink-0 text-muted"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <h3 class="text-sm font-semibold text-base-content">
-                        Patrol has not run in the last {current().window.days} days
-                      </h3>
-                      <p class="mt-1 text-xs leading-5 text-muted">
-                        Once Patrol runs, this card adds up what it checked, found, fixed, and cost
-                        you.
-                      </p>
-                    </div>
-                  </div>
-                }
-              >
-                <dl class="grid divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-3 sm:[&>*:nth-child(2n+1)]:border-l-0 xl:[&>*:nth-child(2n+1)]:border-l xl:[&>*:nth-child(3n+1)]:border-l-0 sm:[&>*:nth-child(n+3)]:border-t xl:[&>*:nth-child(n+3)]:border-t-0 xl:[&>*:nth-child(n+4)]:border-t">
-                  <For each={tiles()}>
-                    {(tile) => (
-                      <div class="px-4 py-4 sm:px-5" data-digest-tile={tile.id}>
-                        <dt class="text-xs font-semibold uppercase tracking-wide text-muted">
-                          {tile.label}
-                        </dt>
-                        <dd
-                          class={`mt-1 text-2xl font-semibold tabular-nums ${
-                            tile.tone === 'attention'
-                              ? 'text-amber-700 dark:text-amber-300'
-                              : tile.tone === 'positive'
-                                ? 'text-emerald-700 dark:text-emerald-300'
-                                : 'text-base-content'
-                          }`}
-                        >
-                          {tile.value}
-                        </dd>
-                        <dd class="mt-1 text-xs leading-5 text-muted">
-                          <For each={tile.details}>
-                            {(line) => <span class="block">{line}</span>}
-                          </For>
-                          <Show when={tile.id === 'actions' && pendingCount() > 0}>
-                            <ButtonLink
-                              href="/actions"
-                              variant="secondary"
-                              size="sm"
-                              class="mt-2 min-h-11 sm:min-h-0"
-                            >
-                              {plural(pendingCount(), 'fix')} waiting for your approval
-                            </ButtonLink>
-                          </Show>
-                        </dd>
-                      </div>
-                    )}
-                  </For>
-                </dl>
-              </Show>
-            )}
-          </Show>
+        <Show when={loading() && !digest()}>
+          <p role="status" class="px-4 py-8 text-center text-sm text-muted">
+            Adding up this week…
+          </p>
+        </Show>
+        <Show when={emptyHistory()}>
+          {(message) => <p class="px-3 py-3 text-sm text-muted sm:px-4">{message()}</p>}
+        </Show>
+        <Show when={tiles().some((tile) => tile.visible)}>
+          <dl class="divide-y divide-border">
+            <Index each={tiles()}>
+              {(tile) => (
+                <div
+                  hidden={!tile().visible}
+                  class="flex flex-wrap items-baseline justify-between gap-x-3 px-3 py-2 sm:px-4 @xl:grid @xl:grid-cols-[8rem_6rem_minmax(0,1fr)]"
+                  data-digest-tile={tile().id}
+                >
+                  <Show when={tile().visible}>
+                    <dt class="text-sm font-medium text-base-content">{tile().label}</dt>
+                    <dd
+                      class={`text-sm font-semibold tabular-nums ${
+                        tile().tone === 'attention'
+                          ? 'text-amber-700 dark:text-amber-300'
+                          : tile().tone === 'positive' && !error()
+                            ? 'text-emerald-700 dark:text-emerald-300'
+                            : 'text-base-content'
+                      }`}
+                    >
+                      {tile().value}
+                    </dd>
+                    <dd class="min-w-0 basis-full text-xs leading-5 text-muted @xl:text-sm">
+                      <For each={tile().details}>{(line) => <span>{line} </span>}</For>
+                      <Show when={tile().id === 'actions' && pendingCount() > 0}>
+                        <div>
+                          <ButtonLink
+                            href="/actions"
+                            variant="secondary"
+                            size="sm"
+                            class="mt-1 min-h-11 max-w-full whitespace-normal sm:min-h-0"
+                          >
+                            {plural(pendingCount(), 'fix', 'fixes')} waiting for your approval
+                          </ButtonLink>
+                        </div>
+                      </Show>
+                    </dd>
+                  </Show>
+                </div>
+              )}
+            </Index>
+          </dl>
         </Show>
       </div>
     </section>
