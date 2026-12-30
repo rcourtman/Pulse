@@ -867,8 +867,22 @@ class WorkflowTest(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=SUBPROCESS_WORKERS) as pool:
             pr_outcomes = list(pool.map(run_pr_case, pr_jobs))
 
+        spec = importlib.util.spec_from_file_location('four_way_rest_shard', SHARD)
+        shard_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(shard_mod)
+        for package in runner.PACKAGES:
+            self.assertEqual(
+                sorted(shard_mod.slice_index(package, part, 4) for part in range(4)),
+                [0, 1, 2, 3],
+            )
+            self.assertEqual(
+                [shard_mod.slice_index(package, part, 2) for part in range(2)],
+                [0, 1],
+            )
+
         all_ordinary = []
-        selected = {package: [] for package in runner.PACKAGES}
+        selected_by_slice = {package: {} for package in runner.PACKAGES}
+        listed_by_package = {}
         for tag, output, result in pr_outcomes:
             if tag == 'failed':
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -878,14 +892,18 @@ class WorkflowTest(unittest.TestCase):
             artifacts = output / 'backend-slices'
             receipt = json.loads((artifacts / 'ordinary-packages.json').read_text())
             self.assertTrue(receipt['collection_complete'])
-            all_ordinary.extend(name for name in receipt['planned_packages'] if name not in selected)
-            for package, roots in selected.items():
+            all_ordinary.extend(name for name in receipt['planned_packages'] if name not in selected_by_slice)
+            for package, by_slice in selected_by_slice.items():
                 directory = artifacts / package.split('/')[-1]
                 observation = json.loads((directory / 'receipt.json').read_text())
-                self.assertEqual((observation['index'], observation['count']), (part, 4))
-                roots.extend((directory / 'selected.tests').read_text().splitlines())
-                if part == 3:
-                    self.assertEqual(roots, (directory / 'listed.tests').read_text().splitlines())
+                expected_slice = shard_mod.slice_index(package, part, 4)
+                self.assertEqual((observation['index'], observation['count']), (expected_slice, 4))
+                self.assertNotIn(expected_slice, by_slice)
+                by_slice[expected_slice] = (directory / 'selected.tests').read_text().splitlines()
+                listed_by_package[package] = (directory / 'listed.tests').read_text().splitlines()
+        for package, by_slice in selected_by_slice.items():
+            reassembled = [root for idx in range(4) for root in by_slice[idx]]
+            self.assertEqual(reassembled, listed_by_package[package])
         self.assertCountEqual(
             all_ordinary,
             [n for n in names if n not in {runner.MODULE + p for p in ('internal/notifications', 'pkg/metrics')}],

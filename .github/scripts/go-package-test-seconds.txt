@@ -4,15 +4,16 @@
 # for 2-way/3-way and one-worker release queues. Fixed offsets are relative
 # to the lightest sliced lane in each calibrated layout (4-way includes
 # monitoring, installtests, notifications, and metrics).
-# Fixed offsets updated 30 Dec 2026 (4-way: 590.52/560.52/490.62/609.26s,
-# offsets 99.906/69.909/0.000/118.650; 3-way: 590.96/593.94/615.94s,
+# Fixed offsets updated 30 Dec 2026 (4-way cross-paired from post-#7877 runs
+# 52696484707 & 52702075442: 617.95/572.90/595.45/534.30s,
+# offsets 83.650/38.600/61.150/0.000; 3-way: 590.96/593.94/615.94s,
 # offsets 0.000/2.980/24.979; 2-way: 890.77/910.06s,
 # offsets 0.000/19.287).
 # The source list still defines coverage; unmeasured packages use the default.
 DEFAULT_WEIGHT 1.082
 REST_SHARD_FIXED_SECONDS 0.000 19.287
 REST_SHARD_FIXED_SECONDS_3 0.000 2.980 24.979
-REST_SHARD_FIXED_SECONDS_4 99.906 69.909 0.000 118.650
+REST_SHARD_FIXED_SECONDS_4 83.650 38.600 61.150 0.000
 github.com/rcourtman/pulse-go-rewrite/cmd/hashpw 37.702
 github.com/rcourtman/pulse-go-rewrite/cmd/pulse 7.947
 github.com/rcourtman/pulse-go-rewrite/cmd/pulse-agent 66.410
