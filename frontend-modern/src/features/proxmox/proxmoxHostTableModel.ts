@@ -135,7 +135,7 @@ const PROXMOX_HOST_TABLE_COLUMNS: ProxmoxHostTableColumn[] = [
   { id: 'temp', label: 'Temp', kind: 'numeric-value' },
   { id: 'uptime', label: 'Uptime', kind: 'numeric-value' },
   { id: 'vms', label: 'VMs', kind: 'numeric-value' },
-  { id: 'cts', label: 'CTs', kind: 'numeric-value' },
+  { id: 'cts', label: 'LXCs', kind: 'numeric-value' },
   { id: 'cluster', label: 'Cluster', kind: 'text' },
 ];
 
