@@ -713,10 +713,10 @@ disk whenever a disk location has room. The updater that runs is the one in
 the version you are updating from, so an update started from an earlier
 version can still use `/tmp`.
 
-Community archives after v6.11.0 are about a fifth of their earlier size, because
-they carry the agent for the server's own platform only. That makes this stall
-much less likely, also when an older version starts the update. Pulse Pro
-archives still bundle the agents for every platform.
+Community archives from v6.12.0 on, and Pulse Pro archives from v6.13.0 on, are about
+a fifth of their earlier size, because they carry the agent for the server's own
+platform only. That makes this stall much less likely, also when an older version
+starts the update.
 
 1. **Check running state first.** After stopping the stalled attempt and
    regaining shell access, check `systemctl is-active pulse` and the running
