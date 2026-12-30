@@ -5924,13 +5924,17 @@ start_pulse() {
     if [[ "$PULSE_WAS_ACTIVE" == "true" ]]; then
         # Preserve the existing bounded retry only for an update that stopped
         # a running Pulse. Fresh/prior-stopped installs still require readback.
-        ensure_pulse_running_after_update || return 1
+        if ! ensure_pulse_running_after_update; then
+            stop_failed_release_for_updater
+            return 1
+        fi
     elif ! wait_for_service_active "$SERVICE_NAME" 20; then
         print_error "Could not confirm Pulse is active; installation is incomplete"
         print_info "Installed files and configuration have been retained; check the service before retrying:"
         print_info "  systemctl status $SERVICE_NAME"
         print_info "  journalctl -u $SERVICE_NAME -n 50"
         explain_service_failure
+        stop_failed_release_for_updater
         return 1
     fi
 
@@ -5938,11 +5942,24 @@ start_pulse() {
         print_error "Pulse is installed but stops as soon as it starts"
         print_info "See why:  journalctl -u $SERVICE_NAME -n 50"
         explain_service_failure
+        stop_failed_release_for_updater
         return 1
     fi
 
     print_success "Pulse started successfully"
     return 0
+}
+
+# The automatic updater puts the previous version back when this installer fails.
+# The updaters in v6.11.1 and earlier only do that once systemd calls the service
+# inactive. They give up on "failed" or a restart loop and leave Pulse down, and
+# the updater already on the machine runs the first update. Only it starts the
+# installer from this file name without PULSE_AUTO_UPDATE_DEST. For everyone else
+# systemd keeps trying, because the cause may clear on its own.
+stop_failed_release_for_updater() {
+    [[ "${0##*/}" == pulse-update-installer.* && -z "${PULSE_AUTO_UPDATE_DEST:-}" ]] || return 0
+    timeout -k 1 "$SERVICE_STOP_WAIT_SECONDS" systemctl stop "$SERVICE_NAME" 2>/dev/null || return 0
+    timeout -k 1 5 systemctl reset-failed "$SERVICE_NAME" 2>/dev/null || true
 }
 
 # systemd calls a service active the moment its process exists, so a server that
