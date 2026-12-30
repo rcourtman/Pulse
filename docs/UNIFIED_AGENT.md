@@ -1844,7 +1844,8 @@ run or full configuration export is required to ask for help.
 
 ### Agents on a different platform from the Pulse server
 
-A Community or Pulse Pro server installed on Linux carries the agent for its own platform. It
+A server installed on Linux carries the agent for its own platform only. For Pulse Pro
+this starts with v6.13.0: earlier Pro downloads include every agent. The server
 fetches agents for other platforms from the matching GitHub release when they are
 needed. If it cannot reach GitHub, the installer and the agent's log say that the
 Pulse server has no usable copy of the agent.
