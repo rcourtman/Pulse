@@ -472,14 +472,15 @@ test.describe('Alert operator qualification', () => {
     await expect(deferred).toHaveCount(0);
     await expect(sent).toBeVisible();
 
-    // A pending retry keeps the failure visible; only a healthy held read
-    // restores that source's rows and clears its warning.
+    // Announce the retry once in place of the previous failure. Only a
+    // successful read can bring back the deferred entries.
     heldEventsStatus = 200;
     heldEventsBarrier = new Promise<void>((resolve) => { releaseHeldEvents = resolve; });
     await refresh.focus();
     await page.keyboard.press('Enter');
     await expect(heldLoading).toBeVisible();
-    await expect(heldWarning).toBeVisible();
+    await expect(activity.getByRole('status')).toHaveCount(1);
+    await expect(activity.getByRole('alert')).toHaveCount(0);
     await expect(deferred).toHaveCount(0);
     await expect(sent).toBeVisible();
     await expect(refresh).toBeEnabled();
