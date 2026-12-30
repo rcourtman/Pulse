@@ -235,7 +235,7 @@ func TestMovedAlertCloseRendersHonestlyOnEveryChannel(t *testing.T) {
 	t.Run("ordinary recovery keeps its wording and visuals", func(t *testing.T) {
 		plain := movedNodeMemoryAlert()
 		plain.Resolution = nil
-		if got := resolvedAlertMessage(plain); got != "Memory alert for pve1 has cleared" {
+		if got, named := resolvedAlertMessage(plain); !named || got != "Memory alert for pve1 has cleared" {
 			t.Fatalf("resolvedAlertMessage() = %q", got)
 		}
 		if title, _, _ := buildResolvedNotificationContent([]*alerts.Alert{plain}, time.Now(), ""); title != "Pulse alert resolved: pve1" {

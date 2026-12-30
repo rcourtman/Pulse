@@ -79,6 +79,10 @@ type WebhookPayloadData struct {
 	// was not a recovery (an alert that moved to a linked Pulse agent), so
 	// templates can drop recovery colours and check marks.
 	NotRecovered bool
+	// The standard recovery sentence already identifies the resource and node.
+	MessageNamesResource bool `json:"-"`
+	// The default metric message already gives the type and current value.
+	MessageShowsReading bool `json:"-"`
 
 	// Tenant identity (multi-tenant orgs and MSP client runtimes).
 	// Empty on plain single-tenant installs.
@@ -92,6 +96,11 @@ type WebhookPayloadData struct {
 	Alerts       []*alerts.Alert // For grouped alerts
 	ChatID       string          // For Telegram webhooks
 	Mention      string          // Platform-specific mention text
+}
+
+// DetailNode is the separate host label in human-readable built-in messages.
+func (d WebhookPayloadData) DetailNode() string {
+	return distinctAlertNode(d.ResourceName, d.Node)
 }
 
 func canonicalWebhookConfigForEnhanced(webhook EnhancedWebhookConfig) WebhookConfig {
@@ -171,6 +180,9 @@ func (n *NotificationManager) prepareEnhancedWebhookExecution(webhook EnhancedWe
 	canonical, data, err = n.prepareWebhookDeliveryContext(canonical, data)
 	if err != nil {
 		return webhook, nil, fmt.Errorf("prepare enhanced webhook context: %w", err)
+	}
+	if canonical.Service == "ntfy" {
+		canonical = withNtfyAlertHeaders(canonical, []*alerts.Alert{alert})
 	}
 	webhook.WebhookConfig = canonical
 
@@ -552,11 +564,6 @@ func (n *NotificationManager) TestEnhancedWebhook(webhook EnhancedWebhookConfig)
 	webhook, payload, err := n.prepareEnhancedWebhookExecution(webhook, testAlert)
 	if err != nil {
 		return 0, "", err
-	}
-
-	if webhook.Service == "ntfy" {
-		canonical := withNtfyAlertHeaders(canonicalWebhookConfigForEnhanced(webhook), []*alerts.Alert{testAlert})
-		webhook.Headers = canonical.Headers
 	}
 
 	result, err := n.executeEnhancedWebhookRequest(webhook, payload, WebhookTestTimeout, "Pulse-Monitoring/2.0 (Test)", webhookEventID(testAlert.ID, "alert"))

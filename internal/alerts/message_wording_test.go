@@ -73,3 +73,35 @@ func TestDockerAlertsAvoidRawStatesAndLongHourCounts(t *testing.T) {
 	}
 	t.Fatal("no update alert")
 }
+
+func TestDefaultMetricReadingRequiresTheWholeCurrentMessage(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		resource, kind, reading string
+	}{
+		{"agent", "cpu", "Agent CPU at 96.0%"},
+		{"node", "disk", "Node disk at 96.0%"},
+		{"vm", "diskRead", "VM disk read at 96.0 MB/s"},
+		{"agent", "temperature", "Agent temperature at 96.0°C"},
+	} {
+		a := &Alert{
+			Type: tc.kind, Value: 96, Message: tc.reading,
+			Metadata: map[string]interface{}{"resourceType": tc.resource},
+		}
+		if a.DefaultMetricReading(false) != tc.reading || a.DefaultMetricReading(true) != "" {
+			t.Errorf("firing message %q", a.Message)
+		}
+		a.Message = "Resolved: " + tc.reading
+		if a.DefaultMetricReading(true) != tc.reading || a.DefaultMetricReading(false) != "" {
+			t.Errorf("recovery message %q", a.Message)
+		}
+		a.Message = tc.reading + " during backup"
+		if a.DefaultMetricReading(false) != "" {
+			t.Errorf("lost context in %q", a.Message)
+		}
+		a.Message, a.Value = tc.reading, 90
+		if a.DefaultMetricReading(false) != "" {
+			t.Errorf("accepted a different reading for %q", a.Message)
+		}
+	}
+}

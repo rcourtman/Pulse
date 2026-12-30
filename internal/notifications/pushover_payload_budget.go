@@ -52,25 +52,39 @@ func pushoverGroupedResolvedMessage(verb string, total int, entries []string, me
 	return fitGroupedResolvedEntries(verb, total, entries, messageBudget, pushoverGroupedOmissionBuffer, utf8.RuneCountInString)
 }
 
+func writePushoverIdentity(b *strings.Builder, data WebhookPayloadData) {
+	b.WriteString("• Resource: ")
+	b.WriteString(data.ResourceName)
+	b.WriteByte('\n')
+	if node := data.DetailNode(); node != "" {
+		b.WriteString("• Node: ")
+		b.WriteString(node)
+		b.WriteByte('\n')
+	}
+}
+
 // pushoverBuiltInFiringDetailsLen returns the exact rune count of the details
 // block appended after {{.Message}} in the built-in Pushover firing template.
 func pushoverBuiltInFiringDetailsLen(data WebhookPayloadData) int {
 	var b strings.Builder
-	b.WriteString("\n\n• Resource: ")
-	b.WriteString(data.ResourceName)
-	if data.Node != "" {
-		b.WriteString("\n• Node: ")
-		b.WriteString(data.Node)
+	b.WriteString("\n\n")
+	writePushoverIdentity(&b, data)
+	if !data.MessageShowsReading {
+		b.WriteString("• Type: ")
+		b.WriteString(alertTypeDisplay(data.Type))
+		b.WriteByte('\n')
+		if data.HasReading {
+			b.WriteString("• Value: ")
+			b.WriteString(data.ValueFormatted)
+			b.WriteByte('\n')
+		}
 	}
-	b.WriteString("\n• Type: ")
-	b.WriteString(alertTypeDisplay(data.Type))
 	if data.HasReading {
-		b.WriteString("\n• Value: ")
-		b.WriteString(data.ValueFormatted)
-		b.WriteString("\n• Threshold: ")
+		b.WriteString("• Threshold: ")
 		b.WriteString(data.ThresholdFormatted)
+		b.WriteByte('\n')
 	}
-	b.WriteString("\n• Duration: ")
+	b.WriteString("• Duration: ")
 	b.WriteString(data.Duration)
 	return utf8.RuneCountInString(b.String())
 }
@@ -81,15 +95,13 @@ func pushoverBuiltInResolvedDetailsLen(data WebhookPayloadData) int {
 	var b strings.Builder
 	b.WriteString("\n\n")
 	if data.AlertCount <= 1 {
-		b.WriteString("• Resource: ")
-		b.WriteString(data.ResourceName)
-		if data.Node != "" {
-			b.WriteString("\n• Node: ")
-			b.WriteString(data.Node)
+		if !data.MessageNamesResource {
+			writePushoverIdentity(&b, data)
+			b.WriteString("• Type: ")
+			b.WriteString(alertTypeDisplay(data.Type))
+			b.WriteByte('\n')
 		}
-		b.WriteString("\n• Type: ")
-		b.WriteString(alertTypeDisplay(data.Type))
-		b.WriteString("\n• Duration: ")
+		b.WriteString("• Duration: ")
 		b.WriteString(data.Duration)
 		b.WriteString("\n")
 	}

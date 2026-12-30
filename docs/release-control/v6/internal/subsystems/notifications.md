@@ -792,6 +792,11 @@ persistent recovery groups retain their original deadline across a policy edit.
 Grouped provider payloads must retain
 every alert, while live ntfy firing deliveries and webhook tests share the same
 severity-derived title, priority, and tags.
+For a single ntfy firing the title carries the severity. Both direct and
+test sends prepare that header with the same helper as queued delivery.
+`TestPrepareEnhancedWebhookExecution_NtfyRendersBuiltinPresetTemplate` checks
+the request at a local receiver. `TestGetWebhookTemplates_PayloadTemplatesHaveRequiredFields`
+checks the rendered level, resource, type and a distinct host across presets.
 Email rendering treats `patrol_finding` as a finding rather than a numeric
 threshold alert. Single and grouped HTML/text bodies show the finding message
 and optional category, omit meaningless zero-value metrics, preserve mixed
@@ -2306,8 +2311,26 @@ host alongside it when they differ; absent node identity is `unknown host`,
 never an inferred connection/instance. An empty resource name falls back to its
 resource ID, then `Unknown resource`. Each supplied label/type is bounded to
 48 UTF-8 bytes, with visible truncation; controls/whitespace become spaces.
-Full body identities remain unchanged. Subjects are hints, not globally unique
-resource keys or proof of current host identity.
+Bodies keep full identities. A subject alone cannot uniquely identify
+the resource or establish its current host.
+
+In a built-in human-readable body, show a separate node only for a
+different host. Ordinary webhook recovery text already includes the
+resource and its host. A handover or package message supplies its own
+text and still needs the identity fields. Keep service titles and group
+headings, raw node fields, custom templates and structured payloads
+intact. The Pushover message budget counts the same fields the template
+renders. HTML messages wrap long identifiers. The group reserves space
+for readings, levels and times, even next to an unbroken name. On narrow
+screens the resource spans a full row above them. Link recovery names
+to the same history entries as the plain text. Keep a configured footer
+in both parts of the message. The awkward and grouped receiver checks
+render the delivered HTML for both a firing and its recovery. See `TestNotificationBodyNamesTheMachineOnce`,
+`TestNotificationBodyKeepsSeparateHostAndTemplateData` and
+`TestPushoverDetailLengthMatchesRenderedIdentity`.
+If the whole message is the standard reading, show the metric and
+value once and keep the threshold. A custom explanation still gets its
+separate fields. See `TestNotificationBodyShowsTheStandardReadingOnce`.
 
 Email-only recovery subjects carry the same bounded identity while preserving
 single resolved/moved and batch resolved wording. Occurrence threading,

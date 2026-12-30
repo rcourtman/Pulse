@@ -3,8 +3,6 @@ package notifications
 import (
 	"errors"
 	"fmt"
-	"html"
-	"strings"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rs/zerolog/log"
@@ -43,19 +41,11 @@ func (n *NotificationManager) sendAlertEmail(job notificationDeliveryJob) error 
 	publicURL := n.GetPublicURL()
 	var subject, htmlBody, textBody string
 	if job.Event == eventResolved {
-		subject, htmlBody, textBody = buildResolvedNotificationContent(job.Alerts, job.ResolvedAt, publicURL)
+		subject, htmlBody, textBody = resolvedContentWithBranding(job.Alerts, job.ResolvedAt, publicURL, branding)
 		if subject == "" && textBody == "" {
 			return FailfWithClass(NotificationFailureConfiguration, "failed to build resolved email content")
 		}
 		job.Alerts = compactAlerts(job.Alerts)
-		if branding.FooterNote != "" {
-			if !strings.HasSuffix(textBody, "\n") {
-				textBody += "\n"
-			}
-			textBody += branding.FooterNote + "\n"
-			htmlBody = "<pre style=\"font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \\\"Liberation Mono\\\", \\\"Courier New\\\", monospace\">" +
-				html.EscapeString(textBody) + "</pre>"
-		}
 		subject = resolvedEmailSubjectWithBranding(job.Alerts, branding)
 	} else {
 		job.Alerts = compactAlerts(job.Alerts)

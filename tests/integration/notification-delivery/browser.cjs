@@ -1,11 +1,74 @@
 const fs = require('fs');
 const assert = require('node:assert/strict');
 
+// Read the HTML that passed through SMTP, with scripting and requests disabled.
+// Checking only the page width misses text clipped inside an email container.
+async function checkEmailBodies(browser, messages, sizes, scenario) {
+  assert.equal(messages.length, 2, 'expected an alert email and its recovery');
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    await context.route('**/*', (route) => route.abort());
+    const reader = await context.newPage();
+    for (const [index, html] of messages.entries()) {
+      await reader.setContent(html);
+      const contents = await reader.locator('body').innerText();
+      const expected = scenario === 'group' ? 4 : 1;
+      const reading = index === 0 ? '96.0%' : '12.0%';
+      assert.equal(contents.split(reading).length - 1, expected);
+      assert.equal(contents.split('CPU').length - 1, expected);
+      assert.equal(contents.split('80%').length - 1, expected);
+      if (scenario === 'awkward') {
+        assert.match(contents, /Contact <Ops> & confirm/);
+      }
+      if (index === 1) {
+        const links = reader.locator('a[href*="/alerts/history?alert="]');
+        assert.match(contents, /Resolved/);
+        assert.equal(await links.count(), expected);
+        for (const link of await links.all()) {
+          const href = new URL(await link.getAttribute('href'));
+          const resource = (await link.innerText()).split(' ')[0];
+          const id = scenario === 'group' ? resource.slice(0, 'batch-000'.length) : resource;
+          assert.equal(href.searchParams.get('alert'), 'agent:' + id + '::metric-threshold:cpu');
+        }
+        assert.doesNotMatch(contents, /https?:\/\//);
+      }
+      if (index === 0 && (await reader.locator('.alerts-table').count())) {
+        assert.match(contents, /Alert at 80%/);
+      }
+      for (const [width, height] of [...sizes, [601, 900]]) {
+        await reader.setViewportSize({ width, height });
+        const clipped = await reader.evaluate(() =>
+          [document.documentElement, ...document.body.querySelectorAll('*')]
+            .filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
+            .map((el) => el.className || el.tagName),
+        );
+        assert.deepEqual(clipped, [], 'email ' + (index + 1) + ' clipped at ' + width + 'px');
+        // A long resource can leave the other columns a letter wide
+        // without overflowing. Measure the rendered words and readings.
+        const table = reader.locator('.alerts-table');
+        const labels = table.locator('th, td:nth-child(2) div, td:nth-child(3) div');
+        const split = await labels.evaluateAll((cells) =>
+          cells
+            .filter((cell) => {
+              const range = document.createRange();
+              range.selectNodeContents(cell);
+              return range.getClientRects().length > 1;
+            })
+            .map((cell) => cell.innerText),
+        );
+        assert.deepEqual(split, [], 'grouped email split a label or reading at ' + width + 'px');
+      }
+    }
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   const { chromium } = require('playwright');
   const [dir, label, mode] = process.argv.slice(2);
   const scenario = require('node:path').basename(dir);
-  const [url, user, password] = JSON.parse(fs.readFileSync(0, 'utf8'));
+  const [url, user, password, emailBodies] = JSON.parse(fs.readFileSync(0, 'utf8'));
   const evidence = {};
   const browser = await chromium.launch({
     headless: true,
@@ -210,6 +273,7 @@ async function main() {
     );
   }
   try {
+    if (emailBodies) await checkEmailBodies(browser, emailBodies, overviewSizes, scenario);
     await page.goto('/login');
     await page.locator('[name=username]').fill(user);
     await page.locator('[name=password]').fill(password);

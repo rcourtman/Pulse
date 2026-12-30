@@ -577,7 +577,8 @@ func (n webhookDelivery) sendResolvedWebhook(webhook WebhookConfig, alertList []
 	data.ResolvedAt = resolvedAt.Format(time.RFC3339)
 	data.ResolvedAtISO = resolvedAt.Format(time.RFC3339)
 	data.Duration = formatWebhookDuration(resolvedAt.Sub(alert.StartTime))
-	data.Message = resolvedAlertMessage(alert)
+	data.Message, data.MessageNamesResource = resolvedAlertMessage(alert)
+	data.MessageShowsReading = false
 	data.NotRecovered = resolvedAlertsIncludeNotRecovered(alertList)
 	data.AlertCount = len(alertList)
 	data.Alerts = alertList
@@ -596,6 +597,7 @@ func (n webhookDelivery) sendResolvedWebhook(webhook WebhookConfig, alertList []
 	}
 
 	if len(alertList) > 1 {
+		data.MessageNamesResource = false
 		names := make([]string, 0, len(alertList))
 		for _, a := range alertList {
 			if a != nil {
@@ -693,7 +695,8 @@ func (n webhookDelivery) sendResolvedWebhookNtfy(webhook WebhookConfig, alertLis
 			title = fmt.Sprintf("%s: %s", strings.ToUpper(resolvedAlertVerb(a)), a.ResourceName)
 			body.WriteString(summary)
 		} else {
-			fmt.Fprintf(&body, "Resolved: %s", resolvedAlertMessage(a))
+			message, _ := resolvedAlertMessage(a)
+			body.WriteString("Resolved: " + message)
 		}
 	} else {
 		verb := resolvedGroupVerb(alertList)
@@ -1133,6 +1136,7 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 	roundedThreshold := math.Round(alert.Threshold*10) / 10
 
 	valueFormatted, thresholdFormatted := alertReading(alert)
+	hasReading := showsReading(alert)
 
 	tenantID, tenantName := n.TenantIdentity()
 
@@ -1152,7 +1156,7 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 		Threshold:          roundedThreshold,
 		ValueFormatted:     valueFormatted,
 		ThresholdFormatted: thresholdFormatted,
-		HasReading:         showsReading(alert),
+		HasReading:         hasReading,
 		StartTime:          alert.StartTime.Format(time.RFC3339),
 		Duration:           formatWebhookDuration(duration),
 		Timestamp:          time.Now().Format(time.RFC3339),
@@ -1167,6 +1171,8 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 		Metadata:           metadataCopy,
 		CustomFields:       customFields,
 		AlertCount:         1,
+
+		MessageShowsReading: hasReading && alert.DefaultMetricReading(false) != "",
 	}
 }
 

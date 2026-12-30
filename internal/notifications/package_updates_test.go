@@ -64,7 +64,7 @@ func TestPackageUpdateQueuedWithdrawal(t *testing.T) {
 
 func TestPackageRecoveryNotificationText(t *testing.T) {
 	a := &alerts.Alert{Type: "package-updates", ResourceName: "library", Message: "library has 42 package updates pending, below the minimum of 43"}
-	if resolvedAlertMessage(a) != a.Message || resolvedAlertListEntry(a) != a.Message {
+	if message, named := resolvedAlertMessage(a); named || message != a.Message || resolvedAlertListEntry(a) != a.Message {
 		t.Fatal("a threshold recovery must not claim the machine is healthy")
 	}
 	if _, body, _ := buildResolvedNotificationContent([]*alerts.Alert{a}, time.Now(), ""); strings.Contains(body, "Alert was:") {

@@ -3,6 +3,7 @@ package notifications
 import (
 	"fmt"
 	"html"
+	"html/template"
 	"math"
 	"strconv"
 	"strings"
@@ -39,8 +40,31 @@ func alertNodeDisplay(alert *alerts.Alert) string {
 	return alert.Node
 }
 
+// Prefer the display name, but keep a distinct raw host if its display
+// name happens to match the resource.
+func alertDetailNode(alert *alerts.Alert) string {
+	if node := distinctAlertNode(alert.ResourceName, alertNodeDisplay(alert)); node != "" {
+		return node
+	}
+	return distinctAlertNode(alert.ResourceName, alert.Node)
+}
+
 func isPatrolFindingAlert(alert *alerts.Alert) bool {
 	return alert != nil && strings.EqualFold(strings.TrimSpace(alert.Type), "patrol_finding")
+}
+
+// Use the complete reading once in human-readable text. The raw message,
+// value, type and threshold stay available to templates and API clients.
+func metricSummaryWithThreshold(alert *alerts.Alert, resolved bool) string {
+	if !showsReading(alert) {
+		return ""
+	}
+	reading := alert.DefaultMetricReading(resolved)
+	if reading == "" {
+		return ""
+	}
+	_, threshold := alertReading(alert)
+	return reading + " (threshold " + threshold + ")"
 }
 
 // showsReading reports whether an alert carries a reading to print next to the
@@ -191,6 +215,63 @@ func (b EmailBranding) effectiveBrandName() string {
 	return DefaultEmailBrandName
 }
 
+// Recovery links belong on the resource. Printing every URL in the
+// message can hide the next recovery, even if the name itself fits.
+var resolvedEmailTemplate = template.Must(template.New("resolved").Parse(`<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body { margin: 0; color: #1a1a1a; background: #f5f5f5; font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        .container { max-width: 640px; margin: 20px auto; background: white; word-wrap: break-word; overflow-wrap: anywhere; }
+        h1 { margin: 0; padding: 14px 20px; font-size: 18px; font-weight: 500; background: #1a1a1a; color: white; }
+        h2 { margin: 0; font-size: 16px; }
+        a { color: #005dab; }
+        p { margin: 4px 0 0; }
+        .entry { padding: 16px 20px; border-bottom: 1px solid #e9ecef; }
+        .detail, .footer { color: #505860; font-size: 13px; }
+        .footer { padding: 12px 20px; background: #f8f9fa; }
+        @media (max-width: 640px) { .container { margin: 0; } }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>{{.Status}} · {{.Brand}}</h1>
+    {{range .Items}}
+    <div class="entry">
+        <h2>{{if .Link}}<a href="{{.Link}}">{{.Resource}}</a>{{else}}{{.Resource}}{{end}}</h2>
+        <p class="detail">{{.Level}}{{if .Type}} · {{.Type}}{{end}}{{if .Node}} on {{.Node}}{{end}}{{if .Instance}} · {{.Instance}}{{end}}</p>
+        {{if .Summary}}<p><strong>{{.Summary}}</strong></p>{{end}}
+        {{if .Message}}<p>{{.Message}}</p>{{end}}
+        {{if .Value}}<p>Last value {{.Value}} · Alert at {{.Threshold}}</p>{{end}}
+        <p class="detail">{{if .Started}}Started {{.Started}}<br>{{end}}{{if .Summary}}Closed{{else}}Cleared{{end}} {{.Cleared}}</p>
+    </div>
+    {{end}}
+    {{if or .URL .Note}}<div class="footer">
+        {{if .URL}}<a href="{{.URL}}">Open dashboard</a>{{end}}
+        {{if .Note}}<p>{{.Note}}</p>{{end}}
+    </div>{{end}}
+</div>
+</body>
+</html>`))
+
+func resolvedEmailHTML(items []resolvedNoticeItem, verb string, branding EmailBranding, publicURL, fallback string) string {
+	status := titleCase(verb)
+	if len(items) > 1 {
+		status += fmt.Sprintf(" (%d)", len(items))
+	}
+	var body strings.Builder
+	err := resolvedEmailTemplate.Execute(&body, struct {
+		Status, Brand, URL, Note string
+		Items                    []resolvedNoticeItem
+	}{status, branding.effectiveBrandName(), publicURL, branding.FooterNote, items})
+	if err != nil {
+		return `<pre style="white-space: pre-wrap; overflow-wrap: anywhere;">` + html.EscapeString(fallback) + "</pre>"
+	}
+	return body.String()
+}
+
 // EmailTemplateWithBranding generates a professional HTML and plain-text alert
 // email applying optional normalized structured branding overrides.
 func EmailTemplateWithBranding(alertList []*alerts.Alert, isSingle bool, publicURL string, branding EmailBranding) (subject, htmlBody, textBody string) {
@@ -221,14 +302,14 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 	brandName := branding.effectiveBrandName()
 	escapedBrandName := html.EscapeString(brandName)
 	level := alerts.NormalizeAlertLevel(alert.Level)
-	levelColor := "#3b82f6"
+	levelColor := "#1755a3"
 	levelBg := "#eff6ff"
 	switch level {
 	case alerts.AlertLevelCritical:
-		levelColor = "#ff6b6b"
+		levelColor = "#b42318"
 		levelBg = "#fee"
 	case alerts.AlertLevelWarning:
-		levelColor = "#ffd93d"
+		levelColor = "#854900"
 		levelBg = "#fffaeb"
 	}
 
@@ -240,10 +321,18 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 
 	escapedLevel := html.EscapeString(string(level))
 	escapedResourceName := html.EscapeString(alert.ResourceName)
-	escapedMessage := html.EscapeString(alert.Message)
+	message := alert.Message
+	metric := metricSummaryWithThreshold(alert, false)
 	currentValue, thresholdValue := alertReading(alert)
 	escapedAlertType := html.EscapeString(alertType)
-	escapedNode := html.EscapeString(alertNodeDisplay(alert))
+	nodeHTML, nodeText := "", ""
+	if node := alertDetailNode(alert); node != "" {
+		nodeHTML = fmt.Sprintf(`<div class="detail-row">
+                    <span class="detail-label">Node</span>
+                    <span class="detail-value">%s</span>
+                </div>`, html.EscapeString(node))
+		nodeText = "- Node: " + node + "\n"
+	}
 	escapedInstance := html.EscapeString(alert.Instance)
 	escapedStarted := html.EscapeString(formatAlertStartTime(alert.StartTime))
 	escapedDuration := html.EscapeString(formatDuration(time.Since(alert.StartTime)))
@@ -262,8 +351,15 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 		html.EscapeString(currentValue),
 		html.EscapeString(thresholdValue),
 	)
+	typeHTML := fmt.Sprintf(`<div class="detail-row">
+                    <span class="detail-label">Alert Type</span>
+                    <span class="detail-value">%s</span>
+                </div>`, escapedAlertType)
 	if !showsReading(alert) {
 		metricsHTML = ""
+	} else if metric != "" {
+		message = metric
+		typeHTML, metricsHTML = "", ""
 	}
 
 	reasonHTML, reasonText := "", ""
@@ -280,10 +376,10 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; background: #f5f5f5; margin: 0; padding: 0; }
-        .container { max-width: 600px; margin: 20px auto; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-        .header { background: #1a1a1a; color: #fff; padding: 20px; text-align: center; }
-        .header h1 { margin: 0; font-size: 24px; font-weight: 500; }
-        .pulse-logo { width: 40px; height: 40px; margin: 0 auto 10px; }
+        .container { max-width: 600px; margin: 20px auto; background: #fff; border-radius: 8px; overflow: hidden; word-wrap: break-word; overflow-wrap: anywhere; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .header { background: #1a1a1a; color: #fff; padding: 14px 16px; text-align: center; }
+        .header h1 { display: inline; margin: 0; font-size: 17px; font-weight: 500; vertical-align: middle; }
+        .pulse-logo { width: 24px; height: 24px; margin-right: 4px; vertical-align: middle; }
         .content { padding: 30px; }
         .alert-box { background: %s; border-left: 4px solid %s; padding: 20px; margin: 20px 0; border-radius: 4px; }
         .alert-level { color: %s; font-weight: bold; text-transform: uppercase; font-size: 14px; }
@@ -296,12 +392,20 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
         .detail-row { display: flex; justify-content: space-between; align-items: center; margin: 10px 0; padding-bottom: 10px; border-bottom: 1px solid #e9ecef; gap: 20px; }
         .detail-row:last-child { border-bottom: none; padding-bottom: 0; }
         .detail-label { color: #666; min-width: 120px; }
-        .detail-value { font-weight: 500; color: #1a1a1a; text-align: right; flex: 1; }
+        .detail-value { min-width: 0; font-weight: 500; color: #1a1a1a; text-align: right; flex: 1; }
         .footer { background: #f8f9fa; padding: 20px; text-align: center; color: #666; font-size: 12px; }
         .footer a { color: #0066cc; text-decoration: none; }
         @media (max-width: 600px) {
-            .metrics { grid-template-columns: 1fr; }
             .container { margin: 0; border-radius: 0; }
+            .content { padding: 16px; }
+            .alert-box, .details { margin: 0; padding: 16px; }
+            .alert-box { margin-bottom: 16px; }
+            .alert-resource { font-size: 16px; line-height: 1.4; }
+            .metrics { gap: 10px; margin: 16px 0; }
+            .metric { padding: 10px; }
+            .metric-value { font-size: 20px; }
+            .detail-label { min-width: 0; flex-shrink: 0; }
+            .detail-row { font-size: 14px; gap: 12px; }
         }
     </style>
 </head>
@@ -323,14 +427,8 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
             %s
             
             <div class="details">
-                <div class="detail-row">
-                    <span class="detail-label">Alert Type</span>
-                    <span class="detail-value">%s</span>
-                </div>
-                <div class="detail-row">
-                    <span class="detail-label">Node</span>
-                    <span class="detail-value">%s</span>
-                </div>
+                %s
+                %s
                 <div class="detail-row">
                     <span class="detail-label">Instance</span>
                     <span class="detail-value">%s</span>
@@ -356,11 +454,11 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 		escapedBrandName,
 		reasonPrefix(reason), escapedLevel,
 		escapedResourceName,
-		escapedMessage,
+		html.EscapeString(message),
 		reasonHTML,
 		metricsHTML,
-		escapedAlertType,
-		escapedNode,
+		typeHTML,
+		nodeHTML,
 		escapedInstance,
 		escapedStarted,
 		escapedDuration,
@@ -368,68 +466,31 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 		footerHTML,
 	)
 
-	if !showsReading(alert) {
-		textBody = fmt.Sprintf(`%s ALERT
-
-%s%s ALERT: %s
-
-%sResource: %s
-Type: %s
-Message: %s
-
-Details:
-- Node: %s
-- Instance: %s
-- Started: %s
-- Duration: %s
-
-This is an automated notification from %s.
-%s`,
-			strings.ToUpper(brandName),
-			reasonPrefix(reason), strings.ToUpper(string(level)),
-			alert.ResourceName,
-			reasonText,
-			alert.ResourceName,
-			alertType,
-			alert.Message,
-			alertNodeDisplay(alert),
-			alert.Instance,
-			formatAlertStartTime(alert.StartTime),
-			formatDuration(time.Since(alert.StartTime)),
-			brandName,
-			footerText,
-		)
-		return subject, htmlBody, textBody
+	condition := metric
+	if condition == "" {
+		condition = "Type: " + alertType + "\n"
+		if showsReading(alert) {
+			condition += fmt.Sprintf("Current Value: %s (Threshold: %s)\n", currentValue, thresholdValue)
+		}
+		condition += "Message: " + alert.Message
 	}
-
 	textBody = fmt.Sprintf(`%s ALERT
 
 %s%s ALERT: %s
 
-%sResource: %s
-Type: %s
-Current Value: %s (Threshold: %s)
-Message: %s
+%s%s
 
 Details:
-- Node: %s  
-- Instance: %s
+%s- Instance: %s
 - Started: %s
 - Duration: %s
 
 This is an automated notification from %s.
 %s`,
 		strings.ToUpper(brandName),
-		reasonPrefix(reason), strings.ToUpper(string(level)),
-		alert.ResourceName,
-		reasonText,
-		alert.ResourceName,
-		alertType,
-		currentValue,
-		thresholdValue,
-		alert.Message,
-		alertNodeDisplay(alert),
-		alert.Instance,
+		reasonPrefix(reason), strings.ToUpper(string(level)), alert.ResourceName,
+		reasonText, condition,
+		nodeText, alert.Instance,
 		formatAlertStartTime(alert.StartTime),
 		formatDuration(time.Since(alert.StartTime)),
 		brandName,
@@ -484,16 +545,23 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 		subject += ": " + identities
 	}
 
+	summary := strings.Join(severityParts, " · ")
+	if len(severityParts) > 1 {
+		summary = fmt.Sprintf("%d Alerts · %s", len(alertList), summary)
+	} else {
+		summary += " Alert" + pluralize(len(alertList))
+	}
+
 	// Build alert rows
 	var alertRows strings.Builder
 	for _, alert := range alertList {
 		level := alerts.NormalizeAlertLevel(alert.Level)
-		levelColor := "#3b82f6"
+		levelColor := "#1755a3"
 		switch level {
 		case alerts.AlertLevelCritical:
-			levelColor = "#ff6b6b"
+			levelColor = "#b42318"
 		case alerts.AlertLevelWarning:
-			levelColor = "#ffd93d"
+			levelColor = "#854900"
 		}
 
 		escapedResourceName := html.EscapeString(alert.ResourceName)
@@ -502,16 +570,18 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 			nameHTML = fmt.Sprintf(`<a href="%s" style="color: #1a1a1a;">%s</a>`, html.EscapeString(link), escapedResourceName)
 		}
 		escapedType := html.EscapeString(alertTypeDisplay(alert.Type))
-		escapedNode := html.EscapeString(alertNodeDisplay(alert))
 		escapedLevel := html.EscapeString(string(level))
 		if reason := alertReason(alert); reason != reasonNew {
 			escapedLevel += fmt.Sprintf(`<div style="color: #666; font-weight: 400;">%s</div>`, reason)
 		}
 		currentValue, thresholdValue := alertReading(alert)
 		escapedDuration := html.EscapeString(formatDuration(time.Since(alert.StartTime)))
-		escapedDetail := escapedType + " on " + escapedNode
+		escapedDetail := escapedType
+		if node := alertDetailNode(alert); node != "" {
+			escapedDetail += " on " + html.EscapeString(node)
+		}
 		value := fmt.Sprintf(`<div style="font-weight: 500;">%s</div>
-                        <div style="font-size: 12px; color: #666;">of %s</div>`, html.EscapeString(currentValue), html.EscapeString(thresholdValue))
+                        <div style="font-size: 12px; color: #666;">Alert at %s</div>`, html.EscapeString(currentValue), html.EscapeString(thresholdValue))
 		if !showsReading(alert) {
 			value = ""
 		}
@@ -528,9 +598,9 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 		alertRows.WriteString(fmt.Sprintf(`
                 <tr>
                     <td style="padding: 12px; border-bottom: 1px solid #e9ecef;">
-                        <div style="display: flex; align-items: center;">
-                            <span style="display: inline-block; width: 8px; height: 8px; background: %s; border-radius: 50%%; margin-right: 10px;"></span>
-                            <div>
+                        <div style="display: flex; align-items: flex-start;">
+                            <span style="display: inline-block; margin-top: 7px; flex-shrink: 0; width: 8px; height: 8px; background: %s; border-radius: 50%%; margin-right: 10px;"></span>
+                            <div style="min-width: 0;">
                                 <div style="font-weight: 500; color: #1a1a1a;">%s</div>
                                 <div style="font-size: 12px; color: #666; margin-top: 2px;">%s</div>
                             </div>
@@ -569,26 +639,29 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; background: #f5f5f5; margin: 0; padding: 0; }
-        .container { max-width: 800px; margin: 20px auto; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-        .header { background: #1a1a1a; color: #fff; padding: 20px; text-align: center; }
-        .header h1 { margin: 0; font-size: 24px; font-weight: 500; }
-        .pulse-logo { width: 40px; height: 40px; margin: 0 auto 10px; }
+        .container { max-width: 800px; margin: 20px auto; background: #fff; border-radius: 8px; overflow: hidden; word-wrap: break-word; overflow-wrap: anywhere; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .header { background: #1a1a1a; color: #fff; padding: 14px 16px; text-align: center; }
+        .header h1 { display: inline; margin: 0; font-size: 17px; font-weight: 500; vertical-align: middle; }
+        .pulse-logo { width: 24px; height: 24px; margin-right: 4px; vertical-align: middle; }
         .content { padding: 30px; }
-        .summary { background: #f8f9fa; padding: 20px; border-radius: 4px; margin-bottom: 30px; }
-        .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 20px; margin-top: 15px; }
-        .summary-item { text-align: center; }
-        .summary-count { font-size: 32px; font-weight: 500; }
-        .critical-count { color: #ff6b6b; }
-        .warning-count { color: #ffd93d; }
-		.info-count { color: #3b82f6; }
-        .summary-label { color: #666; font-size: 14px; margin-top: 5px; }
-        .alerts-table { width: 100%%; margin-top: 20px; border-collapse: collapse; }
+        .summary { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
+        .alerts-table { width: 100%%; border-collapse: collapse; table-layout: fixed; }
+        .alerts-table th:first-child { width: 40%%; }
+        .alerts-table td { vertical-align: top; }
         .alerts-table th { text-align: left; padding: 12px; border-bottom: 2px solid #e9ecef; color: #666; font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
         .footer { background: #f8f9fa; padding: 20px; text-align: center; color: #666; font-size: 12px; }
         .footer a { color: #0066cc; text-decoration: none; }
         @media (max-width: 600px) {
             .container { margin: 0; border-radius: 0; }
+            .content { padding: 16px; }
+            .summary { margin: 0; font-size: 16px; }
             .alerts-table { font-size: 14px; }
+            .alerts-table, .alerts-table tbody, .alerts-table tr { display: block; }
+            .alerts-table thead { display: none; }
+            .alerts-table tr { padding: 12px 0; border-bottom: 1px solid #e9ecef; }
+            .alerts-table td { display: inline-block; vertical-align: top; padding: 6px 0 0 !important; border: 0 !important; width: 32%%; }
+            .alerts-table td:first-child { display: block; width: auto; padding: 0 !important; }
+            .alerts-table td:nth-child(2) { text-align: left !important; }
         }
     </style>
 </head>
@@ -602,46 +675,14 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
             <h1>%s Alert Summary</h1>
         </div>
         <div class="content">
-            <div class="summary">
-                <h2 style="margin: 0 0 15px 0; font-size: 18px;">%d Alert%s</h2>
-                <div class="summary-grid">`,
-		escapedBrandName, len(alertList), pluralize(len(alertList)))
-
-	if critical > 0 {
-		htmlBody += fmt.Sprintf(`
-                    <div class="summary-item">
-                        <div class="summary-count critical-count">%d</div>
-                        <div class="summary-label">Critical</div>
-                    </div>`, critical)
-	}
-
-	if warning > 0 {
-		htmlBody += fmt.Sprintf(`
-                    <div class="summary-item">
-                        <div class="summary-count warning-count">%d</div>
-                        <div class="summary-label">Warning</div>
-                    </div>`, warning)
-	}
-
-	if info > 0 {
-		htmlBody += fmt.Sprintf(`
-                    <div class="summary-item">
-                        <div class="summary-count info-count">%d</div>
-                        <div class="summary-label">Info</div>
-                    </div>`, info)
-	}
-
-	htmlBody += fmt.Sprintf(`
-                </div>
-            </div>
-            
+            <p class="summary">%s</p>
             <table class="alerts-table">
                 <thead>
                     <tr>
                         <th>Resource</th>
                         <th style="text-align: center;">Level</th>
                         <th style="text-align: right;">%s</th>
-                        <th style="text-align: right;">Duration</th>
+                        <th style="text-align: right;">Started</th>
                     </tr>
                 </thead>
                 <tbody>%s
@@ -654,7 +695,7 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
         </div>
     </div>
 </body>
-</html>`, valueHeading, alertRows.String(), escapedBrandName, footerHTML)
+</html>`, escapedBrandName, html.EscapeString(summary), valueHeading, alertRows.String(), escapedBrandName, footerHTML)
 
 	// Plain text version
 	var textBuilder strings.Builder
@@ -675,13 +716,24 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 	for i, alert := range alertList {
 		level := alerts.NormalizeAlertLevel(alert.Level)
 		textBuilder.WriteString(fmt.Sprintf("\n%d. %s\n", i+1, labelledName(alert.ResourceName, alert)))
-		textBuilder.WriteString(fmt.Sprintf("   Level: %s | Type: %s\n", strings.ToUpper(string(level)), alertTypeDisplay(alert.Type)))
-		if showsReading(alert) {
-			value, threshold := alertReading(alert)
-			textBuilder.WriteString(fmt.Sprintf("   Value: %s (Threshold: %s)\n", value, threshold))
+		metric := metricSummaryWithThreshold(alert, false)
+		if metric != "" {
+			fmt.Fprintf(&textBuilder, "   %s | %s\n", strings.ToUpper(string(level)), metric)
+		} else {
+			fmt.Fprintf(&textBuilder, "   Level: %s | Type: %s\n", strings.ToUpper(string(level)), alertTypeDisplay(alert.Type))
+			if showsReading(alert) {
+				value, threshold := alertReading(alert)
+				fmt.Fprintf(&textBuilder, "   Value: %s (Threshold: %s)\n", value, threshold)
+			}
 		}
-		textBuilder.WriteString(fmt.Sprintf("   Node: %s | Started: %s ago\n", alertNodeDisplay(alert), formatDuration(time.Since(alert.StartTime))))
-		textBuilder.WriteString(fmt.Sprintf("   Message: %s\n", alert.Message))
+		textBuilder.WriteString("   ")
+		if node := alertDetailNode(alert); node != "" {
+			textBuilder.WriteString("Node: " + node + " | ")
+		}
+		textBuilder.WriteString("Started: " + formatDuration(time.Since(alert.StartTime)) + " ago\n")
+		if metric == "" {
+			fmt.Fprintf(&textBuilder, "   Message: %s\n", alert.Message)
+		}
 		if link := alertLinkURL(publicURL, alert); link != "" {
 			textBuilder.WriteString("   View in Pulse: " + link + "\n")
 		}

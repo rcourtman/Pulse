@@ -5,6 +5,9 @@ import socket
 import sys
 import tempfile
 import unittest
+from email.message import EmailMessage
+from email.policy import SMTP as SMTP_POLICY
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -13,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from apprise_receiver import parse_args
 from checks import channel, check_batch_visibility, check_delivery_records
 from pulse import Pulse, require_loopback
-from receivers import URLS, WebServer, checked_text
+from receivers import SMTP, URLS, WebServer, checked_text
 
 JSON = {"Content-Type": "application/json"}
 
@@ -47,6 +50,31 @@ class ReceiverChecks(unittest.TestCase):
         check_batch_visibility([row], ["discord"], targets)
         with self.assertRaisesRegex(AssertionError, "repeated members"):
             check_batch_visibility([row, row], ["discord"], targets)
+
+    def test_smtp_keeps_html_separate_from_delivery_counts(self):
+        # Exercise the real SMTP parser without a network listener. The same
+        # machine appears in both MIME alternatives and still counts once.
+        lab = Mock(mode={}, email_bodies=[])
+        lab.record.return_value = {}
+        lab.verdict.return_value = "accept"
+        handler = Mock()
+        handler.server.lab = lab
+        handler.wfile = BytesIO()
+        mail = EmailMessage(policy=SMTP_POLICY)
+        mail["To"] = "oncall@receiver.test"
+        mail["Subject"] = "CPU alert"
+        mail["Message-ID"] = "<notice@receiver.test>"
+        mail.set_content("rack & Ω")
+        mail.add_alternative("<b>rack &amp; Ω</b>", subtype="html", cte="base64")
+        mail.add_attachment(b"<p>unrelated</p>", maintype="text", subtype="html", filename="log.html")
+        handler.rfile = BytesIO(b"DATA\r\n" + mail.as_bytes() + b".\r\nQUIT\r\n")
+
+        SMTP.handle(handler)
+
+        lab.record.assert_called_once_with("email", "CPU alert\nrack & Ω\r\n", valid=True)
+        lab.verdict.assert_called_once_with(lab.record.return_value)
+        self.assertEqual(lab.email_bodies, ["<b>rack &amp; Ω</b>\r\n"])
+        self.assertIn(b"250 2.0.0 Accepted", handler.wfile.getvalue())
 
     def test_accepted_messages_are_counted_independently_from_attempts(self):
         entry = {"type": "email", "success": True, "alertIds": ["agent:one", "agent:two"]}

@@ -761,7 +761,7 @@ func TestGroupedEmailTemplatePreservesInformationalSeverity(t *testing.T) {
 	if !strings.Contains(subject, "1 Warning, 1 Info alerts") {
 		t.Fatalf("subject = %q, want both represented severities", subject)
 	}
-	if !strings.Contains(htmlBody, ">Info<") || !strings.Contains(textBody, "Info: 1") {
+	if !strings.Contains(htmlBody, "1 Warning · 1 Info") || !strings.Contains(textBody, "Info: 1") {
 		t.Fatalf("grouped template did not expose informational summary: subject=%q text=%q", subject, textBody)
 	}
 }
@@ -835,7 +835,7 @@ func TestEmailTemplatePatrolFindingShowsFindingInsteadOfMetrics(t *testing.T) {
 		if strings.Contains(htmlBody, "patrol_finding on") {
 			t.Fatalf("grouped HTML used generic alert fallback: %q", htmlBody)
 		}
-		if strings.Contains(htmlBody, ">0.0<") || strings.Contains(htmlBody, ">of 0<") {
+		if strings.Contains(htmlBody, ">0.0<") || strings.Contains(htmlBody, ">Alert at ") {
 			t.Fatalf("grouped HTML rendered meaningless Patrol metrics: %q", htmlBody)
 		}
 		if !strings.Contains(htmlBody, ">Finding<") || !strings.Contains(htmlBody, ">Reliability<") {
