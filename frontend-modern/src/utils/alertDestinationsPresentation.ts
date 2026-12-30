@@ -878,7 +878,8 @@ const ALERT_DESTINATIONS_DELIVERY_LOG_UNAVAILABLE =
 
 export const getAlertDestinationsHeldEventsUnavailable = () =>
   'Pulse could not read held or deferred notifications. Refresh to try again.';
-export const getAlertDestinationsDeliveryLogLoading = () => 'Loading delivery attempts...';
+export const getAlertDestinationsDeliveryLogLoading = (includeHeld = false) =>
+  includeHeld ? 'Loading delivery activity...' : 'Loading delivery attempts...';
 export const getAlertDestinationsHeldEventsLoading = () =>
   'Loading held and deferred notifications...';
 export const getAlertDestinationsDeliveryLogTitle = () => ALERT_DESTINATIONS_DELIVERY_LOG_TITLE;
@@ -897,8 +898,10 @@ export function getAlertDestinationsDeliveryLogEmpty() {
   return ALERT_DESTINATIONS_DELIVERY_LOG_EMPTY;
 }
 
-export function getAlertDestinationsDeliveryLogUnavailable() {
-  return ALERT_DESTINATIONS_DELIVERY_LOG_UNAVAILABLE;
+export function getAlertDestinationsDeliveryLogUnavailable(includeHeld = false) {
+  return includeHeld
+    ? 'Could not load delivery activity. Refresh to try again.'
+    : ALERT_DESTINATIONS_DELIVERY_LOG_UNAVAILABLE;
 }
 
 type AlertDeliveryLogOutcome = 'sent' | 'retry' | 'failed' | 'dead_letter' | 'cancelled';

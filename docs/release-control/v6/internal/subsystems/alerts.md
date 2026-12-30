@@ -6357,6 +6357,17 @@ attempts or imply that no notifications were held. The combined empty state
 requires both sources to be readable and no refresh pending. Retention, event
 limits, queue actions, permissions and notification delivery policy are unchanged.
 
+Each deferred event names the quiet hours recheck. A pause for flapping
+explains what changed and points to Alerts Overview. Consecutive events
+with the same type, visible reason and message share one explanation in
+the filtered list. A changed reason, a new message or a delivery attempt
+starts a new sequence. The underlying events remain independent.
+If a source fails, its filter and the combined total omit counts. A
+successful read of that source is required before claiming no matches.
+Retry preserves the selected outcome and destination. Progress replaces
+that read's earlier error. If the log and held events are both loading
+or both unavailable, show the common status or action once.
+
 `useNotificationDeliveryLog.test.tsx`, `useAlertDestinationsTabState.test.tsx`
 and `AlertDeliveryLogCard.test.tsx` exercise independent failure, recovery,
 initial loading and current-request ownership; the production Notifications

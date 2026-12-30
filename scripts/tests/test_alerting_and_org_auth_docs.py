@@ -584,7 +584,7 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
             ('data-testid="delivery-log-destination-filters"', delivery_log),
             ('label="Filter delivery attempts by destination"', delivery_log),
             ('<FormSelect', delivery_log),
-            ("All destinations (${destinationFilterSummary().total})", delivery_log),
+            ("counted('All destinations', destinationFilterSummary().total)", delivery_log),
             ("filterLabel: 'Removed webhook'", delivery_log),
             ('data-testid="delivery-log-destination-state"', delivery_log),
             ("destination().status === 'removed' ? 'Removed' : 'Disabled'", delivery_log),

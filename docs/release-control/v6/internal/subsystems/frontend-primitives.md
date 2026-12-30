@@ -3158,7 +3158,9 @@ events, but each row retains its owning outcome vocabulary and evidence
 tooltip. At narrow widths, resource, reason, and relative-time fields wrap or
 truncate inside the card without creating page-level horizontal overflow, and
 the shared refresh action remains independently usable while the bounded list
-scrolls.
+scrolls. Every hold keeps its badge, resource, reason and time. The first
+row of a run shows the shared explanation. Filtering or refreshing chooses
+that row again from the visible events.
 The legacy pricing handoff page may also route its visible redirect title and
 manual-link copy through the catalog, but `Pulse Account`, route paths, feature
 keys, query parameters, public URLs, and purchase-return state remain

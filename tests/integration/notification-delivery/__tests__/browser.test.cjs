@@ -29,6 +29,17 @@ test('the open alert must show the reason and deadline recorded by Pulse', () =>
   assert.throws(() => checkHold('flapping', flap, paused, { width: 1, height: 1 }), /hidden/);
 });
 
+test('the activity list preserves each deferred event and explains its quiet period once', () => {
+  const pause = 'Held\ncycling-node\nFlapping\nCheck Alerts Overview.';
+  const row = 'Deferred\ncycling-node\nQuiet hours';
+  const explained = row + '\nPulse checks whether the alert is still active when quiet hours end.';
+  const check = (...held) => checkReadback('activity', [pause, ...held], [], 'quiet', 'policy');
+  check(explained, row, row, row);
+  assert.throws(() => check(explained, row), /keep all four events/);
+  assert.throws(() => check(row, row, row, row), /explain the quiet period once/);
+  assert.throws(() => check(explained, explained, row, row), /explain the quiet period once/);
+});
+
 test('only a repeated correction may move into the details of a later attempt', () => {
   const first = ['Authentication failure', login, false];
   const repeated = ['Authentication failure', login, true];

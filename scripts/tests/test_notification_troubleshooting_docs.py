@@ -650,8 +650,10 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             # selection. Keep the guide tied to the labels on both layouts.
             ("all: 'All'", delivery_log),
             ("problems: 'Failures & retries'", delivery_log),
-            ("Failures ({categoryCounts().problems})", delivery_log),
-            ("All destinations (${destinationFilterSummary().total})", delivery_log),
+            ("filterLabel('problems', 'Failures')", delivery_log),
+            ("return counted(label, categoryCounts()[id])", delivery_log),
+            ("known ? `${label} (${count})` : label", delivery_log),
+            ("counted('All destinations', destinationFilterSummary().total)", delivery_log),
             ("filterLabel: 'Removed webhook'", delivery_log),
             ('data-testid="delivery-log-destination-state"', delivery_log),
             ("destination().status === 'removed' ? 'Removed' : 'Disabled'", delivery_log),
