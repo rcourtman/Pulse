@@ -72,6 +72,39 @@ describe('InfrastructureSourcePicker', () => {
     expect(onSelectStep).toHaveBeenLastCalledWith('linux-host');
   });
 
+  it('hands an address to detection only on request and keeps its original case', () => {
+    const detect = vi.fn();
+    render(() => (
+      <InfrastructureSourcePicker onSelectStep={vi.fn()} onDetectApiPlatform={detect} />
+    ));
+    const search = screen.getByRole('textbox', { name: 'Search infrastructure type' });
+    const handoff = () => screen.queryByRole('button', { name: 'Use as API address' });
+    fireEvent.input(search, { target: { value: 'laser printer' } });
+    expect(screen.getByText(/No matching source/)).toHaveTextContent(/Docker/);
+    expect(handoff()).toBeNull();
+    fireEvent.input(search, { target: { value: '  https://NAS.example.test/Case  ' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(detect).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Use as API address' }));
+    expect(detect.mock.calls).toEqual([['https://NAS.example.test/Case']]);
+
+    fireEvent.input(search, { target: { value: 'docker' } });
+    expect(handoff()).toBeNull();
+    fireEvent.input(search, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Detect API platform/ }));
+    expect(detect).toHaveBeenLastCalledWith();
+  });
+
+  it('keeps a missed search recoverable without a detection handler', () => {
+    render(() => <InfrastructureSourcePicker onSelectStep={vi.fn()} />);
+    const search = screen.getByRole('textbox', { name: 'Search infrastructure type' });
+    fireEvent.input(search, { target: { value: '192.0.2.9' } });
+    expect(screen.queryByRole('button', { name: 'Use as API address' })).toBeNull();
+    expect(screen.getByText(/No matching source/)).not.toHaveTextContent(/endpoint address/);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByText('TrueNAS SCALE')).toBeVisible();
+  });
+
   it('finds the Docker source when searching for Podman', () => {
     const onSelectStep = vi.fn();
     render(() => <InfrastructureSourcePicker onSelectStep={onSelectStep} />);

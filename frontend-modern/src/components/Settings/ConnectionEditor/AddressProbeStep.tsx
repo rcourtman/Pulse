@@ -1,4 +1,4 @@
-import { Component, For, Show } from 'solid-js';
+import { Component, For, Show, onMount } from 'solid-js';
 import type { ProbeCandidate } from '@/api/connections';
 import { Button } from '@/components/shared/Button';
 import { CalloutCard } from '@/components/shared/CalloutCard';
@@ -18,6 +18,11 @@ interface AddressProbeStepProps {
 }
 
 export const AddressProbeStep: Component<AddressProbeStepProps> = (props) => {
+  let addressInput!: HTMLInputElement;
+  onMount(() => {
+    if (props.state.address()) addressInput.focus();
+  });
+
   const handleSubmit = async (event: SubmitEvent) => {
     event.preventDefault();
     if (props.state.phase() === 'probing' || props.state.address().trim().length === 0) {
@@ -36,6 +41,7 @@ export const AddressProbeStep: Component<AddressProbeStepProps> = (props) => {
           API endpoint
         </label>
         <input
+          ref={addressInput}
           id="connection-address"
           type="text"
           class={formControl}
@@ -72,6 +78,7 @@ export const AddressProbeStep: Component<AddressProbeStepProps> = (props) => {
       <Show when={props.state.phase() === 'error' && props.state.errorMessage().length > 0}>
         <CalloutCard
           role="alert"
+          class="wrap-anywhere"
           tone="danger"
           scale="compact"
           padding="sm"
@@ -97,33 +104,33 @@ export const AddressProbeStep: Component<AddressProbeStepProps> = (props) => {
                 Nothing there accepted a connection. Check the address and port, and that the system
                 is running.{' '}
               </Show>
-              <Show when={props.onChooseSourceTypeInstead}>
-                <button
-                  type="button"
-                  onClick={props.onChooseSourceTypeInstead}
-                  class="font-semibold underline underline-offset-2"
-                >
-                  Choose a source type instead
-                </button>
-                <span>. </span>
-              </Show>
-              If this is one of the supported {getInfrastructureAgentHostProfileSupportText()},{' '}
-              <Show
-                when={props.onInstallAgent}
-                fallback={<span class="font-medium">install Pulse Agent instead</span>}
-              >
-                <button
-                  type="button"
-                  onClick={props.onInstallAgent}
-                  class="font-semibold underline underline-offset-2"
-                >
-                  install Pulse Agent instead
-                </button>
-              </Show>
-              .
+              Pulse Agent supports {getInfrastructureAgentHostProfileSupportText()}.
             </>
           }
-        />
+        >
+          <div class="flex flex-col gap-2 pt-2 sm:flex-row sm:flex-wrap">
+            <Show when={props.onChooseSourceTypeInstead}>
+              <Button
+                type="button"
+                variant="outline"
+                size="settingsAction"
+                onClick={props.onChooseSourceTypeInstead}
+              >
+                Choose a source type instead
+              </Button>
+            </Show>
+            <Show when={props.onInstallAgent}>
+              <Button
+                type="button"
+                variant="outline"
+                size="settingsAction"
+                onClick={props.onInstallAgent}
+              >
+                Install Pulse Agent instead
+              </Button>
+            </Show>
+          </div>
+        </CalloutCard>
       </Show>
 
       <Show when={props.state.phase() === 'detected' && props.state.candidates().length > 0}>
