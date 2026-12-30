@@ -280,6 +280,15 @@ func (n *NotificationManager) ApplyAllowedPrivateCIDRs(cidrsString string, nets 
 	n.allowedPrivateNets = nets
 	n.allowedPrivateMu.Unlock()
 
+	// Drop idle keep-alive sockets so removing a private CIDR takes effect
+	// immediately instead of letting pooled connections outlive the allowlist.
+	n.mu.RLock()
+	client := n.webhookClient
+	n.mu.RUnlock()
+	if client != nil {
+		client.CloseIdleConnections()
+	}
+
 	if len(nets) == 0 {
 		log.Info().Msg("webhook private IP allowlist cleared - all private IPs blocked")
 	} else {

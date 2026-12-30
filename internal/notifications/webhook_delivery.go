@@ -429,8 +429,9 @@ func groupedWebhookAlertLine(alert *alerts.Alert, withReason bool) string {
 }
 
 func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*alerts.Alert) error {
+	alertList = compactAlerts(alertList)
 	if len(alertList) == 0 {
-		return fmt.Errorf("no alerts to send")
+		return FailfWithClass(NotificationFailureConfiguration, "no alerts to send")
 	}
 
 	groupLevel := string(worstFirst(alertList)[0].Level)
@@ -454,11 +455,8 @@ func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*
 	var otherAlerts []string
 	if usesRenderedAlert && len(alertList) > 1 {
 		otherAlerts = make([]string, 0, len(alertList)-1)
-		for i := 1; i < len(alertList); i++ {
-			if alertList[i] == nil {
-				continue
-			}
-			otherAlerts = append(otherAlerts, groupedWebhookAlertLine(alertList[i], builtIn))
+		for _, a := range alertList[1:] {
+			otherAlerts = append(otherAlerts, groupedWebhookAlertLine(a, builtIn))
 		}
 		if len(otherAlerts) > 0 {
 			if webhook.Service == "discord" {
@@ -537,7 +535,7 @@ func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*
 
 func (n webhookDelivery) sendResolvedWebhook(webhook WebhookConfig, alertList []*alerts.Alert, resolvedAt time.Time) error {
 	if len(alertList) == 0 {
-		return fmt.Errorf("no alerts to send")
+		return FailfWithClass(NotificationFailureConfiguration, "no alerts to send")
 	}
 
 	if !webhook.Enabled {
@@ -560,7 +558,7 @@ func (n webhookDelivery) sendResolvedWebhook(webhook WebhookConfig, alertList []
 		}
 	}
 	if alert == nil {
-		return fmt.Errorf("all alerts in resolved list are nil")
+		return FailfWithClass(NotificationFailureConfiguration, "all alerts in resolved list are nil")
 	}
 
 	// Prepare template data using the same pipeline as the firing path
@@ -989,32 +987,22 @@ func (n webhookDelivery) sendWebhookRequest(webhook WebhookConfig, jsonData []by
 		return err
 	}
 
-	if result.statusCode >= 200 && result.statusCode < 300 {
-		log.Info().
-			Str("webhook", webhook.Name).
-			Str("service", webhook.Service).
-			Str("type", alertType).
-			Int("status", result.statusCode).
-			Int("payloadSize", len(jsonData)).
-			Msg("webhook notification sent successfully")
+	log.Info().
+		Str("webhook", webhook.Name).
+		Str("service", webhook.Service).
+		Str("type", alertType).
+		Int("status", result.statusCode).
+		Int("payloadSize", len(jsonData)).
+		Msg("webhook notification sent successfully")
 
-		if result.responseBytes > 0 {
-			log.Debug().
-				Str("webhook", webhook.Name).
-				Int64("responseBytes", result.responseBytes).
-				Bool("responseLimitReached", result.responseLimitReached).
-				Msg("webhook response body withheld")
-		}
-		return nil
-	} else {
-		log.Warn().
+	if result.responseBytes > 0 {
+		log.Debug().
 			Str("webhook", webhook.Name).
-			Str("service", webhook.Service).
-			Str("type", alertType).
-			Int("status", result.statusCode).
-			Msg("webhook returned non-success status")
-		return FailfWithClassAndHTTPStatus(ClassFromHTTPStatus(result.statusCode), result.statusCode, 0, "webhook returned HTTP %d (response body withheld)", result.statusCode)
+			Int64("responseBytes", result.responseBytes).
+			Bool("responseLimitReached", result.responseLimitReached).
+			Msg("webhook response body withheld")
 	}
+	return nil
 }
 
 func convertWebhookCustomFields(fields map[string]string) map[string]interface{} {

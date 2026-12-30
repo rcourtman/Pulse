@@ -3,6 +3,7 @@ package notifications
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -463,31 +464,24 @@ func (n *NotificationManager) sendWebhookWithRetry(webhook EnhancedWebhookConfig
 
 func parseRetryAfterBackoff(retryAfter string, now time.Time) (time.Duration, bool) {
 	retryAfter = strings.TrimSpace(retryAfter)
-
-	clampBackoff := func(backoff time.Duration) time.Duration {
-		if backoff < 0 {
-			return 0
-		}
-		if backoff > WebhookMaxBackoff {
-			return WebhookMaxBackoff
-		}
-		return backoff
+	if retryAfter == "" {
+		return 0, false
 	}
 
-	if seconds, err := strconv.ParseInt(retryAfter, 10, 64); err == nil {
+	if secs, err := strconv.ParseFloat(retryAfter, 64); err == nil && !math.IsNaN(secs) && !math.IsInf(secs, 0) {
 		// Clamp in seconds before conversion: multiplying an untrusted value
 		// by time.Second can overflow and turn a long delay into no delay.
-		if seconds <= 0 {
+		if secs <= 0 {
 			return 0, true
 		}
-		if seconds > int64(WebhookMaxBackoff/time.Second) {
+		if secs >= WebhookMaxBackoff.Seconds() {
 			return WebhookMaxBackoff, true
 		}
-		return clampBackoff(time.Duration(seconds) * time.Second), true
+		return time.Duration(math.Ceil(secs)) * time.Second, true
 	}
 
 	if retryAt, err := http.ParseTime(retryAfter); err == nil {
-		return clampBackoff(retryAt.Sub(now)), true
+		return min(max(retryAt.Sub(now), 0), WebhookMaxBackoff), true
 	}
 
 	return 0, false
