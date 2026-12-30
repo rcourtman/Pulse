@@ -81,6 +81,12 @@ describe('workloadGuestPresentation', () => {
     }
   });
 
+  it('names the setting when guest agent readings are turned off', () => {
+    expect(getWorkloadGuestDiskStatusMessage('agent-reads-off')).toBe(
+      'Guest agent readings are turned off for this Proxmox connection in Settings.',
+    );
+  });
+
   it.each(['agent-not-running', 'agent-disabled', 'future-private-error', undefined])(
     'keeps %s out of installation, activation and guessed OS advice',
     (reason) => {

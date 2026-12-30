@@ -452,6 +452,12 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 						http.Error(w, pveNodeAlreadyMonitoredMessage, http.StatusConflict)
 						return
 					}
+					// An endpoint merge does not apply collection settings. Never
+					// report success while the cluster would keep polling guests.
+					if req.DisableGuestAgentReads != nil && *req.DisableGuestAgentReads && !existingInstance.DisableGuestAgentReads {
+						http.Error(w, "Turn off guest agent readings on the existing Proxmox cluster connection first", http.StatusConflict)
+						return
+					}
 					// Strong identity evidence confirms this is another view
 					// of the existing cluster, so merge its endpoints.
 					log.Info().
@@ -579,6 +585,9 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.PhysicalDiskAgentOnly != nil {
 			pve.PhysicalDiskAgentOnly = *req.PhysicalDiskAgentOnly
+		}
+		if req.DisableGuestAgentReads != nil {
+			pve.DisableGuestAgentReads = *req.DisableGuestAgentReads
 		}
 
 		if isSetupKeyRequest(r) && pveInstanceWouldMerge(h.getConfig(r.Context()).PVEInstances, pve) {
@@ -1835,6 +1844,9 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 		}
 		if req.PhysicalDiskAgentOnly != nil {
 			updated.PhysicalDiskAgentOnly = *req.PhysicalDiskAgentOnly
+		}
+		if req.DisableGuestAgentReads != nil {
+			updated.DisableGuestAgentReads = *req.DisableGuestAgentReads
 		}
 		if req.includeNodesSet || req.IncludeNodes != nil {
 			includeNodes, err := validateAndNormalizePVENodeFilterList("includeNodes", req.IncludeNodes)

@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "8afb78b650082a2c9c32f7e35cc8be51b6d0f020",
+  "verified_at": "2026-12-30T00:18:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts",
+    "frontend-modern/src/types/nodes.ts",
+    "frontend-modern/src/utils/nodeModalPresentation.ts",
+    "frontend-modern/src/utils/workloadGuestPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx": "6b3774caef6cde193bb5551e9ed5af1de1d9fb843718065352679c77cc6b13a4",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts": "41756aedd18d5befab8e27cb2032a01eb57bbbc07e4e84bc18c63407cf456797",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts": "8be76b7465f14018bb9fc34cb460bbda044e9d9b0e95e3fc1992bd0b96fa9c50",
+    "frontend-modern/src/types/nodes.ts": "cac42a1855544413e7ce6eaa46644b4e7d1427b246ee2916e7129b801914d42f",
+    "frontend-modern/src/utils/nodeModalPresentation.ts": "e3930afe2ec6dc804eb8a089a1e61fb3953327325039b59f0774607a63ee70c9",
+    "frontend-modern/src/utils/workloadGuestPresentation.ts": "2578d3e1e9a37cdfaec298d895ce949a81e5ea71a7a0404f152c42095621922d"
+  },
+  "routes": [
+    "/ (Proxmox connection editor fixture)",
+    "/?guest",
+    "/?guest&backup",
+    "/?cell"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141, light. Compared the same local components before and after with synthetic Proxmox poll results and in-memory settings HTTP responses.",
+    "With VM collection on, the new checkbox defaults to unchecked. After save and reload the checked state, costs, backup warning and Save remain visible on both widths.",
+    "The opted-out VM shows a settings explanation instead of a filesystem bar, retains current Proxmox memory and still prioritizes Backup in progress. No horizontal overflow."
+  ],
+  "interactions": [
+    "Pressed Space on the opt-out, saved and reloaded, then clicked or tapped to resume. Checked PUT bodies for true then false.",
+    "Expanded guest Details with and without a running backup, opened the backup status dialog and dismissed it with Escape."
+  ]
+}
