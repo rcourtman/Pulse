@@ -7,7 +7,8 @@ import { getFilesystemByteUsagePercent } from '@/utils/filesystemByteUsage';
 import {
   getMetricColorRgba,
   getMetricTextColorClass,
-  type MetricDisplayThresholds,
+  resolveDiskDisplayThresholds,
+  type DiskThresholdsResolver,
 } from '@/utils/metricThresholds';
 
 export interface DrawerDiskListItem {
@@ -25,10 +26,11 @@ const getDiskLabel = (disk: Disk, index: number): string =>
 
 export const buildDrawerDiskListItems = (
   disks: Disk[],
-  thresholds?: MetricDisplayThresholds | null,
+  thresholds?: DiskThresholdsResolver,
 ): DrawerDiskListItem[] =>
   disks.map((disk, index) => {
     const percent = getFilesystemByteUsagePercent(disk);
+    const diskThresholds = resolveDiskDisplayThresholds(thresholds, disk);
     return {
       key: `${disk.device ?? ''}|${disk.mountpoint ?? ''}|${index}`,
       label: getDiskLabel(disk, index),
@@ -40,9 +42,9 @@ export const buildDrawerDiskListItems = (
           : typeof disk.total === 'number' && Number.isFinite(disk.total) && disk.total > 0
             ? `Usage unavailable · ${formatBytes(disk.total)} total`
             : 'Usage unavailable',
-      color: percent === null ? '' : getMetricColorRgba(percent, 'disk', thresholds),
+      color: percent === null ? '' : getMetricColorRgba(percent, 'disk', diskThresholds),
       textClass:
-        percent === null ? 'text-muted' : getMetricTextColorClass(percent, 'disk', thresholds),
+        percent === null ? 'text-muted' : getMetricTextColorClass(percent, 'disk', diskThresholds),
     };
   });
 

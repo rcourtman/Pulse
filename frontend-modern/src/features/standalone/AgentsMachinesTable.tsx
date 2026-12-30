@@ -74,6 +74,7 @@ import { useColumnVisibility } from '@/hooks/useColumnVisibility';
 import type { Disk } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
+import { resolveHostFilesystemDiskThresholds } from '@/utils/resourceThresholds';
 import { getAgentFirstReportStatusIndicator } from '@/utils/agentResources';
 import { getAlertsForUnifiedResource } from '@/utils/alerts';
 import { formatAlertSeverityLabel } from '@/utils/alertSeverityPresentation';
@@ -1773,7 +1774,14 @@ export const AgentsMachinesTable: Component<{
                     const memoryThresholds = () =>
                       alertsActivation.getMetricThresholds('agent', 'memory', alertResourceIds());
                     const diskThresholds = () =>
-                      alertsActivation.getMetricThresholds('agent', 'disk', alertResourceIds());
+                      typeof alertsActivation.config === 'function'
+                        ? (disk: Disk) =>
+                            resolveHostFilesystemDiskThresholds(
+                              alertsActivation.config(),
+                              alertResourceIds(),
+                              disk,
+                            )
+                        : alertsActivation.getMetricThresholds('agent', 'disk', alertResourceIds());
                     const cpuPercent = () => getAgentMachineCpuPercent(machine);
                     const gpuUtilization = () => getAgentMachineGPUUtilizationPercent(machine);
                     const gpuTitle = () => getAgentMachineGPUTitle(machine);

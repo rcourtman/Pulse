@@ -36,7 +36,10 @@ import { getMetricAlertPresentation } from '@/features/alerts/metricAlertPresent
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import type { StatusIndicator } from '@/utils/status';
-import { resolveProxmoxUsageThresholds } from '@/utils/metricThresholds';
+import {
+  resolveProxmoxFilesystemDiskThresholds,
+  resolveProxmoxUsageThresholds,
+} from '@/utils/resourceThresholds';
 import { getResourceSourceHealth } from '@/utils/resourceSourceHealth';
 import { buildProxmoxNodeLabel, getProxmoxVeReadingIssue } from './proxmoxVeStaleSummary';
 import { getNodeExternalUrl } from '@/utils/nodes';
@@ -618,6 +621,13 @@ export const ProxmoxNodesTable: Component<{
                     metric,
                     alertResourceIds(),
                   );
+                const diskThresholds = (disk: Disk) =>
+                  resolveProxmoxFilesystemDiskThresholds(
+                    alertsActivation.config(),
+                    node,
+                    alertResourceIds(),
+                    disk,
+                  );
                 const cpuPercent = () => getPlatformTableFiniteMetric(node.cpu?.current) ?? 0;
                 const hasCpuReading = () =>
                   getPlatformTableFiniteMetric(node.cpu?.current) !== undefined;
@@ -901,7 +911,7 @@ export const ProxmoxNodesTable: Component<{
                                   disks={normalizeDiskArray(node.agent?.disks)}
                                   aggregateDisk={aggregateDisk()}
                                   formatAggregatePercent={formatNodeBarPercent}
-                                  thresholds={usageThresholds('disk')}
+                                  thresholds={diskThresholds}
                                 />
                               }
                             >
@@ -1044,7 +1054,7 @@ export const ProxmoxNodesTable: Component<{
                               alertsEnabled(),
                             )}
                             disks={normalizeDiskArray(node.agent?.disks)}
-                            diskThresholds={usageThresholds('disk')}
+                            diskThresholds={diskThresholds}
                             temperatureThresholds={temperatureThresholds()}
                           />
                         </InlineDetailTableRow>

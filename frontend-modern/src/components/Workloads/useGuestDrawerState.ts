@@ -2,8 +2,10 @@ import { createMemo, createSignal } from 'solid-js';
 
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import type { HistoryTimeRange } from '@/api/charts';
+import type { Disk } from '@/types/api';
+import type { DiskThresholdsResolver } from '@/utils/metricThresholds';
+import { resolveGuestFilesystemDiskThresholds } from '@/utils/resourceThresholds';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
-import type { DisplayMetricType } from '@/utils/metricThresholds';
 import {
   getCanonicalWorkloadId,
   getWebInterfaceTargetLabelForWorkload,
@@ -60,21 +62,19 @@ export function useGuestDrawerState(props: GuestDrawerProps) {
     props.viewState ?? createGuestDrawerViewState();
 
   const guestId = createMemo(() => getCanonicalWorkloadId(props.guest));
-  const alertThresholdScope = createMemo(() => getWorkloadAlertThresholdScope(props.guest));
   const alertResourceIdCandidates = createMemo(() =>
     getWorkloadAlertResourceIdCandidates(props.guest),
   );
-  const alertPolicyTags = createMemo(() => getWorkloadAlertPolicyTags(props.guest));
-  const metricThresholds = (metric: DisplayMetricType) =>
-    createMemo(() =>
-      alertsActivation.getMetricThresholds(
-        alertThresholdScope(),
-        metric,
-        alertResourceIdCandidates(),
-        alertPolicyTags(),
-      ),
-    );
-  const diskThresholds = metricThresholds('disk');
+  const diskThresholds = createMemo<DiskThresholdsResolver>(() => {
+    const scope = getWorkloadAlertThresholdScope(props.guest);
+    const tags = getWorkloadAlertPolicyTags(props.guest);
+    if (scope === 'guest' && typeof alertsActivation.config === 'function') {
+      const config = alertsActivation.config();
+      const guest = props.guest;
+      return (disk: Disk) => resolveGuestFilesystemDiskThresholds(config, guest, disk, tags);
+    }
+    return alertsActivation.getMetricThresholds(scope, 'disk', alertResourceIdCandidates(), tags);
+  });
   const osName = createMemo(() => props.guest.osName || '');
   const osVersion = createMemo(() => props.guest.osVersion || '');
   const guestOsSummary = createMemo(() => {

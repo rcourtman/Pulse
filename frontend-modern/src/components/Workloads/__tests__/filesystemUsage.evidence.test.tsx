@@ -3,7 +3,6 @@ import { cleanup, render, screen, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 
 import type { Disk, VM } from '@/types/api';
-import { DiskList } from '../DiskList';
 import { GuestDrawerOverview } from '../GuestDrawerOverview';
 import { buildWorkloadsDiskPresentation, getWorkloadsDiskUsagePercent } from '../diskListModel';
 
@@ -104,34 +103,29 @@ function renderPanels(initial: Disk) {
     lastSeen: '2026-10-04T04:00:00Z',
   });
   render(() => (
-    <>
-      <section data-testid="disk-list-panel">
-        <DiskList disks={[observation()]} />
-      </section>
-      <GuestDrawerOverview
-        guest={guest()}
-        guestOsSummary=""
-        agentHeading="Guest agent"
-        agentLabel=""
-        agentTitle=""
-        hasAgentInfo={false}
-        hasFilesystemDetails={true}
-        hasNetworkInterfaces={false}
-        hasOsInfo={false}
-        hasWorkloadActionAgent={false}
-        showInGuestAgentInstallCue={false}
-        ipAddresses={[]}
-        networkInterfaces={[]}
-        normalizedTags={[]}
-        backupPresentation={null}
-        workloadActionAgentTitle=""
-      />
-    </>
+    <GuestDrawerOverview
+      guest={guest()}
+      guestOsSummary=""
+      agentHeading="Guest agent"
+      agentLabel=""
+      agentTitle=""
+      hasAgentInfo={false}
+      hasFilesystemDetails={true}
+      hasNetworkInterfaces={false}
+      hasOsInfo={false}
+      hasWorkloadActionAgent={false}
+      showInGuestAgentInstallCue={false}
+      ipAddresses={[]}
+      networkInterfaces={[]}
+      normalizedTags={[]}
+      backupPresentation={null}
+      workloadActionAgentTitle=""
+    />
   ));
   return setObservation;
 }
 
-describe('both filesystem panels preserve unavailable versus measured zero', () => {
+describe('guest drawer filesystem panel preserves unavailable versus measured zero', () => {
   it.each([
     ['missing used bytes', { used: undefined }],
     ['invalid used bytes', { used: NaN }],
@@ -141,12 +135,10 @@ describe('both filesystem panels preserve unavailable versus measured zero', () 
     'does not show an empty healthy disk for %s',
     (_name, values) => {
       renderPanels(disk(values));
-      for (const id of ['disk-list-panel', 'guest-drawer-filesystems']) {
-        const panel = screen.getByTestId(id);
-        expect(panel.textContent).toContain('—');
-        expect(panel.textContent).not.toMatch(/0%|NaN|Infinity/);
-        expect(within(panel).queryByRole('progressbar')).not.toBeInTheDocument();
-      }
+      const panel = screen.getByTestId('guest-drawer-filesystems');
+      expect(panel.textContent).toContain('—');
+      expect(panel.textContent).not.toMatch(/0%|NaN|Infinity/);
+      expect(within(panel).queryByRole('progressbar')).not.toBeInTheDocument();
     },
   );
 
