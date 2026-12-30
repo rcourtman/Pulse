@@ -2262,9 +2262,7 @@ class SubsystemLookupTest(unittest.TestCase):
     def test_lookup_paths_assigns_workloads_disk_list_runtime_to_performance_and_scalability(self) -> None:
         result = lookup_paths(
             [
-                "frontend-modern/src/components/Workloads/DiskList.tsx",
                 "frontend-modern/src/components/Workloads/diskListModel.ts",
-                "frontend-modern/src/components/Workloads/useDiskListState.ts",
             ]
         )
         self.assertEqual(result["unowned_runtime_files"], [])

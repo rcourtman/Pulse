@@ -8,19 +8,27 @@ vi.mock('@/components/Workloads/StackedDiskBar', () => ({
     disks?: unknown[];
     aggregateDisk?: { total?: number; used?: number; usage?: number };
     mode?: string;
-    thresholds?: { warning: number; critical: number } | null;
-  }) => (
-    <div
-      data-testid="stacked-disk-bar"
-      data-mode={props.mode}
-      data-disk-count={props.disks?.length ?? 0}
-      data-total={props.aggregateDisk?.total}
-      data-used={props.aggregateDisk?.used}
-      data-usage={props.aggregateDisk?.usage}
-      data-warning={props.thresholds?.warning}
-      data-critical={props.thresholds?.critical}
-    />
-  ),
+    thresholds?:
+      | { warning: number; critical: number }
+      | ((disk: unknown) => { warning: number; critical: number } | null | undefined)
+      | null;
+  }) => {
+    const resolved = () =>
+      typeof props.thresholds === 'function' ? undefined : (props.thresholds ?? undefined);
+    return (
+      <div
+        data-testid="stacked-disk-bar"
+        data-mode={props.mode}
+        data-disk-count={props.disks?.length ?? 0}
+        data-total={props.aggregateDisk?.total}
+        data-used={props.aggregateDisk?.used}
+        data-usage={props.aggregateDisk?.usage}
+        data-warning={resolved()?.warning}
+        data-critical={resolved()?.critical}
+        data-thresholds-fn={typeof props.thresholds === 'function' ? 'true' : 'false'}
+      />
+    );
+  },
 }));
 
 afterEach(() => {
@@ -180,6 +188,35 @@ describe('DisksCard', () => {
     setThresholds({ warning: 90, critical: 95 });
     expect(screen.getByTestId('stacked-disk-bar')).toHaveAttribute('data-critical', '95');
     expect(screen.getByText('74%')).toHaveClass('text-muted');
+  });
+
+  it('colours individual mounts and Total Usage from a per-filesystem threshold resolver', () => {
+    render(() => (
+      <DisksCard
+        disks={[
+          { mountpoint: '/boot', total: 100 * GiB, used: 74 * GiB, free: 26 * GiB, usage: 74 },
+          {
+            mountpoint: '/mnt/archive',
+            total: 100 * GiB,
+            used: 96 * GiB,
+            free: 4 * GiB,
+            usage: 96,
+          },
+        ]}
+        thresholds={(disk) =>
+          disk.mountpoint === '/boot'
+            ? { warning: 65, critical: 70 }
+            : { warning: Number.POSITIVE_INFINITY, critical: Number.POSITIVE_INFINITY }
+        }
+      />
+    ));
+
+    expect(screen.getByTestId('stacked-disk-bar')).toHaveAttribute('data-thresholds-fn', 'true');
+    expect(screen.getByText('74%')).toHaveClass('text-red-600');
+    expect(screen.getByText('96%')).toHaveClass('text-muted');
+    expect(within(screen.getByTestId('disks-card-total')).getByText('170 GB / 200 GB')).toHaveClass(
+      'text-red-600',
+    );
   });
 
   it('renders nothing when no disks are available', () => {

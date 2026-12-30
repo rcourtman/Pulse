@@ -4,15 +4,18 @@ import { getFilesystemByteUsagePercent } from '@/utils/filesystemByteUsage';
 import { formatBytes, type NormalizedDisk } from '@/utils/format';
 import {
   getMetricColorRgba,
+  getMetricSeverityTextClass,
   getMetricTextColorClass,
-  type MetricDisplayThresholds,
+  resolveDiskDisplayThresholds,
+  type DiskThresholdsResolver,
 } from '@/utils/metricThresholds';
 import { InfoCardFrame, InfoCardKeyValueRow } from '@/components/shared/InfoCardFrame';
 import { StackedDiskBar } from '@/components/Workloads/StackedDiskBar';
+import { getWorstDiskSeverity } from '@/components/Workloads/stackedDiskBarModel';
 
 interface DisksCardProps {
   disks?: Disk[];
-  thresholds?: MetricDisplayThresholds | null;
+  thresholds?: DiskThresholdsResolver;
   /**
    * Why the usage figures are retained rather than current, such as a host
    * agent past its reporting lease. The card keeps every figure, since a
@@ -72,11 +75,17 @@ export const DisksCard: Component<DisksCardProps> = (props) => {
                 class="text-[10px]"
                 label="Total Usage"
                 value={`${formatBytes(aggregate().used)} / ${formatBytes(aggregate().total)}`}
-                valueClass={getMetricTextColorClass(
-                  aggregateUsagePercent(),
-                  'disk',
-                  props.thresholds,
-                )}
+                valueClass={
+                  typeof props.thresholds === 'function' && props.disks?.length
+                    ? getMetricSeverityTextClass(
+                        getWorstDiskSeverity(props.disks, props.thresholds),
+                      )
+                    : getMetricTextColorClass(
+                        aggregateUsagePercent(),
+                        'disk',
+                        resolveDiskDisplayThresholds(props.thresholds),
+                      )
+                }
               />
               {/* NormalizedDisk.usage is a ratio; aggregate Disk.usage is a percentage. */}
               <StackedDiskBar
@@ -97,8 +106,9 @@ export const DisksCard: Component<DisksCardProps> = (props) => {
             const used = disk.used ?? 0;
             const measuredPercent = getFilesystemByteUsagePercent(disk);
             const usagePercent = measuredPercent ?? 0;
-            const barColor = () => getMetricColorRgba(usagePercent, 'disk', props.thresholds);
-            const textColor = () => getMetricTextColorClass(usagePercent, 'disk', props.thresholds);
+            const diskThresholds = () => resolveDiskDisplayThresholds(props.thresholds, disk);
+            const barColor = () => getMetricColorRgba(usagePercent, 'disk', diskThresholds());
+            const textColor = () => getMetricTextColorClass(usagePercent, 'disk', diskThresholds());
             return (
               <div class="text-[10px]">
                 {/* A long mountpoint takes its own line on a phone rather

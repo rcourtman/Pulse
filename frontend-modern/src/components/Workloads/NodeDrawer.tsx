@@ -14,7 +14,8 @@ import { PatrolTabLabel } from '@/features/patrol/PatrolTabLabel';
 import { ResourcePatrolSection } from '@/features/patrol/ResourcePatrolSection';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import type { Alert, Disk, Node } from '@/types/api';
-import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
+import type { DiskThresholdsResolver, MetricDisplayThresholds } from '@/utils/metricThresholds';
+import { resolveHostFilesystemDiskThresholds } from '@/utils/resourceThresholds';
 import { getNodeDisplayName } from '@/utils/nodes';
 import { getSimpleStatusIndicator, type StatusIndicator } from '@/utils/status';
 
@@ -34,7 +35,7 @@ interface NodeDrawerProps {
   node: Node;
   readingState?: StatusIndicator & { lastKnown?: boolean };
   disks?: Disk[];
-  diskThresholds?: MetricDisplayThresholds | null;
+  diskThresholds?: DiskThresholdsResolver;
   temperatureThresholds?: MetricDisplayThresholds | null;
   alerts?: Alert[];
   /**
@@ -71,10 +72,21 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
   const headerIndicator = createMemo(
     () => props.readingState ?? getSimpleStatusIndicator(props.node.status),
   );
-  const diskThresholds = createMemo(() =>
+  const diskThresholds = createMemo<DiskThresholdsResolver>(() =>
     props.diskThresholds !== undefined
       ? props.diskThresholds
-      : alertsActivation.getMetricThresholds('node', 'disk', nodeOverrideIdCandidates(props.node)),
+      : props.node.linkedAgentId && typeof alertsActivation.config === 'function'
+        ? (disk: Disk) =>
+            resolveHostFilesystemDiskThresholds(
+              alertsActivation.config(),
+              nodeOverrideIdCandidates(props.node),
+              disk,
+            )
+        : alertsActivation.getMetricThresholds(
+            'node',
+            'disk',
+            nodeOverrideIdCandidates(props.node),
+          ),
   );
   const temperatureThresholds = createMemo(() =>
     props.temperatureThresholds !== undefined

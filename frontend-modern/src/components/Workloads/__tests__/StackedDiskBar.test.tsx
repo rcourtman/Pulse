@@ -900,4 +900,64 @@ describe('source-owned aggregate disk summary', () => {
     render(() => <StackedDiskBar disks={[disk]} mode="aggregate" />);
     expect(screen.getByText('95%')).toBeInTheDocument();
   });
+
+  it('colours per-disk vertical bars and aggregate summary from a per-filesystem threshold resolver', () => {
+    const disks: Disk[] = [
+      makeDisk({ mountpoint: '/boot', device: '/dev/sda1', total: 100, used: 74, usage: 74 }),
+      makeDisk({
+        mountpoint: '/mnt/nvme',
+        device: '/dev/nvme0n1p1',
+        total: 100,
+        used: 90,
+        usage: 90,
+      }),
+      makeDisk({
+        mountpoint: '/mnt/archive',
+        device: '/dev/sdb1',
+        total: 100,
+        used: 96,
+        usage: 96,
+      }),
+    ];
+    const resolver = (disk: Disk) => {
+      if (disk.mountpoint === '/boot') return { warning: 65, critical: 70 };
+      if (disk.mountpoint === '/mnt/nvme') return { warning: 87, critical: 92 };
+      return { warning: Number.POSITIVE_INFINITY, critical: Number.POSITIVE_INFINITY };
+    };
+
+    const vertical = render(() => (
+      <StackedDiskBar disks={disks} mode="vertical-bars" thresholds={resolver} />
+    ));
+    const bars = vertical.container.querySelectorAll<SVGRectElement>(
+      '[data-stacked-disk-fill="vertical"] rect',
+    );
+    expect(bars).toHaveLength(3);
+    // /boot 74% vs 70/65 -> critical red
+    expect(bars[0].getAttribute('fill')).toContain('239, 68, 68');
+    // /mnt/nvme 90% vs 92/87 -> warning yellow (not red)
+    expect(bars[1].getAttribute('fill')).toContain('234, 179, 8');
+    // /mnt/archive 96% disabled -> normal green (not red)
+    expect(bars[2].getAttribute('fill')).toContain('34, 197, 94');
+
+    cleanup();
+    // Aggregate mode: disabled 96% archive + normal 50% root stays green
+    const normalAgg = render(() => (
+      <StackedDiskBar
+        disks={[
+          makeDisk({ mountpoint: '/', total: 100, used: 50, usage: 50 }),
+          makeDisk({ mountpoint: '/mnt/archive', total: 100, used: 96, usage: 96 }),
+        ]}
+        mode="aggregate"
+        thresholds={resolver}
+      />
+    ));
+    expect(getSingleBarFill(normalAgg.container)?.getAttribute('fill')).toContain('34, 197, 94');
+
+    cleanup();
+    // Aggregate mode: critical 74% /boot beats disabled 96% archive -> red
+    const criticalAgg = render(() => (
+      <StackedDiskBar disks={disks} mode="aggregate" thresholds={resolver} />
+    ));
+    expect(getSingleBarFill(criticalAgg.container)?.getAttribute('fill')).toContain('239, 68, 68');
+  });
 });
