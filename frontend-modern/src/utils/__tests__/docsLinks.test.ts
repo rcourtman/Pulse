@@ -1117,6 +1117,11 @@ describe('docsLinks', () => {
     expect(queueToolsSection(shippedAPIReference)).toBe(canonicalQueueTools);
     const compactQueueTools = canonicalQueueTools?.replace(/\s+/g, ' ');
     expect(compactQueueTools).toContain('`GET /api/notifications/delivery-log?limit=200`');
+    expect(compactQueueTools).toContain('`failureClass` set to `connectivity`');
+    expect(compactQueueTools).toContain('optional `connectionIssue`');
+    for (const issue of ['dns', 'refused', 'timeout', 'interrupted']) {
+      expect(compactQueueTools).toContain(`(\`${issue}\`)`);
+    }
     expect(compactQueueTools).toContain('Completed attempts are retained for 7 days');
     expect(compactQueueTools).toContain('dead-letter attempts are retained for 30 days');
     expect(compactQueueTools).toContain('`limit` defaults to 50 and is capped at 200');

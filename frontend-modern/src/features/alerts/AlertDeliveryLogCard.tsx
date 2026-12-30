@@ -12,8 +12,8 @@ import type { AlertEvent } from '@/types/api';
 import {
   compareDeliveryFailureClasses,
   getAlertDeliveryLogFailureClassGuidance,
+  getAlertDeliveryLogDiagnosis,
   getAlertDeliveryLogFailureClassLabel,
-  getAlertDeliveryLogNextStep,
   getAlertDeliveryLogOutcomeLabel,
   getAlertDestinationsDeliveryLogDescription,
   getAlertDestinationsDeliveryLogEmpty,
@@ -494,11 +494,11 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
   // A filter, a held row or destination-specific advice starts a new run.
   const nextStep = (row: DeliveryLogRow | undefined) => {
     if (!row || row.kind !== 'attempt' || !isCurrentFailure(row.entry)) return null;
-    const { failureClass, errorMessage, type } = row.entry;
+    const { failureClass, errorMessage } = row.entry;
     if (!failureClass && !errorMessage) return null;
     return resolveDestination(row.entry).status === 'removed'
       ? 'This webhook was removed. A retry would use the old address.'
-      : getAlertDeliveryLogNextStep(failureClass ?? 'unknown', type);
+      : getAlertDeliveryLogDiagnosis(row.entry).step;
   };
   const causeNeedingAttention = createMemo(() => {
     const cause = selectedFailureClass();
@@ -509,6 +509,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
       (row) =>
         row.kind === 'attempt' &&
         isCurrentFailure(row.entry) &&
+        !row.entry.connectionIssue &&
         resolveDestination(row.entry).status !== 'removed',
     )
       ? cause
@@ -851,17 +852,15 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                           <Show when={!row.entry.success && (failureClass || errorMessage)}>
                             <div class="min-w-0 flex-[1_1_18rem] text-xs leading-5 text-muted">
                               <Show when={failureClass}>
-                                {(cause) => (
-                                  <span
-                                    class={
-                                      activeFailure
-                                        ? 'font-medium text-red-700 dark:text-red-300'
-                                        : 'font-medium'
-                                    }
-                                  >
-                                    {getAlertDeliveryLogFailureClassLabel(cause(), followUp)}
-                                  </span>
-                                )}
+                                <span
+                                  class={
+                                    activeFailure
+                                      ? 'font-medium text-red-700 dark:text-red-300'
+                                      : 'font-medium'
+                                  }
+                                >
+                                  {getAlertDeliveryLogDiagnosis(row.entry).label}
+                                </span>
                               </Show>
                               <Show when={step() && !repeated()}>
                                 <span

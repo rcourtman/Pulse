@@ -44,6 +44,7 @@ const (
 	legacyNotificationAuditAlertIdentifiersColumn = "alert_ids"
 	notificationOperationalLinksColumn            = "operational_links"
 	notificationFailureClassColumn                = "failure_class"
+	notificationConnectionIssueColumn             = "connection_issue"
 	notificationAuditDestinationColumn            = "destination_id"
 	notificationQueueDirName                      = "notifications"
 	notificationQueueFileName                     = "notification_queue.db"
@@ -427,6 +428,7 @@ func (nq *NotificationQueue) initSchema() error {
 		success BOOLEAN,
 		error_message TEXT,
 		failure_class TEXT NOT NULL DEFAULT '',
+		connection_issue TEXT NOT NULL DEFAULT '',
 		destination_id TEXT NOT NULL DEFAULT '',
 		payload_size INTEGER,
 		timestamp INTEGER NOT NULL,
@@ -486,6 +488,12 @@ func (nq *NotificationQueue) initSchema() error {
 	if err := nq.ensureTextColumn(
 		"notification_audit",
 		notificationFailureClassColumn,
+	); err != nil {
+		return err
+	}
+	if err := nq.ensureTextColumn(
+		"notification_audit",
+		notificationConnectionIssueColumn,
 	); err != nil {
 		return err
 	}
@@ -1999,15 +2007,21 @@ func (nq *NotificationQueue) notifyDeliveryHealthChanged() {
 	}
 }
 
+type notificationAuditFailure struct {
+	message         string
+	class           NotificationFailureClass
+	connectionIssue string
+}
+
 // RecordAudit records a notification delivery attempt in the audit log,
 // deriving the failure class from the error text. Prefer RecordAuditError,
 // which keeps the class the sender declared.
 func (nq *NotificationQueue) RecordAudit(notif *QueuedNotification, success bool, errorMsg string) error {
-	failureClass := NotificationFailureClass("")
+	failure := notificationAuditFailure{message: errorMsg}
 	if !success {
-		failureClass = ClassifyNotificationFailure(errorMsg)
+		failure.class = ClassifyNotificationFailure(errorMsg)
 	}
-	return nq.recordAudit(notif, success, errorMsg, failureClass)
+	return nq.recordAudit(notif, success, failure)
 }
 
 // RecordAuditError records a delivery attempt from the send error itself, so a
@@ -2015,18 +2029,20 @@ func (nq *NotificationQueue) RecordAudit(notif *QueuedNotification, success bool
 // from the message. This is what keeps a destination's response body out of the
 // classification decision.
 func (nq *NotificationQueue) RecordAuditError(notif *QueuedNotification, success bool, sendErr error) error {
-	errorMsg := ""
-	failureClass := NotificationFailureClass("")
+	var failure notificationAuditFailure
 	if !success {
 		if sendErr != nil {
-			errorMsg = sendErr.Error()
+			failure.message = sendErr.Error()
 		}
-		failureClass = ClassifyNotificationFailureError(sendErr)
+		failure.class = ClassifyNotificationFailureError(sendErr)
+		if failure.class == NotificationFailureConnectivity {
+			failure.connectionIssue = notificationConnectionIssue(sendErr)
+		}
 	}
-	return nq.recordAudit(notif, success, errorMsg, failureClass)
+	return nq.recordAudit(notif, success, failure)
 }
 
-func (nq *NotificationQueue) recordAudit(notif *QueuedNotification, success bool, errorMsg string, failureClass NotificationFailureClass) error {
+func (nq *NotificationQueue) recordAudit(notif *QueuedNotification, success bool, failure notificationAuditFailure) error {
 	nq.mu.Lock()
 	defer nq.mu.Unlock()
 	tx, err := nq.db.Begin()
@@ -2034,7 +2050,7 @@ func (nq *NotificationQueue) recordAudit(notif *QueuedNotification, success bool
 		return err
 	}
 	defer tx.Rollback()
-	err = nq.recordAuditWithExecutor(tx, notif, success, errorMsg, failureClass)
+	err = nq.recordAuditWithExecutor(tx, notif, success, failure)
 	if err == nil {
 		err = tx.Commit()
 	}
@@ -2048,7 +2064,7 @@ type notificationAuditExecutor interface {
 	Exec(string, ...any) (sql.Result, error)
 }
 
-func (nq *NotificationQueue) recordAuditWithExecutor(executor notificationAuditExecutor, notif *QueuedNotification, success bool, errorMsg string, failureClass NotificationFailureClass) error {
+func (nq *NotificationQueue) recordAuditWithExecutor(executor notificationAuditExecutor, notif *QueuedNotification, success bool, failure notificationAuditFailure) error {
 	alertIdentifiers := make([]string, len(notif.Alerts))
 	for i, alert := range notif.Alerts {
 		if alert != nil {
@@ -2063,8 +2079,8 @@ func (nq *NotificationQueue) recordAuditWithExecutor(executor notificationAuditE
 
 	query := `
 		INSERT INTO notification_audit
-		(notification_id, type, method, status, alert_identifiers, alert_count, operational_links, attempts, success, error_message, failure_class, destination_id, payload_size, timestamp)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(notification_id, type, method, status, alert_identifiers, alert_count, operational_links, attempts, success, error_message, failure_class, connection_issue, destination_id, payload_size, timestamp)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
 	at := time.Now()
@@ -2078,8 +2094,9 @@ func (nq *NotificationQueue) recordAuditWithExecutor(executor notificationAuditE
 		string(linksJSON),
 		notif.Attempts,
 		success,
-		errorMsg,
-		string(failureClass),
+		failure.message,
+		string(failure.class),
+		failure.connectionIssue,
 		strings.TrimSpace(notif.DestinationID),
 		notif.PayloadBytes,
 		at.Unix(),

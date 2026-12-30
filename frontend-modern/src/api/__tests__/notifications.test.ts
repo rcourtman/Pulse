@@ -531,6 +531,42 @@ describe('NotificationsAPI', () => {
     expect(log.entries[1].followUp).toBeUndefined();
   });
 
+  it('keeps only known connection issues on failed connection attempts', async () => {
+    const row = {
+      notificationId: 'first',
+      type: 'webhook',
+      outcome: 'retry',
+      failureClass: 'connectivity',
+      success: false,
+      connectionIssue: 'dns',
+      timestamp: '2026-08-20T12:00:00Z',
+    };
+    apiFetchJSONMock.mockResolvedValueOnce({
+      entries: [
+        row,
+        { ...row, connectionIssue: 'refused' },
+        { ...row, connectionIssue: 'timeout' },
+        { ...row, connectionIssue: 'interrupted' },
+        { ...row, connectionIssue: 'private response' },
+        { ...row, connectionIssue: ['timeout'] },
+        { ...row, failureClass: 'rate_limited' },
+        { ...row, success: true, outcome: 'sent' },
+      ],
+    });
+
+    const log = await NotificationsAPI.getDeliveryLog();
+    expect(log.entries.map((entry) => entry.connectionIssue)).toEqual([
+      'dns',
+      'refused',
+      'timeout',
+      'interrupted',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it('requests the delivery log without a limit query when none is given', async () => {
     apiFetchJSONMock.mockResolvedValueOnce({ entries: [], window_days: 0 } as any);
 

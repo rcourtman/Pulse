@@ -544,8 +544,8 @@ function checkReadback(stage, rows, steps, label, scenario) {
         401: 'Authentication failure',
         403: 'Authentication failure',
         429: 'Rate limited',
-        dns: 'Connectivity failure',
-        timeout: 'Connectivity failure',
+        dns: 'Name lookup failed',
+        timeout: 'Timed out',
         tls: 'TLS failure',
       };
       assert(
@@ -573,10 +573,7 @@ function checkReadback(stage, rows, steps, label, scenario) {
   assert(rows.length > 0, 'missing failed attempts');
   if (label === 'apprise-failure') {
     assert.match(text, /^Retrying\nApprise\n/m);
-    assert.match(
-      text,
-      scenario === 'apprise-cli' ? /Connectivity failure/ : /Destination server error/,
-    );
+    assert.match(text, scenario === 'apprise-cli' ? /Timed out/ : /Destination server error/);
   }
   if (label === 'apprise-repaired') {
     assert.match(text, /^Sent later\nApprise\n/m);
@@ -594,6 +591,11 @@ function checkReadback(stage, rows, steps, label, scenario) {
       assert.match(email, /^Retrying\n/);
       assert.match(email, /Delivery unconfirmed\nCheck the inbox before retrying\./);
     }
+  }
+  if (['truncated', 'close-before-accept', 'lost-ack'].includes(scenario)) {
+    const http = rows.filter((row) => !row.includes('\nEmail\n'));
+    assert.equal(http.length, 8);
+    for (const row of http) assert.match(row, /No complete reply/);
   }
   for (const [index, row] of rows.entries()) {
     assert.match(row, /\n(Local \w+|Email|Apprise)\n/, 'unidentified destination');
@@ -613,6 +615,13 @@ function checkReadback(stage, rows, steps, label, scenario) {
       assert.match(row, /Open settings/, 'missing settings link');
       const apprise = /\nApprise\n/.test(row);
       const guidance = [
+        ['Name lookup failed', /hostname and DNS/],
+        ['Connection refused', /service is running on the configured port/],
+        [
+          'Timed out',
+          apprise ? /Check for the message.*Apprise targets and timeout/ : /how quickly.*responds/,
+        ],
+        ['No complete reply', /Check for the message before retrying/],
         ['Authentication failure', /login, token and permissions/],
         [
           'Connectivity failure',

@@ -549,9 +549,10 @@ before deciding whether to retry.
   see [ntfy message size limit](WEBHOOKS.md#ntfy-message-size-limit).
 - **TLS failure:** certificate trust, expiry or hostname did not match, or an
   `https://` URL reached a plain HTTP server.
-- **Connectivity failure:** DNS, a firewall, a refused connection or a timeout
-  between the Pulse server and the destination. Test reachability from the
-  Pulse server or container, not from your browser.
+- **Connectivity failure** includes failed name lookups, refusals and timeouts.
+  Check the server name, DNS and port from the Pulse server or container.
+  If the attempt says **No complete reply**, check for the message before
+  retrying. It may have arrived.
 - **Rate limited:** either the destination provider asked Pulse to slow down, or
   the delivery hit Pulse's own local per-minute send cap (**60 emails per
   minute** by default for SMTP, or **10 requests per minute** per webhook URL).

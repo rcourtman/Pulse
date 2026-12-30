@@ -522,7 +522,7 @@ func (q *NotificationQueue) acknowledgeProvider(row *QueuedNotification, at time
 		return &notificationAcknowledgementError{err}
 	}
 	defer tx.Rollback()
-	if err := q.recordAuditWithExecutor(tx, &accepted, true, "", ""); err != nil {
+	if err := q.recordAuditWithExecutor(tx, &accepted, true, notificationAuditFailure{}); err != nil {
 		return &notificationAcknowledgementError{err}
 	}
 	if err := tx.Commit(); err != nil {

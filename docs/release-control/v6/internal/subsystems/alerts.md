@@ -295,6 +295,10 @@ including alongside unavailable local settlement. A failed health read hides
 stale actions, and local settlement alone supplies no terminal failure to dismiss. Accepted actions remain accepted when their follow-up
 read fails; refreshing restores controls when fresh degraded evidence is available.
 The card transition test and destination editing integration test cover these states.
+Recent delivery activity groups connection failures together for filtering.
+When the sender knows the cause, the row names it and suggests a first
+check. Keep general guidance for older attempts that lack a specific
+cause. The delivery card and destination presentation tests cover both.
 Notifications reads delivery health independently when destination settings cannot
 be loaded. The same health card supplies configuration-hold recovery guidance;
 saved destination details, editors and tests remain hidden until settings are readable.

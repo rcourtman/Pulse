@@ -85,8 +85,12 @@ test('a lost mail reply leaves the first attempt unconfirmed even after success'
   const active = ['Retrying', 'Email', 'Delivery unconfirmed', inbox, 'Open settings'].join('\n');
   const past = 'Sent later\nEmail\nEarlier attempt unconfirmed';
   for (const scenario of ['close-before-accept', 'lost-ack']) {
+    const replies = Array.from(
+      { length: 8 },
+      (_, i) => 'Sent later\nLocal receiver' + i + '\nNo complete reply',
+    );
     const review = (row, action) =>
-      checkReadback('problems', [row], [action], 'unconfirmed', scenario);
+      checkReadback('problems', [row, ...replies], [action], 'unconfirmed', scenario);
     review(active, step);
     review(past, null);
     assert.throws(() =>
@@ -96,6 +100,20 @@ test('a lost mail reply leaves the first attempt unconfirmed even after success'
     assert.throws(() => review(past.replace('Earlier attempt', 'Delivery'), null));
     assert.throws(() => review(past + '\n' + inbox, step));
   }
+});
+
+test('a partial HTTP reply needs a check for the message before retrying', () => {
+  const advice = 'Check for the message before retrying.';
+  const check = (cause, text) => {
+    const rows = Array.from({ length: 8 }, (_, i) =>
+      ['Retrying', 'Local receiver' + i, cause, i === 0 ? text : '', 'Open settings'].join('\n'),
+    );
+    const steps = rows.map((_, i) => ({ text, insideDetails: i > 0 }));
+    checkReadback('problems', rows, steps, 'unconfirmed', 'truncated');
+  };
+  check('No complete reply', advice);
+  assert.throws(() => check('Connection refused', advice));
+  assert.throws(() => check('No complete reply', login), /advice does not address the cause/);
 });
 
 test('a repaired delivery must not keep a stale correction', () => {

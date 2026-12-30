@@ -163,6 +163,8 @@ type NotificationDeliveryOutcome = 'sent' | 'retry' | 'failed' | 'dead_letter' |
 
 const notificationDeliveryFollowUps = ['sent', 'cancelled', 'retried', 'requeued'] as const;
 
+const connectionIssues = ['dns', 'refused', 'timeout', 'interrupted'] as const;
+
 export interface NotificationDeliveryLogEntry {
   notificationId: string;
   type: string;
@@ -179,6 +181,7 @@ export interface NotificationDeliveryLogEntry {
   success: boolean;
   errorMessage?: string;
   failureClass?: NotificationFailureClass;
+  connectionIssue?: (typeof connectionIssues)[number];
   timestamp: string;
 }
 
@@ -274,6 +277,9 @@ function normalizeDeliveryLogEntry(value: unknown): NotificationDeliveryLogEntry
   if (errorMessage) entry.errorMessage = errorMessage;
   if (notificationFailureClasses.includes(failureClass as NotificationFailureClass)) {
     entry.failureClass = failureClass as NotificationFailureClass;
+  }
+  if (entry.failureClass === 'connectivity' && !entry.success) {
+    entry.connectionIssue = connectionIssues.find((issue) => issue === record.connectionIssue);
   }
   return entry;
 }

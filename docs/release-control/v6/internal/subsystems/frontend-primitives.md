@@ -10420,8 +10420,12 @@ The destinations-tab delivery log renders through the shared `Card` primitive
 in the feature-owned `AlertDeliveryLogCard`. Outcome badges use the
 plain-language labels from `alertDestinationsPresentation` rather than queue
 vocabulary. Current failures pair an emphasized cause with a short next step.
-Apprise rows identify the server or command and timeout for connection
-problems. A service error calls out possible delivery to some targets.
+When Pulse recorded a connection issue, show that cause on the row.
+The filter still groups all connection problems. Only show general
+connection guidance if a current row needs it. An incomplete reply
+calls for checking the destination before retrying. An Apprise timeout
+points to its targets and timeout setting. An Apprise service error
+calls out possible delivery to some targets.
 The first relevant attempt shows its instruction. An identical instruction on
 the next row moves into its native diagnostic disclosure. Filtering makes
 the first visible correction readable again. Keep the sent and test-message
