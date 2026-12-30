@@ -47,6 +47,7 @@ func (n *NotificationManager) sendAlertEmail(job notificationDeliveryJob) error 
 		if subject == "" && textBody == "" {
 			return FailfWithClass(NotificationFailureConfiguration, "failed to build resolved email content")
 		}
+		job.Alerts = compactAlerts(job.Alerts)
 		if branding.FooterNote != "" {
 			if !strings.HasSuffix(textBody, "\n") {
 				textBody += "\n"
