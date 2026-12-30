@@ -13,6 +13,30 @@ import (
 	godisk "github.com/shirou/gopsutil/v4/disk"
 )
 
+func TestPruneRetainedUpdateBackupsLeavesUserFoldersAlone(t *testing.T) {
+	dataDir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", dataDir)
+	names := []string{"backup-before-migration", "backup-2025", "backup-nas", "backup-20260422-080000-mine", "backup-old"}
+	for i, name := range names {
+		dir := filepath.Join(dataDir, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		modTime := time.Now().Add(-time.Duration(i+1) * time.Hour)
+		if err := os.Chtimes(dir, modTime, modTime); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := (&Manager{}).pruneRetainedUpdateBackups(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if _, err := os.Stat(filepath.Join(dataDir, name)); err != nil {
+			t.Errorf("%s was removed: %v", name, err)
+		}
+	}
+}
+
 func TestPruneRetainedUpdateBackupsKeepsNewestAndClearsHistory(t *testing.T) {
 	dataDir := t.TempDir()
 	t.Setenv("PULSE_DATA_DIR", dataDir)

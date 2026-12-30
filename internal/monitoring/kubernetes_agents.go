@@ -221,6 +221,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 
 	nodes := make([]models.KubernetesNode, 0, len(report.Nodes))
 	nodeByName := make(map[string]models.KubernetesNode, len(report.Nodes))
+	nodeCPUMilli := make(map[string]int64, len(report.Nodes))
 	for _, n := range report.Nodes {
 		var usageCPUMilli int64
 		var usageMemoryBytes int64
@@ -229,6 +230,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			usageMemoryBytes = n.Usage.MemoryBytes
 		}
 		roles := append([]string(nil), n.Roles...)
+		cpuMilli := kubernetesNodeCPUMilli(n.Allocatable, n.Capacity)
 		node := models.KubernetesNode{
 			UID:                     strings.TrimSpace(n.UID),
 			Name:                    strings.TrimSpace(n.Name),
@@ -249,13 +251,14 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			AllocPods:               n.Allocatable.Pods,
 			UsageCPUMilliCores:      usageCPUMilli,
 			UsageMemoryBytes:        usageMemoryBytes,
-			UsageCPUPercent:         kubernetesCPUUsagePercent(usageCPUMilli, n.Allocatable.CPUCores, n.Capacity.CPUCores),
+			UsageCPUPercent:         kubernetesCPUUsagePercent(usageCPUMilli, cpuMilli),
 			UsageMemoryPercent:      kubernetesMemoryUsagePercent(usageMemoryBytes, n.Allocatable.MemoryBytes, n.Capacity.MemoryBytes),
 			Roles:                   roles,
 		}
 		nodes = append(nodes, node)
 		if node.Name != "" {
 			nodeByName[node.Name] = node
+			nodeCPUMilli[node.Name] = cpuMilli
 		}
 	}
 
@@ -321,8 +324,8 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			Restarts:                      p.Restarts,
 			UsageCPUMilliCores:            usageCPUMilli,
 			UsageMemoryBytes:              usageMemoryBytes,
-			UsageCPUPercent:               kubernetesCPUUsagePercent(int64(usageCPUMilli), node.AllocCPU, node.CapacityCPU),
-			UsageCPUPercentValid:          cpuObserved && (node.AllocCPU > 0 || node.CapacityCPU > 0),
+			UsageCPUPercent:               kubernetesCPUUsagePercent(int64(usageCPUMilli), nodeCPUMilli[nodeName]),
+			UsageCPUPercentValid:          cpuObserved && nodeCPUMilli[nodeName] > 0,
 			UsageMemoryPercent:            kubernetesMemoryUsagePercent(usageMemoryBytes, node.AllocMemoryBytes, node.CapacityMemoryBytes),
 			UsageMemoryPercentValid:       memoryObserved && (node.AllocMemoryBytes > 0 || node.CapacityMemoryBytes > 0),
 			NetworkRxBytes:                networkRxBytes,
@@ -1073,15 +1076,25 @@ func cloneReportBoolPtr(src *bool) *bool {
 	return &dest
 }
 
-func kubernetesCPUUsagePercent(usageMilli, allocCPU, capacityCPU int64) float64 {
-	denom := allocCPU
-	if denom <= 0 {
-		denom = capacityCPU
+// kubernetesNodeCPUMilli is the CPU a node offers its pods, in thousandths of a
+// core. Agents that predate the exact figure send only whole cores.
+func kubernetesNodeCPUMilli(allocatable, capacity agentsk8s.NodeResources) int64 {
+	for _, r := range []agentsk8s.NodeResources{allocatable, capacity} {
+		if r.CPUMilliCores > 0 {
+			return r.CPUMilliCores
+		}
+		if r.CPUCores > 0 {
+			return r.CPUCores * 1000
+		}
 	}
-	if usageMilli <= 0 || denom <= 0 {
+	return 0
+}
+
+func kubernetesCPUUsagePercent(usageMilli, nodeMilli int64) float64 {
+	if usageMilli <= 0 || nodeMilli <= 0 {
 		return 0
 	}
-	percent := (float64(usageMilli) / float64(denom*1000)) * 100
+	percent := (float64(usageMilli) / float64(nodeMilli)) * 100
 	if percent < 0 {
 		return 0
 	}

@@ -699,6 +699,15 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 	}
 	pendingReportAccepted := make(chan struct{})
 	var pendingReportOnce sync.Once
+	acceptPendingReport := func() {
+		pendingReportOnce.Do(func() { close(pendingReportAccepted) })
+	}
+	// The host module vouches for an update when it runs. Without it, a Docker
+	// or Kubernetes report is the only proof that this version reaches Pulse.
+	var moduleReportAccepted func()
+	if pendingUpdate != nil && !cfg.EnableHost {
+		moduleReportAccepted = acceptPendingReport
+	}
 
 	g.Go(func() error {
 		updater.RunLoop(ctx)
@@ -766,9 +775,7 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 			DockerContainerLifecycleOperator: dockerUpdaterBridge,
 		}
 		if pendingUpdate != nil {
-			hostCfg.OnPrimaryReportAccepted = func() {
-				pendingReportOnce.Do(func() { close(pendingReportAccepted) })
-			}
+			hostCfg.OnPrimaryReportAccepted = acceptPendingReport
 		}
 		wireUpdaterHooks(&hostCfg, updater)
 
@@ -820,6 +827,7 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 			DiskExclude:                cfg.DiskExclude,
 			DiskInclude:                cfg.DiskInclude,
 			Targets:                    dockerReportTargets(cfg),
+			OnPrimaryReportAccepted:    moduleReportAccepted,
 			HelperInventory:            helperContainerInventory,
 			HelperOperationStatus:      privilegeHelperStatus,
 			MonitoringOnly:             cfg.CommandAuthorityProfile == hostagent.CommandAuthorityMonitoringOnly,
@@ -862,25 +870,26 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 	// 10. Start Kubernetes Agent (if enabled)
 	if cfg.EnableKubernetes {
 		kubeCfg := kubernetesagent.Config{
-			PulseURL:              cfg.PulseURL,
-			APIToken:              cfg.APIToken,
-			Interval:              cfg.Interval,
-			AgentID:               cfg.AgentID,
-			AgentType:             "unified",
-			AgentVersion:          Version,
-			InsecureSkipVerify:    cfg.InsecureSkipVerify,
-			CACertPath:            cfg.CACertPath,
-			ServerFingerprint:     cfg.ServerFingerprint,
-			LogLevel:              cfg.LogLevel,
-			Logger:                &logger,
-			KubeconfigPath:        cfg.KubeconfigPath,
-			KubeContext:           cfg.KubeContext,
-			IncludeNamespaces:     cfg.KubeIncludeNamespaces,
-			ExcludeNamespaces:     cfg.KubeExcludeNamespaces,
-			IncludeAllPods:        cfg.KubeIncludeAllPods,
-			IncludeAllDeployments: cfg.KubeIncludeAllDeployments,
-			MaxPods:               cfg.KubeMaxPods,
-			Targets:               kubernetesReportTargets(cfg),
+			PulseURL:                cfg.PulseURL,
+			APIToken:                cfg.APIToken,
+			Interval:                cfg.Interval,
+			AgentID:                 cfg.AgentID,
+			AgentType:               "unified",
+			AgentVersion:            Version,
+			InsecureSkipVerify:      cfg.InsecureSkipVerify,
+			CACertPath:              cfg.CACertPath,
+			ServerFingerprint:       cfg.ServerFingerprint,
+			LogLevel:                cfg.LogLevel,
+			Logger:                  &logger,
+			KubeconfigPath:          cfg.KubeconfigPath,
+			KubeContext:             cfg.KubeContext,
+			IncludeNamespaces:       cfg.KubeIncludeNamespaces,
+			ExcludeNamespaces:       cfg.KubeExcludeNamespaces,
+			IncludeAllPods:          cfg.KubeIncludeAllPods,
+			IncludeAllDeployments:   cfg.KubeIncludeAllDeployments,
+			MaxPods:                 cfg.KubeMaxPods,
+			Targets:                 kubernetesReportTargets(cfg),
+			OnPrimaryReportAccepted: moduleReportAccepted,
 		}
 
 		agent, err := newKubeAgent(kubeCfg)

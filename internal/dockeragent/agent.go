@@ -85,6 +85,10 @@ type Config struct {
 	DiskInclude                []string // Devices or mount points to opt into monitoring despite automatic filtering
 	LogLevel                   zerolog.Level
 	Logger                     *zerolog.Logger
+	// OnPrimaryReportAccepted is called each time a newly collected report is
+	// accepted by the authoritative destination. Buffered reports and observers
+	// do not count.
+	OnPrimaryReportAccepted func()
 	// HelperInventory is the optional closed, summary-only fallback used when
 	// this process cannot access a container runtime socket directly.
 	HelperInventory ContainerInventory
@@ -1261,6 +1265,9 @@ func (a *Agent) deliverReport(ctx context.Context, report agentsdocker.Report) e
 			continue
 		}
 		agenttarget.MarkDelivery("docker", target.Name, targetRole(target), true)
+		if target.Authoritative && a.cfg.OnPrimaryReportAccepted != nil {
+			a.cfg.OnPrimaryReportAccepted()
+		}
 		a.flushTargetBuffer(ctx, target)
 	}
 	return nil

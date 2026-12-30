@@ -412,7 +412,10 @@ type Store struct {
 
 	// startupHook is captured once at construction so a store that outlives
 	// the test that built it never invokes a later test's hook.
-	startupHook            func()
+	startupHook func()
+	// openedWithExpiredRaw records, before any new write, that the database held
+	// raw readings which startup retention is about to delete.
+	openedWithExpiredRaw   bool
 	clusteredMigrationHook func(string)
 }
 
@@ -549,6 +552,7 @@ func NewStore(config StoreConfig) (*Store, error) {
 		return nil, fmt.Errorf("failed to initialize metrics statistics reader: %w", err)
 	}
 	store.statsDB = pdb.Wrap(statsDB, "metrics")
+	store.openedWithExpiredRaw = store.hasExpiredRaw()
 
 	// Keep metric ingestion independent from rollup, retention, and one-time
 	// startup maintenance. SQLite remains the write-serialization boundary,
@@ -1224,6 +1228,25 @@ func (s *Store) WaitForMaintenance(timeout time.Duration) error {
 	}
 }
 
+// hasExpiredRaw reports whether raw readings are already past their retention.
+func (s *Store) hasExpiredRaw() bool {
+	ctx, cancel := s.newMaintContext(maintenanceReadTimeout)
+	defer cancel()
+	cutoff := time.Now().Add(-s.config.RetentionRaw).Unix()
+	query := "SELECT 1 FROM metrics WHERE tier = ? AND timestamp < ?"
+	params := []any{string(TierRaw), cutoff}
+	if s.metricsLayout() == metricsByTimeBlock {
+		query += " AND time_block <= ?"
+		params = append(params, metricBlock(TierRaw, cutoff))
+	}
+	var found int
+	err := s.db.QueryRowContext(ctx, query+" LIMIT 1", params...).Scan(&found)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		log.Warn().Err(err).Msg("Failed to look for expired raw metrics")
+	}
+	return err == nil
+}
+
 func (s *Store) runStartupMaintenance() {
 	start := time.Now()
 
@@ -1249,6 +1272,12 @@ func (s *Store) runStartupMaintenance() {
 
 	if err := s.migrateClusteredMetrics(ctx); err != nil {
 		log.Warn().Err(err).Msg("Clustered metrics migration deferred until next startup")
+	}
+
+	// After a few hours' downtime the last run's readings are past raw retention
+	// and would be deleted uncounted, so summarise them first.
+	if s.openedWithExpiredRaw {
+		s.runRollup()
 	}
 
 	// Run retention before the deferred auto-vacuum conversion so restart

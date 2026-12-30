@@ -1643,18 +1643,30 @@ func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
 		config.BackupDefaults.StaleHours = config.BackupDefaults.FreshHours
 	}
 
-	// Load-specific migration: Set I/O metrics to Off (0) if they have old default values
-	if config.GuestDefaults.DiskRead != nil && config.GuestDefaults.DiskRead.Trigger == 150 {
-		config.GuestDefaults.DiskRead = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+	// Load-specific migration: Set I/O metrics to Off (0) if they have old default
+	// values. Every save writes the marker, so in a marked file these numbers are
+	// the user's own choice and must survive a restart.
+	if presence.AlertHygieneDefaultsMigrated == nil || !*presence.AlertHygieneDefaultsMigrated {
+		if config.GuestDefaults.DiskRead != nil && config.GuestDefaults.DiskRead.Trigger == 150 {
+			config.GuestDefaults.DiskRead = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+		}
+		if config.GuestDefaults.DiskWrite != nil && config.GuestDefaults.DiskWrite.Trigger == 150 {
+			config.GuestDefaults.DiskWrite = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+		}
+		if config.GuestDefaults.NetworkIn != nil && config.GuestDefaults.NetworkIn.Trigger == 200 {
+			config.GuestDefaults.NetworkIn = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+		}
+		if config.GuestDefaults.NetworkOut != nil && config.GuestDefaults.NetworkOut.Trigger == 200 {
+			config.GuestDefaults.NetworkOut = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+		}
 	}
-	if config.GuestDefaults.DiskWrite != nil && config.GuestDefaults.DiskWrite.Trigger == 150 {
-		config.GuestDefaults.DiskWrite = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
-	}
-	if config.GuestDefaults.NetworkIn != nil && config.GuestDefaults.NetworkIn.Trigger == 200 {
-		config.GuestDefaults.NetworkIn = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
-	}
-	if config.GuestDefaults.NetworkOut != nil && config.GuestDefaults.NetworkOut.Trigger == 200 {
-		config.GuestDefaults.NetworkOut = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+
+	// A saved file without an activation state predates activation, when alerts
+	// were always delivered. The running manager starts in pending review and
+	// would lend this config that state, silencing an existing install. When it
+	// was activated is unknown, so the time stays empty.
+	if config.ActivationState == "" && string(data) != "{}" {
+		config.ActivationState = alerts.ActivationActive
 	}
 
 	log.Info().

@@ -7321,3 +7321,20 @@ Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
 `DockerRestartedMomentsAgo` exposes the existing rule for a container that restarted moments ago, so
 that Patrol's rounds use the same one. When an alert opens or clears is unchanged.
 Proof: `internal/ai/patrol_rounds_test.go`.
+
+### Unread guests, override-only backup ages and quarantine growth (30 December 2026)
+
+- A guest whose status is `unknown` keeps its open CPU, memory and disk alerts. Its pending
+  runs are interrupted. Stopped, paused and suspended guests still clear them.
+- `EvaluatesBackupAge` is the one test of whether backup ages are checked, so a per-guest age
+  works when the defaults are Off.
+- PMG quarantine history is thinned by time, not by count, so it reaches the two-hour
+  comparison at any polling interval.
+- A saved `alerts.json` without `activationState` loads as active, because it predates
+  activation. A missing file still leaves the running state alone.
+- Guest I/O limits of 150 and 200 are read as old defaults only in a file without the hygiene
+  marker, which every save writes.
+
+Proof: `internal/alerts/silent_recovery_test.go`, `TestBackupAlertFromOverrideAlone`,
+`TestLoadAlertConfigWithoutActivationStateStaysActive`,
+`TestLoadAlertConfigKeepsChosenGuestIOThresholds`.
