@@ -85,8 +85,8 @@ export function useWorkloadRouteState(options: WorkloadRouteStateOptions) {
   };
 
   const resetWorkloadRouteFilters = () => {
-    setSelectedNode(WORKLOADS_WORKLOAD_ROUTE_RESET_STATE.selectedNode);
-    setSelectedHostHint(WORKLOADS_WORKLOAD_ROUTE_RESET_STATE.selectedHostHint);
+    // Clear the URL hint first so it cannot reselect the node during reset.
+    handleNodeSelect(null, null);
     setSelectedPlatform(WORKLOADS_WORKLOAD_ROUTE_RESET_STATE.selectedPlatform);
     setSelectedKubernetesContext(WORKLOADS_WORKLOAD_ROUTE_RESET_STATE.selectedKubernetesContext);
     setSelectedKubernetesNamespace(
