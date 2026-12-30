@@ -1,14 +1,15 @@
 import { cleanup, renderHook } from '@solidjs/testing-library';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useThresholdSliderState } from '@/components/Workloads/useThresholdSliderState';
-
-vi.mock('@/utils/temperature', () => ({
-  formatTemperature: (value: number) => `${value}°C`,
-  getTemperatureSymbol: () => '°C',
-}));
+import { temperatureStore } from '@/utils/temperature';
 
 describe('useThresholdSliderState', () => {
-  it('centralizes threshold slider derivations and drag cleanup', () => {
+  afterEach(() => {
+    temperatureStore.setUnit('celsius');
+    cleanup();
+  });
+
+  it('centralizes threshold slider derivations, Fahrenheit conversion, and drag cleanup', () => {
     const onChange = vi.fn();
     const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     const addWindowSpy = vi.spyOn(window, 'addEventListener');
@@ -18,17 +19,21 @@ describe('useThresholdSliderState', () => {
 
     const { result } = renderHook(() =>
       useThresholdSliderState({
-        value: 45,
+        value: 80,
         onChange,
         type: 'temperature',
       }),
     );
 
-    expect(result.thumbPosition()).toBe(45);
+    expect(result.thumbPosition()).toBe(80);
     expect(result.thumbTransform()).toBe('translateY(-50%) translateX(-50%)');
-    expect(result.sliderLabel()).toBe('45°C');
-    expect(result.sliderTitle()).toBe('Temperature: 45°C');
+    expect(result.sliderLabel()).toBe('80°C');
+    expect(result.sliderTitle()).toBe('Temperature: 80°C');
     expect(result.isDragging()).toBe(false);
+
+    temperatureStore.setUnit('fahrenheit');
+    expect(result.sliderLabel()).toBe('176°F');
+    expect(result.sliderTitle()).toBe('Temperature: 176°F');
 
     result.handleInput({
       currentTarget: { value: '75' },
