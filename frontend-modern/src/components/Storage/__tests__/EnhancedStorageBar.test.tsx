@@ -1,7 +1,21 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AlertConfig } from '@/types/alerts';
 import type { ZFSPool } from '@/types/api';
+import { resolveMetricDisplayThresholds } from '@/utils/metricThresholds';
 import { EnhancedStorageBar } from '../EnhancedStorageBar';
+
+let mockAlertConfig: AlertConfig | null = null;
+
+vi.mock('@/stores/alertsActivation', () => ({
+  useAlertsActivation: () => ({
+    getMetricThresholds: (
+      scope: Parameters<typeof resolveMetricDisplayThresholds>[1],
+      metric: Parameters<typeof resolveMetricDisplayThresholds>[2],
+      resourceIds?: string | string[],
+    ) => resolveMetricDisplayThresholds(mockAlertConfig, scope, metric, resourceIds),
+  }),
+}));
 
 const pool = (state: string, overrides: Partial<ZFSPool> = {}): ZFSPool => ({
   name: 'tank',
@@ -23,7 +37,10 @@ const stateWord = (state: string, overrides: Partial<ZFSPool> = {}) => {
   return { container, stateEl: screen.getByText(state) };
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  mockAlertConfig = null;
+  cleanup();
+});
 
 // A mirror whose disk was pulled is DEGRADED with every error counter at 0.
 describe('EnhancedStorageBar ZFS state', () => {
@@ -40,5 +57,30 @@ describe('EnhancedStorageBar ZFS state', () => {
     expect(stateEl).toHaveClass('text-red-700');
     expect(screen.getByText('2 data errors (files may be damaged)')).toBeInTheDocument();
     expect(container.querySelector('.border-red-500')).not.toBeNull();
+  });
+});
+
+describe('EnhancedStorageBar alert thresholds', () => {
+  it('applies per-storage usage overrides when alertResourceIds are provided', () => {
+    mockAlertConfig = {
+      enabled: true,
+      guestDefaults: {},
+      nodeDefaults: {},
+      storageDefault: { trigger: 85, clear: 80 },
+      overrides: {
+        'pve1-archive': { usage: { trigger: 95, clear: 90 } },
+        'pve1-nvme': { usage: { trigger: 70, clear: 65 } },
+      },
+    };
+
+    const { container: raised } = render(() => (
+      <EnhancedStorageBar used={88} free={12} total={100} alertResourceIds={['pve1-archive']} />
+    ));
+    expect(raised.querySelector('.progress-fill')).toHaveClass('bg-metric-normal-bg');
+
+    const { container: tightened } = render(() => (
+      <EnhancedStorageBar used={74} free={26} total={100} alertResourceIds={['pve1-nvme']} />
+    ));
+    expect(tightened.querySelector('.progress-fill')).toHaveClass('bg-metric-critical-bg');
   });
 });

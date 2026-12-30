@@ -43,6 +43,7 @@ interface EnhancedStorageBarProps {
   zfsPool?: ZFSPool;
   reading?: StorageUsageReading;
   staleDetail?: string;
+  alertResourceIds?: string[];
 }
 
 export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
@@ -55,7 +56,8 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
       total: () => props.total,
       free: () => props.free,
       zfsPool: () => props.zfsPool,
-      thresholds: () => alertsActivation.getMetricThresholds('storage', 'disk'),
+      thresholds: () =>
+        alertsActivation.getMetricThresholds('storage', 'disk', props.alertResourceIds),
     });
 
   const scanning = () => zfsSummary()?.isScrubbing || zfsSummary()?.isResilvering;
