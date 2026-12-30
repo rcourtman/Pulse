@@ -198,10 +198,7 @@ func (nq *NotificationQueue) isolateRejectedGroupLocked(
 		return false, err
 	}
 
-	now := time.Now()
-	if nq.now != nil {
-		now = nq.now()
-	}
+	now := nq.currentTime()
 	cancelledLinks := transitionNotificationLinks(parentLinks, operationaltrust.NotificationCancelled, now)
 	cancelledLinksJSON, err := json.Marshal(cancelledLinks)
 	if err != nil {

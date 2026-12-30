@@ -1277,8 +1277,13 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 		Int("alertCount", len(notif.Alerts)).
 		Msg("processing queued notification")
 
-	if notif.ProviderAcceptedAt == nil && !n.IsEnabled() {
-		return errNotificationDeliveryPaused
+	if notif.ProviderAcceptedAt == nil {
+		if !n.IsEnabled() {
+			return errNotificationDeliveryPaused
+		}
+		if event == eventResolved && !n.GetNotifyOnResolve() {
+			return ErrNotificationDeliverySkipped
+		}
 	}
 	deliveredJob := notificationDeliveryJob{
 		QueueID:           notif.ID,

@@ -159,7 +159,7 @@ func (nq *NotificationQueue) recheckHeld() error {
 }
 
 func (nq *NotificationQueue) wakeHeldLocked() error {
-	now := time.Now()
+	now := nq.currentTime()
 	rows, err := nq.db.Query(`SELECT id, COALESCE(method, ''), alerts FROM notification_queue
   WHERE status = 'pending' AND next_retry_at > ? AND attempts = 0 AND COALESCE(last_error, '') = ''
      OR status = 'pending' AND next_retry_at > ? AND method = ?`, now.Unix(), now.Unix(), quietHoursReplayMethod)
@@ -219,10 +219,7 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 		nq.wake()
 		return false, nil
 	}
-	now := time.Now()
-	if nq.now != nil {
-		now = nq.now()
-	}
+	now := nq.currentTime()
 	current, err := nq.scanNotification(nq.db.QueryRow(`
   SELECT id, type, method, status, alerts, config, attempts, max_attempts,
          last_attempt, last_error, created_at, next_retry_at, completed_at,
@@ -267,10 +264,7 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 	}
 	// The queue stores second precision. Never round a policy deadline down
 	// into a provider send (or a busy retry loop) before it becomes eligible.
-	deadline := replayAt.Truncate(time.Second)
-	if deadline.Before(*replayAt) {
-		deadline = deadline.Add(time.Second)
-	}
+	deadline := queueDeadline(*replayAt)
 	// A recovery group has reached its admitted grouping deadline. It must not
 	// reopen that window and absorb later recoveries while quiet-held. The mark
 	// also tells dropSupersededRecoveries and recheckHeld that this one waited.
@@ -341,7 +335,10 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 		return false, fmt.Errorf("commit quiet-hours partition: %w", err)
 	}
 	if flight, owned := nq.processingNotifications[current.ID]; owned {
+		delete(nq.processingNotifications, current.ID)
 		nq.processingNotifications[childID] = flight
+		flight.id = childID
+		flight.alerts = ready
 	}
 	current.ID = childID
 	current.Alerts = ready
@@ -401,7 +398,7 @@ func (nq *NotificationQueue) enqueueHeldFiring(notif *QueuedNotification) error 
 				// Quiet hours may have been shortened since this row was held.
 				if notif.NextRetryAt != nil {
 					if _, err := nq.db.Exec(`UPDATE notification_queue SET next_retry_at = MIN(next_retry_at, ?)
-  WHERE id = ? AND COALESCE(method, '') != ?`, notif.NextRetryAt.Unix(), id, firingGroupMethod); err != nil {
+  WHERE id = ? AND COALESCE(method, '') != ?`, queueDeadline(*notif.NextRetryAt).Unix(), id, firingGroupMethod); err != nil {
 						return fmt.Errorf("bring held notification forward: %w", err)
 					}
 				}
@@ -431,7 +428,7 @@ func (nq *NotificationQueue) waitingFiringsLocked(notif *QueuedNotification, rea
   WHERE type = ? AND config = ? AND receipt_epoch IS ? AND status = 'pending'
    AND attempts = 0 AND last_attempt IS NULL AND next_retry_at > ?
    AND COALESCE(last_error, '') = ?`,
-		notif.Type, string(notif.Config), notif.ReceiptEpoch, time.Now().Unix(),
+		notif.Type, string(notif.Config), notif.ReceiptEpoch, nq.currentTime().Unix(),
 		reason)
 	if err != nil {
 		return nil, fmt.Errorf("read held notifications: %w", err)
@@ -504,6 +501,9 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 		return false, fmt.Errorf("drop outdated recovery: %w", err)
 	}
 	notif.Alerts = kept
+	if flight := nq.processingNotifications[notif.ID]; flight != nil {
+		flight.alerts = kept
+	}
 	return true, nil
 }
 

@@ -846,7 +846,7 @@ func (nq *NotificationQueue) enqueueLocked(notif *QueuedNotification) (func(), e
 
 	var nextRetryAt *int64
 	if notif.NextRetryAt != nil {
-		ts := notif.NextRetryAt.Unix()
+		ts := queueDeadline(*notif.NextRetryAt).Unix()
 		nextRetryAt = &ts
 	}
 
@@ -1208,6 +1208,9 @@ func (nq *NotificationQueue) claimPendingForDelivery(notif *QueuedNotification) 
 	notif.Alerts = refreshedAlerts
 	if ack == nil {
 		notif.Attempts++
+		if flight := nq.processingNotifications[notif.ID]; flight != nil {
+			flight.alerts = refreshedAlerts
+		}
 	}
 	notif.Status = QueueStatusSending
 	if ack == nil {
@@ -1641,11 +1644,15 @@ func (nq *NotificationQueue) replayRecoverableDeadLettersForDestination(notif *Q
 	return replayed + dropped + retired, nil
 }
 
-func (nq *NotificationQueue) replayRecoverableDeadLettersForDestinationNoLock(triggerID, baseType, rawConfig string) (replayed, retired int, err error) {
-	now := time.Now()
-	if nq.now != nil {
-		now = nq.now()
+func (nq *NotificationQueue) currentTime() time.Time {
+	if nq != nil && nq.now != nil {
+		return nq.now()
 	}
+	return time.Now()
+}
+
+func (nq *NotificationQueue) replayRecoverableDeadLettersForDestinationNoLock(triggerID, baseType, rawConfig string) (replayed, retired int, err error) {
+	now := nq.currentTime()
 	destinationKey := baseType + "\x00" + rawConfig
 	if nq.lastAutoReplay != nil {
 		if lastAt, ok := nq.lastAutoReplay[destinationKey]; ok && now.Sub(lastAt) < autoReplayDLQCooldown {
@@ -2299,7 +2306,7 @@ func (nq *NotificationQueue) revalidatePendingOccurrences(notif *QueuedNotificat
 			policyErr = nq.reopenReceiptOccurrence(snapshot.ID, snapshot.StartTime, notif.ID)
 		} else if lifecycleProvider != nil {
 			state := lifecycleProvider(snapshot.ID, snapshot.StartTime)
-			resolved, _, dispositionErr := receiptDisposition(snapshot)
+			resolved, dispositionErr := receiptDisposition(snapshot)
 			// An admitted legacy recovery can have unreadable optional disposition
 			// metadata. That is not a storage outage or evidence of reactivation.
 			// Positive current Active authority still cancels it; otherwise retain
@@ -2374,7 +2381,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 		if err := nq.deferSettlement(notif, false); err != nil {
 			log.Error().Err(err).Msg("Failed to defer unreadable provider acknowledgement")
 		}
-		nq.notifyDeliveryHealthChanged()
+		healthChanged = true
 		return
 	}
 	notif.ProviderAcceptedAt = ack
@@ -2408,7 +2415,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 			if deferErr := nq.deferSettlement(notif, false); deferErr != nil {
 				log.Error().Err(deferErr).Msg("Failed to retain unreadable accepted occurrence facts")
 			}
-			nq.notifyDeliveryHealthChanged()
+			healthChanged = true
 			return
 		}
 		nq.mu.Lock()
