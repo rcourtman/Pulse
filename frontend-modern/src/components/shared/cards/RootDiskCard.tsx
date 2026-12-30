@@ -2,10 +2,12 @@ import { Component } from 'solid-js';
 import { Node } from '@/types/api';
 import { InfoCardFrame, InfoCardKeyValueRow } from '@/components/shared/InfoCardFrame';
 import { formatBytes } from '@/utils/format';
+import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
 import { StackedDiskBar } from '@/components/Workloads/StackedDiskBar';
 
 interface RootDiskCardProps {
   node: Node;
+  thresholds?: MetricDisplayThresholds | null;
 }
 
 export const RootDiskCard: Component<RootDiskCardProps> = (props) => {
@@ -37,8 +39,9 @@ export const RootDiskCard: Component<RootDiskCardProps> = (props) => {
             total: diskStats().total,
             used: diskStats().used,
             free: diskStats().total - diskStats().used,
-            usage: diskStats().percent / 100,
+            usage: diskStats().percent,
           }}
+          thresholds={props.thresholds}
         />
       </div>
     </InfoCardFrame>

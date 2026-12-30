@@ -4,7 +4,11 @@ import { InfoCardFrame } from '@/components/shared/InfoCardFrame';
 import type { Disk } from '@/types/api';
 import { formatBytes } from '@/utils/format';
 import { getFilesystemByteUsagePercent } from '@/utils/filesystemByteUsage';
-import { getMetricColorRgba, getMetricTextColorClass } from '@/utils/metricThresholds';
+import {
+  getMetricColorRgba,
+  getMetricTextColorClass,
+  type MetricDisplayThresholds,
+} from '@/utils/metricThresholds';
 
 export interface DrawerDiskListItem {
   key: string;
@@ -19,7 +23,10 @@ export interface DrawerDiskListItem {
 const getDiskLabel = (disk: Disk, index: number): string =>
   disk.mountpoint || disk.device || `Disk ${index + 1}`;
 
-export const buildDrawerDiskListItems = (disks: Disk[]): DrawerDiskListItem[] =>
+export const buildDrawerDiskListItems = (
+  disks: Disk[],
+  thresholds?: MetricDisplayThresholds | null,
+): DrawerDiskListItem[] =>
   disks.map((disk, index) => {
     const percent = getFilesystemByteUsagePercent(disk);
     return {
@@ -33,8 +40,9 @@ export const buildDrawerDiskListItems = (disks: Disk[]): DrawerDiskListItem[] =>
           : typeof disk.total === 'number' && Number.isFinite(disk.total) && disk.total > 0
             ? `Usage unavailable · ${formatBytes(disk.total)} total`
             : 'Usage unavailable',
-      color: percent === null ? '' : getMetricColorRgba(percent, 'disk'),
-      textClass: percent === null ? 'text-muted' : getMetricTextColorClass(percent, 'disk'),
+      color: percent === null ? '' : getMetricColorRgba(percent, 'disk', thresholds),
+      textClass:
+        percent === null ? 'text-muted' : getMetricTextColorClass(percent, 'disk', thresholds),
     };
   });
 

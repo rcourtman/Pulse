@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "2d2adde0c0b02b43e04189ef3c51743366f9414f",
+  "verified_at": "2026-12-30T07:26:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx",
+    "frontend-modern/src/components/Workloads/DrawerDiskListCard.tsx",
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx",
+    "frontend-modern/src/components/shared/cards/DisksCard.tsx",
+    "frontend-modern/src/components/shared/cards/RootDiskCard.tsx",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx": "0dc46141a34cbfd428e411107b44d995a49ef9a1519435d63180d301d0eed08b",
+    "frontend-modern/src/components/Workloads/DrawerDiskListCard.tsx": "11f558125eff27e524bf63a3458901ee35779b26bf5d5cf6218b1357e8cd53b8",
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx": "eabc6026a41c152fb6fb047c9bde40d2abaaf12d65160694b2e0cc85f2962f7b",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx": "b3a37b8930253ccfc27b02f4616828196974133f4351ad499d7442575b6a7514",
+    "frontend-modern/src/components/shared/cards/DisksCard.tsx": "aed145cd6c28e559bbbe957c359abcaf03a10d50341af52204df26e785012467",
+    "frontend-modern/src/components/shared/cards/RootDiskCard.tsx": "bd520405d6dcdb14e77535c3afb9be060f6a044efe28e7972488bb80784d8a34",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx": "ed515bb31325587ab96ace1a40492c160ecd5111ac27e8a06e433c31991dcfd9",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "d0da202ed7dadbb66c21bd90adcab46e1b4fd6882133cbff57f5188027151e5e",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "d96ab7400a779eb4ff64006a62780dca5c1013fd1a7c217678bdae6cbf6a5d80",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx": "d37168ac3887aea7ed6ad041bc586db046217769e89b422a4436b1880fc82849"
+  },
+  "routes": [
+    "/truenas",
+    "/vmware",
+    "/proxmox",
+    "/docker"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "TrueNASStorageTopologyTable with tank-archive (88% against 95/90 override: warning before -> normal after), tank-default (86% against 85/80 truenasDefault: warning before -> critical after), and tank-default/nvme (74% against 70/65 override: normal before -> critical after) at 1280x900 and 390x844.",
+    "VsphereDatastoresTable with ds-archive (88% against 95/90 override: warning before -> normal after), ds-default (86% against 85/80 vmwareDefault: warning before -> critical after), and ds-nvme (74% against 70/65 override: normal before -> critical after) at 1280x900 and 390x844.",
+    "Proxmox NodeDrawer (pve1 linked to agent:host-pve1-nvme 70/65 override) lifting /mnt/nvme 74% into Worth checking after (absent before) and DockerHostDrawerOverview (agent:host-docker-archive 95/90 override) removing false-positive /srv/archive 88% from Worth checking after (shown before) at 1280x900 and 390x844.",
+    "ResourceDetailDrawer HostDetailsDisclosure (pve1 hybrid linked to agent:host-pve1-nvme 70/65 override) fixing RootDiskCard from 1% green sliver before to 88% critical bar after, and aligning DisksCard total summary bar and /mnt/nvme 74% row to critical while /srv/data 40% remains normal at 1280x900 and 390x844."
+  ],
+  "interactions": [
+    "Expanded TechnicalDetailsDisclosure in ResourceDetailDrawer on before and after bundles at 1280x900 and 390x844 to reveal HostDetailsDisclosure (RootDiskCard and DisksCard).",
+    "Expanded and collapsed TrueNASStorageTopologyTable row drawer (truenas-pool-archive) and VsphereDatastoresTable row drawer (vsphere-ds-archive) on desktop after bundle with zero page or console errors and zero horizontal overflow (1280/1280, 390/390)."
+  ]
+}

@@ -46,8 +46,10 @@ import {
   PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS,
   getPhysicalDiskTemperaturePresentation,
 } from '@/features/storageBackups/diskTemperaturePresentation';
+import { unifiedPlatformOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import type { Resource } from '@/types/resource';
+import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
 import {
   buildTrueNASStorageTopologyRows,
   collectTrueNASResourceWarningEntries,
@@ -143,6 +145,7 @@ const capacitySublabel = (row: TrueNASStorageTopologyRow): string | undefined =>
 const CapacityCell: Component<{
   row: TrueNASStorageTopologyRow;
   staleNotice?: TrueNASStaleNotice | null;
+  thresholds?: MetricDisplayThresholds | null;
 }> = (props) => {
   if (props.row.kind === 'disk') {
     const label = () => diskSizeLabel(props.row);
@@ -177,6 +180,7 @@ const CapacityCell: Component<{
         sublabel={sublabel()}
         resourceId={metricsKey()}
         isRunning={percent() !== undefined}
+        thresholds={props.thresholds}
         showMobile={false}
       />
       <Show when={isStale()}>
@@ -443,7 +447,7 @@ export const TrueNASStorageTopologyTable: Component<{
 }> = (props) => {
   // Disk heat follows the thresholds each disk's temperature alert fires at:
   // its own override, the TrueNAS-wide value, then its type's policy.
-  const { getTrueNASDiskTemperatureThresholds } = useAlertsActivation();
+  const { getMetricThresholds, getTrueNASDiskTemperatureThresholds } = useAlertsActivation();
   const rows = createMemo(() =>
     buildTrueNASStorageTopologyRows(props.resources, getTrueNASDiskTemperatureThresholds),
   );
@@ -719,7 +723,19 @@ export const TrueNASStorageTopologyTable: Component<{
                       <span class="text-base-content">{kindLabel(row.kind)}</span>
                     </TableCell>
                     <TableCell class={getPlatformTableCellClassForKind('metric-bar')}>
-                      <CapacityCell row={row} staleNotice={staleNotice()} />
+                      <CapacityCell
+                        row={row}
+                        staleNotice={staleNotice()}
+                        thresholds={
+                          row.kind === 'disk'
+                            ? undefined
+                            : getMetricThresholds(
+                                'truenas',
+                                'usage',
+                                unifiedPlatformOverrideIdCandidates(resource()),
+                              )
+                        }
+                      />
                     </TableCell>
                     <TableCell
                       class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}

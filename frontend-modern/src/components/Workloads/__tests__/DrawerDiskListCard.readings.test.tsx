@@ -93,4 +93,19 @@ describe('host drawer filesystem measurement admission', () => {
     render(() => <DisksCard disks={disks} />);
     expect(screen.getByTestId('disks-card-mounts')).toHaveTextContent('95%');
   });
+
+  it('colours drawer filesystem rows against supplied disk alert thresholds', () => {
+    const disks: Disk[] = [
+      { device: '/dev/nvme0n1', mountpoint: '/mnt/nvme', total: 100 * GB, used: 74 * GB },
+      { device: '/dev/sdb1', mountpoint: '/srv/archive', total: 100 * GB, used: 88 * GB },
+    ];
+
+    const tightened = buildDrawerDiskListItems(disks, { warning: 65, critical: 70 });
+    expect(tightened[0].textClass).toContain('text-red-600');
+    expect(tightened[1].textClass).toContain('text-red-600');
+
+    const relaxed = buildDrawerDiskListItems(disks, { warning: 90, critical: 95 });
+    expect(relaxed[0].textClass).toBe('text-muted');
+    expect(relaxed[1].textClass).toBe('text-muted');
+  });
 });

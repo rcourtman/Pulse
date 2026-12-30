@@ -8,6 +8,7 @@ vi.mock('@/components/Workloads/StackedDiskBar', () => ({
     disks?: unknown[];
     aggregateDisk?: { total?: number; used?: number; usage?: number };
     mode?: string;
+    thresholds?: { warning: number; critical: number } | null;
   }) => (
     <div
       data-testid="stacked-disk-bar"
@@ -16,6 +17,8 @@ vi.mock('@/components/Workloads/StackedDiskBar', () => ({
       data-total={props.aggregateDisk?.total}
       data-used={props.aggregateDisk?.used}
       data-usage={props.aggregateDisk?.usage}
+      data-warning={props.thresholds?.warning}
+      data-critical={props.thresholds?.critical}
     />
   ),
 }));
@@ -153,6 +156,30 @@ describe('DisksCard', () => {
     expect(tank).toHaveTextContent('Usage unavailable');
     expect(tank).not.toHaveTextContent('0%');
     expect(screen.getAllByTestId('disks-card-mount-bar')).toHaveLength(2);
+  });
+
+  it('colours total usage, summary bar, and mount rows against configured disk thresholds', () => {
+    const [thresholds, setThresholds] = createSignal<{ warning: number; critical: number } | null>({
+      warning: 65,
+      critical: 70,
+    });
+    render(() => (
+      <DisksCard
+        disks={[
+          { mountpoint: '/', total: 100 * GiB, used: 74 * GiB, free: 26 * GiB, usage: 0.74 },
+          { mountpoint: '/data', total: 100 * GiB, used: 40 * GiB, free: 60 * GiB, usage: 0.4 },
+        ]}
+        thresholds={thresholds()}
+      />
+    ));
+
+    expect(screen.getByTestId('stacked-disk-bar')).toHaveAttribute('data-warning', '65');
+    expect(screen.getByTestId('stacked-disk-bar')).toHaveAttribute('data-critical', '70');
+    expect(screen.getByText('74%')).toHaveClass('text-red-600');
+
+    setThresholds({ warning: 90, critical: 95 });
+    expect(screen.getByTestId('stacked-disk-bar')).toHaveAttribute('data-critical', '95');
+    expect(screen.getByText('74%')).toHaveClass('text-muted');
   });
 
   it('renders nothing when no disks are available', () => {

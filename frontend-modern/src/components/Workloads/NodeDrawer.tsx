@@ -34,6 +34,7 @@ interface NodeDrawerProps {
   node: Node;
   readingState?: StatusIndicator & { lastKnown?: boolean };
   disks?: Disk[];
+  diskThresholds?: MetricDisplayThresholds | null;
   temperatureThresholds?: MetricDisplayThresholds | null;
   alerts?: Alert[];
   /**
@@ -69,6 +70,11 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
   });
   const headerIndicator = createMemo(
     () => props.readingState ?? getSimpleStatusIndicator(props.node.status),
+  );
+  const diskThresholds = createMemo(() =>
+    props.diskThresholds !== undefined
+      ? props.diskThresholds
+      : alertsActivation.getMetricThresholds('node', 'disk', nodeOverrideIdCandidates(props.node)),
   );
   const temperatureThresholds = createMemo(() =>
     props.temperatureThresholds !== undefined
@@ -146,6 +152,7 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
           node={props.node}
           lastKnown={props.readingState?.lastKnown}
           disks={props.disks}
+          diskThresholds={diskThresholds()}
           temperatureThresholds={temperatureThresholds()}
           alerts={props.alerts}
           historyTarget={historyTarget()}

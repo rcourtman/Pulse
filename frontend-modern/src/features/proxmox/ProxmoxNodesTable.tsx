@@ -1044,6 +1044,7 @@ export const ProxmoxNodesTable: Component<{
                               alertsEnabled(),
                             )}
                             disks={normalizeDiskArray(node.agent?.disks)}
+                            diskThresholds={usageThresholds('disk')}
                             temperatureThresholds={temperatureThresholds()}
                           />
                         </InlineDetailTableRow>

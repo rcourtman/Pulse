@@ -30,6 +30,8 @@ import {
   createPlatformResourceLabelResolver,
   getPlatformResourceDetailRowClass,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
+import { unifiedPlatformOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
+import { useAlertsActivation } from '@/stores/alertsActivation';
 import type { Resource } from '@/types/resource';
 import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 import {
@@ -144,6 +146,7 @@ export const VsphereDatastoresTable: Component<{
   emptyDescription: string;
   showToolbar?: boolean;
 }> = (props) => {
+  const alertsActivation = useAlertsActivation();
   const tableState = createPlatformTableFilterState({
     resources: () => props.datastores,
     initialStatus: 'all' as VmwareDatastoreStatusFilter,
@@ -331,6 +334,12 @@ export const VsphereDatastoresTable: Component<{
                         .filter(Boolean)
                         .join(' · ');
                     const disk = createMemo(() => capacityDisk(datastore));
+                    const usageThresholds = () =>
+                      alertsActivation.getMetricThresholds(
+                        'vmware',
+                        'usage',
+                        unifiedPlatformOverrideIdCandidates(datastore),
+                      );
                     const staleMetricClass = () => (issue()?.stale ? 'opacity-50' : '');
                     const detailRowId = () => drawer.detailRowId(datastore);
                     const isExpanded = () => drawer.isExpanded(datastore);
@@ -386,7 +395,12 @@ export const VsphereDatastoresTable: Component<{
                             class={`${getPlatformTableCellClassForKind('metric-bar')} ${staleMetricClass()}`}
                           >
                             <Show when={disk()} fallback={<PlatformTableMetricFallback />}>
-                              {(capacity) => <StackedDiskBar aggregateDisk={capacity()} />}
+                              {(capacity) => (
+                                <StackedDiskBar
+                                  aggregateDisk={capacity()}
+                                  thresholds={usageThresholds()}
+                                />
+                              )}
                             </Show>
                           </TableCell>
                           <TableCell
