@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { openPatrolAlertReview } from "./helpers";
 import {
   createAuthenticatedTrustTest,
@@ -8,6 +8,25 @@ import {
 } from "./product-trust-a11y";
 
 const test = createAuthenticatedTrustTest("product-trust-a11y");
+
+const prepareFeatureReleasePage = async (
+  page: Page,
+  theme: "light" | "dark",
+) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript((preference) => {
+    localStorage.setItem("pulseThemePreference", preference);
+  }, theme);
+  // Not in every build yet, so this page marks its own copy as a
+  // development build. See frontend-modern/src/utils/featureReleases.ts.
+  await page.route("**/api/version", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), featureReleaseTestBuild: true },
+    });
+  });
+};
 
 for (const theme of ["light", "dark"] as const) {
   test(`representative authenticated surfaces have no automatically detectable WCAG A/AA violations (${theme})`, async ({
@@ -167,19 +186,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`Summary has no automatically detectable WCAG A/AA violations (${theme})`, async ({
     page,
   }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.addInitScript((preference) => {
-      localStorage.setItem("pulseThemePreference", preference);
-    }, theme);
-    // Not in every build yet, so this page marks its own copy as a
-    // development build. See frontend-modern/src/utils/featureReleases.ts.
-    await page.route("**/api/version", async (route) => {
-      const response = await route.fetch();
-      await route.fulfill({
-        response,
-        json: { ...(await response.json()), featureReleaseTestBuild: true },
-      });
-    });
+    await prepareFeatureReleasePage(page, theme);
     await page.goto("/summary", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("summary-host").first()).toBeVisible({
       timeout: 30_000,
@@ -213,6 +220,12 @@ for (const theme of ["light", "dark"] as const) {
       page.locator('svg[aria-label="Infrastructure map"]'),
     ).toBeVisible({ timeout: 30_000 });
     expect(await scanForWcagViolations(page)).toEqual([]);
+  });
+
+  test(`Software updates and extra-page offer have no automatically detectable WCAG A/AA violations (${theme})`, async ({
+    page,
+  }) => {
+    await prepareFeatureReleasePage(page, theme);
 
     // Software updates has no tab of its own: Summary and each platform page lead to it.
     await page.goto("/docker/updates", { waitUntil: "domcontentloaded" });
