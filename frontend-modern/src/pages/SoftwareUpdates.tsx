@@ -166,6 +166,7 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
               <SoftwareUpdatesIntroduction rows={rows()} />
             </Show>
             <UpdateProgress
+              standalone={!props.page}
               now={now()}
               query={query()}
               lists={(id) => !props.page || byId().has(id)}

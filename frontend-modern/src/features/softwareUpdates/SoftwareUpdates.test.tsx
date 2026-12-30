@@ -1031,6 +1031,100 @@ describe('Following updates', () => {
   });
   const started = new Date(Date.now() - 60_000).toISOString();
   const table = () => screen.getByRole('table', { name: 'Update progress' });
+  const compactPhoneHeadings = () => ({
+    totalsHidden: !!screen
+      .getByTestId('update-progress')
+      .querySelector('[class~="max-sm:sr-only"] [role="status"]'),
+    labelsHidden: within(table())
+      .getByRole('row', { name: 'Resource Status When' })
+      .classList.contains('max-sm:[&>th>span]:sr-only'),
+  });
+  const failure = () =>
+    container(
+      'database',
+      {
+        stopped: true,
+        last_run: {
+          state: 'failed',
+          at: started,
+          summary: 'Image did not pass its health check.',
+          packages: ['db:stable'],
+          action_id: 'db/error 42',
+        },
+      },
+      {},
+    );
+
+  it.each(['', 'data'])(
+    'returns Escape from a progress record to its disclosure with search "%s"',
+    (query) => {
+      planned.read = () => [
+        container('queue', {}, { due: true }),
+        failure(),
+        container('web', { progress: { started_at: started } }, { installing: true }),
+      ];
+      setResources([server(2)]);
+      render(() => <SoftwareUpdates />);
+      const progress = within(screen.getByRole('region', { name: 'Update progress' }));
+      expect(progress.getByRole('status').textContent).toBe('1 running · 1 failed · 1 waiting');
+      expect(
+        within(table())
+          .getAllByRole('columnheader')
+          .map((cell) => cell.textContent),
+      ).toEqual(['Resource', 'Status', 'When']);
+      const trigger = progress.getByRole('button', { name: 'Expand database' });
+      expect(progress.getByRole('button', { name: 'Expand web' })).toAppearBefore(trigger);
+      expect(trigger).toAppearBefore(progress.getByRole('button', { name: 'Expand queue' }));
+      if (query) {
+        fireEvent.input(screen.getByRole('searchbox'), { target: { value: query } });
+        expect(progress.getByRole('status').textContent).toBe('1 failed');
+      }
+      trigger.focus();
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      expect(table()).toHaveTextContent('Image did not pass its health check.');
+      expect(table()).toHaveTextContent('db:stable');
+      const record = progress.getByRole('link', { name: 'Open the record' });
+      expect(record).toHaveAttribute('href', '/actions?action=db%2Ferror+42');
+      record.focus();
+      expect(record).toHaveFocus();
+      fireEvent.keyDown(record, { key: 'Escape' });
+      expect(record).not.toBeInTheDocument();
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      expect(trigger).toHaveFocus();
+      expect(screen.getByRole('searchbox')).toHaveValue(query);
+    },
+  );
+
+  it('compacts both phone headings only while the filtered list fits in three rows', () => {
+    planned.read = () =>
+      ['web1', 'web2', 'web3', 'proxy'].map((name) => container(name, {}, { due: true }));
+    setResources([server(2)]);
+    render(() => <SoftwareUpdates />);
+    const search = screen.getByRole('searchbox');
+    const progress = within(screen.getByTestId('update-progress'));
+    expect(compactPhoneHeadings()).toEqual({ totalsHidden: false, labelsHidden: false });
+    fireEvent.input(search, { target: { value: 'web' } });
+    expect(progress.getByRole('status')).toHaveTextContent('3 waiting');
+    expect(compactPhoneHeadings()).toEqual({ totalsHidden: true, labelsHidden: true });
+    fireEvent.input(search, { target: { value: '' } });
+    expect(progress.getByRole('status')).toHaveTextContent('4 waiting');
+    expect(compactPhoneHeadings()).toEqual({ totalsHidden: false, labelsHidden: false });
+  });
+
+  it('keeps the failure details without offering a record to a viewer', () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { actionApprove: false } as SecurityStatusSettingsCapabilities,
+    });
+    planned.read = () => [failure()];
+    setResources([server(2)]);
+    render(() => <SoftwareUpdates />);
+    fireEvent.click(within(table()).getByRole('button', { name: 'Expand database' }));
+    expect(table()).toHaveTextContent('Image did not pass its health check.');
+    expect(table()).toHaveTextContent('Patrol stopped installing updates here.');
+    expect(within(table()).queryByRole('link')).toBeNull();
+  });
 
   it('stays away while there is nothing to follow', () => {
     setResources([server(2)]);
@@ -1077,6 +1171,7 @@ describe('Following updates', () => {
     const page = render(() => <SoftwareUpdates page="docker" />);
     expect(table()).toHaveTextContent('app');
     expect(table()).not.toHaveTextContent('elsewhere');
+    expect(compactPhoneHeadings()).toEqual({ totalsHidden: false, labelsHidden: false });
     page.unmount();
     render(() => <SoftwareUpdates />);
     expect(table()).toHaveTextContent('elsewhere');

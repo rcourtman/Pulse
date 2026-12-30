@@ -37,6 +37,15 @@ const SHOWN: Record<UpdatePhase, number> = {
 
 const linkClass = 'text-blue-700 hover:underline dark:text-blue-300';
 
+// When enlarged text leaves too little room for three columns, put the
+// resource on its own line so the time cannot squeeze out a failure.
+const narrowProgress = [
+  '@max-[19rem]:[&>thead]:sr-only @max-[19rem]:[&>tbody]:block',
+  '@max-[19rem]:[&>tbody>tr]:flex @max-[19rem]:[&>tbody>tr]:h-auto!',
+  '@max-[19rem]:[&>tbody>tr]:flex-wrap @max-[19rem]:[&>tbody>tr]:justify-between',
+  '@max-[19rem]:[&_td:first-child]:w-full',
+].join(' ');
+
 function Details(props: { row: UpdateProgressRow }) {
   return (
     <div class="space-y-2 text-xs [overflow-wrap:anywhere]">
@@ -59,6 +68,7 @@ function Details(props: { row: UpdateProgressRow }) {
 
 /** Follows updates while they happen. It is there only when there is something to follow. */
 export function UpdateProgress(props: {
+  standalone: boolean;
   now: number;
   query: string;
   /** Whether the page around it is about this resource. */
@@ -82,25 +92,42 @@ export function UpdateProgress(props: {
   });
   const ids = createMemo(() => (showAll() ? rows() : short()).map((row) => row.id));
   const hidden = () => rows().length - short().length;
+  // A few phone rows already show every state. Keep the live totals and
+  // column labels for screen readers, and the column widths for the rows.
+  const compact = () => props.standalone && rows().length <= 3;
 
   return (
     <Show when={rows().length}>
       <TableCard>
         <section aria-label="Update progress" data-testid="update-progress">
-          <TableCardHeader
-            title="Progress"
-            actions={<span role="status">{updateProgressCounts(rows())}</span>}
-          />
-          <PlatformDetailTable aria-label="Update progress" class="table-fixed text-xs">
-            <PlatformDetailTableHeader>
-              <TableHead class={getPlatformTableHeadClassForKind('name') + ' w-[45%]'}>
-                Resource
+          <div class={compact() ? 'max-sm:sr-only' : undefined}>
+            <TableCardHeader
+              title="Progress"
+              actions={
+                <span role="status" class={props.standalone ? 'max-sm:text-balance' : undefined}>
+                  {updateProgressCounts(rows())}
+                </span>
+              }
+            />
+          </div>
+          <PlatformDetailTable
+            aria-label="Update progress"
+            class={`table-fixed text-xs ${props.standalone ? narrowProgress : ''}`}
+          >
+            <PlatformDetailTableHeader
+              class={compact() ? 'max-sm:[&>th]:py-0! max-sm:[&>th>span]:sr-only' : undefined}
+            >
+              <TableHead scope="col" class={getPlatformTableHeadClassForKind('name') + ' w-[45%]'}>
+                <span>Resource</span>
               </TableHead>
-              <TableHead class={getPlatformTableHeadClassForKind('text')}>Status</TableHead>
+              <TableHead scope="col" class={getPlatformTableHeadClassForKind('text')}>
+                <span>Status</span>
+              </TableHead>
               <TableHead
+                scope="col"
                 class={getPlatformTableHeadClassForKind('numeric-value') + ' w-24 sm:w-36'}
               >
-                When
+                <span>When</span>
               </TableHead>
             </PlatformDetailTableHeader>
             <PlatformDetailTableBody>
@@ -112,11 +139,25 @@ export function UpdateProgress(props: {
                     byId().get(id)!,
                   );
                   const open = () => expanded() === id;
-                  const toggle = () => setExpanded(open() ? undefined : id);
+                  let summaryRow!: HTMLTableRowElement;
+                  const toggle = () => {
+                    // Escape closes through the disclosure while the record link still has focus.
+                    if (
+                      props.standalone &&
+                      open() &&
+                      summaryRow.nextElementSibling?.contains(document.activeElement)
+                    ) {
+                      summaryRow
+                        .querySelector<HTMLButtonElement>('button[data-row-action]')
+                        ?.focus();
+                    }
+                    setExpanded(open() ? undefined : id);
+                  };
                   const detailId = 'update-progress-' + encodeURIComponent(id);
                   return (
                     <>
                       <TableRow
+                        ref={summaryRow}
                         {...getPlatformResourceDetailRowInteractionProps({
                           expanded: open(),
                           onToggle: toggle,

@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "base_sha": "6187b331758ed8571c889333df40293037f60bef",
+  "verified_at": "2026-12-30T15:58:54Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/UpdateProgressTable.tsx",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/UpdateProgressTable.tsx": "314b30af8ffb810f515913cc5475d198d00e648429bd9c7a35b90f5bb00575ba",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "ae8dfae7a8512ef971a1c5f234bd4bb0efd73e9a23dbbce786a936f4201a06dd"
+  },
+  "routes": [
+    "/software-updates",
+    "/docker/updates"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 640,
+      "height": 852
+    },
+    {
+      "width": 639,
+      "height": 852
+    },
+    {
+      "width": 430,
+      "height": 852
+    },
+    {
+      "width": 393,
+      "height": 852
+    },
+    {
+      "width": 360,
+      "height": 780
+    },
+    {
+      "width": 320,
+      "height": 852
+    },
+    {
+      "width": 320,
+      "height": 690
+    }
+  ],
+  "states": [
+    "First visit and dismissed introduction, empty inventory, no progress, one row, three running, and running with a failure and a waiting update.",
+    "Looking for updates, preparing, installing, checking, failed, queued, scheduled, held, stopped, updated and unconfirmed results. Manual and scheduled activity, long names, package lists and image digests.",
+    "Read-only and non-approver views, authorized record links, filtered lists, six running and six failed rows with waiting and completed overflow, and a completed-only queue.",
+    "Dark touch phone, light tablet and desktop, 125%, 150% and 200% text, the 639 to 640 px boundary and an embedded Docker list with one row."
+  ],
+  "interactions": [
+    "Compared original and revised phone captures. With three running rows the first package row moved from y=830 to y=785 above navigation at y=807. Verified unchanged tablet and desktop captures.",
+    "Opened rows by touch, click, Enter and Space. Checked recovery text, timestamps, permission-gated record links and keyboard focus after Escape from a link, including a long scrolled report.",
+    "Filtered four rows to three and back, searched by package and resource, varied security, restart and coverage filters, and cleared search. Checked live counts, region and table names, column headers and disclosure states.",
+    "Expanded and shortened queues with every running and failed row visible. Simulated live changes, checked order and open details, and removed the last activity. Checked wrapping and absence of horizontal overflow at enlarged text sizes."
+  ]
+}
