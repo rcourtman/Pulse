@@ -85,6 +85,7 @@ const mockState = vi.hoisted(() => {
     }>,
     attentionFindingIds: [] as string[],
     approvalFindingIds: [] as string[],
+    getAction: vi.fn(),
     getResource,
     loadFindings,
     loadPatrolFindings,
@@ -112,8 +113,25 @@ vi.mock('@/components/shared/Card', () => ({
 }));
 
 vi.mock('@/components/patrol', () => ({
-  InvestigationSection: () => null,
-  ApprovalSection: () => null,
+  InvestigationSection: () => <div>Investigation history</div>,
+  ApprovalSection: (props: {
+    findingId: string;
+    onReviewAction: (id: string) => Promise<void>;
+  }) => (
+    <button type="button" onClick={() => void props.onReviewAction(`action-${props.findingId}`)}>
+      Action for {props.findingId}
+    </button>
+  ),
+}));
+
+vi.mock('@/api/resourceActions', () => ({
+  ResourceActionsAPI: { getAction: mockState.getAction },
+}));
+
+vi.mock('@/features/actions/ActionReviewDialog', () => ({
+  ActionReviewDialog: (props: { detail: { audit: { id: string } } | null }) => (
+    <div>{props.detail?.audit.id}</div>
+  ),
 }));
 
 vi.mock('@/stores/notifications', () => ({
@@ -243,6 +261,7 @@ describe('FindingsPanel resource links', () => {
     mockState.patrolFindings = [...mockState.initialPatrolFindings];
     mockState.loadFindings.mockClear();
     mockState.loadPatrolFindings.mockClear();
+    mockState.getAction.mockReset();
     mockState.getResource.mockClear();
     mockState.resolveFinding.mockClear().mockResolvedValue(true);
     mockState.reopenFinding.mockClear().mockResolvedValue(true);
@@ -778,6 +797,95 @@ describe('FindingsPanel resource links', () => {
       const review = within(screen.getByRole('complementary'));
       expect(review.getByText('What Patrol found')).toBeVisible();
       expect(review.getByText(verdict)).toBeVisible();
+    });
+
+    it.each(['pending_approval', 'planned', 'approved'])(
+      'keeps the %s action with the problem before notes and history without a Conclusion heading',
+      async (state) => {
+        const note = 'Wait for the backup window.';
+        mockState.patrolFindings = [
+          {
+            ...providerIssue(),
+            alertIdentifier: undefined,
+            investigationStatus: 'completed',
+            investigationRecord: { conclusion: 'The worker stopped.', action: { state } },
+            userNote: note,
+          },
+        ];
+        await renderPatrol({ reviewOnly: true, filterFindingIds: ['finding-provider-issue'] });
+        const action = screen.getByText('Action for finding-provider-issue');
+        const problem = screen.getByText('Pulse Patrol could not complete provider analysis.');
+        expect(
+          problem.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        for (const text of [note, 'Investigation history']) {
+          expect(
+            action.compareDocumentPosition(screen.getByText(text)) &
+              Node.DOCUMENT_POSITION_FOLLOWING,
+          ).toBeTruthy();
+        }
+      },
+    );
+
+    const renderActionPair = async () => {
+      const first = {
+        ...providerIssue(),
+        alertIdentifier: undefined,
+        investigationRecord: {
+          conclusion: '### Conclusion\nThe worker stopped.',
+          action: { state: 'pending_approval' },
+        },
+      };
+      const second = {
+        ...first,
+        id: 'second-issue',
+        title: 'Worker stopped',
+        resourceId: 'instance:node:101',
+        resourceName: 'vm-101',
+      };
+      mockState.patrolFindings = [first, second];
+      await renderPatrol();
+      expandRow();
+      return screen.getByRole('button', { name: `Review issue for ${second.title}` });
+    };
+
+    it('focuses the top of each requested action review and returns to the selected row on close', async () => {
+      const row = await renderActionPair();
+      const panel = screen.getByRole('complementary', { name: `Review ${providerTitle}` });
+      await waitFor(() => expect(panel).toHaveFocus());
+      expect(within(panel).getByText('Action for finding-provider-issue')).toBeVisible();
+      panel.lastElementChild!.scrollTop = 240;
+      row.focus();
+      fireEvent.click(row);
+      const next = screen.getByRole('complementary', { name: 'Review Worker stopped' });
+      await waitFor(() => expect(next).toHaveFocus());
+      expect(next.lastElementChild?.scrollTop).toBe(0);
+      fireEvent.click(within(next).getByRole('button', { name: /Close review panel/ }));
+      await waitFor(() => expect(row).toHaveFocus());
+    });
+
+    it.each(['switch', 'close'])('discards a delayed action read after a %s', async (change) => {
+      const row = await renderActionPair();
+      let finishRead!: () => void;
+      const pending = new Promise((resolve) => {
+        finishRead = () => resolve({ audit: { id: 'first-action' } });
+      });
+      mockState.getAction
+        .mockReturnValueOnce(pending)
+        .mockResolvedValueOnce({ audit: { id: 'second-action' } });
+      fireEvent.click(screen.getByText('Action for finding-provider-issue'));
+      expect(mockState.getAction).toHaveBeenCalledWith('action-finding-provider-issue');
+      if (change === 'switch') {
+        fireEvent.click(row);
+        fireEvent.click(screen.getByText('Action for second-issue'));
+        expect(await screen.findByText('second-action')).toBeVisible();
+      } else {
+        fireEvent.click(screen.getByRole('button', { name: /Close review panel/ }));
+      }
+      finishRead();
+      await pending;
+      expect(screen.queryByText('first-action')).toBeNull();
+      if (change === 'switch') expect(screen.getByText('second-action')).toBeVisible();
     });
 
     it('shows the consequence, evidence, last fix and fill-up forecast in the expanded issue', async () => {

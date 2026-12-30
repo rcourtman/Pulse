@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "36d5621e1da7b5d79abde8fafe3c420c68087eb4",
+  "verified_at": "2026-12-30T17:50:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AI/FindingsPanel.tsx",
+    "frontend-modern/src/components/patrol/ApprovalSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AI/FindingsPanel.tsx": "e8e9c6ab8764218f531c466aa106d9fdef2c526ed2fafe70423246527ba8b015",
+    "frontend-modern/src/components/patrol/ApprovalSection.tsx": "1153414689086dc408e150ff352c5ac2b77941586e29c36d074fc66a8d2e53f1"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol#finding-disk-lab",
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Local Vite and synthetic Patrol data in Chromium. Desktop with keyboard and pointer, touch tablet and dark touch phone. Admin and read-only sessions.",
+    "Findings with and without a Conclusion heading, a long change and dry run, saved notes, related issues, a different action target, long names and unresolved targets.",
+    "Pending approval, planned, approved, running, rejected, expired, failed, verified and inconclusive actions. Missing plan identity, legacy history and no action.",
+    "Delayed and failed reads, unchanged refresh, retained details after a failed refresh and recovery."
+  ],
+  "interactions": [
+    "Opened findings by keyboard, click, tap and direct link. Inspected screenshots and accessibility snapshots. Before scrolling to the action, its full review button was visible and hit-testable in all 27 route, record and viewport combinations, up from 12 on the parent.",
+    "Checked the conclusion, recommendation, target, change, dry run, rollback status and exact Actions link. Expanded safety checks, verification, First look, Full investigation, the thread and policy evidence.",
+    "Opened the shared review and checked Tab, Shift+Tab, Escape, both close controls and focus return. Read-only sessions had no decision controls. Patrol withheld in-place approval for missing or blank plan hashes and legacy records. No actions or decisions were submitted.",
+    "Switched between findings after scrolling and during a delayed read. The next review opened at the top. A late response neither replaced the selected review nor reopened a closed one. Switched filters and cancelled note and dismissal drafts.",
+    "Repeated activation during a pending read issued one request. Checked visible errors with focus on the trigger or Actions link and retried failed reads. A background refresh preserved focus, scroll position and expanded checks. Failed refreshes showed a warning with retained details."
+  ]
+}

@@ -188,6 +188,26 @@ describe('ApprovalSection typed action handoff', () => {
     expect(screen.getByRole('link', { name: /review in actions/i })).toBeInTheDocument();
   });
 
+  it('keeps review beside the intended change and ahead of expandable evidence', async () => {
+    getInvestigationMock.mockResolvedValue(investigation(actionReference('pending_approval')));
+    const onReviewAction = vi.fn();
+    renderSection('fix_queued', true, { onReviewAction });
+
+    const trigger = await screen.findByRole('button', { name: 'Review and approve' });
+    const change = screen.getByText('Change: Restart the workload');
+    const evidence = screen.getByText('Safety and verification');
+    expect(change.compareDocumentPosition(trigger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      trigger.compareDocumentPosition(evidence) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByText('Dry run: Connectivity and dependency checks passed')).toBeVisible();
+    fireEvent.click(evidence);
+    expect(screen.getByText('Agent is connected')).toBeVisible();
+    expect(screen.getByText('Confirm the workload is healthy')).toBeVisible();
+    expect(onReviewAction).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Review and approve' })).toBe(trigger);
+  });
+
   it('keeps the trigger focusable while a single review opens', async () => {
     getInvestigationMock.mockResolvedValue(investigation(actionReference('pending_approval')));
     let finishRead!: () => void;
@@ -242,7 +262,14 @@ describe('ApprovalSection typed action handoff', () => {
     trigger.focus();
     fireEvent.click(trigger);
     link.focus();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Pulse is restarting');
+    const error = await screen.findByRole('alert');
+    expect(error).toHaveTextContent('Pulse is restarting');
+    // A retry can leave the focused controls at the very top of a phone screen.
+    expect(link.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      error.compareDocumentPosition(screen.getByText('Safety and verification')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(link).toHaveFocus();
     expect(trigger).toHaveAttribute('aria-disabled', 'false');
   });

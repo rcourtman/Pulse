@@ -306,18 +306,6 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
                     </Show>
                   </div>
 
-                  <Show when={(preflight()?.safetyChecks?.length || 0) > 0}>
-                    <details class="rounded-sm border border-border bg-surface-alt px-2 py-1.5 text-xs">
-                      <summary class="flex min-h-11 cursor-pointer items-center rounded-sm font-medium text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0">
-                        Safety and verification
-                      </summary>
-                      <ul class="mt-2 list-disc space-y-1 pl-4 text-muted">
-                        <For each={preflight()?.safetyChecks}>{(check) => <li>{check}</li>}</For>
-                        <For each={preflight()?.verificationSteps}>{(step) => <li>{step}</li>}</For>
-                      </ul>
-                    </details>
-                  </Show>
-
                   <Show when={currentAction().state === 'completed'}>
                     <div
                       class={`text-sm font-medium ${
@@ -347,11 +335,6 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
                     </div>
                   </Show>
 
-                  <Show when={reviewError()}>
-                    <div role="alert" class="text-xs text-red-700 dark:text-red-300">
-                      {reviewError()}
-                    </div>
-                  </Show>
                   <div class="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-3">
                     <Show when={canReviewInPlace()}>
                       <Button
@@ -381,6 +364,23 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
                       <ArrowRightIcon class="h-3.5 w-3.5" aria-hidden="true" />
                     </ButtonLink>
                   </div>
+                  <Show when={reviewError()}>
+                    <div role="alert" class="text-xs text-red-700 dark:text-red-300">
+                      {reviewError()}
+                    </div>
+                  </Show>
+
+                  <Show when={(preflight()?.safetyChecks?.length || 0) > 0}>
+                    <details class="rounded-sm border border-border bg-surface-alt px-2 py-1.5 text-xs">
+                      <summary class="flex min-h-11 cursor-pointer items-center rounded-sm font-medium text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0">
+                        Safety and verification
+                      </summary>
+                      <ul class="mt-2 list-disc space-y-1 pl-4 text-muted">
+                        <For each={preflight()?.safetyChecks}>{(check) => <li>{check}</li>}</For>
+                        <For each={preflight()?.verificationSteps}>{(step) => <li>{step}</li>}</For>
+                      </ul>
+                    </details>
+                  </Show>
                 </div>
               );
             }}
