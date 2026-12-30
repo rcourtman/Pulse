@@ -393,8 +393,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 				return true
 			}
 			m.recentAlerts[trackingKey] = alert
-			_, _, _, hadResolvedOccurrence := m.consumeRecentlyResolvedForRefireWithPrimaryLock(storageKey, observedAt)
-			historyLog = m.historyManager.addAlertWithDeferredLog(*alert, hadResolvedOccurrence)
+			historyLog = m.historyManager.addAlertWithDeferredLog(*alert, false)
 			m.recordAlertEventWithDiagnostics(eventlog.TypeFired, alert, storageKey, "metric-threshold", message, nil, &dispatchLogs)
 
 			m.saveActiveAlertsAsync("canonical metric create")

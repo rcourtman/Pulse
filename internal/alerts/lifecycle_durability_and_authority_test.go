@@ -190,9 +190,7 @@ func TestMetricAlertRefireClearsStaleRecentlyResolved(t *testing.T) {
 
 	// 1. Fire above trigger.
 	m.checkMetric(guestID, "app-vm", "node1", "pve1", "vm", "cpu", 90, threshold, nil)
-	if !testHasActiveAlert(t, m, alertID) {
-		t.Fatal("expected CPU metric alert to activate")
-	}
+	first := testRequireActiveAlert(t, m, alertID).Clone()
 
 	// 2. Recover below clear -> moves into recentlyResolved.
 	m.checkMetric(guestID, "app-vm", "node1", "pve1", "vm", "cpu", 50, threshold, nil)
@@ -203,13 +201,19 @@ func TestMetricAlertRefireClearsStaleRecentlyResolved(t *testing.T) {
 		t.Fatalf("recently resolved after recovery = %d, want 1", got)
 	}
 
-	// 3. Re-fire within retention -> active again and removed from recentlyResolved.
+	// 3. Re-fire within retention -> hidden from GetRecentlyResolved while active,
+	// yet GetResolvedAlert still retains the prior resolved occurrence for delayed
+	// ID-only recovery consumers.
 	m.checkMetric(guestID, "app-vm", "node1", "pve1", "vm", "cpu", 92, threshold, nil)
 	if !testHasActiveAlert(t, m, alertID) {
 		t.Fatal("expected CPU metric alert to re-activate")
 	}
 	if resolved := m.GetRecentlyResolved(); len(resolved) != 0 {
 		t.Fatalf("metric alert remained in GetRecentlyResolved while active: %+v", resolved)
+	}
+	prior := m.GetResolvedAlert(alertID)
+	if prior == nil || prior.Alert == nil || !prior.Alert.StartTime.Equal(first.StartTime) {
+		t.Fatalf("GetResolvedAlert(%s) = %+v, want prior occurrence starting %v", alertID, prior, first.StartTime)
 	}
 }
 
