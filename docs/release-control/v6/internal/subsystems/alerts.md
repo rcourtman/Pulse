@@ -5672,6 +5672,9 @@ action while preserving that failure isolation. Direct tests have one persistent
 result beside the tested destination. A `deliveryPaused` response points
 to the delivery control or to an administrator. A confirmed change to live
 delivery during the test takes precedence over a delayed reply.
+Testing a saved webhook leaves its live settings and recovery routing
+untouched, whether the test passes or fails. The original destination
+still receives the recovery for an alert that was open during the test.
 Delivery evidence remains notification truth. The delivery log card
 must not resolve, suppress, or re-evaluate alerts. It preserves the distinction
 between `AlertConfig.enabled` and `activationState` above.

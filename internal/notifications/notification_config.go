@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -29,38 +30,19 @@ func copyWebhookConfigs(webhooks []WebhookConfig) []WebhookConfig {
 		return nil
 	}
 
-	copies := make([]WebhookConfig, 0, len(webhooks))
-	for _, webhook := range webhooks {
-		clone := webhook
-		if len(clone.Headers) > 0 {
-			headers := make(map[string]string, len(webhook.Headers))
-			for k, v := range clone.Headers {
-				headers[k] = v
-			}
-			clone.Headers = headers
-		}
-		if len(clone.CustomFields) > 0 {
-			custom := make(map[string]string, len(clone.CustomFields))
-			for k, v := range clone.CustomFields {
-				custom[k] = v
-			}
-			clone.CustomFields = custom
-		}
-		if len(clone.TagFilter) > 0 {
-			clone.TagFilter = append([]string(nil), clone.TagFilter...)
-		}
-		copies = append(copies, clone)
+	copies := make([]WebhookConfig, len(webhooks))
+	for i, webhook := range webhooks {
+		copies[i] = copyWebhookConfig(webhook)
 	}
-
 	return copies
 }
 
 func copyWebhookConfig(webhook WebhookConfig) WebhookConfig {
-	clones := copyWebhookConfigs([]WebhookConfig{webhook})
-	if len(clones) == 0 {
-		return WebhookConfig{}
-	}
-	return clones[0]
+	// Even empty maps can receive template defaults on a test request.
+	webhook.Headers = maps.Clone(webhook.Headers)
+	webhook.CustomFields = maps.Clone(webhook.CustomFields)
+	webhook.TagFilter = slices.Clone(webhook.TagFilter)
+	return webhook
 }
 
 // NormalizeWebhookConfig canonicalizes service-specific webhook configuration fields

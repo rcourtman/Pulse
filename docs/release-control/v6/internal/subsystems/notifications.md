@@ -2485,6 +2485,11 @@ independently identified receiver. Generic HTTP authentication/routing fields an
 Apprise account keys can select a different tenant, so changing them explicitly
 retires the recipient generation. The registry retains only current identities and UUID generations,
 without a permanent catalogue of every retired configuration.
+Testing a saved webhook applies template headers to the request alone.
+Even an empty header map belongs to its snapshot. A test must leave the
+active recipient and its recovery receipt intact. The regression test
+`TestSavedWebhookTestPreservesRecoveryReceipt` also checks that a real
+routing header change still separates recipients.
 Webhook keys include receiver fingerprints as well as logical ID and endpoint,
 so accounts sharing one relay endpoint remain independent. Legacy ID/endpoint
 keys migrate transactionally to a uniquely identified current receiver. If several
