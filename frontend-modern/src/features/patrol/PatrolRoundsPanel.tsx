@@ -99,6 +99,21 @@ export const PatrolRoundsPanel: Component<{
       .flatMap((note) => note.resource_ids)
       .filter((id) => !scheduled.has(id));
   });
+  // Some gaps and notes appear only in the checks table below.
+  const quietRound = () => {
+    const round = listedPatrolRound();
+    return (
+      round &&
+      round.attention === 0 &&
+      round.checks.every((check) => !check.unknown && !check.notes && !check.attention) &&
+      !props.showsSetup &&
+      !aiIntelligenceStore.approvalsError &&
+      aiIntelligenceStore.patrolPendingApprovals.length === 0
+    );
+  };
+  const reading = () =>
+    aiIntelligenceStore.patrolFindingsLoading || aiIntelligenceStore.approvalsLoading;
+  const hasAccepted = () => checked() && accepted().length > 0;
   const Group = (props: { group: PatrolRoundIssueGroup }) => {
     const only = () => (props.group.issues.length === 1 ? props.group.issues[0] : undefined);
     return (
@@ -204,7 +219,30 @@ export const PatrolRoundsPanel: Component<{
   };
 
   return (
-    <Show when={checked() || needs().length > 0 || unread()}>
+    <Show
+      when={
+        needs().length > 0 ||
+        unread() ||
+        error() ||
+        behind().length > 0 ||
+        unseen() ||
+        hasAccepted()
+      }
+      fallback={
+        <Show when={quietRound()}>
+          {/* Keep the checks in place while the next read is in flight. */}
+          <p class="flex min-h-5 items-center gap-2 px-3 text-sm text-base-content sm:px-4">
+            <Show when={!reading()}>
+              <CheckIcon
+                class="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+              Everything Patrol checked is in order.
+            </Show>
+          </p>
+        </Show>
+      }
+    >
       <PatrolCard
         id="patrol-needs-you"
         title={summaryListsNeeds() ? 'What Patrol found' : 'Needs you'}
@@ -220,20 +258,7 @@ export const PatrolRoundsPanel: Component<{
             Pulse could not load everything Patrol found, so this list may be incomplete.
           </p>
         </Show>
-        <Show
-          when={needs().length > 0 || unread()}
-          fallback={
-            <p class="flex items-center gap-2 px-3 py-4 text-sm text-base-content sm:px-4">
-              <CheckIcon
-                class="h-4 w-4 text-emerald-600 dark:text-emerald-400"
-                aria-hidden="true"
-              />
-              {unseen() || behind().length > 0
-                ? 'Nothing needs you right now.'
-                : 'Everything Patrol checked is in order.'}
-            </p>
-          }
-        >
+        <Show when={needs().length > 0}>
           <ul class="divide-y divide-border">
             <For each={visible()}>
               {(key) => {
@@ -293,7 +318,7 @@ export const PatrolRoundsPanel: Component<{
             </p>
           )}
         </Show>
-        <Show when={checked() && accepted().length > 0}>
+        <Show when={hasAccepted()}>
           <div class="border-t border-border">
             <PatrolDisclosure
               variant="muted"

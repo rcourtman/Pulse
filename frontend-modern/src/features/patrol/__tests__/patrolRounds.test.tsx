@@ -15,6 +15,7 @@ const found = vi.hoisted(() => ({
   resources: [] as unknown[],
   findings: [] as unknown[],
   error: null as string | null,
+  approvalsLoading: false,
 }));
 const access = vi.hoisted(() => ({ canManage: true }));
 const build = vi.hoisted(() => ({ summary: false, preview: false, shown: true }));
@@ -32,6 +33,9 @@ vi.mock('@/stores/aiIntelligence', () => ({
     },
     get patrolFindingsError() {
       return found.error;
+    },
+    get approvalsLoading() {
+      return found.approvalsLoading;
     },
     patrolPendingApprovals: [],
     approvalsReadState: 'ready',
@@ -140,6 +144,7 @@ beforeEach(() => {
   found.findings = [];
   found.resources = [];
   found.error = null;
+  found.approvalsLoading = false;
   patrolRoundsStore.clear();
   api.getPatrolLog.mockResolvedValue([]);
   api.getPatrolRoundChecks.mockResolvedValue([]);
@@ -242,9 +247,72 @@ describe('what needs you', () => {
     expect(screen.queryByRole('button', { name: /This is fine/ })).toBeNull();
   });
 
-  it('says when nothing needs anybody', async () => {
+  it('gives the healthy answer once without an empty Needs you section', async () => {
     await show(PatrolRoundsPanel, round({ attention: 0, checks: [], resources: [] }));
     expect(screen.getByText('Everything Patrol checked is in order.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Needs you' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+  });
+
+  it('waits for a pending approval read before giving the healthy answer', async () => {
+    found.approvalsLoading = true;
+    await show(PatrolRoundsPanel, round({ attention: 0, checks: [], resources: [] }));
+    expect(screen.queryByText('Everything Patrol checked is in order.')).toBeNull();
+  });
+
+  it.each([false, true])(
+    'keeps a gap visible through recovery with Summary %s',
+    async (summary) => {
+      build.summary = summary;
+      const backup = { id: 'backup', ok: 3, notes: 0, attention: 0, unknown: 1 };
+      const gap = { summary: 'No backup information.', resource_ids: ['nas'] };
+      const checked = round({ attention: 0, resources: [], checks: [{ ...backup, gaps: [gap] }] });
+      await show(
+        () => (
+          <>
+            <PatrolRoundsPanel />
+            <PatrolChecksPanel />
+          </>
+        ),
+        checked,
+      );
+      const answer = () => screen.queryByText('Everything Patrol checked is in order.');
+      expect(answer()).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+      expect(within(checkRow('backup')).getByText('1 not checked')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Backups' }));
+      expect(screen.getByText(gap.summary)).toBeVisible();
+
+      api.getPatrolRounds.mockResolvedValue({
+        ...checked,
+        checks: [{ ...backup, ok: 4, unknown: 0 }],
+      });
+      await patrolRoundsStore.refresh();
+      expect(screen.queryByText(gap.summary)).toBeNull();
+      expect(cells('backup')).toContain('All fine');
+      if (summary) expect(answer()).toBeNull();
+      else expect(answer()).toBeVisible();
+    },
+  );
+
+  it.each([undefined, '2026-12-23T10:00:00Z'])(
+    'does not reassure before checking anything (completed at %s)',
+    async (completed_at) => {
+      await show(
+        PatrolRoundsPanel,
+        round({ completed_at, total: 0, attention: 0, checks: [], resources: [] }),
+      );
+      expect(screen.queryByText('Everything Patrol checked is in order.')).toBeNull();
+      expect(screen.queryByTestId('patrol-rounds')).toBeNull();
+    },
+  );
+
+  it('keeps the way back to an accepted problem when it is the only item', async () => {
+    const accepted = round().resources.filter((resource) => resource.resource_id === 'old');
+    await show(PatrolRoundsPanel, round({ attention: 0, checks: [], resources: accepted }));
+    expect(screen.queryByText('Everything Patrol checked is in order.')).toBeNull();
+    fireEvent.click(screen.getByText('1 you said is fine'));
+    expect(screen.getByRole('button', { name: /^Ask me again: Old box/ })).toBeVisible();
   });
 
   it('does not call things in order while updates wait or cannot be seen', async () => {
@@ -268,8 +336,17 @@ describe('what needs you', () => {
       }),
     );
     expect(screen.queryByText('Everything Patrol checked is in order.')).toBeNull();
+    expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
     expect(screen.getByText(/Security updates are waiting on Pi-hole\./)).toBeInTheDocument();
     expect(screen.getByText(/can't see security updates on 1 of 3 systems\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Let Patrol install them' })).toHaveAttribute(
+      'href',
+      '/patrol/protection?keep-updated=security_updates',
+    );
+    expect(screen.getByRole('link', { name: 'See what each one needs' })).toHaveAttribute(
+      'href',
+      '/patrol/protection',
+    );
   });
 
   it('does not offer to install what a stuck schedule already covers', async () => {
