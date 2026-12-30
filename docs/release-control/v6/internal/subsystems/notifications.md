@@ -1096,6 +1096,11 @@ is offline or an operator policy still applies cannot count towards that
 wait. All destinations for the same occurrence share the clock.
 A firing from quiet hours also waits after a start until a check sees the problem
 again, for at most five minutes. The problem may have ended while Pulse was off.
+The queue checks for a confirmed reading on its ordinary five-second tick.
+Only the rows still waiting on the same deadline can become due. The worker
+applies the current schedule and all other holds again. A second restart
+rechecks untried quiet firings after the schedule and hold providers load.
+See `notification_hold_test.go` and `quiet_hours_queue_test.go`.
 
 A firing takes the destination's receipt generation at its first attempt. A
 destination that was switched off and on while the firing waited has a new one,

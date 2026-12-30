@@ -325,6 +325,11 @@ func (m *Manager) moveAlertTrackingStateNoLock(oldTrackingKey, newTrackingKey st
 	// a node move restarts an in-flight pending run (firing continuity is
 	// preserved through alert adoption). Deliberate simplification.
 
+	if waiting, ok := m.restoredReadings[oldTrackingKey]; ok {
+		delete(m.restoredReadings, oldTrackingKey)
+		m.restoredReadings[newTrackingKey] = waiting
+	}
+
 	if recent, exists := m.recentAlerts[oldTrackingKey]; exists {
 		delete(m.recentAlerts, oldTrackingKey)
 		if alert != nil {

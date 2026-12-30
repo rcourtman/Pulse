@@ -400,6 +400,7 @@ func (n *NotificationManager) startQueueProcessing(complete bool) error {
 	queue := n.queue
 	n.mu.RUnlock()
 	if queue != nil {
+		queue.restoreReadingWatches()
 		queue.SetProcessor(n.ProcessQueuedNotification)
 	}
 	n.restorePendingFiring()
@@ -468,7 +469,7 @@ func (n *NotificationManager) SetQuietHoursPolicyProvider(provider func() func(*
 // SetAlertHoldProvider binds queued delivery to the alert owner's view of one
 // alert: whether a message about it has to wait although the schedule lets it
 // through. The queue calls it without holding any lock.
-func (n *NotificationManager) SetAlertHoldProvider(provider func(alert *alerts.Alert, resolved bool) bool) {
+func (n *NotificationManager) SetAlertHoldProvider(provider func(alert *alerts.Alert, resolved bool) alerts.NotificationHold) {
 	n.mu.RLock()
 	queue := n.queue
 	n.mu.RUnlock()
