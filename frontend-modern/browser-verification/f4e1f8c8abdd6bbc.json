@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "3bd17b0060e3c10cda1f700e26ead6848b8d7d05",
+  "verified_at": "2026-12-30T09:36:18Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/useWorkloadRouteState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/useWorkloadRouteState.ts": "bc30da373cc5a8229cfe122625f0126afb22c92f24521a505275a69ad6cd946c"
+  },
+  "routes": [
+    "/vmware/overview",
+    "/proxmox/overview",
+    "/docker/overview",
+    "/kubernetes/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Synthetic inventory in Chromium on local Vite, with light desktop and tablet layouts and dark touch at 393 by 852.",
+    "vSphere and Proxmox with two hosts, a live selection, a saved column layout, matching guests and an empty result. Inventory totals stayed visible while the result count changed.",
+    "vSphere with a saved host URL, cluster, status and search filters, a single host, hosts without VMs and an empty inventory.",
+    "Docker and Kubernetes with host or cluster scope, status, search, no matches and a reloaded selection."
+  ],
+  "interactions": [
+    "Switched hosts and used Reset filters in the empty state. All six guests returned, the host chip and agent parameter disappeared and the column layout survived reload.",
+    "Compared inline reset and toolbar clear, repeated rapid selections and resets, removed individual filters and showed all hosts while keeping status and search.",
+    "Filtered node options, selected with Enter or touch, dismissed with Escape and checked focus on the chip. Toggled inventory totals and used Back to restore the previous search.",
+    "Checked keyboard activation, touch targets, screenshots, accessible names, pressed states and document width. Repeated scope, search, clear and reload on Docker and Kubernetes."
+  ]
+}
