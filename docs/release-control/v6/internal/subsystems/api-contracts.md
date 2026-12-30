@@ -16674,3 +16674,8 @@ value `agent-reads-off` unless linked disks are available and the
 
 Verified by `TestPVEDisableGuestAgentReadsCRUD` and
 `TestHandleAddNodeDoesNotDropGuestAgentOptOutOnClusterMerge`.
+
+The Proxmox connection editor sends `disableGuestAgentReads` on edits only
+when touched. Saving an unrelated edit in an older form cannot turn reads
+back on. Guided setup omits this option. Verified by `nodes.test.ts`,
+`NodeModalMonitoringSection.test.tsx` and `useNodeModalState.guidedSetup.test.ts`.

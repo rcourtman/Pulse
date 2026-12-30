@@ -184,6 +184,8 @@ export function getWorkloadGuestDiskStatusMessage(
         return "Permission denied. If this VM is an intended monitoring target, review the configured account and token's effective read permissions: VM.Monitor (PVE 8) or VM.GuestAgent.Audit (PVE 9+). Do not widen intentionally scoped access just to clear this error. A denied read does not establish guest or filesystem health. Defer access changes and live probes during backups or a guest incident.";
       case 'agent-disabled':
         return 'Proxmox reports the guest agent disabled in VM configuration. Review guest-OS-specific setup outside backups or guest incidents.';
+      case 'agent-reads-off':
+        return 'Guest agent readings are turned off for this Proxmox connection in Settings.';
       case 'no-filesystems':
         return 'No filesystems found. VM may be booting or using a Live ISO.';
       case 'special-filesystems-only':

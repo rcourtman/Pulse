@@ -13948,3 +13948,8 @@ QEMU guest agent inside VMs. It does not alter Pulse agent enrollment, identity,
 credentials, reports or command lifecycles. The guided setup command does not
 accept this field. Verified by `TestDisabledGuestAgentReadsSendNothingToTheGuest`
 including linked agent disks.
+
+The PVE editor keeps the QEMU agent opt-out out of both guided setup
+modes. Manual connection saves carry the preference without changing
+the Pulse Agent install command or its coverage. Verified by
+`useNodeModalState.guidedSetup.test.ts` and `nodeModalPresentation.test.ts`.
