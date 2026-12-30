@@ -7,11 +7,14 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// A checkpoint waits for grouping. A schedule edit cannot end that wait.
+const firingGroupMethod = "firing-group"
+
 // checkpointPendingFiringGroupLocked transfers the accepted window into ordinary
 // queued delivery while n.mu is held and queue workers are stopped. A restart is
 // not a flush: retain the original membership, destination snapshots and deadline
-// (or the later quiet-hours deadline). Later process admissions start a new
-// window, just as work admitted after an ordinary flush does.
+// and let the restarted worker apply quiet hours when the group is due.
+// Without a policy owner, keep the alert's saved quiet-hours deadline.
 //
 // Admitted queue/policy cancellations finish before the handoff. Never fall
 // back to an immediate provider send on a checkpoint error: it would violate the
@@ -37,6 +40,9 @@ func (n *NotificationManager) checkpointPendingFiringGroupLocked(queue *Notifica
 	}
 	jobs := buildNotificationDeliveryJobsForTarget(copyEmailConfig(n.emailConfig), copyWebhookConfigs(n.webhooks),
 		copyAppriseConfig(n.appriseConfig), n.pendingAlerts, eventAlert, time.Time{}, n.initialTarget)
+	queue.mu.RLock()
+	checkAtDelivery := queue.quietHoursPolicy != nil
+	queue.mu.RUnlock()
 	var admittedJobs []notificationDeliveryJob
 	handedOver := true
 	for _, job := range jobs {
@@ -65,7 +71,11 @@ func (n *NotificationManager) checkpointPendingFiringGroupLocked(queue *Notifica
 			handedOver = false
 			continue
 		}
-		for _, bucket := range notificationQueueBucketsForJob(job, time.Now()) {
+		buckets := []notificationQueueBucket{{job: job}}
+		if !checkAtDelivery {
+			buckets = notificationQueueBucketsForJob(job, time.Now(), nil)
+		}
+		for _, bucket := range buckets {
 			due := deadline
 			enqueue := queue.Enqueue
 			if bucket.nextRetryAt != nil && bucket.nextRetryAt.After(due) {
@@ -76,6 +86,12 @@ func (n *NotificationManager) checkpointPendingFiringGroupLocked(queue *Notifica
 			row := &QueuedNotification{Type: queueTypeForNotificationDeliveryJob(bucket.job),
 				DestinationID: notificationDestinationIDForJob(bucket.job), Alerts: bucket.job.Alerts,
 				Config: configJSON, NextRetryAt: &due, ReceiptEpoch: deliveryJobEpoch(job)}
+			if checkAtDelivery {
+				// A reminder in this group can already have a firing
+				// waiting for quiet hours at the same destination.
+				row.Method = firingGroupMethod
+				enqueue = queue.enqueueHeldFiring
+			}
 			if err := enqueue(row); err != nil {
 				n.logNotificationJobError(bucket.job, err, "failed to preserve buffered notifications at shutdown; no early direct send")
 				handedOver = false

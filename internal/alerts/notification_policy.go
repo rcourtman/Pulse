@@ -1296,8 +1296,14 @@ func (m *Manager) diagnoseActiveAlertWithDiagnosticsLocked(alert *Alert, diagnos
 	case rateLimited:
 		diagnosis.setSuppressed(AlertDeliveryReasonRateLimited, "Alert delivery has reached the configured per-hour rate limit.")
 	case cooling:
-		diagnosis.setSuppressed(AlertDeliveryReasonCooldown, "Alert delivery is waiting for the configured re-notification cooldown.")
+		// LastNotified records dispatch, even if the first send is still in
+		// the queue. The cooldown describes only a possible reminder.
 		diagnosis.NextEligibleAt = m.nextCooldownEligibleAtLocked(alert)
+		message := "Reminders are off. Check Recent delivery activity."
+		if diagnosis.NextEligibleAt != nil {
+			message = "The cooldown applies to reminders. Check Recent delivery activity."
+		}
+		diagnosis.setSuppressed(AlertDeliveryReasonCooldown, message)
 	default:
 		diagnosis.Status = AlertDeliveryStatusWouldSend
 		diagnosis.Reason = AlertDeliveryReasonReady

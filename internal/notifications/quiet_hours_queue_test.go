@@ -365,6 +365,48 @@ func TestQueuedQuietHoursPartitionRollbackAndRestart(t *testing.T) {
 	}
 }
 
+func TestQuietHoursEditBeforeClaimTakesAnotherSnapshot(t *testing.T) {
+	now := time.Now()
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	owner := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(owner.Stop)
+	m, hook, sink := newQuietReplayNotifier(t, q, owner)
+	row := seedQuietReplay(t, q, hook, now, quietReplayAlert("disk", alerts.AlertLevelWarning, now))
+	old := q.quietHoursSnapshot()
+	setQuietReplaySchedule(owner, quietReplaySchedule("00:00", "23:59", "UTC"))
+	m.RecheckHeldNotifications()
+	if ready, err := q.prepareQuietHoursDelivery(row, old); err != nil || ready {
+		t.Fatalf("stale schedule allowed claim: ready=%t err=%v", ready, err)
+	}
+	q.processNotification(row)
+	held := loadQuietReplay(t, q, row.ID)
+	if held.Attempts != 0 || held.NextRetryAt == nil || !held.NextRetryAt.After(now) || len(sink.all()) != 0 {
+		t.Fatal("new quiet hours must hold the due row without an attempt")
+	}
+}
+
+func TestQuietHoursChangeDoesNotFlushGroupingRecovery(t *testing.T) {
+	now := time.Now()
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	owner := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(owner.Stop)
+	m, _, _ := newQuietReplayNotifier(t, q, owner)
+	later := now.Add(8 * time.Hour)
+	alert := pendingGroupSnapshot("disk", now, now, alerts.AlertLevelWarning, "disk")
+	alert.Metadata[alerts.MetadataQuietHoursReplayAt] = later.UTC().Format(time.RFC3339Nano)
+	row := &QueuedNotification{Type: "webhook" + queueTypeSuffixResolved, Config: []byte(`{}`),
+		Alerts: []*alerts.Alert{alert}, NextRetryAt: &later}
+	window := 5 * time.Minute
+	if err := q.enqueueResolvedGroup(row, window); err != nil {
+		t.Fatal(err)
+	}
+	m.RecheckHeldNotifications()
+	due := loadQuietReplay(t, q, row.ID).NextRetryAt
+	if due == nil || due.Before(now.Add(window)) || due.After(time.Now().Add(window+time.Second)) {
+		t.Fatalf("schedule edit changed the recovery grouping deadline to %v", due)
+	}
+}
+
 func TestQueuedQuietHoursConcurrentSnapshotsAndCancellation(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 2, 1, 0, 0, 0, time.UTC)
@@ -518,7 +560,7 @@ func TestQueuedQuietHoursRejectsAmbiguousLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := loadQuietReplay(t, q, n.ID)
-	ready, err := q.prepareQuietHoursDelivery(n, owner.QuietHoursNotificationPolicy())
+	ready, err := q.prepareQuietHoursDelivery(n, quietHoursSnapshot{policy: owner.QuietHoursNotificationPolicy()})
 	if ready || err == nil || !strings.Contains(err.Error(), "ambiguous operational link") {
 		t.Fatalf("orphaned operational link was silently discarded: ready=%t err=%v", ready, err)
 	}

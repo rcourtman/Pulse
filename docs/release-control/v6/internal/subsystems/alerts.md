@@ -4906,6 +4906,11 @@ mapping. Acknowledged cards keep their canonical badge and omit that redundant
 line; held delivery states that can surprise an operator use the attention
 tone, while cooldown, quiet-hours, monitor-only, and successful/pending states
 remain neutral.
+After quiet hours end the message for a cooldown describes reminders. With
+reminders off it says so. A time in LastNotified records dispatch, so the
+message points to Recent delivery activity for the outcome of a send.
+`TestQuietHoursDiagnosisDistinguishesHeldDispatchFromReminder` covers both
+settings and a schedule edit.
 The card's resource link resolves the owning platform page from alert
 metadata, never from message wording alone. Provider incidents land on
 canonical `vm`, `storage`, `network`, and `agent` resource types rather than a
