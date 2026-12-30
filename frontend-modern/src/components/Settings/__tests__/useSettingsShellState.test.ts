@@ -32,6 +32,23 @@ describe('useSettingsShellState', () => {
     });
   });
 
+  it('suspends the filter while collapsed and restores the original query on expansion', () => {
+    createRoot((dispose) => {
+      const state = useSettingsShellState({ activeTab: () => 'system-general' });
+      state.setSearchQuery('no result');
+      state.setSidebarCollapsed(true);
+      expect(state.searchQuery()).toBe('');
+
+      state.setSidebarCollapsed(false);
+      expect(state.searchQuery()).toBe('no result');
+      state.setSearchQuery('');
+      state.setSidebarCollapsed(true);
+      state.setSidebarCollapsed(false);
+      expect(state.searchQuery()).toBe('');
+      dispose();
+    });
+  });
+
   it('keeps the content pane visible on mobile-sized viewports by default', () => {
     vi.stubGlobal('window', { innerWidth: 390 });
 

@@ -1,4 +1,15 @@
-import { Accessor, Component, For, JSX, Setter, Show } from 'solid-js';
+import {
+  Accessor,
+  Component,
+  createEffect,
+  For,
+  JSX,
+  on,
+  onCleanup,
+  onMount,
+  Setter,
+  Show,
+} from 'solid-js';
 import ChevronRight from 'lucide-solid/icons/chevron-right';
 import { Card } from '@/components/shared/Card';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -41,6 +52,46 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
     itemId === 'infrastructure-systems'
       ? isInfrastructureSettingsTab(props.activeTab())
       : props.activeTab() === itemId;
+
+  let searchInput: HTMLInputElement | undefined;
+  let mobileTrigger: HTMLButtonElement | undefined;
+  let sidebarToggle: HTMLButtonElement | undefined;
+
+  const closeMobileMenu = (returnFocus: boolean) => {
+    if (!props.isMobileMenuOpen()) return;
+    props.setIsMobileMenuOpen(false);
+    if (returnFocus) mobileTrigger?.focus();
+  };
+
+  // Wait until the route update is rendered before focusing the newly visible trigger.
+  // Back and Forward can also move between two URLs for the same tab.
+  const revealDestination = () => {
+    if (props.isMobileMenuOpen()) queueMicrotask(() => closeMobileMenu(true));
+  };
+  createEffect(on(props.activeTab, revealDestination, { defer: true }));
+  onMount(() => {
+    window.addEventListener('popstate', revealDestination);
+    onCleanup(() => window.removeEventListener('popstate', revealDestination));
+  });
+
+  const toggleSidebar = (event: MouseEvent) => {
+    props.setIsMobileMenuOpen(false);
+    props.setSidebarCollapsed((collapsed) => !collapsed);
+    if (event.detail === 0) sidebarToggle?.focus();
+  };
+
+  const handleMenuKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+    if (props.searchQuery()) {
+      props.setSearchQuery('');
+      searchInput?.focus();
+    } else if (props.isMobileMenuOpen()) {
+      closeMobileMenu(true);
+    } else {
+      return;
+    }
+    event.preventDefault();
+  };
 
   let mobileHeader: HTMLDivElement | undefined;
   const revealFocusedControl = ({ target }: FocusEvent) => {
@@ -85,6 +136,7 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
       >
         <nav
           data-settings-navigation
+          on:keydown={handleMenuKeyDown}
           class={`${props.isMobileMenuOpen() ? 'flex w-full flex-col' : 'hidden lg:flex lg:flex-col'} ${props.sidebarCollapsed() ? 'lg:w-16 lg:min-w-16 lg:max-w-16 lg:basis-16' : 'lg:w-72 lg:min-w-[18rem] lg:max-w-[18rem] lg:basis-[18rem]'} relative z-10 max-h-[calc(100dvh-var(--pulse-mobile-nav-height,4rem)-4.5rem)] shrink-0 overflow-y-auto overscroll-contain border-b border-border bg-surface transition-all duration-200 lg:max-h-none lg:overflow-visible lg:border-b-0 lg:border-r lg:bg-transparent lg:align-top`}
           aria-label={shellCopy().navigationAriaLabel}
         >
@@ -102,7 +154,7 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => props.setIsMobileMenuOpen(false)}
+                  onClick={(event) => closeMobileMenu(event.detail === 0)}
                   class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-muted transition-colors active:bg-surface-hover lg:hidden"
                   aria-label={shellCopy().mobileCloseLabel}
                 >
@@ -118,7 +170,8 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => props.setSidebarCollapsed(true)}
+                  ref={sidebarToggle}
+                  onClick={toggleSidebar}
                   class="hidden rounded-md p-1 transition-colors hover:bg-surface-hover lg:inline-flex"
                   aria-label={shellCopy().collapseSidebarLabel}
                   aria-controls="settings-sidebar-menu"
@@ -138,7 +191,8 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
             <Show when={props.sidebarCollapsed()}>
               <button
                 type="button"
-                onClick={() => props.setSidebarCollapsed(false)}
+                ref={sidebarToggle}
+                onClick={toggleSidebar}
                 class="hidden w-full rounded-md p-2 transition-colors hover:bg-surface-hover lg:block"
                 aria-label={shellCopy().expandSidebarLabel}
                 aria-controls="settings-sidebar-menu"
@@ -158,6 +212,8 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
               <Show when={!props.sidebarCollapsed()}>
                 <div class="pb-1 lg:px-2 lg:pb-2">
                   <SearchInput
+                    inputRef={(input) => (searchInput = input)}
+                    typeToSearch={Boolean(searchInput?.offsetWidth)}
                     value={props.searchQuery}
                     onChange={props.setSearchQuery}
                     placeholder={shellCopy().searchPlaceholder}
@@ -202,10 +258,10 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
                               aria-current={isActive() ? 'page' : undefined}
                               disabled={item.disabled}
                               class={`group flex min-h-12 w-full items-center ${props.sidebarCollapsed() ? 'justify-center' : 'justify-between'} lg:min-h-0 lg:rounded-md ${props.sidebarCollapsed() ? 'px-2 py-2.5' : 'px-3 py-2.5 lg:px-3 lg:py-2'} text-sm font-medium transition-colors ${item.disabled ? 'cursor-not-allowed text-muted opacity-60' : isActive() ? 'bg-surface text-blue-600 dark:text-blue-300 lg:bg-blue-50 lg:dark:bg-blue-900/25 lg:dark:text-blue-200' : 'hover:text-base-content active:bg-surface-hover lg:hover:bg-surface-hover lg:active:bg-transparent'}`}
-                              onClick={() => {
+                              onClick={(event) => {
                                 if (item.disabled) return;
+                                closeMobileMenu(event.detail === 0);
                                 props.setActiveTab(item.id);
-                                props.setIsMobileMenuOpen(false);
                               }}
                               aria-label={props.sidebarCollapsed() ? item.label : undefined}
                               title={props.sidebarCollapsed() ? item.label : undefined}
@@ -270,9 +326,12 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
             >
               <button
                 type="button"
-                onClick={() => {
+                ref={mobileTrigger}
+                onClick={(event) => {
                   props.setSidebarCollapsed(false);
                   props.setIsMobileMenuOpen(true);
+                  // A tap opens the list without bringing up the phone keyboard.
+                  if (event.detail === 0) searchInput?.focus();
                 }}
                 class="flex min-h-11 items-center gap-1 rounded-md px-2 py-1.5 text-sm font-medium text-blue-600 transition-colors active:bg-blue-50 dark:text-blue-400 dark:active:bg-blue-900/25"
               >

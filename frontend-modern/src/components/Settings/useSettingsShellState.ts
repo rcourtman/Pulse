@@ -41,7 +41,9 @@ export function useSettingsShellState({ activeTab }: UseSettingsShellStateParams
   const [sidebarCollapsed, setSidebarCollapsed] = createSignal(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = createSignal(false);
   const [showPasswordModal, setShowPasswordModal] = createSignal(false);
-  const [searchQuery, setSearchQuery] = createSignal('');
+  const [searchText, setSearchQuery] = createSignal('');
+  // The icon rail has no way to clear a filter. Keep the text for expansion.
+  const searchQuery = () => (sidebarCollapsed() ? '' : searchText());
 
   return {
     headerMeta,
