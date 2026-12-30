@@ -114,6 +114,36 @@ const doctorTargetSummary = (target: InfrastructureAgentDoctorTarget): string =>
     : 'Pulse has not received a structured diagnostic for this agent yet. This usually clears after its next report.';
 };
 
+type DoctorReason = InfrastructureAgentDoctorTarget['reasons'][number];
+const DOCKER_STREAM = 'Telemetry stream: docker';
+
+// A host can be silent while a separate status warning mentions Docker.
+// Only the missing report identifies which service to check first.
+const missingDockerReport = (target: InfrastructureAgentDoctorTarget): boolean => {
+  const missing = target.reasons.filter(
+    (reason) => reason.code === 'agent_disconnected' || reason.code === 'agent_never_reported',
+  );
+  const types = target.diagnostic?.types;
+  return (
+    missing.length > 0 &&
+    ((types?.length === 1 && types[0] === 'docker') ||
+      missing.every((reason) => reason.evidence?.includes(DOCKER_STREAM)))
+  );
+};
+
+const noticeEvidence = (reason: DoctorReason, previous?: DoctorReason) => {
+  const { evidence } = reason;
+  if (
+    previous?.code === 'agent_disconnected' &&
+    reason.code === 'agent_status_not_online' &&
+    evidence?.includes(DOCKER_STREAM) &&
+    evidence.every((item) => previous.evidence?.includes(item))
+  ) {
+    return undefined;
+  }
+  return evidence?.join(' · ');
+};
+
 // Evidence reads "Hostname: host-1"; the label goes in the label column.
 const evidenceDetailRow = (item: string) => {
   const separator = item.indexOf(': ');
@@ -646,6 +676,7 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                   const expectedVersionDisplay = () =>
                     formatAlignedExpectedVersion(target().currentVersion, target().expectedVersion);
                   const serviceCheck = () => getInfrastructureAgentServiceCheck(target());
+                  const checkDocker = () => missingDockerReport(target());
                   // Hardening is not a repair, so it stays folded away while the
                   // agent is healthy and while it is silent.
                   const collapseSecurityDetails = () =>
@@ -821,15 +852,15 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                             onClose={() => closeTarget(target())}
                           >
                             <For each={target().reasons}>
-                              {(reason) => (
+                              {(reason, index) => (
                                 <InlineNotice
                                   tone={target().status === 'critical' ? 'danger' : 'warning'}
                                 >
                                   <p class="font-medium">{reason.message}</p>
-                                  <Show when={reason.evidence?.length}>
-                                    <p class="mt-1 text-xs wrap-anywhere">
-                                      {(reason.evidence ?? []).join(' · ')}
-                                    </p>
+                                  <Show
+                                    when={noticeEvidence(reason, target().reasons[index() - 1])}
+                                  >
+                                    {(text) => <p class="mt-1 text-xs wrap-anywhere">{text()}</p>}
                                   </Show>
                                 </InlineNotice>
                               )}
@@ -839,20 +870,31 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                               {(check) => (
                                 <div class="space-y-2" data-testid="agent-doctor-service-check">
                                   <InlineNotice tone="info">
-                                    <p class="font-medium">Get this agent reporting again</p>
+                                    <p class="font-medium">
+                                      {checkDocker()
+                                        ? 'Check Docker reporting'
+                                        : 'Get this agent reporting again'}
+                                    </p>
                                     <p class="mt-0.5">
-                                      Make sure the host is powered on, then check the Pulse agent
-                                      service on that host and restart it if it has stopped. If it
-                                      is running, check that the host can reach{' '}
-                                      <span class="wrap-anywhere">
-                                        {operations.selectedAgentUrl()}
-                                      </span>
-                                      .
+                                      {checkDocker() ? (
+                                        'Make sure Docker is running on this host and the Pulse agent can access it. Restart the agent service only if it has stopped.'
+                                      ) : (
+                                        <>
+                                          Make sure the host is powered on, then check the Pulse
+                                          agent service on that host and restart it if it has
+                                          stopped. If it is running, check that the host can reach{' '}
+                                          <span class="wrap-anywhere">
+                                            {operations.selectedAgentUrl()}
+                                          </span>
+                                          .
+                                        </>
+                                      )}
                                     </p>
                                     <Show when={target().commandPlatform === 'linux'}>
                                       <p class="mt-1 text-xs">
                                         These commands are for systemd. On Unraid, Synology or QNAP,
-                                        use the system's own service controls or restart the host.
+                                        use the system's own service controls
+                                        {checkDocker() ? '' : ' or restart the host'}.
                                       </p>
                                     </Show>
                                   </InlineNotice>

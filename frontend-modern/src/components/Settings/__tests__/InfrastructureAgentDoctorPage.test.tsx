@@ -180,6 +180,110 @@ describe('InfrastructureAgentDoctorPage updater evidence identity', () => {
     ).toBeTruthy();
   });
 
+  it('shows both Docker warnings but only repeats evidence when it differs', () => {
+    const stream = ['Telemetry stream: docker', 'Docker host ID: dock-1'];
+    const lastSeen = 'Last seen: 2026-12-30T07:00:00Z';
+    const target = targetFixture({
+      status: 'critical',
+      lastSeen: Date.now(),
+      reasons: [
+        {
+          code: 'agent_disconnected',
+          severity: 'critical',
+          message: 'Missing report.',
+          evidence: [...stream, lastSeen, 'Expected report interval: 30s'],
+        },
+        {
+          code: 'agent_status_not_online',
+          severity: 'warning',
+          message: 'Offline status.',
+          evidence: [...stream, lastSeen],
+        },
+      ],
+    });
+    const [targets, setTargets] = createSignal([target]);
+    render(() => <InfrastructureAgentDoctorPage targets={targets()} />);
+
+    const check = screen.getByTestId('agent-doctor-service-check');
+    expect(check).toHaveTextContent('Check Docker reporting');
+    expect(check).not.toHaveTextContent('host is powered on');
+    expect(check).toHaveTextContent('systemctl status pulse-agent');
+    expect(check).toHaveTextContent('sudo systemctl restart pulse-agent');
+    expect(screen.getByText('Missing report.')).toBeInTheDocument();
+    expect(screen.getByText('Offline status.')).toBeInTheDocument();
+    expect(screen.getByText(/Docker host ID: dock-1/)).toHaveTextContent(
+      'Expected report interval: 30s',
+    );
+
+    const newer = 'Last seen: 2026-12-30T07:01:00Z';
+    setTargets([
+      {
+        ...target,
+        reasons: [target.reasons[0], { ...target.reasons[1], evidence: [...stream, newer] }],
+      },
+    ]);
+    expect(screen.getByText(/07:01:00Z/)).toHaveTextContent('Docker host ID: dock-1');
+    expect(screen.getByText(/07:00:00Z/)).toBeInTheDocument();
+  });
+
+  it('switches back to host steps when only the separate offline warning names Docker', () => {
+    const evidence = ['Telemetry stream: docker', 'Docker host ID: dock-2'];
+    const [targets, setTargets] = createSignal([
+      targetFixture({
+        status: 'critical',
+        reasons: [
+          {
+            code: 'agent_never_reported',
+            severity: 'critical',
+            message: 'No timestamp.',
+            evidence,
+          },
+        ],
+      }),
+    ]);
+    render(() => <InfrastructureAgentDoctorPage targets={targets()} />);
+    const check = () => screen.getByTestId('agent-doctor-service-check');
+    expect(check()).toHaveTextContent('Check Docker reporting');
+
+    setTargets([
+      targetFixture({
+        status: 'critical',
+        reasons: [
+          { code: 'agent_disconnected', severity: 'critical', message: 'Missing report.' },
+          {
+            code: 'agent_status_not_online',
+            severity: 'warning',
+            message: 'Offline status.',
+            evidence,
+          },
+        ],
+      }),
+    ]);
+    expect(check()).toHaveTextContent('host is powered on');
+    expect(check()).toHaveTextContent('https://pulse.example.test');
+    expect(screen.getByText(/Docker host ID: dock-2/)).toBeInTheDocument();
+  });
+
+  it('recognizes an untagged Docker-only report without guessing a platform command', () => {
+    const target = targetFixture({
+      status: 'critical',
+      commandPlatform: null,
+      diagnostic: {
+        rowKey: 'docker-1',
+        id: 'docker-1',
+        name: 'host-1',
+        types: ['docker'],
+        status: 'critical',
+        reasons: [],
+      },
+      reasons: [{ code: 'agent_disconnected', severity: 'critical', message: 'Missing report.' }],
+    });
+    render(() => <InfrastructureAgentDoctorPage targets={[target]} />);
+    const check = screen.getByTestId('agent-doctor-service-check');
+    expect(check).toHaveTextContent('Check Docker reporting');
+    expect(within(check).queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('does not invent a version or last-seen time for missing and invalid reports', () => {
     const [targets, setTargets] = createSignal([
       targetFixture({ currentVersion: undefined, lastSeen: 'invalid timestamp' }),
