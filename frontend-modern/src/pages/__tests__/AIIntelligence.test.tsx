@@ -138,7 +138,9 @@ const notificationSuccessMock = vi.fn();
 const notificationErrorMock = vi.fn();
 const recordWorkflowPromptActivityMock = vi.fn();
 
-vi.mock('@/api/patrol', () => ({
+vi.mock('@/api/patrol', async (importOriginal) => ({
+  isManualSuppressionRule: (await importOriginal<typeof import('@/api/patrol')>())
+    .isManualSuppressionRule,
   getPatrolStatus: (...args: unknown[]) => getPatrolStatusMock(...args),
   getPatrolAutonomySettings: (...args: unknown[]) => getPatrolAutonomySettingsMock(...args),
   updatePatrolAutonomySettings: (...args: unknown[]) => updatePatrolAutonomySettingsMock(...args),

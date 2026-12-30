@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eventBus } from '@/stores/events';
+import * as presentation from '@/stores/sessionPresentationPolicy';
 import { PatrolSuppressionRules } from '../PatrolSuppressionRules';
 import {
   deleteManualSuppressionRule,
@@ -90,6 +91,86 @@ describe('Patrol manual-rule reversal', () => {
     expect(read).toHaveBeenCalledWith('tenant-a', expect.any(AbortSignal));
   });
 
+  it('keeps the reason and broad warning visible while exact IDs are available on demand', async () => {
+    await openRules();
+    const [row, wildcard] = screen.getAllByRole('listitem');
+    const ids = within(row).getByText('Resource and rule IDs');
+    const ruleId = within(row).getByText(`Rule ID: ${manual.id}`);
+    const resourceId = within(row).getByText(`Resource ID: ${manual.resource_id}`);
+    expect(ids).toBeVisible();
+    expect(ruleId).not.toBeVisible();
+    expect(resourceId).not.toBeVisible();
+    expect(within(row).getByText(manual.description)).toBeVisible();
+    expect(within(wildcard).getByText(/Broad rule: matches all resources/)).toBeVisible();
+    fireEvent.click(ids);
+    expect(ruleId).toBeVisible();
+    expect(resourceId).toBeVisible();
+    fireEvent.click(ids);
+    expect(ruleId).not.toBeVisible();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes namesakes and repeated scopes before choosing the exact rule', async () => {
+    const other = { ...manual, resource_id: 'vm-202', id: 'rule_vm-202_backup_2' };
+    const repeat = { ...other, id: 'rule_vm-202_backup_3' };
+    read.mockResolvedValueOnce([manual, other, repeat]);
+    render(() => <PatrolSuppressionRules openForLink />);
+    const rows = await screen.findAllByRole('listitem');
+    const buttons = rows.map((row) =>
+      within(row).getByRole('button', { name: /^Remove rule for/ }),
+    );
+    expect(within(rows[0]).getByText('Resource ID: vm-101')).toBeVisible();
+    expect(buttons[0]).toHaveAccessibleName(/Database VM.*vm-101/);
+    for (const [index, rule] of [other, repeat].entries()) {
+      const row = within(rows[index + 1]);
+      expect(row.getByText('Resource ID: vm-202')).toBeVisible();
+      expect(row.getByText(`Rule ID: ${rule.id}`)).toBeVisible();
+      expect(buttons[index + 1]).toHaveAccessibleName(new RegExp(rule.id));
+    }
+    fireEvent.click(buttons[2]);
+    const confirmation = await screen.findByRole('dialog');
+    expect(confirmation).toHaveAccessibleDescription(
+      /Database VM.*vm-202.*backup.*rule_vm-202_backup_3/,
+    );
+    const dialog = within(confirmation);
+    expect(dialog.getByText(repeat.id)).toBeVisible();
+    expect(dialog.getByText('vm-202')).toBeVisible();
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(buttons[2]).toHaveFocus());
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('puts the broad scope before a long reason in the confirmation', async () => {
+    const reason = 'All systems are in maintenance. '.repeat(24);
+    read.mockResolvedValueOnce([manual, { ...broad, description: reason }]);
+    await openRules();
+    fireEvent.click(screen.getByRole('button', { name: /Remove rule for All resources/ }));
+    const dialog = await screen.findByRole('dialog');
+    const warning = within(dialog).getByText(/This broad rule covers all resources/);
+    const text = within(dialog).getByText(/All systems are in maintenance/);
+    expect(warning.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(dialog).getByText(broad.id)).toBeVisible();
+    expect(dialog).toHaveAccessibleDescription(/All resources.*All categories.*rule_any_any_2/);
+    expect(dialog).not.toHaveAccessibleDescription(/All systems are in maintenance/);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('keeps IDs available without suggesting unavailable actions in a read-only session', async () => {
+    const readOnly = vi.spyOn(presentation, 'presentationPolicyIsReadOnly').mockReturnValue(true);
+    try {
+      render(() => <PatrolSuppressionRules openForLink />);
+      fireEvent.click(await screen.findByText('Resource and rule IDs'));
+      expect(screen.getByText(`Rule ID: ${manual.id}`)).toBeVisible();
+      expect(screen.getByText(/only view rules/)).toBeVisible();
+      expect(screen.queryByRole('button', { name: /^Remove rule/ })).not.toBeInTheDocument();
+      expect(screen.queryByText(/Reopen finding/)).not.toBeInTheDocument();
+      expect(remove).not.toHaveBeenCalled();
+    } finally {
+      readOnly.mockRestore();
+    }
+  });
+
   it('confirms the exact scope with safe initial focus and permits cancellation without a mutation', async () => {
     await openRules();
     const trigger = screen.getByRole('button', { name: 'Remove rule for Database VM, backup' });
@@ -128,6 +209,9 @@ describe('Patrol manual-rule reversal', () => {
 
   it('revalidates, deletes one exact manual ID and confirms absence while keeping unrelated decisions', async () => {
     await openRules();
+    const summary = screen.getByText('What Patrol ignores for good');
+    const reveal = vi.fn();
+    summary.scrollIntoView = reveal;
     read.mockResolvedValueOnce(initial).mockResolvedValueOnce([broad, dismissed, legacy]);
     await chooseManual();
     fireEvent.click(screen.getByRole('button', { name: 'Remove this rule' }));
@@ -145,6 +229,7 @@ describe('Patrol manual-rule reversal', () => {
         document.getElementById('patrol-suppression-rules')?.querySelector('summary'),
       ).toHaveFocus(),
     );
+    expect(reveal).toHaveBeenCalled();
   });
 
   it('shows all-resource/all-category scope again at confirmation', async () => {
@@ -252,6 +337,7 @@ describe('Patrol manual-rule reversal', () => {
     await chooseManual();
     fireEvent.click(screen.getByRole('button', { name: 'Remove this rule' }));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+    expect(screen.getByRole('region', { name: 'Rule scope and reason' })).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Verifying removal…' }));
     expect(remove).toHaveBeenCalledTimes(1);
     const signal = read.mock.lastCall![1]!;

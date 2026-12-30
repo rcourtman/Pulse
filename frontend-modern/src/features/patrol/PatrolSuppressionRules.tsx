@@ -2,6 +2,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   For,
   onCleanup,
   onMount,
@@ -18,14 +19,42 @@ import { Button } from '@/components/shared/Button';
 import { Dialog } from '@/components/shared/Dialog';
 import { eventBus } from '@/stores/events';
 import { getOrgID } from '@/utils/apiClient';
-import { sessionCanManagePatrolSuppressionRules } from './patrolSessionAccess';
+import {
+  sessionCanManagePatrolSuppressionRules,
+  sessionCanTriagePatrolFindings,
+} from './patrolSessionAccess';
 
 export const PATROL_SUPPRESSION_RULES_PATH = '/patrol/activity#patrol-suppression-rules';
 
 const ruleScope = (rule: PatrolSuppressionRule) => ({
-  resource: rule.resource_id ? rule.resource_name || rule.resource_id : 'All resources',
+  resource: rule.resource_id ? rule.resource_name?.trim() || rule.resource_id : 'All resources',
   category: rule.category || 'All categories',
 });
+
+// Show IDs up front for namesakes and for multiple rules covering the same scope.
+function manualRuleRows(rules: PatrolSuppressionRule[]) {
+  const resources = new Map<string, Set<string>>();
+  const scopes = new Map<string, number>();
+  const rows = rules.filter(isManualSuppressionRule).map((rule) => {
+    const { resource, category } = ruleScope(rule);
+    const name = resource.trim().replace(/\s+/g, ' ').toLowerCase();
+    const scope = JSON.stringify([rule.resource_id || '', rule.category || '']);
+    const ids = resources.get(name) ?? new Set<string>();
+    ids.add(rule.resource_id || '');
+    resources.set(name, ids);
+    scopes.set(scope, (scopes.get(scope) ?? 0) + 1);
+    return { rule, resource, category, ids, scope };
+  });
+  return rows.map(({ rule, resource, category, ids, scope }) => {
+    const namesake = ids.size > 1 && Boolean(rule.resource_id) && rule.resource_id !== resource;
+    const repeated = (scopes.get(scope) ?? 0) > 1;
+    const target = [resource, category, namesake && rule.resource_id, repeated && rule.id]
+      .filter(Boolean)
+      .join(', ');
+    return { rule, resource, category, target, namesake, repeated };
+  });
+}
+
 const sameRule = (left: PatrolSuppressionRule, right: PatrolSuppressionRule) =>
   [
     'id',
@@ -49,13 +78,27 @@ export function PatrolSuppressionRules(props: { openForLink?: boolean } = {}) {
   const [error, setError] = createSignal('');
   const [notice, setNotice] = createSignal('');
   const canManageRules = createMemo(() => sessionCanManagePatrolSuppressionRules());
-  const manualRules = createMemo(() => rules()?.filter(isManualSuppressionRule) ?? []);
+  const manualRules = createMemo(() => manualRuleRows(rules() ?? []));
   const otherCount = createMemo(() => (rules()?.length ?? 0) - manualRules().length);
   let loadedOrg = '';
   let generation = 0;
   let request: AbortController | undefined;
   let summary: HTMLElement | undefined;
   let trigger: HTMLElement | undefined;
+  let review: HTMLDivElement | undefined;
+  const descriptionId = createUniqueId();
+
+  // The dialog restores focus without scrolling. Keep the result in view even
+  // when the removed rule was far down the page.
+  createEffect(() => {
+    if (open() && !busy() && (rules() || error())) {
+      queueMicrotask(() => {
+        if (summary && document.activeElement === summary)
+          summary.scrollIntoView?.({ block: 'start' });
+      });
+    }
+  });
+
   const currentOrg = () => getOrgID() || 'default';
   const begin = () => {
     request?.abort();
@@ -67,6 +110,7 @@ export function PatrolSuppressionRules(props: { openForLink?: boolean } = {}) {
   const invalidate = () => {
     ++generation;
     request?.abort();
+    trigger = summary;
     setRules(undefined);
     setSelected(undefined);
     setBusy(false);
@@ -117,6 +161,8 @@ export function PatrolSuppressionRules(props: { openForLink?: boolean } = {}) {
     if (!canManageRules() || !rule || busy() || !rules()) return;
     if (loadedOrg !== currentOrg()) return invalidate();
     const run = begin();
+    // Both buttons are disabled while the exact rule is checked.
+    review?.focus({ preventScroll: true });
     setBusy(true);
     setError('');
     try {
@@ -186,26 +232,32 @@ export function PatrolSuppressionRules(props: { openForLink?: boolean } = {}) {
     >
       <summary
         ref={summary}
-        class="min-h-11 cursor-pointer rounded-lg px-4 py-3 text-sm font-semibold text-base-content focus-visible:outline-2 focus-visible:outline-blue-500 sm:px-5"
+        class="min-h-11 scroll-mt-3 cursor-pointer rounded-lg px-4 py-3 text-sm font-semibold text-base-content focus-visible:outline-2 focus-visible:outline-blue-500 sm:px-5"
       >
         What Patrol ignores for good
       </summary>
       <Show when={open()}>
         <div class="space-y-3 border-t border-border p-4 sm:p-5">
-          <p class="text-sm leading-5 text-muted">
-            Rules you made with Create rule. Patrol stays quiet about what they match. Remove one,
-            and it speaks up again the next time. To undo a single dismissal, reopen it in
-            Everything Patrol found.
-          </p>
-          <Button
-            variant="secondary"
-            size="sm"
-            class="min-h-11"
-            disabled={busy()}
-            onClick={() => void load()}
-          >
-            {busy() ? 'Checking rules…' : 'Reload rules'}
-          </Button>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="min-w-0 flex-1 basis-64 text-sm leading-5 text-muted">
+              Patrol ignores findings that match these rules.{' '}
+              <Show when={canManageRules()} fallback="You can only view rules in this session.">
+                Remove a rule to allow future findings unless another rule still applies.
+              </Show>
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              class="min-h-11"
+              disabled={busy()}
+              onClick={() => {
+                summary?.focus({ preventScroll: true });
+                void load();
+              }}
+            >
+              {busy() ? 'Checking rules…' : 'Reload rules'}
+            </Button>
+          </div>
           <Show when={error()}>
             <p role="alert" class="text-sm text-red-700 dark:text-red-300">
               {error()}
@@ -223,61 +275,84 @@ export function PatrolSuppressionRules(props: { openForLink?: boolean } = {}) {
             >
               <ul class="space-y-3" aria-label="Manually created suppression rules">
                 <For each={manualRules()}>
-                  {(rule) => (
-                    <li class="rounded-md border border-border p-3">
-                      <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div class="min-w-0 space-y-1 text-sm text-base-content">
-                          <p class="break-words font-medium">
-                            {ruleScope(rule).resource} · {ruleScope(rule).category}
+                  {({ rule, resource, category, target, namesake, repeated }) => {
+                    const hasResourceId = rule.resource_id && rule.resource_id !== resource;
+                    const label = hasResourceId && !namesake ? 'Resource and rule IDs' : 'Rule ID';
+                    const resourceId = () => (
+                      <p class="break-all text-xs text-muted">Resource ID: {rule.resource_id}</p>
+                    );
+                    const ruleId = () => (
+                      <p class="break-all text-xs text-muted">Rule ID: {rule.id}</p>
+                    );
+                    return (
+                      <li class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 rounded-md border border-border p-3 text-sm text-base-content">
+                        <div class="col-span-2 min-w-0 space-y-1 break-words sm:col-span-1">
+                          <p class="font-medium">
+                            {resource} · <span class="capitalize">{category}</span>
                           </p>
                           <Show when={!rule.resource_id || !rule.category}>
-                            <p class="text-sm font-medium text-amber-800 dark:text-amber-200">
+                            <p class="font-medium text-amber-800 dark:text-amber-200">
                               Broad rule: matches{' '}
                               {!rule.resource_id ? 'all resources' : 'this resource'} in{' '}
                               {!rule.category ? 'all categories' : rule.category}.
                             </p>
                           </Show>
-                          <p class="whitespace-pre-wrap break-words">
+                          <Show when={namesake || (repeated && hasResourceId)}>{resourceId()}</Show>
+                          <Show when={repeated}>{ruleId()}</Show>
+                          <p class="whitespace-pre-wrap text-muted">
                             {rule.description || 'No reason recorded.'}
                           </p>
-                          <Show when={rule.resource_id}>
-                            <p class="break-all text-xs text-muted">
-                              Resource ID: {rule.resource_id}
-                            </p>
-                          </Show>
-                          <p class="break-all text-xs text-muted">Rule ID: {rule.id}</p>
                         </div>
+                        <Show when={!repeated}>
+                          <details class="col-start-1 row-start-2 min-w-0 space-y-1">
+                            <summary
+                              class="min-h-11 w-fit max-w-full cursor-pointer rounded-sm py-3 text-xs font-medium text-base-content focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-6 sm:py-1"
+                              aria-label={`${label} for ${target}`}
+                            >
+                              {label}
+                            </summary>
+                            <Show when={hasResourceId && !namesake}>{resourceId()}</Show>
+                            {ruleId()}
+                          </details>
+                        </Show>
                         <Show when={canManageRules()}>
                           <Button
                             variant="secondary"
                             size="sm"
-                            class="min-h-11 shrink-0 self-start"
+                            class="col-start-2 row-start-2 min-h-11 sm:row-start-1"
                             disabled={busy()}
-                            aria-label={`Remove rule for ${ruleScope(rule).resource}, ${ruleScope(rule).category}`}
+                            aria-label={`Remove rule for ${target}`}
                             onClick={(event) => choose(rule, event.currentTarget)}
                           >
                             Remove rule
                           </Button>
                         </Show>
-                      </div>
-                    </li>
-                  )}
+                      </li>
+                    );
+                  }}
                 </For>
               </ul>
             </Show>
-            <Show when={otherCount() > 0}>
-              <p class="text-xs leading-5 text-muted">
+            <p class="text-xs leading-5 text-muted">
+              <Show when={otherCount() > 0}>
                 {otherCount()} other remembered{' '}
                 {otherCount() === 1 ? 'decision is' : 'decisions are'} not manual rules and cannot
-                be removed here. Finding dismissals remain in Everything Patrol found.
-              </p>
-            </Show>
+                be removed here.{' '}
+              </Show>
+              <Show
+                when={sessionCanTriagePatrolFindings()}
+                fallback="Individual dismissals are listed in Everything Patrol found."
+              >
+                To undo a single dismissal, use Reopen finding in Everything Patrol found.
+              </Show>
+            </p>
           </Show>
         </div>
       </Show>
       <Dialog
         isOpen={Boolean(selected())}
         ariaLabel="Remove suppression rule?"
+        ariaDescribedBy={`${descriptionId}-scope ${descriptionId}`}
         onClose={() => {
           if (!busy()) setSelected(undefined);
         }}
@@ -288,18 +363,28 @@ export function PatrolSuppressionRules(props: { openForLink?: boolean } = {}) {
             <div class="flex min-h-0 flex-col">
               <div class="shrink-0 space-y-3 px-5 pt-5">
                 <h2 class="text-base font-semibold text-base-content">Remove suppression rule?</h2>
-                <p class="text-sm leading-5 text-muted">
-                  Only this exact manual rule will be removed. Future matching findings can appear.
-                  Existing dismissals and history stay unchanged.
+                <p id={descriptionId} class="text-sm leading-5 text-muted">
+                  Only this exact manual rule will be removed. Future matches can appear unless
+                  another rule covers them. Existing dismissals and history stay unchanged.
                 </p>
               </div>
               <div
+                ref={review}
                 role="region"
                 aria-label="Rule scope and reason"
                 tabindex="0"
                 class="min-h-0 space-y-4 overflow-y-auto px-5 py-4 focus-visible:outline-2 focus-visible:outline-blue-500"
               >
-                <dl class="space-y-2 text-sm text-base-content">
+                <Show when={!rule().resource_id || !rule().category}>
+                  <p class="break-words text-sm font-medium text-amber-800 dark:text-amber-200">
+                    This broad rule covers {!rule().resource_id ? 'all resources' : 'this resource'}{' '}
+                    in {!rule().category ? 'all categories' : rule().category}.
+                  </p>
+                </Show>
+                <dl
+                  id={`${descriptionId}-scope`}
+                  class="space-y-2 break-words text-sm text-base-content"
+                >
                   <div>
                     <dt class="font-medium">Resource</dt>
                     <dd class="break-words">{ruleScope(rule()).resource}</dd>
@@ -318,6 +403,8 @@ export function PatrolSuppressionRules(props: { openForLink?: boolean } = {}) {
                     <dt class="font-medium">Rule ID</dt>
                     <dd class="break-all">{rule().id}</dd>
                   </div>
+                </dl>
+                <dl class="text-sm text-base-content">
                   <div>
                     <dt class="font-medium">Reason</dt>
                     <dd class="whitespace-pre-wrap break-words">
@@ -325,12 +412,6 @@ export function PatrolSuppressionRules(props: { openForLink?: boolean } = {}) {
                     </dd>
                   </div>
                 </dl>
-                <Show when={!rule().resource_id || !rule().category}>
-                  <p class="text-sm font-medium text-amber-800 dark:text-amber-200">
-                    This broad rule covers {!rule().resource_id ? 'all resources' : 'this resource'}{' '}
-                    in {!rule().category ? 'all categories' : rule().category}.
-                  </p>
-                </Show>
               </div>
               <div class="flex shrink-0 flex-wrap gap-2 border-t border-border px-5 py-4">
                 <Button
