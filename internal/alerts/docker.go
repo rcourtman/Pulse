@@ -2075,13 +2075,9 @@ func (m *Manager) dropDockerContainerRunsNoLock(prefix string, seen map[string]s
 		_, exists := seen[resourceID]
 		return !exists && strings.HasPrefix(resourceID, prefix)
 	}
-	for _, resourceID := range m.core.PendingResourceIDs() {
-		if unseen(resourceID) {
-			m.core.DropPendingForResourceMatching(resourceID, func(subKey string) bool {
-				return !isIndependentResourcePendingSpec(resourceID, subKey)
-			})
-		}
-	}
+	m.core.DropPendingMatching(func(incident reducer.Incident) bool {
+		return unseen(incident.ResourceID) && !isIndependentResourcePendingSpec(incident.ResourceID, incident.Key)
+	})
 	intentChanged := false
 	for key, pending := range m.intentPending {
 		if unseen(pending.ResourceID) && pending.Signal != string(AlertIntentSignalAvailability) {

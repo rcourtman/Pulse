@@ -9,6 +9,7 @@ import (
 	"time"
 
 	alertconfig "github.com/rcourtman/pulse-go-rewrite/internal/alerts/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -297,43 +298,104 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() []string {
 	return cleared
 }
 
+func alertPolicyFamilySwitchKey(resourceType string) string {
+	keys := CanonicalResourceTypeKeys(alertconfig.CanonicalAlertResourceType(resourceType))
+	if len(keys) == 0 {
+		return ""
+	}
+	switch keys[0] {
+	case "guest", "oci-container":
+		return "vm"
+	case hostDiskAlertResourceType, hostStorageAlertResourceType, hostSensorAlertResourceType:
+		return "agent"
+	default:
+		return keys[0]
+	}
+}
+
+func signalPolicyResourceType(metadata map[string]interface{}, specType string) string {
+	if typeKey := alertPolicyFamilySwitchKey(metadataStringValue(metadata, "resourceType")); typeKey != "" {
+		return typeKey
+	}
+	return alertPolicyFamilySwitchKey(specType)
+}
+
+func isOfflinePendingSpec(resourceID, subKey string) bool {
+	return subKey == canonicalConnectivitySpecID(resourceID) ||
+		subKey == canonicalPoweredStateSpecID(resourceID) ||
+		subKey == canonicalDiscreteStateSpecID(resourceID, externalProbeUnavailableStateKey)
+}
+
+func pendingAlertTypeKey(incident reducer.Incident) string {
+	if typeKey := alertPolicyFamilySwitchKey(incident.ResourceType); typeKey != "" {
+		return typeKey
+	}
+	if incident.Key == canonicalPoweredStateSpecID(incident.ResourceID) {
+		return "vm"
+	}
+	if strings.HasPrefix(incident.ResourceID, "agent:") {
+		return "agent"
+	}
+	if host, child, ok := dockerAlertResourcePath(&Alert{ResourceID: incident.ResourceID}); ok {
+		if child == "" && host != "" {
+			return "docker-host"
+		}
+		if strings.HasPrefix(child, "service/") {
+			return "docker-service"
+		}
+		return "app-container"
+	}
+	if strings.HasPrefix(strings.TrimSpace(incident.ResourceID), "docker-service:") {
+		return "docker-service"
+	}
+	return ""
+}
+
+func (m *Manager) pendingPolicyDisabledNoLock(resourceID, typeKey string, isOffline bool) bool {
+	if typeKey != "" {
+		allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock(typeKey)
+		if allDisabled || (offlineDisabled && isOffline) {
+			return true
+		}
+		var override ThresholdConfig
+		var ok bool
+		switch typeKey {
+		case "agent":
+			hostID, _, _ := strings.Cut(resourceID, "/")
+			override, ok = m.machineOverrideNoLock(hostID)
+		case "vm", "system-container":
+			guestID, _, _ := strings.Cut(resourceID, "-disk-")
+			override, ok = lookupGuestOverride(m.config.Overrides, nil, guestID)
+		case "docker-host":
+			override, ok = m.lookupDockerHostOverrideNoLock("", resourceID)
+		}
+		if ok && (override.Disabled || (isOffline && override.DisableConnectivity)) {
+			return true
+		}
+	}
+	override, ok := m.thresholdOverrideForResourceNoLock(resourceID)
+	return ok && (override.Disabled || (isOffline && override.DisableConnectivity))
+}
+
 // dropDisabledPendingRunsNoLock discards pending reducer confirmations and
-// intent grace belonging to globally disabled resource or offline families so
-// toggling a switch off and back on between polls never reuses stale runs.
+// intent grace belonging to disabled resource or offline policies so toggling
+// a switch off and back on between polls never reuses stale runs.
 // Caller must hold m.mu.
 func (m *Manager) dropDisabledPendingRunsNoLock() bool {
 	intentChanged := false
-	dropMatching := func(resourceID string, match func(string) bool) {
-		if m.core != nil {
-			m.core.DropPendingForResourceMatching(resourceID, match)
-		}
-	}
-	nonIndependent := func(resourceID string) func(string) bool {
-		return func(subKey string) bool { return !isIndependentResourcePendingSpec(resourceID, subKey) }
-	}
 	for key, pending := range m.intentPending {
 		if pending.Signal == string(AlertIntentSignalAvailability) {
 			continue
 		}
-		keys := CanonicalResourceTypeKeys(alertconfig.CanonicalAlertResourceType(pending.ResourceType))
-		if len(keys) == 0 {
+		isOffline := pending.Signal == string(AlertIntentSignalOffline)
+		typeKey := alertPolicyFamilySwitchKey(pending.ResourceType)
+		if !m.pendingPolicyDisabledNoLock(pending.ResourceID, typeKey, isOffline) {
 			continue
 		}
-		typeKey := keys[0]
-		if typeKey == "guest" || typeKey == "oci-container" {
-			typeKey = "vm"
-		} else if slices.Contains(keys, "agent") {
-			typeKey = "agent"
-		}
-		allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock(typeKey)
-		if !allDisabled && !(offlineDisabled && pending.Signal == string(AlertIntentSignalOffline)) {
-			continue
-		}
-		if allDisabled {
-			dropMatching(pending.ResourceID, nonIndependent(pending.ResourceID))
-		} else {
-			dropMatching(pending.ResourceID, func(subKey string) bool {
-				return subKey == canonicalConnectivitySpecID(pending.ResourceID) || subKey == canonicalPoweredStateSpecID(pending.ResourceID)
+		if m.core != nil {
+			allDisabled := m.pendingPolicyDisabledNoLock(pending.ResourceID, typeKey, false)
+			m.core.DropPendingForResourceMatching(pending.ResourceID, func(subKey string) bool {
+				return !isIndependentResourcePendingSpec(pending.ResourceID, subKey) && (allDisabled || isOfflinePendingSpec(pending.ResourceID, subKey))
 			})
 		}
 		intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
@@ -341,42 +403,18 @@ func (m *Manager) dropDisabledPendingRunsNoLock() bool {
 	if m.core == nil {
 		return intentChanged
 	}
-	agentsAll, agentsOffline := m.alertPolicyTypeSwitchesNoLock("agent")
-	guestsAll, guestsOffline := m.alertPolicyTypeSwitchesNoLock("vm")
-	dockerHostsAll, dockerHostsOffline := m.alertPolicyTypeSwitchesNoLock("docker-host")
-	containersAll, _ := m.alertPolicyTypeSwitchesNoLock("app-container")
-	servicesAll, _ := m.alertPolicyTypeSwitchesNoLock("docker-service")
-	if !(agentsAll || agentsOffline || guestsAll || guestsOffline || dockerHostsAll || dockerHostsOffline || containersAll || servicesAll) {
-		return intentChanged
-	}
-	for _, resourceID := range m.core.PendingResourceIDs() {
-		if guestsAll || guestsOffline {
-			dropMatching(resourceID, func(subKey string) bool { return subKey == canonicalPoweredStateSpecID(resourceID) })
+	m.core.DropPendingMatching(func(incident reducer.Incident) bool {
+		if isIndependentResourcePendingSpec(incident.ResourceID, incident.Key) {
+			return false
 		}
-		if strings.HasPrefix(resourceID, "agent:") {
-			if agentsAll {
-				dropMatching(resourceID, nonIndependent(resourceID))
-			} else if agentsOffline && !strings.Contains(resourceID, "/") {
-				dropMatching(resourceID, func(subKey string) bool {
-					return subKey == canonicalConnectivitySpecID(resourceID) || subKey == canonicalDiscreteStateSpecID(resourceID, externalProbeUnavailableStateKey)
-				})
-			}
+		if strings.HasSuffix(incident.Key, "-backup-age") {
+			return !m.config.BackupAlertsEnabled()
 		}
-		if host, child, ok := dockerAlertResourcePath(&Alert{ResourceID: resourceID}); ok {
-			switch {
-			case (dockerHostsAll || dockerHostsOffline) && child == "" && host != "":
-				dropMatching(resourceID, func(subKey string) bool {
-					return (dockerHostsAll && !isIndependentResourcePendingSpec(resourceID, subKey)) || subKey == canonicalConnectivitySpecID(resourceID)
-				})
-			case containersAll && child != "" && !strings.HasPrefix(child, "service/"):
-				dropMatching(resourceID, nonIndependent(resourceID))
-			case servicesAll && strings.HasPrefix(child, "service/"):
-				dropMatching(resourceID, nonIndependent(resourceID))
-			}
-		} else if servicesAll && strings.HasPrefix(strings.TrimSpace(resourceID), "docker-service:") {
-			dropMatching(resourceID, nonIndependent(resourceID))
+		if strings.Contains(incident.Key, "/snapshot:") {
+			return !m.config.SnapshotAlertsEnabled()
 		}
-	}
+		return m.pendingPolicyDisabledNoLock(incident.ResourceID, pendingAlertTypeKey(incident), isOfflinePendingSpec(incident.ResourceID, incident.Key))
+	})
 	return intentChanged
 }
 
@@ -446,14 +484,10 @@ func (m *Manager) reconcileMutedDockerContainersNoLock() []string {
 			changed = true
 		}
 	}
-	if m.core != nil {
-		for _, resourceID := range m.core.PendingResourceIDs() {
-			if m.dockerContainerResourceMutedNoLock(resourceID) && m.core.DropPendingForResourceMatching(resourceID, func(subKey string) bool {
-				return !isIndependentResourcePendingSpec(resourceID, subKey)
-			}) > 0 {
-				changed = true
-			}
-		}
+	if m.core != nil && m.core.DropPendingMatching(func(incident reducer.Incident) bool {
+		return m.dockerContainerResourceMutedNoLock(incident.ResourceID) && !isIndependentResourcePendingSpec(incident.ResourceID, incident.Key)
+	}) > 0 {
+		changed = true
 	}
 	for key, pending := range m.intentPending {
 		if m.dockerContainerResourceMutedNoLock(pending.ResourceID) && pending.Signal != string(AlertIntentSignalAvailability) {

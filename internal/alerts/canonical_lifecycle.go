@@ -445,6 +445,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 
 	events := m.core.ApplyDiscrete(reducer.DiscreteSignal{
 		ResourceID:       params.Spec.ResourceID,
+		ResourceType:     signalPolicyResourceType(params.Metadata, string(params.Spec.ResourceType)),
 		Key:              params.Spec.ID,
 		Matched:          matched,
 		Severity:         severity,
@@ -688,6 +689,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 	}
 	events := m.core.ApplyDiscrete(reducer.DiscreteSignal{
 		ResourceID:      params.Spec.ResourceID,
+		ResourceType:    signalPolicyResourceType(params.Metadata, string(params.Spec.ResourceType)),
 		Key:             params.Spec.ID,
 		Matched:         matched,
 		Severity:        severity,

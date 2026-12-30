@@ -23,7 +23,8 @@ import (
 
 // MetricSignal is one observation of one metric on one resource.
 type MetricSignal struct {
-	ResourceID string
+	ResourceID   string
+	ResourceType string
 	// Key is the incident sub-key (the canonical metric spec ID). When
 	// empty it falls back to Metric, which older callers and tests use.
 	Key string
@@ -101,7 +102,8 @@ const (
 // Incident is the reducer's record for one resource+metric key. Absence
 // from State means idle.
 type Incident struct {
-	ResourceID string
+	ResourceID   string
+	ResourceType string
 	// Key is the incident sub-key: the metric name for the metric family,
 	// the discrete state key for the confirmation family.
 	Key          string
@@ -418,6 +420,7 @@ func (s *State) ApplyMetric(signal MetricSignal, rule MetricRule) []Event {
 		if incident == nil {
 			incident = &Incident{
 				ResourceID:      signal.ResourceID,
+				ResourceType:    signal.ResourceType,
 				Key:             signal.subKey(),
 				State:           StatePending,
 				PendingSince:    signal.ObservedAt,
@@ -429,6 +432,9 @@ func (s *State) ApplyMetric(signal MetricSignal, rule MetricRule) []Event {
 			s.incidents[key] = incident
 			entered = true
 		} else {
+			if signal.ResourceType != "" {
+				incident.ResourceType = signal.ResourceType
+			}
 			incident.LastValue = signal.Value
 			incident.LastObservedAt = signal.ObservedAt
 			if signal.RuntimeTickValid {
@@ -678,17 +684,24 @@ func (s *State) Reset() {
 	s.acks = make(map[string]ackRecord)
 }
 
-// DropPendingForResourceMatching clears pending (not firing) incidents for one
-// resource whose sub-key satisfies match (nil matches every sub-key).
-func (s *State) DropPendingForResourceMatching(resourceID string, match func(subKey string) bool) int {
+// DropPendingMatching clears pending (not firing) incidents matching match.
+func (s *State) DropPendingMatching(match func(Incident) bool) int {
 	dropped := 0
 	for key, incident := range s.incidents {
-		if incident.ResourceID == resourceID && incident.State == StatePending && (match == nil || match(incident.Key)) {
+		if incident.State == StatePending && (match == nil || match(*incident)) {
 			delete(s.incidents, key)
 			dropped++
 		}
 	}
 	return dropped
+}
+
+// DropPendingForResourceMatching clears pending (not firing) incidents for one
+// resource whose sub-key satisfies match (nil matches every sub-key).
+func (s *State) DropPendingForResourceMatching(resourceID string, match func(subKey string) bool) int {
+	return s.DropPendingMatching(func(incident Incident) bool {
+		return incident.ResourceID == resourceID && (match == nil || match(incident.Key))
+	})
 }
 
 // DropPendingForResource clears pending (not firing) incidents for one

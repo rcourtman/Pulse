@@ -36,7 +36,8 @@ func (s *State) InterruptDiscreteRun(resourceID, subKey string) bool {
 // Matched reports whether the trigger condition was observed (offline,
 // powered-state mismatch, state in the trigger set).
 type DiscreteSignal struct {
-	ResourceID string
+	ResourceID   string
+	ResourceType string
 	// Key identifies the condition, e.g. "connectivity" or a state key.
 	Key      string
 	Matched  bool
@@ -280,6 +281,7 @@ func (s *State) ApplyDiscrete(signal DiscreteSignal, rule DiscreteRule) []Event 
 	if incident == nil {
 		incident = &Incident{
 			ResourceID:      signal.ResourceID,
+			ResourceType:    signal.ResourceType,
 			Key:             signal.Key,
 			State:           StatePending,
 			Severity:        signal.Severity,
@@ -292,6 +294,9 @@ func (s *State) ApplyDiscrete(signal DiscreteSignal, rule DiscreteRule) []Event 
 		s.incidents[key] = incident
 		entered = true
 	} else {
+		if signal.ResourceType != "" {
+			incident.ResourceType = signal.ResourceType
+		}
 		incident.Confirmations++
 		incident.Severity = signal.Severity
 		incident.LastObservedAt = signal.ObservedAt

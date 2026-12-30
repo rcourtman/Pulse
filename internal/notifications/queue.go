@@ -2586,7 +2586,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 				return
 			}
 		} else {
-			healthChanged = notif.ProviderAcceptedAt != nil
+			healthChanged = notif.ProviderAcceptedAt != nil || notif.Attempts > 1 || (notif.LastError != nil && *notif.LastError != "")
 			completedAt := time.Now()
 			notif.Status = QueueStatusSent
 			notif.CompletedAt = &completedAt
@@ -2732,9 +2732,8 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 				Str("id", notif.ID).
 				Str("type", notif.Type).
 				Msg("Failed to auto-replay recoverable dead-letter notifications")
-		} else {
-			healthChanged = healthChanged || replayed > 0
 		}
+		healthChanged = healthChanged || replayed > 0
 	}
 	if notif.ProviderAcceptedAt != nil {
 		return

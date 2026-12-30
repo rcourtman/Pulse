@@ -88,3 +88,111 @@ func TestQueuedFailureCallbackSeesCommittedAuditAndReleasedDelivery(t *testing.T
 		})
 	}
 }
+
+// A retrying delivery that succeeds without any DLQ rows to replay must
+// reconcile delivery health immediately instead of waiting for the periodic
+// 5-minute notification-delivery health sweep, while normal first-attempt
+// deliveries stay quiet.
+func TestQueuedRetryRecoveryNotifiesDeliveryHealthImmediately(t *testing.T) {
+	t.Parallel()
+
+	t.Run("retrying_recovery_clears_degraded_health_immediately", func(t *testing.T) {
+		now := time.Now()
+		q := newQuietReplayQueue(t, t.TempDir(), &now)
+		priorErr := "connection refused: temporary receiver outage"
+		n := &QueuedNotification{
+			ID:          "retry-recovery-1",
+			Type:        "webhook",
+			Status:      QueueStatusPending,
+			Config:      []byte(`{"url":"https://hooks.example.test/ops"}`),
+			Attempts:    retryingAttentionAttempts,
+			MaxAttempts: retryingAttentionAttempts + 2,
+			LastError:   &priorErr,
+			Alerts:      []*alerts.Alert{{ID: "incident-retry"}},
+			Links: []operationaltrust.NotificationLink{{
+				DestinationID:       "ops",
+				OperationalRecordID: "incident-retry",
+				TransitionID:        "firing",
+				LifecycleState:      operationaltrust.OperationalOpen,
+				CauseKey:            "cpu",
+			}},
+		}
+		if err := q.Enqueue(n); err != nil {
+			t.Fatal(err)
+		}
+		beforeStats, err := q.GetQueueStats()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if before := ClassifyQueueHealth(beforeStats); before.Status != DeliveryDegraded {
+			t.Fatalf("before recovery health = %+v, want degraded", before)
+		}
+
+		q.SetProcessor(func(*QueuedNotification) error { return nil })
+		callbacks := 0
+		q.SetDeliveryHealthChangedCallback(func() {
+			callbacks++
+			q.mu.RLock()
+			_, owned := q.processingNotifications[n.ID]
+			q.mu.RUnlock()
+			if owned {
+				t.Error("callback ran before worker released row")
+			}
+			rows, err := q.GetQueueStats()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if rows[string(QueueStatusSent)] != 1 {
+				t.Errorf("callback did not see sent status: %+v", rows)
+			}
+			if health := ClassifyQueueHealth(rows); !health.Healthy || health.Status != DeliveryHealthy {
+				t.Errorf("callback health = %+v, want healthy", health)
+			}
+			stats, err := q.GetTelemetryStats(time.Time{})
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if stats.Attempts != 1 || stats.Deliveries != 1 || stats.Failures != 0 {
+				t.Errorf("callback saw incomplete success audit: %+v", stats)
+			}
+		})
+
+		q.processNotification(n)
+		if callbacks != 1 {
+			t.Fatalf("health callbacks = %d, want 1", callbacks)
+		}
+		if n.Status != QueueStatusSent {
+			t.Fatalf("status = %s, want sent", n.Status)
+		}
+	})
+
+	t.Run("first_attempt_success_does_not_churn_health_callback", func(t *testing.T) {
+		now := time.Now()
+		q := newQuietReplayQueue(t, t.TempDir(), &now)
+		n := &QueuedNotification{
+			ID:          "first-attempt-ok",
+			Type:        "webhook",
+			Status:      QueueStatusPending,
+			Config:      []byte(`{"url":"https://hooks.example.test/ops"}`),
+			Attempts:    0,
+			MaxAttempts: 3,
+			Alerts:      []*alerts.Alert{{ID: "incident-clean"}},
+		}
+		if err := q.Enqueue(n); err != nil {
+			t.Fatal(err)
+		}
+		q.SetProcessor(func(*QueuedNotification) error { return nil })
+		callbacks := 0
+		q.SetDeliveryHealthChangedCallback(func() { callbacks++ })
+
+		q.processNotification(n)
+		if callbacks != 0 {
+			t.Fatalf("health callbacks = %d, want 0 for clean first-attempt delivery", callbacks)
+		}
+		if n.Status != QueueStatusSent {
+			t.Fatalf("status = %s, want sent", n.Status)
+		}
+	})
+}
