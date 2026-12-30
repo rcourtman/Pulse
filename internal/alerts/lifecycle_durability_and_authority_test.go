@@ -181,8 +181,8 @@ func TestMetricAlertRefireClearsStaleRecentlyResolved(t *testing.T) {
 	cfg.Enabled = true
 	cfg.ActivationState = ActivationActive
 	cfg.FlappingEnabled = false
-	cfg.TimeThresholds = map[string]int{}
 	m.UpdateConfig(cfg)
+	disableTestTimeThresholds(m)
 
 	const guestID = "pve1:node1:101"
 	threshold := &HysteresisThreshold{Trigger: 80, Clear: 75}
@@ -367,13 +367,15 @@ func TestEscalationCriticalRepeatNormalizesLevelAndClearActiveResetsMaintenanceR
 		m.UpdateConfig(cfg)
 
 		var (
-			mu      sync.Mutex
-			repeats int
+			mu             sync.Mutex
+			repeats        int
+			repeatSnapshot *Alert
 		)
 		m.SetEscalateCallback(func(alert *Alert, _ int) {
 			mu.Lock()
 			if alert.Reminder {
 				repeats++
+				repeatSnapshot = alert.Clone()
 			}
 			mu.Unlock()
 		})
@@ -395,8 +397,12 @@ func TestEscalationCriticalRepeatNormalizesLevelAndClearActiveResetsMaintenanceR
 		m.checkEscalations()
 		waitForEscalationCallbacks(t, &mu, &repeats, 1)
 
-		snapshot := alert.Clone()
-		snapshot.Reminder = true
+		mu.Lock()
+		snapshot := repeatSnapshot
+		mu.Unlock()
+		if snapshot == nil {
+			t.Fatal("expected repeat escalation snapshot")
+		}
 		if _, _, ok := m.PrepareEscalationNotification(snapshot, 1); !ok {
 			t.Fatal("PrepareEscalationNotification rejected uppercase CRITICAL repeat")
 		}
