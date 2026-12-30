@@ -188,6 +188,31 @@ describe('ApprovalSection typed action handoff', () => {
     expect(screen.getByRole('link', { name: /review in actions/i })).toBeInTheDocument();
   });
 
+  it('keeps the trigger focusable while a single review opens', async () => {
+    getInvestigationMock.mockResolvedValue(investigation(actionReference('pending_approval')));
+    let finishRead!: () => void;
+    const read = new Promise<void>((resolve) => {
+      finishRead = resolve;
+    });
+    const onReviewAction = vi.fn(() => read);
+    renderSection('fix_queued', false, { onReviewAction });
+
+    const trigger = await screen.findByRole('button', { name: 'Review and approve' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    expect(trigger).not.toHaveAttribute('disabled');
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute('aria-disabled', 'true');
+    expect(trigger).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(trigger);
+    expect(onReviewAction).toHaveBeenCalledTimes(1);
+
+    finishRead();
+    await vi.waitFor(() => expect(trigger).toHaveAttribute('aria-busy', 'false'));
+    expect(trigger).toHaveAttribute('aria-disabled', 'false');
+    expect(trigger).toHaveFocus();
+  });
+
   it('labels the button for an approved action as a run', async () => {
     getInvestigationMock.mockResolvedValue(investigation(actionReference('approved')));
 
@@ -206,14 +231,20 @@ describe('ApprovalSection typed action handoff', () => {
     expect(screen.queryByRole('button', { name: 'Review and approve' })).not.toBeInTheDocument();
   });
 
-  it('says so when the action cannot be opened', async () => {
+  it('reports a failed read without pulling focus back from the Actions link', async () => {
     getInvestigationMock.mockResolvedValue(investigation(actionReference('pending_approval')));
     const onReviewAction = vi.fn().mockRejectedValue(new Error('Pulse is restarting'));
 
     renderSection('fix_queued', false, { onReviewAction });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Review and approve' }));
+    const trigger = await screen.findByRole('button', { name: 'Review and approve' });
+    const link = screen.getByRole('link', { name: /review in actions/i });
+    trigger.focus();
+    fireEvent.click(trigger);
+    link.focus();
     expect(await screen.findByRole('alert')).toHaveTextContent('Pulse is restarting');
+    expect(link).toHaveFocus();
+    expect(trigger).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('names the resource the action acts on, not the finding it came from', async () => {
@@ -228,7 +259,11 @@ describe('ApprovalSection typed action handoff', () => {
 
     const target = await screen.findByTestId('patrol-action-target');
     await vi.waitFor(() => expect(target).toHaveTextContent('Restart nextcloud-db'));
+    expect(screen.queryByText('Restart')).toBeNull();
     expect(target).not.toHaveTextContent('nextcloud nextcloud');
+    expect(screen.getByText('Rollback available')).toBeVisible();
+    fireEvent.click(screen.getByText('Safety and verification'));
+    expect(screen.getByText('Confirm the workload is healthy')).toBeVisible();
     expect(
       screen.getByText('Nothing has changed yet. It runs only after you approve it.'),
     ).toBeInTheDocument();
@@ -265,6 +300,8 @@ describe('ApprovalSection typed action handoff', () => {
       '/actions?action=act-1',
     );
     expect(screen.getByText('Outcome verified')).toBeInTheDocument();
+    expect(screen.getByTestId('patrol-action-target')).toHaveTextContent('Restart vm:42');
+    expect(screen.queryByText('Restart')).toBeNull();
     expect(screen.queryByRole('button', { name: /discuss with assistant/i })).toBeNull();
   });
 

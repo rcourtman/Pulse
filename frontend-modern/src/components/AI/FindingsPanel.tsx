@@ -257,17 +257,10 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
   const sourceFindings = createMemo(() =>
     isPatrolFindingsSource() ? aiIntelligenceStore.patrolFindings : aiIntelligenceStore.findings,
   );
-  const sourceHasFindings = createMemo(() => sourceFindings().length > 0);
   const sourceFindingsLoading = createMemo(() =>
     isPatrolFindingsSource()
       ? aiIntelligenceStore.patrolFindingsLoading
       : aiIntelligenceStore.findingsLoading,
-  );
-  const shouldShowLoadingState = createMemo(
-    () =>
-      sourceFindingsLoading() &&
-      !sourceHasFindings() &&
-      !canRenderRunSnapshotWithoutSourceFindings(),
   );
   const sourceFindingsError = createMemo(() =>
     isPatrolFindingsSource()
@@ -514,6 +507,14 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
       return reuseIdenticalPatrolFindingDisplayGroups(previous, groups);
     },
     [],
+  );
+  const hasVisibleFindings = createMemo(
+    () => patrolFindingDisplayGroups().length > 0 || alertMirroredFindings().length > 0,
+  );
+  // Retained rows and a run's own snapshot remain readable. An empty view
+  // otherwise needs a successful read, even when another filter has rows.
+  const needsFindingsRead = createMemo(
+    () => !hasVisibleFindings() && !canRenderRunSnapshotWithoutSourceFindings(),
   );
   const selectedPatrolGroup = createMemo(() => {
     if (!isPatrolFindingsSource() || !expandedId()) return undefined;
@@ -1579,7 +1580,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
     return (
       <div
         id={isPatrolFindingsSource() ? undefined : `finding-${finding.id}-details`}
-        class="mt-3 pt-3 border-t border-border-subtle"
+        class={props.reviewOnly ? undefined : 'mt-3 pt-3 border-t border-border-subtle'}
       >
         <Show when={hasTriggeringAlert(finding)}>
           <div class="text-xs text-amber-700 dark:text-amber-300 mb-2">
@@ -1594,10 +1595,12 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                   before any evidence was read and can disagree with it, so it
                   waits behind an expansion once there is a conclusion. */}
               <div data-testid="patrol-finding-verdict">
-                <p class="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                  What Patrol found
-                </p>
-                <p class="mt-1 text-sm leading-6 text-base-content">{found().text}</p>
+                <Show when={!props.reviewOnly}>
+                  <p class="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    What Patrol found
+                  </p>
+                </Show>
+                <p class="text-sm leading-6 text-base-content">{found().text}</p>
               </div>
               {approvalSection()}
               <details
@@ -2201,7 +2204,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
         </Show>
 
         {/* Loading/Error states */}
-        <Show when={shouldShowLoadingState()}>
+        <Show when={needsFindingsRead() && sourceFindingsLoading()}>
           <div role="status" class="p-4 text-sm text-muted flex items-center gap-2">
             <LoadingSpinner size="md" />
             Loading findings...
@@ -2234,7 +2237,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
           </InlineNotice>
         </Show>
 
-        <Show when={!shouldShowLoadingState()}>
+        <Show when={!needsFindingsRead() || (!sourceFindingsLoading() && !sourceFindingsError())}>
           <div
             class={
               selectedPatrolFinding()
@@ -2245,12 +2248,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
             <Card padding="none" class="overflow-hidden">
               {/* Content */}
               <div class="divide-y divide-border-subtle">
-                <Show
-                  when={
-                    patrolFindingDisplayGroups().length === 0 &&
-                    alertMirroredFindings().length === 0
-                  }
-                >
+                <Show when={!hasVisibleFindings()}>
                   <div class="p-6 text-sm text-muted text-center">
                     <Show when={shouldShowRichEmptyState()}>
                       <div class="flex flex-col items-center gap-3">

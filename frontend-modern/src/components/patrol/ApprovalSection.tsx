@@ -180,6 +180,8 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
   const [reviewBusy, setReviewBusy] = createSignal(false);
   const [reviewError, setReviewError] = createSignal('');
   const openReview = async (actionId: string) => {
+    // Guard repeat activation here. Natively disabling the trigger would blur
+    // it before the dialog can remember where to return focus.
     if (reviewBusy()) return;
     setReviewBusy(true);
     setReviewError('');
@@ -276,8 +278,11 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
               return (
                 <div class="space-y-3">
                   <div class="flex flex-wrap items-center gap-2">
-                    <span class="text-sm font-medium text-base-content">
-                      {capabilityLabel(currentAction().capability_name)}
+                    <span
+                      class="min-w-0 wrap-anywhere text-sm font-medium text-base-content"
+                      data-testid="patrol-action-target"
+                    >
+                      {capabilityLabel(currentAction().capability_name)} {targetName()}
                     </span>
                     <MetadataBadge {...BADGE_PROPS} tone={presentation().tone}>
                       {presentation().label}
@@ -289,10 +294,7 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
                     </Show>
                   </div>
 
-                  <div class="space-y-1 text-sm text-muted">
-                    <div class="text-base-content" data-testid="patrol-action-target">
-                      {capabilityLabel(currentAction().capability_name)} {targetName()}
-                    </div>
+                  <div class="space-y-1 text-sm text-muted empty:hidden">
                     <Show when={waitingSentence(currentAction().state)}>
                       {(sentence) => <div class="text-xs">{sentence()}</div>}
                     </Show>
@@ -355,13 +357,17 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
                       <Button
                         variant="primary"
                         size="sm"
-                        class="min-h-11 sm:min-h-0"
-                        isLoading={reviewBusy()}
+                        class="min-h-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:min-h-0"
+                        aria-disabled={reviewBusy()}
+                        aria-busy={reviewBusy()}
                         onClick={(event) => {
                           event.stopPropagation();
                           void openReview(currentAction().action_id);
                         }}
                       >
+                        <Show when={reviewBusy()}>
+                          <LoadingSpinner size="md" tone="current" class="-ml-1 mr-2" />
+                        </Show>
                         {reviewButtonLabel(currentAction().state, canActOnActions())}
                       </Button>
                     </Show>
