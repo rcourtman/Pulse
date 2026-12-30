@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "901ce505b61c0ecaf4b2ec08f183e8f9e098e2fb",
+  "base_sha": "66f739ca359cfe044d77dfd1fbb2bec5674c316c",
   "verified_at": "2026-12-30T18:37:08Z",
   "result": "passed",
   "changed_paths": [
@@ -13,7 +13,7 @@
   "content_sha256": {
     "frontend-modern/src/features/docker/DockerHostsTable.tsx": "4cbe64dadd62d06c0ce1032755d1292631e67e683859acc632e3a9a5dd2c4ba5",
     "frontend-modern/src/features/platformPage/hostRowAlerts.ts": "53a1f124216de82322a5c1c03682c6a49d481421a7213b87c6cf22d4092f2955",
-    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx": "54c79f1007d7a8a41646a47568d92f1df375bc252e37d70d5303e22889441ce0",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx": "54c79f1007d268b7c1ea72c889951a8cc83f81c62d0afc2c3320a3ec39dcafb3",
     "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "90dc5a61dbe3a2d2662db2cf9d5547f4b8c3642934477e1695d32e3ae023f36b",
     "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx": "56f35f7afff159a7230dc29af6553c6452fdf523d9447cf5fb20b135a326ba86"
   },
