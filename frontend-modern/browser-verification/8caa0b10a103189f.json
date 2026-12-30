@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "a3d18f4c95aadf8dc503cd346c7ed72553f5fdb7",
+  "verified_at": "2026-12-30T02:37:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AI/AICostDashboard.tsx",
+    "frontend-modern/src/components/Settings/AIRuntimeControlsSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AI/AICostDashboard.tsx": "2554eb3e242f0986b8517ded9f7d1cdfa53ba2e6b03362d9c099a0099146f14f",
+    "frontend-modern/src/components/Settings/AIRuntimeControlsSection.tsx": "9930730f1d0d0f3779833f06847def932667fd8b52f84c3e6b0e4a3292f47f1b"
+  },
+  "routes": [
+    "/settings/system/ai"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "30-day Budget unset (No cap + estimate/provider-cap helper aligned beside Request Timeout)",
+    "30-day Budget set ($10, daily pro-rate + estimate/provider-cap helper)",
+    "Retention-truncated 90d range with 30d retention ($15 spend over 30d vs $10 pro-rated 30d budget, red over-budget alert, 1 unpriced model partial note)",
+    "Exact-at-budget 30d range ($10 spend vs $10 budget, red reached-budget alert)",
+    "All-unpriced models state (Estimated spend unavailable with singular model grammar)",
+    "Initial load failure with Retry recovery and post-org-switch summary/budget reload"
+  ],
+  "interactions": [
+    "Switch range to 90d under 30d retention and verify budget pro-rating and alert banner",
+    "Emit org_switched to org-b and verify prior org summary clears and new org summary + $40 budget load",
+    "Click Retry after initial cost summary failure and verify recovery",
+    "Click Reset usage history and confirm button disables while request is in flight so reset fires once",
+    "Inspect comparable before and after PNGs at 1280x900 and 390x844 with zero pageerrors and zero horizontal overflow"
+  ]
+}
