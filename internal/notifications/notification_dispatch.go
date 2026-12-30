@@ -1350,7 +1350,7 @@ func (n *NotificationManager) deliverNotificationJob(job notificationDeliveryJob
 		return n.sendAlertEmail(job)
 	case "webhook":
 		if job.WebhookConfig == nil {
-			return fmt.Errorf("missing webhook config")
+			return FailfWithClass(NotificationFailureConfiguration, "missing webhook config")
 		}
 		delivery := webhookDelivery{
 			NotificationManager: n,
@@ -1370,7 +1370,7 @@ func (n *NotificationManager) deliverNotificationJob(job notificationDeliveryJob
 		}
 		return n.sendGroupedApprise(*job.AppriseConfig, job.Alerts)
 	default:
-		return fmt.Errorf("unknown notification type: %s", job.Type)
+		return FailfWithClass(NotificationFailureConfiguration, "unknown notification type: %s", job.Type)
 	}
 }
 

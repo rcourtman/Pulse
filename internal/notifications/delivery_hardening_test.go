@@ -1,6 +1,10 @@
 package notifications
 
 import (
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -138,4 +142,247 @@ func TestCancelAlertCleansDeliveryCooldownPerOccurrence(t *testing.T) {
 		require.False(t, hasOld)
 		require.True(t, hasNew, "cancelling an older occurrence must not wipe a newer occurrence's cooldown")
 	})
+}
+
+func TestNilAndEmptyAlertBatchesFailFastAsConfiguration(t *testing.T) {
+	t.Parallel()
+
+	nm := NewNotificationManagerWithDeferredQueue("", t.TempDir())
+	defer nm.Stop()
+
+	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	require.NoError(t, nm.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+
+	// Nil-only and empty batches across webhook, email, and dispatch paths must
+	// never panic and must classify as non-retryable configuration failures.
+	nilBatch := []*alerts.Alert{nil, nil}
+	cases := []struct {
+		name string
+		job  notificationDeliveryJob
+	}{
+		{
+			name: "grouped generic webhook nil-only batch",
+			job: notificationDeliveryJob{
+				Type:          "webhook",
+				Event:         eventAlert,
+				Alerts:        nilBatch,
+				WebhookConfig: &WebhookConfig{Name: "Generic", Service: "generic", URL: server.URL, Enabled: true},
+			},
+		},
+		{
+			name: "grouped pagerduty webhook nil-only batch",
+			job: notificationDeliveryJob{
+				Type:          "webhook",
+				Event:         eventAlert,
+				Alerts:        nilBatch,
+				WebhookConfig: &WebhookConfig{Name: "PD", Service: "pagerduty", URL: server.URL, Enabled: true, Headers: map[string]string{"routing_key": "rk"}},
+			},
+		},
+		{
+			name: "resolved webhook nil-only batch",
+			job: notificationDeliveryJob{
+				Type:          "webhook",
+				Event:         eventResolved,
+				Alerts:        nilBatch,
+				WebhookConfig: &WebhookConfig{Name: "Generic", Service: "generic", URL: server.URL, Enabled: true},
+			},
+		},
+		{
+			name: "resolved webhook empty batch",
+			job: notificationDeliveryJob{
+				Type:          "webhook",
+				Event:         eventResolved,
+				Alerts:        nil,
+				WebhookConfig: &WebhookConfig{Name: "Generic", Service: "generic", URL: server.URL, Enabled: true},
+			},
+		},
+		{
+			name: "email nil-only batch",
+			job: notificationDeliveryJob{
+				Type:        "email",
+				Event:       eventAlert,
+				Alerts:      nilBatch,
+				EmailConfig: &EmailConfig{Enabled: true, SMTPHost: "smtp.example.test", SMTPPort: 25, From: "pulse@example.test", To: []string{"ops@example.test"}},
+			},
+		},
+		{
+			name: "email empty batch",
+			job: notificationDeliveryJob{
+				Type:        "email",
+				Event:       eventResolved,
+				Alerts:      nil,
+				EmailConfig: &EmailConfig{Enabled: true, SMTPHost: "smtp.example.test", SMTPPort: 25, From: "pulse@example.test", To: []string{"ops@example.test"}},
+			},
+		},
+		{
+			name: "unknown notification type",
+			job: notificationDeliveryJob{
+				Type:   "carrier-pigeon",
+				Event:  eventAlert,
+				Alerts: []*alerts.Alert{quietReplayAlert("a1", alerts.AlertLevelWarning, time.Now())},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := nm.deliverNotificationJob(tc.job)
+			require.Error(t, err)
+			class := ClassifyNotificationFailureError(err)
+			require.Equal(t, NotificationFailureConfiguration, class)
+			require.False(t, class.Retryable())
+		})
+	}
+
+	// Leading nil ahead of a real alert in a firstAlertNamesIncident webhook
+	// (PagerDuty) must compact cleanly and deliver without dereferencing nil.
+	validAlert := quietReplayAlert("pd-1", alerts.AlertLevelCritical, time.Now().Add(-time.Minute))
+	err := nm.deliverNotificationJob(notificationDeliveryJob{
+		Type:   "webhook",
+		Event:  eventAlert,
+		Alerts: []*alerts.Alert{nil, validAlert},
+		WebhookConfig: &WebhookConfig{
+			Name:    "PD",
+			Service: "pagerduty",
+			URL:     server.URL,
+			Enabled: true,
+			Headers: map[string]string{"routing_key": "rk"},
+		},
+	})
+	require.NoError(t, err)
+}
+
+func TestApplyAllowedPrivateCIDRsClosesIdleWebhookConnections(t *testing.T) {
+	t.Parallel()
+
+	var requests atomic.Int32
+	closed := make(chan struct{}, 4)
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Skipf("cannot listen on tcp4 loopback: %v", err)
+	}
+	server := &httptest.Server{
+		Listener: ln,
+		Config: &http.Server{
+			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				w.WriteHeader(http.StatusOK)
+			}),
+			ConnState: func(_ net.Conn, state http.ConnState) {
+				if state == http.StateClosed {
+					select {
+					case closed <- struct{}{}:
+					default:
+					}
+				}
+			},
+		},
+	}
+	server.Start()
+	defer server.Close()
+
+	nm := NewNotificationManagerWithDeferredQueue("", t.TempDir())
+	defer nm.Stop()
+	require.NoError(t, nm.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+
+	hook := WebhookConfig{Name: "Private", Service: "generic", URL: server.URL, Enabled: true}
+	_, err = nm.executeWebhookRequest(hook, []byte(`{"ok":true}`), webhookRequestOptions{
+		timeout:   WebhookTimeout,
+		userAgent: "Pulse-Test",
+	})
+	require.NoError(t, err)
+	require.Equal(t, int32(1), requests.Load())
+
+	// Removing the private CIDR must close pooled keep-alive sockets immediately
+	// so a subsequent request cannot reuse an old connection to the revoked IP.
+	require.NoError(t, nm.UpdateAllowedPrivateCIDRs(""))
+
+	select {
+	case <-closed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected idle keep-alive webhook connection to close when allowlist changed")
+	}
+
+	_, err = nm.executeWebhookRequest(hook, []byte(`{"ok":true}`), webhookRequestOptions{
+		timeout:   WebhookTimeout,
+		userAgent: "Pulse-Test",
+	})
+	require.Error(t, err)
+	require.Equal(t, NotificationFailureConfiguration, ClassifyNotificationFailureError(err))
+	require.Equal(t, int32(1), requests.Load(), "revoked private target must not receive a second request over a pooled connection")
+}
+
+func TestSendEmailWithRetryDoesNotSpendRateSlotOnInvalidConfig(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		cfg  EmailConfig
+	}{
+		{
+			name: "invalid from address",
+			cfg: EmailConfig{
+				SMTPHost: "smtp.example.test",
+				SMTPPort: 25,
+				From:     "not-an-email",
+				To:       []string{"ops@example.test"},
+			},
+		},
+		{
+			name: "missing smtp host",
+			cfg: EmailConfig{
+				SMTPHost: "   ",
+				SMTPPort: 25,
+				From:     "pulse@example.test",
+				To:       []string{"ops@example.test"},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := NewEnhancedEmailManager(EmailProviderConfig{
+				EmailConfig: tc.cfg,
+				MaxRetries:  2,
+				RetryDelay:  1,
+				RateLimit:   1,
+			})
+			err := mgr.SendEmailWithRetry("Subject", "<p>body</p>", "body")
+			require.Error(t, err)
+			require.Equal(t, NotificationFailureConfiguration, ClassifyNotificationFailureError(err))
+
+			mgr.rateLimit.mu.Lock()
+			used := mgr.rateLimit.sentCount
+			mgr.rateLimit.mu.Unlock()
+			require.Zero(t, used, "invalid email configuration must not consume a rate-limit slot")
+		})
+	}
+}
+
+func TestParseRetryAfterBackoffFractionalAndInvalid(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 30, 5, 0, 0, 0, time.UTC)
+	tests := []struct {
+		raw  string
+		want time.Duration
+		ok   bool
+	}{
+		{raw: "1.5", want: 2 * time.Second, ok: true},
+		{raw: "0.2", want: 1 * time.Second, ok: true},
+		{raw: "45.9", want: WebhookMaxBackoff, ok: true},
+		{raw: "-0.5", want: 0, ok: true},
+		{raw: "NaN", want: 0, ok: false},
+		{raw: "Inf", want: 0, ok: false},
+		{raw: "", want: 0, ok: false},
+	}
+
+	for _, tc := range tests {
+		got, ok := parseRetryAfterBackoff(tc.raw, now)
+		require.Equal(t, tc.ok, ok, "raw=%q", tc.raw)
+		require.Equal(t, tc.want, got, "raw=%q", tc.raw)
+	}
 }

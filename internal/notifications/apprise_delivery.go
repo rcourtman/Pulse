@@ -62,21 +62,11 @@ func (n *NotificationManager) deliverApprisePayload(cfg AppriseConfig, title, bo
 }
 
 func buildApprisePayload(alertList []*alerts.Alert, publicURL string) (string, string, string) {
-	validAlerts := make([]*alerts.Alert, 0, len(alertList))
-	var primary *alerts.Alert
-	for _, alert := range worstFirst(alertList) {
-		if alert == nil {
-			continue
-		}
-		if primary == nil {
-			primary = alert
-		}
-		validAlerts = append(validAlerts, alert)
-	}
-
-	if len(validAlerts) == 0 || primary == nil {
+	validAlerts := compactAlerts(worstFirst(alertList))
+	if len(validAlerts) == 0 {
 		return "", "", "info"
 	}
+	primary := validAlerts[0]
 
 	title := fmt.Sprintf("Pulse alert: %s", primary.ResourceName)
 	if len(validAlerts) > 1 {
@@ -117,21 +107,11 @@ func buildApprisePayload(alertList []*alerts.Alert, publicURL string) (string, s
 }
 
 func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time.Time, publicURL string) (string, string, string) {
-	validAlerts := make([]*alerts.Alert, 0, len(alertList))
-	var primary *alerts.Alert
-	for _, alert := range worstFirst(alertList) {
-		if alert == nil {
-			continue
-		}
-		if primary == nil {
-			primary = alert
-		}
-		validAlerts = append(validAlerts, alert)
-	}
-
-	if len(validAlerts) == 0 || primary == nil {
+	validAlerts := compactAlerts(worstFirst(alertList))
+	if len(validAlerts) == 0 {
 		return "", "", ""
 	}
+	primary := validAlerts[0]
 
 	if resolvedAt.IsZero() {
 		resolvedAt = time.Now()

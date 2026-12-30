@@ -755,6 +755,14 @@ func completedEmailError(err error) error {
 }
 
 func (e *EnhancedEmailManager) sendEmailWithOptions(subject, htmlBody, textBody string, attachments []EmailAttachment, threadID string) error {
+	// Reject invalid envelope/server config before spending a rate-limit slot.
+	if _, err := e.resolveEmailAddresses(); err != nil {
+		return emailAttemptError(1, err)
+	}
+	if _, err := e.smtpServerAddress(); err != nil {
+		return emailAttemptError(1, err)
+	}
+
 	var lastErr error
 
 	for attempt := 0; attempt <= e.config.MaxRetries; attempt++ {

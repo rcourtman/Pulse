@@ -117,19 +117,11 @@ func emailSubjectIdentities(alertList []*alerts.Alert) string {
 
 func resolvedEmailSubjectWithBranding(alertList []*alerts.Alert, branding EmailBranding) string {
 	normalized := NormalizeEmailBranding(branding)
-	var primary *alerts.Alert
-	count := 0
-	for _, alert := range alertList {
-		if alert != nil {
-			if primary == nil {
-				primary = alert
-			}
-			count++
-		}
-	}
-	if count == 0 {
+	validAlerts := compactAlerts(alertList)
+	if len(validAlerts) == 0 {
 		return ""
 	}
+	primary, count := validAlerts[0], len(validAlerts)
 	var prefix string
 	if normalized.SubjectPrefix != "" {
 		prefix = normalized.SubjectPrefix + " Alert " + resolvedAlertVerb(primary)
