@@ -854,13 +854,14 @@ describe('aiFindingPresentation', () => {
     });
 
     it('promotes queued fixes without a pending approval into the needs-attention bucket', () => {
+      const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
       expect(
         hasPendingInvestigationFixApproval('finding-1', [
           {
             status: 'pending',
             toolId: 'investigation_fix',
             targetId: 'finding-1',
-            expiresAt: '2026-12-30T00:06:00Z',
+            expiresAt,
           },
         ] as never),
       ).toBe(true);
@@ -888,7 +889,7 @@ describe('aiFindingPresentation', () => {
               status: 'pending',
               toolId: 'investigation_fix',
               targetId: 'finding-1',
-              expiresAt: '2026-12-30T00:06:00Z',
+              expiresAt,
             },
           ] as never,
         ),
