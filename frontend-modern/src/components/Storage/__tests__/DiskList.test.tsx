@@ -209,9 +209,8 @@ describe('DiskList', () => {
     ]) {
       expect(within(row as HTMLElement).getByText(text)).toBeInTheDocument();
     }
-    // The reason is not a second truncating string in the 32px row: it rides
-    // on the verdict as its title and is spelled out in the disk drawer.
-    expect(within(row as HTMLElement).queryByText('SMART failed.')).not.toBeInTheDocument();
+    expect(within(row as HTMLElement).getByText('SMART failed.')).toBeVisible();
+    expect(disclosure).toHaveAccessibleName('Collapse Replacement SSD · /dev/sdz · archive');
     expect(within(row as HTMLElement).getByText('Replace Now')).toHaveAttribute(
       'title',
       'SMART failed.',
@@ -313,7 +312,96 @@ describe('DiskList', () => {
     expect(screen.queryByText('52°C')).not.toBeInTheDocument();
   });
 
-  it('renders physical disks in a single-line operational grid', () => {
+  it.each([
+    [354, 'disk'],
+    [810, 'disk'],
+    [1240, 'device'],
+  ] as const)('distinguishes identical models by device and host at %i px', (width, column) => {
+    const size = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(width);
+    try {
+      const model = 'Mirror SSD';
+      const { container } = renderDiskList({
+        disks: [
+          buildDisk('c', 'rack-bravo', { model, devPath: '/dev/sda' }),
+          buildDisk('b', 'rack-alpha', { model, devPath: '/dev/sdb' }),
+          buildDisk('a', 'rack-alpha', { model, devPath: '/dev/sda' }),
+        ],
+        nodes: [],
+        selectedNode: null,
+        searchTerm: '',
+      });
+      const grouped = width === 354;
+      if (grouped) {
+        expect(screen.getByRole('columnheader', { name: 'Disk / Host' })).toHaveAttribute(
+          'colspan',
+          '2',
+        );
+      } else {
+        expect(screen.getByRole('columnheader', { name: 'Disk' })).toBeInTheDocument();
+        expect(screen.getByRole('columnheader', { name: 'Host' })).toBeInTheDocument();
+      }
+      const rows = [...container.querySelectorAll<HTMLElement>('[data-row-id]')];
+      expect(rows.map((row) => row.dataset.rowId)).toEqual(['a', 'b', 'c']);
+      for (const [index, row] of rows.entries()) {
+        const host = index === 2 ? 'rack-bravo' : 'rack-alpha';
+        const device = index === 1 ? '/dev/sdb' : '/dev/sda';
+        const cells = within(row);
+        expect(cells.getByText(device).closest('td')).toHaveAttribute(
+          'data-storage-column',
+          column,
+        );
+        expect(cells.getByText(host)).not.toHaveClass('truncate');
+        expect(cells.getByText(host).closest('td')).toHaveAttribute(
+          'data-storage-column',
+          grouped ? 'disk' : 'host',
+        );
+        expect(cells.getByRole('button')).toHaveAccessibleName(
+          `Expand ${model} · ${device} · ${host}`,
+        );
+        expect(cells.getByText('Healthy')).toBeVisible();
+        expect(row.querySelector('[data-disk-health-reason]')).toBeNull();
+      }
+
+      const action = within(rows[1]).getByRole('button');
+      action.focus();
+      fireEvent.keyDown(action, { key: 'Enter' });
+      expect(screen.getByTestId('disk-detail')).toHaveTextContent('b');
+      expect(action).toHaveAccessibleName('Collapse Mirror SSD · /dev/sdb · rack-alpha');
+      fireEvent.keyDown(action, { key: ' ' });
+      expect(screen.queryByTestId('disk-detail')).toBeNull();
+      expect(action).toHaveFocus();
+    } finally {
+      size.mockRestore();
+    }
+  });
+
+  it('uses the reported serial, WWN or inventory name when a device path is missing', () => {
+    const base = { model: 'Mirror SSD', devPath: '', serial: '', health: 'UNKNOWN' };
+    renderDiskList({
+      disks: [
+        buildDisk('bay1', 'tower', { ...base, serial: 'SN-001' }),
+        buildDisk('bay2', 'tower', { ...base, wwn: '5000c50000000002' }),
+        buildDisk('bay3', 'tower', base),
+        buildDisk('/dev/sdz', 'tower', { model: '', devPath: '/dev/sdz' }),
+      ],
+      nodes: [],
+      selectedNode: null,
+      searchTerm: '',
+    });
+    // The inventory name itself can be the path on disks with no reported model.
+    expect(screen.getByText('/dev/sdz')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Expand /dev/sdz · tower' })).toBeVisible();
+    for (const identity of ['Serial SN-001', 'WWN 5000c50000000002', 'bay3']) {
+      const row = screen.getByText(identity).closest('tr')!;
+      expect(within(row).getByRole('button')).toHaveAccessibleName(
+        `Expand Mirror SSD · ${identity} · tower`,
+      );
+      expect(within(row).getByText('Unknown')).toBeVisible();
+      expect(row.querySelector('[data-disk-health-reason]')).toBeNull();
+    }
+  });
+
+  it('keeps the verdict separate from its visible reason in the operational grid', () => {
     renderDiskList({
       disks: [
         buildDisk('sda', 'tower', {
@@ -334,7 +422,10 @@ describe('DiskList', () => {
       searchTerm: '',
     });
 
-    expect(screen.getByRole('columnheader', { name: 'Disk' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Disk / Host' })).toHaveAttribute(
+      'colspan',
+      '2',
+    );
     expect(screen.getByRole('table')).toHaveAttribute('data-storage-table', 'physical-disks');
     expect(screen.getByRole('table')).toHaveAttribute('data-storage-layout', 'compact');
     expect(screen.getByRole('columnheader', { name: 'Device' })).toBeInTheDocument();
@@ -342,7 +433,7 @@ describe('DiskList', () => {
       'data-storage-column',
       'device',
     );
-    expect(screen.getByRole('columnheader', { name: 'Host' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Host' })).toBeNull();
     expect(screen.getByRole('columnheader', { name: 'SSD life remaining' })).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Source' })).not.toBeInTheDocument();
     expect(screen.getByText('Disk sda')).toBeInTheDocument();
@@ -351,9 +442,13 @@ describe('DiskList', () => {
     expect(screen.getByText('Parity')).toBeInTheDocument();
     expect(screen.getByText('Tower Array')).toBeInTheDocument();
     expect(screen.getByText('Needs Attention')).toBeInTheDocument();
-    // The reason stays one hover away on the verdict rather than as a second
-    // truncating string in the row; the drawer spells it out.
-    expect(screen.queryByText('Pending sectors detected.')).not.toBeInTheDocument();
+    const reason = screen.getByText('Pending sectors detected.');
+    expect(reason).toBeVisible();
+    expect(reason.closest('td')).toHaveAttribute('data-storage-column', 'disk');
+    expect(screen.getByText('Needs Attention').closest('td')).not.toHaveTextContent(
+      reason.textContent!,
+    );
+    expect(screen.queryByTestId('disk-detail')).toBeNull();
     expect(screen.getByText('Needs Attention')).toHaveAttribute(
       'title',
       'Pending sectors detected.',
@@ -407,6 +502,9 @@ describe('DiskList', () => {
       'title',
       'Disk temperature is 56°C, at or above its 55°C alert threshold.',
     );
+    expect(
+      hotRow.getByText('Disk temperature is 56°C, at or above its 55°C alert threshold.'),
+    ).toBeVisible();
     expect(hotRow.getByText('Hot')).toHaveClass('platform-table-label-compact', 'text-red-700');
     // The Temp cell beside it reads red too: the same SATA alert trigger.
     expect(hotRow.getByText('56°C')).toHaveClass('text-red-700');
@@ -703,6 +801,54 @@ describe('DiskList', () => {
     expect(screen.getByText('ext4')).toBeInTheDocument();
   });
 
+  it('shows the underlying host when two machines share an alias and device path', () => {
+    const drive = (host: string) => ({
+      ...buildDisk(host, host, { model: 'Mirror SSD', devPath: '/dev/sda' }),
+      parentName: 'Research',
+    });
+    const a = drive('pve20');
+    const [disks, setDisks] = createSignal<Resource[]>([a, drive('pve21')]);
+    renderDiskList({
+      get disks() {
+        return disks();
+      },
+      nodes: [],
+      selectedNode: null,
+      searchTerm: '',
+    });
+    for (const host of ['pve20', 'pve21']) {
+      const label = `Research (${host})`;
+      const row = screen.getByText(label).closest('tr')!;
+      expect(row).toHaveAttribute('data-row-id', host);
+      expect(within(row).getByRole('button')).toHaveAccessibleName(
+        `Expand Mirror SSD · /dev/sda · ${label}`,
+      );
+    }
+    setDisks([a]);
+    expect(screen.getByText('Research')).toHaveAttribute('title', 'Research (pve20)');
+  });
+
+  it('distinguishes the same node name and device path on separate instances', () => {
+    const instances = ['east', 'west'];
+    renderDiskList({
+      disks: instances.map((instance) => ({
+        ...buildDisk(instance, 'pve', { model: 'Mirror SSD', devPath: '/dev/sda' }),
+        platformData: { proxmox: { nodeName: 'pve', instance } },
+      })),
+      nodes: [],
+      selectedNode: null,
+      searchTerm: '',
+    });
+    for (const instance of instances) {
+      const host = `pve (${instance})`;
+      const row = screen.getByText(host).closest('tr')!;
+      expect(row).toHaveAttribute('data-row-id', instance);
+      expect(within(row).getByRole('button')).toHaveAccessibleName(
+        `Expand Mirror SSD · /dev/sda · ${host}`,
+      );
+    }
+  });
+
   it('surfaces Poll failed and Stale health with last-known metrics, preserves faults with inline cues, and clears on recovery', async () => {
     const failedPollDisk = {
       ...buildDisk('sda', 'pve-failed', {
@@ -769,6 +915,8 @@ describe('DiskList', () => {
     const sdaRow = view.container.querySelector<HTMLElement>('[data-row-id="sda"]')!;
     expect(within(sdaRow).getByText('Poll failed · 15m')).toBeInTheDocument();
     expect(sdaRow.querySelector('[data-disk-stale-cue]')).toBeNull();
+    expect(within(sdaRow).getByText('Proxmox poll timed out')).toBeVisible();
+    expect(sdaRow).not.toHaveTextContent('alert threshold');
     const sdaTemp = sdaRow.querySelector<HTMLElement>('[data-temperature-reading]')!;
     expect(sdaTemp).toHaveAttribute('data-temperature-reading', 'last-known');
     expect(sdaTemp).toHaveAttribute('title', expect.stringContaining('Poll failed.'));
@@ -780,6 +928,7 @@ describe('DiskList', () => {
     const sdcRow = view.container.querySelector<HTMLElement>('[data-row-id="sdc"]')!;
     expect(within(sdcRow).getByText('Replace Now')).toBeInTheDocument();
     expect(sdcRow.querySelector('[data-disk-stale-cue]')).toHaveTextContent('Poll failed · 15m');
+    expect(within(sdcRow).getByText('Disk health has degraded to a critical state.')).toBeVisible();
 
     const sdbRow = view.container.querySelector<HTMLElement>('[data-row-id="sdb"]')!;
     expect(within(sdbRow).getByText('Replace Now')).toBeInTheDocument();
@@ -810,6 +959,7 @@ describe('DiskList', () => {
       'data-life-reading',
       'current',
     );
+    expect(sdaRow).not.toHaveTextContent('Proxmox poll timed out');
     expect(sdcRow.querySelector('[data-disk-stale-cue]')).toBeNull();
     expect(sdbRow.querySelector('[data-disk-stale-cue]')).toBeNull();
   });
@@ -829,6 +979,7 @@ describe('DiskList', () => {
           health: 'PASSED',
         }),
         lastSeen: baseNow,
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '25m' }] },
         sourceStatus: {
           proxmox: { status: 'stale', lastSeen: new Date(baseNow - 25 * 60_000).toISOString() },
           agent: { status: 'online', lastSeen: new Date(baseNow).toISOString() },
@@ -902,6 +1053,7 @@ describe('DiskList', () => {
       await vi.advanceTimersByTimeAsync(60_000);
       expect(within(clearRow).getByText('Stale · 26m')).toBeInTheDocument();
       expect(within(clearRow).getByText('26m')).toBeInTheDocument();
+      expect(clearRow).not.toHaveTextContent('25m');
       expect(failedRow.querySelector('[data-disk-stale-cue]')).toHaveTextContent(
         'Stale data · 13m',
       );
