@@ -459,6 +459,9 @@ func (m *Manager) safeCallResolvedAlertCallback(resolved *ResolvedAlert, fallbac
 	if resolved != nil {
 		alert = resolved.Alert
 	}
+	if alert != nil && recordAlertResolved != nil {
+		recordAlertResolved(alert)
+	}
 	// Record the resolution before the callback guard: this funnel is the
 	// resolve seam for every lifecycle path, with or without subscribers.
 	eventReason, eventMessage := "", "Alert resolved."
@@ -507,6 +510,9 @@ func (m *Manager) safeCallResolvedAlertCallback(resolved *ResolvedAlert, fallbac
 
 // safeCallAcknowledgedCallback invokes onAcknowledged with panic recovery and alert cloning.
 func (m *Manager) safeCallAcknowledgedCallback(alert *Alert, user string) {
+	if recordAlertAcknowledged != nil {
+		recordAlertAcknowledged()
+	}
 	m.recordAlertEvent(eventlog.TypeAcknowledged, alert, "", "", "Alert acknowledged.",
 		map[string]string{"user": user})
 

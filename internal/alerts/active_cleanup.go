@@ -27,9 +27,9 @@ type cleanupDiagnostic struct {
 
 // Cleanup removes old acknowledged alerts and cleans up tracking maps.
 func (m *Manager) Cleanup(maxAge time.Duration) {
-	autoAcked, diagnostics, eventLogs := m.cleanupActiveAlerts(maxAge)
-	if len(autoAcked) > 0 {
-		m.saveActiveAlertsAsync("auto acknowledge")
+	autoAcked, retired, diagnostics, eventLogs := m.cleanupActiveAlerts(maxAge)
+	if len(autoAcked) > 0 || retired {
+		m.saveActiveAlertsAsync("alert cleanup")
 	}
 	for _, alert := range autoAcked {
 		m.safeCallAcknowledgedCallback(alert, "system-auto")
@@ -47,7 +47,7 @@ func (m *Manager) Cleanup(maxAge time.Duration) {
 	}
 }
 
-func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanupDiagnostic, notificationPolicyDiagnostics) {
+func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, bool, []cleanupDiagnostic, notificationPolicyDiagnostics) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -74,6 +74,7 @@ func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanup
 
 	now := m.policyNow()
 	var autoAcked []*Alert
+	retired := false
 
 	lastSeenTooOld := func(alert *Alert, cutoff time.Duration) bool {
 		if alert == nil {
@@ -104,10 +105,6 @@ func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanup
 				})
 				m.mirrorAcknowledgeNoLock(alert, "system-auto", ackTime)
 				autoAcked = append(autoAcked, alert.Clone())
-
-				if recordAlertAcknowledged != nil {
-					recordAlertAcknowledged()
-				}
 			}
 		}
 	}
@@ -120,6 +117,7 @@ func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanup
 				lastSeenTooOld(alert, acknowledgedTTL) {
 				recordInfo(id, "Cleaning up old acknowledged alert (TTL)", now.Sub(*alert.AckTime))
 				m.retireActiveAlertNoLock(id, "acknowledged-retention", &eventLogs)
+				retired = true
 			}
 		}
 	}
@@ -134,6 +132,7 @@ func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanup
 				lastSeenTooOld(alert, alertTTL) {
 				recordInfo(id, "Cleaning up old unacknowledged alert (TTL)", now.Sub(alert.StartTime))
 				m.retireActiveAlertNoLock(id, "inactive-retention", &eventLogs)
+				retired = true
 			}
 		}
 	}
@@ -143,6 +142,7 @@ func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanup
 			now.Sub(*alert.AckTime) > maxAge &&
 			lastSeenTooOld(alert, maxAge) {
 			m.retireActiveAlertNoLock(id, "acknowledged-retention", &eventLogs)
+			retired = true
 		}
 	}
 
@@ -190,7 +190,7 @@ func (m *Manager) cleanupActiveAlerts(maxAge time.Duration) ([]*Alert, []cleanup
 		}
 	}
 
-	return autoAcked, diagnostics, eventLogs
+	return autoAcked, retired, diagnostics, eventLogs
 }
 
 func (m *Manager) expireSuppressionsNoLock(now time.Time) int {
@@ -767,6 +767,9 @@ func (m *Manager) ClearActiveAlerts() {
 // recovery or dispatching resolution callbacks. The caller holds m.mu.
 func (m *Manager) retireActiveAlertNoLock(id, reason string, diagnostics *notificationPolicyDiagnostics) {
 	alert, ok := m.getActiveAlertNoLock(id)
+	if ok && alert != nil {
+		m.mirrorForgetAlertNoLock(alert)
+	}
 	m.removeActiveAlertNoLock(id)
 	if ok && alert != nil {
 		m.recordAlertEventWithDiagnostics(eventlog.TypeActiveRetired, alert, id, reason, "Active alert retired without detector recovery.", nil, diagnostics)

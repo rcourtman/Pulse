@@ -646,13 +646,9 @@ func (m *Manager) resolveGuestPoweredOffAlert(guestID, name string) (time.Durati
 	alertID := canonicalPoweredStateStateID(guestID)
 
 	m.mu.Lock()
-	migratedAlertIdentity := false
 	var migrationLog guestAlertMigrationDiagnostic
 	defer func() {
 		m.mu.Unlock()
-		if migratedAlertIdentity {
-			m.saveActiveAlertsAsync("guest powered-off node move resolve")
-		}
 		migrationLog.emit()
 	}()
 
@@ -679,15 +675,15 @@ func (m *Manager) resolveGuestPoweredOffAlert(guestID, name string) (time.Durati
 		if alert == nil {
 			return 0, false
 		}
-		migratedAlertIdentity = true
 	}
 
 	// Remove from active alerts
 	m.removeActiveAlertNoLock(alertID)
+	m.saveActiveAlertsAsync("guest-powered-on")
 
 	downtime := time.Since(alert.StartTime)
 	resolvedAlert := m.newResolvedAlert(alert, time.Now(), nil)
-	m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
+	m.addRecentlyResolvedUnlocked(resolvedAlert)
 
 	// Send recovery notification (async to avoid deadlock because callback acquires m.mu.RLock
 	// via ShouldSuppressResolvedNotification, and we currently hold m.mu.Lock)

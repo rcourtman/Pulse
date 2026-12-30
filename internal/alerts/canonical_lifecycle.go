@@ -885,7 +885,7 @@ func (m *Manager) completeCanonicalRecoveryNoLock(
 		recoveryEvidenceRef = &recoveryEvidence
 	}
 	resolvedAlert := m.newResolvedAlert(resolved, observedAt, recoveryEvidenceRef)
-	m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
+	m.addRecentlyResolvedUnlocked(resolvedAlert)
 	m.safeCallResolvedAlertCallback(resolvedAlert, storageKey, true)
 }
 
