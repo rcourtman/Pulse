@@ -116,6 +116,7 @@ interface GuestDrawerHistoryGroupChartProps extends ReadingProps {
   group: GuestDrawerHistoryGroupConfig;
   hiddenMetrics: ReadonlySet<string>;
   loading: boolean;
+  retainedLiveReading: boolean;
   metrics: Record<string, AggregatedMetricPoint[] | undefined>;
   /** Per-metric origin when a reply mixes store, memory, and native readings. */
   metricSources?: Record<string, HistoryReadoutSource>;
@@ -563,6 +564,8 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
       props.metricSources,
     ),
   );
+  const retainedLabel = () => (props.retainedLiveReading ? 'Last known' : undefined);
+  const observationLabel = () => retainedLabel() ?? getHistoryReadoutLabel(effectiveSource(), true);
   const visibleSeriesLabels = createMemo(() =>
     formatSeriesLabelList(visibleSeries().map((item) => item.label)),
   );
@@ -670,9 +673,14 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
     if (props.loading) return 'Loading history.';
     const scopePrefix = isSeriesFiltered() ? `Showing ${visibleSeriesLabels()} only. ` : '';
     const timestamp = activeTimestamp();
-    if (timestamp !== null) return `${scopePrefix}${observationValueText(timestamp)}`;
     const count = observationTimes().length;
     if (count === 0) return `${scopePrefix}${inspectionValueText()}`;
+    if (effectiveSource() === 'live') {
+      const origin = observationLabel().toLowerCase();
+      const reading = timestamp === null ? inspectionValueText() : observationValueText(timestamp);
+      return `${scopePrefix}${count} ${origin} ${count === 1 ? 'reading' : 'readings'}. ${reading}`;
+    }
+    if (timestamp !== null) return `${scopePrefix}${observationValueText(timestamp)}`;
     const origin =
       effectiveSource() === 'native'
         ? 'device'
@@ -896,7 +904,8 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
         const time = formatObservationTime(timestamp);
         return [...possibleSources].flatMap((source) =>
           [false, true].map(
-            (inspected) => `${getHistoryReadoutLabel(source, inspected)} · ${time}`,
+            (inspected) =>
+              `${retainedLabel() ?? getHistoryReadoutLabel(source, inspected)} · ${time}`,
           ),
         );
       }),
@@ -1318,7 +1327,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
                     ref={(el) => {
                       if (index() === 0) firstLegendButtonRef = el;
                     }}
-                    class={`inline-flex min-h-5 cursor-pointer items-center gap-1 rounded-xs px-0.5 py-0 text-left transition-colors hover:bg-surface-hover/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 ${
+                    class={`inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-xs px-0.5 py-0 text-left transition-colors hover:bg-surface-hover/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 ${
                       item().visible
                         ? isSeriesFiltered()
                           ? 'bg-surface-hover/60 ring-1 ring-inset ring-border/70'
@@ -1658,9 +1667,10 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
                     data-testid="guest-history-hover-time"
                     dateTime={time().dateTime}
                     title={time().fullLabel}
-                    aria-label={`${getHistoryReadoutLabel(effectiveSource(), true)} observation: ${time().fullLabel}`}
+                    aria-label={`${observationLabel()} observation: ${time().fullLabel}`}
                   >
-                    {getHistoryReadoutLabel(effectiveSource(), activeTimestamp() !== null)}
+                    {retainedLabel() ??
+                      getHistoryReadoutLabel(effectiveSource(), activeTimestamp() !== null)}
                     {' · '}
                     {time().label}
                   </time>
@@ -1772,6 +1782,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
             Use arrow keys, Home or End to inspect{' '}
             {effectiveSource() === 'native' ||
             effectiveSource() === 'mixed' ||
+            effectiveSource() === 'live' ||
             effectiveSource() === 'memory'
               ? 'readings'
               : 'stored observations'}
@@ -1966,6 +1977,9 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
       ),
   );
   const hasHistoryPoints = () => groupsWithPoints().size > 0;
+  // A failed poll keeps its last point, but a live fallback is no longer current.
+  const retainedLiveReading = () =>
+    historyQuery.value().source === 'live' && Boolean(historyQuery.error()) && hasHistoryPoints();
   const liveCurrentMetrics = () =>
     props.liveReadingsAvailable !== false ? props.currentMetrics : undefined;
 
@@ -2233,9 +2247,11 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
             <Show when={historyQuery.error()}>
               <InlineNotice tone={hasHistoryPoints() ? 'warning' : 'danger'}>
                 {getAPIReadAccessErrorMessage(historyQuery.error()) ||
-                  (hasHistoryPoints()
-                    ? 'History refresh failed. Showing previously loaded history.'
-                    : 'Failed to load history data')}
+                  (retainedLiveReading()
+                    ? 'History refresh failed. Showing the last known reading.'
+                    : hasHistoryPoints()
+                      ? 'History refresh failed. Showing previously loaded history.'
+                      : 'Failed to load history data')}
               </InlineNotice>
             </Show>
           </div>
@@ -2496,6 +2512,7 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
                     group={group}
                     hiddenMetrics={hiddenMetricsByGroup()[group.id] ?? EMPTY_HIDDEN_METRICS}
                     loading={isInitialLoading()}
+                    retainedLiveReading={retainedLiveReading()}
                     metrics={metrics()}
                     metricSources={historyQuery.value().metricSources}
                     onBrushPreviewChange={setBrushPreview}
@@ -2528,7 +2545,7 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
               onToggle={() => setShowAllOnPhone((open) => !open)}
               controls={gridId}
             />
-            <Show when={hasHistoryPoints() && sourceNotice()}>
+            <Show when={hasHistoryPoints() && !retainedLiveReading() && sourceNotice()}>
               {(notice) => (
                 <p class="text-[11px] text-muted" data-testid="history-source-notice">
                   {notice()}

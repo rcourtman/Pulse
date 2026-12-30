@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "6187b331758ed8571c889333df40293037f60bef",
+  "verified_at": "2026-12-30T16:05:23Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "3464af85a8f08478b56fa2ebfd6778b0325081ac8720c5f3ccfea1f007812221"
+  },
+  "routes": [
+    "/standalone/machines",
+    "/standalone/vms"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Machine and libvirt VM drawers during loading, a current reading, a failed poll with the last known reading, a pending retry and recovery to live or stored data.",
+    "Gaps, missing metrics, true zeros, empty ranges, sparse and older stored samples, recorded readings, offline reporting and denied access.",
+    "Matching cached data, previously failed refreshes, late responses, wrapped legends, hidden series and invalid or empty custom windows."
+  ],
+  "interactions": [
+    "Used Playwright and Chromium on local Vite with synthetic responses. Inspected screenshots and accessibility trees in light and dark themes, including dark phone touch.",
+    "Opened both drawers, inspected samples with hover, keyboard and touch, and checked that the selected time survived a polling update.",
+    "Tapped wrapped legend buttons, isolated and compared series, restored all series and expanded the phone charts.",
+    "Retried failed requests, checked focus and repeated activation, and switched resources and ranges during pending requests.",
+    "Used all eight preset ranges, applied and reset a custom window, and checked invalid dates, Cancel and Escape."
+  ]
+}

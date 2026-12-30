@@ -87,6 +87,67 @@ function deferred<T>() {
 }
 
 describe('GuestDrawerHistory refresh recovery', () => {
+  const live: AllMetricsHistoryResponse = {
+    ...response(),
+    source: 'live',
+    metrics: { cpu: [{ timestamp: 1_700_000_060_000, value: 0, min: 0, max: 0 }] },
+  };
+
+  it('describes a live zero as a current reading even when its series is isolated', async () => {
+    vi.spyOn(ChartsAPI, 'getMetricsHistory').mockResolvedValue(live);
+    render(() => <GuestDrawerHistory target={target} range="24h" currentMetrics={{ cpu: 99 }} />);
+    const time = await screen.findByTestId('guest-history-hover-time');
+    const chart = screen.getByRole('img', { name: 'Utilization history' });
+    expect(time).toHaveTextContent('Current');
+    expect(time).toHaveAttribute('datetime', new Date(live.end).toISOString());
+    expect(chart).toHaveAccessibleDescription(/1 current reading[.].*CPU 0[.]0%/);
+    fireEvent.click(screen.getByRole('button', { name: 'CPU 0.0%' }));
+    expect(chart).toHaveAccessibleDescription(/Showing CPU only[.] 1 current reading[.]/);
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+  });
+
+  it('labels a retained live reading as last known until retry succeeds', async () => {
+    vi.useFakeTimers();
+    const retry = deferred<AllMetricsHistoryResponse>();
+    const vm = { resourceType: 'vm', resourceId: 'libvirt:guest-1' } as const;
+    const fetch = vi
+      .spyOn(ChartsAPI, 'getMetricsHistory')
+      .mockResolvedValueOnce({ ...live, ...vm })
+      .mockRejectedValueOnce(new Error('Unavailable'))
+      .mockReturnValueOnce(retry.promise)
+      .mockResolvedValueOnce({ ...response(37), ...vm });
+    const { container } = render(() => <GuestDrawerHistory target={vm} range="24h" />);
+    await vi.advanceTimersByTimeAsync(0);
+    const chart = screen.getByRole('img', { name: 'Utilization history' });
+    const time = screen.getByTestId('guest-history-hover-time');
+    const status = screen.getByRole('status', { name: 'History refresh status' });
+    const timestamp = time.getAttribute('datetime');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(status).toHaveTextContent('History refresh failed. Showing the last known reading.');
+    expect(container).not.toHaveTextContent(/showing the current reading/i);
+    expect(time).toHaveTextContent('Last known');
+    expect(time).toHaveAccessibleName(/Last known observation/);
+    expect(time).toHaveAttribute('datetime', timestamp);
+    expect(chart).toHaveAccessibleDescription(/1 last known reading[.].*CPU 0[.]0%/);
+    expect(container.querySelectorAll('[data-history-observation="cpu"]')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry history' }));
+    expect(time).toHaveTextContent('Last known');
+    expect(fetch.mock.calls[2][0]).toMatchObject({ ...vm, range: '24h' });
+    retry.resolve({ ...live, ...vm });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(status).toBeEmptyDOMElement();
+    expect(time).toHaveTextContent('Current');
+    expect(chart).toHaveAccessibleDescription(/1 current reading/);
+    expect(screen.getByTestId('history-source-notice')).toHaveTextContent(
+      'Showing the current reading.',
+    );
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(time).toHaveTextContent('Latest stored');
+    expect(chart).toHaveAccessibleDescription(/2 stored observation times[.].*CPU 37[.]0%/);
+    expect(screen.queryByTestId('history-source-notice')).not.toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
   it('withdraws a cached live reply before refreshing when reporting stops, then resumes on a new report', async () => {
     const pending = deferred<AllMetricsHistoryResponse>();
     const fetch = vi
