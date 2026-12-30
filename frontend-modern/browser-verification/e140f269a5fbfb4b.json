@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "base_sha": "d3a6435939095ff943be3d103ed1f62213358b82",
+  "verified_at": "2026-12-30T21:21:32Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx": "7cf35b7fd0ad1aa91a625036a7576fd7db0e00e0745e98e1dee31506deb1b43f"
+  },
+  "routes": [
+    "/docker/images"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    },
+    {
+      "width": 320,
+      "height": 800
+    },
+    {
+      "width": 320,
+      "height": 920
+    },
+    {
+      "width": 377,
+      "height": 920
+    },
+    {
+      "width": 378,
+      "height": 920
+    },
+    {
+      "width": 571,
+      "height": 900
+    },
+    {
+      "width": 572,
+      "height": 900
+    },
+    {
+      "width": 641,
+      "height": 920
+    }
+  ],
+  "states": [
+    "Synthetic multi-host inventory in Chromium on local Vite. Light desktop, touch tablet and dark touch phone. Loading, single copies, repeated references, shared saved names, equal hostnames and long labels with matching starts or ends.",
+    "Collapsed and expanded rows, stale sources and collection errors. Matched, single-host, empty and reset results, live name changes and reload.",
+    "Current, Update available, Managed by Pulse, Pinned, Local, Not checked and Check failed. Checked 320px in dark and light themes, narrow panes and long host names.",
+    "At table widths of 543 and 544 pixels, ambiguous copies switch between inline host text and the Host column. Unique rows retain their plain action names."
+  ],
+  "interactions": [
+    "Inspected pixels and accessible names before opening the rows. Operated the row, disclosure and failed check by pointer, touch, Tab, Enter and Space. Checked focus, Escape, outside clicks, close and switching to the other host.",
+    "Measured text and badge edges against their own cells across 36 widths. Tapped passive labels to open the matching row and checked a live transition from Current to Check failed to Update available.",
+    "Expanded stale sources and read the matching host, error, image ID, parent and primary ID in Details. Visited Manage without saving changes.",
+    "Searched by host, saved name and reference. Used Updates, In use, Unused and All, reset an empty search, sorted, reloaded and checked copies at opposite ends of a windowed list.",
+    "Removed and restored a peer in reverse order while its sibling was open. Verified focus, the controlled detail ID and updated labels after synthetic live refreshes."
+  ]
+}

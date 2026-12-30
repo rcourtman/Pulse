@@ -1716,9 +1716,126 @@ describe('Docker native tables', () => {
     expect(screen.getByText('Update check')).toBeInTheDocument();
     expect(screen.getByText('nginx:latest')).toBeInTheDocument();
     expect(screen.getByText('edge-web')).toBeInTheDocument();
-    expect(screen.getByText('Update available')).toBeInTheDocument();
+    const update = screen.getByText('Update available');
+    expect(update).toBeInTheDocument();
+    expect(update).toHaveClass('max-w-full', 'whitespace-normal');
+    expect(update.closest('button')).toBeNull();
     expect(screen.queryByText('nginx@sha256:manifest')).not.toBeInTheDocument();
     expect(screen.getByText('edge-01')).toBeInTheDocument();
+
+    fireEvent.click(update);
+    expect(
+      screen.getByRole('button', { name: 'Collapse details for nginx:latest' }),
+    ).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('distinguishes matching images by their qualified host until a filter or refresh leaves one', () => {
+    const hosts = ['east', 'west'].map((hostname) =>
+      makeResource({
+        id: hostname,
+        type: 'docker-host',
+        docker: { hostname, hostSourceId: hostname, customDisplayName: 'Builder' },
+      }),
+    );
+    const identities = buildDockerHostIdentities(hosts, { showSavedNames: true });
+    const images = hosts.map(({ id }) =>
+      makeResource({
+        id: `image-${id}`,
+        name: 'nginx:1.27',
+        type: 'docker-image',
+        docker: {
+          hostname: id,
+          hostSourceId: id,
+          updateStatus: { updateAvailable: false, error: `registry failure ${id}` },
+        },
+      }),
+    );
+    const [resources, setResources] = createSignal(images);
+    renderInRouter(() => (
+      <DockerHostIdentitiesProvider value={() => identities}>
+        <DockerImagesTable
+          resources={resources()}
+          emptyIcon={<span />}
+          emptyTitle="No images"
+          emptyDescription="No images"
+        />
+      </DockerHostIdentitiesProvider>
+    ));
+
+    const checkPair = () => {
+      for (const host of ['east', 'west']) {
+        const label = `Builder (${host})`;
+        const disclosure = screen.getByRole('button', {
+          name: `Expand details for nginx:1.27 on ${label}`,
+        });
+        expect(within(disclosure.closest('td')!).getByText(label)).toHaveClass(
+          'platform-table-phone-only-inline',
+        );
+        const hostCell = screen.getByRole('cell', { name: label });
+        expect(hostCell).toHaveTextContent(label);
+        expect(within(hostCell).getByText(`${host})`)).toBeInTheDocument();
+        const failed = screen.getByRole('button', {
+          name: `Check failed for nginx:1.27 on ${label}. Details`,
+        });
+        expect(failed).toHaveAttribute('aria-controls', disclosure.getAttribute('aria-controls'));
+      }
+    };
+    checkPair();
+    const search = screen.getByPlaceholderText('Search image, host, or update state');
+    fireEvent.input(search, { target: { value: 'east' } });
+    const single = screen.getByRole('button', { name: 'Expand details for nginx:1.27' });
+    expect(single.closest('td')).not.toHaveTextContent('Builder');
+    fireEvent.input(search, { target: { value: '' } });
+    setResources([...images].reverse());
+    checkPair();
+    const west = screen.getByRole('button', {
+      name: 'Check failed for nginx:1.27 on Builder (west). Details',
+    });
+    fireEvent.click(west);
+    expect(screen.getByText('registry failure west')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Collapse details for nginx:1.27 on Builder (west)' }),
+    ).toBeInTheDocument();
+    setResources(images.slice(1));
+    expect(west).toHaveAccessibleName('Check failed for nginx:1.27. Details');
+    expect(
+      screen.getByRole('button', { name: 'Collapse details for nginx:1.27' }),
+    ).toBeInTheDocument();
+    fireEvent.click(west);
+
+    // An identical suffix must not push the distinguishing prefix out of the Host cell.
+    const labels = ['east-123456789012345', 'west-123456789012345'];
+    setResources(images.map((image, index) => ({ ...image, docker: { hostname: labels[index] } })));
+    for (const label of labels) {
+      expect(screen.getByText(label, { selector: 'td' })).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: `Expand details for nginx:1.27 on ${label}` }),
+      ).toBeInTheDocument();
+    }
+  });
+
+  it('omits redundant host hints for copies on one host or without a reported host', () => {
+    const { container } = render(() => (
+      <DockerImagesTable
+        resources={['east', 'east', undefined, undefined].map((hostname, index) =>
+          makeResource({
+            id: `image-${index}`,
+            type: 'docker-image',
+            name: hostname ? 'nginx:1.27' : 'alpine:3',
+            docker: { hostname },
+          }),
+        )}
+        emptyIcon={<span />}
+        emptyTitle="No images"
+        emptyDescription="No images"
+        showToolbar={false}
+      />
+    ));
+    expect(screen.getAllByRole('button', { name: 'Expand details for nginx:1.27' })).toHaveLength(
+      2,
+    );
+    expect(screen.getAllByRole('button', { name: 'Expand details for alpine:3' })).toHaveLength(2);
+    expect(container.querySelector('.platform-table-phone-only-inline')).toBeNull();
   });
 
   it('opens a failed image check from a named native button without toggling its row twice', () => {
