@@ -20,10 +20,9 @@ func TestAgenticLoop_FinalSummaryPreservesRunStartPromptCacheAndResponseModel(t 
 	provider := &stubStreamingProvider{
 		chatStream: func(ctx context.Context, req providers.ChatRequest, callback providers.StreamCallback) error {
 			requests = append(requests, req)
-			if len(requests) == 1 {
-				// Cross a wall-clock second boundary before the final summary turn so
-				// a fresh time.Now() call would mutate CURRENT TIME and break prompt caching.
-				time.Sleep(1100 * time.Millisecond)
+			switch len(requests) {
+			case 1:
+				// Normal evidence turn before the final turn.
 				callback(providers.StreamEvent{
 					Type: "done",
 					Data: providers.DoneEvent{
@@ -36,33 +35,54 @@ func TestAgenticLoop_FinalSummaryPreservesRunStartPromptCacheAndResponseModel(t 
 					},
 				})
 				return nil
+			case 2:
+				// Final turn records the conclusion and crosses a wall-clock second boundary
+				// so a fresh time.Now() call in ensureFinalTextResponseAt would mutate CURRENT TIME.
+				time.Sleep(1100 * time.Millisecond)
+				callback(providers.StreamEvent{
+					Type: "done",
+					Data: providers.DoneEvent{
+						Model: "gemini-3.8-flash-001",
+						ToolCalls: []providers.ToolCall{{
+							ID:   "c-1",
+							Name: agentcapabilities.PatrolConcludeInvestigationToolName,
+							Input: map[string]interface{}{
+								"outcome": "needs_attention",
+								"reason":  "disk usage high",
+							},
+						}},
+					},
+				})
+				return nil
+			default:
+				callback(providers.StreamEvent{
+					Type: "usage",
+					Data: providers.UsageEvent{
+						Model:                    "gemini-3.8-flash-001",
+						InputTokens:              1200,
+						OutputTokens:             140,
+						CacheReadInputTokens:     1000,
+						CacheCreationInputTokens: 0,
+					},
+				})
+				callback(providers.StreamEvent{
+					Type: "content",
+					Data: providers.ContentEvent{Text: "Final investigation summary."},
+				})
+				callback(providers.StreamEvent{
+					Type: "done",
+					Data: providers.DoneEvent{},
+				})
+				return nil
 			}
-			callback(providers.StreamEvent{
-				Type: "usage",
-				Data: providers.UsageEvent{
-					Model:                    "gemini-3.8-flash-001",
-					InputTokens:              1200,
-					OutputTokens:             140,
-					CacheReadInputTokens:     1000,
-					CacheCreationInputTokens: 0,
-				},
-			})
-			callback(providers.StreamEvent{
-				Type: "content",
-				Data: providers.ContentEvent{Text: "Final investigation summary."},
-			})
-			callback(providers.StreamEvent{
-				Type: "done",
-				Data: providers.DoneEvent{},
-			})
-			return nil
 		},
 	}
 
-	loop := NewAgenticLoop(provider, newConclusionTestExecutor(nil), "Investigate finding.")
+	capture := tools.NewProposalCapture(tools.ProposalIdentity{ProposalID: "p1", FindingID: "f1", InvestigationID: "i1"}, nil)
+	loop := NewAgenticLoop(provider, newConclusionTestExecutor(capture), "Investigate finding.")
 	loop.SetExecutionProfile(tools.ProfilePatrolInvestigation)
 	loop.SetProviderInfo("gemini", "gemini-3.8-flash")
-	loop.SetMaxTurns(1)
+	loop.SetMaxTurns(2)
 	loop.SetTurnUsageRecorder(func(u TurnUsage) {
 		recorded = append(recorded, u)
 	})
@@ -77,17 +97,18 @@ func TestAgenticLoop_FinalSummaryPreservesRunStartPromptCacheAndResponseModel(t 
 	if err != nil {
 		t.Fatalf("ExecuteWithTools returned error: %v", err)
 	}
-	if len(requests) != 2 {
-		t.Fatalf("provider requests = %d, want 2 (turn 1 + final summary)", len(requests))
+	if len(requests) != 3 {
+		t.Fatalf("provider requests = %d, want 3 (evidence + conclude + final summary)", len(requests))
 	}
-	if requests[1].System != requests[0].System {
-		t.Fatalf("final summary System mutated across second boundary:\nturn 1: %q\nsummary: %q", requests[0].System, requests[1].System)
+	summaryReq := requests[2]
+	if summaryReq.System != requests[0].System {
+		t.Fatalf("final summary System mutated across second boundary:\nturn 1: %q\nsummary: %q", requests[0].System, summaryReq.System)
 	}
-	if requests[1].SystemCacheablePrefix == "" {
+	if summaryReq.SystemCacheablePrefix == "" {
 		t.Fatal("final summary omitted SystemCacheablePrefix")
 	}
-	if requests[1].SystemCacheablePrefix != requests[0].SystemCacheablePrefix {
-		t.Fatalf("final summary SystemCacheablePrefix mutated:\nturn 1: %q\nsummary: %q", requests[0].SystemCacheablePrefix, requests[1].SystemCacheablePrefix)
+	if summaryReq.SystemCacheablePrefix != requests[0].SystemCacheablePrefix {
+		t.Fatalf("final summary SystemCacheablePrefix mutated:\nturn 1: %q\nsummary: %q", requests[0].SystemCacheablePrefix, summaryReq.SystemCacheablePrefix)
 	}
 	if len(msgs) == 0 || msgs[len(msgs)-1].Content != "Final investigation summary." {
 		t.Fatalf("unexpected final message: %+v", msgs)
