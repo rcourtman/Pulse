@@ -244,7 +244,7 @@ For current Patrol run detail, finding investigation state, and provider circuit
 Token usage and estimated costs are tracked per provider:
 - **UI:** Settings → Pulse Intelligence → Provider & Models → Provider Usage & Spend
 - **API:** `GET /api/ai/patrol/cost-preview` and `GET /api/ai/patrol/model-guidance` require `settings:read`. `GET /api/ai/cost/summary` and `GET /api/ai/cost/export` require an instance administrator with `settings:read`, and `POST /api/ai/cost/reset` requires an instance administrator with `settings:write`. For API tokens, `/api/ai/cost/summary`, `/api/ai/cost/export`, and `/api/ai/cost/reset` require an instance-wide (unbound or `default`-bound) token and refuse non-default organization-bound tokens with HTTP `403` (`Admin privileges required`).
-- Set a 30-day budget limit (`30-day budget (USD)`) to flag spend over budget
+- [How the 30-day budget (USD) works](AI.md#cost-tracking) and why estimated spend can differ from your bill.
 
 ### Patrol and Circuit Status
 
