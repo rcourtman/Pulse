@@ -241,7 +241,7 @@ class AuthenticationDiagnosticDocsTest(unittest.TestCase):
             ('Patrol stopped waiting for this investigation after it ran past its time limit.', patrol_findings),
         ):
             with self.subTest(marker=marker):
-                self.assertIn(marker, src)
+                self.assertIn(marker, re.sub(r"[ \t]+", " ", src))
 
         for phrase in (
             "`PatrolProviderStreamIdleTimeout` (`60` seconds)",

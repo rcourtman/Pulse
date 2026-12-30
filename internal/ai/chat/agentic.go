@@ -1104,16 +1104,21 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 							Str("session_id", sessionID).
 							Msg("[AgenticLoop] Still over limit after dropping tools - pruning old messages")
 
-						// Keep the first message (original user prompt) and the most recent half.
-						// This preserves the question context and recent investigation state.
+						// Keep the first message (original user prompt) and the most recent half,
+						// advancing past any leading tool results so pruning never leaves an
+						// orphaned tool_result without its paired assistant tool_calls.
 						if len(providerMessages) > 4 {
 							keepRecent := len(providerMessages) / 2
 							if keepRecent < 2 {
 								keepRecent = 2
 							}
-							pruned := make([]providers.Message, 0, 1+keepRecent)
+							cut := len(providerMessages) - keepRecent
+							for cut < len(providerMessages) && providerMessages[cut].ToolResult != nil {
+								cut++
+							}
+							pruned := make([]providers.Message, 0, 1+len(providerMessages)-cut)
 							pruned = append(pruned, providerMessages[0])
-							pruned = append(pruned, providerMessages[len(providerMessages)-keepRecent:]...)
+							pruned = append(pruned, providerMessages[cut:]...)
 							providerMessages = pruned
 							req.Messages = providerMessages
 							estimatedTokens = EstimateTokens(req.System) + EstimateMessagesTokens(req.Messages)
@@ -1125,14 +1130,15 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 								Msg("[AgenticLoop] Pruned old messages to fit context window")
 						}
 
-						// If still over after all interventions, abort gracefully
+						// If still over after all interventions, abort gracefully without
+						// falling through into ensureFinalTextResponse with an even larger request.
 						if estimatedTokens > contextLimit {
 							log.Error().
 								Int("estimated_tokens", estimatedTokens).
 								Int("context_limit", contextLimit).
 								Str("session_id", sessionID).
 								Msg("[AgenticLoop] Cannot fit request in context window - aborting turn")
-							break
+							return resultMessages, fmt.Errorf("request exceeds model context window (%d estimated tokens > %d limit)", estimatedTokens, contextLimit)
 						}
 					}
 				}
@@ -1185,6 +1191,7 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 
 		maxProviderAttempts := 2
 		err := error(nil)
+	retryLoop:
 		for attempt := 1; attempt <= maxProviderAttempts; attempt++ {
 			attemptSawDone := false
 			attemptEmittedVisibleEvents := false
@@ -1379,11 +1386,13 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 					"",
 					withWorkflowRetry(attempt+1, maxProviderAttempts, backoff),
 				)
+				timer := time.NewTimer(backoff)
 				select {
-				case <-time.After(backoff):
+				case <-timer.C:
 				case <-ctx.Done():
+					timer.Stop()
 					err = ctx.Err()
-					break
+					break retryLoop
 				}
 				continue
 			}
@@ -1605,7 +1614,7 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 			}
 
 			log.Debug().Msg("agentic loop complete - no tool calls")
-			return a.ensureFinalTextResponse(ctx, sessionID, resultMessages, providerMessages, callback)
+			return a.ensureFinalTextResponseAt(ctx, sessionID, resultMessages, providerMessages, callback, runStartedAt)
 		}
 
 		// === Execute tool calls (three-phase pipeline) ===
@@ -2003,7 +2012,7 @@ func (a *AgenticLoop) executeWithTools(ctx context.Context, sessionID string, me
 	}
 
 	log.Warn().Int("max_turns", maxTurns).Str("session_id", sessionID).Msg("agentic loop hit max turns limit")
-	return a.ensureFinalTextResponse(ctx, sessionID, resultMessages, providerMessages, callback)
+	return a.ensureFinalTextResponseAt(ctx, sessionID, resultMessages, providerMessages, callback, runStartedAt)
 }
 
 // investigationRecordedDecision reports whether an investigation already
