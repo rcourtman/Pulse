@@ -192,8 +192,8 @@ describe('IncidentTimelinePanel', () => {
     expect(screen.getByText('Command executed')).toBeInTheDocument();
     expect(screen.getByText('systemctl status pulse')).toBeInTheDocument();
     expect(screen.getByText('Active: active (running)')).toBeInTheDocument();
-    expect(screen.getByText('All')).toBeInTheDocument();
-    expect(screen.getByText('None')).toBeInTheDocument();
+    expect(screen.getByText('All')).not.toBeVisible();
+    expect(screen.getByText('None')).not.toBeVisible();
 
     fireEvent.input(screen.getByPlaceholderText('Add a note for this incident...'), {
       target: { value: 'updated note' },
@@ -351,7 +351,10 @@ describe('IncidentTimelinePanel', () => {
 
     expect(screen.getByText('acknowledged')).toBeInTheDocument();
     expect(screen.queryByText(/^open$/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument();
+    const filtersToggle = screen.getByText('Filter events:').closest('summary')!;
+    expect(filtersToggle).toHaveTextContent('Command');
+    fireEvent.click(filtersToggle);
+    expect(screen.getByRole('button', { name: 'All' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'None' })).toBeInTheDocument();
     expect(container.querySelector('time[datetime="2026-03-20T10:00:00Z"]')).toBeInTheDocument();
     expect(container.querySelector('time[datetime="2026-03-20T10:30:00Z"]')).toBeInTheDocument();
@@ -424,11 +427,13 @@ describe('IncidentTimelinePanel', () => {
       />
     ));
 
-    expect(screen.getByText('No timeline events match the selected filters.')).toBeVisible();
+    expect(screen.getByText('No matching events.')).toBeVisible();
     const showAllBtn = screen.getByRole('button', { name: 'Show all events' });
     expect(showAllBtn).toHaveClass('min-h-11', 'sm:min-h-0', 'text-blue-700', 'dark:text-blue-300');
+    showAllBtn.focus();
     fireEvent.click(showAllBtn);
 
+    expect(screen.getByText('Filter events:').closest('summary')).toHaveFocus();
     expect(screen.getByText('Command executed')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Show all events' })).toBeNull();
 

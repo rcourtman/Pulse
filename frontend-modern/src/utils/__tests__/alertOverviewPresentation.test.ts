@@ -26,6 +26,7 @@ import {
   getAlertBucketCountLabel,
   getAlertFilteredEmptyState,
   getAlertTimelineEventTypeLabel,
+  getAlertTimelineSelectionLabel,
   getAlertTimelineFailureState,
   getAlertTimelineFilterLabel,
   getAlertTimelineQuickFilterLabel,
@@ -163,8 +164,21 @@ describe('alertOverviewPresentation', () => {
     expect(getAlertTimelineFilterLabel('compact')).toBe('Filters');
     expect(getAlertTimelineQuickFilterLabel('all')).toBe('All');
     expect(getAlertTimelineQuickFilterLabel('none')).toBe('None');
-    expect(getAlertTimelineEventTypeLabel('command')).toBe('Cmd');
+    expect(getAlertTimelineEventTypeLabel('command')).toBe('Command');
     expect(getAlertTimelineEventTypeLabel('unknown_event')).toBe('unknown_event');
+  });
+
+  it('names a hidden event instead of one arbitrary selected event', () => {
+    const types = ['alert_fired', 'alert_acknowledged', 'alert_resolved', 'note', 'command'];
+    const summary = (...selected: string[]) =>
+      getAlertTimelineSelectionLabel(types, new Set(selected));
+
+    expect(summary()).toBe('None');
+    expect(summary(...types)).toBe('All');
+    expect(summary('alert_acknowledged')).toBe('Acknowledged');
+    expect(summary('note', 'alert_fired')).toBe('Fired, Note');
+    expect(summary(...types.slice(0, 3))).toBe('3 of 5');
+    expect(summary(...types.slice(1))).toBe('All except Fired');
   });
 
   it('returns canonical active alert card presentation', () => {

@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "base_sha": "c9cb4b7bcdc324d5249e69dcedb66311e88b9b3c",
+  "verified_at": "2026-12-30T17:22:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/IncidentEventFilters.tsx",
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx",
+    "frontend-modern/src/features/alerts/types.ts",
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts",
+    "frontend-modern/src/utils/alertIncidentPresentation.ts",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/IncidentEventFilters.tsx": "ec0b9bfdf2411dd14d357b93b130bf9e968914c3aef884986064f5212e808a42",
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx": "651f826c0070d7b5747c060829f55c109385b98c51ebb221d7d350ea18480379",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx": "aecd04ee2da4ce2f2d6ab09689aa498c4476302dd180955c5baa820b3be78b22",
+    "frontend-modern/src/features/alerts/types.ts": "e06cff05131a960bb52a5822583613f6e63efcb9494d70dcaa1a32fc82201384",
+    "frontend-modern/src/i18n/messages.de.ts": "64c20eb861572911e8ac32bf6b17619ff5970a7ff7def26638b3dfc7a49a4f2a",
+    "frontend-modern/src/i18n/messages.es.ts": "3248eb1d85ff4ab4ae787a1bc72dd944e8c37444a7699cb1c1f55cf4bd7b9703",
+    "frontend-modern/src/i18n/messages.fr.ts": "c22d144fb0bb4122e234bf422edd0218a303199a5a9fcd4be01fe896211df36d",
+    "frontend-modern/src/i18n/messages.ts": "c4a35b52dd949277458aecbf0d6acdc4d4a741348939fe54ad7d822a48131d4e",
+    "frontend-modern/src/utils/alertIncidentPresentation.ts": "52e28dcb780443cd0e25ed21aa716226cf69d6fefd2685d1dde676b3036f91c7",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts": "aa729d8e3e9e5b5af7aba64df74a98f619eb24efaa8a0742106a2ec8bfd1abc0"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/history",
+    "/alerts/notifications#notification-delivery-activity"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Chromium with two active CPU alerts held for quiet hours. Overview and History timelines and the Resource incidents panel.",
+    "Filters open and closed, one or two types, longer selections, one hidden type, no matches and restored events.",
+    "One firing and expanded evidence. A separate fixture adds seven notes for a distinct latest update, mixed events and the six event limit.",
+    "Loading, empty and read-only views, failed reads and note save, restored reads, a refused destination and quiet hours."
+  ],
+  "interactions": [
+    "Check the first event, full reading and count at four widths. Compare with twelve filter controls visible previously.",
+    "Use hover, focus, Enter, Space, All, None and individual buttons. Refresh with one type selected and reopen the details.",
+    "Return from an empty selection with the filters open and closed. Check focus on the selection in both timelines and on Hide events in the resource. Inspect both focus rings, evidence and expansion beyond six events.",
+    "Reload a narrow resource drawer in English, French, German and Spanish. Check exclusions, group names, reset actions and selection counts. Dismiss by Escape and backdrop and check focus return.",
+    "Retry failed timeline and resource reads, refresh successful reads and exercise note failure. Check live delivery history against local receivers."
+  ]
+}

@@ -4606,6 +4606,18 @@ Incident-event filter chip and filter-action styling now routes through
 `frontend-modern/src/pages/Alerts.tsx` and
 `frontend-modern/src/features/alerts/OverviewTab.tsx` instead of allowing
 those alert timeline surfaces to fork their own filter presentation.
+Overview, History and Resource incidents show the current selection in
+one disclosure. Name one or two selected types or a single excluded type.
+Use a count for a longer selection. Closing the controls keeps the selection.
+When no events match, Show all events restores the list and returns focus
+to the filter summary. On a resource it opens the events and moves focus
+to the restored control.
+Resource incidents show the total on Events. Keep a different latest
+event in the preview. Show the breakdown for a mix of event types and
+the truncation count for long lists. Preserve every recorded event in
+the expanded list. See `AlertResourceIncidentsPanel.test.tsx`.
+`IncidentEventFilters.test.tsx` covers visibility and changes to the selection.
+`Alerts.helpers.test.ts` checks event ordering and unknown types.
 
 Alert incident acknowledged badges, timeline event cards, and note-editor
 presentation now also route through

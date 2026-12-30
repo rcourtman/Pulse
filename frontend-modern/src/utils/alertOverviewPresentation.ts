@@ -248,6 +248,23 @@ export function getAlertTimelineEventTypeLabel(type: string): string {
   }
 }
 
+export function getAlertTimelineSelectionLabel(
+  types: readonly string[],
+  filters: ReadonlySet<string>,
+) {
+  const selected = types.filter((type) => filters.has(type));
+  if (selected.length === 0) return getAlertTimelineQuickFilterLabel('none');
+  if (selected.length === types.length) return getAlertTimelineQuickFilterLabel('all');
+  if (selected.length <= 2) return selected.map(getAlertTimelineEventTypeLabel).join(', ');
+  const excluded = types.filter((type) => !filters.has(type));
+  if (excluded.length === 1) {
+    return t('alerts.timeline.quickFilter.except', {
+      event: getAlertTimelineEventTypeLabel(excluded[0]),
+    });
+  }
+  return t('alerts.timeline.quickFilter.count', { selected: selected.length, total: types.length });
+}
+
 export function getAlertTimelineFailureState() {
   return {
     text: t('alerts.timeline.failure'),

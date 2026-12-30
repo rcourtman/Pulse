@@ -382,10 +382,10 @@ describe('incident event summaries', () => {
         },
       ]),
     ).toEqual([
-      { type: 'alert_fired', label: 'Fired', count: 1 },
-      { type: 'command', label: 'Cmd', count: 1 },
-      { type: 'note', label: 'Note', count: 2 },
-      { type: 'operator_followup', label: 'operator_followup', count: 1 },
+      { type: 'alert_fired', count: 1 },
+      { type: 'command', count: 1 },
+      { type: 'note', count: 2 },
+      { type: 'operator_followup', count: 1 },
     ]);
   });
 });

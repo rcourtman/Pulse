@@ -78,19 +78,6 @@ export const INCIDENT_EVENT_TYPES = [
   'note',
 ] as const;
 
-const INCIDENT_EVENT_LABELS: Record<(typeof INCIDENT_EVENT_TYPES)[number], string> = {
-  alert_fired: 'Fired',
-  alert_acknowledged: 'Ack',
-  alert_unacknowledged: 'Unack',
-  alert_snoozed: 'Snoozed',
-  alert_unsnoozed: 'Resumed',
-  alert_resolved: 'Resolved',
-  ai_analysis: 'Patrol',
-  command: 'Cmd',
-  runbook: 'Runbook',
-  note: 'Note',
-};
-
 // Override interface for both guests and nodes
 export type OverrideType =
   | 'guest'
@@ -267,7 +254,6 @@ export const filterIncidentEvents = (
 
 interface IncidentEventSummary {
   type: string;
-  label: string;
   count: number;
 }
 
@@ -278,32 +264,16 @@ export const summarizeIncidentEvents = (
     return [];
   }
 
+  // Keep known types in filter order and append unfamiliar types as they arrive.
+  const order = new Set<string>(INCIDENT_EVENT_TYPES);
   const counts = new Map<string, number>();
-  const unknownTypes: string[] = [];
+  for (const { type } of events) {
+    order.add(type);
+    counts.set(type, (counts.get(type) ?? 0) + 1);
+  }
 
-  events.forEach((event) => {
-    counts.set(event.type, (counts.get(event.type) ?? 0) + 1);
-    if (
-      !Object.prototype.hasOwnProperty.call(INCIDENT_EVENT_LABELS, event.type) &&
-      !unknownTypes.includes(event.type)
-    ) {
-      unknownTypes.push(event.type);
-    }
-  });
-
-  const knownSummary = INCIDENT_EVENT_TYPES.flatMap((type) => {
+  return Array.from(order).flatMap((type) => {
     const count = counts.get(type);
-    if (!count) {
-      return [];
-    }
-    return [{ type, label: INCIDENT_EVENT_LABELS[type], count }];
+    return count ? [{ type, count }] : [];
   });
-
-  const unknownSummary = unknownTypes.map((type) => ({
-    type,
-    label: type,
-    count: counts.get(type) ?? 0,
-  }));
-
-  return [...knownSummary, ...unknownSummary];
 };
