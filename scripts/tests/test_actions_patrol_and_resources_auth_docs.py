@@ -481,6 +481,9 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
         bulk_tsx = (
             ROOT / "frontend-modern/src/components/Alerts/BulkEditDialog.tsx"
         ).read_text(encoding="utf-8")
+        table_model_ts = (
+            ROOT / "frontend-modern/src/components/Alerts/alertResourceTableModel.ts"
+        ).read_text(encoding="utf-8")
         bulk_pres = (
             ROOT / "frontend-modern/src/utils/alertBulkEditPresentation.ts"
         ).read_text(encoding="utf-8")
@@ -510,14 +513,22 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
                 self.assertIn(token, intent_pres)
 
         for token in (
-            "['disk temp °c', 'diskTemperature']",
-            "return { min: 1, max: 100, step: 1 };",
-            "return { min: 20, max: 120, step: 1 };",
-            "return { min: 0.01, max: 10000, step: 'any' };",
+            "normalizeAlertResourceMetricKey(column)",
+            "getAlertResourceMetricBounds(metric)",
+            "getAlertResourceMetricStep(metric)",
             "if (stagedChangeCount() === 0 || invalidCount() > 0) return;",
         ):
             with self.subTest(source="BulkEditDialog.tsx", token=token):
                 self.assertIn(token, bulk_tsx)
+
+        for token in (
+            "['disk temp °c', 'diskTemperature']",
+            "return { min: 1, max: 100 };",
+            "return { min: 1, max: 150 };",
+            "return { min: 0.01, max: 10000 };",
+        ):
+            with self.subTest(source="alertResourceTableModel.ts", token=token):
+                self.assertIn(token, table_model_ts)
 
         for token in (
             "ALERT_BULK_EDIT_DIALOG_TITLE = 'Bulk Edit Settings'",
@@ -538,7 +549,7 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             "**Remove override**",
             "**Remove override** asks you to confirm",
             "**Bulk Edit Settings**",
-            "`Disk Temp °C`",
+            "`Disk Temp °C` `1`–`150`",
             "`0.01`–`10000`",
             "`Enter a value between <min> and <max>.`",
         ):
