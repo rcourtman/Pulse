@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "3bd17b0060e3c10cda1f700e26ead6848b8d7d05",
+  "verified_at": "2026-12-30T09:34:32Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/StandalonePageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "e945eaa91b50e957a686902519e35642c95cdc07e4f4b36fb4932e530df6f2bb",
+    "frontend-modern/src/features/standalone/StandalonePageSurface.tsx": "6d27d858ddc976c0c8b7b01ac76d315206eb829715474f7a4f3b24eed831bb44"
+  },
+  "routes": [
+    "/standalone/machines",
+    "/standalone/vms"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Mixed inventory, same-name hosts, linked Proxmox, PBS and TrueNAS reports, empty inventory, checks only and VMs only.",
+    "Loading, failed request and retry, live ownership changes, search misses, status conflicts and host-scoped VMs.",
+    "Light desktop and tablet, dark touch phone. Existing mobile findings on the Memory sort label and Clear filters contrast reproduced on the base."
+  ],
+  "interactions": [
+    "Searched by name, IP and ID. Changed status, reset filters, reloaded a filtered URL and cleared the saved search.",
+    "Checked tips with Enter, Escape, close and outside tap, focus return, onboarding focus order and the View checks link.",
+    "Sorted Memory, expanded same-name rows, opened host VMs, showed all hosts and returned to Machines.",
+    "Compared screenshots, accessibility trees and axe results against the base using synthetic data in Chromium."
+  ]
+}

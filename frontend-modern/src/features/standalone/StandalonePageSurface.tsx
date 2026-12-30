@@ -317,6 +317,15 @@ export function StandalonePageSurface() {
     </div>
   );
 
+  const renderEmptyMachines = () => (
+    <PlatformTableEmptyState
+      icon={machineIcon()}
+      title="No standalone machines"
+      description="If a host or VM is linked to Proxmox, TrueNAS, or another platform, open that platform in Pulse. Install Pulse Agent on standalone machines. Find reachability checks in Availability."
+      actions={renderEmptyMachineActions()}
+    />
+  );
+
   return (
     <div data-testid="standalone-page" class="pulse-wide-data-surface space-y-3">
       <Show when={tabs().length > 1}>
@@ -375,17 +384,7 @@ export function StandalonePageSurface() {
           </Show>
 
           <Show when={activeTab() === 'machines'}>
-            <Show
-              when={!showOverviewEmpty()}
-              fallback={
-                <PlatformTableEmptyState
-                  icon={machineIcon()}
-                  title="No Pulse Agent machines"
-                  description="Install Pulse Agent on servers, laptops, and desktops for CPU, memory, disk, and network telemetry. Agentless reachability checks live in Availability checks."
-                  actions={renderEmptyMachineActions()}
-                />
-              }
-            >
+            <Show when={!showOverviewEmpty()} fallback={renderEmptyMachines()}>
               <div class="space-y-4">
                 <HostIdentityConflictNotice hosts={identityConflictHosts()} />
                 <PlatformNoticeStack>
@@ -403,12 +402,7 @@ export function StandalonePageSurface() {
                   when={model().machines.length > 0}
                   fallback={
                     <Show when={model().availabilityChecks.length > 0 || visibleVms().length > 0}>
-                      <PlatformTableEmptyState
-                        icon={machineIcon()}
-                        title="No Pulse Agent machines"
-                        description="Availability checks, including ICMP checks for computers, stay in the Availability checks tab. Install Pulse Agent when you need full machine telemetry."
-                        actions={renderEmptyMachineActions()}
-                      />
+                      {renderEmptyMachines()}
                     </Show>
                   }
                 >
