@@ -164,26 +164,57 @@ describe('SummarySurface', () => {
     expect(screen.getByTestId('summary-running')).toHaveTextContent('running well');
   });
 
-  it('says in one line what Pulse has updated, and nothing otherwise', () => {
-    const updated = (name: string) => ({
-      resource_id: name,
-      name,
-      type: 'app-container',
-      status: { waiting: 0 },
-      plan: {
-        days: [],
-        last_run: { at: new Date().toISOString(), state: 'installed', summary: '' },
-      },
-    });
+  const update = (name: string, outcome: 'installed' | 'failed') => ({
+    resource_id: name,
+    name,
+    type: 'app-container',
+    status: { waiting: 0 },
+    plan: {
+      days: [],
+      stopped: outcome === 'failed',
+      last_run: { at: new Date().toISOString(), state: outcome, summary: '' },
+    },
+  });
+
+  it('shows one checked link for confirmed updates and nothing without history', () => {
     open();
     expect(screen.queryByTestId('summary-recently-updated')).toBeNull();
     cleanup();
-    state.updates = ['a', 'b', 'c'].map(updated);
+    state.updates = ['a', 'b', 'c'].map((name) => update(name, 'installed'));
     open();
-    expect(screen.getByRole('link', { name: 'Pulse updated 3 containers today' })).toHaveAttribute(
-      'href',
-      expect.stringMatching(/^\/(software-updates|patrol)$/),
-    );
+    const link = screen.getByRole('link', { name: 'Pulse updated 3 containers today' });
+    expect(link).toHaveAttribute('href', '/software-updates');
+    expect(link.querySelector('svg')).toHaveClass('lucide-circle-check');
+  });
+
+  it('shows the failure count without repeating the resource in needs', () => {
+    state.updates = [{ ...update('payroll', 'failed'), resource_id: 'vm-1' }];
+    open();
+    const link = screen.getByTestId('summary-recently-updated');
+    expect(link).toHaveAccessibleName('1 update failed today');
+    expect(link).toHaveAttribute('href', '/software-updates');
+    expect(link.querySelector('svg')).toHaveClass('lucide-triangle-alert');
+    expect(screen.getByRole('heading', { name: '1 critical issue' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('summary-needs')).getAllByRole('listitem')).toHaveLength(1);
+  });
+
+  it('leads a mixed result with a warning and keeps the Patrol fallback', () => {
+    vi.stubEnv('DEV', false);
+    try {
+      state.updates = [
+        update('api', 'installed'),
+        update('db', 'failed'),
+        update('mail', 'failed'),
+      ];
+      open();
+      const link = screen.getByTestId('summary-recently-updated');
+      expect(link).toHaveAccessibleName('2 updates failed today. Pulse updated api today');
+      expect(link).toHaveAttribute('href', '/patrol');
+      expect(link.querySelector('svg')).toHaveClass('lucide-triangle-alert');
+      expect(link.querySelector('.lucide-circle-check')).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('says so when the alerts cannot be read, and offers to try again', () => {

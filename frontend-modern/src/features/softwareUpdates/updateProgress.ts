@@ -331,7 +331,10 @@ export function recentlyUpdated(rows: readonly UpdateProgressRow[], now: number)
   const yesterday = new Date(today).setDate(new Date(today).getDate() - 1);
   const recent = (row: UpdateProgressRow) => (row.at ?? 0) >= yesterday;
   const updated = rows.filter((row) => row.settled && recent(row));
-  if (!updated.length) return;
+  const failed = rows.filter((row) => row.phase === 'failed' && recent(row));
+  if (!updated.length && !failed.length) return;
+  const when = (group: UpdateProgressRow[]) =>
+    group.every((row) => row.at! >= today) ? 'today' : 'since yesterday';
   const containers = updated.filter((row) => row.container).length;
   const machines = updated.length - containers;
   const what =
@@ -341,8 +344,13 @@ export function recentlyUpdated(rows: readonly UpdateProgressRow[], now: number)
           .filter(Boolean)
           .join(' and ');
   return {
-    text: `Pulse updated ${what} ${updated.every((row) => row.at! >= today) ? 'today' : 'since yesterday'}`,
-    failed: rows.filter((row) => row.phase === 'failed' && recent(row)).length,
+    text: [
+      failed.length && `${plural(failed.length, 'update')} failed ${when(failed)}`,
+      updated.length && `Pulse updated ${what} ${when(updated)}`,
+    ]
+      .filter(Boolean)
+      .join('. '),
+    failed: failed.length,
   };
 }
 

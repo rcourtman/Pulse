@@ -9,8 +9,8 @@ import {
   updateProgressWhen,
 } from './updateProgress';
 
-// A Wednesday, at noon in UTC.
-const now = Date.UTC(2026, 6, 15, 12);
+// Keep recent attempts on the same local day in every time zone.
+const now = new Date(2026, 6, 15, 12).getTime();
 const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
 const daily = { days: [], start_minute: 180, end_minute: 300, timezone: 'UTC', backup_days: 0 };
 
@@ -133,6 +133,7 @@ describe('what an update on a schedule is doing', () => {
 });
 
 describe('when the next window opens', () => {
+  const wednesdayNoonUTC = Date.UTC(2026, 6, 15, 12);
   it.each([
     ['Tomorrow 03:00', {}],
     ['Today 13:00', { start_minute: 780 }],
@@ -143,7 +144,7 @@ describe('when the next window opens', () => {
     ['Today 03:00', { timezone: 'Pacific/Kiritimati', days: ['thu'] }],
     ['03:00', { timezone: 'Not/AZone' }],
   ])('%s', (text, plan) => {
-    expect(nextUpdateWindow({ ...daily, ...plan }, now)).toBe(text);
+    expect(nextUpdateWindow({ ...daily, ...plan }, wednesdayNoonUTC)).toBe(text);
   });
 });
 
@@ -289,16 +290,55 @@ describe('the line on Summary', () => {
     expect(line(done('a', 24 * 60))?.text).toBe('Pulse updated a since yesterday');
   });
 
-  it('claims nothing that failed, is still being checked or is older', () => {
+  it('omits unfinished, undated and older attempts', () => {
     expect(line(subject('web', { ...installed(5), watch: { from: ago(5) } }))).toBeUndefined();
-    expect(line(subject('web', { ...installed(5), stopped: true }))).toBeUndefined();
+    expect(line(subject('web', installed(5), { installing: true }))).toBeUndefined();
+    expect(line(subject('web', { stopped: true }))).toBeUndefined();
     expect(line(done('web', 3 * 24 * 60))).toBeUndefined();
   });
 
-  it('counts failures apart', () => {
-    expect(line(done('web'), subject('db', { ...installed(5), stopped: true }))).toEqual({
-      text: 'Pulse updated web today',
+  it('counts failed updates without claiming a successful install', () => {
+    const failed = subject('db', { ...installed(5), stopped: true });
+    expect(line(failed)).toEqual({ text: '1 update failed today', failed: 1 });
+    expect(line(done('web'), failed)).toEqual({
+      text: '1 update failed today. Pulse updated web today',
       failed: 1,
     });
+  });
+
+  it('dates failures and completed updates separately from local midnight yesterday', () => {
+    const yesterday = new Date(now);
+    yesterday.setHours(0, 0, 0, 0);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const failed = (id: string, at: number) =>
+      subject(id, {
+        stopped: true,
+        last_run: { at: new Date(at).toISOString(), state: 'failed', summary: 'Install failed.' },
+      });
+    const older = failed('older', yesterday.getTime() - 1);
+    expect(line(older)).toBeUndefined();
+    expect(line(older, failed('db', yesterday.getTime()), failed('api', now), done('web'))).toEqual(
+      {
+        text: '2 updates failed since yesterday. Pulse updated web today',
+        failed: 2,
+      },
+    );
+  });
+
+  it('counts one outcome per resource and ignores active, refused and unconfirmed actions', () => {
+    const attempts = rows(
+      [done('web', 30)],
+      [
+        action('web', 'failed', 4, result('failed')),
+        action('web', 'completed', 10, result('succeeded')),
+        action('db', 'completed', 4, result('succeeded', 'contradicted')),
+        action('api', 'executing', 1),
+        action('api', 'completed', 5, result('succeeded')),
+        action('mail', 'failed', 3, result('not_run')),
+        action('cache', 'completed', 3, result('succeeded', 'inconclusive', 'none')),
+        action('library', 'completed', 3),
+      ],
+    );
+    expect(recentlyUpdated(attempts, now)).toEqual({ text: '2 updates failed today', failed: 2 });
   });
 });

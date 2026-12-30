@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "d3a6435939095ff943be3d103ed1f62213358b82",
+  "verified_at": "2026-12-30T20:51:09Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/updateProgress.ts",
+    "frontend-modern/src/features/summary/RecentlyUpdatedLine.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/updateProgress.ts": "3f0b90e9721be88bed6f2df69e2c7541e17d6ef1349b5377c4bfe2517574f147",
+    "frontend-modern/src/features/summary/RecentlyUpdatedLine.tsx": "66b126e43c6ae247607c3e9ebdce970d31ba5db021be90ededb43aad41b8a984"
+  },
+  "routes": [
+    "/summary",
+    "/map",
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "One or several failures without a success, mixed outcomes, and confirmed updates alone. Checked today, yesterday, older or missing times and a long unbroken name.",
+    "Manual and scheduled attempts, repeated resource IDs, active installs, checking, waiting for approval, refused, unverified and contradicted results.",
+    "Summary Cards and Map, with and without a matching Patrol need. The existing need count and diagnosis stayed unchanged.",
+    "No history, empty inventory, a restricted role, denied action or schedule reads, partial results and restored access."
+  ],
+  "interactions": [
+    "Used Chromium on local Vite with synthetic responses. Compared screenshots and accessibility trees at two light sizes and on a dark touch phone. Checked one link, warning or check icon, wrapping and the phone touch target.",
+    "Moved focus with Shift+Tab and Tab. Used Enter, click and tap to open Software updates. Checked the Progress count, expanded and collapsed a failed row, then returned with Back.",
+    "Switched between Cards and Map. Refreshed while outcomes changed and checked that restricted sessions never requested action history.",
+    "Simulated a hidden tab for 5.7 seconds during an install. Verified that schedule polling paused and caught up when visible. Observed no external requests, API writes or page errors."
+  ]
+}
