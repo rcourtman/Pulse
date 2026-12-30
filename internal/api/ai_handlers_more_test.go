@@ -843,6 +843,80 @@ func TestHandleExportAICostHistoryCarriesPromptCacheBuckets(t *testing.T) {
 	}
 }
 
+func TestHandleExportAICostHistoryPricesEventsAtEventTimestamp(t *testing.T) {
+	t.Parallel()
+	tmp := t.TempDir()
+	cfg := &config.Config{DataPath: tmp}
+	persistence := config.NewConfigPersistence(tmp)
+	handler := newTestAISettingsHandler(cfg, persistence, nil)
+	store := handler.defaultAIService.CostStore()
+	if store == nil {
+		t.Fatal("expected the AI service to own a cost store")
+	}
+	store.SetNowFunc(func() time.Time {
+		return time.Date(2027, time.January, 5, 12, 0, 0, 0, time.UTC)
+	})
+	dec31 := time.Date(2026, time.December, 31, 23, 0, 0, 0, time.UTC)
+	jan1 := time.Date(2027, time.January, 1, 1, 0, 0, 0, time.UTC)
+	store.Record(cost.UsageEvent{
+		Timestamp:    dec31,
+		Provider:     "gemini",
+		RequestModel: "gemini:gemini-3.8-flash",
+		UseCase:      "patrol",
+		InputTokens:  1_000_000,
+	})
+	store.Record(cost.UsageEvent{
+		Timestamp:    jan1,
+		Provider:     "gemini",
+		RequestModel: "gemini:gemini-3.8-flash",
+		UseCase:      "patrol",
+		InputTokens:  1_000_000,
+	})
+
+	req := newLoopbackRequest(http.MethodGet, "/api/ai/cost/export?days=30&format=json", nil)
+	rec := httptest.NewRecorder()
+	handler.HandleExportAICostHistory(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("json export status = %d: %s", rec.Code, rec.Body.String())
+	}
+	var exported struct {
+		Events []struct {
+			cost.UsageEvent
+			EstimatedUSD float64 `json:"estimated_usd"`
+			PricingKnown bool    `json:"pricing_known"`
+		} `json:"events"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &exported); err != nil {
+		t.Fatalf("decode json export: %v", err)
+	}
+	if len(exported.Events) != 2 {
+		t.Fatalf("expected 2 exported events, got %d", len(exported.Events))
+	}
+	if !exported.Events[0].PricingKnown || exported.Events[0].EstimatedUSD < 0.75-1e-6 || exported.Events[0].EstimatedUSD > 0.75+1e-6 {
+		t.Fatalf("dec31 json export estimated_usd = %f (known=%v), want 0.75", exported.Events[0].EstimatedUSD, exported.Events[0].PricingKnown)
+	}
+	if !exported.Events[1].PricingKnown || exported.Events[1].EstimatedUSD < 1.50-1e-6 || exported.Events[1].EstimatedUSD > 1.50+1e-6 {
+		t.Fatalf("jan1 json export estimated_usd = %f (known=%v), want 1.50", exported.Events[1].EstimatedUSD, exported.Events[1].PricingKnown)
+	}
+
+	req = newLoopbackRequest(http.MethodGet, "/api/ai/cost/export?days=30&format=csv", nil)
+	rec = httptest.NewRecorder()
+	handler.HandleExportAICostHistory(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("csv export status = %d: %s", rec.Code, rec.Body.String())
+	}
+	lines := strings.Split(strings.TrimSpace(rec.Body.String()), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("expected header and 2 rows, got %d lines: %q", len(lines), rec.Body.String())
+	}
+	if !strings.Contains(lines[1], ",1000000,0,0,0,0.750000,true,") {
+		t.Fatalf("dec31 csv row should preserve intro rate $0.75: %s", lines[1])
+	}
+	if !strings.Contains(lines[2], ",1000000,0,0,0,1.500000,true,") {
+		t.Fatalf("jan1 csv row should apply standard rate $1.50: %s", lines[2])
+	}
+}
+
 // sessionMutationRecordingAIService records every Assistant session mutation
 // and every running check that reaches the service, so a rejected request can
 // be proven to stop before the handler touches the service at all.

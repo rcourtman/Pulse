@@ -40,6 +40,7 @@ func adaptPatrolTurnUsages(turns []chat.TurnUsage) []ai.PatrolTurnUsage {
 	out := make([]ai.PatrolTurnUsage, len(turns))
 	for i, t := range turns {
 		out[i] = ai.PatrolTurnUsage{
+			ResponseModel:            t.ResponseModel,
 			InputTokens:              t.InputTokens,
 			OutputTokens:             t.OutputTokens,
 			CacheCreationInputTokens: t.CacheCreationInputTokens,
