@@ -26,8 +26,15 @@ An incomplete run retains each side's last peak reading with its own elapsed
 time and no delta; the sides may have run for different lengths of time.
 
 Over the same final third it also reports CPU (percent of one core) and disk
-writes extrapolated to a day (#2199, #1966). Those rates are reported, not
-gated, until measured budgets exist for them.
+writes extrapolated to a day (#2199, #1966). CPU is reported, not gated. Disk
+writes have a budget on every estate: the run exits 1 when the candidate's
+write_bytes exceed the baseline's by more than both a percentage and an
+absolute slack. In the seven nightly runs of 19-25 December 2026 the candidate
+grew by at most 27% and 292 MiB/day over stable, except one Proxmox night at
+5.8 times stable, when every poll with an unread storage rewrote all backup
+history (fixed in #7444). That night passed. PULSE_WRITE_GATE=0 reports
+without failing.
+A run without I/O accounting says the budget was not checked.
 
 A measured comparison also reports each build's Go runtime heap counters from
 one runtime.MemStats read taken with the ordinary heap profile after sampling:
@@ -213,6 +220,13 @@ def activity(rows: list[dict[str, str]], clk_tck: float) -> dict[str, float | No
         "write_mib_per_day": None if writes is None else writes * SECONDS_PER_DAY / MIB,
         "wchar_mib_per_day": None if wchar is None else wchar * SECONDS_PER_DAY / MIB,
     }
+
+
+def write_budget_exceeded(base: float | None, cand: float | None, tolerance_pct: float, slack: float) -> bool | None:
+    """Whether disk writes grew past both limits, or None when either rate is missing."""
+    if base is None or cand is None:
+        return None
+    return cand - base > slack and cand > base * (1 + tolerance_pct / 100)
 
 
 def read_clk_tck(out: Path) -> float:
@@ -962,6 +976,9 @@ def main(argv: list[str]) -> int:
     tolerance = float(os.environ.get("PULSE_MEMORY_TOLERANCE_PCT", "15"))
     slack_kib = float(os.environ.get("PULSE_MEMORY_SLACK_MIB", "16")) * 1024
     gated = os.environ.get("PULSE_MEMORY_GATE", "1") != "0"
+    write_tolerance = float(os.environ.get("PULSE_WRITE_TOLERANCE_PCT", "50"))
+    write_slack = float(os.environ.get("PULSE_WRITE_SLACK_MIB_PER_DAY", "1000"))
+    writes_gated = os.environ.get("PULSE_WRITE_GATE", "1") != "0"
     estate = read_estate(out)
     candidate_build = read_candidate_build(out)
     clk_tck = read_clk_tck(out)
@@ -1066,6 +1083,10 @@ def main(argv: list[str]) -> int:
     growth_pct = 100 * growth / baseline["rss_kib"] if baseline["rss_kib"] else 0.0
     exceeded = growth > slack_kib and growth_pct > tolerance
     regressed = exceeded and gated
+    writes_exceeded = write_budget_exceeded(
+        baseline_activity["write_mib_per_day"], candidate_activity["write_mib_per_day"], write_tolerance, write_slack
+    )
+    writes_regressed = bool(writes_exceeded) and writes_gated
 
     lines = [
         *heading,
@@ -1159,7 +1180,7 @@ def main(argv: list[str]) -> int:
         "",
         "### CPU and process writes",
         "",
-        "Rates over the same final third; writes are extrapolated to a day. Reported, not gated.",
+        "Rates over the same final third; writes are extrapolated to a day. Only disk writes have a budget.",
         "",
         "| | Unit | Baseline | Candidate | Change |",
         "|---|---|---:|---:|---:|",
@@ -1167,6 +1188,14 @@ def main(argv: list[str]) -> int:
     for key, (label, unit) in ACTIVITY_LABELS.items():
         base, cand = baseline_activity[key], candidate_activity[key]
         lines.append(f"| {label} | {unit} | {format_rate(base)} | {format_rate(cand)} | {format_change(base, cand)} |")
+    budget = f"{write_tolerance:g}% and {write_slack:g} MiB/day more than the baseline"
+    if writes_exceeded is None:
+        lines += ["", "Disk write budget not checked: at least one build has no I/O accounting for the window."]
+    elif writes_exceeded:
+        lines += ["", f"**Disk write regression:** the candidate writes more than both {budget}."
+                  + ("" if writes_gated else " Reported only: this run does not gate writes.")]
+    else:
+        lines += ["", f"Disk writes are within budget: not past both {budget}."]
     runtime_heap = {label: read_runtime_heap(out, label) for label in ("baseline", "candidate")}
     lines += runtime_heap_lines(runtime_heap["baseline"], runtime_heap["candidate"])
     if uses_agents:
@@ -1220,10 +1249,15 @@ def main(argv: list[str]) -> int:
         "tolerance_pct": tolerance,
         "slack_kib": slack_kib,
         "regressed": regressed,
+        "writes_gated": writes_gated,
+        "writes_exceeded": writes_exceeded,
+        "write_tolerance_pct": write_tolerance,
+        "write_slack_mib_per_day": write_slack,
+        "writes_regressed": writes_regressed,
         **comparison,
         **source,
     })
-    return 1 if regressed else 0
+    return 1 if regressed or writes_regressed else 0
 
 
 if __name__ == "__main__":

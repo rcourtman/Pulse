@@ -46,6 +46,25 @@ func zfsMonitoringEnabledFromEnv() bool {
 	return !disabled
 }
 
+// zfsDataErrorCount reads the "errors:" line of `zpool status`, which Proxmox
+// passes on unchanged: "No known data errors", or for example
+// "3 data errors, use '-v' for a list".
+func zfsDataErrorCount(errors string) (int64, bool) {
+	trimmed := strings.TrimSpace(errors)
+	if strings.EqualFold(trimmed, "No known data errors") {
+		return 0, true
+	}
+	count, rest, ok := strings.Cut(trimmed, " ")
+	if !ok || !strings.HasPrefix(rest, "data error") {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(count, 10, 64)
+	if err != nil || n < 0 {
+		return 0, false
+	}
+	return n, true
+}
+
 func convertPoolInfoToModel(poolInfo *proxmox.ZFSPoolInfo) *models.ZFSPool {
 	if poolInfo == nil {
 		return nil
@@ -66,6 +85,7 @@ func convertPoolInfoToModel(poolInfo *proxmox.ZFSPoolInfo) *models.ZFSPool {
 		Devices:        make([]models.ZFSDevice, 0, len(proxmoxPool.Devices)),
 		DetailsRead:    poolInfo.State != "", // Only the detail request reports it.
 	}
+	modelPool.DataErrors, modelPool.DataErrorsRead = zfsDataErrorCount(proxmoxPool.Errors)
 
 	// Convert devices
 	for _, dev := range proxmoxPool.Devices {
@@ -101,6 +121,10 @@ func matchZFSPoolForStorage(storage models.Storage, zfsPoolMap map[string]*model
 	switch strings.ToLower(strings.TrimSpace(storage.Type)) {
 	case "lvm", "lvmthin", "btrfs":
 		return nil
+	case "zfs", "esxi":
+		// PVE calls a local pool "zfspool". "zfs" is ZFS over iSCSI, whose pool
+		// is on the iSCSI server, and "esxi" reads the disks of an ESXi host.
+		return nil
 	}
 
 	normalizedPools := make(map[string]*models.ZFSPool, len(zfsPoolMap))
@@ -128,6 +152,12 @@ func matchZFSPoolForStorage(storage models.Storage, zfsPoolMap map[string]*model
 			}
 		}
 		return nil
+	}
+
+	// Proxmox names the pool of a zfspool storage. When that pool is not there
+	// (not imported, for example), another pool's health says nothing about it.
+	if strings.EqualFold(strings.TrimSpace(storage.Type), "zfspool") && strings.TrimSpace(storage.Pool) != "" {
+		return lookupCandidate(storage.Pool)
 	}
 
 	candidates := []string{
@@ -616,7 +646,6 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 	type sharedStorageAggregation struct {
 		storage models.Storage
 		nodes   map[string]struct{}
-		nodeIDs map[string]struct{}
 	}
 	sharedStorageMap := make(map[string]*sharedStorageAggregation) // Map to keep shared storage entries with node affiliations
 
@@ -648,12 +677,10 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 					// For shared storage, aggregate by instance+name so we retain the
 					// reporting nodes but never merge across different Proxmox instances.
 					key := storage.Instance + "/" + storage.Name
-					nodeIdentifier := fmt.Sprintf("%s-%s", storage.Instance, storage.Node)
 					storage.Status = normalizeSharedStorageStatus(storage)
 
 					if entry, exists := sharedStorageMap[key]; exists {
 						entry.nodes[storage.Node] = struct{}{}
-						entry.nodeIDs[nodeIdentifier] = struct{}{}
 						entry.storage.Status = mergeSharedStorageStatus(entry.storage.Status, storage.Status)
 						entry.storage.Enabled = entry.storage.Enabled || storage.Enabled
 						entry.storage.Active = entry.storage.Active || storage.Active
@@ -672,7 +699,6 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 						sharedStorageMap[key] = &sharedStorageAggregation{
 							storage: storage,
 							nodes:   map[string]struct{}{storage.Node: {}},
-							nodeIDs: map[string]struct{}{nodeIdentifier: {}},
 						}
 					}
 				} else {
@@ -686,12 +712,21 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 		}
 	}
 
-	// Add deduplicated shared storage to results
+	// Keep all three membership fields in sync for live, retained and
+	// configuration-only rows. A restricted share with no selected peers
+	// must not fall back to the entire cluster.
+	setSharedNodes := func(row *models.Storage, names []string) {
+		row.Nodes = names
+		row.NodeCount = len(names)
+		row.NodeIDs = make([]string, len(names))
+		for i, name := range names {
+			row.NodeIDs[i] = row.Instance + "-" + name
+		}
+	}
+	excluded := func(name string) bool { return !instanceCfg.AllowsNode(name) }
 	for _, entry := range sharedStorageMap {
 		entry.storage.Node = "cluster"
-		entry.storage.Nodes = toSortedSlice(entry.nodes)
-		entry.storage.NodeIDs = toSortedSlice(entry.nodeIDs)
-		entry.storage.NodeCount = len(entry.storage.Nodes)
+		setSharedNodes(&entry.storage, toSortedSlice(entry.nodes))
 		// Fix for #1049: Use a consistent ID for shared storage that doesn't
 		// include the node name, preventing duplicates when different nodes
 		// report the same shared storage across polling cycles.
@@ -718,7 +753,10 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 		if _, read := sharedStorageMap[prior.Instance+"/"+prior.Name]; read {
 			continue
 		}
-		candidates := prior.Nodes
+		// A narrowed selection cannot inherit a reading solely from
+		// excluded nodes, even if the configuration is unavailable.
+		peers := slices.DeleteFunc(prior.Nodes, excluded)
+		candidates := peers
 		if clusterConfigRead {
 			clusterConfig, configured := clusterStorageMap[prior.Name]
 			if !configured {
@@ -726,9 +764,15 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 			}
 			if restricted := parseClusterStorageNodes(clusterConfig.Nodes); len(restricted) > 0 {
 				candidates = restricted
+				peers = slices.DeleteFunc(peers, func(name string) bool {
+					return !slices.ContainsFunc(restricted, func(n string) bool { return strings.EqualFold(n, name) })
+				})
 			}
 		}
-		if len(candidates) > 0 && !anyNodePolled(candidates) {
+		if len(peers) > 0 && !anyNodePolled(candidates) {
+			if len(peers) != len(prior.Nodes) {
+				setSharedNodes(&prior, peers)
+			}
 			allStorage = append(allStorage, prior)
 		}
 	}
@@ -771,34 +815,32 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 			}
 		}
 
-		nodeIDs := make([]string, 0, len(nodesForStorage))
-		for _, nodeName := range nodesForStorage {
-			nodeIDs = append(nodeIDs, fmt.Sprintf("%s-%s", storageInstanceName, nodeName))
+		nodesForStorage = slices.DeleteFunc(nodesForStorage, excluded)
+		if len(nodesForStorage) == 0 && instanceCfg.HasNodeFilter() {
+			continue
 		}
 
 		// A node listing other stores says nothing about this one. Leave
 		// LastSeen unset so configuration cannot count as a poll for alerts
 		// or history, even when it includes capacity metadata.
 		synthetic := models.Storage{
-			ID:        fmt.Sprintf("%s-cluster-%s", storageInstanceName, storageName),
-			Name:      storageName,
-			Node:      "cluster",
-			Instance:  storageInstanceName,
-			Nodes:     nodesForStorage,
-			NodeIDs:   nodeIDs,
-			NodeCount: len(nodesForStorage),
-			Type:      clusterStorage.Type,
-			Status:    "unknown",
-			Path:      clusterStorage.Path,
-			Total:     int64(clusterStorage.Total),
-			Used:      int64(clusterStorage.Used),
-			Free:      int64(clusterStorage.Available),
-			Usage:     safePercentage(float64(clusterStorage.Used), float64(clusterStorage.Total)),
-			Content:   sortContent(clusterStorage.Content),
-			Shared:    true,
-			Enabled:   true,
+			ID:       fmt.Sprintf("%s-cluster-%s", storageInstanceName, storageName),
+			Name:     storageName,
+			Node:     "cluster",
+			Instance: storageInstanceName,
+			Type:     clusterStorage.Type,
+			Status:   "unknown",
+			Path:     clusterStorage.Path,
+			Total:    int64(clusterStorage.Total),
+			Used:     int64(clusterStorage.Used),
+			Free:     int64(clusterStorage.Available),
+			Usage:    safePercentage(float64(clusterStorage.Used), float64(clusterStorage.Total)),
+			Content:  sortContent(clusterStorage.Content),
+			Shared:   true,
+			Enabled:  true,
 		}
 
+		setSharedNodes(&synthetic, nodesForStorage)
 		allStorage = append(allStorage, synthetic)
 		existingSharedStorage[key] = struct{}{}
 	}
@@ -969,6 +1011,7 @@ func (m *Monitor) fetchNodeStorageFallback(ctx context.Context, instanceCfg *con
 		VerifySSL:   instanceCfg.VerifySSL,
 		Fingerprint: fingerprint,
 		Timeout:     m.pollTimeout,
+		DialContext: config.ConnectionDialContext(instanceCfg.OutboundPolicy),
 	}
 	if instanceCfg.TokenName != "" && instanceCfg.TokenValue != "" {
 		cfg.TokenName = instanceCfg.TokenName

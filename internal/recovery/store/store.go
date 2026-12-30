@@ -22,8 +22,7 @@ import (
 )
 
 const (
-	privateDirPerm  = 0o700
-	privateFilePerm = 0o600
+	privateDirPerm = 0o700
 
 	defaultLimit = recovery.DefaultListPageLimit
 	maxLimit     = recovery.MaxListPageLimit
@@ -318,40 +317,6 @@ func ensureOwnerOnlyDir(dir string) error {
 	return os.Chmod(dir, privateDirPerm)
 }
 
-func rejectSymlinkOrNonRegular(path string) error {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("unsafe sqlite path %q: symlink is not allowed", path)
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("unsafe sqlite path %q: non-regular file is not allowed", path)
-	}
-	return nil
-}
-
-func hardenSQLiteFile(path string) error {
-	if err := rejectSymlinkOrNonRegular(path); err != nil {
-		return err
-	}
-	return os.Chmod(path, privateFilePerm)
-}
-
-func hardenSQLiteArtifacts(dbPath string) error {
-	artifacts := []string{dbPath, dbPath + "-wal", dbPath + "-shm"}
-	for _, path := range artifacts {
-		if err := hardenSQLiteFile(path); err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				continue
-			}
-			return err
-		}
-	}
-	return nil
-}
-
 func Open(dbPath string) (*Store, error) {
 	dbPath = filepath.Clean(strings.TrimSpace(dbPath))
 	if dbPath == "" {
@@ -362,20 +327,23 @@ func Open(dbPath string) (*Store, error) {
 	if err := ensureOwnerOnlyDir(dir); err != nil {
 		return nil, fmt.Errorf("failed to create recovery db directory: %w", err)
 	}
-	if err := rejectSymlinkOrNonRegular(dbPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := pdb.RejectUnsafeSQLitePath(dbPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 
 	dsn := dbPath + "?" + url.Values{
 		"_pragma": []string{
+			// Set the page size before WAL materializes the first page.
+			fmt.Sprintf("page_size(%d)", recoveryPageSize),
 			"busy_timeout(30000)",
-			"journal_mode(WAL)",
 			"synchronous(NORMAL)",
 			"foreign_keys(ON)",
 			// Fewer dirty pages per poll would delay the next WAL sync.
 			// Set the conservative large-page limit on every connection.
 			"wal_autocheckpoint(500)",
 		},
+		// The driver applies _journal_mode after its sorted pragmas.
+		"_journal_mode": []string{"WAL"},
 	}.Encode()
 	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
@@ -384,6 +352,9 @@ func Open(dbPath string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(0)
+	if err := prepareRecoveryPages(db, dbPath); err != nil {
+		return nil, errors.Join(fmt.Errorf("prepare recovery pages: %w", err), db.Close())
+	}
 
 	store := &Store{db: db, retention: defaultRetention}
 	if err := store.initSchema(); err != nil {
@@ -409,7 +380,7 @@ func Open(dbPath string) (*Store, error) {
 	// Best-effort backfill for provider scopes and the materialized canonical
 	// protection posture read model.
 	_ = store.BackfillProtectionMetadata(context.Background())
-	if err := hardenSQLiteArtifacts(dbPath); err != nil {
+	if err := pdb.SecureSQLiteFiles(dbPath); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("failed to secure recovery db files: %w", err)
 	}

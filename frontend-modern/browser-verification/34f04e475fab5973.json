@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "7328527eb5bbad921cc7cb1e23ff02c5e8f77812",
+  "verified_at": "2026-12-29T18:25:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx": "8de631e89e5958aa75e003f83ef5b5217f49df4a72912954fc3fc6a0c3f3e36f",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts": "b59ae63be197d46e539441e626816a4497f5b25b15f895d543cdc015b999a10b"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Matched BEFORE (main 25792f4c7033) and AFTER production Vite builds served locally and verified via pulse-worker-browser (Chromium 141.0.7390.37) at 1280x900 and 390x844 with 0px horizontal overflow across all 8 captures",
+    "Add Webhook form with pasted \"Authorization: Bearer secret\" in Header name: BEFORE shows no error and leaves Test and Add Webhook enabled; AFTER displays inline colon-guidance banner (#alert-webhook-headers-issue), sets aria-invalid=\"true\" and aria-describedby on the header input, disables Test and Add Webhook, and renders the restored canonical webhook copy constants (+ Add custom field, + Add header, Enable this webhook, placeholders) identically",
+    "Valid save payload verification: AFTER trims leading/trailing whitespace on webhook name, URL, header keys, and custom field keys in POST /api/notifications/webhooks (BEFORE sent untrimmed name, header key, and custom field key)",
+    "Edit existing Discord webhook when GET /api/notifications/webhook-templates returns 500 and after a failed list toggle PUT returns 500: BEFORE retains the stale list error banner and hides the Mention input; AFTER clears the stale mutationError on Edit and shows #alert-webhook-mention (@everyone) with Discord help copy via built-in fallback metadata",
+    "Visual inspection: all 8 matched before/after PNG captures opened and reviewed directly via read_file"
+  ],
+  "interactions": [
+    "Opened /alerts/notifications, clicked + Add Webhook, entered whitespace-padded name/URL and \"Authorization: Bearer secret\" in Header name, verified inline error banner, aria-invalid/aria-describedby, and disabled Test/Add Webhook buttons at 1280x900 and 390x844",
+    "Corrected header name/value and added a whitespace-padded custom field, submitted Add Webhook, and confirmed trimmed payload fields in intercepted POST /api/notifications/webhooks",
+    "Simulated GET /api/notifications/webhook-templates returning 500 and PUT /api/notifications/webhooks/wh-discord-1 returning 500, clicked toggle then Edit on Ops Discord, and confirmed stale error clearance and visible Mention fallback at 1280x900 and 390x844"
+  ]
+}

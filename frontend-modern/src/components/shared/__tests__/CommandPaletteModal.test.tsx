@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
+import * as patrolApi from '@/api/patrol';
 import type { Resource } from '@/types/resource';
 import { buildPrimaryPlatformNavigationVisibility } from '@/features/platformNavigation/platformNavigationModel';
 import { buildDockerPath } from '@/routing/resourceLinks';
@@ -63,6 +64,34 @@ describe('CommandPaletteModal', () => {
     aiAvailabilityStore.setEnabled(true);
   });
 
+  it('only offers and opens Patrol while the session can visit the page', () => {
+    const [hasSettingsAccess, setAccess] = createSignal(false);
+    const [kioskMode, setKiosk] = createSignal(false);
+    render(() => (
+      <CommandPaletteModal
+        isOpen={true}
+        onClose={vi.fn()}
+        platformVisibility={platformVisibility}
+        hasSettingsAccess={hasSettingsAccess}
+        kioskMode={kioskMode}
+      />
+    ));
+    const input = screen.getByPlaceholderText('Find a page, machine, IP or tag...');
+    fireEvent.input(input, { target: { value: 'patrol' } });
+    const patrol = () => screen.queryByRole('option', { name: /Go to Patrol/ });
+    expect(patrol()).toBeNull();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    setAccess(true);
+    expect(patrol()).toHaveTextContent('g r');
+    setKiosk(true);
+    expect(patrol()).toBeNull();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigateMock).not.toHaveBeenCalled();
+    setKiosk(false);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigateMock).toHaveBeenCalledExactlyOnceWith('/patrol');
+  });
+
   it('finds Software updates by what people call it', () => {
     render(() => (
       <CommandPaletteModal
@@ -105,7 +134,7 @@ describe('CommandPaletteModal', () => {
     expect(screen.queryByText('/storage')).not.toBeInTheDocument();
     expect(screen.queryByText('Go to Recovery')).not.toBeInTheDocument();
     expect(screen.queryByText('/recovery')).not.toBeInTheDocument();
-    expect(screen.getByText('Go to Patrol')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Go to Patrol/ })).toHaveTextContent('g r');
     expect(screen.queryByText('Go to Needs Attention')).not.toBeInTheDocument();
     expect(screen.getByText('Go to Actions')).toBeInTheDocument();
     expect(screen.getByText('Go to Map')).toBeInTheDocument();
@@ -297,6 +326,80 @@ describe('CommandPaletteModal', () => {
     );
   });
 
+  it.each([
+    ['networks', '/vmware/networks'],
+    ['VMware networks', '/vmware/networks'],
+    ['vSphere networks', '/vmware/networks'],
+    ['ESXi networks', '/vmware/networks'],
+    ['deployments', '/kubernetes/workloads'],
+    ['Kubernetes deployments', '/kubernetes/workloads'],
+    ['k8s deployments', '/kubernetes/workloads'],
+  ])('offers the specific section once for "%s"', (value, path) => {
+    render(() => (
+      <CommandPaletteModal isOpen onClose={vi.fn()} platformVisibility={platformVisibility} />
+    ));
+    const input = screen.getByRole('combobox');
+    fireEvent.input(input, { target: { value } });
+    const option = screen.getByRole('option');
+    expect(option).toHaveAttribute('aria-selected', 'true');
+    expect(input).toHaveAttribute('aria-activedescendant', option.id);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigateMock).toHaveBeenCalledExactlyOnceWith(path);
+  });
+
+  it.each([
+    ['vmware', '/vmware/overview'],
+    ['k8s', '/kubernetes/overview'],
+    ['g v', '/vmware/overview'],
+    ['g k', '/kubernetes/overview'],
+    ['G  R', '/patrol'],
+  ])('opens the named page first for "%s"', (value, path) => {
+    render(() => (
+      <CommandPaletteModal isOpen onClose={vi.fn()} platformVisibility={platformVisibility} />
+    ));
+    const input = screen.getByRole('combobox');
+    fireEvent.input(input, { target: { value } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigateMock).toHaveBeenCalledExactlyOnceWith(path);
+  });
+
+  it('offers a way out of kiosk before offering Settings', () => {
+    const [kioskMode, setKioskMode] = createSignal(true);
+    render(() => (
+      <CommandPaletteModal
+        isOpen
+        onClose={vi.fn()}
+        platformVisibility={platformVisibility}
+        kioskMode={kioskMode}
+        onToggleKioskMode={() => setKioskMode(false)}
+      />
+    ));
+    expect(screen.queryByText('Go to Settings')).toBeNull();
+    const input = screen.getByRole('combobox');
+    fireEvent.input(input, { target: { value: 'g t' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigateMock).not.toHaveBeenCalled();
+    fireEvent.input(input, { target: { value: 'kiosk' } });
+    fireEvent.click(screen.getByText('Exit Kiosk Mode'));
+    fireEvent.input(input, { target: { value: 'g t' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigateMock).toHaveBeenCalledExactlyOnceWith('/settings');
+  });
+
+  it('keeps Availability setup searchable but only advertises a working shortcut', () => {
+    const [visibility, setVisibility] = createSignal(platformVisibility());
+    render(() => <CommandPaletteModal isOpen onClose={vi.fn()} platformVisibility={visibility} />);
+    const input = screen.getByRole('combobox');
+    fireEvent.input(input, { target: { value: 'g c' } });
+    const availability = () => screen.getByRole('option', { name: /Go to Availability/ });
+    expect(availability()).not.toHaveTextContent('g c');
+    setVisibility({ ...visibility(), availability: true });
+    expect(availability()).toHaveTextContent('g c');
+    setVisibility(platformVisibility());
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigateMock).toHaveBeenCalledExactlyOnceWith('/availability');
+  });
+
   it('navigates to the Kubernetes workloads tab', async () => {
     const onClose = vi.fn();
     render(() => (
@@ -362,21 +465,43 @@ describe('CommandPaletteModal', () => {
     expect(screen.queryByText('Go to Patrol')).not.toBeInTheDocument();
   });
 
-  it('offers Patrol without AI where Patrol makes its rounds', () => {
+  it('keeps Patrol searchable without AI and shows its shortcut only while it has a tab', async () => {
     aiAvailabilityStore.setEnabled(false);
-    const rounds = vi
-      .spyOn(patrolRoundsStore, 'rounds')
-      .mockReturnValue({ enabled: true, total: 3, attention: 0, checks: [], resources: [] });
-    onTestFinished(() => rounds.mockRestore());
+    const getRounds = vi.spyOn(patrolApi, 'getPatrolRounds');
+    const refresh = async (changes: Partial<patrolApi.PatrolRounds> = {}) => {
+      getRounds.mockResolvedValue({
+        enabled: true,
+        total: 3,
+        attention: 0,
+        checks: [],
+        resources: [],
+        ...changes,
+      });
+      await patrolRoundsStore.refresh();
+    };
+    onTestFinished(() => patrolRoundsStore.clear());
+    await refresh();
+    const onClose = vi.fn();
     render(() => (
-      <CommandPaletteModal
-        isOpen={true}
-        onClose={vi.fn()}
-        platformVisibility={platformVisibility}
-      />
+      <CommandPaletteModal isOpen onClose={onClose} platformVisibility={platformVisibility} />
     ));
 
-    expect(screen.getByText('Go to Patrol')).toBeInTheDocument();
+    const input = screen.getByRole('combobox');
+    const patrol = () => screen.getByRole('option', { name: /Go to Patrol/ });
+    fireEvent.input(input, { target: { value: 'g r' } });
+    expect(patrol()).not.toHaveTextContent('g r');
+    expect(patrol()).toHaveAttribute('aria-selected', 'true');
+    fireEvent.input(input, { target: { value: 'patrol' } });
+    await refresh({ instructions: 1 });
+    expect(patrol()).toHaveTextContent('g r');
+    await refresh({ enabled: false, total: 0, update_schedules: 1 });
+    expect(patrol()).toHaveTextContent('g r');
+    await refresh({ enabled: false, total: 0 });
+    expect(patrol()).not.toHaveTextContent('g r');
+    expect(patrol()).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigateMock).toHaveBeenCalledExactlyOnceWith('/patrol');
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('hides platform commands without supported infrastructure evidence', () => {
@@ -402,6 +527,60 @@ describe('CommandPaletteModal', () => {
     expect(screen.queryByText('Go to TrueNAS')).not.toBeInTheDocument();
     expect(screen.queryByText('Go to vSphere')).not.toBeInTheDocument();
     expect(screen.queryByText('Go to vSphere Networks')).not.toBeInTheDocument();
+  });
+
+  it('does not substitute another page for hidden shortcuts or absent platforms', () => {
+    render(() => (
+      <CommandPaletteModal
+        isOpen
+        onClose={vi.fn()}
+        hasSettingsAccess={() => false}
+        platformVisibility={() => buildPrimaryPlatformNavigationVisibility([])}
+      />
+    ));
+    const input = screen.getByRole('combobox');
+    for (const value of [
+      'g p',
+      'g r',
+      'g t',
+      'g c',
+      'availability',
+      'k8s deployments',
+      'VMware networks',
+    ]) {
+      fireEvent.input(input, { target: { value } });
+      expect(screen.queryByRole('option')).toBeNull();
+      fireEvent.keyDown(input, { key: 'Enter' });
+    }
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps a hidden shortcut from opening a machine with those letters in its name', () => {
+    resourcesMock.mockReturnValue([
+      makeResource({
+        name: 'Staging Router',
+        type: 'vm',
+        platformType: 'proxmox-pve',
+        tags: ['g z'],
+      }),
+    ]);
+    render(() => (
+      <CommandPaletteModal
+        isOpen
+        onClose={vi.fn()}
+        platformVisibility={platformVisibility}
+        hasSettingsAccess={() => false}
+      />
+    ));
+    const input = screen.getByRole('combobox');
+    for (const value of ['router', 'g z']) {
+      fireEvent.input(input, { target: { value } });
+      expect(screen.getByRole('option', { name: /Staging Router/ })).toBeInTheDocument();
+    }
+    fireEvent.input(input, { target: { value: 'g r' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole('option')).toBeNull();
   });
 
   it('finds a machine by name, VMID, address or tag and opens it', async () => {

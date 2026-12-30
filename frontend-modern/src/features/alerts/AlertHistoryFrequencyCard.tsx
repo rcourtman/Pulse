@@ -1,4 +1,14 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Index,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js';
 
 import { Card } from '@/components/shared/Card';
 import { SectionHeader } from '@/components/shared/SectionHeader';
@@ -59,13 +69,11 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
   let scrollContainerRef: HTMLDivElement | undefined;
   const [canScrollLeft, setCanScrollLeft] = createSignal(false);
   const [canScrollRight, setCanScrollRight] = createSignal(false);
-  const [isHorizontallyScrollable, setIsHorizontallyScrollable] = createSignal(false);
 
   const updateScrollCueState = () => {
     const el = scrollContainerRef;
     if (!el) return;
     const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-    setIsHorizontallyScrollable(maxScroll > 2);
     setCanScrollLeft(el.scrollLeft > 2);
     setCanScrollRight(maxScroll - el.scrollLeft > 2);
   };
@@ -73,9 +81,7 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
   const scrollToLatestEdge = () => {
     const el = scrollContainerRef;
     if (!el) return;
-    if (el.scrollWidth > el.clientWidth) {
-      el.scrollLeft = el.scrollWidth;
-    }
+    if (el.scrollWidth > el.clientWidth) el.scrollLeft = el.scrollWidth;
     updateScrollCueState();
   };
 
@@ -92,38 +98,79 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
 
   onMount(() => {
     scheduleScrollToLatestEdge();
-    const handleResize = () => updateScrollCueState();
-    window.addEventListener('resize', handleResize);
+    window.addEventListener('resize', updateScrollCueState);
     onCleanup(() => {
-      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('resize', updateScrollCueState);
       hideTooltip();
-      if (scrollSyncRafId !== undefined) {
-        cancelAnimationFrame(scrollSyncRafId);
-        scrollSyncRafId = undefined;
-      }
+      if (scrollSyncRafId !== undefined) cancelAnimationFrame(scrollSyncRafId);
     });
   });
 
-  const selectedBucketSummary = createMemo(() => {
-    const selectedIndex = props.state.selectedBarIndex();
-    if (selectedIndex === null) return '';
-    const trends = props.state.alertTrends();
-    const count = trends.buckets[selectedIndex];
+  const trends = () => props.state.alertTrends();
+  let activeTooltip: { index: number; target: HTMLElement } | null = null;
+
+  const bucketRangeLabel = (index: number) => {
+    const { bucketTimes, bucketSize } = trends();
+    return props.state.formatBucketRange(
+      bucketTimes[index],
+      bucketTimes[index] + bucketSize * MS_PER_HOUR,
+    );
+  };
+
+  const formatBucketSummary = (index: number, useColon = false) => {
+    const current = trends();
+    const count = current.buckets[index];
     if (typeof count !== 'number') return '';
     const countLabel = getAlertBucketCountLabel(count);
-    const breakdown = formatSeverityBreakdown(trends.severityBuckets?.[selectedIndex]);
-    return breakdown ? `${countLabel} (${breakdown})` : countLabel;
+    const breakdown = formatSeverityBreakdown(current.severityBuckets?.[index]);
+    if (!breakdown) return countLabel;
+    return useColon ? `${countLabel}: ${breakdown}` : `${countLabel} (${breakdown})`;
+  };
+
+  const showBucketTooltip = (target: HTMLElement, index: number) => {
+    const rect = target.getBoundingClientRect();
+    const content = [
+      formatBucketSummary(index, true) || getAlertBucketCountLabel(0),
+      `${props.state.bucketDurationLabel()} period`,
+      bucketRangeLabel(index),
+    ].join('\n');
+    showTooltip(content, rect.left + rect.width / 2, rect.top, {
+      align: 'center',
+      direction: 'up',
+    });
+  };
+
+  const closeBucketTooltip = () => {
+    activeTooltip = null;
+    hideTooltip();
+  };
+
+  const selectedBucketSummary = createMemo(() => {
+    const selectedIndex = props.state.selectedBarIndex();
+    return selectedIndex === null ? '' : formatBucketSummary(selectedIndex);
   });
 
-  createEffect(() => {
-    // Whenever the plotted buckets change (range switch or initial load),
-    // anchor the horizontal scroll surface on the right edge ("Now") so
-    // narrow viewports show the most recent activity first.
-    const trends = props.state.alertTrends();
-    trends.buckets.length;
-    trends.bucketTimes[trends.bucketTimes.length - 1];
-    scheduleScrollToLatestEdge();
-  });
+  // Anchor on the right edge ("Now") only when the chart's period layout changes,
+  // not on live alert count ticks while scrolled earlier on a narrow viewport.
+  const periodLayoutKey = createMemo(
+    () => `${props.state.timeFilter?.() ?? ''}:${trends().bucketSize}:${trends().buckets.length}`,
+  );
+  createEffect(on(periodLayoutKey, scheduleScrollToLatestEdge, { defer: true }));
+
+  createEffect(
+    on(
+      trends,
+      (current) => {
+        if (!activeTooltip) return;
+        if (activeTooltip.index >= current.buckets.length || !activeTooltip.target.isConnected) {
+          closeBucketTooltip();
+          return;
+        }
+        showBucketTooltip(activeTooltip.target, activeTooltip.index);
+      },
+      { defer: true },
+    ),
+  );
 
   return (
     <Card padding="md">
@@ -131,7 +178,10 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
         <SectionHeader
           title="Alert frequency"
           description={
-            <span class="text-xs text-muted">{props.state.alertData().length} alerts</span>
+            <span class="text-xs text-muted">
+              {getAlertBucketCountLabel(props.state.alertData().length)} ·{' '}
+              {props.state.bucketDurationLabel()} per bar
+            </span>
           }
           size="sm"
           class="flex-1"
@@ -156,14 +206,10 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
             )}
           </Show>
           <div class="flex flex-col items-start gap-1 text-xs text-muted sm:items-end">
-            <div>
-              <span class="font-medium text-muted">Bar size:</span>{' '}
-              {props.state.bucketDurationLabel()}
-            </div>
             <Show when={props.state.rangeSummary()}>
               {(summary) => (
                 <div class="flex items-center gap-1 whitespace-nowrap">
-                  <span class="font-medium text-muted">Range:</span>
+                  <span class="sr-only">Range</span>
                   <span>{summary().startLabel}</span>
                   <span class="text-muted">→</span>
                   <span>{summary().endLabel}</span>
@@ -199,182 +245,160 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
         </div>
       </div>
 
-      {(() => {
-        const trends = props.state.alertTrends();
-        return (
-          <>
-            <div class="relative">
-              <Show when={canScrollLeft()}>
-                <div
-                  aria-hidden="true"
-                  data-alert-frequency-fade="left"
-                  class="pointer-events-none absolute top-0 bottom-8 left-0 z-10 w-6 bg-gradient-to-r from-surface to-transparent"
-                />
-              </Show>
-              <Show when={canScrollRight()}>
-                <div
-                  aria-hidden="true"
-                  data-alert-frequency-fade="right"
-                  class="pointer-events-none absolute top-0 bottom-8 right-0 z-10 w-6 bg-gradient-to-l from-surface to-transparent"
-                />
-              </Show>
-              <div
-                ref={scrollContainerRef}
-                data-alert-frequency-scroll
-                onScroll={updateScrollCueState}
-                class="overflow-x-auto pb-1"
-                role="group"
-                aria-label="Filter alert history by time period"
-              >
-                {/*
-              Keep each period at least 24 CSS pixels wide. On compact cards the
-              chart and its axis scroll as one surface instead of compressing
-              dozens of pointer targets below the WCAG 2.2 minimum target size.
-            */}
-                <div class="w-max min-w-full">
-                  <div class="rounded-sm bg-surface-alt p-1">
-                    <div class="flex h-12 items-end gap-1">
-                      {trends.buckets.map((value, index) => {
-                        const pixelHeight =
-                          value > 0
-                            ? Math.max(
-                                BAR_MIN_PX,
-                                Math.round(Math.sqrt(value / trends.max) * BAR_MAX_PX),
-                              )
-                            : 0;
-                        const counts = trends.severityBuckets?.[index];
-                        const breakdown = formatSeverityBreakdown(counts);
-                        const isSelected = () => props.state.selectedBarIndex() === index;
-                        const bucketStart = trends.bucketTimes[index];
-                        const bucketEnd = bucketStart + trends.bucketSize * MS_PER_HOUR;
-                        const bucketRangeLabel = props.state.formatBucketRange(
-                          bucketStart,
-                          bucketEnd,
-                        );
-                        const bucketDurationText =
-                          trends.bucketSize % 24 === 0
-                            ? `${trends.bucketSize / 24} day${trends.bucketSize / 24 === 1 ? '' : 's'}`
-                            : `${trends.bucketSize} hour${trends.bucketSize === 1 ? '' : 's'}`;
-                        const countLabel = getAlertBucketCountLabel(value);
-                        const tooltipContent = [
-                          breakdown ? `${countLabel}: ${breakdown}` : countLabel,
-                          `${bucketDurationText} period`,
-                          bucketRangeLabel,
-                        ].join('\n');
-                        const openBucketTooltip = (event: MouseEvent | FocusEvent) => {
-                          const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-                          showTooltip(tooltipContent, rect.left + rect.width / 2, rect.top, {
-                            align: 'center',
-                            direction: 'up',
-                          });
-                        };
+      <div class="relative">
+        <Show when={canScrollLeft()}>
+          <div
+            aria-hidden="true"
+            data-alert-frequency-fade="left"
+            class="pointer-events-none absolute top-0 bottom-8 left-0 z-10 w-6 bg-gradient-to-r from-surface to-transparent"
+          />
+        </Show>
+        <Show when={canScrollRight()}>
+          <div
+            aria-hidden="true"
+            data-alert-frequency-fade="right"
+            class="pointer-events-none absolute top-0 bottom-8 right-0 z-10 w-6 bg-gradient-to-l from-surface to-transparent"
+          />
+        </Show>
+        <div
+          ref={scrollContainerRef}
+          data-alert-frequency-scroll
+          onScroll={updateScrollCueState}
+          class="overflow-x-auto pb-1"
+          role="group"
+          aria-label="Filter alert history by time period"
+        >
+          {/*
+            Keep each period at least 24 CSS pixels wide. On compact cards the
+            chart and its axis scroll as one surface instead of compressing
+            dozens of pointer targets below the WCAG 2.2 minimum target size.
+          */}
+          <div class="w-max min-w-full">
+            <div class="rounded-sm bg-surface-alt p-1">
+              <div class="flex h-12 items-end gap-1">
+                <Index each={trends().buckets}>
+                  {(bucketValue, index) => {
+                    const pixelHeight = () =>
+                      bucketValue() > 0
+                        ? Math.max(
+                            BAR_MIN_PX,
+                            Math.round(Math.sqrt(bucketValue() / trends().max) * BAR_MAX_PX),
+                          )
+                        : 0;
+                    const counts = () => trends().severityBuckets?.[index];
+                    const isSelected = () => props.state.selectedBarIndex() === index;
+                    const openBucketTooltip = (event: MouseEvent | FocusEvent) => {
+                      const target = event.currentTarget as HTMLElement;
+                      activeTooltip = { index, target };
+                      showBucketTooltip(target, index);
+                    };
 
-                        return (
-                          <button
-                            type="button"
-                            data-alert-frequency-bucket={index}
-                            class="relative flex h-12 min-w-6 flex-1 cursor-pointer items-end rounded-xs transition-colors hover:bg-surface-hover/80 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset"
-                            classList={{
-                              'bg-blue-500/15 ring-1 ring-blue-500/60 dark:bg-blue-400/20 dark:ring-blue-400/60':
-                                isSelected(),
-                            }}
-                            aria-pressed={isSelected()}
-                            aria-label={`${breakdown ? `${countLabel} (${breakdown})` : countLabel} between ${bucketRangeLabel}`}
-                            onMouseEnter={openBucketTooltip}
-                            onMouseLeave={() => hideTooltip()}
-                            onFocus={openBucketTooltip}
-                            onBlur={() => hideTooltip()}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Escape') hideTooltip();
-                            }}
-                            onClick={() =>
-                              props.state.setSelectedBarIndex(
-                                index === props.state.selectedBarIndex() ? null : index,
-                              )
-                            }
-                          >
-                            <span class="absolute bottom-0 h-1 w-full rounded-full bg-slate-300 opacity-30"></span>
-                            <span
-                              data-alert-frequency-bar
-                              class="relative flex w-full flex-col-reverse overflow-hidden rounded-xs"
-                              classList={{ 'ring-2 ring-blue-500/60': isSelected() }}
-                              style={{ height: `${pixelHeight}px` }}
-                            >
-                              <For
-                                each={SEVERITY_ORDER.filter(
-                                  (severity) => (counts?.[severity] ?? 0) > 0,
-                                )}
-                              >
-                                {(severity) => (
-                                  <span
-                                    data-alert-frequency-segment={severity}
-                                    class={`w-full shrink-0 ${getAlertSeverityFillClass(severity)}`}
-                                    style={{
-                                      height: `${((counts?.[severity] ?? 0) / value) * 100}%`,
-                                    }}
-                                  />
-                                )}
-                              </For>
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <Show when={props.state.axisTicks().length > 0}>
-                    <div class="relative mt-2 h-7">
-                      <div class="absolute inset-x-0 top-0 h-px bg-surface-hover"></div>
-                      <For each={props.state.axisTicks()}>
-                        {(tick, index) => {
-                          const lastIndex = props.state.axisTicks().length - 1;
-                          const mobileMidpoint = Math.floor(lastIndex / 2);
-                          const visibleOnMobile =
-                            index() === 0 || index() === mobileMidpoint || index() === lastIndex;
-
-                          return (
-                            <div
-                              data-testid="alert-frequency-axis-tick"
-                              class="pointer-events-none absolute top-0 h-full flex-col sm:flex"
-                              classList={{
-                                hidden: !visibleOnMobile,
-                                flex: visibleOnMobile,
-                                'items-start': tick.align === 'start',
-                                'items-center -translate-x-1/2': tick.align === 'center',
-                                'items-end -translate-x-full': tick.align === 'end',
-                              }}
-                              style={{ left: `${tick.position * 100}%` }}
-                            >
-                              <div class="h-2.5 w-px bg-slate-300"></div>
-                              <div
-                                data-testid="alert-frequency-axis-label"
-                                class="mt-0.5 whitespace-nowrap text-[10px] leading-tight text-muted"
-                              >
-                                {tick.label}
-                              </div>
-                            </div>
-                          );
+                    return (
+                      <button
+                        type="button"
+                        data-alert-frequency-bucket={index}
+                        class="relative flex h-12 min-w-6 flex-1 cursor-pointer items-end rounded-xs transition-colors hover:bg-surface-hover/80 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset"
+                        classList={{
+                          'bg-blue-500/15 ring-1 ring-blue-500/60 dark:bg-blue-400/20 dark:ring-blue-400/60':
+                            isSelected(),
                         }}
-                      </For>
-                    </div>
-                  </Show>
-                </div>
+                        aria-pressed={isSelected()}
+                        aria-label={`${formatBucketSummary(index)} between ${bucketRangeLabel(index)}`}
+                        onMouseEnter={openBucketTooltip}
+                        onMouseLeave={closeBucketTooltip}
+                        onFocus={openBucketTooltip}
+                        onBlur={closeBucketTooltip}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Escape') closeBucketTooltip();
+                        }}
+                        onClick={() => props.state.setSelectedBarIndex(isSelected() ? null : index)}
+                      >
+                        <span class="absolute bottom-0 h-1 w-full rounded-full bg-slate-300 opacity-30"></span>
+                        <span
+                          data-alert-frequency-bar
+                          class="relative flex w-full flex-col-reverse overflow-hidden rounded-xs"
+                          classList={{ 'ring-2 ring-blue-500/60': isSelected() }}
+                          style={{ height: `${pixelHeight()}px` }}
+                        >
+                          <For
+                            each={SEVERITY_ORDER.filter(
+                              (severity) => (counts()?.[severity] ?? 0) > 0,
+                            )}
+                          >
+                            {(severity) => (
+                              <span
+                                data-alert-frequency-segment={severity}
+                                class={`w-full shrink-0 ${getAlertSeverityFillClass(severity)}`}
+                                style={{
+                                  height: `${((counts()?.[severity] ?? 0) / bucketValue()) * 100}%`,
+                                }}
+                              />
+                            )}
+                          </For>
+                        </span>
+                      </button>
+                    );
+                  }}
+                </Index>
               </div>
             </div>
-            <Show when={isHorizontallyScrollable()}>
-              <p
-                data-alert-frequency-scroll-hint
-                class="mt-1 flex items-center justify-between text-[11px] text-muted"
-              >
-                <span>
-                  {canScrollLeft() ? '← Scroll left for earlier periods' : 'Earliest period'}
-                </span>
-                <span>{canScrollRight() ? 'Scroll right for latest →' : 'Showing latest'}</span>
-              </p>
+
+            <Show when={props.state.axisTicks().length > 0}>
+              <div class="relative mt-2 h-7">
+                <div class="absolute inset-x-0 top-0 h-px bg-surface-hover"></div>
+                <For each={props.state.axisTicks()}>
+                  {(tick, index) => {
+                    const visibleOnMobile = () => {
+                      const lastIndex = props.state.axisTicks().length - 1;
+                      return (
+                        index() === 0 ||
+                        index() === Math.floor(lastIndex / 2) ||
+                        index() === lastIndex
+                      );
+                    };
+
+                    return (
+                      <div
+                        data-testid="alert-frequency-axis-tick"
+                        class="pointer-events-none absolute top-0 h-full flex-col sm:flex"
+                        classList={{
+                          hidden: !visibleOnMobile(),
+                          flex: visibleOnMobile(),
+                          'items-start': tick.align === 'start',
+                          'items-center -translate-x-1/2': tick.align === 'center',
+                          'items-end -translate-x-full': tick.align === 'end',
+                        }}
+                        style={{ left: `${tick.position * 100}%` }}
+                      >
+                        <div class="h-2.5 w-px bg-slate-300"></div>
+                        <div
+                          data-testid="alert-frequency-axis-label"
+                          class="mt-0.5 whitespace-nowrap text-[10px] leading-tight text-muted"
+                        >
+                          {tick.label}
+                        </div>
+                      </div>
+                    );
+                  }}
+                </For>
+              </div>
             </Show>
-          </>
-        );
-      })()}
+          </div>
+        </div>
+      </div>
+      <Show when={canScrollLeft() || canScrollRight()}>
+        <p
+          data-alert-frequency-scroll-hint
+          class="mt-1 flex flex-wrap items-center gap-x-3 text-[11px] text-muted"
+        >
+          <Show when={canScrollLeft()}>
+            <span>← Scroll earlier</span>
+          </Show>
+          <Show when={canScrollRight()}>
+            <span class="ml-auto">Scroll later →</span>
+          </Show>
+        </p>
+      </Show>
     </Card>
   );
 }

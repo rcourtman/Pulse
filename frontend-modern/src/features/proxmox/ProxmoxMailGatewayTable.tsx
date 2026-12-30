@@ -1,5 +1,6 @@
 import { For, Show, createMemo, type Component, type JSX } from 'solid-js';
 import { Button } from '@/components/shared/Button';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
@@ -70,6 +71,8 @@ type PMGPayloadLike = {
     countIn?: number;
     countOut?: number;
     countTotal?: number;
+    spamIn?: number;
+    virusIn?: number;
   };
   quarantine?: PMGQuarantineLike;
   nodes?: readonly { queueStatus?: { total: number; deferred: number } }[];
@@ -258,6 +261,7 @@ export const MAIL_GATEWAY_COLUMN_WEIGHTS: Readonly<Record<MailGatewayColumn, num
 const MailGatewayFreshnessNotice = (props: {
   items: readonly StaleSourceItem[];
   'data-testid': string;
+  headline: string;
   children: JSX.Element;
 }) => {
   const now = useRelativeTimeNow();
@@ -269,7 +273,12 @@ const MailGatewayFreshnessNotice = (props: {
 
   return (
     <Show when={props.items.length > 0}>
-      <InlineNotice tone="warning" role="status" data-testid={props['data-testid']}>
+      <DisclosureNotice
+        tone="warning"
+        role="status"
+        data-testid={props['data-testid']}
+        headline={props.headline}
+      >
         {props.children}
         <Show when={detail()}>
           {(text) => (
@@ -282,7 +291,7 @@ const MailGatewayFreshnessNotice = (props: {
             </p>
           )}
         </Show>
-      </InlineNotice>
+      </DisclosureNotice>
     </Show>
   );
 };
@@ -465,21 +474,21 @@ export const ProxmoxMailGatewayTable: Component<{
           <MailGatewayFreshnessNotice
             items={displayedFreshness().collectionError}
             data-testid="proxmox-mail-gateway-collection-notice"
+            headline="Some Mail Gateway collections failed."
           >
             <span>
-              <strong>Some Mail Gateway collections failed.</strong> Affected uptime, mail-flow,
-              quarantine, and queue figures may be missing or out of date. Check the affected Mail
-              Gateway connections in Settings.
+              Affected uptime, mail-flow, quarantine, and queue figures may be missing or out of
+              date. Check the affected Mail Gateway connections in Settings.
             </span>
           </MailGatewayFreshnessNotice>
           <MailGatewayFreshnessNotice
             items={displayedFreshness().stale}
             data-testid="proxmox-mail-gateway-stale-notice"
+            headline="Some Mail Gateway readings are stale."
           >
             <span>
-              <strong>Some Mail Gateway readings are stale.</strong> Affected uptime, mail-flow,
-              quarantine, and queue figures reflect the last successful Mail Gateway poll, not
-              current conditions.
+              Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful
+              Mail Gateway poll, not current conditions.
             </span>
           </MailGatewayFreshnessNotice>
           <PlatformTableShell
@@ -552,6 +561,9 @@ export const ProxmoxMailGatewayTable: Component<{
                 <PlatformWindowedRows items={tableState.filtered} estimatedRowHeight={32}>
                   {(instance) => {
                     const pmg = () => instance.pmg;
+                    // The flat spam and virus counts are left out when they are
+                    // 0, so a count of none is only known from mailStats.
+                    const mailStats = () => readPmgPayload(instance)?.mailStats;
                     const queue = createMemo(() => getMailGatewayQueue(instance));
                     const formatQueueCount = (value: number) =>
                       `${queue().partial ? '≥' : ''}${formatPlatformTableIntegerValue(value)}`;
@@ -700,7 +712,7 @@ export const ProxmoxMailGatewayTable: Component<{
                             <TableCell class={`${NUMERIC_CELL_CLASS} ${staleMetricClass()}`}>
                               <AlertedMetric alerts={columnAlerts('spam')} column="spam">
                                 <PlatformTableNumberValue
-                                  value={pmg()?.spamIn}
+                                  value={pmg()?.spamIn ?? mailStats()?.spamIn}
                                   format={formatPlatformTableIntegerValue}
                                 />
                               </AlertedMetric>
@@ -710,7 +722,7 @@ export const ProxmoxMailGatewayTable: Component<{
                             <TableCell class={`${NUMERIC_CELL_CLASS} ${staleMetricClass()}`}>
                               <AlertedMetric alerts={columnAlerts('virus')} column="virus">
                                 <PlatformTableNumberValue
-                                  value={pmg()?.virusIn}
+                                  value={pmg()?.virusIn ?? mailStats()?.virusIn}
                                   format={formatPlatformTableIntegerValue}
                                 />
                               </AlertedMetric>

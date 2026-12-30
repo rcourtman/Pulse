@@ -19,7 +19,10 @@ vi.mock('@/utils/apiClient', async (importOriginal) => {
 });
 
 import { setResourceOperatorState, type ResourceOperatorState } from '@/api/resourceOperatorState';
+import { notifyResourceOperatorStateChanged } from '@/api/resourceOperatorStateEvents';
 import { ResourceOperatorStateSection } from '@/components/Infrastructure/ResourceOperatorStateSection';
+import { eventBus } from '@/stores/events';
+import { setOrgID } from '@/utils/apiClient';
 
 // Regression for issue #1621: rows saved with only "intentionally offline"
 // left the auto_remediation_policy_json column NULL, and the pre-fix read
@@ -121,12 +124,37 @@ describe('maintenance schedule timestamps', () => {
   );
 });
 
+const findEnabledButton = async (name: string) => {
+  const button = await screen.findByRole('button', { name });
+  await waitFor(() => expect(button).toBeEnabled());
+  return button;
+};
+
 describe('operator override validation', () => {
+  it('keeps the form disabled until the saved overrides have loaded', async () => {
+    let finishLoad!: (value: unknown) => void;
+    apiClientMock.apiFetchJSON.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishLoad = resolve;
+        }),
+    );
+    render(() => <ResourceOperatorStateSection resourceId="slow-load" />);
+
+    const monitoring = screen.getByLabelText('Monitoring');
+    expect(monitoring).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Schedule window' })).toBeDisabled();
+
+    finishLoad({ canonicalId: 'slow-load', monitoringMode: 'muted' });
+    await waitFor(() => expect(monitoring).toBeEnabled());
+    expect(monitoring).toHaveValue('muted');
+  });
+
   it('keeps Save window disabled until a one-time window ends after it starts', async () => {
     apiClientMock.apiFetchJSON.mockResolvedValue({ canonicalId: 'schedule-validation' });
     render(() => <ResourceOperatorStateSection resourceId="schedule-validation" />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Schedule window' }));
+    fireEvent.click(await findEnabledButton('Schedule window'));
     const saveWindow = screen.getByRole('button', { name: 'Save window' });
     const start = screen.getByLabelText('Start') as HTMLInputElement;
     const end = screen.getByLabelText('End') as HTMLInputElement;
@@ -160,9 +188,7 @@ describe('operator override validation', () => {
       />
     ));
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Limit automatic actions for this resource' }),
-    );
+    fireEvent.click(await findEnabledButton('Limit automatic actions for this resource'));
     expect(screen.getByText('Select at least one eligible capability.')).toBeInTheDocument();
     const save = screen.getByRole('button', { name: 'Save overrides' });
     expect(save).toBeDisabled();
@@ -189,7 +215,7 @@ describe('operator override validation', () => {
     apiClientMock.apiFetchJSON.mockResolvedValue({ canonicalId: 'recurring-validation' });
     render(() => <ResourceOperatorStateSection resourceId="recurring-validation" />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Schedule window' }));
+    fireEvent.click(await findEnabledButton('Schedule window'));
     const oneTimeBtn = screen.getByRole('button', { name: 'One time' });
     const recurringBtn = screen.getByRole('button', { name: 'Recurring' });
     expect(oneTimeBtn).toHaveAttribute('aria-pressed', 'true');
@@ -768,5 +794,53 @@ describe('ResourceOperatorStateSection safety and maintenance UX regressions', (
     ).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Clear all overrides' })).toBeEnabled();
     expect(screen.queryByTestId('operator-state-remediation-readonly-notice')).toBeNull();
+  });
+
+  it('binds expectedOrgID on reads and writes and ignores cross-org state notifications', async () => {
+    setOrgID('org-alpha');
+    apiClientMock.apiFetchJSON.mockReset();
+    apiClientMock.apiFetchJSON.mockImplementation(
+      async (_url: string, init?: { method?: string }) => {
+        if (init?.method === 'PUT') {
+          return {
+            canonicalId: 'host:org-scoped',
+            monitoringMode: 'muted',
+            lifecycleState: 'active',
+            intentionallyOffline: false,
+            neverAutoRemediate: false,
+            setAt: '2026-12-29T05:10:00Z',
+            setBy: 'admin',
+          } satisfies ResourceOperatorState;
+        }
+        return { configured: false };
+      },
+    );
+
+    render(() => <ResourceOperatorStateSection resourceId="host:org-scoped" />);
+
+    await waitFor(() =>
+      expect(apiClientMock.apiFetchJSON).toHaveBeenCalledWith(
+        '/api/resources/host%3Aorg-scoped/operator-state?view=lookup',
+        expect.objectContaining({ expectedOrgID: 'org-alpha', cache: 'no-store' }),
+      ),
+    );
+
+    const callsAfterInitialLoad = apiClientMock.apiFetchJSON.mock.calls.length;
+    notifyResourceOperatorStateChanged('host:org-scoped', null, 'org-beta');
+    await Promise.resolve();
+    expect(apiClientMock.apiFetchJSON).toHaveBeenCalledTimes(callsAfterInitialLoad);
+
+    fireEvent.change(screen.getByLabelText('Monitoring'), { target: { value: 'muted' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save overrides' }));
+
+    await waitFor(() =>
+      expect(apiClientMock.apiFetchJSON).toHaveBeenCalledWith(
+        '/api/resources/host%3Aorg-scoped/operator-state',
+        expect.objectContaining({ method: 'PUT', expectedOrgID: 'org-alpha' }),
+      ),
+    );
+
+    setOrgID('default');
+    eventBus.emit('org_switched', 'default');
   });
 });

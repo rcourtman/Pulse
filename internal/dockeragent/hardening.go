@@ -45,6 +45,9 @@ const (
 	dockerImagePullTimeout      = 8 * time.Minute
 	dockerUpdateOverallTimeout  = 15 * time.Minute
 	dockerUpdateRollbackTimeout = 60 * time.Second
+	// Layers can finish many times a second, and each report is a log line
+	// and a message to the server.
+	pullProgressInterval = 2 * time.Second
 
 	// dockerCollectCycleTimeout bounds one whole collection cycle
 	// (buildReport). Every docker call inside the cycle already carries its

@@ -211,12 +211,15 @@ type NotificationQueue struct {
 	notifyChan              chan struct{}                   // Signal when new notifications are added
 	processor               func(*QueuedNotification) error // Notification processor function
 	quietHoursPolicy        func() func(*alerts.Alert, time.Time) *time.Time
-	alertHold               func(alert *alerts.Alert, resolved bool) bool // See HoldNotification in the alerts package.
-	paused                  atomic.Bool                                   // Delivery is turned off: rows wait, nothing is claimed.
-	now                     func() time.Time                              // Queue scheduling clock; nil uses wall time.
+	quietHoursRevision      uint64 // Changes when a schedule edit wakes held notifications.
+	alertHold               func(alert *alerts.Alert, resolved bool) alerts.NotificationHold
+	readingWatches          map[string]readingWatch
+	paused                  atomic.Bool      // Delivery is turned off: rows wait, nothing is claimed.
+	now                     func() time.Time // Queue scheduling clock; nil uses wall time.
 	occurrenceLifecycle     func(string, time.Time) alerts.NotificationOccurrenceLifecycle
 	deliveryHealthChanged   func()                     // Reconcile the monitoring-owned delivery alert after health-changing transitions
 	busyDestinations        map[string]bool            // Destinations with a worker; true when more work came meanwhile. Guarded by mu.
+	destinationRateLimits   map[rateLimitID]time.Time  // Per-destination provider 429 cooldown deadlines; guarded by mu.
 	processingNotifications map[string]*deliveryFlight // Owned attempts by row ID; guarded by mu.
 	rehearsalErrors         map[string]struct{}        // Evidence failures fence this producer until restart; guarded by mu.
 	rehearsalOwner          string                     // This queue incarnation owns new rehearsal admissions.
@@ -274,12 +277,13 @@ func newNotificationQueueFromDSN(dbPath, dsn string) (*NotificationQueue, error)
 	db.SetConnMaxLifetime(0)
 
 	nq := &NotificationQueue{
-		db:              db,
-		dbPath:          dbPath,
-		stopChan:        make(chan struct{}),
-		processorTicker: time.NewTicker(5 * time.Second),
-		cleanupTicker:   time.NewTicker(1 * time.Hour),
-		notifyChan:      make(chan struct{}, 100),
+		destinationRateLimits: make(map[rateLimitID]time.Time),
+		db:                    db,
+		dbPath:                dbPath,
+		stopChan:              make(chan struct{}),
+		processorTicker:       time.NewTicker(5 * time.Second),
+		cleanupTicker:         time.NewTicker(1 * time.Hour),
+		notifyChan:            make(chan struct{}, 100),
 	}
 
 	err = checkQueueIntegrity(db)
@@ -292,6 +296,10 @@ func newNotificationQueueFromDSN(dbPath, dsn string) (*NotificationQueue, error)
 	}
 	if err := nq.initDestinationAliasKey(); err != nil {
 		log.Warn().Msg("Notification diagnostic IDs will change after restart: durable alias key unavailable")
+	}
+
+	if err := nq.restoreDestinationRateLimits(); err != nil {
+		log.Error().Err(err).Msg("Failed to restore notification rate limits")
 	}
 
 	// Reset any stuck "sending" items to "pending" (crash recovery)
@@ -428,6 +436,11 @@ func (nq *NotificationQueue) initSchema() error {
 	CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON notification_audit(timestamp);
 	CREATE INDEX IF NOT EXISTS idx_audit_notification_id ON notification_audit(notification_id);
 	CREATE INDEX IF NOT EXISTS idx_audit_status ON notification_audit(status);
+
+	CREATE TABLE IF NOT EXISTS notification_rate_limits (
+		destination_hash BLOB PRIMARY KEY NOT NULL,
+		retry_at INTEGER NOT NULL
+	);
 
 	CREATE TABLE IF NOT EXISTS notification_delivery_receipts (
 		alert_id TEXT NOT NULL,
@@ -872,10 +885,7 @@ func (nq *NotificationQueue) enqueueLocked(notif *QueuedNotification) (func(), e
 	}
 
 	// Signal processor that new work is available
-	select {
-	case nq.notifyChan <- struct{}{}:
-	default:
-	}
+	nq.wake()
 
 	notifID := notif.ID
 	notifType := notif.Type
@@ -899,7 +909,26 @@ func (nq *NotificationQueue) UpdateStatus(id string, status NotificationQueueSta
 // reconcile immediately after committing the status.
 func (nq *NotificationQueue) updateStatus(id string, status NotificationQueueStatus, errorMsg string, notifyHealth bool) error {
 	nq.mu.Lock()
-	err := nq.updateNotificationStatusNoLock(id, status, errorMsg, time.Now())
+	var err error
+	if notifyHealth && status == QueueStatusCancelled {
+		var currentStatus string
+		if scanErr := nq.db.QueryRow(`SELECT status FROM notification_queue WHERE id = ?`, id).Scan(&currentStatus); scanErr != nil {
+			if scanErr == sql.ErrNoRows {
+				err = fmt.Errorf("notification not found: %s", id)
+			} else {
+				err = fmt.Errorf("read notification status: %w", scanErr)
+			}
+		} else if ack, ackErr := nq.providerAcknowledgedAtLocked(id); ackErr != nil {
+			err = ackErr
+		} else if ack != nil || currentStatus == string(QueueStatusSent) {
+			err = fmt.Errorf("notification %s was already delivered", id)
+		} else if _, owned := nq.processingNotifications[id]; owned && currentStatus == string(QueueStatusSending) {
+			err = fmt.Errorf("notification %s is currently being delivered", id)
+		}
+	}
+	if err == nil {
+		err = nq.updateNotificationStatusNoLock(id, status, errorMsg, time.Now())
+	}
 	nq.mu.Unlock()
 
 	if err == nil && notifyHealth && notificationStatusChangesDeliveryHealth(status) {
@@ -1180,6 +1209,9 @@ func (nq *NotificationQueue) claimPendingForDelivery(notif *QueuedNotification) 
 	notif.Alerts = refreshedAlerts
 	if ack == nil {
 		notif.Attempts++
+		if flight := nq.processingNotifications[notif.ID]; flight != nil {
+			flight.alerts = refreshedAlerts
+		}
 	}
 	notif.Status = QueueStatusSending
 	if ack == nil {
@@ -1339,64 +1371,128 @@ func queueDeadline(at time.Time) time.Time {
 // ScheduleRetry schedules a notification for retry with exponential backoff.
 // Cancelled and delivered rows are final, even for stale operator requests.
 func (nq *NotificationQueue) ScheduleRetry(id string, attempt int) error {
-	return nq.scheduleRetryWithHint(id, attempt, NotificationFailureUnknown, 0, "", true)
+	nextRetry := queueDeadline(time.Now().Add(calculateBackoff(attempt)))
+	return nq.scheduleRetryAt(id, attempt, nextRetry, "", true)
 }
 
-// scheduleRetryWithHint keeps the error of the failed attempt on the row, which
+// scheduleRetryAt keeps the error of the failed attempt on the row, which
 // is how delivery health tells a destination that keeps failing from new work.
-func (nq *NotificationQueue) scheduleRetryWithHint(id string, attempt int, failureClass NotificationFailureClass, retryAfter time.Duration, errorMsg string, notifyHealth bool) error {
-	backoff := calculateBackoffForRetry(attempt, failureClass, retryAfter)
-	nextRetry := queueDeadline(time.Now().Add(backoff))
-
+// An operator retry of a terminal row (attempt == 0 on failed/dlq) resets its
+// attempt budget, clears any destination rate-limit cooldown, and wakes the
+// worker immediately. Already-acknowledged and active in-flight rows are kept
+// intact.
+func (nq *NotificationQueue) scheduleRetryAt(id string, attempt int, nextRetry time.Time, errorMsg string, notifyHealth bool) error {
 	nq.mu.Lock()
 
-	links, err := nq.readNotificationLinksNoLock(id)
+	var (
+		currentStatus string
+		rowType       string
+		rawConfig     []byte
+		rawLinks      string
+	)
+	if err := nq.db.QueryRow(
+		`SELECT status, type, config, operational_links FROM notification_queue WHERE id = ?`,
+		id,
+	).Scan(&currentStatus, &rowType, &rawConfig, &rawLinks); err != nil {
+		nq.mu.Unlock()
+		if err == sql.ErrNoRows {
+			return fmt.Errorf("notification not found: %s", id)
+		}
+		return fmt.Errorf("read notification for retry: %w", err)
+	}
+	ack, err := nq.providerAcknowledgedAtLocked(id)
 	if err != nil {
 		nq.mu.Unlock()
 		return err
 	}
-	links = transitionNotificationLinks(
-		links,
-		operationaltrust.NotificationRetrying,
-		time.Now(),
-	)
+	if ack != nil ||
+		currentStatus == string(QueueStatusCancelled) ||
+		currentStatus == string(QueueStatusSent) ||
+		(attempt == 0 && currentStatus == string(QueueStatusSending) && nq.processingNotifications[id] != nil) {
+		nq.mu.Unlock()
+		return fmt.Errorf("notification %s is no longer eligible for retry", id)
+	}
+	var links []operationaltrust.NotificationLink
+	if err := json.Unmarshal([]byte(rawLinks), &links); err != nil {
+		nq.mu.Unlock()
+		return fmt.Errorf("unmarshal notification links: %w", err)
+	}
+	now := time.Now()
+	links = transitionNotificationLinks(links, operationaltrust.NotificationRetrying, now)
 	linksJSON, err := json.Marshal(links)
 	if err != nil {
 		nq.mu.Unlock()
 		return fmt.Errorf("marshal notification links for retry: %w", err)
 	}
-	query := `
-		UPDATE notification_queue
-		SET status = 'pending', next_retry_at = ?, last_attempt = ?,
-		    operational_links = ?, completed_at = NULL, last_error = NULLIF(?, '')
-		WHERE id = ? AND status IN ('pending', 'sending', 'failed', 'dlq')
-	`
 
-	result, err := nq.db.Exec(
-		query,
-		nextRetry.Unix(),
-		time.Now().Unix(),
-		string(linksJSON),
-		errorMsg,
-		id,
-	)
-	if err != nil {
-		nq.mu.Unlock()
-		return fmt.Errorf("failed to schedule retry: %w", err)
+	terminalReset := attempt == 0 && (currentStatus == string(QueueStatusFailed) || currentStatus == string(QueueStatusDLQ))
+	var affected int64
+	if terminalReset {
+		nextRetry = now
+		rateKey := rateLimitFor(destinationWorkerKey(&QueuedNotification{Type: rowType, Config: rawConfig}))
+		tx, txErr := nq.db.Begin()
+		if txErr != nil {
+			nq.mu.Unlock()
+			return fmt.Errorf("begin manual retry: %w", txErr)
+		}
+		result, execErr := tx.Exec(`
+			UPDATE notification_queue
+			SET status = 'pending', attempts = 0, last_attempt = NULL,
+			    last_error = NULL, next_retry_at = ?, completed_at = NULL,
+			    operational_links = ?
+			WHERE id = ? AND status IN ('failed', 'dlq')
+			  AND NOT EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id = notification_queue.id AND a.success = 1)
+		`, now.Unix(), string(linksJSON), id)
+		if execErr == nil {
+			affected, execErr = result.RowsAffected()
+		}
+		if execErr == nil && affected > 0 {
+			_, execErr = tx.Exec(`DELETE FROM notification_rate_limits WHERE destination_hash = ?`, rateKey[:])
+		}
+		if execErr != nil {
+			_ = tx.Rollback()
+			nq.mu.Unlock()
+			return fmt.Errorf("failed to schedule retry: %w", execErr)
+		}
+		if commitErr := tx.Commit(); commitErr != nil {
+			nq.mu.Unlock()
+			return fmt.Errorf("commit manual retry: %w", commitErr)
+		}
+		if affected > 0 {
+			delete(nq.destinationRateLimits, rateKey)
+		}
+	} else {
+		// The retry now owns this deadline. A later schedule edit may
+		// release a quiet hold, but cannot shorten a provider's wait.
+		result, execErr := nq.db.Exec(`
+			UPDATE notification_queue
+			SET status = 'pending', next_retry_at = ?, last_attempt = ?,
+			    method = CASE WHEN method = ? THEN '' ELSE method END,
+			    operational_links = ?, completed_at = NULL, last_error = NULLIF(?, '')
+			WHERE id = ? AND status IN ('pending', 'sending', 'failed', 'dlq')
+			  AND NOT EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id = notification_queue.id AND a.success = 1)
+		`, nextRetry.Unix(), now.Unix(), quietHoursReplayMethod, string(linksJSON), errorMsg, id)
+		if execErr != nil {
+			nq.mu.Unlock()
+			return fmt.Errorf("failed to schedule retry: %w", execErr)
+		}
+		affected, err = result.RowsAffected()
+		if err != nil {
+			nq.mu.Unlock()
+			return fmt.Errorf("read scheduled retry result: %w", err)
+		}
 	}
-	affected, err := result.RowsAffected()
 	nq.mu.Unlock()
-	if err != nil {
-		return fmt.Errorf("read scheduled retry result: %w", err)
-	}
 	if affected == 0 {
 		return fmt.Errorf("notification %s is no longer eligible for retry", id)
+	}
+	if terminalReset {
+		nq.wake()
 	}
 
 	log.Debug().
 		Str("id", id).
 		Int("attempt", attempt).
-		Dur("backoff", backoff).
 		Time("nextRetry", nextRetry).
 		Msg("notification retry scheduled")
 
@@ -1540,10 +1636,7 @@ func (nq *NotificationQueue) replayRecoverableDeadLettersForDestination(notif *Q
 		return dropped + retired, err
 	}
 	if replayed > 0 {
-		select {
-		case nq.notifyChan <- struct{}{}:
-		default:
-		}
+		nq.wake()
 		log.Info().
 			Str("component", "notification_queue").
 			Str("action", "auto_replay_dlq_on_recovery").
@@ -1555,11 +1648,15 @@ func (nq *NotificationQueue) replayRecoverableDeadLettersForDestination(notif *Q
 	return replayed + dropped + retired, nil
 }
 
-func (nq *NotificationQueue) replayRecoverableDeadLettersForDestinationNoLock(triggerID, baseType, rawConfig string) (replayed, retired int, err error) {
-	now := time.Now()
-	if nq.now != nil {
-		now = nq.now()
+func (nq *NotificationQueue) currentTime() time.Time {
+	if nq != nil && nq.now != nil {
+		return nq.now()
 	}
+	return time.Now()
+}
+
+func (nq *NotificationQueue) replayRecoverableDeadLettersForDestinationNoLock(triggerID, baseType, rawConfig string) (replayed, retired int, err error) {
+	now := nq.currentTime()
 	destinationKey := baseType + "\x00" + rawConfig
 	if nq.lastAutoReplay != nil {
 		if lastAt, ok := nq.lastAutoReplay[destinationKey]; ok && now.Sub(lastAt) < autoReplayDLQCooldown {
@@ -1771,7 +1868,7 @@ func (nq *NotificationQueue) resolveTerminalFailures(retry bool) (int, error) {
 
 func (nq *NotificationQueue) resolveTerminalFailuresNoLock(retry bool) (int, error) {
 	rows, err := nq.db.Query(`
-		SELECT id, operational_links
+		SELECT id, operational_links, type, config
 		FROM notification_queue
 		WHERE status IN ('failed', 'dlq') AND NOT EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1)
 		ORDER BY completed_at, id
@@ -1784,9 +1881,11 @@ func (nq *NotificationQueue) resolveTerminalFailuresNoLock(retry bool) (int, err
 		links []operationaltrust.NotificationLink
 	}
 	terminal := make([]terminalNotification, 0)
+	release := make(map[rateLimitID]struct{})
 	for rows.Next() {
-		var id, rawLinks string
-		if err := rows.Scan(&id, &rawLinks); err != nil {
+		var id, rawLinks, queueType string
+		var config []byte
+		if err := rows.Scan(&id, &rawLinks, &queueType, &config); err != nil {
 			_ = rows.Close()
 			return 0, fmt.Errorf("scan retained terminal notification: %w", err)
 		}
@@ -1794,6 +1893,12 @@ func (nq *NotificationQueue) resolveTerminalFailuresNoLock(retry bool) (int, err
 		if err := json.Unmarshal([]byte(rawLinks), &links); err != nil {
 			_ = rows.Close()
 			return 0, fmt.Errorf("decode retained terminal notification links: %w", err)
+		}
+		if retry && len(nq.destinationRateLimits) > 0 {
+			key := rateLimitFor(destinationWorkerKey(&QueuedNotification{Type: queueType, Config: config}))
+			if _, waiting := nq.destinationRateLimits[key]; waiting {
+				release[key] = struct{}{}
+			}
 		}
 		terminal = append(terminal, terminalNotification{id: id, links: links})
 	}
@@ -1850,14 +1955,21 @@ func (nq *NotificationQueue) resolveTerminalFailuresNoLock(retry bool) (int, err
 			affected += int(count)
 		}
 	}
+	// Retry is an override for these destinations only. Commit it with the
+	// rows so a failed operator action cannot lift an unrelated wait.
+	for key := range release {
+		if _, err := tx.Exec("DELETE FROM notification_rate_limits WHERE destination_hash = ?", key[:]); err != nil {
+			return 0, fmt.Errorf("clear retried notification rate limit: %w", err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("commit terminal notification recovery: %w", err)
 	}
+	for key := range release {
+		delete(nq.destinationRateLimits, key)
+	}
 	if retry && affected > 0 {
-		select {
-		case nq.notifyChan <- struct{}{}:
-		default:
-		}
+		nq.wake()
 	}
 	return affected, nil
 }
@@ -2145,6 +2257,7 @@ func (nq *NotificationQueue) processQueue() {
 		case <-nq.stopChan:
 			return
 		case <-nq.processorTicker.C:
+			nq.recheckReadings(time.Now())
 			nq.startDeliveries()
 		case <-nq.notifyChan:
 			// Process immediately when notified
@@ -2160,10 +2273,7 @@ func (nq *NotificationQueue) SetProcessor(processor func(*QueuedNotification) er
 	nq.mu.Unlock()
 
 	if processor != nil {
-		select {
-		case nq.notifyChan <- struct{}{}:
-		default:
-		}
+		nq.wake()
 	}
 }
 
@@ -2201,7 +2311,7 @@ func (nq *NotificationQueue) revalidatePendingOccurrences(notif *QueuedNotificat
 			policyErr = nq.reopenReceiptOccurrence(snapshot.ID, snapshot.StartTime, notif.ID)
 		} else if lifecycleProvider != nil {
 			state := lifecycleProvider(snapshot.ID, snapshot.StartTime)
-			resolved, _, dispositionErr := receiptDisposition(snapshot)
+			resolved, dispositionErr := receiptDisposition(snapshot)
 			// An admitted legacy recovery can have unreadable optional disposition
 			// metadata. That is not a storage outage or evidence of reactivation.
 			// Positive current Active authority still cancels it; otherwise retain
@@ -2276,7 +2386,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 		if err := nq.deferSettlement(notif, false); err != nil {
 			log.Error().Err(err).Msg("Failed to defer unreadable provider acknowledgement")
 		}
-		nq.notifyDeliveryHealthChanged()
+		healthChanged = true
 		return
 	}
 	notif.ProviderAcceptedAt = ack
@@ -2284,14 +2394,10 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 	// lifecycle callbacks that cancel queued work. The returned evaluator is
 	// immutable and must not acquire any owner locks.
 	nq.mu.RLock()
-	policyProvider := nq.quietHoursPolicy
 	lifecycleProvider := nq.occurrenceLifecycle
 	nq.mu.RUnlock()
-	var quietHoursPolicy func(*alerts.Alert, time.Time) *time.Time
-	if policyProvider != nil {
-		quietHoursPolicy = policyProvider()
-	}
-	quietHoursPolicy = nq.withAlertHold(notif, quietHoursPolicy)
+	schedule := nq.quietHoursSnapshot()
+	nq.withAlertHold(notif, &schedule)
 	if notif.ProviderAcceptedAt == nil {
 		ready, policyErr := nq.revalidatePendingOccurrences(notif, lifecycleProvider)
 		if policyErr != nil {
@@ -2314,7 +2420,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 			if deferErr := nq.deferSettlement(notif, false); deferErr != nil {
 				log.Error().Err(deferErr).Msg("Failed to retain unreadable accepted occurrence facts")
 			}
-			nq.notifyDeliveryHealthChanged()
+			healthChanged = true
 			return
 		}
 		nq.mu.Lock()
@@ -2337,8 +2443,8 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 			return
 		}
 	}
-	if quietHoursPolicy != nil && notif.ProviderAcceptedAt == nil {
-		ready, err := nq.prepareQuietHoursDelivery(notif, quietHoursPolicy)
+	if (schedule.policy != nil || len(schedule.holds) > 0) && notif.ProviderAcceptedAt == nil {
+		ready, err := nq.prepareQuietHoursDelivery(notif, schedule)
 		if err != nil {
 			log.Error().Err(err).Str("id", notif.ID).Msg("Failed to revalidate queued quiet-hours delivery")
 		}
@@ -2440,6 +2546,11 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 	}
 
 	if success {
+		if !alreadyAccepted {
+			if clearErr := nq.clearDestinationRateLimit(destinationWorkerKey(notif)); clearErr != nil {
+				log.Error().Err(clearErr).Msg("Failed to clear notification rate limit after delivery")
+			}
+		}
 		// Mark as sent
 		if err := nq.UpdateStatus(notif.ID, QueueStatusSent, ""); err != nil {
 			log.Error().
@@ -2477,6 +2588,14 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 			Int("maxAttempts", notif.MaxAttempts).
 			Msg("Notification sent successfully")
 	} else {
+		retryAfter, _ := RetryAfterFromError(err)
+		backoff := calculateBackoffForRetry(notif.Attempts, failureClass, retryAfter)
+		nextRetry := queueDeadline(time.Now().Add(backoff))
+		if notif.ProviderAcceptedAt == nil && failureClass == NotificationFailureRateLimited {
+			if saveErr := nq.noteDestinationRateLimit(destinationWorkerKey(notif), nextRetry); saveErr != nil {
+				log.Error().Err(saveErr).Msg("Failed to save notification rate limit for restart")
+			}
+		}
 		// Check if we should retry or move to DLQ. A deterministic failure
 		// class is dead-lettered on the spot: retrying an authentication,
 		// configuration, or rejection verdict cannot change the answer, and
@@ -2545,9 +2664,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 					Msg("notification moved to DLQ")
 			}
 		} else {
-			// Schedule retry, honoring any bounded server Retry-After hint.
-			retryAfter, _ := RetryAfterFromError(err)
-			if retryErr := nq.scheduleRetryWithHint(notif.ID, notif.Attempts, failureClass, retryAfter, errorMsg, false); retryErr != nil {
+			if retryErr := nq.scheduleRetryAt(notif.ID, notif.Attempts, nextRetry, errorMsg, false); retryErr != nil {
 				log.Error().
 					Err(retryErr).
 					Str("component", "notification_queue").
@@ -2662,7 +2779,11 @@ func (nq *NotificationQueue) performCleanup() {
 		log.Error().Msg("Failed to expire notification rehearsal evidence")
 	}
 	nq.cleanupDeliveryReceipts()
+	if err := nq.cleanupDestinationRateLimits(); err != nil {
+		log.Error().Err(err).Msg("Failed to remove expired notification rate limits")
+	}
 	var diagnostics []func()
+	healthChanged := false
 	nq.mu.Lock()
 
 	// Keep completed/failed for 7 days, DLQ for 30 days
@@ -2699,6 +2820,7 @@ func (nq *NotificationQueue) performCleanup() {
 		})
 	} else {
 		if rows, _ := result.RowsAffected(); rows > 0 {
+			healthChanged = true
 			deletedRows := rows
 			diagnostics = append(diagnostics, func() {
 				log.Info().
@@ -2741,6 +2863,7 @@ func (nq *NotificationQueue) performCleanup() {
 		})
 	} else {
 		if rows, _ := result.RowsAffected(); rows > 0 {
+			healthChanged = true
 			deletedRows := rows
 			diagnostics = append(diagnostics, func() {
 				log.Info().
@@ -2782,6 +2905,9 @@ func (nq *NotificationQueue) performCleanup() {
 	}
 	nq.mu.Unlock()
 
+	if healthChanged {
+		nq.notifyDeliveryHealthChanged()
+	}
 	for _, logDiagnostic := range diagnostics {
 		logDiagnostic()
 	}
@@ -3189,6 +3315,7 @@ func (nq *NotificationQueue) CancelByTypes(types []string, reason string) error 
 	defer func() {
 		nq.mu.Unlock()
 		if cancelledCount > 0 {
+			nq.notifyDeliveryHealthChanged()
 			log.Info().
 				Str("component", "notification_queue").
 				Str("action", "cancel_types").
@@ -3207,7 +3334,7 @@ func (nq *NotificationQueue) CancelByTypes(types []string, reason string) error 
 	}
 
 	query := fmt.Sprintf(`
-		SELECT id
+		SELECT id, status
 		FROM notification_queue
 		WHERE status IN ('pending', 'sending') AND NOT EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1)
 		  AND type IN (%s)
@@ -3219,10 +3346,13 @@ func (nq *NotificationQueue) CancelByTypes(types []string, reason string) error 
 	}
 	var notificationIDs []string
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var id, status string
+		if err := rows.Scan(&id, &status); err != nil {
 			_ = rows.Close()
 			return fmt.Errorf("scan notification by type: %w", err)
+		}
+		if _, owned := nq.processingNotifications[id]; owned && status == string(QueueStatusSending) {
+			continue
 		}
 		notificationIDs = append(notificationIDs, id)
 	}

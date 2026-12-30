@@ -200,54 +200,55 @@ func (l *notificationLifecycle) close() {
 
 // NotificationManager handles sending notifications
 type NotificationManager struct {
-	mu                    sync.RWMutex
-	destinationMu         sync.Mutex // Serialize destination generations without holding mu across storage.
-	destinationRevision   uint64
-	stopOnce              sync.Once
-	cleanupWG             sync.WaitGroup
-	lifecycle             notificationLifecycle // Admission and shutdown ownership of queue and direct delivery work
-	emailConfig           EmailConfig
-	emailManager          *EnhancedEmailManager // Shared email manager for rate limiting
-	testEmailRetryDelay   *int                  // Optional test-only RetryDelay override; nil preserves production default
-	webhooks              []WebhookConfig
-	appriseConfig         AppriseConfig
-	enabled               bool
-	configurationError    error // Sticky bootstrap hold; restore files and reconstruct the owner.
-	cooldown              time.Duration
-	deliveryCooldown      map[string]notificationRecord
-	initialTarget         notificationDeliveryTarget
-	notifyOnResolve       bool
-	lastNotified          map[string]notificationRecord
-	deliveryReceipts      map[string]struct{}
-	deliveryReceiptLevels map[string]alerts.AlertLevel
-	unsavedReceipts       map[string]unsavedReceipt
-	groupWindow           time.Duration
-	groupingEnabled       bool
-	pendingAlerts         []*alerts.Alert
-	pendingAlertIndex     map[pendingFiringOccurrence]int
-	groupTimer            *time.Timer
-	groupDeadline         time.Time // First admission fixes this window; shutdown must not restart or shorten it
-	pendingResolved       []*alerts.Alert
-	resolvedGroupTimer    *time.Timer
-	groupByNode           bool
-	publicURL             string // Full URL to access Pulse
-	groupByGuest          bool
-	webhookHistory        []WebhookDelivery            // Keep last 100 webhook deliveries for debugging
-	webhookRateLimits     map[string]*webhookRateLimit // Track rate limits per webhook URL
-	webhookRateMu         sync.Mutex                   // Separate mutex for webhook rate limiting
-	webhookRateCleanup    time.Time                    // Last cleanup time for webhook rate limit entries
-	appriseExec           appriseExecFunc
-	queue                 *NotificationQueue // Persistent notification queue
-	occurrenceLifecycle   func(string, time.Time) alerts.NotificationOccurrenceLifecycle
-	tenantID              string                                          // Tenant identity stamped into webhook payloads (env default)
-	tenantName            string                                          // Tenant display name stamped into webhook payloads (env default)
-	tenantResolver        func() (id string, name string)                 // Org-backed tenant identity override (multi-tenant)
-	webhookClient         *http.Client                                    // Shared HTTP client for webhooks
-	stopCleanup           chan struct{}                                   // Signal to stop cleanup goroutine
-	cleanupDone           chan struct{}                                   // Signals cleanup goroutine exit during shutdown
-	allowedPrivateNets    []*net.IPNet                                    // Parsed CIDR ranges allowed for private webhook targets
-	allowedPrivateMu      sync.RWMutex                                    // Protects allowedPrivateNets
-	resolveWebhookIPs     func(context.Context, string) ([]net.IP, error) // Test seam; nil uses the context-aware default resolver
+	mu                      sync.RWMutex
+	destinationMu           sync.Mutex // Serialize destination generations without holding mu across storage.
+	destinationRevision     uint64
+	stopOnce                sync.Once
+	cleanupWG               sync.WaitGroup
+	lifecycle               notificationLifecycle // Admission and shutdown ownership of queue and direct delivery work
+	emailConfig             EmailConfig
+	emailManager            *EnhancedEmailManager // Shared email manager for rate limiting
+	testEmailRetryDelay     *int                  // Optional test-only RetryDelay override; nil preserves production default
+	webhooks                []WebhookConfig
+	appriseConfig           AppriseConfig
+	enabled                 bool
+	configurationError      error // Sticky bootstrap hold; restore files and reconstruct the owner.
+	cooldown                time.Duration
+	deliveryCooldown        map[string]notificationRecord
+	initialTarget           notificationDeliveryTarget
+	notifyOnResolve         bool
+	notifyOnResolveDisabled bool // Set only by SetNotifyOnResolve(false) so raw test literals keep default queued recovery delivery.
+	lastNotified            map[string]notificationRecord
+	deliveryReceipts        map[string]struct{}
+	deliveryReceiptLevels   map[string]alerts.AlertLevel
+	unsavedReceipts         map[string]unsavedReceipt
+	groupWindow             time.Duration
+	groupingEnabled         bool
+	pendingAlerts           []*alerts.Alert
+	pendingAlertIndex       map[pendingFiringOccurrence]int
+	groupTimer              *time.Timer
+	groupDeadline           time.Time // First admission fixes this window; shutdown must not restart or shorten it
+	pendingResolved         []*alerts.Alert
+	resolvedGroupTimer      *time.Timer
+	groupByNode             bool
+	publicURL               string // Full URL to access Pulse
+	groupByGuest            bool
+	webhookHistory          []WebhookDelivery            // Keep last 100 webhook deliveries for debugging
+	webhookRateLimits       map[string]*webhookRateLimit // Track rate limits per webhook URL
+	webhookRateMu           sync.Mutex                   // Separate mutex for webhook rate limiting
+	webhookRateCleanup      time.Time                    // Last cleanup time for webhook rate limit entries
+	appriseExec             appriseExecFunc
+	queue                   *NotificationQueue // Persistent notification queue
+	occurrenceLifecycle     func(string, time.Time) alerts.NotificationOccurrenceLifecycle
+	tenantID                string                                          // Tenant identity stamped into webhook payloads (env default)
+	tenantName              string                                          // Tenant display name stamped into webhook payloads (env default)
+	tenantResolver          func() (id string, name string)                 // Org-backed tenant identity override (multi-tenant)
+	webhookClient           *http.Client                                    // Shared HTTP client for webhooks
+	stopCleanup             chan struct{}                                   // Signal to stop cleanup goroutine
+	cleanupDone             chan struct{}                                   // Signals cleanup goroutine exit during shutdown
+	allowedPrivateNets      []*net.IPNet                                    // Parsed CIDR ranges allowed for private webhook targets
+	allowedPrivateMu        sync.RWMutex                                    // Protects allowedPrivateNets
+	resolveWebhookIPs       func(context.Context, string) ([]net.IP, error) // Test seam; nil uses the context-aware default resolver
 }
 
 type webhookHTTPResult struct {
@@ -400,6 +401,7 @@ func (n *NotificationManager) startQueueProcessing(complete bool) error {
 	queue := n.queue
 	n.mu.RUnlock()
 	if queue != nil {
+		queue.restoreReadingWatches()
 		queue.SetProcessor(n.ProcessQueuedNotification)
 	}
 	n.restorePendingFiring()
@@ -468,7 +470,7 @@ func (n *NotificationManager) SetQuietHoursPolicyProvider(provider func() func(*
 // SetAlertHoldProvider binds queued delivery to the alert owner's view of one
 // alert: whether a message about it has to wait although the schedule lets it
 // through. The queue calls it without holding any lock.
-func (n *NotificationManager) SetAlertHoldProvider(provider func(alert *alerts.Alert, resolved bool) bool) {
+func (n *NotificationManager) SetAlertHoldProvider(provider func(alert *alerts.Alert, resolved bool) alerts.NotificationHold) {
 	n.mu.RLock()
 	queue := n.queue
 	n.mu.RUnlock()
@@ -555,19 +557,11 @@ func (n *NotificationManager) SetEmailConfig(config EmailConfig) error {
 		newKey = ""
 	}
 
-	// Recreate email manager with new config to preserve rate limiting state
-	rateLimit := effectiveEmailRateLimit(config.RateLimit)
-	providerConfig := EmailProviderConfig{
-		EmailConfig:   config,
-		Provider:      "",
-		MaxRetries:    3,
-		RetryDelay:    5,
-		RateLimit:     rateLimit,
-		StartTLS:      config.StartTLS,
-		SkipTLSVerify: false,
-		AuthRequired:  config.Username != "" && config.Password != "",
+	// Recreate email manager with new config, preserving rate-limit state when SMTP transport is unchanged.
+	preparedManager := NewEnhancedEmailManager(emailProviderConfigFor(config, config.To, 3, 5))
+	if emailDeliveryTransportMatches(n.emailManager, config) {
+		preparedManager.rateLimit = n.emailManager.rateLimit
 	}
-	preparedManager := NewEnhancedEmailManager(providerConfig)
 	var queue *NotificationQueue
 	if !config.Enabled && n.queue != nil {
 		queue = n.queue
@@ -657,6 +651,7 @@ func (n *NotificationManager) SetNotifyOnResolve(enabled bool) {
 	n.mu.Lock()
 	was := n.notifyOnResolve
 	n.notifyOnResolve = enabled
+	n.notifyOnResolveDisabled = !enabled
 	var queue *NotificationQueue
 	if !enabled {
 		n.takePendingResolvedLocked()
@@ -708,6 +703,12 @@ func (n *NotificationManager) GetNotifyOnResolve() bool {
 	return n.notifyOnResolve
 }
 
+func (n *NotificationManager) recoveryDeliveryDisabled() bool {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	return n.notifyOnResolveDisabled
+}
+
 // SetGroupingWindow updates the grouping window duration
 func (n *NotificationManager) SetGroupingWindow(seconds int) {
 	if seconds < 0 {
@@ -741,31 +742,25 @@ func (n *NotificationManager) SetGroupingConfig(enabled bool, seconds int, byNod
 	var appriseConfig AppriseConfig
 	var initialTarget notificationDeliveryTarget
 	var queue *NotificationQueue
-	taken := n.queue.lastPendingFiring()
-	if (!enabled || seconds == 0) && n.lifecycle.accepting() {
-		resolved = n.takePendingResolvedLocked()
+	var taken int64
+	admitted := false
+	if !enabled || seconds == 0 {
 		// Only a live manager may flush to delivery; Stop checkpoints any
 		// remaining buffer without bypassing its deadline.
-		if len(n.pendingAlerts) > 0 && n.lifecycle.admit() {
-			pending = append(pending, n.pendingAlerts...)
+		admitted = n.lifecycle.admit()
+		if admitted {
+			resolved = n.takePendingResolvedLocked()
+			pending, taken = n.takePendingFiringLocked()
+			emailConfig = copyEmailConfig(n.emailConfig)
+			webhooks = copyWebhookConfigs(n.webhooks)
+			appriseConfig = copyAppriseConfig(n.appriseConfig)
+			initialTarget = n.initialTarget
+			queue = n.queue
 		}
-		clear(n.pendingAlerts)
-		n.pendingAlerts = n.pendingAlerts[:0]
-		n.pendingAlertIndex = nil
-		if n.groupTimer != nil {
-			n.groupTimer.Stop()
-			n.groupTimer = nil
-			n.groupDeadline = time.Time{}
-		}
-		emailConfig = copyEmailConfig(n.emailConfig)
-		webhooks = copyWebhookConfigs(n.webhooks)
-		appriseConfig = copyAppriseConfig(n.appriseConfig)
-		initialTarget = n.initialTarget
-		queue = n.queue
 	}
 	n.mu.Unlock()
 	n.destinationMu.Unlock()
-	if len(pending) > 0 {
+	if admitted {
 		defer n.lifecycle.release()
 	}
 
@@ -775,7 +770,9 @@ func (n *NotificationManager) SetGroupingConfig(enabled bool, seconds int, byNod
 	for _, alert := range pending {
 		n.dispatchFiringAlerts(emailConfig, webhooks, appriseConfig, []*alerts.Alert{alert}, initialTarget, nil, queue)
 	}
-	queue.forgetPendingFiring(pending, taken)
+	if len(pending) > 0 {
+		queue.forgetPendingFiring(pending, taken)
+	}
 
 	log.Info().
 		Bool("enabled", enabled).
@@ -934,14 +931,7 @@ func (n *NotificationManager) SetEnabled(enabled bool) {
 	resumeAt := time.Now().Add(n.groupWindow + resumedFiringDelay)
 	if !enabled && queue == nil {
 		n.takePendingResolvedLocked()
-		clear(n.pendingAlerts)
-		n.pendingAlerts = n.pendingAlerts[:0]
-		n.pendingAlertIndex = nil
-		if n.groupTimer != nil {
-			n.groupTimer.Stop()
-			n.groupTimer = nil
-			n.groupDeadline = time.Time{}
-		}
+		n.takePendingFiringLocked()
 	}
 	n.mu.Unlock()
 
@@ -1070,17 +1060,18 @@ func (n *NotificationManager) SendTestNotification(method string) error {
 
 	switch method {
 	case "email":
+		emailConfig := n.GetEmailConfig()
 		log.Info().
-			Bool("enabled", n.emailConfig.Enabled).
-			Str("smtp", n.emailConfig.SMTPHost).
-			Int("port", n.emailConfig.SMTPPort).
-			Str("from", n.emailConfig.From).
-			Int("toCount", len(n.emailConfig.To)).
+			Bool("enabled", emailConfig.Enabled).
+			Str("smtp", emailConfig.SMTPHost).
+			Int("port", emailConfig.SMTPPort).
+			Str("from", emailConfig.From).
+			Int("toCount", len(emailConfig.To)).
 			Msg("testing email notification")
-		if !n.emailConfig.Enabled {
+		if !emailConfig.Enabled {
 			return fmt.Errorf("email notifications are not enabled")
 		}
-		return n.sendSingleEmailWithError(testAlert, n.emailConfig)
+		return n.sendSingleEmailWithError(testAlert, emailConfig)
 	case "webhook":
 		n.mu.RLock()
 		if len(n.webhooks) == 0 {
@@ -1092,7 +1083,7 @@ func (n *NotificationManager) SendTestNotification(method string) error {
 		for _, webhook := range n.webhooks {
 			if webhook.Enabled {
 				// Copy webhook to avoid race condition
-				webhookCopy := webhook
+				webhookCopy := copyWebhookConfig(webhook)
 				webhookToTest = &webhookCopy
 				break
 			}
@@ -1104,9 +1095,7 @@ func (n *NotificationManager) SendTestNotification(method string) error {
 		}
 		return n.SendTestWebhook(*webhookToTest)
 	case "apprise":
-		n.mu.RLock()
-		appriseConfig := n.appriseConfig
-		n.mu.RUnlock()
+		appriseConfig := n.GetAppriseConfig()
 
 		log.Info().
 			Bool("enabled", appriseConfig.Enabled).
@@ -1160,7 +1149,7 @@ func (n *NotificationManager) SendTestWebhook(webhook WebhookConfig) error {
 func (n *NotificationManager) SendTestNotificationWithConfig(method string, config *EmailConfig, nodeInfo *TestNodeInfo) error {
 	// Use actual node info if provided, otherwise use defaults
 	nodeName := "test-node"
-	instanceURL := n.publicURL
+	instanceURL := n.GetPublicURL()
 	if instanceURL == "" {
 		instanceURL = "https://proxmox.local:8006"
 	}
@@ -1297,21 +1286,30 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 		Int("alertCount", len(notif.Alerts)).
 		Msg("processing queued notification")
 
-	var (
-		err          error
-		deliveredJob notificationDeliveryJob
-	)
-	if notif.ProviderAcceptedAt == nil && !n.IsEnabled() {
-		return errNotificationDeliveryPaused
+	if notif.ProviderAcceptedAt == nil {
+		if !n.IsEnabled() {
+			return errNotificationDeliveryPaused
+		}
+		if event == eventResolved && n.recoveryDeliveryDisabled() {
+			return ErrNotificationDeliverySkipped
+		}
+	}
+	deliveredJob := notificationDeliveryJob{
+		QueueID:           notif.ID,
+		Type:              baseType,
+		ReceiptEpoch:      queuedReceiptEpoch(notif),
+		ReceiptEpochBound: notif.ReceiptEpoch != nil,
+		Event:             event,
+		Alerts:            notif.Alerts,
+		ResolvedAt:        resolvedTimeFromAlerts(notif.Alerts),
 	}
 	switch baseType {
 	case "email":
 		var emailConfig EmailConfig
-		if err = json.Unmarshal(notif.Config, &emailConfig); err != nil {
+		if err := json.Unmarshal(notif.Config, &emailConfig); err != nil {
 			return failNotificationConfiguration("failed to unmarshal email config", err)
 		}
-		currentEmailConfig := n.GetEmailConfig()
-		if notif.ProviderAcceptedAt == nil && (!currentEmailConfig.Enabled) {
+		if notif.ProviderAcceptedAt == nil && !n.GetEmailConfig().Enabled {
 			log.Info().
 				Str("notificationID", notif.ID).
 				Str("type", baseType).
@@ -1319,26 +1317,14 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 				Msg("skipping queued email notification because email delivery is disabled")
 			return ErrNotificationDeliverySkipped
 		}
-		deliveredJob = notificationDeliveryJob{
-			QueueID:      notif.ID,
-			Type:         "email",
-			ReceiptEpoch: queuedReceiptEpoch(notif), ReceiptEpochBound: notif.ReceiptEpoch != nil,
-			Event:       event,
-			Alerts:      notif.Alerts,
-			ResolvedAt:  resolvedTimeFromAlerts(notif.Alerts),
-			EmailConfig: &emailConfig,
-		}
-		deliveredJob, err = n.prepareQueuedReceiptEpoch(notif, deliveredJob)
-		if err == nil {
-			err = n.deliverQueuedNotificationJob(notif, deliveredJob)
-		}
+		deliveredJob.EmailConfig = &emailConfig
 
 	case "webhook":
 		var webhookConfig WebhookConfig
-		if err = json.Unmarshal(notif.Config, &webhookConfig); err != nil {
+		if err := json.Unmarshal(notif.Config, &webhookConfig); err != nil {
 			return failNotificationConfiguration("failed to unmarshal webhook config", err)
 		}
-		if notif.ProviderAcceptedAt == nil && (!n.isQueuedWebhookStillEnabled(webhookConfig)) {
+		if notif.ProviderAcceptedAt == nil && !n.isQueuedWebhookStillEnabled(webhookConfig) {
 			log.Info().
 				Str("notificationID", notif.ID).
 				Str("type", baseType).
@@ -1347,27 +1333,14 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 				Msg("skipping queued webhook notification because delivery is disabled")
 			return ErrNotificationDeliverySkipped
 		}
-		deliveredJob = notificationDeliveryJob{
-			QueueID:      notif.ID,
-			Type:         "webhook",
-			ReceiptEpoch: queuedReceiptEpoch(notif), ReceiptEpochBound: notif.ReceiptEpoch != nil,
-			Event:         event,
-			Alerts:        notif.Alerts,
-			ResolvedAt:    resolvedTimeFromAlerts(notif.Alerts),
-			WebhookConfig: &webhookConfig,
-		}
-		deliveredJob, err = n.prepareQueuedReceiptEpoch(notif, deliveredJob)
-		if err == nil {
-			err = n.deliverQueuedNotificationJob(notif, deliveredJob)
-		}
+		deliveredJob.WebhookConfig = &webhookConfig
 
 	case "apprise":
 		var appriseConfig AppriseConfig
-		if err = json.Unmarshal(notif.Config, &appriseConfig); err != nil {
+		if err := json.Unmarshal(notif.Config, &appriseConfig); err != nil {
 			return failNotificationConfiguration("failed to unmarshal apprise config", err)
 		}
-		currentAppriseConfig := n.GetAppriseConfig()
-		if notif.ProviderAcceptedAt == nil && (!currentAppriseConfig.Enabled) {
+		if notif.ProviderAcceptedAt == nil && !n.GetAppriseConfig().Enabled {
 			log.Info().
 				Str("notificationID", notif.ID).
 				Str("type", baseType).
@@ -1375,22 +1348,15 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 				Msg("skipping queued Apprise notification because delivery is disabled")
 			return ErrNotificationDeliverySkipped
 		}
-		deliveredJob = notificationDeliveryJob{
-			QueueID:      notif.ID,
-			Type:         "apprise",
-			ReceiptEpoch: queuedReceiptEpoch(notif), ReceiptEpochBound: notif.ReceiptEpoch != nil,
-			Event:         event,
-			Alerts:        notif.Alerts,
-			ResolvedAt:    resolvedTimeFromAlerts(notif.Alerts),
-			AppriseConfig: &appriseConfig,
-		}
-		deliveredJob, err = n.prepareQueuedReceiptEpoch(notif, deliveredJob)
-		if err == nil {
-			err = n.deliverQueuedNotificationJob(notif, deliveredJob)
-		}
+		deliveredJob.AppriseConfig = &appriseConfig
 
 	default:
 		return FailfWithClass(NotificationFailureConfiguration, "unknown notification type")
+	}
+
+	deliveredJob, err := n.prepareQueuedReceiptEpoch(notif, deliveredJob)
+	if err == nil {
+		err = n.deliverQueuedNotificationJob(notif, deliveredJob)
 	}
 
 	var acknowledgementErr *notificationAcknowledgementError

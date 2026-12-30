@@ -43,10 +43,6 @@ export const COMMON_DISCOVERY_SUBNETS = [
 const DOCKER_PODMAN_SOURCE_LABEL = getSourcePlatformLabel('docker');
 
 export const DOCKER_UPDATE_ACTIONS_ENV_VAR = 'PULSE_DISABLE_DOCKER_UPDATE_ACTIONS';
-export const DOCKER_UPDATE_ACTIONS_SECTION_TITLE = `${DOCKER_PODMAN_SOURCE_LABEL} updates`;
-export const DOCKER_UPDATE_ACTIONS_SECTION_DESCRIPTION = `Control how ${DOCKER_PODMAN_SOURCE_LABEL} update actions appear across Pulse.`;
-export const DOCKER_UPDATE_ACTIONS_TOGGLE_LABEL = 'Hide update buttons';
-export const DOCKER_UPDATE_ACTIONS_TOGGLE_DESCRIPTION = `When enabled, ${DOCKER_PODMAN_SOURCE_LABEL} "Update" actions are hidden across Pulse. Update detection still runs, so available updates remain visible.`;
 
 const PVE_POLLING_PRESET_LABEL_KEYS = {
   10: 'settings.general.monitoringCadence.preset.realtime',
@@ -134,6 +130,7 @@ export function getGuestDockerDiscoveryPresentation(locale?: SupportedLocale) {
     sectionTitle: t('settings.general.guestDocker.section.title', {}, locale),
     sectionDescription: t('settings.general.guestDocker.section.description', {}, locale),
     toggleLabel: t('settings.general.guestDocker.toggle.title', {}, locale),
+    toggleSummary: t('settings.general.guestDocker.toggle.summary', {}, locale),
     toggleDescription: t('settings.general.guestDocker.toggle.description', {}, locale),
     requirementsHint: t('settings.general.guestDocker.requirements', {}, locale),
     environmentHint: t('settings.general.docker.envHint', {}, locale),

@@ -1,9 +1,10 @@
 import { A } from '@solidjs/router';
-import { Show, Suspense, createMemo, createSignal, lazy } from 'solid-js';
+import { Show, Suspense, createEffect, createMemo, createSignal, lazy, on } from 'solid-js';
 import { ResourceActionsAPI } from '@/api/resourceActions';
 import { Button } from '@/components/shared/Button';
+import { getUpdatePlanErrorMessage } from '@/components/shared/containerUpdateBadgeModel';
 import { extractHostCommandAccessContext } from '@/components/shared/hostCommandAccessContext';
-import { PATROL_PATH } from '@/routing/resourceLinks';
+import { buildPatrolWorkspacePath } from '@/features/patrol/patrolWorkspaceRouting';
 import { patrolUpdatesStore } from '@/stores/patrolUpdates';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { sessionCanWriteOrgSettings } from '@/stores/sessionSettingsCapabilities';
@@ -27,13 +28,32 @@ export function UpdateActions(props: { row: UpdateRow }) {
   const [error, setError] = createSignal('');
   const [enabling, setEnabling] = createSignal(false);
   let trigger: HTMLButtonElement | undefined;
-  const action = createMemo(() => updateAction(props.row));
-  const checking = () => action()?.name === 'check_os_updates';
-  const patrol = () => patrolUpdatesStore.forResource(props.row.id);
+  const linkedInstall = createMemo(() => {
+    const linked = props.row.linkedResource;
+    const hold = linked && patrolUpdatesStore.forResource(linked.id);
+    return hold?.installing ? hold : undefined;
+  });
+  // A separate report already shows the linked resource's decision.
+  const patrol = () =>
+    (!props.row.linkedResource?.separateReport && linkedInstall()) ||
+    patrolUpdatesStore.forResource(props.row.id);
+  const action = createMemo(() => {
+    const current = updateAction(props.row);
+    if (current?.name === 'install_os_updates' && (patrol()?.installing || linkedInstall())) return;
+    if (current?.unavailable && !current.needsCommands && current.unavailable === patrol()?.reason)
+      return;
+    return current;
+  });
+  const actionName = createMemo(() => action()?.name);
+  const checking = () => actionName() === 'check_os_updates';
+  const repeatedError = () => !!error() && error() === patrol()?.reason;
+  createEffect(on(actionName, () => setError('')));
 
   async function prepare() {
     const wanted = action();
     if (!wanted?.name || preparing()) return;
+    const from = trigger;
+    const stillOffered = () => from?.isConnected && actionName() === wanted.name;
     setPreparing(true);
     setError('');
     try {
@@ -48,13 +68,10 @@ export function UpdateActions(props: { row: UpdateRow }) {
         requestedBy: 'ui:software-updates',
       });
       if (!plan.allowed) throw new Error(plan.message || 'Pulse refused this action.');
-      openReview(await ResourceActionsAPI.getAction(plan.actionId), trigger);
+      const detail = await ResourceActionsAPI.getAction(plan.actionId);
+      if (stillOffered()) openReview(detail, from);
     } catch (cause) {
-      setError(
-        cause instanceof Error && cause.message.trim()
-          ? cause.message.trim()
-          : 'Pulse couldn’t prepare this. Try again.',
-      );
+      if (stillOffered()) setError(getUpdatePlanErrorMessage(cause));
     } finally {
       setPreparing(false);
     }
@@ -64,10 +81,17 @@ export function UpdateActions(props: { row: UpdateRow }) {
     <>
       <Show when={patrol()}>
         {(hold) => (
-          <p classList={{ 'text-muted': !hold().held }} data-prevent-toggle>
+          <p
+            classList={{ 'text-muted': !hold().held }}
+            role={repeatedError() ? 'alert' : undefined}
+            data-prevent-toggle
+          >
             {hold().detail}{' '}
-            <A href={PATROL_PATH} class="text-blue-700 hover:underline dark:text-blue-300">
-              Open Patrol
+            <A
+              href={buildPatrolWorkspacePath('protection')}
+              class="text-blue-700 hover:underline dark:text-blue-300"
+            >
+              View Patrol schedules
             </A>
           </p>
         )}
@@ -109,7 +133,7 @@ export function UpdateActions(props: { row: UpdateRow }) {
             </div>
           )}
         </Show>
-        <Show when={error()}>
+        <Show when={error() && !repeatedError()}>
           <p role="alert" class="text-red-700 dark:text-red-300">
             {error()}
           </p>

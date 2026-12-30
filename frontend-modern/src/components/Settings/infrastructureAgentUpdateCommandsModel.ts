@@ -49,6 +49,7 @@ export type InfrastructureAgentDoctorTarget = Omit<
   privilegeLabel?: string;
   safeCollector: boolean;
   safeProfileGuidance?: string;
+  safeProfileApplyBlocked?: boolean;
   actionRunnerPosture: string[];
   actionRunnerCredentialEligible: boolean;
   actionRunnerCredentialAction: 'issue' | 'rotate';
@@ -186,61 +187,6 @@ export const resolveKnownAgentCommandPlatform = (
     }
   }
   return 'linux';
-};
-
-const pushTarget = (
-  targetsByID: Map<string, InfrastructureAgentUpdateTarget>,
-  row: InfrastructureSystemRow,
-  connection?: Connection,
-  targetVersion?: string | null,
-) => {
-  if (
-    !connection ||
-    connection.type !== 'agent' ||
-    !connectionNeedsUpdate(connection, targetVersion)
-  )
-    return;
-
-  const key = connection.id;
-  if (targetsByID.has(key)) return;
-
-  targetsByID.set(key, {
-    key,
-    connection,
-    displayName: connectionDisplayName(connection),
-    contextLabel: rowContextLabel(row),
-    currentVersion: connection.agentVersion?.trim() || undefined,
-    expectedVersion: expectedVersionFor(connection, targetVersion),
-    installFlags: updateInstallFlagsForRow(row),
-  });
-};
-
-export const collectInfrastructureAgentUpdateTargets = (
-  rows: readonly InfrastructureSystemRow[],
-  targetVersion?: string | null,
-  scopedAgentIds: readonly string[] = [],
-): InfrastructureAgentUpdateTarget[] => {
-  const targetsByID = new Map<string, InfrastructureAgentUpdateTarget>();
-  const scopedAgentIDSet = new Set(
-    scopedAgentIds.map(normalizeAgentConnectionID).filter((value) => value.length > 0),
-  );
-
-  for (const row of rows) {
-    pushTarget(targetsByID, row, row.connection, targetVersion);
-    for (const connection of row.attachedConnections) {
-      pushTarget(targetsByID, row, connection, targetVersion);
-    }
-    for (const member of row.members) {
-      pushTarget(targetsByID, row, member.agentConnection, targetVersion);
-    }
-  }
-
-  return Array.from(targetsByID.values())
-    .filter(
-      (target) =>
-        scopedAgentIDSet.size === 0 || scopedAgentIDSet.has(normalizeAgentConnectionID(target.key)),
-    )
-    .sort((left, right) => left.displayName.localeCompare(right.displayName));
 };
 
 type AgentConnectionBinding = {
@@ -808,12 +754,22 @@ const actionRunnerPresentation = (
     }
   }
 
+  const safeProfileApplyBlocked = [diagnostic, connection?.agentIdentity].some((identity) =>
+    [identity?.platform, identity?.osName, identity?.osVersion].some((value) =>
+      /^truenas\b/i.test(value?.trim() ?? ''),
+    ),
+  );
   let safeProfileGuidance: string | undefined;
   if (!safeCollector) {
-    safeProfileGuidance =
-      commandPlatform === 'linux'
-        ? 'Safe collector profile is not confirmed. Inspect the host service and apply --least-privilege --enable-privileged-helper only on a reviewed standard Linux systemd host.'
-        : 'The safe collector profile is supported only on reviewed standard Linux systemd hosts. Inspect this installation. Pulse will not default or guess a migration for this platform.';
+    if (safeProfileApplyBlocked) {
+      safeProfileGuidance =
+        'Pulse cannot migrate the collector profile on TrueNAS. Keep your installation and mount settings. You can skip the read-only inspection.';
+    } else {
+      safeProfileGuidance =
+        commandPlatform === 'linux'
+          ? 'Safe collector profile is not confirmed. Inspect the host service and apply --least-privilege --enable-privileged-helper only on a reviewed standard Linux systemd host.'
+          : 'The safe collector profile is supported only on reviewed standard Linux systemd hosts. Inspect this installation. Pulse will not default or guess a migration for this platform.';
+    }
   }
 
   let blockReason: string | undefined;
@@ -828,6 +784,7 @@ const actionRunnerPresentation = (
   return {
     safeCollector,
     safeProfileGuidance,
+    safeProfileApplyBlocked,
     actionRunnerPosture: posture,
     actionRunnerCredentialEligible: !blockReason,
     actionRunnerCredentialAction: privilege?.actionRunnerCredentialIssued

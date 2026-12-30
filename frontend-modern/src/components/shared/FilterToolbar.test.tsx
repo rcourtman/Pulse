@@ -1,8 +1,7 @@
-import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { For, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  FilterHeader,
   FilterMobileToggleButton,
   FilterPopoverTrigger,
   FilterToolbarPanel,
@@ -14,21 +13,12 @@ import {
   filterPanelClass,
   resolveFilterSelectDomValue,
 } from './FilterToolbar';
+import { FilterBar } from './FilterBar/FilterBar';
+import type { FilterDef } from './FilterBar/filterCatalog';
 
 describe('FilterHeader', () => {
   afterEach(() => {
     cleanup();
-  });
-
-  it('gives the stacked search row full width by default', () => {
-    const { container } = render(() => (
-      <FilterHeader search={<div data-testid="search">Search</div>} showFilters={false}>
-        <div>Filters</div>
-      </FilterHeader>
-    ));
-
-    expect(screen.getByTestId('search')).toBeInTheDocument();
-    expect(container.querySelector('.flex.w-full.items-center.gap-2')).not.toBeNull();
   });
 
   it('keeps segmented controls on value callbacks while forwarding div attributes', async () => {
@@ -292,5 +282,45 @@ describe('FilterHeader', () => {
     expect(panel).toHaveClass('w-56');
     expect(panel).toHaveClass('max-w-[calc(100vw-2rem)]');
     expect(panel).not.toHaveClass('w-[min(40rem,calc(100vw-2rem))]');
+  });
+});
+
+describe('A folded FilterBar', () => {
+  afterEach(cleanup);
+
+  it('opens on the word the button shows, and folds away again', () => {
+    const type: FilterDef = {
+      id: 'type',
+      label: 'Type',
+      inline: true,
+      value: () => 'all',
+      setValue: () => {},
+      defaultValue: 'all',
+      options: () => [
+        { value: 'all', label: 'All' },
+        { value: 'vm', label: 'VMs' },
+      ],
+    };
+    const [total, setTotal] = createSignal(3);
+    render(() => (
+      <FilterBar
+        search={{ value: () => '', setValue: () => {}, placeholder: 'Search' }}
+        filters={[type]}
+        isMobile={() => false}
+        folded={() => total() < 12}
+      />
+    ));
+
+    const group = () => screen.queryByRole('group', { name: 'Type' });
+    const button = screen.getByRole('button', { name: 'Filters' });
+    fireEvent.click(button);
+    expect(group()).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(group()).toBeNull();
+
+    // A list that grows past the limit gets its filters without being asked.
+    setTotal(12);
+    expect(group()).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Filters' })).toBeNull();
   });
 });

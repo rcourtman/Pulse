@@ -43,6 +43,8 @@ import {
   SELF_HOSTED_PRO_BILLING_PRESENTATION,
   infrastructureLooksProviderSized,
 } from './selfHostedBillingPresentation';
+import { startsWithFirstSystem } from '@/features/firstSystem/firstSystem';
+import { START_PATH } from '@/routing/resourceLinks';
 import { ConnectionEditor } from './ConnectionEditor/ConnectionEditor';
 import { NodeCredentialSlot } from './ConnectionEditor/CredentialSlots/NodeCredentialSlot';
 import { TrueNASCredentialSlot } from './ConnectionEditor/CredentialSlots/TrueNASCredentialSlot';
@@ -69,6 +71,7 @@ import {
 } from './connectionsTableModel';
 import type { NodeProxyAgentOption } from './nodeModalModel';
 import {
+  AGENT_PROFILES_ANCHOR,
   buildInfrastructureOnboardingPath,
   deriveCommandAccessRequestFromSearch,
   buildInfrastructureAgentDoctorPath,
@@ -206,6 +209,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
   const [showDiscoverySettings, setShowDiscoverySettings] = createSignal(false);
   const [selectedDiscoveredSource, setSelectedDiscoveredSource] =
     createSignal<DiscoveredServer | null>(null);
+  const [probeAddress, setProbeAddress] = createSignal<string>();
   const [selectedProbeCandidate, setSelectedProbeCandidate] = createSignal<ProbeCandidate | null>(
     null,
   );
@@ -219,6 +223,10 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
   const routeStep = createMemo<InfrastructurePanelStep | null>(() => {
     if (readOnly()) return null;
     return deriveAddStepFromLocation(location.pathname, location.search ?? '');
+  });
+  // Keep a picker handoff out of the URL and retire it on Back, close or a route change.
+  createEffect(() => {
+    if (routeStep() !== 'detect') setProbeAddress(undefined);
   });
   const showAgentDoctor = createMemo(
     () =>
@@ -244,6 +252,12 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
     return ADD_STEP_TO_INSTALLER_FOCUS[step as ManagedAddTypeStep] ?? 'agent';
   });
   const editingConnection = createMemo<Connection | null>(() => editingRow()?.connection ?? null);
+  // The editor keeps the connection it opened with so polls cannot remount it.
+  // Pausing changes that connection, so the pause control reads the live copy.
+  const currentConnection = (connection: Connection): Connection => {
+    const live = editingConnection();
+    return live?.id === connection.id ? live : connection;
+  };
   const attachedAgentConnections = createMemo(() =>
     (editingRow()?.attachedConnections ?? []).filter((connection) => connection.type === 'agent'),
   );
@@ -466,6 +480,17 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
     navigateToWorkspace(Boolean(routeStep()));
   };
 
+  // Someone adding their first system came from the start page, so closing
+  // returns there. That page moves on by itself once a system has reported.
+  const dismissAddFlow = () => {
+    if (startsWithFirstSystem([]) !== true) {
+      closeAddFlow();
+      return;
+    }
+    resetInlineEditorState();
+    navigate(START_PATH, { replace: true });
+  };
+
   // The focus-return timeout can outlive this component (and, in tests, the
   // DOM environment), so it must be cleared on disposal.
   let focusReturnTimer: number | undefined;
@@ -529,9 +554,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
   };
 
   createEffect(() => {
-    if (activeAddType() !== 'agent') {
-      setShowAgentProfiles(false);
-    }
+    setShowAgentProfiles(activeAddType() === 'agent' && location.hash === AGENT_PROFILES_ANCHOR);
   });
 
   // A link that asks for command access (Patrol, for a host whose agent has
@@ -626,17 +649,17 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
           editingRow && (type === 'pve' || type === 'pbs') ? editingProxyAgentOptions() : undefined
         }
         importCandidate={importCandidate ?? null}
-        onCancel={editingRow ? closeEditFlow : closeAddFlow}
+        onCancel={editingRow ? closeEditFlow : dismissAddFlow}
         onSaved={editingRow ? handleEditSaved : handleAddSaved}
         onToggleEnabled={
           editingRow
             ? () => {
-                void rowActions.togglePause(editingRow);
+                void rowActions.togglePause(currentConnection(editingRow));
               }
             : undefined
         }
         togglePending={connectionId ? rowActions.pendingAction(connectionId) === 'pause' : false}
-        connectionEnabled={editingRow?.enabled}
+        connectionEnabled={editingRow ? currentConnection(editingRow).enabled : undefined}
         onDelete={
           editingRow
             ? () => {
@@ -658,27 +681,30 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
     );
   };
 
+  const canShowAgentProfiles = () =>
+    runtimeCapabilitiesLoaded() &&
+    (hasFeature('agent_profiles') || !presentationPolicyHidesCommercialSurfaces());
+
   const renderAgentAddSlot = () => (
     <div class="space-y-4">
-      <Show
-        when={
-          runtimeCapabilitiesLoaded() &&
-          (hasFeature('agent_profiles') || !presentationPolicyHidesCommercialSurfaces())
-        }
-      >
+      <Show when={canShowAgentProfiles()}>
         <div class="flex items-center justify-end">
           <Button
             type="button"
             variant="outline"
             size="xs"
+            aria-expanded={showAgentProfiles()}
             onClick={() => setShowAgentProfiles((value) => !value)}
           >
             {showAgentProfiles() ? 'Hide agent profiles' : 'Manage agent profiles'}
           </Button>
         </div>
       </Show>
-      <Show when={showAgentProfiles()}>
-        <div class="rounded-xl border border-border bg-surface p-4 shadow-xs">
+      <Show when={showAgentProfiles() && canShowAgentProfiles()}>
+        <div
+          id={AGENT_PROFILES_ANCHOR.slice(1)}
+          class="rounded-xl border border-border bg-surface p-4 shadow-xs"
+        >
           <div class="mb-4 space-y-1">
             <div class="text-base font-semibold text-base-content">Agent profiles</div>
             <div class="text-sm text-muted">
@@ -1199,9 +1225,9 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
                   editingConnection={editableConnection()}
                   onCancel={context.onCancel}
                   onSaved={context.onSaved}
-                  onToggleEnabled={() => void rowActions.togglePause(connection)}
+                  onToggleEnabled={() => void rowActions.togglePause(currentConnection(connection))}
                   togglePending={rowActions.pendingAction(connection.id) === 'pause'}
-                  connectionEnabled={connection.enabled}
+                  connectionEnabled={currentConnection(connection).enabled}
                   onDelete={() => void rowActions.requestRemove(connection)}
                   deletePending={rowActions.pendingAction(connection.id) === 'remove'}
                   deleteConfirming={rowActions.confirmingRemove(connection.id)}
@@ -1227,9 +1253,9 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
                   editingConnection={editableConnection()}
                   onCancel={context.onCancel}
                   onSaved={context.onSaved}
-                  onToggleEnabled={() => void rowActions.togglePause(connection)}
+                  onToggleEnabled={() => void rowActions.togglePause(currentConnection(connection))}
                   togglePending={rowActions.pendingAction(connection.id) === 'pause'}
-                  connectionEnabled={connection.enabled}
+                  connectionEnabled={currentConnection(connection).enabled}
                   onDelete={() => void rowActions.requestRemove(connection)}
                   deletePending={rowActions.pendingAction(connection.id) === 'remove'}
                   deleteConfirming={rowActions.confirmingRemove(connection.id)}
@@ -1497,7 +1523,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
         <Show when={routeStep() !== null}>
           <Dialog
             isOpen={true}
-            onClose={closeAddFlow}
+            onClose={dismissAddFlow}
             ariaLabelledBy={ADD_DIALOG_TITLE_ID}
             ariaDescribedBy={ADD_DIALOG_DESCRIPTION_ID}
             panelClass={isAgentDialog() ? 'max-w-6xl' : 'max-w-5xl'}
@@ -1516,7 +1542,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
                   type="button"
                   variant="outline"
                   size="iconMd"
-                  onClick={closeAddFlow}
+                  onClick={dismissAddFlow}
                   aria-label="Close add infrastructure dialog"
                 >
                   <X class="h-4 w-4" />
@@ -1528,17 +1554,21 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
                   <Match when={routeStep() === 'pick'}>
                     <InfrastructureSourcePicker
                       onSelectStep={(step) => openAddFlow(step as ManagedAddTypeStep)}
-                      onDetectApiPlatform={() => openAddFlow('detect')}
+                      onDetectApiPlatform={(address) => {
+                        setProbeAddress(address);
+                        openAddFlow('detect');
+                      }}
                     />
                   </Match>
 
                   <Match when={routeStep() === 'detect'}>
                     <ConnectionEditor
                       mode="add"
+                      initialAddress={probeAddress()}
                       onBackToCatalog={() => openAddFlow('pick')}
                       onSelectAgentRoute={() => openAddFlow('linux-host')}
                       onSelectCandidate={openAddFlowFromProbe}
-                      onClose={closeAddFlow}
+                      onClose={dismissAddFlow}
                       onSaved={handleAddSaved}
                       renderCredentialSlot={({ type, candidate, onCancel, onSaved }) =>
                         renderConnectionSlot({ mode: 'add', type, candidate, onCancel, onSaved })
@@ -1553,7 +1583,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
                       initialCandidate={selectedProbeCandidate()}
                       showSlotHeader={false}
                       onBackToCatalog={() => openAddFlow('pick')}
-                      onClose={closeAddFlow}
+                      onClose={dismissAddFlow}
                       onSaved={handleAddSaved}
                       renderCredentialSlot={({ type, candidate, onCancel, onSaved }) =>
                         renderConnectionSlot({ mode: 'add', type, candidate, onCancel, onSaved })

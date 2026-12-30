@@ -22,7 +22,12 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULE = "github.com/rcourtman/pulse-go-rewrite/"
-PACKAGES = ("internal/monitoring", "scripts/installtests")
+PACKAGES = (
+    "internal/monitoring",
+    "scripts/installtests",
+    "internal/notifications",
+    "pkg/metrics",
+)
 RECORDER = ROOT / ".github/scripts/record-internal-api-test-seconds.py"
 SELECTOR = ROOT / ".github/scripts/select-internal-api-shard.sh"
 WEIGHTS = {
@@ -41,7 +46,7 @@ def source_tests(output: str) -> list[str]:
 
 
 def select(names: list[str], index: int, weights: Path | None = None, count: int = 2) -> list[str]:
-    if count not in (2, 3) or not 0 <= index < count or len(names) < count:
+    if count not in (2, 3, 4) or not 0 <= index < count or len(names) < count:
         raise ValueError("invalid source size, slice count or index")
     if weights is None:
         return names[len(names) * index // count:len(names) * (index + 1) // count]
@@ -103,7 +108,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package", choices=PACKAGES, required=True)
     parser.add_argument("--index", type=int, required=True)
-    parser.add_argument("--count", type=int, choices=(2, 3), default=2)
+    parser.add_argument("--count", type=int, choices=(2, 3, 4), default=2)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)

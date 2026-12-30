@@ -11,7 +11,6 @@ import {
 import type { JSX } from 'solid-js';
 
 import { useLocation, useNavigate } from '@solidjs/router';
-import { logger } from '@/utils/logger';
 import { t } from '@/i18n';
 import { Card } from '@/components/shared/Card';
 import { Button } from '@/components/shared/Button';
@@ -20,18 +19,11 @@ import { hasUnsavedWebhookDraft } from '@/components/Alerts/webhookDraft';
 import { useUnsavedChangesGuard } from '@/components/shared/useUnsavedChangesGuard';
 import { useActiveHorizontalRailItemVisibility } from '@/components/shared/useActiveHorizontalRailItemVisibility';
 
-import { notificationStore } from '@/stores/notifications';
 import Calendar from 'lucide-solid/icons/calendar';
 
 import { useWebSocket } from '@/contexts/appRuntime';
 import { useResources } from '@/hooks/useResources';
-import {
-  getAlertActivationFailure,
-  getAlertActivationPresentation,
-  getAlertActivationSuccess,
-  getAlertDeactivationFailure,
-  getAlertDeactivationSuccess,
-} from '@/utils/alertActivationPresentation';
+import { getAlertActivationPresentation } from '@/utils/alertActivationPresentation';
 import {
   getAlertsTabGroups,
   getAlertsMobileTabClass,
@@ -71,9 +63,14 @@ import { ACTIONS_PATH } from '@/routing/resourceLinks';
 import { AlertsConfigurationSurface } from '@/features/alerts/AlertsConfigurationSurface';
 import { OverviewTab } from '@/features/alerts/OverviewTab';
 import { HistoryTab } from '@/features/alerts/tabs/HistoryTab';
+import { notificationSetupRequested } from '@/features/alerts/notificationSetup/notificationSetupModel';
 import { pathForTab, tabFromPath, type AlertTab, type Override } from '@/features/alerts/types';
+import { useAlertDeliveryToggle } from '@/features/alerts/useAlertDeliveryPausedReason';
 
 const ActionsSection = lazy(() => import('@/pages/Actions'));
+const NotificationSetupDialog = lazy(
+  () => import('@/features/alerts/notificationSetup/NotificationSetupDialog'),
+);
 
 export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
   const {
@@ -102,14 +99,10 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
     () => !readOnlySession() && sessionCanWriteAlertPolicy(),
   );
   const [workspaceRevision, setWorkspaceRevision] = createSignal(0);
-  let disposed = false;
   const unsubscribeWorkspace = eventBus.on('org_switched', () => {
     setWorkspaceRevision((revision) => revision + 1);
   });
-  onCleanup(() => {
-    disposed = true;
-    unsubscribeWorkspace();
-  });
+  onCleanup(unsubscribeWorkspace);
   // A copied status with the same facts must preserve drafts and focus. A new
   // reader must never inherit destination credentials or an in-flight editor.
   const configurationReader = createMemo(() => {
@@ -142,31 +135,7 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
     }),
   );
 
-  const handleNotificationDeliveryChange = async (enable: boolean) => {
-    if (alertsActivation.isLoading() || !canToggleNotificationDelivery()) return;
-    const revision = workspaceRevision();
-    const orgID = getOrgID();
-    const ownsFeedback = () =>
-      !disposed &&
-      workspaceRevision() === revision &&
-      getOrgID() === orgID &&
-      canToggleNotificationDelivery();
-    const successMessage = enable ? getAlertActivationSuccess : getAlertDeactivationSuccess;
-    const failureMessage = enable ? getAlertActivationFailure : getAlertDeactivationFailure;
-    try {
-      const success = await (enable ? alertsActivation.activate() : alertsActivation.deactivate());
-      if (!ownsFeedback()) return;
-      if (success) {
-        notificationStore.success(successMessage());
-      } else {
-        notificationStore.error(failureMessage());
-      }
-    } catch (error) {
-      if (!ownsFeedback()) return;
-      logger.error('Failed to change alert notification delivery', error);
-      notificationStore.error(failureMessage());
-    }
-  };
+  const handleNotificationDeliveryChange = useAlertDeliveryToggle(canToggleNotificationDelivery);
 
   const [activeTab, setActiveTab] = createSignal<AlertTab>(tabFromPath(location.pathname));
   const [overviewOverrides, setOverviewOverrides] = createSignal<Override[]>([]);
@@ -177,6 +146,9 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
   const canRenderActiveAlertTruth = createMemo(
     () => !alertsActivation.detectionEnabled() || activeAlertsHydrationStatus() === 'ready',
   );
+
+  const openAlertCount = () =>
+    Object.values(activeAlerts).filter((alert) => !alert.acknowledged).length;
 
   const headerMeta = () => alertsPageHeaderMeta()[activeTab()] ?? alertsPageHeaderMeta().default;
 
@@ -309,11 +281,12 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
   return (
     <div class="space-y-6">
       <PageHeader
+        class="flex-wrap"
         title={headerMeta().title}
         description={headerMeta().description}
         actions={
           <Show when={activeTab() === 'overview' && canToggleNotificationDelivery()}>
-            <label class="flex cursor-pointer items-center gap-3">
+            <label class="flex min-h-11 cursor-pointer items-center gap-3 sm:min-h-0">
               <span class="text-sm font-medium text-base-content">
                 {alertActivationPresentation().label}
               </span>
@@ -327,7 +300,9 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
                     void handleNotificationDeliveryChange(event.currentTarget.checked);
                   }}
                 />
-                <span class={alertActivationPresentation().trackClass}>
+                <span
+                  class={`${alertActivationPresentation().trackClass} peer-focus-visible:outline-solid peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-500`}
+                >
                   <span class={alertActivationPresentation().thumbClass} />
                 </span>
               </span>
@@ -568,6 +543,15 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
           </div>
         </div>
       </Card>
+
+      <Show when={activeTab() === 'overview' && notificationSetupRequested(location.search)}>
+        <Suspense>
+          <NotificationSetupDialog
+            openAlerts={openAlertCount()}
+            onClose={() => navigate(pathForTab('overview'), { replace: true })}
+          />
+        </Suspense>
+      </Show>
     </div>
   );
 }

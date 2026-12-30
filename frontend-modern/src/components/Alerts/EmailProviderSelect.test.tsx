@@ -137,6 +137,7 @@ describe('EmailProviderSelect', () => {
     render(() => (
       <EmailProviderSelect
         config={makeConfig({
+          minimumSeverity: 'critical',
           tagFilter: ['customer:alpha', 'critical'],
           tagFilterMode: 'all',
         })}
@@ -146,6 +147,12 @@ describe('EmailProviderSelect', () => {
     ));
 
     expect(screen.getByText('Resource tag routing')).toBeInTheDocument();
+    expect(
+      screen.getByText('Leave blank for all resources at the selected severity.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Minimum alert severity' })).toHaveValue(
+      'critical',
+    );
     expect(screen.getByText('customer:alpha')).toBeInTheDocument();
     expect(screen.getByText('critical')).toBeInTheDocument();
 
@@ -275,6 +282,23 @@ describe('EmailProviderSelect', () => {
         provider: 'SendGrid',
         username: 'apikey',
       }),
+    );
+  });
+
+  it('drops the SendGrid login when switching to another provider', async () => {
+    render(() => (
+      <EmailProviderSelect
+        config={makeConfig({ provider: 'SendGrid', username: 'apikey' })}
+        onChange={onChangeMock}
+        onTest={onTestMock}
+      />
+    ));
+    await screen.findByText('Gmail (smtp.gmail.com:587)');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Email provider' }), {
+      target: { value: 'Gmail' },
+    });
+    expect(onChangeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: 'Gmail', username: '' }),
     );
   });
 
@@ -1145,6 +1169,7 @@ describe('EmailProviderSelect', () => {
         port: 587,
         startTLS: true,
         tls: false,
+        username: 'alerts@example.com',
         hasPassword: true,
         savedServer: 'smtp.example.com',
         savedPort: 587,
@@ -1205,5 +1230,92 @@ describe('EmailProviderSelect', () => {
       screen.queryByRole('button', { name: 'Split onto separate lines' }),
     ).not.toBeInTheDocument();
     expect(testButton).toBeDisabled();
+  });
+
+  it('keeps a saved provider selected and hides dead Reapply defaults while presets fail or load', async () => {
+    getEmailProvidersMock
+      .mockRejectedValueOnce(new Error('presets unavailable'))
+      .mockResolvedValueOnce(mockProviders);
+
+    render(() => (
+      <EmailProviderSelect
+        config={makeConfig({ provider: 'Gmail', server: 'smtp.gmail.com' })}
+        onChange={onChangeMock}
+        onTest={onTestMock}
+      />
+    ));
+
+    const select = screen.getByRole('combobox', { name: 'Email provider' }) as HTMLSelectElement;
+    expect(select.value).toBe('Gmail');
+    expect(screen.queryByRole('button', { name: 'Reapply defaults' })).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          'Could not load email provider presets. You can still configure SMTP manually.',
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(select.value).toBe('Gmail');
+    expect(screen.queryByRole('button', { name: 'Reapply defaults' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => {
+      expect(screen.getByText('Gmail (smtp.gmail.com:587)')).toBeInTheDocument();
+    });
+    expect(select.value).toBe('Gmail');
+    expect(screen.getByRole('button', { name: 'Reapply defaults' })).toBeInTheDocument();
+  });
+
+  it('ignores late email provider preset responses after unmount', async () => {
+    let rejectProviders!: (error: Error) => void;
+    getEmailProvidersMock.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        rejectProviders = reject;
+      }),
+    );
+
+    const { unmount } = render(() => (
+      <EmailProviderSelect config={makeConfig()} onChange={onChangeMock} onTest={onTestMock} />
+    ));
+
+    unmount();
+    rejectProviders(new Error('late unmount error'));
+    await Promise.resolve();
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('flags partial SMTP credentials inline and disables Send test email until completed', async () => {
+    const [config, setConfig] = createSignal(
+      makeConfig({ server: 'smtp.example.com', username: 'ops@example.com', password: '' }),
+    );
+    render(() => (
+      <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} />
+    ));
+
+    const usernameInput = screen.getByLabelText('Username');
+    const passwordInput = screen.getByLabelText('Password / API key');
+    const testButton = screen.getByRole('button', { name: 'Send test email' });
+
+    expect(passwordInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter a password or API key for this SMTP username, or clear the username for an unauthenticated relay.',
+    );
+    expect(testButton).toBeDisabled();
+
+    fireEvent.input(usernameInput, { target: { value: '' } });
+    fireEvent.input(passwordInput, { target: { value: 'smtp-secret' } });
+    expect(usernameInput).toHaveAttribute('aria-invalid', 'true');
+    expect(passwordInput).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter an SMTP username when using a password, or clear the password for an unauthenticated relay.',
+    );
+    expect(testButton).toBeDisabled();
+
+    fireEvent.input(usernameInput, { target: { value: 'ops@example.com' } });
+    expect(usernameInput).toHaveAttribute('aria-invalid', 'false');
+    expect(passwordInput).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(testButton).not.toBeDisabled();
   });
 });

@@ -50,7 +50,6 @@ interface SecurityFeatureStatePresentation {
 }
 
 interface SecurityFeatureCardPresentation {
-  cardClassName: string;
   iconClassName: string;
   statusLabel: 'Enabled' | 'Disabled';
   criticalLabelClassName: string;
@@ -272,8 +271,6 @@ export function getSecurityFeatureCardPresentation(options: {
 }): SecurityFeatureCardPresentation {
   if (options.enabled) {
     return {
-      cardClassName:
-        'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/25',
       iconClassName: 'text-emerald-700 dark:text-emerald-300',
       statusLabel: 'Enabled',
       criticalLabelClassName: 'text-emerald-700 dark:text-emerald-300',
@@ -282,7 +279,6 @@ export function getSecurityFeatureCardPresentation(options: {
 
   if (options.critical) {
     return {
-      cardClassName: 'border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/25',
       iconClassName: 'text-rose-700 dark:text-rose-300',
       statusLabel: 'Disabled',
       criticalLabelClassName: 'text-rose-700 dark:text-rose-300',
@@ -290,7 +286,6 @@ export function getSecurityFeatureCardPresentation(options: {
   }
 
   return {
-    cardClassName: 'border-border bg-surface-alt',
     iconClassName: 'text-muted',
     statusLabel: 'Disabled',
     criticalLabelClassName: 'text-muted',
@@ -336,7 +331,7 @@ export function getSecurityHardeningActions(
       severity: 'recommended',
       title: 'Plan HTTPS before live use',
       description:
-        'Local HTTP is acceptable for development, but production access should terminate TLS at a reverse proxy before operators use this instance for live infrastructure.',
+        'Plain HTTP can be read on the network. Put Pulse behind a reverse proxy with TLS.',
     });
   }
 
@@ -345,8 +340,7 @@ export function getSecurityHardeningActions(
       key: 'create-api-token',
       severity: 'recommended',
       title: 'Create an API token',
-      description:
-        'Scoped API tokens protect export and automation flows without reusing the interactive admin password.',
+      description: 'Lets exports and automation work without the admin password.',
     });
   }
 
@@ -423,15 +417,4 @@ export function getSecurityNetworkAccessSubtitle({
     if (publicAccess === true) return 'Request not classified as private';
   }
   return 'Request IP classification unavailable';
-}
-
-export function getSecurityScoreSymbol(score: number): '✓' | '!' | '!!' {
-  switch (getSecurityScorePresentation(score).icon) {
-    case 'shield-check':
-      return '✓';
-    case 'shield':
-      return '!';
-    default:
-      return '!!';
-  }
 }

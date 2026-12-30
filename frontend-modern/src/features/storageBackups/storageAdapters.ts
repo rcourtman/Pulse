@@ -333,6 +333,7 @@ const mapResourceStorageRecord = (resource: Resource, adapterId: string): Storag
       topology: storageTopology,
       content,
       contentTypes: storageMeta?.contentTypes,
+      aliasIds: resource.storage?.aliasIds?.length ? resource.storage.aliasIds : undefined,
       shared,
       path: storageMeta?.path,
       protection: storageMeta?.protection,
@@ -467,6 +468,13 @@ const mergeStorageRecords = (current: StorageRecord, incoming: StorageRecord): S
     details: {
       ...(secondary.details || {}),
       ...(preferred.details || {}),
+      ...(() => {
+        const mergedAliases = dedupe([
+          ...getStringArray(preferred.details?.aliasIds),
+          ...getStringArray(secondary.details?.aliasIds),
+        ]);
+        return mergedAliases.length > 0 ? { aliasIds: mergedAliases } : {};
+      })(),
     },
   };
 };

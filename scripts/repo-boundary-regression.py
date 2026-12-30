@@ -311,7 +311,7 @@ class ReportingSubjectBoundaryTests(unittest.TestCase):
                 "API files outside bridge allowlist still import pkg/licensing",
             ),
         ]
-        for adapter in ("sso_load_state", "sso_management_admission"):
+        for adapter in ("sso_load_state", "sso_management_admission", "license_purchase_pages"):
             variants.extend([
                 (
                     f"{adapter} exact path", f"{adapter}_extra.go",

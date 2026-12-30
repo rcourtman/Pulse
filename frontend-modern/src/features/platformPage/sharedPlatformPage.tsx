@@ -1,3 +1,4 @@
+import { foldsFilters } from '@/features/firstSystem/startedSimple';
 import { A } from '@solidjs/router';
 import ChevronDownIcon from 'lucide-solid/icons/chevron-down';
 import ChevronLeftIcon from 'lucide-solid/icons/chevron-left';
@@ -554,7 +555,8 @@ const comparePlatformTableSortValues = (
   if (aEmpty) return 1;
   if (bEmpty) return -1;
   if (typeof a === 'number' && typeof b === 'number') return a === b ? 0 : a < b ? -1 : 1;
-  return String(a).localeCompare(String(b), undefined, { sensitivity: 'base' });
+  // Numeric, so node-2 comes before node-10 and v1.9 before v1.30.
+  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
 };
 
 // Timestamp columns (Created / Started) sort numerically via this helper so
@@ -1503,6 +1505,7 @@ export function PlatformTableToolbar<T extends string | number>(props: {
         suggestions: props.searchSuggestions,
       }}
       filters={allFilters()}
+      folded={() => foldsFilters(props.total)}
       showAddFilterLabel={false}
       leadingControls={props.leadingControls}
       viewOptions={

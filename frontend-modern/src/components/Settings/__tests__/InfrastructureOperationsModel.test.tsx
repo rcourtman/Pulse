@@ -307,7 +307,7 @@ describe('infrastructure operations model', () => {
       'Pulse Agent is a low-overhead background service.',
     );
     expect(infrastructureInstallerSectionSource).toContain(
-      'API-backed platforms such as Proxmox start under Platform connections.',
+      'To add Proxmox, TrueNAS, or vCenter, go back to source types and connect through their API.',
     );
     expect(infrastructureInstallerSectionSource).toContain(
       'Use Availability checks for ping-only or agentless device monitoring.',
@@ -504,6 +504,10 @@ describe('infrastructure operations model', () => {
     // ...and the interval is only armed once the capability is granted.
     expect(discoveryStateSource).toMatch(
       /if \(!canReadInfrastructure\(\)\) \{\s*return;\s*\}\s*discoveryInterval = setInterval\(/,
+    );
+    // A live update reads the result through the same guarded request.
+    expect(discoveryStateSource).toMatch(
+      /eventBus\.on\('discovery_updated', \(\) => \{\s*void loadDiscoveredNodes\(\);\s*\}\);/,
     );
   });
 });

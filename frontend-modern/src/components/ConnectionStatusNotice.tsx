@@ -115,5 +115,3 @@ export function ConnectionStatusNotice(props: {
     </div>
   );
 }
-
-export default ConnectionStatusNotice;

@@ -1,0 +1,37 @@
+{
+  "source": "1ffbac4b27a0db16d6e0a3f30e779c7c2f6ef67c",
+  "fixes": [
+    {
+      "issue": 7589,
+      "pr": 7589,
+      "merge_sha": "fe79ef877c968ff7dff6da5ea1cb123bcdc36dfc"
+    },
+    {
+      "issue": 7593,
+      "pr": 7593,
+      "merge_sha": "e5cf037fbb9ff3e101890775555e319f3f49263f",
+      "commits": [
+        "df8b96181e287bb6328203cf958aa15d33381a82",
+        "ae0c155a71e241e86a260f6c731b373abf5238d0"
+      ]
+    }
+  ],
+  "release_notes": {
+    "highlight": "Patrol checks all you monitor every five minutes at no AI cost once AI is on, signs in with ChatGPT and schedules Pro updates.",
+    "capture": {
+      "id": "patrol-overview",
+      "title": "Patrol shows what needs you",
+      "description": "Once AI is on, Patrol looks over everything Pulse monitors every five minutes and lists what needs you. These checks use no AI tokens and change nothing. Under Your instructions, ask it to watch something for you.",
+      "section": "Pulse Pro, AI and hosted",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "image_url": "https://raw.githubusercontent.com/rcourtman/Pulse/c380bf95d03b8f18c0cde04dc695dd07e54921a5/docs/images/patrol-overview.png",
+        "pull_request_url": "https://github.com/rcourtman/Pulse/pull/7730"
+      }
+    }
+  }
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -81,6 +82,13 @@ func (h *TrueNASHandlers) HandleAdd(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErrorResponse(w, http.StatusInternalServerError, "truenas_load_failed", "Failed to load TrueNAS configuration", map[string]string{"error": err.Error()})
 		return
+	}
+
+	for i := range existing {
+		if strings.TrimSpace(existing[i].ID) == instance.ID {
+			writeErrorResponse(w, http.StatusConflict, "truenas_duplicate", "TrueNAS connection ID already exists", nil)
+			return
+		}
 	}
 
 	existing = append(existing, instance)
@@ -662,6 +670,11 @@ func trueNASConnectionIDFromActionPath(path string, suffix string) (string, bool
 func trueNASConnectionTestError(err error) string {
 	if errors.Is(err, securityutil.ErrTenantOutboundDestination) {
 		return "This TrueNAS destination requires an instance administrator."
+	}
+	// Go adds the address of the server's own resolver to a failed lookup.
+	var lookup *net.DNSError
+	if errors.As(err, &lookup) {
+		return (&net.DNSError{Err: lookup.Err, Name: lookup.Name}).Error()
 	}
 	return err.Error()
 }

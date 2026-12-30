@@ -10,12 +10,12 @@ import (
 
 func TestGuestSnapshotResourceTypeUsesCanonicalSystemContainer(t *testing.T) {
 	t.Parallel()
-	containerSnapshot := guestSnapshotFromContainer(models.Container{})
+	containerSnapshot := guestReadViewFromContainer(models.Container{}).copyCollections()
 	if got := containerSnapshot.resourceType(); got != "system-container" {
 		t.Fatalf("expected container resourceType to be system-container, got %q", got)
 	}
 
-	vmSnapshot := guestSnapshotFromVM(models.VM{})
+	vmSnapshot := guestReadViewFromVM(models.VM{}).copyCollections()
 	if got := vmSnapshot.resourceType(); got != "vm" {
 		t.Fatalf("expected VM resourceType to be vm, got %q", got)
 	}
@@ -102,13 +102,13 @@ func TestGuestSnapshotUsesCanonicalProxmoxCPUPercent(t *testing.T) {
 		{name: "already-percent", cpu: 12.5, want: 12.5},
 	} {
 		t.Run("vm/"+tc.name, func(t *testing.T) {
-			snapshot := guestSnapshotFromVM(models.VM{CPU: tc.cpu})
+			snapshot := guestReadViewFromVM(models.VM{CPU: tc.cpu}).copyCollections()
 			if snapshot.CPUPercent != tc.want {
 				t.Fatalf("VM CPU percent = %v, want %v", snapshot.CPUPercent, tc.want)
 			}
 		})
 		t.Run("lxc/"+tc.name, func(t *testing.T) {
-			snapshot := guestSnapshotFromContainer(models.Container{CPU: tc.cpu})
+			snapshot := guestReadViewFromContainer(models.Container{CPU: tc.cpu}).copyCollections()
 			if snapshot.CPUPercent != tc.want {
 				t.Fatalf("LXC CPU percent = %v, want %v", snapshot.CPUPercent, tc.want)
 			}
@@ -171,7 +171,7 @@ func TestExtractGuestSnapshot_UnknownTypeReturnsCanonicalEmptySnapshot(t *testin
 
 func TestGuestIORateMetricsDistinguishValidZeroFromUnknown(t *testing.T) {
 	t.Parallel()
-	validZero := guestSnapshotFromVM(models.VM{
+	validZero := guestReadViewFromVM(models.VM{
 		IORateValidity: models.IORateValidity{
 			Explicit:   true,
 			DiskRead:   true,
@@ -179,15 +179,15 @@ func TestGuestIORateMetricsDistinguishValidZeroFromUnknown(t *testing.T) {
 			NetworkIn:  true,
 			NetworkOut: true,
 		},
-	})
+	}).copyCollections()
 	diskRead, diskWrite, networkIn, networkOut := guestIORateMetrics(validZero)
 	if diskRead == nil || diskRead.Value != 0 || diskWrite == nil || networkIn == nil || networkOut == nil {
 		t.Fatalf("valid zero rates were not alert candidates: %+v %+v %+v %+v", diskRead, diskWrite, networkIn, networkOut)
 	}
 
-	unknown := guestSnapshotFromVM(models.VM{
+	unknown := guestReadViewFromVM(models.VM{
 		IORateValidity: models.IORateValidity{Explicit: true},
-	})
+	}).copyCollections()
 	diskRead, diskWrite, networkIn, networkOut = guestIORateMetrics(unknown)
 	if diskRead != nil || diskWrite != nil || networkIn != nil || networkOut != nil {
 		t.Fatalf("unknown rates became alert candidates: %+v %+v %+v %+v", diskRead, diskWrite, networkIn, networkOut)
@@ -202,7 +202,7 @@ func TestGuestIORateMetricsDistinguishValidZeroFromUnknown(t *testing.T) {
 func TestGuestFilesystemAlertsNameOwningGuest(t *testing.T) {
 	t.Parallel()
 	vm := guestObservationVM()
-	legacy := guestSnapshotFromVM(vm)
+	legacy := guestReadViewFromVM(vm).copyCollections()
 	legacy.Kind = guestKindUnknown
 	for name, guest := range map[string]any{"canonical": vm, "legacy": legacy} {
 		t.Run(name, func(t *testing.T) {

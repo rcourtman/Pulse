@@ -189,5 +189,3 @@ export function InlineNotice(props: InlineNoticeProps) {
     </div>
   );
 }
-
-export default InlineNotice;

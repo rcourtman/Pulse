@@ -17,14 +17,12 @@ import {
   getContainerUpdateCheckedLine,
   getUpdateButtonTooltip,
 } from '@/components/shared/containerUpdateBadgeModel';
-import { useAlertsActivation } from '@/stores/alertsActivation';
 import {
   getContainerUpdateState,
   markContainerUpdating,
   stopContainerUpdateCleanup,
 } from '@/stores/containerUpdates';
 import { eventBus } from '@/stores/events';
-import type { AlertConfig } from '@/types/alerts';
 import type { Alert, DockerContainerUpdateStatus } from '@/types/api';
 import {
   getServerNow,
@@ -333,6 +331,17 @@ describe('alert and container-update server wall-clock anchoring', () => {
     );
 
     // Clicking "For 1 hour" submits serverNow + 1h rather than localSlow + 1h (= serverNow).
+    const handleSnooze = renderSnooze();
+    fireEvent.click(screen.getByRole('button', { name: 'Snooze' }));
+    const dialog = screen.getByRole('dialog', { name: 'Snooze this alert' });
+    fireEvent.click(within(dialog).getByRole('button', { name: /^For 1 hour\b/ }));
+
+    await waitFor(() => expect(handleSnooze).toHaveBeenCalledOnce());
+    const submittedUntil = handleSnooze.mock.calls[0][1] as Date;
+    expect(submittedUntil.getTime()).toBe(getServerNow() + ONE_HOUR_MS);
+  });
+
+  function renderSnooze() {
     const handleSnooze = vi.fn().mockResolvedValue(undefined);
     const overviewState = {
       snoozeProcessingAlerts: () => new Set<string>(),
@@ -349,13 +358,20 @@ describe('alert and container-update server wall-clock anchoring', () => {
       <AlertSnoozeAction alert={makeAlert()} state={overviewState} timelineState={timelineState} />
     ));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Snooze' }));
-    const dialog = screen.getByRole('dialog', { name: 'Snooze this alert' });
-    fireEvent.click(within(dialog).getByRole('button', { name: /^For 1 hour\b/ }));
+    return handleSnooze;
+  }
 
-    await waitFor(() => expect(handleSnooze).toHaveBeenCalledOnce());
-    const submittedUntil = handleSnooze.mock.calls[0][1] as Date;
-    expect(submittedUntil.getTime()).toBe(getServerNow() + ONE_HOUR_MS);
+  it('keeps the displayed morning when midnight passes before the next clock tick', async () => {
+    vi.setSystemTime(new Date(2026, 11, 27, 23, 59, 58));
+    const handleSnooze = renderSnooze();
+    fireEvent.click(screen.getByRole('button', { name: 'Snooze' }));
+    const morning = screen.getByRole('button', { name: /^Until tomorrow/ });
+
+    vi.setSystemTime(new Date(2026, 11, 28, 0, 0, 2));
+    fireEvent.click(morning);
+    await waitFor(() =>
+      expect(handleSnooze).toHaveBeenCalledWith(expect.anything(), new Date(2026, 11, 28, 9)),
+    );
   });
 
   it('anchors held notification events window and observation window expiry to server wall time', async () => {
@@ -381,18 +397,6 @@ describe('alert and container-update server wall-clock anchoring', () => {
       );
       dispose();
     });
-
-    // Observation window ends 30m after server time (already past on the +1h fast local clock).
-    vi.mocked(AlertsAPI.getConfig).mockResolvedValue({
-      enabled: true,
-      activationState: 'pending_review',
-      activationTime: new Date(SERVER_NOW - 30 * 60 * 1000).toISOString(),
-      observationWindowHours: 1,
-    } as AlertConfig);
-
-    const store = useAlertsActivation();
-    await store.refreshConfig();
-    expect(store.isPastObservationWindow()).toBe(false);
   });
 
   it('anchors container update check ages and in-flight update elapsed timers to server wall time', () => {

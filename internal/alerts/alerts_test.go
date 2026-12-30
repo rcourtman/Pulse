@@ -533,11 +533,11 @@ func TestShouldSuppressNotificationTreatsQuietHoursEndMinuteAsInclusive(t *testi
 		},
 	)
 
-	suppressed, reason := m.shouldSuppressNotification(&Alert{
+	suppressed, reason := m.shouldSuppressNotificationWithDiagnostics(&Alert{
 		ID:    "warn",
 		Type:  "cpu",
 		Level: AlertLevelWarning,
-	})
+	}, nil)
 	if !suppressed || reason != "non-critical" {
 		t.Fatalf("expected warning alert to stay inside quiet hours through 23:59, got suppressed=%t reason=%q", suppressed, reason)
 	}
@@ -3393,7 +3393,9 @@ func TestDockerServiceAlertPreservesLastNotifiedWhenUnchanged(t *testing.T) {
 	}
 
 	notifiedAt := time.Now().Add(-2 * time.Minute).UTC()
+	m.mu.Lock()
 	alert.LastNotified = &notifiedAt
+	m.mu.Unlock()
 
 	// Same degraded state should keep LastNotified while refreshing state.
 	m.CheckDockerHost(host)
@@ -3402,11 +3404,14 @@ func TestDockerServiceAlertPreservesLastNotifiedWhenUnchanged(t *testing.T) {
 	if !exists {
 		t.Fatalf("expected service alert %s to remain active", alertID)
 	}
-	if updated.LastNotified == nil {
+	m.mu.RLock()
+	gotNotified := updated.LastNotified
+	m.mu.RUnlock()
+	if gotNotified == nil {
 		t.Fatal("expected LastNotified to be preserved, got nil")
 	}
-	if !updated.LastNotified.Equal(notifiedAt) {
-		t.Fatalf("expected LastNotified %s, got %s", notifiedAt, updated.LastNotified)
+	if !gotNotified.Equal(notifiedAt) {
+		t.Fatalf("expected LastNotified %s, got %s", notifiedAt, gotNotified)
 	}
 }
 
@@ -5433,6 +5438,53 @@ func TestCheckHostSkipsSMARTDiskRiskAlertsWhenLinkedToProxmoxNode(t *testing.T) 
 	defer m.mu.RUnlock()
 	if testHasActiveAlert(t, m, "host-tower-host-disk-health-sda") {
 		t.Fatalf("expected no SMART disk-health alert for linked Proxmox host")
+	}
+}
+
+// With disk monitoring off on the Proxmox connection no disk poll evaluates the
+// node's disks, so the linked agent's SMART report has to raise the alert that
+// matches the risk shown for the disk.
+func TestCheckHostAlertsOnLinkedNodeDisksProxmoxDoesNotPoll(t *testing.T) {
+	t.Parallel()
+	m := newTestManager(t)
+	m.ClearActiveAlerts()
+	unpolled := true
+	m.SetNodeDisksUnpolledResolver(func(nodeID string) bool { return unpolled && nodeID == "pve-node-1" })
+	used := 113
+
+	host := models.Host{
+		ID:           "tower-host",
+		Hostname:     "tower",
+		LinkedNodeID: "pve-node-1",
+		Sensors: models.HostSensorSummary{SMART: []models.HostDiskSMART{{
+			Device:     "/dev/nvme0n1",
+			Type:       "nvme",
+			Serial:     "SERIAL-1",
+			Health:     "PASSED",
+			Attributes: &models.SMARTAttributes{PercentageUsed: &used},
+		}}},
+	}
+	wearAlerts := func() []Alert {
+		var found []Alert
+		for _, alert := range m.GetActiveAlerts() {
+			if alert.Type == "disk-wearout" {
+				found = append(found, alert)
+			}
+		}
+		return found
+	}
+
+	m.CheckHost(host)
+	m.CheckHost(host)
+	if got := wearAlerts(); len(got) != 1 || got[0].Level != AlertLevelCritical {
+		t.Fatalf("wear alerts = %+v, want one critical alert that stays open", got)
+	}
+
+	// Switched back on, the disk poll owns the disk and the agent's goes.
+	unpolled = false
+	m.CheckHost(host)
+	if got := wearAlerts(); len(got) != 0 {
+		t.Fatalf("wear alerts = %+v, want none once Proxmox polls the disk", got)
 	}
 }
 
@@ -7702,7 +7754,7 @@ func TestCleanupDockerContainerAlerts(t *testing.T) {
 			prefix + "container2": {},
 		}
 
-		m.cleanupDockerContainerAlerts(host, seen)
+		m.cleanupDockerContainerAlertsWithTracking(host, seen, nil, nil)
 
 		m.mu.RLock()
 		_, c1Exists := testLookupActiveAlert(t, m, "container1-alert")
@@ -7749,7 +7801,7 @@ func TestCleanupDockerContainerAlerts(t *testing.T) {
 
 		seen := map[string]struct{}{} // Empty seen set
 
-		m.cleanupDockerContainerAlerts(host, seen)
+		m.cleanupDockerContainerAlertsWithTracking(host, seen, nil, nil)
 
 		m.mu.RLock()
 		_, exists := testLookupActiveAlert(t, m, "other-host-alert")
@@ -7775,7 +7827,7 @@ func TestCleanupDockerContainerAlerts(t *testing.T) {
 		m.core.ApplyDiscrete(reducer.DiscreteSignal{ResourceID: prefix + "container1", Key: canonicalDiscreteStateSpecID(prefix+"container1", "runtime-state"), Matched: true, Severity: reducer.SeverityWarning, ObservedAt: time.Now()}, reducer.DiscreteRule{Confirmations: 3})
 		m.mu.Unlock()
 
-		m.cleanupDockerContainerAlerts(host, map[string]struct{}{})
+		m.cleanupDockerContainerAlertsWithTracking(host, map[string]struct{}{}, nil, nil)
 
 		m.mu.RLock()
 		_, alertExists := testLookupActiveAlert(t, m, "to-clear")
@@ -23812,5 +23864,167 @@ func TestCapitalizeFirstMakesAStandaloneSummary(t *testing.T) {
 		if got := capitalizeFirst(in); got != want {
 			t.Fatalf("capitalizeFirst(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestGuestBackupDisplayEditsFollowDefaultAfterReload(t *testing.T) {
+	t.Parallel()
+	for _, inherit := range []bool{true, false} {
+		for _, initial := range []bool{true, false} {
+			t.Run(fmt.Sprintf("inherit=%t/initial=%t", inherit, initial), func(t *testing.T) {
+				m := newTestManager(t)
+				cfg := m.GetConfig()
+				cfg.Enabled = true
+				cfg.BackupDefaults = BackupAlertConfig{Enabled: initial, WarningDays: 7, CriticalDays: 14}
+				cfg.Overrides = map[string]ThresholdConfig{
+					"guest:inst:100": {Backup: &BackupAlertConfig{
+						Enabled: initial, InheritEnabled: inherit,
+						ExcludeFromCoverage: true, FreshHours: 36, StaleHours: 72,
+					}},
+				}
+				m.UpdateConfig(cfg)
+				rollups, guests, byID, key := backupTestFixtures(time.Now(), 10)
+				for _, enabled := range []bool{initial, !initial, initial} {
+					data, err := json.Marshal(m.GetConfig())
+					if err != nil {
+						t.Fatal(err)
+					}
+					var reloaded AlertConfig
+					if err := json.Unmarshal(data, &reloaded); err != nil {
+						t.Fatal(err)
+					}
+					reloaded.BackupDefaults.Enabled = enabled
+					m.UpdateConfig(reloaded)
+					want := initial
+					if inherit {
+						want = enabled
+					}
+					got := findBackupOverride(t, m)
+					if got.Enabled != want || got.InheritEnabled != inherit || !got.ExcludeFromCoverage || got.FreshHours != 36 {
+						t.Fatalf("default=%t, unexpected override: %+v", enabled, got)
+					}
+					m.CheckBackups(rollups, guests, byID)
+					active := testHasActiveAlert(t, m, "backup-age-"+sanitizeAlertKey(key))
+					if active != want {
+						t.Fatalf("default=%t, active=%t, want %t", enabled, active, want)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestGuestBackupInheritEnabledPartialUpdateAndDefaults(t *testing.T) {
+	t.Parallel()
+	m := newTestManager(t)
+	cfg := m.GetConfig()
+	cfg.Enabled = true
+	cfg.BackupDefaults = BackupAlertConfig{
+		InheritEnabled: true,
+		Enabled:        true,
+		WarningDays:    7,
+		CriticalDays:   14,
+	}
+	cfg.Overrides = map[string]ThresholdConfig{
+		"guest:inst:100": {Backup: &BackupAlertConfig{
+			InheritEnabled:      true,
+			Enabled:             false,
+			ExcludeFromCoverage: true,
+			FreshHours:          36,
+			StaleHours:          72,
+		}},
+		"guest:inst:101": {Backup: &BackupAlertConfig{
+			Enabled:             true,
+			ExcludeFromCoverage: true,
+		}},
+	}
+	m.UpdateConfig(cfg)
+
+	saved := m.GetConfig()
+	if saved.BackupDefaults.InheritEnabled {
+		t.Fatalf("expected global BackupDefaults.InheritEnabled to be cleared")
+	}
+	if !saved.Overrides["guest:inst:100"].Backup.Enabled || !saved.Overrides["guest:inst:100"].Backup.InheritEnabled {
+		t.Fatalf("expected inheriting override to resolve Enabled=true, got %+v", saved.Overrides["guest:inst:100"].Backup)
+	}
+
+	// Partial update toggling backupDefaults.enabled without sending overrides (#7621).
+	afterOff, err := m.ApplyConfigUpdate([]byte(`{"backupDefaults":{"enabled":false}}`))
+	if err != nil {
+		t.Fatalf("ApplyConfigUpdate failed: %v", err)
+	}
+	if afterOff.Overrides["guest:inst:100"].Backup.Enabled {
+		t.Fatalf("expected inheriting override to follow partial default-off update, got %+v", afterOff.Overrides["guest:inst:100"].Backup)
+	}
+	if !afterOff.Overrides["guest:inst:100"].Backup.InheritEnabled || afterOff.Overrides["guest:inst:100"].Backup.FreshHours != 36 {
+		t.Fatalf("expected inheriting override display fields to survive partial update, got %+v", afterOff.Overrides["guest:inst:100"].Backup)
+	}
+	if !afterOff.Overrides["guest:inst:101"].Backup.Enabled || afterOff.Overrides["guest:inst:101"].Backup.InheritEnabled {
+		t.Fatalf("expected explicit unmarked override to remain enabled, got %+v", afterOff.Overrides["guest:inst:101"].Backup)
+	}
+	if !afterOff.BackupAlertsEnabled() {
+		t.Fatalf("expected BackupAlertsEnabled=true while explicit override remains enabled")
+	}
+
+	// Removing the explicit override leaves only the inheriting override, so BackupAlertsEnabled must be false.
+	delete(afterOff.Overrides, "guest:inst:101")
+	m.UpdateConfig(afterOff)
+	afterDelete := m.GetConfig()
+	if afterDelete.BackupAlertsEnabled() {
+		t.Fatalf("expected BackupAlertsEnabled=false when default is off and only inheritEnabled override exists")
+	}
+}
+
+func TestGuestBackupInheritEnabledPreviewDraft(t *testing.T) {
+	t.Parallel()
+	m := newTestManager(t)
+	m.ClearActiveAlerts()
+	cfg := m.GetConfig()
+	cfg.Enabled = true
+	cfg.BackupDefaults = BackupAlertConfig{Enabled: true, WarningDays: 7, CriticalDays: 14}
+	cfg.Overrides = map[string]ThresholdConfig{
+		"guest:inst:100": {Backup: &BackupAlertConfig{
+			InheritEnabled:      true,
+			Enabled:             true,
+			ExcludeFromCoverage: true,
+			FreshHours:          36,
+			StaleHours:          72,
+		}},
+	}
+	m.UpdateConfig(cfg)
+
+	rollups, guests, byID, _ := backupTestFixtures(time.Now(), 10)
+
+	// Draft turns global backup alerts off: stored inheritEnabled override must neither
+	// keep PreviewAlertsEnabled true nor count a new alert in preview.
+	offDraft := BackupAlertPreviewDraft{
+		BackupDefaults: BackupAlertConfig{Enabled: false, WarningDays: 7, CriticalDays: 14},
+	}
+	if backupsEnabled, _ := m.PreviewAlertsEnabled(offDraft); backupsEnabled {
+		t.Fatalf("expected PreviewAlertsEnabled=false when draft default is off and override has inheritEnabled=true")
+	}
+	if count := m.PreviewBackupAlertsDraft(offDraft, rollups, guests, byID, nil); count != 0 {
+		t.Fatalf("expected 0 preview backup alerts when draft default is off, got %d", count)
+	}
+
+	// Draft turns global backup alerts on with a draft inheritEnabled override carrying stale Enabled=false:
+	// preview must follow draft.BackupDefaults.Enabled=true and report 1 alert.
+	onDraft := BackupAlertPreviewDraft{
+		BackupDefaults: BackupAlertConfig{Enabled: true, WarningDays: 7, CriticalDays: 14},
+		Overrides: map[string]ThresholdConfig{
+			"guest:inst:100": {Backup: &BackupAlertConfig{
+				InheritEnabled:      true,
+				Enabled:             false,
+				ExcludeFromCoverage: true,
+				FreshHours:          36,
+				StaleHours:          72,
+			}},
+		},
+	}
+	if backupsEnabled, _ := m.PreviewAlertsEnabled(onDraft); !backupsEnabled {
+		t.Fatalf("expected PreviewAlertsEnabled=true when draft default is on")
+	}
+	if count := m.PreviewBackupAlertsDraft(onDraft, rollups, guests, byID, nil); count != 1 {
+		t.Fatalf("expected 1 preview backup alert when draft default is on with inheritEnabled override, got %d", count)
 	}
 }

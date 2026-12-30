@@ -156,6 +156,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
   const inputId = `alert-deadman-url-${createUniqueId()}`;
   const titleId = `${inputId}-title`;
   const helpId = `${inputId}-help`;
+  const pendingId = `${inputId}-pending`;
   const errorId = `${inputId}-error`;
   const org = getOrgID() || 'default';
   const requestOptions = { expectedOrgID: org, retry: false, cache: 'no-store' as const };
@@ -165,6 +166,21 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
     failed: false,
   });
   const status = () => statusRead().snapshot;
+  // A disabled check can still have a recorded interruption or a previous reading.
+  const readings = createMemo(() => {
+    const snapshot = status();
+    if (
+      snapshot?.state === 'disabled' &&
+      !snapshot.lastSuccessAt &&
+      !snapshot.lastAttemptAt &&
+      !snapshot.lastMonitoringProgress &&
+      !snapshot.lastInterruption &&
+      !snapshot.consecutiveFailures
+    ) {
+      return null;
+    }
+    return snapshot;
+  });
   const [loading, setLoading] = createSignal(false);
   const [showUrl, setShowUrl] = createSignal(false);
   const [sawStoredUrl, setSawStoredUrl] = createSignal(false);
@@ -302,7 +318,6 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
       id="external-watchdog"
       titleId={titleId}
       title="External watchdog"
-      description="Detect when Pulse itself stops monitoring by pinging a watchdog on a different host."
       action={
         <div class="flex flex-wrap items-center gap-2">
           <span
@@ -327,9 +342,8 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
       <div class="space-y-4">
         <Show when={status()?.state === 'monitor_stalled'}>
           <p class="rounded-md border border-border bg-surface-alt px-3 py-2 text-xs leading-5 text-base-content">
-            A stall status does not confirm delivery. Check for errors below and verify the failure
-            signal and any notifications at the external watchdog. Last success is the last accepted
-            healthy heartbeat.
+            Delivery is unconfirmed. Check the watchdog for the failure signal and any alerts. Last
+            success only confirms a healthy ping.
           </p>
         </Show>
 
@@ -345,18 +359,26 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
               disabled={!canWrite()}
               maxLength={MAX_DEAD_MAN_PING_URL_LENGTH}
               spellcheck={false}
-              autocomplete="off"
+              // Browsers ignore "off" on a masked field and fill in the saved Pulse
+              // login, which then reads as an unsaved change nobody made.
+              autocomplete="new-password"
               placeholder={
                 !canWrite()
                   ? hasStoredUrl() || hasSavedUrl()
                     ? 'Configured'
                     : 'Not configured'
                   : hasStoredUrl()
-                    ? 'Configured. Enter a new URL to replace'
-                    : 'https://hc-ping.com/…'
+                    ? 'Replace URL'
+                    : 'https://…'
               }
               aria-invalid={canWrite() && urlIssue() ? 'true' : undefined}
-              aria-describedby={canWrite() && urlIssue() ? `${errorId} ${helpId}` : helpId}
+              aria-describedby={[
+                canWrite() && urlIssue() && errorId,
+                canWrite() && (pendingRemoval() || pendingReplacement()) && pendingId,
+                helpId,
+              ]
+                .filter(Boolean)
+                .join(' ')}
               class={`min-w-0 flex-1 rounded-md border bg-surface px-3 py-2 font-mono text-sm text-base-content shadow-xs focus:outline-hidden focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60 ${
                 canWrite() && urlIssue()
                   ? 'border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-700'
@@ -395,7 +417,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
               </Show>
             </Show>
           </div>
-          <Show when={urlIssue()}>
+          <Show when={canWrite() && urlIssue() ? urlIssue() : null}>
             {(issue) => (
               <div
                 id={errorId}
@@ -410,7 +432,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
                     class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-red-300 bg-surface px-2.5 py-1 text-xs font-medium text-red-800 hover:bg-red-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 sm:min-h-0 dark:border-red-800 dark:text-red-200 dark:hover:bg-red-950/50"
                     onClick={() => {
                       const suggested = issue().suggestedUrl;
-                      if (!suggested) return;
+                      if (!canWrite() || !suggested) return;
                       props.setPingUrl(suggested);
                       props.setHasUnsavedChanges(true);
                     }}
@@ -421,20 +443,21 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
               </div>
             )}
           </Show>
-          <Show when={pendingRemoval() || pendingReplacement()}>
+          <Show when={canWrite() && (pendingRemoval() || pendingReplacement())}>
             <div
               data-testid="deadman-pending-change"
               class="mt-2 flex flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900 sm:flex-row sm:items-center sm:justify-between dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100"
             >
-              <span class="min-w-0 flex-1">
+              <span id={pendingId} class="min-w-0 flex-1">
                 {pendingRemoval()
-                  ? 'Saved watchdog URL will be removed when you save changes.'
-                  : 'This URL will replace the saved watchdog URL when you save changes.'}
+                  ? 'Saving removes the URL. Pause the old check separately.'
+                  : 'Saving replaces the URL. Pause the old check separately.'}
               </span>
               <button
                 type="button"
                 class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-amber-400 bg-surface px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-500 sm:min-h-0 dark:border-amber-700 dark:text-amber-100 dark:hover:bg-amber-950/50"
                 onClick={() => {
+                  if (!canWrite()) return;
                   props.setPingUrl(REDACTED_PING_URL);
                   setShowUrl(false);
                 }}
@@ -444,14 +467,18 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
             </div>
           </Show>
           <p id={helpId} class="mt-2 text-xs leading-5 text-muted">
-            Pulse sends a success signal every minute. It sends a <code>/fail</code> signal if its
-            monitoring loop stalls, if a poll has run more than two minutes past the poll time limit
-            with no other poll finishing since it started, or if due polls wait that long without
-            any worker picking up or returning work (even when another worker still holds an older
-            claim). One stuck system does not trigger it while Pulse keeps polling the others.
-            Configure a three-minute grace period at the watchdog. Use a service on another machine
-            or network. A watchdog on this Pulse host cannot detect host failure. Clearing this
-            field does not pause the remote check.
+            <Show
+              when={hasStoredUrl()}
+              fallback={
+                <>
+                  Use a watchdog on another machine to detect Pulse outages. Set it to expect a ping
+                  every minute with a three-minute grace period.
+                </>
+              }
+            >
+              Pulse checks in every minute. Allow a three-minute grace period.
+              <Show when={canWrite()}> Removing the URL won’t pause the remote check.</Show>
+            </Show>
           </p>
         </div>
 
@@ -467,7 +494,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
           </p>
         </Show>
 
-        <Show when={status()}>
+        <Show when={readings()}>
           {(current) => (
             <div class="grid gap-3 rounded-md border border-border bg-page p-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
               <div>
@@ -542,11 +569,35 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
           )}
         </Show>
 
-        <p class="text-xs leading-5 text-muted">
-          After a restart, Pulse reports any monitoring gap of two minutes or longer to the watchdog
-          and records it in alert history. The ping contains only Pulse health and UTC timestamps,
-          never infrastructure names, alert contents, or credentials.
-        </p>
+        <details class="text-xs leading-5 text-muted">
+          <summary class="min-h-11 w-fit cursor-pointer rounded-xs py-3 font-medium text-base-content hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:py-1">
+            What Pulse sends
+          </summary>
+          <div class="mt-2 space-y-2">
+            <p>
+              Pings contain only Pulse health and UTC timestamps, never system names, alert contents
+              or credentials.
+            </p>
+            <p>
+              Pulse tries to send <code>/fail</code> if monitoring stalls. One stuck system won’t
+              trigger it while other checks keep finishing. Examples of a polling stall include
+            </p>
+            <ul class="list-disc space-y-1 pl-5">
+              <li>
+                A check runs more than two minutes past its time limit and no other check has
+                finished since it started.
+              </li>
+              <li>
+                Due checks wait for the same time limit plus two minutes without a worker picking up
+                or returning work, even if another worker still holds an older assignment.
+              </li>
+            </ul>
+            <p>
+              After a restart, Pulse reports gaps of two minutes or more to the watchdog and records
+              them in alert history.
+            </p>
+          </div>
+        </details>
       </div>
     </SettingsPanel>
   );

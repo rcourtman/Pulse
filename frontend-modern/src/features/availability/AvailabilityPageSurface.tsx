@@ -21,6 +21,7 @@ import {
   buildAvailabilitySettingsPath,
   getAvailabilityTargetAddressLabel,
   getAvailabilityTargetMethodLabel,
+  getAvailabilityTestDescription,
 } from '@/components/Settings/availabilitySettingsModel';
 import {
   PlatformErrorState,
@@ -43,6 +44,7 @@ import {
 import { useUnifiedResources } from '@/hooks/useUnifiedResources';
 import { AVAILABILITY_QUERY_PARAMS } from '@/routing/resourceLinks';
 import { notificationStore } from '@/stores/notifications';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { sessionCanReadAvailabilitySettings } from '@/stores/sessionSettingsCapabilities';
 import type { Resource, ResourceAvailabilityMeta } from '@/types/resource';
 import { buildProbeAgentOptions } from '@/utils/availabilityProbeAgents';
@@ -85,7 +87,9 @@ export const AvailabilityPageSurface: Component = () => {
   const [deleteError, setDeleteError] = createSignal<string | null>(null);
   const [historyRefreshToken, setHistoryRefreshToken] = createSignal(0);
 
-  const canManage = createMemo(() => sessionCanReadAvailabilitySettings());
+  const canManage = createMemo(
+    () => sessionCanReadAvailabilitySettings() && !presentationPolicyIsReadOnly(),
+  );
   const model = createMemo(() => buildStandalonePageModel(resources()));
   const checks = createMemo(() => model().availabilityChecks);
   const probeAgentOptions = createMemo(() => buildProbeAgentOptions(model().machines));
@@ -203,17 +207,11 @@ export const AvailabilityPageSurface: Component = () => {
     setTestingTargetId(targetId);
     try {
       const result = await AvailabilityTargetsAPI.testSaved(targetId);
-      if (result.outcome === 'reachable') {
-        const latency =
-          typeof result.latencyMillis === 'number' && Number.isFinite(result.latencyMillis)
-            ? ` (${Math.round(result.latencyMillis)} ms)`
-            : '';
-        notificationStore.success(`${resource.name} answered${latency}`);
-      } else {
-        notificationStore.warning(
-          `${resource.name}: ${result.error?.trim() || 'check did not answer'}`,
-        );
-      }
+      const protocol = targetsById().get(targetId)?.protocol;
+      const message = `${resource.name}: ${getAvailabilityTestDescription(result, protocol)}`;
+      if (result.outcome === 'indeterminate') notificationStore.warning(message);
+      else if (result.success) notificationStore.success(message);
+      else notificationStore.error(message);
       await refreshAvailabilityData();
     } catch (err) {
       notificationStore.error(
@@ -276,21 +274,24 @@ export const AvailabilityPageSurface: Component = () => {
 
     return (
       <>
-        <button
-          type="button"
-          class={actionClass}
-          disabled={isTesting() || isPending()}
-          onClick={() => void handleTestCheck(resource)}
-          aria-label={isTesting() ? `Testing ${resource.name}` : `Test ${resource.name} now`}
-          title={isTesting() ? 'Testing check' : 'Test now'}
-          data-testid="availability-drawer-test-button"
-        >
-          <RefreshCwIcon
-            class={`h-3.5 w-3.5 ${isTesting() ? 'animate-spin' : ''}`}
-            aria-hidden="true"
-          />
-          <span class="hidden sm:inline">{isTesting() ? 'Testing' : 'Test now'}</span>
-        </button>
+        {/* A push check waits for its job to report. There is nothing to call. */}
+        <Show when={availabilityMetaFor(resource)?.protocol !== 'push'}>
+          <button
+            type="button"
+            class={actionClass}
+            disabled={isTesting() || isPending()}
+            onClick={() => void handleTestCheck(resource)}
+            aria-label={isTesting() ? `Testing ${resource.name}` : `Test ${resource.name} now`}
+            title={isTesting() ? 'Testing check' : 'Test now'}
+            data-testid="availability-drawer-test-button"
+          >
+            <RefreshCwIcon
+              class={`h-3.5 w-3.5 ${isTesting() ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span class="hidden sm:inline">{isTesting() ? 'Testing' : 'Test now'}</span>
+          </button>
+        </Show>
         <button
           type="button"
           class={actionClass}
@@ -336,7 +337,7 @@ export const AvailabilityPageSurface: Component = () => {
     if (current.mode === 'edit' && current.target) {
       return `${getAvailabilityTargetMethodLabel(current.target)} · ${getAvailabilityTargetAddressLabel(current.target)}`;
     }
-    return 'Monitor websites, APIs, routers, and devices with ICMP ping, TCP, UDP, HTTP/HTTPS, and TLS certificate checks.';
+    return 'Monitor websites, APIs, routers, and devices with ICMP ping, TCP, UDP, DNS, HTTP/HTTPS, and TLS certificate checks.';
   });
 
   const showLoading = createMemo(
@@ -417,7 +418,7 @@ export const AvailabilityPageSurface: Component = () => {
               historyRefreshToken={historyRefreshToken()}
               emptyIcon={availabilityIcon()}
               emptyTitle="No availability checks yet"
-              emptyDescription="Add ICMP ping, TCP, UDP, or HTTP/HTTPS checks (with automatic TLS certificate expiry monitoring) to track uptime for websites, services, routers, and devices."
+              emptyDescription="Add ICMP ping, TCP, UDP, DNS, or HTTP/HTTPS checks (with automatic TLS certificate expiry monitoring) to track uptime for websites, services, routers, and devices."
             />
           </div>
         </Show>

@@ -12,6 +12,9 @@ internal/api/sso_load_state.go
 internal/api/sso_management_admission.go
 internal/api/licensing_bridge.go
 internal/api/licensing_handlers.go
+# Shared checkout form and return pages rendered by the licensing handlers.
+# This file has no permission to import private licensing code.
+internal/api/license_purchase_pages.go
 internal/api/magic_link.go
 internal/api/reporting_runtime_snapshot.go
 # Shared content-free usage observer, with no renderer or entitlement logic.

@@ -8,8 +8,8 @@ import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
 import { getPlatformTableHeadClassForKind } from '@/features/platformPage/sharedPlatformPage';
 import { PlatformWindowedRows } from '@/features/platformPage/PlatformWindowedRows';
 import {
-  getAlertHistoryEmptyState,
-  getAlertHistoryLoadingState,
+  ALERT_HISTORY_EMPTY_STATE,
+  ALERT_HISTORY_LOADING_STATE,
 } from '@/utils/alertOverviewPresentation';
 import { getTypeColumnLabel } from '@/utils/typeColumnPresentation';
 
@@ -70,8 +70,8 @@ export function AlertHistoryTableSection(props: AlertHistoryTableSectionProps) {
           fallback={
             <Show when={!props.state.historyLoadError()}>
               <div class="py-12 text-center text-muted" data-testid="alert-history-empty-state">
-                <p class="text-sm">{getAlertHistoryEmptyState().title}</p>
-                <p class="mt-1 text-xs">{getAlertHistoryEmptyState().description}</p>
+                <p class="text-sm">{ALERT_HISTORY_EMPTY_STATE.title}</p>
+                <p class="mt-1 text-xs">{ALERT_HISTORY_EMPTY_STATE.description}</p>
                 <Show when={canRecoverEmpty()}>
                   <div class="mt-3 flex flex-wrap justify-center gap-2">
                     <Show when={hasSelectedPeriod()}>
@@ -169,7 +169,11 @@ export function AlertHistoryTableSection(props: AlertHistoryTableSectionProps) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  <PlatformWindowedRows items={renderItems} estimatedRowHeight={40}>
+                  <PlatformWindowedRows
+                    items={renderItems}
+                    keyExtractor={(item) => item.key}
+                    estimatedRowHeight={40}
+                  >
                     {(item) =>
                       item.kind === 'group' ? (
                         <AlertHistoryTableGroupRow group={item.group} />
@@ -186,7 +190,7 @@ export function AlertHistoryTableSection(props: AlertHistoryTableSectionProps) {
       }
     >
       <div class="py-12 text-center text-muted" role="status">
-        <p class="text-sm">{getAlertHistoryLoadingState().text}</p>
+        <p class="text-sm">{ALERT_HISTORY_LOADING_STATE}</p>
       </div>
     </Show>
   );

@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "c81dfd556a95d7793b28be2cfd37ffb6c7e06846",
+  "verified_at": "2026-12-30T06:24:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/EnhancedStorageBar.tsx",
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCephClusterDrawer.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts",
+    "frontend-modern/src/features/storageBackups/storageAdapters.ts",
+    "frontend-modern/src/features/storageBackups/storageAlertState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/EnhancedStorageBar.tsx": "3726eb8282df92b0daf7169059db1d87fc222a13d9f00febbf417a3bd2fb89df",
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx": "3295b2f0234d2b55db10eeebaf9b6c147cd3dd58b8fe2fb368c876c6517bdc01",
+    "frontend-modern/src/features/proxmox/ProxmoxCephClusterDrawer.tsx": "a0564ebd10b8003f190b94aaa5d994f65db42a43731c07863d7fd1dc7b3e4e60",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts": "42253f625ff39bbd9517c25faed5683f42afa17f4100a86e99363993dd9caa22",
+    "frontend-modern/src/features/storageBackups/storageAdapters.ts": "f49309b01dd4cfb3cbb87f49f70e4662730102f4e5dcf37f9ab29079cd1aa79d",
+    "frontend-modern/src/features/storageBackups/storageAlertState.ts": "001ea7107527aba5ab6b76ebcf2ac1abb74b49abfd71251bc8c3420d9efec695"
+  },
+  "routes": [
+    "/storage",
+    "/proxmox/ceph"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "StoragePoolsTable with 5 storage rows (archive-zfs 88% with 95% override, vm-nvme 74% with 70% override, PBS offsite 88% with legacy pbs-main-offsite 96% override, Ceph bulk 88% with agent:homelab-ceph-pool-bulk 95% override, and standard-nfs 88% control against 85% storageDefault), compared before (c81dfd556a9) and after at 1280x900 and 390x844.",
+    "ProxmoxCephTable expanded cluster drawer for ceph-homelab with 3 pools (bulk 88% with agent: override 95%, default-rbd 86% against 85% storageDefault, and fast-nvme 74% with 70% override), verifying Worth checking rows and Pools card text/bar colours before and after at 1280x900 and 390x844."
+  ],
+  "interactions": [
+    "Hovered archive-zfs usage bar on desktop after build and confirmed Storage Details tooltip renders cleanly.",
+    "Expanded and collapsed StoragePoolDrawer on archive-zfs row cleanly with zero page or console errors.",
+    "Collapsed and re-expanded ProxmoxCephClusterDrawer for ceph-homelab and verified zero horizontal overflow (1280/1280, 390/390)."
+  ]
+}

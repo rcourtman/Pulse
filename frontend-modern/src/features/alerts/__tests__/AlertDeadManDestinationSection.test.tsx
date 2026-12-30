@@ -61,8 +61,10 @@ describe('AlertDeadManDestinationSection', () => {
     expect(container.querySelector('#external-watchdog')).toHaveClass('scroll-mt-24');
     const input = screen.getByLabelText('Healthchecks-compatible success ping URL');
     expect(input).toHaveAttribute('type', 'password');
+    // Chrome fills the saved Pulse login into a masked field that says "off".
+    expect(input).toHaveAttribute('autocomplete', 'new-password');
     expect(input).toHaveValue('');
-    expect(input).toHaveAttribute('placeholder', 'Configured. Enter a new URL to replace');
+    expect(input).toHaveAttribute('placeholder', 'Replace URL');
 
     await waitFor(() => expect(screen.getByText('Heartbeat healthy')).toBeInTheDocument());
     expect(screen.getByText('5 min (unexpected stop)')).toBeInTheDocument();
@@ -214,13 +216,13 @@ describe('AlertDeadManDestinationSection', () => {
       />
     ));
 
-    const guidance = /A stall status does not confirm delivery/;
+    const guidance = /Delivery is unconfirmed/;
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Monitoring stalled'));
     expect(screen.getByText(guidance)).toHaveTextContent(
-      'Check for errors below and verify the failure signal and any notifications at the external watchdog.',
+      'Check the watchdog for the failure signal and any alerts.',
     );
     expect(screen.getByText(guidance)).toHaveTextContent(
-      'Last success is the last accepted healthy heartbeat.',
+      'Last success only confirms a healthy ping.',
     );
     const attempt = () => screen.getByText('Last ping attempt').nextElementSibling;
     expect(attempt()).toHaveTextContent('2026-08-27 12:00:20 UTC');
@@ -291,6 +293,21 @@ describe('AlertDeadManDestinationSection', () => {
       await waitFor(() => expect(screen.getByText('Not configured')).toBeInTheDocument());
       expect(screen.queryByText('Status read overdue')).not.toBeInTheDocument();
       expect(screen.queryByText('No watchdog status received yet.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Last success')).not.toBeInTheDocument();
+      expect(
+        screen.getByLabelText('Healthchecks-compatible success ping URL'),
+      ).toHaveAccessibleDescription(/another machine.*every minute.*three-minute grace period/);
+
+      readStatus.mockResolvedValueOnce({
+        ...base,
+        state: 'disabled',
+        configured: false,
+        lastSuccessAt: undefined,
+        lastMonitoringProgress: undefined,
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      expect(await screen.findByText('5 min (unexpected stop)')).toBeInTheDocument();
+      expect(screen.getByText('Not configured')).toBeInTheDocument();
     } finally {
       cleanup();
       vi.useRealTimers();
@@ -685,7 +702,7 @@ describe('AlertDeadManDestinationSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     expect(pingUrl()).toBe('');
     expect(screen.getByTestId('deadman-pending-change')).toHaveTextContent(
-      'Saved watchdog URL will be removed when you save changes.',
+      'Saving removes the URL. Pause the old check separately.',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Keep saved URL' }));
     expect(pingUrl()).toBe('***REDACTED***');
@@ -697,11 +714,14 @@ describe('AlertDeadManDestinationSection', () => {
       target: { value: 'https://hc-ping.com/11111111-2222-3333-4444-555555555555/fail' },
     });
     expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription(
+      /without \/fail.*Saving replaces the URL.*Pause the old check separately/,
+    );
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Use the base success ping URL without /fail.',
     );
     expect(screen.getByTestId('deadman-pending-change')).toHaveTextContent(
-      'This URL will replace the saved watchdog URL when you save changes.',
+      'Saving replaces the URL. Pause the old check separately.',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Use base URL' }));
@@ -763,7 +783,7 @@ describe('AlertDeadManDestinationSection', () => {
     expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
   });
 
-  it('explains that /fail also covers overdue undispatched polls behind an older claim', async () => {
+  it('keeps setup and removal advice on the input and puts polling details in a disclosure', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-27T12:00:30Z') });
     render(() => (
       <AlertDeadManDestinationSection
@@ -775,14 +795,53 @@ describe('AlertDeadManDestinationSection', () => {
 
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Heartbeat healthy'));
     const input = screen.getByLabelText('Healthchecks-compatible success ping URL');
-    const helpId = input.getAttribute('aria-describedby');
-    expect(helpId).toBeTruthy();
-    const help = document.getElementById(helpId!);
-    expect(help).toHaveTextContent(
-      'if a poll has run more than two minutes past the poll time limit with no other poll finishing since it started, or if due polls wait that long without any worker picking up or returning work (even when another worker still holds an older claim).',
+    expect(input).toHaveAccessibleDescription(
+      'Pulse checks in every minute. Allow a three-minute grace period. Removing the URL won’t pause the remote check.',
     );
-    expect(help).toHaveTextContent(
-      'One stuck system does not trigger it while Pulse keeps polling the others.',
+    const summary = screen.getByText('What Pulse sends');
+    const details = summary.closest('details');
+    expect(summary.tagName).toBe('SUMMARY');
+    expect(details).not.toHaveAttribute('open');
+    fireEvent.click(summary);
+    expect(details).toHaveAttribute('open');
+    expect(details).toHaveTextContent('/fail');
+    expect(details).toHaveTextContent(
+      'One stuck system won’t trigger it while other checks keep finishing.',
     );
+    expect(details).toHaveTextContent('more than two minutes past its time limit');
+    expect(details).toHaveTextContent('no other check has finished since it started');
+    expect(details).toHaveTextContent('without a worker picking up or returning work');
+    expect(details).toHaveTextContent('another worker still holds an older assignment');
+    expect(details).toHaveTextContent('After a restart, Pulse reports gaps of two minutes or more');
+    expect(details).toHaveTextContent('only Pulse health and UTC timestamps');
+    fireEvent.click(summary);
+    expect(details).not.toHaveAttribute('open');
+  });
+
+  it('does not render or invoke URL quick-fix or keep-saved actions when read-only', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-27T12:00:30Z') });
+    const setPingUrl = vi.fn();
+    const setHasUnsavedChanges = vi.fn();
+
+    render(() => (
+      <AlertDeadManDestinationSection
+        pingUrl={() => 'https://hc-ping.com/11111111-2222-3333-4444-555555555555/fail'}
+        setPingUrl={setPingUrl}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+        savedConfigured={() => true}
+        canWrite={false}
+      />
+    ));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Heartbeat healthy'));
+    const input = screen.getByLabelText('Healthchecks-compatible success ping URL');
+    expect(input).toBeDisabled();
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByTestId('deadman-url-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('deadman-pending-change')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use base URL' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Keep saved URL' })).not.toBeInTheDocument();
+    expect(setPingUrl).not.toHaveBeenCalled();
+    expect(setHasUnsavedChanges).not.toHaveBeenCalled();
   });
 });

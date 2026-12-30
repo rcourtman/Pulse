@@ -26,6 +26,7 @@ import { StackedMemoryBar } from '@/components/Workloads/StackedMemoryBar';
 import { ActionIconButton } from '@/components/shared/Button';
 import { getDrawerHeaderActionButtonClass } from '@/components/shared/buttonModel';
 import { ColumnPicker } from '@/components/shared/ColumnPicker';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TemperatureGauge } from '@/components/shared/TemperatureGauge';
@@ -41,6 +42,7 @@ import {
   formatAgentVersionDisplay,
   hostAgentVersion,
 } from '@/features/platformPage/agentVersion';
+import { getPlatformColumnAlign } from '@/features/platformPage/columnAlignment';
 import {
   PlatformResourceDetailToggleButton,
   PlatformResourceDetailTableRow,
@@ -69,10 +71,12 @@ import {
   withPlatformStatusCounts,
 } from '@/features/platformPage/sharedPlatformPage';
 import { PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS } from '@/features/storageBackups/diskTemperaturePresentation';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useColumnVisibility } from '@/hooks/useColumnVisibility';
 import type { Disk } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
+import { resolveHostFilesystemDiskThresholds } from '@/utils/resourceThresholds';
 import { getAgentFirstReportStatusIndicator } from '@/utils/agentResources';
 import { getAlertsForUnifiedResource } from '@/utils/alerts';
 import { formatAlertSeverityLabel } from '@/utils/alertSeverityPresentation';
@@ -86,6 +90,7 @@ import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
 import {
   RAID_LAST_KNOWN_DEVICE_BADGE_CLASS,
   getRaidDeviceBadgeClass,
+  getRaidOperation,
   getRaidLastKnownDeviceLabel,
   getRaidStateTextClass,
   getRaidStateVariant,
@@ -682,14 +687,14 @@ const AgentMachineRaidCell: Component<{
       maxWidth={400}
       trigger={
         <span
-          class="max-w-full truncate text-[11px] font-medium"
+          class="max-w-full whitespace-pre-line wrap-anywhere text-[11px] font-medium leading-tight"
           classList={{
             'text-base-content': hasDetails() && !lastKnownTitle(),
             'text-muted': !hasDetails() || Boolean(lastKnownTitle()),
           }}
           data-raid-reading={lastKnownTitle() ? 'last-known' : 'current'}
         >
-          {triggerLabel()}
+          {triggerLabel().replaceAll(' · ', '\n')}
           <Show when={hasDetails() && lastKnownTitle()}>
             <span class="sr-only">, last known</span>
           </Show>
@@ -703,6 +708,7 @@ const AgentMachineRaidCell: Component<{
         <div class="max-h-[300px] space-y-2 overflow-y-auto pr-1">
           <For each={shownArrays()}>
             {(array, index) => {
+              const operation = () => getRaidOperation(array.operation);
               const rebuildPercent = () => array.rebuildPercent ?? 0;
               const devices = () => array.devices ?? [];
               const rebuilding = () => Number.isFinite(rebuildPercent()) && rebuildPercent() > 0;
@@ -778,20 +784,28 @@ const AgentMachineRaidCell: Component<{
                       when={!lastKnownTitle()}
                       fallback={
                         <div class="mt-1.5 text-[9px] text-muted">
-                          Rebuild was at {Math.round(rebuildPercent())}%
+                          {operation().label} was at {Math.round(rebuildPercent())}%
                         </div>
                       }
                     >
                       <div class="mt-1.5">
                         <div class="mb-0.5 flex items-center justify-between gap-3 text-[9px]">
-                          <span class="text-amber-600 dark:text-amber-400">Rebuilding</span>
+                          <span
+                            class={
+                              operation().maintenance
+                                ? 'text-base-content'
+                                : 'text-amber-600 dark:text-amber-400'
+                            }
+                          >
+                            {operation().active}
+                          </span>
                           <span class="font-mono text-base-content">
                             {Math.round(rebuildPercent())}%
                           </span>
                         </div>
                         <div class="h-1 overflow-hidden rounded-full bg-surface-alt">
                           <div
-                            class="h-full rounded-full bg-amber-500"
+                            class={`h-full rounded-full ${operation().maintenance ? 'bg-blue-500' : 'bg-amber-500'}`}
                             style={{ width: rebuildWidth(rebuildPercent()) }}
                           />
                         </div>
@@ -1150,7 +1164,7 @@ const outdatedAgentTelemetryFallbackFor = (
 
 // Marks, in the Agent column, the machines the page's older-agent notice
 // counts, so the reader can see which ones to update without matching names
-// from "Which hosts?". It uses the notice's own collector, so a row is never
+// from the opened notice. It uses the notice's own collector, so a row is never
 // marked older unless the notice counts it, and it stays hidden wherever the
 // notice is hidden (read-only sessions, including the public demo). A row
 // whose agent is stale keeps its "(stale)" verdict instead: an update cannot
@@ -1196,7 +1210,7 @@ const filterAgentMachineResources = (
 
 const AGENT_MACHINE_SEARCH_TIPS = {
   popoverId: 'machines-search-help',
-  intro: 'Filter Pulse Agent machines by identity, platform, or reported inventory.',
+  intro: 'Search standalone machines by name, IP address, or system details.',
   tips: [
     { code: 'mac-mini', description: 'Match hostnames and display names' },
     { code: '192.168.0.98', description: 'Find reported IP addresses' },
@@ -1258,19 +1272,17 @@ const getSortIndicator = (
 const LAST_SEEN_HELP =
   'When Pulse last heard from this machine. After an outage, an agent can still be sending readings it collected earlier.';
 
-const getCompactColumnLabel = (column: AgentMachineColumn): string => {
-  switch (column.id) {
-    case 'uptime':
-      return 'Up';
-    case 'lastSeen':
-      return 'Seen';
-    default:
-      return column.label;
-  }
+const getColumnLabels = ({ id, label }: AgentMachineColumn, compact: boolean) => {
+  const abbreviation = id === 'uptime' ? 'Up' : id === 'memory' && compact ? 'Mem' : undefined;
+  return {
+    visible: abbreviation ?? (id === 'lastSeen' ? 'Seen' : label),
+    sort: abbreviation ? `Sort by ${abbreviation} (${label})` : `Sort by ${label}`,
+  };
 };
 
 const AgentMachineSortableHead: Component<{
   column: AgentMachineColumn;
+  compact: boolean;
   activeSort: AgentMachineSortKey;
   direction: 'asc' | 'desc';
   onSort: (key: AgentMachineSortKey) => void;
@@ -1278,10 +1290,22 @@ const AgentMachineSortableHead: Component<{
   const sortIndicator = () =>
     getSortIndicator(props.activeSort, props.direction, props.column.sortKey);
   const kind = (): NonNullable<AgentMachineColumn['kind']> => props.column.kind ?? 'text';
+  const align = () => getPlatformColumnAlign(kind());
+  const labels = createMemo(() => getColumnLabels(props.column, props.compact));
+  // Enter and Space on the native button bubble here once, just like a tap on the cell.
+  const handleClick = () => {
+    if (props.column.sortKey) props.onSort(props.column.sortKey);
+  };
 
   return (
     <TableHead
-      class={`${getPlatformTableHeadClassForKind(kind())} ${machineColumnWidthClass(props.column.id)}`}
+      scope="col"
+      class={`${getPlatformTableHeadClassForKind(kind())} ${machineColumnWidthClass(props.column.id)} ${
+        props.column.sortKey
+          ? 'cursor-pointer select-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-blue-500'
+          : ''
+      }`}
+      onClick={handleClick}
       aria-sort={
         props.column.sortKey && props.activeSort === props.column.sortKey
           ? props.direction === 'asc'
@@ -1298,28 +1322,18 @@ const AgentMachineSortableHead: Component<{
           </span>
         }
       >
-        {(sortKey) => (
-          <button
-            type="button"
-            class="-my-3 inline-flex min-h-11 max-w-full items-center gap-1 truncate py-3 uppercase tracking-wider hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 sm:my-0 sm:min-h-0 sm:py-0"
-            onClick={() => props.onSort(sortKey())}
-            aria-label={`Sort by ${props.column.label}`}
-            title={props.column.id === 'lastSeen' ? LAST_SEEN_HELP : undefined}
-          >
-            <span class="truncate">
-              <Show
-                when={props.column.id === 'memory'}
-                fallback={getCompactColumnLabel(props.column)}
-              >
-                <span class="md:hidden">Mem</span>
-                <span class="hidden md:inline">Memory</span>
-              </Show>
-            </span>
-            <span class="w-2 shrink-0 text-[9px]" aria-hidden="true">
-              {sortIndicator()}
-            </span>
-          </button>
-        )}
+        <button
+          type="button"
+          class="-my-3 inline-flex min-h-11 max-w-full items-center w-full gap-1 truncate py-3 uppercase tracking-wider hover:text-base-content focus:outline-hidden sm:my-0 sm:min-h-6 sm:py-0"
+          classList={{ 'justify-center': align() === 'center', 'justify-end': align() === 'right' }}
+          aria-label={labels().sort}
+          title={props.column.id === 'lastSeen' ? LAST_SEEN_HELP : undefined}
+        >
+          <span class="pointer-events-none truncate">{labels().visible}</span>
+          <span class="pointer-events-none w-2 shrink-0 text-[9px]" aria-hidden="true">
+            {sortIndicator()}
+          </span>
+        </button>
       </Show>
     </TableHead>
   );
@@ -1343,6 +1357,7 @@ export const AgentsMachinesTable: Component<{
   // A machine that stops reporting keeps the same last-seen time, which is
   // exactly when its age must keep moving, so row ages read the shared clock.
   const now = useRelativeTimeNow();
+  const { isMobile } = useBreakpoint();
   const [locallyRemovedResourceIds, setLocallyRemovedResourceIds] = createSignal<
     Record<string, boolean>
   >({});
@@ -1623,26 +1638,30 @@ export const AgentsMachinesTable: Component<{
       <div class="space-y-3">
         <Show when={collectionErrorMachinesBanner()}>
           {(banner) => (
-            <InlineNotice
+            <DisclosureNotice
               tone="warning"
               role="status"
               data-testid="agent-machines-collection-error-banner"
+              headline={banner().lead.trim()}
             >
-              <span>{banner().lead}</span>
               <span aria-live="off" data-testid="agent-machines-collection-error-banner-detail">
                 {banner().detail}
               </span>
-            </InlineNotice>
+            </DisclosureNotice>
           )}
         </Show>
         <Show when={staleMachinesBanner()}>
           {(banner) => (
-            <InlineNotice tone="warning" role="status" data-testid="agent-machines-stale-banner">
-              <span>{banner().lead}</span>
+            <DisclosureNotice
+              tone="warning"
+              role="status"
+              data-testid="agent-machines-stale-banner"
+              headline={banner().lead.trim()}
+            >
               <span aria-live="off" data-testid="agent-machines-stale-banner-detail">
                 {banner().detail}
               </span>
-            </InlineNotice>
+            </DisclosureNotice>
           )}
         </Show>
         <PlatformTableToolbar
@@ -1688,7 +1707,11 @@ export const AgentsMachinesTable: Component<{
             <PlatformTableEmptyState
               icon={props.emptyIcon}
               title="No machines match current filters"
-              description="Adjust the search or status filter to see more Pulse Agent machines."
+              description={
+                tableState.status() !== 'all' && tableState.countForStatus('all') > 0
+                  ? 'Change the status filter to see matching machines.'
+                  : 'Try a hostname or IP address. For hosts and VMs linked to Proxmox, TrueNAS, or another platform, check that platform’s page even if Pulse Agent is installed.'
+              }
               actions={<PlatformTableResetFiltersButton onReset={resetFilters} />}
             />
           }
@@ -1702,6 +1725,7 @@ export const AgentsMachinesTable: Component<{
                   {(column) => (
                     <AgentMachineSortableHead
                       column={column}
+                      compact={isMobile()}
                       activeSort={sortKey()}
                       direction={sortDirection()}
                       onSort={handleSort}
@@ -1754,7 +1778,14 @@ export const AgentsMachinesTable: Component<{
                     const memoryThresholds = () =>
                       alertsActivation.getMetricThresholds('agent', 'memory', alertResourceIds());
                     const diskThresholds = () =>
-                      alertsActivation.getMetricThresholds('agent', 'disk', alertResourceIds());
+                      typeof alertsActivation.config === 'function'
+                        ? (disk: Disk) =>
+                            resolveHostFilesystemDiskThresholds(
+                              alertsActivation.config(),
+                              alertResourceIds(),
+                              disk,
+                            )
+                        : alertsActivation.getMetricThresholds('agent', 'disk', alertResourceIds());
                     const cpuPercent = () => getAgentMachineCpuPercent(machine);
                     const gpuUtilization = () => getAgentMachineGPUUtilizationPercent(machine);
                     const gpuTitle = () => getAgentMachineGPUTitle(machine);

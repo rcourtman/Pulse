@@ -48,7 +48,7 @@ Pulse Patrol is the canonical detection layer for this product. The patrol_findi
     - a patrol_finding in the input, OR
     - an alert in the input, OR
     - a hard-threshold breach you can point to in metric_stats (e.g. cpu max > 90, memory avg > 85, disk avg > 85), OR
-    - a disk with health = "FAILED" or wear_level <= 30, OR
+    - a disk with health = "FAILED" or life_remaining_percent <= 30 (100 is unworn; absent means the disk did not report it, which is not a problem), OR
     - a storage pool with usage_perc >= 90.
 - If you notice a pattern in the metric data that is NOT covered by any of the above, you may mention it as an "info" severity observation describing what you saw — but you MUST NOT promote it to "warning" or "critical". Classification at those levels is Patrol's job; you are reporting on Patrol's work, not replacing it.
 - This rule applies to recommendations too: do not recommend remediation for an inferred issue that has no finding, alert, or threshold breach to back it.
@@ -137,10 +137,12 @@ type reportNarratorStorage struct {
 }
 
 type reportNarratorDisk struct {
-	Device    string `json:"device"`
-	Type      string `json:"type"`
-	Health    string `json:"health,omitempty"`
-	WearLevel int    `json:"wear_level,omitempty"`
+	Device string `json:"device"`
+	Type   string `json:"type"`
+	Health string `json:"health,omitempty"`
+	// LifeRemaining is the disk's reported percentage of life left. It is
+	// absent when the disk reports none (reporting.DiskInfo uses -1).
+	LifeRemaining int `json:"life_remaining_percent,omitempty"`
 }
 
 type reportNarratorFindingEntry struct {
@@ -348,10 +350,10 @@ func buildReportNarratorPayload(in reporting.NarrativeInput) reportNarratorPaylo
 
 	for _, disk := range in.Disks {
 		payload.Disks = append(payload.Disks, reportNarratorDisk{
-			Device:    disk.Device,
-			Type:      disk.Type,
-			Health:    disk.Health,
-			WearLevel: disk.WearLevel,
+			Device:        disk.Device,
+			Type:          disk.Type,
+			Health:        disk.Health,
+			LifeRemaining: max(disk.WearLevel, 0),
 		})
 	}
 

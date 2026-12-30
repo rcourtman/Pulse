@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AlertAppriseDestinationsSection } from './AlertAppriseDestinationsSection';
@@ -47,9 +48,7 @@ describe('AlertAppriseDestinationsSection', () => {
     expect(screen.getByRole('combobox', { name: 'Delivery mode' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Delivery targets' })).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'CLI path' })).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/Pulse runs the apprise executable from the server PATH/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Pulse runs apprise from the server’s PATH/i)).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: 'Timeout (seconds)' })).toBeInTheDocument();
     expect(
       screen.getByRole('option', { name: 'Warnings and critical alerts' }),
@@ -57,9 +56,14 @@ describe('AlertAppriseDestinationsSection', () => {
   });
 
   it('associates visible labels with HTTP mode fields and touch-sizes the TLS checkbox', () => {
-    renderSection(makeConfig({ mode: 'http' }));
+    renderSection(makeConfig({ mode: 'http', serverUrl: 'https://apprise.internal' }));
 
-    expect(screen.getByRole('textbox', { name: 'Server URL' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Server URL' })).toHaveAccessibleDescription(
+      'Use the base address without /notify.',
+    );
+    expect(screen.getByRole('textbox', { name: 'Delivery targets' })).toHaveAccessibleDescription(
+      'Leave blank to use the server’s targets.',
+    );
     expect(screen.getByRole('textbox', { name: 'Config key (optional)' })).toBeInTheDocument();
     expect(screen.getByLabelText('API key')).toHaveAttribute('type', 'password');
     expect(screen.getByRole('textbox', { name: 'API key header' })).toBeInTheDocument();
@@ -102,6 +106,7 @@ describe('AlertAppriseDestinationsSection', () => {
 
     const warning = screen.getByRole('alert');
     expect(warning).toHaveTextContent('TLS verification disabled.');
+    expect(screen.queryByText(/This turns off certificate verification/)).toBeNull();
     expect(warning).toHaveTextContent('this Apprise API endpoint');
     expect(warning).toHaveTextContent(
       'Install a trusted certificate on the Apprise server before using this in production.',
@@ -118,6 +123,7 @@ describe('AlertAppriseDestinationsSection', () => {
     );
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText(/This turns off certificate verification/)).toBeInTheDocument();
   });
 
   it('hides the Send test button while Apprise is disabled and collapsed, matching Email', () => {
@@ -258,6 +264,51 @@ describe('AlertAppriseDestinationsSection', () => {
     expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
     cleanup();
 
+    // /notify/<key> offers Move key to Config key when Config key is blank,
+    // and falls back to Use base URL without overwriting an existing custom key.
+    updateApprise.mockClear();
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({
+          enabled: true,
+          mode: 'http',
+          serverUrl: 'https://apprise.internal:8000/notify/ops',
+          configKey: '',
+        })}
+        updateApprise={updateApprise}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+        onTest={vi.fn()}
+        testing={false}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Move key to Config key' }));
+    expect(updateApprise).toHaveBeenCalledWith({
+      serverUrl: 'https://apprise.internal:8000',
+      configKey: 'ops',
+    });
+    cleanup();
+
+    updateApprise.mockClear();
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({
+          enabled: true,
+          mode: 'http',
+          serverUrl: 'https://apprise.internal:8000/notify/ops',
+          configKey: 'existing-key',
+        })}
+        updateApprise={updateApprise}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+        onTest={vi.fn()}
+        testing={false}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Use base URL' }));
+    expect(updateApprise).toHaveBeenCalledWith({
+      serverUrl: 'https://apprise.internal:8000',
+    });
+    cleanup();
+
     renderSection(
       makeConfig({
         enabled: true,
@@ -338,15 +389,139 @@ describe('AlertAppriseDestinationsSection', () => {
     expect(updateApprise).toHaveBeenLastCalledWith({ timeoutSeconds: 30 });
     expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
 
-    // Out-of-range values clamp to [5, 120] on blur.
+    // Out-of-range values clamp to [5, 120] on blur and surface an inline notice.
     fireEvent.input(timeoutInput, { target: { value: '2' } });
     fireEvent.blur(timeoutInput, { target: { value: '2' } });
     expect(timeoutInput.value).toBe('5');
     expect(updateApprise).toHaveBeenLastCalledWith({ timeoutSeconds: 5 });
+    expect(timeoutInput).toHaveAccessibleDescription(
+      /Timeout adjusted to 5 seconds \(allowed: 5–120 seconds\)\./,
+    );
 
     fireEvent.input(timeoutInput, { target: { value: '300' } });
     fireEvent.blur(timeoutInput, { target: { value: '300' } });
     expect(timeoutInput.value).toBe('120');
     expect(updateApprise).toHaveBeenLastCalledWith({ timeoutSeconds: 120 });
+    expect(timeoutInput).toHaveAccessibleDescription(
+      /Timeout adjusted to 120 seconds \(allowed: 5–120 seconds\)\./,
+    );
+
+    // Clearing timeout restores the current saved timeout instead of resetting to 15.
+    cleanup();
+    const restoreUpdate = vi.fn();
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({
+          enabled: true,
+          mode: 'cli',
+          targetsText: 'mailto://ops@example.com',
+          timeoutSeconds: 45,
+        })}
+        updateApprise={restoreUpdate}
+        setHasUnsavedChanges={vi.fn()}
+        onTest={vi.fn()}
+        testing={false}
+      />
+    ));
+    const restoreInput = screen.getByRole('spinbutton', {
+      name: 'Timeout (seconds)',
+    }) as HTMLInputElement;
+    restoreInput.focus();
+    fireEvent.input(restoreInput, { target: { value: '' } });
+    fireEvent.blur(restoreInput, { target: { value: '' } });
+    expect(restoreInput.value).toBe('45');
+    expect(restoreUpdate).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Timeout restored to 45 seconds (allowed: 5–120 seconds).',
+    );
+  });
+
+  it('validates config key and API key header inline, offers one-click cleanup, and hides cleanup when read-only', () => {
+    const updateApprise = vi.fn();
+    const setHasUnsavedChanges = vi.fn();
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({
+          enabled: true,
+          mode: 'http',
+          serverUrl: 'https://apprise.internal:8000',
+          configKey: '/notify/homelab',
+          apiKeyHeader: 'X-API-KEY: secret',
+        })}
+        updateApprise={updateApprise}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+        onTest={vi.fn()}
+        testing={false}
+      />
+    ));
+
+    const configKeyInput = screen.getByRole('textbox', { name: 'Config key (optional)' });
+    expect(configKeyInput).toHaveAttribute('aria-invalid', 'true');
+    expect(configKeyInput).toHaveAccessibleDescription(
+      /Enter only the config key without \/notify\/\./,
+    );
+    const headerInput = screen.getByRole('textbox', { name: 'API key header' });
+    expect(headerInput).toHaveAttribute('aria-invalid', 'true');
+    expect(headerInput).toHaveAccessibleDescription(
+      /Enter only the header name, without a colon or value\./,
+    );
+    expect(screen.getByRole('button', { name: /send test/i })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use "homelab"' }));
+    expect(updateApprise).toHaveBeenCalledWith({ configKey: 'homelab' });
+    expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
+
+    // Read-only sessions see validation feedback without quick-fix mutation buttons.
+    cleanup();
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({
+          enabled: true,
+          mode: 'http',
+          serverUrl: 'https://apprise.internal:8000/notify/ops',
+          configKey: '/notify/homelab',
+        })}
+        updateApprise={vi.fn()}
+        setHasUnsavedChanges={vi.fn()}
+        onTest={vi.fn()}
+        testing={false}
+        canWrite={false}
+      />
+    ));
+    expect(screen.queryByRole('button', { name: 'Use "homelab"' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Move key to Config key' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('reveals collapsed disabled Apprise settings when revealRequest increments', () => {
+    const [revealRequest, setRevealRequest] = createSignal(0);
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({ enabled: false })}
+        updateApprise={vi.fn()}
+        setHasUnsavedChanges={vi.fn()}
+        onTest={vi.fn()}
+        testing={false}
+        revealRequest={revealRequest()}
+      />
+    ));
+
+    expect(screen.queryByRole('combobox', { name: 'Delivery mode' })).not.toBeInTheDocument();
+    setRevealRequest(1);
+    expect(screen.getByRole('combobox', { name: 'Delivery mode' })).toBeInTheDocument();
+
+    cleanup();
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({ enabled: false })}
+        updateApprise={vi.fn()}
+        setHasUnsavedChanges={vi.fn()}
+        onTest={vi.fn()}
+        testing={false}
+        revealRequest={1}
+      />
+    ));
+    expect(screen.getByRole('combobox', { name: 'Delivery mode' })).toBeInTheDocument();
   });
 });

@@ -1,3 +1,37 @@
+import type { SelfHostedPlanTask } from '@/utils/pricingHandoff';
+import { settingsTabPath } from './settingsNavigationModel';
+import {
+  AGENT_PROFILES_ANCHOR,
+  buildInfrastructureOnboardingPath,
+} from './infrastructureWorkspaceModel';
+
+export function getPlanTask(task: SelfHostedPlanTask) {
+  switch (task) {
+    case 'roles':
+      return { label: 'Roles', feature: 'rbac', href: settingsTabPath('security-roles') };
+    case 'users':
+      return { label: 'Users', feature: 'rbac', href: settingsTabPath('security-users') };
+    case 'audit':
+      return {
+        label: 'Audit Log',
+        feature: 'audit_logging',
+        href: settingsTabPath('security-audit'),
+      };
+    case 'webhooks':
+      return {
+        label: 'Audit Webhooks',
+        feature: 'audit_logging',
+        href: settingsTabPath('security-webhooks'),
+      };
+    case 'profiles':
+      return {
+        label: 'Agent Profiles',
+        feature: 'agent_profiles',
+        href: buildInfrastructureOnboardingPath('agent') + AGENT_PROFILES_ANCHOR,
+      };
+  }
+}
+
 interface SelfHostedProBillingPresentation {
   navLabel: string;
   shellTitle: string;
@@ -24,11 +58,11 @@ interface SelfHostedProBillingPresentation {
   planSelectionPromptActionLabel: string;
   purchaseActivatedPlanActionLabel: string;
   purchaseCancelledActionLabel: string;
-  purchaseExpiredActionLabel: string;
-  purchaseFailedActionLabel: string;
+  purchaseRecoveryActionLabel: string;
   purchaseUnavailableActionLabel: string;
   manageSubscriptionBody: string;
   manageSubscriptionActionLabel: string;
+  enterKeyHint: string;
   recoverySectionTitle: string;
   recoverySectionDescription: string;
   mspReferralBody: string;
@@ -111,11 +145,11 @@ export const SELF_HOSTED_PRO_BILLING_PRESENTATION: SelfHostedProBillingPresentat
   planSelectionPromptActionLabel: 'View plans',
   purchaseActivatedPlanActionLabel: 'Review plan',
   purchaseCancelledActionLabel: 'View plans',
-  purchaseExpiredActionLabel: 'View plans',
-  purchaseFailedActionLabel: 'Enter a license key',
+  purchaseRecoveryActionLabel: 'Enter a license key',
   purchaseUnavailableActionLabel: 'Try again',
   manageSubscriptionBody: 'Already paying for a Pulse plan?',
   manageSubscriptionActionLabel: 'Manage or cancel your subscription',
+  enterKeyHint: 'If checkout gives you a key, paste it here to activate this install.',
   recoverySectionTitle: 'Enter a license key',
   recoverySectionDescription: 'Paste a license key or clear the license on this install.',
   mspReferralBody:

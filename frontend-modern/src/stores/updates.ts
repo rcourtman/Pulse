@@ -565,11 +565,24 @@ const clearDismissed = () => {
 const isUpdateVisible = () => updateAvailable() && !isDismissed() && canReadServerUpdates();
 
 // Export store
+// First-run setup has no session, so it cannot check for updates, but it still
+// needs to know which build this is.
+const loadVersionInfo = async (): Promise<void> => {
+  if (versionInfo()) return;
+  try {
+    const version = await UpdatesAPI.getVersion();
+    if (!versionInfo()) setVersionInfo(version);
+  } catch (error) {
+    logger.debug('Version not available yet', error);
+  }
+};
+
 export const updateStore = {
   // State
   updateAvailable,
   updateInfo,
   versionInfo,
+  loadVersionInfo,
   isChecking,
   isDismissed,
   lastError,

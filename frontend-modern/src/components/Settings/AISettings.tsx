@@ -67,10 +67,12 @@ const AI_SETTINGS_PAGE_META: Record<
 
 const formatPatrolInterval = (minutes: number): string => {
   if (minutes <= 0) return 'Manual only';
-  if (minutes < 60) return `Every ${minutes} minute${minutes === 1 ? '' : 's'}`;
-  const hours = Math.round(minutes / 60);
-  return `Every ${hours} hour${hours === 1 ? '' : 's'}`;
+  if (minutes === 1440) return 'Daily';
+  if (minutes % 60 !== 0) return `Every ${minutes} minutes`;
+  return minutes === 60 ? 'Every hour' : `Every ${minutes / 60} hours`;
 };
+
+const PATROL_INTERVAL_CHOICES = [0, 60, 180, 360, 720, 1440];
 
 const ProviderSettingsContent: Component<{ state: ReturnType<typeof useAISettingsState> }> = (
   props,
@@ -120,14 +122,15 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
     }),
   );
   const alertAnalysisLockId = createUniqueId();
-  const intervalOptions = [
-    { value: 0, label: 'Manual only' },
-    { value: 60, label: 'Every hour' },
-    { value: 180, label: 'Every 3 hours' },
-    { value: 360, label: 'Every 6 hours' },
-    { value: 720, label: 'Every 12 hours' },
-    { value: 1440, label: 'Daily' },
-  ];
+  // Pulse accepts any schedule from 10 minutes up, so one saved outside this
+  // list (through the API or an older version) keeps an entry of its own.
+  const intervalChoices = createMemo(() => {
+    const extra = [
+      props.state.form.patrolIntervalMinutes,
+      props.state.settings()?.patrol_interval_minutes ?? 360,
+    ];
+    return [...new Set([...PATROL_INTERVAL_CHOICES, ...extra])].sort((a, b) => a - b);
+  });
 
   return (
     <div class="space-y-6 p-4 sm:p-6">
@@ -170,13 +173,16 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
           labelClass="text-xs font-medium text-muted"
           selectBaseClass="w-full min-h-10 rounded-md border border-border bg-surface px-3 py-2 text-sm"
         >
-          <For each={intervalOptions}>
-            {(option) => {
+          <For each={intervalChoices()}>
+            {(minutes) => {
               const hint = () =>
-                getPatrolIntervalCostHint(props.state.patrolCostPreview(), option.value);
+                getPatrolIntervalCostHint(props.state.patrolCostPreview(), minutes);
               return (
-                <option value={option.value}>
-                  {option.label}
+                <option
+                  value={minutes}
+                  selected={minutes === props.state.form.patrolIntervalMinutes}
+                >
+                  {formatPatrolInterval(minutes)}
                   {hint() ? ` (${hint()})` : ''}
                 </option>
               );
@@ -192,7 +198,11 @@ const PatrolSettingsContent: Component<{ state: ReturnType<typeof useAISettingsS
           <Show when={getPatrolCostPresentation(props.state.patrolCostPreview())}>
             {(cost) => (
               <p class="mt-1 text-xs text-muted" data-testid="patrol-schedule-cost">
-                {cost().headline} with {props.state.effectivePatrolModel()}.
+                {cost().headline}
+                {props.state.patrolCostPreview()?.pricing_known
+                  ? ` with ${props.state.effectivePatrolModel()}`
+                  : ''}
+                .
                 <Show when={props.state.patrolCostPreview()?.billed_per_token}>
                   {' '}
                   Estimate. The Patrol model section below shows the assumptions.

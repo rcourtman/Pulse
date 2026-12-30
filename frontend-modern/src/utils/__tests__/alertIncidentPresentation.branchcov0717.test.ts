@@ -2,43 +2,17 @@ import { describe, expect, it } from 'vitest';
 
 import {
   getAlertHistoryStatusPresentation,
-  getAlertIncidentEventFilterActionButtonClass,
   getAlertIncidentEventFilterChipClass,
   getAlertIncidentEventFilterContainerClass,
   getAlertIncidentEventFilterLabelClass,
   getAlertIncidentLevelBadgeClass,
-  getAlertIncidentNoteSaveButtonClass,
-  getAlertIncidentNoteTextareaClass,
   getAlertIncidentStatusPresentation,
-  getAlertIncidentTimelineCommandClass,
-  getAlertIncidentTimelineDetailClass,
   getAlertIncidentTimelineEventCardClass,
-  getAlertIncidentTimelineHeadingClass,
-  getAlertIncidentTimelineMetaRowClass,
-  getAlertIncidentTimelineOutputClass,
   getAlertResourceIncidentAcknowledgedByLabel,
-  getAlertIncidentAcknowledgedBadgeClass,
-  getAlertResourceIncidentActivityChipClass,
-  getAlertResourceIncidentActivitySummaryClass,
-  getAlertResourceIncidentCardClass,
   getAlertResourceIncidentCountLabel,
-  getAlertResourceIncidentEmptyState,
-  getAlertResourceIncidentFilteredEventsEmptyState,
-  getAlertResourceIncidentLoadFailure,
-  getAlertResourceIncidentLoadingState,
-  getAlertResourceIncidentNotePlaceholder,
-  getAlertResourceIncidentNoteSaveFailure,
-  getAlertResourceIncidentNoteSavedLabel,
-  getAlertResourceIncidentPanelTitle,
-  getAlertResourceIncidentRecentEventsSummary,
   getAlertResourceIncidentRefreshLabel,
-  getAlertResourceIncidentSaveNoteLabel,
-  getAlertResourceIncidentSummaryRowClass,
-  getAlertResourceIncidentTimelineFailure,
-  getAlertResourceIncidentToggleButtonClass,
   getAlertResourceIncidentToggleLabel,
   getAlertResourceIncidentTruncatedEventsLabel,
-  getAlertResourceIncidentViewTitle,
   normalizeAlertIncidentStatus,
 } from '@/utils/alertIncidentPresentation';
 
@@ -253,66 +227,11 @@ describe('ternary label helpers — both arms', () => {
     expect(getAlertResourceIncidentToggleLabel(true, '3 of 5')).toBe('Hide events');
     expect(getAlertResourceIncidentToggleLabel(false, '3 of 5')).toBe('Events (3 of 5)');
   });
-
-  it('getAlertResourceIncidentSaveNoteLabel toggles on isSaving', () => {
-    expect(getAlertResourceIncidentSaveNoteLabel(true)).toBe('Saving...');
-    expect(getAlertResourceIncidentSaveNoteLabel(false)).toBe('Save Note');
-  });
 });
 
 describe('non-branching label/state helpers — concrete value pins', () => {
   it('getAlertResourceIncidentAcknowledgedByLabel interpolates the user', () => {
     expect(getAlertResourceIncidentAcknowledgedByLabel('ada')).toBe('Acknowledged by ada');
-  });
-
-  it('getAlertResourceIncidentRecentEventsSummary interpolates the count', () => {
-    expect(getAlertResourceIncidentRecentEventsSummary(7)).toBe('Showing last 7 events');
-  });
-
-  it('getAlertResourceIncidentLoadingState returns the loading const', () => {
-    expect(getAlertResourceIncidentLoadingState()).toStrictEqual({
-      text: 'Loading incidents...',
-    });
-  });
-
-  it('getAlertResourceIncidentEmptyState returns the empty const', () => {
-    expect(getAlertResourceIncidentEmptyState()).toStrictEqual({
-      text: 'No incidents recorded for this resource yet.',
-    });
-  });
-
-  it('getAlertResourceIncidentFilteredEventsEmptyState returns the filtered-empty const', () => {
-    expect(getAlertResourceIncidentFilteredEventsEmptyState()).toStrictEqual({
-      text: 'No events match the selected filters.',
-    });
-  });
-
-  it('getAlertResourceIncidentPanelTitle returns the panel title const', () => {
-    expect(getAlertResourceIncidentPanelTitle()).toBe('Resource incidents');
-  });
-
-  it('getAlertResourceIncidentNotePlaceholder returns the placeholder const', () => {
-    expect(getAlertResourceIncidentNotePlaceholder()).toBe('Add a note for this incident...');
-  });
-
-  it('getAlertResourceIncidentLoadFailure returns the load-failure const', () => {
-    expect(getAlertResourceIncidentLoadFailure()).toBe('Failed to load resource incidents');
-  });
-
-  it('getAlertResourceIncidentTimelineFailure returns the timeline-failure const', () => {
-    expect(getAlertResourceIncidentTimelineFailure()).toBe('Failed to load incident timeline');
-  });
-
-  it('getAlertResourceIncidentNoteSavedLabel returns the note-saved const', () => {
-    expect(getAlertResourceIncidentNoteSavedLabel()).toBe('Incident note saved');
-  });
-
-  it('getAlertResourceIncidentNoteSaveFailure returns the note-save-failure const', () => {
-    expect(getAlertResourceIncidentNoteSaveFailure()).toBe('Failed to save incident note');
-  });
-
-  it('getAlertResourceIncidentViewTitle returns the view title const', () => {
-    expect(getAlertResourceIncidentViewTitle()).toBe('View incidents for this resource');
   });
 });
 
@@ -338,12 +257,6 @@ describe('event-filter class helpers — variant + selected branch coverage', ()
   it('getAlertIncidentEventFilterLabelClass returns the compact label class for variant "compact"', () => {
     expect(getAlertIncidentEventFilterLabelClass('compact')).toBe(
       'uppercase tracking-wide text-[11px] font-medium text-muted',
-    );
-  });
-
-  it('getAlertIncidentEventFilterActionButtonClass returns the constant action class', () => {
-    expect(getAlertIncidentEventFilterActionButtonClass()).toBe(
-      'px-2 py-0.5 rounded-sm border border-border text-muted hover:bg-surface-hover',
     );
   });
 
@@ -378,42 +291,6 @@ describe('timeline + card class helpers — branch coverage', () => {
   it('getAlertIncidentTimelineEventCardClass uses bg-surface for variant "surface"', () => {
     expect(getAlertIncidentTimelineEventCardClass('surface')).toBe(
       'rounded-sm border border-border bg-surface p-2 whitespace-normal wrap-break-word',
-    );
-  });
-
-  it('pins the remaining constant class helpers (regression guards)', () => {
-    expect(getAlertIncidentAcknowledgedBadgeClass()).toBe(
-      'px-2 py-0.5 rounded-sm bg-emerald-100 text-emerald-700 dark:bg-emerald-900/25 dark:text-emerald-300',
-    );
-    expect(getAlertIncidentNoteTextareaClass()).toBe(
-      'w-full rounded-sm border border-border bg-surface p-2 text-xs text-base-content',
-    );
-    expect(getAlertIncidentNoteSaveButtonClass()).toBe(
-      'px-3 py-1.5 text-xs font-medium border rounded-md transition-all bg-surface text-base-content border-border hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed',
-    );
-    expect(getAlertIncidentTimelineMetaRowClass()).toBe(
-      'flex flex-wrap items-center gap-2 text-xs text-muted',
-    );
-    expect(getAlertIncidentTimelineHeadingClass()).toBe('font-medium text-base-content');
-    expect(getAlertIncidentTimelineDetailClass()).toBe(
-      'mt-1 text-xs text-base-content whitespace-pre-wrap',
-    );
-    expect(getAlertIncidentTimelineCommandClass()).toBe('mt-1 font-mono text-xs text-base-content');
-    expect(getAlertIncidentTimelineOutputClass()).toBe('mt-1 text-xs text-muted');
-    expect(getAlertResourceIncidentCardClass()).toBe(
-      'rounded-sm border border-border bg-surface p-3',
-    );
-    expect(getAlertResourceIncidentSummaryRowClass()).toBe(
-      'mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted',
-    );
-    expect(getAlertResourceIncidentActivitySummaryClass()).toBe(
-      'flex flex-wrap items-center gap-1.5',
-    );
-    expect(getAlertResourceIncidentActivityChipClass()).toBe(
-      'rounded-sm bg-surface-alt px-2 py-0.5 text-[10px] font-medium text-base-content',
-    );
-    expect(getAlertResourceIncidentToggleButtonClass()).toBe(
-      'px-2 py-1 text-[10px] border rounded-md border-border text-muted hover:bg-surface-hover',
     );
   });
 });

@@ -568,10 +568,10 @@ func (m *Monitor) refreshAvailabilityRuntime() bool {
 	}
 	for id := range m.availabilityPushStates {
 		if _, ok := activeIDs[id]; !ok {
-			delete(m.availabilityPushStates, id)
 			retiredIDSet[id] = struct{}{}
 		}
 	}
+	pushStatesChanged := m.reconcileAvailabilityPushStatesLocked(targets)
 	collectRetiredKey := func(key string) (string, bool) {
 		if !strings.HasPrefix(key, availabilityKeyPrefix) {
 			return "", false
@@ -629,6 +629,9 @@ func (m *Monitor) refreshAvailabilityRuntime() bool {
 	}
 	for id := range pausedIDs {
 		m.removeProviderConnectionHealth(InstanceTypeAvailability, id)
+	}
+	if pushStatesChanged {
+		m.saveAvailabilityPushStates()
 	}
 
 	return true
@@ -713,23 +716,9 @@ func (m *Monitor) pollAvailabilityTarget(ctx context.Context, target config.Avai
 	}
 }
 
-// applyAvailabilityObservation records one availability observation regardless of
+// applyAvailabilityObservationDetailed records one availability observation regardless of
 // where it executed, so remote probe results and local polls share failure
 // accounting, connection health, and task bookkeeping.
-func (m *Monitor) applyAvailabilityObservation(
-	target config.AvailabilityTarget,
-	observationID string,
-	checkedAt time.Time,
-	latency time.Duration,
-	outcome AvailabilityProbeOutcome,
-	probeErr error,
-	certificate *tlsutil.CertificateObservation,
-	probeAgentID string,
-	probeReportReceivedAt time.Time,
-) {
-	m.applyAvailabilityObservationDetailed(target, observationID, checkedAt, latency, outcome, outcome, nil, probeErr, certificate, probeAgentID, probeReportReceivedAt)
-}
-
 func (m *Monitor) applyAvailabilityObservationDetailed(
 	target config.AvailabilityTarget,
 	observationID string,
@@ -833,31 +822,6 @@ func (m *Monitor) recordAvailabilityHistory(
 	}
 }
 
-func (m *Monitor) setAvailabilityStatus(
-	target config.AvailabilityTarget,
-	checkedAt time.Time,
-	latency time.Duration,
-	outcome AvailabilityProbeOutcome,
-	probeErr error,
-	probeAgentID string,
-	probeReportReceivedAt time.Time,
-) {
-	m.setAvailabilityStatusWithCertificate(target, checkedAt, latency, outcome, probeErr, nil, probeAgentID, probeReportReceivedAt)
-}
-
-func (m *Monitor) setAvailabilityStatusWithCertificate(
-	target config.AvailabilityTarget,
-	checkedAt time.Time,
-	latency time.Duration,
-	outcome AvailabilityProbeOutcome,
-	probeErr error,
-	certificate *tlsutil.CertificateObservation,
-	probeAgentID string,
-	probeReportReceivedAt time.Time,
-) {
-	m.setAvailabilityStatusWithDetails(target, checkedAt, latency, outcome, outcome, nil, probeErr, certificate, probeAgentID, probeReportReceivedAt)
-}
-
 func (m *Monitor) setAvailabilityStatusWithDetails(
 	target config.AvailabilityTarget,
 	checkedAt time.Time,
@@ -947,22 +911,9 @@ func (m *Monitor) setAvailabilityStatusWithDetails(
 	m.mu.Unlock()
 }
 
-// ProbeAvailabilityTarget executes one agentless availability check. The probe
-// execution core lives in internal/availabilityprobe so the host agent can run
-// the same checks without importing the monitoring package; this wrapper keeps
-// the historical monitoring entry point for existing callers.
-func ProbeAvailabilityTarget(ctx context.Context, target config.AvailabilityTarget) error {
-	return availabilityprobe.Run(ctx, target)
-}
-
-// ProbeAvailabilityTargetResult preserves UDP's open-or-filtered state rather
-// than incorrectly claiming that a silent UDP endpoint was proven reachable.
-func ProbeAvailabilityTargetResult(ctx context.Context, target config.AvailabilityTarget) (AvailabilityProbeOutcome, error) {
-	return availabilityprobe.Result(ctx, target)
-}
-
-// ProbeAvailabilityTargetDetailedResult adds HTTPS certificate posture while
-// preserving the shared reachability vocabulary.
+// ProbeAvailabilityTargetDetailedResult executes one agentless availability check.
+// The probe execution core lives in internal/availabilityprobe so the host agent
+// can run the same checks without importing the monitoring package.
 func ProbeAvailabilityTargetDetailedResult(ctx context.Context, target config.AvailabilityTarget) (availabilityprobe.ProbeResult, error) {
 	return availabilityprobe.DetailedResult(ctx, target)
 }

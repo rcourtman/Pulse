@@ -15,6 +15,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring/errors"
+	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/diskinventory"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/fsfilters"
@@ -212,6 +213,9 @@ func (m *Monitor) enrichContainerMetadata(ctx context.Context, client PVEClientI
 		}
 	}
 
+	statusHasAddresses := len(addressOrder) > 0
+	configLeavesAddressesOpen := false
+
 	configCtx, cancelConfig := context.WithTimeout(ctx, 5*time.Second)
 	configData, configErr := client.GetContainerConfig(configCtx, nodeName, container.VMID)
 	cancelConfig()
@@ -235,6 +239,7 @@ func (m *Monitor) enrichContainerMetadata(ctx context.Context, client PVEClientI
 				rootDeviceHint = hint
 			}
 		}
+		configLeavesAddressesOpen = containerConfigLeavesAddressesOpen(configData)
 		for _, detail := range parseContainerConfigNetworks(configData) {
 			if len(detail.Addresses) > 0 {
 				for _, addr := range detail.Addresses {
@@ -281,7 +286,9 @@ func (m *Monitor) enrichContainerMetadata(ctx context.Context, client PVEClientI
 		}
 	}
 
-	if len(addressOrder) == 0 {
+	// A static address on one device says nothing about another that uses DHCP,
+	// so the configuration only stands in for the live list when it is complete.
+	if len(addressOrder) == 0 || (configLeavesAddressesOpen && !statusHasAddresses) {
 		if isRunning {
 			interfacesCtx, cancelInterfaces := context.WithTimeout(ctx, 5*time.Second)
 			ifaceDetails, ifaceErr := client.GetContainerInterfaces(interfacesCtx, nodeName, container.VMID)
@@ -656,10 +663,12 @@ func (m *Monitor) updatePVEConnectionHealth(ctx context.Context, instanceName st
 			// All endpoints are down
 			connectionHealthStr = "error"
 			m.setProviderConnectionHealth(InstanceTypePVE, instanceName, false)
-		} else if healthyCount < totalCount {
-			// Some endpoints are down - check if cluster still has quorum
-			// A cluster with quorum is healthy even if some nodes are intentionally offline
-			// (e.g., backup nodes not running). Only mark as degraded if no quorum.
+		} else {
+			// Check if the cluster still has quorum. A cluster with quorum is
+			// healthy even if some nodes are intentionally offline (e.g., backup
+			// nodes not running). Only mark as degraded if no quorum. Every API
+			// answering proves nothing here: quorum depends on the corosync
+			// network, and a node without quorum still serves its API read-only.
 			isQuorate, err := clusterClient.IsQuorate(ctx)
 			if err != nil {
 				// Couldn't check quorum - log but continue (assume healthy if we have connectivity)
@@ -678,7 +687,7 @@ func (m *Monitor) updatePVEConnectionHealth(ctx context.Context, instanceName st
 					Str("instance", instanceName).
 					Int("healthy", healthyCount).
 					Int("total", totalCount).
-					Msg("Cluster has quorum - some API endpoints unreachable but cluster is healthy")
+					Msg("Cluster has quorum")
 			} else {
 				// Cluster lost quorum - this is actually degraded/critical
 				connectionHealthStr = "degraded"
@@ -689,10 +698,6 @@ func (m *Monitor) updatePVEConnectionHealth(ctx context.Context, instanceName st
 					Int("total", totalCount).
 					Msg("Cluster lost quorum - degraded state")
 			}
-		} else {
-			// All endpoints are healthy
-			connectionHealthStr = "healthy"
-			m.setProviderConnectionHealth(InstanceTypePVE, instanceName, true)
 		}
 	} else {
 		// Regular client - simple healthy/unhealthy
@@ -874,6 +879,7 @@ func (m *Monitor) pollPVEClusterHAStates(
 
 	m.pveHAStatusFailures.clear(instanceName)
 	states := make(map[string]pveNodeHAState, len(nodes))
+	leftoverBefore := time.Now().Add(-pveHAStatusRetention)
 	for _, entry := range entries {
 		if !strings.EqualFold(strings.TrimSpace(entry.Type), "lrm") {
 			continue
@@ -883,7 +889,7 @@ func (m *Monitor) pollPVEClusterHAStates(
 			continue
 		}
 		states[nodeName] = pveNodeHAState{
-			maintenance: entry.IsLRMMaintenance(),
+			maintenance: entry.IsLRMMaintenance() && !entry.IsLeftoverMaintenance(leftoverBefore),
 			state:       entry.NormalizedLRMState(),
 		}
 	}
@@ -911,7 +917,26 @@ func (m *Monitor) markPVEInstanceNodesUnreachable(instanceName string) {
 		}
 		return
 	}
-	m.state.UpdateNodesForInstance(instanceName, m.preserveOrExpireNodes(prevInstanceNodes))
+	preserved := m.preserveOrExpireNodes(prevInstanceNodes)
+	m.expireUnreadableHAStates(instanceName, preserved)
+	m.state.UpdateNodesForInstance(instanceName, preserved)
+}
+
+// expireUnreadableHAStates drops last-known HA state from nodes carried through
+// an outage once pveHAStatusRetention has passed. A failed node poll returns
+// before pollPVEClusterHAStates, which applies the same limit.
+func (m *Monitor) expireUnreadableHAStates(instanceName string, nodes []models.Node) {
+	carried := false
+	for _, node := range nodes {
+		carried = carried || node.HAMaintenance || node.HAState != ""
+	}
+	if !carried || m.pveHAStatusFailures.retain(instanceName, time.Now()) {
+		return
+	}
+	for i := range nodes {
+		nodes[i].HAMaintenance = false
+		nodes[i].HAState = ""
+	}
 }
 
 func (m *Monitor) placeholderNodeForInstance(instanceName string, instanceCfg *config.PVEInstance, nodeName string) models.Node {
@@ -1137,6 +1162,17 @@ func (m *Monitor) pollGuestsWithFallback(
 // linkage only exists once agents re-report after a reload, and evaluating
 // before then treats missing --disk-exclude patterns as no exclusions.
 const hostAgentLinkSettleWindow = 2 * time.Minute
+
+// nodeDisksUnpolled reports that disk monitoring is switched off on the
+// connection a Proxmox node belongs to.
+func (m *Monitor) nodeDisksUnpolled(nodeID string) bool {
+	node, ok := m.state.GetNode(nodeID)
+	if !ok {
+		return false
+	}
+	instance := m.getInstanceConfig(node.Instance)
+	return instance != nil && instance.MonitorPhysicalDisks != nil && !*instance.MonitorPhysicalDisks
+}
 
 func (m *Monitor) maybePollPhysicalDisksAsync(
 	ctx context.Context,
@@ -1436,7 +1472,7 @@ func (m *Monitor) maybePollPhysicalDisksAsync(
 					Type:     disk.Type,
 					Size:     disk.Size,
 					Health:   normalizeProxmoxDiskHealth(disk.Health),
-					Wearout:  disk.Wearout,
+					Wearout:  normalizeProxmoxDiskWearout(disk.Model, disk.Wearout),
 					RPM:      disk.RPM,
 					Used:     disk.Used,
 					Collection: &diskinventory.CollectionStatus{
@@ -1611,8 +1647,10 @@ func hasUnpopulatedLinkedAgentSMART(
 // reports onto the canonical PASSED/FAILED vocabulary the disk model carries.
 // ATA drives come back as PASSED or FAILED!, while SCSI/SAS drives report OK
 // or a failure sentence, and the raw OK previously rendered as Unknown in the
-// UI (#1595). Unrecognized values pass through untouched so nothing real is
-// masked.
+// UI (#1595). "SMART Disabled" (switched off on the drive) and "UNKNOWN!"
+// (smartctl could not read the status) say that nobody judged the disk, so
+// they are UNKNOWN rather than a failure. Unrecognized values pass through
+// untouched so nothing real is masked.
 func normalizeProxmoxDiskHealth(health string) string {
 	trimmed := strings.TrimSpace(health)
 	upper := strings.ToUpper(trimmed)
@@ -1621,9 +1659,23 @@ func normalizeProxmoxDiskHealth(health string) string {
 		return "PASSED"
 	case strings.Contains(upper, "FAIL"):
 		return "FAILED"
+	case upper == "SMART DISABLED", upper == "UNKNOWN!":
+		return "UNKNOWN"
 	default:
 		return trimmed
 	}
+}
+
+// normalizeProxmoxDiskWearout converts Proxmox's known false 1% life-remaining
+// reading on Kingston A400 drives (normalized SMART attribute 231) to
+// unreported so PVE-only views do not show false critical wear and a linked
+// host agent's direct endurance reading can fill it cleanly. Real 0% readings
+// and all other models pass through unchanged.
+func normalizeProxmoxDiskWearout(model string, wearout int) int {
+	if storagehealth.IsUnreliableProxmoxWearout(model, wearout) {
+		return unifiedresources.WearoutUnreported
+	}
+	return wearout
 }
 
 // proxmoxUnreportedDiskIdentity is what PVE's disk inventory
@@ -1889,17 +1941,18 @@ func collectedPhysicalDiskTemperature(disk models.PhysicalDisk) int {
 
 func proxmoxDiskFromPhysicalDisk(disk models.PhysicalDisk) proxmox.Disk {
 	return proxmox.Disk{
-		DevPath: disk.DevPath,
-		Model:   disk.Model,
-		Vendor:  disk.Vendor,
-		Serial:  disk.Serial,
-		Type:    disk.Type,
-		Health:  disk.Health,
-		Wearout: disk.Wearout,
-		Size:    disk.Size,
-		RPM:     disk.RPM,
-		Used:    disk.Used,
-		WWN:     disk.WWN,
+		DevPath:         disk.DevPath,
+		Model:           disk.Model,
+		Vendor:          disk.Vendor,
+		Serial:          disk.Serial,
+		Type:            disk.Type,
+		Health:          disk.Health,
+		Wearout:         disk.Wearout,
+		WearoutVerified: disk.SmartAttributes != nil && disk.SmartAttributes.PercentageUsed != nil,
+		Size:            disk.Size,
+		RPM:             disk.RPM,
+		Used:            disk.Used,
+		WWN:             disk.WWN,
 	}
 }
 

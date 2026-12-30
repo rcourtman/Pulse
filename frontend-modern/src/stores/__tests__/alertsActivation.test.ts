@@ -348,4 +348,56 @@ describe('alerts activation ownership boundary', () => {
       expect(store.isLoading()).toBe(false);
     },
   );
+
+  it.each(['active', 'pending_review'] as const)(
+    're-enables alert detection when activating from enabled=false (%s)',
+    async (initialState) => {
+      vi.spyOn(AlertsAPI, 'getConfig')
+        .mockResolvedValueOnce(alertConfig(initialState, false))
+        .mockResolvedValueOnce(alertConfig('active', false))
+        .mockResolvedValueOnce(alertConfig('active', true));
+      const activate = vi
+        .spyOn(AlertsAPI, 'activate')
+        .mockResolvedValue({ success: true, state: 'active' });
+      const update = vi.spyOn(AlertsAPI, 'updateConfig').mockResolvedValue({ success: true });
+      const store = useAlertsActivation();
+      await store.refreshConfig();
+
+      expect(store.detectionEnabled()).toBe(false);
+      expect(store.notificationDeliveryEnabled()).toBe(false);
+
+      expect(await store.activate()).toBe(true);
+      expect(activate).toHaveBeenCalledTimes(1);
+      expect(update).toHaveBeenCalledWith(
+        { enabled: true },
+        expect.objectContaining({ retry: false }),
+      );
+      expect(store.detectionEnabled()).toBe(true);
+      expect(store.notificationDeliveryEnabled()).toBe(true);
+      expect(window.__pulseAlertsDetectionEnabled).toBe(true);
+    },
+  );
+
+  it('returns false when post-activation config refresh fails or enabled=true save is rejected', async () => {
+    const getConfig = vi
+      .spyOn(AlertsAPI, 'getConfig')
+      .mockResolvedValueOnce(alertConfig('pending_review', true))
+      .mockRejectedValueOnce(new Error('config read failed'));
+    vi.spyOn(AlertsAPI, 'activate').mockResolvedValue({ success: true, state: 'active' });
+    const store = useAlertsActivation();
+    await store.refreshConfig();
+
+    expect(await store.activate()).toBe(false);
+    expect(store.notificationDeliveryEnabled()).toBe(false);
+
+    getConfig
+      .mockResolvedValueOnce(alertConfig('active', false))
+      .mockResolvedValueOnce(alertConfig('active', false));
+    vi.spyOn(AlertsAPI, 'updateConfig').mockRejectedValueOnce(new Error('save failed'));
+    await store.refreshConfig();
+
+    expect(await store.activate()).toBe(false);
+    expect(store.detectionEnabled()).toBe(false);
+    expect(store.notificationDeliveryEnabled()).toBe(false);
+  });
 });

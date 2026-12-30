@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "a68af32013e6050d2d786dee55c03ff987603deb",
+  "verified_at": "2026-12-27T23:41:53Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "5eaf9f96874dd37e279e32b7727d59b70a96a5bfb1b2df5726d13d2a5b8f0a14",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx": "ba40b7b27a96004dd6e4be9486ebc93821db0e4069feed7b6563f799b9a3ca8f"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/proxmox/storage",
+    "/docker/overview",
+    "/standalone/machines",
+    "/vmware/overview",
+    "/truenas/protection",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Pulse built from this branch joined with main, signed in as admin with mock data",
+    "Older agents, an offline cluster and stale readings, with notices closed and open",
+    "Everyday checks off, and on with their introduction showing",
+    "Dark and light themes on both widths",
+    "No page errors and no sideways page scroll"
+  ],
+  "interactions": [
+    "Opened and closed every notice with a click and with the Enter key, and followed its link target",
+    "Read Patrol's line and introduction inside the notice block, with Turn off and Got it in view",
+    "Opened the Map with stale readings and read its one-line notice"
+  ]
+}

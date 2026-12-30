@@ -21,7 +21,9 @@ describe('useAppShellScrollMemory', () => {
 
   const open = async (path: string, options?: { replace: boolean }) => {
     go(path, options);
-    await waitFor(() => expect(window.location.pathname + window.location.search).toBe(path));
+    await waitFor(() =>
+      expect(window.location.pathname + window.location.search + window.location.hash).toBe(path),
+    );
   };
   const back = async (path: string) => {
     window.history.back();
@@ -65,6 +67,21 @@ describe('useAppShellScrollMemory', () => {
     await back('/proxmox/overview');
     expect(shell.scrollTop).toBe(700);
     expect(restore).toHaveBeenLastCalledWith(700);
+  });
+
+  it('cancels an unfinished return before it can move the next alert tab', async () => {
+    await open('/alerts/overview');
+    shell.scrollTop = 249;
+    await open('/alerts/notifications');
+    await back('/alerts/overview');
+    expect(restore).toHaveBeenLastCalledWith(249);
+
+    // The expanded row is now closed. The shell is still waiting for
+    // Overview to be tall enough when the user follows the warning link.
+    shell.scrollTop = 36;
+    await open('/alerts/notifications#notification-delivery-activity');
+    expect(restore).toHaveBeenLastCalledWith(null);
+    expect(shell.scrollTop).toBe(36);
   });
 
   it('does not take a section that redirects as it opens for a return', async () => {

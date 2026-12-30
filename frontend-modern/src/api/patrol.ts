@@ -166,6 +166,8 @@ export interface PatrolObjective {
   status: PatrolObjectiveStatus;
   coverage: PatrolObjectiveCoverage;
   watch?: PatrolWatchReading;
+  /** Nothing will come of it until an AI model is connected or it is reworded. */
+  needs_model?: boolean;
   revision: number;
   created_by?: string;
   updated_by?: string;
@@ -237,6 +239,8 @@ export interface PatrolRoundCheck {
   summary: string;
   /** Someone said this is fine. */
   accepted?: boolean;
+  /** It was tried and did not work, such as the last backup. */
+  failed?: boolean;
 }
 
 export interface PatrolRoundResource {
@@ -463,12 +467,26 @@ export interface PatrolUpdatePlan extends PatrolUpdateSchedule {
     state: 'installed' | 'checked' | 'skipped' | 'running' | 'failed';
     summary: string;
     action_id?: string;
+    /** What Patrol installed or tried to: packages as "name version", or an image. */
+    packages?: string[];
+    /** What worked before the update still did a while later. */
+    still_worked?: boolean;
   };
   /** Set while Patrol looks whether its last update broke something. */
   watch?: { from: string };
   progress?: {
     /** Set while something else gets the same updates first. */
     waited?: boolean;
+    /** Set once an update is being prepared, and gone when it has ended. */
+    request_id?: string;
+    /** Set once it is about to start. */
+    action_id?: string;
+    started_at?: string;
+    /** Patrol only looks for new updates, and installs nothing. */
+    looking?: boolean;
+    /** When Patrol tries again after it could not install. */
+    next_try?: string;
+    packages?: string[];
   };
 }
 

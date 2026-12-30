@@ -15,6 +15,18 @@
 
 ## Purpose
 
+### The guest inventory notice opens for its list (27 December 2026)
+
+`WorkloadsSurface` shows the guest inventory notice as one line. Its list of
+affected sources is in the page but closed. Which sources it names, and the
+windowing of the guest table below it, are unchanged.
+
+### Proxmox reading fixes keep row work constant (26 December 2026)
+
+Guest rows and the resource drawer read the halted state, unread queue and
+balloon size from fields already in the row. They add no request, subscription
+or pass over other rows. The workload mount and disposal budgets are unchanged.
+
 Opening a guest from the Map must mount the window containing the selected
 workload on the first render when the guest is already in the snapshot.
 Desktop workloads use the viewport height plus two scroll batches on each
@@ -857,9 +869,7 @@ unchanged.
 36. `frontend-modern/src/components/Workloads/EnhancedCPUBar.tsx`
 37. `frontend-modern/src/components/Workloads/enhancedCpuBarModel.ts`
 38. `frontend-modern/src/components/Workloads/useEnhancedCPUBarState.ts`
-39. `frontend-modern/src/components/Workloads/DiskList.tsx`
-40. `frontend-modern/src/components/Workloads/diskListModel.ts`
-41. `frontend-modern/src/components/Workloads/useDiskListState.ts`
+39. `frontend-modern/src/components/Workloads/diskListModel.ts`
 42. `frontend-modern/src/components/Workloads/GuestRow.tsx`
 43. `frontend-modern/src/components/Workloads/GuestRowCells.tsx`
 44. `frontend-modern/src/components/Workloads/guestRowModel.tsx`
@@ -1163,6 +1173,14 @@ queued deltas along with the deferral set. Alert application stays live
 mid-gesture. This is a scheduling boundary, not a cost reduction — the
 per-tick reconciliation cost itself remains owned by the
 resource-payload-static-metadata gap.
+A tick that changes 500 rows or more commits its rows first and publishes the
+revision and `lastUpdate` in a task of its own, so input is answered between
+reconciling the rows and redrawing the pages. That second task also waits while
+operator input is active. The revision counter and changed-id history advance
+with the rows, so a consumer that reads in between catches up through them.
+Rows that come out of the delta merge hold no store proxies and must be
+committed through `frontend-modern/src/utils/reconcilePlainRows.ts`, not a plain
+`reconcile`, whose unwrap pass walks every field of every changed row.
 These rules must be proved against a 50-node fixture and may not be replaced by
 blank-row virtualization or a second page-local polling path.
 
@@ -1211,6 +1229,9 @@ the group for each container. Release builds keep the existing inventory.
    clients that have already left, and active reconnects or refreshes must not
    overlap whole-state clones with each other or with the coalesced broadcast
    worker.
+   Clients of one organization that wait for that slot together share the
+   first state built after they asked, and a frame sent to several clients is
+   compressed once (`internal/websocket/shared_frames_test.go`).
    The operations-loop status endpoint is performance-adjacent because it
    aggregates fleet, action-audit, workflow-starter, AI-usage, and
    external-agent activity evidence for every request. Starter and contextual
@@ -1715,7 +1736,7 @@ the group for each container. Release builds keep the existing inventory.
     shared freshness presentation as the workload row. Drawer-local 7-day,
     30-day, or other fixed color cutoffs are forbidden because they can
     contradict both user policy and the table beside the drawer.
-12. Extend workload disk-list derivations and fallback runtime wiring through `frontend-modern/src/components/Workloads/diskListModel.ts` and `frontend-modern/src/components/Workloads/useDiskListState.ts` rather than rebuilding usage math, progress-state mapping, or tooltip fallback logic inside `frontend-modern/src/components/Workloads/DiskList.tsx`
+12. Extend workload disk-list derivations and presentation helpers through `frontend-modern/src/components/Workloads/diskListModel.ts` rather than rebuilding usage math, progress-state mapping, or threshold-color routing inside drawer components.
     Workload drawer filesystem rows must consume the same canonical disk
     presentation. Known utilization may supply bounded progress metadata to
     the shared detail-row primitive while retaining percentage, capacity, and
@@ -2573,6 +2594,11 @@ hint mounted but `invisible` wherever the desktop History controls render,
 for as long as row hover stays in bars + history mode. Leaving that mode or
 remounting the filter releases the box. `WorkloadsFilter.test.tsx` pins the
 retained node and its release on a switch to Trends.
+
+On an install that started simple with fewer than 12 workloads, `WorkloadsFilter.tsx` passes
+`folded` to `FilterBar`, which then mounts only search and one button. The count comes from the
+inventory already loaded, so folding asks the server for nothing. Proof: `startedSimple.test.ts`
+and `FilterBar.test.tsx`.
 
 The alert-bridge patrol-trigger callback wired in `internal/api/router.go` now
 short-circuits before queuing a scoped patrol when a firing alert does not meet
@@ -3550,13 +3576,10 @@ re-accumulating discovery heuristics back into the performance hot-path mapper.
 That mapper may add simple host-agent thermals rows from already-loaded sensor
 metadata, including `thermalState`, but it must not perform additional resource
 lookups, history reads, or polling work to decorate the drawer.
-The Workloads disk list now follows the same pattern: the shell stays in
-`frontend-modern/src/components/Workloads/DiskList.tsx`, while disk-row
-presentation derivations and fallback tooltip/runtime wiring live in
-`frontend-modern/src/components/Workloads/diskListModel.ts` and
-`frontend-modern/src/components/Workloads/useDiskListState.ts`. Future disk
-usage math, threshold-color routing, and fallback handling must extend
-through those owners instead of accreting back into the shell.
+The legacy Workloads `DiskList` shell and `useDiskListState` hook retired once
+`GuestDrawerOverview` consumed `frontend-modern/src/components/Workloads/diskListModel.ts`
+directly; future disk usage math, per-filesystem threshold-color routing, and
+fallback handling stay on `frontend-modern/src/components/Workloads/diskListModel.ts`.
 The Workloads filter now follows that same ownership rule: the shell
 stays in `frontend-modern/src/components/Workloads/WorkloadsFilter.tsx`, which
 composes the shared `FilterBar` primitive, while toolbar defaults,
@@ -4992,6 +5015,29 @@ preserving registry cache reuse during both settled live and settled mock
 generations. Verified by
 `TestBuildRegistryWithProvenanceTracksTransitionsAndCache`.
 
+### Recent chart history is packed in memory (26 December 2026)
+
+`MetricsHistory` keeps the newest samples of a series as plain points and packs
+older ones, 128 at a time, without loss. Metrics of one resource that were
+sampled together share one list of times. The memory of a block that the point
+limit drops is filled again, so a full history records without allocating, and
+`clone` must copy blocks instead of sharing them. Retention, the point limit,
+sample order and same-time replacement are as before. Proof: `internal/monitoring/metrics_history_series_test.go` compares
+every read with plain lists.
+
+### Resource requests share one build (26 December 2026)
+
+A resource API request on live data first asks the monitor for the version of its
+snapshot (`Monitor.UnifiedResourceSnapshotVersion`: freshness and stale
+thresholds) and copies the estate only when that differs from the cached
+registry. Mock mode, a mode switch, or a provider that can't answer falls back
+to the full snapshot. Requests that arrive together after a refresh wait on one
+lock per organization, so one of them builds the registry and each derived
+list. Resource detail reads the shared presentation list and may change only
+top-level fields of its copy. Proof:
+`internal/api/resourceapi/resources_generation_reuse_test.go` and
+`internal/monitoring/resource_snapshot_version_test.go`.
+
 
 ### A state refresh patches the rows it changed (4 December 2026)
 
@@ -5124,3 +5170,44 @@ already in memory. Proof: `SummarySurface.test.tsx`, `patrol_rounds_test.go`.
 The maintenance state costs one extra Proxmox request per clustered connection per
 node poll, limited to five seconds. Standalone nodes make no extra request. The node
 drawer and the resource adapters only pass two more fields through.
+
+### Live readers keep only the access their person still has (26 December 2026)
+
+- A live stream opened by a signed-in person applies its route's administrator rule again
+  while it is open. The log, update and Assistant command streams use the instance
+  administrator rule. Deployment streams use the organisation administrator rule with the
+  organisation's current roles. A granted answer is reused for at most 10 seconds.
+- A live reader that signed in with a username and password ends when the stored password
+  or administrator name changes. This covers event streams, the log stream and `/ws`.
+- The Patrol stream stays open for every signed-in person. It checks again before each
+  event that carries tool output and withholds that output once the permission is gone.
+- API tokens keep their own recheck, and proxy users keep the role their proxy sent.
+- `discovery_update` is the only live message about a network scan, and it carries only a
+  time. Scan results come from `/api/discover`, which needs an instance administrator.
+Proof: `internal/api/stream_sign_in_authority_test.go`,
+`internal/discovery/service_event_tenant_test.go`,
+`TestAutoRegistrationEventsStayWithRequestOrganization`,
+`TestMonitorDiscoveryEventsStayWithOwningOrganization`,
+`useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Startup summarises metrics before deleting them (30 December 2026)
+
+When the database opens with raw readings past their retention, `runStartupMaintenance` runs
+the normal chunked rollup before retention. After a stop longer
+than raw retention, the last readings reach the minute tier instead of being deleted.
+Proof: `TestStartupMaintenanceSummarisesBeforeDeleting`.

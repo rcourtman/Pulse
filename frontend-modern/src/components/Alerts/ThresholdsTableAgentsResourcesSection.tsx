@@ -77,7 +77,6 @@ export function ThresholdsTableAgentsResourcesSection(props: ThresholdsTableSect
             metricDelaySeconds={tableProps.metricTimeThresholds().agent ?? {}}
             onMetricDelayChange={(metric, value) => state.updateMetricDelay('agent', metric, value)}
             factoryDefaults={tableProps.factoryAgentDefaults}
-            onResetDefaults={tableProps.resetAgentDefaults}
           />
 
           <Card padding="md" tone="card" class="mt-4">
@@ -110,6 +109,7 @@ export function ThresholdsTableAgentsResourcesSection(props: ThresholdsTableSect
                         const value = Number(event.currentTarget.value);
                         if (!Number.isFinite(value) || value <= 0) return;
                         const normalized = Math.max(1, Math.min(100, Math.round(value)));
+                        if (normalized === tableProps.diskTempByType[field.key]) return;
                         tableProps.setDiskTempByType((prev) => ({
                           ...prev,
                           [field.key]: normalized,

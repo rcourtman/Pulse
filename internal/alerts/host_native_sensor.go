@@ -127,9 +127,8 @@ func (m *Manager) interruptHostNativeSensorRunNoLock(resourceID string) bool {
 // drops its pending run. Callers must hold m.mu.
 func (m *Manager) clearHostNativeSensorResourceNoLock(resourceID string, clears *alertClearDiagnostics) bool {
 	changed := m.interruptHostNativeSensorRunNoLock(resourceID)
-	m.core.DropPendingForResource(resourceID)
 	for storageKey, alert := range m.activeAlerts {
-		if alert != nil && alert.ResourceID == resourceID {
+		if alert != nil && alert.ResourceID == resourceID && !isIndependentResourceAlert(alert) {
 			clears.resolveNoLock(m, storageKey)
 			changed = true
 		}

@@ -2193,7 +2193,7 @@ func (m *Manager) installedServerPaths() (binaryPath, lockDir string) {
 // runs out of space can neither be offered for rollback nor push an older
 // usable backup out of retention.
 func (m *Manager) createBackup(ctx context.Context) (string, error) {
-	timestamp := time.Now().Format("20060102-150405")
+	timestamp := time.Now().Format(updateBackupTimestampLayout)
 	if err := m.pruneRetainedUpdateBackups(ctx); err != nil {
 		log.Warn().Err(err).Msg("Failed to prune retained update backups before creating a new backup")
 	}
@@ -2920,6 +2920,9 @@ func managedUpdateBackupRoots() []string {
 	return roots
 }
 
+// updateBackupTimestampLayout ends the name of every backup the updater makes.
+const updateBackupTimestampLayout = "20060102-150405"
+
 func managedUpdateBackupPath(root string, timestamp string) string {
 	cleaned := filepath.Clean(strings.TrimSpace(root))
 	if cleaned == "/tmp" {
@@ -3354,7 +3357,13 @@ func (m *Manager) collectManagedUpdateBackups() ([]retainedUpdateBackup, error) 
 		}
 		prefix := managedUpdateBackupPrefix(root)
 		for _, entry := range entries {
-			if !entry.IsDir() || !strings.HasPrefix(entry.Name(), prefix) {
+			// Only names this updater creates. Anything else in the data
+			// directory called backup-something belongs to the user.
+			stamp, managed := strings.CutPrefix(entry.Name(), prefix)
+			if !entry.IsDir() || !managed {
+				continue
+			}
+			if _, err := time.Parse(updateBackupTimestampLayout, stamp); err != nil {
 				continue
 			}
 			fullPath, err := securityutil.JoinStorageLeaf(root, entry.Name())

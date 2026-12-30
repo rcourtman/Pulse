@@ -425,6 +425,7 @@ export interface ResourceStorageMeta {
   riskSummary?: string;
   consumerCount?: number;
   consumerTypes?: string[];
+  consumerIds?: string[];
   topConsumers?: ResourceStorageConsumer[];
   consumerImpactSummary?: string;
   postureSummary?: string;
@@ -789,7 +790,7 @@ export interface ResourceProxmoxMeta {
   packageUpdates?: HostPackageUpdateStatus;
   pendingUpdatesStatus?: 'checked' | 'stale' | 'unavailable' | 'not_checked';
   pendingUpdatesReason?:
-    'permission_denied' | 'source_unavailable' | 'check_failed' | 'node_offline';
+    'permission_denied' | 'source_unavailable' | 'check_failed' | 'refresh_failed' | 'node_offline';
   lock?: string;
   haMaintenance?: boolean;
   haState?: string;

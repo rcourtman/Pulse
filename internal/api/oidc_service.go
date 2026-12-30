@@ -186,12 +186,6 @@ type oidcSnapshot struct {
 	caBundleHash string
 }
 
-func emptyOIDCSnapshot() oidcSnapshot {
-	snapshot := oidcSnapshot{}
-	snapshot.normalizeCollections()
-	return snapshot
-}
-
 func (s *oidcSnapshot) normalizeCollections() {
 	if s.scopes == nil {
 		s.scopes = []string{}

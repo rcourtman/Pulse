@@ -783,7 +783,9 @@ func mergeHostAgentSMARTIntoDisks(disks []models.PhysicalDisk, nodes []models.No
 		if matched.Attributes != nil {
 			updated[i].SmartAttributes = smartAttributesCopy(matched.Attributes)
 			if derivedWearout := deriveWearoutFromSMARTAttributes(matched.Attributes); derivedWearout >= 0 {
-				if updated[i].Wearout < 0 || derivedWearout < updated[i].Wearout {
+				if updated[i].Wearout < 0 ||
+					derivedWearout < updated[i].Wearout ||
+					storagehealth.IsUnreliableProxmoxWearout(updated[i].Model, updated[i].Wearout) {
 					updated[i].Wearout = derivedWearout
 				}
 			}
@@ -1349,6 +1351,7 @@ type Monitor struct {
 	availabilityByLocation         map[string]map[string]AvailabilityProbeStatus
 	availabilityProbeTrackers      map[string]availabilityProbeAssignmentTracker
 	availabilityPushStates         map[string]availabilityPushState
+	availabilityPushSaveMu         sync.Mutex // Keeps an older snapshot from overwriting a newer one on disk.
 	pollProviders                  map[InstanceType]PollProvider
 	pollMetrics                    *PollMetrics
 	scheduler                      *AdaptiveScheduler
@@ -1367,6 +1370,7 @@ type Monitor struct {
 	guestMetadataStore             *config.GuestMetadataStore
 	dockerMetadataStore            *config.DockerMetadataStore
 	dockerReportOrderStore         *config.DockerReportOrderStore
+	kubernetesReportOwnerStore     *config.DockerReportOrderStore
 	pbsJobFailureStore             *config.PBSJobFailureStore
 	hostMetadataStore              *config.HostMetadataStore
 	hostContinuityStore            *config.HostContinuityStore
@@ -1375,6 +1379,7 @@ type Monitor struct {
 	startTime                      time.Time
 	rateTracker                    *RateTracker
 	metricsHistory                 *MetricsHistory
+	reportedSeries                 reportedSeriesLimiter
 	metricsStore                   *metrics.Store // Persistent SQLite metrics storage
 	alertManager                   *alerts.Manager
 	operatorIntentIdentity         atomic.Pointer[operatorIntentIdentity]      // read state alert intent resolves through (monitor_alert_intent.go)
@@ -1643,6 +1648,8 @@ type pendingUpdatesCache struct {
 	count     int
 	checkedAt time.Time
 	deniedAt  time.Time // Retry clock only; never a successful observation.
+	// refreshFailed means Proxmox listed nothing, but from lists it could not refresh.
+	refreshFailed bool
 }
 
 // TTL for pending updates cache (30 minutes - balance between freshness and API load)
@@ -1710,6 +1717,10 @@ const (
 	nodeOfflineGracePeriod           = 60 * time.Second // Grace period before marking Proxmox nodes offline
 	nodeRRDCacheTTL                  = 30 * time.Second
 	nodeRRDRequestTimeout            = 2 * time.Second
+	// Proxmox keeps returning rows for the whole hour after a node stops
+	// writing statistics, with the values left out. Samples this much older
+	// than the newest row no longer describe the node.
+	nodeRRDMaxSampleAge = 5 * time.Minute
 )
 
 type taskOutcome struct {
@@ -1759,6 +1770,11 @@ func (m *Monitor) getNodeRRDMetrics(ctx context.Context, client PVEClientInterfa
 
 	for i := len(points) - 1; i >= 0; i-- {
 		point := points[i]
+		// Age is measured against the reply's own newest row, so a clock
+		// difference between Pulse and the node does not matter.
+		if points[len(points)-1].Time-point.Time > int64(nodeRRDMaxSampleAge/time.Second) {
+			break
+		}
 
 		if !hasTotal && point.MemTotal != nil && !math.IsNaN(*point.MemTotal) && !math.IsInf(*point.MemTotal, 0) && *point.MemTotal > 0 && *point.MemTotal <= math.MaxUint64 {
 			memTotal = uint64(math.Round(*point.MemTotal))
@@ -2126,6 +2142,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 		guestMetadataStore:         config.NewGuestMetadataStore(cfg.DataPath, nil),
 		dockerMetadataStore:        config.NewDockerMetadataStore(cfg.DataPath, nil),
 		dockerReportOrderStore:     dockerReportOrderStore,
+		kubernetesReportOwnerStore: config.NewKubernetesReportOwnerStore(cfg.DataPath, nil),
 		pbsJobFailureStore:         pbsJobFailureStore,
 		hostMetadataStore:          config.NewHostMetadataStore(cfg.DataPath, nil),
 		hostContinuityStore:        hostContinuityStore,
@@ -2216,12 +2233,14 @@ func New(cfg *config.Config) (*Monitor, error) {
 	m.hydrateRemovedHostAgents(time.Now().UTC())
 	m.alertManager.SetBackupIntentContextResolver(m.resolveBackupIntentContext)
 	m.alertManager.SetMetricWindowProvider(m.metricWindowPoints)
+	m.alertManager.SetNodeDisksUnpolledResolver(m.nodeDisksUnpolled)
 	// Finish startup configuration mutations before publishing the monitor to
 	// API handlers. Start runs asynchronously for tenants, so consolidation
 	// there can race with auto-registration on this same configuration pointer.
 	// Build caches and clients from the consolidated inventory as well.
 	m.consolidateDuplicateClusters()
 	m.registerBuiltInPollProviders()
+	m.restoreAvailabilityPushStates()
 	m.mockModeFence.resetForInitialWiring()
 	m.buildInstanceInfoCache(cfg)
 
@@ -3918,6 +3937,7 @@ func nodeFromReadStateView(view *unifiedresources.NodeView) models.Node {
 		Status:                       string(view.Status()),
 		Type:                         "node",
 		CPU:                          proxmoxRatioFromPercent(view.CPUPercent()),
+		CPUUnavailable:               !view.HasCPU(),
 		Memory:                       models.Memory{Used: view.MemoryUsed(), Total: view.MemoryTotal(), Free: maxInt64(0, view.MemoryTotal()-view.MemoryUsed()), Usage: view.MemoryPercent()},
 		Disk:                         models.Disk{Used: view.DiskUsed(), Total: view.DiskTotal(), Free: maxInt64(0, view.DiskTotal()-view.DiskUsed()), Usage: view.DiskPercent()},
 		Uptime:                       view.Uptime(),
@@ -8345,7 +8365,9 @@ func monitorMetricFrontend(metric *unifiedresources.MetricValue, includeObservat
 	if metric.Used != nil {
 		result.Used = feArena.allocInt64(*metric.Used)
 	}
-	if result.Total != nil && result.Used != nil {
+	if metric.Free != nil {
+		result.Free = feArena.allocInt64(*metric.Free)
+	} else if result.Total != nil && result.Used != nil {
 		result.Free = feArena.allocInt64(*result.Total - *result.Used)
 	}
 	return result
@@ -9383,7 +9405,10 @@ func monitorMetricInput(metric *unifiedresources.MetricValue) *models.ResourceMe
 		used := *metric.Used
 		result.Used = &used
 	}
-	if result.Total != nil && result.Used != nil {
+	if metric.Free != nil {
+		free := *metric.Free
+		result.Free = &free
+	} else if result.Total != nil && result.Used != nil {
 		free := *result.Total - *result.Used
 		result.Free = &free
 	}

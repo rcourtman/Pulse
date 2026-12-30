@@ -329,6 +329,7 @@ func (s *Service) recordChatTurnCost(loop *AgenticLoop, requestModel, contextSco
 		Timestamp:                time.Now(),
 		Provider:                 providerName,
 		RequestModel:             requestModel,
+		ResponseModel:            loop.GetResponseModel(),
 		UseCase:                  "chat",
 		ContextScope:             strings.TrimSpace(contextScope),
 		ToolCallCount:            loop.GetTotalToolCalls(),
@@ -689,7 +690,7 @@ func (s *Service) ExecuteStream(ctx context.Context, req ExecuteRequest, callbac
 
 	log.Info().
 		Bool("hasPrefetcher", prefetcher != nil).
-		Str("prompt", req.Prompt[:min(50, len(req.Prompt))]).
+		Int("prompt_len", len(req.Prompt)).
 		Msg("[ChatService] Checking prefetcher")
 
 	mentionsFound := false
@@ -874,7 +875,7 @@ func (s *Service) ExecuteStream(ctx context.Context, req ExecuteRequest, callbac
 		loop := NewAgenticLoop(attemptProvider, executor, systemPrompt)
 		loop.SetOrgID(s.orgID)
 		loop.SetAutonomousMode(autonomousMode)
-		loop.SetRequestSanitizer(modelboundary.RequestSanitizerForModel(attempt.Model, unifiedResourceProvider))
+		loop.SetRequestSanitizer(modelboundary.RequestSanitizerForModel(attempt.Model, cfgSnapshot, unifiedResourceProvider))
 		loop.SetSuppressProviderErrorEvents(true)
 
 		loop.SetKnowledgeAccumulator(ka)
@@ -2202,10 +2203,6 @@ func buildHandoffActionContext(handoffActions []HandoffAction) string {
 	return strings.TrimSpace(b.String())
 }
 
-func refreshHandoffActionApprovalStatus(handoffActions []HandoffAction, orgID string) []HandoffAction {
-	return refreshHandoffActionStatus(handoffActions, orgID, nil)
-}
-
 func refreshHandoffActionStatus(handoffActions []HandoffAction, orgID string, actionStore unifiedresources.ResourceStore) []HandoffAction {
 	actions := normalizeHandoffActions(handoffActions)
 	if len(actions) == 0 {
@@ -2733,6 +2730,7 @@ func (s *Service) newPatrolTurnUsageRecorder(
 			Timestamp:                time.Now(),
 			Provider:                 providerName,
 			RequestModel:             requestModel,
+			ResponseModel:            u.ResponseModel,
 			UseCase:                  "patrol",
 			InputTokens:              u.InputTokens,
 			OutputTokens:             u.OutputTokens,
@@ -2813,7 +2811,7 @@ func (s *Service) ExecutePatrolStream(ctx context.Context, req PatrolRequest, ca
 		}
 	}
 	tempLoop.SetExecutionID(req.ExecutionID)
-	tempLoop.SetRequestSanitizer(modelboundary.RequestSanitizerForModel(patrolModel, unifiedResourceProvider))
+	tempLoop.SetRequestSanitizer(modelboundary.RequestSanitizerForModel(patrolModel, cfg, unifiedResourceProvider))
 	if req.MaxTurns > 0 {
 		tempLoop.SetMaxTurns(req.MaxTurns)
 	}
@@ -3650,7 +3648,7 @@ func (s *Service) ExecuteCommand(ctx context.Context, command, targetHost string
 		if n, err := fmt.Sscanf(resultText, "Command failed (exit code %d):", &code); n != 1 || err != nil {
 			// Some providers omit the trailing colon in this message shape.
 			if n, err := fmt.Sscanf(resultText, "Command failed (exit code %d)", &code); n != 1 || err != nil {
-				log.Debug().Str("result_text", resultText).Msg("failed to parse command exit code, defaulting to 1")
+				log.Debug().Int("result_length", len(resultText)).Msg("failed to parse command exit code, defaulting to 1")
 				code = 1
 			}
 		}

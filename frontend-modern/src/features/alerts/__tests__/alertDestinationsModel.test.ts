@@ -173,4 +173,54 @@ describe('alertDestinationsModel', () => {
       normalizeAppriseConfig({ minimumSeverity: 'warning_only' as never }).minimumSeverity,
     ).toBe('all');
   });
+
+  it('trims Apprise strings, defaults blank CLI/header values, and clamps timeout consistently for Save and Test', () => {
+    expect(
+      buildAppriseConfigPayload({
+        enabled: true,
+        mode: 'http',
+        targetsText: '  mailto://ops@example.com  ',
+        cliPath: '   ',
+        timeoutSeconds: 2,
+        serverUrl: '  https://apprise.internal:8000  ',
+        configKey: '  prod-alerts  ',
+        apiKey: '  secret-token  ',
+        apiKeyHeader: '   ',
+        skipTlsVerify: false,
+        hasApiKey: false,
+        minimumSeverity: 'warning',
+      }),
+    ).toEqual({
+      enabled: true,
+      mode: 'http',
+      targets: ['mailto://ops@example.com'],
+      cliPath: 'apprise',
+      timeoutSeconds: 5,
+      serverUrl: 'https://apprise.internal:8000',
+      configKey: 'prod-alerts',
+      apiKey: 'secret-token',
+      apiKeyHeader: 'X-API-KEY',
+      skipTlsVerify: false,
+      minimumSeverity: 'warning',
+    });
+
+    // Whitespace-only API key must normalize to empty so the backend keeps the saved key
+    // instead of treating spaces as a replacement and trimming them to blank.
+    expect(
+      buildAppriseConfigPayload({
+        enabled: true,
+        mode: 'http',
+        targetsText: '',
+        cliPath: 'apprise',
+        timeoutSeconds: 15,
+        serverUrl: 'https://apprise.internal:8000',
+        configKey: '',
+        apiKey: '   ',
+        apiKeyHeader: 'X-API-KEY',
+        skipTlsVerify: false,
+        hasApiKey: true,
+        minimumSeverity: 'all',
+      }).apiKey,
+    ).toBe('');
+  });
 });

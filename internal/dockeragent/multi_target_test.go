@@ -350,3 +350,33 @@ func waitForDockerCommandAck(
 	t.Fatalf("timed out waiting for matching acknowledgement for %q", commandID)
 	return agentsdocker.CommandAck{}
 }
+
+func TestOnlyPrimaryDockerAcceptanceIsReported(t *testing.T) {
+	ok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	defer ok.Close()
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }))
+	defer bad.Close()
+	for _, tc := range []struct {
+		primary, observer string
+		want              int
+	}{{ok.URL, bad.URL, 1}, {bad.URL, ok.URL, 0}} {
+		accepted := 0
+		a := &Agent{
+			cfg:    Config{OnPrimaryReportAccepted: func() { accepted++ }},
+			logger: zerolog.Nop(),
+			targets: []TargetConfig{
+				{Name: "primary", URL: tc.primary, Token: "p", Authoritative: true},
+				{Name: "dev", URL: tc.observer, Token: "o"},
+			},
+			httpClients:        map[bool]*http.Client{false: http.DefaultClient},
+			trustedHTTPClients: map[string]*http.Client{},
+			reportBuffer:       utils.New[agentsdocker.Report](10),
+		}
+		if err := a.deliverReport(context.Background(), agentsdocker.Report{}); err != nil {
+			t.Fatal(err)
+		}
+		if accepted != tc.want {
+			t.Errorf("accepted = %d, want %d", accepted, tc.want)
+		}
+	}
+}

@@ -63,7 +63,7 @@ func TestPatrolStopsWhenAnUpdateBrokeSomething(t *testing.T) {
 	}
 	open := h.open()
 	if len(open) != 1 || len(h.findings) != 1 || !strings.HasSuffix(open[0].Title, " stopped working after an update") || !strings.HasPrefix(open[0].Title, open[0].ResourceName) || open[0].ResourceName == "" ||
-		!strings.Contains(open[0].Description, "Its last backup is 26 hours old. You can restore it in Proxmox.") {
+		!strings.Contains(open[0].Description, "Pulse recorded a backup before the update on 30 November 2026 at 01:00:00 +00:00. Check its verification in Proxmox before restoring. Do not use a failed copy.") {
 		t.Fatalf("findings: %+v", open)
 	}
 	if entries := h.patrol.Log(); entries[0].Kind != PatrolLogFailed {
@@ -357,5 +357,66 @@ func TestPatrolGoesOneByOneWhenItCannotTell(t *testing.T) {
 	}
 	if first, _ := h.plans.Get("pihole"); first.LastRun.StillWorked || !strings.Contains(first.LastRun.Summary, "could not tell") {
 		t.Fatalf("claims to know: %+v", first.LastRun)
+	}
+}
+
+// A backup made after the update may hold what it broke.
+func TestPatrolNamesTheBackupFromBeforeAFailedUpdate(t *testing.T) {
+	for name, test := range map[string]struct {
+		before time.Duration
+		says   string
+	}{
+		"backed up":       {26 * time.Hour, "Pulse recorded a backup before the update on 30 November 2026 at 01:00:00 +00:00. Check its verification in Proxmox before restoring. Do not use a failed copy."},
+		"never backed up": {0, "Pulse has not seen a backup of it from before the update."},
+	} {
+		h := newUpdateHarness(t, nil)
+		h.installer.status = PatrolUpdateStatus{Waiting: 1, Packages: []string{"nginx"}, Guest: true}
+		if test.before > 0 {
+			h.installer.status.LastBackup = h.now.Add(-test.before)
+		}
+		h.installer.run = func(request PatrolUpdateRequest) PatrolUpdateRun {
+			if err := request.Planned("action-1"); err != nil {
+				t.Fatal(err)
+			}
+			h.installer.status.LastBackup = h.now.Add(10 * time.Minute)
+			return PatrolUpdateRun{State: PatrolUpdateFailed, Summary: "The update failed partway."}
+		}
+		h.sweep(0)
+		if open := h.open(); len(open) != 1 || !strings.Contains(open[0].Description, test.says) {
+			t.Errorf("%s: %+v", name, open)
+		}
+	}
+}
+
+func TestPatrolBackupBeforeWindow(t *testing.T) {
+	start := time.Date(2026, 10, 25, 2, 0, 0, 0, time.UTC)
+	since := start.Add(-90 * time.Minute)
+	plan := PatrolUpdatePlan{Timezone: "Europe/London", MachineSince: since, Progress: PatrolUpdateProgress{StartedAt: start}}
+	for _, tc := range []struct {
+		at   time.Time
+		want string
+	}{
+		{since.Add(-time.Second), "has not seen"},
+		{since, "01:30:00 +01:00"},
+		{since.Add(time.Hour + time.Second), "01:30:01 +00:00"},
+		{start, "has not seen"},
+		{start.Add(time.Minute), "has not seen"},
+	} {
+		for _, saved := range []bool{false, true} {
+			status := PatrolUpdateStatus{Guest: true, LastBackup: tc.at}
+			plan.Progress.Backup = time.Time{}
+			if saved {
+				plan.Progress.Backup = tc.at
+				status.LastBackup = start
+			}
+			if got := plan.backupBefore(status); !strings.Contains(got, tc.want) {
+				t.Errorf("saved=%t %s: %s", saved, tc.at, got)
+			}
+		}
+	}
+	plan.Progress.Backup = since
+	plan.Machine.GuestUID = "first"
+	if got := plan.backupBefore(PatrolUpdateStatus{Guest: true, Machine: PatrolUpdateMachine{GuestUID: "second"}}); got != "" {
+		t.Fatal(got)
 	}
 }

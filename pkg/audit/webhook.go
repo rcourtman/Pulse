@@ -228,7 +228,7 @@ func (w *WebhookDelivery) deliver(ctx context.Context, rawURL string, event Even
 	reqCtx, cancel := context.WithTimeout(nonNilContext(ctx), webhookTimeout)
 	defer cancel()
 
-	targetURL, err := validateAndParseWebhookURL(reqCtx, rawURL)
+	targetURL, err := validateAndParseWebhookURL(reqCtx, rawURL, resolveWebhookIPs)
 	if err != nil {
 		return fmt.Errorf("webhook URL blocked: %w", err)
 	}
@@ -271,11 +271,19 @@ func redactWebhookRequestError(err error, configuredURL string) error {
 }
 
 func validateWebhookURL(ctx context.Context, rawURL string) error {
-	_, err := validateAndParseWebhookURL(ctx, rawURL)
+	_, err := validateAndParseWebhookURL(ctx, rawURL, resolveWebhookIPs)
 	return err
 }
 
-func validateAndParseWebhookURL(ctx context.Context, rawURL string) (*url.URL, error) {
+// ValidateWebhookURL refuses audit webhook destinations that are malformed, use
+// another scheme than http or https, or lead to a loopback, private, reserved or
+// cloud metadata address. Host names are resolved with lookup.
+func ValidateWebhookURL(ctx context.Context, rawURL string, lookup func(context.Context, string) ([]net.IPAddr, error)) error {
+	_, err := validateAndParseWebhookURL(ctx, rawURL, lookup)
+	return err
+}
+
+func validateAndParseWebhookURL(ctx context.Context, rawURL string, lookup func(context.Context, string) ([]net.IPAddr, error)) (*url.URL, error) {
 	parsed, err := securityutil.NormalizeAbsoluteHTTPURL(rawURL)
 	if err != nil {
 		return nil, webhookURLPolicyError{securityutil.WebhookURLParseReason(err)}
@@ -304,7 +312,7 @@ func validateAndParseWebhookURL(ctx context.Context, rawURL string) (*url.URL, e
 
 	resolveCtx, cancel := context.WithTimeout(nonNilContext(ctx), 2*time.Second)
 	defer cancel()
-	addrs, err := resolveWebhookIPs(resolveCtx, hostname)
+	addrs, err := lookup(resolveCtx, hostname)
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve hostname")
 	}

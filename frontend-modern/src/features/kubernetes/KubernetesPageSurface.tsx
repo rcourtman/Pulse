@@ -1,8 +1,9 @@
-import { AlertTriangle } from 'lucide-solid';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { useLocation, useSearchParams } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
 import { ButtonLink } from '@/components/shared/Button';
 import { buildInfrastructureAgentUpdatesPath } from '@/components/Settings/infrastructureWorkspaceModel';
+import { PlatformConnectAction } from '@/features/platformPage/PlatformConnectAction';
 import type { FilterDef } from '@/components/shared/FilterBar';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
@@ -168,6 +169,7 @@ export function KubernetesPageSurface() {
     if (nextFacets) setResourceFacets(nextFacets);
   });
   const model = createMemo(() => buildKubernetesPageModel(resources()));
+  const toolbar = createKubernetesSharedToolbar();
   const controllerResources = createMemo(() => getKubernetesControllerResources(model()));
   const agentUpdateTargetVersion = createMemo(
     () => updateStore.versionInfo()?.agentUpdateTargetVersion,
@@ -211,7 +213,8 @@ export function KubernetesPageSurface() {
               <PlatformTableEmptyState
                 icon={k8sIcon()}
                 title="No Kubernetes clusters"
-                description="Install the Pulse agent on a Kubernetes node to populate this platform page."
+                description="Install Pulse Agent in a cluster to see its nodes and workloads here."
+                actions={<PlatformConnectAction step="kubernetes" label="Set up Kubernetes" />}
               />
             }
           >
@@ -245,6 +248,8 @@ export function KubernetesPageSurface() {
             <Show when={activeTab() === 'storage'}>
               <KubernetesStorageTable
                 resources={model().storage}
+                search={toolbar.search}
+                onSearchChange={toolbar.setSearch}
                 emptyIcon={k8sIcon()}
                 emptyTitle="No Kubernetes volume resources reported"
                 emptyDescription="StorageClasses, persistent volumes, and claims appear here once the agent can read storage inventory."
@@ -256,6 +261,8 @@ export function KubernetesPageSurface() {
             <Show when={activeTab() === 'events'}>
               <KubernetesEventsTable
                 resources={model().events}
+                search={toolbar.search}
+                onSearchChange={toolbar.setSearch}
                 emptyIcon={k8sIcon()}
                 emptyTitle="No events reported"
                 emptyDescription="Events appear here when the agent can read the Kubernetes Events API."
@@ -324,44 +331,38 @@ function KubernetesStaleReadingsBanner(props: { model: Accessor<KubernetesPageMo
 
   return (
     <Show when={warnings().stale || warnings().collection}>
-      <div
-        role="status"
-        data-testid="kubernetes-stale-readings-banner"
-        class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
-      >
-        <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <div class="min-w-0 space-y-2">
-          <Show when={warnings().stale}>
-            {(group) => (
-              <div>
-                <p class="text-sm font-semibold">Some Kubernetes readings are stale</p>
-                <p class="text-xs leading-5">
-                  Readiness and alerts may reflect an older report. Check that the Pulse agent is
-                  still reporting Kubernetes data.
-                </p>
-                <KubernetesStaleReadingDetail
-                  group={group()}
-                  testId="kubernetes-stale-readings-detail"
-                />
-              </div>
-            )}
-          </Show>
-          <Show when={warnings().collection}>
-            {(group) => (
-              <div>
-                <p class="text-sm font-semibold">Some Kubernetes collection sources are degraded</p>
-                <p class="text-xs leading-5">
-                  Readiness and alerts may reflect an older report because Pulse could not refresh
-                  Kubernetes data. Check the Pulse agent and cluster API connection.
-                </p>
-                <KubernetesStaleReadingDetail
-                  group={group()}
-                  testId="kubernetes-degraded-readings-detail"
-                />
-              </div>
-            )}
-          </Show>
-        </div>
+      <div role="status" data-testid="kubernetes-stale-readings-banner" class="space-y-2">
+        <Show when={warnings().stale}>
+          {(group) => (
+            <DisclosureNotice tone="warning" headline="Some Kubernetes readings are stale.">
+              <p>
+                Readiness and alerts may reflect an older report. Check that the Pulse agent is
+                still reporting Kubernetes data.
+              </p>
+              <KubernetesStaleReadingDetail
+                group={group()}
+                testId="kubernetes-stale-readings-detail"
+              />
+            </DisclosureNotice>
+          )}
+        </Show>
+        <Show when={warnings().collection}>
+          {(group) => (
+            <DisclosureNotice
+              tone="warning"
+              headline="Some Kubernetes collection sources are degraded."
+            >
+              <p>
+                Readiness and alerts may reflect an older report because Pulse could not refresh
+                Kubernetes data. Check the Pulse agent and cluster API connection.
+              </p>
+              <KubernetesStaleReadingDetail
+                group={group()}
+                testId="kubernetes-degraded-readings-detail"
+              />
+            </DisclosureNotice>
+          )}
+        </Show>
       </div>
     </Show>
   );
@@ -440,6 +441,23 @@ function countKubernetesVisible(
   return visible;
 }
 
+// The address carries the cluster's own id, or its name when it reports no id.
+// Links from the search, the map, Patrol and alerts only know the cluster by
+// its Pulse resource id, so that one is translated.
+function resolveKubernetesClusterScope(
+  value: string | string[] | undefined,
+  clusters: readonly Resource[],
+): string {
+  if (typeof value !== 'string') return '';
+  const cluster = clusters.find((candidate) => candidate.id === value);
+  if (!cluster) return value;
+  return (
+    asTrimmedString(cluster.kubernetes?.clusterId) ||
+    asTrimmedString(cluster.kubernetes?.clusterName) ||
+    value
+  );
+}
+
 type KubernetesInventoryScope = {
   scopedSections: Accessor<Resource[][]>;
   scopeFilters: Accessor<FilterDef[]>;
@@ -453,12 +471,12 @@ type KubernetesInventoryScope = {
 // inventory beneath it.
 function createKubernetesInventoryScope(
   sections: Accessor<Resource[][]>,
+  clusters: Accessor<Resource[]>,
 ): KubernetesInventoryScope {
   const [searchParams, setSearchParams] = useSearchParams();
-  const clusterFilter = () => {
-    const value = searchParams[KUBERNETES_QUERY_PARAMS.cluster];
-    return typeof value === 'string' ? value : '';
-  };
+  const clusterFilter = createMemo(() =>
+    resolveKubernetesClusterScope(searchParams[KUBERNETES_QUERY_PARAMS.cluster], clusters()),
+  );
   const namespaceFilter = () => {
     const value = searchParams[KUBERNETES_QUERY_PARAMS.namespace];
     return typeof value === 'string' ? value : '';
@@ -565,12 +583,11 @@ function KubernetesWorkloads(props: {
   controllers: Resource[];
   attentionCount?: number;
 }) {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const hasWorkloadInventory = createMemo(
     () => props.model.workloads.length > 0 || props.model.autoscaling.length > 0,
   );
   const toolbar = createKubernetesSharedToolbar();
-  const [kindFilter, setKindFilter] = createSignal<KubernetesWorkloadKindFilter>('');
   const sections = createMemo<Resource[][]>(() => [
     props.model.deployments,
     props.model.pods,
@@ -584,35 +601,36 @@ function KubernetesWorkloads(props: {
 
   // Cluster and namespace scope apply across every workload section at once
   // (see the shared helper). Section order defines the scoped accessors below.
-  const scope = createKubernetesInventoryScope(sections);
+  const scope = createKubernetesInventoryScope(sections, () => props.model.clusters);
   const scopedDeployments = () => scope.scopedSections()[0];
   const scopedPods = () => scope.scopedSections()[1];
   const scopedControllers = () => scope.scopedSections()[2];
   const scopedAutoscaling = () => scope.scopedSections()[3];
 
   const kindOptions = createMemo(() => {
+    // A saved kind stays removable even when its last workload disappears.
+    const selected = searchParams.kind;
     const options: Array<{ value: KubernetesWorkloadKindFilter; label: string }> = [
       { value: '', label: 'All kinds' },
     ];
-    if (scopedDeployments().length > 0) {
+    if (scopedDeployments().length > 0 || selected === 'deployments') {
       options.push({ value: 'deployments', label: 'Deployments' });
     }
-    if (scopedPods().length > 0) {
+    if (scopedPods().length > 0 || selected === 'pods') {
       options.push({ value: 'pods', label: 'Pods' });
     }
-    if (scopedControllers().length > 0) {
+    if (scopedControllers().length > 0 || selected === 'controllers') {
       options.push({ value: 'controllers', label: 'Controllers' });
     }
-    if (scopedAutoscaling().length > 0) {
+    if (scopedAutoscaling().length > 0 || selected === 'autoscaling') {
       options.push({ value: 'autoscaling', label: 'Autoscaling' });
     }
     return options;
   });
 
-  const activeKindFilter = createMemo<KubernetesWorkloadKindFilter>(() => {
-    const current = kindFilter();
-    return kindOptions().some((opt) => opt.value === current) ? current : '';
-  });
+  const activeKindFilter = createMemo(
+    () => kindOptions().find((option) => option.value === searchParams.kind)?.value ?? '',
+  );
 
   const kindScopeFilter: FilterDef = {
     id: 'kind',
@@ -620,7 +638,7 @@ function KubernetesWorkloads(props: {
     group: 'scope',
     options: kindOptions,
     value: activeKindFilter,
-    setValue: (value: string) => setKindFilter(value as KubernetesWorkloadKindFilter),
+    setValue: (value: string) => setSearchParams({ kind: value || null }, { replace: true }),
     defaultValue: '',
   };
   const toolbarFilters = () => [
@@ -681,15 +699,14 @@ function KubernetesWorkloads(props: {
 
   const reviewWorkloadsHref = createMemo(() => {
     const params = new URLSearchParams();
-    const cluster = searchParams[KUBERNETES_QUERY_PARAMS.cluster];
-    const namespace = searchParams[KUBERNETES_QUERY_PARAMS.namespace];
-    if (typeof cluster === 'string' && cluster.trim()) {
-      params.set(KUBERNETES_QUERY_PARAMS.cluster, cluster.trim());
+    const { cluster, namespace, query, status } = KUBERNETES_QUERY_PARAMS;
+    for (const key of [cluster, namespace, query]) {
+      const value = asTrimmedString(searchParams[key]);
+      if (value) params.set(key, value);
     }
-    if (typeof namespace === 'string' && namespace.trim()) {
-      params.set(KUBERNETES_QUERY_PARAMS.namespace, namespace.trim());
-    }
-    params.set(KUBERNETES_QUERY_PARAMS.status, 'degraded');
+    const kind = activeKindFilter();
+    if (kind) params.set('kind', kind);
+    params.set(status, 'degraded');
     return `${buildKubernetesPath('workloads')}?${params.toString()}`;
   });
 
@@ -702,13 +719,12 @@ function KubernetesWorkloads(props: {
   );
   const hasActiveFilters = () =>
     toolbar.hasActiveFilters() || scope.hasActiveScope() || activeKindFilter() !== '';
-  const resetFilters = () => {
-    setKindFilter('');
+  const resetFilters = () =>
     toolbar.resetFilters({
       [KUBERNETES_QUERY_PARAMS.cluster]: null,
       [KUBERNETES_QUERY_PARAMS.namespace]: null,
+      kind: null,
     });
-  };
 
   return (
     <Show
@@ -834,7 +850,7 @@ function KubernetesServices(props: { model: KubernetesPageModel }) {
     buildPlatformResourceSearchSuggestions(sections().flat()),
   );
   const totalRows = createMemo(() => sections().reduce((sum, rows) => sum + rows.length, 0));
-  const scope = createKubernetesInventoryScope(sections);
+  const scope = createKubernetesInventoryScope(sections, () => props.model.clusters);
   const scopedServices = createMemo(() =>
     scope
       .scopedSections()[0]
@@ -949,7 +965,7 @@ function KubernetesConfiguration(props: { model: KubernetesPageModel }) {
     buildPlatformResourceSearchSuggestions(sections().flat()),
   );
   const totalRows = createMemo(() => sections().reduce((sum, rows) => sum + rows.length, 0));
-  const scope = createKubernetesInventoryScope(sections);
+  const scope = createKubernetesInventoryScope(sections, () => props.model.clusters);
   const scopedConfig = createMemo(() =>
     scope
       .scopedSections()[0]
@@ -1056,12 +1072,12 @@ function KubernetesConfiguration(props: { model: KubernetesPageModel }) {
 
 function KubernetesOverview(props: KubernetesOverviewProps) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedClusterId = (): string => {
-    // Read the reactive query property once so the checked value stays
-    // narrowed when the router can also return repeated parameters as arrays.
-    const value = searchParams[KUBERNETES_QUERY_PARAMS.cluster];
-    return typeof value === 'string' ? value : '';
-  };
+  const selectedClusterId = createMemo(() =>
+    resolveKubernetesClusterScope(
+      searchParams[KUBERNETES_QUERY_PARAMS.cluster],
+      props.model().clusters,
+    ),
+  );
 
   const workloadAttention = createMemo(
     () =>

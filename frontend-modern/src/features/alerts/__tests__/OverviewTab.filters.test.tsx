@@ -114,7 +114,7 @@ describe('OverviewTab active alert search and severity filters', () => {
   it('filters active alerts by search query and lets users clear empty matches', () => {
     renderWithAlerts();
 
-    const searchInput = screen.getByPlaceholderText('Search alerts...');
+    const searchInput = screen.getByPlaceholderText('Find alerts');
     fireEvent.input(searchInput, { target: { value: 'postgres' } });
 
     expect(screen.getByText('ops-postgres')).toBeInTheDocument();

@@ -31,7 +31,7 @@ class TransparencyDocsTest(unittest.TestCase):
                 )
                 self.assertIn("soaks for 24 hours and is promoted unchanged to stable", text)
                 self.assertIn("unless a `release-blocker` issue stops it", text)
-                self.assertIn("Stable patches are not yet available", text)
+                self.assertIn("Urgent fixes for the current stable can ship sooner as a stable patch", text)
                 self.assertIn("[limited stable patches](RELEASE_PROCESS.md#limited-stable-patches)", text)
                 self.assertIn("[Releases and update channels](RELEASE_PROCESS.md)", text)
                 self.assertNotIn("daily betas", text)
@@ -54,7 +54,11 @@ class TransparencyDocsTest(unittest.TestCase):
                 self.assertIn("does not replace a soaking candidate or bring stable publication forward", text)
                 self.assertIn("Once an RC is published, that version never goes back to beta", text)
                 self.assertIn("starts from the published RC and includes only reviewed fixes", text)
-                self.assertIn("same required checks and a new full 24-hour soak", text)
+                self.assertIn("If a confirmed blocker rules out an RC", text)
+                self.assertIn("publishes it as soon as it passes the required checks", text)
+                self.assertIn("Its own 24 hours of testing start at publication", text)
+                self.assertIn("Time spent testing a beta or the previous RC does not count", text)
+                self.assertNotIn("published at least 24 hours apart", text)
                 self.assertNotIn("Every replacement goes through a new beta", text)
                 self.assertNotIn("can bring", text)
 
@@ -82,7 +86,9 @@ class TransparencyDocsTest(unittest.TestCase):
             path = ROOT / directory / "RELEASE_PROCESS.md"
             text = " ".join(path.read_text(encoding="utf-8").split()).replace("**", "")
             with self.subTest(document=path):
-                self.assertIn("As of 27 October 2026, stable patches are not yet available", text)
+                self.assertIn("Urgent repairs for the current stable can ship as a stable patch", text)
+                self.assertIn("is not an available update", text)
+                self.assertNotIn("stable patches are not yet available", text)
                 self.assertIn("stable-regression", text)
                 self.assertIn("eligible repairs already merged to `main`", text)
                 self.assertIn("release metadata and publication support", text)

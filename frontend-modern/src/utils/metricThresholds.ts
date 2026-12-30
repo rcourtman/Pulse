@@ -6,6 +6,7 @@
  * in components — import from this module instead.
  */
 
+import type { Disk } from '@/types/api';
 import type {
   AlertConfig,
   AlertThresholds,
@@ -28,7 +29,6 @@ import {
 
 export type MetricType = 'cpu' | 'memory' | 'disk';
 export type DisplayMetricType = MetricType | 'temperature' | 'diskTemperature' | 'usage';
-type DisplayMetricBarType = MetricType | 'generic';
 export type AlertThresholdScope =
   'guest' | 'node' | 'pbs' | 'agent' | 'docker' | 'storage' | 'kubernetes' | 'truenas' | 'vmware';
 
@@ -36,6 +36,24 @@ export interface MetricDisplayThresholds {
   warning: number;
   critical: number;
 }
+
+export type DiskThresholdsResolver =
+  | MetricDisplayThresholds
+  | ((disk: Disk) => MetricDisplayThresholds | null | undefined)
+  | null
+  | undefined;
+
+/** Explicit disabled-alert sentinel: renders normal/non-alerting rather than falling back to defaults. */
+export const DISABLED_METRIC_THRESHOLDS: MetricDisplayThresholds = {
+  warning: Number.POSITIVE_INFINITY,
+  critical: Number.POSITIVE_INFINITY,
+};
+
+export const resolveDiskDisplayThresholds = (
+  thresholds: DiskThresholdsResolver,
+  disk?: Disk,
+): MetricDisplayThresholds | null | undefined =>
+  typeof thresholds === 'function' ? (disk ? thresholds(disk) : undefined) : thresholds;
 
 export const METRIC_THRESHOLDS: Record<MetricType, MetricDisplayThresholds> = {
   cpu: { warning: 80, critical: 90 },
@@ -148,14 +166,14 @@ const SCOPE_DEFAULTS: Record<
   vmware: FACTORY_VMWARE_DEFAULTS,
 };
 
-const toFiniteNumber = (value: unknown): number | null => {
+export const toFiniteNumber = (value: unknown): number | null => {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return null;
   }
   return value;
 };
 
-const normalizeMargin = (value: number | undefined): number => {
+export const normalizeThresholdMargin = (value: number | undefined): number => {
   const numeric = toFiniteNumber(value);
   if (numeric === null) {
     return DEFAULT_HYSTERESIS_MARGIN;
@@ -193,7 +211,7 @@ const getScopeThresholds = (
   }
 };
 
-const normalizeResourceIds = (resourceIds?: string | string[]): string[] => {
+export const normalizeResourceIds = (resourceIds?: string | string[]): string[] => {
   const ids = Array.isArray(resourceIds) ? resourceIds : [resourceIds];
   const result: string[] = [];
   const seen = new Set<string>();
@@ -206,7 +224,15 @@ const normalizeResourceIds = (resourceIds?: string | string[]): string[] => {
   return result;
 };
 
-const findOverride = (
+// Machine overrides are stored under scoped `agent:<hostID>` keys with legacy
+// bare-key fallback, matching `hostThresholdOverrideNoLock` in `internal/alerts/host.go` (#7546).
+export const expandAgentOverrideIds = (resourceIds?: string | string[]): string[] => {
+  const ids = normalizeResourceIds(resourceIds);
+  const scoped = ids.map((id) => (id.startsWith('agent:') ? id : `agent:${id}`));
+  return normalizeResourceIds([...scoped, ...ids]);
+};
+
+export const findMetricOverride = (
   overrides: AlertConfig['overrides'] | undefined,
   resourceIds?: string | string[],
 ): RawOverrideConfig | undefined => {
@@ -222,7 +248,7 @@ const findOverride = (
   return undefined;
 };
 
-const getOverrideValue = (
+export const getOverrideMetricValue = (
   override: RawOverrideConfig | undefined,
   metric: DisplayMetricType,
 ): number | HysteresisThreshold | undefined => {
@@ -239,7 +265,7 @@ const getOverrideValue = (
   return undefined;
 };
 
-const getBaseThresholdValue = (
+export const getBaseMetricThresholdValue = (
   thresholds: AlertThresholds | DockerThresholdConfig | HysteresisThreshold | undefined,
   metric: DisplayMetricType,
 ): number | HysteresisThreshold | undefined => {
@@ -258,7 +284,7 @@ const getBaseThresholdValue = (
   return undefined;
 };
 
-const getFallbackCritical = (
+export const getScopeFallbackCritical = (
   scope: AlertThresholdScope,
   metric: DisplayMetricType,
 ): number | undefined => {
@@ -268,7 +294,7 @@ const getFallbackCritical = (
   return SCOPE_DEFAULTS[scope][metric];
 };
 
-const resolveThreshold = (
+export const resolveThresholdValue = (
   value: number | HysteresisThreshold | undefined,
   fallbackCritical: number | undefined,
   margin: number,
@@ -305,24 +331,15 @@ const resolveThreshold = (
   };
 };
 
-export const getDefaultMetricDisplayThresholds = (
-  metric: DisplayMetricBarType,
-): MetricDisplayThresholds => {
-  if (metric === 'generic') {
-    return DEFAULT_GENERIC_THRESHOLDS;
-  }
-
-  return (
-    resolveThreshold(undefined, SCOPE_DEFAULTS.guest[metric], DEFAULT_HYSTERESIS_MARGIN) ??
-    METRIC_THRESHOLDS[metric]
-  );
-};
-
 export const getDefaultDisplayMetricThresholds = (
   metric: DisplayMetricType,
   scope: AlertThresholdScope = DISPLAY_METRIC_DEFAULT_SCOPES[metric],
 ): MetricDisplayThresholds | null =>
-  resolveThreshold(undefined, getFallbackCritical(scope, metric), DEFAULT_HYSTERESIS_MARGIN);
+  resolveThresholdValue(
+    undefined,
+    getScopeFallbackCritical(scope, metric),
+    DEFAULT_HYSTERESIS_MARGIN,
+  );
 
 /**
  * Resolve display thresholds the way the alert engine resolves the trigger:
@@ -338,16 +355,19 @@ export const resolveMetricDisplayThresholds = (
   resourceIds?: string | string[],
   guestTags?: readonly string[] | null,
 ): MetricDisplayThresholds | null => {
-  const margin = normalizeMargin(config?.hysteresisMargin);
+  const margin = normalizeThresholdMargin(config?.hysteresisMargin);
   const scopeThresholds = getScopeThresholds(config, scope);
-  const override = findOverride(config?.overrides, resourceIds);
-  const overrideValue = getOverrideValue(override, metric);
-  const baseValue = getBaseThresholdValue(scopeThresholds, metric);
+  const override = findMetricOverride(
+    config?.overrides,
+    scope === 'agent' ? expandAgentOverrideIds(resourceIds) : resourceIds,
+  );
+  const overrideValue = getOverrideMetricValue(override, metric);
+  const baseValue = getBaseMetricThresholdValue(scopeThresholds, metric);
   let value = overrideValue ?? baseValue;
   if (scope === 'guest' && isRelaxedGuestMetric(metric) && hasPulseRelaxedGuestTag(guestTags)) {
     value = relaxGuestThresholdValue(metric, value);
   }
-  return resolveThreshold(value, getFallbackCritical(scope, metric), margin);
+  return resolveThresholdValue(value, getScopeFallbackCritical(scope, metric), margin);
 };
 
 const DEFAULT_BACKUP_FRESH_HOURS = 24;
@@ -383,7 +403,7 @@ export const resolveBackupDisplayThresholds = (
     positiveHours(config?.backupDefaults?.freshHours) ?? DEFAULT_BACKUP_FRESH_HOURS;
   const defaultStale =
     positiveHours(config?.backupDefaults?.staleHours) ?? DEFAULT_BACKUP_STALE_HOURS;
-  const backupOverride = findOverride(config?.overrides, resourceIds)?.backup;
+  const backupOverride = findMetricOverride(config?.overrides, resourceIds)?.backup;
   const overrideFresh = positiveHours(backupOverride?.freshHours);
   const overrideStale = positiveHours(backupOverride?.staleHours);
   const freshHours = overrideFresh ?? defaultFresh;
@@ -403,8 +423,8 @@ const resolveDiskTemperatureTypePolicy = (
   normalizedType: string,
   margin: number,
 ): MetricDisplayThresholds | null => {
-  const baseValue = getBaseThresholdValue(config?.agentDefaults, 'diskTemperature');
-  if (baseValue !== undefined && resolveThreshold(baseValue, undefined, margin) === null) {
+  const baseValue = getBaseMetricThresholdValue(config?.agentDefaults, 'diskTemperature');
+  if (baseValue !== undefined && resolveThresholdValue(baseValue, undefined, margin) === null) {
     return null;
   }
 
@@ -412,11 +432,11 @@ const resolveDiskTemperatureTypePolicy = (
   if (normalizedType) {
     const byType = config?.diskTempByType?.[normalizedType];
     if (isHysteresisThreshold(byType)) {
-      return resolveThreshold(byType, byTypeFallback, margin);
+      return resolveThresholdValue(byType, byTypeFallback, margin);
     }
   }
 
-  return resolveThreshold(
+  return resolveThresholdValue(
     baseValue,
     byTypeFallback ?? FACTORY_AGENT_DEFAULTS.diskTemperature,
     margin,
@@ -439,16 +459,16 @@ export const resolveDiskTemperatureDisplayThresholds = (
   diskType: string | null | undefined,
   resourceIds?: string | string[],
 ): MetricDisplayThresholds | null => {
-  const margin = normalizeMargin(config?.hysteresisMargin);
+  const margin = normalizeThresholdMargin(config?.hysteresisMargin);
   const normalizedType = (diskType ?? '').trim().toLowerCase();
 
-  const override = findOverride(config?.overrides, resourceIds);
+  const override = findMetricOverride(config?.overrides, expandAgentOverrideIds(resourceIds));
   if (override?.disabled || config?.agentDefaults?.disabled === true) {
     return null;
   }
-  const overrideValue = getOverrideValue(override, 'diskTemperature');
+  const overrideValue = getOverrideMetricValue(override, 'diskTemperature');
   if (overrideValue !== undefined) {
-    return resolveThreshold(overrideValue, FACTORY_AGENT_DEFAULTS.diskTemperature, margin);
+    return resolveThresholdValue(overrideValue, FACTORY_AGENT_DEFAULTS.diskTemperature, margin);
   }
 
   return resolveDiskTemperatureTypePolicy(config, normalizedType, margin);
@@ -470,20 +490,20 @@ export const resolveTrueNASDiskTemperatureDisplayThresholds = (
   diskType: string | null | undefined,
   resourceId: string | null | undefined,
 ): MetricDisplayThresholds | null => {
-  const margin = normalizeMargin(config?.hysteresisMargin);
+  const margin = normalizeThresholdMargin(config?.hysteresisMargin);
 
-  const override = findOverride(config?.overrides, resourceId ?? undefined);
+  const override = findMetricOverride(config?.overrides, resourceId ?? undefined);
   if (override?.disabled || config?.truenasDiskDefaults?.disabled === true) {
     return null;
   }
-  const overrideValue = getOverrideValue(override, 'temperature');
+  const overrideValue = getOverrideMetricValue(override, 'temperature');
   if (overrideValue !== undefined) {
-    return resolveThreshold(overrideValue, undefined, margin);
+    return resolveThresholdValue(overrideValue, undefined, margin);
   }
 
-  const trueNASWideValue = getBaseThresholdValue(config?.truenasDiskDefaults, 'temperature');
+  const trueNASWideValue = getBaseMetricThresholdValue(config?.truenasDiskDefaults, 'temperature');
   if (trueNASWideValue !== undefined) {
-    return resolveThreshold(trueNASWideValue, undefined, margin);
+    return resolveThresholdValue(trueNASWideValue, undefined, margin);
   }
 
   return resolveDiskTemperatureTypePolicy(config, (diskType ?? '').trim().toLowerCase(), margin);
@@ -540,22 +560,6 @@ export function getMetricColorRgba(
   return RGBA_COLORS[getMetricSeverity(value, metric, thresholds)];
 }
 
-// -- Hex colors (sparkline canvas) --
-
-const HEX_COLORS: Record<MetricSeverity, string> = {
-  critical: '#ef4444',
-  warning: '#eab308',
-  normal: '#22c55e',
-};
-
-export function getMetricColorHex(
-  value: number,
-  metric: DisplayMetricType,
-  thresholds?: MetricDisplayThresholds | null,
-): string {
-  return HEX_COLORS[getMetricSeverity(value, metric, thresholds)];
-}
-
 // -- Text color classes (labels, percentage text) --
 
 const TEXT_CLASSES: Record<MetricSeverity, string> = {
@@ -563,6 +567,12 @@ const TEXT_CLASSES: Record<MetricSeverity, string> = {
   warning: 'text-yellow-600 dark:text-yellow-400',
   normal: 'text-muted',
 };
+
+export const getMetricSeverityColorRgba = (severity: MetricSeverity): string =>
+  RGBA_COLORS[severity];
+
+export const getMetricSeverityTextClass = (severity: MetricSeverity): string =>
+  TEXT_CLASSES[severity];
 
 export function getMetricTextColorClass(
   value: number,

@@ -37,6 +37,56 @@ export function InlineDetailTableRow(props: InlineDetailTableRowProps) {
   const [effectiveColspan, setEffectiveColspan] = createSignal(requestedColspan());
   let detailRow: HTMLTableRowElement | undefined;
 
+  const expandedDisclosure = () => {
+    const summary = detailRow?.previousElementSibling;
+    if (!summary || !local.cellId) return;
+    return Array.from(
+      summary.querySelectorAll<HTMLButtonElement>('button[data-row-action][aria-expanded="true"]'),
+    ).find((button) => button.getAttribute('aria-controls') === local.cellId);
+  };
+
+  const handleEscape = (event: KeyboardEvent) => {
+    if (
+      event.key !== 'Escape' ||
+      event.isComposing ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    ) {
+      return;
+    }
+
+    const target = event.target;
+    if (
+      !(target instanceof Element) ||
+      target.closest('[role="dialog"], [aria-modal="true"], [role="menu"], [role="listbox"]')
+    ) {
+      return;
+    }
+    const disclosure = expandedDisclosure();
+    if (!disclosure || disclosure.disabled) return;
+
+    // A menu returns focus to its trigger. Only the next Escape belongs to
+    // the detail, and scope buttons keep their own preview/blur behavior.
+    const inDetail = detailRow?.contains(target);
+    if (
+      !inDetail &&
+      target !== disclosure &&
+      !target.matches('button[aria-haspopup="menu"][aria-expanded="false"]')
+    ) {
+      return;
+    }
+
+    // The page handles Escape on document and kiosk handles it on window.
+    // A nested editor may already have consumed the key.
+    event.stopPropagation();
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    if (!inDetail && target !== disclosure) disclosure.focus({ preventScroll: true });
+    disclosure.click();
+  };
+
   onCleanup(() => {
     const activeElement = document.activeElement;
     const cellId = local.cellId;
@@ -92,6 +142,12 @@ export function InlineDetailTableRow(props: InlineDetailTableRowProps) {
     // own cells so the detail cell never keeps a stale span. Changes deeper
     // inside a cell are ignored: live metric updates must not re-measure.
     const summaryRow = detailRow?.previousElementSibling;
+    if (summaryRow instanceof HTMLTableRowElement) {
+      // Run before the summary button's delegated Escape-to-blur handler.
+      // In the detail itself, let nested controls handle Escape first.
+      summaryRow.addEventListener('keydown', handleEscape);
+      onCleanup(() => summaryRow.removeEventListener('keydown', handleEscape));
+    }
     let summaryCellsObserver: MutationObserver | undefined;
     if (summaryRow instanceof HTMLTableRowElement && typeof MutationObserver === 'function') {
       summaryCellsObserver = new MutationObserver((records) => {
@@ -155,6 +211,7 @@ export function InlineDetailTableRow(props: InlineDetailTableRowProps) {
       >
         <div
           class={INLINE_DETAIL_TABLE_CONTENT_CLASS}
+          onKeyDown={handleEscape}
           onClick={(event) => {
             if (containClicks()) {
               event.stopPropagation();
@@ -167,5 +224,3 @@ export function InlineDetailTableRow(props: InlineDetailTableRowProps) {
     </TableRow>
   );
 }
-
-export default InlineDetailTableRow;

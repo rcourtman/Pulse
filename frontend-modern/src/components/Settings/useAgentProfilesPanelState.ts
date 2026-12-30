@@ -11,6 +11,7 @@ import { useResources } from '@/hooks/useResources';
 import { notificationStore } from '@/stores/notifications';
 import {
   hasFeature as hasEntitlement,
+  isRuntimeCapabilityBlocked,
   runtimeCapabilitiesLoaded,
   runtimeCapabilitiesLoading,
 } from '@/stores/license';
@@ -22,6 +23,9 @@ import type { ConnectedInfrastructureItem } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { formatRelativeTime } from '@/utils/format';
 import { logger } from '@/utils/logger';
+import { getAgentProfilesFeatureGateCopy } from '@/utils/agentProfilesPresentation';
+import { PRO_RUNTIME_SWITCH_ACTION_LABEL, PRO_RUNTIME_SWITCH_HREF } from '@/utils/pricingHandoff';
+import { resolveUpgradeDestination } from '@/utils/upgradeNavigation';
 import { UPGRADE_ACTION_LABEL } from '@/utils/upgradePresentation';
 import { KNOWN_SETTINGS } from './agentProfileSettings';
 import {
@@ -60,6 +64,15 @@ export const useAgentProfilesPanelState = () => {
 
   const checkingLicense = () => !runtimeCapabilitiesLoaded() || runtimeCapabilitiesLoading();
   const hasAgentProfiles = () => hasEntitlement('agent_profiles');
+  const paidRuntimeRequired = () =>
+    isRuntimeCapabilityBlocked('agent_profiles', 'paid_runtime_required');
+  const featureGateCopy = () => getAgentProfilesFeatureGateCopy(paidRuntimeRequired());
+  const upgradeDestination = () =>
+    paidRuntimeRequired()
+      ? resolveUpgradeDestination(PRO_RUNTIME_SWITCH_HREF)
+      : getUpgradeActionDestination('agent_profiles');
+  const upgradeLabel = () =>
+    paidRuntimeRequired() ? PRO_RUNTIME_SWITCH_ACTION_LABEL : UPGRADE_ACTION_LABEL;
   const showUpgradePrompts = () => !presentationPolicyHidesCommercialSurfaces();
 
   const aiAvailable = createMemo(() => aiAvailabilityStore.enabled === true);
@@ -335,7 +348,8 @@ export const useAgentProfilesPanelState = () => {
     getProfileById,
     getProfileOptionLabel,
     getSettingsCount,
-    getUpgradeActionDestination,
+    featureGateCopy,
+    upgradeDestination,
     handleAssign,
     handleCreate,
     handleDelete,
@@ -361,6 +375,6 @@ export const useAgentProfilesPanelState = () => {
     setFormSettings,
     formatRelativeTime,
     getAgentStatusIndicator,
-    UPGRADE_ACTION_LABEL,
+    upgradeLabel,
   };
 };

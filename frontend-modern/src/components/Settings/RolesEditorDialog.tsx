@@ -139,9 +139,9 @@ export const RolesEditorDialog: Component<RolesEditorDialogProps> = (props) => (
               </div>
 
               <p class="text-xs text-muted">
-                Effects and conditions are kept when you change action or resource. All conditions
-                must match request attributes. A missing attribute skips the rule, including a deny
-                rule.
+                Effects and conditions are kept when you change action or resource. A rule applies
+                only when all of its conditions match the request. If a condition has nothing to
+                check against, Pulse skips the rule, even a deny rule.
               </p>
               <div class="space-y-2">
                 {/* Draft updates replace permission objects. Keep the indexed controls

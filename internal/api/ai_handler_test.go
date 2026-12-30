@@ -856,7 +856,8 @@ func TestHandleChat_Success(t *testing.T) {
 		callback(chat.StreamEvent{Type: "content", Data: data})
 	})
 
-	body := `{"prompt": "hi"}`
+	logs := captureTestLogs(t)
+	body := `{"prompt": "the password is hunter2"}`
 	req := httptest.NewRequest("POST", "/api/ai/chat", strings.NewReader(body))
 	w := httptest.NewRecorder()
 
@@ -864,6 +865,8 @@ func TestHandleChat_Success(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Header().Get("Content-Type"), "text/event-stream")
+	assert.Contains(t, logs.String(), "Received chat request")
+	assert.NotContains(t, logs.String(), "hunter2")
 }
 
 func TestHandleChat_EmitsSessionBeforeExecuteStream(t *testing.T) {

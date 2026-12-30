@@ -276,15 +276,24 @@ describe('Global update progress authorization', () => {
 });
 
 describe('App architecture', () => {
-  it('offers the shortcut to Patrol exactly where Patrol has a tab (#905)', () => {
-    // The rule is tested in patrolRounds.test.ts and the tab in
-    // AppLayout.test.tsx; these are the App-level and bootstrap wiring that no
-    // render test reaches.
-    expect(appSource).toContain('patrolVisible: showsPatrolTab');
-    expect(appSource).toContain('patrolVisible={showsPatrolTab}');
+  it('keeps Patrol round animations off the map', () => {
+    expect(appStylesSource).not.toMatch(/patrol-look|data-patrol-sweep/);
+  });
+
+  it('keeps the Patrol shortcut and its help behind the same page access and availability checks', () => {
+    expect(appSource).toMatch(
+      /const patrolShortcutVisible = \(\) =>\s*!kioskMode\(\) && hasSettingsAccess\(\) && showsPatrolTab\(\)/,
+    );
+    expect(appSource).toContain('patrolVisible: patrolShortcutVisible');
+    expect(appSource).toContain('patrolVisible={patrolShortcutVisible}');
     expect(appRuntimeStateSource).toContain(
       'aiAvailabilityStore.setEnabled(securityData?.sessionCapabilities?.assistantEnabled === true)',
     );
+  });
+
+  it('opens a new install on its first page, and keeps that page reachable', () => {
+    expect(appSource).toContain('startsWithFirstSystem(');
+    expect(appSource).toContain('<Route path={START_PATH} component={FirstSystemRoute} />');
   });
 
   it('keeps first-load connection progress understandable and retryable', () => {
@@ -655,6 +664,14 @@ describe('mobile bottom navigation clearance', () => {
     expect(appStylesSource).toContain(NAV_HEIGHT_VARIABLE);
   });
 
+  it('keeps scroll targets above both the mobile bar and a taller alert Save bar', () => {
+    const styles = appStylesSource.replace(/\s+/g, ' ');
+    expect(styles).toContain('scroll-padding-bottom: var(--pulse-alert-actions-inset, 0px)');
+    expect(styles).toMatch(
+      /scroll-padding-bottom: max\(\s*var\(--pulse-mobile-nav-height, 0px\),\s*var\(--pulse-alert-actions-inset, 0px\)\s*\)/,
+    );
+  });
+
   it('keeps every consumer reading that property instead of its own copy', () => {
     // The Assistant panel, its backdrop, the star banner and both halves of
     // the former filter-popover docking rule each carried their own
@@ -935,15 +952,54 @@ describe('Alert History column widths', () => {
     }
     expect(trackWidths(1, 982).message).toBeGreaterThan(300);
   });
+});
 
-  it('has a delay for every step of a Patrol round on the map', () => {
-    const steps = [
-      ...appStylesSource.matchAll(
-        /\[data-map-patrol-look='(\d+)'\] \{\s*animation-delay: (\d+)ms;/g,
-      ),
-    ];
-    expect(steps.map(([, step, delay]) => [Number(step), Number(delay)])).toEqual(
-      Array.from({ length: 20 }, (_, index) => [index + 1, (index + 1) * 120]),
-    );
+describe('Case-insensitive filesystem module portability', () => {
+  const MODULE_EXTENSIONS = /\.(tsx?|jsx?|mts|cts|mjs|cjs)$/;
+  const TEST_FILE_PATTERN = /\.(test|spec)\.(tsx?|jsx?|mts|cts|mjs|cjs)$/;
+
+  function findCaseInsensitiveModuleCollisions(dir: string, relDir = ''): string[] {
+    const entries = readdirSync(dir, { withFileTypes: true });
+    const collisions: string[] = [];
+    const seenExactNames = new Map<string, string>();
+    const seenModuleStems = new Map<string, string>();
+
+    for (const entry of entries) {
+      const fullPath = join(dir, entry.name);
+      const relPath = relDir ? `${relDir}/${entry.name}` : entry.name;
+      const lowerName = entry.name.toLowerCase();
+      const existingExact = seenExactNames.get(lowerName);
+      if (existingExact) {
+        collisions.push(`${existingExact} <-> ${relPath}`);
+      } else {
+        seenExactNames.set(lowerName, relPath);
+      }
+
+      if (entry.isDirectory()) {
+        collisions.push(...findCaseInsensitiveModuleCollisions(fullPath, relPath));
+        continue;
+      }
+
+      if (
+        entry.isFile() &&
+        MODULE_EXTENSIONS.test(entry.name) &&
+        !TEST_FILE_PATTERN.test(entry.name)
+      ) {
+        const stem = entry.name.replace(MODULE_EXTENSIONS, '').toLowerCase();
+        const existingStem = seenModuleStems.get(stem);
+        if (existingStem) {
+          collisions.push(`${existingStem} <-> ${relPath}`);
+        } else {
+          seenModuleStems.set(stem, relPath);
+        }
+      }
+    }
+
+    return collisions;
+  }
+
+  it('has no sibling files or importable module stems colliding case-insensitively under src/', () => {
+    const srcRoot = join(process.cwd(), 'src');
+    expect(findCaseInsensitiveModuleCollisions(srcRoot)).toEqual([]);
   });
 });

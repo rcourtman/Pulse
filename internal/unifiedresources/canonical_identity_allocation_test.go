@@ -140,11 +140,10 @@ func TestCanonicalAliasesKeepEveryIdentityOfMergedNode(t *testing.T) {
 	}
 }
 
-func TestCanonicalAliasesAllocateOnlyTheResult(t *testing.T) {
-	// A Proxmox node with a handful of lowercase aliases: uniqueTrimmed
-	// dedupes them on the stack, so the returned slice is the only
-	// allocation left. Gathering the candidates used to allocate and regrow
-	// a temporary slice for every resource on every ingest (#2199).
+func TestCanonicalAliasesDoNotAllocate(t *testing.T) {
+	// A Proxmox node with a handful of lowercase aliases dedupes on the
+	// stack. Gathering the candidates used to allocate and regrow a temporary
+	// slice for every resource on every ingest (#2199).
 	resource := Resource{
 		ID:       "node-1",
 		Type:     ResourceTypeAgent,
@@ -153,14 +152,15 @@ func TestCanonicalAliasesAllocateOnlyTheResult(t *testing.T) {
 		Proxmox:  &ProxmoxData{SourceID: "lab-pve1", NodeName: "pve1", NodeIdentity: "lab/pve1"},
 	}
 	primaryID, platformID, hostname := canonicalPrimaryID(&resource), canonicalPlatformID(&resource), canonicalHostname(&resource)
-	aliases := canonicalAliases(&resource, primaryID, platformID, hostname)
-	if want := []string{"node:lab-pve1", "pve1", "machine-1", "node-1", "pve1.lab.example", "lab/pve1"}; len(aliases) != len(want) {
-		t.Fatalf("aliases %q, want the %d identities %q", aliases, len(want), want)
+	var small [24]string
+	n, heap := canonicalAliasesCore(&small, &resource, primaryID, platformID, hostname)
+	if want := []string{"node:lab-pve1", "pve1", "machine-1", "node-1", "pve1.lab.example", "lab/pve1"}; heap != nil || n != len(want) {
+		t.Fatalf("aliases %q (heap %q), want the %d identities %q", small[:n], heap, len(want), want)
 	}
 	allocs := testing.AllocsPerRun(100, func() {
-		_ = canonicalAliases(&resource, primaryID, platformID, hostname)
+		_, _ = canonicalAliasesCore(&small, &resource, primaryID, platformID, hostname)
 	})
-	if allocs > 1 {
-		t.Fatalf("canonical aliases for a Proxmox node allocated %.0f times, want at most 1", allocs)
+	if allocs > 0 {
+		t.Fatalf("canonical aliases for a Proxmox node allocated %.0f times, want none", allocs)
 	}
 }

@@ -117,7 +117,9 @@ func TestCriticalDoesNotJoinWarningHeldAfterWaitingForSendSlot(t *testing.T) {
 	_, err = q.db.Exec(`UPDATE notification_queue SET last_error = ?, next_retry_at = 1 WHERE id = ?`, webhookRateHoldMessage, warning.ID)
 	require.NoError(t, err)
 	morning := time.Now().Add(8 * time.Hour)
-	ready, err := q.prepareQuietHoursDelivery(warning, func(*alerts.Alert, time.Time) *time.Time { return &morning })
+	ready, err := q.prepareQuietHoursDelivery(warning, quietHoursSnapshot{
+		policy: func(*alerts.Alert, time.Time) *time.Time { return &morning },
+	})
 	require.NoError(t, err)
 	require.False(t, ready)
 
@@ -179,4 +181,81 @@ func TestHeldReturnToCriticalStaysNews(t *testing.T) {
 	rows := quietReplayRows(t, q)
 	require.Len(t, rows, 1)
 	require.True(t, rows[0].Alerts[0].BackToCritical)
+}
+
+// A rule change can finish before the grouping timer hands its alerts to the
+// queue. The old timestamp must neither delay those alerts nor split the group.
+func TestGroupedFiringUsesCurrentQuietHours(t *testing.T) {
+	for _, change := range []string{"disabled", "shortened", "during handoff"} {
+		t.Run(change, func(t *testing.T) {
+			now := time.Now()
+			q := newQuietReplayQueue(t, t.TempDir(), &now)
+			q.now = nil // Rechecks use the real queue clock.
+			owner := alerts.NewManagerWithDataDir(t.TempDir())
+			t.Cleanup(owner.Stop)
+			m, _, sink := newQuietReplayNotifier(t, q, owner)
+			m.SetGroupingConfig(true, 600, true, true)
+			held := pendingGroupSnapshot("disk", now, now, alerts.AlertLevelWarning, "held")
+			held.Metadata[alerts.MetadataQuietHoursReplayAt] = now.Add(8 * time.Hour).UTC().Format(time.RFC3339Nano)
+			m.SendAlert(held)
+			earlier := now.Add(time.Hour).Truncate(time.Second)
+			var until *time.Time
+			if change != "disabled" {
+				until = &earlier
+			}
+			m.SetQuietHoursPolicyProvider(func() func(*alerts.Alert, time.Time) *time.Time {
+				snapshot := until
+				if change == "during handoff" && until != nil {
+					// Save completes while the old rule is on its way to the queue.
+					until = nil
+					m.RecheckHeldNotifications()
+				}
+				return func(a *alerts.Alert, _ time.Time) *time.Time {
+					if a.Level == alerts.AlertLevelWarning {
+						return snapshot
+					}
+					return nil
+				}
+			})
+			m.RecheckHeldNotifications()
+			m.SendAlert(pendingGroupSnapshot("net", now, now, alerts.AlertLevelCritical, "peer"))
+			m.sendGroupedAlerts()
+			ready, err := q.GetPending(10)
+			require.NoError(t, err)
+			require.NotEmpty(t, ready)
+			for _, row := range ready {
+				q.processNotification(row)
+			}
+			if change == "shortened" {
+				require.Len(t, sink.all(), 1)
+				require.Len(t, sink.all()[0].Alerts, 1)
+				require.Equal(t, "net", sink.all()[0].Alerts[0].ID)
+				rows := quietReplayRows(t, q)
+				require.Len(t, rows, 2)
+				for _, row := range rows {
+					if row.Status == QueueStatusPending {
+						require.Zero(t, row.Attempts)
+						require.NotNil(t, row.NextRetryAt)
+						require.Equal(t, earlier.Unix(), row.NextRetryAt.Unix())
+					}
+				}
+				until = nil
+				m.RecheckHeldNotifications()
+				ready, err = q.GetPending(10)
+				require.NoError(t, err)
+				require.Len(t, ready, 1)
+				q.processNotification(ready[0])
+			}
+			if change == "disabled" {
+				require.Len(t, sink.all(), 1)
+			}
+			var ids []string
+			for _, receipt := range sink.all() {
+				for _, a := range receipt.Alerts {
+					ids = append(ids, a.ID)
+				}
+			}
+			require.ElementsMatch(t, []string{"disk", "net"}, ids)
+		})
+	}
 }

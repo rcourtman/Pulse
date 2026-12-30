@@ -51,7 +51,9 @@ describe('AlertResourceIncidentsPanel', () => {
       });
 
       await state.openResourceIncidentPanel('resource-1', 'Resource', 'row-1');
-      expect(screen.getByRole('alert')).toHaveTextContent('Use Refresh');
+      expect(screen.getByRole('alert')).toHaveTextContent(/^Failed to load resource incidents\.$/);
+      expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+      expect(screen.getAllByText('Resource')).toHaveLength(1);
       expect(screen.queryByText('No incidents recorded for this resource yet.')).toBeNull();
 
       let resolve!: (incidents: Incident[]) => void;
@@ -61,9 +63,14 @@ describe('AlertResourceIncidentsPanel', () => {
             resolve = done;
           }),
       );
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      const retry = screen.getByRole('button', { name: 'Retry' });
+      retry.focus();
+      fireEvent.click(retry);
       expect(screen.queryByRole('alert')).toBeNull();
-      expect(screen.getByRole('button', { name: /Refresh/ })).toBeDisabled();
+      expect(retry).toHaveAttribute('aria-disabled', 'true');
+      expect(retry).toHaveFocus();
+      fireEvent.click(retry);
+      expect(read).toHaveBeenCalledTimes(2);
       resolve([
         {
           id: 'retained',
@@ -80,16 +87,22 @@ describe('AlertResourceIncidentsPanel', () => {
         },
       ]);
       await waitFor(() => expect(screen.getByText('Retained connection incident')).toBeVisible());
-      expect(read).toHaveBeenLastCalledWith('resource-1', 10);
+      expect(read).toHaveBeenLastCalledWith('resource-1', 10, { expectedOrgID: 'default' });
+      expect(screen.getByRole('button', { name: 'Refresh' })).toBe(retry);
+      expect(retry).toHaveFocus();
+      expect(retry).toHaveAttribute('aria-disabled', 'false');
 
       read.mockRejectedValueOnce(new Error('refresh unavailable'));
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Use Refresh'));
+      await waitFor(() =>
+        expect(screen.getByRole('alert')).toHaveTextContent('Failed to load resource incidents'),
+      );
+      expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
       expect(screen.getByText('Retained connection incident')).toBeVisible();
       expect(screen.queryByText('No incidents recorded for this resource yet.')).toBeNull();
 
       read.mockResolvedValueOnce([]);
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
       await waitFor(() =>
         expect(screen.getByText('No incidents recorded for this resource yet.')).toBeVisible(),
       );
@@ -114,7 +127,8 @@ describe('AlertResourceIncidentsPanel', () => {
       />
     ));
     const errorAlert = screen.getByRole('alert');
-    expect(errorAlert.textContent).toContain('Use Refresh');
+    expect(errorAlert.textContent).toBe('Failed to load resource incidents.');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
     expect(errorAlert).toHaveClass('text-red-700', 'dark:text-red-400');
     expect(errorAlert).not.toHaveClass('text-error');
     expect(screen.queryByText('No incidents recorded for this resource yet.')).toBeNull();
@@ -573,5 +587,66 @@ describe('AlertResourceIncidentsPanel', () => {
       'aria-busy',
       'true',
     );
+  });
+
+  it('resets expanded show-all-events state when switching to another resource', () => {
+    const [panel, setPanel] = createSignal({ resourceId: 'res-a', resourceName: 'Host A' });
+    const [expandedIncidentIds] = createSignal(new Set(['shared-inc-id']));
+    const [eventFilters, setEventFilters] = createSignal(new Set(['note']));
+    const makeEvents = (prefix: string) =>
+      Array.from({ length: 8 }, (_, idx) => ({
+        id: `${prefix}-e${idx}`,
+        type: 'note',
+        timestamp: `2026-08-21T09:0${idx}:00Z`,
+        summary: `${prefix} event ${idx}`,
+      }));
+
+    render(() => (
+      <AlertResourceIncidentsPanel
+        state={
+          {
+            resourceIncidentPanel: panel,
+            resourceIncidents: () => ({
+              'res-a': [
+                {
+                  id: 'shared-inc-id',
+                  alertType: 'cpu',
+                  level: 'warning',
+                  status: 'open',
+                  acknowledged: false,
+                  openedAt: '2026-08-21T09:00:00Z',
+                  events: makeEvents('res-a'),
+                },
+              ],
+              'res-b': [
+                {
+                  id: 'shared-inc-id',
+                  alertType: 'cpu',
+                  level: 'warning',
+                  status: 'open',
+                  acknowledged: false,
+                  openedAt: '2026-08-21T09:00:00Z',
+                  events: makeEvents('res-b'),
+                },
+              ],
+            }),
+            resourceIncidentError: () => ({}),
+            resourceIncidentLoading: () => ({}),
+            expandedResourceIncidentIds: expandedIncidentIds,
+            resourceIncidentEventFilters: eventFilters,
+            setResourceIncidentEventFilters: setEventFilters,
+            refreshResourceIncidentPanel: vi.fn(),
+            setResourceIncidentPanel: vi.fn(),
+            toggleResourceIncidentDetails: vi.fn(),
+          } as any
+        }
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 8 events' }));
+    expect(screen.getByRole('button', { name: 'Show last 6 events' })).toBeVisible();
+
+    setPanel({ resourceId: 'res-b', resourceName: 'Host B' });
+    expect(screen.getByRole('button', { name: 'Show all 8 events' })).toBeVisible();
   });
 });

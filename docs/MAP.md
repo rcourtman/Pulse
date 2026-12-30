@@ -10,13 +10,13 @@ Open it from the **Map** tab on the left of the navigation bar (or the **Map** b
 
 | Part | What it shows |
 | --- | --- |
-| **Ways in** | Reverse proxies, VPNs, DNS, and your router, switches and access points |
+| **Ways in** | Reverse proxies, VPNs, tunnels, remote desktop, and your router, switches and access points |
 | Network pills | Each network, with how many things are on it, link speed and live throughput when active |
 | **By host** frames (default) | Each host with its platform or OS badge (`Unraid`, `TrueNAS`, `Podman`, `macOS`, `Linux`, `Windows`, and so on) or version (`PVE`, `PBS`, `TrueNAS`, `K8s`, `Docker`), CPU, RAM, live CPU/memory meters (or link speed when meters are absent), automatically grouped inside cluster containers and containing its guests, runtime sections (`VMS`, `LXCS` / `CONTAINERS`, `DOCKER`, `APPS`, `PODS`), Compose stacks, inline storage pool usage bars and physical `DISKS` summary strip |
-| **By role** boxes | Guests and containers grouped by purpose (**Media**, **Monitoring**, **Security**, and so on), with **Storage**, **Backups** and **Hardware** underneath |
+| **By role** boxes | Guests and containers grouped by purpose (**Media**, **Monitoring**, **Network tools**, **Security**, and so on), with **Storage**, **Backups** and **Hardware** underneath |
 | **Checks** | Availability checks on websites, services, machines without an agent and other devices |
 
-Switch between **By host** and **By role** in the toolbar at any time. Your browser saves the layout, the density (**Detailed** or **Compact**) and the **Live traffic** choice. **Hide names** and filters reset when you reload the page.
+Switch between **By host** and **By role** in the toolbar, or in **Options** on a phone. Your browser saves the layout, the density (**Detailed** or **Compact**) and the **Live traffic** choice. **Hide names** and filters reset when you reload the page.
 
 In **By host** view:
 
@@ -26,7 +26,7 @@ In **By host** view:
 - **Storage pool bars** show **REBUILD**, **DEGRADED**, **FAULTED** and `<count> ERR` badges on the affected pool.
 - **Connectors** get thicker with the reported NIC speed (`10G`, `2.5G`, `1G`, `100M`). They take the network's colour on a single-network host and turn amber when saturated.
 
-**Save image** exports the layout and active filter you are viewing, with the link-speed key when speeds are collected.
+**Save image** exports the layout and active filter you are viewing, with the link-speed key when speeds are collected. On a tablet or phone, or when the map sits inside Summary, open **Options** for **Live traffic**, **Hide names** and **Save image**.
 
 In **By host** view every host hangs off one line from its network. Where a
 short host would leave a gap beside a tall one, the short hosts are stacked in a
@@ -77,33 +77,26 @@ clock, so a wrong clock on your computer cannot make the whole map look stale.
 When there is more than one
 network, a coloured mark beside a tile matches the dot on its network's pill.
 
-From `v6.12.0`, Patrol's mark at the bottom right of a tile means
-[Patrol](AI.md) looks after it.
-The mark is fainter where Patrol only makes its regular checks and stronger where
-you gave it an instruction. An amber dot means something needs you. When Patrol
-finishes looking at everything, the marks light up one after the other, unless
-your device asks for less motion. Saved images leave the mark out.
+An amber dot means [Patrol](AI.md) found something to review. Hover over,
+focus or tap the tile to see the warning. Saved images leave the dot out.
 
-- **Hover or focus** a tile to spotlight it and its connected peers (softly
-  dimming unrelated tiles) and show its details in the **bottom inspector bar**.
-  The inspector bar swaps into the footer legend's exact footprint so the map
-  never shifts or covers neighbouring tiles, host headers or connection arcs.
-  Where the map is taller than the window, the legend and the inspector bar
-  stay at the foot of the window as you scroll, so what a tile is reads beside
-  it and not screens below. On a phone the legend is at the foot of the page.
-  It places high-priority anomalies (active alert reasons, `DEGRADED`, ZFS
-  errors, unhealthy disks, link down or busy, certificate warnings, and
-  elevated CPU, memory, temperature or storage thresholds) ahead of telemetry
-  so warnings stay visible on narrower desktop screens, alongside what the tile
-  is, which host it runs on (`On ...`), its address, published ports (Docker,
-  Docker Swarm, TrueNAS apps and Kubernetes Services), Docker user-defined
-  networks, what it is connected to, and collected metrics (CPU, memory,
-  uptime, pending updates, last backup age, host temperature, physical disk
-  summary and health, ZFS pool state and rebuild or error warnings, live
-  network and disk throughput, **Peak activity** when a tile is pulsing, check
-  protocol and HTTP status with latency, TLS certificate warnings, NIC link
-  speed with full-duplex utilization and **Link busy** warnings, link-down
-  count and Proxmox firewall status).
+- **Hover or focus** a tile to see what it connects to. The **bottom inspector bar**
+  takes the place of the legend, so the drawing stays still. It puts warnings
+  beside the name and lists connections before readings. For example, point
+  to a VPN container to see which containers use its network. A long list
+  shows three names and how many more share the connection.
+  On a desktop the bar stays at the foot of the window while you scroll.
+  Select the **Pin details** icon on a resource tile to keep its connections
+  highlighted while you move the pointer. The map scrolls just enough to
+  show the connected tiles when they fit. Zoom in if the tiles are too small
+  to show the pin. Pinning a network provider or reverse proxy shows all its
+  connected containers. Choose a container by name to visit it, or
+  **Open** to visit the pinned resource. Press Escape to release the pin.
+  The details update with the map. Removing the tile or hiding names clears
+  the pin.
+  Readings can include the host, address, published ports, Docker networks,
+  CPU, memory, uptime, updates, backup age, temperature, disk and storage
+  health, live traffic, link speed, check latency and certificate warnings.
   Tiles it is connected to are ringed and joined by static curved connection
   arcs with a subtle halo. For up to six links, the map shows relationship
   labels where they fit without covering tiles or other labels.
@@ -111,23 +104,33 @@ your device asks for less motion. Saved images leave the mark out.
   the network's colour and read its subnet or VLAN detail, connected count, live
   aggregate throughput, max link speed and any link-down warnings in the bottom
   inspector bar.
-- **Click** a tile to open its page, or click a host header to open that host's
-  inspector drawer (with active warnings, storage pools and a direct link to
-  the host page).
+- **Click** a tile to open its page. A host header opens the host's inspector
+  drawer instead. It separates active alerts from other warnings, such as
+  a busy link or a storage pool rebuilding. Repeated messages show how many
+  alerts share them. Expand either list to see more.
+  The workload list has its own count and status filters. If a map filter
+  hides workloads, the drawer shows how many remain out of the total.
+  In **By host**, the count covers the rows inside the host. Services under
+  **Ways in** and **Backups** have their own groups. Switch to **By role**
+  to see all the services on a machine grouped by purpose.
+  An offline host shows when it last reported, if Pulse has a valid time.
+  Pulse hides its load and temperature readings until it reports again.
 - **With a keyboard**, press `/` to jump straight to **Search map**, `+` or
   `=` to zoom in, `-` to zoom out and `0` to reset zoom (when no drawer or
   input is focused). Tab reaches the map and the arrow keys move between
   tiles. Enter opens a tile or the inspector for a host header or **+N**
   overflow tile. To browse groups and networks, press Home then Up. Use
   Left and Right to choose a heading, Enter to inspect it and Down to
-  return to the tiles.
+  return to the tiles. On a resource link, Space pins its details and
+  Escape releases them. Tab reaches the pinned details and their controls.
   In the inspector's search field, Escape clears any search text first. Press
   Escape again to close the inspector and return focus to the tile or button
   that opened it. With no search text, one press closes the inspector. On the
   map itself, Escape clears the active inspector bar readout or closes a
   touch card, and Tab again leaves the map.
-- **On a touch screen**, the first tap opens a touch card to read the tile and
-  the second opens it.
+- **On a touch screen**, tap a resource once to read its warnings, connections
+  and readings in a touch card. Tap it again to open its page. A host header
+  opens its drawer on the first tap.
 - **Back** returns from a resource to your search, filters and place on the
   map in the same tab. On small screens, Back also retraces the inspector.
   If you opened a network from the list, Back returns to the list first.
@@ -149,8 +152,10 @@ few screens stays on one, as an overview to zoom into.
 
 On a phone the map is drawn at full size in one column and the page
 scrolls, so every tile is big enough to tap and every label to read. It
-opens with icons alone. **Detailed** adds names. Tap **Traffic** for the
-busiest resources. The other summaries wrap onto another line when needed.
+opens with icons alone. Filtering a small set of results brings back names
+where they fit. Open **Options** to choose **Detailed** or **Compact**, toggle
+live traffic, hide names or save the picture. Tap **Traffic** or choose
+**What is busiest** in **Options** to see the busiest resources.
 
 ## Search, filter, inspect and zoom
 
@@ -161,10 +166,13 @@ the map stays visible beside it. On smaller screens they slide over the map.
 
 - **Search map** filters across every monitored resource, including items
   folded into a **+N** tile or switched-off summary. Matching items appear
-  directly on the map with a count bar above it.
-- **N need attention** beside the title is a filter button. Click it to show
-  only critical and degraded resources, and click it again (or choose **Clear
-  filters**) to return to the full estate. The count follows the status dots.
+  directly on the map with a count bar above it. Searching for a container
+  that provides a network also finds the containers using it. The count bar
+  separates direct matches from those connected containers in both layouts.
+- **N need attention** beside the title shows only critical resources and
+  warnings. On a map with a **Cards** switch, use **Needs attention** beside
+  Search (**Issues** on a phone). Select it again to remove that filter,
+  or choose **Clear filters** to return to the whole map.
   A healthy host can still have an unused network port with no link. Open
   the host to see those details. **View alerts** appears when Pulse has
   an active alert for that host.
@@ -190,17 +198,20 @@ the map stays visible beside it. On smaller screens they slide over the map.
 - **Networks summary (`N networks`) pill** appears beside the title whenever
   two or more networks are detected. Click it to open the **All networks**
   drawer with proportional throughput bars and one-click **Filter** buttons to
-  isolate any network directly on the map.
+  isolate any network directly on the map. A workload without a reported
+  network is included with its host. This applies to the drawer and both
+  layouts, even if you are also searching.
 - **Group and network drawers** open when you click a **+N** overflow tile,
   a box header, or any network pill (including the **+N more** networks
   pill). Each drawer sorts items needing attention first, lets you switch
   to sorting by **Traffic** when live throughput is present, lets you search
   and filter by status, opens any item directly, and lets you filter the whole
   map to one network.
-- **Zoom and pan** controls (`-`, percentage reset, `+`, or Ctrl/Cmd with the
-  scroll wheel) appear on tablet and desktop screens and zoom into dense maps
-  up to 400%. While zoomed in, drag the map to pan around and click **Fit** (or
-  the zoom percentage) to reset.
+- **Zoom and pan** on tablet and desktop with the minus and plus buttons,
+  or hold Ctrl or Cmd and use the scroll wheel. On a dense overview,
+  **Enlarge** takes you straight to a larger view, up to 400%. Drag to pan
+  and select **Fit** to see the whole drawing again. Changing the layout,
+  detail level or filters fits the new results automatically.
 
 ## Live traffic and network details
 
@@ -212,7 +223,9 @@ Pulse surfaces real network telemetry it already collects across your estate:
   connectors scale their flow speed smoothly with real throughput (with a soft
   glow above 5 MB/s), and spiking services pulse gently so bursts stand out
   without hovering. On an estate where many services are busy at once, only the
-  twelve busiest pulse: marking them all would point at nothing.
+  twelve busiest pulse: marking them all would point at nothing. On a very large
+  map, from about 650 tiles, the lines and tiles keep their highlights but hold
+  still, because moving them would keep your browser busy all the time.
   Click **Live traffic** to turn highlights and motion off at any time.
 - **Elevated load cues and proportional storage bars** stay quiet when
   resources are calm and add a thin top heat strip only when a host or workload
@@ -308,37 +321,36 @@ Click a check's tile to open that check.
 
 ## Connections
 
-The map draws no permanent lines between tiles. Connections are written under
-tiles and drawn as curved arcs with ringed endpoints on hover or keyboard
-focus (up to 16 arcs at once so dense hosts stay readable, while all linked
-targets remain ringed):
+Hover or focus a tile to trace its connections. The lines meet the edges
+of tiles and run behind other icons and names. On busy hosts the map draws
+up to 16 lines and outlines every connected tile. Short captions under the
+tiles keep key relationships visible when the lines disappear.
 
-- a container that uses another container's network, such as a download
-  client behind a VPN container, reads "via" that container, and they are
-  drawn side by side in the box most of them belong in,
-- a container routed by Traefik or Caddy Docker Proxy (`caddy` labels) shows
-  the hostname it answers on and links to its proxy container,
-- a Kubernetes pod exposed by a matching Service and Ingress shows its Ingress
-  hostname under the tile and lists the route on hover,
-- an availability check linked to a monitored resource connects to that
-  resource on hover and names the check and latency on the resource's card,
-- a machine's default gateway (including an unmonitored dashed gateway tile)
-  and DNS server name the machines that use them and arc to those machines on
-  hover,
-- a machine's hover counts what it runs by kind, such as "Media 5 ·
-  Monitoring 4", and rings every one of them and its storage,
-- a backup target or PBS backup pool names the hosts and guests it backs up,
-  and each host or guest names the targets it backs up to,
-- a guest is joined to the pool its data is on, and to the pool a share or
-  folder it mounts is on, such as a media server that mounts a NAS array,
-- Docker containers sharing a named volume, a non-system host bind mount, a
-  host storage pool path, or a Compose stack / private network database or
-  broker are joined on hover,
+- A container using another container's network shows the provider's name,
+  such as “via gluetun” for a download client behind a VPN. Hover over
+  the provider to see the clients. Pin its details to open one of them.
+- A container routed by Traefik or Caddy Docker Proxy (`caddy` labels)
+  shows the hostname it answers on and links to its proxy container.
+- A Kubernetes pod exposed by a matching Service and Ingress shows its Ingress
+  hostname under the tile and lists the route on hover.
+- A linked availability check and its monitored resource highlight each other.
+  The resource lists the check's name and latency.
+- A default gateway or DNS server lists the machines that use it. This also
+  works for an unmonitored gateway drawn with a dashed outline.
+- A machine shows what it runs by group, such as “Media 5 · Monitoring 4”.
+  The map outlines its workloads and storage.
+- A backup target or PBS backup pool lists the hosts and guests it backs up.
+  Each host or guest lists its backup targets.
+- A guest connects to its storage pool and the pools behind mounted shares
+  or folders. For example, a media server can connect to a NAS array.
+- Docker containers highlight each other when they share a named volume,
+  a non-system host bind mount, a host storage pool path, or a database or
+  broker on a Compose stack or private network.
 - Linux hosts running the Pulse agent passively match established internal
   TCP peers from `/proc/net/tcp` and `/proc/net/tcp6` against other monitored
-  Pulse resources only (public internet and loopback addresses are discarded
-  on the host before sending),
-- host GPU telemetry and Docker/Proxmox hardware accelerators (`GPU`, `iGPU`,
+  Pulse resources. The host discards public internet and loopback addresses
+  before sending.
+- Host GPU telemetry and Docker/Proxmox hardware accelerators (`GPU`, `iGPU`,
   `TPU`, `NPU`, `PCIe`) appear automatically as badges on hosts and workloads.
 
 Gateways, DNS servers, passive internal peer links and shared container

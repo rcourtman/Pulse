@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import {
   ALERT_DESTINATION_ALL_SEVERITIES_LABEL,
+  beginAlertDestinationTest,
   createAlertDestinationTestErrorResult,
+  createAlertDestinationTestSentResult,
   markAlertDestinationTestResultEdited,
   normalizeAlertDestinationTestFailureClass,
   ALERT_DESTINATION_CRITICAL_ONLY_LABEL,
-  ALERT_DESTINATION_MINIMUM_SEVERITY_HELP,
+  getAlertDestinationSeverityHelp,
   ALERT_DESTINATION_MINIMUM_SEVERITY_LABEL,
   compareDeliveryFailureClasses,
   getAlertDestinationsDeliveryConfirmCancelLabel,
@@ -26,16 +28,13 @@ import {
   ALERT_DESTINATIONS_APPRISE_ENABLE_FOR_TEST_ERROR,
   ALERT_DESTINATIONS_APPRISE_MISSING_TARGETS_ERROR,
   ALERT_DESTINATIONS_APPRISE_MISSING_SERVER_URL_ERROR,
-  ALERT_DESTINATIONS_APPRISE_MODE_HELP,
   ALERT_DESTINATIONS_APPRISE_OFF_MESSAGE,
   ALERT_DESTINATIONS_APPRISE_PANEL_TITLE,
   ALERT_DESTINATIONS_APPRISE_TARGETS_PLACEHOLDER,
   ALERT_DESTINATIONS_APPRISE_TEST_FAILURE,
-  ALERT_DESTINATIONS_APPRISE_TEST_SUCCESS,
   ALERT_DESTINATIONS_EMAIL_OFF_MESSAGE,
   ALERT_DESTINATIONS_EMAIL_PANEL_TITLE,
   ALERT_DESTINATIONS_EMAIL_TEST_FAILURE,
-  ALERT_DESTINATIONS_EMAIL_TEST_SUCCESS,
   ALERT_DESTINATIONS_LOAD_ERROR_RISK_NOTICE,
   ALERT_DESTINATIONS_RETRYING_LABEL,
   ALERT_DESTINATIONS_RETRY_LABEL,
@@ -51,15 +50,16 @@ import {
   getAlertDestinationsDeliveryLogLoading,
   getAlertDestinationsHeldEventsLoading,
   getAlertDestinationsHeldEventsUnavailable,
-  getAlertDestinationsTestPausedWarning,
+  getAlertDestinationsAppriseApiKeyHeaderIssue,
   getAlertDestinationsAppriseApiKeyIssue,
+  getAlertDestinationsAppriseBlockingIssue,
+  getAlertDestinationsAppriseConfigKeyIssue,
   getAlertDestinationsAppriseServerUrlIssue,
   getAlertDestinationsAppriseServerUrlNotice,
   getAlertDestinationsAppriseTargetsHelp,
   getAlertDestinationsAppriseTestLabel,
   getAlertDestinationsAppriseTestError,
   getAlertDestinationsAppriseTestFailure,
-  getAlertDestinationsAppriseTestSuccess,
   getAlertDestinationsAppriseValidationError,
   isValidAppriseServerUrl,
   getAlertDestinationsConfigLoadError,
@@ -75,7 +75,6 @@ import {
   getAlertDestinationsDeliveryRetryConfirmation,
   getAlertDestinationsDeliveryRetryLabel,
   getAlertDestinationsEmailTestFailure,
-  getAlertDestinationsEmailTestSuccess,
   getAlertDestinationSeverityLabel,
   getAlertDestinationsLoadErrorBanner,
   getAlertDestinationsRetryLabel,
@@ -113,32 +112,25 @@ describe('alertDestinationsPresentation', () => {
     expect(ALERT_DESTINATIONS_EMAIL_PANEL_TITLE).toBe('Email notifications');
     expect(ALERT_DESTINATIONS_APPRISE_PANEL_TITLE).toBe('Apprise notifications');
     // A switched-off destination says what turning it on does, in one line.
-    expect(ALERT_DESTINATIONS_EMAIL_OFF_MESSAGE).toBe(
-      'Off. Turn it on to send alerts by email through your SMTP server.',
-    );
+    expect(ALERT_DESTINATIONS_EMAIL_OFF_MESSAGE).toBe('Send alerts through your SMTP server.');
     expect(ALERT_DESTINATIONS_APPRISE_OFF_MESSAGE).toBe(
-      'Off. Turn it on to relay alerts through the Apprise CLI or an Apprise API server.',
+      'Send grouped alerts through the local CLI or an Apprise server.',
     );
     expect(getAlertDestinationsStatusLabel(true)).toBe('Enabled');
     expect(getAlertDestinationsStatusLabel(false)).toBe('Disabled');
     expect(getAlertDestinationsAppriseTestLabel(false)).toBe('Send test');
     expect(getAlertDestinationsAppriseTestLabel(true)).toBe('Testing…');
-    expect(ALERT_DESTINATIONS_APPRISE_MODE_HELP).toBe(
-      'Choose how Pulse should execute Apprise notifications.',
-    );
     expect(getAlertDestinationsAppriseTargetsHelp('cli')).toBe(
-      'Enter one Apprise URL per line. Commas are also supported. For Telegram forum topics, append :topic to the chat ID.',
+      'Separate URLs with commas or new lines. For Telegram topics, add :topic to the chat ID.',
     );
     expect(getAlertDestinationsAppriseTargetsHelp('http')).toBe(
-      'Optional: override the URLs defined on your Apprise API instance. Leave blank to use the server defaults.',
+      'Leave blank to use the server’s targets.',
     );
     expect(ALERT_DESTINATIONS_APPRISE_TARGETS_PLACEHOLDER).toContain(
       'tgram://bot-token/-1001234567890:42',
     );
     expect(ALERT_DESTINATIONS_APPRISE_TARGETS_PLACEHOLDER).toContain('discord://token');
-    expect(ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_HELP).toBe(
-      'Defaults to X-API-KEY for Apprise API deployments.',
-    );
+    expect(ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_HELP).toBe('Defaults to X-API-KEY.');
     expect(getAlertDestinationsAppriseTestError('disabled')).toBe(
       ALERT_DESTINATIONS_APPRISE_ENABLE_FOR_TEST_ERROR,
     );
@@ -148,13 +140,9 @@ describe('alertDestinationsPresentation', () => {
     expect(getAlertDestinationsAppriseValidationError('missingServerUrl')).toBe(
       ALERT_DESTINATIONS_APPRISE_MISSING_SERVER_URL_ERROR,
     );
-    expect(ALERT_DESTINATIONS_EMAIL_TEST_SUCCESS).toBe('Test email sent. Check your inbox.');
     expect(ALERT_DESTINATIONS_EMAIL_TEST_FAILURE).toBe('Unable to send the test email.');
-    expect(getAlertDestinationsEmailTestSuccess()).toBe('Test email sent. Check your inbox.');
     expect(getAlertDestinationsEmailTestFailure()).toBe('Unable to send the test email.');
-    expect(ALERT_DESTINATIONS_APPRISE_TEST_SUCCESS).toBe('Test Apprise notification sent.');
     expect(ALERT_DESTINATIONS_APPRISE_TEST_FAILURE).toBe('Unable to send the test notification.');
-    expect(getAlertDestinationsAppriseTestSuccess()).toBe('Test Apprise notification sent.');
     expect(getAlertDestinationsAppriseTestFailure()).toBe('Unable to send the test notification.');
   });
 
@@ -165,11 +153,13 @@ describe('alertDestinationsPresentation', () => {
     expect(getAlertDestinationSeverityLabel('all')).toBe('All alerts');
     expect(getAlertDestinationSeverityLabel('critical')).toBe('Critical alerts only');
     expect(getAlertDestinationSeverityLabel('warning-only')).toBe('Warning alerts only');
-    expect(ALERT_DESTINATION_MINIMUM_SEVERITY_HELP).toContain(
-      'Warning alerts only excludes critical alerts',
-    );
-    expect(ALERT_DESTINATION_MINIMUM_SEVERITY_HELP).toContain(
-      'Recoveries follow the destination that received the original alert',
+    for (const severity of ['all', 'warning', 'critical'] as const) {
+      expect(getAlertDestinationSeverityHelp(severity)).toBe(
+        'Recoveries use the same destinations as the original alert.',
+      );
+    }
+    expect(getAlertDestinationSeverityHelp('warning-only')).toBe(
+      'This excludes critical alerts. Recoveries use the same destinations as the original alert.',
     );
   });
 
@@ -202,20 +192,8 @@ describe('alertDestinationsPresentation', () => {
         deadLetter: 2,
         completedRetentionDays: 7,
         deadLetterRetentionDays: 30,
-        failureClasses7d: {
-          authentication: 3,
-          rate_limited: 0,
-          connectivity: 0,
-          tls: 0,
-          configuration: 0,
-          rejected: 0,
-          unknown: 0,
-        },
-        failureClassesAvailable: true,
       }),
-    ).toBe(
-      '1 failed delivery retained for 7 days and 2 failed deliveries retained for 30 days. Pulse has stopped retrying. Most common terminal failure (7d): Authentication failure (3). Check destination credentials, tokens, and account permissions. Pulse does not retry these on its own, and retrying without a fix gets the same answer. Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. The first few retries of a delivery do not trigger this warning.',
-    );
+    ).toBe('3 deliveries failed. Retries stopped.');
     expect(
       getAlertDestinationsDeliveryHealthDescription({
         status: 'unavailable',
@@ -252,7 +230,7 @@ describe('alertDestinationsPresentation', () => {
         deadLetterRetentionDays: 30,
       });
       expect(mixed).toContain('Restore a configuration backup and restart Pulse');
-      expect(mixed).toContain('trustworthy current alert state');
+      expect(mixed).toContain('until Pulse can verify active alerts');
       expect(mixed).toContain('waiting to save notification delivery records');
       expect(mixed).toContain('2 failed deliveries');
     }
@@ -270,6 +248,21 @@ describe('alertDestinationsPresentation', () => {
     );
   });
 
+  it('names only the stopped deliveries in the dismissal confirmation', () => {
+    for (const [count, question, pronoun] of [
+      [1, 'Dismiss 1 failed delivery?', 'it'],
+      [3, 'Dismiss all 3 failed deliveries?', 'them'],
+    ] as const) {
+      const effect = `${question} Pulse will not resend ${pronoun}.`;
+      expect(getAlertDestinationsDeliveryDismissConfirmation(count)).toBe(
+        `${effect} Delivery history remains available.`,
+      );
+      expect(getAlertDestinationsDeliveryDismissConfirmation(count, 1)).toBe(
+        `${effect} Other retries will continue. Delivery history remains available.`,
+      );
+    }
+  });
+
   it('separates deliveries that stopped from others still retrying on both pages', () => {
     for (const describe of [
       getAlertDestinationsDeliveryHealthDescription,
@@ -284,19 +277,38 @@ describe('alertDestinationsPresentation', () => {
         deadLetterRetentionDays: 30,
       };
       expect(describe(health)).toContain(
-        '1 failed delivery retained for 30 days. Pulse has stopped retrying this delivery. It is retrying 1 other notification.',
+        '1 delivery failed. Retries stopped. Retrying 1 other notification.',
       );
       expect(describe({ ...health, failed: 1, retrying: 2 })).toContain(
-        'Pulse has stopped retrying these deliveries. It is retrying 2 other notifications.',
+        '2 deliveries failed. Retries stopped. Retrying 2 other notifications.',
       );
       const pending = describe({
         ...health,
         deadLetter: 0,
-        failureClasses7d: { authentication: 3 },
-        failureClassesAvailable: true,
       });
       expect(pending).toContain('1 delivery has failed repeatedly. Pulse is still trying.');
       expect(pending).not.toMatch(/retained|dismiss|send a test|authentication failure/i);
+    }
+  });
+
+  it('keeps retained counts without offering unavailable actions to a viewer', () => {
+    const viewer = {
+      status: 'unavailable' as const,
+      failed: 0,
+      deadLetter: 1,
+      completedRetentionDays: 7,
+      deadLetterRetentionDays: 30,
+      canManageQueue: false,
+    };
+    for (const describe of [
+      getAlertDestinationsDeliveryHealthDescription,
+      getAlertDestinationsDeliveryHealthSummary,
+      getAlertDestinationsDeliveryRecoveryNote,
+    ]) {
+      const message = describe(viewer);
+      expect(message).toContain('1 failed delivery retained for 30 days');
+      expect(message).toContain('Ask an administrator');
+      expect(message).not.toMatch(/you can retry|dismiss|send a test|test your fix/i);
     }
   });
 
@@ -308,12 +320,8 @@ describe('alertDestinationsPresentation', () => {
         deadLetter: 2,
         completedRetentionDays: 7,
         deadLetterRetentionDays: 30,
-        failureClasses7d: { connectivity: 3 },
-        failureClassesAvailable: true,
       }),
-    ).toBe(
-      '1 failed delivery retained for 7 days and 2 failed deliveries retained for 30 days. Pulse has stopped retrying. Most common failure (7d): Connectivity failure (3). Review delivery activity for timestamps, destinations, alerts, and errors.',
-    );
+    ).toBe('3 deliveries failed. Retries stopped.');
 
     expect(
       getAlertDestinationsDeliveryHealthSummary({
@@ -322,12 +330,10 @@ describe('alertDestinationsPresentation', () => {
         deadLetter: 2,
         completedRetentionDays: 7,
         deadLetterRetentionDays: 30,
-        failureClasses7d: { connectivity: 3 },
-        failureClassesAvailable: true,
         canReviewDeliveryActivity: false,
       }),
     ).toBe(
-      '1 failed delivery retained for 7 days and 2 failed deliveries retained for 30 days. Pulse has stopped retrying. Most common failure (7d): Connectivity failure (3). An administrator with notification settings access can review delivery activity and retry or dismiss retained failures.',
+      '3 deliveries failed. Retries stopped. Ask an administrator to check delivery activity.',
     );
 
     expect(
@@ -340,7 +346,7 @@ describe('alertDestinationsPresentation', () => {
         canReviewDeliveryActivity: false,
       }),
     ).toBe(
-      'Pulse could not verify the notification queue. Ask an administrator with notification settings access to review notification delivery before relying on it.',
+      'Pulse could not verify the notification queue. Ask an administrator to check delivery activity.',
     );
   });
 
@@ -438,40 +444,41 @@ describe('alert destinations delivery log copy', () => {
     expect(getAlertDeliveryLogNextStep(cause, type)).toContain(token);
   });
 
-  it('labels failure classes and falls back to unclassified for unknown values', () => {
+  it('labels known causes and leaves other deliveries unconfirmed', () => {
     expect(getAlertDeliveryLogFailureClassLabel('authentication')).toBe('Authentication failure');
     expect(getAlertDeliveryLogFailureClassLabel('rate_limited')).toBe('Rate limited');
     expect(getAlertDeliveryLogFailureClassLabel('server_error')).toBe('Destination server error');
-    expect(getAlertDeliveryLogFailureClassLabel('made-up-class')).toBe('Unclassified failure');
+    expect(getAlertDeliveryLogFailureClassLabel('made-up-class')).toBe('Delivery unconfirmed');
   });
 
   it('gives destination availability guidance for terminal server errors', () => {
-    const description = getAlertDestinationsDeliveryHealthDescription({
-      status: 'degraded',
-      failed: 1,
-      deadLetter: 0,
-      completedRetentionDays: 7,
-      deadLetterRetentionDays: 30,
-      failureClasses7d: { server_error: 1 },
-      failureClassesAvailable: true,
-    });
-    expect(description).toContain(
-      'Most common terminal failure (7d): Destination server error (1).',
+    const [serverError] = getAlertDestinationsDeliveryFailureBreakdown({ server_error: 1 }, true);
+    expect(serverError.label).toBe('Destination server error');
+    expect(serverError.guidance).toContain(
+      'Check the destination service status and server logs. Wait for service to resume before retrying.',
     );
-    expect(description).toContain(
-      'Check the destination service status and server logs. Retry retained deliveries once the service is available.',
-    );
-    expect(description).not.toContain('Review the local notification audit details');
-    expect(description).toContain(
-      'The first few retries of a delivery do not trigger this warning',
-    );
+    expect(serverError.guidance).not.toContain('Review the local notification audit details');
   });
 
-  it('points unclassified failures at the per-entry errors shown below the card', () => {
+  it('distinguishes an unconfirmed attempt from a refusal and a later success', () => {
+    expect(getAlertDeliveryLogFailureClassLabel('unknown')).toBe('Delivery unconfirmed');
+    expect(getAlertDeliveryLogFailureClassLabel('unknown', 'sent')).toBe(
+      'Earlier attempt unconfirmed',
+    );
+    expect(getAlertDeliveryLogFailureClassLabel('rejected', 'sent')).toBe(
+      'Rejected by destination',
+    );
+    for (const type of ['email', 'email_resolved']) {
+      expect(getAlertDeliveryLogNextStep('unknown', type)).toBe('Check the inbox before retrying.');
+    }
+  });
+
+  it('points people to the details of an unconfirmed send', () => {
     const [unknown] = getAlertDestinationsDeliveryFailureBreakdown({ unknown: 4 }, true);
-    expect(unknown.label).toBe('Unclassified failure');
+    expect(unknown.label).toBe('Delivery unconfirmed');
+    expect(unknown.failureClass).toBe('unknown');
     expect(unknown.guidance).toBe(
-      'Pulse could not match these errors to a known cause. Read the error on each failed entry in Recent delivery activity below. An email whose final acceptance reply was lost may still have arrived, so check the inbox before retrying.',
+      'Open Technical details in Recent delivery activity. A message can arrive without confirmation. For email, check the inbox before retrying.',
     );
     // The card renders on the Notifications tab directly above the log, and
     // no separate "audit details" view exists for the guidance to name.
@@ -541,9 +548,20 @@ describe('alert destinations delivery log copy', () => {
     // Queued deliveries replay their snapshotted destination config, so the
     // note must steer users to a test rather than an immediate retry.
     for (const retrying of [0, 1]) {
-      const note = getAlertDestinationsDeliveryRecoveryNote(retrying);
-      expect(note).toContain('keep the destination settings saved when they were queued');
-      expect(note).toContain('send a test');
+      const note = getAlertDestinationsDeliveryRecoveryNote({
+        retrying,
+        failed: 1,
+        deadLetter: 2,
+        completedRetentionDays: 4,
+        deadLetterRetentionDays: 14,
+      });
+      expect(note).toContain('1 failed delivery retained for 4 days');
+      expect(note).toContain('2 failed deliveries retained for 14 days');
+      expect(note).toContain(
+        retrying ? 'leaves other retries running' : 'clear the warning and keep the history',
+      );
+      expect(note).toContain('Retrying uses the original settings');
+      expect(note).toContain('Test your fix first');
       expect(note).not.toContain('After correcting the destination');
       expect(note).not.toContain('safely redacted');
       expect(note).not.toContain('in Notifications');
@@ -553,11 +571,9 @@ describe('alert destinations delivery log copy', () => {
   it('names the retention window and the test-send caveat so absence is not read as failure', () => {
     expect(getAlertDestinationsDeliveryLogTitle()).toBe('Recent delivery activity');
     const description = getAlertDestinationsDeliveryLogDescription(7, 30);
-    expect(description).toContain('retained for 7 days');
-    expect(description).toContain('remain available for 30 days');
-    expect(description).toContain('held notifications');
-    expect(description).toContain('not confirmed receipt');
-    expect(description).toContain('Test sends skip the queue');
+    expect(description).toContain('completed attempts for 7 days');
+    expect(description).toContain('stopped retries for 30 days');
+    expect(description).toContain('Test messages bypass the queue');
     expect(getAlertDestinationsDeliveryLogEmpty()).toContain('No alert deliveries were attempted');
     // An unreadable log must never present itself as an empty one.
     expect(getAlertDestinationsDeliveryLogUnavailable()).toContain(
@@ -587,12 +603,38 @@ describe('alert destinations delivery log copy', () => {
     }
   });
 
-  it('warns that a passing test does not mean live alerts flow while delivery is paused', () => {
-    const warning = getAlertDestinationsTestPausedWarning();
-    expect(warning).toContain('Test sent');
-    expect(warning).toContain('delivery is paused');
-    expect(warning).toContain('real alerts are not being sent');
+  it('applies a confirmed change during a test and preserves a pause reported during loading', () => {
+    let enabled: boolean | null = null;
+    const loading = beginAlertDestinationTest('webhook', () => enabled);
+    enabled = true;
+    expect(loading.sent(true)).toEqual({ status: 'paused' });
+
+    const beforePause = beginAlertDestinationTest('email', () => enabled);
+    enabled = false;
+    expect(beforePause.sent()).toEqual({ status: 'paused' });
+
+    const beforeResume = beginAlertDestinationTest('email', () => enabled);
+    enabled = true;
+    expect(beforeResume.sent(true)).toEqual({ status: 'success', message: 'Check your inbox.' });
   });
+
+  it('only adds a next step to a successful test when there is one', () => {
+    expect(createAlertDestinationTestSentResult('email', false)).toEqual({
+      status: 'success',
+      message: 'Check your inbox.',
+    });
+    expect(createAlertDestinationTestSentResult('webhook')).toEqual({ status: 'success' });
+    expect(createAlertDestinationTestSentResult('apprise', false)).toEqual({ status: 'success' });
+  });
+
+  it.each(['email', 'apprise', 'webhook'] as const)(
+    'warns that live alerts are off after a successful %s test while paused',
+    (type) => {
+      expect(createAlertDestinationTestSentResult(type, true)).toEqual({
+        status: 'paused',
+      });
+    },
+  );
 });
 
 describe('alert destinations delivery paused copy', () => {
@@ -604,28 +646,34 @@ describe('alert destinations delivery paused copy', () => {
       const description = getAlertDestinationsDeliveryPausedDescription(reason);
       // The whole point of the card: say that nothing reaches the destinations,
       // and that a passing test is not evidence delivery works.
-      expect(description).toContain('none of them will be sent to the destinations below');
-      expect(description).toContain('Test messages bypass the pause');
+      expect(description).toContain('Only test messages go out.');
+      expect(description).not.toContain('Notification delivery is turned off.');
     }
 
     expect(getAlertDestinationsDeliveryPausedDescription('detection_off')).toContain(
-      'Alerts are switched off',
+      'Alert detection is off.',
     );
     // With alerts off nothing new is detected, so no surface may claim it is.
     expect(getAlertDestinationsDeliveryPausedDescription('detection_off')).not.toContain(
       'still detecting',
     );
     expect(getAlertDestinationsDeliveryPausedDescription('detection_off', 'overview')).toBe(
-      'Alerts are switched off in the alert configuration. Pulse is not raising new alerts while they are switched off, so nobody is being notified.',
+      'Alert detection is off.',
     );
     // Pending delivery covers a fresh install and a deliberate switch-off, so
     // the cause claims only that delivery is off, never that it was never on.
     expect(getAlertDestinationsDeliveryPausedDescription('not_activated', 'overview')).toBe(
-      'Notification delivery is turned off. Pulse is still detecting the alerts below, but nobody is being notified about them.',
+      'Pulse still detects alerts.',
+    );
+    expect(getAlertDestinationsDeliveryPausedDescription('snoozed', 'overview')).toBe(
+      'Delivery is snoozed. Pulse still detects alerts.',
+    );
+    expect(getAlertDestinationsDeliveryPausedDescription('detection_off', 'overview', false)).toBe(
+      'Alert detection is off. Ask an administrator to turn on delivery.',
     );
     expect(getAlertDestinationsDeliveryPausedDescription('snoozed')).toContain('snoozed');
-    expect(getAlertDestinationsDeliveryPausedDescription('not_activated')).toContain(
-      'Notification delivery is turned off.',
+    expect(getAlertDestinationsDeliveryPausedDescription('not_activated')).toBe(
+      'Pulse still detects alerts. Only test messages go out.',
     );
     for (const locale of ['de', 'es'] as const) {
       setActiveLocale(locale);
@@ -664,10 +712,10 @@ describe('alert destinations delivery paused copy', () => {
     ]);
 
     expect(getAlertDestinationsDeliveryRetryConfirmation(2, { hasNotRetried: true })).toContain(
-      'causes marked Not retried will fail again',
+      'fix the cause at the destination first',
     );
     expect(getAlertDestinationsDeliveryRetryConfirmation(2, { hasRateLimited: true })).toContain(
-      'Wait until provider rate limits clear',
+      'Wait for any rate limits to clear',
     );
     expect(
       getAlertDestinationsDeliveryRetryConfirmation(2, {
@@ -744,11 +792,69 @@ describe('alert destinations delivery paused copy', () => {
     ).toEqual({
       message:
         'Pulse appends /notify/<config key> automatically. Use only the base Apprise server URL here and set Config key below.',
+      actionLabel: 'Move key to Config key',
+      suggestedUrl: 'https://apprise.internal:8000',
+      suggestedConfigKey: 'ops',
     });
     expect(
       getAlertDestinationsAppriseServerUrlNotice('https://10.0.0.50:8000', false)?.message,
     ).toContain('Using https:// with an IP address will fail TLS verification');
     expect(getAlertDestinationsAppriseServerUrlNotice('https://10.0.0.50:8000', true)).toBeNull();
+  });
+
+  it('validates Apprise config keys, API key header names, control characters, and unified blocking checks', () => {
+    expect(getAlertDestinationsAppriseConfigKeyIssue('')).toBeNull();
+    expect(getAlertDestinationsAppriseConfigKeyIssue('prod-alerts_1')).toBeNull();
+    expect(getAlertDestinationsAppriseConfigKeyIssue('/notify/ops')).toEqual({
+      message: 'Enter only the config key without /notify/.',
+      actionLabel: 'Use "ops"',
+      suggestedValue: 'ops',
+    });
+    expect(getAlertDestinationsAppriseConfigKeyIssue('notify/homelab/')).toEqual({
+      message: 'Enter only the config key without /notify/.',
+      actionLabel: 'Use "homelab"',
+      suggestedValue: 'homelab',
+    });
+    expect(getAlertDestinationsAppriseConfigKeyIssue('ops/prod')?.message).toContain(
+      'cannot contain /, ?, or #',
+    );
+    expect(getAlertDestinationsAppriseConfigKeyIssue('my key')?.message).toContain(
+      'cannot contain spaces or control characters',
+    );
+
+    expect(getAlertDestinationsAppriseApiKeyHeaderIssue('')).toBeNull();
+    expect(getAlertDestinationsAppriseApiKeyHeaderIssue('X-API-KEY')).toBeNull();
+    expect(getAlertDestinationsAppriseApiKeyHeaderIssue('X-API-KEY: secret')).toBe(
+      'Enter only the header name, without a colon or value.',
+    );
+    expect(getAlertDestinationsAppriseApiKeyHeaderIssue('X API KEY')).toBe(
+      'API key header name must use standard HTTP header characters without spaces.',
+    );
+
+    expect(
+      getAlertDestinationsAppriseApiKeyIssue({
+        enabled: true,
+        mode: 'http',
+        serverUrl: 'https://apprise.internal:8000',
+        apiKey: 'secret\nline',
+        hasApiKey: false,
+        skipTlsVerify: false,
+      }),
+    ).toBe('Apprise API key cannot contain control characters or line breaks.');
+
+    expect(
+      getAlertDestinationsAppriseBlockingIssue({
+        enabled: true,
+        mode: 'http',
+        targets: [],
+        serverUrl: 'https://apprise.internal:8000',
+        configKey: 'ops',
+        apiKey: '',
+        apiKeyHeader: 'X API KEY',
+        hasApiKey: false,
+        skipTlsVerify: false,
+      }),
+    ).toBe('API key header name must use standard HTTP header characters without spaces.');
   });
 
   it('requires re-entering a saved Apprise API key when server origin or TLS verification weakens', () => {
@@ -807,8 +913,8 @@ describe('alert destinations delivery paused copy', () => {
     expect(getAlertDeliveryLogFailureClassGuidance('connectivity')).toContain(
       'from the Pulse server or container',
     );
-    expect(getAlertDeliveryLogFailureClassGuidance('future_unknown_class')).toContain(
-      'could not match these errors to a known cause',
+    expect(getAlertDeliveryLogFailureClassGuidance('future_unknown_class')).toBe(
+      getAlertDeliveryLogFailureClassGuidance('unknown'),
     );
   });
 

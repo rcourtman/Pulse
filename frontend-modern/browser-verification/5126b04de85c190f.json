@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "139cf16b4673a12ff78ccb1470b31305e908fc1a",
+  "verified_at": "2026-12-29T14:26:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/AvailabilityProbeStatusCard.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailSummary.tsx",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx",
+    "frontend-modern/src/features/availability/AvailabilityPageSurface.tsx",
+    "frontend-modern/src/features/standalone/standalonePageModel.ts",
+    "frontend-modern/src/utils/availabilityProbePresentation.ts",
+    "frontend-modern/src/utils/featureReleases.json"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/AvailabilityProbeStatusCard.tsx": "d1d3e950e2a6cd6a7b1ad899662f977ce560a6f2b436de62557b4b97b3f2dd06",
+    "frontend-modern/src/components/Infrastructure/ResourceDetailSummary.tsx": "8a4ffa20e338229c0479f61ca29872b24bc0f089cc9f5ab67220194ece7df5ca",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx": "3f791b479b2224a476258d0cfaa4493f09380b664ddab970edc8df99e1913558",
+    "frontend-modern/src/features/availability/AvailabilityPageSurface.tsx": "947ef37cb11a3f70d9451c06e8549a377d542f07916a2f3473bcd5e5937a0c58",
+    "frontend-modern/src/features/standalone/standalonePageModel.ts": "bb83eb663814823ea3b4c093e8db02af458c684145184c1c1fd03239dde67d4c",
+    "frontend-modern/src/utils/availabilityProbePresentation.ts": "f3fb3d56fb57c4c48190e068bac664b3bf8cb09a91d2fffe6d0552cf84480b6f",
+    "frontend-modern/src/utils/featureReleases.json": "a40fb39fb4cbeae3ff1f5d25ecdf01f883cf36ca2824e2d66fb33127fe83ef65"
+  },
+  "routes": [
+    "/availability",
+    "/docs/PUSH_CHECKS"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Matched production Vite builds of base 139cf16b467 (before) and reconciled Push checks Stage 3 tree (after) in Chromium 141.0.7390.37 light theme via pulse-worker-browser",
+    "Waiting push check (Nightly backup) at 1280x900 and 390x844: moved from amber dot, 3 need attention, Not checked, Latency, and empty Target row to muted grey dot, 2 need attention + 1 unknown, Waiting for ping, Run time, and no Target/Reachability/Responding normally/Test now",
+    "Reported healthy push check (Database backup) at 1280x900: moved from Latency + empty Target + Reachability Endpoint answered + Responding normally to Up + Run time 4200ms without Target/Reachability/Responding normally",
+    "Read-only demo instance (presentationPolicy.readOnly true, release build) at 1280x900 and 390x844: moved from showing Add check, Settings, Test now, Pause, and Edit to hiding all mutating controls cleanly",
+    "Add check dialog with Scheduled job / backup (Push) preset at 1280x900 and 390x844: dialog description includes DNS, Failure threshold updates from 2 to 1 on push-job preset, restores 2 on ICMP switch, preserves user-entered 4, and submits failureThreshold 1 with Ping URL reveal and two-step token rotation",
+    "Release build gate and held guide: empty state mentions DNS, push-job preset and push protocol stay hidden in release builds, /docs/PUSH_CHECKS is refused in release builds and renders Push checks with restart/pause persistence wording in dev builds",
+    "0 console errors, 0 page errors, and 0px horizontal overflow across all 14 directly pixel-reviewed captures"
+  ],
+  "interactions": [
+    "Opened /availability in dev and release modes at 1280x900 and 390x844 on both before and after production bundles",
+    "Expanded waiting push check (Nightly backup), reported push check (Database backup), and read-only HTTPS check (Jellyfin) drawers",
+    "Opened Add check dialog, selected push-job preset, switched Probe to icmp, entered custom threshold 4, created Nightly backup push check, revealed Ping URL, and confirmed Rotate URL",
+    "Visited /docs/PUSH_CHECKS in both release and dev build modes"
+  ]
+}

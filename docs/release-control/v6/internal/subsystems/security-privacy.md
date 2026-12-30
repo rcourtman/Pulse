@@ -18,6 +18,15 @@
 
 ## Purpose
 
+### Security and privacy settings lead with what to know first (27 December 2026)
+
+Usage data says on the page that Pulse sends it, what is sent, including the
+rotating install ID, how long it is kept, what is never sent and that the switch
+beside it turns it off, in every language. The full list of fields is behind the question mark beside it and in
+the payload preview. The Security Overview shows its checks as one ruled list.
+A check that is off, and every recommended step, stays visible. The generic list
+of best practices is gone, because the page's own recommendations replace it.
+
 ### A configuration import cut short is settled at startup (24 December 2026)
 
 `ImportConfig` journals its targets and the fences it raises in `.import-journal.json` before the first change. `RecoverInterruptedImports` runs once in `pkg/server/server.go` before any configuration is read: it restores every previous file, or keeps the imported ones once the journal says committed. A new import settles an older journal first, and a file saved after the crash is kept. The telemetry consent fence stays raised after a committed recovery, and a rollback that fails in a running process stays fenced as before.
@@ -2287,6 +2296,13 @@ with missing, unknown, or unrelated scopes fail closed.
     `remoteControl` or `commandsEnabled` must not be used to imply that a
     desired server state is already enforced on the agent when the applied
     report is missing or divergent.
+    Token conflict advice requires exactly two distinct, unexpired legacy
+    command tokens bound to this agent and scoped exclusively to the
+    current organization. One must be the reporting token. A collector
+    and an action runner can legitimately share an agent. The reason
+    contains no credential identifiers, names or hints. It cannot change
+    bindings or grant access. Revocation requires separate confirmation
+    in API Access.
     Report branding settings are also a trust-surface payload because they
     can carry operator-authored names and logo material into generated PDFs.
     `reportBranding` updates must validate object shape, supported keys,
@@ -2356,6 +2372,19 @@ choice and does not wait. `TelemetryChoiceOffered` in
 `internal/api/telemetry_infrastructure_map.go` owns the rule. It never turns
 telemetry on: effective consent still decides, and it is read again before
 every send.
+
+Overview, History and Notifications omit their introductory descriptions in every
+supported catalog. The translated page names and delivery switch remain.
+The delivery warning keeps queue actions restricted to instance administrators
+with settings write access. Use that same permission to offer recovery
+steps. Viewers retain the counts, cause and retention period, with direction
+to an administrator for queue changes. A failed health read hides stale
+counts and actions. Recent activity still uses server-filtered diagnostic text and
+settings links only when the reader can access the destination. Removing the
+static descriptions leaves security terms, token names, identifiers and
+privacy disclosures unchanged. History uses the authenticated active alert
+read for Retry. Clearing history still requires write access and explicit
+confirmation of permanent deletion.
 
 The Alerts overview control for external notification delivery is labelled
 **Send notifications** in every state, so an off switch is never described
@@ -2964,6 +2993,38 @@ database grew past it. `TestSQLiteLoggerUsesSharedPageCacheBound` and
 
 ## Current State
 
+### Setup keys (27 December 2026)
+
+`setup:assist` is the one scope of a setup key, an API token that lets a person's
+own AI assistant set Pulse up. `validateSetupKeyRequest` refuses it beside another
+scope, without `expiresIn`, or for longer than 24 hours, and a token can't be
+edited to gain or lose it. `SECURITY.md` lists the scope with those limits and the
+version it starts in. The scope satisfies no scope check by itself.
+`internal/api/setup_key.go` lists every route the key may use:
+`admitSetupKeyRequest` refuses the rest, and `setupKeyRecordForRequest` lends the
+request's copy of the record the scopes a listed route needs. A route belongs on
+the list only if it can't change or remove something already connected, return a
+saved secret, or hand out authority that works without the key. That is why
+`/api/setup-script-url` is not on it. `AISetupPanel.tsx` says what the key can do
+before one is made and offers **Cancel key** while one is active.
+
+### A chosen name claims no saved roles (26 December 2026)
+
+Roles saved before stable SSO principals move only to a verified, or not reported
+as unverified, OIDC address, or to a SAML NameID or email. A username or display
+name does not claim them. `warnUnclaimedLegacyRoles` logs what was left in place.
+`lockoutRefusals` keeps refused sign-ins from filling the log and audit database.
+Proof: `TestSSOOIDCCallbackUsernameDoesNotClaimLegacyRoles` and
+`TestLockoutRefusalsAreRecordedOncePerAddressAndLockout`.
+
+### Authority that outlives or exceeds its caller (26 December 2026)
+
+`ensureLastingRoleAuthority` keeps an expiring token from granting a role, because
+the role would stay. Linking resources decides whose operator limits apply, so
+`internal/api/router_routes_monitoring.go` asks a signed-in user for organization
+administration. `TestRBACEndpointsRequireFullAccessScope` and
+`TestResourceMutationsRequireAdminSession` cover both.
+
 `PULSE_ENABLE_APT_UPDATE_CHECKS` permits looking at package updates and never installs them. Installing also needs `--enable-commands` on that machine and a person's confirmation or a schedule they set. The agent's help text states both, and neither permission turns on the other.
 
 Feature eligibility is independent of local APT consent and installation authority. A client version reply, environment variable or disk version label cannot enable backend collection. A packaged agent must carry a matching release stamp. Kernel inventory remains separately restricted to consenting development collectors.
@@ -3344,6 +3405,10 @@ command text), the unified agent binds it through the same durable
 operation-receipt admission as the other typed operations, and the process
 bridge in `cmd/pulse-agent/main.go` late-binds the Docker module so a missing
 module refuses before any mutation.
+The steps an agent reports during an update are untrusted display text. The
+server cuts them to 256 printable characters, ties them to the request it sent
+to that session, and returns them only through the action detail read, under
+that read's existing authorization and organization.
 
 Unified Agent Pulse transports share one fail-closed TLS policy across host,
 Docker/Podman, Kubernetes, remote configuration, commands, and self-update.
@@ -3525,6 +3590,11 @@ That shared settings boundary now also has an explicit split of responsibilities
 canonical owner for customer-visible telemetry and auth/privacy runtime state,
 while maintainer commercial analytics controls stay out of customer settings
 payloads and frontend settings state entirely.
+The update panel reads the current offer only for a self-hosted session
+with access to system settings. A plan belongs to that check. Show an
+open confirmation only while the session can still see the plan it
+reviewed. A new offer needs a new confirmation. The server still
+checks update permissions and readiness when the request arrives.
 `frontend-modern/src/components/Settings/GeneralSettingsPanel.tsx` stays a
 customer-facing presentation boundary for outbound telemetry controls and
 `frontend-modern/src/components/Settings/useSettingsSystemPanels.tsx` may only
@@ -6082,6 +6152,12 @@ resource snapshots, and rotatable via admin-only
 `availability_push_handlers_test.go`, `route_inventory_test.go`,
 `router_public_paths_inventory_test.go`, and `router_auth_bypass_inventory_test.go`.
 
+`availability_push_state.enc` holds when each push check last reported and its
+last error, which can quote text the job sent. It never holds the token. It is
+sealed with the installation key, and the `availability_*.enc*` pattern in
+`internal/crypto/crypto.go` counts it as encrypted state, so a missing key is
+not replaced while it exists.
+
 ### Explicit Preview auto-update consent boundary (30 November 2026)
 
 `internal/config/config.go` (`EffectiveAutoUpdateEnabledForChannel`, `EffectiveAutoUpdatePreviewConsent`) and `internal/api/system_settings.go` enforce fail-closed consent for unattended Preview updates:
@@ -6175,6 +6251,17 @@ Audit webhook logs mask credentials in the URL, also inside error text, with the
 as alert webhooks. The rules now live in `pkg/securityutil/webhook_url_redaction.go`.
 Proof: `internal/api/platform_connection_secret_address_test.go`,
 `pkg/audit/webhook_redaction_test.go`.
+
+### Test results reflect who can activate delivery (29 December 2026)
+
+A settings editor can test a notification destination without authority
+to change alert policy. When the server reports `deliveryPaused`, use
+`sessionCanWriteAlertPolicy()` and the read-only policy to decide whether
+to point to the activation button or ask an administrator. The translated
+instructions confer no additional permission. Keep the pause warning until
+delivery is confirmed active or the test is dismissed or superseded.
+`alertsDestinationsScopeGating.test.tsx` covers the split permissions and
+the transition back to live delivery.
 
 ### Tighter token and role checks (24 December 2026)
 
@@ -6348,6 +6435,135 @@ errors no longer contain them for anyone (`RedactWebhookURLForLogs`), and an add
 parsed is described, never quoted (`WebhookURLParseReason`).
 Proof: `internal/api/alerting/destination_masking_test.go`, `pkg/securityutil/webhook_url_redaction_test.go`.
 
+### An organisation's availability checks keep its address limits (26 December 2026)
+
+Availability checks now meet the tenant destination rule when they connect, not
+only when they are saved or tested. An unknown saved policy fails closed.
+Proof: `internal/availabilityprobe/outbound_policy_test.go`,
+`internal/api/availability_outbound_policy_test.go`.
+
+### Files fetched for agent downloads have no name on disk (26 December 2026)
+
+The router gives the agent download proxy the data folder for temporary files. They
+hold only public release files, are readable by Pulse's account alone, and lose their
+name as soon as they are opened, so on Linux nothing stays behind after a stop.
+Proof: `TestStalledDownloadsLeaveRoomForOtherReleaseAssets`.
+
+### Patrol messages and secret filter (26 December 2026)
+
+An address in a Patrol finding's title or resource name stays readable in alerts, but
+chat and mail programs no longer open or preview it. Slack is asked for no previews.
+The secret filter also masks `DB_PASS`-style keys, XML elements, indented key blocks,
+kubeconfig client keys, Slack and Discord webhook addresses, and passwords in JSON
+that is itself inside a JSON string.
+Proof: `pkg/secretredact/redact_test.go`,
+`internal/api/patrol_finding_notifications_test.go`, `internal/notifications/chat_text_test.go`.
+
+### Small protections (26 December 2026)
+
+- A client that stops halfway through sending a request body is disconnected after a
+  minute without data. Slow uploads that keep moving and long responses are not limited.
+- Once a host has a saved SSH key, a later scan never adds a key of another type. If none
+  of the scanned keys is the saved one, the connection is refused as a changed key.
+- An agent enrolment token sent over SSH is written to a new file that only root can read.
+- Alert messages link to Pulse only through its own public URL, never through an address
+  that a monitored system reported.
+- The log records the length of a chat message, not its text.
+- The hosted licence refresh reads at most 16 KiB before it checks anything.
+Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
+`TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
+`TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### A new install starts with its first system (27 December 2026)
+
+Quick setup records that a new install waits for its first system, only after sign-in is saved
+and only where there was no sign-in and no API token before. The runtime display answer carries
+that as one true or false value, and names no system. Failing to record it does not fail setup.
+Proof: `TestQuickSetupMarksANewInstall`.
+
+Quick setup also records, in system settings, which optional pages a new install leaves out.
+Changing them needs the same instance admin and `settings:write` as every system setting, and
+unknown pages are refused. Any signed-in viewer can read the page names and true or false
+values. They grant no access: a page left out of the navigation keeps its route and permissions.
+Proof: `TestAddedPagesChangeOneAtATime` and `systemSettings.test.ts`.
+
+`Config.NewInstall` is true only for the start that created both the encryption key and
+`system.json`. Losing one of them does not make an install in use look new. It is never read from
+or written to a file, and decides only which pages a login set by the deployment starts with. The
+shorter unlock page keeps the usage statistics notice before setup, with its full text one press
+away. Proof: `TestLoadRecognisesOnlyAnEmptyDataDirectoryAsNew` and `WelcomeStep.test.tsx`.
+
+### Live readers keep only the access their person still has (26 December 2026)
+
+- A live stream opened by a signed-in person applies its route's administrator rule again
+  while it is open. The log, update and Assistant command streams use the instance
+  administrator rule. Deployment streams use the organisation administrator rule with the
+  organisation's current roles. A granted answer is reused for at most 10 seconds.
+- A live reader that signed in with a username and password ends when the stored password
+  or administrator name changes. This covers event streams, the log stream and `/ws`.
+- The Patrol stream stays open for every signed-in person. It checks again before each
+  event that carries tool output and withholds that output once the permission is gone.
+- API tokens keep their own recheck, and proxy users keep the role their proxy sent.
+- `discovery_update` is the only live message about a network scan, and it carries only a
+  time. Scan results come from `/api/discover`, which needs an instance administrator.
+Proof: `internal/api/stream_sign_in_authority_test.go`,
+`internal/discovery/service_event_tenant_test.go`,
+`TestAutoRegistrationEventsStayWithRequestOrganization`,
+`TestMonitorDiscoveryEventsStayWithOwningOrganization`,
+`useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Guides state what broader grants allow (27 December 2026)
+
+- `docs/VM_DISK_MONITORING.md` and `docs/AGENT_SECURITY.md` say that `VM.Monitor`
+  on Proxmox VE 8 covers more than reading, and that `--grant-smart` limits the
+  program but not its options. `docs/TRUENAS.md` says why to keep HTTPS on.
+
+### Install folder hand-over (26 December 2026)
+
+- `pin_install_folder` opens a folder inside the install folder once, refuses a link, and
+  refuses root's own unpacked release under another name. Root hands `bin` and `scripts`
+  over only through that opened folder, before it makes any folder of its own there, and
+  reads nothing from the unpacked release after the final hand-over.
+- `write_file_as_pulse` creates each agent file itself, so a link at that name stops the
+  copy even where the account cannot be switched.
+- Text sent to a model also has a password in a cut-off XML element, short names in nested
+  JSON, escaped `sig` values and URL passwords without a user name masked.
+Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
+`TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Organization addresses are checked at each connection (27 December 2026)
+
+- `PVEInstance`, `PBSInstance`, `PMGInstance` and `EmailConfig` keep the saving
+  person's outbound policy. Clients under a policy resolve a name once, refuse it if any
+  answer is excluded, connect only to the checked addresses and use no web proxy.
+- Addresses a monitored cluster reports are held to the same policy. A member on
+  an excluded address is unavailable, and the rest of the cluster keeps working.
+- `ConsolidatePVEInstances` keeps the narrower policy, so merging never widens one.
+
+### Copies that stay root (26 December 2026)
+
+- Without `setpriv` the installer still copies as root. Agent files never open a device or
+  pipe, and the script copy reads the folder that was checked, not whatever has its name.
+- A source build records its version through `write_file_as_pulse`, and a new `.env` is only
+  ever created, never written through a link.
+Proof: `TestAgentFileCopyNeverWritesThroughALink`,
+`TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
 ### Audit webhooks bound shutdown drain and enforce multicast, unspecified, and policy fail-fast rules (26 December 2026)
 
 `WebhookDelivery` in `pkg/audit/webhook.go` propagates its lifecycle context into every delivery
@@ -6364,3 +6580,40 @@ before close.
 Proof: `pkg/audit/webhook_delivery_test.go`, `pkg/audit/webhook_validation_test.go`,
 `pkg/audit/webhook_redaction_test.go`, and `scripts/tests/test_audit_recovery_docs.py` (synthetic
 unit, race, and doc-contract tests, not external SIEM delivery).
+
+### Safe auto-fix asks before acting on a critical finding (27 December 2026)
+
+The router gives each organisation's Patrol action broker the severity of the finding
+behind a proposal, so Safe auto-fix waits for a person when that finding is critical.
+Proof: `internal/api/patrol_action_broker_test.go`.
+
+### A misspelled privacy or security setting is refused (27 December 2026)
+
+A system settings update with an unknown name, for example a misspelled `telemetryEnabled` or
+`allowedOrigins`, returns an error and saves nothing. Before, it reported success and left the setting as
+it was. The reply names the unknown key and repeats no value.
+Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.
+
+### Push availability check active usage count at schema v28 (26 December 2026)
+
+Schema v28 adds one content-free integer, `availability_push_targets_active_30d`,
+beside `availability_probe_targets`. `applyPersistedConnectionsTelemetrySnapshotAt`
+in `pkg/server/telemetry_pulse_intelligence.go` counts enabled push checks whose
+saved `availability_push_state.enc` record shows a ping (`LastPingAt`,
+`LastStartAt`, or `LastExplicitFailAt`, excluding `ResumedAt`) within the last
+30 days. Both reads are strictly read-only, and `availability_push_state.enc` is
+skipped when no enabled push checks exist. No names, schedules, tokens,
+addresses, or messages leave the install, and both copies of `PRIVACY.md`
+disclose the field.
+Proof: `internal/telemetry/availability_push_test.go`,
+`internal/telemetry/telemetry_test.go`,
+`pkg/server/telemetry_pulse_intelligence_test.go`,
+`pkg/server/telemetry_consent_test.go`,
+`pkg/server/server_test.go`.
+
+### Update confirmation without the host module (30 December 2026)
+
+`cmd/pulse-agent/main.go` also accepts a Docker or Kubernetes report as proof of a pending
+update when the host module is off. Only the authenticated primary destination counts.
+Privileges, helper checks and the data sent for updates are unchanged.
+Proof: `TestOnlyPrimaryDockerAcceptanceIsReported`.

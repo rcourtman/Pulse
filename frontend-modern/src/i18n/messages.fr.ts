@@ -8,8 +8,7 @@ export const FR_MESSAGE_OVERRIDES = {
   'pricing.handoff.title.publicPricing': 'Redirection vers les tarifs',
   'pricing.handoff.title.pulseAccount': 'Redirection vers Pulse Account',
   'alerts.activation.switchLabel': 'Envoyer les notifications',
-  'alerts.activation.toast.activated':
-    'Notifications activées. Vous serez désormais averti lorsque des problèmes seront détectés.',
+  'alerts.activation.toast.activated': 'Notifications activées.',
   'alerts.activation.toast.activateFailed':
     "Impossible d'activer les notifications. Veuillez réessayer.",
   'alerts.activation.toast.deactivated':
@@ -92,8 +91,6 @@ export const FR_MESSAGE_OVERRIDES = {
   'alerts.overview.notification.resumeFailed': "Échec de la reprise des notifications de l'alerte",
   'alerts.overview.notification.snoozed': "Alerte reportée jusqu'à {until}",
   'alerts.overview.notification.snoozeFailed': "Échec du report de l'alerte",
-  'alerts.overview.paused.description':
-    'Réactivez les alertes pour reprendre la supervision et débloquer les onglets de configuration',
   'alerts.overview.paused.title': 'Les alertes sont en pause',
   'alerts.overview.section.activeAlerts': 'Alertes actives',
   'alerts.overview.summary.warning': 'Avertissement : {count}',
@@ -101,18 +98,16 @@ export const FR_MESSAGE_OVERRIDES = {
   'alerts.delivery.paused.title': 'Les notifications sont en pause',
   'alerts.delivery.paused.action': "Activer l'envoi",
   'alerts.delivery.paused.setupLink': 'Configurer la destination des alertes',
-  'alerts.delivery.paused.reason.detectionOff':
-    'Les alertes sont désactivées dans la configuration des alertes.',
   'alerts.delivery.paused.reason.snoozed': "L'envoi des notifications est reporté.",
-  'alerts.delivery.paused.reason.notActivated': "L'envoi des notifications est désactivé.",
-  'alerts.delivery.paused.consequence.destinations':
-    'Pulse continue de détecter les alertes, mais aucune ne sera envoyée aux destinations ci-dessous. Les messages de test contournent la pause : un test réussi ne signifie donc pas que les alertes réelles sont transmises.',
-  'alerts.delivery.paused.consequence.destinationsDetectionOff':
-    "Pulse ne déclenche pas de nouvelles alertes tant qu'elles sont désactivées, et aucune ne sera envoyée aux destinations ci-dessous. Les messages de test contournent la pause : un test réussi ne signifie donc pas que les alertes réelles sont transmises.",
-  'alerts.delivery.paused.consequence.overview':
-    "Pulse continue de détecter les alertes ci-dessous, mais personne n'en est averti.",
-  'alerts.delivery.paused.consequence.overviewDetectionOff':
-    "Pulse ne déclenche pas de nouvelles alertes tant qu'elles sont désactivées, donc personne n'est averti.",
+  'alerts.delivery.paused.detectionOn': 'Pulse continue de détecter les alertes.',
+  'alerts.delivery.paused.detectionOff': 'La détection des alertes est désactivée.',
+  'alerts.delivery.paused.testsOnly': 'Seuls les messages de test sont envoyés.',
+  'alerts.delivery.paused.testSent': 'Test envoyé, envoi en pause',
+  'alerts.delivery.test.dismiss': 'Fermer',
+  'alerts.delivery.test.dismissResult': 'Fermer le résultat du test',
+  'alerts.delivery.test.dismissFor': 'Fermer le résultat du test pour {destination}',
+  'alerts.delivery.paused.testAction': "Sélectionnez « Activer l'envoi » en haut de cette page.",
+  'alerts.delivery.paused.askAdmin': "Demandez à un administrateur d'activer l'envoi.",
   'alerts.overview.removeDockerHost.label': 'Retirer l’hôte',
   'alerts.overview.removeDockerHost.online':
     '{name} envoie de nouveau des rapports et n’a donc pas été retiré.',
@@ -129,6 +124,7 @@ export const FR_MESSAGE_OVERRIDES = {
   'alerts.overview.snooze.option.tomorrowMorning': "Jusqu'à demain 9:00",
   'alerts.overview.snooze.option.twoHours': 'Pendant 2 heures',
   'alerts.overview.snooze.title': 'Reporter cette alerte',
+  'alerts.overview.snoozedBadge': 'Reportée',
   'alerts.overview.snoozedUntil': "Reportée jusqu'à {until}",
   'alerts.overview.startedAt': 'Début : {startedAt}',
   'alerts.overview.stats.acknowledged': 'Acquittées',
@@ -140,14 +136,8 @@ export const FR_MESSAGE_OVERRIDES = {
   'alerts.page.default.description':
     "Consultez les incidents actifs, examinez l'historique des alertes et gérez les seuils, les notifications et les plannings.",
   'alerts.page.default.title': 'Alertes',
-  'alerts.page.destinations.description':
-    "Acheminez les notifications d'alerte vers l'e-mail, Apprise, des webhooks et des notifications push mobiles.",
   'alerts.page.destinations.title': 'Notifications',
-  'alerts.page.history.description':
-    'Recherchez les alertes passées, consultez la chronologie des incidents et examinez la fréquence des alertes dans le temps.',
   'alerts.page.history.title': 'Historique des alertes',
-  'alerts.page.overview.description':
-    'Consultez les incidents actifs et vérifiez la couverture actuelle des alertes sur les ressources supervisées.',
   'alerts.page.overview.title': 'Aperçu des alertes',
   'alerts.page.schedule.description':
     "Définissez les heures silencieuses, le regroupement, les délais de répit, la récupération et l'escalade pour l'envoi des alertes.",
@@ -247,6 +237,12 @@ export const FR_MESSAGE_OVERRIDES = {
     "Ce serveur exécute la version Pulse Pro sans licence active. Saisissez la clé d'activation reçue dans votre e-mail d'achat pour débloquer les fonctionnalités Pro.",
   'setup.completion.proActivation.title': 'Activer Pulse Pro',
   'setup.completion.resource.unknownName': 'Inconnu',
+  'setup.completion.simple.title': 'Votre compte est prêt',
+  'setup.completion.simple.description':
+    'Enregistrez ces identifiants, puis choisissez ce que Pulse doit superviser.',
+  'setup.completion.simple.credentials':
+    "Pulse n'affiche le mot de passe et le jeton qu'une seule fois.",
+  'setup.completion.simple.action': "Choisir ce qu'il faut superviser",
   'setup.completion.sourceOptions.agent.description':
     "Exécutez l'installateur sur un hôte Linux, Windows ou macOS. Pulse Agent remonte la télémétrie de l'hôte. Les températures, SMART, Docker et Kubernetes ne sont disponibles que là où ils sont pris en charge.",
   'setup.completion.sourceOptions.agent.title': 'Pulse Agent',
@@ -344,6 +340,24 @@ export const FR_MESSAGE_OVERRIDES = {
   'setup.welcome.hero.stepsThen': 'puis',
   'setup.welcome.hero.title': 'Bienvenue dans Pulse',
   'setup.welcome.placeholder.bootstrapToken': "Collez votre jeton d'amorçage",
+  'setup.welcome.simple.intro': 'Commencez par prouver que ce serveur est le vôtre.',
+  'setup.welcome.simple.choose': 'Comment Pulse est-il installé ?',
+  'setup.welcome.simple.direct': 'Sur le serveur',
+  'setup.welcome.simple.console': 'App conteneur',
+  'setup.welcome.simple.run':
+    "Exécutez cette commande. Elle affiche un code d'installation après « Token: ». Collez-le ci-dessous.",
+  'setup.welcome.simple.code': "Code d'installation",
+  'setup.welcome.simple.verify': 'Continuer',
+  'setup.welcome.simple.verifying': 'Vérification...',
+  'setup.welcome.simple.missing': "Collez d'abord le code d'installation.",
+  'setup.welcome.simple.invalid':
+    "Ce code n'a pas fonctionné. Relancez la commande et copiez tout ce qui suit « Token: ».",
+  'setup.welcome.simple.snapshot':
+    "C'est le contenu d'un fichier, pas le code. Lancez la commande ci-dessus et copiez ce qui suit « Token: ».",
+  'setup.welcome.simple.unavailable':
+    "Pulse n'a pas pu vérifier le code. Vérifiez que Pulse fonctionne, rechargez la page et réessayez.",
+  'setup.welcome.simple.usage':
+    "Pulse envoie un petit résumé d'utilisation une fois par jour. Vous pouvez le désactiver dans les paramètres.",
   'setup.welcome.success.commandCopied': 'Commande copiée dans le presse-papiers',
   'setup.welcome.telemetryNotice.detailsLink': 'Tous les détails',
   'setup.welcome.tokenHelp.afterVerify':
@@ -365,12 +379,14 @@ export const FR_MESSAGE_OVERRIDES = {
     "Contrôlez l'affichage des actions de mise à jour {sourceLabel} dans Pulse.",
   'settings.general.docker.section.title': 'Mises à jour {sourceLabel}',
   'settings.general.docker.toggle.description':
-    'Lorsque cette option est activée, les actions "Update" de {sourceLabel} sont masquées dans Pulse. La détection des mises à jour continue de fonctionner, les mises à jour disponibles restent donc visibles.',
+    'Masque les actions "Update" de {sourceLabel}. Les mises à jour disponibles restent visibles.',
   'settings.general.docker.toggle.title': 'Masquer les boutons de mise à jour',
   'settings.general.guestDocker.section.title': 'Docker dans les LXC Proxmox',
   'settings.general.guestDocker.section.description':
     'Découvrez les conteneurs Docker qui tournent dans les invités LXC Proxmox sans installer un agent dans chaque invité.',
   'settings.general.guestDocker.toggle.title': 'Découvrir Docker dans les invités LXC',
+  'settings.general.guestDocker.toggle.summary':
+    "Liste uniquement les conteneurs et leur utilisation. Pulse vérifie chaque invité avec pct exec via l'agent du nœud.",
   'settings.general.guestDocker.toggle.description':
     "Lorsque cette option est activée, Pulse lance des vérifications pct exec limitées via les agents des nœuds Proxmox connectés pour trouver Docker dans les invités LXC et lister leurs conteneurs. Les invités qui remontent déjà leurs données via leur propre agent sont ignorés, et Pulse ne collecte que la liste des conteneurs et leurs statistiques d'utilisation — aucun détail d'inspection, d'environnement, de montage, de commande ou de processus.",
   'settings.general.guestDocker.requirements':
@@ -385,7 +401,7 @@ export const FR_MESSAGE_OVERRIDES = {
     "Saisissez une valeur en secondes ({min}-{max}). S'applique à tous les clusters.",
   'settings.general.monitoringCadence.custom.title': "Intervalle d'interrogation personnalisé",
   'settings.general.monitoringCadence.description':
-    "Des intervalles plus courts offrent des mises à jour quasi temps réel, au prix d'une utilisation API et CPU plus élevée sur chaque nœud. Choisissez un intervalle plus long pour réduire la charge sur les clusters très sollicités.",
+    "Des intervalles plus courts consomment plus d'API et de CPU sur chaque nœud.",
   'settings.general.monitoringCadence.duration.minute': '{count} minute',
   'settings.general.monitoringCadence.duration.minutes': '{count} minutes',
   'settings.general.monitoringCadence.duration.underMinute': "moins d'une minute",
@@ -398,6 +414,8 @@ export const FR_MESSAGE_OVERRIDES = {
   'settings.general.monitoringCadence.section.description':
     'Contrôlez la fréquence à laquelle Pulse interroge les nœuds Proxmox VE.',
   'settings.general.monitoringCadence.section.title': 'Fréquence de supervision',
+  'settings.general.telemetry.summary':
+    "Pulse envoie un résumé d'utilisation au démarrage, une fois par jour et après une panne : un identifiant d'installation renouvelé régulièrement, la version, la plateforme, des totaux et les fonctions utilisées, conservés 90 jours au maximum. Il ne contient jamais de noms, d'adresses ni d'identifiants de connexion. Désactivez-le avec cet interrupteur.",
   'settings.general.telemetry.description':
     "Aidez à améliorer Pulse en partageant un résumé d'utilisation au démarrage et une fois par jour. Une erreur au démarrage ou en cours d'exécution peut aussi envoyer immédiatement un seul résumé de panne tant que la télémétrie est activée. L'aperçu de la charge utile montre les champs que Pulse enverrait (avec un identifiant d'installation illustratif lorsqu'aucun identifiant d'installation valide et non expiré n'est disponible) : un identifiant d'installation pseudonyme renouvelé régulièrement, l'identité normalisée de la version, la plateforme d'exécution, des tranches grossières de déploiement et de cycle de vie, des nombres agrégés de ressources et de résultats, des indicateurs de fonctionnalités grossiers, des compteurs d'utilisation de Patrol, de l'Assistant et de l'API de capacités sans aucun contenu, et quatre compteurs d'adoption de l'historique des charges de travail dédupliqués par session. Il n'inclut jamais de noms d'hôte, d'identifiants, d'identifiants d'infrastructure, d'URL, de chemins, de paramètres régionaux, d'événements bruts du navigateur, de parcours de clics au niveau des événements, de prompts, de messages de chat, de texte de commandes, de résultats d'actions, de valeurs de jetons, de noms, d'adresses e-mail ni d'adresses IP. Il n'est jamais vendu, partagé avec qui que ce soit ni utilisé à des fins publicitaires, et n'est lié à aucun compte ni licence Pulse. Les lignes de télémétrie sont conservées jusqu'à 90 jours, et les adresses IP des requêtes ne sont utilisées que de manière transitoire pour la limitation de débit et ne sont pas stockées dans les lignes de télémétrie.",
   'settings.general.temperature.description':
@@ -492,7 +510,7 @@ export const FR_MESSAGE_OVERRIDES = {
     "Gérez l'interrogation des sauvegardes et instantanés, ainsi que l'export et l'import de la configuration.",
   'settings.header.systemRecovery.title': 'Récupération',
   'settings.header.systemCloudCompanion.description':
-    "Configurez la surveillance externe des pannes et l'acces navigateur distant sans ouvrir de ports.",
+    "Configurez la surveillance externe des pannes et l'accès navigateur distant sans ouvrir de ports.",
   'settings.header.systemCloudCompanion.title': 'Cloud Companion',
   'settings.header.systemRelay.description':
     "Connectez des appareils Pulse Mobile appairés à cette instance. Pulse Mobile sera retiré le 31 mars 2027, et les téléphones appairés continueront de fonctionner jusqu'à cette date.",
@@ -504,7 +522,7 @@ export const FR_MESSAGE_OVERRIDES = {
     'Lancez des contrôles de santé, validez la connectivité et exportez des instantanés de dépannage.',
   'settings.header.supportDiagnostics.title': 'Diagnostics et santé',
   'settings.header.supportLogs.description':
-    'Consultez le flux de journaux Pulse en direct et téléchargez le tampon capturé pour le support.',
+    'Consultez en direct ce que Pulse journalise et téléchargez un dossier de support.',
   'settings.header.supportLogs.title': 'Journaux système',
   'settings.header.supportReporting.description':
     "Exportez les données d'inventaire et générez des rapports de performance depuis l'interface des paramètres.",
@@ -559,6 +577,8 @@ export const FR_MESSAGE_OVERRIDES = {
   'settings.shell.saveChangesLabel': 'Enregistrer les modifications',
   'settings.shell.searchEmpty': 'Aucun paramètre trouvé pour "{query}"',
   'settings.shell.searchPlaceholder': 'Rechercher un paramètre...',
+  'settings.shell.showAll': 'Afficher tous les paramètres',
+  'settings.shell.showFewer': 'Afficher moins de paramètres',
   'settings.shell.unsavedDescription':
     'Vos modifications seront perdues si vous quittez cette page.',
   'settings.shell.unsavedTitle': 'Modifications non enregistrées',

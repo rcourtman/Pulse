@@ -1,8 +1,10 @@
 import {
   batch,
+  createComputed,
   createEffect,
   createMemo,
   createSignal,
+  on,
   onCleanup,
   onMount,
   untrack,
@@ -16,9 +18,10 @@ import { notificationStore } from '@/stores/notifications';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { STORAGE_KEYS } from '@/utils/localStorage';
+import { getOrgID } from '@/utils/apiClient';
 import { logger } from '@/utils/logger';
 import { ALERT_HISTORY_QUERY_PARAMS } from '@/routing/resourceLinks';
-import { getAlertAdministrationClearHistoryError } from '@/utils/alertAdministrationPresentation';
+import { ALERT_ADMINISTRATION_CLEAR_HISTORY_ERROR } from '@/utils/alertAdministrationPresentation';
 import { getServerNow, useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 
 import {
@@ -34,6 +37,7 @@ import {
   getAlertBucketDurationLabel,
   getIncidentRowKey,
   groupAlertHistoryItems,
+  isOpenAlertHistoryItem,
   type AlertHistoryRange,
   type AlertSeverityFilter,
   type HistoryItem,
@@ -46,9 +50,8 @@ interface UseAlertHistoryStateProps {
   getResource: (resourceId: string) => Resource | undefined;
   allResources: () => Resource[];
   /**
-   * Whether the live alert list has arrived. Saved history holds resolved
-   * alerts only, so a linked alert that is still firing is unknown until it
-   * does; without this, History would widen or report it missing too early.
+   * Saved history can include a firing in progress or omit a live alert.
+   * Wait for the live list before inferring recovery or a missing alert.
    */
   activeAlertsSettled?: () => boolean;
 }
@@ -66,8 +69,11 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const timeFilter: Accessor<AlertHistoryRange> = () =>
-    parsePeriod(new URLSearchParams(location.search).get(ALERT_HISTORY_QUERY_PARAMS.period));
+  // Only a change of period needs another history read. Search, severity
+  // and the linked alert share the URL and filter the current snapshot.
+  const timeFilter = createMemo<AlertHistoryRange>(() =>
+    parsePeriod(new URLSearchParams(location.search).get(ALERT_HISTORY_QUERY_PARAMS.period)),
+  );
   const severityFilter: Accessor<AlertSeverityFilter> = () =>
     parseSeverity(new URLSearchParams(location.search).get(ALERT_HISTORY_QUERY_PARAMS.severity));
   const searchTerm: Accessor<string> = () =>
@@ -80,35 +86,21 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
     navigate(`${location.pathname}${query ? `?${query}` : ''}`, { replace: true });
   };
 
-  const setTimeFilter = (value: AlertHistoryRange): void => {
+  const setOptionalParam = (key: string, value: string, defaultValue: string): void => {
     updateSearchParam((params) => {
-      if (value === DEFAULT_TIME_FILTER) {
-        params.delete(ALERT_HISTORY_QUERY_PARAMS.period);
-      } else {
-        params.set(ALERT_HISTORY_QUERY_PARAMS.period, value);
-      }
+      if (value === defaultValue) params.delete(key);
+      else params.set(key, value);
     });
   };
 
-  const setSeverityFilter = (value: AlertSeverityFilter): void => {
-    updateSearchParam((params) => {
-      if (value === DEFAULT_SEVERITY_FILTER) {
-        params.delete(ALERT_HISTORY_QUERY_PARAMS.severity);
-      } else {
-        params.set(ALERT_HISTORY_QUERY_PARAMS.severity, value);
-      }
-    });
-  };
+  const setTimeFilter = (value: AlertHistoryRange): void =>
+    setOptionalParam(ALERT_HISTORY_QUERY_PARAMS.period, value, DEFAULT_TIME_FILTER);
 
-  const setSearchTerm = (value: string): void => {
-    updateSearchParam((params) => {
-      if (value === '') {
-        params.delete(ALERT_HISTORY_QUERY_PARAMS.query);
-      } else {
-        params.set(ALERT_HISTORY_QUERY_PARAMS.query, value);
-      }
-    });
-  };
+  const setSeverityFilter = (value: AlertSeverityFilter): void =>
+    setOptionalParam(ALERT_HISTORY_QUERY_PARAMS.severity, value, DEFAULT_SEVERITY_FILTER);
+
+  const setSearchTerm = (value: string): void =>
+    setOptionalParam(ALERT_HISTORY_QUERY_PARAMS.query, value, '');
 
   // A notification links to one alert (`buildAlertHistoryAlertPath`): History
   // narrows to that alert's occurrences until the operator shows all again.
@@ -141,7 +133,7 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
     toggleIncidentTimeline,
     setIncidentNoteDraft,
     saveIncidentNote,
-  } = useAlertIncidentTimelineState();
+  } = useAlertIncidentTimelineState({ resetOnOrgSwitch: false });
 
   const activeFilterCount = createMemo(() => {
     let count = 0;
@@ -185,22 +177,36 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   let disposed = false;
   let requestedRange: AlertHistoryRange | null = null;
   let fetchedWithClockOffsetMs: number | null = null;
+  let rangeCheckedFor = '';
+  let openedFor = '';
+  const [focusedAlert, setFocusedAlert] = createSignal<HistoryItem | null>(null);
+  const [focusRequest, setFocusRequest] = createSignal<{
+    rowKey: string;
+    alert: HistoryItem;
+  } | null>(null);
   const serverClockOffsetMs = useServerClockOffsetMs();
   const readServerNow = () => {
     serverClockOffsetMs();
     return getServerNow();
   };
-  const fetchHistory = async (range: AlertHistoryRange) => {
+  const fetchHistory = async (range: AlertHistoryRange, { background = false } = {}) => {
     if (disposed) return;
     const requestId = ++fetchRequestId;
+    const expectedOrg = getOrgID() || 'default';
+    const ownsRequest = () =>
+      !disposed && requestId === fetchRequestId && (getOrgID() || 'default') === expectedOrg;
     if (requestedRange !== range) setHistoryLoadError(false);
     requestedRange = range;
     fetchedWithClockOffsetMs = untrack(serverClockOffsetMs);
-    setLoading(true);
+    // A clock correction rechecks the same period. Replacing the list with
+    // a spinner would close the incident drawer and interrupt a note.
+    if (!background || untrack(loadedHistoryRange) !== range) setLoading(true);
 
     try {
-      const alertHistoryData = await AlertsAPI.getHistory(buildAlertHistoryParams(range));
-      if (requestId === fetchRequestId) {
+      const alertHistoryData = await AlertsAPI.getHistory(buildAlertHistoryParams(range), {
+        expectedOrgID: expectedOrg,
+      });
+      if (ownsRequest()) {
         batch(() => {
           setAlertHistory(alertHistoryData);
           setLoadedHistoryRange(range);
@@ -208,12 +214,12 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
         });
       }
     } catch (error) {
-      if (requestId === fetchRequestId) {
+      if (ownsRequest()) {
         setHistoryLoadError(true);
         logger.error('Failed to load history:', error);
       }
     } finally {
-      if (requestId === fetchRequestId) {
+      if (ownsRequest()) {
         setLoading(false);
       }
     }
@@ -278,15 +284,21 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
 
     const unsubscribeOrgSwitched = eventBus.on('org_switched', () => {
       historyContextVersion++;
-      setAlertHistory([]);
-      setLoadedHistoryRange(null);
-      setClearingHistory(false);
-      setHistoryLoadError(false);
       requestedRange = null;
       fetchedWithClockOffsetMs = null;
-      setSelectedBarIndex(null);
-      resourceIncidentsState.resetResourceIncidentsState();
-      resetState();
+      rangeCheckedFor = '';
+      openedFor = '';
+      batch(() => {
+        setAlertHistory([]);
+        setLoadedHistoryRange(null);
+        setClearingHistory(false);
+        setHistoryLoadError(false);
+        setSelectedBarIndex(null);
+        setFocusedAlert(null);
+        setFocusRequest(null);
+        resourceIncidentsState.resetResourceIncidentsState();
+        resetState();
+      });
       void fetchHistory(timeFilter());
     });
 
@@ -315,12 +327,14 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
     const range = untrack(timeFilter);
     if (range === 'all' || untrack(historyLoadError)) return;
     if (fetchedWithClockOffsetMs === null || fetchedWithClockOffsetMs === offsetMs) return;
-    void fetchHistory(range);
+    void fetchHistory(range, { background: true });
   });
 
+  const activeAlertsSettled = () => props.activeAlertsSettled?.() ?? true;
   const allHistoryData = createMemo<HistoryItem[]>(() => {
     return buildAlertHistoryItems({
       activeAlerts: props.activeAlerts() || {},
+      activeAlertsSettled: activeAlertsSettled(),
       // A failed larger-range read must not label a smaller snapshot as complete.
       // Keep the last snapshot for same-range retry, but never reuse it in another range.
       alertHistory: loadedHistoryRange() === timeFilter() ? alertHistory() : [],
@@ -336,14 +350,13 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   });
 
   const historyReady = () =>
-    (props.activeAlertsSettled?.() ?? true) &&
+    activeAlertsSettled() &&
     !loading() &&
     !historyLoadError() &&
     loadedHistoryRange() === timeFilter();
 
   // The linked alert may be older than the range on show: widen to all of
   // history, deciding once per alert so a later range is the operator's.
-  let rangeCheckedFor = '';
   createEffect(() => {
     const focus = focusedAlertId();
     if (!focus) {
@@ -366,17 +379,11 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   // active. The table shows the shared expansion inline; the cards show a
   // timeline only in their drawer, so they take a one-shot request that a
   // remounted list cannot replay after the operator closed it.
-  const [focusedAlert, setFocusedAlert] = createSignal<HistoryItem | null>(null);
-  const [focusRequest, setFocusRequest] = createSignal<{
-    rowKey: string;
-    alert: HistoryItem;
-  } | null>(null);
   const takeFocusRequest = () => {
     const request = untrack(focusRequest);
     if (request) setFocusRequest(null);
     return request;
   };
-  let openedFor = '';
   createEffect(() => {
     const focus = focusedAlertId();
     if (!focus) {
@@ -392,7 +399,7 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
       .filter((item) => item.source === 'alert')
       .sort(
         (left, right) =>
-          Number(right.status === 'active') - Number(left.status === 'active') ||
+          Number(isOpenAlertHistoryItem(right)) - Number(isOpenAlertHistoryItem(left)) ||
           Date.parse(right.startTime) - Date.parse(left.startTime),
       );
     if (!latest) return;
@@ -414,12 +421,22 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   // Chip-count source for the severity facet: the same predicate the list
   // filters with, so each chip shows the row count its selection renders
   // (before any chart bar drill-down, which narrows further and explicitly).
-  const countForSeverity = (value: AlertSeverityFilter): number =>
-    filterAlertHistoryItems(focusScopedItems(), value, searchTerm()).length;
+  const countForSeverity = (value: AlertSeverityFilter): number | undefined =>
+    historyReady()
+      ? filterAlertHistoryItems(focusScopedItems(), value, searchTerm()).length
+      : undefined;
 
   const alertTrends = createMemo(() => {
     return buildAlertTrends(severityAndSearchFilteredItems(), timeFilter(), readServerNow());
   });
+
+  // "All time" sizes its bars to the alerts found, so a search can redraw the
+  // chart with other periods. A bar picked before that names a different period
+  // now (or none), so drop it.
+  const chartPeriods = createMemo(
+    () => `${alertTrends().bucketSize}:${alertTrends().buckets.length}`,
+  );
+  createComputed(on(chartPeriods, () => setSelectedBarIndex(null), { defer: true }));
 
   const alertData = createMemo(() => {
     return applyAlertHistoryWindow({
@@ -457,22 +474,36 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
     if (disposed || clearingHistory()) return;
 
     const contextVersion = historyContextVersion;
+    const expectedOrg = getOrgID() || 'default';
+    const ownsClear = () =>
+      !disposed &&
+      contextVersion === historyContextVersion &&
+      (getOrgID() || 'default') === expectedOrg;
     setClearingHistory(true);
     try {
-      await AlertsAPI.clearHistory();
-      if (disposed || contextVersion !== historyContextVersion) return;
+      await AlertsAPI.clearHistory({ expectedOrgID: expectedOrg, retry: false });
+      if (!ownsClear()) return;
       // Reads started before the clear completed may still contain deleted rows.
       fetchRequestId++;
-      setLoading(false);
-      setAlertHistory([]);
-      setLoadedHistoryRange(timeFilter());
-      setHistoryLoadError(false);
+      rangeCheckedFor = '';
+      openedFor = '';
+      batch(() => {
+        setLoading(false);
+        setAlertHistory([]);
+        setLoadedHistoryRange(timeFilter());
+        setHistoryLoadError(false);
+        setSelectedBarIndex(null);
+        setFocusedAlert(null);
+        setFocusRequest(null);
+        resourceIncidentsState.resetResourceIncidentsState();
+        resetState();
+      });
     } catch (error) {
-      if (disposed || contextVersion !== historyContextVersion) return;
-      logger.error(getAlertAdministrationClearHistoryError(), error);
-      notificationStore.error(getAlertAdministrationClearHistoryError());
+      if (!ownsClear()) return;
+      logger.error(ALERT_ADMINISTRATION_CLEAR_HISTORY_ERROR, error);
+      notificationStore.error(ALERT_ADMINISTRATION_CLEAR_HISTORY_ERROR);
     } finally {
-      if (!disposed && contextVersion === historyContextVersion) {
+      if (ownsClear()) {
         setClearingHistory(false);
       }
     }

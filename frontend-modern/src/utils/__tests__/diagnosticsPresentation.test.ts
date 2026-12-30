@@ -20,9 +20,9 @@ describe('diagnosticsPresentation', () => {
       uptimeLabel: 'Uptime',
       recommendedVersionLabel: 'Recommended version',
     });
-    expect(DIAGNOSTICS_PANEL_COPY.runSafety).toContain('live API and guest-agent requests');
+    expect(DIAGNOSTICS_PANEL_COPY.runSafetyHelp).toContain('live API and guest-agent requests');
     expect(DIAGNOSTICS_PANEL_COPY.runSafety).toContain('backup, freeze/thaw');
-    expect(DIAGNOSTICS_PANEL_COPY.runSafety).toContain('does not prove ongoing collection');
+    expect(DIAGNOSTICS_PANEL_COPY.runSafetyHelp).toContain('does not prove ongoing collection');
     expect(DIAGNOSTICS_PANEL_COPY.exportSafety).toContain('Nothing is uploaded');
     expect(DIAGNOSTICS_PANEL_COPY.exportSafety).toContain('Review even a sanitised file');
     expect(DIAGNOSTICS_PANEL_COPY.runSafety).not.toContain(';');
@@ -32,8 +32,7 @@ describe('diagnosticsPresentation', () => {
   it('exports canonical diagnostics empty-state copy', () => {
     expect(DIAGNOSTICS_EMPTY_STATE_COPY).toEqual({
       title: 'No diagnostics data available',
-      description:
-        'Collect diagnostics only when live checks are safe. Keep existing evidence if the host is unresponsive or a backup is running.',
+      description: 'Results appear here after you run diagnostics.',
       actionLabel: 'Run Diagnostics',
     });
     expect(DIAGNOSTICS_EMPTY_PBS_MESSAGE).toBe('No Proxmox Backup Server instances configured.');

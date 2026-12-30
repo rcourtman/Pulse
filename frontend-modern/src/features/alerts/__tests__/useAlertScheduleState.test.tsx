@@ -52,17 +52,20 @@ describe('useAlertScheduleState', () => {
     result.setCooldownEnabled(true);
     result.setCooldownMinutes('45');
     result.setCooldownMaxAlerts('5');
+    setGrouping({ enabled: false, window: 0, byNode: false, byGuest: true });
     result.setGroupingEnabled(true);
-    result.setGroupingWindow('0.5');
-    expect(grouping().window).toBe(0.5);
+    expect(grouping()).toEqual({ enabled: true, window: 0.5, byNode: false, byGuest: true });
+    result.setGroupingWindow('0');
+    expect(grouping().window).toBe(0);
     result.setGroupingWindow('8');
+    result.setGroupingEnabled(false);
+    result.setGroupingEnabled(true);
     result.setGroupingByNode(true);
     result.setInitialNotifyTarget('apprise');
     result.setNotifyOnResolveEnabled(true);
     result.setEscalationEnabled(true);
     result.addEscalationLevel();
     result.setEscalationAfter(0, '0');
-    result.setEscalationNotify(0, 'webhook');
     result.setEscalationDestinationIds(0, ['webhook:pager']);
     result.setEscalationRepeatCritical(true);
     result.setEscalationRepeatEvery('15');
@@ -74,7 +77,6 @@ describe('useAlertScheduleState', () => {
       suppress: expect.objectContaining({ storage: true }),
       days: expect.objectContaining({ saturday: true }),
     });
-    expect(result.weekendsOnly()).toBe(false);
     expect(cooldown()).toMatchObject({ enabled: true, minutes: 45, maxAlerts: 5 });
     expect(grouping()).toMatchObject({ enabled: true, window: 8, byNode: true });
     expect(initialNotify()).toBe('apprise');
@@ -148,6 +150,23 @@ describe('useAlertScheduleState', () => {
     result.setCooldownMinutes('999');
     result.setCooldownMaxAlerts('50');
     expect(cooldown()).toMatchObject({ minutes: 120, maxAlerts: 10 });
+
+    // No-op clamps at existing boundaries or NaN inputs must not mark unsaved.
+    setHasUnsavedChanges(false);
+    result.setCooldownMinutes('999');
+    result.setCooldownMinutes('not-a-number');
+    result.setCooldownMaxAlerts('99');
+    result.setGroupingWindow('not-a-number');
+    result.setGroupingWindow(String(grouping().window));
+    setEscalation({
+      enabled: true,
+      levels: [{ after: 5, notify: 'all' }],
+      repeatCritical: true,
+      repeatEvery: 5,
+    });
+    result.setEscalationAfter(0, '1');
+    result.setEscalationRepeatEvery('1');
+    expect(hasUnsavedChanges()).toBe(false);
   });
 
   it('offers every time zone the browser knows, and keeps a saved one it does not', () => {

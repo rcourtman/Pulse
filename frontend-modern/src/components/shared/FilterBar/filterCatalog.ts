@@ -54,6 +54,8 @@ export interface FilterBarProps {
   leadingControls?: JSX.Element;
   /** Low-frequency presentation controls; FilterBar owns the shared View popover. */
   viewOptions?: JSX.Element;
+  /** Says how long the View choices last when they are not saved in the browser. */
+  viewOptionsDescription?: string;
   /** Persistent orientation/status controls rendered immediately after View. */
   trailingControls?: JSX.Element;
   searchTrailing?: JSX.Element;
@@ -62,6 +64,11 @@ export interface FilterBarProps {
   ariaLabel?: string;
   onClearAll?: () => void;
   showClearAll?: Accessor<boolean>;
+  /**
+   * Keeps everything but search behind one button on desktop too, as phones do.
+   * A filter that is set always shows, so nothing narrows a list unseen.
+   */
+  folded?: Accessor<boolean>;
   /** Opt into a visible "Filter" label; the compact accessible-only label is the default. */
   showAddFilterLabel?: boolean;
 }

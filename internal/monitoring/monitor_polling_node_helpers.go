@@ -268,6 +268,13 @@ func (m *Monitor) collectNodeTemperatureData(
 			// Legacy SSH remains only as a fallback when no usable local
 			// temperature reading has arrived from the linked agent.
 			skipSSHCollection := shouldSkipTemperatureSSHCollection(hostAgentTemp)
+			if !skipSSHCollection && instanceCfg.OutboundPolicy != "" {
+				// The sensors SSH key is instance authority, and ssh resolves
+				// the name again itself, where no address limit applies.
+				skipSSHCollection = true
+				log.Debug().Str("node", node.Node).
+					Msg("Skipping SSH temperature collection for a connection under an organization's address limits")
+			}
 
 			if !skipSSHCollection && ctx.Err() == nil {
 				tempCtx, cancel := context.WithTimeout(ctx, nodeTemperatureSSHTimeout)
@@ -459,12 +466,28 @@ func (m *Monitor) applyNodePendingUpdates(ctx context.Context, instanceName stri
 	if !cached.deniedAt.IsZero() && !cached.deniedAt.After(now) && now.Sub(cached.deniedAt) < pendingUpdatesCacheTTL {
 		modelNode.PendingUpdatesReason = "permission_denied"
 	} else if !cached.checkedAt.IsZero() && now.Sub(cached.checkedAt) < pendingUpdatesCacheTTL {
+		if cached.refreshFailed {
+			modelNode.PendingUpdatesStatus = "unavailable"
+			modelNode.PendingUpdatesReason = pendingUpdatesRefreshFailed
+			return
+		}
 		modelNode.PendingUpdates = cached.count
 		modelNode.PendingUpdatesCheckedAt = cached.checkedAt
 		modelNode.PendingUpdatesStatus = "checked"
 		return
 	} else {
 		pendingPkgs, err := client.GetNodePendingUpdates(ctx, node.Node)
+		if err == nil && len(pendingPkgs) == 0 && packageListRefreshFailed(ctx, client, node.Node) {
+			modelNode.PendingUpdatesStatus = "unavailable"
+			modelNode.PendingUpdatesReason = pendingUpdatesRefreshFailed
+			m.mu.Lock()
+			if m.nodePendingUpdatesCache == nil {
+				m.nodePendingUpdatesCache = make(map[string]pendingUpdatesCache)
+			}
+			m.nodePendingUpdatesCache[nodeID] = pendingUpdatesCache{checkedAt: now, refreshFailed: true}
+			m.mu.Unlock()
+			return
+		}
 		if err == nil {
 			modelNode.PendingUpdates = len(pendingPkgs)
 			modelNode.PendingUpdatesCheckedAt = now
@@ -496,9 +519,33 @@ func (m *Monitor) applyNodePendingUpdates(ctx context.Context, instanceName stri
 	modelNode.PendingUpdates = cached.count
 	modelNode.PendingUpdatesCheckedAt = cached.checkedAt
 	modelNode.PendingUpdatesStatus = "unavailable"
-	if !cached.checkedAt.IsZero() {
+	if cached.refreshFailed {
+		modelNode.PendingUpdatesCheckedAt = time.Time{}
+	} else if !cached.checkedAt.IsZero() {
 		modelNode.PendingUpdatesStatus = "stale"
 	}
+}
+
+const pendingUpdatesRefreshFailed = "refresh_failed"
+
+type packageListRefreshReader interface {
+	PackageListRefreshFailed(context.Context, string) (bool, error)
+}
+
+// packageListRefreshFailed asks why Proxmox lists no updates. Listed updates
+// are real even from old lists, but an empty answer from lists that Proxmox
+// could not refresh doesn't show that none are waiting.
+func packageListRefreshFailed(ctx context.Context, client PVEClientInterface, node string) bool {
+	reader, ok := client.(packageListRefreshReader)
+	if !ok {
+		return false
+	}
+	failed, err := reader.PackageListRefreshFailed(ctx, node)
+	if err != nil {
+		log.Debug().Err(err).Str("node", node).Msg("Could not read the last package list refresh")
+		return false
+	}
+	return failed
 }
 
 func pendingUpdatesFailureReason(err error) string {

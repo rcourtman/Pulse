@@ -171,6 +171,7 @@ describe('dockerPageModel', () => {
   it('declares operator workflow tabs for Docker runtime inventory', () => {
     expect(DOCKER_TAB_SPECS.map((tab) => tab.id)).toEqual([
       'overview',
+      'updates',
       'applications',
       'images',
       'storage',
@@ -392,16 +393,24 @@ describe('dockerPageModel', () => {
     ]);
 
     expect(hasDockerSwarmInventory(hostOnlyModel)).toBe(false);
-    expect(getDockerPageTabSpecs(hostOnlyModel).map((tab) => tab.id)).toEqual(['overview']);
+    expect(getDockerPageTabSpecs(hostOnlyModel).map((tab) => tab.id)).toEqual([
+      'overview',
+      'updates',
+    ]);
     expect(getDockerPageTabSpecs(runtimeInventoryModel).map((tab) => tab.id)).toEqual([
       'overview',
+      'updates',
       'applications',
       'images',
       'storage',
       'networks',
     ]);
     expect(hasDockerSwarmInventory(swarmModel)).toBe(true);
-    expect(getDockerPageTabSpecs(swarmModel).map((tab) => tab.id)).toEqual(['overview', 'swarm']);
+    expect(getDockerPageTabSpecs(swarmModel).map((tab) => tab.id)).toEqual([
+      'overview',
+      'updates',
+      'swarm',
+    ]);
   });
 
   it('keeps workflow tabs evidence-gated when the active route loads a partial row model', () => {
@@ -416,7 +425,7 @@ describe('dockerPageModel', () => {
         'docker-network': 1,
         'docker-service': 1,
       }).map((tab) => tab.id),
-    ).toEqual(['overview', 'images', 'storage', 'networks', 'swarm']);
+    ).toEqual(['overview', 'updates', 'images', 'storage', 'networks', 'swarm']);
   });
 
   it('shows the Storage workflow tab when engine disk usage exists without volume rows', () => {
@@ -434,7 +443,11 @@ describe('dockerPageModel', () => {
       }),
     ]);
 
-    expect(getDockerPageTabSpecs(model).map((tab) => tab.id)).toEqual(['overview', 'storage']);
+    expect(getDockerPageTabSpecs(model).map((tab) => tab.id)).toEqual([
+      'overview',
+      'updates',
+      'storage',
+    ]);
   });
 
   it('detects engine storage usage only from populated disk-usage buckets', () => {

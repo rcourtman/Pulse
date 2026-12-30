@@ -14,9 +14,8 @@ describe('AlertDeliveryPausedCard', () => {
 
     expect(screen.getByRole('alert')).toBeTruthy();
     expect(screen.getByText('Notifications are paused')).toBeTruthy();
-    expect(screen.getByText(/none of them will be sent to the destinations below/i)).toBeTruthy();
-    // A passing test send is exactly what convinces users delivery works.
-    expect(screen.getByText(/Test messages bypass the pause/i)).toBeTruthy();
+    expect(screen.getByText('Pulse still detects alerts. Only test messages go out.')).toBeTruthy();
+    expect(screen.queryByText(/Notification delivery is turned off/)).toBeNull();
     expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -185,7 +186,7 @@ func TestMonitor_GetConfiguredHostIPs_Extra(t *testing.T) {
 		},
 	}
 
-	ips := m.getConfiguredHostIPs()
+	ips := m.discoveryConfigSnapshot().IPBlocklist
 	ipMap := make(map[string]bool)
 	for _, ip := range ips {
 		ipMap[ip] = true
@@ -507,13 +508,25 @@ type mockPVEClientExtra struct {
 
 type delayedGuestAgentClient struct {
 	mockPVEClientExtra
-	fsDelay time.Duration
+	mu           sync.Mutex
+	inFlight     int
+	releaseAfter int
+	release      chan struct{}
+	released     bool
 }
 
 func (m *delayedGuestAgentClient) GetVMFSInfo(ctx context.Context, node string, vmid int) ([]proxmox.VMFileSystem, error) {
-	if m.fsDelay > 0 {
+	if m.releaseAfter > 0 && m.release != nil {
+		m.mu.Lock()
+		m.inFlight++
+		if !m.released && m.inFlight >= m.releaseAfter {
+			m.released = true
+			close(m.release)
+		}
+		m.mu.Unlock()
+
 		select {
-		case <-time.After(m.fsDelay):
+		case <-m.release:
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
@@ -678,11 +691,11 @@ func TestPollVMsWithNodesCompletesDiskQueriesWithinPollBudget(t *testing.T) {
 
 	m := &Monitor{
 		state:                    models.NewState(),
-		guestAgentFSInfoTimeout:  250 * time.Millisecond,
+		guestAgentFSInfoTimeout:  2 * time.Second,
 		guestAgentRetries:        0,
-		guestAgentNetworkTimeout: 250 * time.Millisecond,
-		guestAgentOSInfoTimeout:  250 * time.Millisecond,
-		guestAgentVersionTimeout: 250 * time.Millisecond,
+		guestAgentNetworkTimeout: 2 * time.Second,
+		guestAgentOSInfoTimeout:  2 * time.Second,
+		guestAgentVersionTimeout: 2 * time.Second,
 		guestMetadataCache:       make(map[string]guestMetadataCacheEntry),
 		guestMetadataLimiter:     make(map[string]time.Time),
 		rateTracker:              NewRateTracker(),
@@ -712,10 +725,11 @@ func TestPollVMsWithNodesCompletesDiskQueriesWithinPollBudget(t *testing.T) {
 				{Mountpoint: "/", TotalBytes: 100 * 1024 * 1024 * 1024, UsedBytes: 40 * 1024 * 1024 * 1024, Type: "ext4", Disk: "/dev/vda"},
 			},
 		},
-		fsDelay: 60 * time.Millisecond,
+		releaseAfter: 3,
+		release:      make(chan struct{}),
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
 	m.pollVMsWithNodes(ctx, "pve1", "", false, client, []proxmox.Node{{Node: "node1", Status: "online"}}, map[string]string{"node1": "online"})

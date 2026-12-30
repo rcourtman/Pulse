@@ -347,7 +347,7 @@ func activationAfterRetainedResolution(activation, resolved time.Time) bool {
 	return activation.After(resolved)
 }
 
-func receiptDisposition(alert *alerts.Alert) (time.Time, bool, error) {
+func receiptDisposition(alert *alerts.Alert) (time.Time, error) {
 	var at time.Time
 	if value, exists := alert.Metadata[metadataResolvedAt]; exists {
 		switch value := value.(type) {
@@ -355,15 +355,15 @@ func receiptDisposition(alert *alerts.Alert) (time.Time, bool, error) {
 			var err error
 			at, err = time.Parse(time.RFC3339Nano, value)
 			if err != nil {
-				return at, false, err
+				return at, err
 			}
 		case time.Time:
 			at = value
 		default:
-			return at, false, fmt.Errorf("invalid retained notification resolution disposition")
+			return at, fmt.Errorf("invalid retained notification resolution disposition")
 		}
 	}
-	return at, false, nil
+	return at, nil
 }
 
 func updateAcknowledgedFirings(store notificationSettlementStore, id string, start time.Time, destination, epoch string, resolved *time.Time, recovered bool, maxOrder ...int64) error {
@@ -581,7 +581,7 @@ func (q *NotificationQueue) deferWithReasonUntil(row *QueuedNotification, claime
 	if err != nil {
 		return err
 	}
-	_, err = q.db.Exec(`UPDATE notification_queue SET status='pending',attempts=MAX(0,attempts-?),last_attempt=CASE WHEN ? THEN ? ELSE last_attempt END,last_error=?,next_retry_at=?,completed_at=NULL,operational_links=?,method=CASE WHEN ? AND method LIKE 'resolved-group%' THEN 'telegram-sized' ELSE method END WHERE id=? AND (status IN ('pending','sending') OR (? AND status IN ('cancelled','failed','dlq')))`, decrement, decrement, previousSeconds, message, retryAt.Unix(), string(encoded), message == webhookRateHoldMessage, row.ID, row.ProviderAcceptedAt != nil)
+	_, err = q.db.Exec(`UPDATE notification_queue SET status='pending',attempts=MAX(0,attempts-?),last_attempt=CASE WHEN ? THEN ? ELSE last_attempt END,last_error=?,next_retry_at=?,completed_at=NULL,operational_links=?,method=CASE WHEN ? AND method LIKE 'resolved-group%' THEN CASE WHEN type LIKE 'email%' THEN 'rate-held' ELSE 'telegram-sized' END ELSE method END WHERE id=? AND (status IN ('pending','sending') OR (? AND status IN ('cancelled','failed','dlq')))`, decrement, decrement, previousSeconds, message, retryAt.Unix(), string(encoded), message == webhookRateHoldMessage, row.ID, row.ProviderAcceptedAt != nil)
 	if err != nil {
 		return fmt.Errorf("defer notification settlement: %w", err)
 	}

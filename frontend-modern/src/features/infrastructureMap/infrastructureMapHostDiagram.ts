@@ -1,4 +1,9 @@
-import { estimateTextWidth, formatBytes, formatCompactSpeed } from '@/utils/format';
+import {
+  estimateTextWidth,
+  formatAbsoluteTime,
+  formatBytes,
+  formatCompactSpeed,
+} from '@/utils/format';
 import {
   drawPosterFooter,
   drawPosterHeader,
@@ -27,6 +32,7 @@ import {
   DIAGRAM_MAX_NETWORKS,
   formatMapLatency,
   formatMapLinkSpeed,
+  hostWorkloadLabel,
   type DiagramGroup,
   type DiagramHostFrame,
   type DiagramHostStack,
@@ -562,6 +568,7 @@ const buildHit = (
     dashed?: boolean;
     groupKey?: string;
     inspectTarget?: MapInspectTarget;
+    caption?: string;
     spiking?: boolean;
   } = {},
 ): MapHit => {
@@ -585,9 +592,7 @@ const buildHit = (
     id: tile.id,
     name: tile.name,
     meta: real
-      ? [mapHitMeta(tile.typeLabel, tile.status, tile.health), tile.caption]
-          .filter(Boolean)
-          .join(' · ')
+      ? mapHitMeta(tile, options.caption)
       : dashed
         ? tile.typeLabel
         : `${tile.name.replace('+', '')} ${tile.caption}`,
@@ -597,6 +602,7 @@ const buildHit = (
     ...(options.spiking ? { spiking: true } : {}),
     ...(tile.attentionReasons?.length ? { attentionReasons: tile.attentionReasons } : {}),
     ...(tile.attentionPill ? { attentionPill: tile.attentionPill } : {}),
+    ...(tile.lastSeenMs ? { lastSeenMs: tile.lastSeenMs } : {}),
     cpu: tile.cpu,
     memory: tile.memory,
     ...(tile.memoryMayIncludeCache ? { memoryMayIncludeCache: true } : {}),
@@ -997,6 +1003,7 @@ const drawHorizontalTile = (
     w,
     h: ROW_H,
     r: INNER_RADIUS,
+    iconCorner: { x: iconX + iconSize - 1, y: iconY + iconSize - 1 },
     hit: buildHit(tile, {
       dashed,
       groupKey: options.groupKey,
@@ -1402,11 +1409,17 @@ const drawStorageBar = (
     w,
     h: POOL_BAR_H,
     r: 5,
+    iconCorner: { x: x + 22, y: y + 23 },
     hit: buildHit(tile, { groupKey }),
   });
 };
 
 const hostSpecParts = (frame: DiagramHostFrame): string => {
+  if (frame.host.status === 'offline') {
+    return frame.host.lastSeenMs
+      ? `Last seen ${formatAbsoluteTime(frame.host.lastSeenMs)}`
+      : 'Last report unknown';
+  }
   const parts: string[] = [];
   if (frame.host.cpuCores !== undefined && frame.host.cpuCores > 0) {
     parts.push(`${frame.host.cpuCores}c`);
@@ -1423,6 +1436,14 @@ const hostSpecParts = (frame: DiagramHostFrame): string => {
     parts.push(frame.host.versionLabel);
   }
   return parts.join(' · ');
+};
+
+const hostGpuLabel = (host: DiagramTile): string => {
+  if (!host.gpuSummary) return '';
+  if (host.gpuUtilPercent !== undefined && host.gpuUtilPercent > 0) {
+    return `GPU ${Math.round(host.gpuUtilPercent)}%`;
+  }
+  return host.gpuTempC !== undefined ? `GPU ${Math.round(host.gpuTempC)}°C` : 'GPU';
 };
 
 const hostHeaderH = (density: MapLayoutOptions['density']): number =>
@@ -1651,6 +1672,11 @@ const sizeHostFrame = (
     (frame.host.health === 'attention' || frame.host.health === 'critical') && !busyText && !tempHot
       ? (frame.host.attentionPill ?? '')
       : '';
+  const gpuLabel = hostGpuLabel(frame.host);
+  // Compact cards write the OS and GPU on a second line. A detailed card may
+  // grow by its GPU label. Either way the label costs the name nothing.
+  const compactGpu = Boolean(gpuLabel) && density === 'marks';
+  const gpuW = gpuLabel && !compactGpu ? textWidth(gpuLabel, 9.5, 600) + 18 : 0;
   const rawHostBadge = !inCluster && !frame.clusterName ? (frame.host.platformBadge ?? '') : '';
   const hostBadgeText =
     rawHostBadge && !frame.host.name.toLowerCase().startsWith(rawHostBadge.toLowerCase())
@@ -1661,7 +1687,7 @@ const sizeHostFrame = (
     42 +
     textWidth(frame.host.name, 13, 600) +
     18 +
-    (hostBadgeText ? textWidth(hostBadgeText, 9.5, 500) + 18 : 0) +
+    (hostBadgeText && !compactGpu ? textWidth(hostBadgeText, 9.5, 500) + 18 : 0) +
     (!inCluster && frame.clusterName ? textWidth(`· ${frame.clusterName}`, 10.5, 400) + 10 : 0) +
     (countLabel ? Math.max(22, textWidth(countLabel, 10, 500) + 12) + 8 : 0) +
     (rateRaw ? textWidth(rateRaw, 11, 600) + 8 : 0) +
@@ -1670,7 +1696,8 @@ const sizeHostFrame = (
     (attentionPillText ? textWidth(attentionPillText, 11, 600) + 18 : 0) +
     (tempText
       ? textWidth(tempText, tempHot ? 9.5 : 10, tempHot ? 600 : 500) + (tempHot ? 18 : 8)
-      : 0);
+      : 0) +
+    gpuW;
 
   const meters = hostMetersOf(frame);
   const metersW = hostMetersWidth(meters);
@@ -1827,7 +1854,7 @@ const sizeHostFrame = (
     columns === 1
       ? Math.min(
           inner,
-          Math.min(HOST_ONE_COL_MAX_W, Math.max(baseRowW + CARD_PAD * 2, headerDesiredW)),
+          Math.min(HOST_ONE_COL_MAX_W + gpuW, Math.max(baseRowW + CARD_PAD * 2, headerDesiredW)),
         )
       : 0;
   const cardW = Math.min(inner, Math.max(rawBodyW + CARD_PAD * 2, minWForHeader));
@@ -2019,10 +2046,13 @@ const drawHostFrame = (
     });
   }
 
-  const row1IconY = isNamed ? y + 6 : y + 12;
-  const row1TextY = isNamed ? y + 17 : y + 24;
-  const row1DotY = isNamed ? y + 13 : y + 20;
-  const row1PillY = isNamed ? y + 5 : y + 11.5;
+  const gpuLabel = hostGpuLabel(frame.host);
+  const compactGpu = Boolean(gpuLabel) && !isNamed;
+  const twoLines = isNamed || compactGpu;
+  const row1IconY = twoLines ? y + 6 : y + 12;
+  const row1TextY = twoLines ? y + 17 : y + 24;
+  const row1DotY = twoLines ? y + 13 : y + 20;
+  const row1PillY = twoLines ? y + 5 : y + 11.5;
 
   const iconX = x + (hostTone ? 11 : 10);
   out.nodes.push({
@@ -2035,7 +2065,8 @@ const drawHostFrame = (
 
   const leftStart = iconX + 22;
   let rightCursor = x + w - 8;
-  const minNameReserve = Math.min(textWidth(frame.host.name, 13, 600), 56) + 16;
+  const nameW = textWidth(frame.host.name, 13, 600);
+  const minNameReserve = Math.min(nameW, 56) + 16;
 
   // 1. Clickable workload count pill (always placed at far right; excluded from host header hit)
   const liveRate =
@@ -2063,13 +2094,6 @@ const drawHostFrame = (
     !hostTempHot
       ? frame.host.attentionPill
       : undefined;
-  const gpuLabel = frame.host.gpuSummary
-    ? frame.host.gpuUtilPercent !== undefined && frame.host.gpuUtilPercent > 0
-      ? `GPU ${Math.round(frame.host.gpuUtilPercent)}%`
-      : frame.host.gpuTempC !== undefined
-        ? `GPU ${Math.round(frame.host.gpuTempC)}°C`
-        : 'GPU'
-    : undefined;
   const tempReserveW =
     frame.host.temperatureC !== undefined && Number.isFinite(frame.host.temperatureC)
       ? textWidth(`${Math.round(frame.host.temperatureC)}°C`, 10, 500) +
@@ -2081,7 +2105,12 @@ const drawHostFrame = (
     (downText ? textWidth(downText, 11, 600) + 16 : 0) +
     (attentionPillText ? textWidth(attentionPillText, 11, 600) + 16 : 0) +
     tempReserveW +
-    (gpuLabel ? textWidth(gpuLabel, 9.5, 600) + 16 : 0);
+    (gpuLabel && !compactGpu ? textWidth(gpuLabel, 9.5, 600) + 16 : 0);
+
+  // Beside a GPU label the word in `4 guests` gives way before the name does.
+  // The 20 is the status dot and the gaps around it.
+  // A live rate would take that room instead, so then the word stays.
+  const countNameReserve = gpuLabel && !liveRate ? nameW + 20 : minNameReserve;
 
   let hitW = w;
   if (frame.totalCount > 0) {
@@ -2090,7 +2119,9 @@ const drawHostFrame = (
     const compactLabel = String(frame.totalCount);
     const compactPillW = Math.max(22, textWidth(compactLabel, 10, 500) + 12);
     const useFull =
-      isNamed && w >= 230 && rightCursor - fullPillW - priorityRightW > leftStart + minNameReserve;
+      isNamed &&
+      w >= 230 &&
+      rightCursor - fullPillW - priorityRightW > leftStart + countNameReserve;
     const countLabel = useFull ? fullLabel : compactLabel;
     const pillW = useFull ? fullPillW : compactPillW;
     const pillH = 17;
@@ -2295,7 +2326,7 @@ const drawHostFrame = (
   }
 
   // 6. Inline host GPU pill when host GPU sensors are reported
-  if (gpuLabel) {
+  if (gpuLabel && !compactGpu) {
     const gpuW = textWidth(gpuLabel, 9.5, 600) + 10;
     const gpuH = 16;
     if (rightCursor - gpuW > leftStart + minNameReserve) {
@@ -2332,8 +2363,9 @@ const drawHostFrame = (
     rawHostBadge && !frame.host.name.toLowerCase().startsWith(rawHostBadge.toLowerCase())
       ? rawHostBadge
       : undefined;
+  // Beside a GPU label the badge takes only the room the name leaves.
   const badgeReserve =
-    hostBadgeText && leftRoom >= 110 ? textWidth(hostBadgeText, 9.5, 500) + 18 : 0;
+    hostBadgeText && !gpuLabel && leftRoom >= 110 ? textWidth(hostBadgeText, 9.5, 500) + 18 : 0;
   const fittedHostName = fitMapName(
     frame.host.name,
     Math.max(32, leftRoom - 14 - badgeReserve),
@@ -2361,7 +2393,7 @@ const drawHostFrame = (
     health: frame.host.health,
   });
 
-  if (hostBadgeText) {
+  if (hostBadgeText && !compactGpu) {
     const badgeStart = dotX + 9;
     const badgeW = textWidth(hostBadgeText, 9.5, 500) + 10;
     const badgeH = 16;
@@ -2403,6 +2435,30 @@ const drawHostFrame = (
         fill: 'muted',
       });
     }
+  }
+
+  // Row 2 (compact GPU hosts): the OS and the GPU, clear of the name
+  if (compactGpu) {
+    if (hostBadgeText) {
+      out.nodes.push({
+        kind: 'text',
+        x: leftStart,
+        y: y + 33,
+        text: hostBadgeText,
+        size: 10,
+        weight: 400,
+        fill: 'muted',
+      });
+    }
+    out.nodes.push({
+      kind: 'text',
+      x: leftStart + (hostBadgeText ? textWidth(hostBadgeText, 10, 400) + 4 : 0),
+      y: y + 33,
+      text: gpuLabel,
+      size: 10,
+      weight: 600,
+      fill: 'accent',
+    });
   }
 
   // Row 2 (names mode): hardware specs on the left, live CPU & MEM micro-meters on the right
@@ -2514,9 +2570,12 @@ const drawHostFrame = (
     x,
     y,
     w: hitW,
+    artworkWidth: w,
+    iconCorner: { x: iconX + 16, y: row1IconY + 16 },
     h: headerH,
     r: CARD_RADIUS,
     hit: buildHit(frame.host, {
+      caption: frame.allTiles.length > 0 ? hostWorkloadLabel(frame) : '',
       inspectTarget: { kind: 'group', groupKey: `host:${frame.id}` },
     }),
   });
@@ -4286,6 +4345,10 @@ function placeHostDiagram(
     }
   }
 
+  // Leave room for the focus outline even if the map ends at an empty host header.
+  if (!options.header && placedUnits.length) {
+    lastBottom = Math.max(lastBottom, hostsBottom + GUTTER / 2);
+  }
   const height = drawPosterFooter(out, options.header, margin, width, lastBottom);
   return {
     width,

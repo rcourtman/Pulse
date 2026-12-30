@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"net"
 	"net/http"
 	"net/url"
@@ -389,108 +388,6 @@ func licensePurchaseActivationRedirectPath(feature, purchaseResult string) strin
 		return "/settings/system/billing/plan"
 	}
 	return "/settings/system/billing/plan?" + encoded
-}
-
-func writeLicensePurchaseActivationFailurePage(
-	w http.ResponseWriter,
-	statusCode int,
-	feature string,
-	purchaseResult string,
-	message string,
-) {
-	if statusCode < http.StatusBadRequest {
-		statusCode = http.StatusBadRequest
-	}
-	redirectPath := licensePurchaseActivationRedirectPath(feature, purchaseResult)
-	escapedMessage := html.EscapeString(strings.TrimSpace(message))
-	if escapedMessage == "" {
-		escapedMessage = "Purchase activation could not be completed."
-	}
-	escapedLink := html.EscapeString(redirectPath)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(statusCode)
-	_, _ = fmt.Fprintf(
-		w,
-		"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Plan activation</title></head><body><main style=\"max-width:32rem;margin:3rem auto;padding:0 1rem;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif\"><h1 style=\"margin-bottom:0.5rem\">Plan activation needs attention</h1><p id=\"purchase-return-status\" style=\"margin-bottom:1rem\">%s</p><p><a href=\"%s\">Open Plans</a></p></main><script>(function(){var redirectPath=%q;var statusEl=document.getElementById('purchase-return-status');var redirectedOriginalTab=false;try{if(window.opener&&!window.opener.closed){redirectedOriginalTab=true;window.opener.postMessage({type:'pulse-license-purchase-return',redirectPath:redirectPath,result:%q},window.location.origin);window.opener.location.assign(redirectPath);}}catch(_){redirectedOriginalTab=false;}if(redirectedOriginalTab){setTimeout(function(){try{window.close();}catch(_){ }if(statusEl){statusEl.textContent='The Plans page has been reopened in the original tab. You can close this window if it stays open.';}},75);return;}if(statusEl){statusEl.textContent='Returning to Plans.';}setTimeout(function(){window.location.replace(redirectPath);},150);}());</script></body></html>",
-		escapedMessage,
-		escapedLink,
-		redirectPath,
-		strings.TrimSpace(purchaseResult),
-	)
-}
-
-func writeLicensePurchaseStartFailurePage(
-	w http.ResponseWriter,
-	statusCode int,
-	feature string,
-	message string,
-) {
-	if statusCode < http.StatusBadRequest {
-		statusCode = http.StatusBadRequest
-	}
-	redirectPath := licensePurchaseActivationRedirectPath(feature, selfHostedBillingPurchaseUnavailable)
-	escapedMessage := html.EscapeString(strings.TrimSpace(message))
-	if escapedMessage == "" {
-		escapedMessage = "Pulse could not open Pulse Account right now."
-	}
-	escapedLink := html.EscapeString(redirectPath)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(statusCode)
-	_, _ = fmt.Fprintf(
-		w,
-		"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Pulse Account unavailable</title></head><body><main style=\"max-width:32rem;margin:3rem auto;padding:0 1rem;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif\"><h1 style=\"margin-bottom:0.5rem\">Pulse Account unavailable</h1><p id=\"purchase-start-status\" style=\"margin-bottom:1rem\">%s</p><p><a href=\"%s\">Return to Plans</a></p></main><script>(function(){var redirectPath=%q;var statusEl=document.getElementById('purchase-start-status');var redirectedOriginalTab=false;try{if(window.opener&&!window.opener.closed){redirectedOriginalTab=true;window.opener.postMessage({type:'pulse-license-purchase-start-unavailable',redirectPath:redirectPath,result:%q},window.location.origin);window.opener.location.assign(redirectPath);}}catch(_){redirectedOriginalTab=false;}if(redirectedOriginalTab){setTimeout(function(){try{window.close();}catch(_){ }if(statusEl){statusEl.textContent='The Plans page has been reopened in the original tab. You can close this window if it stays open.';}},75);return;}if(statusEl){statusEl.textContent='Returning to Plans.';}setTimeout(function(){window.location.replace(redirectPath);},150);}());</script></body></html>",
-		escapedMessage,
-		escapedLink,
-		redirectPath,
-		selfHostedBillingPurchaseUnavailable,
-	)
-}
-
-func writeLicensePurchaseActivationSuccessPage(w http.ResponseWriter, feature string) {
-	redirectPath := licensePurchaseActivationRedirectPath(feature, selfHostedBillingPurchaseActivated)
-	escapedLink := html.EscapeString(redirectPath)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_, _ = fmt.Fprintf(
-		w,
-		"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Plan activated</title></head><body><main style=\"max-width:32rem;margin:3rem auto;padding:0 1rem;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif\"><h1 style=\"margin-bottom:0.5rem\">Plan activated</h1><p id=\"purchase-return-status\" style=\"margin-bottom:1rem\">Pulse is refreshing Plans in the original tab.</p><p><a href=\"%s\">Return to Plans</a></p></main><script>(function(){var redirectPath=%q;var statusEl=document.getElementById('purchase-return-status');var redirectedOriginalTab=false;try{if(window.opener&&!window.opener.closed){redirectedOriginalTab=true;window.opener.postMessage({type:'pulse-license-purchase-activated',redirectPath:redirectPath},window.location.origin);window.opener.location.assign(redirectPath);}}catch(_){redirectedOriginalTab=false;}if(redirectedOriginalTab){setTimeout(function(){try{window.close();}catch(_){ }if(statusEl){statusEl.textContent='Your plan is ready. You can close this tab if it stays open.';}},75);return;}if(statusEl){statusEl.textContent='Your plan is ready. Returning to Plans.';}setTimeout(function(){window.location.replace(redirectPath);},75);}());</script></body></html>",
-		escapedLink,
-		redirectPath,
-	)
-}
-
-func writeLicensePurchaseActivationContinuePage(
-	w http.ResponseWriter,
-	sessionID string,
-	portalHandoffID string,
-	feature string,
-	returnToken string,
-) {
-	escapedFeature := html.EscapeString(feature)
-	escapedReturnToken := html.EscapeString(returnToken)
-	escapedSessionID := html.EscapeString(sessionID)
-	escapedPortalHandoffID := html.EscapeString(strings.TrimSpace(portalHandoffID))
-	featureInput := ""
-	if strings.TrimSpace(feature) != "" {
-		featureInput = fmt.Sprintf("<input type=\"hidden\" name=\"feature\" value=\"%s\">", escapedFeature)
-	}
-	portalHandoffInput := ""
-	if strings.TrimSpace(portalHandoffID) != "" {
-		portalHandoffInput = fmt.Sprintf("<input type=\"hidden\" name=\"%s\" value=\"%s\">", pulseAccountPortalHandoffIDField, escapedPortalHandoffID)
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_, _ = fmt.Fprintf(
-		w,
-		"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Finalizing plan upgrade</title></head><body><main style=\"max-width:32rem;margin:3rem auto;padding:0 1rem;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif\"><h1 style=\"margin-bottom:0.5rem\">Finalizing plan upgrade</h1><p id=\"purchase-activation-continue-status\" style=\"margin-bottom:1rem\">Pulse is securely finalizing the completed checkout.</p><form id=\"purchase-activation-continue-form\" method=\"POST\" action=\"%s\"><input type=\"hidden\" name=\"%s\" value=\"%s\"><input type=\"hidden\" name=\"%s\" value=\"%s\">%s%s<button type=\"submit\">Continue to Plans</button></form></main><script>(function(){var form=document.getElementById('purchase-activation-continue-form');var statusEl=document.getElementById('purchase-activation-continue-status');if(statusEl){statusEl.textContent='Pulse is finishing the upgrade and returning you to Plans.';}if(form&&typeof form.submit==='function'){setTimeout(function(){form.submit();},50);}}());</script></body></html>",
-		licensePurchaseActivationPath,
-		licensePurchaseSessionIDField,
-		escapedSessionID,
-		licensePurchaseReturnTokenField,
-		escapedReturnToken,
-		featureInput,
-		portalHandoffInput,
-	)
 }
 
 func (h *LicenseHandlers) verifiedPurchaseReturnClaims(
@@ -1297,7 +1194,7 @@ func (h *LicenseHandlers) HandleCheckoutStart(w http.ResponseWriter, r *http.Req
 		r.URL.Query().Get(pulseAccountPortalFeatureQueryParam),
 	)
 	writeUnavailable := func(statusCode int, message string) {
-		writeLicensePurchaseStartFailurePage(w, statusCode, feature, message)
+		writeLicensePurchaseStartFailurePage(w, r, statusCode, feature, message)
 	}
 
 	successURL, cancelURL, purchaseReturnJTI, failure := h.purchaseHandoffTargets(r, feature)
@@ -1431,19 +1328,19 @@ func (h *LicenseHandlers) HandleCheckoutActivation(w http.ResponseWriter, r *htt
 		feature := normalizeSelfHostedPurchaseFeature(r.URL.Query().Get("feature"))
 		returnToken := strings.TrimSpace(r.URL.Query().Get(licensePurchaseReturnTokenField))
 		if returnToken == "" || sessionID == "" {
-			writeLicensePurchaseActivationFailurePage(w, http.StatusBadRequest, feature, selfHostedBillingPurchaseExpired, "Purchase activation link expired or is missing required state. Reopen the upgrade flow from Plans in Pulse.")
+			writeLicensePurchaseActivationFailurePage(w, r, http.StatusBadRequest, feature, selfHostedBillingPurchaseExpired, "Purchase activation link expired or is missing required state.")
 			return
 		}
 		claims, err := h.verifiedPurchaseReturnClaims(r, returnToken)
 		if err != nil {
 			log.Warn().Err(err).Msg("Purchase return token verification failed during GET bridge")
-			writeLicensePurchaseActivationFailurePage(w, http.StatusBadRequest, feature, selfHostedBillingPurchaseExpired, "Purchase activation link expired or is invalid. Reopen the upgrade flow from Plans in Pulse.")
+			writeLicensePurchaseActivationFailurePage(w, r, http.StatusBadRequest, feature, selfHostedBillingPurchaseExpired, "Purchase activation link expired or is invalid.")
 			return
 		}
 		if claims != nil && strings.TrimSpace(claims.Feature) != "" {
 			feature = normalizeSelfHostedPurchaseFeature(claims.Feature)
 		}
-		writeLicensePurchaseActivationContinuePage(w, sessionID, portalHandoffID, feature, returnToken)
+		writeLicensePurchaseActivationContinuePage(w, r, sessionID, portalHandoffID, feature, returnToken)
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -1452,7 +1349,7 @@ func (h *LicenseHandlers) HandleCheckoutActivation(w http.ResponseWriter, r *htt
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxLicensePurchaseActivationRequestBytes)
 	if err := r.ParseForm(); err != nil {
-		writeLicensePurchaseActivationFailurePage(w, http.StatusBadRequest, "", selfHostedBillingPurchaseFailed, "Purchase activation request was invalid.")
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusBadRequest, "", selfHostedBillingPurchaseFailed, "Purchase activation request was invalid.")
 		return
 	}
 
@@ -1461,32 +1358,32 @@ func (h *LicenseHandlers) HandleCheckoutActivation(w http.ResponseWriter, r *htt
 	feature := normalizeSelfHostedPurchaseFeature(r.FormValue("feature"))
 	returnToken := strings.TrimSpace(r.FormValue(licensePurchaseReturnTokenField))
 	if returnToken == "" {
-		writeLicensePurchaseActivationFailurePage(w, http.StatusBadRequest, feature, selfHostedBillingPurchaseExpired, "Purchase activation link expired or is missing required state. Reopen the upgrade flow from Plans in Pulse.")
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusBadRequest, feature, selfHostedBillingPurchaseExpired, "Purchase activation link expired or is missing required state.")
 		return
 	}
 
 	claims, err := h.verifiedPurchaseReturnClaims(r, returnToken)
 	if err != nil {
 		log.Warn().Err(err).Msg("Purchase return token verification failed")
-		writeLicensePurchaseActivationFailurePage(w, http.StatusBadRequest, feature, selfHostedBillingPurchaseExpired, "Purchase activation link expired or is invalid. Reopen the upgrade flow from Plans in Pulse.")
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusBadRequest, feature, selfHostedBillingPurchaseExpired, "Purchase activation link expired or is invalid.")
 		return
 	}
 	if claims != nil && strings.TrimSpace(claims.Feature) != "" {
 		normalizedClaimsFeature := normalizeSelfHostedPurchaseFeature(claims.Feature)
 		if feature != "" && feature != normalizedClaimsFeature {
-			writeLicensePurchaseActivationFailurePage(w, http.StatusBadRequest, normalizedClaimsFeature, selfHostedBillingPurchaseExpired, "Purchase activation state did not match the completed upgrade flow.")
+			writeLicensePurchaseActivationFailurePage(w, r, http.StatusBadRequest, normalizedClaimsFeature, selfHostedBillingPurchaseExpired, "Purchase activation state did not match the completed upgrade flow.")
 			return
 		}
 		feature = normalizedClaimsFeature
 	}
 	if sessionID == "" {
-		writeLicensePurchaseActivationFailurePage(w, http.StatusBadRequest, feature, selfHostedBillingPurchaseFailed, "Purchase activation requires a completed checkout session.")
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusBadRequest, feature, selfHostedBillingPurchaseFailed, "Purchase activation requires a completed checkout session.")
 		return
 	}
 
 	lsClient := newLicenseServerClientFromLicensing("")
 	if lsClient == nil {
-		writeLicensePurchaseActivationFailurePage(w, http.StatusServiceUnavailable, feature, selfHostedBillingPurchaseFailed, "Pulse could not contact the commercial activation service.")
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusServiceUnavailable, feature, selfHostedBillingPurchaseFailed, "Pulse could not contact the commercial activation service.")
 		return
 	}
 
@@ -1498,7 +1395,7 @@ func (h *LicenseHandlers) HandleCheckoutActivation(w http.ResponseWriter, r *htt
 	checkoutResult, err := lsClient.GetCheckoutSessionResult(ctx, sessionID)
 	if err != nil {
 		log.Warn().Err(err).Str("checkout_session_id", sessionID).Msg("Failed to resolve checkout session during purchase activation")
-		writeLicensePurchaseActivationFailurePage(w, http.StatusBadGateway, feature, selfHostedBillingPurchaseFailed, "Pulse could not confirm the completed checkout yet. Please try again in a moment.")
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusBadGateway, feature, selfHostedBillingPurchaseFailed, "Pulse could not confirm the completed checkout yet. Please try again in a moment.")
 		return
 	}
 
@@ -1507,7 +1404,7 @@ func (h *LicenseHandlers) HandleCheckoutActivation(w http.ResponseWriter, r *htt
 		if checkoutResult != nil && strings.TrimSpace(checkoutResult.Message) != "" {
 			message = strings.TrimSpace(checkoutResult.Message)
 		}
-		writeLicensePurchaseActivationFailurePage(w, http.StatusConflict, feature, selfHostedBillingPurchaseFailed, message)
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusConflict, feature, selfHostedBillingPurchaseFailed, message)
 		return
 	}
 	expectedPurchaseReturnJTI := ""
@@ -1529,7 +1426,7 @@ func (h *LicenseHandlers) HandleCheckoutActivation(w http.ResponseWriter, r *htt
 				Str("expected_portal_handoff_id", portalHandoffID).
 				Str("resolved_portal_handoff_id", resolvedPortalHandoffID).
 				Msg("Rejected checkout activation due to portal handoff binding mismatch")
-			writeLicensePurchaseActivationFailurePage(w, http.StatusConflict, feature, selfHostedBillingPurchaseExpired, "Purchase activation state did not match the completed upgrade flow. Reopen the upgrade flow from Plans in Pulse.")
+			writeLicensePurchaseActivationFailurePage(w, r, http.StatusConflict, feature, selfHostedBillingPurchaseExpired, "Purchase activation state did not match the completed upgrade flow.")
 			return
 		}
 	} else {
@@ -1539,7 +1436,7 @@ func (h *LicenseHandlers) HandleCheckoutActivation(w http.ResponseWriter, r *htt
 		log.Warn().
 			Str("checkout_session_id", sessionID).
 			Msg("Rejected checkout activation without canonical portal handoff binding")
-		writeLicensePurchaseActivationFailurePage(w, http.StatusConflict, feature, selfHostedBillingPurchaseExpired, "Purchase activation state did not match the completed upgrade flow. Reopen the upgrade flow from Plans in Pulse.")
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusConflict, feature, selfHostedBillingPurchaseExpired, "Purchase activation state did not match the completed upgrade flow.")
 		return
 	}
 	if expectedPurchaseReturnJTI == "" || resolvedPurchaseReturnJTI == "" || expectedPurchaseReturnJTI != resolvedPurchaseReturnJTI {
@@ -1548,19 +1445,19 @@ func (h *LicenseHandlers) HandleCheckoutActivation(w http.ResponseWriter, r *htt
 			Str("expected_purchase_return_jti", expectedPurchaseReturnJTI).
 			Str("resolved_purchase_return_jti", resolvedPurchaseReturnJTI).
 			Msg("Rejected checkout activation due to purchase return binding mismatch")
-		writeLicensePurchaseActivationFailurePage(w, http.StatusConflict, feature, selfHostedBillingPurchaseExpired, "Purchase activation state did not match the completed upgrade flow. Reopen the upgrade flow from Plans in Pulse.")
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusConflict, feature, selfHostedBillingPurchaseExpired, "Purchase activation state did not match the completed upgrade flow.")
 		return
 	}
 
 	activationKey := strings.TrimSpace(checkoutResult.ActivationKey)
 	if activationKey == "" {
-		writeLicensePurchaseActivationFailurePage(w, http.StatusBadGateway, feature, selfHostedBillingPurchaseFailed, "The completed checkout did not return an activation key.")
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusBadGateway, feature, selfHostedBillingPurchaseFailed, "The completed checkout did not return an activation key.")
 		return
 	}
 
 	redemptionStore := h.purchaseReturnRedemptionStore()
 	if redemptionStore == nil {
-		writeLicensePurchaseActivationFailurePage(w, http.StatusServiceUnavailable, feature, selfHostedBillingPurchaseFailed, "Pulse could not verify the purchase activation state for this checkout.")
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusServiceUnavailable, feature, selfHostedBillingPurchaseFailed, "Pulse could not verify the purchase activation state for this checkout.")
 		return
 	}
 	expiresAt := time.Now().UTC().Add(2 * time.Hour)
@@ -1577,22 +1474,22 @@ func (h *LicenseHandlers) HandleCheckoutActivation(w http.ResponseWriter, r *htt
 	})
 	if err != nil {
 		log.Error().Err(err).Str("portal_handoff_id", portalHandoffID).Msg("Purchase activation redemption-store failure")
-		writeLicensePurchaseActivationFailurePage(w, http.StatusServiceUnavailable, feature, selfHostedBillingPurchaseFailed, "Pulse could not verify the purchase activation state for this checkout.")
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusServiceUnavailable, feature, selfHostedBillingPurchaseFailed, "Pulse could not verify the purchase activation state for this checkout.")
 		return
 	}
 	switch redemptionDecision {
 	case purchaseReturnRedemptionDecisionAlreadyActivated:
-		writeLicensePurchaseActivationFailurePage(w, http.StatusConflict, feature, selfHostedBillingPurchaseActivated, "This completed purchase was already returned to Plans. Reopen Plans if you need to confirm the current entitlement.")
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusConflict, feature, selfHostedBillingPurchaseActivated, "This completed purchase was already returned to Plans. Reopen Plans if you need to confirm the current entitlement.")
 		return
 	case purchaseReturnRedemptionDecisionInProgress:
-		writeLicensePurchaseActivationFailurePage(w, http.StatusConflict, feature, selfHostedBillingPurchaseFailed, "Pulse is already finalizing this completed purchase. Reopen Plans in a moment if this tab does not close automatically.")
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusConflict, feature, selfHostedBillingPurchaseFailed, "Pulse is already finalizing this completed purchase. Reopen Plans in a moment if this tab does not close automatically.")
 		return
 	case purchaseReturnRedemptionDecisionConflict:
 		log.Warn().
 			Str("checkout_session_id", sessionID).
 			Str("portal_handoff_id", portalHandoffID).
 			Msg("Rejected checkout activation due to local redemption binding conflict")
-		writeLicensePurchaseActivationFailurePage(w, http.StatusConflict, feature, selfHostedBillingPurchaseExpired, "Purchase activation state did not match the completed upgrade flow. Reopen the upgrade flow from Plans in Pulse.")
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusConflict, feature, selfHostedBillingPurchaseExpired, "Purchase activation state did not match the completed upgrade flow.")
 		return
 	}
 	recordFailure := func(reason string, activationErr error) {
@@ -1622,16 +1519,16 @@ func (h *LicenseHandlers) HandleCheckoutActivation(w http.ResponseWriter, r *htt
 	if _, err := h.activateLicenseKey(ctx, activationKey); err != nil {
 		recordFailure("license_activation_failed", err)
 		log.Warn().Err(err).Str("checkout_session_id", sessionID).Msg("Failed to activate completed checkout locally")
-		writeLicensePurchaseActivationFailurePage(w, http.StatusBadRequest, feature, selfHostedBillingPurchaseFailed, userFriendlyActivationError(err))
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusBadRequest, feature, selfHostedBillingPurchaseFailed, userFriendlyActivationError(err))
 		return
 	}
 	if err := redemptionStore.markActivated(portalHandoffID, expectedPurchaseReturnJTI, strings.TrimSpace(checkoutResult.LicenseID), strings.TrimSpace(checkoutResult.ActivationKeyPrefix)); err != nil {
 		log.Error().Err(err).Str("portal_handoff_id", portalHandoffID).Str("checkout_session_id", sessionID).Msg("Failed to finalize purchase activation redemption record")
-		writeLicensePurchaseActivationFailurePage(w, http.StatusServiceUnavailable, feature, selfHostedBillingPurchaseFailed, "Pulse activated the license but could not finalize the local purchase record. Reopen billing to confirm the current entitlement.")
+		writeLicensePurchaseActivationFailurePage(w, r, http.StatusServiceUnavailable, feature, selfHostedBillingPurchaseFailed, "Pulse activated the license but could not finalize the local purchase record. Reopen billing to confirm the current entitlement.")
 		return
 	}
 
-	writeLicensePurchaseActivationSuccessPage(w, feature)
+	writeLicensePurchaseActivationSuccessPage(w, r, feature)
 }
 
 // HandleClearLicense handles POST /api/license/clear

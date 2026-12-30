@@ -1,6 +1,7 @@
 package monitoring
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 	"time"
@@ -94,36 +95,6 @@ func TestTimePtr_Independence(t *testing.T) {
 		// This test is really about ensuring the copy is made -
 		// Go's time.Time is a value type, so this always passes.
 		t.Error("pointer should be independent of source")
-	}
-}
-
-// --- clampUint64ToInt64 ---
-
-func TestClampUint64ToInt64_Normal(t *testing.T) {
-	t.Parallel()
-	if got := clampUint64ToInt64(42); got != 42 {
-		t.Errorf("expected 42, got %d", got)
-	}
-}
-
-func TestClampUint64ToInt64_MaxInt64(t *testing.T) {
-	t.Parallel()
-	if got := clampUint64ToInt64(uint64(math.MaxInt64)); got != math.MaxInt64 {
-		t.Errorf("expected MaxInt64, got %d", got)
-	}
-}
-
-func TestClampUint64ToInt64_Overflow(t *testing.T) {
-	t.Parallel()
-	if got := clampUint64ToInt64(uint64(math.MaxInt64) + 1); got != math.MaxInt64 {
-		t.Errorf("overflow should clamp to MaxInt64, got %d", got)
-	}
-}
-
-func TestClampUint64ToInt64_MaxUint64(t *testing.T) {
-	t.Parallel()
-	if got := clampUint64ToInt64(math.MaxUint64); got != math.MaxInt64 {
-		t.Errorf("MaxUint64 should clamp to MaxInt64, got %d", got)
 	}
 }
 
@@ -591,6 +562,20 @@ func TestConvertAgentCephToGlobalCluster_BasicFields(t *testing.T) {
 	}
 	if result.Source != models.CephClusterSourceHostAgent {
 		t.Errorf("expected host-agent source, got %q", result.Source)
+	}
+}
+
+func TestConvertAgentCephToGlobalCluster_PoolStoredBytes(t *testing.T) {
+	t.Parallel()
+	var ceph agentshost.CephCluster
+	if err := json.Unmarshal([]byte(`{"fsid":"f","pools":[
+		{"id":2,"name":"vm","storedBytes":1000,"bytesUsed":3000,"bytesAvailable":3000,"percentUsed":25},
+		{"id":3,"name":"older-agent","bytesUsed":3000,"bytesAvailable":3000,"percentUsed":25}]}`), &ceph); err != nil {
+		t.Fatal(err)
+	}
+	pools := convertAgentCephToGlobalCluster(&ceph, "server1", "host-1", time.Now()).Pools
+	if pools[0].StoredBytes != 1000 || pools[1].StoredBytes != 3000 {
+		t.Fatalf("stored bytes = %d and %d, want 1000 and 3000", pools[0].StoredBytes, pools[1].StoredBytes)
 	}
 }
 

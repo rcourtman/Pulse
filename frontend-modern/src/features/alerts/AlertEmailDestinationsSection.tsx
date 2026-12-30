@@ -1,4 +1,4 @@
-import { Show, createSignal, createUniqueId } from 'solid-js';
+import { Show, createEffect, createSignal, createUniqueId } from 'solid-js';
 
 import { EmailProviderSelect } from '@/components/Alerts/EmailProviderSelect';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
@@ -7,7 +7,6 @@ import type { UIEmailConfig } from './types';
 import { AlertDestinationOffSummary } from './AlertDestinationOffSummary';
 import {
   ALERT_DESTINATIONS_EMAIL_OFF_MESSAGE,
-  ALERT_DESTINATIONS_EMAIL_PANEL_DESCRIPTION,
   ALERT_DESTINATIONS_EMAIL_PANEL_TITLE,
   getAlertDestinationsStatusLabel,
   type AlertDestinationTestResult,
@@ -22,6 +21,7 @@ interface AlertEmailDestinationsSectionProps {
   testResult?: AlertDestinationTestResult | null;
   onDismissTestResult?: () => void;
   canWrite?: boolean;
+  revealRequest?: number;
 }
 
 export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSectionProps) {
@@ -29,6 +29,9 @@ export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSecti
   const titleId = `alert-email-destinations-${createUniqueId()}-title`;
   const [showSettings, setShowSettings] = createSignal(false);
   let settingsRegion: HTMLDivElement | undefined;
+  createEffect(() => {
+    if (props.revealRequest) setShowSettings(true);
+  });
   // The summary's button unmounts as the form renders, so hand keyboard focus
   // to the first revealed control instead of dropping it on the document.
   const revealSettings = () => {
@@ -41,7 +44,6 @@ export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSecti
       id="email-notifications"
       titleId={titleId}
       title={ALERT_DESTINATIONS_EMAIL_PANEL_TITLE}
-      description={ALERT_DESTINATIONS_EMAIL_PANEL_DESCRIPTION}
       action={
         <Toggle
           checked={props.config.enabled}

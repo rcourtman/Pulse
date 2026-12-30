@@ -3,15 +3,21 @@
 This guide covers moving from Pulse v5 to v6, and what changes when you do. For
 updates within v6, use [Updating Pulse](AUTO_UPDATE.md).
 
-Choose an actually [published software release](https://github.com/rcourtman/Pulse/releases),
-not a draft, source tag or Helm-chart asset. The notes for every release are on
-that page. Keep the existing runtime edition: public Community downloads do not
-replace a private Pro build.
+On **v5.1.36**, **Check Now** checks the 5.1.x releases. You can see both
+**Up to date** and **Pulse v6 is available**. The **Upgrade guide** link
+opens this page. To move to v6, [back up your installation](#before-you-upgrade)
+and follow the [steps for your deployment](#upgrade-paths). You do not need
+to uninstall Pulse or set it up again.
 
-For the current v6 beta packet, see:
+Choose a [published software release](https://github.com/rcourtman/Pulse/releases)
+and check its release notes. Skip drafts, source tags and Helm-chart assets.
+Keep the existing runtime edition. Private Pro installations need the matching
+private build.
 
-- `docs/releases/RELEASE_NOTES_v6.12.0-beta.2.md`
-- `docs/releases/V6_CHANGELOG_v6.12.0-beta.2.md`
+For the current v6 release candidate packet, see:
+
+- `docs/releases/RELEASE_NOTES_v6.12.0-rc.3.md`
+- `docs/releases/V6_CHANGELOG_v6.12.0-rc.3.md`
 
 For the current stable v6 packet, see:
 
@@ -38,17 +44,20 @@ historical choice is not a safe downgrade procedure for a current installation.
   before restoring paused monitoring. If you reboot a host that runs Pulse
   itself, an active `resource_and_descendants` maintenance window keeps startup
   alerts suppressed for the Proxmox VE, PBS and Docker resources it covers.
-- Open **Settings → System → Updates** and review the upgrade checks on the
-  update plan (`GET /api/updates/plan`). Besides the server update path and
-  agent continuity, Pulse checks:
+- On versions with upgrade checks, open **Settings → System → Updates**
+  and review the update plan (`GET /api/updates/plan`). **v5.1.36 does not
+  show these checks**. Before leaving v5, verify the data location, agent
+  access and update source yourself. Newer versions check the server update
+  path, agent continuity and the following items.
   - `agent-migration-security`: warns when v5 or legacy agents still need a
     first-hop automatic migration. Keep that first update on HTTPS or a trusted
     local network, because v6 signature and self-test checks apply only after it.
   - `agent-token-scopes`: blocks the update when registered agents have no loaded
     `agent:report` token, or when all of those tokens have expired. It warns when
     any expires within 14 days.
-  - `container-data-persistence` (Docker only): warns when `/proc/self/mountinfo`
-    shows the data directory is on the container root filesystem.
+  - `container-data-persistence` (Docker only): blocks the update plan when
+    `/proc/self/mountinfo` shows the data directory is on the container
+    root filesystem or in memory.
 
   If `GET /api/updates/plan` cannot be loaded, the update banner shows **Update
   check incomplete** and **Could not load update instructions or upgrade
@@ -77,9 +86,10 @@ historical choice is not a safe downgrade procedure for a current installation.
 
 ### systemd and Proxmox LXC installs
 
-Use **Settings → System → Updates** where supported. For CLI updates, follow
-[the existing-installation manual update procedure](INSTALL.md#manual-update):
-it checks the helper's ownership and preserves the existing service and
+On v5.1.36, follow the [manual update procedure](INSTALL.md#manual-update)
+for the existing installation. On versions that offer the upgrade, use
+**Settings → System → Updates**. The manual procedure checks the
+helper's ownership and preserves the existing service and
 data/config paths. Work inside the existing Pulse LXC, not on the Proxmox host
 or a monitored guest. Do not execute an absent or unknown helper; its filename
 `/bin/update` alone does not identify its owner or prove it accepts an exact version.
@@ -114,6 +124,31 @@ private edition; do not assume unattended continuity from that early trust root.
 
 ### Docker
 
+**Check the data location before changing the image.** Verify that the active
+data directory (`PULSE_DATA_DIR`, default `/data`) is on persistent storage.
+Newer versions check `/proc/self/mountinfo` and warn about unmounted data
+or memory mounts in the in-app update banner and the `container-data-persistence` check in
+**Settings → System → Updates**. An older version can be at risk without
+showing a warning.
+
+**If the data mount is in memory (`tmpfs` or `ramfs`), leave the
+container running.** Stopping or restarting it can erase the data. Follow
+the [memory mount instructions](AUTO_UPDATE.md#docker) to preserve the live
+mount and verify the backup in isolation before changing the deployment.
+
+If the data lives inside the container, **keep that container**. The
+**Settings → System → Recovery** configuration export leaves out history
+and agent enrolment. If Docker removes it on exit, leave the container
+running until you have a verified, consistent snapshot. Follow the
+[Docker data recovery steps](AUTO_UPDATE.md#docker). With Pulse safely
+stopped, copy the entire data directory, including hidden files and keys.
+Mount the copy at the original path. Use `-v pulse-data:/data` only if
+`pulse-data` already holds that copy and the active path is `/data`.
+Start the same Pulse version first. Verify login, history, alerts and
+connected agents before upgrading. Use
+`PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true` only for intentionally
+temporary storage.
+
 Follow [Docker server updates](DOCKER.md#-updates) for the existing deployment.
 Change the configured image to the exact published tag first, then pull and
 recreate only the Pulse service, preserving mounted data, credentials and
@@ -128,18 +163,6 @@ file so a later plain `docker compose up -d` does not revert the container to
 the previous image, alongside **Open Private Release Access →**.
 Do not run `docker compose down`, remove volumes or
 recreate unrelated services for a Pulse-only update.
-
-Before recreating a Docker container, confirm that the active data directory
-(`PULSE_DATA_DIR`, default `/data`) sits on a mounted volume or bind mount.
-When `/proc/self/mountinfo` shows the data directory is on the container's root
-filesystem, Pulse surfaces a persistence warning in both the in-app update
-banner and the `container-data-persistence` check under **Settings → System →
-Updates**, because recreating the container erases configuration,
-authentication, encryption/signing keys, and history. Export a configuration
-backup from **Settings → System → Recovery** and mount a persistent volume
-(for example `-v pulse-data:/data`) before recreating the container. Set
-`PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true` (also accepts `1` or `yes`) only
-when ephemeral container storage is intentional.
 
 ### Kubernetes (Helm)
 
@@ -379,7 +402,7 @@ its next reconnect without reinstalling again.
 
 On **Machines**, check the **Agent** column for the version Pulse last received.
 A circled up arrow beside the version marks a reporting agent that is older
-than the target version. Open **Which hosts?** in the older-agent notice for
+than the target version. Open the older-agent notice for
 the list, or follow [the agent fleet troubleshooting steps](TROUBLESHOOTING.md#agent-fleet-update-or-identity-issue)
 if an update is needed.
 

@@ -95,7 +95,15 @@ func (r *patrolUpdateRegistry) runsProxmox(resource unified.Resource) bool {
 // agentsInside lists the agents that Pulse links to a guest. One that stopped
 // reporting counts only when there is no other.
 func (r *patrolUpdateRegistry) agentsInside(guest unified.Resource) []unified.Resource {
-	var online, silent []unified.Resource
+	online, silent := r.linkedAgents(guest)
+	if len(online) > 0 {
+		return online
+	}
+	return silent[:min(len(silent), 1)]
+}
+
+// A silent agent still matters when deciding whose backup to show.
+func (r *patrolUpdateRegistry) linkedAgents(guest unified.Resource) (online, silent []unified.Resource) {
 	for _, agent := range r.ListByType(unified.ResourceTypeAgent) {
 		if agent.Agent == nil {
 			continue
@@ -114,10 +122,7 @@ func (r *patrolUpdateRegistry) agentsInside(guest unified.Resource) []unified.Re
 			}
 		}
 	}
-	if len(online) > 0 {
-		return online
-	}
-	return silent[:min(len(silent), 1)]
+	return online, silent
 }
 
 // target finds what installs updates for a resource, or says why nothing does.
@@ -407,6 +412,7 @@ func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceI
 	}
 	if subject, found := hostUpdateSubjectOf(target.resource); found && subject.updates != nil {
 		status.CheckedAt = subject.updates.CheckedAt
+		status.RebootRequired = subject.updates.RebootRequired
 		status.KeptBack = subject.updates.KeptBackCount
 		for _, pkg := range subject.updates.Packages {
 			status.Packages = append(status.Packages, strings.TrimSpace(pkg.Name+" "+pkg.AvailableVersion))
@@ -588,9 +594,13 @@ func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePl
 	if err != nil {
 		return "", err
 	}
-	target, gap := i.target(newPatrolUpdateRegistry(registry), plan.ResourceID)
-	if gap != "" {
-		return "", &patrolUpdateGapError{gap}
+	status, target := i.status(newPatrolUpdateRegistry(registry), plan.ResourceID)
+	if status.Gap != "" {
+		return "", &patrolUpdateGapError{status.Gap}
+	}
+	if len(request.Contents) > 0 && !slices.Equal(request.Contents, status.Contents()) {
+		// Something new came in, which may have gone wrong on another machine.
+		return "", &patrolUpdateGapError{patrolUpdateNotDone(request.CheckOnly) + patrolUpdateListChanged}
 	}
 	if request.CheckOnly != (target.capability == hostPackageCheckCapability) {
 		return "", &patrolUpdateGapError{patrolUpdateNotDone(request.CheckOnly) + patrolUpdateListChanged}
@@ -773,6 +783,9 @@ func patrolUpdateNotDone(checkOnly bool) string {
 // patrolUpdateRefusal says in plain words why a machine changed nothing. The
 // reasons on record are written for a person who approves an action.
 func patrolUpdateRefusal(reasonCode, recorded string) string {
+	if cause := packageRefreshCause(reasonCode); cause != "" {
+		return "The machine couldn't refresh its package lists. " + cause
+	}
 	switch reasonCode {
 	case agentexec.ActionRefusalPackageIndexRefreshFailed:
 		return "The machine couldn't refresh its package lists. The Pulse agent's log there has the details."

@@ -586,12 +586,12 @@ func TestToolNormalizeCollectionsReturnsIndependentInputSchema(t *testing.T) {
 }
 
 func TestProviderToolNormalizeCollectionsKeepsInputSchemaObject(t *testing.T) {
-	tool := EmptyProviderTool()
+	tool := (ProviderTool{}).NormalizeCollections()
 	if tool.InputSchema == nil {
-		t.Fatal("EmptyProviderTool must initialize input_schema")
+		t.Fatal("NormalizeCollections must initialize input_schema")
 	}
 	if len(tool.InputSchema) != 0 {
-		t.Fatalf("EmptyProviderTool input_schema = %#v, want empty object", tool.InputSchema)
+		t.Fatalf("NormalizeCollections input_schema = %#v, want empty object", tool.InputSchema)
 	}
 
 	normalized := (ProviderTool{Name: "diagnose"}).NormalizeCollections()
@@ -724,12 +724,12 @@ func TestPulseQuestionProviderInputSchemaReturnsIndependentSchema(t *testing.T) 
 }
 
 func TestProviderToolCallNormalizeCollectionsKeepsInputObject(t *testing.T) {
-	toolCall := EmptyProviderToolCall()
+	toolCall := (ProviderToolCall{}).NormalizeCollections()
 	if toolCall.Input == nil {
-		t.Fatal("EmptyProviderToolCall must initialize input")
+		t.Fatal("NormalizeCollections must initialize input")
 	}
 	if len(toolCall.Input) != 0 {
-		t.Fatalf("EmptyProviderToolCall input = %#v, want empty object", toolCall.Input)
+		t.Fatalf("NormalizeCollections input = %#v, want empty object", toolCall.Input)
 	}
 
 	normalized := (ProviderToolCall{Name: "diagnose"}).NormalizeCollections()
@@ -911,24 +911,6 @@ func TestProviderToolResultContextProjectionPreservesTranscriptAndTruncatesModel
 	unlimited := NewProviderToolResultContextProjection("call-2", content, true, ProviderToolResultContextOptions{})
 	if unlimited.Transcript.Content != content || unlimited.Model.Content != content || !unlimited.Model.IsError || unlimited.Truncation.Applied {
 		t.Fatalf("unlimited projection = %+v", unlimited)
-	}
-}
-
-func TestProviderToolResultContextProjectionFromToolResultUsesSharedInterpretation(t *testing.T) {
-	projection := NewProviderToolResultContextProjectionFromToolResult("call-1", ToolResult{
-		Content: []ToolContent{
-			NewToolTextContent("first"),
-			{Type: "resource", URI: "file://ignored"},
-			NewToolTextContent("second"),
-		},
-		IsError: true,
-	}, ProviderToolResultContextOptions{MaxModelContentChars: 8})
-
-	if projection.Transcript.Content != "first\nsecond" || !projection.Transcript.IsError {
-		t.Fatalf("transcript result = %+v", projection.Transcript)
-	}
-	if !strings.HasPrefix(projection.Model.Content, "first\nse\n\n---\n[TRUNCATED: 4 characters cut.") || !projection.Model.IsError {
-		t.Fatalf("model result = %+v", projection.Model)
 	}
 }
 

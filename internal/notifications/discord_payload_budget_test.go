@@ -162,6 +162,7 @@ func embedFieldNames(embed map[string]any) []string {
 // Discord template rendered their Node field as "", which Discord rejects, so
 // these alerts never reached Discord at all.
 func TestDiscordDeliversSystemAlertsWithoutANode(t *testing.T) {
+	t.Parallel()
 	systemAlert := &alerts.Alert{
 		ID:           alerts.SystemAlertIDPrefix + alerts.DeadManMonitoringStalledAlertType,
 		Type:         alerts.DeadManMonitoringStalledAlertType,
@@ -205,6 +206,7 @@ func TestDiscordDeliversSystemAlertsWithoutANode(t *testing.T) {
 // overran Discord's 4,096 character description limit once enough alerts
 // fired together (a node going down takes its guests with it).
 func TestDiscordFitsLargeGroupedAlertsWithinEmbedLimits(t *testing.T) {
+	t.Parallel()
 	nm, discord, webhook := newFakeDiscordManager(t)
 	batch := make([]*alerts.Alert, 0, 200)
 	for i := 0; i < 200; i++ {
@@ -245,6 +247,7 @@ func TestDiscordFitsLargeGroupedAlertsWithinEmbedLimits(t *testing.T) {
 }
 
 func TestDiscordGroupedRecoveryCountsWholeEntries(t *testing.T) {
+	t.Parallel()
 	nm, discord, webhook := newFakeDiscordManager(t)
 	defer nm.Stop()
 	batch := make([]*alerts.Alert, 48)
@@ -284,6 +287,7 @@ func TestDiscordGroupedRecoveryCountsWholeEntries(t *testing.T) {
 }
 
 func TestFitDiscordPayloadLeavesAcceptablePayloadsByteIdentical(t *testing.T) {
+	t.Parallel()
 	payloads := []string{
 		`{"username":"Pulse Monitoring","embeds":[{"title":"Pulse Alert: Warning","description":"CPU <90%> & rising","fields":[{"name":"Node","value":"pve1","inline":true}],"color":15105570}]}`,
 		`{"content":"plain text only"}`,
@@ -299,6 +303,7 @@ func TestFitDiscordPayloadLeavesAcceptablePayloadsByteIdentical(t *testing.T) {
 }
 
 func TestFitDiscordPayloadEnforcesEveryDocumentedLimit(t *testing.T) {
+	t.Parallel()
 	long := func(n int) string { return strings.Repeat("é", n) }
 	fields := make([]map[string]any, 0, 30)
 	for i := 0; i < 30; i++ {
@@ -337,6 +342,7 @@ func TestFitDiscordPayloadEnforcesEveryDocumentedLimit(t *testing.T) {
 // A Discord destination with a user-written template keeps its own layout;
 // only payloads Discord would refuse are touched.
 func TestDiscordCustomTemplateWithinLimitsIsDeliveredVerbatim(t *testing.T) {
+	t.Parallel()
 	nm, discord, webhook := newFakeDiscordManager(t)
 	webhook.Template = `{"content": "{{.ResourceName | jsonString}} is {{.Level}}"}`
 	alert := &alerts.Alert{
@@ -358,6 +364,7 @@ func TestDiscordCustomTemplateWithinLimitsIsDeliveredVerbatim(t *testing.T) {
 }
 
 func TestDiscordGroupedMessageCountsWhatItLeavesOut(t *testing.T) {
+	t.Parallel()
 	small := []string{"• b on pve1: hot", "• c on pve1: hot"}
 	if got, want := discordGroupedMessage("a hot", 3, small), "a hot | 2 more alerts: • b on pve1: hot, • c on pve1: hot"; got != want {
 		t.Fatalf("a group that fits must keep its existing text:\n got %q\nwant %q", got, want)

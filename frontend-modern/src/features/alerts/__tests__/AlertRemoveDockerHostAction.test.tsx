@@ -2,7 +2,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/te
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MonitoringAPI } from '@/api/monitoring';
+import { eventBus } from '@/stores/events';
+import { notificationStore } from '@/stores/notifications';
 import type { Alert } from '@/types/api';
+import { setOrgID } from '@/utils/apiClient';
 
 import { AlertRemoveDockerHostAction } from '../AlertRemoveDockerHostAction';
 
@@ -29,6 +32,7 @@ const confirm = () => {
 
 describe('AlertRemoveDockerHostAction', () => {
   afterEach(() => {
+    setOrgID(null);
     cleanup();
     vi.restoreAllMocks();
   });
@@ -40,7 +44,7 @@ describe('AlertRemoveDockerHostAction', () => {
     render(() => <AlertRemoveDockerHostAction alert={makeAlert()} />);
     confirm();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(remove.mock.calls).toEqual([['box-id']]);
+    expect(remove.mock.calls).toEqual([['box-id', { expectedOrgID: 'default', retry: false }]]);
   });
 
   it('uses force only for a host Pulse does not list', async () => {
@@ -51,7 +55,10 @@ describe('AlertRemoveDockerHostAction', () => {
     render(() => <AlertRemoveDockerHostAction alert={makeAlert()} />);
     confirm();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(remove.mock.calls).toEqual([['box-id'], ['box-id', { force: true }]]);
+    expect(remove.mock.calls).toEqual([
+      ['box-id', { expectedOrgID: 'default', retry: false }],
+      ['box-id', { force: true, expectedOrgID: 'default', retry: false }],
+    ]);
   });
 
   it('keeps the dialog open and says why when removal fails', async () => {
@@ -100,5 +107,33 @@ describe('AlertRemoveDockerHostAction', () => {
       </>
     ));
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('closes the dialog and skips force-delete or stale toasts when switching organizations', async () => {
+    let settleFirst!: (value: { success?: boolean }) => void;
+    const remove = vi.spyOn(MonitoringAPI, 'deleteDockerRuntime').mockReturnValueOnce(
+      new Promise((resolve) => {
+        settleFirst = resolve;
+      }),
+    );
+    const successToast = vi.spyOn(notificationStore, 'success').mockImplementation(() => 'toast-1');
+
+    setOrgID('org-alpha');
+    render(() => <AlertRemoveDockerHostAction alert={makeAlert()} />);
+    confirm();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(remove).toHaveBeenCalledTimes(1);
+
+    setOrgID('org-beta');
+    eventBus.emit('org_switched', 'org-beta');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    settleFirst({});
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledWith('box-id', { expectedOrgID: 'org-alpha', retry: false });
+    expect(successToast).not.toHaveBeenCalled();
   });
 });

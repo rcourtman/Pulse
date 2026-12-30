@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "4cf482fde6ef8898aa3aff2ac304c16a239f9855",
+  "verified_at": "2026-12-27T19:47:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/FeatureIntroduction.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntroduction.tsx",
+    "frontend-modern/src/features/softwareUpdates/SoftwareUpdatesIntroduction.tsx",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/FeatureIntroduction.tsx": "3fa19715da90380f0e52f820b9b5954157d236de68af9e5788c718c418b85112",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx": "2a81731e0c4d4ab601bf5b937092371485754faf2ba56aa81f368d5e3618bc2c",
+    "frontend-modern/src/features/patrol/PatrolIntroduction.tsx": "7caf47b1991db981b004ad50bb3d73ede5f6ca852dbde898d9f3dcde1f70dcca",
+    "frontend-modern/src/features/softwareUpdates/SoftwareUpdatesIntroduction.tsx": "c3b15a3b87f3ac9c3742b57fe5f8ca984a532bbc8e8c3c9fb9ae81f6a31accef",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "0fac2917bbbdd95221e5aefb5490118e0fd97240498e5c41e83b776edec5d0ec"
+  },
+  "routes": [
+    "/software-updates",
+    "/software-updates?kiosk=1",
+    "/patrol",
+    "/patrol/protection",
+    "/patrol/activity",
+    "/summary",
+    "/docker/updates",
+    "/proxmox/updates",
+    "/standalone/updates"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 680,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium with demo data as a beta build: desktop in light mode, a narrow window, and a touch phone in dark mode",
+    "First visit, introduction closed, and closed after a reload",
+    "Kiosk mode, where Software updates shows no introduction"
+  ],
+  "interactions": [
+    "Open Choose machines to check from the introduction with the keyboard, close the guide with Escape and check that focus returns to the button.",
+    "Close each introduction with Got it, reload and check that it stays closed while Setup guide remains on Software updates.",
+    "Follow Give Patrol an instruction and check that the Your instructions tab opens and takes focus. Check that Activity shows no introduction.",
+    "Check for horizontal overflow on each page at each size, and that the headline and first results stay on the first screen.",
+    "Open the Updates section of Docker, Proxmox and Machines and check that it shows no introduction and keeps its headline and Setup guide."
+  ]
+}

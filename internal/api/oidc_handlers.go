@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -757,17 +756,16 @@ func (r *Router) handleSSOOIDCCallback(w http.ResponseWriter, req *http.Request)
 		if authManager := internalauth.GetManager(); authManager != nil {
 			groups := extractStringSliceClaim(claims, provider.GroupsClaim)
 			rolesToAssign := resolveGroupRoles(groups, provider.GroupRoleMappings)
-			// Pre-principal assignments were keyed by the resolved username,
-			// which already falls back to email and then the display name. A
-			// separately supplied free-form name claim was never a lookup key.
-			legacyCandidates := ssoLegacyPrincipalCandidates(username, email)
-			if emailUnverified {
-				// Legacy assignments may be keyed by an address. One the provider
-				// has not verified is no key to them, whichever claim carries it.
-				legacyCandidates = slices.DeleteFunc(legacyCandidates, func(candidate string) bool {
-					return strings.EqualFold(candidate, email)
-				})
+			// Pre-principal assignments were keyed by the resolved username.
+			// Only an address still claims one: a username or display name is
+			// often text the account holder chose, so it identifies nobody.
+			// The same goes for an address the provider has not verified, and
+			// for an email claim that holds something other than an address.
+			var legacyCandidates []string
+			if !emailUnverified && strings.Contains(email, "@") {
+				legacyCandidates = ssoLegacyPrincipalCandidates(email)
 			}
+			warnUnclaimedLegacyRoles(authManager, principal, username, legacyCandidates)
 			if err := applySSORoleAssignments(authManager, principal, legacyCandidates, rolesToAssign, len(provider.GroupRoleMappings) > 0, true); err != nil {
 				log.Error().Err(err).Str("user", principal).Str("display_user", username).Msg("Failed to update SSO OIDC user roles")
 				if errors.Is(err, errSSORolesNotReplaced) {

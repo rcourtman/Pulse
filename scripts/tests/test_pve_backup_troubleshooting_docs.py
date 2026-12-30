@@ -57,10 +57,14 @@ class BackupAgeEvaluationDocsTest(unittest.TestCase):
                             "ordinary polling", "restore readiness or guest thaw"):
             self.assertIn(distinction, text)
         source = (ROOT / "internal/monitoring/recovery_rollups.go").read_text()
-        for branch in ("!cfg.Enabled || !cfg.BackupAlertsEnabled()",
-                       "cfg.BackupDefaults.WarningDays <= 0 && cfg.BackupDefaults.CriticalDays <= 0",
+        for branch in ("if !m.alertManager.EvaluatesBackupAge() {",
                        "ClearSystemAlert(alerts.BackupEvaluationAlertType)"):
             self.assertIn(branch, source)
+        policy = (ROOT / "internal/alerts/backup_snapshot.go").read_text()
+        policy = policy.split("func (m *Manager) EvaluatesBackupAge() bool {", 1)[1].split("\n}", 1)[0]
+        for condition in ("m.config.Enabled", "m.config.BackupAlertsEnabled()",
+                          "hasEffectiveBackupThresholds("):
+            self.assertIn(condition, policy)
 
     def test_help_reuses_safe_logs_and_preserves_workloads_and_evidence(self):
         text = self.section()

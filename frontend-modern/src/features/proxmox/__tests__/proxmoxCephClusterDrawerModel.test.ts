@@ -7,6 +7,7 @@ import {
   getCephClusterExceptionRows,
   getCephClusterFacts,
   getCephClusterStaleNotice,
+  getCephPoolAlertResourceIds,
 } from '../proxmoxCephClusterDrawerModel';
 
 const cluster = (ceph: Partial<NonNullable<Resource['ceph']>> = {}): Resource =>
@@ -94,6 +95,14 @@ describe('proxmoxCephClusterDrawerModel', () => {
       ['Ceph cluster ceph-main: 1 osds down'],
     );
     expect(rows).toEqual([]);
+  });
+
+  it('leaves out an object count Proxmox does not report', () => {
+    const pool = { storedBytes: 1024 ** 3, availableBytes: 1024 ** 3, percentUsed: 50 };
+    const [pools] = buildCephClusterContentSections(
+      cluster({ pools: [{ name: 'rbd', objects: 0, ...pool }] }),
+    );
+    expect(pools.rows[0].value).toBe('50.0% used · 1.00 GB stored · 1.00 GB available');
   });
 
   it('keeps pools and daemons in view as content cards', () => {
@@ -325,5 +334,42 @@ describe('proxmoxCephClusterDrawerModel', () => {
       },
     };
     expect(getCephClusterStaleNotice(unrelatedAgentErroredCluster, now)).toBeNull();
+  });
+
+  it('resolves Ceph pool storage override ids and applies configured pool thresholds', () => {
+    const multiPool = cluster({
+      services: [],
+      pools: [
+        { name: 'bulk', storedBytes: 88, availableBytes: 12, objects: 10, percentUsed: 88 },
+        { name: 'default-rbd', storedBytes: 86, availableBytes: 14, objects: 10, percentUsed: 86 },
+        { name: 'fast-nvme', storedBytes: 74, availableBytes: 26, objects: 10, percentUsed: 74 },
+      ],
+    });
+    expect(getCephPoolAlertResourceIds(multiPool, multiPool.ceph!.pools![0])).toEqual([
+      'homelab-ceph-pool-bulk',
+      'agent:homelab-ceph-pool-bulk',
+      'ceph-main-ceph-pool-bulk',
+      'agent:ceph-main-ceph-pool-bulk',
+    ]);
+
+    const thresholdsByPool: Record<string, { warning: number; critical: number }> = {
+      bulk: { warning: 90, critical: 95 },
+      'default-rbd': { warning: 80, critical: 85 },
+      'fast-nvme': { warning: 65, critical: 70 },
+    };
+    const resolver = (pool: { name: string }) => thresholdsByPool[pool.name];
+
+    const exceptions = getCephClusterExceptionRows(multiPool, [], undefined, resolver);
+    expect(exceptions.map((row) => [row.label, row.value, row.tone])).toEqual([
+      ['Pool default-rbd', '86.0% used', 'danger'],
+      ['Pool fast-nvme', '74.0% used', 'danger'],
+    ]);
+
+    const [poolsSection] = buildCephClusterContentSections(multiPool, resolver);
+    expect(poolsSection.rows.map((row) => [row.label, row.tone, row.progress?.fillClass])).toEqual([
+      ['bulk', undefined, 'bg-metric-normal-bg dark:bg-metric-normal-bg'],
+      ['default-rbd', 'danger', 'bg-metric-critical-bg dark:bg-metric-critical-bg'],
+      ['fast-nvme', 'danger', 'bg-metric-critical-bg dark:bg-metric-critical-bg'],
+    ]);
   });
 });

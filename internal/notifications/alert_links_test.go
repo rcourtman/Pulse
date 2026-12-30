@@ -77,7 +77,7 @@ func TestAlertEmailsLinkEachAlertIntoPulse(t *testing.T) {
 	alert := linkTestAlert("vm-101-cpu", "web-01")
 	link := base + "/alerts/history?alert=vm-101-cpu"
 
-	_, htmlBody, textBody := EmailTemplate([]*alerts.Alert{alert}, true, base)
+	_, htmlBody, textBody := EmailTemplateWithBranding([]*alerts.Alert{alert}, true, base, EmailBranding{})
 	if !strings.Contains(htmlBody, `<a href="`+link+`">View this alert in Pulse</a>`) {
 		t.Fatalf("single email HTML lacks the alert link:\n%s", htmlBody)
 	}
@@ -86,7 +86,7 @@ func TestAlertEmailsLinkEachAlertIntoPulse(t *testing.T) {
 	}
 
 	second := linkTestAlert("vm-102-cpu", "web-02")
-	_, htmlBody, textBody = EmailTemplate([]*alerts.Alert{alert, second}, false, base)
+	_, htmlBody, textBody = EmailTemplateWithBranding([]*alerts.Alert{alert, second}, false, base, EmailBranding{})
 	for _, want := range []string{
 		`<a href="` + link + `" style="color: #1a1a1a;">web-01</a>`,
 		`<a href="` + base + `/alerts/history?alert=vm-102-cpu" style="color: #1a1a1a;">web-02</a>`,
@@ -102,7 +102,7 @@ func TestAlertEmailsLinkEachAlertIntoPulse(t *testing.T) {
 	}
 
 	// Without a public URL the emails keep their old pointer and no links.
-	_, htmlBody, textBody = EmailTemplate([]*alerts.Alert{alert}, true, "")
+	_, htmlBody, textBody = EmailTemplateWithBranding([]*alerts.Alert{alert}, true, "", EmailBranding{})
 	if strings.Contains(htmlBody, "/alerts/history") ||
 		!strings.Contains(textBody, "View alerts and configure settings in your Pulse dashboard.") {
 		t.Fatal("email without a public URL changed its footer")
@@ -122,8 +122,8 @@ func TestWebhookPayloadsCarryTheAlertLink(t *testing.T) {
 	bare := NewNotificationManager("")
 	defer bare.Stop()
 	alert.Instance = "https://pve.example:8006"
-	if got := bare.prepareWebhookData(alert, nil).AlertURL; got != alert.Instance {
-		t.Fatalf("AlertURL without a public URL = %q, want the Instance fallback", got)
+	if got := bare.prepareWebhookData(alert, nil).AlertURL; got != "" {
+		t.Fatalf("AlertURL without a public URL = %q, want no link", got)
 	}
 
 	// Every built-in template that links back to Pulse links to the alert.
@@ -188,7 +188,7 @@ func TestPatrolFindingNotificationsLinkToPatrol(t *testing.T) {
 	if got := n.prepareWebhookData(finding, nil).AlertURL; got != base+"/patrol" {
 		t.Fatalf("finding webhook AlertURL = %q", got)
 	}
-	_, htmlBody, _ := EmailTemplate([]*alerts.Alert{finding}, true, base)
+	_, htmlBody, _ := EmailTemplateWithBranding([]*alerts.Alert{finding}, true, base, EmailBranding{})
 	if strings.Contains(htmlBody, "/alerts/history") || !strings.Contains(htmlBody, `href="`+base+`/patrol"`) {
 		t.Fatalf("finding email does not link to Patrol:\n%s", htmlBody)
 	}
@@ -207,7 +207,7 @@ func TestPatrolFindingNotificationsLinkToPatrol(t *testing.T) {
 			t.Fatalf("grouped findings page link (resolved=%v) = %q", resolved, got)
 		}
 	}
-	_, htmlBody, _ = EmailTemplate(pair, false, base)
+	_, htmlBody, _ = EmailTemplateWithBranding(pair, false, base, EmailBranding{})
 	if !strings.Contains(htmlBody, `<a href="`+base+`/patrol">Open these alerts in Pulse</a>`) {
 		t.Fatalf("grouped findings email footer does not link to Patrol:\n%s", htmlBody)
 	}

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "53180948f3d34b061c0003fd7e516ba081b1c089",
+  "verified_at": "2026-12-30T05:43:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/utils/metricThresholds.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "abf0963150479a8fc495e03f1c18dacaacd691f8b06d18d7a1095be6ba75f31b",
+    "frontend-modern/src/utils/metricThresholds.ts": "567099bcdd8ca775ce832b7b6281d7d88b95d3b43d78c519272c4172c5a0c56a"
+  },
+  "routes": [
+    "/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 with Playwright 1.56.1, light theme, comparable before (53180948f3d) and after static Vite bundles exercising real ProxmoxNodesTable, StackedDiskBar, NodeDrawer, and alertsActivation store against synthetic /api/resources and /api/alerts/config.",
+    "Five 88%-disk Proxmox nodes compared before vs after at 1280x900 and 390x844: pve-01-override (Machine disk override 95%, node override 70%) shifted red to green; pve-02-partial (Machine CPU-only override 92%, node disk override 95%, agent default 85%) shifted green to red; pve-03-agent-def (no overrides, agent default 85%, node default 92%) shifted yellow to red; pve-04-no-disks (empty agent disks, node override 96%, legacy bare machine override 65%) shifted red to green; pve-05-api-only stayed yellow.",
+    "Zero console errors, zero uncaught page errors, and zero horizontal overflow (1280/1280 and 390/390)."
+  ],
+  "interactions": [
+    "Loaded /api/resources and /api/alerts/config into ProxmoxNodesTable at 1280x900 and 390x844 on both before and after builds and asserted all five SVG disk bar fills.",
+    "Hovered pve-01-override disk bar on desktop to verify breakdown tooltip rendering, and toggled Details for pve-01-override to expand and collapse the real NodeDrawer cleanly with no live API writes."
+  ]
+}

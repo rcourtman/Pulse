@@ -29,7 +29,8 @@ import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import {
   getAlertDeliveryLogFailureClassGuidance,
   getAlertDeliveryLogFailureClassLabel,
-  isDeliveryFailureClassNotRetried,
+  getAlertDeliveryLogNextStep,
+  isUnretriedDeliveryFailure,
 } from '@/utils/alertDestinationsPresentation';
 import {
   formatAlertSeverityLabel,
@@ -81,8 +82,17 @@ function OutcomeBadge(props: { outcome: RehearsalOutcome }) {
 const WEBHOOK_DESTINATION_PREFIX = 'webhook:';
 
 interface ResolvedRehearsalDestination {
+  type: DeliveryLogDestinationTarget['type'] | undefined;
   status: 'active' | 'disabled' | 'removed' | 'unknown';
   target: DeliveryLogDestinationTarget | null;
+}
+
+function rehearsalDestinationType(destination: DeliveryRehearsal['destinations'][number]) {
+  // A webhook named Email is still a webhook, even without settings access.
+  if (destination.id.startsWith(WEBHOOK_DESTINATION_PREFIX)) return 'webhook';
+  if (destination.name === 'Email') return 'email';
+  if (destination.name === 'Apprise') return 'apprise';
+  return undefined;
 }
 
 function resolveRehearsalDestination(
@@ -94,59 +104,79 @@ function resolveRehearsalDestination(
     appriseEnabled?: boolean;
   },
 ): ResolvedRehearsalDestination {
+  const type = rehearsalDestinationType(destination);
   if (options.destinationsAvailable !== true) {
-    return { status: 'unknown', target: null };
+    return { type, status: 'unknown', target: null };
   }
-  if (destination.id.startsWith(WEBHOOK_DESTINATION_PREFIX)) {
+  if (type === 'webhook') {
     const webhookId = destination.id.slice(WEBHOOK_DESTINATION_PREFIX.length);
     const webhook = options.webhooks?.find((candidate) => candidate.id === webhookId);
     if (webhook) {
       return {
+        type,
         status: webhook.enabled ? 'active' : 'disabled',
         target: {
-          type: 'webhook',
+          type,
           sectionId: 'webhook-notifications',
           webhookId: webhook.id,
         },
       };
     }
-    return { status: 'removed', target: null };
+    return { type, status: 'removed', target: null };
   }
-  if (destination.name === 'Email') {
+  if (type === 'email') {
     return {
+      type,
       status: options.emailEnabled === false ? 'disabled' : 'active',
-      target: { type: 'email', sectionId: 'email-notifications' },
+      target: { type, sectionId: 'email-notifications' },
     };
   }
-  if (destination.name === 'Apprise') {
+  if (type === 'apprise') {
     return {
+      type,
       status: options.appriseEnabled === false ? 'disabled' : 'active',
-      target: { type: 'apprise', sectionId: 'apprise-notifications' },
+      target: { type, sectionId: 'apprise-notifications' },
     };
   }
-  return { status: 'unknown', target: null };
+  return { type, status: 'unknown', target: null };
 }
 
-function isAttentionOutcome(status: RehearsalStatus): boolean {
-  return status === 'failed' || status === 'unavailable' || status === 'suppressed';
-}
-
-function countRehearsalFailures(run: DeliveryRehearsal): number {
-  return run.destinations.filter(
-    (destination) =>
-      destination.firing.status === 'failed' ||
-      destination.firing.status === 'unavailable' ||
-      destination.recovery.status === 'failed' ||
-      destination.recovery.status === 'unavailable',
+const isFailedOutcome = (status: RehearsalStatus): boolean =>
+  status === 'failed' || status === 'unavailable';
+const isAttentionOutcome = (status: RehearsalStatus): boolean =>
+  isFailedOutcome(status) || status === 'suppressed';
+const countRehearsalFailures = (run: DeliveryRehearsal): number =>
+  run.destinations.filter(
+    (d) => isFailedOutcome(d.firing.status) || isFailedOutcome(d.recovery.status),
   ).length;
+const hasRehearsalFailure = (run: DeliveryRehearsal): boolean =>
+  isFailedOutcome(run.policy.status) || countRehearsalFailures(run) > 0;
+
+const DEFINITE_REJECTION_FALLBACKS: Record<number, string> = {
+  400: 'Choose a valid rehearsal level and tags.',
+  401: 'Sign in again to change delivery rehearsals.',
+  403: 'You do not have permission to change delivery rehearsals.',
+  404: 'Delivery rehearsal not found.',
+  409: 'Finish the current delivery rehearsal before starting another.',
+};
+
+// Definite 4xx rejections (excluding 408/429 timeouts/throttles) prove the
+// server did not admit a new rehearsal for the pending idempotency ID.
+function definiteRehearsalRejection(error: unknown): { status: number; message: string } | null {
+  const status =
+    error && typeof error === 'object' && 'status' in error && typeof error.status === 'number'
+      ? error.status
+      : undefined;
+  if (status === undefined || !(status in DEFINITE_REJECTION_FALLBACKS)) return null;
+  const raw = error instanceof Error ? error.message.trim() : '';
+  const message = raw
+    ? `${raw.charAt(0).toUpperCase()}${raw.slice(1)}${/[.!?]$/.test(raw) ? '' : '.'}`
+    : DEFINITE_REJECTION_FALLBACKS[status];
+  return { status, message };
 }
 
-function hasRehearsalFailure(run: DeliveryRehearsal): boolean {
-  return (
-    run.policy.status === 'failed' ||
-    run.policy.status === 'unavailable' ||
-    countRehearsalFailures(run) > 0
-  );
+function wasNotRetried(outcome?: RehearsalOutcome) {
+  return outcome?.status === 'failed' && isUnretriedDeliveryFailure(outcome);
 }
 
 function OutcomeDetails(props: {
@@ -154,6 +184,7 @@ function OutcomeDetails(props: {
   outcome: RehearsalOutcome;
   hideMessage?: boolean;
   hideFailureClass?: boolean;
+  guidance?: string;
 }) {
   return (
     <div class="min-w-0 space-y-2">
@@ -185,7 +216,7 @@ function OutcomeDetails(props: {
               <dd class="inline font-medium text-base-content">
                 {getAlertDeliveryLogFailureClassLabel(failureClass())}
               </dd>
-              <Show when={isDeliveryFailureClassNotRetried(failureClass())}>
+              <Show when={wasNotRetried(props.outcome)}>
                 <span
                   class="inline-flex items-center rounded-sm border border-border px-1.5 py-0.5 text-[11px] font-medium leading-none text-base-content"
                   data-testid="rehearsal-not-retried"
@@ -197,15 +228,13 @@ function OutcomeDetails(props: {
           )}
         </Show>
       </dl>
-      <Show when={props.outcome.failureClass}>
-        {(failureClass) => (
-          <p
-            class="break-words text-xs leading-relaxed text-muted"
-            data-testid="rehearsal-failure-guidance"
-          >
-            {getAlertDeliveryLogFailureClassGuidance(failureClass())}
-          </p>
-        )}
+      <Show when={props.guidance}>
+        <p
+          class="break-words text-xs leading-relaxed text-muted"
+          data-testid="rehearsal-failure-guidance"
+        >
+          {props.guidance}
+        </p>
       </Show>
       <Show when={props.outcome.diagnostic}>
         <p class="break-words rounded-sm bg-surface-alt p-2 text-xs leading-relaxed text-muted">
@@ -246,6 +275,22 @@ function DestinationResult(props: {
   const jumpTarget = () =>
     needsAttention() && props.onJumpToDestination ? props.resolved.target : null;
   const noteFailureClass = () => note()?.outcome.failureClass;
+  const guidance = (outcome: RehearsalOutcome) => {
+    if (!outcome.failureClass) return undefined;
+    return props.resolved.type
+      ? getAlertDeliveryLogNextStep(outcome.failureClass, props.resolved.type)
+      : getAlertDeliveryLogFailureClassGuidance(outcome.failureClass);
+  };
+  // After a retry the first copy may have arrived. Keep that warning visible
+  // and put the fix for the last attempt in the disclosure.
+  const inlineFix = () => {
+    const outcome = note()?.outcome;
+    return outcome?.reason === 'delivery_failed' && wasNotRetried(outcome)
+      ? guidance(outcome)
+      : undefined;
+  };
+  const detailGuidance = (phase: 'firing' | 'recovery') =>
+    note()?.phase === phase && inlineFix() ? undefined : guidance(props.destination[phase]);
 
   return (
     <li class="min-w-0 py-4" aria-labelledby={props.id}>
@@ -274,7 +319,7 @@ function DestinationResult(props: {
           <Show when={noteFailureClass()}>
             {(failureClass) => (
               <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-                <Show when={isDeliveryFailureClassNotRetried(failureClass())}>
+                <Show when={wasNotRetried(note()?.outcome)}>
                   <span
                     class="inline-flex items-center rounded-sm border border-border px-1.5 py-0.5 text-[11px] font-medium leading-none text-base-content"
                     data-testid="rehearsal-not-retried"
@@ -294,7 +339,7 @@ function DestinationResult(props: {
                 {(reason) => (
                   <p class="min-w-0 flex-1 break-words text-xs leading-relaxed text-muted">
                     <span class="font-medium">{reason().label}: </span>
-                    {reason().outcome.message}
+                    {inlineFix() ?? reason().outcome.message}
                   </p>
                 )}
               </Show>
@@ -334,12 +379,14 @@ function DestinationResult(props: {
         <OutcomeDetails
           title="Firing notification"
           outcome={props.destination.firing}
+          guidance={detailGuidance('firing')}
           hideMessage={note()?.phase === 'firing'}
           hideFailureClass={Boolean(noteFailureClass()) && note()?.phase === 'firing'}
         />
         <OutcomeDetails
           title="Recovery notification"
           outcome={props.destination.recovery}
+          guidance={detailGuidance('recovery')}
           hideMessage={note()?.phase === 'recovery'}
           hideFailureClass={Boolean(noteFailureClass()) && note()?.phase === 'recovery'}
         />
@@ -432,12 +479,21 @@ export function AlertDeliveryRehearsal(props: {
     );
     setSelected(run);
   };
-  const refresh = async (manual = false) => {
+  const clearDraftError = () => {
+    if (!uncertainStart() && !unavailable()) setError('');
+  };
+  const discardPendingStart = () => {
+    pendingRequest = undefined;
+    setUncertainStart(false);
+    if (!unavailable()) setError('');
+  };
+  const refresh = async (manual = false, revealActive = false) => {
     if (!current()) return;
     const sequence = ++readSequence;
     const version = selectionVersion;
     const requestedLink = linkedRequestID;
-    const wantedID = linkedRequestID || (!pendingRequest ? selected()?.id : undefined);
+    const wantedID =
+      linkedRequestID || (!pendingRequest && !revealActive ? selected()?.id : undefined);
     if (manual) setRefreshing(true);
     try {
       const runs = await NotificationsAPI.listRehearsals(requestOptions);
@@ -447,19 +503,34 @@ export function AlertDeliveryRehearsal(props: {
         wanted = await NotificationsAPI.getRehearsal(wantedID, requestOptions);
       if (!current() || sequence !== readSequence) return;
       setHistory(runs);
-      if (unavailable() && !uncertainStart()) setError('');
-      setUnavailable(false);
       const reconciled = pendingRequest && runs.find((run) => run.id === pendingRequest!.id);
+      const otherActive =
+        pendingRequest && !reconciled ? runs.find((run) => !run.recoveredAt) : undefined;
+      if ((unavailable() || manual) && !uncertainStart()) setError('');
+      setUnavailable(false);
       if (reconciled) {
         pendingRequest = undefined;
         setUncertainStart(false);
         mergeRun(reconciled);
         setError('');
         focusReport(reconciled.id, selectionVersion);
+      } else if (otherActive) {
+        pendingRequest = undefined;
+        setUncertainStart(false);
+        setError('');
+        if (version === selectionVersion) {
+          setSelected(otherActive);
+          linkedRequestID = undefined;
+          focusReport(otherActive.id, version);
+        }
       } else if (version === selectionVersion) {
-        setSelected(wanted ?? runs[0] ?? null);
+        const nextRun = revealActive
+          ? (runs.find((run) => !run.recoveredAt) ?? runs[0] ?? null)
+          : (wanted ?? runs[0] ?? null);
+        setSelected(nextRun);
         linkedRequestID = undefined;
         if (requestedLink) focusReport(requestedLink, version);
+        else if (revealActive && nextRun) focusReport(nextRun.id, version);
       }
     } catch {
       if (current() && sequence === readSequence) {
@@ -509,8 +580,15 @@ export function AlertDeliveryRehearsal(props: {
       mergeRun(run);
       setUnavailable(false);
       focusReport(run.id, selectionVersion);
-    } catch {
-      if (current()) {
+    } catch (caught) {
+      if (!current()) return;
+      const rejected = definiteRehearsalRejection(caught);
+      if (rejected) {
+        pendingRequest = undefined;
+        setUncertainStart(false);
+        setError(rejected.message);
+        if (rejected.status === 409) void refresh(false, true);
+      } else {
         setUncertainStart(true);
         setError(
           'The request could not be confirmed. Refresh to look for its recorded result. Retrying this same request will not create a second rehearsal.',
@@ -541,8 +619,13 @@ export function AlertDeliveryRehearsal(props: {
       ++selectionVersion;
       mergeRun(result);
       focusReport(result.id, selectionVersion, true);
-    } catch {
-      if (current()) {
+    } catch (caught) {
+      if (!current()) return;
+      const rejected = definiteRehearsalRejection(caught);
+      if (rejected) {
+        setError(rejected.message);
+        if (rejected.status === 404) void refresh();
+      } else {
         setUnavailable(true);
         setError(
           'The recovery request could not be confirmed. Refresh to reconcile its recorded state before trying again.',
@@ -579,14 +662,10 @@ export function AlertDeliveryRehearsal(props: {
 
   const summaryFailureLabel = createMemo(() => {
     const activeRun = active();
-    if (activeRun) {
-      if (!hasRehearsalFailure(activeRun)) return null;
-      const failedCount = countRehearsalFailures(activeRun);
-      return failedCount > 0 ? `${failedCount} failed` : 'Failed';
-    }
-    const latest = history()[0];
-    if (!latest || !hasRehearsalFailure(latest)) return null;
-    const failedCount = countRehearsalFailures(latest);
+    const target = activeRun ?? history()[0];
+    if (!target || !hasRehearsalFailure(target)) return null;
+    const failedCount = countRehearsalFailures(target);
+    if (activeRun) return failedCount > 0 ? `${failedCount} failed` : 'Failed';
     return failedCount > 0 ? `Last rehearsal: ${failedCount} failed` : 'Last rehearsal failed';
   });
 
@@ -690,9 +769,10 @@ export function AlertDeliveryRehearsal(props: {
                   fieldClass="min-w-32 flex-1 sm:max-w-40"
                   value={level()}
                   disabled={busy() || !!active() || uncertainStart()}
-                  onChange={(event) =>
-                    setLevel(event.currentTarget.value as DeliveryRehearsal['level'])
-                  }
+                  onChange={(event) => {
+                    setLevel(event.currentTarget.value as DeliveryRehearsal['level']);
+                    clearDraftError();
+                  }}
                 >
                   <option value="info">Info</option>
                   <option value="warning">Warning</option>
@@ -709,19 +789,29 @@ export function AlertDeliveryRehearsal(props: {
                     value={tags()}
                     maxLength={2080}
                     disabled={busy() || !!active() || uncertainStart()}
-                    onInput={(event) => setTags(event.currentTarget.value)}
+                    onInput={(event) => {
+                      setTags(event.currentTarget.value);
+                      clearDraftError();
+                    }}
                   />
                 </label>
-                <Button
-                  variant={active() ? 'secondary' : 'primary'}
-                  isLoading={busy()}
-                  disabled={
-                    loading() || unavailable() || !!active() || !!props.hasUnsavedChanges?.()
-                  }
-                  onClick={() => void start()}
-                >
-                  {uncertainStart() ? 'Retry same rehearsal request' : 'Send rehearsal alert'}
-                </Button>
+                <div class="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant={active() ? 'secondary' : 'primary'}
+                    isLoading={busy()}
+                    disabled={
+                      loading() || unavailable() || !!active() || !!props.hasUnsavedChanges?.()
+                    }
+                    onClick={() => void start()}
+                  >
+                    {uncertainStart() ? 'Retry same rehearsal request' : 'Send rehearsal alert'}
+                  </Button>
+                  <Show when={uncertainStart()}>
+                    <Button variant="outline" disabled={busy()} onClick={discardPendingStart}>
+                      Start over
+                    </Button>
+                  </Show>
+                </div>
               </div>
             </Show>
           </Show>
@@ -816,11 +906,7 @@ export function AlertDeliveryRehearsal(props: {
                 </Show>
                 <Show when={run().policy.status !== 'passed'}>
                   <CalloutCard
-                    tone={
-                      run().policy.status === 'unavailable' || run().policy.status === 'failed'
-                        ? 'danger'
-                        : 'warning'
-                    }
+                    tone={isFailedOutcome(run().policy.status) ? 'danger' : 'warning'}
                     scale="compact"
                     padding="sm"
                     title={outcomeLabels[run().policy.status]}

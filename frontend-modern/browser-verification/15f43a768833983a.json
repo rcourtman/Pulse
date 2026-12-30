@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "base_sha": "4cf482fde6ef8898aa3aff2ac304c16a239f9855",
+  "verified_at": "2026-12-27T20:04:19Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/AIProviderConfigurationSection.tsx",
+    "frontend-modern/src/components/Settings/AIRuntimeControlsSection.tsx",
+    "frontend-modern/src/components/Settings/DataHandlingPanel.tsx",
+    "frontend-modern/src/components/Settings/DiagnosticsPanel.tsx",
+    "frontend-modern/src/components/Settings/GeneralSettingsPanel.tsx",
+    "frontend-modern/src/components/Settings/GuestDockerDiscoverySettingsCard.tsx",
+    "frontend-modern/src/components/Settings/NetworkBoundarySettingsSection.tsx",
+    "frontend-modern/src/components/Settings/NetworkSettingsPanel.tsx",
+    "frontend-modern/src/components/Settings/RecoverySettingsPanel.tsx",
+    "frontend-modern/src/components/Settings/SecurityOverviewPanel.tsx",
+    "frontend-modern/src/components/Settings/SecurityPostureSummary.tsx",
+    "frontend-modern/src/components/Settings/SystemLogsPanel.tsx",
+    "frontend-modern/src/components/shared/HelpIcon.tsx",
+    "frontend-modern/src/components/shared/HelpNote.tsx",
+    "frontend-modern/src/components/shared/SettingsPanel.tsx",
+    "frontend-modern/src/components/shared/helpIconModel.ts",
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts",
+    "frontend-modern/src/utils/apiTokenPresentation.ts",
+    "frontend-modern/src/utils/diagnosticsPresentation.ts",
+    "frontend-modern/src/utils/securityScorePresentation.ts",
+    "frontend-modern/src/utils/systemLogsPresentation.ts",
+    "frontend-modern/src/utils/systemSettingsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/AIProviderConfigurationSection.tsx": "7239bd38a25dc8b404b2ec0e841f712b16093c40e2d78508c0093cfaa084c613",
+    "frontend-modern/src/components/Settings/AIRuntimeControlsSection.tsx": "b2a05792e85a58f1350c6a0cc15f04746b64972ed65fcfbac5c02211e36a5e3a",
+    "frontend-modern/src/components/Settings/DataHandlingPanel.tsx": "89eda02fc36d9f4c1b89b62d73efe165763748e5b5281c0a8d9ebb400d7fd1d6",
+    "frontend-modern/src/components/Settings/DiagnosticsPanel.tsx": "7d495adcb2c87316af9c24016092dcebde6903fe184475f7c9e9cde3e82f4e7c",
+    "frontend-modern/src/components/Settings/GeneralSettingsPanel.tsx": "d454f439accd1eb1fc926e0a6cd8cdaf6bcaeb8c53ce6c56afde993d14aaa957",
+    "frontend-modern/src/components/Settings/GuestDockerDiscoverySettingsCard.tsx": "ac0ca5242ced467b00a0cbbabecfb65ba3d6d6a4c48cf4728d72bed2c1af0055",
+    "frontend-modern/src/components/Settings/NetworkBoundarySettingsSection.tsx": "db31dc9db3b39691d065542a137abd4a2fc9714dfce066c66072a91c5a647cbf",
+    "frontend-modern/src/components/Settings/NetworkSettingsPanel.tsx": "6ae0447d426a7d65f5c9f638b103cb0d3c0bb8e0980718bb79eff4db61201994",
+    "frontend-modern/src/components/Settings/RecoverySettingsPanel.tsx": "66547bd176aa2ddede634f6bdc1997fcbb8cedca85020c7889f51dbbce476683",
+    "frontend-modern/src/components/Settings/SecurityOverviewPanel.tsx": "51fd149ab55cd0b1515414871b56406b6fa245820acaa850fd45dc140f79271c",
+    "frontend-modern/src/components/Settings/SecurityPostureSummary.tsx": "e31217db339554f52cf1a9951d00dee62e7fe54ba84b5dc7669e9df19ade4ebf",
+    "frontend-modern/src/components/Settings/SystemLogsPanel.tsx": "a831268ef16f5ffc072d447296d4d6efb47a09b8a4615ad3c3749bbb998a944f",
+    "frontend-modern/src/components/shared/HelpIcon.tsx": "a692e05370aaaee76537e6cb58ed57cbe26aa6c1a20fbafa60ed096d2343fd96",
+    "frontend-modern/src/components/shared/HelpNote.tsx": "9242fa0c2311ca6fc750ffaa40f00ce2809f3210b75309bbf549029b4d8f9015",
+    "frontend-modern/src/components/shared/SettingsPanel.tsx": "d157e1099b506a7724346f0a05ac5edc62b387df6b7f353a688bfdcbeb37b12d",
+    "frontend-modern/src/components/shared/helpIconModel.ts": "2e603e7e7a381264820601716d305c6d3bbe88424c1203bab90315c8493d7185",
+    "frontend-modern/src/i18n/messages.de.ts": "e4095846e66e79e1fea409ec021c72739d59eb3b22cdcdff0458018f64746029",
+    "frontend-modern/src/i18n/messages.es.ts": "178eb8de6ce434a2cb97a6ba26218e1eb48d55be7f2398af422a3da77067bb49",
+    "frontend-modern/src/i18n/messages.fr.ts": "3933777ece1baa518589ba0d40a66962b7acf2b021ef6ed8918b656157428bd7",
+    "frontend-modern/src/i18n/messages.ts": "e04d71ca0e2e31dcf2ae22e9e68963f5ec0f17f0585774d2304ed328bebac00b",
+    "frontend-modern/src/utils/apiTokenPresentation.ts": "e15a9c3151244193249ea3cf8bad56dca999e4d276f9053fcd559d2d4e9bd412",
+    "frontend-modern/src/utils/diagnosticsPresentation.ts": "e09023917b04cbaf9578224e8bd74784ddee5f356dc7a03d267c793731b5438f",
+    "frontend-modern/src/utils/securityScorePresentation.ts": "1f0d222da9dfbfb22ba221a27241a84a003a13bce48bd2bb50dbd88fe7827bef",
+    "frontend-modern/src/utils/systemLogsPresentation.ts": "30c70f027587d9c055aee231c5f84850cd0134b5c00dff493b8464e9915b92c2",
+    "frontend-modern/src/utils/systemSettingsPresentation.ts": "526b7392487c88df2f6fa5684a110efe25a83de7f8c91bea7e14c4252743d555"
+  },
+  "routes": [
+    "/settings/system-general",
+    "/settings/system-network",
+    "/settings/system-recovery",
+    "/settings/security-overview",
+    "/settings/security-data-handling",
+    "/settings/support/diagnostics",
+    "/settings/support/logs",
+    "/settings/security-api",
+    "/settings/pulse-intelligence/provider"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Signed-in admin with mock data",
+    "Fields overridden by environment variables",
+    "Help closed and open",
+    "Dark and light themes on both widths",
+    "No page errors and no sideways page scroll"
+  ],
+  "interactions": [
+    "Opened every question mark on each page, read its text and closed it with Escape",
+    "Checked that each help window stays inside the screen on the phone width",
+    "Read the usage data line, with what is sent and the off switch, without opening anything"
+  ]
+}

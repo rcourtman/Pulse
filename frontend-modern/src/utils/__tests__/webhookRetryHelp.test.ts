@@ -14,8 +14,8 @@ let cachedRetryText: string | null = null;
 const retryText = (): string => {
   if (cachedRetryText !== null) return cachedRetryText;
   const webhooksDoc = read('docs/WEBHOOKS.md');
-  const start = webhooksDoc.indexOf('**Retries');
-  const end = webhooksDoc.indexOf('**Correlation header.**');
+  const start = webhooksDoc.indexOf('### Retries and retained failures');
+  const end = webhooksDoc.indexOf('### Correlation and signatures');
   const element = document.createElement('article');
   element.innerHTML = renderDocMarkdown(webhooksDoc.slice(start, end), 'WEBHOOKS');
   cachedRetryText = text(element);
@@ -70,7 +70,7 @@ describe('webhook retry help', () => {
     expect(rows).toEqual([
       [
         'Authentication, configuration or rejected request (most HTTP 4xx, including 400, 401 and 403)',
-        'Stops as soon as this failure is classified, even with attempts left; retains the delivery as a terminal failure.',
+        'No automatic retry of the same request. Pulse keeps the failure unless it splits a rejected group as described below.',
       ],
       [
         'HTTP 408, 421, 423, 425 or 429; HTTP 5xx; connectivity or unknown failure',
@@ -87,9 +87,15 @@ describe('webhook retry help', () => {
     const retry = retryText();
     expect(retry).toContain('rejects a grouped webhook with HTTP 400, 413 or 422');
     expect(retry).toContain('Pulse splits the group and sends the smaller parts');
+    expect(retry).toContain('A rejected single alert stops immediately.');
     expect(retry).toContain(
-      'After eight splits, any part that is still rejected stops as a terminal failure',
+      'After eight splits across the original group, any part still rejected stops as a terminal failure',
     );
+    const guide = article('WEBHOOKS');
+    const link = guide.querySelector(
+      '#telegram-formatting-and-long-messages ~ p a[data-doc-link][href="/docs/WEBHOOKS#retries-and-retained-failures"]',
+    );
+    expect(link?.textContent).toBe('Pulse can split a rejected group');
   });
 
   it('bounds automatic recovery to recent retryable failures on the same destination', () => {
@@ -106,7 +112,7 @@ describe('webhook retry help', () => {
   it('distinguishes terminal failure from success, history removal and held delivery', () => {
     expect(retryText()).toContain('A terminal failure means no further automatic retry');
     expect(retryText()).toContain(
-      'not that the delivery was successful or its history was deleted',
+      'It does not confirm delivery. Pulse keeps the attempt in Alerts → Notifications.',
     );
     expect(retryText()).toContain('destination, timestamp, failure class and HTTP status');
     expect(retryText()).toContain('A pending or held delivery is not a terminal failure');
@@ -131,14 +137,13 @@ describe('webhook retry help', () => {
     expect(recoveryText()).toContain(
       'Authentication, configuration, rejected, and TLS failures stop automatic retries as soon as they are classified, even with attempts left',
     );
-    expect(recoveryText()).toContain(
-      'A terminal failure can therefore appear without exhausting the retry budget, and waiting alone will not resend it',
-    );
+    expect(recoveryText()).toContain('Waiting will not resend these messages.');
     // Preserve the existing operator safety constraints rather than suggesting
     // that changing a credential silently rewrites an old delivery.
     expect(recoveryText()).toContain('does not replace that saved configuration');
-    expect(recoveryText()).toContain('all retained terminal failures');
-    expect(recoveryText()).toContain('leave the failures retained');
+    expect(recoveryText()).toContain('Filters do not limit either action.');
+    expect(recoveryText()).toContain('retries all stopped deliveries with their original settings');
+    expect(recoveryText()).toContain('If unsure, leave the failures in place');
     expect(recoveryText()).toContain('Do not delete notification_queue.db');
   });
 
@@ -150,7 +155,7 @@ describe('webhook retry help', () => {
         'recover-retained-delivery-failures',
         'retained-failure recovery',
       ],
-      ['TROUBLESHOOTING', 'WEBHOOKS', '-delivery-contract', 'webhook retry behaviour'],
+      ['TROUBLESHOOTING', 'WEBHOOKS', 'retries-and-retained-failures', 'webhook retry limits'],
     ];
     for (const [from, to, fragment, label] of cases) {
       const link = [...article(from).querySelectorAll(`a[href="/docs/${to}#${fragment}"]`)].find(

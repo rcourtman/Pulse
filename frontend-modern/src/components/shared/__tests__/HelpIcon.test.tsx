@@ -2,6 +2,9 @@ import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSignal, Show } from 'solid-js';
 import { HelpIcon } from '@/components/shared/HelpIcon';
+import { HelpNote, helpNoteDescribedBy } from '@/components/shared/HelpNote';
+import SettingsPanel from '@/components/shared/SettingsPanel';
+import { SettingsPanelStack } from '@/components/shared/SettingsPanelStack';
 
 vi.mock('@/content/help', () => ({
   getHelpContent: vi.fn((id: string) =>
@@ -251,5 +254,49 @@ describe('HelpIcon', () => {
     expect(dialog.style.left).toBe('10px');
     expect(dialog.style.top).toBe('192px');
     expect(screen.getByRole('button', { name: 'Close help' })).toHaveFocus();
+  });
+});
+
+describe('HelpNote', () => {
+  it('shows one line, opens for the rest and still describes the control in full', () => {
+    render(() => (
+      <>
+        <input aria-label="Allowed origins" aria-describedby={helpNoteDescribedBy('origins')} />
+        <HelpNote
+          id="origins"
+          title="Allowed origins"
+          more={
+            <>
+              See the <a href="/docs">guide</a>.
+            </>
+          }
+        >
+          List only origins you trust.
+        </HelpNote>
+      </>
+    ));
+    expect(screen.getByText(/List only origins you trust/)).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'guide' })).toBeNull();
+    const description = screen.getByLabelText('Allowed origins');
+    expect(description).toHaveAccessibleDescription(/List only origins you trust.*See the guide/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Help: Allowed origins' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('See the guide.');
+    expect(screen.getByRole('link', { name: 'guide' })).toHaveAttribute('href', '/docs');
+  });
+});
+
+describe('SettingsPanelStack', () => {
+  it('holds related settings panels in one box and keeps each heading', () => {
+    const { container } = render(() => (
+      <SettingsPanelStack>
+        <SettingsPanel title="Quiet hours">First</SettingsPanel>
+        <SettingsPanel title="Cooldown">Second</SettingsPanel>
+      </SettingsPanelStack>
+    ));
+    const box = container.firstElementChild as HTMLElement;
+    expect(box.querySelectorAll(':scope > [data-settings-panel]')).toHaveLength(2);
+    expect(screen.getByRole('heading', { name: 'Quiet hours' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cooldown' })).toBeInTheDocument();
   });
 });

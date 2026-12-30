@@ -616,6 +616,29 @@ func TestCloneProxmoxData_NetworkInterfaceIsolation(t *testing.T) {
 	}
 }
 
+func TestCloneProxmoxData_DiskIsolation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		clone func(*ProxmoxData) *ProxmoxData
+	}{
+		{"ordinary", cloneProxmoxData},
+		{"arena", newResourceCloneArena(1).cloneProxmoxData},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original := &ProxmoxData{Disks: []DiskInfo{{Device: "sda"}}}
+			cloned := tc.clone(original)
+			if !reflect.DeepEqual(cloned.Disks, original.Disks) {
+				t.Fatalf("cloned disks = %v, want %v", cloned.Disks, original.Disks)
+			}
+			cloned.Disks[0].Device = "sdb"
+			if got := original.Disks[0].Device; got != "sda" {
+				t.Fatalf("mutating cloned disk changed original device to %q", got)
+			}
+		})
+	}
+}
+
 func TestCloneProxmoxDataMemoryIsolation(t *testing.T) {
 	t.Parallel()
 	observation := models.MemoryObservation{State: "last-known", Source: "guest-agent-meminfo", ObservedAt: time.Now().Add(-time.Minute)}
@@ -668,6 +691,7 @@ func TestCloneStorageMeta_SliceIsolation(t *testing.T) {
 		AliasIDs:      []string{"legacy-storage-id"},
 		Nodes:         []string{"node1", "node2"},
 		ConsumerTypes: []string{"vm"},
+		ConsumerIDs:   []string{"pve:qemu:100", "pve:qemu:101"},
 		TopConsumers: []StorageConsumerMeta{
 			{Name: "vm-100", DiskCount: 3},
 		},
@@ -687,6 +711,11 @@ func TestCloneStorageMeta_SliceIsolation(t *testing.T) {
 	cloned.Nodes[0] = "MUTATED"
 	if original.Nodes[0] == "MUTATED" {
 		t.Error("mutating cloned Nodes should not affect original")
+	}
+
+	cloned.ConsumerIDs[0] = "MUTATED"
+	if original.ConsumerIDs[0] == "MUTATED" {
+		t.Error("mutating cloned ConsumerIDs should not affect original")
 	}
 }
 

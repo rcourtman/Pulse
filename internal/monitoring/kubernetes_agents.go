@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,7 +40,7 @@ func normalizeKubernetesClusterIdentifier(report agentsk8s.Report) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// resolveKubernetesClusterIdentifier keeps a report off a cluster record that
+// resolveKubernetesClusterIdentifierWithActiveTokens keeps a report off a cluster record that
 // another API token owns. The cluster ID is only what the report states, and it
 // is neither secret nor unique: an in-cluster agent derives it from the API
 // service address, so every cluster on a default service range computes the
@@ -52,10 +53,6 @@ func normalizeKubernetesClusterIdentifier(report agentsk8s.Report) string {
 //
 // A report without a token record comes from a session or from an instance
 // with no API tokens and keeps the reported ID, as in findMatchingDockerHost.
-func resolveKubernetesClusterIdentifier(identifier string, tokenRecord *config.APITokenRecord, clusters []models.KubernetesCluster) string {
-	return resolveKubernetesClusterIdentifierWithActiveTokens(identifier, tokenRecord, clusters, nil)
-}
-
 func resolveKubernetesClusterIdentifierWithActiveTokens(identifier string, tokenRecord *config.APITokenRecord, clusters []models.KubernetesCluster, activeTokens map[string]struct{}) string {
 	if tokenRecord == nil {
 		return identifier
@@ -65,8 +62,7 @@ func resolveKubernetesClusterIdentifierWithActiveTokens(identifier string, token
 		return identifier
 	}
 
-	sum := sha256.Sum256([]byte(identifier + "|token|" + tokenID))
-	tokenScopedID := hex.EncodeToString(sum[:])
+	tokenScopedID := tokenScopedKubernetesClusterID(identifier, tokenID)
 
 	ownedByOtherToken := false
 	for _, existing := range clusters {
@@ -95,6 +91,11 @@ func resolveKubernetesClusterIdentifierWithActiveTokens(identifier string, token
 		return tokenScopedID
 	}
 	return identifier
+}
+
+func tokenScopedKubernetesClusterID(identifier, tokenID string) string {
+	sum := sha256.Sum256([]byte(identifier + "|token|" + tokenID))
+	return hex.EncodeToString(sum[:])
 }
 
 // ApplyKubernetesReport ingests a Kubernetes agent report into state.
@@ -138,7 +139,13 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 
 	// Everything below, including the removal block, keys on the record this
 	// token may write to rather than on the ID the report states.
-	if resolved := resolveKubernetesClusterIdentifierWithActiveTokens(identifier, tokenRecord, m.state.GetKubernetesClusters(), activeTokens); resolved != identifier {
+	clusters := m.state.GetKubernetesClusters()
+	resolved := resolveKubernetesClusterIdentifierWithActiveTokens(identifier, tokenRecord, clusters, activeTokens)
+	if resolved == identifier && !slices.ContainsFunc(clusters, func(cluster models.KubernetesCluster) bool { return cluster.ID == identifier }) &&
+		m.savedOwnerKeepsRecord(m.kubernetesReportOwnerStore, identifier, tokenRecord, nil, time.Now()) {
+		resolved = tokenScopedKubernetesClusterID(identifier, strings.TrimSpace(tokenRecord.ID))
+	}
+	if resolved != identifier {
 		log.Debug().
 			Str("reportedClusterID", identifier).
 			Str("k8sClusterID", resolved).
@@ -199,6 +206,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 
 	receivedAt := time.Now()
 	observedAt := receivedAt.UTC()
+	m.saveKubernetesClusterOwner(identifier, tokenRecord, report.Agent.IntervalSeconds, receivedAt)
 
 	agentID := strings.TrimSpace(report.Agent.ID)
 	if agentID == "" {
@@ -212,6 +220,8 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 	}
 
 	nodes := make([]models.KubernetesNode, 0, len(report.Nodes))
+	nodeByName := make(map[string]models.KubernetesNode, len(report.Nodes))
+	nodeCPUMilli := make(map[string]int64, len(report.Nodes))
 	for _, n := range report.Nodes {
 		var usageCPUMilli int64
 		var usageMemoryBytes int64
@@ -220,7 +230,8 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			usageMemoryBytes = n.Usage.MemoryBytes
 		}
 		roles := append([]string(nil), n.Roles...)
-		nodes = append(nodes, models.KubernetesNode{
+		cpuMilli := kubernetesNodeCPUMilli(n.Allocatable, n.Capacity)
+		node := models.KubernetesNode{
 			UID:                     strings.TrimSpace(n.UID),
 			Name:                    strings.TrimSpace(n.Name),
 			MachineID:               strings.TrimSpace(n.MachineID),
@@ -240,17 +251,14 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			AllocPods:               n.Allocatable.Pods,
 			UsageCPUMilliCores:      usageCPUMilli,
 			UsageMemoryBytes:        usageMemoryBytes,
-			UsageCPUPercent:         kubernetesCPUUsagePercent(usageCPUMilli, n.Allocatable.CPUCores, n.Capacity.CPUCores),
+			UsageCPUPercent:         kubernetesCPUUsagePercent(usageCPUMilli, cpuMilli),
 			UsageMemoryPercent:      kubernetesMemoryUsagePercent(usageMemoryBytes, n.Allocatable.MemoryBytes, n.Capacity.MemoryBytes),
 			Roles:                   roles,
-		})
-	}
-
-	nodeByName := make(map[string]models.KubernetesNode, len(nodes))
-	for _, node := range nodes {
-		nodeName := strings.TrimSpace(node.Name)
-		if nodeName != "" {
-			nodeByName[nodeName] = node
+		}
+		nodes = append(nodes, node)
+		if node.Name != "" {
+			nodeByName[node.Name] = node
+			nodeCPUMilli[node.Name] = cpuMilli
 		}
 	}
 
@@ -278,8 +286,8 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		if memoryObserved {
 			usageMemoryBytes = p.Usage.MemoryBytes
 		}
-		allocCPU, capacityCPU := nodeAllocCPU(nodeByName, p.NodeName), nodeCapacityCPU(nodeByName, p.NodeName)
-		allocMemory, capacityMemory := nodeAllocMemory(nodeByName, p.NodeName), nodeCapacityMemory(nodeByName, p.NodeName)
+		nodeName := strings.TrimSpace(p.NodeName)
+		node := nodeByName[nodeName]
 		if p.Usage != nil {
 			networkRxBytes = p.Usage.NetworkRxBytes
 			networkTxBytes = p.Usage.NetworkTxBytes
@@ -306,7 +314,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			UID:                           strings.TrimSpace(p.UID),
 			Name:                          strings.TrimSpace(p.Name),
 			Namespace:                     strings.TrimSpace(p.Namespace),
-			NodeName:                      strings.TrimSpace(p.NodeName),
+			NodeName:                      nodeName,
 			Phase:                         strings.TrimSpace(p.Phase),
 			Reason:                        strings.TrimSpace(p.Reason),
 			Message:                       strings.TrimSpace(p.Message),
@@ -316,10 +324,10 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			Restarts:                      p.Restarts,
 			UsageCPUMilliCores:            usageCPUMilli,
 			UsageMemoryBytes:              usageMemoryBytes,
-			UsageCPUPercent:               kubernetesCPUUsagePercent(int64(usageCPUMilli), allocCPU, capacityCPU),
-			UsageCPUPercentValid:          cpuObserved && (allocCPU > 0 || capacityCPU > 0),
-			UsageMemoryPercent:            kubernetesMemoryUsagePercent(usageMemoryBytes, allocMemory, capacityMemory),
-			UsageMemoryPercentValid:       memoryObserved && (allocMemory > 0 || capacityMemory > 0),
+			UsageCPUPercent:               kubernetesCPUUsagePercent(int64(usageCPUMilli), nodeCPUMilli[nodeName]),
+			UsageCPUPercentValid:          cpuObserved && nodeCPUMilli[nodeName] > 0,
+			UsageMemoryPercent:            kubernetesMemoryUsagePercent(usageMemoryBytes, node.AllocMemoryBytes, node.CapacityMemoryBytes),
+			UsageMemoryPercentValid:       memoryObserved && (node.AllocMemoryBytes > 0 || node.CapacityMemoryBytes > 0),
 			NetworkRxBytes:                networkRxBytes,
 			NetworkTxBytes:                networkTxBytes,
 			EphemeralStorageUsedBytes:     ephemeralStorageUsedBytes,
@@ -340,10 +348,22 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 	// The pod model has no room for "rate unknown". Carry it to history beside
 	// the pods so an idle pod is recorded as idle and a missing one is not.
 	podNetworkValidity := make([]models.IORateValidity, len(pods))
+	// Pods beyond the limit are listed and alerted on, without rates or charts.
+	podFollowed := make([]bool, len(pods))
+	seriesTokenID := ""
+	if tokenRecord != nil {
+		seriesTokenID = strings.TrimSpace(tokenRecord.ID)
+	}
+	seriesOwner := reportedSeriesOwnerKey("kubernetes", seriesTokenID, identifier)
+	for i := range pods {
+		metricID := kubernetesPodMetricID(clusterKey, pods[i])
+		podFollowed[i] = metricID != "" &&
+			m.reportedSeries.admit(seriesOwner, metricID, maxKubernetesSeriesPerAgent, receivedAt)
+	}
 	if m.rateTracker != nil {
 		for i := range pods {
 			metricID := kubernetesPodMetricID(clusterKey, pods[i])
-			if metricID == "" {
+			if !podFollowed[i] {
 				continue
 			}
 			currentMetrics := IOMetrics{
@@ -474,7 +494,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		onboarding.Accepted(m.GetOrgID(), receivedAt)
 	}
 	m.state.SetConnectionHealth(kubernetesConnectionPrefix+identifier, true)
-	m.recordKubernetesPodMetrics(cluster, podNetworkValidity, receivedAt)
+	m.recordKubernetesPodMetrics(cluster, podNetworkValidity, podFollowed, receivedAt)
 	m.refreshUnifiedResourceStoreAfterAgentReport()
 
 	return cluster, nil
@@ -1056,15 +1076,25 @@ func cloneReportBoolPtr(src *bool) *bool {
 	return &dest
 }
 
-func kubernetesCPUUsagePercent(usageMilli, allocCPU, capacityCPU int64) float64 {
-	denom := allocCPU
-	if denom <= 0 {
-		denom = capacityCPU
+// kubernetesNodeCPUMilli is the CPU a node offers its pods, in thousandths of a
+// core. Agents that predate the exact figure send only whole cores.
+func kubernetesNodeCPUMilli(allocatable, capacity agentsk8s.NodeResources) int64 {
+	for _, r := range []agentsk8s.NodeResources{allocatable, capacity} {
+		if r.CPUMilliCores > 0 {
+			return r.CPUMilliCores
+		}
+		if r.CPUCores > 0 {
+			return r.CPUCores * 1000
+		}
 	}
-	if usageMilli <= 0 || denom <= 0 {
+	return 0
+}
+
+func kubernetesCPUUsagePercent(usageMilli, nodeMilli int64) float64 {
+	if usageMilli <= 0 || nodeMilli <= 0 {
 		return 0
 	}
-	percent := (float64(usageMilli) / float64(denom*1000)) * 100
+	percent := (float64(usageMilli) / float64(nodeMilli)) * 100
 	if percent < 0 {
 		return 0
 	}
@@ -1106,35 +1136,7 @@ func kubernetesDiskUsagePercent(usedBytes, capacityBytes int64) float64 {
 	return percent
 }
 
-func nodeAllocCPU(nodes map[string]models.KubernetesNode, nodeName string) int64 {
-	if node, ok := nodes[strings.TrimSpace(nodeName)]; ok {
-		return node.AllocCPU
-	}
-	return 0
-}
-
-func nodeCapacityCPU(nodes map[string]models.KubernetesNode, nodeName string) int64 {
-	if node, ok := nodes[strings.TrimSpace(nodeName)]; ok {
-		return node.CapacityCPU
-	}
-	return 0
-}
-
-func nodeAllocMemory(nodes map[string]models.KubernetesNode, nodeName string) int64 {
-	if node, ok := nodes[strings.TrimSpace(nodeName)]; ok {
-		return node.AllocMemoryBytes
-	}
-	return 0
-}
-
-func nodeCapacityMemory(nodes map[string]models.KubernetesNode, nodeName string) int64 {
-	if node, ok := nodes[strings.TrimSpace(nodeName)]; ok {
-		return node.CapacityMemoryBytes
-	}
-	return 0
-}
-
-func (m *Monitor) recordKubernetesPodMetrics(cluster models.KubernetesCluster, networkValidity []models.IORateValidity, timestamp time.Time) {
+func (m *Monitor) recordKubernetesPodMetrics(cluster models.KubernetesCluster, networkValidity []models.IORateValidity, followed []bool, timestamp time.Time) {
 	if m == nil {
 		return
 	}
@@ -1151,7 +1153,7 @@ func (m *Monitor) recordKubernetesPodMetrics(cluster models.KubernetesCluster, n
 
 	for i, pod := range cluster.Pods {
 		metricID := kubernetesPodMetricID(cluster, pod)
-		if metricID == "" {
+		if metricID == "" || !followed[i] {
 			continue
 		}
 
@@ -1246,6 +1248,7 @@ func (m *Monitor) RemoveKubernetesCluster(clusterID string) (models.KubernetesCl
 		delete(m.kubernetesTokenBindings, cluster.TokenID)
 	}
 	m.mu.Unlock()
+	forgetSavedOwner(m.kubernetesReportOwnerStore, clusterID)
 
 	m.state.AddRemovedKubernetesCluster(models.RemovedKubernetesCluster{
 		ID:          clusterID,

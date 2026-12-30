@@ -10,6 +10,7 @@ import type {
 import type { Resource, ResourceActionReadiness, ResourceCapability } from '@/types/resource';
 import { createDefaultResourcePolicy } from '@/types/resource';
 import { logger } from '@/utils/logger';
+import { reconcilePlain, reconcilePlainRows } from '@/utils/reconcilePlainRows';
 import { POLLING_INTERVALS, WEBSOCKET } from '@/constants';
 import { createAlertAcknowledgementRequests } from './alertAcknowledgementRequests';
 import { notificationStore } from './notifications';
@@ -27,6 +28,7 @@ import {
   isFastPatchedResource,
   mergeCanonicalResourceDeltaSnapshot,
   mergeCanonicalResourceSnapshot,
+  rawStoreValue,
   unionResourceChangedKeys,
   type ResourceChangedKeys,
 } from '@/utils/resourceStateAdapters';
@@ -374,6 +376,64 @@ export function createWebSocketStore(url: string) {
       });
     }
     return { changedIds: union, changedKeys: keysUnion };
+  };
+
+  // Taking in a large tick is one long stretch of work, and so is redrawing the
+  // pages from it. The pages follow `resourceChange` and `lastUpdate`, so a
+  // large tick moves those in a task of its own, and a click or key press that
+  // came in meanwhile is answered between the two. The version and its history
+  // move with the rows: a page that reads them in between catches up later.
+  const SEPARATE_PUBLISH_MIN_CHANGES = 500;
+  let pendingPublish: {
+    changedIds: ReadonlySet<string>;
+    changedKeys: ResourceChangedKeys | null;
+    lastUpdate: number | null;
+  } | null = null;
+  let pendingPublishTimer = 0;
+
+  const cancelPendingPublish = () => {
+    pendingPublish = null;
+    if (!pendingPublishTimer) return;
+    window.clearTimeout(pendingPublishTimer);
+    pendingPublishTimer = 0;
+  };
+
+  const runPendingPublish = () => {
+    pendingPublishTimer = 0;
+    if (!pendingPublish) return;
+    if (document.visibilityState !== 'hidden' && isOperatorInputActive()) {
+      pendingPublishTimer = window.setTimeout(runPendingPublish, DEFERRED_FLUSH_RECHECK_MS);
+      return;
+    }
+    const { changedIds, changedKeys, lastUpdate } = pendingPublish;
+    pendingPublish = null;
+    batch(() => {
+      setResourceChange({ version: resourceChangeVersion, changedIds, changedKeys });
+      if (lastUpdate !== null) setState('lastUpdate', lastUpdate);
+    });
+  };
+
+  // Publishes the version `resourceChangeVersion` now stands at. A version that
+  // was still waiting is covered by the change history, so only the newest goes.
+  const publishResourceChange = (
+    changedIds: ReadonlySet<string> | null,
+    changedKeys: ResourceChangedKeys | null,
+  ) => {
+    if (changedIds && changedIds.size >= SEPARATE_PUBLISH_MIN_CHANGES) {
+      pendingPublish = { changedIds, changedKeys, lastUpdate: pendingPublish?.lastUpdate ?? null };
+      if (!pendingPublishTimer) pendingPublishTimer = window.setTimeout(runPendingPublish, 0);
+      return;
+    }
+    cancelPendingPublish();
+    setResourceChange({ version: resourceChangeVersion, changedIds, changedKeys });
+  };
+
+  const publishLastUpdate = (lastUpdate: number) => {
+    if (pendingPublish) {
+      pendingPublish.lastUpdate = lastUpdate;
+    } else {
+      setState('lastUpdate', lastUpdate);
+    }
   };
 
   // Track alerts with pending acknowledgment changes to prevent race conditions
@@ -896,24 +956,32 @@ export function createWebSocketStore(url: string) {
                 index,
                 op.key as keyof Resource,
                 op.leaf as never,
-                (op.mode === 'reconcile' ? reconcile(op.value) : op.value) as never,
+                (op.mode === 'reconcile' ? reconcilePlain(op.value) : op.value) as never,
               );
             } else {
               setState(
                 'resources',
                 index,
                 op.key as keyof Resource,
-                (op.mode === 'reconcile' ? reconcile(op.value) : op.value) as never,
+                (op.mode === 'reconcile' ? reconcilePlain(op.value) : op.value) as never,
               );
             }
           }
         } else {
-          setState('resources', index, reconcile(row, { key: 'id' }));
+          setState('resources', index, reconcilePlain(row));
         }
         carryDeltaMergedResourceMark(row, currentResources[index]);
       }
     } else {
-      setState('resources', reconcile(nextResources, { key: 'id' }));
+      // A later full snapshot takes what it leaves out from the rows in the
+      // store, by way of their proxies. The first one is as parsed, and a delta
+      // passes on whole rows of the store at most.
+      setState(
+        'resources',
+        changedResourceIds || currentResources.length === 0
+          ? reconcilePlainRows(currentResources, nextResources.map(rawStoreValue))
+          : reconcile(nextResources, { key: 'id' }),
+      );
       // The store keeps its own row object for an id it already held, so each
       // one takes over whether its new content came out of the delta merge.
       const storedResources = state.resources;
@@ -924,11 +992,7 @@ export function createWebSocketStore(url: string) {
     }
     const committedChangedIds = changedResourceIds ? new Set(changedResourceIds) : null;
     const committedChangedKeys = changedResourceKeys ?? null;
-    setResourceChange({
-      version: ++resourceChangeVersion,
-      changedIds: committedChangedIds,
-      changedKeys: committedChangedKeys,
-    });
+    resourceChangeVersion += 1;
     if (committedChangedIds) {
       resourceChangeHistory.push({
         version: resourceChangeVersion,
@@ -944,6 +1008,7 @@ export function createWebSocketStore(url: string) {
     } else {
       resourceChangeHistory = [];
     }
+    publishResourceChange(committedChangedIds, committedChangedKeys);
     syncContainerCommands(nextResources, changedResourceIds);
   };
 
@@ -1053,7 +1118,7 @@ export function createWebSocketStore(url: string) {
       syncInfrastructureStore();
       commitDeferredMerge?.();
       if (pendingLastUpdate !== null) {
-        setState('lastUpdate', pendingLastUpdate);
+        publishLastUpdate(pendingLastUpdate);
       }
     });
   };
@@ -1202,6 +1267,7 @@ export function createWebSocketStore(url: string) {
     clearActiveAlertsRecovery();
     activeConnectionId = null;
     resetConnectionBaseline();
+    cancelPendingPublish();
 
     if (typeof window !== 'undefined') {
       window.removeEventListener(ALERTS_DETECTION_EVENT, handleAlertsDetectionEvent);
@@ -1391,14 +1457,16 @@ export function createWebSocketStore(url: string) {
             if (message.data.metrics !== undefined) setState('metrics', message.data.metrics);
             if (message.data.performance !== undefined)
               setState('performance', message.data.performance);
+            // These maps arrive whole. A plain set would merge, and keep entries
+            // that were removed.
             if (message.data.connectionHealth !== undefined)
-              setState('connectionHealth', message.data.connectionHealth);
+              setState('connectionHealth', reconcile(message.data.connectionHealth ?? {}));
             if (message.data.stats !== undefined) setState('stats', message.data.stats);
             if (message.data.pveTagColors !== undefined) {
-              setState('pveTagColors', message.data.pveTagColors ?? {});
+              setState('pveTagColors', reconcile(message.data.pveTagColors ?? {}));
             }
             if (message.data.pveTagStyles !== undefined) {
-              setState('pveTagStyles', message.data.pveTagStyles ?? {});
+              setState('pveTagStyles', reconcile(message.data.pveTagStyles ?? {}));
             }
             // Handle unified resources
             let nextResources: Resource[] | undefined;
@@ -1594,7 +1662,7 @@ export function createWebSocketStore(url: string) {
               scheduleDeferredResourceFlush();
             } else {
               deferredLastUpdate = null;
-              setState('lastUpdate', nextLastUpdate);
+              publishLastUpdate(nextLastUpdate);
             }
           });
         logger.debug('message', {
@@ -1691,19 +1759,8 @@ export function createWebSocketStore(url: string) {
         // Nodes configuration has changed, refresh the list
         eventBus.emit('refresh_nodes');
       } else if (message.type === 'discovery_update') {
-        // Discovery scan completed with new results
+        // The scan result changed. The message does not carry the result.
         eventBus.emit('discovery_updated', message.data);
-      } else if (message.type === 'discovery_started') {
-        eventBus.emit('discovery_status', {
-          scanning: true,
-          subnet: message.data?.subnet,
-          timestamp: message.data?.timestamp,
-        });
-      } else if (message.type === 'discovery_complete') {
-        eventBus.emit('discovery_status', {
-          scanning: false,
-          timestamp: message.data?.timestamp,
-        });
       } else if (message.type === 'settingsUpdate') {
         // Settings have been updated (e.g., theme change)
         if (message.data?.theme) {
@@ -2085,6 +2142,7 @@ export function createWebSocketStore(url: string) {
       hasActiveAlertsSnapshot = false;
       activeAlertsRevision += 1;
       lastActiveAlertsPayload = {};
+      cancelPendingPublish();
       batch(() => {
         setConnected(false);
         setReconnecting(false);

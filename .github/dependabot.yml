@@ -188,10 +188,15 @@ updates:
       - dependency-name: "vite"
         update-types:
           - "version-update:semver-major"
-      # The locked router and Solid compiler tooling require Solid 1.x.
-      # Migrate them with the Solid runtime rather than queuing a standalone
-      # major that cannot install. Keep minor, patch and security updates.
+      # The locked router and Solid compiler tooling require Solid 1.x, and
+      # @solidjs/router 2.x requires peer solid-js@"^2.0.0" (PR 7760 failed
+      # npm ci with ERESOLVE). Migrate them with the Solid runtime rather than
+      # queuing a standalone major that cannot install. Keep minor, patch and
+      # security updates.
       - dependency-name: "solid-js"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "@solidjs/router"
         update-types:
           - "version-update:semver-major"
 

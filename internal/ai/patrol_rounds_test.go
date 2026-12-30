@@ -92,6 +92,36 @@ func TestPatrolRoundTellsDisksWithTheSameNameApart(t *testing.T) {
 	}
 }
 
+func TestPatrolRoundTellsSystemsWithTheSameNameApart(t *testing.T) {
+	h := newRoundHarness(t,
+		unifiedresources.Resource{
+			ID: "one", Name: "cache", Type: unifiedresources.ResourceTypeVM, Status: unifiedresources.StatusOnline,
+			Proxmox: &unifiedresources.ProxmoxData{NodeDisplayName: "West", NodeName: "pve1", Instance: "lab"},
+		},
+		unifiedresources.Resource{
+			ID: "two", Name: "cache", Type: unifiedresources.ResourceTypeVM, Status: unifiedresources.StatusOnline,
+			VMware: &unifiedresources.VMwareData{RuntimeHostName: "esxi1", ConnectionName: "vcenter"},
+		},
+		unifiedresources.Resource{
+			ID: "three", Name: "proxy", Type: unifiedresources.ResourceTypeSystemContainer, Status: unifiedresources.StatusOnline,
+			ParentName: "East", Proxmox: &unifiedresources.ProxmoxData{Instance: "lab"},
+		},
+		unifiedresources.Resource{
+			ID: "four", Name: "proxy", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline,
+		},
+	)
+	want := map[string]string{"one": "cache on West", "two": "cache on esxi1", "three": "proxy on East", "four": "proxy"}
+	got := h.round(0).Resources
+	if len(got) != len(want) {
+		t.Fatalf("got %d systems, want %d", len(got), len(want))
+	}
+	for _, r := range got {
+		if r.Name != want[r.ResourceID] {
+			t.Errorf("resource %s named %q, want %q", r.ResourceID, r.Name, want[r.ResourceID])
+		}
+	}
+}
+
 func TestPatrolRoundKeepsSecurityAgeWhileListsAreMissing(t *testing.T) {
 	h := newRoundHarness(t, roundContainer())
 	guest := h.resources[0].Proxmox
@@ -356,7 +386,7 @@ func TestPatrolLogFollowsProblems(t *testing.T) {
 func TestPatrolRoundCountsAGuestAndItsAgentOnce(t *testing.T) {
 	vm := unifiedresources.Resource{
 		ID: "vm", Name: "web", Type: unifiedresources.ResourceTypeVM, Status: unifiedresources.StatusOnline,
-		Proxmox: &unifiedresources.ProxmoxData{SourceID: "pve:200"},
+		ParentName: "pve", Proxmox: &unifiedresources.ProxmoxData{SourceID: "pve:200"},
 	}
 	agent := unifiedresources.Resource{
 		ID: "agent", Name: "web", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline,
@@ -369,6 +399,11 @@ func TestPatrolRoundCountsAGuestAndItsAgentOnce(t *testing.T) {
 	h := newRoundHarness(t, vm, agent)
 	if round := h.round(0); round.Total != 1 || round.Attention != 1 {
 		t.Fatalf("round counts %d, %d", round.Total, round.Attention)
+	}
+	for _, resource := range h.patrol.LatestRound().Resources {
+		if resource.Name != "web" {
+			t.Errorf("the agent inside a guest should not qualify its name: %q", resource.Name)
+		}
 	}
 	// What the agent inside sees is true of the VM.
 	if check := h.check("vm", PatrolRoundDisk); check.State != PatrolRoundAttention {
@@ -409,6 +444,41 @@ func roundDocker(state string, exit int) unifiedresources.Resource {
 	return unifiedresources.Resource{
 		Type: unifiedresources.ResourceTypeAppContainer, Status: unifiedresources.StatusOffline,
 		Docker: &unifiedresources.DockerData{ContainerState: state, ExitCode: exit},
+	}
+}
+
+func TestPatrolRoundNeedsTheLocalDigestToCallAnImageCurrent(t *testing.T) {
+	container := roundDocker("running", 0)
+	container.ID, container.Name, container.Status = "web", "web", unifiedresources.StatusOnline
+	h := newRoundHarness(t, container)
+	for _, check := range h.round(0).Resources[0].Checks {
+		if check.ID == PatrolRoundImage {
+			t.Fatalf("image check without a report: %+v", check)
+		}
+	}
+
+	for _, test := range []struct {
+		name   string
+		report unifiedresources.DockerUpdateStatusMeta
+		want   PatrolRoundState
+	}{
+		{"no digest", unifiedresources.DockerUpdateStatusMeta{}, PatrolRoundUnknown},
+		{"blank digest", unifiedresources.DockerUpdateStatusMeta{CurrentDigest: " \t "}, PatrolRoundUnknown},
+		{"only registry digest", unifiedresources.DockerUpdateStatusMeta{LatestDigest: "sha256:new"}, PatrolRoundUnknown},
+		{"current", unifiedresources.DockerUpdateStatusMeta{CurrentDigest: "sha256:local"}, PatrolRoundOK},
+		{"update without local digest", unifiedresources.DockerUpdateStatusMeta{UpdateAvailable: true}, PatrolRoundNote},
+		{"failed comparison", unifiedresources.DockerUpdateStatusMeta{CurrentDigest: "sha256:local", Error: "timeout"}, PatrolRoundUnknown},
+		{"error overrides update", unifiedresources.DockerUpdateStatusMeta{UpdateAvailable: true, Error: "timeout"}, PatrolRoundUnknown},
+	} {
+		test.report.LastChecked = h.now.Add(time.Minute)
+		container.Docker.UpdateStatus = &test.report
+		round := h.round(time.Minute)
+		if check := h.check("web", PatrolRoundImage); check.State != test.want {
+			t.Errorf("%s: %+v, want %s", test.name, check, test.want)
+		}
+		if round.Resources[0].State() != PatrolRoundOK || round.Attention != 0 {
+			t.Errorf("%s changed the running container's state: %+v", test.name, round.Resources[0])
+		}
 	}
 }
 
@@ -476,13 +546,33 @@ func TestPatrolRoundDoesNotVouchForWhatNobodyChecked(t *testing.T) {
 		t.Fatalf("old lists: %+v", check)
 	}
 	for reported, says := range map[string]string{
-		agentshost.APTInspectionTimedOut: "took too long",
-		agentshost.APTInspectionFailed:   "package manager reports a problem",
+		agentshost.APTInspectionTimedOut:     "took too long",
+		agentshost.APTInspectionNeedsService: "pulse-agent systemd service",
+		agentshost.APTInspectionFailed:       "package manager reports a problem",
 	} {
 		updates.Error = reported
 		h.round(time.Minute)
 		if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundUnknown || !strings.Contains(check.Summary, says) {
 			t.Fatalf("%s: %+v", reported, check)
+		}
+	}
+}
+
+func TestPatrolRoundDistinguishesMissingPackageReports(t *testing.T) {
+	var rounds patrolRounds
+	for _, tc := range []struct {
+		resource unifiedresources.Resource
+		want     string
+	}{
+		{unifiedresources.Resource{Type: unifiedresources.ResourceTypeVM}, "guest needs its own Pulse agent"},
+		{unifiedresources.Resource{Type: unifiedresources.ResourceTypeSystemContainer}, "Proxmox host needs commands"},
+		{unifiedresources.Resource{Type: unifiedresources.ResourceTypeAgent}, "machine needs a Pulse agent"},
+		{unifiedresources.Resource{Agent: &unifiedresources.AgentData{}}, "No update report"},
+		{unifiedresources.Resource{Agent: &unifiedresources.AgentData{APTCheckState: "disabled"}}, "Settings > Infrastructure > Package update checks (APT)"},
+	} {
+		state, summary := rounds.securityUpdates(tc.resource, nil, time.Time{})
+		if state != PatrolRoundUnknown || !strings.Contains(summary, tc.want) {
+			t.Errorf("want an unchecked result with %q, got %s %q", tc.want, state, summary)
 		}
 	}
 }
@@ -569,6 +659,32 @@ func TestPatrolRoundNamesFailedDisksAndPools(t *testing.T) {
 	} {
 		if got := h.check(id, PatrolRoundHealth); got.State != want.state || !strings.Contains(got.Summary, want.says) {
 			t.Errorf("%s: got %s %q, want %s mentioning %q", id, got.State, got.Summary, want.state, want.says)
+		}
+	}
+}
+
+// A Linux software array has no storage of its own, so its machine speaks for it.
+func TestPatrolRoundNamesADegradedSoftwareArray(t *testing.T) {
+	arrays := map[string]models.HostRAIDArray{
+		"degraded":   {Device: "/dev/md0", Level: "raid1", State: "clean, degraded", RequiredDevices: 2, TotalDevices: 1, ActiveDevices: 1, WorkingDevices: 1},
+		"rebuilding": {Device: "/dev/md0", Level: "raid1", State: "clean, degraded, recovering", RequiredDevices: 2, TotalDevices: 2, ActiveDevices: 1, WorkingDevices: 2, SpareDevices: 1, RebuildPercent: 40, Operation: "recovery"},
+		"checking":   {Device: "/dev/md0", Level: "raid1", State: "clean, checking", RequiredDevices: 2, TotalDevices: 2, ActiveDevices: 2, WorkingDevices: 2, RebuildPercent: 40, Operation: "check"},
+	}
+	var hosts []models.Host
+	for name, array := range arrays {
+		hosts = append(hosts, models.Host{ID: name, Hostname: name, MachineID: "machine-" + name, Status: "online", LastSeen: time.Now(), RAID: []models.HostRAIDArray{array}})
+	}
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{Hosts: hosts})
+	h := newRoundHarness(t, registry.List()...)
+	h.round(0)
+	for name, want := range map[string]PatrolRoundState{"degraded": PatrolRoundAttention, "rebuilding": PatrolRoundAttention, "checking": PatrolRoundOK} {
+		_, id, found := registry.GetByReference(name)
+		if !found {
+			t.Fatalf("%s is not in the inventory", name)
+		}
+		if got := h.check(id, PatrolRoundHealth); got.State != want {
+			t.Errorf("%s: got %+v, want %s", name, got, want)
 		}
 	}
 }
@@ -723,7 +839,7 @@ func TestPatrolRoundNoticesAFailedBackup(t *testing.T) {
 		t.Fatalf("nothing known against it: %+v", check)
 	}
 	postures["pihole"] = recoverymodel.ProtectionPosture{State: recoverymodel.ProtectionStateAttention, Reason: recoverymodel.ProtectionReasonSourceFailed}
-	if check := look(); check.State != PatrolRoundAttention || check.Summary != "Its last backup failed. The last good one is 24 hours old." {
+	if check := look(); check.State != PatrolRoundAttention || !check.Failed || check.Summary != "Its last backup failed. The last good one is 24 hours old." {
 		t.Fatalf("a failed backup: %+v", check)
 	}
 	// Not being able to look doesn't mean that it is over.
@@ -743,6 +859,113 @@ func TestPatrolRoundNoticesAFailedBackup(t *testing.T) {
 	if check := look(); check.Summary != "Its last backup failed, and Pulse can't see an earlier good one." {
 		t.Fatalf("none ever worked: %+v", check)
 	}
+}
+
+func TestPatrolRoundForgetsAFailedBackupOnceOneWorks(t *testing.T) {
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	ago := func(age time.Duration) *time.Time { at := now.Add(-age); return &at }
+	const day = 24 * time.Hour
+	failure := recoverymodel.ProtectionPosture{Reason: recoverymodel.ProtectionReasonSourceFailed, LatestBackupFailed: true, LatestFailureAt: ago(5 * time.Hour)}
+	hidden := failure
+	hidden.Reason = recoverymodel.ProtectionReasonHistoryPartial
+	for name, test := range map[string]struct {
+		good    time.Time
+		posture recoverymodel.ProtectionPosture
+		state   PatrolRoundState
+		failed  bool
+	}{
+		"the last one failed":                   {*ago(2 * day), failure, PatrolRoundAttention, true},
+		"it failed behind a partial history":    {*ago(2 * day), hidden, PatrolRoundAttention, true},
+		"the same job worked since":             {*ago(time.Hour), recoverymodel.ProtectionPosture{Reason: recoverymodel.ProtectionReasonRecent}, PatrolRoundOK, false},
+		"another job worked since":              {*ago(time.Hour), failure, PatrolRoundNote, false},
+		"only old":                              {*ago(40 * day), recoverymodel.ProtectionPosture{Reason: recoverymodel.ProtectionReasonStale}, PatrolRoundAttention, false},
+		"none that Pulse can see":               {time.Time{}, recoverymodel.ProtectionPosture{}, PatrolRoundNote, false},
+		"left out of the checks, though failed": {*ago(2 * day), recoverymodel.ProtectionPosture{State: recoverymodel.ProtectionStateExcluded, LatestBackupFailed: true}, PatrolRoundOK, false},
+		"latest failed verification":            {*ago(time.Hour), recoverymodel.ProtectionPosture{LastDamagedAt: ago(time.Hour), LastSuccessfulPointAt: ago(2 * day)}, PatrolRoundAttention, true},
+		"damaged after earlier failure":         {*ago(time.Hour), recoverymodel.ProtectionPosture{LatestBackupFailed: true, LatestFailureAt: ago(5 * time.Hour), LastDamagedAt: ago(time.Hour), LastSuccessfulPointAt: ago(2 * day)}, PatrolRoundAttention, true},
+		"outright failure after damaged":        {*ago(4 * time.Hour), recoverymodel.ProtectionPosture{LatestBackupFailed: true, LatestFailureAt: ago(time.Hour), LastDamagedAt: ago(4 * time.Hour), LastSuccessfulPointAt: ago(2 * day)}, PatrolRoundAttention, true},
+		"good backup after damaged":             {*ago(time.Hour), recoverymodel.ProtectionPosture{LastDamagedAt: ago(4 * time.Hour), LastSuccessfulPointAt: ago(time.Hour)}, PatrolRoundOK, false},
+	} {
+		if check := patrolRoundBackup(test.good, test.posture, now); check.State != test.state || check.Failed != test.failed {
+			t.Errorf("%s: %+v", name, check)
+		}
+	}
+	if check := patrolRoundBackup(*ago(4 * time.Hour), recoverymodel.ProtectionPosture{
+		LatestBackupFailed:    true,
+		LatestFailureAt:       ago(time.Hour),
+		LastDamagedAt:         ago(4 * time.Hour),
+		LastSuccessfulPointAt: ago(2 * day),
+	}, now); strings.Contains(check.Summary, "failed verification") || !strings.Contains(check.Summary, "last backup failed") {
+		t.Fatalf("newer outright failure should take precedence over older verification failure: %+v", check)
+	}
+}
+
+func TestPatrolRoundAcceptingAnOldBackupDoesNotCoverAFailure(t *testing.T) {
+	const day = 24 * time.Hour
+	h := newRoundHarness(t, roundContainer())
+	postures, complete := map[string]recoverymodel.ProtectionPosture{}, true
+	h.patrol.SetBackupPostures(func(context.Context, []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+		return postures, complete
+	})
+	fail := func() {
+		at := h.now
+		postures = map[string]recoverymodel.ProtectionPosture{"pihole": {Reason: recoverymodel.ProtectionReasonSourceFailed, LatestBackupFailed: true, LatestFailureAt: &at}}
+	}
+	fine := func(accepted bool) {
+		t.Helper()
+		if err := h.patrol.AcceptRoundCheck("pihole", PatrolRoundBackup, accepted); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(when string, state PatrolRoundState, failed, accepted bool) {
+		t.Helper()
+		h.round(patrolRoundInterval)
+		if check := h.check("pihole", PatrolRoundBackup); check.State != state || check.Failed != failed || check.Accepted != accepted {
+			t.Fatalf("%s: %+v", when, check)
+		}
+	}
+
+	h.resources[0].Proxmox.LastBackup = h.now.Add(-40 * day)
+	expect("old", PatrolRoundAttention, false, false)
+	fine(true)
+	expect("old, and that is fine", PatrolRoundAttention, false, true)
+	fail()
+	expect("then one fails", PatrolRoundAttention, true, false)
+	fine(true)
+	expect("the failure is fine too", PatrolRoundAttention, true, true)
+	old := h.resources[0].Proxmox.LastBackup
+	damaged := h.now
+	h.resources[0].Proxmox.LastBackup = damaged
+	postures["pihole"] = recoverymodel.ProtectionPosture{LastDamagedAt: &damaged, LastSuccessfulPointAt: &old}
+	expect("a damaged copy does not end acceptance", PatrolRoundAttention, true, true)
+	if check := h.check("pihole", PatrolRoundBackup); !strings.Contains(check.Summary, "failed verification") {
+		t.Fatalf("damage: %+v", check)
+	}
+	h.resources[0].Proxmox.LastBackup = old
+	postures, complete = nil, false
+	expect("Pulse can't read the history", PatrolRoundAttention, false, true)
+	fail()
+	complete = true
+	expect("the same failure", PatrolRoundAttention, true, true)
+	fine(false)
+	expect("ask me again about the failure", PatrolRoundAttention, true, false)
+	postures = nil
+	expect("old again, which was fine", PatrolRoundAttention, false, true)
+
+	// A good backup ends both answers, also when another job made it.
+	fail()
+	h.round(patrolRoundInterval)
+	fine(true)
+	h.resources[0].Proxmox.LastBackup = h.now.Add(time.Minute)
+	expect("another job works", PatrolRoundNote, false, false)
+	if entry := h.patrol.Log()[0]; entry.Kind != PatrolLogCleared {
+		t.Fatalf("log: %+v", entry)
+	}
+	fail()
+	expect("a new failure", PatrolRoundAttention, true, false)
+	postures = nil
+	h.resources[0].Proxmox.LastBackup = h.now.Add(-40 * day)
+	expect("old once more", PatrolRoundAttention, false, false)
 }
 
 func TestPatrolRoundLeavesAloneWhatSomebodySetAside(t *testing.T) {
@@ -810,6 +1033,21 @@ func TestPatrolRoundStillChecksWhatIsExpectedToBeOff(t *testing.T) {
 	}
 }
 
+func TestPatrolRoundOnlyAsksWhatWasSetWhereSomethingIsWrong(t *testing.T) {
+	asked := map[string]int{}
+	h := newRoundHarness(t)
+	h.patrol.findings.SetResourceOperatorStateProvider(ResourceOperatorStateProviderFunc(func(id string, _ time.Time) (ResourceOperatorStateProjection, bool) {
+		asked[id]++
+		return ResourceOperatorStateProjection{MonitoringMode: "muted"}, true
+	}))
+	for id, state := range map[string]PatrolRoundState{"fine": PatrolRoundOK, "unseen": PatrolRoundUnknown, "note": PatrolRoundNote, "wrong": PatrolRoundAttention} {
+		h.patrol.leaveAlone(id, []PatrolRoundCheck{{ID: PatrolRoundRunning, State: PatrolRoundOK}, {ID: PatrolRoundDisk, State: state}}, h.now)
+	}
+	if len(asked) != 2 || asked["note"] != 1 || asked["wrong"] != 1 {
+		t.Fatalf("asked %v, want once each for note and wrong", asked)
+	}
+}
+
 func TestPatrolRoundNoticesAnInstallThatStoppedHalfway(t *testing.T) {
 	container := roundContainer()
 	updates := &unifiedresources.AgentPackageUpdateMeta{Supported: true, Manager: "apt", NeedsRepair: true}
@@ -827,5 +1065,112 @@ func TestPatrolRoundNoticesAnInstallThatStoppedHalfway(t *testing.T) {
 	h.round(patrolRoundInterval)
 	if check := h.check(container.ID, PatrolRoundPackages); check.State != PatrolRoundOK {
 		t.Fatalf("once repaired: %+v", check)
+	}
+}
+
+// Without an agent of its own, all Pulse knows is what the cluster says.
+func TestPatrolRoundSaysWhyANodeWithoutAnAgentNeedsSomebody(t *testing.T) {
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{KubernetesClusters: []models.KubernetesCluster{{
+		ID: "c1", Name: "prod", Status: "online", LastSeen: time.Now(),
+		Nodes: []models.KubernetesNode{{UID: "n1", Name: "k1"}},
+	}}})
+	h := newRoundHarness(t, registry.List()...)
+	for _, looked := range h.round(0).Resources {
+		if looked.Type != unifiedresources.ResourceTypeK8sNode {
+			continue
+		}
+		if check := h.check(looked.ResourceID, PatrolRoundRunning); check.State != PatrolRoundAttention || check.Summary != "Kubernetes says this node isn't ready." {
+			t.Fatalf("node: %+v", check)
+		}
+		return
+	}
+	t.Fatal("the node was not checked")
+}
+
+func TestPatrolRoundMissingBackupIsNotFineAgain(t *testing.T) {
+	h := newRoundHarness(t, roundContainer())
+	h.resources[0].Proxmox.LastBackup = time.Time{}
+	failed := map[string]recoverymodel.ProtectionPosture{"pihole": {Reason: recoverymodel.ProtectionReasonSourceFailed}}
+	postures, complete := failed, true
+	h.patrol.SetBackupPostures(func(context.Context, []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+		return postures, complete
+	})
+	h.round(0)
+	postures, complete = nil, false
+	h.round(patrolRoundInterval)
+	if check := h.check("pihole", PatrolRoundBackup); check.State != PatrolRoundUnknown || len(h.patrol.Log()) != 1 {
+		t.Fatalf("without the history: %+v, log %+v", check, h.patrol.Log())
+	}
+
+	// The only backup, which was too old, is deleted.
+	postures, complete = nil, true
+	h.resources[0].Proxmox.LastBackup = h.now.Add(-40 * 24 * time.Hour)
+	h.round(patrolRoundInterval)
+	h.resources[0].Proxmox.LastBackup = time.Time{}
+	h.round(patrolRoundInterval)
+	if entry := h.patrol.Log()[0]; entry.Kind != PatrolLogChanged || entry.Check != PatrolRoundBackup {
+		t.Fatalf("deleted: %+v", h.patrol.Log())
+	}
+}
+
+func TestPatrolRoundDoesNotCallSomethingFineForItsBackup(t *testing.T) {
+	container := roundContainer()
+	container.Status = unifiedresources.StatusUnknown
+	h := newRoundHarness(t, container)
+	looked := h.round(0).Resources[0]
+	if check := h.check("pihole", PatrolRoundBackup); check.State != PatrolRoundOK {
+		t.Fatalf("backup: %+v", check)
+	}
+	if looked.State() != PatrolRoundUnknown {
+		t.Fatalf("Pulse can't tell whether it runs, and calls it %s: %+v", looked.State(), looked.Checks)
+	}
+}
+
+func TestPatrolRoundLinkedDisks(t *testing.T) {
+	for _, kind := range []unifiedresources.ResourceType{unifiedresources.ResourceTypeVM, unifiedresources.ResourceTypeSystemContainer} {
+		t.Run(string(kind), func(t *testing.T) {
+			guest := unifiedresources.Resource{ID: "guest", Type: kind, Status: unifiedresources.StatusOnline,
+				Proxmox: &unifiedresources.ProxmoxData{SourceID: "site:100"},
+				Metrics: &unifiedresources.ResourceMetrics{Disk: &unifiedresources.MetricValue{Percent: 30}}}
+			data := &unifiedresources.AgentData{Disks: []unifiedresources.DiskInfo{{Mountpoint: "/data", Total: 100, Used: 98}}}
+			if kind == unifiedresources.ResourceTypeVM {
+				data.LinkedVMID = "site:100"
+			} else {
+				data.LinkedContainerID = "site:100"
+			}
+			agent := unifiedresources.Resource{ID: "agent", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline, Agent: data}
+			other := agent
+			other.ID = "second"
+			copyData := *data
+			copyData.Disks = []unifiedresources.DiskInfo{{Mountpoint: "/", Total: 100, Used: 22}}
+			other.Agent = &copyData
+			h := newRoundHarness(t, guest, agent, other)
+			check := func(state PatrolRoundState, summary string) {
+				t.Helper()
+				round := h.round(time.Hour)
+				disk := h.check("guest", PatrolRoundDisk)
+				if round.Total != 1 || disk.State != state || disk.Summary != summary {
+					t.Fatalf("total %d, disk %+v", round.Total, disk)
+				}
+			}
+			check(PatrolRoundAttention, "The disk on /data is 98% full.")
+			guest.Metrics.Disk.Percent = 99
+			check(PatrolRoundAttention, "The disk is 99% full.")
+			guest.Metrics.Disk.Percent = 30
+			data.Disks[0].Used = 40
+			check(PatrolRoundOK, "40% full on /data.")
+			data.Disks[0].Used = 101
+			check(PatrolRoundOK, "30% full.")
+			guest.Metrics.Disk.Percent = 85
+			data.Disks[0].Used = 87
+			h.patrol.SetWatchHistory(func(id string, _ time.Duration) []MetricPoint {
+				if id == "guest" {
+					return diskHistory(h.now, 6, 61, 4)
+				}
+				return nil
+			})
+			check(PatrolRoundAttention, "85% full. At this rate it fills in about 4 days.")
+		})
 	}
 }

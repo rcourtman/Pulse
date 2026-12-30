@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 
 vi.mock('@solidjs/router', () => ({
@@ -9,10 +9,11 @@ vi.mock('@solidjs/router', () => ({
 
 const getConfigMock = vi.hoisted(() => vi.fn());
 const activateMock = vi.hoisted(() => vi.fn());
+const updateConfigMock = vi.hoisted(() => vi.fn());
 const getHealthMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/api/alerts', () => ({
-  AlertsAPI: { getConfig: getConfigMock, activate: activateMock },
+  AlertsAPI: { getConfig: getConfigMock, activate: activateMock, updateConfig: updateConfigMock },
 }));
 
 vi.mock('@/api/notifications', () => ({
@@ -39,6 +40,7 @@ import { OverviewTab } from '../OverviewTab';
 import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { eventBus } from '@/stores/events';
+import { notificationStore } from '@/stores/notifications';
 import { setOrgID } from '@/utils/apiClient';
 
 function defaultProps(overrides: Record<string, unknown> = {}) {
@@ -78,9 +80,7 @@ describe('OverviewTab empty state', () => {
     render(() => <OverviewTab {...defaultProps({ alertsDisabled: () => true })} />);
 
     expect(screen.getByText('Alerting is paused')).toBeInTheDocument();
-    expect(
-      screen.getByText('Toggle alerts on to resume monitoring and unlock configuration tabs'),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/unlock configuration tabs/)).not.toBeInTheDocument();
     expect(screen.queryByText('No active alerts')).not.toBeInTheDocument();
   });
 
@@ -90,7 +90,7 @@ describe('OverviewTab empty state', () => {
 
     expect(screen.getByText('No hay alertas activas')).toBeInTheDocument();
     expect(
-      screen.getByText('Las alertas apareceran aqui cuando se superen los umbrales'),
+      screen.getByText('Las alertas aparecerán aquí cuando se superen los umbrales'),
     ).toBeInTheDocument();
     expect(screen.queryByText('No active alerts')).not.toBeInTheDocument();
 
@@ -98,12 +98,8 @@ describe('OverviewTab empty state', () => {
 
     render(() => <OverviewTab {...defaultProps({ alertsDisabled: () => true })} />);
 
-    expect(screen.getByText('Las alertas estan pausadas')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Activa las alertas para reanudar la monitorizacion y desbloquear las pestañas de configuracion',
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Las alertas están pausadas')).toBeInTheDocument();
+    expect(screen.queryByText(/desbloquear las pestañas/)).not.toBeInTheDocument();
     expect(screen.queryByText('Alerting is paused')).not.toBeInTheDocument();
   });
 });
@@ -129,8 +125,9 @@ describe('OverviewTab delivery paused banner', () => {
 
     render(() => <OverviewTab {...defaultProps()} />);
 
-    expect(screen.getByText(/Notification delivery is turned off\./)).toBeInTheDocument();
-    expect(screen.queryByText(/for this install yet/)).not.toBeInTheDocument();
+    expect(screen.getByText('Notifications are paused')).toBeInTheDocument();
+    expect(screen.getByText('Pulse still detects alerts.')).toBeInTheDocument();
+    expect(screen.queryByText(/for this install yet|the alerts below/)).not.toBeInTheDocument();
   });
 
   it('keeps the new workspace resume button usable while the old request is outstanding', async () => {
@@ -159,6 +156,67 @@ describe('OverviewTab delivery paused banner', () => {
     await Promise.resolve();
     expect(getConfigMock).toHaveBeenCalledTimes(2);
     expect(resume()).toBeEnabled();
+    expect(notificationStore.success).not.toHaveBeenCalled();
+    expect(notificationStore.error).not.toHaveBeenCalled();
+  });
+
+  it('reports activation failure when Turn on delivery fails from the paused banner', async () => {
+    vi.mocked(notificationStore.success).mockClear();
+    vi.mocked(notificationStore.error).mockClear();
+    getConfigMock.mockReset();
+    activateMock.mockReset();
+    getConfigMock.mockResolvedValue({ enabled: true, activationState: 'pending_review' });
+    activateMock.mockRejectedValueOnce(new Error('server error'));
+    const store = useAlertsActivation();
+    await store.refreshConfig();
+
+    render(() => <OverviewTab {...defaultProps()} />);
+    const resume = screen.getByRole('button', { name: 'Turn on delivery' });
+    fireEvent.click(resume);
+
+    await waitFor(() =>
+      expect(notificationStore.error).toHaveBeenCalledWith(
+        'Unable to enable notifications. Please try again.',
+      ),
+    );
+    expect(notificationStore.success).not.toHaveBeenCalled();
+    expect(resume).toBeEnabled();
+    expect(screen.getByText('Notifications are paused')).toBeInTheDocument();
+  });
+
+  it('turns detection and delivery back on with confirmation from the detection-off banner', async () => {
+    vi.mocked(notificationStore.success).mockClear();
+    vi.mocked(notificationStore.error).mockClear();
+    getConfigMock.mockReset();
+    activateMock.mockReset();
+    updateConfigMock.mockReset();
+    getConfigMock
+      .mockResolvedValueOnce({ enabled: false, activationState: 'active' })
+      .mockResolvedValueOnce({ enabled: false, activationState: 'active' })
+      .mockResolvedValueOnce({ enabled: true, activationState: 'active' });
+    activateMock.mockResolvedValueOnce({ success: true, state: 'active' });
+    updateConfigMock.mockResolvedValueOnce({ success: true });
+    const store = useAlertsActivation();
+    await store.refreshConfig();
+
+    render(() => (
+      <OverviewTab {...defaultProps({ alertsDisabled: () => !store.detectionEnabled() })} />
+    ));
+    expect(screen.getByText('Alert detection is off.')).toBeInTheDocument();
+    expect(screen.getByText('Alerting is paused')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on delivery' }));
+
+    await waitFor(() =>
+      expect(notificationStore.success).toHaveBeenCalledWith('Notifications enabled.'),
+    );
+    expect(updateConfigMock).toHaveBeenCalledWith(
+      { enabled: true },
+      expect.objectContaining({ retry: false }),
+    );
+    expect(notificationStore.error).not.toHaveBeenCalled();
+    expect(screen.queryByText('Notifications are paused')).toBeNull();
+    expect(screen.getByText('No active alerts')).toBeInTheDocument();
   });
 });
 
@@ -215,7 +273,7 @@ describe('OverviewTab zero-destination setup card', () => {
 
     expect(await screen.findByText('No notification destinations enabled')).toBeInTheDocument();
     expect(screen.getByText(/add or enable email/i)).toBeInTheDocument();
-    expect(screen.getByText('Manage destinations')).toBeInTheDocument();
+    expect(screen.getByText('Set up alerts')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(card()).toBeNull();
@@ -224,6 +282,18 @@ describe('OverviewTab zero-destination setup card', () => {
     render(() => <OverviewTab {...defaultProps()} />);
     await Promise.resolve();
     expect(card()).toBeNull();
+  });
+
+  it('offers setup, not delivery, while delivery is off and nowhere is set up', async () => {
+    getConfigMock.mockResolvedValue({ enabled: true, activationState: 'pending_review' });
+    await useAlertsActivation().refreshConfig();
+    getHealthMock.mockResolvedValue(noEnabledDestinations);
+    render(() => <OverviewTab {...defaultProps()} />);
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Turn on delivery' })).toBeNull(),
+    );
+    expect(screen.getByText('Set up where alerts go')).toBeInTheDocument();
   });
 
   it('waits for confirmed activation even when the empty destination read finishes first', async () => {
@@ -240,7 +310,7 @@ describe('OverviewTab zero-destination setup card', () => {
 
     expect(card()).toBeNull();
     expect(screen.getByText('No active alerts')).toBeInTheDocument();
-    expect(screen.queryByText(/Notification delivery is turned off/)).toBeNull();
+    expect(screen.queryByText('Notifications are paused')).toBeNull();
 
     finishConfig({ enabled: true, activationState: 'active' });
     await readingConfig;
@@ -305,7 +375,8 @@ describe('OverviewTab zero-destination setup card', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(screen.getByText(/Notification delivery is turned off\./)).toBeInTheDocument();
+    expect(screen.getByText('Notifications are paused')).toBeInTheDocument();
+    expect(screen.getByText('Pulse still detects alerts.')).toBeInTheDocument();
     expect(card()).toBeNull();
   });
 });

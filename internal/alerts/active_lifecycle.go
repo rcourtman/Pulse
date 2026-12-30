@@ -125,6 +125,7 @@ func (m *Manager) clearAlertWithResolution(alertID string, resolution *AlertReso
 	m.addRecentlyResolvedUnlocked(resolvedAlert)
 
 	m.safeCallResolvedAlertCallback(resolvedAlert, publicID, false)
+	m.saveActiveAlertsAsync("alert-cleared")
 
 	log.Info().
 		Str("alertID", publicID).
@@ -682,7 +683,8 @@ func (m *Manager) preserveAlertState(alertID string, updated *Alert) alertStateP
 		if previous != nil &&
 			previous.OperationalRecord != nil &&
 			previous.OperationalRecord.ResolvedAt != nil &&
-			previous.OperationalRecord.ResolvedAt.After(time.Now().Add(-recentlyResolvedRetention)) {
+			(previous.OperationalRecord.ResolvedAt.After(time.Now().Add(-recentlyResolvedRetention)) ||
+				(!previous.StartTime.IsZero() && previous.StartTime.Equal(updated.StartTime))) {
 			if !previous.StartTime.IsZero() {
 				updated.StartTime = previous.StartTime
 			}
@@ -716,7 +718,9 @@ func (m *Manager) removeActiveAlertNoLock(alertID string) {
 	if exists {
 		delete(m.activeAlerts, key)
 		if currentAlert != nil {
-			delete(m.restoredBackupNotifications, canonicalTrackingKeyForAlert(currentAlert))
+			trackingKey := canonicalTrackingKeyForAlert(currentAlert)
+			delete(m.restoredBackupNotifications, trackingKey)
+			delete(m.restoredReadings, trackingKey)
 		}
 		m.removeActiveRecoveryAlert(currentAlert, key)
 	}
@@ -783,14 +787,8 @@ func (m *Manager) resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID str
 	// An existing alert the core does not know about means it was firing:
 	// adopt it before the healthy observation, exactly as the old engine
 	// treated any active alert as previously firing.
-	if adopted, adoptedExists := m.getActiveAlertNoLock(alertID); adoptedExists && adopted != nil {
-		if _, known := m.core.Incident(resourceID, specKey); !known {
-			ackAt := time.Time{}
-			if adopted.AckTime != nil {
-				ackAt = *adopted.AckTime
-			}
-			m.core.SeedFiringIncident(resourceID, specKey, reducerSeverityForLevel(adopted.Level), adopted.StartTime, adopted.Acknowledged, adopted.AckUser, ackAt)
-		}
+	if adopted, adoptedExists := m.getActiveAlertNoLock(alertID); adoptedExists {
+		m.ensureReducerIncidentSeededNoLock(resourceID, specKey, adopted)
 	}
 
 	events := m.core.ApplyDiscrete(reducer.DiscreteSignal{
@@ -820,12 +818,7 @@ func (m *Manager) resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID str
 		}
 	}
 
-	m.removeActiveAlertNoLock(alertID)
-
-	resolvedAlert := m.newResolvedAlert(alert, time.Now(), nil)
-	m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
-
-	m.safeCallResolvedAlertCallback(resolvedAlert, alertID, true)
+	m.resolveActiveAlertNoLock(alertID)
 
 	return discreteRecoveryDiagnostic{outcome: discreteRecoveryConfirmed, downtime: time.Since(alert.StartTime)}
 }
@@ -841,17 +834,18 @@ func (m *Manager) ClearAlert(alertID string) bool {
 	trackingKey := canonicalTrackingKeyForAlert(alert)
 
 	publicID, cleared := m.resolveActiveAlertNoLock(alertID)
-	delete(m.recentAlerts, alertID)
-	delete(m.suppressedUntil, alertID)
-	delete(m.alertRateLimit, alertID)
-	if trackingKey != "" && trackingKey != alertID {
-		delete(m.recentAlerts, trackingKey)
-		delete(m.suppressedUntil, trackingKey)
-		delete(m.alertRateLimit, trackingKey)
+	for _, key := range [...]string{alertID, trackingKey} {
+		if key == "" {
+			continue
+		}
+		delete(m.recentAlerts, key)
+		delete(m.suppressedUntil, key)
+		delete(m.flappingActive, key)
+		delete(m.flappingHistory, key)
+		delete(m.alertRateLimit, key)
 	}
 	m.mu.Unlock()
 
-	m.saveActiveAlertsAsync("manual-clear")
 	// The operator's clear is settled. A slow diagnostic sink must not
 	// prevent unrelated alerts from being evaluated or read.
 	if cleared {
@@ -896,6 +890,7 @@ func (m *Manager) resolveActiveAlertNoLock(alertID string) (string, bool) {
 	m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
 
 	m.safeCallResolvedAlertCallback(resolvedAlert, publicID, true)
+	m.saveActiveAlertsAsync("alert-resolved")
 	return publicID, true
 }
 

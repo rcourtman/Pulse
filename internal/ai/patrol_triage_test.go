@@ -502,6 +502,174 @@ func TestTriageContainerRestartChecksState_UsesScopedReadState(t *testing.T) {
 	}
 }
 
+func TestTriageContainerRestartChecksState_SkipsStableCleanRecyclesAndCatchesLoops(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	stableStart := now.Add(-30 * time.Minute)
+	recentStart := now.Add(-20 * time.Second)
+	oomFalse := false
+	oomTrue := true
+
+	state := patrolRuntimeState{
+		DockerHosts: []models.DockerHost{{
+			ID:       "docker-host-1",
+			Hostname: "tower",
+			Containers: []models.DockerContainer{
+				// Healthy scheduled queue worker (--max-time=3600, ExitCode=0, running 30m): must NOT flag.
+				{
+					ID:            "app-container:tower:laravel-worker",
+					Name:          "laravel-worker",
+					State:         "running",
+					Health:        "healthy",
+					ExitCode:      0,
+					OOMKilled:     &oomFalse,
+					RestartCount:  48,
+					StartedAt:     &stableStart,
+					UptimeSeconds: 1800,
+				},
+				// Spaced clean recycle with no Docker healthcheck, running 10m: must NOT flag.
+				{
+					ID:            "app-container:tower:cron-worker",
+					Name:          "cron-worker",
+					State:         "running",
+					ExitCode:      0,
+					OOMKilled:     &oomFalse,
+					RestartCount:  20,
+					StartedAt:     &stableStart,
+					UptimeSeconds: 600,
+				},
+				// Rapid exit-0 loop (restarted 20s ago): MUST flag.
+				{
+					ID:            "app-container:tower:exit0-loop",
+					Name:          "exit0-loop",
+					State:         "running",
+					Health:        "healthy",
+					ExitCode:      0,
+					OOMKilled:     &oomFalse,
+					RestartCount:  12,
+					StartedAt:     &recentStart,
+					UptimeSeconds: 20,
+				},
+				// Non-zero exit code with repeated restarts: MUST flag.
+				{
+					ID:            "app-container:tower:nonzero-exit",
+					Name:          "nonzero-exit",
+					State:         "running",
+					ExitCode:      137,
+					OOMKilled:     &oomFalse,
+					RestartCount:  5,
+					StartedAt:     &stableStart,
+					UptimeSeconds: 1800,
+				},
+				// OOM-killed with repeated restarts: MUST flag.
+				{
+					ID:            "app-container:tower:oom-worker",
+					Name:          "oom-worker",
+					State:         "running",
+					ExitCode:      0,
+					OOMKilled:     &oomTrue,
+					RestartCount:  4,
+					StartedAt:     &stableStart,
+					UptimeSeconds: 1800,
+				},
+				// Unhealthy container with repeated restarts: MUST flag.
+				{
+					ID:            "app-container:tower:unhealthy-worker",
+					Name:          "unhealthy-worker",
+					State:         "running",
+					Health:        "unhealthy",
+					ExitCode:      0,
+					OOMKilled:     &oomFalse,
+					RestartCount:  4,
+					StartedAt:     &stableStart,
+					UptimeSeconds: 1800,
+				},
+				// Active restarting loop: MUST flag.
+				{
+					ID:           "app-container:tower:active-loop",
+					Name:         "active-loop",
+					State:        "restarting",
+					ExitCode:     1,
+					RestartCount: 6,
+				},
+			},
+		}},
+	}
+
+	flags := triageContainerRestartChecksState(state, nil)
+	got := make(map[string]TriageFlag, len(flags))
+	for _, flag := range flags {
+		got[flag.ResourceID] = flag
+	}
+	if _, ok := got["app-container:tower:laravel-worker"]; ok {
+		t.Fatalf("healthy scheduled clean recycle was unexpectedly flagged: %#v", got["app-container:tower:laravel-worker"])
+	}
+	if _, ok := got["app-container:tower:cron-worker"]; ok {
+		t.Fatalf("spaced clean recycle without healthcheck was unexpectedly flagged: %#v", got["app-container:tower:cron-worker"])
+	}
+	for _, wantID := range []string{
+		"app-container:tower:exit0-loop",
+		"app-container:tower:nonzero-exit",
+		"app-container:tower:oom-worker",
+		"app-container:tower:unhealthy-worker",
+		"app-container:tower:active-loop",
+	} {
+		if _, ok := got[wantID]; !ok {
+			t.Fatalf("expected %s to be flagged, got flags=%#v", wantID, flags)
+		}
+	}
+	if !strings.Contains(got["app-container:tower:exit0-loop"].Reason, "restarted recently") {
+		t.Fatalf("expected recent-restart explanation for rapid exit-0 loop, got %q", got["app-container:tower:exit0-loop"].Reason)
+	}
+	if !strings.Contains(got["app-container:tower:nonzero-exit"].Reason, "exit code was 137") {
+		t.Fatalf("expected exit-code explanation, got %q", got["app-container:tower:nonzero-exit"].Reason)
+	}
+	if !strings.Contains(got["app-container:tower:oom-worker"].Reason, "OOM-killed") {
+		t.Fatalf("expected OOM explanation, got %q", got["app-container:tower:oom-worker"].Reason)
+	}
+
+	// Verify the unified readState path applies the same stability check.
+	parentID := "docker-host-1"
+	stableView := unifiedresources.NewDockerContainerView(&unifiedresources.Resource{
+		ID:       "app-container:tower:laravel-worker",
+		Name:     "laravel-worker",
+		Type:     unifiedresources.ResourceTypeAppContainer,
+		Status:   unifiedresources.StatusOnline,
+		ParentID: &parentID,
+		Docker: &unifiedresources.DockerData{
+			ContainerState: "running",
+			Health:         "healthy",
+			ExitCode:       0,
+			OOMKilled:      &oomFalse,
+			RestartCount:   48,
+			StartedAt:      &stableStart,
+			UptimeSeconds:  1800,
+		},
+	})
+	rapidLoopView := unifiedresources.NewDockerContainerView(&unifiedresources.Resource{
+		ID:       "app-container:tower:exit0-loop",
+		Name:     "exit0-loop",
+		Type:     unifiedresources.ResourceTypeAppContainer,
+		Status:   unifiedresources.StatusOnline,
+		ParentID: &parentID,
+		Docker: &unifiedresources.DockerData{
+			ContainerState: "running",
+			Health:         "healthy",
+			ExitCode:       0,
+			OOMKilled:      &oomFalse,
+			RestartCount:   12,
+			StartedAt:      &recentStart,
+			UptimeSeconds:  20,
+		},
+	})
+	readStateFlags := triageContainerRestartChecksState(patrolRuntimeState{
+		readState: &mockReadState{dockerCtrs: []*unifiedresources.DockerContainerView{&stableView, &rapidLoopView}},
+	}, nil)
+	if len(readStateFlags) != 1 || readStateFlags[0].ResourceID != "app-container:tower:exit0-loop" {
+		t.Fatalf("unified readState restart triage = %#v, want only rapid exit-0 loop", readStateFlags)
+	}
+}
+
 func TestTriageAlertChecks(t *testing.T) {
 	t.Parallel()
 	state := patrolRuntimeState{
@@ -742,7 +910,7 @@ func TestTriageDeduplicationDistinctMetrics(t *testing.T) {
 	}
 }
 
-func TestFormatTriageBriefing(t *testing.T) {
+func TestFormatTriageSections(t *testing.T) {
 	t.Parallel()
 	triage := &TriageResult{
 		Flags: []TriageFlag{
@@ -773,7 +941,7 @@ func TestFormatTriageBriefing(t *testing.T) {
 		FlaggedIDs: map[string]bool{"qemu/100": true},
 	}
 
-	out := FormatTriageBriefing(triage)
+	out := formatTriageOverviewSection(triage) + formatTriageFlagsSection(triage) + formatTriageHealthySummarySection(triage)
 	if !strings.Contains(out, "# Deterministic Triage Results") {
 		t.Fatalf("expected title in output, got:\n%s", out)
 	}

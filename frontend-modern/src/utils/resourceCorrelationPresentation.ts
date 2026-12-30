@@ -101,16 +101,6 @@ export function formatResourceRelationshipType(relationship: ResourceRelationshi
   return humanizeCorrelationToken(relationship.type);
 }
 
-export function formatResourceRelationshipEndpoint(
-  relationship: ResourceRelationship,
-  role: 'source' | 'target',
-): string {
-  return (
-    asTrimmedString(role === 'source' ? relationship.sourceId : relationship.targetId) ||
-    'Unknown resource'
-  );
-}
-
 export function formatResourceRelationshipSummary(relationship: ResourceRelationship): string {
   const parts: string[] = [];
 

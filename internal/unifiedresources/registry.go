@@ -1790,23 +1790,7 @@ func (rr *ResourceRegistry) ListReadOnlyWithMetricsTargets() ([]Resource, map[st
 			sourceTargets = rr.buildSourceTargetsIndexLocked()
 			rr.cachedSourceTargets = sourceTargets
 		}
-		ptrs := make([]*Resource, 0, len(rr.resources))
-		targets := make(map[string]MetricsTarget, len(rr.resources))
-		for _, r := range rr.resources {
-			ptrs = append(ptrs, r)
-			if target := rr.metricsTargetFromSourceTargets(r, sourceTargets[r.ID]); target != nil {
-				targets[r.ID] = *target
-			}
-		}
-		sortResourcePtrsByName(ptrs)
-		cached := make([]Resource, len(ptrs))
-		arena := newResourceCloneArena(len(ptrs))
-		for i, r := range ptrs {
-			arena.setRemaining(len(ptrs) - i)
-			cached[i] = arena.cloneMaterializedResource(r)
-		}
-		rr.cachedReadOnlyList = cached
-		rr.cachedReadOnlyTargets = targets
+		rr.cachedReadOnlyList, rr.cachedReadOnlyTargets = rr.cloneSortedResourcesLocked(sourceTargets)
 	}
 	out := make([]Resource, len(rr.cachedReadOnlyList))
 	copy(out, rr.cachedReadOnlyList)
@@ -1867,33 +1851,44 @@ func (rr *ResourceRegistry) listMaterialized(withTargets bool) ([]Resource, map[
 			continue
 		}
 		var sourceTargets map[string][]SourceTarget
-		var targets map[string]MetricsTarget
 		if withTargets {
 			sourceTargets = rr.cachedSourceTargets
 			if rr.viewsDirty || sourceTargets == nil {
 				sourceTargets = rr.buildSourceTargetsIndexLocked()
 			}
-			targets = make(map[string]MetricsTarget, len(rr.resources))
 		}
-		ptrs := make([]*Resource, 0, len(rr.resources))
-		for _, r := range rr.resources {
-			ptrs = append(ptrs, r)
-			if withTargets {
-				if target := rr.metricsTargetFromSourceTargets(r, sourceTargets[r.ID]); target != nil {
-					targets[r.ID] = *target
-				}
-			}
-		}
-		sortResourcePtrsByName(ptrs)
-		out := make([]Resource, len(ptrs))
-		arena := newResourceCloneArena(len(ptrs))
-		for i, r := range ptrs {
-			arena.setRemaining(len(ptrs) - i)
-			out[i] = arena.cloneMaterializedResource(r)
-		}
+		out, targets := rr.cloneSortedResourcesLocked(sourceTargets)
 		rr.mu.RUnlock()
 		return out, targets
 	}
+}
+
+// cloneSortedResourcesLocked requires current canonical metadata and a read or
+// write lock. A nil index skips targets. An empty index still allows explicit
+// targets on individual resources and returns a non-nil map.
+func (rr *ResourceRegistry) cloneSortedResourcesLocked(sourceTargets map[string][]SourceTarget) ([]Resource, map[string]MetricsTarget) {
+	var targets map[string]MetricsTarget
+	if sourceTargets != nil {
+		targets = make(map[string]MetricsTarget, len(rr.resources))
+	}
+	ptrs := make([]*Resource, 0, len(rr.resources))
+	for _, r := range rr.resources {
+		ptrs = append(ptrs, r)
+		if sourceTargets == nil {
+			continue
+		}
+		if target := rr.metricsTargetFromSourceTargets(r, sourceTargets[r.ID]); target != nil {
+			targets[r.ID] = *target
+		}
+	}
+	sortResourcePtrsByName(ptrs)
+	out := make([]Resource, len(ptrs))
+	arena := newResourceCloneArena(len(ptrs))
+	for i, r := range ptrs {
+		arena.setRemaining(len(ptrs) - i)
+		out[i] = arena.cloneMaterializedResource(r)
+	}
+	return out, targets
 }
 
 // ListForPresentation returns resources in the canonical API/broadcast
@@ -2125,21 +2120,7 @@ func (rr *ResourceRegistry) SourceTargets(resourceID string) []SourceTarget {
 	if resource == nil {
 		return nil
 	}
-
-	out := make([]SourceTarget, 0)
-	for source, mapping := range rr.bySource {
-		for sourceID, mappedID := range mapping {
-			if mappedID != resourceID {
-				continue
-			}
-			out = append(out, SourceTarget{
-				Source:      source,
-				SourceID:    sourceID,
-				CandidateID: rr.sourceSpecificID(resource.Type, source, sourceID),
-			})
-		}
-	}
-	return out
+	return rr.collectSourceTargetsLocked(resourceID, resource.Type)
 }
 
 // MetricsTarget resolves the query target used by the metrics/history APIs for
@@ -2186,8 +2167,8 @@ func (rr *ResourceRegistry) metricsTargetForResourceLocked(resourceID string) *M
 	return rr.metricsTargetFromSourceTargets(resource, sourceTargets)
 }
 
-// collectSourceTargetsLocked is the legacy O(all mappings) scan for one
-// resource, used only while the cached inverse index is invalid.
+// collectSourceTargetsLocked scans all mappings for one resource.
+// The caller must hold rr.mu for reading or writing.
 func (rr *ResourceRegistry) collectSourceTargetsLocked(resourceID string, resourceType ResourceType) []SourceTarget {
 	sourceTargets := make([]SourceTarget, 0)
 	for source, mapping := range rr.bySource {

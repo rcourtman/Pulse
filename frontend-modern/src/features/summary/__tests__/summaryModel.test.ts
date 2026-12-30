@@ -142,6 +142,37 @@ const round = (
 const OLD_SYSTEM = 'Debian 10 no longer gets free security fixes.';
 
 describe("Patrol's upkeep", () => {
+  it('keeps a failed backup out of routine maintenance without inventing an alert', () => {
+    const model = build(estate(), {
+      rounds: round({
+        'vm-1': [['backup', 'Its last backup failed.']],
+        'vm-2': [['backup', 'Its last backup is 35 days old.', true]],
+      }),
+    });
+    expect(model.needs).toEqual([]);
+    expect(model.upkeep).toEqual([]);
+    expect(model.backupReview?.things.map((item) => item.id)).toEqual(['vm-1']);
+    expect(summaryHeadline(model)).toBe('Backups need attention');
+    expect(summaryHeadline(model, 'pending')).toBe('Reading your alerts...');
+    expect(summaryHeadline(model, 'unavailable')).toBe('Pulse could not read your alerts');
+  });
+
+  it('distinguishes the last report from the start of an outage', () => {
+    for (const lastSeen of [NOW - 60_000, 0, NOW + 60_000]) {
+      const offline = resource({
+        ...estate()[0],
+        status: 'offline',
+        lastSeen,
+        health: { verdict: 'critical', reasons: [{ code: 'offline' }] },
+      });
+      const model = build([offline, ...twoHosts().slice(1)]);
+      const expected = lastSeen === NOW - 60_000 ? lastSeen : undefined;
+      expect(model.hosts.find((host) => host.id === offline.id)?.lastSeenMs).toBe(expected);
+      expect(model.needs[0].lastSeenMs).toBe(expected);
+      expect(model.needs[0].sinceMs).toBeUndefined();
+    }
+  });
+
   it('goes below what is broken, one line for each kind of job', () => {
     const model = build(twoHosts(), {
       alerts: [alert({ id: 'a', resourceId: 'node-1' })],
@@ -154,7 +185,7 @@ describe("Patrol's upkeep", () => {
       }),
     });
     expect(model.needs.map((need) => need.id)).toEqual(['node-1']);
-    expect(summaryHeadline(model)).toBe('1 thing needs you');
+    expect(summaryHeadline(model)).toBe('1 warning');
     expect(model.upkeep.map((job) => [job.id, job.things.map((thing) => thing.name)])).toEqual([
       ['os_support', ['mail', 'spare']],
       ['restart', ['mail']],
@@ -234,6 +265,27 @@ describe("Patrol's upkeep", () => {
       // What it costs to leave leads, whichever was noticed first.
       ['vm-1', 'warning', 'At this rate it is full in 4 days', ['Busy']],
     ]);
+  });
+
+  it('lists a backup that failed among what is broken, and an old one with the backups', () => {
+    const text = 'Its last backup failed. The last good one is 3 days old.';
+    const build2 = (failed: boolean) =>
+      build(estate(), {
+        rounds: round(
+          { 'vm-1': [], 'vm-2': [['backup', 'Its last backup is 40 days old.']] },
+          { 'vm-1': { issues: [{ id: 'backup', state: 'attention', summary: text, failed }] } },
+        ),
+      });
+    const model = build2(true);
+    expect(model.needs.map((need) => [need.id, need.tone, need.text])).toEqual([
+      ['vm-1', 'warning', 'Its last backup failed. The last good one is 3 days old'],
+    ]);
+    expect(model.upkeep).toEqual([]);
+    expect(model.backupReview?.things.map((thing) => thing.id)).toEqual(['vm-2']);
+    // A server that doesn't say which failed keeps them together, as before.
+    const older = build2(false);
+    expect(older.needs).toEqual([]);
+    expect(older.backupReview?.things.map((thing) => thing.id).sort()).toEqual(['vm-1', 'vm-2']);
   });
 
   it('takes an alert somebody asked for as word of the same problem', () => {
@@ -353,7 +405,7 @@ describe('buildSummaryModel', () => {
       pendingActions: 1,
     });
     expect(model.needs.map((need) => need.id)).toEqual(['vm-1', 'node-1', 'actions']);
-    expect(summaryHeadline(model)).toBe('3 things need you');
+    expect(summaryHeadline(model)).toBe('1 critical issue and 2 warnings');
     // Two problems on one host are one thing, led by the newer.
     expect(model.needs[1]).toMatchObject({
       text: 'Backups have stopped',
@@ -971,6 +1023,61 @@ describe('buildSummaryModel', () => {
     expect(places).toEqual({ 'vm-1': 'Attic', 'vm-2': 'Attic', 'node-1': undefined });
   });
 
+  it('keeps the affected host with its link when its name is another host’s hostname', () => {
+    const host = (id: string, name: string, displayName: string) =>
+      resource({
+        id,
+        type: 'agent',
+        platformType: 'agent',
+        name,
+        displayName,
+        identity: { hostname: name },
+      });
+    const rows = [host('a', 'orion', 'Atlas'), host('b', 'atlas', 'Beacon')];
+    const model = build(rows, {
+      alerts: [
+        alert({
+          id: 'hot',
+          resourceId: 'a',
+          resourceName: 'Atlas',
+          level: 'critical',
+          message: 'Atlas is hot',
+        }),
+        alert({ id: 'busy', resourceId: 'b', resourceName: 'atlas', message: 'atlas is busy' }),
+      ],
+    });
+    expect(model.needs).toMatchObject([
+      { subject: 'Atlas', tone: 'critical', text: 'Hot', href: '/standalone/machines?q=orion' },
+      { subject: 'Beacon', tone: 'warning', text: 'Busy', href: '/standalone/machines?q=atlas' },
+    ]);
+  });
+
+  it('uses the current host name for an old agent alias and a Patrol finding after a rename', () => {
+    const rows = [
+      resource({
+        id: 'a',
+        type: 'agent',
+        name: 'orion',
+        displayName: 'West',
+        canonicalIdentity: { aliases: ['agent:old'] },
+      }),
+      resource({
+        id: 'b',
+        type: 'agent',
+        name: 'atlas',
+        displayName: 'East',
+        identity: { hostname: 'atlas' },
+      }),
+    ];
+    const old = { resourceName: 'atlas', resourceId: 'agent:old' };
+    expect(
+      build(rows, { alerts: [alert({ id: 'hot', ...old, message: 'atlas is hot' })] }).needs,
+    ).toMatchObject([{ id: 'a', subject: 'West', text: 'Hot' }]);
+    expect(
+      build(rows, { findings: [finding({ id: 'slow', ...old, title: 'atlas is slow' })] }).needs,
+    ).toMatchObject([{ id: 'a', subject: 'West', text: 'Slow', href: '/patrol' }]);
+  });
+
   it('calls a host by its name when an alert only knows its hostname', () => {
     const named = (id: string, displayName: string, hostname: string) =>
       resource({ id, type: 'agent', name: hostname, displayName, identity: { hostname } });
@@ -999,6 +1106,10 @@ describe('buildSummaryModel', () => {
     // Two hosts with one hostname: saying either could be wrong.
     const twin = named('h-3', 'Shed', 'ops-01');
     expect(says([...rows, twin], web)).toEqual([['web', 'OPS-01', 'Slow']]);
+    expect(says([...rows, twin], host)).toEqual([['ops-01', undefined, 'Offline']]);
+    expect(says([...rows, twin], { ...host, resourceId: 'h-3' })).toEqual([
+      ['Shed', undefined, 'Offline'],
+    ]);
   });
 
   it('does not repeat where things are when there is only one host', () => {

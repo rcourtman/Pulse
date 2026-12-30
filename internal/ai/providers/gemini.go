@@ -141,6 +141,7 @@ type geminiResponse struct {
 	Candidates     []geminiCandidate     `json:"candidates"`
 	UsageMetadata  *geminiUsageMetadata  `json:"usageMetadata"`
 	PromptFeedback *geminiPromptFeedback `json:"promptFeedback,omitempty"`
+	ModelVersion   string                `json:"modelVersion,omitempty"`
 }
 
 type geminiCandidate struct {
@@ -173,9 +174,29 @@ type geminiUsageMetadata struct {
 
 // buckets returns the usage the way Pulse records it: ordinary input without
 // the cached part, output with thinking, and cache reads on their own.
+// Gemini's generateContent usageMetadata does not expose a separate
+// cache-write token count, so uncached prompt tokens stay in ordinary input
+// rather than guessing which misses triggered an implicit cache write.
 func (u geminiUsageMetadata) buckets() (input, output, cacheRead int) {
 	input, cacheRead = splitCachedPromptTokens(u.PromptTokenCount, u.CachedContentTokenCount)
 	return input, max(u.CandidatesTokenCount, 0) + max(u.ThoughtsTokenCount, 0), cacheRead
+}
+
+func normalizeGeminiModelVersion(version, fallback string) string {
+	trimmed := strings.TrimSpace(version)
+	if trimmed == "" {
+		return fallback
+	}
+	if len(trimmed) >= len("gemini:") && strings.EqualFold(trimmed[:len("gemini:")], "gemini:") {
+		trimmed = strings.TrimSpace(trimmed[len("gemini:"):])
+	}
+	if len(trimmed) >= len("models/") && strings.EqualFold(trimmed[:len("models/")], "models/") {
+		trimmed = strings.TrimSpace(trimmed[len("models/"):])
+	}
+	if trimmed == "" {
+		return fallback
+	}
+	return trimmed
 }
 
 type geminiError struct {
@@ -478,6 +499,56 @@ func geminiFunctionResponsePart(id, name, content string) geminiPart {
 	return geminiPart{FunctionResponse: &response}
 }
 
+// applyGeminiSystem populates SystemInstruction while keeping it byte-identical
+// across turns for Gemini's implicit prompt cache whenever cacheablePrefix marks
+// the invariant leading portion of system. When system has a volatile tail after
+// cacheablePrefix and the trailing content is a plain user text turn, the tail
+// is appended as a text part on that turn so systemInstruction stays unchanged.
+// When the trailing content carries functionResponse parts (or is not a user
+// turn), the full system prompt stays in SystemInstruction rather than appending
+// a second consecutive role="user" turn or mixing text into functionResponse
+// parts, preserving Gemini's strict user/model turn alternation.
+func applyGeminiSystem(geminiReq *geminiRequest, system, cacheablePrefix string) {
+	if system == "" {
+		return
+	}
+	if cacheablePrefix == "" || !strings.HasPrefix(system, cacheablePrefix) {
+		geminiReq.SystemInstruction = &geminiContent{
+			Parts: []geminiPart{{Text: system}},
+		}
+		return
+	}
+	tail := strings.TrimSpace(system[len(cacheablePrefix):])
+	if tail == "" {
+		geminiReq.SystemInstruction = &geminiContent{
+			Parts: []geminiPart{{Text: cacheablePrefix}},
+		}
+		return
+	}
+	if n := len(geminiReq.Contents); n > 0 && geminiContentCanAppendText(geminiReq.Contents[n-1]) {
+		geminiReq.SystemInstruction = &geminiContent{
+			Parts: []geminiPart{{Text: cacheablePrefix}},
+		}
+		geminiReq.Contents[n-1].Parts = append(geminiReq.Contents[n-1].Parts, geminiPart{Text: tail})
+		return
+	}
+	geminiReq.SystemInstruction = &geminiContent{
+		Parts: []geminiPart{{Text: system}},
+	}
+}
+
+func geminiContentCanAppendText(content geminiContent) bool {
+	if content.Role != "user" {
+		return false
+	}
+	for _, part := range content.Parts {
+		if part.FunctionResponse != nil {
+			return false
+		}
+	}
+	return true
+}
+
 // Chat sends a chat request to the Gemini API
 func (c *GeminiClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse, error) {
 	// Convert messages to Gemini format
@@ -498,11 +569,7 @@ func (c *GeminiClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 	}
 
 	// Add system instruction if provided
-	if req.System != "" {
-		geminiReq.SystemInstruction = &geminiContent{
-			Parts: []geminiPart{{Text: req.System}},
-		}
-	}
+	applyGeminiSystem(&geminiReq, req.System, req.SystemCacheablePrefix)
 
 	// Add generation config
 	geminiReq.GenerationConfig = &geminiGenerationConfig{}
@@ -708,7 +775,7 @@ func (c *GeminiClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 
 	return &ChatResponse{
 		Content:      textContent,
-		Model:        model,
+		Model:        normalizeGeminiModelVersion(geminiResp.ModelVersion, model),
 		StopReason:   stopReason,
 		ToolCalls:    toolCalls,
 		InputTokens:  inputTokens,
@@ -737,6 +804,7 @@ type geminiStreamEvent struct {
 	Candidates     []geminiCandidate     `json:"candidates,omitempty"`
 	UsageMetadata  *geminiUsageMetadata  `json:"usageMetadata,omitempty"`
 	PromptFeedback *geminiPromptFeedback `json:"promptFeedback,omitempty"`
+	ModelVersion   string                `json:"modelVersion,omitempty"`
 	Error          *geminiErrorDetail    `json:"error,omitempty"`
 }
 
@@ -769,11 +837,7 @@ func (c *GeminiClient) ChatStream(ctx context.Context, req ChatRequest, callback
 		Contents: contents,
 	}
 
-	if req.System != "" {
-		geminiReq.SystemInstruction = &geminiContent{
-			Parts: []geminiPart{{Text: req.System}},
-		}
-	}
+	applyGeminiSystem(&geminiReq, req.System, req.SystemCacheablePrefix)
 
 	geminiReq.GenerationConfig = &geminiGenerationConfig{}
 	if req.MaxTokens > 0 {
@@ -922,6 +986,7 @@ func (c *GeminiClient) ChatStream(ctx context.Context, req ChatRequest, callback
 	var toolCalls []ToolCall
 	var inputTokens, outputTokens, cacheReadTokens int
 	var finishReason string
+	responseModel := model
 
 	for {
 		n, err := reader.Read(buf)
@@ -958,6 +1023,10 @@ func (c *GeminiClient) ChatStream(ctx context.Context, req ChatRequest, callback
 				}
 				if event.PromptFeedback != nil && event.PromptFeedback.BlockReason != "" {
 					return fmt.Errorf("prompt blocked by Gemini (%s): %w", event.PromptFeedback.BlockReason, ErrProviderRequestRefused)
+				}
+
+				if event.ModelVersion != "" {
+					responseModel = normalizeGeminiModelVersion(event.ModelVersion, responseModel)
 				}
 
 				if event.UsageMetadata != nil {
@@ -1023,7 +1092,7 @@ func (c *GeminiClient) ChatStream(ctx context.Context, req ChatRequest, callback
 	if len(toolCalls) == 0 {
 		if err := geminiStoppedReplyError(finishReason); err != nil {
 			if inputTokens > 0 || outputTokens > 0 || cacheReadTokens > 0 {
-				callback(StreamEvent{Type: "usage", Data: UsageEvent{InputTokens: inputTokens, OutputTokens: outputTokens, CacheReadInputTokens: cacheReadTokens}})
+				callback(StreamEvent{Type: "usage", Data: UsageEvent{Model: responseModel, InputTokens: inputTokens, OutputTokens: outputTokens, CacheReadInputTokens: cacheReadTokens}})
 			}
 			return err
 		}
@@ -1040,6 +1109,7 @@ func (c *GeminiClient) ChatStream(ctx context.Context, req ChatRequest, callback
 	callback(StreamEvent{
 		Type: "done",
 		Data: DoneEvent{
+			Model:        responseModel,
 			StopReason:   stopReason,
 			ToolCalls:    toolCalls,
 			InputTokens:  inputTokens,

@@ -237,8 +237,12 @@ A complete, valid `VmRSS` window still supplies the verdict; misaligned sample
 rows cannot supply one.
 Over the same steady-state window it also reports CPU as a percentage of one
 core and extrapolates disk writes and write calls to MiB per day, from
-`/proc/<pid>/stat` and `/proc/<pid>/io`. Those rates are reported, not gated, until measured budgets
-exist for them. With the ordinary heap profile it reads each build's
+`/proc/<pid>/stat` and `/proc/<pid>/io`. CPU and write calls are reported, not
+gated. Disk writes have a budget on every estate: a job fails when `main` writes
+both 50% and 1,000 MiB/day more than the release. Over seven nights
+in December 2026 no estate grew by more than 27% and 292 MiB/day, apart from
+one sixfold rise that nothing flagged. Without I/O accounting the summary says the budget was not checked.
+With the ordinary heap profile it reads each build's
 `runtime.MemStats` once and reports the GC heap goal, heap allocated at the
 read, idle heap spans not returned to the OS, bytes allocated since start and
 completed GC cycles. A larger Go heap mapping with an unchanged heap goal is
@@ -274,9 +278,9 @@ counts separate from whole-run counts, including on failure. Older receipts
 without these counts show `n/a`.
 HTTP acceptance is not proof that Pulse applied any individual report, and
 these counts do not establish uninterrupted delivery or recovery on a real
-estate. The job reports memory, CPU and
-writes without gating, and uploads `memory-regression-agents`. The scheduled
-issue reporter reads only the mock job.
+estate. The job reports memory and CPU without gating, applies the disk write
+budget, and uploads `memory-regression-agents`. The scheduled issue reporter
+reads only the mock job.
 
 Its `compare-agent-modules` job repeats the agent estate with one change: the
 candidate binary is the pinned stable release source built with `main`'s
@@ -289,10 +293,10 @@ result with `compare-agents` separates the two for #1803. When the module files
 are identical, the job measures run-to-run variation between two builds of
 the same source. The summary, `result.json` and the `candidate-build` file in
 `memory-regression-agent-modules` record which case ran. The job does not gate
-and the scheduled issue reporter does not read it.
+memory and the scheduled issue reporter does not read it.
 
-Its `compare-proxmox` job runs the same non-gating comparison on a third estate:
-a real, non-mock Pulse polling a synthetic 3-node Proxmox VE cluster (35 guests),
+Its `compare-proxmox` job runs the same comparison on a third estate, gating
+disk writes but not memory: a real, non-mock Pulse polling a synthetic 3-node Proxmox VE cluster (35 guests),
 2 Proxmox Backup Server instances (5,200 fixture snapshots), and one connected
 dashboard WebSocket (`scripts/memory/proxmox_load.py`). Neither mock mode nor
 the agent estate exercises PVE/PBS polling, `recovery.db` ingestion, protection
@@ -343,13 +347,14 @@ over 60 seconds including both edges; otherwise the driver fails. An alert
 opened before sampling and re-sent unchanged does not count. This shows
 threshold evaluation in the polling estate, not notification delivery or
 agent registration.
-This does not change the watch's thresholds or make this estate gating. The
+This does not change the watch's thresholds or gate this estate's memory. The
 observations are synthetic, not an installed LXC memory test.
 
 Its `compare-release-candidate` jobs measure what is about to ship. When a
 published, immutable `-rc.N` release has a higher version than the latest
 stable, they build that tag and stable from source and run the mock, agent and
 Proxmox estates with `main`'s harness, so every candidate meets the same setup.
+Neither memory nor disk writes fail these jobs.
 With several such candidates, the most recently published one is measured. Each
 summary names both releases and reports memory, CPU and disk writes. The
 evidence is kept as `memory-release-candidate-<estate>`. They run only inside

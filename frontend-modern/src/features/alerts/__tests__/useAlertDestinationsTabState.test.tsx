@@ -52,6 +52,7 @@ vi.mock('@/utils/toast', () => ({
 const buildEmailConfig = (): UIEmailConfig => ({
   enabled: true,
   from: 'pulse@example.com',
+  hasPassword: true,
   password: '',
   port: 587,
   provider: 'smtp',
@@ -458,6 +459,8 @@ describe('useAlertDestinationsTabState', () => {
       expect.objectContaining({ id: 'hook-1', service: 'generic' }),
     ]);
 
+    expect(result.emailTestResult()).toEqual({ status: 'success', message: 'Check your inbox.' });
+    expect(result.appriseTestResult()).toEqual({ status: 'success' });
     result.updateApprise({ mode: 'http', serverUrl: 'https://apprise.internal' });
     expect(result.appriseState()).toEqual(
       expect.objectContaining({ mode: 'http', serverUrl: 'https://apprise.internal' }),
@@ -469,7 +472,7 @@ describe('useAlertDestinationsTabState', () => {
     await waitFor(() => expect(NotificationsAPI.getHealth).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(NotificationsAPI.getDeliveryLog).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(AlertsAPI.getEvents).toHaveBeenCalledTimes(2));
-    expect(notificationStore.success).toHaveBeenCalledTimes(2);
+    expect(notificationStore.success).not.toHaveBeenCalled();
     expect(notificationStore.warning).not.toHaveBeenCalled();
     expect(showErrorWithDetail).not.toHaveBeenCalled();
   });
@@ -515,13 +518,13 @@ describe('useAlertDestinationsTabState', () => {
     expect(result.hasLoadError()).toBeFalsy();
     await result.testEmailConfig();
     expect(NotificationsAPI.testNotification).toHaveBeenCalledOnce();
-    expect(notificationStore.warning).toHaveBeenCalledWith(
-      expect.stringContaining('delivery is paused'),
-    );
-    expect(notificationStore.success).not.toHaveBeenCalled();
+    expect(result.emailTestResult()).toEqual({
+      status: 'paused',
+    });
 
     await result.testApprise();
-    expect(notificationStore.warning).toHaveBeenCalledTimes(2);
+    expect(result.appriseTestResult()).toEqual(result.emailTestResult());
+    expect(notificationStore.warning).not.toHaveBeenCalled();
     expect(notificationStore.success).not.toHaveBeenCalled();
   });
 
@@ -637,10 +640,11 @@ describe('useAlertDestinationsTabState', () => {
     setAppriseConfig({ ...buildAppriseConfig(), mode: 'cli', targetsText: '--attach=/etc/passwd' });
     await result.testApprise();
     expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
-    expect(showErrorWithDetail).toHaveBeenCalledWith(
-      'Add at least one Apprise target to test CLI delivery.',
-      undefined,
-    );
+    expect(result.appriseTestResult()).toMatchObject({
+      status: 'error',
+      message: 'Add at least one Apprise target to test CLI delivery.',
+    });
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
 
     vi.mocked(showErrorWithDetail).mockClear();
     setAppriseConfig({
@@ -650,10 +654,11 @@ describe('useAlertDestinationsTabState', () => {
     });
     await result.testApprise();
     expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
-    expect(showErrorWithDetail).toHaveBeenCalledWith(
-      'Apprise server URL must start with http:// or https://.',
-      undefined,
-    );
+    expect(result.appriseTestResult()).toMatchObject({
+      status: 'error',
+      message: 'Apprise server URL must start with http:// or https://.',
+    });
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
 
     vi.mocked(showErrorWithDetail).mockClear();
     setAppriseConfig({
@@ -663,10 +668,11 @@ describe('useAlertDestinationsTabState', () => {
     });
     await result.testApprise();
     expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
-    expect(showErrorWithDetail).toHaveBeenCalledWith(
-      'Apprise server URL cannot include a query string.',
-      undefined,
-    );
+    expect(result.appriseTestResult()).toMatchObject({
+      status: 'error',
+      message: 'Apprise server URL cannot include a query string.',
+    });
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
 
     vi.mocked(showErrorWithDetail).mockClear();
     setAppriseConfig({
@@ -680,10 +686,54 @@ describe('useAlertDestinationsTabState', () => {
     });
     await result.testApprise();
     expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
-    expect(showErrorWithDetail).toHaveBeenCalledWith(
-      'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
-      undefined,
-    );
+    expect(result.appriseTestResult()).toMatchObject({
+      status: 'error',
+      message:
+        'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
+    });
+
+    setAppriseConfig({
+      ...buildAppriseConfig(),
+      mode: 'http',
+      serverUrl: 'https://apprise.internal:8000',
+      configKey: '/notify/ops',
+    });
+    await result.testApprise();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(result.appriseTestResult()).toMatchObject({
+      status: 'error',
+      message: 'Enter only the config key without /notify/.',
+    });
+
+    setAppriseConfig({
+      ...buildAppriseConfig(),
+      mode: 'http',
+      serverUrl: 'https://apprise.internal:8000',
+      configKey: 'ops',
+      apiKeyHeader: 'X-API-KEY: secret',
+    });
+    await result.testApprise();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(result.appriseTestResult()).toMatchObject({
+      status: 'error',
+      message: 'Enter only the header name, without a colon or value.',
+    });
+
+    setAppriseConfig({
+      ...buildAppriseConfig(),
+      mode: 'http',
+      serverUrl: 'https://apprise.internal:8000',
+      configKey: 'ops',
+      apiKey: 'secret\nline',
+      apiKeyHeader: 'X-API-KEY',
+    });
+    await result.testApprise();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(result.appriseTestResult()).toMatchObject({
+      status: 'error',
+      message: 'Apprise API key cannot contain control characters or line breaks.',
+    });
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
 
     cleanup();
   });
@@ -728,19 +778,22 @@ describe('useAlertDestinationsTabState', () => {
     setEmailConfig({ ...emailConfig(), from: '' });
     await result.testEmailConfig();
     expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
-    expect(showErrorWithDetail).toHaveBeenCalledWith(
-      'Enter a From address. Without one, no alert email can be sent.',
-      undefined,
-    );
+    expect(result.emailTestResult()).toMatchObject({
+      status: 'error',
+      message: 'Enter a From address. Without one, no alert email can be sent.',
+    });
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
 
     vi.mocked(showErrorWithDetail).mockClear();
     setEmailConfig({ ...emailConfig(), from: 'pulse@example.com', server: 'smtp.other.example' });
     await result.testEmailConfig();
     expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
-    expect(showErrorWithDetail).toHaveBeenCalledWith(
-      'Changing the SMTP server, port, or turning off encryption requires entering the password again.',
-      undefined,
-    );
+    expect(result.emailTestResult()).toMatchObject({
+      status: 'error',
+      message:
+        'Changing the SMTP server, port, or turning off encryption requires entering the password again.',
+    });
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
 
     vi.mocked(showErrorWithDetail).mockClear();
     setEmailConfig({
@@ -761,6 +814,61 @@ describe('useAlertDestinationsTabState', () => {
 
     cleanup();
   });
+
+  it.each(['email', 'apprise'] as const)(
+    'keeps late %s replies tied to the tested draft',
+    async (kind) => {
+      vi.mocked(NotificationsAPI.getHealth).mockResolvedValue({
+        queue: { status: 'healthy' },
+      } as never);
+      vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValue({ entries: [] } as never);
+      const [emailConfig, setEmailConfig] = createSignal(buildEmailConfig());
+      const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+      const { result } = renderHook(() =>
+        useAlertDestinationsTabState({
+          appriseConfig,
+          setAppriseConfig,
+          emailConfig,
+          configLoadError: () => null,
+          isRetrying: () => false,
+          isLoadingDestinations: () => false,
+          onRetryLoad: vi.fn(),
+          webhooks: () => [],
+        }),
+      );
+      const send = kind === 'email' ? result.testEmailConfig : result.testApprise;
+      const banner = kind === 'email' ? result.emailTestResult : result.appriseTestResult;
+      const api = vi.mocked(NotificationsAPI.testNotification);
+      const success = { status: 'success', message: 'Sent', deliveryPaused: false } as const;
+      for (const outcome of ['sent', 'paused', 'failed']) {
+        if (outcome === 'failed') api.mockRejectedValueOnce(new Error('Previous draft failed'));
+        else api.mockResolvedValueOnce({ ...success, deliveryPaused: outcome === 'paused' });
+        const pending = send();
+        if (kind === 'email') {
+          result.markEmailTestResultEdited();
+          setEmailConfig({ ...emailConfig(), to: [outcome + '@example.com'] });
+        } else {
+          result.updateApprise({ targetsText: 'mailto://' + outcome + '@example.com' });
+        }
+        await pending;
+        if (outcome === 'failed') {
+          expect(banner()).toMatchObject({ status: 'error', staleAfterEdit: true });
+        } else {
+          expect(banner()).toBeNull();
+        }
+        expect(notificationStore.success).not.toHaveBeenCalled();
+        expect(notificationStore.warning).not.toHaveBeenCalled();
+        expect(showErrorWithDetail).not.toHaveBeenCalled();
+      }
+      api.mockResolvedValueOnce(success);
+      const retest = send();
+      if (kind === 'email') result.updateApprise({ enabled: false });
+      else result.markEmailTestResultEdited();
+      await retest;
+      expect(banner()?.status).toBe('success');
+      expect(notificationStore.success).not.toHaveBeenCalled();
+    },
+  );
 
   it('records persistent inline Email and Apprise test results and invalidates them honestly on edits', async () => {
     vi.mocked(NotificationsAPI.getHealth).mockResolvedValue({
@@ -829,11 +937,146 @@ describe('useAlertDestinationsTabState', () => {
     await result.testApprise();
     expect(result.appriseTestResult()?.status).toBe('paused');
 
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
+    expect(notificationStore.warning).not.toHaveBeenCalled();
+
     // Editing Apprise clears the paused/passing banner so unverified edits never show as tested.
     result.updateApprise({ targetsText: 'discord://token' });
     expect(result.appriseTestResult()).toBeNull();
 
     setEmailConfig({ ...emailConfig(), server: 'smtp2.example.com' });
+    cleanup();
+  });
+
+  it.each(['email', 'apprise'] as const)(
+    'does not resurrect a dismissed or reloaded %s test failure and clears stale banners on reload',
+    async (kind) => {
+      vi.mocked(NotificationsAPI.getHealth).mockResolvedValue({
+        queue: { status: 'healthy' },
+      } as never);
+      vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValue({ entries: [] } as never);
+      vi.mocked(AlertsAPI.getEvents).mockResolvedValue([]);
+
+      const [emailConfig] = createSignal(buildEmailConfig());
+      const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+      const [isLoadingDestinations, setIsLoadingDestinations] = createSignal(false);
+      const [configLoadError, setConfigLoadError] = createSignal<string | null>(null);
+      const { result, cleanup } = renderHook(() =>
+        useAlertDestinationsTabState({
+          appriseConfig,
+          setAppriseConfig,
+          emailConfig,
+          configLoadError,
+          isRetrying: () => false,
+          isLoadingDestinations,
+          onRetryLoad: vi.fn(),
+          webhooks: () => [],
+        }),
+      );
+
+      const send = kind === 'email' ? result.testEmailConfig : result.testApprise;
+      const banner = kind === 'email' ? result.emailTestResult : result.appriseTestResult;
+      const clear = kind === 'email' ? result.clearEmailTestResult : result.clearAppriseTestResult;
+
+      // Clearing while a test is in flight must not resurrect its late error as "edited".
+      let rejectInFlight!: (error: Error) => void;
+      vi.mocked(NotificationsAPI.testNotification).mockReturnValueOnce(
+        new Promise((_resolve, reject) => {
+          rejectInFlight = reject;
+        }),
+      );
+      const clearedRun = send();
+      clear();
+      rejectInFlight(new Error('dismissed request failed'));
+      await clearedRun;
+      expect(banner()).toBeNull();
+      expect(showErrorWithDetail).not.toHaveBeenCalled();
+
+      // Reloading destinations clears both completed and in-flight test results.
+      vi.mocked(NotificationsAPI.testNotification).mockResolvedValueOnce({
+        status: 'success',
+        deliveryPaused: false,
+      } as never);
+      await send();
+      expect(banner()?.status).toBe('success');
+
+      setIsLoadingDestinations(true);
+      expect(banner()).toBeNull();
+      setIsLoadingDestinations(false);
+
+      let resolveReloaded!: (value: NotificationTestResult) => void;
+      vi.mocked(NotificationsAPI.testNotification).mockReturnValueOnce(
+        new Promise<NotificationTestResult>((resolve) => {
+          resolveReloaded = resolve;
+        }),
+      );
+      const reloadedRun = send();
+      setConfigLoadError('Unable to load notification settings.');
+      vi.mocked(notificationStore.success).mockClear();
+      resolveReloaded({ status: 'success', message: 'Late pass', deliveryPaused: false });
+      await reloadedRun;
+      expect(banner()).toBeNull();
+      expect(notificationStore.success).not.toHaveBeenCalled();
+
+      cleanup();
+    },
+  );
+
+  it('blocks email tests with partial credentials and trims host, sender, and username while keeping password verbatim', async () => {
+    vi.mocked(NotificationsAPI.getHealth).mockResolvedValue({
+      queue: { status: 'healthy' },
+    } as never);
+    vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValue({ entries: [] } as never);
+    vi.mocked(AlertsAPI.getEvents).mockResolvedValue([]);
+    vi.mocked(NotificationsAPI.testNotification).mockReset();
+
+    const [emailConfig, setEmailConfig] = createSignal<UIEmailConfig>({
+      ...buildEmailConfig(),
+      hasPassword: false,
+      username: '  ops@example.com  ',
+      password: '',
+      server: '  smtp.example.com  ',
+      from: '  pulse@example.com  ',
+    });
+    const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+
+    const { result, cleanup } = renderHook(() =>
+      useAlertDestinationsTabState({
+        appriseConfig,
+        setAppriseConfig,
+        emailConfig,
+        configLoadError: () => null,
+        isLoadingDestinations: () => false,
+        isRetrying: () => false,
+        onRetryLoad: vi.fn(),
+        webhooks: () => [],
+      }),
+    );
+
+    await result.testEmailConfig();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(result.emailTestResult()?.status).toBe('error');
+    expect(result.emailTestResult()?.message).toContain('Enter a password or API key');
+
+    setEmailConfig({ ...emailConfig(), password: '  keep-spaces  ' });
+    vi.mocked(NotificationsAPI.testNotification).mockResolvedValueOnce({
+      status: 'success',
+      deliveryPaused: false,
+    } as never);
+    await result.testEmailConfig();
+    expect(NotificationsAPI.testNotification).toHaveBeenCalledWith(
+      {
+        type: 'email',
+        config: expect.objectContaining({
+          server: 'smtp.example.com',
+          from: 'pulse@example.com',
+          username: 'ops@example.com',
+          password: '  keep-spaces  ',
+        }),
+      },
+      { expectedOrgID: 'default', retry: false },
+    );
+
     cleanup();
   });
 });

@@ -9,6 +9,7 @@ import {
   onMount,
   type Component,
 } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
 import PlusIcon from 'lucide-solid/icons/plus';
 import PencilIcon from 'lucide-solid/icons/pencil';
 import PauseIcon from 'lucide-solid/icons/pause';
@@ -34,6 +35,8 @@ import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
 import { showError, showSuccess } from '@/utils/toast';
+import { HelpIcon } from '@/components/shared/HelpIcon';
+import { PatrolCard } from './PatrolCard';
 import { sessionCanManagePatrolObjectives } from './patrolSessionAccess';
 import {
   countPatrolWatches,
@@ -97,7 +100,10 @@ const ObjectiveScope: Component<{
 export const PatrolObjectivesPanel: Component = () => {
   let dialogReturnFocus: HTMLElement | null = null;
   const { resources } = useResources();
-  const [objectives, setObjectives] = createSignal<PatrolObjective[]>([]);
+  const [state, setState] = createStore<{ objectives: PatrolObjective[] }>({ objectives: [] });
+  const objectives = () => state.objectives;
+  let loaded = false;
+  let latestRequest = 0;
   const [loading, setLoading] = createSignal(true);
   const [loadError, setLoadError] = createSignal('');
   const [dialogOpen, setDialogOpen] = createSignal(false);
@@ -129,11 +135,19 @@ export const PatrolObjectivesPanel: Component = () => {
 
   const loadObjectives = async (quiet = false) => {
     if (!quiet) setLoading(true);
+    const request = ++latestRequest;
     try {
-      setObjectives(await getPatrolObjectives());
+      const next = await getPatrolObjectives();
+      if (request !== latestRequest) return;
+      // Update in place, so a refresh never replaces a row someone is using.
+      setState('objectives', reconcile(next, { key: 'id' }));
+      loaded = true;
       setLoadError('');
     } catch (error) {
-      setLoadError(formatObjectiveError(error));
+      // One missed refresh is no reason to take the list off the screen.
+      if (request === latestRequest && !(quiet && loaded)) {
+        setLoadError(formatObjectiveError(error));
+      }
     } finally {
       if (!quiet) setLoading(false);
     }
@@ -189,7 +203,8 @@ export const PatrolObjectivesPanel: Component = () => {
     if (!canManageObjectives()) return;
     setConfirmingDeleteId('');
     dialogReturnFocus = trigger;
-    setEditing(objective);
+    // A copy, so that a refresh can't change the revision being edited.
+    setEditing({ ...objective });
     setBrief(objective.brief);
     setContext(objective.optional_context ?? '');
     const selected = objective.scope.resource_ids.map((id) => {
@@ -254,7 +269,9 @@ export const PatrolObjectivesPanel: Component = () => {
     try {
       await deletePatrolObjective(objective.id, objective.revision);
       setConfirmingDeleteId('');
-      setObjectives((current) => current.filter((item) => item.id !== objective.id));
+      // A refresh that began before the delete would bring it back.
+      latestRequest += 1;
+      setState('objectives', (current) => current.filter((item) => item.id !== objective.id));
       showSuccess('Instruction deleted');
     } catch (error) {
       showError('Could not delete the instruction', formatObjectiveError(error));
@@ -264,19 +281,20 @@ export const PatrolObjectivesPanel: Component = () => {
   };
 
   return (
-    <section
-      class="rounded-lg border border-border bg-surface"
-      aria-labelledby="patrol-objectives-title"
-    >
-      <div class="flex flex-col gap-3 border-b border-border px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
-        <div>
-          <h2 id="patrol-objectives-title" class="text-base font-semibold text-base-content">
-            What you asked Patrol to watch
-          </h2>
-          <p class="mt-1 max-w-3xl text-sm leading-5 text-muted">
-            Say it in your own words. You can also do this from any VM or container.
-          </p>
-        </div>
+    <PatrolCard
+      id="patrol-objectives-title"
+      title="What you asked Patrol to watch"
+      help={
+        <HelpIcon
+          size="xs"
+          class="-my-2"
+          inline={{
+            title: 'What you asked Patrol to watch',
+            description: 'Say it in your own words. You can also do this from any VM or container.',
+          }}
+        />
+      }
+      aside={
         <Show when={canManageObjectives()}>
           <Button
             variant="primary"
@@ -288,9 +306,9 @@ export const PatrolObjectivesPanel: Component = () => {
             Add instruction
           </Button>
         </Show>
-      </div>
-
-      <div class="p-4 sm:p-5">
+      }
+    >
+      <div class="p-3 sm:px-4">
         <Show
           when={!loading()}
           fallback={
@@ -320,7 +338,7 @@ export const PatrolObjectivesPanel: Component = () => {
             <Show
               when={objectives().length > 0}
               fallback={
-                <div class="rounded-lg border border-dashed border-border px-4 py-4">
+                <div>
                   <Show
                     when={canManageObjectives()}
                     fallback={
@@ -582,7 +600,7 @@ export const PatrolObjectivesPanel: Component = () => {
           </footer>
         </div>
       </Dialog>
-    </section>
+    </PatrolCard>
   );
 };
 

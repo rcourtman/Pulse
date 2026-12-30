@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "a35830079756b4aa98f13b8716c66f6bb1c28ac0",
+  "verified_at": "2026-12-29T08:21:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertCooldownSection.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryRoutingSection.tsx",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertGroupingSection.tsx",
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx",
+    "frontend-modern/src/features/alerts/AlertRecoverySection.tsx",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx",
+    "frontend-modern/src/features/patrol/ResourcePatrolSection.tsx",
+    "frontend-modern/src/utils/alertConfigPresentation.ts",
+    "frontend-modern/src/utils/alertTabsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertCooldownSection.tsx": "bfdf96d6435bd8cf35fab42d2d821908bec3627579dde1862423d151f6cdf650",
+    "frontend-modern/src/features/alerts/AlertDeliveryRoutingSection.tsx": "8401f99ea59a899b6c5708aa99e83ec45858f5f99afbb0279a46e5c62ab9cb16",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx": "a8b3c727ea4aa640c83d54b19608ef815d512af9c345be8fa990100c3a535891",
+    "frontend-modern/src/features/alerts/AlertGroupingSection.tsx": "42463fdf0af605d9ef58b8238beda4b9d22d6df0bcd9e902a3da9a5c5f2f0df9",
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx": "8a02456e078e3bb9be0ec3a089c462b26020699e7ddcdd997bbd1ae8f6c152ab",
+    "frontend-modern/src/features/alerts/AlertRecoverySection.tsx": "63b1a18e17697bab4adb6913cb3d877997b0fc3952df4c0656068a00bc45d85d",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx": "00e38be9a2095494ad689ad3560a00fbd362812b2a87bb21f56c4855f0acbed9",
+    "frontend-modern/src/features/patrol/ResourcePatrolSection.tsx": "2074eb592c950a98a55ed0c602940aebb6e8985905200bc1741a7f66553f4ac5",
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "688397acf768669751dff6cc3d677d1d6d53d1e9a4a45ed065585ad11208c312",
+    "frontend-modern/src/utils/alertTabsPresentation.ts": "ddb9bbf84ee904fd23ce763cb335dd522abad9f282a67c27e062595548b5b05c"
+  },
+  "routes": [
+    "/alerts/schedule",
+    "/proxmox/overview",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Matched before/after production Vite builds (base a35830079756b4aa98f13b8716c66f6bb1c28ac0 vs candidate) served locally in headless Chromium 141.0.7390.37 with identical light-theme API and WebSocket fixtures, zero console errors, zero page errors, and 0 px horizontal overflow at 1280x900 and 390x844.",
+    "Alert Schedule overview (/alerts/schedule): all schedule sections render identically after slimming alertConfigPresentation.ts and alertTabsPresentation.ts.",
+    "Cooldown clamp reset (/alerts/schedule): clamping cooldown period from 1 to 5 minutes shows the adjustment notice; clicking Reset to defaults sets cooldown to 60 minutes while before keeps the stale 5-minute notice visible and after clears it immediately.",
+    "Escalation clamp sort (/alerts/schedule): clamping Level 1 delay from 999 to 180 min shows the adjustment notice; clicking Sort levels by delay reorders Level 1 to 15 min while before keeps the stale 180-min notice visible and after clears it immediately.",
+    "Patrol resource drawer (/proxmox/overview -> pve1 NodeDrawer -> Patrol tab): notification link renders without visual regressions and changes href from legacy /alerts/destinations (before) to canonical /alerts/notifications (after), navigating directly to /alerts/notifications."
+  ],
+  "interactions": [
+    "Filled out-of-range cooldown period (1), pressed Tab to commit and blur, confirmed adjustment notice visibility, then clicked Reset to defaults and verified cooldown value (60) and notice clearing across desktop and phone.",
+    "Filled out-of-range Level 1 escalation delay (999), pressed Tab to commit and blur, confirmed adjustment notice visibility, then clicked Sort levels by delay and verified Level 1 value (15) and notice clearing across desktop and phone.",
+    "Discarded unsaved Schedule edits, navigated to /proxmox/overview, expanded pve1 NodeDrawer, opened the Patrol tab, verified the notification link href before click (/alerts/destinations vs /alerts/notifications), clicked the link, and confirmed navigation to /alerts/notifications."
+  ]
+}

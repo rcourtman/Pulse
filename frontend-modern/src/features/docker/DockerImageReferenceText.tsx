@@ -20,5 +20,3 @@ export const DockerImageReferenceText: Component<{ reference: string; class?: st
     tailProps={{ 'data-docker-image-reference-tail': '' } as JSX.HTMLAttributes<HTMLSpanElement>}
   />
 );
-
-export default DockerImageReferenceText;

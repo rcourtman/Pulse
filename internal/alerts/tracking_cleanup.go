@@ -28,7 +28,7 @@ func (m *Manager) trackingMapCleanup() {
 func (m *Manager) cleanupStaleMaps() {
 	m.mu.Lock()
 
-	now := time.Now()
+	now := m.policyNow()
 	staleThreshold := StaleTrackingThreshold
 	cleaned := 0
 
@@ -41,95 +41,36 @@ func (m *Manager) cleanupStaleMaps() {
 		}
 	}
 
-	for alertID, history := range m.flappingHistory {
-		if !m.hasActiveAlertNoLock(alertID) {
-			if len(history) == 0 || now.Sub(history[len(history)-1]) > staleThreshold {
-				delete(m.flappingHistory, alertID)
-				delete(m.flappingActive, alertID)
-				cleaned++
-			}
-		}
-	}
-
-	for alertID := range m.suppressedUntil {
-		if m.expireSuppressionNoLock(alertID, now) {
-			cleaned++
-		}
-	}
+	cleaned += m.expireSuppressionsNoLock(now)
+	cleaned += m.pruneFlappingHistoryNoLock(now, staleThreshold, nil)
 
 	for trackingKey, pending := range m.intentPending {
-		if m.hasActiveAlertNoLock(trackingKey) {
-			continue
-		}
-		if pending.LastObservedAt.IsZero() || now.Sub(pending.LastObservedAt) > staleThreshold {
+		if !m.hasActiveAlertTrackingKeyNoLock(trackingKey) && (pending.LastObservedAt.IsZero() || now.Sub(pending.LastObservedAt) > staleThreshold) {
 			m.clearIntentPendingNoLock(trackingKey)
 			cleaned++
 		}
 	}
 
-	for containerID, record := range m.dockerRestartTracking {
-		if record != nil && now.Sub(record.lastChecked) > staleThreshold {
-			delete(m.dockerRestartTracking, containerID)
-			cleaned++
-		}
-	}
+	cleaned += m.pruneStaleTrackersNoLock(now, staleThreshold, nil, nil)
 
-	for containerID, firstSeen := range m.dockerUpdateFirstSeen {
-		lastObserved := m.dockerUpdateLastObserved[containerID]
-		if lastObserved.IsZero() {
-			lastObserved = firstSeen
-		}
-		if now.Sub(lastObserved) > staleThreshold {
-			delete(m.dockerUpdateFirstSeen, containerID)
-			delete(m.dockerUpdateLastObserved, containerID)
-			cleaned++
-		}
-	}
-	for containerID, firstSeen := range m.dockerUpdateFirstSeenByIdentity {
-		lastObserved := m.dockerUpdateLastObserved[containerID]
-		if lastObserved.IsZero() {
-			lastObserved = firstSeen
-		}
-		if now.Sub(lastObserved) > staleThreshold {
-			m.forgetDockerUpdateIdentityNoLock(containerID)
-			delete(m.dockerUpdateLastObserved, containerID)
-			cleaned++
-		}
-	}
-
-	for resourceID, snapshot := range m.smartCounterSnapshots {
-		if snapshot.LastObserved.IsZero() || now.Sub(snapshot.LastObserved) > staleThreshold {
-			delete(m.smartCounterSnapshots, resourceID)
-			cleaned++
-		}
-	}
-
-	rateLimitThreshold := RateLimitCleanupWindow
-	for resourceID, times := range m.alertRateLimit {
-		var recent []time.Time
-		for _, t := range times {
-			if now.Sub(t) < rateLimitThreshold {
-				recent = append(recent, t)
+	pruneDockerUpdates := func(entries map[string]time.Time, remove func(string)) {
+		for id, firstSeen := range entries {
+			lastObserved := m.dockerUpdateLastObserved[id]
+			if lastObserved.IsZero() {
+				lastObserved = firstSeen
+			}
+			if now.Sub(lastObserved) > staleThreshold {
+				remove(id)
+				delete(m.dockerUpdateLastObserved, id)
+				cleaned++
 			}
 		}
-		if len(recent) == 0 {
-			delete(m.alertRateLimit, resourceID)
-			cleaned++
-		} else if len(recent) < len(times) {
-			m.alertRateLimit[resourceID] = recent
-		}
 	}
+	pruneDockerUpdates(m.dockerUpdateFirstSeen, func(id string) { delete(m.dockerUpdateFirstSeen, id) })
+	pruneDockerUpdates(m.dockerUpdateFirstSeenByIdentity, m.forgetDockerUpdateIdentityNoLock)
 
-	suppressWindow := time.Duration(m.config.SuppressionWindow) * time.Minute
-	if suppressWindow <= 0 {
-		suppressWindow = 5 * time.Minute
-	}
-	for alertID, alert := range m.recentAlerts {
-		if now.Sub(alert.LastSeen) > suppressWindow {
-			delete(m.recentAlerts, alertID)
-			cleaned++
-		}
-	}
+	cleaned += m.pruneAlertRateLimitNoLock(now, RateLimitCleanupWindow)
+	cleaned += m.pruneRecentAlertsNoLock(now, true)
 
 	for key, seen := range m.maintenanceRecoveries {
 		if now.Sub(seen) > staleThreshold {
@@ -138,33 +79,7 @@ func (m *Manager) cleanupStaleMaps() {
 		}
 	}
 
-	for alertID, record := range m.ackState {
-		if !m.hasActiveAlertNoLock(alertID) {
-			checkTime := record.inactiveAt
-			if checkTime.IsZero() {
-				checkTime = record.time
-			}
-			if now.Sub(checkTime) > staleThreshold {
-				delete(m.ackState, alertID)
-				cleaned++
-			}
-		}
-	}
-	for canonicalID, record := range m.ackStateByCanonical {
-		// As with legacy records and Cleanup, an active incident owns its
-		// acknowledgement until recovery starts the inactive-retention window.
-		if m.hasActiveAlertTrackingKeyNoLock(canonicalID) {
-			continue
-		}
-		checkTime := record.inactiveAt
-		if checkTime.IsZero() {
-			checkTime = record.time
-		}
-		if now.Sub(checkTime) > staleThreshold {
-			delete(m.ackStateByCanonical, canonicalID)
-			cleaned++
-		}
-	}
+	cleaned += m.pruneAckStateMapsNoLock(now, staleThreshold)
 
 	staleAlerts := make([]string, 0)
 	for storageKey, alert := range m.activeAlerts {
@@ -198,9 +113,6 @@ func (m *Manager) cleanupStaleMaps() {
 		}
 	}
 
-	if len(resolved) > 0 {
-		m.saveActiveAlertsAsync("stale cleanup")
-	}
 	m.mu.Unlock()
 
 	// Diagnostics must not make other resources wait on the log sink. Use

@@ -44,6 +44,9 @@ type alertPolicyQuery struct {
 	// carried one; it is judged against the lowest per-type trigger.
 	DiskType        string
 	DiskTypeUnknown bool
+	// Overrides, when non-nil, replaces m.config.Overrides for read-only
+	// preview evaluation without mutating saved configuration.
+	Overrides map[string]ThresholdConfig
 }
 
 // EffectiveAlertPolicy is the resolved policy for one resource.
@@ -143,7 +146,11 @@ func (m *Manager) effectiveAlertPolicyNoLock(q alertPolicyQuery) EffectiveAlertP
 	switch {
 	case isGuestThresholdResourceType(q.TypeKey):
 		thresholds = m.customRuleThresholdsNoLock(thresholds, q.Guest)
-		thresholds = m.resolveGuestThresholdOverride(thresholds, q.Guest, q.ResourceID)
+		if q.Overrides != nil {
+			thresholds = m.resolveGuestThresholdOverrideFromMap(thresholds, q.Overrides, q.Guest, q.ResourceID)
+		} else {
+			thresholds = m.resolveGuestThresholdOverride(thresholds, q.Guest, q.ResourceID)
+		}
 		// Polling and config-save reevaluation both resolve through here,
 		// so a relaxed guest's alert is judged by one threshold. Applied
 		// only by CheckGuest, a save re-judged it by the unrelaxed one.
@@ -152,6 +159,14 @@ func (m *Manager) effectiveAlertPolicyNoLock(q alertPolicyQuery) EffectiveAlertP
 		}
 	case q.TypeKey == "storage":
 		thresholds = m.resolveStorageThresholdOverride(thresholds, q.ResourceID, q.StorageAliases)
+	case q.TypeKey == "agent":
+		if override, exists := m.hostThresholdOverrideNoLock(q.ResourceID, "", "", ""); exists {
+			thresholds = m.applyThresholdOverride(thresholds, override)
+		}
+	case q.TypeKey == "docker-host":
+		if override, exists := m.lookupDockerHostOverrideNoLock("", q.ResourceID); exists {
+			thresholds = m.applyThresholdOverride(thresholds, override)
+		}
 	default:
 		thresholds = m.resolveThresholdOverride(thresholds, q.ResourceID)
 	}

@@ -289,7 +289,7 @@ func ProjectPatrolCost(in PatrolCostProjectionInput) PatrolCostProjection {
 		CacheCreationInputTokens: out.PerRunCacheCreationInputTokens,
 		CacheReadInputTokens:     out.PerRunCacheReadInputTokens,
 	}
-	_, known, price := cost.EstimateUsageUSD(provider, model, perRunUsage)
+	_, known, price := cost.EstimateUsageUSDAt(provider, model, perRunUsage, now)
 	out.PricingKnown = known
 	if known {
 		out.PricingAsOf = price.AsOf
@@ -303,7 +303,7 @@ func ProjectPatrolCost(in PatrolCostProjectionInput) PatrolCostProjection {
 		if !known {
 			return 0
 		}
-		usd, _, _ := cost.EstimateUsageUSD(provider, model, usage)
+		usd, _, _ := cost.EstimateUsageUSDAt(provider, model, usage, now)
 		return usd
 	}
 	out.PerRunUSD = roundUSD(perRun(perRunUsage))

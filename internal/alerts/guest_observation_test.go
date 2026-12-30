@@ -208,25 +208,28 @@ func TestGuestAlertFreshIndependentMetricsAndDisablement(t *testing.T) {
 
 func TestGuestFiltersDoNotUseRetainedObservations(t *testing.T) {
 	t.Parallel()
-	m := guestObservationManager(t)
 	vm := guestObservationVM()
 	for _, field := range []string{"memory", "disk"} {
 		for _, op := range []string{">", "<", "=="} {
 			condition := FilterCondition{Type: "metric", Field: field, Operator: op, Value: 96.0}
 			vm.Memory.Observation.State, vm.DiskStatusReason = "last-known", "prev-vm-locked"
-			if m.evaluateVMCondition(vm, condition) || m.evaluateFilterCondition(&vm, condition) {
+			viaPointer, ok := extractGuestMetrics(&vm)
+			if !ok {
+				t.Fatal("VM pointer was not readable by filters")
+			}
+			if evaluateGuestCondition(guestReadViewFromVM(vm).metrics(), condition) || evaluateGuestCondition(viaPointer, condition) {
 				t.Fatalf("retained %s matched %s", field, op)
 			}
 		}
 	}
 	vm.Memory.Observation.State, vm.DiskStatusReason = "current", ""
 	for _, field := range []string{"memory", "disk"} {
-		if !m.evaluateVMCondition(vm, FilterCondition{Type: "metric", Field: field, Operator: ">", Value: 90.0}) {
+		if !evaluateGuestCondition(guestReadViewFromVM(vm).metrics(), FilterCondition{Type: "metric", Field: field, Operator: ">", Value: 90.0}) {
 			t.Fatalf("fresh %s could not match", field)
 		}
 	}
 	vm.Memory = models.UnavailableMemory(1000)
-	if m.evaluateVMCondition(vm, FilterCondition{Type: "metric", Field: "memory", Operator: "<", Value: 90.0}) {
+	if evaluateGuestCondition(guestReadViewFromVM(vm).metrics(), FilterCondition{Type: "metric", Field: "memory", Operator: "<", Value: 90.0}) {
 		t.Fatal("unavailable memory was treated as a measured zero in a filter")
 	}
 }

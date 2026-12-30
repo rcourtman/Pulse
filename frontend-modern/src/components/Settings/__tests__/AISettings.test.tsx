@@ -219,6 +219,11 @@ describe('AISettings model loading error states', () => {
     expect(await screen.findByText('Provider Configuration')).toBeInTheDocument();
     expect(screen.getByText('30-day Budget')).toBeInTheDocument();
     expect(screen.getByText('30-day Budget').parentElement).toHaveClass('flex-wrap');
+    expect(screen.getByLabelText('30-day Budget')).toHaveAccessibleDescription(
+      /Pauses AI calls when Pulse’s 30-day estimate reaches this limit\. Set your provider’s cap too\./,
+    );
+    expect(screen.getByText('No cap')).toBeInTheDocument();
+    expect(screen.queryByText(/usage alerts/i)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Enable Pulse Intelligence' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Test Connection/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save provider settings/i })).toBeInTheDocument();
@@ -1300,6 +1305,89 @@ describe('AISettings OpenAI-compatible provider lifecycle', () => {
     // AI is now off, so Patrol entry points must re-read availability.
     await waitFor(() => expect(refreshAIAvailabilityMock).toHaveBeenCalled());
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('only configured provider'));
+    confirmSpy.mockRestore();
+  });
+});
+
+describe('AISettings saved values outside the usual choices', () => {
+  beforeEach(() => {
+    resetAIRuntimeState();
+    resetAllMocks();
+    setupDefaultMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('accepts a budget with cents and any whole number of seconds', async () => {
+    getSettingsMock.mockResolvedValue({
+      ...baseSettings(),
+      cost_budget_usd_30d: 12.5,
+      request_timeout_seconds: 100,
+    });
+    renderComponent();
+    const budget = (await screen.findByLabelText('30-day Budget')) as HTMLInputElement;
+    const timeout = screen.getByLabelText('Request Timeout') as HTMLInputElement;
+    expect(budget.step).toBe('any');
+    expect(timeout.step).toBe('1');
+
+    fireEvent.input(timeout, { target: { value: '' } });
+    fireEvent.blur(timeout);
+    expect(timeout).toHaveValue(100);
+  });
+
+  it('shows a saved schedule that is not one of the usual choices', async () => {
+    getSettingsMock.mockResolvedValue({ ...baseSettings(), patrol_interval_minutes: 90 });
+    renderComponent('patrol');
+    const schedule = (await screen.findByLabelText('How often')) as HTMLSelectElement;
+    expect(schedule).toHaveValue('90');
+    expect(schedule.selectedOptions[0]).toHaveTextContent('Every 90 minutes');
+
+    fireEvent.change(schedule, { target: { value: '1440' } });
+    expect(screen.getByText('Current setting').parentElement).toHaveTextContent('Daily');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(schedule).toHaveValue('90');
+  });
+
+  it('checks the shared default model when Patrol has none of its own', async () => {
+    getSettingsMock.mockResolvedValue({ ...baseSettings(), model: 'ollama:qwen3:8b' });
+    runPatrolModelReadinessMock.mockRejectedValue(new Error('offline'));
+    renderComponent('patrol');
+    fireEvent.click(await screen.findByRole('button', { name: 'Check Patrol model' }));
+    expect(runPatrolModelReadinessMock).toHaveBeenCalledWith(
+      { model: 'ollama:qwen3:8b' },
+      expect.anything(),
+    );
+  });
+
+  it('keeps other unsaved edits when a provider is removed', async () => {
+    const configured = {
+      ...baseSettings(),
+      enabled: true,
+      configured: true,
+      openai_configured: true,
+      groq_configured: true,
+      configured_providers: ['openai' as const, 'groq' as const],
+    };
+    getSettingsMock.mockResolvedValue(configured);
+    updateSettingsMock.mockResolvedValue({
+      ...configured,
+      openai_configured: false,
+      configured_providers: ['groq' as const],
+    });
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderComponent();
+
+    fireEvent.input(await screen.findByLabelText('30-day Budget'), { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('button', { name: /^openai/i }));
+    fireEvent.input(screen.getByLabelText('OpenAI API key'), { target: { value: 'sk-new' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => expect(notificationSuccessMock).toHaveBeenCalledWith('OpenAI removed'));
+    expect(screen.getByLabelText('30-day Budget')).toHaveValue(25);
+    expect(screen.getByLabelText('OpenAI API key')).toHaveValue('');
+    expect(hasUnsavedSettingsPanelDraft()).toBe(true);
     confirmSpy.mockRestore();
   });
 });

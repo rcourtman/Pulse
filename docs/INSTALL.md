@@ -331,7 +331,8 @@ load, check that [the server started](#installation-did-not-reach-a-usable-serve
    inside the cluster by default. Until you configure an ingress, run
    `kubectl -n pulse port-forward svc/pulse 7655:7655`, leave it running, and
    open `http://localhost:7655` on the same computer.
-2. Paste the **Bootstrap Token** and select **Verify bootstrap token**.
+2. Paste the **Bootstrap Token** and select the button below it. Alpha and beta
+   builds call it a setup code.
 3. Under **Create your admin account**, choose a username and either
    **Auto-generate** a password or enter a **Custom password** of at least 12
    characters. Review the **Usage statistics** setting, then select
@@ -340,7 +341,8 @@ load, check that [the server started](#installation-did-not-reach-a-usable-serve
    **Credentials you must save now**, or select **Download credentials**. Pulse
    shows them only once. The token has full administrator access, so do not use
    it for agents.
-5. Select **Add infrastructure** and connect your first system. You can return
+5. Select **Add infrastructure**, or **Choose what to monitor** in an alpha or
+   beta build, and connect your first system. You can return
    to this later from **Settings → Infrastructure**.
 6. Open **Alerts**. A new install holds notifications until you start delivery.
    While the **Notifications are paused** card is shown, no alert reaches you.

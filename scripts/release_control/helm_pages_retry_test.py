@@ -186,7 +186,9 @@ class HelmPagesIdentityTests(unittest.TestCase):
 
 class HelmPagesRetryTests(unittest.TestCase):
     def run_publication(self, *, draft=False, digest=DIGEST, prerelease=False,
-                        version="6.4.3", exists=True, index_before=None, index_after=None):
+                        version="6.4.3", exists=True, index_before=None, index_after=None,
+                        create_failures=0, materialize_on_create_failure=False,
+                        create_attempts=4):
         workflow = (ROOT / ".github/workflows/helm-pages.yml").read_text()
         step = workflow.split("      - name: Publish chart release and merge Pages index\n", 1)[1]
         script = textwrap.dedent(step.split("        run: |\n", 1)[1].split(
@@ -202,15 +204,31 @@ class HelmPagesRetryTests(unittest.TestCase):
             fake = root / "gh"
             fake.write_text(textwrap.dedent('''\
                 #!/usr/bin/env python3
-                import json, os, subprocess, sys
+                import json, os, pathlib, subprocess, sys
                 args = sys.argv[1:]
                 with open("calls.jsonl", "a") as log:
                     log.write(json.dumps(args) + "\\n")
+                state_path = pathlib.Path("state.json")
+                state = json.loads(state_path.read_text()) if state_path.exists() else {
+                    "exists": os.environ["EXISTS"] == "true",
+                    "create_failures_remaining": int(os.environ["CREATE_FAILURES"]),
+                }
                 if args[:2] == ["release", "view"]:
-                    if os.environ["EXISTS"] == "false":
+                    if not state["exists"]:
                         sys.exit(1)
                     payload = {"isDraft": json.loads(os.environ["DRAFT"]),
                                "isPrerelease": json.loads(os.environ["PRERELEASE"])}
+                elif args[:2] == ["release", "create"]:
+                    if state["create_failures_remaining"] > 0:
+                        state["create_failures_remaining"] -= 1
+                        if os.environ["MATERIALIZE_ON_CREATE_FAILURE"] == "true":
+                            state["exists"] = True
+                        state_path.write_text(json.dumps(state))
+                        print("HTTP 403: Resource not accessible by integration (https://api.github.com/repos/test/pulse/releases)", file=sys.stderr)
+                        sys.exit(1)
+                    state["exists"] = True
+                    state_path.write_text(json.dumps(state))
+                    sys.exit(0)
                 elif args[0] == "api":
                     payload = {"assets": [{"name": "pulse-" + os.environ["VERSION"] + ".tgz",
                                            "digest": os.environ["DIGEST"]}]}
@@ -260,7 +278,11 @@ class HelmPagesRetryTests(unittest.TestCase):
             env = {"PATH": f"{root}:{os.environ['PATH']}", "VERSION": version,
                    "GITHUB_REPOSITORY": "test/pulse", "TARGET_COMMITISH": "a" * 40,
                    "DRAFT": json.dumps(draft), "PRERELEASE": json.dumps(prerelease),
-                   "DIGEST": digest, "EXISTS": json.dumps(exists), "GITHUB_ACTOR": "fixture"}
+                   "DIGEST": digest, "EXISTS": json.dumps(exists), "GITHUB_ACTOR": "fixture",
+                   "CREATE_FAILURES": str(create_failures),
+                   "MATERIALIZE_ON_CREATE_FAILURE": json.dumps(materialize_on_create_failure),
+                   "HELM_CHART_RELEASE_CREATE_ATTEMPTS": str(create_attempts),
+                   "HELM_CHART_RELEASE_CREATE_RETRY_DELAY": "0"}
             result = subprocess.run(["bash", "-c", script], cwd=root, env=env,
                                     capture_output=True, text=True)
             calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
@@ -310,6 +332,57 @@ class HelmPagesRetryTests(unittest.TestCase):
                 self.assertEqual(calls[-1][:2], ["release", "create"])
                 self.assertIn(f"--prerelease={expected}", calls[-1])
                 self.assertIn("--latest=false", calls[-1])
+
+    def test_transient_release_create_error_retries_and_succeeds(self):
+        result, calls = self.run_publication(
+            exists=False, version="6.11.1", create_failures=2, create_attempts=4
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PAGES_BOUNDARY", result.stdout)
+        create_calls = [c for c in calls if c[:2] == ["release", "create"]]
+        self.assertEqual(len(create_calls), 3)
+
+    def test_release_create_failure_reconciles_materialized_matching_release(self):
+        result, calls = self.run_publication(
+            exists=False,
+            version="6.11.1",
+            create_failures=1,
+            materialize_on_create_failure=True,
+            create_attempts=4,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PAGES_BOUNDARY", result.stdout)
+        create_calls = [c for c in calls if c[:2] == ["release", "create"]]
+        self.assertEqual(len(create_calls), 1)
+        self.assertTrue(any(c[0] == "api" for c in calls))
+
+    def test_release_create_failure_refuses_materialized_draft_or_mismatch(self):
+        for kwargs, label in (
+            ({"draft": True}, "draft"),
+            ({"digest": "sha256:" + "c" * 64}, "mismatched-digest"),
+        ):
+            with self.subTest(case=label):
+                result, calls = self.run_publication(
+                    exists=False,
+                    version="6.11.1",
+                    create_failures=1,
+                    materialize_on_create_failure=True,
+                    create_attempts=4,
+                    **kwargs,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("PAGES_BOUNDARY", result.stdout)
+                create_calls = [c for c in calls if c[:2] == ["release", "create"]]
+                self.assertEqual(len(create_calls), 1)
+
+    def test_release_create_exhaustion_fails_closed(self):
+        result, calls = self.run_publication(
+            exists=False, version="6.11.1", create_failures=4, create_attempts=3
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("PAGES_BOUNDARY", result.stdout)
+        create_calls = [c for c in calls if c[:2] == ["release", "create"]]
+        self.assertEqual(len(create_calls), 3)
 
     def chart_index(self, created, generated, *, digest=DIGEST, url=None):
         url = url or "https://github.com/test/pulse/releases/download/helm-chart-6.4.3/pulse-6.4.3.tgz"

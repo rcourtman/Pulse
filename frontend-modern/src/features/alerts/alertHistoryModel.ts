@@ -21,7 +21,8 @@ export interface HistoryItem {
   status: string;
   startTime: string;
   endTime?: string;
-  duration: string;
+  // No duration is established until Pulse can verify this firing.
+  duration: string | null;
   resourceName: string;
   resourceType: string;
   resourceId?: string;
@@ -139,14 +140,22 @@ export function formatAlertHistoryDuration(
   return `${minutes}m`;
 }
 
-// Active rows stay open while History is viewed, so their ongoing duration
-// ticks from the shared clock instead of freezing at mount time. Closed rows
-// keep their recorded span without reading the clock.
+// Open alerts (unacknowledged or acknowledged while still firing) stay live in
+// History, so their ongoing duration ticks and notification links prefer them.
+export const isOpenAlertHistoryItem = (
+  item: Pick<HistoryItem, 'status' | 'endTime' | 'duration'>,
+): boolean =>
+  item.status === 'active' ||
+  (item.status === 'acknowledged' && item.endTime === undefined && item.duration !== null);
+
+// Open rows stay live while History is viewed, so their ongoing duration ticks
+// from the shared clock instead of freezing at mount time. Closed and unsettled
+// rows keep their recorded span without reading the clock.
 export function resolveAlertHistoryRowDuration(
-  item: Pick<HistoryItem, 'status' | 'startTime' | 'duration'>,
+  item: Pick<HistoryItem, 'status' | 'startTime' | 'endTime' | 'duration'>,
   now: () => number = getServerNow,
-): string {
-  if (item.status !== 'active') return item.duration;
+): string | null {
+  if (!isOpenAlertHistoryItem(item)) return item.duration;
   if (!item.startTime || item.startTime.startsWith('0001-')) return item.duration;
   const start = new Date(item.startTime).getTime();
   if (!Number.isFinite(start)) return item.duration;
@@ -227,27 +236,31 @@ export function resolveAlertHistoryResourceType({
 
 export function buildAlertHistoryItems({
   activeAlerts,
+  activeAlertsSettled = true,
   alertHistory,
   getResource,
   allResources,
   now = getServerNow(),
 }: {
   activeAlerts: Record<string, Alert>;
+  activeAlertsSettled?: boolean;
   alertHistory: Alert[];
   getResource: (resourceId: string) => Resource | undefined;
   allResources: Resource[];
   now?: number;
 }) {
   const items: HistoryItem[] = [];
-
-  Object.values(activeAlerts).forEach((alert) => {
+  const toHistoryItem = (
+    alert: Alert,
+    fields: Pick<HistoryItem, 'status' | 'duration' | 'acknowledged'> &
+      Partial<Pick<HistoryItem, 'endTime' | 'closeDetail' | 'liveAlert'>>,
+  ): HistoryItem => {
     const systemScoped = isPulseSystemAlert(alert);
-    items.push({
+    const { liveAlert, ...rest } = fields;
+    return {
       id: alert.id,
       source: 'alert',
-      status: 'active',
       startTime: alert.startTime,
-      duration: formatAlertHistoryDuration(alert.startTime, undefined, now),
       resourceName: alert.resourceName,
       resourceType: resolveAlertHistoryResourceType({
         alertId: alert.id,
@@ -266,9 +279,20 @@ export function buildAlertHistoryItems({
       rawAlertType: alert.type,
       description: alert.message,
       ...(alert.summary ? { summary: alert.summary } : {}),
-      acknowledged: false,
-      ...(systemScoped ? {} : { liveAlert: alert }),
-    });
+      ...rest,
+      ...(liveAlert && !systemScoped ? { liveAlert } : {}),
+    };
+  };
+
+  Object.values(activeAlerts).forEach((alert) => {
+    items.push(
+      toHistoryItem(alert, {
+        status: alert.acknowledged ? 'acknowledged' : 'active',
+        duration: formatAlertHistoryDuration(alert.startTime, undefined, now),
+        acknowledged: Boolean(alert.acknowledged),
+        liveAlert: alert,
+      }),
+    );
   });
 
   // History also records the firing in progress, which the active row already
@@ -277,40 +301,24 @@ export function buildAlertHistoryItems({
   alertHistory.forEach((alert) => {
     const activeAlert = activeAlerts[alert.id];
     if (activeAlert && Date.parse(activeAlert.startTime) === Date.parse(alert.startTime)) return;
-    const systemScoped = isPulseSystemAlert(alert);
     // A close that was not a recovery must not read as "resolved", and each
     // non-recovery reason keeps its own status instead of claiming it moved.
     const closeDetail = getAlertResolutionDetail(alert.resolution);
     const closeStatus = getAlertHistoryResolutionStatus(alert.resolution);
+    // Saved history includes alerts still firing. Without the live list,
+    // lastSeen proves neither when the alert ended nor that it recovered.
+    const closed = activeAlertsSettled || closeStatus !== undefined;
 
-    items.push({
-      id: alert.id,
-      source: 'alert',
-      status: closeStatus ?? (alert.acknowledged ? 'acknowledged' : 'resolved'),
-      startTime: alert.startTime,
-      endTime: alert.lastSeen,
-      duration: formatAlertHistoryDuration(alert.startTime, alert.lastSeen, now),
-      resourceName: alert.resourceName,
-      resourceType: resolveAlertHistoryResourceType({
-        alertId: alert.id,
-        resourceName: alert.resourceName,
-        metadata: alert.metadata,
-        resourceId: alert.resourceId,
-        getResource,
-        allResources,
+    items.push(
+      toHistoryItem(alert, {
+        status:
+          closeStatus ?? (alert.acknowledged ? 'acknowledged' : closed ? 'resolved' : 'unknown'),
+        endTime: closed ? alert.lastSeen : undefined,
+        duration: closed ? formatAlertHistoryDuration(alert.startTime, alert.lastSeen, now) : null,
+        ...(closeDetail ? { closeDetail } : {}),
+        acknowledged: alert.acknowledged,
       }),
-      resourceId: systemScoped ? '' : alert.resourceId,
-      node: systemScoped ? undefined : alert.node,
-      nodeDisplayName: systemScoped ? undefined : alert.nodeDisplayName,
-      ...(systemScoped ? { systemAlert: true } : {}),
-      severity: alert.level,
-      title: alertTypeDisplayLabel(alert.type),
-      rawAlertType: alert.type,
-      description: alert.message,
-      ...(alert.summary ? { summary: alert.summary } : {}),
-      ...(closeDetail ? { closeDetail } : {}),
-      acknowledged: alert.acknowledged,
-    });
+    );
   });
 
   return items;
@@ -364,11 +372,13 @@ export function filterAlertHistoryItems(
       const title = item.title?.toLowerCase() ?? '';
       const description = item.description?.toLowerCase() ?? '';
       const nodeName = item.node?.toLowerCase() ?? '';
+      const nodeDisplayName = item.nodeDisplayName?.toLowerCase() ?? '';
       return (
         name.includes(normalizedSearch) ||
         title.includes(normalizedSearch) ||
         description.includes(normalizedSearch) ||
-        nodeName.includes(normalizedSearch)
+        nodeName.includes(normalizedSearch) ||
+        nodeDisplayName.includes(normalizedSearch)
       );
     });
   }
@@ -479,11 +489,15 @@ export function applyAlertHistoryWindow({
 
   if (selectedBarIndex !== null) {
     const bucketStart = trends.bucketTimes[selectedBarIndex];
+    if (bucketStart === undefined) return [];
     const bucketEnd = bucketStart + trends.bucketSize * MS_PER_HOUR;
+    const isLastBucket = selectedBarIndex === trends.bucketTimes.length - 1;
 
     filtered = filtered.filter((alert) => {
       const alertTime = new Date(alert.startTime).getTime();
-      return alertTime >= bucketStart && alertTime < bucketEnd;
+      return (
+        alertTime >= bucketStart && (isLastBucket ? alertTime <= bucketEnd : alertTime < bucketEnd)
+      );
     });
   } else if (timeFilter !== 'all') {
     const cutoffMap: Record<'24h' | '7d' | '30d', number> = {
@@ -523,16 +537,7 @@ const MONTH_NAMES = [
 
 export function getAlertHistoryDaySuffix(day: number) {
   if (day >= 11 && day <= 13) return 'th';
-  switch (day % 10) {
-    case 1:
-      return 'st';
-    case 2:
-      return 'nd';
-    case 3:
-      return 'rd';
-    default:
-      return 'th';
-  }
+  return (['th', 'st', 'nd', 'rd'] as const)[day % 10] ?? 'th';
 }
 
 export function formatAlertHistoryGroupLabel(
@@ -734,6 +739,8 @@ export function buildAlertAxisTicks(
   const end = start + totalDurationMs;
   const desiredTicks = Math.min(5, trends.bucketTimes.length + 1);
   const step = Math.max(1, Math.round(trends.bucketTimes.length / Math.max(1, desiredTicks - 1)));
+  const formatTick = (timestamp: number, isEnd = false) =>
+    formatAlertAxisTickLabel({ timestamp, bucketHours, totalHours, locale, isEnd, now });
   const ticks: Array<{ position: number; label: string }> = [];
 
   for (let index = 0; index < trends.bucketTimes.length; index += step) {
@@ -748,56 +755,17 @@ export function buildAlertAxisTicks(
     // keep inner ticks clear of each other and of the end tick.
     const previous = ticks.at(-1)?.position ?? -1;
     if (index > 0 && (position >= 0.97 || position <= previous + 0.02)) continue;
-    ticks.push({
-      position,
-      label: formatAlertAxisTickLabel({
-        timestamp: ts,
-        bucketHours,
-        totalHours,
-        locale,
-        now,
-      }),
-    });
+    ticks.push({ position, label: formatTick(ts) });
   }
 
-  if (!ticks.length || ticks[0].position > 0.01) {
-    ticks.unshift({
-      position: 0,
-      label: formatAlertAxisTickLabel({ timestamp: start, bucketHours, totalHours, locale, now }),
-    });
-  } else {
-    ticks[0] = {
-      position: 0,
-      label: formatAlertAxisTickLabel({ timestamp: start, bucketHours, totalHours, locale, now }),
-    };
-  }
+  const startTick = { position: 0, label: formatTick(start) };
+  if (!ticks.length || ticks[0].position > 0.01) ticks.unshift(startTick);
+  else ticks[0] = startTick;
 
+  const endTick = { position: 1, label: formatTick(end, true) };
   const lastTick = ticks[ticks.length - 1];
-  if (!lastTick || Math.abs(lastTick.position - 1) > 0.01) {
-    ticks.push({
-      position: 1,
-      label: formatAlertAxisTickLabel({
-        timestamp: end,
-        bucketHours,
-        totalHours,
-        locale,
-        isEnd: true,
-        now,
-      }),
-    });
-  } else {
-    ticks[ticks.length - 1] = {
-      position: 1,
-      label: formatAlertAxisTickLabel({
-        timestamp: end,
-        bucketHours,
-        totalHours,
-        locale,
-        isEnd: true,
-        now,
-      }),
-    };
-  }
+  if (!lastTick || Math.abs(lastTick.position - 1) > 0.01) ticks.push(endTick);
+  else ticks[ticks.length - 1] = endTick;
 
   return ticks.map((tick, index, array) => ({
     position: tick.position,
@@ -814,6 +782,7 @@ export function buildSelectedBucketDetails(
   if (selectedBarIndex === null) return null;
 
   const bucketStart = trends.bucketTimes[selectedBarIndex];
+  if (bucketStart === undefined) return null;
   const bucketEnd = bucketStart + trends.bucketSize * MS_PER_HOUR;
   return {
     rangeLabel: formatAlertBucketRange(bucketStart, bucketEnd, locale),

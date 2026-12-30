@@ -1127,6 +1127,19 @@ and other sessions that open the address still get the access-restricted notice.
 
 ## Current State
 
+Roles and Users distinguish a missing plan from an existing grant blocked
+by `paid_runtime_required`. `useRBACFeatureGateState.ts` reads runtime
+capabilities, shows the switch in Plans for a licensed Community install and
+keeps the editor disabled until RBAC is available. Hidden commercial sessions
+receive neither action. `RBACPaywallPanels.test.tsx` covers both screens.
+
+### External agents holds AI setup (27 December 2026)
+
+`settingsPanelRegistryContext.tsx` renders `AISetupPanel` in the External agents
+panel while the `aiSetup` feature is available. Organization panels and their
+capability checks are unchanged. A setup key keeps its organization binding, and
+instance-wide routes refuse a key bound to another organization.
+
 ### AI Service Context settings panel removed (2026-10-11)
 
 `settingsPanelRegistryContext.tsx` and the settings registry no longer carry
@@ -1596,6 +1609,11 @@ total JS/CSS limits and preload/integrity checks remain unchanged. Exact
 production validation must pass the resulting 6305-byte RolePanel ceiling. The
 prior failed budget results remain evidence; no runtime/auth/API/grant contract
 changes and no test timeouts are waived by the allowance.
+
+### Deletion needs a signed-in person (27 December 2026)
+
+Scheduling the deletion of a hosted organization answers an API token with 403 `session_required`.
+Organization panels are unchanged. Proof: `TestOrgSoftDeleteRefusesAPITokens`.
 
 ### Unsaved organization name is covered by the Settings leave warning (22 December 2026)
 

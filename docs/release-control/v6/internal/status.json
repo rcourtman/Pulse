@@ -2262,6 +2262,7 @@
             "test",
             "./internal/config",
             "./internal/ai",
+            "./internal/ai/modelresolution",
             "./internal/api",
             "-run",
             "DefaultModelForProvider|AIConfig_GetModel|AIConfig_GetPreferredModelForProvider|SelectRecommendedProviderModel|Service_TestConnection_Extended|UpdateSettings_ResolvesProviderModelWhenOmitted|TestConnection_Ollama|TestProvider_Ollama|RouteTestConnection|AITestConnectionRouteWithValidScope|RouteTestProvider|AITestProviderRouteWithValidScope",
@@ -2313,7 +2314,7 @@
         },
         {
           "repo": "pulse",
-          "path": "internal/ai/model_resolution_test.go",
+          "path": "internal/ai/modelresolution/model_resolution_test.go",
           "kind": "file"
         },
         {
@@ -3175,7 +3176,7 @@
             "test",
             "./internal/ai/chat",
             "-run",
-            "TestAgenticLoop_DoesNotAutoRecoverStructuredToolCall|TestEnsureFinalTextResponse|TestCommandExtraction",
+            "TestAgenticLoop_DoesNotAutoRecoverStructuredToolCall|TestEnsureFinalTextResponse",
             "-count=1"
           ]
         },

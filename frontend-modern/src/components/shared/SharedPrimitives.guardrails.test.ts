@@ -840,6 +840,10 @@ describe('shared primitive guardrails', () => {
     expect(settingsPanelSource).toContain("'p-2.5 sm:p-6'");
     expect(settingsPanelSource).toContain("'space-y-3 sm:space-y-6'");
     expect(featureGateSectionSource).toContain('gap-2.5 sm:flex-row sm:items-center sm:gap-4');
+    expect(featureGateSectionSource).toMatch(
+      /<UpgradeButtonLink\b[^>]*onClick=\{props\.onUpgrade\}/s,
+    );
+    expect(featureGateSectionSource).not.toContain('sessionStorage');
     // Phones have no hover to reveal a cut-off sentence, so only wider
     // screens clamp the explanation.
     expect(featureGateSectionSource).toContain('text-[11px] leading-snug');

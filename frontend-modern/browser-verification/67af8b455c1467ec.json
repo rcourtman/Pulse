@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "338986a8a05b70e63df172924bf892917269f79e",
+  "verified_at": "2026-12-29T10:43:42Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/ResourcePatrolSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/ResourcePatrolSection.tsx": "42b9f58ba3fa87a83b1d211607f1132c36f74f85d5f9199fb75ce6ce0da9c6a0"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker/overview",
+    "/standalone/machines",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Patrol drawers for Proxmox guests and nodes, Docker containers and machines. Checked light desktop and tablet layouts and dark touch mode with saved instructions, empty lists and no Patrol access.",
+    "Delivery enabled, off and loading. Authorized sessions including settings readers see an underlined link. Sessions without settings access, read-only presentations and kiosk mode retain the explanation without an action."
+  ],
+  "interactions": [
+    "Opened drawers with synthetic data in Chromium. Checked the native link name and URL, hover, Shift+Tab, Tab and visible focus. Enter, click and tap opened Notifications. Verified Back and drawer dismissal.",
+    "Changed permissions, entered and exited kiosk mode and resolved pending reads. Confirmed that restricted drawers kept plain text with no interactive target or tab stop. Settings readers could follow 'View notification settings' to the read-only page.",
+    "Axe 4.14.1 found no violations in 60 drawer scans. Link name, link-in-text-block and link contrast passed in all 26 linked scans. Axe could not resolve some paragraph backgrounds. Measured text against rendered pixels and verified a persistent underline with a 2px offset. Link contrast measured 4.72:1 in light and 5.75:1 in dark mode."
+  ]
+}

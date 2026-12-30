@@ -1,8 +1,8 @@
+import { HelpNote } from '@/components/shared/HelpNote';
 import { For, Show, createMemo, type Component } from 'solid-js';
 import AlertTriangle from 'lucide-solid/icons/alert-triangle';
 import Cloud from 'lucide-solid/icons/cloud';
 import EyeOff from 'lucide-solid/icons/eye-off';
-import Info from 'lucide-solid/icons/info';
 import Lock from 'lucide-solid/icons/lock';
 import RefreshCw from 'lucide-solid/icons/refresh-cw';
 import ShieldCheck from 'lucide-solid/icons/shield-check';
@@ -38,6 +38,10 @@ const badgeClassByTone: Record<DataHandlingPostureItem['tone'], string> = {
 
 const formatCount = (value: number): string => new Intl.NumberFormat().format(value);
 
+// A small group is not an empty one.
+const formatShare = (percentage: number): string =>
+  percentage > 0 && percentage < 1 ? 'less than 1%' : `${Math.round(percentage)}%`;
+
 const policyScopeItems = [
   {
     label: 'Resource classification',
@@ -64,30 +68,27 @@ const errorMessageFor = (error: unknown): string => {
 };
 
 const PolicyScopeSummary: Component = () => (
-  <section class="rounded-md border border-sky-200 bg-sky-50 px-4 py-4 dark:border-sky-900/25 dark:bg-sky-950/40">
-    <div class="flex items-start gap-3">
-      <Info class="mt-0.5 h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300" aria-hidden="true" />
-      <div class="min-w-0">
-        <h3 class="text-sm font-semibold text-base-content">Read-only resource privacy posture</h3>
-        <p class="mt-1 text-sm text-muted">
+  <HelpNote
+    class="text-sm text-muted"
+    title="Resource privacy"
+    more={
+      <>
+        <p>
           Pulse derives this from the unified resource registry. It does not configure retention,
           backups, credentials, or billing data.
         </p>
-      </div>
-    </div>
-    <div class="mt-4 grid gap-3 lg:grid-cols-3">
-      <For each={policyScopeItems}>
-        {(item) => (
-          <div class="rounded-md border border-border bg-surface px-3 py-3">
-            <p class="text-xs font-semibold uppercase tracking-wide text-base-content">
-              {item.label}
+        <For each={policyScopeItems}>
+          {(item) => (
+            <p class="mt-2">
+              <span class="font-semibold text-base-content">{item.label}:</span> {item.description}
             </p>
-            <p class="mt-1 text-sm text-muted">{item.description}</p>
-          </div>
-        )}
-      </For>
-    </div>
-  </section>
+          )}
+        </For>
+      </>
+    }
+  >
+    Read-only. Shows which resource details stay on this Pulse server.
+  </HelpNote>
 );
 
 const EmptyPolicyPostureState: Component = () => (
@@ -132,11 +133,15 @@ const PostureMeter: Component<{ item: DataHandlingPostureItem }> = (props) => (
     </div>
     <div
       class="mt-3 h-2 overflow-hidden rounded-sm bg-surface-hover"
-      aria-label={`${props.item.label} ${props.item.percentage}%`}
+      role="img"
+      aria-label={`${props.item.label} ${formatShare(props.item.percentage)}`}
     >
       <div
         class={`h-full rounded-sm ${meterClassByTone[props.item.tone]}`}
-        style={{ width: `${props.item.percentage}%` }}
+        style={{
+          width: `${props.item.percentage}%`,
+          'min-width': props.item.count > 0 ? '4px' : undefined,
+        }}
       />
     </div>
   </div>

@@ -98,19 +98,23 @@ already collects, and change nothing.
 | Container images | An image has trouble |
 
 The **Patrol** page starts with **Needs you**, one list with the same problem on
-several machines grouped together. **What Patrol checks** shows how many things
-passed each check, and why some can't be checked. Something Patrol can't check
-never counts as fine. To check security updates, a machine needs the Pulse agent
-with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
+several machines grouped together. **What Patrol checks** has one line per check,
+with how many things are fine. Open a line to see what Patrol found, what is worth
+knowing, and why some things are not checked. Something Patrol can't check never
+counts as fine. A backup that failed is something to fix, until a later one works.
+One that is only old can wait. To check security updates, a machine needs the Pulse
+agent with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
 
 - **This is fine** stops Patrol asking about one problem until it has cleared up
-  and come back. A schedule for updates that can't run has no such button. Change
-  it or turn it off instead.
+  and come back. For an old backup it covers only its age, so you still hear about
+  it if a backup fails. A schedule for updates that can't run has no such button.
+  Change it or turn it off instead.
 - **Look now** checks again straight away.
 - Patrol leaves out what you muted, retired or put in maintenance. What you set as
   expected offline may be off, and its other checks still count. A problem that is
   still there afterwards comes back.
-- **Turn off these checks** stops them all. Your own instructions keep working.
+- To stop these checks, turn off **Everyday checks** in Patrol's settings. Your own
+  instructions keep working.
 - **Turning AI off** hides these checks in stable releases. Update schedules and
   instructions you already gave Patrol keep working in every version, and stay in
   sight so that you can stop them.
@@ -152,12 +156,14 @@ Pulse won't message you.
 - **Missing data is not good news.** If Pulse can't get the data, the **Patrol**
   tab says so and doesn't count it as healthy.
 
-You can see what Patrol looks after without opening each one. The Proxmox,
-Docker and Machines pages have a line with how many things it looks after there
-and when it last looked. What it looks after carries Patrol's mark in the tables
-and on the [Map](MAP.md), and its **Patrol** tab lists every check.
-**Patrol → Your instructions** lists what you asked for with the latest reading.
-What needs attention comes first.
+On Machines, Docker and Proxmox, an amber dot beside a name means Patrol found
+something to review. The count covers the whole page, including rows hidden
+by filters. Clear the filters to find those rows. Open **Patrol** for details,
+or use the **Patrol** tab where the resource has one. The [Map](MAP.md) uses
+the same dot.
+
+A row without a dot can still have missing readings. **Patrol → Your instructions**
+shows the latest reading for each instruction, with problems first.
 
 #### Watch what an app is doing
 
@@ -189,6 +195,10 @@ Instructions, app connections and update schedules stay with a Docker container
 when it is recreated, for example by an update, as long as its name and host
 stay the same. An availability check linked to the container stays with it too.
 
+An instruction only asks Patrol to watch something. It can't keep Pulse from
+changing something. To lock a guest against automated fixes, choose **Manage** and
+turn on **Never auto-remediate**.
+
 #### Let Patrol install updates
 
 With Pulse Pro, Patrol can install updates by itself on the machines and
@@ -215,6 +225,8 @@ containers you choose. It is off everywhere until you turn it on.
   by themselves. When nothing seems to be waiting, Patrol refreshes the package
   lists once in each window, then installs what turned up. Until then, Patrol
   doesn't call a system up to date when its lists are missing or over a month old.
+  If a refresh fails, Patrol says why when APT names a common cause, such as DNS or
+  a full disk. Otherwise the Pulse agent's log on the machine has the details.
 - **Update now.** Select **Update now** on one machine or container, or **Update
   … now** for everything that shares a schedule. Patrol starts within a minute or
   two instead of waiting for the window, and the same rules apply.
@@ -237,10 +249,13 @@ containers you choose. It is off everywhere until you turn it on.
   same things for 15 minutes afterwards. If one of them goes wrong and stays wrong
   for three minutes, Patrol tells you under **Needs you**, stops updating that
   machine and says what you can go back to: the earlier image of a container, or
-  the last backup. Patrol doesn't go back by itself. To let it notice more, add an
+  the last backup from before the update. Patrol doesn't go back by itself. To let it notice more, add an
   availability check or connect the app.
 - **Backups first.** For a VM or LXC container you can require a recent backup.
-  Without one Patrol installs nothing and says so.
+  New schedules ask for one from the last 7 days, and **Update now** follows the
+  same rule. Without one Patrol installs nothing and says so. Patrol doesn't make
+  backups. When you install updates yourself on the **Software updates** page, the
+  review shows how old the last backup is, but doesn't stop you.
 - **The guest you chose.** Proxmox can give the ID of a deleted guest to a new
   one. If that happens, or a new Pulse agent starts to answer for a VM or
   container, Patrol installs nothing there until you select **Carry on**. After
@@ -611,7 +626,7 @@ Activating a Pro, Business, or MSP licence on the public Community build keeps P
 | `MaxEvidenceCalls` | 10 | Maximum evidence-tool calls per investigation. The terminal typed proposal is reserved separately |
 | `MaxTurns` | 12 | Internal provider-response safety ceiling derived from the evidence budget (budget + proposal + final summary) |
 | `Timeout` | 10 min (25 min on local Codex/Claude subscription CLIs) | Maximum duration per investigation. Explicit overrides clamp to 60–1,800 seconds (1–30 minutes) |
-| `MaxConcurrent` | 3 (1 on local Codex/Claude subscription CLIs) | Maximum concurrent investigations. Local subscription CLIs run one investigation at a time |
+| `MaxConcurrent` | 3 (1 on Ollama and on local Codex/Claude subscription CLIs) | Maximum concurrent investigations. Ollama and local subscription CLIs run one investigation at a time |
 | `MaxAttemptsPerFinding` | 3 | Maximum investigation attempts per finding |
 | `CooldownDuration` | 1 hour | Cooldown before re-investigating |
 | `FixRetryCooldownDuration` | 20 min | Shorter cooldown after `fix_failed` or `fix_verification_failed` |
@@ -1207,7 +1222,9 @@ infrastructure.
   prior findings and tool results used in the run. Review the chosen provider's
   retention and training policies before enabling scheduled Patrol or an
   investigation; Pulse does not set those policies for you.
-- **Redaction has a scope.** Non-local model requests apply secret filtering and
+- **Redaction has a scope.** Non-local model requests, including Ollama cloud
+  models and Ollama servers at a public address or a public-style domain name
+  (even on your own network), apply secret filtering and
   resource-policy handling: local-only resource details are omitted or
   summarised, and known restricted identifiers are redacted. **Internal and
   Sensitive resources can still be shared with a hosted model.** These safeguards
@@ -1237,15 +1254,25 @@ excerpt.
 
 ## Cost Tracking
 
-Pulse tracks token usage and costs:
+In **Settings → Pulse Intelligence → Provider & Models**, choose **30d** under
+**Provider Usage & Spend**. Compare **Estimated spend** across all AI features
+with your **30-day Budget**. Patrol's schedule preview is a forecast, not the
+amount you've spent.
 
-- View usage summary: `GET /api/ai/cost/summary`
-- Reset counters: `POST /api/ai/cost/reset` (admin)
-- Set a budget: **30-day budget (USD)** in **Settings → Pulse Intelligence → Provider & Models**
+Before Patrol starts an AI analysis, Pulse checks the last 30 days of usage.
+If estimated spend has reached your budget, Pulse skips the analysis. Set
+the budget to zero to turn off this check.
 
-Pulse also counts tokens from answers that broke off. Where it knows a separate
-price for prompt caching it uses that price, and otherwise the model's ordinary
-input price, so the amount is an estimate and not your provider's bill.
+**This isn't a cap on your bill.** Check your provider's usage and set a
+spending limit there if available. Pulse counts tokens even from interrupted
+answers, but calls without a known price add nothing to the dollar total.
+Cached tokens use the ordinary input rate unless Pulse has a separate price.
+An update can change the estimate for past calls because Pulse uses the
+prices in your installed version.
+
+- View usage summary: `GET /api/ai/cost/summary` (admin).
+- Reset counters: `POST /api/ai/cost/reset` (admin). This clears the usage
+  behind the budget check, not your provider's charges.
 
 ---
 

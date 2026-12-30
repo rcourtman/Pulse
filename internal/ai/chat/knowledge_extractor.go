@@ -2690,6 +2690,8 @@ func extractReplicationFacts(resultText string) []FactEntry {
 		SourceNode string `json:"source_node"`
 		TargetNode string `json:"target_node"`
 		Status     string `json:"status"`
+		SyncResult string `json:"last_sync_status"`
+		FailCount  int    `json:"fail_count"`
 		Error      string `json:"error"`
 	}
 	if err := json.Unmarshal([]byte(resultText), &jobs); err != nil {
@@ -2706,10 +2708,13 @@ func extractReplicationFacts(resultText string) []FactEntry {
 		return []FactEntry{markerFact}
 	}
 
-	errorCount := 0
+	errorCount, unknownCount := 0, 0
 	var errorNames []string
 	for _, j := range jobs {
-		if j.Error != "" {
+		if j.SyncResult == "unknown" {
+			unknownCount++
+		}
+		if j.Error != "" || j.FailCount > 0 || j.SyncResult == "error" {
 			errorCount++
 			name := j.GuestName
 			if name == "" {
@@ -2720,10 +2725,13 @@ func extractReplicationFacts(resultText string) []FactEntry {
 	}
 
 	var summaryValue string
-	if errorCount == 0 {
-		summaryValue = fmt.Sprintf("%d jobs, all ok", len(jobs))
-	} else {
+	switch {
+	case errorCount > 0:
 		summaryValue = fmt.Sprintf("%d jobs, %d with errors: %s", len(jobs), errorCount, strings.Join(errorNames, ", "))
+	case unknownCount > 0:
+		summaryValue = fmt.Sprintf("%d jobs, no errors reported, last sync result unknown for %d", len(jobs), unknownCount)
+	default:
+		summaryValue = fmt.Sprintf("%d jobs, all ok", len(jobs))
 	}
 
 	return []FactEntry{markerFact, {

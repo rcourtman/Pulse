@@ -9,6 +9,7 @@ import { ProxmoxNodesTable } from '../ProxmoxNodesTable';
 
 const nodeDrawerMock = vi.hoisted(() => vi.fn());
 const activeAlertsMock = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
+const config = vi.hoisted(() => vi.fn());
 const getMetricThresholdsMock = vi.hoisted(() => vi.fn());
 const temperatureGaugeMock = vi.hoisted(() => vi.fn());
 const metricHistoryMock = vi.hoisted(() => vi.fn());
@@ -44,6 +45,7 @@ vi.mock('@/contexts/appRuntime', () => ({
 
 vi.mock('@/stores/alertsActivation', () => ({
   useAlertsActivation: () => ({
+    config,
     detectionEnabled: () => true,
     getMetricThresholds: getMetricThresholdsMock,
   }),
@@ -57,22 +59,38 @@ vi.mock('@/components/Workloads/StackedDiskBar', () => ({
   StackedDiskBar: (props: {
     mode?: string;
     summaryStrategy?: string;
+    disks?: Array<{ mountpoint?: string; device?: string }>;
     aggregateDisk?: { usage?: number; used?: number; total?: number };
     formatAggregatePercent?: (value: number) => string;
-  }) => (
-    <div
-      data-testid="stacked-disk-bar"
-      data-mode={props.mode}
-      data-summary-strategy={props.summaryStrategy}
-      data-usage={props.aggregateDisk?.usage}
-      data-used={props.aggregateDisk?.used}
-      data-total={props.aggregateDisk?.total}
-    >
-      {props.aggregateDisk?.usage !== undefined && props.aggregateDisk.usage >= 0
-        ? props.formatAggregatePercent?.(props.aggregateDisk.usage)
-        : null}
-    </div>
-  ),
+    thresholds?:
+      | { warning: number; critical: number }
+      | ((disk: {
+          mountpoint?: string;
+          device?: string;
+        }) => { warning: number; critical: number } | null | undefined)
+      | null;
+  }) => {
+    const resolved = () =>
+      typeof props.thresholds === 'function'
+        ? props.thresholds(props.disks?.[0] ?? { mountpoint: '/' })
+        : props.thresholds;
+    return (
+      <div
+        data-testid="stacked-disk-bar"
+        data-mode={props.mode}
+        data-summary-strategy={props.summaryStrategy}
+        data-usage={props.aggregateDisk?.usage}
+        data-used={props.aggregateDisk?.used}
+        data-total={props.aggregateDisk?.total}
+        data-warning={resolved()?.warning}
+        data-critical={resolved()?.critical}
+      >
+        {props.aggregateDisk?.usage !== undefined && props.aggregateDisk.usage >= 0
+          ? props.formatAggregatePercent?.(props.aggregateDisk.usage)
+          : null}
+      </div>
+    );
+  },
 }));
 
 vi.mock('@/components/Workloads/MetricMiniSparkline', () => ({
@@ -173,6 +191,7 @@ beforeEach(() => {
     },
   );
   nodeMetricSeriesMock.mockImplementation(() => []);
+  config.mockReturnValue(null);
   getMetricThresholdsMock.mockReturnValue({ warning: 80, critical: 85 });
   activeAlertsMock.value = {};
 });
@@ -395,6 +414,29 @@ describe('ProxmoxNodesTable', () => {
     }
   });
 
+  it('keeps the nodes named by a field search that no node text matches', () => {
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={[
+          makeNodeResource({
+            proxmox: { nodeName: 'pve-node-1', pendingUpdates: 1 } as Resource['proxmox'],
+          }),
+          makeNodeResource({ id: 'agent:pve-node-2', name: 'pve-node-2' }),
+        ]}
+        guests={[]}
+        search={() => 'tags:web'}
+        fieldSearchNodeIds={() => new Set(['agent:pve-node-1'])}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+
+    expect(screen.getByText('pve-node-1')).toBeInTheDocument();
+    expect(screen.queryByText('pve-node-2')).not.toBeInTheDocument();
+    expect(screen.getByTitle('1 pending apt update')).toHaveTextContent(/^1 update$/);
+  });
+
   it('uses the shared workload search to narrow the host preview and count', () => {
     render(() => (
       <ProxmoxNodesTable
@@ -480,7 +522,7 @@ describe('ProxmoxNodesTable', () => {
     ]);
 
     fireEvent.click(screen.getByRole('columnheader', { name: /^Node/ }));
-    expect(renderedNodeNames().slice(0, 2)).toEqual(['pve-node-1', 'pve-node-10']);
+    expect(renderedNodeNames().slice(0, 2)).toEqual(['pve-node-1', 'pve-node-2']);
   });
 
   it('leaves the order alone when every node is already visible', () => {
@@ -730,6 +772,102 @@ describe('ProxmoxNodesTable', () => {
         },
       ]),
     ).toEqual(['pmx1', 'Hetzner pmx1']);
+  });
+
+  it('colours the linked memory reading against Machines and leaves the API-only row alone', () => {
+    config.mockReturnValue({
+      nodeDefaults: { memory: { trigger: 95, clear: 90 } },
+      overrides: {
+        registry: { memory: { trigger: 97, clear: 92 } },
+        'agent:machine': { memory: { trigger: 55, clear: 50 } },
+      },
+    });
+    const { container } = render(() => (
+      <ProxmoxNodesTable
+        nodes={[
+          makeNodeResource({
+            id: 'registry',
+            agent: { agentId: 'machine' },
+            memory: { current: 60, used: 60, total: 100 },
+          }),
+          makeNodeResource({
+            id: 'control',
+            name: 'second',
+            sourceType: 'api',
+            memory: { current: 60, used: 60, total: 100 },
+          }),
+        ]}
+        guests={[]}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+    expect(
+      Array.from(container.querySelectorAll('[data-stacked-memory-segment]'), (el) =>
+        el.getAttribute('fill'),
+      ),
+    ).toEqual(['rgba(239, 68, 68, 0.6)', 'rgba(34, 197, 94, 0.6)']);
+  });
+
+  it('colours the linked disk bar against Machines when the agent reports disks and falls back otherwise', () => {
+    config.mockReturnValue({
+      agentDefaults: { disk: { trigger: 85, clear: 80 } },
+      nodeDefaults: { disk: { trigger: 80, clear: 75 } },
+      overrides: {
+        'linked-override': { disk: { trigger: 70, clear: 65 } },
+        'agent:machine-override': { disk: { trigger: 95, clear: 90 } },
+        'linked-partial': { disk: { trigger: 95, clear: 90 } },
+        'agent:machine-partial': { cpu: { trigger: 92, clear: 87 } },
+        'linked-no-disks': { disk: { trigger: 96, clear: 91 } },
+        'agent:machine-no-disks': { disk: { trigger: 65, clear: 60 } },
+      },
+    });
+    const { container } = render(() => (
+      <ProxmoxNodesTable
+        nodes={[
+          makeNodeResource({
+            id: 'linked-override',
+            name: 'pve-a',
+            agent: {
+              agentId: 'machine-override',
+              disks: [{ mountpoint: '/', device: '/dev/sda2', total: 100, used: 88 }],
+            },
+            disk: { total: 100, used: 88, free: 12, current: 88 },
+          }),
+          makeNodeResource({
+            id: 'linked-partial',
+            name: 'pve-b',
+            agent: {
+              agentId: 'machine-partial',
+              disks: [{ mountpoint: '/', device: '/dev/sda2', total: 100, used: 88 }],
+            },
+            disk: { total: 100, used: 88, free: 12, current: 88 },
+          }),
+          makeNodeResource({
+            id: 'linked-no-disks',
+            name: 'pve-c',
+            agent: { agentId: 'machine-no-disks', disks: [] },
+            disk: { total: 100, used: 88, free: 12, current: 88 },
+          }),
+          makeNodeResource({
+            id: 'api-only',
+            name: 'pve-d',
+            sourceType: 'api',
+            disk: { total: 100, used: 88, free: 12, current: 88 },
+          }),
+        ]}
+        guests={[]}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+    expect(
+      Array.from(container.querySelectorAll('[data-testid="stacked-disk-bar"]'), (el) =>
+        el.getAttribute('data-critical'),
+      ),
+    ).toEqual(['95', '85', '96', '80']);
   });
 
   it('passes alert-backed temperature thresholds into the node temperature gauge', () => {
@@ -1047,6 +1185,25 @@ describe('ProxmoxNodesTable', () => {
     expect(screen.queryByTitle('12 pending apt updates')).not.toBeInTheDocument();
   });
 
+  it('does not show a node without a CPU reading as idle', () => {
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={[makeNodeResource({ cpu: undefined })]}
+        guests={[]}
+        metricDisplayMode={() => 'sparklines'}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+
+    const titles = screen
+      .getAllByTestId('metric-mini-sparkline')
+      .map((element) => element.getAttribute('data-title'));
+    expect(titles).toContain('pve-node-1 memory history');
+    expect(titles).not.toContain('pve-node-1 CPU history');
+  });
+
   it('marks an online node with a degraded Proxmox connection as a warning', () => {
     render(() => (
       <ProxmoxNodesTable
@@ -1346,6 +1503,31 @@ describe('ProxmoxNodesTable', () => {
     expect(screen.queryByText('Stale')).not.toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Online' })).toBeInTheDocument();
     expect(row).toHaveTextContent('2d 4h');
+  });
+
+  it('counts a guest only for its listed parent even without a connection name', () => {
+    const nodes = ['east', 'west'].map((id) =>
+      makeNodeResource({ id, clusterId: 'production', proxmox: { instance: id, nodeName: 'pve' } }),
+    );
+    const vm = makeNodeResource({
+      id: 'billing',
+      type: 'vm',
+      parentId: 'west',
+      clusterId: 'production',
+      proxmox: { nodeName: 'pve', vmid: 100 },
+    });
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={nodes}
+        guests={[vm]}
+        emptyIcon={<span />}
+        emptyTitle=""
+        emptyDescription=""
+      />
+    ));
+    expect(
+      Array.from(document.querySelectorAll('[data-proxmox-vm-count]'), (el) => el.textContent),
+    ).toEqual(['0', '1']);
   });
 
   // A real server sends the node name as platformId for both sites (#891).

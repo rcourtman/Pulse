@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { StorageRecord } from '@/features/storageBackups/models';
+import { buildStoragePoolDrawerExceptionRows } from '@/features/storageBackups/storagePoolDrawerPresentation';
 import type { Resource } from '@/types/resource';
 import {
-  STORAGE_POOL_DETAIL_HISTORY_RANGE_OPTIONS,
   buildStoragePoolDetailConfigRows,
   buildStoragePoolDetailTopologyRows,
   buildStoragePoolDetailZfsSummary,
@@ -10,6 +10,7 @@ import {
   getZfsErrorSummary,
   getZfsErrorTextClass,
   getZfsScanTextClass,
+  hasZfsPoolErrors,
   resolveStoragePoolDetailChartTarget,
 } from '@/features/storageBackups/storagePoolDetailPresentation';
 
@@ -163,16 +164,46 @@ describe('storagePoolDetailPresentation', () => {
 
   it('formats zfs error summaries canonically', () => {
     expect(getZfsErrorSummary(1, 2, 3)).toBe('Errors: R:1 W:2 C:3');
+    expect(getZfsErrorSummary(0, 0, 0, 1)).toBe('1 data error (files may be damaged)');
+    expect(getZfsErrorSummary(0, 0, 0, 3)).toBe('3 data errors (files may be damaged)');
+    expect(getZfsErrorSummary(1, 0, 2, 3)).toBe(
+      'Errors: R:1 W:0 C:2 · 3 data errors (files may be damaged)',
+    );
+    expect(
+      hasZfsPoolErrors({ readErrors: 0, writeErrors: 0, checksumErrors: 0, dataErrors: 2 }),
+    ).toBe(true);
+    expect(
+      hasZfsPoolErrors({ readErrors: 0, writeErrors: 0, checksumErrors: 0, dataErrors: 0 }),
+    ).toBe(false);
+  });
+
+  it('includes dataErrors in pool detail summary and Worth checking even when R/W/C counters are zero', () => {
+    const damagedRecord = buildRecord({
+      details: {
+        zfsPool: {
+          state: 'ONLINE',
+          scan: 'none',
+          readErrors: 0,
+          writeErrors: 0,
+          checksumErrors: 0,
+          dataErrors: 2,
+          devices: [],
+        },
+      },
+    });
+    const summary = buildStoragePoolDetailZfsSummary(damagedRecord);
+    expect(summary?.errorSummary).toBe('2 data errors (files may be damaged)');
+    expect(
+      buildStoragePoolDrawerExceptionRows({
+        record: damagedRecord,
+        zfsSummary: summary,
+        linkedDisks: [],
+        getDiskHeat: () => null,
+      }).map((row) => [row.label, row.value, row.tone]),
+    ).toEqual([['Errors', '2 data errors (files may be damaged)', 'danger']]);
   });
 
   it('centralizes storage pool detail history ranges and chart target resolution', () => {
-    expect(STORAGE_POOL_DETAIL_HISTORY_RANGE_OPTIONS.map((option) => option.value)).toEqual([
-      '24h',
-      '7d',
-      '14d',
-      '30d',
-      '90d',
-    ]);
     expect(
       resolveStoragePoolDetailChartTarget(
         buildRecord({
@@ -375,5 +406,29 @@ describe('storagePoolDetailPresentation', () => {
 
     const [linked] = getStoragePoolLinkedDisks(record, [freshDisk]);
     expect(linked.staleDetail).toBeUndefined();
+  });
+
+  // PVE::Diskmanage reads the drive's own verdict, which can fail while no
+  // sector has been reallocated.
+  it('does not list a disk that failed its SMART check as fine', () => {
+    const disk = buildDisk();
+    disk.platformData = {
+      physicalDisk: {
+        devPath: '/dev/sda',
+        model: 'Disk A',
+        storageGroup: 'tank',
+        health: 'FAILED',
+      },
+    } as Resource['platformData'];
+    const [linked] = getStoragePoolLinkedDisks(buildRecord(), [disk]);
+    expect(linked.hasIssue).toBe(true);
+    expect(
+      buildStoragePoolDrawerExceptionRows({
+        record: buildRecord(),
+        zfsSummary: null,
+        linkedDisks: [linked],
+        getDiskHeat: () => null,
+      }).map((row) => [row.value, row.tone]),
+    ).toContainEqual(['/dev/sda: failed its SMART health check', 'danger']);
   });
 });

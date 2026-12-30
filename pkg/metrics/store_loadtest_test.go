@@ -249,8 +249,7 @@ func BenchmarkLoadTest500Nodes_ConcurrentDashboardLoad(b *testing.B) {
 }
 
 // BenchmarkLoadTest500Nodes_RollupAtScale measures rollup aggregation
-// throughput with 500-node data volume. Exercises the rollupCandidate
-// path that runs once per resource/metric pair every 5 minutes in production.
+// throughput with 500-node data volume, one resource/metric pair at a time.
 func BenchmarkLoadTest500Nodes_RollupAtScale(b *testing.B) {
 	suppressLogs(b)
 	store := newBenchStore(b)

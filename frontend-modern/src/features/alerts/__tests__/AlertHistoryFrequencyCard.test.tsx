@@ -174,7 +174,7 @@ describe('AlertHistoryFrequencyCard', () => {
     for (const bar of bars) expect(bar.className).not.toMatch(/opacity-/);
   });
 
-  it('auto-scrolls overflowing frequency charts to the latest period edge and shows a scroll cue', () => {
+  it('shows scroll hints only for periods outside the visible chart', () => {
     const { state } = createFrequencyCardState({ buckets: [0, 1, 2, 3, 4, 5] });
     const { container } = render(() => <AlertHistoryFrequencyCard state={state} />);
     const scrollSurface = container.querySelector<HTMLDivElement>('[data-alert-frequency-scroll]')!;
@@ -184,14 +184,24 @@ describe('AlertHistoryFrequencyCard', () => {
     scrollSurface.scrollLeft = 0;
 
     window.dispatchEvent(new Event('resize'));
-    scrollSurface.scrollLeft = scrollSurface.scrollWidth;
-    fireEvent.scroll(scrollSurface);
+    const hints = () => container.querySelector('[data-alert-frequency-scroll-hint]');
+    expect(hints()).toHaveTextContent(/^Scroll later →$/);
 
-    expect(scrollSurface.scrollLeft).toBe(900);
-    expect(container.querySelector('[data-alert-frequency-scroll-hint]')).toHaveTextContent(
-      'Showing latest',
-    );
+    scrollSurface.scrollLeft = 240;
+    fireEvent.scroll(scrollSurface);
+    expect(hints()).toHaveTextContent('← Scroll earlier');
+    expect(hints()).toHaveTextContent('Scroll later →');
+
+    scrollSurface.scrollLeft = scrollSurface.scrollWidth - scrollSurface.clientWidth;
+    fireEvent.scroll(scrollSurface);
+    expect(hints()).toHaveTextContent(/^← Scroll earlier$/);
     expect(container.querySelector('[data-alert-frequency-fade="left"]')).not.toBeNull();
+
+    Object.defineProperty(scrollSurface, 'clientWidth', { value: 900 });
+    scrollSurface.scrollLeft = 0;
+    window.dispatchEvent(new Event('resize'));
+    expect(hints()).toBeNull();
+    expect(screen.getByText('No alerts · 1 hour per bar')).toBeVisible();
   });
 
   it('opens tooltips on full-button hover and keyboard focus without native title collision and dismisses on Escape or unmount', () => {
@@ -275,5 +285,82 @@ describe('AlertHistoryFrequencyCard', () => {
     expect(container.querySelector('[data-alert-frequency-selection-summary]')).toHaveTextContent(
       '3 alerts (1 critical, 2 warnings)',
     );
+  });
+
+  it('preserves period button focus, scroll position, and live tooltip content when trend counts update', () => {
+    const showSpy = vi.spyOn(tooltipModule, 'showTooltip').mockImplementation(() => undefined);
+    const hideSpy = vi.spyOn(tooltipModule, 'hideTooltip').mockImplementation(() => undefined);
+    const [selectedBarIndex, setSelectedBarIndex] = createSignal<number | null>(null);
+    const [timeFilter, setTimeFilter] = createSignal<'24h' | '7d'>('24h');
+    const [trends, setTrends] = createSignal({
+      buckets: [0, 1, 2],
+      severityBuckets: [counts(0, 0, 0), counts(0, 1, 0), counts(1, 1, 0)],
+      max: 2,
+      bucketTimes: [0, 3600000, 7200000],
+      bucketSize: 1,
+    });
+    const state = {
+      timeFilter,
+      alertData: () => [],
+      selectedBucketDetails: () => null,
+      bucketDurationLabel: () => '1 hour',
+      rangeSummary: () => null,
+      selectedBarIndex,
+      setSelectedBarIndex,
+      alertTrends: trends,
+      formatBucketRange: (start: number) => `Period ${start}`,
+      axisTicks: () => [],
+    } as unknown as AlertHistoryState;
+
+    const { container } = render(() => <AlertHistoryFrequencyCard state={state} />);
+    const scrollSurface = container.querySelector<HTMLDivElement>('[data-alert-frequency-scroll]')!;
+    Object.defineProperty(scrollSurface, 'scrollWidth', { value: 900, configurable: true });
+    Object.defineProperty(scrollSurface, 'clientWidth', { value: 320, configurable: true });
+    scrollSurface.scrollLeft = 140;
+
+    const secondBucket = container.querySelector<HTMLButtonElement>(
+      '[data-alert-frequency-bucket="1"]',
+    )!;
+    secondBucket.focus();
+    fireEvent.focus(secondBucket);
+    expect(document.activeElement).toBe(secondBucket);
+    expect(showSpy).toHaveBeenLastCalledWith(
+      '1 alert: 1 warning\n1 hour period\nPeriod 3600000',
+      expect.any(Number),
+      expect.any(Number),
+      { align: 'center', direction: 'up' },
+    );
+
+    // Live alert arrives in the same period window: keep button DOM, focus, scroll position, and refresh tooltip.
+    setTrends({
+      buckets: [0, 3, 2],
+      severityBuckets: [counts(0, 0, 0), counts(1, 2, 0), counts(1, 1, 0)],
+      max: 3,
+      bucketTimes: [0, 3600000, 7200000],
+      bucketSize: 1,
+    });
+    expect(container.querySelector<HTMLButtonElement>('[data-alert-frequency-bucket="1"]')).toBe(
+      secondBucket,
+    );
+    expect(document.activeElement).toBe(secondBucket);
+    expect(scrollSurface.scrollLeft).toBe(140);
+    expect(showSpy).toHaveBeenLastCalledWith(
+      '3 alerts: 1 critical, 2 warnings\n1 hour period\nPeriod 3600000',
+      expect.any(Number),
+      expect.any(Number),
+      { align: 'center', direction: 'up' },
+    );
+
+    // Switching period layout snaps back to the latest edge and hides an out-of-range tooltip.
+    setTimeFilter('7d');
+    setTrends({
+      buckets: [1],
+      severityBuckets: [counts(1, 0, 0)],
+      max: 1,
+      bucketTimes: [0],
+      bucketSize: 6,
+    });
+    expect(hideSpy).toHaveBeenCalledTimes(1);
+    expect(scrollSurface.scrollLeft).toBe(900);
   });
 });

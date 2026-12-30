@@ -13,8 +13,10 @@ import (
 
 func metricsFromProxmoxNode(node models.Node) *ResourceMetrics {
 	metrics := &ResourceMetrics{}
-	cpuPercent := percentFromCPUUsage(node.CPU)
-	metrics.CPU = &MetricValue{Value: cpuPercent, Percent: cpuPercent, Unit: "percent", Source: SourceProxmox}
+	if !node.CPUUnavailable {
+		cpuPercent := percentFromCPUUsage(node.CPU)
+		metrics.CPU = &MetricValue{Value: cpuPercent, Percent: cpuPercent, Unit: "percent", Source: SourceProxmox}
+	}
 
 	if node.Memory.Total > 0 && node.Memory.HasKnownUsage() {
 		metrics.Memory = &MetricValue{Used: &node.Memory.Used, Total: &node.Memory.Total, Percent: node.Memory.Usage, Unit: "bytes", Source: SourceProxmox}
@@ -164,8 +166,12 @@ func buildHostMetricPayload(
 
 func metricsFromPBSInstance(instance models.PBSInstance) *ResourceMetrics {
 	metrics := &ResourceMetrics{}
-	cpuPercent := percentFromCPUUsage(instance.CPU)
-	metrics.CPU = &MetricValue{Value: cpuPercent, Percent: cpuPercent, Unit: "percent", Source: SourcePBS}
+	// PBS refuses node status to logins without Sys.Audit, and an offline server
+	// reports nothing. Neither is a measured 0%.
+	if !instance.NodeMetricsUnavailable {
+		cpuPercent := percentFromCPUUsage(instance.CPU)
+		metrics.CPU = &MetricValue{Value: cpuPercent, Percent: cpuPercent, Unit: "percent", Source: SourcePBS}
+	}
 	if instance.MemoryTotal > 0 {
 		metrics.Memory = &MetricValue{
 			Used:    &instance.MemoryUsed,
@@ -207,10 +213,6 @@ func metricsFromPMGInstance(instance models.PMGInstance) *ResourceMetrics {
 	return &ResourceMetrics{}
 }
 
-func metricsFromVM(vm models.VM) *ResourceMetrics {
-	return metricsFromVMInto(&vm, nil)
-}
-
 func metricsFromVMInto(vm *models.VM, cpuSlab *vmCPUMetricSlab) *ResourceMetrics {
 	metrics := buildVMMetricPayloadInto(
 		vm.CPU,
@@ -235,10 +237,6 @@ func metricsFromVMInto(vm *models.VM, cpuSlab *vmCPUMetricSlab) *ResourceMetrics
 		}
 	}
 	return metrics
-}
-
-func metricsFromContainer(ct models.Container) *ResourceMetrics {
-	return metricsFromContainerInto(&ct, nil)
 }
 
 func metricsFromContainerInto(ct *models.Container, cpuSlab *vmCPUMetricSlab) *ResourceMetrics {
@@ -302,17 +300,6 @@ func populateVMCoreMetrics(
 type vmCPUMetricSlab struct {
 	metrics ResourceMetrics
 	cpu     MetricValue
-}
-
-func buildVMMetricPayload(
-	cpu float64,
-	memory models.Memory,
-	disk models.Disk,
-	netIn, netOut, diskRead, diskWrite int64,
-	rateValidity models.IORateValidity,
-	source DataSource,
-) *ResourceMetrics {
-	return buildVMMetricPayloadInto(cpu, memory, disk, netIn, netOut, diskRead, diskWrite, rateValidity, source, nil)
 }
 
 func buildVMMetricPayloadInto(
@@ -385,6 +372,8 @@ func metricsFromStorage(storage models.Storage) *ResourceMetrics {
 		Unit:    "bytes",
 		Source:  SourceProxmox,
 	}
+	free := storage.Free
+	metrics.Disk.Free = &free
 	return metrics
 }
 

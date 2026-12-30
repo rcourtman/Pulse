@@ -11,10 +11,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
-	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 )
 
-const webhookRateHoldMessage = "Waiting for the local webhook send limit"
+const webhookRateHoldMessage = "Waiting for the local send limit"
 
 type webhookRateHold struct{ retryAt time.Time }
 
@@ -59,10 +58,7 @@ func (q *NotificationQueue) prepareTelegramBatchLocked(row *QueuedNotification, 
 		return false, err
 	}
 	*row = *current
-	select {
-	case q.notifyChan <- struct{}{}: // children are independently due
-	default:
-	}
+	q.wake() // children are independently due
 	return true, nil
 }
 
@@ -83,7 +79,7 @@ func (q *NotificationQueue) persistTelegramBatchesLocked(row *QueuedNotification
 		// retained siblings and their audit/settlement records.
 		ids[i] = "telegram-" + uuid.NewString()
 	}
-	links, err := telegramBatchLinks(row.Links, batches, ids)
+	links, err := partitionBatchLinks(row.Links, batches, ids)
 	if err != nil {
 		return err
 	}
@@ -123,36 +119,4 @@ func (q *NotificationQueue) persistTelegramBatchesLocked(row *QueuedNotification
 	row.Links = links[0]
 	row.Method = method
 	return nil
-}
-
-func telegramBatchLinks(links []operationaltrust.NotificationLink, batches [][]*alerts.Alert, ids []string) ([][]operationaltrust.NotificationLink, error) {
-	result := make([][]operationaltrust.NotificationLink, len(batches))
-	if len(links) == 0 {
-		return result, nil
-	}
-	type key struct{ record, transition string }
-	owners := make(map[key]int, len(links))
-	for i, batch := range batches {
-		for _, alert := range batch {
-			if alert.OperationalRecord == nil || alert.LatestTransition == nil {
-				continue
-			}
-			k := key{alert.OperationalRecord.ID, alert.LatestTransition.ID}
-			if prior, ok := owners[k]; ok && prior != i {
-				owners[k] = -1
-			} else {
-				owners[k] = i
-			}
-		}
-	}
-	for _, link := range links {
-		i, ok := owners[key{link.OperationalRecordID, link.TransitionID}]
-		if !ok || i < 0 {
-			return nil, fmt.Errorf("Telegram batch partition has an ambiguous operational link")
-		}
-		link = link.Clone()
-		link.NotificationID = ids[i]
-		result[i] = append(result[i], link)
-	}
-	return result, nil
 }

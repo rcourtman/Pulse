@@ -479,7 +479,12 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             encoding="utf-8"
         )
 
-        self.assertIn("Upgrade checks", guide_ui)
+        panel = (ROOT / "frontend-modern/src/components/UpdateReadinessChecksPanel.tsx").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("<UpdateReadinessChecksPanel", guide_ui)
+        self.assertIn("Upgrade checks", panel)
+        self.assertIn("How to move your Docker data", panel)
         self.assertIn("PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING", ephemeral)
         self.assertIn("container-data-persistence", readiness)
 
@@ -497,6 +502,8 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
 
         for phrase in (
             "**Container data persistence** warning",
+            "Pulse blocks the update plan",
+            "**Move data first**",
             "Settings → System → Updates",
             "Settings → System → Recovery",
             "-v pulse-data:/data",
@@ -504,6 +511,20 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
         ):
             with self.subTest(docker_phrase=phrase):
                 self.assertIn(phrase, docker_text)
+
+    def test_docker_move_preserves_the_only_copy_and_checks_it_before_upgrading(self):
+        for name in ("AUTO_UPDATE", "UPGRADE_v6"):
+            with self.subTest(guide=name):
+                text = " ".join(section(name, "Docker", "###").split())
+                self.assertIn("configuration export leaves out history and agent", text)
+                self.assertIn("hidden files", text)
+                self.assertIn("Stopping or restarting it can erase the data", text)
+                self.assertLess(text.index("tmpfs"), text.index("copy the entire"))
+                order = ["removes it on exit", "copy the entire", "Mount the copy",
+                         "same Pulse version", "connected agents"]
+                layer = text[text.index("removes it on exit"):]
+                steps = [layer.index(item) for item in order]
+                self.assertEqual(steps, sorted(steps))
 
     def test_in_app_update_resilience_matches_manager_runtime(self):
         process_text = " ".join(section("AUTO_UPDATE", "Update Process", "###").split())
@@ -981,10 +1002,17 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
         webhook_ssrf = (ROOT / "internal/notifications/webhook_ssrf.go").read_text(encoding="utf-8")
         self.assertIn("isCloudMetadataWebhookHost(host)", webhook_ssrf)
         self.assertIn("Allowed Private IP Ranges for Webhooks", webhook_ssrf)
-        overview_tab = (ROOT / "frontend-modern/src/features/alerts/OverviewTab.tsx").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("/alerts/notifications#notification-delivery-activity", overview_tab)
+        alerts = ROOT / "frontend-modern/src/features/alerts"
+        delivery = (alerts / "deliveryDiagnosisPresentation.ts").read_text(encoding="utf-8")
+        self.assertIn("DELIVERY_ACTIVITY_ID = 'notification-delivery-activity'", delivery)
+        self.assertIn("DELIVERY_ACTIVITY_URL = `/alerts/notifications#${DELIVERY_ACTIVITY_ID}`", delivery)
+        for name, marker in (
+            ("OverviewTab.tsx", "detailsHref={DELIVERY_ACTIVITY_URL}"),
+            ("AlertOverviewAlertCard.tsx", "href={DELIVERY_ACTIVITY_URL}"),
+            ("AlertDeliveryLogCard.tsx", "id={DELIVERY_ACTIVITY_ID}"),
+        ):
+            with self.subTest(component=name):
+                self.assertIn(marker, (alerts / name).read_text(encoding="utf-8"))
 
     def test_update_history_inline_failure_causes_match_ui_and_drop_hover_instruction(self):
         presentation = (

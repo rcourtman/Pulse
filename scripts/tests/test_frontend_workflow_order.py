@@ -124,7 +124,10 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         unit = self.jobs["frontend-unit"]
         self.assertEqual(unit["name"], "Frontend unit tests (shard ${{ matrix.shard }}/2)")
         self.assertEqual(unit["needs"], "changes")
-        self.assertEqual(unit["if"], "needs.changes.outputs.code == 'true'")
+        self.assertEqual(
+            unit["if"],
+            "needs.changes.outputs.code == 'true' && needs.changes.outputs.backend_only != 'true'",
+        )
         self.assertEqual(unit["strategy"], {"fail-fast": False, "matrix": {"shard": [1, 2]}})
         self.assertEqual(unit["runs-on"], "ubuntu-24.04")
         self.assertEqual(unit["timeout-minutes"], 30)
@@ -187,6 +190,10 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
                    "Check current-source unattended recovery on native systemd",
                    "Check ordinary notification policy and restart"]
         self.assertEqual([names.index(name) for name in ordered], sorted(names.index(name) for name in ordered))
+        go_runtime_steps = {
+            "Check current-source unattended recovery on native systemd",
+            "Check ordinary notification policy and restart",
+        }
         for step in runtime["steps"]:
             if step["name"] == "Restore non-race Go build objects":
                 self.assertIs(step.get("continue-on-error"), True)
@@ -194,12 +201,14 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
             else:
                 self.assertNotIn("continue-on-error", step)
             if step["name"].startswith("Retain bounded "):
-                self.assertEqual(step["if"], "always()")
+                self.assertEqual(step["if"], "always() && needs.changes.outputs.component_only != 'true'")
+            elif step["name"] in go_runtime_steps:
+                self.assertEqual(step["if"], "needs.changes.outputs.component_only != 'true'")
             else:
                 self.assertNotIn("if", step)
 
     def verdict(self, **values):
-        env = dict(os.environ, CHANGE_RESULT="success", CODE_CHANGED="true",
+        env = dict(os.environ, CHANGE_RESULT="success", CODE_CHANGED="true", BACKEND_ONLY="false",
                    BUILD_RESULT="success", CHECKS_RESULT="success", UNIT_RESULT="success",
                    TRIAGE_REQUIRED="false", TRIAGE_RESULT="skipped",
                    HELP_ONLY="false", HELP_RESULT="skipped", HELP_COMPLETED="")
@@ -245,6 +254,7 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         self.assertEqual(step["env"], {
             "CHANGE_RESULT": "${{ needs.changes.result }}",
             "CODE_CHANGED": "${{ needs.changes.outputs.code }}",
+            "BACKEND_ONLY": "${{ needs.changes.outputs.backend_only }}",
             "BUILD_RESULT": "${{ needs.frontend-build.result }}",
             "CHECKS_RESULT": "${{ needs.frontend-checks.result }}",
             "UNIT_RESULT": "${{ needs.frontend-unit.result }}",
@@ -252,6 +262,19 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         result = self.verdict()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("the unit suite passed", result.stdout)
+        backend_only = self.verdict(BACKEND_ONLY="true", UNIT_RESULT="skipped")
+        self.assertEqual(backend_only.returncode, 0, backend_only.stdout + backend_only.stderr)
+        self.assertIn("Vitest unit shards were skipped", backend_only.stdout)
+        for bad in (
+            dict(BACKEND_ONLY="true", UNIT_RESULT="failure"),
+            dict(BACKEND_ONLY="true", UNIT_RESULT="cancelled"),
+            dict(BACKEND_ONLY="true", BUILD_RESULT="skipped", UNIT_RESULT="skipped"),
+            dict(BACKEND_ONLY="true", CHECKS_RESULT="skipped", UNIT_RESULT="skipped"),
+            dict(BACKEND_ONLY="true", CODE_CHANGED="false", BUILD_RESULT="skipped", CHECKS_RESULT="skipped", UNIT_RESULT="skipped"),
+            dict(BACKEND_ONLY="", UNIT_RESULT="success"),
+        ):
+            with self.subTest(backend_only_bad=bad):
+                self.assertNotEqual(self.verdict(**bad).returncode, 0)
         for name in ("CHANGE_RESULT", "BUILD_RESULT", "CHECKS_RESULT", "UNIT_RESULT"):
             for state in ("failure", "cancelled", "skipped", "", "unknown", "pending", "SUCCESS"):
                 with self.subTest(name=name, state=state):

@@ -20,21 +20,35 @@ func ResolveProviderAndModel(eventProvider, requestModel, responseModel string) 
 }
 
 func normalizeModelForProvider(provider, requestModel, responseModel string) string {
-	if strings.TrimSpace(requestModel) != "" {
-		parts := strings.SplitN(requestModel, ":", 2)
-		if len(parts) == 2 && strings.ToLower(strings.TrimSpace(parts[0])) == provider {
-			return strings.TrimSpace(parts[1])
+	// Native Gemini Developer API responses carry modelVersion, which names
+	// the serving model Google bills when a deprecated alias auto-routes.
+	// Gateway providers like OpenRouter still bill by the requested route.
+	if provider == "gemini" {
+		if resp := stripProviderModelPrefix(provider, responseModel); resp != "" {
+			return resp
 		}
-		return strings.TrimSpace(requestModel)
 	}
-	if strings.TrimSpace(responseModel) != "" {
-		parts := strings.SplitN(responseModel, ":", 2)
+	if req := stripProviderModelPrefix(provider, requestModel); req != "" {
+		return req
+	}
+	return stripProviderModelPrefix(provider, responseModel)
+}
+
+func stripProviderModelPrefix(provider, model string) string {
+	trimmed := strings.TrimSpace(model)
+	if trimmed == "" {
+		return ""
+	}
+	if provider != "" {
+		parts := strings.SplitN(trimmed, ":", 2)
 		if len(parts) == 2 && strings.ToLower(strings.TrimSpace(parts[0])) == provider {
-			return strings.TrimSpace(parts[1])
+			trimmed = strings.TrimSpace(parts[1])
 		}
-		return strings.TrimSpace(responseModel)
 	}
-	return ""
+	if provider == "gemini" && len(trimmed) >= len("models/") && strings.EqualFold(trimmed[:len("models/")], "models/") {
+		trimmed = strings.TrimSpace(trimmed[len("models/"):])
+	}
+	return trimmed
 }
 
 func inferProviderAndModel(provider, model string) (string, string) {

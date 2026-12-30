@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog/log"
 )
@@ -431,10 +432,21 @@ func appendUniquePVEIdentityAliases(existing []string, values ...string) []strin
 	return existing
 }
 
+func narrowerOutboundPolicy(a, b securityutil.ConnectionOutboundPolicy) securityutil.ConnectionOutboundPolicy {
+	if a == "" || (a == securityutil.ConnectionOutboundTenantLAN && b != "") {
+		return b
+	}
+	return a
+}
+
 func mergePVEInstanceData(dst *PVEInstance, src PVEInstance) {
 	if dst == nil {
 		return
 	}
+	// The merged connection contacts addresses from both records, so it keeps
+	// the narrower outbound policy. Merging must never widen one.
+	dst.OutboundPolicy = narrowerOutboundPolicy(dst.OutboundPolicy, src.OutboundPolicy)
+
 	if len(src.TLSFingerprintOverrides) > 0 {
 		if dst.TLSFingerprintOverrides == nil {
 			dst.TLSFingerprintOverrides = make(map[string]string)

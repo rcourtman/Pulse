@@ -66,7 +66,9 @@ func splitAlertBatch(list []*alerts.Alert) ([][]*alerts.Alert, bool) {
 	return [][]*alerts.Alert{left, right}, true
 }
 
-func partitionIsolatedGroupLinks(
+// partitionBatchLinks keeps each recorded transition with exactly one batch.
+// An empty target ID keeps the original link on its existing queue row.
+func partitionBatchLinks(
 	links []operationaltrust.NotificationLink,
 	batches [][]*alerts.Alert,
 	ids []string,
@@ -93,13 +95,12 @@ func partitionIsolatedGroupLinks(
 	for _, link := range links {
 		i, ok := owners[key{link.OperationalRecordID, link.TransitionID}]
 		if !ok || i < 0 {
-			return nil, fmt.Errorf("group isolation partition has an ambiguous operational link")
+			return nil, fmt.Errorf("notification partition has an ambiguous operational link")
 		}
 		link = link.Clone()
-		link.NotificationID = ids[i]
-		link.DeliveryState = operationaltrust.NotificationQueued
-		link.AttemptedAt = nil
-		link.CompletedAt = nil
+		if ids[i] != "" {
+			link.NotificationID = ids[i]
+		}
 		result[i] = append(result[i], link)
 	}
 	return result, nil
@@ -136,10 +137,7 @@ func (nq *NotificationQueue) isolateRejectedGroup(notif *QueuedNotification, err
 		return false, err
 	}
 
-	select {
-	case nq.notifyChan <- struct{}{}:
-	default:
-	}
+	nq.wake()
 	return true, nil
 }
 
@@ -193,15 +191,14 @@ func (nq *NotificationQueue) isolateRejectedGroupLocked(
 	for i := range batches {
 		childIDs[i] = prefix + uuid.NewString()
 	}
-	childLinks, err := partitionIsolatedGroupLinks(parentLinks, batches, childIDs)
+	// Unlike a size or quiet-hours split, these are fresh attempts.
+	queued := transitionNotificationLinks(parentLinks, operationaltrust.NotificationQueued, time.Time{})
+	childLinks, err := partitionBatchLinks(queued, batches, childIDs)
 	if err != nil {
 		return false, err
 	}
 
-	now := time.Now()
-	if nq.now != nil {
-		now = nq.now()
-	}
+	now := nq.currentTime()
 	cancelledLinks := transitionNotificationLinks(parentLinks, operationaltrust.NotificationCancelled, now)
 	cancelledLinksJSON, err := json.Marshal(cancelledLinks)
 	if err != nil {

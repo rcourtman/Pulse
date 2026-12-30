@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "07719c31e4edc961399eb8d514fa06d17e862504",
+  "verified_at": "2026-12-27T15:03:48Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/summary/SummaryRows.tsx",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/SummarySystems.tsx",
+    "frontend-modern/src/features/summary/summaryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/summary/SummaryRows.tsx": "51e2ce97498e697ae909b420a33c2c3e0fdb470def0654f8080462e40070d1d4",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "01cc85c0aa8f591a1041b597f9fba68211f4f33be8245269dc4e38e711c310be",
+    "frontend-modern/src/features/summary/SummarySystems.tsx": "8d9ce371e97bc42aefb3b5f6fe293a4171de40a006561c3bca2622d9d7d58de6",
+    "frontend-modern/src/features/summary/summaryModel.ts": "8a98c62fe67c79858f039d2024fa69805a7b1477944196f34ea4cc2d2da6e11c"
+  },
+  "routes": [
+    "/summary",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 1000
+    },
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 1024,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium on a private Vite build of the Summary and Map routes with synthetic resource, alert, Patrol and backup providers.",
+    "Dark and light themes, normal and long names, mixed severities, multiple issues per resource, offline with last report, active and stopped guests, failed and stale backups, and healthy systems.",
+    "First visit, loading, restricted empty state, failed resource read, pending and unavailable alerts, stale readings, and checking, unavailable and unknown backup status."
+  ],
+  "interactions": [
+    "Inspected rendered pixels, accessible names, focus rings and overflow on desktop and phone. Checked wrapped storage labels and bar alignment at laptop widths.",
+    "Expanded and collapsed additional issues, backup details, maintenance, hosts and storage with pointer or keyboard. Verified the failed backup and age of its last good copy. Followed its link and returned with Back. Reloaded with the group open.",
+    "Checked the issue limit and Show more, dismissed the introduction, exercised both retry controls with fixture recovery and switched Cards to Map and back with a stable headline."
+  ]
+}

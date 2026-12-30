@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "a3a2b1dbfec199c41219bd5c2ace83e57dfcc253",
+  "verified_at": "2026-12-27T22:12:37Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/notificationSetup/NotificationSetupDialog.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/notificationSetup/NotificationSetupDialog.tsx": "90bec1ecbe2b9988d1102b267a0affa4f8b228821b6975d7ddd08ad9c1b7883a"
+  },
+  "routes": [
+    "/ (NotificationSetupDialog fixture for /alerts/overview?setup=notifications)"
+  ],
+  "viewports": [
+    {
+      "width": 1200,
+      "height": 844
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Saved warning-only email with two any-match tags",
+    "All alerts selected with tag restriction visible",
+    "Alerts are on with both matching tags visible"
+  ],
+  "interactions": [
+    "Choose Email and skip the test",
+    "Select All alerts and turn alerts on; verify mock save retains any-match tags"
+  ]
+}

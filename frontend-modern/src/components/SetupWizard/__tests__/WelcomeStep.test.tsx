@@ -8,6 +8,9 @@ const apiFetchJSONMock = vi.fn();
 const copyToClipboardMock = vi.fn();
 const showErrorMock = vi.fn();
 const showSuccessMock = vi.fn();
+const simpleStartMock = vi.fn(() => false);
+
+vi.mock('@/utils/featureReleases', () => ({ isFeatureAvailable: () => simpleStartMock() }));
 
 vi.mock('@/utils/apiClient', () => ({
   apiFetch: (...args: unknown[]) => apiFetchMock(...args),
@@ -35,6 +38,7 @@ vi.mock('@/utils/logger', () => ({
 describe('WelcomeStep', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    simpleStartMock.mockReturnValue(false);
     copyToClipboardMock.mockResolvedValue(true);
     apiFetchJSONMock.mockResolvedValue({
       bootstrapTokenPath: '/etc/pulse/.bootstrap_token',
@@ -292,5 +296,72 @@ describe('WelcomeStep', () => {
 
     fireEvent.input(screen.getByRole('textbox'), { target: { value: 'abc1234' } });
     expect(screen.getByRole('alert').textContent).toBe('');
+  });
+
+  it('shows a simple start only the command for how Pulse was installed', () => {
+    simpleStartMock.mockReturnValue(true);
+    render(() => (
+      <WelcomeStep
+        onNext={vi.fn()}
+        bootstrapToken=""
+        setBootstrapToken={vi.fn()}
+        isUnlocked={false}
+        setIsUnlocked={vi.fn()}
+      />
+    ));
+
+    const direct = 'sudo pulse bootstrap-token';
+    for (const [choice, command] of [
+      ['Docker', 'docker exec pulse /app/pulse bootstrap-token'],
+      ['Container app', '/app/pulse bootstrap-token'],
+      ['Proxmox LXC', 'pct exec <ctid> -- /usr/local/bin/pulse bootstrap-token'],
+      ['On the server', direct],
+    ]) {
+      fireEvent.click(screen.getByRole('button', { name: choice }));
+      expect(screen.getByText(command)).toBeInTheDocument();
+      expect(screen.queryAllByText(/bootstrap-token$/)).toHaveLength(1);
+    }
+    expect(screen.queryByText('What this token does')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toBeInTheDocument();
+  });
+
+  it('asks a simple start for a setup code, and says what to do when it is wrong', async () => {
+    simpleStartMock.mockReturnValue(true);
+    apiFetchMock.mockResolvedValue({ ok: false, status: 401 });
+    render(() => (
+      <WelcomeStep
+        onNext={vi.fn()}
+        bootstrapToken="not-the-code"
+        setBootstrapToken={vi.fn()}
+        isUnlocked={false}
+        setIsUnlocked={vi.fn()}
+      />
+    ));
+
+    expect(screen.getByRole('textbox', { name: 'Setup code' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue →' }));
+    expect(await screen.findByText(/^That code did not work\./)).toBeInTheDocument();
+    expect(screen.queryByText(/bootstrap token/i)).not.toBeInTheDocument();
+  });
+
+  it('still says before setup that usage statistics are on', () => {
+    simpleStartMock.mockReturnValue(true);
+    render(() => (
+      <WelcomeStep
+        onNext={vi.fn()}
+        bootstrapToken=""
+        setBootstrapToken={vi.fn()}
+        isUnlocked={false}
+        setIsUnlocked={vi.fn()}
+      />
+    ));
+
+    expect(
+      screen.getByText(
+        'Pulse sends a small usage summary once a day. You can turn it off in Settings.',
+      ),
+    ).toBeVisible();
+    expect(screen.getByText(/It is on by default/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Full details' })).toBeInTheDocument();
   });
 });

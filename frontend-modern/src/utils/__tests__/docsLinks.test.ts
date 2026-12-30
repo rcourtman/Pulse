@@ -5,10 +5,8 @@ import { fileURLToPath } from 'node:url';
 import {
   API_TOKEN_SCOPES_DOC_URL,
   CONFIGURATION_DOC_URL,
-  MIGRATION_GUIDE_DOC_URL,
   PRIVACY_DOC_URL,
   PROXY_AUTH_DOC_URL,
-  README_DOC_URL,
   SECURITY_DOC_URL,
   TERMS_DOC_URL,
   TROUBLESHOOTING_DOC_URL,
@@ -23,6 +21,8 @@ const __dirname = path.dirname(__filename);
 const frontendRoot = path.resolve(__dirname, '..', '..', '..');
 const repoRoot = path.resolve(frontendRoot, '..');
 const runtimeDocsLinkScanTimeoutMs = 15_000;
+
+const installGuide = () => readFileSync(path.join(repoRoot, 'docs', 'INSTALL.md'), 'utf8');
 
 function getRuntimeSourceFiles(dir: string): string[] {
   const entries = readdirSync(dir, { withFileTypes: true });
@@ -76,6 +76,22 @@ describe('docsLinks', () => {
     expect(article.querySelector('#manual-rollback')?.nextElementSibling?.textContent).toContain(
       'Returning to v5 requires a complete pre-upgrade backup.',
     );
+  });
+
+  it('links Docker storage warnings to the running-container instructions', () => {
+    const updates = shippedGuide('API.md').split('### Updates (Admin)\n')[1].split('\n### ')[0];
+    const article = document.createElement('article');
+    article.innerHTML = renderDocMarkdown(updates, 'API');
+    const link = article.querySelector('a[href="/docs/AUTO_UPDATE#docker"]');
+    expect(link?.closest('li')?.textContent).toContain('container-data-persistence');
+
+    const heading = '### Docker';
+    const docker = shippedGuide('AUTO_UPDATE.md').split(`${heading}\n`)[1].split('\n### ')[0];
+    article.innerHTML = renderDocMarkdown(`${heading}\n${docker}`, 'AUTO_UPDATE');
+    expect(article.querySelector('#docker')?.textContent).toBe('Docker');
+    const instructions = article.textContent?.replace(/\s+/g, ' ');
+    expect(instructions).toContain('leave the container running.');
+    expect(instructions).toContain('Skip the stopped-container copy below.');
   });
 
   const memoryFAQ = () => {
@@ -303,6 +319,8 @@ describe('docsLinks', () => {
   it('documents alert configuration saves as replacing only the keys they send', () => {
     const api = apiReference();
     expect(api).toContain('`PUT /api/alerts/config` — replaces only the top-level keys the body');
+    expect(api).toContain('as `guestDefaults.memroy`, returns `400` and saves nothing.');
+    expect(api).toContain('`POST /api/alerts/backup-preview` (`monitoring:read`)');
     expect(api).toContain('a key left out keeps its stored value');
   });
 
@@ -340,6 +358,9 @@ describe('docsLinks', () => {
     expect(api).toContain('`POST /api/discover` (admin, `settings:write`)');
     expect(api).not.toContain('/api/discovery');
     expect(api).not.toContain('### AI Discovery');
+    // The same reference says when an open log stream ends.
+    expect(api).toMatch(/a changed password or token\s+withdrawal closes the stream/);
+    expect(api).toMatch(/Losing the administrator role closes it within\s+about 25 seconds/);
     expect(api).toContain(
       '`POST /api/availability-targets/docker-suggestions` (admin, `settings:write`) - Add an HTTPS or HTTP check',
     );
@@ -384,7 +405,7 @@ describe('docsLinks', () => {
   });
 
   it('separates server removal from persistent-data erasure', () => {
-    const installation = readFileSync(path.join(repoRoot, 'docs', 'INSTALL.md'), 'utf8');
+    const installation = installGuide();
     const removal = installation.split('## 🗑️ Uninstall')[1];
     expect(removal).toContain('stops monitoring and alert delivery');
     expect(removal).toContain('Keep persistent\ndata by default');
@@ -418,7 +439,7 @@ describe('docsLinks', () => {
   });
 
   it('bounds container-removal advice to retained persistent mounts', () => {
-    const installation = readFileSync(path.join(repoRoot, 'docs', 'INSTALL.md'), 'utf8');
+    const installation = installGuide();
     const docker = (
       installation.split('### Docker and Compose: retain the data mount')[1] ?? ''
     ).split('### Kubernetes:')[0];
@@ -434,7 +455,7 @@ describe('docsLinks', () => {
   });
 
   it('does not promise Helm retention where the current chart owns the claim', () => {
-    const installation = readFileSync(path.join(repoRoot, 'docs', 'INSTALL.md'), 'utf8');
+    const installation = installGuide();
     const kubernetes = (
       installation.split('### Kubernetes: check claim ownership before uninstalling')[1] ?? ''
     ).split('### Systemd / Proxmox LXC:')[0];
@@ -462,7 +483,7 @@ describe('docsLinks', () => {
   });
 
   it('keeps custom systemd server help on the signed non-root install path', () => {
-    const installation = readFileSync(path.join(repoRoot, 'docs', 'INSTALL.md'), 'utf8');
+    const installation = installGuide();
     const custom = installation
       .split('<summary><strong>Manual or custom systemd services (advanced)</strong></summary>')[1]
       .split('</details>')[0];
@@ -488,6 +509,7 @@ describe('docsLinks', () => {
 
   it('keeps TrueNAS setup acceptance separate from a system-information probe', () => {
     const truenas = readFileSync(path.join(repoRoot, 'docs', 'TRUENAS.md'), 'utf8');
+    expect(truenas.replace(/\s+/g, ' ')).toContain('API key or password unencrypted');
     const setup = truenas.split('## Quick Start')[1].split('## Creating a TrueNAS API Key')[0];
     expect(setup).toContain('it does not validate inventory or metric collection');
     expect(setup).toContain('an elapsed interval is not proof');
@@ -521,8 +543,6 @@ describe('docsLinks', () => {
     expect(SHIPPED_DOCS_ROOT).toBe('/docs');
     expect(getShippedDocUrl('PRIVACY.md')).toBe('/docs/PRIVACY');
     expect(PRIVACY_DOC_URL).toBe('/docs/PRIVACY');
-    expect(README_DOC_URL).toBe('/docs/README');
-    expect(MIGRATION_GUIDE_DOC_URL).toBe('/docs/MIGRATION_UNIFIED_NAV');
     expect(TROUBLESHOOTING_DOC_URL).toBe('/docs/TROUBLESHOOTING');
     expect(CONFIGURATION_DOC_URL).toBe('/docs/CONFIGURATION');
     expect(PROXY_AUTH_DOC_URL).toBe('/docs/PROXY_AUTH');
@@ -570,12 +590,18 @@ describe('docsLinks', () => {
       const rootDoc = readFileSync(source, 'utf8');
       const publicDoc = readFileSync(path.join(frontendRoot, 'public', 'docs', target), 'utf8');
       expect(publicDoc).toBe(rootDoc);
+      if (target === 'MULTI_TENANT.md') {
+        expect(publicDoc).toContain(
+          'shows that member as unavailable and keeps monitoring the others',
+        );
+      }
       expect(publicDoc).not.toContain('https://github.com/rcourtman/Pulse/blob/main/');
     }
   });
 
   it('keeps reverse-proxy help explicit about forwarded HTTPS and peer trust', () => {
     const proxy = readFileSync(path.join(repoRoot, 'docs', 'REVERSE_PROXY.md'), 'utf8');
+    expect(proxy).toContain('share one limit on new command connections');
     const configuration = readFileSync(path.join(repoRoot, 'docs', 'CONFIGURATION.md'), 'utf8');
     const setup = proxy
       .split('## Before configuring the proxy')[1]
@@ -626,6 +652,10 @@ describe('docsLinks', () => {
     expect(migration).not.toContain('re-enable in Settings');
     expect(agent).toContain('restores API-token records, not the server-side');
     expect(agent).toContain('MIGRATION.md#configuration-transfer');
+    // A restart keeps a record with the token that reported it last.
+    expect(agent.split('### Duplicate Agents')[1]).toMatch(
+      /Revoke the\s+old token in \*\*Settings → Security → API Access\*\*/,
+    );
   });
 
   it('keeps lockout and incident reporting guidance safe for the affected client', () => {
@@ -1181,16 +1211,20 @@ describe('docsLinks', () => {
       expect(reference).toContain('The stored password is only kept for the same address');
       expect(reference).toContain('Changing `issuerUrl` without entering `clientSecret` again');
       expect(reference).toContain('A demo leaves `email` out');
+      expect(reference).toContain(
+        'A token that expires can read roles and assignments but not change them',
+      );
       expect(reference).toContain('Add `"repairAgentId": "<agent ID>"` with `type` `host`');
     }
   });
 
   it('explains sign-in failures, limits and where a login is set', () => {
     for (const root of [path.join(repoRoot, 'docs'), path.join(frontendRoot, 'public', 'docs')]) {
-      const [guide, companion, configuration] = [
+      const [guide, companion, configuration, organizations] = [
         'OIDC.md',
         'CLOUD_COMPANION.md',
         'CONFIGURATION.md',
+        'MULTI_TENANT.md',
       ].map((name) => readFileSync(path.join(root, name), 'utf8'));
       expect(companion).toContain('Set up a Pulse sign-in before you use browser remote access.');
       expect(configuration).toContain(
@@ -1202,6 +1236,15 @@ describe('docsLinks', () => {
       // Limits people can run into without a setting to look up.
       expect(guide).toContain('Every session ends 90 days after sign-in');
       expect(guide).toContain('A sign-in finishes only in the browser that started it');
+      expect(guide).toContain('Roles saved under a plain username do not move.');
+      expect(organizations).toContain(
+        'Save an availability check from v6.11 or earlier once to apply this.',
+      );
     }
+  });
+
+  it('documents the mark of an install that waits for its first system', () => {
+    expect(shippedGuide('API.md')).toContain('awaitingFirstSystem');
+    expect(shippedGuide('API.md')).toContain('`addedPages` (object) takes `patrol` and `summary`');
   });
 });

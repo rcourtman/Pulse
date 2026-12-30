@@ -192,6 +192,25 @@ check_auto_updates_enabled() {
     esac
 }
 
+# Run a command as the service account, for at most the given number of seconds.
+# That account can replace the Pulse binary, so root must not run it with root's
+# rights. The new session keeps it away from this terminal.
+run_as_pulse() {
+    local limit="$1" uid="" gid=""
+    local -a as_service=()
+    shift
+    if [[ "$(id -u)" -eq 0 ]] && uid=$(id -u pulse 2>/dev/null) && gid=$(id -g pulse 2>/dev/null) &&
+       command -v setpriv >/dev/null 2>&1 && command -v setsid >/dev/null 2>&1; then
+        as_service=(setsid -w setpriv --reuid "$uid" --regid "$gid" --clear-groups --no-new-privs --)
+    fi
+    timeout -k 1 "$limit" ${as_service[@]+"${as_service[@]}"} "$@"
+}
+
+# Ask a Pulse binary for its version.
+probe_pulse_version() {
+    run_as_pulse 5 "$1" --version 2>/dev/null
+}
+
 # Read version identity from the executable, never installation metadata. This
 # runs both before discovery and after installer success: a VERSION sidecar can
 # survive a failed replacement and cannot prove the new binary is usable.
@@ -203,7 +222,7 @@ get_current_version() {
         binary="$INSTALL_DIR/pulse"
     fi
     if [[ -z "$binary" || ! -f "$binary" || ! -x "$binary" ]] ||
-       ! version_output=$(timeout --kill-after=1 5 "$binary" --version 2>/dev/null); then
+       ! version_output=$(probe_pulse_version "$binary"); then
         echo unknown
         return 0
     fi
@@ -233,7 +252,7 @@ installed_binary_is_pulse_pro() {
         return 2
     fi
     if [[ ! -f "$binary" || ! -x "$binary" ]] ||
-       ! version_output=$(timeout --kill-after=1 5 "$binary" --version 2>/dev/null); then
+       ! version_output=$(probe_pulse_version "$binary"); then
         return 2
     fi
     first_line=${version_output%%$'\n'*}
@@ -1222,7 +1241,7 @@ perform_update() {
         fi
     fi
     retain_backup="false"
-    log info "Previous installation restored"
+    log info "Restored Pulse server $locked_version. Agent downloads may still be from $new_version. Check them against the signed $locked_version checksums before use."
     return 1
 }
 

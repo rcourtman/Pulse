@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "75de6b1a152513652c9cdaf835ce6446583c1ab9",
+  "verified_at": "2026-12-26T15:38:32Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/SSOProvidersPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/SSOProvidersPanel.tsx": "dec4f236ebeb3cc5d12169c3e32a83984aada69008758a698daa45e42a3a3295"
+  },
+  "routes": [
+    "/fixture.html (Settings SSOProvidersPanel with synthetic OIDC and SAML provider details and /api/security/sso/providers/test responses)"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 (Playwright 1.56.1), light theme, reduced motion. Inspected comparable before/after screenshots for both OIDC (Entity ID and Token Endpoint) and SAML (Entity ID, SSO URL, and Certificates) connection-test result panels.",
+    "Before: all four discovered endpoint rows clipped with ellipsis at both 1280x800 (Token Endpoint 497px in 193px, SSO URL 513px in 217px) and 390x844 (Token Endpoint 497px in 161px, SSO URL 513px in 185px), and labels wrapped onto two lines. After: zero clipping (scrollWidth === clientWidth for every dd), zero document/dialog horizontal overflow, single-line labels, and full realm/tenant/endpoint paths visible at both widths."
+  ],
+  "interactions": [
+    "Open Edit OIDC Provider from Corporate OIDC card, click Test, click header summary button to scroll result into view, verify full Entity ID and Token Endpoint, dismiss test result and confirm focus returns to Test button, close dialog with Escape.",
+    "Open Edit SAML Provider from Enterprise SAML card, click Test, click header summary button to scroll result into view, verify full Entity ID, SSO URL, and certificate details, dismiss test result and confirm focus returns to Test button, close dialog with Escape."
+  ]
+}

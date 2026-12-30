@@ -812,7 +812,7 @@ child.wait()
         self.assertIn("Installer journal write stopped (exit 124)", r["output"], r)
         observed = "Installer pipeline failed (installer exit: 0; log collector exit: 124)"
         self.assertIn(observed, r["output"], r)
-        self.assertLess(r["output"].index(observed), r["output"].index("Previous installation restored"), r)
+        self.assertLess(r["output"].index(observed), r["output"].index("Restored Pulse server v6.5.0"), r)
         self.assertEqual(r["exit"], 1, r)
         self.assertTrue(r["stopped"] and r["started"], r)
         self.assertEqual(r["state"], "active", r)
@@ -1016,7 +1016,7 @@ class UpdateServiceState(UpdaterFixture):
                     self.assertEqual(r["backups"], [b"#!/bin/sh\necho 'Pulse v6.5.0'\n"], r)
                     self.assertEqual(len(r["calls"]), 4, r)
                     self.assertIn("manual recovery required", r["output"])
-                    self.assertNotIn("Previous installation restored", r["output"])
+                    self.assertNotIn("Restored Pulse server", r["output"])
                     self.assertNotIn("private fixture manager diagnostic", r["output"] + r["error"])
 
     def test_success_cannot_claim_unverified_running_executable(self):
@@ -1046,7 +1046,7 @@ class UpdateServiceState(UpdaterFixture):
         self.assertEqual(r["version"], "v6.5.0\n")
         self.assertEqual(r["backups"], [b"#!/bin/sh\necho 'Pulse v6.5.0'\n"])
         self.assertIn("Restored running Pulse executable is unverified; backup retained", r["output"])
-        self.assertNotIn("Previous installation restored", r["output"])
+        self.assertNotIn("Restored Pulse server", r["output"])
 
     def test_unknown_initial_state_refuses_before_backup_download_or_installer(self):
         cases = [(m, "active", "loaded") for m in
@@ -1166,7 +1166,11 @@ class UpdateServiceState(UpdaterFixture):
         r = self.run_fixture(mode="crash-loop", success=True, installer_state="active")
         self.assertEqual(r["exit"], 1, r)
         self.assertIn("Pulse v6.6.0 keeps stopping right after it starts", r["output"], r)
-        self.assertIn("Previous installation restored", r["output"], r)
+        # The timer saves the server and VERSION, not the agent downloads.
+        self.assertNotIn("Previous installation restored", r["output"], r)
+        self.assertIn("Restored Pulse server v6.5.0", r["output"], r)
+        self.assertIn("Agent downloads may still be from v6.6.0", r["output"], r)
+        self.assertIn("signed v6.5.0 checksums", r["output"], r)
         self.assertEqual(r["binary"], b"#!/bin/sh\necho 'Pulse v6.5.0'\n", r)
         self.assertEqual(r["version"], "v6.5.0\n", r)
         self.assertTrue(r["started"], r)
@@ -1713,7 +1717,7 @@ print_info() { echo "$*"; }
 print_warn() { echo "WARN: $*"; }
 print_success() { echo "SUCCESS: $*"; }
 safe_systemctl() { record "manager $*"; }
-download_auto_update_script() { record unexpected-download; return 98; }
+download_auto_update_script() { cp "$FIXTURE/download" "$AUTO_UPDATE_DEST"; }
 systemctl() { return 99; } # Presence only; inventory below never uses the host.
 unit_file_inventory() {
     record inventory
@@ -1805,7 +1809,9 @@ exit "$status"
             for path, data in zip(paths, original):
                 path.write_bytes(data)
                 path.chmod(0o750 if path == paths[0] else 0o640)
-            (f / "install/scripts/pulse-auto-update.sh").write_bytes(b"#!/bin/bash\necho new helper\n")
+            (f / "download").write_bytes(b"#!/bin/bash\necho new helper\n")
+            # The service account owns this folder, so its copy is never used.
+            (f / "install/scripts/pulse-auto-update.sh").write_bytes(b"#!/bin/bash\necho planted helper\n")
             saved = b'{"autoUpdateEnabled":false,"updateChannel":"beta","operatorSetting":"retained"}\n'
             (f / "config/system.json").write_bytes(saved)
             target = f / "unrelated"

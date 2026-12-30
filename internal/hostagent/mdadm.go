@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
-	"github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
@@ -110,21 +109,6 @@ func isMdadmAvailable(ctx context.Context) bool {
 
 	_, err = mdadmRunCommandOutput(ctx, mdadmPath, "--version")
 	return err == nil
-}
-
-// listArrayDevices scans /proc/mdstat to find all md devices
-func listArrayDevices(_ context.Context) ([]string, error) {
-	arrays, err := listMDStatArrays(context.Background())
-	if err != nil {
-		return nil, err
-	}
-
-	devices := make([]string, 0, len(arrays))
-	for _, array := range arrays {
-		devices = append(devices, array.Device)
-	}
-
-	return devices, nil
 }
 
 // listMDStatArrays scans /proc/mdstat and returns a baseline array report for
@@ -399,15 +383,17 @@ func mergeMDStatFallback(array, fallback agentshost.RAIDArray) agentshost.RAIDAr
 	return array
 }
 
-// collectArrayDetail runs mdadm --detail on a specific device and parses the output
-func collectArrayDetail(ctx context.Context, device string) (host.RAIDArray, error) {
+// collectArrayDetail runs mdadm --detail on a specific device and parses the output.
+// Callers in CollectRAIDArrays already hold a single /proc/mdstat snapshot and merge
+// progress fields via mergeMDStatFallback, avoiding redundant reads and snapshot skew.
+func collectArrayDetail(ctx context.Context, device string) (agentshost.RAIDArray, error) {
 	if !mdArrayPathRe.MatchString(device) {
-		return host.RAIDArray{}, fmt.Errorf("invalid md device path %q", device)
+		return agentshost.RAIDArray{}, fmt.Errorf("invalid md device path %q", device)
 	}
 
 	mdadmPath, err := resolveMdadmBinary()
 	if err != nil {
-		return host.RAIDArray{}, fmt.Errorf("resolve mdadm binary: %w", err)
+		return agentshost.RAIDArray{}, fmt.Errorf("resolve mdadm binary: %w", err)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -418,11 +404,33 @@ func collectArrayDetail(ctx context.Context, device string) (host.RAIDArray, err
 		return agentshost.RAIDArray{}, fmt.Errorf("mdadm --detail %s: %w", device, err)
 	}
 
-	return parseMdadmDetail(device, string(output))
+	return parseMdadmDetailWithoutMDStat(device, string(output))
 }
 
-// parseMdadmDetail parses the output of mdadm --detail
+// parseMdadmDetail parses the output of mdadm --detail and enriches in-progress
+// operation and speed from /proc/mdstat.
 func parseMdadmDetail(device, output string) (agentshost.RAIDArray, error) {
+	array, err := parseMdadmDetailWithoutMDStat(device, output)
+	if err != nil {
+		return agentshost.RAIDArray{}, err
+	}
+
+	// /proc/mdstat is the authoritative source for distinguishing a true
+	// rebuild from routine maintenance such as a scrub on kernels that do not
+	// surface scrub state in mdadm --detail.
+	operation, speed := getMdstatProgress(device)
+	if operation != "" {
+		array.Operation = operation
+	}
+	if speed != "" {
+		array.RebuildSpeed = speed
+	}
+
+	return array, nil
+}
+
+// parseMdadmDetailWithoutMDStat parses the output of mdadm --detail without reading /proc/mdstat.
+func parseMdadmDetailWithoutMDStat(device, output string) (agentshost.RAIDArray, error) {
 	array := agentshost.RAIDArray{
 		Device:  device,
 		Devices: []agentshost.RAIDDevice{},
@@ -451,7 +459,7 @@ func parseMdadmDetail(device, output string) (agentshost.RAIDArray, error) {
 			if len(matches) >= 7 {
 				slot, err := strconv.Atoi(matches[1])
 				if err != nil {
-					return host.RAIDArray{}, fmt.Errorf("parse slot for %s from %q: %w", device, matches[1], err)
+					return agentshost.RAIDArray{}, fmt.Errorf("parse slot for %s from %q: %w", device, matches[1], err)
 				}
 				state := strings.TrimSpace(matches[5])
 				devicePath := strings.TrimSpace(matches[6])
@@ -501,37 +509,37 @@ func parseMdadmDetail(device, output string) (agentshost.RAIDArray, error) {
 			case "Raid Devices":
 				requiredDevices, err := parseIntField(device, key, value)
 				if err != nil {
-					return host.RAIDArray{}, err
+					return agentshost.RAIDArray{}, err
 				}
 				array.RequiredDevices = requiredDevices
 			case "Total Devices":
 				totalDevices, err := parseIntField(device, key, value)
 				if err != nil {
-					return host.RAIDArray{}, err
+					return agentshost.RAIDArray{}, err
 				}
 				array.TotalDevices = totalDevices
 			case "Active Devices":
 				activeDevices, err := parseIntField(device, key, value)
 				if err != nil {
-					return host.RAIDArray{}, err
+					return agentshost.RAIDArray{}, err
 				}
 				array.ActiveDevices = activeDevices
 			case "Working Devices":
 				workingDevices, err := parseIntField(device, key, value)
 				if err != nil {
-					return host.RAIDArray{}, err
+					return agentshost.RAIDArray{}, err
 				}
 				array.WorkingDevices = workingDevices
 			case "Failed Devices":
 				failedDevices, err := parseIntField(device, key, value)
 				if err != nil {
-					return host.RAIDArray{}, err
+					return agentshost.RAIDArray{}, err
 				}
 				array.FailedDevices = failedDevices
 			case "Spare Devices":
 				spareDevices, err := parseIntField(device, key, value)
 				if err != nil {
-					return host.RAIDArray{}, err
+					return agentshost.RAIDArray{}, err
 				}
 				array.SpareDevices = spareDevices
 			case "UUID":
@@ -540,17 +548,6 @@ func parseMdadmDetail(device, output string) (agentshost.RAIDArray, error) {
 				array.RebuildPercent = parsePercentValue(value)
 			}
 		}
-	}
-
-	// /proc/mdstat is the authoritative source for distinguishing a true
-	// rebuild from routine maintenance such as a scrub on kernels that do not
-	// surface scrub state in mdadm --detail.
-	operation, speed := getMdstatProgress(device)
-	if operation != "" {
-		array.Operation = operation
-	}
-	if speed != "" {
-		array.RebuildSpeed = speed
 	}
 
 	return array, nil
@@ -582,51 +579,17 @@ func parseIntField(device, key, value string) (int, error) {
 // /proc/mdstat for the named array. It returns empty strings when the array is
 // idle, absent, or the progress line is unavailable.
 func getMdstatProgress(device string) (operation, speed string) {
-	// Remove /dev/ prefix for /proc/mdstat lookup
-	deviceName := strings.TrimPrefix(device, "/dev/")
-
 	output, err := readProcMDStat()
 	if err != nil {
 		return "", ""
 	}
-
-	// Example progress line shapes:
-	//   [==>..................]  recovery = 12.6% (...) finish=... speed=33440K/sec
-	//   [=>...................]  resync = 5.0% (...) finish=... speed=...
-	//   [==>..................]  check = 12.6% (...) finish=... speed=...
-	lines := strings.Split(string(output), "\n")
-	inSection := false
-
-	for _, line := range lines {
-		if strings.HasPrefix(strings.TrimSpace(line), deviceName) {
-			inSection = true
-			continue
-		}
-
-		if !inSection {
-			continue
-		}
-
-		if strings.TrimSpace(line) == "" || (strings.HasPrefix(strings.TrimSpace(line), "md") && strings.Contains(line, ":")) {
-			break
-		}
-
-		if operation == "" {
-			if matches := mdstatOperationRe.FindStringSubmatch(line); len(matches) > 1 {
-				operation = strings.ToLower(matches[1])
-			}
-		}
-		if speed == "" {
-			if matches := speedRe.FindStringSubmatch(line); len(matches) > 1 {
-				speed = matches[1]
-			}
-		}
-		if operation != "" && speed != "" {
-			break
+	target := "/dev/" + strings.TrimPrefix(strings.TrimSpace(device), "/dev/")
+	for _, array := range parseMDStatArrays(string(output)) {
+		if array.Device == target {
+			return array.Operation, array.RebuildSpeed
 		}
 	}
-
-	return operation, speed
+	return "", ""
 }
 
 // readProcMDStat reads /proc/mdstat directly (without shelling out)

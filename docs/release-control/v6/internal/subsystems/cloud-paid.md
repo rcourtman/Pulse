@@ -1011,7 +1011,7 @@ or other self-hosted uncapped continuity plans.
 
 The authenticated shell in `frontend-modern/src/App.tsx` and
 `frontend-modern/src/AppLayout.tsx` uses the `softwareUpdates` build switch
-for the route, header link and document title. A held build must treat
+for the route, the links to it and the document title. A held build must treat
 `/software-updates` as an unknown address, including on direct entry. The
 page only reads resources visible to the current session. No entitlement
 or organization default can enable it. Workspace selection, sign-in and
@@ -2671,26 +2671,49 @@ purchase-return redemption record keyed by `portal_handoff_id` plus
 (`started`, `activated`, `failed`), and use that owned record to make
 completed returns idempotent while still allowing retry after transient local
 activation failures.
-Stripe success now lands on Pulse's public
 `frontend-modern/src/utils/pricingHandoff.ts` and
 `frontend-modern/src/pages/PricingHandoff.tsx` may only hand operators into
-Pulse-owned `GET /auth/license-purchase-start`; they must not construct
-Pulse Account portal URLs, `return_url` parameters, or other portal-entry
-contract state in the browser once the server owns that handoff boundary.
-`GET /auth/license-purchase-activate` bridge, which auto-submits into the
-owned POST activation path; the portal must not render a second manual
-`Activate in Plans & Billing` step after checkout. Stripe cancel must return
+Pulse-owned `GET /auth/license-purchase-start`. The server constructs the
+portal URL and binds the return. On an eligible address a successful
+payment reaches `GET /auth/license-purchase-activate`. Its form submits
+automatically to the local POST handler under production browser policy.
+The portal must not ask the buyer to activate a second time. Stripe cancel must return
 directly to the owned Pulse billing plan route rather than back into the
 portal. The owned activation callback must accept the signed state, redeem the
 completed checkout, and return the operator to the canonical billing plan
 route with an explicit owned purchase arrival state (`purchase=activated`,
 `purchase=expired`, `purchase=failed`, or `purchase=unavailable`) whether
 checkout completed in a secondary tab or in the current-tab fallback path.
-When billing preserves `intent=self_hosted_plan` across that return, the
-runtime may keep the operator on the compare-plans prompt, but any visible
-`Compare plans` action must still route through owned
-`GET /auth/license-purchase-start?feature=self_hosted_plan` instead of
-constructing a direct Pulse Account URL in the browser.
+Entitlements take precedence over old checkout parameters. An active license
+or a failed plan read must suppress checkout prompts and purchase retries.
+An expired or unconfirmed return is no evidence of payment or cancellation.
+Offer key entry and retrieval in both the detached and original Plans tabs.
+The recovery route has no checkout link, including after a reload.
+The cancelled and unavailable states remain retryable.
+The original Plans view refreshes when the buyer returns from a detached
+checkout tab. A refresh can confirm access, but only the tab that received
+the result should claim a purchase completed or a key was accepted.
+
+Keep the return result in the tab that received it. For an incomplete
+return the shared checkout record adds only `showKeyEntry: true` to the
+existing task and deadline. The original tab offers key entry without
+claiming to know why confirmation stopped. The return tab can describe
+an expired link. `pricingHandoff.test.ts`, `ProLicensePanel.test.tsx` and
+`10-v6-license-activation.spec.ts` cover the two messages and recovery.
+
+Docker comparison cards describe the private registry, image
+change and reuse of the data volume beside the purchase action. Refreshing
+Plans after replacing the container reads both the current license and
+the runtime capabilities used by other settings.
+
+For website checkout the key shortcut on Plans opens and focuses the existing
+key field. Applying the key moves attention to the accepted plan and any
+remaining runtime switch. A tab that arrived from a feature can offer a
+return to that feature after a reload only when the active Pro build reports
+the capability. `ProLicensePanel.test.tsx` covers the stored task, stale
+purchase links, deployment guidance and key entry. The offline issuer in
+`tests/integration/scripts/offline-license-issuer.mjs` supplies synthetic
+payment results and accepts only local callback destinations.
 That same purchase-return contract also narrows the insecure local-development
 carve-out: signed purchase-return callbacks may use plain HTTP only for
 loopback hosts such as `localhost` or `127.0.0.1`. RFC1918, `.local`, and
@@ -4716,6 +4739,15 @@ page after sign-in changes only in a browser where someone chose Summary as the
 start page. `tests/integration/tests/83-product-trust-accessibility.spec.ts`
 scans the page inside the authenticated shell in both themes.
 
+### A new install starts with its first system (27 December 2026)
+
+The `simpleStart` feature is in alpha and beta builds and changes only how a new install starts. It reads no plan or license, and hosted
+organization bootstrap in `App.tsx` and `AppLayout.tsx` is unchanged. Proof: `AppLayout.test.tsx`
+and `App.architecture.test.ts`.
+
+Which optional pages an install shows is a system setting that reads no plan or license. An
+offer never mentions a paid feature. Proof: `AppLayout.test.tsx` and `NextAddition.test.tsx`.
+
 ### The desktop tab bar fits its tabs (23 December 2026)
 
 `AppLayout.tsx` draws its desktop tabs in `FittedTabBar`, which only changes
@@ -4748,8 +4780,9 @@ Proof: `AppLayout.test.tsx`.
 `App.tsx` calls `useAppShellScrollMemory`. Opening another section starts at its top, and
 Back or Forward returns to where a page was left. The place is a number on the browser's
 own history entry. Moving between the tabs of one section, a query change and a redirect
-still keep the place. A smooth scroll that the page being left had under way is stopped,
-so it cannot move the next one. Banners, sign-in, plan checks and routes do not change.
+still keep the place. Leaving a page stops a smooth scroll or an unfinished history
+restore. A shorter page can still be waiting for content when the user opens
+another tab. Its saved position must never move the new tab.
 Proof: `useAppShellScrollMemory.test.tsx`, `83-product-trust-layout-scroll.spec.ts`.
 
 ### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
@@ -4757,3 +4790,6 @@ Proof: `useAppShellScrollMemory.test.tsx`, `83-product-trust-layout-scroll.spec.
 Provider MSP onboarding telemetry stays off when `DO_NOT_TRACK` opts the control
 plane or a workspace runtime out, unless a valid `PULSE_TELEMETRY` value says
 otherwise. `CP_MSP_ONBOARDING_TELEMETRY=true` does not override that opt-out.
+
+The hosted entitlement refresh route reads at most 16 KiB of request body.
+A larger body is answered as an invalid request before any token is looked up.

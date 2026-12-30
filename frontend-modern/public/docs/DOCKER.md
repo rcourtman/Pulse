@@ -94,7 +94,7 @@ image.
 | Registry or pull download size | Usually the compressed layers for the selected platform; cached layers may not need downloading again | The unpacked local image size or space used by Pulse's data |
 | Local image size | The image's stored layers, with accounting depending on the Docker version and image store | Exclusive disk use: layers can be shared between images and tags, and some stores retain both compressed and unpacked content |
 | Container writable-layer size | Changes made in that container above the image | Mounted volume or bind-mount contents; it is not the image's download size |
-| Pulse's mounted `/data` | Persistent configuration, credentials and retained history in the deployment's volume or bind mount | Image size; replacing an image does not shrink or back up this data |
+| Pulse's mounted `/data` | Persistent configuration, credentials and retained history when the volume or bind mount uses durable storage | Image size (replacing an image does not shrink or back up this data) |
 
 Image layers are retained even when a later layer replaces a file or changes
 its ownership. The final visible filesystem can therefore be smaller than the
@@ -404,6 +404,11 @@ when measuring the Pulse server itself rather than a monitored container.
 
 ## 🔄 Updates
 
+**Check the data mount first.** If Pulse stores data in the container or on
+a memory mount such as `tmpfs`, [preserve the complete data directory](AUTO_UPDATE.md#docker)
+before replacing anything. Stopping a container with a memory mount or
+automatic removal on exit can erase the only copy.
+
 These steps update the Pulse server, not the containers it monitors. Record the
 current image and take a consistent private backup of the mounted Pulse data
 before changing it. Keep the previous image and data backup for recovery; do
@@ -527,9 +532,9 @@ end-to-end application or data-integrity test.
 
 ### Batch Updates
 
-Updates run as reviewed per-container actions, so there is currently no bulk update flow: update each container individually with its own update button. The **"Update all"** button in the host drawer only points you to the per-container buttons.
+Updates run as reviewed per-container actions, so there is currently no bulk update flow: update each container individually with its own update button.
 
-In the Docker host drawer, **Check updates** (and **Update all** when shown) require a non-read-only organization-admin session or an API token with `docker:manage` (or `*`). Non-admin viewers, read-only/demo sessions, and tokens without `docker:manage` still see host facts and update counts, but the action buttons are hidden. In read-only or demo sessions, per-container **Update** buttons are also hidden while update status badges remain visible.
+In the Docker host drawer, **Check updates** requires a non-read-only organization-admin session or an API token with `docker:manage` (or `*`). Non-admin viewers, read-only/demo sessions, and tokens without `docker:manage` still see host facts and update counts, but the action buttons are hidden. In read-only or demo sessions, per-container **Update** buttons are also hidden while update status badges remain visible.
 
 ### Safety Features
 

@@ -6,7 +6,6 @@ import {
   ALERT_WEBHOOK_PAYLOAD_VARIABLES,
   ALERT_WEBHOOK_REDACTED_VALUE,
   ALERT_WEBHOOK_TEST_FAILURE,
-  ALERT_WEBHOOK_TEST_SUCCESS,
   getAlertWebhookCustomFieldsHelp,
   getAlertWebhookCustomFieldsIssue,
   getAlertWebhookDefaultUrl,
@@ -26,7 +25,6 @@ import {
   getAlertWebhookMissingRequiredMessage,
   getAlertWebhookServiceLabelFromTemplates,
   getAlertWebhookTestFailure,
-  getAlertWebhookTestSuccess,
   getAlertWebhookUrlIssue,
   getAlertWebhookUrlNotice,
   getAlertWebhooksSectionDescription,
@@ -65,10 +63,8 @@ describe('alertWebhookPresentation', () => {
     expect(variables).toEqual(expect.arrayContaining(numbers));
   });
 
-  it('returns canonical webhook test-result copy', () => {
-    expect(ALERT_WEBHOOK_TEST_SUCCESS).toBe('Test webhook sent successfully!');
+  it('returns the fallback when a webhook test fails', () => {
     expect(ALERT_WEBHOOK_TEST_FAILURE).toBe('Failed to send test webhook');
-    expect(getAlertWebhookTestSuccess()).toBe('Test webhook sent successfully!');
     expect(getAlertWebhookTestFailure()).toBe('Failed to send test webhook');
   });
 
@@ -231,6 +227,55 @@ describe('alertWebhookPresentation', () => {
     expect(getAlertWebhookMentionHelpFromTemplates('custom-service', [])).toBe('');
     expect(hasAlertWebhookMentionSupportFromTemplates('discord', templates as any)).toBe(true);
     expect(hasAlertWebhookMentionSupportFromTemplates('custom-service', [])).toBe(false);
+    // Built-in mention metadata still works when templates have not loaded or fail to load.
+    expect(hasAlertWebhookMentionSupportFromTemplates('discord', [])).toBe(true);
+    expect(hasAlertWebhookMentionSupportFromTemplates('slack', [])).toBe(true);
+    expect(hasAlertWebhookMentionSupportFromTemplates('teams', [])).toBe(true);
+    expect(hasAlertWebhookMentionSupportFromTemplates('mattermost', [])).toBe(true);
+    expect(hasAlertWebhookMentionSupportFromTemplates('teams-adaptive', [])).toBe(false);
+    expect(hasAlertWebhookMentionSupportFromTemplates('ntfy', [])).toBe(false);
+    expect(getAlertWebhookMentionPlaceholderFromTemplates('slack', [])).toContain('@channel');
+    expect(getAlertWebhookMentionHelpFromTemplates('discord', [])).toContain('<@USER_ID>');
+    expect(getAlertWebhookMentionPlaceholderFromTemplates('teams-adaptive', [])).toBe('@everyone');
+    expect(getAlertWebhookMentionHelpFromTemplates('teams-adaptive', [])).toBe('');
+
+    // Loaded server templates remain authoritative and are not overridden by built-in fallbacks.
+    const templatesWithoutMention = [
+      {
+        service: 'teams-adaptive',
+        label: 'Teams (Adaptive)',
+        name: 'Microsoft Teams (Adaptive Card)',
+        description: 'Teams with Adaptive Cards',
+        urlPattern: 'https://{tenant}.webhook.office.com/webhookb2/{webhook_path}',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        payloadTemplate: '',
+        instructions: '',
+      },
+      {
+        service: 'discord',
+        label: 'Discord',
+        name: 'Discord Webhook',
+        description: 'Discord server webhook',
+        urlPattern: 'https://discord.com/api/webhooks/.../...',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        payloadTemplate: '',
+        instructions: '',
+      },
+    ];
+    expect(
+      hasAlertWebhookMentionSupportFromTemplates('teams-adaptive', templatesWithoutMention as any),
+    ).toBe(false);
+    expect(
+      hasAlertWebhookMentionSupportFromTemplates('discord', templatesWithoutMention as any),
+    ).toBe(false);
+    expect(
+      getAlertWebhookMentionPlaceholderFromTemplates('discord', templatesWithoutMention as any),
+    ).toBe('@everyone');
+    expect(getAlertWebhookMentionHelpFromTemplates('discord', templatesWithoutMention as any)).toBe(
+      '',
+    );
   });
 
   it('formats delete confirmation prompts and missing required-field guidance', () => {
@@ -282,7 +327,7 @@ describe('alertWebhookPresentation', () => {
 
     expect(
       isAlertWebhookCustomFieldSatisfiedByHeaders('pagerduty', 'routing_key', [
-        { key: 'routing_key', value: 'rk-123' },
+        { key: ' routing_key ', value: 'rk-123' },
       ]),
     ).toBe(true);
     expect(
@@ -697,6 +742,16 @@ describe('alertWebhookPresentation', () => {
     expect(getAlertWebhookHeadersIssue([{ key: '', value: 'Bearer x' }])).toContain(
       'Enter a header name',
     );
+    expect(getAlertWebhookHeadersIssue([{ key: 'Authorization: Bearer x', value: '' }])).toContain(
+      'cannot contain ":"',
+    );
+    expect(getAlertWebhookHeadersIssue([{ key: 'X Custom', value: '1' }])).toContain(
+      'invalid characters',
+    );
+    expect(
+      getAlertWebhookHeadersIssue([{ key: 'Authorization', value: 'Bearer abc\r\nX-Bad: 1' }]),
+    ).toContain('line breaks or control characters');
+    expect(getAlertWebhookHeadersIssue([{ key: 'X-Custom', value: 'a\tb' }])).toBeNull();
     expect(
       getAlertWebhookHeadersIssue([
         { key: 'Authorization', value: 'Bearer a' },

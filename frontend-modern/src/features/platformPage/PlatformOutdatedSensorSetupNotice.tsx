@@ -1,6 +1,6 @@
 import { Show, createMemo } from 'solid-js';
-import { AlertTriangle, ArrowRight } from 'lucide-solid';
-import { InlineNotice } from '@/components/shared/InlineNotice';
+import { ArrowRight } from 'lucide-solid';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { sessionCanReadInfrastructureSettings } from '@/stores/sessionSettingsCapabilities';
 import type { OutdatedSensorSetupNode } from './sensorSetup';
@@ -34,28 +34,39 @@ export function PlatformOutdatedSensorSetupNotice(props: PlatformOutdatedSensorS
       : undefined,
   );
 
-  const message = createMemo(() => {
-    if (count() === 1) {
-      return `${formatNodeLabel(props.nodes[0])} is using an older temperature monitoring setup that cannot read SATA/SAS disk temperatures. Re-run the node setup script to upgrade it.`;
-    }
-    return `${count()} nodes are using an older temperature monitoring setup that cannot read SATA/SAS disk temperatures. Re-run the node setup script on each to upgrade them. Affected: ${names()}.`;
-  });
+  const headline = createMemo(() =>
+    count() === 1
+      ? `${formatNodeLabel(props.nodes[0])} cannot read SATA/SAS disk temperatures.`
+      : `${count()} nodes cannot read SATA/SAS disk temperatures.`,
+  );
 
   return (
     <Show when={count() > 0}>
-      <InlineNotice
-        role="status"
+      <DisclosureNotice
         data-testid="platform-outdated-sensor-setup-notice"
         tone="warning"
-        icon={<AlertTriangle aria-hidden="true" />}
-        actionHref={actionHref()}
-        actionLabel={actionHref() ? actionLabel() : undefined}
-        actionIcon={actionHref() ? <ArrowRight aria-hidden="true" /> : undefined}
+        headline={<span role="status">{headline()}</span>}
       >
-        {message()}
-      </InlineNotice>
+        <p>
+          {count() === 1
+            ? 'It uses an older temperature monitoring setup. Re-run the node setup script to upgrade it.'
+            : 'They use an older temperature monitoring setup. Re-run the node setup script on each to upgrade them.'}
+        </p>
+        <Show when={count() > 1}>
+          <p class="mt-1 wrap-break-word">Affected: {names()}.</p>
+        </Show>
+        <Show when={actionHref()}>
+          {(href) => (
+            <a
+              href={href()}
+              class="inline-flex min-h-11 items-center gap-1 font-semibold underline-offset-2 hover:underline sm:min-h-7"
+            >
+              {actionLabel()}
+              <ArrowRight aria-hidden="true" class="h-3.5 w-3.5" />
+            </a>
+          )}
+        </Show>
+      </DisclosureNotice>
     </Show>
   );
 }
-
-export default PlatformOutdatedSensorSetupNotice;

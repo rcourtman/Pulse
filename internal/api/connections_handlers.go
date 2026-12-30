@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/api/agenttokens"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 )
 
 // ConnectionsHandlers serves the unified connections ledger. It does not own
@@ -80,6 +82,7 @@ func (h *ConnectionsHandlers) HandleList(w http.ResponseWriter, r *http.Request)
 
 	connections := buildConnections(inputs)
 	if h.agentCommandSessionConnected != nil {
+		bindings := connectionCommandBindings(organizationID, inputs.apiTokens)
 		for index := range connections {
 			conn := &connections[index]
 			if conn.Type != ConnectionTypeAgent || conn.AgentIdentity == nil {
@@ -102,7 +105,7 @@ func (h *ConnectionsHandlers) HandleList(w http.ResponseWriter, r *http.Request)
 					Desired:     desired,
 					Applied:     fleetStateEnabled,
 					Enforcement: fleetStateBlocked,
-					Reason:      "agent reports command execution enabled, but no admitted command channel is connected",
+					Reason:      disconnectedCommandReason(conn, bindings[conn.agentID]),
 				}
 			}
 		}
@@ -111,6 +114,34 @@ func (h *ConnectionsHandlers) HandleList(w http.ResponseWriter, r *http.Request)
 		Connections: connections,
 		Systems:     buildConnectionSystems(connections, monitor),
 	})
+}
+
+// Index eligible bindings once per ledger snapshot. A collector and its
+// action runner can legitimately share an agent ID. Only two distinct
+// command tokens for the reporting installation support this advice.
+func connectionCommandBindings(organizationID string, tokens []config.APITokenRecord) map[string][]string {
+	byAgent := make(map[string][]string)
+	for i := range tokens {
+		token := &tokens[i]
+		agentID := strings.TrimSpace(token.Metadata["bound_agent_id"])
+		if agentID == "" || token.ID == "" || !token.BoundOnlyToOrg(organizationID) ||
+			!activeAgentExecBinding(token) || !token.HasScope(config.ScopeAgentExec) {
+			continue
+		}
+		switch strings.TrimSpace(token.Metadata[agenttokens.RuntimeRoleMetadataKey]) {
+		case "", agenttokens.CredentialKindLegacyFullTrust:
+			byAgent[agentID] = append(byAgent[agentID], token.ID)
+		}
+	}
+	return byAgent
+}
+
+func disconnectedCommandReason(conn *Connection, holders []string) string {
+	if conn.State == ConnectionStateActive && len(holders) == 2 && holders[0] != holders[1] &&
+		(holders[0] == conn.agentTokenID || holders[1] == conn.agentTokenID) {
+		return "Two API tokens are linked to this agent. In Settings > Security > API Access, check Usage and Last used. Keep the current token. Revoke an older token only if you know it was replaced. Leave the agent running while it reconnects."
+	}
+	return "agent reports command execution enabled, but no admitted command channel is connected"
 }
 
 func (h *ConnectionsHandlers) runtimeSources(ctx context.Context, orgID string) aggregatorRuntimeSources {
@@ -158,7 +189,12 @@ func (h *ConnectionsHandlers) HandleProbe(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	candidates, elapsed, unreachable := runProbe(r.Context(), host, port, probeHTTPClient())
+	client, err := probeHTTPClient(securityutil.ConnectionOutboundPolicyForContext(r.Context()))
+	if err != nil {
+		writeErrorResponse(w, http.StatusInternalServerError, "probe_unavailable", "Address could not be checked", nil)
+		return
+	}
+	candidates, elapsed, unreachable := runProbe(r.Context(), host, port, client)
 	writeJSON(w, http.StatusOK, ProbeResponse{
 		Candidates:  candidates,
 		ProbedMs:    elapsed.Milliseconds(),

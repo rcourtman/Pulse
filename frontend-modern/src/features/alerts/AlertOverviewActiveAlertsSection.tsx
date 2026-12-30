@@ -7,20 +7,18 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { t } from '@/i18n';
 import type { Alert } from '@/types/api';
 import {
-  getAlertHistoryEmptyState,
-  getAlertHistorySearchPlaceholder,
+  ALERT_HISTORY_EMPTY_STATE,
+  ALERT_HISTORY_SEARCH_PLACEHOLDER,
   getAlertOverviewAcknowledgedToggleLabel,
-  getAlertOverviewActiveSectionTitle,
   getAlertOverviewBulkAcknowledgeLabel,
-  getAlertOverviewEmptyState,
   getAlertOverviewGroupAcknowledgeLabel,
   getAlertOverviewGroupDisclosureLabel,
-  getAlertOverviewPausedState,
   getAlertListEmptyState,
 } from '@/utils/alertOverviewPresentation';
 
 import { AlertOverviewAlertCard } from './AlertOverviewAlertCard';
 import { AlertOverviewStatsCards } from './AlertOverviewStatsCards';
+import { getCanonicalAlertId } from './identity';
 import { useAlertGroupExpansion } from './useAlertGroupExpansion';
 import { AlertIncidentSynthesisSummary } from './AlertIncidentSynthesisSummary';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
@@ -68,6 +66,7 @@ interface AlertOverviewActiveAlertsSectionProps {
   showAcknowledged: boolean;
   setShowAcknowledged: (value: boolean) => void;
   deliveryPausedGlobally?: boolean;
+  deliveryWarningVisible?: boolean;
 }
 
 export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlertsSectionProps) {
@@ -75,6 +74,9 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
   const { isMobile } = useBreakpoint();
   const canWriteMonitoring = () =>
     !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
+  const showBulkAcknowledge = () =>
+    canWriteMonitoring() &&
+    (props.state.alertStats().active > 1 || props.state.bulkAckProcessing());
   const buildFilters = (): FilterDef[] => [
     {
       id: 'active-alert-severity',
@@ -121,30 +123,31 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
     <div>
       <div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <SectionHeader title={getAlertOverviewActiveSectionTitle()} size="md" />
+          <SectionHeader title={t('alerts.overview.section.activeAlerts')} size="md" />
           <AlertOverviewStatsCards state={props.state} />
         </div>
         <Show
           when={
             Object.keys(props.activeAlerts).length > 0 &&
-            (props.state.alertStats().acknowledged > 0 ||
-              (canWriteMonitoring() && props.state.alertStats().active > 0))
+            (props.state.alertStats().acknowledged > 0 || showBulkAcknowledge())
           }
         >
           <div class="flex flex-wrap items-center gap-2">
             <Show when={props.state.alertStats().acknowledged > 0}>
               <button
+                type="button"
                 onClick={() => props.setShowAcknowledged(!props.showAcknowledged)}
-                class="text-xs text-muted hover:text-base-content transition-colors"
+                class="inline-flex min-h-11 items-center rounded-sm px-1 text-xs text-muted hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors sm:min-h-0"
               >
                 {getAlertOverviewAcknowledgedToggleLabel(props.showAcknowledged)}
               </button>
             </Show>
-            <Show when={canWriteMonitoring() && props.state.alertStats().active > 0}>
+            <Show when={showBulkAcknowledge()}>
               <button
                 type="button"
-                class="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200 dark:hover:bg-blue-900/25"
+                class="inline-flex min-h-11 items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200 dark:hover:bg-blue-900/25"
                 disabled={props.state.bulkAckProcessing()}
+                aria-busy={props.state.bulkAckProcessing()}
                 onClick={() => {
                   void props.state.handleBulkAcknowledge();
                 }}
@@ -177,8 +180,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                       <line x1="4" y1="4" x2="20" y2="20" stroke-width="2" stroke-linecap="round" />
                     </svg>
                   </div>
-                  <p class="text-sm">{getAlertOverviewPausedState().title}</p>
-                  <p class="text-xs mt-1">{getAlertOverviewPausedState().description}</p>
+                  <p class="text-sm">{t('alerts.overview.paused.title')}</p>
                 </>
               }
             >
@@ -205,8 +207,8 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                   />
                 </svg>
               </div>
-              <p class="text-sm">{getAlertOverviewEmptyState().title}</p>
-              <p class="text-xs mt-1">{getAlertOverviewEmptyState().description}</p>
+              <p class="text-sm">{t('alerts.overview.empty.title')}</p>
+              <p class="text-xs mt-1">{t('alerts.overview.empty.description')}</p>
             </Show>
           </div>
         }
@@ -218,26 +220,26 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
           search={{
             value: props.state.searchTerm,
             setValue: props.state.setSearchTerm,
-            placeholder: getAlertHistorySearchPlaceholder(),
+            placeholder: ALERT_HISTORY_SEARCH_PLACEHOLDER,
             clearOnEscape: true,
           }}
           filters={buildFilters()}
           onClearAll={props.state.clearFilters}
           showClearAll={() => props.state.activeFilterCount() > 0}
         />
-        <div class="space-y-2">
+        <div class="mt-2 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
           <Show when={props.state.filteredAlerts().length === 0}>
             <div class="text-center py-8 text-muted">
               <Show
                 when={props.state.activeFilterCount() > 0}
                 fallback={getAlertListEmptyState(props.showAcknowledged)}
               >
-                <p class="text-sm">{getAlertHistoryEmptyState().title}</p>
-                <p class="mt-1 text-xs">{getAlertHistoryEmptyState().description}</p>
+                <p class="text-sm">{ALERT_HISTORY_EMPTY_STATE.title}</p>
+                <p class="mt-1 text-xs">{ALERT_HISTORY_EMPTY_STATE.description}</p>
                 <button
                   type="button"
                   onClick={props.state.clearFilters}
-                  class="mt-2 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-base-content hover:bg-surface-hover"
+                  class="mt-2 inline-flex min-h-11 items-center rounded-md border border-border px-3 py-1.5 text-xs font-medium text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                 >
                   Clear filters
                 </button>
@@ -246,7 +248,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
           </Show>
           <PlatformWindowedList
             items={props.state.groupedAlerts}
-            estimatedItemHeight={104}
+            estimatedItemHeight={isMobile() ? 66 : 42}
             enableThreshold={24}
             windowSize={32}
           >
@@ -255,6 +257,18 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
               const folded = companion
                 ? group.related.filter((alert) => alert !== companion.alert)
                 : group.related;
+              const unacknowledged = () =>
+                [group.primary, ...group.related].filter((alert) => !alert.acknowledged);
+              const canAcknowledgeGroup = () => canWriteMonitoring() && unacknowledged().length > 0;
+              const acknowledgingGroup = () =>
+                props.state.bulkAckProcessing() ||
+                unacknowledged().some((alert) => {
+                  const id = getCanonicalAlertId(alert);
+                  return (
+                    props.state.processingAlerts().has(id) ||
+                    props.state.snoozeProcessingAlerts().has(id)
+                  );
+                });
               return (
                 <div>
                   <AlertIncidentSynthesisSummary alert={group.primary} />
@@ -264,21 +278,17 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                     state={props.state}
                     timelineState={props.timelineState}
                     deliveryPausedGlobally={props.deliveryPausedGlobally}
+                    deliveryWarningVisible={props.deliveryWarningVisible}
                   />
                   <Show when={group.related.length > 0}>
-                    <div class="ml-4 border-l-2 border-border pl-3 mt-1">
-                      <Show
-                        when={
-                          folded.length > 0 ||
-                          (canWriteMonitoring() &&
-                            [group.primary, ...group.related].some((a) => !a.acknowledged))
-                        }
-                      >
-                        <div class="flex items-center gap-3 py-1">
+                    <div class="divide-y divide-border border-t border-border pl-4 sm:pl-6">
+                      <Show when={folded.length > 0 || canAcknowledgeGroup()}>
+                        <div class="flex flex-wrap items-center gap-3 px-3 py-1.5">
                           <Show when={folded.length > 0}>
                             <button
                               type="button"
-                              class="text-xs text-muted hover:text-base-content transition-colors"
+                              class="inline-flex min-h-11 items-center rounded-sm px-1 text-xs text-muted hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors sm:min-h-0"
+                              aria-expanded={isGroupExpanded(group.key)}
                               onClick={() => toggleGroup(group.key)}
                             >
                               {getAlertOverviewGroupDisclosureLabel({
@@ -288,15 +298,12 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                               })}
                             </button>
                           </Show>
-                          <Show
-                            when={
-                              canWriteMonitoring() &&
-                              [group.primary, ...group.related].some((a) => !a.acknowledged)
-                            }
-                          >
+                          <Show when={canAcknowledgeGroup()}>
                             <button
                               type="button"
-                              class="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
+                              class="inline-flex min-h-11 items-center rounded-sm px-1 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
+                              disabled={acknowledgingGroup()}
+                              aria-busy={acknowledgingGroup()}
                               onClick={() => {
                                 void props.state.handleGroupAcknowledge([
                                   group.primary,
@@ -304,7 +311,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                                 ]);
                               }}
                             >
-                              {getAlertOverviewGroupAcknowledgeLabel(group.related.length + 1)}
+                              {getAlertOverviewGroupAcknowledgeLabel(unacknowledged().length)}
                             </button>
                           </Show>
                         </div>
@@ -317,11 +324,12 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                             state={props.state}
                             timelineState={props.timelineState}
                             deliveryPausedGlobally={props.deliveryPausedGlobally}
+                            deliveryWarningVisible={props.deliveryWarningVisible}
                           />
                         )}
                       </Show>
                       <Show when={folded.length > 0 && isGroupExpanded(group.key)}>
-                        <div class="space-y-2 mt-1">
+                        <div class="divide-y divide-border">
                           <For each={folded}>
                             {(alert) => (
                               <AlertOverviewAlertCard
@@ -329,6 +337,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                                 state={props.state}
                                 timelineState={props.timelineState}
                                 deliveryPausedGlobally={props.deliveryPausedGlobally}
+                                deliveryWarningVisible={props.deliveryWarningVisible}
                               />
                             )}
                           </For>

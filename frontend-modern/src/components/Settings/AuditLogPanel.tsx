@@ -1,3 +1,4 @@
+import { rememberPlanTask } from '@/utils/pricingHandoff';
 import { Show } from 'solid-js';
 import Shield from 'lucide-solid/icons/shield';
 import RefreshCw from 'lucide-solid/icons/refresh-cw';
@@ -237,6 +238,7 @@ export default function AuditLogPanel(props: AuditLogPanelProps) {
               <div class="flex flex-col items-center gap-2">
                 <UpgradeButtonLink
                   destination={upgradeDestination()}
+                  onClick={() => rememberPlanTask('audit')}
                   mobileFullWidth={false}
                   tone={paidRuntimeRequired() ? 'warning' : 'primary'}
                 >
@@ -450,6 +452,12 @@ export default function AuditLogPanel(props: AuditLogPanelProps) {
                       <time class="block" dateTime={event.timestamp}>
                         {formatTimestamp(event.timestamp)}
                       </time>
+                      <Show when={event.ip}>
+                        <span class="block">IP {event.ip}</span>
+                      </Show>
+                      <Show when={event.details}>
+                        <span class="block">{event.details}</span>
+                      </Show>
                     </div>
                   </div>
                 ),
@@ -473,7 +481,7 @@ export default function AuditLogPanel(props: AuditLogPanelProps) {
                 label: 'Details',
                 hiddenOnMobile: true,
                 render: (event) => (
-                  <span class="text-muted truncate max-w-xs" title={event.details || ''}>
+                  <span class="block text-muted truncate max-w-xs" title={event.details || ''}>
                     {event.details || '-'}
                   </span>
                 ),

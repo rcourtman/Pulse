@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { AlertConfig } from '@/types/alerts';
 import type { Resource } from '@/types/resource';
+import { resolveMetricDisplayThresholds } from '@/utils/metricThresholds';
 import {
   CEPH_COLUMN_WEIGHTS,
   CEPH_PHONE_COLUMNS,
@@ -10,13 +12,21 @@ import {
 } from '../ProxmoxCephTable';
 
 const activeAlerts: Record<string, unknown> = {};
+let mockAlertConfig: AlertConfig | null = null;
 
 vi.mock('@/contexts/appRuntime', () => ({
   useWebSocket: () => ({ activeAlerts }),
 }));
 
 vi.mock('@/stores/alertsActivation', () => ({
-  useAlertsActivation: () => ({ detectionEnabled: () => true }),
+  useAlertsActivation: () => ({
+    detectionEnabled: () => true,
+    getMetricThresholds: (
+      scope: Parameters<typeof resolveMetricDisplayThresholds>[1],
+      metric: Parameters<typeof resolveMetricDisplayThresholds>[2],
+      resourceIds?: string | string[],
+    ) => resolveMetricDisplayThresholds(mockAlertConfig, scope, metric, resourceIds),
+  }),
 }));
 
 const makeCluster = (id: string): Resource => ({
@@ -53,6 +63,7 @@ const makeCluster = (id: string): Resource => ({
 
 afterEach(() => {
   cleanup();
+  mockAlertConfig = null;
   for (const key of Object.keys(activeAlerts)) delete activeAlerts[key];
 });
 
@@ -300,5 +311,76 @@ describe('ProxmoxCephTable', () => {
     expect(screen.getByText('ceph-healthy')).toBeVisible();
     expect(screen.getByText('ceph-warn')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+  });
+
+  it('colours Ceph pool bars and Worth checking rows from storage overrides and defaults', () => {
+    mockAlertConfig = {
+      enabled: true,
+      guestDefaults: {},
+      nodeDefaults: {},
+      storageDefault: { trigger: 85, clear: 80 },
+      overrides: {
+        'agent:homelab-ceph-pool-bulk': { usage: { trigger: 95, clear: 90 } },
+        'homelab-ceph-pool-fast-nvme': { usage: { trigger: 70, clear: 65 } },
+      },
+    };
+    const cluster: Resource = {
+      ...makeCluster('ceph-main'),
+      ceph: {
+        ...makeCluster('ceph-main').ceph!,
+        pools: [
+          {
+            name: 'bulk',
+            storedBytes: 88,
+            availableBytes: 12,
+            objects: 10,
+            percentUsed: 88,
+          },
+          {
+            name: 'default-rbd',
+            storedBytes: 86,
+            availableBytes: 14,
+            objects: 10,
+            percentUsed: 86,
+          },
+          {
+            name: 'fast-nvme',
+            storedBytes: 74,
+            availableBytes: 26,
+            objects: 10,
+            percentUsed: 74,
+          },
+        ],
+      },
+    };
+
+    render(() => (
+      <ProxmoxCephTable
+        resources={[cluster]}
+        emptyIcon={<span />}
+        emptyTitle="No Ceph clusters"
+        emptyDescription="No clusters"
+      />
+    ));
+
+    const exceptions = screen.getByTestId('ceph-cluster-drawer-exceptions');
+    expect(exceptions).not.toHaveTextContent('Pool bulk');
+    expect(exceptions).toHaveTextContent('Pool default-rbd');
+    expect(exceptions).toHaveTextContent('Pool fast-nvme');
+
+    const pools = screen.getByTestId('ceph-cluster-pools');
+    expect(
+      within(pools).getByRole('progressbar', { name: 'bulk used' }).querySelector('.progress-fill'),
+    ).toHaveClass('bg-metric-normal-bg');
+    expect(
+      within(pools)
+        .getByRole('progressbar', { name: 'default-rbd used' })
+        .querySelector('.progress-fill'),
+    ).toHaveClass('bg-metric-critical-bg');
+    expect(
+      within(pools)
+        .getByRole('progressbar', { name: 'fast-nvme used' })
+        .querySelector('.progress-fill'),
+    ).toHaveClass('bg-metric-critical-bg');
   });
 });

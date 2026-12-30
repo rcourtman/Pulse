@@ -1,15 +1,16 @@
-import { createMemo, Show } from 'solid-js';
+import { createMemo, onCleanup, onMount, Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 
 import { Card } from '@/components/shared/Card';
 import { useResources } from '@/hooks/useResources';
 import {
+  ALERT_CONFIG_LOADING,
+  ALERT_CONFIG_RELOAD_LABEL,
+  ALERT_CONFIG_SAVE_FAILURE,
+  ALERT_CONFIG_UNSAVED_CHANGES,
   getAlertConfigDiscardLabel,
-  getAlertConfigLoadingLabel,
-  getAlertConfigReloadLabel,
   getAlertConfigSaveChangesLabel,
-  getAlertConfigSaveFailure,
-  getAlertConfigUnsavedChangesLabel,
+  getBackupAlertPreviewLabel,
 } from '@/utils/alertConfigPresentation';
 import { logger } from '@/utils/logger';
 import { notificationStore } from '@/stores/notifications';
@@ -23,6 +24,29 @@ import {
   useAlertsConfigurationState,
   type AlertsConfigurationSurfaceProps,
 } from './useAlertsConfigurationState';
+
+// Scroll targets must clear the whole fixed bar, including any wrapped
+// validation message. A spacer alone only helps at the end of the page.
+function reserveSaveBarSpace(bar: HTMLDivElement) {
+  onMount(() => {
+    const shell = bar.closest<HTMLElement>('.app-scroll-shell');
+    if (!shell) return;
+    const measure = () => {
+      const inset = shell.getBoundingClientRect().bottom - bar.getBoundingClientRect().top;
+      shell.style.setProperty('--pulse-alert-actions-inset', `${Math.max(0, Math.ceil(inset))}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    observer.observe(shell);
+    window.addEventListener('resize', measure);
+    onCleanup(() => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+      shell.style.removeProperty('--pulse-alert-actions-inset');
+    });
+  });
+}
 
 export function AlertsConfigurationSurface(
   props: AlertsConfigurationSurfaceProps & { requestedRehearsalID?: () => string | undefined },
@@ -116,7 +140,7 @@ export function AlertsConfigurationSurface(
               role={state.configLoadError() ? 'alert' : 'status'}
               class="text-sm text-base-content"
             >
-              {state.configLoadError() || getAlertConfigLoadingLabel()}
+              {state.configLoadError() || ALERT_CONFIG_LOADING}
             </p>
             <Show when={state.configLoadError()}>
               <button
@@ -124,7 +148,7 @@ export function AlertsConfigurationSurface(
                 class="min-h-11 shrink-0 rounded-md border border-border px-4 py-2 text-sm text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                 onClick={() => void state.loadAlertConfiguration()}
               >
-                {getAlertConfigReloadLabel()}
+                {ALERT_CONFIG_RELOAD_LABEL}
               </button>
             </Show>
           </div>
@@ -133,6 +157,7 @@ export function AlertsConfigurationSurface(
 
       <Show when={showUnsavedChangesBar()}>
         <div
+          ref={reserveSaveBarSpace}
           data-testid="alerts-unsaved-changes-bar"
           data-fixed-bottom-actions=""
           class="fixed inset-x-3 bottom-20 z-30 mx-auto max-w-4xl sm:inset-x-6 xl:bottom-4"
@@ -197,7 +222,16 @@ export function AlertsConfigurationSurface(
                   <line x1="12" y1="8" x2="12" y2="12"></line>
                   <line x1="12" y1="16" x2="12.01" y2="16"></line>
                 </svg>
-                <span class="text-sm font-medium">{getAlertConfigUnsavedChangesLabel()}</span>
+                <div class="min-w-0">
+                  <span class="text-sm font-medium">{ALERT_CONFIG_UNSAVED_CHANGES}</span>
+                  <Show when={state.newBackupAlerts?.()}>
+                    {(count) => (
+                      <p role="status" class="text-xs leading-5">
+                        {getBackupAlertPreviewLabel(count())}
+                      </p>
+                    )}
+                  </Show>
+                </div>
               </div>
               <div class="flex w-full gap-2 sm:w-auto">
                 <button
@@ -219,7 +253,7 @@ export function AlertsConfigurationSurface(
                       logger.error('Failed to save configuration:', error);
                       notificationStore.error(
                         state.saveError?.() ||
-                          (error instanceof Error ? error.message : getAlertConfigSaveFailure()),
+                          (error instanceof Error ? error.message : ALERT_CONFIG_SAVE_FAILURE),
                       );
                     }
                   }}
@@ -325,9 +359,6 @@ export function AlertsConfigurationSurface(
           setGuestTagBlacklist={state.setGuestTagBlacklist}
           storageDefault={state.storageDefault}
           setStorageDefault={state.setStorageDefault}
-          resetGuestDefaults={state.resetGuestDefaults}
-          resetNodeDefaults={state.resetNodeDefaults}
-          resetAgentDefaults={state.resetAgentDefaults}
           timeThresholds={state.timeThresholds}
           metricTimeThresholds={state.metricTimeThresholds}
           setMetricTimeThresholds={state.setMetricTimeThresholds}
@@ -383,16 +414,7 @@ export function AlertsConfigurationSurface(
           setDisableAllPMGOffline={state.setDisableAllPMGOffline}
           disableAllDockerHostsOffline={state.disableAllDockerHostsOffline}
           setDisableAllDockerHostsOffline={state.setDisableAllDockerHostsOffline}
-          resetPBSDefaults={state.resetPBSDefaults}
-          resetKubernetesDefaults={state.resetKubernetesDefaults}
-          resetTrueNASDefaults={state.resetTrueNASDefaults}
-          resetTrueNASDiskDefaults={state.resetTrueNASDiskDefaults}
-          resetVMwareDefaults={state.resetVMwareDefaults}
-          resetDockerDefaults={state.resetDockerDefaults}
           resetDockerIgnoredPrefixes={state.resetDockerIgnoredPrefixes}
-          resetStorageDefault={state.resetStorageDefault}
-          resetSnapshotDefaults={state.resetSnapshotDefaults}
-          resetBackupDefaults={state.resetBackupDefaults}
           factoryGuestDefaults={state.factoryGuestDefaults}
           factoryNodeDefaults={state.factoryNodeDefaults}
           factoryPBSDefaults={state.factoryPBSDefaults}
@@ -461,7 +483,7 @@ export function AlertsConfigurationSurface(
       <Show when={showUnsavedChangesBar()}>
         <div
           data-testid="alerts-unsaved-changes-spacer"
-          class="h-52 sm:h-40 xl:h-28"
+          class="h-52 min-h-(--pulse-alert-actions-inset) sm:h-40 xl:h-28"
           aria-hidden="true"
         />
       </Show>

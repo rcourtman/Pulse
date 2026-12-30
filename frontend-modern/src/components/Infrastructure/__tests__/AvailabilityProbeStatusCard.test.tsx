@@ -98,4 +98,28 @@ describe('AvailabilityProbeStatusCard', () => {
     expect(firstLocationRow).toHaveClass('bg-surface-alt');
     expect(firstLocationRow).not.toHaveClass('bg-base-200/60');
   });
+
+  it.each([
+    ['a job that has never reported', {}, 'Waiting for ping'],
+    ['a job that reported', { available: true, lastChecked: '2026-08-30T19:00:00Z' }, 'Up'],
+    ['a job that missed its time', { lastChecked: '2026-08-30T19:00:00Z' }, 'Down'],
+  ])('describes %s as a job, not an endpoint', (_, state, label) => {
+    render(() => (
+      <AvailabilityProbeStatusCard
+        availability={{
+          targetId: 'backup',
+          protocol: 'push',
+          enabled: true,
+          available: false,
+          ...state,
+        }}
+      />
+    ));
+
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByText('Run time')).toBeInTheDocument();
+    for (const probeWord of ['Latency', 'Target', 'Reachability', 'Responding normally']) {
+      expect(screen.queryByText(probeWord)).not.toBeInTheDocument();
+    }
+  });
 });

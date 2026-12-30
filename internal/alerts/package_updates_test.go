@@ -4,6 +4,7 @@ package alerts
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -45,9 +46,10 @@ func TestPackageUpdateEvidence(t *testing.T) {
 		})
 	}
 	for name, mutate := range map[string]func(*u.Resource){
-		"old lists":     func(r *u.Resource) { r.Agent.PackageUpdates.APTRefreshMarkerAt = now.Add(-49 * time.Hour) },
-		"unknown age":   func(r *u.Resource) { r.Agent.PackageUpdates.APTRefreshMarkerAt = time.Time{} },
-		"unclear lists": func(r *u.Resource) { r.Agent.PackageUpdates.APTMetadataIssue = "incomplete" },
+		"stale despite recent refresh": func(r *u.Resource) { r.Agent.PackageUpdates.StaleLists = true },
+		"old lists":                    func(r *u.Resource) { r.Agent.PackageUpdates.APTRefreshMarkerAt = now.Add(-49 * time.Hour) },
+		"unknown age":                  func(r *u.Resource) { r.Agent.PackageUpdates.APTRefreshMarkerAt = time.Time{} },
+		"unclear lists":                func(r *u.Resource) { r.Agent.PackageUpdates.APTMetadataIssue = "incomplete" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := packageMachine(now, 3)
@@ -160,6 +162,42 @@ func TestSecurityUpdateAlert(t *testing.T) {
 	}
 	if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 1 {
 		t.Fatal("turning off did not retire silently")
+	}
+}
+
+func TestPackageUpdateStaleListsDoNotResolveOrReopen(t *testing.T) {
+	m := NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(m.Stop)
+	var sent atomic.Int32
+	m.SetAlertCallback(func(*Alert) { sent.Add(1) })
+	cfg := m.GetConfig()
+	cfg.Enabled, cfg.ActivationState = true, ActivationActive
+	cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = 1, true
+	m.UpdateConfig(cfg)
+
+	now := time.Now()
+	for i, step := range []struct {
+		pending  int
+		stale    bool
+		resolved int
+	}{
+		{1, false, 0},
+		{0, true, 0},
+		{1, true, 0},
+		{0, false, 2},
+		{0, false, 2},
+	} {
+		r := packageMachine(now.Add(time.Duration(i-5)*time.Minute), step.pending)
+		p := r.Agent.PackageUpdates
+		p.StaleLists = step.stale
+		if step.pending > 0 {
+			p.Packages = []u.AgentPackageUpdate{{Name: "openssl", Security: true}}
+		}
+		m.SyncPackageUpdateAlerts([]u.Resource{r})
+		active, resolved := len(m.GetActiveAlerts()), len(m.GetRecentlyResolved())
+		if active != 2-step.resolved || resolved != step.resolved || sent.Load() != 2 {
+			t.Fatalf("step %d: active=%d resolved=%d sent=%d", i, active, resolved, sent.Load())
+		}
 	}
 }
 
@@ -467,4 +505,336 @@ func TestPackageUpdateInterruptions(t *testing.T) {
 			}
 		})
 	}
+}
+
+func waitForResolvedCallbacks(t *testing.T, ch <-chan *ResolvedAlert, want int) []*ResolvedAlert {
+	t.Helper()
+	got := make([]*ResolvedAlert, 0, want)
+	deadline := time.After(5 * time.Second)
+	for len(got) < want {
+		select {
+		case r := <-ch:
+			got = append(got, r)
+		case <-deadline:
+			t.Fatalf("timed out waiting for %d resolved callbacks, got %d", want, len(got))
+		}
+	}
+	return got
+}
+
+func TestPackageUpdatesAcrossContainerRelinks(t *testing.T) {
+	for _, linkedFirst := range []bool{false, true} {
+		name := "guest-first"
+		if linkedFirst {
+			name = "linked-first"
+		}
+		t.Run(name, func(t *testing.T) {
+			m := NewManagerWithDataDir(t.TempDir())
+			t.Cleanup(m.Stop)
+			var sent atomic.Int32
+			resolvedCh := make(chan *ResolvedAlert, 4)
+			m.SetAlertCallback(func(*Alert) { sent.Add(1) })
+			m.SetResolvedAlertCallback(func(r *ResolvedAlert) { resolvedCh <- r })
+			cfg := m.GetConfig()
+			cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = true, ActivationActive, 1, true
+			m.UpdateConfig(cfg)
+			adapter := u.NewMonitorAdapter(u.NewRegistry(u.NewMemoryStore()))
+			now := time.Now().UTC()
+			const id = "cluster-a-node-1-601"
+			node := &models.HostPackageUpdateStatus{Manager: "apt", Supported: true, PendingCount: 1, CheckedAt: now, Packages: []models.HostPackageUpdate{{Name: "openssl", Security: true}}}
+			s := models.StateSnapshot{Containers: []models.Container{{ID: id, VMID: 601, Name: "web", Node: "node-1", Instance: "pve-a", Type: "lxc", Status: "running", LastSeen: now, PackageUpdates: node}}}
+			agent := models.Host{ID: "agent-lxc-601", Hostname: "inside", LinkedContainerID: id, Status: "online", LastSeen: now, APTCheckState: "enabled"}
+			if linkedFirst {
+				initialAgent := agent
+				initialAgent.PackageUpdates = &models.HostPackageUpdateStatus{
+					Manager: "apt", Supported: true, PendingCount: 1, CheckedAt: now, APTRefreshMarkerAt: now.Add(-time.Hour),
+					Packages: []models.HostPackageUpdate{{Name: "openssl", Security: true}},
+				}
+				s.Hosts = []models.Host{initialAgent}
+			}
+			initial := map[string]*Alert{}
+			syncRows := func(phase string, want int) {
+				t.Helper()
+				if !adapter.TryReplaceRegistryForRead(s, 0, nil) {
+					t.Fatal("generation not replaced")
+				}
+				rows := adapter.GetAll()
+				if len(rows) != 1+len(s.Hosts) {
+					t.Fatalf("%s: unexpected inventory: %d", phase, len(rows))
+				}
+				for range 2 {
+					m.SyncPackageUpdateAlerts(rows)
+					active := m.GetActiveAlerts()
+					if len(active) != want {
+						t.Fatalf("%s: got %d alerts, want %d", phase, len(active), want)
+					}
+					for _, a := range active {
+						if prev, ok := initial[a.ID]; ok {
+							if !a.StartTime.Equal(prev.StartTime) || !a.Acknowledged {
+								t.Fatalf("%s: reopened or lost ack on %s (ack=%t)", phase, a.ID, a.Acknowledged)
+							}
+						} else {
+							if err := m.AcknowledgeAlert(a.ID, "operator"); err != nil {
+								t.Fatal(err)
+							}
+							initial[a.ID] = a.Clone()
+						}
+						if !initial[a.ID].AllowsPackageNotification(false, m.NotificationOccurrenceLifecycle) {
+							t.Fatalf("%s: active occurrence %s blocked notification gate", phase, a.ID)
+						}
+					}
+					if len(initial) != 2 {
+						t.Fatalf("%s: changed alert identity (%d distinct IDs)", phase, len(initial))
+					}
+					if sent.Load() != 2 {
+						t.Fatalf("%s: expected 2 alert callbacks, got %d", phase, sent.Load())
+					}
+					if want > 0 && (len(resolvedCh) != 0 || len(m.GetRecentlyResolved()) != 0) {
+						t.Fatalf("%s: unexpected recovery resolved=%d recent=%d", phase, len(resolvedCh), len(m.GetRecentlyResolved()))
+					}
+					slices.Reverse(rows)
+				}
+			}
+			syncRows("initial", 2)
+			for alertID := range initial {
+				if linkedFirst && !strings.HasPrefix(alertID, "agent-") {
+					t.Fatalf("expected linked-first alert on agent, got %s", alertID)
+				}
+				if !linkedFirst && !strings.HasPrefix(alertID, "system-container-") {
+					t.Fatalf("expected guest-first alert on container, got %s", alertID)
+				}
+			}
+			s.Hosts = []models.Host{agent}
+			syncRows("missing", 2)
+			h := &s.Hosts[0]
+			h.PackageUpdates = &models.HostPackageUpdateStatus{Manager: "apt", Supported: true, CheckedAt: now.Add(-time.Hour), APTRefreshMarkerAt: now.Add(-2 * time.Hour)}
+			syncRows("older zero", 2)
+			h.PackageUpdates.CheckedAt = now.Add(time.Minute)
+			h.Status = "offline"
+			syncRows("offline", 2)
+			h.Status = "online"
+			h.PackageUpdates.Error = "failed"
+			syncRows("failure", 2)
+			h.PackageUpdates = nil
+			h.APTCheckState = "disabled"
+			syncRows("off", 2)
+			h.StorageCleanup = &models.HostStorageCleanupStatus{Provider: "apt-package-cache", Supported: true}
+			syncRows("off with cleanup", 2)
+			s.Hosts = nil
+			syncRows("unlinked", 2)
+			s.Containers[0].Status = "stopped"
+			syncRows("unlinked container offline hold", 2)
+			s.Containers[0].Status = "running"
+			syncRows("unlinked container online", 2)
+			s.Hosts = []models.Host{agent}
+			syncRows("relinked", 2)
+			s.Hosts[0].APTCheckState = "disabled"
+			node.CheckedAt = now.Add(2 * time.Minute)
+			node.PendingCount, node.Packages = 0, nil
+			syncRows("node recovery", 0)
+			gotResolved := waitForResolvedCallbacks(t, resolvedCh, 2)
+			if len(m.GetRecentlyResolved()) != 2 {
+				t.Fatalf("expected 2 recoveries, got recent=%d", len(m.GetRecentlyResolved()))
+			}
+			for _, r := range gotResolved {
+				if _, ok := initial[r.ID]; !ok {
+					t.Fatalf("unexpected resolved alert ID %s", r.ID)
+				}
+				if !r.AllowsPackageNotification(true, m.NotificationOccurrenceLifecycle) {
+					t.Fatalf("resolved occurrence %s blocked recovery notification gate", r.ID)
+				}
+			}
+			for _, orig := range initial {
+				if orig.AllowsPackageNotification(false, m.NotificationOccurrenceLifecycle) {
+					t.Fatalf("resolved occurrence %s still passed firing notification gate", orig.ID)
+				}
+			}
+		})
+	}
+}
+
+func TestPackageUpdatesLinkedFirstUnlinkedRecoveryAndSuppression(t *testing.T) {
+	for _, suppress := range []bool{false, true} {
+		name := "unlinked-recovery"
+		if suppress {
+			name = "unlinked-suppression"
+		}
+		t.Run(name, func(t *testing.T) {
+			m := NewManagerWithDataDir(t.TempDir())
+			t.Cleanup(m.Stop)
+			var sent atomic.Int32
+			resolvedCh := make(chan *ResolvedAlert, 4)
+			m.SetAlertCallback(func(*Alert) { sent.Add(1) })
+			m.SetResolvedAlertCallback(func(r *ResolvedAlert) { resolvedCh <- r })
+			cfg := m.GetConfig()
+			cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = true, ActivationActive, 1, true
+			m.UpdateConfig(cfg)
+			now := time.Now().UTC()
+			agent := packageMachine(now, 1)
+			agent.Agent.LinkedContainerID = "site:node:602"
+			agent.Agent.PackageUpdates.Packages = []u.AgentPackageUpdate{{Name: "openssl", Security: true}}
+			node := *agent.Agent.PackageUpdates
+			guest := u.Resource{ID: "ct-602", Name: "web", Type: u.ResourceTypeSystemContainer, Status: u.StatusOnline, Proxmox: &u.ProxmoxData{SourceID: agent.Agent.LinkedContainerID, VMID: 602, PackageUpdates: &node}}
+
+			m.SyncPackageUpdateAlerts([]u.Resource{guest, agent})
+			orig := m.GetActiveAlerts()
+			if len(orig) != 2 || sent.Load() != 2 {
+				t.Fatalf("initial active=%d sent=%d", len(orig), sent.Load())
+			}
+			for _, a := range orig {
+				if err := m.AcknowledgeAlert(a.ID, "operator"); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// Remove the inside agent while the container still reports.
+			m.SyncPackageUpdateAlerts([]u.Resource{guest})
+			afterUnlink := m.GetActiveAlerts()
+			if len(afterUnlink) != 2 || sent.Load() != 2 || len(resolvedCh) != 0 {
+				t.Fatalf("after unlink active=%d sent=%d resolved=%d", len(afterUnlink), sent.Load(), len(resolvedCh))
+			}
+			for _, a := range afterUnlink {
+				if !a.Acknowledged || !strings.HasPrefix(a.ID, agent.ID) {
+					t.Fatalf("expected acknowledged agent alert, got %+v", a)
+				}
+			}
+
+			if suppress {
+				guest.Tags = []string{"pulse-no-alerts"}
+				m.SyncPackageUpdateAlerts([]u.Resource{guest})
+				if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 0 || len(resolvedCh) != 0 {
+					t.Fatalf("suppressed container should retire silently: active=%d recent=%d resolved=%d", len(m.GetActiveAlerts()), len(m.GetRecentlyResolved()), len(resolvedCh))
+				}
+			} else {
+				node.CheckedAt = now.Add(time.Minute)
+				node.PendingCount, node.Packages = 0, nil
+				m.SyncPackageUpdateAlerts([]u.Resource{guest})
+				gotResolved := waitForResolvedCallbacks(t, resolvedCh, 2)
+				if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 2 || len(gotResolved) != 2 {
+					t.Fatalf("expected unlinked recovery: active=%d recent=%d resolved=%d", len(m.GetActiveAlerts()), len(m.GetRecentlyResolved()), len(gotResolved))
+				}
+			}
+			for _, a := range orig {
+				if a.AllowsPackageNotification(false, m.NotificationOccurrenceLifecycle) {
+					t.Fatalf("closed occurrence %s still passed firing notification gate", a.ID)
+				}
+			}
+		})
+	}
+}
+
+func TestPackageUpdateLinkedThresholds(t *testing.T) {
+	for _, lowerAgent := range []bool{true, false} {
+		for _, warm := range []bool{true, false} {
+			m := NewManagerWithDataDir(t.TempDir())
+			t.Cleanup(m.Stop)
+			var sent atomic.Int32
+			resolvedCh := make(chan *ResolvedAlert, 4)
+			m.SetAlertCallback(func(*Alert) { sent.Add(1) })
+			m.SetResolvedAlertCallback(func(r *ResolvedAlert) { resolvedCh <- r })
+			cfg := m.GetConfig()
+			cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = true, ActivationActive, 10, true
+			m.UpdateConfig(cfg)
+			now := time.Now().Add(-time.Hour)
+			agent := packageMachine(now, 11)
+			agent.Agent.LinkedContainerID = "site:node:200"
+			agent.Agent.PackageUpdates.Packages = []u.AgentPackageUpdate{{Name: "openssl", Security: true}}
+			node := *agent.Agent.PackageUpdates
+			guest := u.Resource{ID: "ct-200", Name: "web", Type: u.ResourceTypeSystemContainer, Status: u.StatusOnline, Proxmox: &u.ProxmoxData{SourceID: agent.Agent.LinkedContainerID, VMID: 200, PackageUpdates: &node}}
+			low, high := &node, agent.Agent.PackageUpdates
+			if lowerAgent {
+				low, high = high, low
+			}
+			rows := []u.Resource{guest, agent}
+			starts := map[string]*Alert{}
+			check := func(phase string) {
+				t.Helper()
+				for range 2 {
+					m.SyncPackageUpdateAlerts(rows)
+					alerts := m.GetActiveAlerts()
+					if len(alerts) != 2 || len(m.GetRecentlyResolved()) != 0 || sent.Load() != 2 || len(resolvedCh) != 0 {
+						t.Fatalf("%s lowerAgent=%t warm=%t active=%d resolved=%d sent=%d resolvedCb=%d", phase, lowerAgent, warm, len(alerts), len(m.GetRecentlyResolved()), sent.Load(), len(resolvedCh))
+					}
+					for _, a := range alerts {
+						if prev, ok := starts[a.ID]; ok {
+							if !prev.StartTime.Equal(a.StartTime) || !a.Acknowledged {
+								t.Fatalf("%s replaced %s", phase, a.ID)
+							}
+						} else {
+							if err := m.AcknowledgeAlert(a.ID, "operator"); err != nil {
+								t.Fatal(err)
+							}
+							starts[a.ID] = a.Clone()
+						}
+						if !starts[a.ID].AllowsPackageNotification(false, m.NotificationOccurrenceLifecycle) {
+							t.Fatalf("%s active occurrence %s blocked notification gate", phase, a.ID)
+						}
+					}
+					if len(starts) != 2 {
+						t.Fatalf("%s changed IDs", phase)
+					}
+					slices.Reverse(rows)
+				}
+			}
+			if warm {
+				check("initial")
+				low.CheckedAt = now.Add(time.Minute)
+				check("low newer")
+				high.CheckedAt = now.Add(2 * time.Minute)
+				check("high newer")
+			}
+			low.CheckedAt = now.Add(3 * time.Minute)
+			low.PendingCount = 2
+			check("below minimum")
+			low.Packages = []u.AgentPackageUpdate{{Name: "vim"}}
+			check("partial")
+			low.PendingCount, low.Packages = 0, nil
+			check("one zero")
+			high.PendingCount, high.Packages = 0, nil
+			high.CheckedAt = now.Add(-time.Minute)
+			check("delayed zero")
+			high.CheckedAt = now.Add(4 * time.Minute)
+			m.SyncPackageUpdateAlerts(rows)
+			gotResolved := waitForResolvedCallbacks(t, resolvedCh, 2)
+			if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 2 || sent.Load() != 2 || len(gotResolved) != 2 {
+				t.Fatalf("expected both recoveries: active=%d recent=%d sent=%d resolvedCb=%d", len(m.GetActiveAlerts()), len(m.GetRecentlyResolved()), sent.Load(), len(gotResolved))
+			}
+			for _, orig := range starts {
+				if orig.AllowsPackageNotification(false, m.NotificationOccurrenceLifecycle) {
+					t.Fatalf("resolved occurrence %s still passed firing notification gate", orig.ID)
+				}
+			}
+		}
+	}
+}
+
+func TestLinkedPackagePolicyDoesNotLendGuestEvidence(t *testing.T) {
+	m := NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(m.Stop)
+	cfg := m.GetConfig()
+	cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum, cfg.SecurityUpdateAlerts = true, ActivationActive, 1, true
+	m.UpdateConfig(cfg)
+	now := time.Now()
+	agent := packageMachine(now, 0)
+	agent.Agent.LinkedContainerID = "lab:node:200"
+	guest := u.Resource{ID: "ct-200", Name: "web", Type: u.ResourceTypeSystemContainer, Status: u.StatusOnline,
+		Tags: []string{"pulse-no-alerts"},
+		Proxmox: &u.ProxmoxData{SourceID: agent.Agent.LinkedContainerID, VMID: 200, PackageUpdates: &u.AgentPackageUpdateMeta{
+			Manager: "apt", Supported: true, CheckedAt: now, PendingCount: 1, Packages: []u.AgentPackageUpdate{{Name: "openssl", Security: true}},
+		}}}
+	check := func(want int) {
+		t.Helper()
+		m.SyncPackageUpdateAlerts([]u.Resource{guest, agent})
+		active := m.GetActiveAlerts()
+		if len(active) != want || len(m.GetRecentlyResolved()) != 0 {
+			t.Fatalf("active=%d want=%d resolved=%d", len(active), want, len(m.GetRecentlyResolved()))
+		}
+	}
+	check(0)
+	guest.Tags = nil
+	check(2)
+	guest.Tags = []string{"pulse-no-alerts"}
+	check(0)
+	agent.Agent.PackageUpdates.PendingCount = 1
+	check(1)
 }

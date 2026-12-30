@@ -317,14 +317,24 @@ func patrolVisitRuntimeResources(s patrolRuntimeState, visit func(patrolRuntimeR
 			}
 		}
 		for _, dh := range rs.DockerHosts() {
-			aliases := append([]string{dh.Name(), dh.Hostname(), alerts.DockerHostResourceID(dh.HostSourceID())},
+			hostAlertID := alerts.DockerHostResourceID(dh.HostSourceID())
+			hostIDs := []string{dh.ID(), dh.HostSourceID()}
+			if hostAlertID != "" {
+				hostIDs = append(hostIDs, hostAlertID)
+			}
+			aliases := append([]string{dh.Name(), dh.Hostname(), hostAlertID},
 				dockerServiceAlertScopeAliases(dh.HostSourceID(), dh.Services())...)
-			if !emit(patrolRuntimeResourceDockerHost, []string{dh.ID(), dh.HostSourceID()}, aliases...) {
+			if !emit(patrolRuntimeResourceDockerHost, hostIDs, aliases...) {
 				return
 			}
 		}
 		for _, dc := range rs.DockerContainers() {
-			if !emit(patrolRuntimeResourceDockerItem, []string{dc.ID(), dc.ContainerID()}, dc.Name(), dockerAlertScopeAlias(dc.HostSourceID(), dc.ContainerID(), dc.Name())) {
+			alertAlias := dockerAlertScopeAlias(dc.HostSourceID(), dc.ContainerID(), dc.Name())
+			containerIDs := []string{dc.ID(), dc.ContainerID()}
+			if alertAlias != "" {
+				containerIDs = append(containerIDs, alertAlias)
+			}
+			if !emit(patrolRuntimeResourceDockerItem, containerIDs, dc.Name(), alertAlias) {
 				return
 			}
 		}
@@ -370,13 +380,23 @@ func patrolVisitRuntimeResources(s patrolRuntimeState, visit func(patrolRuntimeR
 			}
 		}
 		for _, dh := range s.DockerHosts {
-			aliases := append([]string{dh.DisplayName, dh.CustomDisplayName, dh.Hostname, alerts.DockerHostResourceID(dh.ID)},
+			hostAlertID := alerts.DockerHostResourceID(dh.ID)
+			hostIDs := []string{dh.ID}
+			if hostAlertID != "" {
+				hostIDs = append(hostIDs, hostAlertID)
+			}
+			aliases := append([]string{dh.DisplayName, dh.CustomDisplayName, dh.Hostname, hostAlertID},
 				dockerServiceAlertScopeAliases(dh.ID, dh.Services)...)
-			if !emit(patrolRuntimeResourceDockerHost, []string{dh.ID}, aliases...) {
+			if !emit(patrolRuntimeResourceDockerHost, hostIDs, aliases...) {
 				return
 			}
 			for _, dc := range dh.Containers {
-				if !emit(patrolRuntimeResourceDockerItem, []string{dc.ID}, dc.Name, dockerAlertScopeAlias(dh.ID, dc.ID, dc.Name)) {
+				alertAlias := dockerAlertScopeAlias(dh.ID, dc.ID, dc.Name)
+				containerIDs := []string{dc.ID}
+				if alertAlias != "" {
+					containerIDs = append(containerIDs, alertAlias)
+				}
+				if !emit(patrolRuntimeResourceDockerItem, containerIDs, dc.Name, alertAlias) {
 					return
 				}
 			}
@@ -573,11 +593,9 @@ func canonicalPatrolRuntimeResourceType(kind patrolRuntimeResourceKind) string {
 	case patrolRuntimeResourceDockerItem:
 		return "app-container"
 	case patrolRuntimeResourcePhysicalDisk:
-		return "physical-disk"
-	case patrolRuntimeResourceHost:
+		return "physical_disk"
+	case patrolRuntimeResourceHost, patrolRuntimeResourceTrueNAS:
 		return "agent"
-	case patrolRuntimeResourceTrueNAS:
-		return "truenas"
 	case patrolRuntimeResourceUnified:
 		return ""
 	default:
@@ -601,7 +619,7 @@ func resolvePatrolScopeState(state patrolRuntimeState, scope PatrolScope) (Patro
 	var alertOwner unifiedresources.AlertResourceReference
 	var alertOwnerIDs []string
 	if alert != nil {
-		alertOwner, _ = patrolAlertReferenceResolver(state).ResolveAlertResourceReference(alert.ResourceID)
+		alertOwner = patrolAlertReference(patrolAlertReferenceResolver(state), alert.ResourceID, alert.Metadata)
 		if alertOwner.ResourceID != "" {
 			alertOwnerIDs = patrolAlertOwnerIDs(patrolAlertReferenceResolver(state), alertOwner)
 		}
@@ -749,7 +767,7 @@ func resolvePatrolScopeState(state patrolRuntimeState, scope PatrolScope) (Patro
 		for _, id := range expanded {
 			included[id] = true
 		}
-		if patrolAlertBelongsToScope(state, alert.ResourceID, included) {
+		if patrolAlertBelongsToScope(state, alert.ResourceID, alert.Metadata, included) {
 			scope.AlertContext = patrolAlertContext(alert)
 		}
 	}

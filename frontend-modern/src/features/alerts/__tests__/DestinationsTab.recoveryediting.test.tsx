@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { createMemoryHistory, MemoryRouter, Route } from '@solidjs/router';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationsAPI, type NotificationHealth } from '@/api/notifications';
@@ -238,7 +239,7 @@ describe('DestinationsTab recovery while editing SMTP', () => {
       />
     ));
 
-    await screen.findByText('Off. Turn it on to send alerts by email through your SMTP server.');
+    await screen.findByText('Send alerts through your SMTP server.');
     expect(screen.queryByRole('textbox', { name: 'SMTP server' })).toBeNull();
 
     const reveal = screen.getByRole('button', { name: 'Show settings' });
@@ -254,21 +255,35 @@ describe('DestinationsTab recovery while editing SMTP', () => {
   });
 
   it.each([
-    { health: 'healthy', logFirst: false },
-    { health: 'degraded', logFirst: true },
+    { health: 'healthy', review: false },
+    { health: 'degraded', review: false },
+    { health: 'healthy', review: true },
+    { health: 'degraded', review: true },
+    { health: 'unavailable', review: true },
   ] as const)(
-    'places delivery activity $health: before destinations only when delivery is degraded',
-    async ({ health, logFirst }) => {
+    'keeps delivery activity in place for a review link ($review) with $health status',
+    async ({ health, review }) => {
+      const history = createMemoryHistory();
+      const fragment = review ? '#notification-delivery-activity' : '';
+      history.set({ value: '/alerts/notifications' + fragment });
+      const reply = degradedHealth();
       if (health === 'healthy') {
-        const healthy = degradedHealth();
-        healthy.overallHealthy = true;
-        healthy.queue.status = 'healthy';
-        healthy.queue.healthy = true;
-        vi.mocked(NotificationsAPI.getHealth).mockResolvedValue(healthy);
+        reply.overallHealthy = true;
+        reply.queue.status = 'healthy';
+        reply.queue.healthy = true;
       }
+      let respond!: () => void;
+      vi.mocked(NotificationsAPI.getHealth).mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          respond = () => {
+            if (health === 'unavailable') reject(new Error('missing status'));
+            else resolve(reply);
+          };
+        }),
+      );
       const [emailConfig, setEmailConfig] = createSignal(buildEmailConfig());
       const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
-      render(() => (
+      const tab = () => (
         <DestinationsTab
           emailConfig={emailConfig}
           setEmailConfig={setEmailConfig}
@@ -285,16 +300,65 @@ describe('DestinationsTab recovery while editing SMTP', () => {
           pushMinimumSeverity={() => 'all'}
           setPushMinimumSeverity={vi.fn()}
         />
+      );
+      render(() => (
+        <MemoryRouter history={history}>
+          <Route path="*" component={tab} />
+        </MemoryRouter>
       ));
 
       const smtp = await screen.findByRole('textbox', { name: 'SMTP server' });
-      if (logFirst) await screen.findByRole('button', { name: 'Retry retained deliveries' });
+      const original = await screen.findByText('SMTP fixture rejected');
+      const target = original.closest('#notification-delivery-activity');
+      if (review) {
+        const order = original.compareDocumentPosition(smtp);
+        expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(target).toHaveFocus();
+      }
+      respond();
+      if (health === 'degraded') {
+        const retry = await screen.findByRole('button', { name: 'Retry retained deliveries' });
+        const log = screen.getByRole('region', { name: 'Recent delivery activity' });
+        const order = log.compareDocumentPosition(retry);
+        expect(Boolean(order & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(review);
+      }
+      if (health === 'unavailable') {
+        await screen.findByText('Notification delivery status is unavailable');
+      }
+      const refresh = screen.getByRole('button', { name: 'Refresh delivery status' });
+      await waitFor(() => expect(refresh).toHaveAttribute('aria-disabled', 'false'));
+      if (review) {
+        expect(document.getElementById('notification-delivery-activity')).toBe(target);
+        expect(target).toHaveFocus();
+      }
       const activity = await screen.findByText('SMTP fixture rejected');
       const activityFollowsSmtp = Boolean(
         smtp.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING,
       );
-      expect(activityFollowsSmtp).toBe(!logFirst);
-      expect(screen.getAllByText('SMTP fixture rejected')).toHaveLength(1);
+      expect(activityFollowsSmtp).toBe(!review && health === 'healthy');
+      let finish!: (status: NotificationHealth) => void;
+      vi.mocked(NotificationsAPI.getHealth).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const current = document.getElementById('notification-delivery-activity');
+      refresh.focus();
+      fireEvent.click(refresh);
+      smtp.focus();
+      expect(smtp).toHaveFocus();
+      finish(degradedHealth());
+      await screen.findByRole('button', { name: 'Retry retained deliveries' });
+      await waitFor(() => expect(NotificationsAPI.getHealth).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(NotificationsAPI.getDeliveryLog).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.getAllByText('SMTP fixture rejected')).toHaveLength(1));
+      expect(smtp).toHaveFocus();
+      expect(document.getElementById('notification-delivery-activity')).toBe(current);
+      const warning = screen.getByRole('button', { name: 'Retry retained deliveries' });
+      const warningFollowsSmtp = Boolean(
+        smtp.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      expect(warningFollowsSmtp).toBe(activityFollowsSmtp);
     },
   );
 
@@ -414,9 +478,7 @@ describe('DestinationsTab recovery while editing SMTP', () => {
         await screen.findByText('Notification delivery status is unavailable');
         await waitFor(() => expect(screen.queryByRole('button', { name: label })).toBeNull());
         await waitFor(() =>
-          expect(
-            screen.getAllByRole('button', { name: 'Refresh delivery status' })[0],
-          ).toBeEnabled(),
+          expect(screen.getByRole('button', { name: 'Refresh delivery status' })).toBeEnabled(),
         );
       }
       await waitFor(() => expect(NotificationsAPI.getDeliveryLog).toHaveBeenCalledTimes(2));
@@ -623,6 +685,124 @@ describe('DestinationsTab recovery while editing SMTP', () => {
       const emailSection = document.getElementById('email-notifications');
       expect(emailSection).not.toBeNull();
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(emailSection);
+    } finally {
+      if (previousScrollIntoView) {
+        Object.defineProperty(Element.prototype, 'scrollIntoView', {
+          configurable: true,
+          writable: true,
+          value: previousScrollIntoView,
+        });
+      } else {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      }
+    }
+  });
+
+  it('reveals a collapsed disabled Email panel when Open settings is clicked from delivery activity', async () => {
+    vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValueOnce({
+      entries: [
+        {
+          notificationId: 'email-disabled-jump',
+          type: 'email',
+          destinationId: 'destination:email',
+          outcome: 'failed',
+          success: false,
+          alertIds: ['disk-1'],
+          alertCount: 1,
+          attempts: 1,
+          failureClass: 'authentication',
+          errorMessage: '535 Authentication failed',
+          timestamp: '2026-12-20T03:00:00Z',
+        },
+      ],
+      windowDays: 7,
+      completedRetentionDays: 7,
+      deadLetterRetentionDays: 30,
+    });
+    const [emailConfig, setEmailConfig] = createSignal({ ...buildEmailConfig(), enabled: false });
+    const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+    const dirty = vi.fn();
+    render(() => (
+      <DestinationsTab
+        emailConfig={emailConfig}
+        setEmailConfig={setEmailConfig}
+        appriseConfig={appriseConfig}
+        setAppriseConfig={setAppriseConfig}
+        setHasUnsavedChanges={dirty}
+        configLoadError={() => null}
+        isRetrying={() => false}
+        isLoadingDestinations={() => false}
+        onRetryLoad={vi.fn()}
+        webhooks={() => []}
+        deadManPingUrl={() => ''}
+        setDeadManPingUrl={vi.fn()}
+        pushMinimumSeverity={() => 'all'}
+        setPushMinimumSeverity={vi.fn()}
+      />
+    ));
+
+    await screen.findByText('Send alerts through your SMTP server.');
+    expect(screen.queryByRole('textbox', { name: 'SMTP server' })).toBeNull();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open settings for Email' }));
+
+    expect(await screen.findByRole('textbox', { name: 'SMTP server' })).toBeInTheDocument();
+    expect(emailConfig().enabled).toBe(false);
+    expect(dirty).not.toHaveBeenCalled();
+  });
+
+  it('reveals and focuses a collapsed disabled destination when opened via section hash', async () => {
+    const scrollIntoView = vi.fn();
+    const previousScrollIntoView = Element.prototype.scrollIntoView;
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollIntoView,
+    });
+    try {
+      const history = createMemoryHistory();
+      history.set({ value: '/alerts/notifications#email-notifications' });
+      const [emailConfig, setEmailConfig] = createSignal({ ...buildEmailConfig(), enabled: false });
+      const [appriseConfig, setAppriseConfig] = createSignal({
+        ...buildAppriseConfig(),
+        enabled: false,
+      });
+      const dirty = vi.fn();
+
+      render(() => (
+        <MemoryRouter history={history}>
+          <Route
+            path="/alerts/notifications"
+            component={() => (
+              <DestinationsTab
+                emailConfig={emailConfig}
+                setEmailConfig={setEmailConfig}
+                appriseConfig={appriseConfig}
+                setAppriseConfig={setAppriseConfig}
+                setHasUnsavedChanges={dirty}
+                configLoadError={() => null}
+                isRetrying={() => false}
+                isLoadingDestinations={() => false}
+                onRetryLoad={vi.fn()}
+                webhooks={() => []}
+                deadManPingUrl={() => ''}
+                setDeadManPingUrl={vi.fn()}
+                pushMinimumSeverity={() => 'all'}
+                setPushMinimumSeverity={vi.fn()}
+              />
+            )}
+          />
+        </MemoryRouter>
+      ));
+
+      expect(await screen.findByRole('textbox', { name: 'SMTP server' })).toBeInTheDocument();
+      expect(emailConfig().enabled).toBe(false);
+      expect(dirty).not.toHaveBeenCalled();
+      await Promise.resolve();
+      const emailSection = document.getElementById('email-notifications');
+      expect(emailSection).not.toBeNull();
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
       expect(document.activeElement).toBe(emailSection);
     } finally {
       if (previousScrollIntoView) {

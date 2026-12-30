@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -448,6 +450,36 @@ func TestBuildCephClusterModelPreservesNativeHealthCheckCodes(t *testing.T) {
 	if cluster.HealthChecks[1].Code != "PG_DEGRADED" || cluster.HealthChecks[1].Summary != "42 pgs degraded" {
 		t.Fatalf("sorted native check 1 = %+v", cluster.HealthChecks[1])
 	}
+}
+
+// Ceph keeps a muted check in the reply, marked, but leaves it out of the
+// overall status (HealthMonitor::get_health).
+func TestPollCephClusterLeavesOutMutedHealthChecks(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api2/json/cluster/ceph/status" {
+			w.WriteHeader(http.StatusNotImplemented)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"fsid":"fsid-muted","health":{"status":"HEALTH_WARN","checks":{
+			"OSD_NEARFULL":{"severity":"HEALTH_WARN","summary":{"message":"1 nearfull osd(s)","count":1},"detail":[{"message":"osd.2 is near full"}],"muted":false},
+			"POOL_NO_REDUNDANCY":{"severity":"HEALTH_WARN","summary":{"message":"1 pool(s) have no replicas configured","count":1},"detail":[{"message":"pool 'scratch' has no replicas configured"}],"muted":true}
+		},"mutes":[{"code":"POOL_NO_REDUNDANCY","sticky":false,"summary":"1 pool(s) have no replicas configured","count":1}]}}}`))
+	}))
+	defer server.Close()
+	client, err := proxmox.NewClient(proxmox.ClientConfig{Host: server.URL, TokenName: "u@pam!t", TokenValue: "v"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := client.GetCephStatus(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cluster := buildCephClusterModel("pve", status, nil)
+	assert.Equal(t, "HEALTH_WARN", cluster.Health)
+	assert.Equal(t, "OSD_NEARFULL: 1 nearfull osd(s)", cluster.HealthMessage)
+	assert.Equal(t, []models.CephHealthCheck{{Code: "OSD_NEARFULL", Severity: "HEALTH_WARN", Summary: "1 nearfull osd(s)"}}, cluster.HealthChecks)
 }
 
 func TestCountServiceDaemons(t *testing.T) {

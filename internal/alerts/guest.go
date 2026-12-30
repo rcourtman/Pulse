@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -23,9 +24,13 @@ func (m *Manager) ReevaluateGuestAlert(guest any, guestID string) {
 		value, trigger, clear float64
 	}
 	var diagnostics []diagnostic
+	clearedAny := false
 	m.mu.Lock()
 	defer func() {
 		m.mu.Unlock()
+		if clearedAny {
+			m.saveActiveAlertsAsync("guest alert reevaluated")
+		}
 		for _, entry := range diagnostics {
 			if entry.cleared {
 				logClearedAlert(entry.publicID)
@@ -62,43 +67,28 @@ func (m *Manager) ReevaluateGuestAlert(guest any, guestID string) {
 			trackingKey = alertID
 		}
 
-		// Get the threshold for this metric
-		var threshold *HysteresisThreshold
-		switch metricType {
-		case "cpu":
-			threshold = thresholds.CPU
-		case "memory":
-			threshold = thresholds.Memory
-		case "disk":
-			threshold = thresholds.Disk
-		case "diskRead":
-			threshold = thresholds.DiskRead
-		case "diskWrite":
-			threshold = thresholds.DiskWrite
-		case "networkIn":
-			threshold = thresholds.NetworkIn
-		case "networkOut":
-			threshold = thresholds.NetworkOut
-		}
+		threshold := getThresholdForMetric(thresholds, metricType)
 
-		// If threshold is disabled or doesn't exist, clear the alert
-		if threshold == nil || threshold.Trigger <= 0 {
+		// If guest alerts or this metric threshold are disabled, clear the alert.
+		if thresholds.Disabled || threshold == nil || threshold.Trigger <= 0 {
 			publicID, cleared := m.resolveActiveAlertNoLock(trackingKey)
+			clearedAny = clearedAny || cleared
 			diagnostics = append(diagnostics, diagnostic{
 				alertID: alertID, metric: metricType, publicID: publicID, cleared: cleared, disabled: true,
 			})
 			continue
 		}
 
-		// Check if alert should be cleared based on new threshold
-		clearThreshold := threshold.Clear
-		if clearThreshold <= 0 {
-			clearThreshold = threshold.Trigger
+		if alertMetadataString(alert, capacityAlertOriginKey) == capacityAlertOriginForecast {
+			continue
 		}
 
-		if alert.Value <= clearThreshold || alert.Value < threshold.Trigger {
+		clearThreshold := threshold.Clear
+		hasRecoveryBand := clearThreshold > 0 && clearThreshold < threshold.Trigger
+		if (hasRecoveryBand && alert.Value <= clearThreshold) || alert.Value < threshold.Trigger {
 			value := alert.Value
 			publicID, cleared := m.resolveActiveAlertNoLock(trackingKey)
+			clearedAny = clearedAny || cleared
 			diagnostics = append(diagnostics, diagnostic{
 				alertID: alertID, metric: metricType, publicID: publicID, cleared: cleared,
 				value: value, trigger: threshold.Trigger, clear: clearThreshold,
@@ -131,7 +121,7 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 	m.judgeSilentHostAgentsOfGuest(snapshot)
 	if disableAllGuests {
 		log.Debug().Msg("checkGuest: all guest alerts disabled")
-		if cleared := m.suppressGuestAlerts(snapshot.ID); cleared {
+		if cleared := m.suppressGuestAlertsWithOptions(snapshot.ID, false); cleared {
 			m.saveActiveAlertsAsync("all guest alerts disabled")
 		}
 		return
@@ -213,13 +203,20 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 				}
 				m.checkGuestPoweredOffWithThresholdsAndIntentAndTags(guestID, name, node, instanceName, guestType, thresholds, monitorOnly, backupContext, snapshot.Tags)
 			}
-		} else if status != "unknown" {
+		} else if status != "unknown" && status != "prelaunch" {
 			// For paused/suspended, clear powered-off alert. A guest whose
-			// state could not be read has neither stopped nor come back.
+			// state could not be read has neither stopped nor come back, and
+			// neither has one in prelaunch: Proxmox backs up a stopped VM by
+			// starting QEMU without starting the guest.
 			m.clearGuestPoweredOffAlert(guestID, name)
 		}
 
 		m.interruptGuestMetricRuns(guestID, "guest-not-running")
+		if status == "unknown" {
+			// Nobody could read this guest, so nothing shows that its CPU,
+			// memory or disk recovered. Keep the open alerts until it is seen.
+			return
+		}
 		alertsCleared := m.clearGuestMetricAlerts(guestID)
 
 		if alertsCleared > 0 {
@@ -568,15 +565,7 @@ func (m *Manager) checkGuestPoweredOff(guestID, name, node, instanceName, guestT
 	m.mu.RLock()
 	thresholds := m.getGuestThresholds(guestSnapshotFromIdentity(guestID, name, node, instanceName, guestType, "stopped"), guestID)
 	m.mu.RUnlock()
-	m.checkGuestPoweredOffWithThresholds(guestID, name, node, instanceName, guestType, thresholds, monitorOnly)
-}
-
-func (m *Manager) checkGuestPoweredOffWithThresholds(guestID, name, node, instanceName, guestType string, thresholds ThresholdConfig, monitorOnly bool) {
-	m.checkGuestPoweredOffWithThresholdsAndIntent(guestID, name, node, instanceName, guestType, thresholds, monitorOnly, BackupIntentContext{})
-}
-
-func (m *Manager) checkGuestPoweredOffWithThresholdsAndIntent(guestID, name, node, instanceName, guestType string, thresholds ThresholdConfig, monitorOnly bool, backupContext BackupIntentContext) {
-	m.checkGuestPoweredOffWithThresholdsAndIntentAndTags(guestID, name, node, instanceName, guestType, thresholds, monitorOnly, backupContext, nil)
+	m.checkGuestPoweredOffWithThresholdsAndIntentAndTags(guestID, name, node, instanceName, guestType, thresholds, monitorOnly, BackupIntentContext{}, nil)
 }
 
 func (m *Manager) checkGuestPoweredOffWithThresholdsAndIntentAndTags(guestID, name, node, instanceName, guestType string, thresholds ThresholdConfig, monitorOnly bool, backupContext BackupIntentContext, tags []string) {
@@ -725,10 +714,33 @@ func (m *Manager) resolveGuestAlertPolicy(snapshot guestSnapshot) guestAlertPoli
 }
 
 func (m *Manager) resolveGuestAlertPolicyNoLock(snapshot guestSnapshot) guestAlertPolicy {
+	return resolveGuestAlertPolicyWithLists(
+		m.config.IgnoredGuestPrefixes,
+		m.config.GuestTagWhitelist,
+		m.config.GuestTagBlacklist,
+		snapshot,
+	)
+}
+
+func (m *Manager) resolveGuestAlertPolicyWithDraftNoLock(snapshot guestSnapshot, draft *BackupAlertPreviewDraft) guestAlertPolicy {
 	ignoredPrefixes := m.config.IgnoredGuestPrefixes
 	tagWhitelist := m.config.GuestTagWhitelist
 	tagBlacklist := m.config.GuestTagBlacklist
+	if draft != nil {
+		if draft.IgnoredGuestPrefixes != nil {
+			ignoredPrefixes = *draft.IgnoredGuestPrefixes
+		}
+		if draft.GuestTagWhitelist != nil {
+			tagWhitelist = *draft.GuestTagWhitelist
+		}
+		if draft.GuestTagBlacklist != nil {
+			tagBlacklist = *draft.GuestTagBlacklist
+		}
+	}
+	return resolveGuestAlertPolicyWithLists(ignoredPrefixes, tagWhitelist, tagBlacklist, snapshot)
+}
 
+func resolveGuestAlertPolicyWithLists(ignoredPrefixes, tagWhitelist, tagBlacklist []string, snapshot guestSnapshot) guestAlertPolicy {
 	policy := guestAlertPolicy{TagSettings: parsePulseTags(snapshot.Tags)}
 	for _, prefix := range ignoredPrefixes {
 		if prefix != "" && strings.HasPrefix(snapshot.Name, prefix) {
@@ -822,6 +834,33 @@ func applyRelaxedGuestThresholds(cfg ThresholdConfig) ThresholdConfig {
 }
 
 func (m *Manager) suppressGuestAlerts(guestID string) bool {
+	return m.suppressGuestAlertsWithOptions(guestID, true)
+}
+
+func hasGuestIDPrefix(value, guestID string) bool {
+	if guestID == "" || !strings.HasPrefix(value, guestID) {
+		return false
+	}
+	return len(value) == len(guestID) || strings.ContainsRune("-/:", rune(value[len(guestID)]))
+}
+
+func isIndependentGuestTrackingKey(guestID, key string, includeRecovery bool) bool {
+	if !includeRecovery && (strings.Contains(key, "-backup-age") || strings.Contains(key, "/snapshot:")) {
+		return true
+	}
+	if _, subKey, ok := strings.Cut(key, "::"); ok && isIndependentResourcePendingSpec(guestID, subKey) {
+		return true
+	}
+	return strings.Contains(key, string(alertspecs.AlertSpecKindProviderIncident))
+}
+
+func deleteGuestTrackingKeys[V any](entries map[string]V, guestID string, includeRecovery bool) {
+	maps.DeleteFunc(entries, func(key string, _ V) bool {
+		return hasGuestIDPrefix(key, guestID) && !isIndependentGuestTrackingKey(guestID, key, includeRecovery)
+	})
+}
+
+func (m *Manager) suppressGuestAlertsWithOptions(guestID string, includeRecovery bool) bool {
 	var clears alertClearDiagnostics
 	m.mu.Lock()
 	defer func() {
@@ -832,12 +871,12 @@ func (m *Manager) suppressGuestAlerts(guestID string) bool {
 	cleared := false
 
 	for storageKey, alert := range m.activeAlerts {
-		alertID := effectiveAlertID(alert, storageKey)
-		trackingKey := canonicalTrackingKeyForAlert(alert)
-		if alert == nil {
+		if alert == nil || (isIndependentResourceAlert(alert) && (!includeRecovery || (alert.Type != "backup-age" && alert.Type != "snapshot-age"))) {
 			continue
 		}
-		if alert.ResourceID == guestID || strings.HasPrefix(alert.ResourceID, guestID+"/") || strings.HasPrefix(alertID, guestID) ||
+		alertID := effectiveAlertID(alert, storageKey)
+		trackingKey := canonicalTrackingKeyForAlert(alert)
+		if alert.ResourceID == guestID || strings.HasPrefix(alert.ResourceID, guestID+"/") || hasGuestIDPrefix(alertID, guestID) ||
 			guestAlertBelongsToGuest(alert.ResourceID, guestID) {
 			clears.resolveNoLock(m, alertID)
 			delete(m.recentAlerts, trackingKey)
@@ -847,35 +886,31 @@ func (m *Manager) suppressGuestAlerts(guestID string) bool {
 		}
 	}
 
-	pendingDiskResources := make(map[string]struct{})
 	if m.core != nil {
-		m.core.DropPendingForResource(guestID)
+		dropGuestPending := func(resourceID string) {
+			m.core.DropPendingForResourceMatching(resourceID, func(subKey string) bool {
+				if isIndependentResourcePendingSpec(resourceID, subKey) {
+					return false
+				}
+				return includeRecovery || (subKey != resourceID+"-backup-age" && !strings.Contains(subKey, "/snapshot:"))
+			})
+		}
+		dropGuestPending(guestID)
 		for _, rid := range m.core.PendingResourceIDs() {
-			if strings.HasPrefix(rid, guestID+"-disk-") || guestDiskAlertBelongsToGuest(rid, guestID) {
-				pendingDiskResources[rid] = struct{}{}
+			if strings.HasPrefix(rid, guestID+"-disk-") || guestDiskAlertBelongsToGuest(rid, guestID) ||
+				(includeRecovery && strings.HasPrefix(rid, guestID+"/snapshot:")) {
+				dropGuestPending(rid)
 			}
 		}
-		for rid := range pendingDiskResources {
-			m.core.DropPendingForResource(rid)
-		}
 	}
-	for key := range m.recentAlerts {
-		if strings.HasPrefix(key, guestID) {
-			delete(m.recentAlerts, key)
-		}
-	}
-	for key := range m.suppressedUntil {
-		if strings.HasPrefix(key, guestID) {
-			delete(m.suppressedUntil, key)
-		}
-	}
-	for key := range m.alertRateLimit {
-		if strings.HasPrefix(key, guestID) {
-			delete(m.alertRateLimit, key)
-		}
-	}
+	deleteGuestTrackingKeys(m.recentAlerts, guestID, includeRecovery)
+	deleteGuestTrackingKeys(m.suppressedUntil, guestID, includeRecovery)
+	deleteGuestTrackingKeys(m.alertRateLimit, guestID, includeRecovery)
 
 	for key, pending := range m.intentPending {
+		if pending.Signal == string(AlertIntentSignalAvailability) {
+			continue
+		}
 		if pending.ResourceID == guestID ||
 			strings.HasPrefix(pending.ResourceID, guestID+"/") ||
 			strings.HasPrefix(pending.ResourceID, guestID+"-disk-") ||

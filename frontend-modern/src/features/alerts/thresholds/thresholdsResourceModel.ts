@@ -2,8 +2,15 @@ import { unwrap } from 'solid-js/store';
 import { getPreferredResourceHostname } from '@/utils/resourceIdentity';
 
 import type { Resource } from '@/types/resource';
+import {
+  getActionableAgentIdFromResource,
+  hasPulseAgentSourceEvidence,
+  isPulseAgentPlatformResource,
+} from '@/utils/agentResources';
 import { getAgentDiscoveryResourceId } from '@/utils/discoveryTarget';
+import { hostDiskOverrideResourceId } from '@/utils/resourceThresholds';
 import { getAlertResourceDisplayLabel } from '@/features/alerts/helpers';
+import { hostScopedOverrideId } from '../alertOverridesModel';
 import {
   buildDockerHostIdentities,
   getDockerHostRowName,
@@ -60,6 +67,21 @@ export const matchesThresholdResourceSearch = (
   ].some((value) => value?.toLowerCase().includes(search));
 };
 
+/** The groups with only the rows a search matches; a group left empty is dropped. */
+export const filterThresholdGroups = (
+  groups: Record<string, TableResource[]>,
+  search: string,
+  matches: (row: TableResource) => boolean,
+): Record<string, TableResource[]> => {
+  if (!search) return groups;
+  const filtered: Record<string, TableResource[]> = {};
+  Object.entries(groups).forEach(([key, rows]) => {
+    const matching = rows.filter(matches);
+    if (matching.length > 0) filtered[key] = matching;
+  });
+  return filtered;
+};
+
 export const createOverridesMap = (overrides: Override[] | undefined) =>
   new Map((overrides ?? []).map((override) => [override.id, override]));
 
@@ -95,11 +117,54 @@ export function hostOverrideIdCandidates(resource: Resource): string[] {
 export const hostActionId = (resource: Resource): string =>
   hostOverrideIdCandidates(resource)[0] || resource.id;
 
+const machineHostId = (resource: Resource) =>
+  getActionableAgentIdFromResource(resource) || resource.id;
+
+// Discovery also targets API-only hosts by hostname, and native appliances
+// can supply AgentData for metrics. Neither means a Pulse agent checks limits.
+// Keep the original facets for disk and sensor inventory.
+export function thresholdMachines(resources: readonly Resource[]) {
+  const machines = new Map<string, Resource>();
+  for (const resource of resources) {
+    if (!hasPulseAgentSourceEvidence(resource) && (resource.sourceType || resource.sources?.length))
+      continue;
+    const key = hostScopedOverrideId(machineHostId(resource));
+    if (!machines.has(key) || isPulseAgentPlatformResource(resource)) machines.set(key, resource);
+  }
+  return [...machines.values()];
+}
+
+// A linked resource's registry key belongs to its platform. It can supply
+// fallback limits, but saving a Machine must not rewrite or delete it.
+export function machineOverrideIdentity(resource: Resource) {
+  const hostId = machineHostId(resource);
+  const storageId = hostScopedOverrideId(hostId);
+  const platformOwned =
+    resource.type === 'pbs' ||
+    resource.type === 'pmg' ||
+    Boolean(resource.proxmox || resource.truenas || resource.vmware) ||
+    (resource.platformType && resource.platformType !== 'agent');
+  const id = platformOwned && hostId === resource.id ? storageId : hostId;
+  const legacyId = platformOwned ? undefined : resource.id;
+  return {
+    id,
+    overrideStorageId: storageId,
+    overrideIdCandidates: uniqueIds(
+      storageId,
+      id,
+      legacyId && hostScopedOverrideId(legacyId),
+      legacyId,
+    ),
+  };
+}
+
 // Single implementation shared with the overrides projection so the lookup
 // chain (stable name key first, legacy ID forms trailing) cannot drift.
 export {
   dockerContainerOverrideIdCandidates,
   dockerHostOverrideIdCandidates,
+  dockerHostScopedOverrideId,
+  dockerHostScopedOverrideIdCandidates,
 } from '../alertOverridesModel';
 
 export const findOverrideByCandidates = (
@@ -301,27 +366,8 @@ export function buildAgentHeaderMeta(agent: Resource, qualifiers: ReadonlyMap<st
   return { headerMeta, keys };
 }
 
-export const agentDiskResourceId = (
-  agentId: string,
-  mountpoint: string,
-  device?: string,
-): string => {
-  let label = (mountpoint?.trim() || device?.trim() || 'disk').toLowerCase();
-  label = label
-    .replace(/[^a-z0-9]/g, '-')
-    .replace(/-{2,}/g, '-')
-    .replace(/^-|-$/g, '');
-  if (!label) label = 'unknown';
-  return `agent:${agentId}/disk:${label}`;
-};
-
-// The resource ID a machine's own alerts are raised on (internal/alerts host.go
-// hostResourceID). Its threshold row and override are keyed on the bare host ID.
-export const agentAlertResourceId = (hostId: string): string => {
-  const trimmed = hostId.trim();
-  if (trimmed.startsWith('agent:')) return trimmed;
-  return `agent:${trimmed || 'unknown'}`;
-};
+export const agentDiskResourceId = (agentId: string, mountpoint: string, device?: string): string =>
+  hostDiskOverrideResourceId(agentId, { mountpoint, device });
 
 interface ActiveMetricAlertIndex {
   /** Metrics with an open alert, by the resource ID the alert was raised on. */

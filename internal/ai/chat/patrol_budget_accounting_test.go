@@ -306,3 +306,49 @@ func TestExecutePatrolStream_SeparatesOpenAICachedInput(t *testing.T) {
 		t.Fatalf("ledger = %d tokens $%f, want 40500 tokens $%f", totals.TotalTokens, totals.EstimatedUSD, want)
 	}
 }
+
+// A native Gemini Patrol run that requests a deprecated alias (or future alias)
+// records the serving modelVersion from the SSE response, prices it at the
+// serving model's rates without fabricating cache-write tokens, and enforces
+// the mid-run budget boundary against that spend.
+func TestExecutePatrolStream_GeminiModelVersionAndBudget(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"All clear\"}]},\"finishReason\":\"STOP\"}],\"modelVersion\":\"models/gemini-4-carbon\",\"usageMetadata\":{\"promptTokenCount\":500000,\"cachedContentTokenCount\":250000,\"candidatesTokenCount\":10000,\"thoughtsTokenCount\":15000}}\n\n"))
+	}))
+	defer server.Close()
+	store, err := NewSessionStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewSessionStore: %v", err)
+	}
+	costStore := cost.NewStore(30)
+	service := &Service{
+		started: true, sessions: store, costStore: costStore,
+		executor: tools.NewPulseToolExecutor(tools.ExecutorConfig{}),
+		cfg:      &config.AIConfig{PatrolModel: "gemini:gemini-4-unlisted-alias"},
+		providerFactory: func(string) (providers.StreamingProvider, error) {
+			return providers.NewGeminiClient("key", "gemini-4-unlisted-alias", server.URL, 5*time.Second), nil
+		},
+	}
+	resp, err := service.ExecutePatrolStream(context.Background(), PatrolRequest{Prompt: "check fleet", MaxTurns: 1}, func(StreamEvent) {})
+	if err != nil {
+		t.Fatalf("ExecutePatrolStream: %v", err)
+	}
+	if resp.InputTokens != 250000 || resp.CacheReadInputTokens != 250000 || resp.CacheCreationInputTokens != 0 || resp.OutputTokens != 25000 {
+		t.Fatalf("unexpected usage buckets: %+v", resp)
+	}
+	events := costStore.ListEvents(30)
+	if len(events) != 1 || events[0].RequestModel != "gemini:gemini-4-unlisted-alias" || events[0].ResponseModel != "gemini-4-carbon" {
+		t.Fatalf("expected saved usage event to retain request and serving modelVersion, got %+v", events)
+	}
+	summary := costStore.GetSummary(30)
+	// Carbon: 0.25M * $4.00 + 0.25M * $0.20 + 0.025M * $20.00 = $1.00 + $0.05 + $0.50 = $1.55.
+	wantUSD := 1.55
+	if !summary.Totals.PricingKnown || math.Abs(summary.Totals.EstimatedUSD-wantUSD) > 1e-9 {
+		t.Fatalf("summary totals = %+v, want known $%.2f", summary.Totals, wantUSD)
+	}
+	if len(summary.ProviderModels) != 1 || summary.ProviderModels[0].Provider != "gemini" || summary.ProviderModels[0].Model != "gemini-4-carbon" {
+		t.Fatalf("expected resolved model gemini-4-carbon, got %+v", summary.ProviderModels)
+	}
+}

@@ -8,7 +8,6 @@ import {
   acknowledgePatrolAttention,
   getPatrolAttention,
   getPatrolAttentionDetail,
-  getPatrolAttentionEvidence,
   getPatrolAttentionSummary,
   getPatrolWorkReceipts,
   planPatrolAttentionAction,
@@ -55,11 +54,6 @@ describe('Patrol attention API', () => {
 
     await getPatrolAttentionDetail('record/one');
     expect(fetchMock).toHaveBeenLastCalledWith('/api/ai/patrol/attention/record%2Fone');
-
-    await getPatrolAttentionEvidence('record/one', 'evidence/two');
-    expect(fetchMock).toHaveBeenLastCalledWith(
-      '/api/ai/patrol/attention/record%2Fone/evidence/evidence%2Ftwo',
-    );
   });
 
   it('uses the server-filtered verified work receipt projection', async () => {

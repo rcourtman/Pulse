@@ -155,9 +155,9 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
     def test_recovery_distinguishes_new_settings_from_retained_work(self):
         recovery = " ".join(section("Recover retained delivery failures", 4).split())
         for boundary in ("settings saved when they were queued", "does not replace that saved configuration",
-                         "all retained terminal failures", "not just the destination you tested",
-                         "old endpoint or credential", "disable it", "original settings remain appropriate",
-                         "leave the failures retained", "do not use a batch retry to test a settings edit"):
+                         "all stopped deliveries", "Filters do not limit either action.",
+                         "old endpoint or credential", "disable it", "Use it only if the original settings still apply",
+                         "leave the failures in place", "Never use Retry to test a settings change"):
             self.assertIn(boundary, recovery)
         # The connected queue regression exercises these distinctions with real
         # retained HTTP failures/restart/retry, not a source-text mock.
@@ -273,8 +273,8 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
         raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text()
         self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text())
         retry_section = " ".join(
-            raw_guide.split("**Retries and retained failures.**", 1)[1]
-            .split("**Correlation header.**", 1)[0]
+            raw_guide.split("### Retries and retained failures", 1)[1]
+            .split("### Correlation and signatures", 1)[0]
             .split()
         )
         self.assertNotIn("Can retry within the saved budget", retry_section)
@@ -337,8 +337,8 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
         raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
         self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text(encoding="utf-8"))
         retry_section = " ".join(
-            raw_guide.split("**Retries and retained failures.**", 1)[1]
-            .split("**Correlation header.**", 1)[0]
+            raw_guide.split("### Retries and retained failures", 1)[1]
+            .split("### Correlation and signatures", 1)[0]
             .split()
         )
         for phrase in (
@@ -364,8 +364,8 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
         raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
         self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text(encoding="utf-8"))
         retry_section = " ".join(
-            raw_guide.split("**Retries and retained failures.**", 1)[1]
-            .split("**Correlation header.**", 1)[0]
+            raw_guide.split("### Retries and retained failures", 1)[1]
+            .split("### Correlation and signatures", 1)[0]
             .split()
         )
         for phrase in (
@@ -383,7 +383,7 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             "plain-language suppression and held-notification reasons (also shown in **Alerts → Overview**)",
             "one-click **Open** jump button to the affected tab and card",
             "Thresholds and schedule were saved, but notification destinations failed to save",
-            "carry a **Not retried** tag next to their count in **Failure causes (last 7 days)**",
+            "A **Not retried** row means Pulse stopped after one attempt.",
             "ALERTING.md#read-delivery-health-and-status-banners",
             "Some TrueNAS ... collections failed.",
             "Some TrueNAS ... readings are stale.",
@@ -407,16 +407,18 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             ("Alerts.tsx", alerts_tsx, "canAccessAlertConfiguration"),
             ("OverviewTab.tsx", overview_tsx, "sessionCanReadNotificationHealth"),
             ("AlertDeliveryHealthCard.tsx", health_card_tsx, "sessionCanManageNotificationQueue"),
-            ("alertDestinationsPresentation.ts", presentation_ts, "administrator with notification settings access"),
+            ("alertDestinationsPresentation.ts", presentation_ts, "Ask an administrator to check delivery activity."),
         ):
             with self.subTest(source=source_name, marker=marker):
                 self.assertIn(marker, content)
 
         prose = " ".join(DOC.read_text(encoding="utf-8").split())
         for expected in (
-            "Because the persistent notification queue is instance-shared, **Retry retained deliveries** and **Dismiss retained failures** require an instance-administrator session (or an API token with `settings:write` or `*`) and are hidden in read-only sessions",
+            "The queue is shared across the instance.",
+            "Both actions require an instance administrator or an API token with `settings:write` or `*`.",
+            "Read-only sessions hide both actions.",
             "Organization-scoped managers can still inspect delivery health and **Recent delivery activity**",
-            "asking an administrator with notification settings access to review delivery activity",
+            "ask an administrator to check delivery activity.",
             "If you cannot see the **Notifications** tab, your account may not change notification settings",
             "[who can change alert settings](ALERTING.md#read-delivery-health-and-status-banners)",
         ):
@@ -641,8 +643,17 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
         for ui_token, src in (
             ('data-testid="delivery-log-cause-guidance"', delivery_log),
             ('data-testid="delivery-log-destination-filters"', delivery_log),
-            ("Destination:", delivery_log),
-            ("All destinations (${destinationFilterSummary().total})", delivery_log),
+            ('label="Filter delivery attempts by destination"', delivery_log),
+            ("<FormSelect", delivery_log),
+            ("prioritizeFailures={reviewingActivity() || state.deliveryNeedsAttention()}", destinations_tab),
+            # AlertDeliveryLogCard.test.tsx checks ordering and the default
+            # selection. Keep the guide tied to the labels on both layouts.
+            ("all: 'All'", delivery_log),
+            ("problems: 'Failures & retries'", delivery_log),
+            ("filterLabel('problems', 'Failures')", delivery_log),
+            ("return counted(label, categoryCounts()[id])", delivery_log),
+            ("known ? `${label} (${count})` : label", delivery_log),
+            ("counted('All destinations', destinationFilterSummary().total)", delivery_log),
             ("filterLabel: 'Removed webhook'", delivery_log),
             ('data-testid="delivery-log-destination-state"', delivery_log),
             ("destination().status === 'removed' ? 'Removed' : 'Disabled'", delivery_log),
@@ -658,7 +669,13 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
         recovery = " ".join(section("Recover retained delivery failures", 4).split())
         for phrase in (
             "Authentication, configuration, rejected, and TLS failures stop automatic retries as soon as they are classified, even with attempts left.",
-            "A terminal failure can therefore appear without exhausting the retry budget, and waiting alone will not resend it.",
+            "Pulse is still trying deliveries marked **Retrying**.",
+            "**Failures & retries** (**Failures** on phones) puts current failures first.",
+            "Use **All** for the full history, newest first",
+            "**Technical details** holds the error and any repeated advice.",
+            "Open **Delivery details** for counts, retention and the causes that stop retries.",
+            "Filters do not limit either action.",
+            "Other retries continue and the warning stays open",
             "Failed rows for existing destinations include **Open settings**.",
             "**Disabled** and **Removed** badges mark destinations that are turned off or deleted.",
         ):

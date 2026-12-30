@@ -20,6 +20,12 @@
 
 ## Purpose
 
+### Update evidence names a failed package refresh (26 December 2026)
+
+`refresh_failed` is an unavailable update check with its own wording. It never
+reads as "No pending updates". The help names which Proxmox versions need
+Sys.Modify and which accept Sys.Audit.
+
 ### Titles stand out by size and place, not heavy black type (25 December 2026)
 
 Titles, headings and the names that act as them use medium weight and the
@@ -79,6 +85,10 @@ responses must not fall through to a green currency claim. The update store
 persists the additive fields, refreshes preparing results after five minutes,
 and refreshes legacy negative cache instead of treating it as verified.
 An existing installable offer can coexist with a newer preparing version.
+A preview that is newer than the latest stable release reads as ahead of
+stable, never as up to date: the panel names the latest stable version and, on
+the Stable channel, says when Stable will next offer an update. It does not
+offer a downgrade.
 The current source must be exercised at desktop, intermediate and phone widths,
 including manual checks, reload, preparation-to-ready and error transitions,
 keyboard focus and disabled/loading states. The panel, store and shared
@@ -86,8 +96,11 @@ presentation tests own these transitions; the browser receipt binds final bytes.
 
 ### Shared delivery warnings distinguish unavailable status from retained failures
 
-`AlertDeliveryHealthCard` keeps review and refresh available when notification
-queue status cannot be verified. It shows retry and dismiss controls for fresh known terminal failures,
+The Overview card offers review and refresh when queue status is unavailable.
+On Notifications, the single refresh in Recent delivery activity also reloads
+the warning. The retry and dismiss controls keep their full accessible names
+and use short visible labels. Each confirmation states the total affected.
+The shared card shows queue actions for fresh known terminal failures,
 including alongside unavailable local settlement. A failed follow-up read hides
 stale actions without retracting the accepted mutation. The same card serves Overview and Notifications; its transition and
 destination editing tests preserve drafts and restore actions after a fresh read.
@@ -450,8 +463,9 @@ input and cross-view retention without additional provider reads.
 Native summary disclosure and scope buttons retain their existing keydown-owned
 Space action. They cancel the corresponding keyup default as well: mobile
 Chromium can otherwise synthesize a second click and undo the activation.
-Enter, Escape, pointer actions, expanded/pressed semantics and focus ownership
-stay unchanged. Normal-suite `SummaryRowActionButton.test.tsx` checks both button
+Enter, pointer actions and expanded/pressed semantics stay unchanged.
+Scope buttons retain their Escape preview clearing and blur behavior.
+Normal-suite `SummaryRowActionButton.test.tsx` checks both button
 kinds and that Enter keyup is not suppressed. Browser proof must exercise actual
 App disclosure Space/Enter, touch and focus at desktop and narrow widths.
 
@@ -1008,18 +1022,20 @@ This is not a live IdP fetch, provider save, native sign-in or #3038 acceptance.
 The provider editor scrolls its fields independently of its header and recovery
 footer. Save refusals, metadata-preview errors and clipboard outcomes stay in
 that active dialog, with live alert/status semantics; connection tests use the
-existing inline result. They do not rely on the intentionally inert background
-notification portal. Copy confirms success only after clipboard completion and
+existing inline result. They do not rely on the notification portal. Copy confirms success only after clipboard completion and
 otherwise offers manual copying. The full callback URL wraps at narrow widths.
 Save/Cancel stay reachable, and a pending save neither repeats nor dismisses.
 Only success-confirmation-only toast stacks lower below the modal backdrop while
 a blocking dialog is open. Any error, warning or info toast keeps the whole stack
 at its ordinary foreground layer, including when added alongside a retained
 success: existing delete, assignment and role dialogs still depend on those
-notifications while remaining open. Toasts are not unmounted or made interactive
-through the modal. Shared modal focus trapping, inertness and restoration remain
-unchanged. The SSO header and footer are non-scrolling flex siblings of the
-scrollable fields; the header needs no sticky positioning.
+notifications while remaining open. The toast portal is the one body child a
+dialog does not make inert (`DIALOG_COMPANION_ATTRIBUTE`): an inert toast is not
+announced, and a press on its Dismiss button falls through to the backdrop and
+closes the dialog with any unsaved edits. Shared modal focus trapping, inertness
+of every other surface and restoration remain unchanged. The SSO header and
+footer are non-scrolling flex siblings of the scrollable fields; the header
+needs no sticky positioning.
 
 Allowed Groups are comma- or newline-separated exact IdP group names, preserving
 spaces through details → edit → no-op/mapping-only save for OIDC and SAML. This
@@ -1493,10 +1509,12 @@ threshold alert through `features/alerts/metricAlertPresentation.ts`
 guesses or the breach message. `useAlertHistoryState` exposes its active-alert
 accessor so the incident panel matches its open occurrence to the live alert
 without a second store read, and the panel reads `useRelativeTimeNow` so a
-reading that stops updating turns stale on screen. From the `sm` breakpoint the
-card's left column (status icon and text) keeps a 16rem floor and the text
-breaks long words, so the action buttons wrap instead of squeezing the reading
-to its longest word beside them.
+reading that stops updating turns stale on screen.
+`getAlertOverviewCardPresentation` keeps the resource name on one line in
+the compact row. Opening the row or timeline lets the name wrap, even for
+a long identifier without spaces. Links and plain names use the same rule.
+On phones the open row puts the age and Acknowledge below the full name
+and reading. The Snooze dialog wraps the name too.
 
 ### History rows read held alerts through the same helper — issue #2068
 
@@ -3140,7 +3158,9 @@ events, but each row retains its owning outcome vocabulary and evidence
 tooltip. At narrow widths, resource, reason, and relative-time fields wrap or
 truncate inside the card without creating page-level horizontal overflow, and
 the shared refresh action remains independently usable while the bounded list
-scrolls.
+scrolls. Every hold keeps its badge, resource, reason and time. The first
+row of a run shows the shared explanation. Filtering or refreshing chooses
+that row again from the visible events.
 The legacy pricing handoff page may also route its visible redirect title and
 manual-link copy through the catalog, but `Pulse Account`, route paths, feature
 keys, query parameters, public URLs, and purchase-return state remain
@@ -5598,6 +5618,13 @@ production table, router and styles; it does not qualify full-app scrolling.
 35. Keep alert-history feature composition on the current owned state contract.
     `frontend-modern/src/features/alerts/tabs/HistoryTab.tsx` must react to the
     shared `alertData()` history state instead of reviving deleted aliases.
+    History uses the shared live alert status for both direct visits and
+    notification links. While the first check runs, show one loading state.
+    If it fails, offer one live retry and keep saved rows available without
+    claiming a recovery, an empty history or a complete count.
+    `AlertHistoryDuration` gives cards and table rows the same reading and
+    subscribes to the clock only for a live row. Screen readers can still
+    identify an unknown duration without a second visible status label.
     Unified-resource resolution reaches
     `frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx`
     through the history state rather than a prop chain: `useAlertHistoryState`
@@ -5773,6 +5800,9 @@ not a detached element reference. Browser proof covers desktop and
 390-pixel mobile layouts, reduced motion, screen-reader names, exactly one run
 request, and focus restoration for both confirmed and contradicted
 verification.
+While an action runs, `ActionReviewDialog` shows the agent's latest step and how
+long ago it was reported in one line under its header. The step alone is the
+live region, so the ticking age is not announced.
 
 41. Keep the Patrol model-readiness panel on the canonical AI settings state
     and shared model-selection surface. The panel must render connectivity,
@@ -5822,9 +5852,27 @@ resolves late` in
 
 ## Current State
 
+`FeatureGateSection` forwards an optional action handler through
+`UpgradeButtonLink`. Roles, Users, Audit Log, Audit Webhooks and Agent Profiles
+record the intended return only when the user follows their action. Plans
+uses the existing disclosure for key entry and focuses the activation summary
+after a successful application. The link remains an ordinary local route.
+Coverage includes `RBACPaywallPanels.test.tsx` and `ProLicensePanel.test.tsx`.
+
+### Set up with your own AI (27 December 2026)
+
+External agents shows `AISetupPanel` above the MCP setup where
+`isFeatureAvailable('aiSetup')` is true: at stage `preview`, that is alpha and beta builds
+and not stable ones. It adds no tab. The first-system page
+links to it at `AI_SETUP_PATH`, for people who may manage API access. The prompt
+comes from `buildAISetupPrompt`. The install guide leaves it out until a stable
+release has setup keys, because people on older versions read the same guide.
+
 The command palette offers Software updates only where `isFeatureAvailable('softwareUpdates')` shows the page. `ActionReviewDialog` takes an optional `confirmLabel`. With it, one press approves and runs the reviewed plan, and the label names what will happen. Without it, approving and running stay separate steps.
 
 `stores/patrolUpdates.ts` is the one source for what Patrol decided about an update. Software updates and the Docker table read it, so they share a request, and it asks only where somebody has an update schedule. `features/patrol/patrolUpdateHold.ts` owns the wording. While Patrol holds back, checks or has stopped an update, the page says why and links to Patrol, and its install button is secondary. The button stays available, because installing by hand is the person's own decision.
+
+Software updates shows a **Progress** table while there is an update to follow. `features/softwareUpdates/updateProgress.ts` builds one row per container or machine from two reads: Patrol's schedules (`stores/patrolUpdates.ts`) and the updates people started (`stores/updateActions.ts`, only with permission to approve actions). On the Docker, Proxmox and Machines pages the table follows only what that page lists. It shows only states Pulse has on record and never a percentage. Running and failed rows are always listed; waiting and done ones are shortened to five each. Both stores ask every 5 seconds while something installs and return to once a minute when nothing does, through `stores/refreshWhileVisible.ts`. Summary has one line from `recentlyUpdated` for what Pulse updated today or yesterday. It counts only installs that succeeded and that Patrol has finished checking, counts failures apart, and is absent otherwise. Proof: `updateProgress.test.ts`, `SoftwareUpdates.test.tsx`, `SummarySurface.test.tsx`, `patrolUpdates.test.tsx`, `updateActions.test.tsx`.
 
 When a package report has `needsRepair`, Software updates files the machine under **Couldn’t check** with the repair commands, whatever its count, and offers no install. A missing `needsRepair` says nothing about the package manager's health.
 
@@ -7650,6 +7698,14 @@ When focused detail content is removed, `InlineDetailTableRow` restores focus
 to its current `aria-controls` disclosure with `preventScroll`; live refresh,
 collapse, and row replacement must not move the surrounding application
 viewport merely to reveal that control.
+An expanded inline resource row owns plain Escape from its disclosure,
+detail content or closed Actions menu trigger. Close only that row and keep
+focus on its disclosure. A nested editor, menu or dialog takes its own Escape
+first. A handled Escape must not also clear another row or reveal kiosk
+navigation. When a whole-row click opens the detail and leaves focus on main,
+`SummaryRowActionButton` focuses the disclosure without scrolling. A row
+that reappears on refresh must leave focus alone. `InlineDetailTableRow.test.tsx`
+covers this order and focus return.
 The detail cell spans the summary row's visible cells, and `InlineDetailTableRow`
 re-measures that span while the row stays open: whenever summary cells are
 added, removed, or hidden (a column picker toggle, or a data-driven column
@@ -8422,6 +8478,25 @@ top-level settings shell, while
 `frontend-modern/src/utils/updatesPresentation.ts` own the
 deployment-specific install guide, copy-command block, and update-channel/install
 model data plus customer-facing update status/action copy.
+
+For a Docker installation with data in the writable layer or in memory,
+the shared readiness panel shows recovery steps and a link to the
+Docker data procedure in the shipped guide. The banner and Settings
+withhold image replacement instructions for both editions. Without a
+plan, Settings offers no replacement commands. Only automatic plans
+with successful checks may say Update Ready. With a safe Community
+plan it presents the server's configured pull command and deployment
+guidance. It never assumes a container name, registry or Compose scope.
+For manual, systemd and Proxmox installations, show the action supported
+by the plan. Link to the signed manual procedure when needed. A blocked
+plan offers no installation commands. Explanatory steps are plain text.
+
+`frontend-modern/src/stores/updatePlan.ts` shares a pending plan read
+between the banner and Settings for the same update check. A new check
+can change the plan even for the same version. Discard a late answer
+for an earlier offer and close any confirmation tied to that plan.
+Retry after a failed read must request fresh checks.
+
 `updatesSettingsModel.ts` also exports `getBrokerRegistryLoginPrompt` so
 Plans & Billing's Docker Pro runtime switch card reuses the exact same
 password-free registry login sanitizer without duplicating command parsing.
@@ -9105,7 +9180,15 @@ not a substitute for either API identity field.
 The shared `IncidentTimelinePanel` consumes loading, error, timeline, draft,
 and save state as accessors so an asynchronous result remains reactive across
 Overview, desktop History, and mobile History instead of freezing the values
-present when the panel first expands.
+present when the panel first expands. The panel announces a failed read beside
+Retry. The shared state logs the error and marks the affected row without
+posting a second message that could outlive the failure. Timeline and
+Resource incidents use one `IncidentRefreshButton` for both Refresh and
+Retry. It stays focused while a request runs and ignores repeat activation.
+Earlier events remain available even when the next read fails.
+`useAlertIncidentTimelineState.test.tsx` and `OverviewTab.timelineerror.test.tsx`
+cover failure and recovery.
+
 Overview alert runtime now follows that same shell-versus-runtime split. The
 shell stays in `frontend-modern/src/features/alerts/OverviewTab.tsx`, while
 `frontend-modern/src/features/alerts/useAlertOverviewState.ts` owns derived
@@ -9399,6 +9482,10 @@ Assistant, and capability-API usage counters are allowed, while hostnames,
 credentials, infrastructure identifiers, URLs, paths, locale, browser events,
 prompts, chat messages, command text, action output, token values, and personal
 information are not.
+The full field list may sit behind that line's help button, but the line that
+stays visible must itself say that Pulse sends usage data, that a rotating
+install ID is part of it, how long it is kept, what is never included, and that
+the switch beside it turns it off. The privacy document link stays visible too.
 That same docs-link boundary also governs local legal docs surfaced from the
 settings shell: shared settings surfaces such as
 `AIRuntimeControlsSection.tsx` must route Terms-of-Service links through the
@@ -10327,16 +10414,27 @@ plain-language labels from `alertDestinationsPresentation` rather than queue
 vocabulary. Current failures pair an emphasized cause with a short next step.
 Apprise rows identify the server or command and timeout for connection
 problems. A service error calls out possible delivery to some targets.
-Neither explanation requires opening the diagnostic disclosure.
-A later send or cancellation takes precedence over stale instructions, with
-the earlier cause still readable. Technical details use native disclosure
+The first relevant attempt shows its instruction. An identical instruction on
+the next row moves into its native diagnostic disclosure. Filtering makes
+the first visible correction readable again. Keep the sent and test-message
+caveats in the log summary and the retention windows inside the disclosure.
+One compact `FormSelect` presents the destinations and their counts. Its
+accessible label stays constant as options change. The overview and
+notifications headers omit generic instructions in every locale.
+A later send or cancellation takes precedence over stale instructions.
+Failures & retries puts current failures first and keeps past attempts
+below them. All keeps the original time order. When only the order differs,
+label the options Newest first and Active first. Technical details use native disclosure
 and wrap long diagnostics. Batch toggles own distinct controls per attempt.
 Entry rows wrap without horizontal overflow at mobile widths. The unavailable state is a
 `role="alert"` message distinct from the empty state, because "cannot read
 the log" and "no attempts" mean opposite things to someone deciding whether
-to trust their alerting. The card renders immediately after the delivery-health
-warning and recovery controls, and the Overview warning uses the shared
-`ButtonLink` primitive to navigate to the Notifications route. Attempt and
+to trust their alerting. The Notifications tab places the card after the
+delivery warning and recovery controls. The Overview warning uses the shared
+`ButtonLink` primitive. Following either review link from Overview puts the
+named delivery activity region first and moves focus to it. Its heading stays
+in view as status arrives, and Tab moves to Refresh. A status refresh
+leaves focus with the user, including in an unfinished editor. Attempt and
 held-event rows use semantic `time` elements with visible absolute local
 timestamps for timeline correlation and retain relative time only as hover
 context. The explanatory copy names the seven-day completed and 30-day
@@ -10380,6 +10478,13 @@ its privacy and current-state boundary—but it must not redefine the policy.
 Alert feature state owns persistence and entitlement gating; the primitive
 owns presentation only. `alertDestinationsPresentation.test.ts` pins the
 shared vocabulary and the distinct mobile guidance.
+
+The shared selector takes the current severity and attaches the matching
+description through `FormSelect`. Reuse the choices as labels. Avoid listing
+them again below the control. The warning-only exclusion follows that
+selection. The mobile description stays independent. Enabled email and
+Apprise forms use their field labels. A disabled destination has a single
+explanation beside Show settings.
 
 ### Switched-off destinations collapse to one line
 
@@ -10796,6 +10901,11 @@ of private RBAC implementation and hosted probation acceptance.
 
 ### Alert history clear/read ordering
 
+Only the Clear All History button belongs on the ordinary page. Its inline
+confirmation names the permanent effect and focuses Cancel. The warning
+describes the confirmation group for screen readers. A pending deletion
+disables both buttons.
+
 A successful history clear invalidates reads started before its completion and
 settles their loading state, so delayed responses cannot repopulate deleted
 history rows. Failed clearing leaves the pending read valid; later range
@@ -10829,13 +10939,22 @@ rule, so no width announces it twice. The overview reuses the same table,
 limited to nodes needing attention and with its own persisted sort slot,
 rather than a summary card.
 
+### Platform notices are one line until opened
+
+- `DisclosureNotice` is a page notice: a one-line headline that opens for the
+  explanation and links. The headline has to make sense by itself.
+- `PlatformNoticeStack` holds every notice above a platform page's data: older
+  agents, offline or stale sources, and Patrol's line. They share one outlined
+  block with a line between each.
+- A storage row shows a short fault such as "Sync failed" or "Pool degraded".
+  The alert's full text is in the opened row and the cell's title.
+
 ### Large platform notices keep the inventory in view
 
 `PlatformOutdatedAgentNotice` is maintenance guidance, not an incident, so it
-renders as one sentence in the info tone: the count, what the update brings,
-a keyboard-operable "Which hosts?" toggle (any count above one) that reveals
-every affected name, and the upgrade link inline in the same line rather than
-on an action row. This keeps the stale-agent notice from pushing the platform
+renders as one info-tone line with the count. Opening it shows what the update
+brings, every affected name and the upgrade link. This keeps the stale-agent
+notice from pushing the platform
 inventory and Storage search below the fold at desktop and phone widths, and
 from competing with real warnings for attention, while preserving every
 affected name on demand. The component test pins collapsed, expanded and collapsed-again
@@ -11552,6 +11671,27 @@ banner beside its amber "Degraded" badge, while outages keep the rose banner.
 No new component, primitive or badge vocabulary is added. The rendered tones are
 pinned in `InfrastructureWorkspace.test.tsx`.
 
+### Short lines first, detail when opened
+
+A page shows the few words needed to act. The longer explanation is one click
+away, never in the row or beside every setting.
+
+- `HelpNote` is the help beside a setting: one short line, and a question mark
+  that opens the rest. The line itself always carries anything a person needs
+  before they choose: what is sent and that it can be turned off, and every
+  warning about security, data loss or cost. A control that names the note uses
+  `helpNoteDescribedBy(id)`, so a screen reader still gets the full text. Inside
+  a disabled fieldset the question mark cannot open, so help there stays short
+  and inline.
+- `SettingsPanelStack` joins related settings panels into one outlined box with
+  a line between them. `SettingsPanel` takes `hideTitle` where the page heading
+  already says the same words.
+- An alert row shows the name, severity, a short reason, the time and its main
+  action. Opening the row replaces a short condition with the full message
+  below the resource name. Leave room for delivery status, history and other
+  actions below it. Rows stay open across data refreshes. The header offers
+  a bulk action when multiple alerts need acknowledgement.
+
 ### Configuration transfers retain their confirmed workspace
 
 Recovery's overview identifies the selected-workspace configuration export as
@@ -12021,7 +12161,9 @@ when its reason changes or the control disappears. An older cleanup cannot
 hide another control's explanation. A caller can keep the card on scroll while the target
 remains in place. The Map checks the same tile and viewport bounds for both
 the card and its second tap. Browser scroll anchoring during a live update
-can change the scroll offset without moving that tile.
+can change the scroll offset without moving that tile. The shared shell wraps
+unbroken names and addresses within the measured card so a long identifier
+stays readable on narrow touch screens.
 `ContainerUpdateBadge.tsx` uses it for a locked or settled
 update. A disabled control's reason must not rest on `title` or hover alone.
 
@@ -12220,6 +12362,15 @@ pending first-ping status, hidden outbound test actions for push checks, and
 mobile-safe wrapping (`min-w-0`, wrapped `curl` snippet) inside the shared
 availability editor dialog.
 
+The Availability page offers no `Test now` for a push check, because Pulse
+cannot call the job. It hides Add check, Test now, Pause and Edit when the
+instance is read-only, as well as from sessions without availability settings
+access. `PUSH_CHECKS.md` is a held guide: the docs page refuses it, and
+`lint:feature-releases` rejects links to it, until the feature is released.
+In the check editor an untouched failure threshold follows the method, whether
+a preset or the Probe field sets it: 1 for push, 2 otherwise. Any other number
+the user typed is kept.
+
 ### Infrastructure Map live traffic toggle and network drawer metrics (27 November 2026)
 
 `InfrastructureMapSurface.tsx` adds a **Live traffic** toolbar toggle using the
@@ -12273,6 +12424,10 @@ sets `pointer-events: none` on `.pulse-map-network-ring` and
 `tests/integration/tests/71-infrastructure-map.spec.ts`, and Playwright browser
 verification.
 
+
+### Infrastructure Map host panel GPU/connections and GPU card header readability (28 December 2026)
+
+A host's `InfrastructureMapDrawer` view adds a `Connections` list above its storage pools and workload search field (scrolling within itself when long, excluding `runsSummary`, formatting structured `MapConnectionNote` entries via `mapConnectionPreview`) and adds the host's GPU reading to the facts line under the title; both are omitted when absent. Beside a GPU label in `infrastructureMapHostDiagram.ts`, a Compact host card writes the OS and GPU on a second line inside the same header height so the host name and OS stay readable, and a Detailed host card widens by the GPU label width where space allows (or shortens `4 guests` to `4` only when the name gains that room). Non-GPU hosts are unchanged. Proof: `InfrastructureMapDrawer.test.tsx`, `infrastructureMapDiagram.test.ts`, and desktop/phone Chromium before/after captures.
 
 ### Infrastructure Map GPU badges, Docker mounts, and passive peer arcs (27 November 2026)
 
@@ -12377,6 +12532,12 @@ name from visible content, and stack their buttons below the text under `sm`.
 
 ### Alert delivery activity destination triage and 44px phone filter touch targets (20 December 2026)
 
+The cause filter and active row use `Delivery unconfirmed` for `unknown`.
+After a successful retry, the original row pairs `Sent later` with
+`Earlier attempt unconfirmed`. Keep the inbox check on active email
+problems and the original error in `Technical details`. This uses the
+existing disclosure, filters and touch targets.
+
 `frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx`, `AlertDeliveryHealthCard.tsx`, `AlertWebhookDestinationsSection.tsx`, `DestinationsTabContent.tsx`, and `frontend-modern/src/components/Alerts/WebhookConfigList.tsx` reuse existing `Card`, `Button`, and `SettingsPanel` primitives while adding destination filtering, fail-closed `Disabled`/`Removed` badges, `Open settings` focus-managed section jumps (`#email-notifications`, `#apprise-notifications`, `#webhook-notifications`, `[data-webhook-id]`), inline filtered-cause guidance when the degraded health card is absent, and `min-h-11 sm:min-h-0` (44px mobile) touch targets on delivery health and activity cause/destination filters. Shared primitives are unchanged; verified by `AlertDeliveryLogCard.test.tsx`, `AlertDeliveryHealthCard.test.tsx`, `DestinationsTab.recoveryediting.test.tsx`, `alertDestinationsPresentation.test.ts`, and comparable desktop/mobile browser captures on `/alerts/notifications`.
 
 ### Delivery rehearsal failure diagnosis, destination jumps, and 44px phone summary targets (20 December 2026)
@@ -12402,6 +12563,20 @@ the panel first, because that would drop the draft before the operator answers.
 
 ### Inline destination test diagnostic banner and 44px phone controls (20 December 2026)
 
+A test has one persistent status or alert beside its button. A second
+announcement in the notification popup would cover the next control on a
+phone and could outlast a corrected test. The heading alone confirms a
+successful webhook or Apprise test. Email adds a prompt to check the inbox.
+Keep the corrective action on a paused or failed test and let people expand
+any technical detail. Restore focus after the busy state and on Dismiss.
+A late response must leave another focused control or a different scroll
+position alone.
+
+The alert settings Save bar measures its overlap with the app scroll area.
+The scroll area reserves the larger of that inset and the mobile navigation
+height. Remove the inset when the bar closes so subsequent focus and
+scroll targets use the available space.
+
 `frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx`, `EmailProviderSelect.tsx`, `WebhookConfig*.tsx`, `useWebhookConfigState.ts`, and `frontend-modern/src/features/alerts/{AlertAppriseDestinationsSection,AlertEmailDestinationsSection,AlertWebhookDestinationsSection,tabs/DestinationsTabContent,useAlertDestinationsTabState,useAlertWebhookDestinationsState}.ts(x)` compose semantic alert/status banners (`role="alert"` / `role="status"`), server-authoritative failure-category and `Not retried` badges, collapsible `Technical details` `<details>` blocks, and `Dismiss` buttons with `min-h-11 sm:min-h-0` (44px mobile) touch targets and `0px` horizontal overflow on desktop and `390px` phone viewports. Shared primitives are unchanged; verified by `AlertDestinationTestResultBanner.test.tsx`, `WebhookConfig.test.tsx`, `useAlertDestinationsTabState.test.tsx`, `useAlertWebhookDestinationsState.test.tsx`, and comparable before/after desktop/phone Chromium captures on `/alerts/notifications`.
 
 ### Proxmox Backups disabled collection banner, coverage cues, and PBS server cues (20 December 2026)
@@ -12410,12 +12585,13 @@ the panel first, because that would drop the draft before the operator answers.
 
 ### Patrol is visible on the pages people already use (23 December 2026)
 
-`InfrastructureMapSurface.tsx` passes `patrolFor` to `renderMapSceneBody`, which
-draws Patrol's mark at a watched tile's bottom right corner and adds the state to
-the tile's accessible name. The mark belongs to the page only: exported images
-(`renderMapSceneToSvg`) never carry it. The Map chip links to the Patrol page and
-is hidden in kiosk mode. `ProxmoxPageSurface.tsx` and the Patrol panels compose
-existing primitives. Proof: `infrastructureMapDiagram.test.ts`.
+`InfrastructureMapSurface.tsx` passes `patrolFor` to `renderMapSceneMarkup`.
+Tiles keep the Patrol state in their accessible names and inspectors. Only a
+warning draws a dot. `renderMapSceneToSvg` omits these dots from exports.
+The standalone Map offers **Open Patrol** in spare toolbar space when a
+visible tile has a warning and the session can use Patrol. The link stays
+out of kiosk, hidden-name and read-only views. It never adds a toolbar row.
+Proofs include `InfrastructureMapSurface.test.tsx` and `infrastructureMapDiagram.test.ts`.
 
 ### Patrol's update schedule card (23 December 2026)
 
@@ -12459,12 +12635,12 @@ shared primitive changed. Verified by `CommandPaletteModal.test.tsx`.
 The section tabs were replaced on 25 December by a switch in Summary's headline.
 
 Where Summary is shown, it and the Map are two views of the whole estate behind
-one entry named Summary, in the desktop tab bar and in a phone's header
+one entry named Summary, in the desktop tab bar and in a phone's page switcher
 (`InfrastructureMapEntry.tsx`). `EstateViewTabs.tsx` switches between them with
 the section tabs the platform pages use, so both pages name themselves with the
 same visually hidden heading. The entry is marked `aria-current="page"` on
 Summary and `true` on the Map. `/map` and every link to it are unchanged. A build
-without Summary keeps the Map's own tab, button and title. Verified by
+without Summary keeps the Map's own tab, switcher entry and title. Verified by
 `InfrastructureMapSurface.test.tsx`, `AppLayout.test.tsx` and, in a browser, by
 `tests/integration/tests/101-summary.spec.ts`.
 
@@ -12485,12 +12661,10 @@ in a browser, by `tests/integration/tests/101-summary.spec.ts`.
 `patrol-content`, `patrol-edge` and `patrol-tint` utilities. It says where Patrol
 is. It never shows state, which stays green, amber and red, and never marks a
 control, which stays blue. Nothing else uses its hue: the busiest workload I/O
-band is indigo and the Map's sixth network is teal. `PulsePatrolLogo.tsx` always
-carries the colour, so callers set only its size, and a surface that names Patrol
-uses this mark rather than a generic icon. A problem is an amber dot beside the
-mark, and a paused watch fades it. In a phone's tables, where the row's name needs the
-room, a problem is that dot alone and nothing else is marked. The Map draws the same badge from
-`MAP_PALETTES`. Proofs: `PulsePatrolLogo.test.tsx`, `PatrolWatchMark.test.tsx`,
+band is indigo and the Map's sixth network is teal. `PulsePatrolLogo.tsx` keeps its colour
+in navigation and on Patrol's own controls. Resource tables and Map tiles use
+only an amber dot for attention. Routine checks have no visible mark at any
+width. Proofs: `PulsePatrolLogo.test.tsx`, `PatrolWatchMark.test.tsx`,
 `patrolColour.test.ts`, `infrastructureMapDiagram.test.ts` and
 `AppLayout.test.tsx`.
 
@@ -12521,11 +12695,10 @@ Proofs:
 
 ### Patrol's rounds in shared surfaces (23 December 2026)
 
-`PatrolWatchMark.tsx`, `PatrolWatchStrip.tsx` and the Map read
-`patrolPresenceFor`. A mark is fainter where nobody gave Patrol an instruction. On
-wide Map tiles the badge sits on the edge, clear of the reading. The Map's sweep
-(`patrol-look` in `index.css`) uses Patrol's colour token and respects reduced
-motion. The Patrol tab in `AppLayout.tsx` needs AI or Patrol's rounds.
+`PatrolWatchMark.tsx`, `PatrolWatchStrip.tsx` and the Map use the same Patrol
+presence rules. The page notice counts flagged resources once each, even if a
+filter hides some rows. A new round updates warnings without animating the Map.
+`showsPatrolTab` still controls navigation.
 Proofs: `frontend-modern/src/__tests__/AppLayout.test.tsx` and
 `frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`.
 
@@ -12541,12 +12714,6 @@ with **Automatic** and **None**. Stored values and controls are unchanged. Proof
 The lists under **What Patrol checks** use the native `details` element, as the one
 for gaps already did. No shared control changed. Proof:
 `frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`.
-
-### The steps of the Patrol round on the map (23 December 2026)
-
-`index.css` holds the delays of `data-map-patrol-look` in 20 steps, because the
-content security policy blocks `style` attributes. No shared control changed.
-Proof: `App.architecture.test.ts`.
 
 ### Patrol without AI waits for its release (23 December 2026)
 
@@ -12566,7 +12733,8 @@ Proof: `AppLayout.test.tsx`, `App.architecture.test.ts`, `SummarySurface.test.ts
 ### Waiting image updates on Summary (23 December 2026)
 
 Summary lists a warning about a newer container image under **When you have time**,
-in the same row as Patrol's upkeep. No primitive changes.
+in the same row as Patrol's upkeep. A failed backup is listed with what needs you, in the
+row that any warning uses. No primitive changes.
 Proof: `summaryModel.test.ts`.
 
 ### The line under Summary and Map (23 December 2026)
@@ -12602,8 +12770,9 @@ dot and its link do not change. Proof: `features/summary/__tests__/summaryModel.
 
 ### Quieter pages after an update (24 December 2026)
 
-`PatrolWatchStrip.tsx` can hold a second line that introduces the everyday checks once,
-with the shared `Button`. It stacks on a phone. The sortable **Last seen** heading in
+`PatrolWatchStrip.tsx` uses one `InlineNotice` for the live status and the
+one-time **Everyday checks** introduction. Its buttons remain in a separate
+group while warnings change. The group stacks on a phone. The sortable **Last seen** heading in
 `AgentsMachinesTable.tsx` carries its explanation as a `title`. No primitive changed.
 Proof: `PatrolWatchStrip.test.tsx` and `AgentsMachinesTable.test.tsx`.
 
@@ -12674,6 +12843,42 @@ that only contain its letters, so Enter after "apt" opens Software updates and n
 
 Proof: `components/shared/__tests__/CommandPaletteModal.test.tsx`.
 
+### A new install starts with its first system (27 December 2026)
+
+`startsWithFirstSystem` is the one rule for whether the shell shows only the way to a first
+system. `App.tsx` uses it for the home page and `AppLayout.tsx` for the tabs. A tab with a count
+or a waiting approval still shows, so a problem is never hidden. The setup text is in all four
+message catalogs. Proof: `firstSystem.test.ts`, `AppLayout.test.tsx` and `i18n.test.ts`.
+
+`optionalPages.ts` owns which pages an install that started simple leaves out, and
+`additionOffers.ts` owns which one extra to offer: one at a time, on pages about systems, with a
+day between answers. `NextAddition.tsx` draws the offer and `ExtrasSettingsCard.tsx` lists every
+extra in Settings, General. `addPage.ts` holds their words and saves the choice. `AppLayout.tsx`
+loads the offer only when `offersExtras` says so, which keeps it out of the start-up bundle.
+A page the server does not list always shows, so installs already in
+use keep every page. Proof: `optionalPages.test.ts`, `NextAddition.test.tsx`,
+`AppLayout.test.tsx` and `settingsArchitecture.test.ts`.
+
+`startedSimple.ts` is the one rule for whether an install started simple. On one,
+`SettingsPageShell.tsx` lists the few settings `shortSettings.ts` names, with a button for the
+rest. Search always covers every page, and the page somebody is on stays listed. `FilterBar` takes
+`folded`, which keeps everything but search behind one **Filters** button on desktop. A filter
+that is set, or a leading control, always shows, so nothing narrows a list unseen. Tables fold
+below 12 rows. The unlock page and these labels are in all four catalogs. Proof:
+`shortSettings.test.tsx`, `startedSimple.test.ts`, `FilterBar.test.tsx`, `FilterToolbar.test.tsx`
+and `i18n.test.ts`.
+
+### Pages leave the header (27 December 2026)
+
+The header holds the brand and the session controls, never a page. On phones Summary, the Map
+or **Get started** is the first entry of the page switcher (`estateSwitcherEntry`,
+`mobilePrimaryTabs`). Software updates has no tab: Summary's **Updates** fact opens it and marks
+Summary as current. Docker, Proxmox and Machines each have an **Updates** section, which is the
+same page with `page` set and only the rows `updatesPageFor` gives it. All of it follows
+`isFeatureAvailable('softwareUpdates')`. A tab is for a kind of system somebody has connected, or
+for something they come back to most days. Proof: `AppLayout.test.tsx`,
+`SoftwareUpdates.test.tsx`, `updatesFact.test.ts` and `tests/integration/tests/software-updates.spec.ts`.
+
 ### The remote commands dialog names its agent (25 December 2026)
 
 `EnableRemoteCommandsDialog` sends the agent ID of the machine's own record with its token request,
@@ -12704,6 +12909,13 @@ secret again once the Issuer URL is a different address, by the rule the server 
 status. The empty sign-in page names `?show_local=true`.
 Proof: `SSOProviderSavedState.test.tsx`, `ssoProviderPresentation.test.ts`.
 
+### TrueNAS connections without HTTPS carry a warning (27 December 2026)
+
+- The TrueNAS editor warns when the saved address would be reached without HTTPS,
+  and never blocks saving. `usesUnencryptedTrueNASConnection` follows the
+  backend's `resolveEndpoint`: a scheme in the host wins over the checkbox, and
+  without a port Pulse uses HTTPS.
+
 ### Summary waits for the alerts, and Back closes an action review (25 December 2026)
 
 `SummarySurface.tsx` reads `activeAlertsHydrationStatus` like the Alerts page. Until the alerts
@@ -12720,10 +12932,102 @@ Proof: `features/summary/__tests__/SummarySurface.test.tsx` and
 as". They are links because each view has its own address, so Back, a bookmark and a
 new tab work, and the one on screen is `aria-current="page"`. The view last chosen is
 kept in this browser under `pulse-summary-view` (`estateView.ts`), and the Summary tab,
-the phone's header button and the start page open it. The entry is `aria-current="page"`
+the phone's page switcher and the start page open it. The entry is `aria-current="page"`
 on both addresses.
+
+The Map inside Summary keeps its attention filter beside Search. Detailed and
+Compact move into Options when the toolbar has less room. A phone always has
+Options for layout, detail, live traffic and sharing. The standalone Map keeps
+the inspection shortcuts in its header. Below 1024 pixels wide, it groups
+Live traffic, Hide names and Save image in Options. `MapInspectorBar.tsx` shares
+the legend's space until a user pins a tile. Pinning keeps the current resource highlighted
+without changing what a click or Enter opens. Space pins a resource link. Escape
+dismisses a pin without also clearing a search. A pin brings the entire set of
+highlighted tiles into view if it fits, otherwise it keeps the selected tile in
+view. When a link disappears, focus stays on the pin. Losing the pin to a live
+update returns a keyboard user to Search. The first touch uses the same
+ordered warnings, relationships and readings as the inspector. The zoom
+controls stay in place as the percentage changes. An overview below the
+readable scale can enlarge the existing drawing in one step. A new filter,
+layout or detail choice fits the new drawing. Live reports keep the zoom.
+The pointer and keyboard inspector stays above bottom navigation even at
+phone widths. Touch still puts its card next to the selected tile. Connection
+lines join tile edges and pass behind intervening tiles. A relationship
+written in full on the destination needs no second label on the line.
 
 `MapOptionsMenu.tsx` uses the shared `useMenuButton`. An option that is on or off keeps
 the menu open, and one that opens or does something closes it and returns the focus to
-the button first. No shared primitive changed. Proof: `InfrastructureMapSurface.test.tsx`,
-`SummarySurface.test.tsx` and `tests/integration/tests/101-summary.spec.ts`.
+the button first. The menu uses the space above or below its button, clear of the
+measured navigation bar. A moving toolbar or a change in available actions keeps
+the same focused action in view. If the action goes away, focus returns to Options.
+Covered by `InfrastructureMapSurface.test.tsx`, `SummarySurface.test.tsx`,
+`tests/integration/tests/71-infrastructure-map.spec.ts` and
+`tests/integration/tests/101-summary.spec.ts`.
+
+### New pages introduce themselves (27 December 2026)
+
+`components/shared/FeatureIntroduction.tsx` introduces a new page on the page itself, once in
+each browser: a title, a sentence or two on what it does and what is left to choose, one first
+thing to do, and **Got it**. It stands above the results and stays short enough to leave them on
+the first screen, also on a phone. It composes `Card` and `Button`.
+It is not shown in kiosk or read-only mode, or in a build that does not show the feature.
+`stores/featureIntroductions.ts` keeps what was closed under `pulse-introduced-<feature>`.
+Software updates, Patrol and Summary use it. On Summary it holds **Make this my start page**,
+which returns to the foot of the page once it is closed.
+
+`utils/newFeatures.ts` lists the new pages. A feature past `build` in
+`featureReleases.json` is in that list, or `newFeatures.test.ts` says why not.
+
+Proof: `FeatureIntroduction.test.tsx`, `newFeatures.test.ts`, `SoftwareUpdates.test.tsx`,
+`SummarySurface.test.tsx` and `PatrolIntroduction.test.tsx`.
+
+### Alert setup steps use the shared dialog (27 December 2026)
+
+`NotificationSetupDialog` uses the shared `Dialog` in its `mobile-sheet` layout with
+`closeOnBackdrop={false}`, because a stray tap would lose a typed token. Each step moves
+focus to the dialog's heading. The address opens it, so Back closes it. No shared primitive
+changed. Proof: `NotificationSetupDialog.test.tsx`.
+
+### Summary disclosures and system cards (27 December 2026)
+
+On Summary, each resource link and its additional issues disclosure are separate
+targets. The first three workload tiles leave room for the full workload count
+and the number needing attention. The host button still opens the complete list.
+Long names wrap on narrow screens. Storage expands in place. The existing history
+entry holds these choices so returning from a detail page restores the view.
+
+The backup group sits above Maintenance. The other monitoring links share a row
+below the systems and issues. Cards and Map still share the same headline.
+
+Issues, the backup group, Maintenance, storage and the monitoring links are each
+one outlined panel with a line between its rows (`SUMMARY_PANEL_CLASS`,
+`RULED_GRID_CLASS`). A monitoring fact shows its total and its worst problem, and
+a separate button opens the rest.
+
+Proof is in `features/summary/__tests__/SummarySurface.test.tsx` and
+`tests/integration/tests/101-summary.spec.ts`.
+
+### Updates name the backup to go back to (27 December 2026)
+
+`ActionReviewDialog` adds one line about the guest's last backup, in the existing neutral and amber
+styles. No shared primitive changed. Proof: `features/actions/__tests__/ActionReviewDialog.test.tsx`.
+
+### The unsaved changes bar counts new backup alerts (27 December 2026)
+
+When a draft turns on or tightens backup or snapshot alerts, the bar on the Alerts settings pages says how
+many alerts saving raises, under its usual line and in a `status` region. It shows nothing for zero or when
+the count can't be read, and never blocks saving. The watchdog address is a masked field with
+`autocomplete="new-password"`, because browsers fill a saved login into one that says `off`.
+Proof: `useAlertsConfigurationState.test.tsx`, `AlertDeadManDestinationSection.test.tsx`.
+
+### A stopped update names its cause (27 December 2026)
+
+`aptActionPresentation.ts` has one sentence and one next step for each reason code of a failed package
+refresh. A code it doesn't know falls back to the recorded summary. Proof: `aptActionPresentation.test.ts`.
+
+### Infrastructure Map reads uncapped storage consumer IDs (29 December 2026)
+
+`toPool` in `infrastructureMapModel.ts` prefers `storage.consumerIds` over the five-item
+`storage.topConsumers` summary (falling back to `topConsumers` when `consumerIds` is absent or empty) so
+PBS datastores and storage pools link every attributed guest on the Map. No shared primitive changed.
+Proof: `infrastructureMapModel.test.ts`.

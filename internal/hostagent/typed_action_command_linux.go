@@ -34,7 +34,20 @@ const (
 	typedActionInstallMaximum = "3h"
 )
 
-var typedActionSystemdGate = make(chan struct{}, 1)
+// One command runs at a time. A package install inside a container can take
+// hours, at the container's own pace, so it has a gate of its own and cannot
+// keep the node from starting or stopping guests.
+var (
+	typedActionSystemdGate   = make(chan struct{}, 1)
+	typedActionContainerGate = make(chan struct{}, 1)
+)
+
+func typedActionGate(catalog typedActionCatalog) chan struct{} {
+	if catalog == typedActionCatalogContainerPackage {
+		return typedActionContainerGate
+	}
+	return typedActionSystemdGate
+}
 
 var (
 	typedActionResolveSystemdTool = trustedSystemdTool
@@ -95,9 +108,10 @@ func runTypedActionCommandUnder(ctx context.Context, supervisor typedActionSuper
 			return typedActionCommandResult{exitCode: -1, err: err}
 		}
 	}
+	gate := typedActionGate(catalog)
 	select {
-	case typedActionSystemdGate <- struct{}{}:
-		defer func() { <-typedActionSystemdGate }()
+	case gate <- struct{}{}:
+		defer func() { <-gate }()
 	case <-ctx.Done():
 		return typedActionCommandResult{exitCode: -1, err: ctx.Err()}
 	}

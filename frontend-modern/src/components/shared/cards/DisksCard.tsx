@@ -2,12 +2,20 @@ import { Component, For, Show } from 'solid-js';
 import { Disk } from '@/types/api';
 import { getFilesystemByteUsagePercent } from '@/utils/filesystemByteUsage';
 import { formatBytes, type NormalizedDisk } from '@/utils/format';
-import { getMetricColorRgba, getMetricTextColorClass } from '@/utils/metricThresholds';
+import {
+  getMetricColorRgba,
+  getMetricSeverityTextClass,
+  getMetricTextColorClass,
+  resolveDiskDisplayThresholds,
+  type DiskThresholdsResolver,
+} from '@/utils/metricThresholds';
 import { InfoCardFrame, InfoCardKeyValueRow } from '@/components/shared/InfoCardFrame';
 import { StackedDiskBar } from '@/components/Workloads/StackedDiskBar';
+import { getWorstDiskSeverity } from '@/components/Workloads/stackedDiskBarModel';
 
 interface DisksCardProps {
   disks?: Disk[];
+  thresholds?: DiskThresholdsResolver;
   /**
    * Why the usage figures are retained rather than current, such as a host
    * agent past its reporting lease. The card keeps every figure, since a
@@ -67,13 +75,24 @@ export const DisksCard: Component<DisksCardProps> = (props) => {
                 class="text-[10px]"
                 label="Total Usage"
                 value={`${formatBytes(aggregate().used)} / ${formatBytes(aggregate().total)}`}
-                valueClass={getMetricTextColorClass(aggregateUsagePercent(), 'disk')}
+                valueClass={
+                  typeof props.thresholds === 'function' && props.disks?.length
+                    ? getMetricSeverityTextClass(
+                        getWorstDiskSeverity(props.disks, props.thresholds),
+                      )
+                    : getMetricTextColorClass(
+                        aggregateUsagePercent(),
+                        'disk',
+                        resolveDiskDisplayThresholds(props.thresholds),
+                      )
+                }
               />
               {/* NormalizedDisk.usage is a ratio; aggregate Disk.usage is a percentage. */}
               <StackedDiskBar
                 disks={props.disks}
                 aggregateDisk={{ ...aggregate(), usage: aggregateUsagePercent() }}
                 mode="aggregate"
+                thresholds={props.thresholds}
               />
             </Show>
           </div>
@@ -87,8 +106,9 @@ export const DisksCard: Component<DisksCardProps> = (props) => {
             const used = disk.used ?? 0;
             const measuredPercent = getFilesystemByteUsagePercent(disk);
             const usagePercent = measuredPercent ?? 0;
-            const barColor = getMetricColorRgba(usagePercent, 'disk');
-            const textColor = getMetricTextColorClass(usagePercent, 'disk');
+            const diskThresholds = () => resolveDiskDisplayThresholds(props.thresholds, disk);
+            const barColor = () => getMetricColorRgba(usagePercent, 'disk', diskThresholds());
+            const textColor = () => getMetricTextColorClass(usagePercent, 'disk', diskThresholds());
             return (
               <div class="text-[10px]">
                 {/* A long mountpoint takes its own line on a phone rather
@@ -105,7 +125,9 @@ export const DisksCard: Component<DisksCardProps> = (props) => {
                       fallback={<span class="text-muted">Usage unavailable</span>}
                     >
                       <span class="flex items-center gap-1.5">
-                        <span class={`font-medium ${lastKnownTitle() ? 'text-muted' : textColor}`}>
+                        <span
+                          class={`font-medium ${lastKnownTitle() ? 'text-muted' : textColor()}`}
+                        >
                           {lastKnownTitle() ? 'Last known ' : ''}
                           {usagePercent.toFixed(0)}%
                         </span>
@@ -126,7 +148,7 @@ export const DisksCard: Component<DisksCardProps> = (props) => {
                       class="h-full rounded-full transition-all duration-500"
                       style={{
                         width: `${Math.min(100, Math.max(0, usagePercent))}%`,
-                        'background-color': barColor,
+                        'background-color': barColor(),
                       }}
                     />
                   </div>

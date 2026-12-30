@@ -94,7 +94,7 @@ export const createAuthenticatedTrustTest = (storageStatePrefix: string) =>
           "..",
           "tmp",
           "playwright-auth",
-          `${storageStatePrefix}-${workerInfo.project.name}.json`,
+          `${storageStatePrefix}-${workerInfo.project.name}-w${workerInfo.parallelIndex}.json`,
         );
         fs.mkdirSync(path.dirname(storageStatePath), { recursive: true });
         await createAuthenticatedStorageState(browser, storageStatePath);

@@ -1,3 +1,4 @@
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { Component, Show, For, Accessor, Setter, createUniqueId } from 'solid-js';
 import SettingsPanel from '@/components/shared/SettingsPanel';
 import { FormSelect } from '@/components/shared/FormSelect';
@@ -8,6 +9,7 @@ import {
   BACKUP_INTERVAL_MAX_MINUTES,
   BACKUP_INTERVAL_OPTIONS,
 } from '@/utils/systemSettingsPresentation';
+import { createBoundedIntegerInputHandlers } from './boundedIntegerInput';
 
 export interface RecoverySettingsPanelProps {
   backupPollingEnabled: Accessor<boolean>;
@@ -32,9 +34,20 @@ export interface RecoverySettingsPanelProps {
 
 export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (props) => {
   const backupPollingTitleId = `settings-recovery-${createUniqueId()}-backup-polling-title`;
+  const customIntervalInput = createBoundedIntegerInputHandlers({
+    min: 1,
+    max: BACKUP_INTERVAL_MAX_MINUTES,
+    current: () => props.backupPollingCustomMinutes(),
+    commit: (minutes) => {
+      if (props.backupPollingEnvLocked()) return;
+      props.setBackupPollingCustomMinutes(minutes);
+      props.setBackupPollingInterval(minutes * 60);
+      props.setHasUnsavedChanges(true);
+    },
+  });
 
   return (
-    <SettingsPanel title="Recovery" noPadding bodyClass="divide-y divide-border">
+    <SettingsPanel title="Recovery" noPadding hideTitle bodyClass="divide-y divide-border">
       {/* Backup Polling Section */}
       <div class="p-4 sm:p-6">
         <section class="space-y-3">
@@ -51,8 +64,8 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
             Backup polling
           </h4>
           <p class="text-xs text-muted">
-            Control how often Pulse queries Proxmox backup tasks, datastore contents, and guest
-            snapshots. Longer intervals reduce disk activity and API load.
+            How often Pulse reads Proxmox backups and snapshots. Longer intervals reduce disk and
+            API load.
           </p>
 
           <div class="space-y-3">
@@ -150,21 +163,8 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
                         max={BACKUP_INTERVAL_MAX_MINUTES}
                         value={props.backupPollingCustomMinutes()}
                         disabled={props.backupPollingEnvLocked()}
-                        onInput={(e) => {
-                          const value = Number(e.currentTarget.value);
-                          if (Number.isNaN(value)) {
-                            return;
-                          }
-                          const clamped = Math.max(
-                            1,
-                            Math.min(BACKUP_INTERVAL_MAX_MINUTES, Math.floor(value)),
-                          );
-                          props.setBackupPollingCustomMinutes(clamped);
-                          props.setBackupPollingInterval(clamped * 60);
-                          if (!props.backupPollingEnvLocked()) {
-                            props.setHasUnsavedChanges(true);
-                          }
-                        }}
+                        onInput={customIntervalInput.onInput}
+                        onChange={customIntervalInput.onChange}
                         class="w-full sm:w-24 min-h-10 sm:min-h-9 px-3 py-2.5 text-sm border border-border rounded-md bg-surface disabled:opacity-50"
                       />
                       <span class="text-xs text-muted">
@@ -210,22 +210,22 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
       <div class="p-4 sm:p-6">
         <SectionHeader
           title="Configuration backup & restore"
-          description="Create an encrypted configuration export for the selected workspace, not a full-server backup."
+          description="An encrypted export of this workspace’s settings, not a full-server backup."
           size="md"
           class="mb-4"
         />
         <p class="mb-4 text-sm text-muted">
           History, TrueNAS/vSphere connections, local login credentials and agent enrolment state
-          are not included. Check the{' '}
+          are not included. See the{' '}
           <ExternalTextLink href={getShippedDocUrl('MIGRATION.md')}>
             migration guide
-          </ExternalTextLink>{' '}
-          for the full scope and full-state recovery.
+          </ExternalTextLink>
+          .
         </p>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Export Section */}
-          <div class="group border border-border rounded-md p-5 bg-blue-50 dark:bg-blue-900/25 hover:border-blue-300 dark:hover:border-blue-700 transition-all duration-200">
+          <div class="rounded-md border border-border bg-surface-alt p-4">
             <div class="flex items-start gap-4">
               <div class="shrink-0 w-12 h-12 bg-blue-500 rounded-md flex items-center justify-center shadow-xs shadow-blue-500">
                 {/* Archive/Download Box Icon */}
@@ -313,7 +313,7 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
           </div>
 
           {/* Import Section */}
-          <div class="group border border-border rounded-md p-5 bg-surface-alt hover:border-border transition-all duration-200">
+          <div class="rounded-md border border-border bg-surface-alt p-4">
             <div class="flex items-start gap-4">
               <div class="shrink-0 w-12 h-12 bg-slate-500 rounded-md flex items-center justify-center shadow-xs shadow-gray-500">
                 {/* Upload/Restore Icon */}
@@ -393,74 +393,10 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
           </div>
         </div>
 
-        {/* Security Tips */}
-        <div class="mt-6 p-4 bg-amber-50 dark:bg-amber-900/25 rounded-md border border-amber-200 dark:border-amber-800">
-          <div class="flex gap-3">
-            {/* Shield Icon */}
-            <div class="shrink-0 w-10 h-10 bg-amber-100 dark:bg-amber-900/25 rounded-md flex items-center justify-center">
-              <svg
-                class="w-5 h-5 text-amber-600 dark:text-amber-400"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                stroke-width="2"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                />
-              </svg>
-            </div>
-            <div class="flex-1">
-              <p class="text-sm font-medium text-amber-800 dark:text-amber-200 mb-2">
-                Security Tips
-              </p>
-              <ul class="space-y-2">
-                <li class="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-300">
-                  <svg
-                    class="w-4 h-4 text-amber-500 shrink-0 mt-0.5"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path
-                      fill-rule="evenodd"
-                      d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z"
-                      clip-rule="evenodd"
-                    />
-                  </svg>
-                  <span>Recovery exports contain encrypted credentials and sensitive data</span>
-                </li>
-                <li class="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-300">
-                  <svg
-                    class="w-4 h-4 text-amber-500 shrink-0 mt-0.5"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path
-                      fill-rule="evenodd"
-                      d="M18 8a6 6 0 01-7.743 5.743L10 14l-1 1-1 1H6v2H2v-4l4.257-4.257A6 6 0 1118 8zm-6-4a1 1 0 100 2 2 2 0 012 2 1 1 0 102 0 4 4 0 00-4-4z"
-                      clip-rule="evenodd"
-                    />
-                  </svg>
-                  <span>
-                    Use a strong passphrase (12+ characters, mix of letters, numbers, symbols)
-                  </span>
-                </li>
-                <li class="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-300">
-                  <svg
-                    class="w-4 h-4 text-amber-500 shrink-0 mt-0.5"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path d="M10 2a5 5 0 00-5 5v2a2 2 0 00-2 2v5a2 2 0 002 2h10a2 2 0 002-2v-5a2 2 0 00-2-2V7a5 5 0 00-5-5zm3 7V7a3 3 0 10-6 0v2h6z" />
-                  </svg>
-                  <span>Store backup files securely and never share the passphrase</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
+        <InlineNotice tone="warning" class="mt-4">
+          An export holds encrypted credentials. Use a strong passphrase of 12 or more characters,
+          and never share it with the file.
+        </InlineNotice>
       </div>
     </SettingsPanel>
   );

@@ -1,4 +1,5 @@
-import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import { isRowOfflineDisabled } from '@/components/Alerts/alertResourceTableModel';
+import { batch, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { useLocation, useNavigate } from '@solidjs/router';
 import { ALERT_THRESHOLDS_QUERY_PARAMS } from '@/routing/resourceLinks';
 
@@ -13,17 +14,17 @@ import {
   AGENT_SENSORS_EMPTY_STATE,
   AGENT_SENSORS_FILTER_EMPTY_STATE,
   AGENT_THRESHOLDS_FILTER_EMPTY_STATE,
-  getAlertThresholdsHelpBanner,
-  getAlertThresholdsGuestFilterPresentation,
-  getAlertThresholdsHelpDismissLabel,
+  ALERT_THRESHOLDS_BACKUP_ORPHANED_PRESENTATION,
+  ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_PRESENTATION,
+  ALERT_THRESHOLDS_DOCKER_SERVICE_PRESENTATION,
+  ALERT_THRESHOLDS_DOCKER_UPDATE_PRESENTATION,
+  ALERT_THRESHOLDS_GUEST_FILTER_PRESENTATION,
+  ALERT_THRESHOLDS_HELP_BANNER,
+  ALERT_THRESHOLDS_HELP_DISMISS_LABEL,
+  ALERT_THRESHOLDS_OVERRIDES_PRESENTATION,
+  ALERT_THRESHOLDS_SEARCH_PLACEHOLDER,
+  ALERT_THRESHOLDS_SECTION_TITLES,
   getAlertThresholdsOverrideCountLabel,
-  getAlertThresholdsOverridesPresentation,
-  getAlertThresholdsBackupOrphanedPresentation,
-  getAlertThresholdsDockerServicePresentation,
-  getAlertThresholdsDockerUpdatePresentation,
-  getAlertThresholdsDockerIgnoredPrefixesPresentation,
-  getAlertThresholdsSearchPlaceholder,
-  getAlertThresholdsSectionTitles,
   BACKUP_THRESHOLDS_EMPTY_STATE,
   CONTAINERS_FILTER_EMPTY_STATE,
   CONTAINER_RUNTIMES_FILTER_EMPTY_STATE,
@@ -117,12 +118,12 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   const location = useLocation();
   const alertsActivation = useAlertsActivation();
   const alertsEnabled = alertsActivation.detectionEnabled;
-  const sectionTitles = getAlertThresholdsSectionTitles();
-  const guestFilterPresentation = getAlertThresholdsGuestFilterPresentation();
-  const backupOrphanedPresentation = getAlertThresholdsBackupOrphanedPresentation();
-  const dockerServicePresentation = getAlertThresholdsDockerServicePresentation();
-  const dockerUpdatePresentation = getAlertThresholdsDockerUpdatePresentation();
-  const dockerIgnoredPrefixesPresentation = getAlertThresholdsDockerIgnoredPrefixesPresentation();
+  const sectionTitles = ALERT_THRESHOLDS_SECTION_TITLES;
+  const guestFilterPresentation = ALERT_THRESHOLDS_GUEST_FILTER_PRESENTATION;
+  const backupOrphanedPresentation = ALERT_THRESHOLDS_BACKUP_ORPHANED_PRESENTATION;
+  const dockerServicePresentation = ALERT_THRESHOLDS_DOCKER_SERVICE_PRESENTATION;
+  const dockerUpdatePresentation = ALERT_THRESHOLDS_DOCKER_UPDATE_PRESENTATION;
+  const dockerIgnoredPrefixesPresentation = ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_PRESENTATION;
 
   const { isCollapsed, toggleSection, setCollapsed, expandAll, collapseAll } =
     useCollapsedSections();
@@ -144,6 +145,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   const searchTerm = (): string =>
     new URLSearchParams(location.search ?? '').get(ALERT_THRESHOLDS_QUERY_PARAMS.query) ?? '';
   const setSearchTerm = (value: string): void => {
+    closeOpenEdit();
     const params = new URLSearchParams(location.search ?? '');
     if (value === '') params.delete(ALERT_THRESHOLDS_QUERY_PARAMS.query);
     else params.set(ALERT_THRESHOLDS_QUERY_PARAMS.query, value);
@@ -173,7 +175,11 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     return 'proxmox';
   };
 
-  const [overrideFilter, setOverrideFilter] = createSignal('all');
+  const [overrideFilter, setOverrideFilterValue] = createSignal('all');
+  const setOverrideFilter = (value: string): void => {
+    closeOpenEdit();
+    setOverrideFilterValue(value);
+  };
   const [editingId, setEditingId] = createSignal<string | null>(null);
   const [editingThresholds, setEditingThresholdDraft] = createSignal<
     Record<string, number | undefined>
@@ -290,8 +296,12 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   };
 
   const handleDockerIgnoredChange = (value: string) => {
-    setDockerIgnoredInput(value);
-    props.setDockerIgnoredPrefixes(normalizeDockerIgnoredInput(value));
+    // Together, or the sync effect above sees the text ahead of the list and
+    // puts the old text back, which throws the caret to the end mid-word.
+    batch(() => {
+      setDockerIgnoredInput(value);
+      props.setDockerIgnoredPrefixes(normalizeDockerIgnoredInput(value));
+    });
     props.setHasUnsavedChanges(true);
   };
 
@@ -315,6 +325,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   const {
     nodesWithOverrides: rawNodesWithOverrides,
     agentsWithOverrides: rawAgentsWithOverrides,
+    agentsTotal,
     agentDisksTotal,
     agentDisksWithOverrides: rawAgentDisksWithOverrides,
     agentDisksGroupedByAgent: rawAgentDisksGroupedByAgent,
@@ -355,15 +366,18 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     vmwareVMsWithOverrides: rawVmwareVMsWithOverrides = () => [],
   } = useThresholdsData(props, editingId, searchTerm);
 
+  // Disabled can come from a linked node, not a Machine override. Count
+  // exactly the rows the Custom only filter will show.
+  const hasCustomOverride = (resource: TableResource) =>
+    Boolean(resource.hasOverride || resource.disableConnectivity || resource.poweredOffSeverity);
+
   const resourceMatchesOverrideFilter = (resource: TableResource): boolean => {
     const filter = overrideFilter();
     if (filter === 'custom') {
-      return Boolean(
-        resource.hasOverride || resource.disableConnectivity || resource.poweredOffSeverity,
-      );
+      return hasCustomOverride(resource);
     }
     if (filter === 'disabled') {
-      return Boolean(resource.disabled || resource.disableConnectivity);
+      return Boolean(resource.disabled || isRowOfflineDisabled(resource));
     }
     return true;
   };
@@ -576,9 +590,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   };
 
   const countOverrides = (resources: TableResource[] | undefined) =>
-    resources?.filter(
-      (resource) => resource.hasOverride || resource.disabled || resource.disableConnectivity,
-    ).length ?? 0;
+    resources?.filter(hasCustomOverride).length ?? 0;
 
   const registerSection = (key: string) => (element: HTMLElement | null) => {
     setSectionElements((prev) => {
@@ -670,7 +682,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
           matched: agentsWithOverrides().length,
           overrides: countOverrides(rawAgentsWithOverrides()),
           tab: 'systems',
-          total: props.agents?.length ?? 0,
+          total: agentsTotal?.() ?? props.agents?.length ?? 0,
         },
         {
           key: 'agentDisks',
@@ -952,6 +964,12 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   function keepOpenEdit() {
     const resourceId = editingId();
     if (resourceId !== null && openEditChanged) saveEdit(resourceId);
+  }
+  // An open row holds the lists still, and a row that a filter hides can no
+  // longer be saved, so the row closes, with its change kept, before they narrow.
+  function closeOpenEdit() {
+    const resourceId = editingId();
+    if (resourceId !== null) saveEdit(resourceId);
   }
   onCleanup(() => {
     // Moving to another alert settings tab keeps every other edit, so it keeps
@@ -1264,11 +1282,11 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     AGENT_SENSORS_EMPTY_STATE,
     AGENT_SENSORS_FILTER_EMPTY_STATE,
     AGENT_THRESHOLDS_FILTER_EMPTY_STATE,
-    getAlertThresholdsHelpBanner,
-    getAlertThresholdsHelpDismissLabel,
+    helpBanner: ALERT_THRESHOLDS_HELP_BANNER,
+    helpDismissLabel: ALERT_THRESHOLDS_HELP_DISMISS_LABEL,
     getAlertThresholdsOverrideCountLabel,
-    getAlertThresholdsOverridesPresentation,
-    getAlertThresholdsSearchPlaceholder,
+    overridesPresentation: ALERT_THRESHOLDS_OVERRIDES_PRESENTATION,
+    searchPlaceholder: ALERT_THRESHOLDS_SEARCH_PLACEHOLDER,
     revealCustomOverrides,
   } as const;
 }

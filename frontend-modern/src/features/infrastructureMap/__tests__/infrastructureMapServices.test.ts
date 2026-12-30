@@ -22,6 +22,7 @@ import {
   findDiagramGroup,
   formatMapLatency,
   formatMapLinkSpeed,
+  mapConnectionPreview,
   matchesDiagramTileQuery,
   type DiagramGroup,
   type DiagramTile,
@@ -145,8 +146,21 @@ describe('resolveMapApp', () => {
 
   it('ignores a number on the end of a name with no separator', () => {
     expect(resolveMapApp({ name: 'tailscale2' })).toMatchObject({ id: 'tailscale', role: 'VPN' });
-    expect(resolveMapApp({ name: 'pihole2' })).toMatchObject({ id: 'pihole', role: 'DNS' });
+    expect(resolveMapApp({ name: 'pihole2' })).toMatchObject({ id: 'pihole', category: 'network' });
+    expect(resolveMapApp({ name: 'pihole2' })?.role).toBeUndefined();
     expect(resolveMapApp({ name: 'pi-hole02' })?.id).toBe('pihole');
+    expect(resolveMapApp({ name: 'adguard' })).toMatchObject({
+      id: 'adguard',
+      category: 'network',
+    });
+    expect(resolveMapApp({ name: 'technitium' })).toMatchObject({
+      id: 'technitium',
+      category: 'network',
+    });
+    expect(resolveMapApp({ name: 'unbound' })).toMatchObject({
+      id: 'unbound',
+      category: 'network',
+    });
     expect(resolveMapApp({ name: 'lab-plex2-old' })?.id).toBe('plex');
     expect(resolveMapApp({ name: 'nginx-proxy-manager2' })?.id).toBe('nginxproxymanager');
     expect(resolveMapApp({ name: 'pulse2' })?.id).toBe('pulse');
@@ -236,7 +250,13 @@ describe('resolveMapCategory', () => {
 describe('buildServiceDiagram', () => {
   it('boxes what runs by purpose and names the host under each thing', () => {
     const diagram = diagramOf(homelab());
-    expect(diagram.groups.map((group) => group.key)).toEqual(['media', 'data', 'ai', 'other']);
+    expect(diagram.groups.map((group) => group.key)).toEqual([
+      'media',
+      'data',
+      'ai',
+      'network',
+      'other',
+    ]);
     expect(names(diagram.groups[0])).toEqual(['jellyfin', 'rstack-curator']);
     expect(diagram.groups[0].tiles[0]).toMatchObject({
       caption: 'delly',
@@ -246,13 +266,18 @@ describe('buildServiceDiagram', () => {
       typeLabel: 'Jellyfin · LXC',
     });
     expect(diagram.groups[1].tiles[0]).toMatchObject({ name: 'authentik-redis', caption: 'Tower' });
+    expect(diagram.groups[3].tiles[0]).toMatchObject({
+      name: 'adguard',
+      caption: 'minipc',
+      categoryLabel: 'Network tools',
+    });
     expect(diagram.serviceCount).toBe(9);
   });
 
   it('keeps a stopped app it can name and folds away stopped things it cannot', () => {
     const diagram = diagramOf(homelab());
     expect(diagram.groups[2].tiles[0]).toMatchObject({ name: 'ollama', health: 'off' });
-    const other = diagram.groups[3];
+    const other = diagram.groups[4];
     expect(names(other)).toEqual(['ps4-ctrl', '+2']);
     expect(other.tiles[1]).toMatchObject({ caption: 'switched off', navigable: false });
   });
@@ -261,7 +286,6 @@ describe('buildServiceDiagram', () => {
     const diagram = diagramOf(homelab());
     expect(diagram.internet).toEqual({ label: 'tunnel' });
     expect(diagram.access?.tiles.map((tile) => [tile.name, tile.caption])).toEqual([
-      ['adguard', 'DNS'],
       ['cloudflared', 'tunnel'],
     ]);
 
@@ -269,24 +293,196 @@ describe('buildServiceDiagram', () => {
       entry.name === 'cloudflared' ? ({ ...entry, status: 'stopped' } as Resource) : entry,
     );
     expect(diagramOf(stopped).internet).toBeUndefined();
-    const dnsOnly = homelab().filter((entry) => entry.name !== 'cloudflared');
-    expect(diagramOf(dnsOnly).internet).toBeUndefined();
-    expect(names(diagramOf(dnsOnly).access)).toEqual(['adguard']);
+    const remoteDesktopOnly = [
+      ...homelab().filter((entry) => entry.name !== 'cloudflared'),
+      guest('rustdesk', 'pve2'),
+    ];
+    expect(diagramOf(remoteDesktopOnly).internet).toBeUndefined();
+    expect(names(diagramOf(remoteDesktopOnly).access)).toEqual(['rustdesk']);
+    expect(names(diagramOf(remoteDesktopOnly).groups.find((g) => g.key === 'network'))).toEqual([
+      'adguard',
+    ]);
   });
 
-  it('draws one tile for a pool several hosts have and sets backup targets apart', () => {
+  it('names only the Internet paths left in Ways in after a filter', () => {
+    const model = buildInfrastructureMapModel([
+      ...homelab(),
+      guest('traefik', 'pve2'),
+      guest('rustdesk', 'pve2'),
+    ]);
+    expect(buildServiceDiagram(model).internet?.label).toBe('tunnel · reverse proxy');
+    const filterBy = (query: string) => buildServiceDiagram(model, { filter: { query } });
+    expect(names(filterBy('rustdesk').access)).toEqual(['rustdesk']);
+    expect(filterBy('rustdesk').internet).toBeUndefined();
+    expect(filterBy('adguard').access).toBeUndefined();
+    expect(names(filterBy('adguard').groups.find((g) => g.key === 'network'))).toEqual(['adguard']);
+    expect(filterBy('adguard').internet).toBeUndefined();
+    expect(filterBy('traefik').internet?.label).toBe('reverse proxy');
+    expect(filterBy('cloudflared').internet?.label).toBe('tunnel');
+  });
+
+  it('keeps same-named host-local pools distinct per host and sets backup targets apart', () => {
     const diagram = diagramOf(homelab());
-    expect(diagram.storage?.tiles).toHaveLength(1);
-    expect(diagram.storage?.tiles[0]).toMatchObject({
-      name: 'local-zfs',
-      caption: '2 hosts',
-      platform: 'storage',
-    });
+    expect(diagram.storage?.tiles).toHaveLength(2);
+    expect(diagram.storage?.tiles).toMatchObject([
+      {
+        id: 'zfs-a',
+        name: 'local-zfs',
+        caption: 'delly',
+        hostId: 'pve',
+        hostName: 'delly',
+        platform: 'storage',
+      },
+      {
+        id: 'zfs-b',
+        name: 'local-zfs',
+        caption: 'minipc',
+        hostId: 'pve2',
+        hostName: 'minipc',
+        platform: 'storage',
+      },
+    ]);
     expect(diagram.backups?.tiles[0]).toMatchObject({
       name: 'pbs-delly',
       caption: 'delly',
       platform: 'backup',
     });
+  });
+
+  it('keeps same-named host-local pools, links, readings, and Hide names separate while keeping shared pools merged (#7656)', () => {
+    const GB = 1024 ** 3;
+    const estate: Resource[] = [
+      resource({ id: 'pve-a', type: 'agent', name: 'pve-alpha', platformType: 'proxmox-pve' }),
+      resource({ id: 'pve-b', type: 'agent', name: 'pve-beta', platformType: 'proxmox-pve' }),
+      guest('jellyfin', 'pve-a'),
+      guest('Pulse', 'pve-b'),
+      resource({
+        id: 'zfs-a',
+        type: 'storage',
+        name: 'local-zfs',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-a',
+        status: 'online',
+        disk: { current: 23, total: 349 * GB, used: 80 * GB },
+        storage: {
+          type: 'zfspool',
+          shared: false,
+          topConsumers: [
+            { resourceId: 'ct-jellyfin', resourceType: 'system-container', name: 'jellyfin' },
+          ],
+        },
+      }),
+      resource({
+        id: 'zfs-b',
+        type: 'storage',
+        name: 'local-zfs',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-b',
+        status: 'degraded',
+        disk: { current: 96, total: 349 * GB, used: 335 * GB },
+        storage: {
+          type: 'zfspool',
+          shared: false,
+          topConsumers: [
+            { resourceId: 'ct-Pulse', resourceType: 'system-container', name: 'Pulse' },
+          ],
+        },
+      }),
+      resource({
+        id: 'shared-nfs',
+        type: 'storage',
+        name: 'nas-media',
+        platformType: 'proxmox-pve',
+        status: 'online',
+        disk: { current: 41, total: 4000 * GB, used: 1640 * GB },
+        storage: { type: 'nfs', shared: true, nodes: ['pve-alpha', 'pve-beta'] },
+      }),
+    ];
+
+    const model = buildInfrastructureMapModel(estate);
+    const diagram = buildServiceDiagram(model);
+
+    const findTile = (d: ReturnType<typeof buildServiceDiagram>, id: string) =>
+      [...d.groups, d.access, d.storage, d.backups, d.hardware]
+        .flatMap((group) => group?.tiles ?? [])
+        .find((tile) => tile.id === id);
+    const linkedIds = (d: ReturnType<typeof buildServiceDiagram>, id: string) =>
+      (d.hostLinks ?? d.links)
+        .flatMap((link) =>
+          link.fromId === id ? [link.toId] : link.toId === id ? [link.fromId] : [],
+        )
+        .sort();
+
+    // By role: both host-local pools stay separate with their own IDs, readings, health, and host captions,
+    // while genuinely shared storage stays a single tile.
+    expect(
+      diagram.storage?.tiles.map((t) => [
+        t.id,
+        t.name,
+        t.caption,
+        Math.round(t.usedPercent ?? -1),
+        t.health,
+      ]),
+    ).toEqual([
+      ['zfs-a', 'local-zfs', 'pve-alpha', 23, 'ok'],
+      ['zfs-b', 'local-zfs', 'pve-beta', 96, 'attention'],
+      ['shared-nfs', 'nas-media', 'Shared', 41, 'ok'],
+    ]);
+    expect(findTile(diagram, 'zfs-a')?.links).toEqual(['Used by jellyfin']);
+    expect(findTile(diagram, 'zfs-b')?.links).toEqual(['Used by Pulse']);
+    expect(linkedIds(diagram, 'ct-Pulse')).toEqual(['pve-b', 'zfs-b']);
+    expect(linkedIds(diagram, 'ct-jellyfin')).toEqual(['pve-a', 'zfs-a']);
+    expect(linkedIds(diagram, 'pve-b')).toEqual(['ct-Pulse', 'zfs-b']);
+    expect(linkedIds(diagram, 'pve-a')).toEqual(['ct-jellyfin', 'zfs-a']);
+
+    // By host: each host's local pool carries only its own consumers.
+    const frameA = diagram.hostFrames.find((f) => f.id === 'pve-a')!;
+    const frameB = diagram.hostFrames.find((f) => f.id === 'pve-b')!;
+    expect(frameA.pools.find((p) => p.id === 'zfs-a')?.links).toEqual(['Used by jellyfin']);
+    expect(frameB.pools.find((p) => p.id === 'zfs-b')?.links).toEqual(['Used by Pulse']);
+
+    // attentionOnly targets only the degraded pool (zfs-b), not zfs-a.
+    const filtered = buildServiceDiagram(model, { filter: { attentionOnly: true } });
+    expect(filtered.storage?.tiles.map((t) => t.id)).toEqual(['zfs-b']);
+
+    // Hide names: both host-local pools get the same stand-in pool name yet remain distinct and
+    // keep each guest linked only to its own host's pool.
+    const hidden = buildServiceDiagram(anonymizeInfrastructureMapModel(model));
+    const hiddenLocalPools = (hidden.storage?.tiles ?? []).filter((t) => t.id.startsWith('zfs-'));
+    expect(hiddenLocalPools).toHaveLength(2);
+    expect(hiddenLocalPools[0].name).toBe(hiddenLocalPools[1].name);
+    expect(hiddenLocalPools.map((t) => [t.id, t.caption, Math.round(t.usedPercent ?? -1)])).toEqual(
+      [
+        ['zfs-a', 'Proxmox 1', 23],
+        ['zfs-b', 'Proxmox 2', 96],
+      ],
+    );
+    expect(linkedIds(hidden, 'ct-Pulse')).toEqual(['pve-b', 'zfs-b']);
+    expect(linkedIds(hidden, 'ct-jellyfin')).toEqual(['pve-a', 'zfs-a']);
+
+    // Two distinct hosts that also share the same display name still keep separate local pool tiles.
+    const sameHostName = diagramOf([
+      resource({ id: 'n1', type: 'agent', name: 'pve', platformType: 'proxmox-pve' }),
+      resource({ id: 'n2', type: 'agent', name: 'pve', platformType: 'proxmox-pve' }),
+      resource({
+        id: 'p1',
+        type: 'storage',
+        name: 'local-zfs',
+        parentId: 'n1',
+        disk: { current: 15, total: 100 * GB, used: 15 * GB },
+      }),
+      resource({
+        id: 'p2',
+        type: 'storage',
+        name: 'local-zfs',
+        parentId: 'n2',
+        disk: { current: 88, total: 100 * GB, used: 88 * GB },
+      }),
+    ]);
+    expect(sameHostName.storage?.tiles.map((t) => [t.id, t.usedPercent])).toEqual([
+      ['p1', 15],
+      ['p2', 88],
+    ]);
   });
 
   it('keeps storage two clusters each share apart, so the attention count matches the tiles', () => {
@@ -669,6 +865,7 @@ describe('buildServiceDiagram', () => {
       ['media', 2],
       ['data', 1],
       ['ai', 1],
+      ['network', 1],
       // One running thing and the two switched off that fold into one tile.
       ['other', 3],
       ['checks', 1],
@@ -680,7 +877,7 @@ describe('buildServiceDiagram', () => {
       platform: 'checks',
       navigable: true,
     });
-    expect(diagram.storage?.count).toBe(1);
+    expect(diagram.storage?.count).toBe(2);
     expect(diagram.hardware?.count).toBe(3);
   });
 
@@ -745,10 +942,96 @@ describe('buildServiceDiagram', () => {
       const client = tileOf(diagram, 'c-qbittorrent');
       expect(client?.caption).toBe('via gluetun');
       expect(client?.links).toEqual(['Uses the network of gluetun']);
-      expect(tileOf(diagram, 'c-gluetun')?.links).toEqual(['Carries the network of 2 containers']);
+      expect(tileOf(diagram, 'c-gluetun')?.links?.map(mapConnectionPreview)).toEqual([
+        'Network for 2 containers (prowlarr, qbittorrent)',
+      ]);
       // A container with a network of its own keeps its host as caption.
       expect(tileOf(diagram, 'c-radarr')?.caption).toBe('Tower');
       expect(tileOf(diagram, 'c-radarr')?.links).toBeUndefined();
+    });
+
+    it('uses the drawer membership for both layouts, including a search within a network', () => {
+      const [tower, ...containers] = unraid();
+      const model = buildInfrastructureMapModel([
+        {
+          ...tower,
+          type: 'agent',
+          sources: ['agent', 'docker'],
+          agent: { networkInterfaces: [{ name: 'eth0', addresses: ['192.0.2.8/24'] }] },
+        },
+        ...containers,
+      ]);
+      const full = buildServiceDiagram(model);
+      const networkId = full.networks[0].id;
+      const members = collectNetworkTiles(full, networkId)
+        .map(({ tile }) => tile.id)
+        .sort();
+      const subjects = ['c-gluetun', 'c-prowlarr', 'c-qbittorrent'];
+      expect(members).toEqual([...subjects, 'c-radarr', 'tower']);
+      // An inherited membership must not turn into an observed address.
+      expect(tileOf(full, 'c-qbittorrent')?.segmentId).toBeUndefined();
+      const onNetwork = buildServiceDiagram(model, { filter: { networkId } });
+      expect(countDiagramResources(onNetwork)).toBe(members.length);
+      const found = buildServiceDiagram(model, { filter: { networkId, query: 'gluetun' } });
+      expect(found.relatedResourceCount).toBe(2);
+      expect(countDiagramResources(found)).toBe(3);
+      expect(
+        collectDiagramGroups(found)
+          .flatMap((g) => g.allTiles.map((t) => t.id))
+          .sort(),
+      ).toEqual(subjects);
+      expect(found.hostFrames.flatMap((h) => h.allTiles.map((t) => t.id)).sort()).toEqual(subjects);
+    });
+
+    it('distinguishes matches from network clients before projecting either layout', () => {
+      const model = buildInfrastructureMapModel(unraid());
+      const diagram = buildServiceDiagram(model, { filter: { query: 'Gluetun' } });
+      expect(countDiagramResources(diagram)).toBe(3);
+      expect(diagram.relatedResourceCount).toBe(2);
+      expect(
+        diagram.hostFrames.flatMap((frame) => frame.allTiles.map((tile) => tile.name)).sort(),
+      ).toEqual(['gluetun', 'prowlarr', 'qbittorrent']);
+      expect(between(diagram)).toHaveLength(2);
+      const direct = buildServiceDiagram(model, { filter: { query: 'qbittorrent' } });
+      expect(countDiagramResources(direct)).toBe(1);
+      expect(direct.relatedResourceCount).toBeUndefined();
+      expect(direct.hostFrames[0].host.links?.[0]).toBe('Media 1');
+      expect(direct.hostFrames[0].unfilteredWorkloadCount).toBe(4);
+      const onlyProblems = buildServiceDiagram(model, {
+        filter: { query: 'gluetun', attentionOnly: true },
+      });
+      expect(countDiagramResources(onlyProblems)).toBe(0);
+      expect(onlyProblems.relatedResourceCount).toBeUndefined();
+    });
+
+    it('names a short list of clients even if they are folded, and redacts the whole list', () => {
+      const model = buildInfrastructureMapModel([
+        ...unraid(),
+        behindVpn('a-client'),
+        behindVpn('z-client'),
+      ]);
+      const diagram = buildServiceDiagram(model, { maxTilesPerGroup: 2 });
+      const provider = diagram.hostFrames[0].allTiles.find((tile) => tile.name === 'gluetun');
+      expect(provider?.links?.[0]).toMatchObject({
+        label: 'Network for 4 containers',
+        clients: ['a-client', 'prowlarr', 'qbittorrent', 'z-client'].map((name) => ({
+          id: 'c-' + name,
+          name,
+        })),
+      });
+      expect(provider?.links?.map(mapConnectionPreview)[0]).toBe(
+        'Network for 4 containers (a-client, prowlarr, qbittorrent +1)',
+      );
+      const hidden = buildServiceDiagram(anonymizeInfrastructureMapModel(model));
+      const notes = hidden.hostFrames.flatMap((frame) =>
+        frame.allTiles.flatMap((tile) => tile.links ?? []),
+      );
+      const hiddenLinks = notes.map(mapConnectionPreview);
+      const clients = notes.flatMap((note) => (typeof note === 'string' ? [] : note.clients));
+      expect(clients.map((client) => client.id)).toEqual([null, null, null, null]);
+      expect(JSON.stringify(notes)).not.toMatch(/gluetun|prowlarr|qbittorrent|a-client|z-client/);
+      expect(hiddenLinks.join(' ')).toContain('Network for 4 containers');
+      expect(hiddenLinks.join(' ')).not.toMatch(/gluetun|prowlarr|qbittorrent|a-client|z-client/);
     });
 
     it('links nothing to a tile folded away', () => {
@@ -795,7 +1078,9 @@ describe('buildServiceDiagram', () => {
       expect(tileOf(diagram, 'c-jellyfin')?.links).toEqual([
         'Routed by traefik at media.example.test',
       ]);
-      expect(tileOf(diagram, 'c-traefik')?.links).toEqual(['Routes 1 container']);
+      expect(tileOf(diagram, 'c-traefik')?.links?.map(mapConnectionPreview)).toEqual([
+        'Routes traffic to 1 container (jellyfin)',
+      ]);
     });
 
     it('draws a gateway nothing monitored answers on as a tile of its own', () => {
@@ -997,15 +1282,19 @@ describe('buildServiceDiagram', () => {
     it('joins a machine to what runs on it and says what kind of things those are', () => {
       const diagram = diagramOf(homelab());
       expect(tileOf(diagram, 'pve')?.links?.[0]).toBe('Other 3 · Media 1 · AI 1');
-      expect(tileOf(diagram, 'pve2')?.links?.[0]).toBe('Ways in 2 · Media 1');
+      expect(tileOf(diagram, 'pve2')?.links?.[0]).toBe('Ways in 1 · Media 1 · Network tools 1');
+      const host = diagram.hostFrames.find((frame) => frame.id === 'pve2');
+      expect(host?.allTiles).toHaveLength(2);
+      expect(host?.host.links?.[0]).toBe('Media 1 · Network tools 1');
       expect(joined(diagram, 'pve')).toEqual(
         ['ct-jellyfin', 'ct-ollama', 'ct-ps4-ctrl', 'pbs-store', 'zfs-a'].sort(),
       );
       // A thing folded into a `+N` tile is not drawn, so nothing points at it.
       expect(joined(diagram, 'ct-old-lab')).toEqual([]);
       expect(joined(diagram, 'ct-jellyfin')).toEqual(['pve']);
-      // The pool on both hosts is joined to both.
-      expect(joined(diagram, 'zfs-a')).toEqual(['pve', 'pve2']);
+      // Each host-local pool is joined only to its own host.
+      expect(joined(diagram, 'zfs-a')).toEqual(['pve']);
+      expect(joined(diagram, 'zfs-b')).toEqual(['pve2']);
     });
 
     it('names the hosts a cluster backs up from, in place of the cluster', () => {
@@ -2220,15 +2509,21 @@ describe('buildServiceDiagram', () => {
       expect(pveFrame.linkSpeedMbps).toBe(10000);
       // Child workload traffic propagates onto the host frame trafficTier.
       expect(pveFrame.trafficTier).toBe('medium');
-      // Access tile (adguard) lives in WAYS IN, never duplicated inside hostFrames.
-      expect(pveFrame.looseTiles.map((tile) => tile.id)).toEqual(['vm-notes']);
+      // DNS resolver (adguard) lives in Network tools and stays on its host frame, never under Ways in.
+      expect(pveFrame.looseTiles.map((tile) => tile.id)).toEqual(['vm-notes', 'ct-adguard']);
       expect(pveFrame.looseTiles[0]).toMatchObject({
         vmid: 102,
         hostId: 'pve-1',
         hostName: 'pve-01',
       });
+      expect(pveFrame.looseTiles[1]).toMatchObject({
+        vmid: 105,
+        hostId: 'pve-1',
+        hostName: 'pve-01',
+        categoryLabel: 'Network tools',
+      });
       expect(pveFrame.attentionCount).toBe(1);
-      expect(pveFrame.totalCount).toBe(1);
+      expect(pveFrame.totalCount).toBe(2);
       expect(pveFrame.overflowCount).toBe(0);
       // Local non-backup pool appears on the host frame, while backup pool stays in backups.
       expect(pveFrame.pools).toHaveLength(1);
@@ -3051,12 +3346,22 @@ describe('buildServiceDiagram', () => {
       expect(pve2Frame.pools.find((tile) => tile.id === 'local-tank-2')?.zfsState).toBeUndefined();
       expect(pve2Frame.pools.find((tile) => tile.id === 'local-tank-2')?.zfsErrorCount).toBe(1);
 
-      // Merged storage pool aggregates worst zfsState, rebuildInProgress, and summed zfsErrorCount.
-      expect(diagram.storage?.tiles.find((tile) => tile.name === 'local-zfs')).toMatchObject({
+      // Each host-local storage pool keeps its own tile and ZFS anomaly fields in By role.
+      expect(diagram.storage?.tiles.find((tile) => tile.id === 'local-tank-1')).toMatchObject({
+        name: 'local-zfs',
+        caption: 'pve-01',
         zfsState: 'DEGRADED',
         rebuildInProgress: true,
-        zfsErrorCount: 4,
+        zfsErrorCount: 3,
       });
+      expect(diagram.storage?.tiles.find((tile) => tile.id === 'local-tank-2')).toMatchObject({
+        name: 'local-zfs',
+        caption: 'pve-02',
+        zfsErrorCount: 1,
+      });
+      expect(
+        diagram.storage?.tiles.find((tile) => tile.id === 'local-tank-2')?.zfsState,
+      ).toBeUndefined();
 
       // Cluster pool, standalone shared storage, and backup pool propagate ZFS anomalies.
       expect(pve1Frame.clusterPools?.find((tile) => tile.id === 'cluster-pool')).toMatchObject({
@@ -3637,6 +3942,9 @@ describe('buildServiceDiagram audit invariants', () => {
     const networkMembers = collectNetworkTiles(diagram, netId).map(({ tile }) => tile.id);
     expect(networkMembers).toContain('agent:tower');
     expect(networkMembers).toContain('docker:tower/plex');
+    expect(
+      collectDiagramGroups(filtered).flatMap((group) => group.allTiles.map((tile) => tile.id)),
+    ).toContain('docker:tower/plex');
   });
 
   it('avoids duplicating backup apps across hostFrames and backups, and supports cluster-name search in both views', () => {

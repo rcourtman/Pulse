@@ -18,6 +18,7 @@ PATROL_PAGE_AND_STATE_EXACT_FILES = [
     "frontend-modern/src/components/Brand/__tests__/PulsePatrolLogo.test.tsx",
     "frontend-modern/src/features/patrol/__tests__/PatrolAttentionWorkbench.test.tsx",
     "frontend-modern/src/features/patrol/__tests__/PatrolIntelligenceHeader.test.ts",
+    "frontend-modern/src/features/patrol/__tests__/PatrolIntelligenceSurface.test.tsx",
     "frontend-modern/src/features/patrol/__tests__/PatrolObjectivesPanel.test.tsx",
     "frontend-modern/src/features/patrol/__tests__/PatrolRecentWorkPanel.test.tsx",
     "frontend-modern/src/features/patrol/__tests__/PatrolSetupPanel.render.test.tsx",
@@ -2261,9 +2262,7 @@ class SubsystemLookupTest(unittest.TestCase):
     def test_lookup_paths_assigns_workloads_disk_list_runtime_to_performance_and_scalability(self) -> None:
         result = lookup_paths(
             [
-                "frontend-modern/src/components/Workloads/DiskList.tsx",
                 "frontend-modern/src/components/Workloads/diskListModel.ts",
-                "frontend-modern/src/components/Workloads/useDiskListState.ts",
             ]
         )
         self.assertEqual(result["unowned_runtime_files"], [])

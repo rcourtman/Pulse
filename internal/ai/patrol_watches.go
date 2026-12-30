@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -48,6 +49,12 @@ const (
 	patrolWatchForecastReach = 5
 	patrolWatchForecastFit   = 0.6
 	patrolWatchNearlyFull    = 95.0
+
+	// patrolWatchMaxNamed is how many resources a watch on everything names.
+	patrolWatchMaxNamed = 3
+	// patrolWatchGoneAfter is how long a resource must be missing before Patrol
+	// takes it as removed. A host that drops out takes its guests with it.
+	patrolWatchGoneAfter = 15 * time.Minute
 )
 
 // PatrolWatchState is what a watch found at its last check.
@@ -104,9 +111,17 @@ type patrolWatchRuntime struct {
 	// unreadable remembers, by objective ID, the wording Patrol could not read
 	// as a watch, so that a sweep every few seconds doesn't try it again.
 	unreadable map[string]patrolUnreadableBrief
+	// ran remembers, by objective ID and resource, what a watch on everything
+	// has seen running, and missing since when it can't find a resource that
+	// has an open alert.
+	ran     map[string]bool
+	missing map[string]time.Time
 }
 
-type patrolUnreadableBrief struct{ brief, resourceName string }
+type patrolUnreadableBrief struct {
+	brief, resourceName string
+	everything          bool
+}
 
 func newPatrolWatchRuntime() *patrolWatchRuntime {
 	return &patrolWatchRuntime{
@@ -115,22 +130,28 @@ func newPatrolWatchRuntime() *patrolWatchRuntime {
 		failures: make(map[string]int),
 
 		unreadable: make(map[string]patrolUnreadableBrief),
+		ran:        make(map[string]bool),
+		missing:    make(map[string]time.Time),
 	}
 }
 
 // readBrief is patrolWatchForBrief for a saved instruction.
-func (r *patrolWatchRuntime) readBrief(objectiveID, brief, resourceName string) (PatrolWatchSpec, bool) {
-	if r == nil {
-		return patrolWatchForBrief(brief, resourceName)
+func (r *patrolWatchRuntime) readBrief(objectiveID, brief, resourceName string, everything bool) (PatrolWatchSpec, bool) {
+	read := patrolWatchForBrief
+	if everything {
+		read = func(brief, _ string) (PatrolWatchSpec, bool) { return patrolWatchForEverything(brief) }
 	}
-	wording := patrolUnreadableBrief{brief: brief, resourceName: resourceName}
+	if r == nil {
+		return read(brief, resourceName)
+	}
+	wording := patrolUnreadableBrief{brief: brief, resourceName: resourceName, everything: everything}
 	r.mu.Lock()
 	known, found := r.unreadable[objectiveID]
 	r.mu.Unlock()
 	if found && known == wording {
 		return PatrolWatchSpec{}, false
 	}
-	spec, ok := patrolWatchForBrief(brief, resourceName)
+	spec, ok := read(brief, resourceName)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if ok {
@@ -268,11 +289,7 @@ func (p *PatrolService) ReadInstruction(text, resourceID string) ([]PatrolInstru
 	if !found {
 		return nil, false
 	}
-	p.mu.RLock()
-	service := p.aiService
-	patrolEnabled := p.config.Enabled && strings.TrimSpace(p.config.RuntimeBlockedReason) == ""
-	p.mu.RUnlock()
-	modelReady := patrolEnabled && service != nil && service.IsEnabled()
+	modelReady := p.modelReady()
 
 	parts := ReadPatrolInstruction(text, resource.Name)
 	readings := make([]PatrolInstructionReading, 0, len(parts))
@@ -294,6 +311,10 @@ func (p *PatrolService) ReadInstruction(text, resourceID string) ([]PatrolInstru
 		case PatrolInstructionDo:
 			reading.Detail = "Patrol won't do this from an instruction. To have it install updates, set a time under Updates."
 		default:
+			if part.Forbids {
+				reading.Detail = "An instruction can't stop Pulse from changing something. To block every automated fix here, choose Manage and turn on Never auto-remediate."
+				break
+			}
 			if modelReady {
 				reading.Brief = part.Text
 				reading.Ready = true
@@ -380,7 +401,7 @@ func (p *PatrolService) InstallWatch(objective PatrolObjective, now time.Time) P
 
 func patrolWatchInstallable(objective PatrolObjective) bool {
 	rejected := objective.Status == PatrolObjectiveActive && objective.Observer != nil && objective.Observer.State == PatrolObserverRejected
-	return (rejected || patrolObjectiveNeedsPlanning(objective)) && len(objective.Scope.ResourceIDs) > 0
+	return rejected || patrolObjectiveNeedsPlanning(objective)
 }
 
 func (p *PatrolService) installWatch(objective PatrolObjective, resources map[string]unifiedresources.Resource, now time.Time) PatrolObjective {
@@ -392,7 +413,7 @@ func (p *PatrolService) installWatch(objective PatrolObjective, resources map[st
 	if len(objective.Scope.ResourceIDs) == 1 {
 		name = resources[canonicalPatrolScopeToken(objective.Scope.ResourceIDs[0])].Name
 	}
-	spec, ok := p.watchRuntime.readBrief(objective.ID, objective.Brief, name)
+	spec, ok := p.watchRuntime.readBrief(objective.ID, objective.Brief, name, patrolWatchesEverything(objective))
 	// Extra context may change what was meant, so leave that to a model.
 	if !ok || strings.TrimSpace(objective.OptionalContext) != "" {
 		return objective
@@ -470,6 +491,20 @@ func (p *PatrolService) WatchReading(objective PatrolObjective) (PatrolWatchRead
 	return PatrolWatchReading{Kind: spec.Kind, State: PatrolWatchChecking, Summary: "First check is about to run."}, true
 }
 
+// WaitsForModel is true for an instruction Patrol can't watch by itself while
+// there is no AI model to work out how.
+func (p *PatrolService) WaitsForModel(objective PatrolObjective) bool {
+	return p != nil && patrolObjectiveNeedsPlanning(objective) && !p.modelReady()
+}
+
+func (p *PatrolService) modelReady() bool {
+	p.mu.RLock()
+	service := p.aiService
+	patrolEnabled := p.config.Enabled && strings.TrimSpace(p.config.RuntimeBlockedReason) == ""
+	p.mu.RUnlock()
+	return patrolEnabled && service != nil && service.IsEnabled()
+}
+
 // processWatches checks every watch that is due and returns the objectives that
 // are not watches, for the model-designed observers to handle.
 func (p *PatrolService) processWatches(store *PatrolObjectiveStore, objectives []PatrolObjective, now time.Time) ([]PatrolObjective, []patrolObserverHealthUpdate) {
@@ -487,7 +522,7 @@ func (p *PatrolService) processWatches(store *PatrolObjectiveStore, objectives [
 
 	rest := make([]PatrolObjective, 0, len(objectives))
 	active := make(map[string]bool)
-	wanted := make(map[string][]string)
+	wanted := make(map[string]PatrolObjective)
 	var health []patrolObserverHealthUpdate
 	for _, objective := range objectives {
 		// Saved before this build could read it, or while Patrol was not running.
@@ -503,7 +538,7 @@ func (p *PatrolService) processWatches(store *PatrolObjectiveStore, objectives [
 			continue
 		}
 		active[objective.ID] = true
-		wanted[objective.ID] = objective.Scope.ResourceIDs
+		wanted[objective.ID] = objective
 		if !p.watchRuntime.claim(objective.ID, now, spec.sampleInterval()) {
 			continue
 		}
@@ -521,7 +556,14 @@ func (p *PatrolService) processWatches(store *PatrolObjectiveStore, objectives [
 		// Nothing checks a deleted, paused or moved watch any more, so its
 		// alert could never clear.
 		alerts.RetireRequestedAlerts(func(objectiveID, resourceID string) bool {
-			return slices.ContainsFunc(wanted[objectiveID], func(id string) bool {
+			objective, found := wanted[objectiveID]
+			if !found {
+				return false
+			}
+			if patrolWatchesEverything(objective) {
+				return !p.watchRuntime.gone(objectiveID, resourceID, resources, now)
+			}
+			return slices.ContainsFunc(objective.Scope.ResourceIDs, func(id string) bool {
 				return canonicalPatrolScopeToken(id) == canonicalPatrolScopeToken(resourceID)
 			})
 		})
@@ -548,11 +590,13 @@ func (r *patrolWatchRuntime) retain(active map[string]bool) {
 			delete(r.readings, id)
 		}
 	}
-	for key := range r.failures {
-		if id, _, _ := strings.Cut(key, "\x00"); !active[id] {
-			delete(r.failures, key)
-		}
+	inactive := func(key string) bool {
+		id, _, _ := strings.Cut(key, "\x00")
+		return !active[id]
 	}
+	maps.DeleteFunc(r.failures, func(key string, _ int) bool { return inactive(key) })
+	maps.DeleteFunc(r.ran, func(key string, _ bool) bool { return inactive(key) })
+	maps.DeleteFunc(r.missing, func(key string, _ time.Time) bool { return inactive(key) })
 }
 
 // recordFailure counts checks in a row that failed for one resource. A check
@@ -592,9 +636,14 @@ func (p *PatrolService) checkWatch(objective PatrolObjective, spec PatrolWatchSp
 		}
 	}
 	summaries := make(map[PatrolWatchState][]string)
-	several := len(objective.Scope.ResourceIDs) > 1
+	everything := patrolWatchesEverything(objective)
+	resourceIDs := objective.Scope.ResourceIDs
+	if everything {
+		resourceIDs = p.everythingWatched(objective.ID, spec, resources, open)
+	}
+	several := everything || len(resourceIDs) > 1
 	var trippedAt *time.Time
-	for _, resourceID := range objective.Scope.ResourceIDs {
+	for _, resourceID := range resourceIDs {
 		resource, found := resources[canonicalPatrolScopeToken(resourceID)]
 		sample := patrolWatchSample{state: PatrolWatchUnknown, summary: "Pulse can't see this right now."}
 		if found {
@@ -638,15 +687,35 @@ func (p *PatrolService) checkWatch(objective PatrolObjective, spec PatrolWatchSp
 	}
 
 	reading := PatrolWatchReading{Kind: spec.Kind, CheckedAt: &now, TrippedAt: trippedAt}
-	for _, state := range []PatrolWatchState{PatrolWatchTripped, PatrolWatchUnknown, PatrolWatchChecking, PatrolWatchOK} {
-		if len(summaries[state]) == 0 {
+	order := []PatrolWatchState{PatrolWatchTripped, PatrolWatchUnknown, PatrolWatchChecking, PatrolWatchOK}
+	if everything {
+		// Somewhere in a whole setup a reading is nearly always missing. That
+		// says little about the rest.
+		order = []PatrolWatchState{PatrolWatchTripped, PatrolWatchChecking, PatrolWatchOK, PatrolWatchUnknown}
+		if len(resourceIDs) == 0 {
+			reading.State = PatrolWatchUnknown
+			reading.Summary = "Pulse has no readings for this yet."
+		}
+	}
+	for _, state := range order {
+		found := summaries[state]
+		if len(found) == 0 {
 			continue
 		}
 		reading.State = state
-		if state == PatrolWatchOK && several {
-			reading.Summary = fmt.Sprintf("All %d are fine.", len(summaries[state]))
-		} else {
-			reading.Summary = strings.Join(summaries[state], " ")
+		switch {
+		case state == PatrolWatchOK && several:
+			reading.Summary = fmt.Sprintf("All %d are fine.", len(found))
+			if len(found) == 1 {
+				reading.Summary = found[0]
+			}
+			if missing := len(summaries[PatrolWatchUnknown]); missing > 0 {
+				reading.Summary += fmt.Sprintf(" No current reading for %d more.", missing)
+			}
+		case everything && len(found) > patrolWatchMaxNamed:
+			reading.Summary = fmt.Sprintf("%s And %d more.", strings.Join(found[:patrolWatchMaxNamed], " "), len(found)-patrolWatchMaxNamed)
+		default:
+			reading.Summary = strings.Join(found, " ")
 		}
 		break
 	}
@@ -654,6 +723,86 @@ func (p *PatrolService) checkWatch(objective PatrolObjective, spec PatrolWatchSp
 	p.watchRuntime.readings[objective.ID] = reading
 	p.watchRuntime.mu.Unlock()
 	return reading.State
+}
+
+// patrolWatchesEverything is true for an instruction that names no resources.
+func patrolWatchesEverything(objective PatrolObjective) bool {
+	return len(objective.Scope.ResourceIDs) == 0
+}
+
+// everythingWatched lists what a watch on everything can check at the moment,
+// by name. It leaves out resources that never had the reading, and ones that
+// were already stopped, so that neither looks like a problem.
+func (p *PatrolService) everythingWatched(objectiveID string, spec PatrolWatchSpec, resources map[string]unifiedresources.Resource, open map[string]bool) []string {
+	watched := make([]unifiedresources.Resource, 0, len(resources))
+	for token, resource := range resources {
+		if open[token] || p.watchCovers(objectiveID, spec, resource) {
+			watched = append(watched, resource)
+		}
+	}
+	slices.SortFunc(watched, func(a, b unifiedresources.Resource) int {
+		return cmp.Or(cmp.Compare(patrolWatchResourceName(a), patrolWatchResourceName(b)), cmp.Compare(a.ID, b.ID))
+	})
+	ids := make([]string, 0, len(watched))
+	for _, resource := range watched {
+		ids = append(ids, resource.ID)
+	}
+	return ids
+}
+
+func (p *PatrolService) watchCovers(objectiveID string, spec PatrolWatchSpec, resource unifiedresources.Resource) bool {
+	if spec.readsApp() {
+		_, gap := p.appConnectionFor(resource.ID, spec)
+		return gap == ""
+	}
+	offline := resource.Status == unifiedresources.StatusOffline
+	if spec.Kind != PatrolWatchRunning {
+		return !offline && patrolWatchGap(resource, spec) == ""
+	}
+	switch resource.Type {
+	case unifiedresources.ResourceTypeAgent, unifiedresources.ResourceTypeVM, unifiedresources.ResourceTypeSystemContainer,
+		unifiedresources.ResourceTypeAppContainer, unifiedresources.ResourceTypePBS, unifiedresources.ResourceTypePMG:
+	default:
+		return false
+	}
+	return p.watchRuntime.hasRun(objectiveID, resource)
+}
+
+// hasRun reports whether a watch has seen a resource running.
+func (r *patrolWatchRuntime) hasRun(objectiveID string, resource unifiedresources.Resource) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := objectiveID + "\x00" + canonicalPatrolScopeToken(resource.ID)
+	if resource.Status == unifiedresources.StatusOnline || resource.Status == unifiedresources.StatusWarning {
+		r.ran[key] = true
+	}
+	return r.ran[key]
+}
+
+// gone reports whether a resource has been missing long enough to count as
+// removed. Without an inventory to look in there is nothing to say.
+func (r *patrolWatchRuntime) gone(objectiveID, resourceID string, resources map[string]unifiedresources.Resource, now time.Time) bool {
+	if len(resources) == 0 {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	token := canonicalPatrolScopeToken(resourceID)
+	key := objectiveID + "\x00" + token
+	if _, found := resources[token]; found {
+		delete(r.missing, key)
+		return false
+	}
+	since, known := r.missing[key]
+	if !known {
+		since = now
+		r.missing[key] = now
+	}
+	if now.Sub(since) < patrolWatchGoneAfter {
+		return false
+	}
+	delete(r.missing, key)
+	return true
 }
 
 func (p *PatrolService) sampleWatch(resource unifiedresources.Resource, spec PatrolWatchSpec, now time.Time) patrolWatchSample {

@@ -351,6 +351,9 @@ has remote commands on, turning checks on makes it run the same check inside eve
 Debian, Devuan and Ubuntu LXC container on that node, about every 30 minutes, through
 `pct exec`. The check reads and changes nothing, but you can't leave out single
 containers. With remote commands off, the agent checks only the node itself.
+The agent also has to run as a systemd service named exactly `pulse-agent.service`,
+because Pulse binds the commands it runs to that service. Under any other name it
+leaves the containers out, and **Software updates** says so on each one.
 
 Set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` in the collector service environment
 or pass `--enable-apt-update-checks` directly to the agent. To edit systemd yourself, use
@@ -1969,6 +1972,12 @@ is a deliberate maintenance operation, not a diagnostic retest request for a
 healthy host.
 
 ### Duplicate Agents
+
+**After you gave an agent another API token by hand**, the same Docker host or
+Kubernetes cluster can appear twice while the old token still works. Revoke the
+old token in **Settings → Security → API Access**. Pulse then moves the agent back
+to its earlier record, for a cluster the next time Pulse restarts. Reinstalling
+with the command from Pulse needs no such step for a Docker host.
 
 Cloning an installed agent can copy its saved identity and credentials. Different
 hostnames, MAC addresses or IPs do not make those agents distinct in Pulse.

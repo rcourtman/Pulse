@@ -1563,3 +1563,51 @@ describe('vmMemoryAlertsIncludeCache', () => {
     }
   });
 });
+
+describe('recovery levels on policy saves', () => {
+  it.each([70, 85, 88])(
+    'keeps a custom clear of %i through a schedule save and reload',
+    (clear) => {
+      const threshold = { trigger: 90, clear };
+      const groups = {
+        guestDefaults: { cpu: threshold, memory: { trigger: 80, clear: 60 } },
+        agentDefaults: { cpu: threshold },
+        nodeDefaults: { cpu: threshold },
+        dockerDefaults: { cpu: threshold },
+        pbsDefaults: { cpu: threshold },
+        kubernetesDefaults: { disk: threshold },
+        truenasDefaults: { usage: threshold },
+        truenasDiskDefaults: { temperature: threshold },
+        vmwareDefaults: { memory: threshold },
+        storageDefault: threshold,
+        diskTempByType: { ssd: threshold },
+      };
+      let config = cfg(groups);
+      for (const notifyOnResolve of [true, false]) {
+        const snapshot = readAlertsConfigurationSnapshot(config);
+        snapshot.notifyOnResolve = notifyOnResolve;
+        const { alertConfig } = buildAlertsConfigurationPayload({
+          snapshot,
+          rawOverridesConfig: {},
+        });
+        expect(alertConfig).toMatchObject({ ...groups, schedule: { notifyOnResolve } });
+        config = cfg(JSON.parse(JSON.stringify(alertConfig)));
+      }
+    },
+  );
+
+  it('recalculates only edited triggers, including Off', () => {
+    const pair = { trigger: 90, clear: 70 };
+    const snapshot = readAlertsConfigurationSnapshot(
+      cfg({ guestDefaults: { cpu: pair, memory: pair, disk: pair } }),
+    );
+    snapshot.guestDefaults.cpu = 92;
+    snapshot.guestDefaults.disk = -1;
+    const { alertConfig } = buildAlertsConfigurationPayload({ snapshot, rawOverridesConfig: {} });
+    expect(alertConfig?.guestDefaults).toMatchObject({
+      cpu: { trigger: 92, clear: 87 },
+      memory: pair,
+      disk: { trigger: 0, clear: 0 },
+    });
+  });
+});

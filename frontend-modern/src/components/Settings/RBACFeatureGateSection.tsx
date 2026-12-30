@@ -1,22 +1,20 @@
 import { Component } from 'solid-js';
 import { FeatureGateSection } from '@/components/shared/FeatureGateSection';
-import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
-import type { RBACFeatureGateCopy } from '@/utils/rbacPresentation';
-import type { RBACFeatureGateLocation } from './useRBACFeatureGateState';
+import type { useRBACFeatureGateState } from './useRBACFeatureGateState';
 
 interface RBACFeatureGateSectionProps {
-  copy: RBACFeatureGateCopy;
-  paywallLocation: RBACFeatureGateLocation;
-  showUpgradePrompts: boolean;
+  gate: ReturnType<typeof useRBACFeatureGateState>;
 }
 
 export const RBACFeatureGateSection: Component<RBACFeatureGateSectionProps> = (props) => (
   <div class="bg-surface-alt p-4 sm:p-6 transition-colors border-b border-border-subtle">
     <FeatureGateSection
-      title={props.copy.title}
-      body={props.copy.body}
-      upgradeDestination={getUpgradeActionDestination('rbac')}
-      showUpgradePrompts={props.showUpgradePrompts}
+      title={props.gate.featureGateCopy().title}
+      body={props.gate.featureGateCopy().body}
+      upgradeLabel={props.gate.upgradeLabel()}
+      onUpgrade={props.gate.rememberTask}
+      upgradeDestination={props.gate.upgradeDestination()}
+      showUpgradePrompts={props.gate.showUpgradePrompts()}
     />
   </div>
 );

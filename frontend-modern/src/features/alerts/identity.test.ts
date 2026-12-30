@@ -1,14 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { getAlertIdentifiers, getCanonicalAlertId, matchesAlertIdentifier } from './identity';
+import { getCanonicalAlertId, matchesAlertIdentifier } from './identity';
 
 describe('alert identity helpers', () => {
   it('treats id as the canonical alert identifier', () => {
     expect(getCanonicalAlertId({ id: 'resource-a::spec-b' })).toBe('resource-a::spec-b');
-  });
-
-  it('returns only the canonical alert identifier', () => {
-    expect(getAlertIdentifiers({ id: 'canonical-alert-1' })).toEqual(['canonical-alert-1']);
   });
 
   it('matches only the canonical identifier', () => {

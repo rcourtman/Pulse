@@ -47,11 +47,11 @@ export function UpdateCoverage(props: {
               <div
                 role="group"
                 aria-label={title}
-                class="@container min-w-0 space-y-1 py-2 first:pt-0 last:pb-0 xl:px-3 xl:py-0 xl:first:pl-0 xl:last:pr-0"
+                class="@container min-w-0 space-y-1 py-1 first:pt-0 last:pb-0 sm:py-2 xl:px-3 xl:py-0 xl:first:pl-0 xl:last:pr-0"
               >
                 <button
                   type="button"
-                  class={buttonClass + ' w-full px-1.5 py-1.5 text-left'}
+                  class={buttonClass + ' w-full px-1.5 py-1.5 text-left max-sm:min-h-11'}
                   aria-pressed={selected(kind)}
                   onClick={() => toggle(kind)}
                 >
@@ -82,12 +82,18 @@ export function UpdateCoverage(props: {
                 <FilterButtonGroup<Bucket | ''>
                   ariaLabel="Report status"
                   variant="compact"
-                  class="w-full flex-wrap [&>button]:grow @max-[36rem]:[&>button]:basis-[46%]"
+                  class="w-full max-sm:grid max-sm:overflow-visible
+                    max-sm:@min-[10.5rem]:grid-cols-2 max-sm:@min-[20.5rem]:grid-cols-4
+                    max-sm:[&>button]:gap-0.5 max-sm:[&>button]:px-0.5
+                    max-sm:[&>button>span]:block max-sm:[&>button>span]:whitespace-normal
+                    max-sm:text-balance max-sm:wrap-anywhere
+                    max-sm:[&_.tabular-nums]:ms-1 max-sm:[&_.tabular-nums]:text-xs
+                    sm:flex-wrap sm:[&>button]:grow sm:@max-[36rem]:[&>button]:basis-[46%]"
                   value={selection()?.kind === kind ? (selection()?.bucket ?? '') : ''}
                   onChange={(bucket) => bucket && toggle(kind, bucket)}
                   options={outcomes.map(([bucket, machineLabel, imageLabel, tone]) => {
                     const label = machines ? machineLabel : imageLabel;
-                    const count = counts()[bucket];
+                    const count = counts()[bucket] + (machines ? props.coverage.linked[bucket] : 0);
                     // Without any current evidence, a zero could read as an all-clear.
                     const unavailable =
                       !current() && (bucket === 'pending' || bucket === 'reported');
@@ -95,7 +101,8 @@ export function UpdateCoverage(props: {
                       value: bucket,
                       label,
                       compactLabel: label,
-                      ariaLabel: title + ', ' + label + ' ' + (unavailable ? 'unknown' : count),
+                      // Otherwise the group's name and the shown label and count say it.
+                      ariaLabel: unavailable ? label + ' unknown' : undefined,
                       disabled: !count && !selected(kind, bucket),
                       leading: !unavailable && (
                         <StatusDot variant={count ? tone : 'muted'} size="xs" />
@@ -105,6 +112,16 @@ export function UpdateCoverage(props: {
                     };
                   })}
                 />
+                <Show
+                  when={
+                    machines && (props.coverage.linked.unknown || props.coverage.linked.excluded)
+                  }
+                >
+                  <p class="text-xs text-muted">
+                    A container can appear in more than one filter when its agent and its Proxmox
+                    node report different results.
+                  </p>
+                </Show>
               </div>
             </Show>
           );

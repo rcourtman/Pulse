@@ -66,17 +66,6 @@ func statusFromStorage(storage models.Storage) ResourceStatus {
 	return StatusOnline
 }
 
-func statusFromPhysicalDisk(health string) ResourceStatus {
-	switch strings.ToUpper(strings.TrimSpace(health)) {
-	case "PASSED", "OK":
-		return StatusOnline
-	case "FAILED":
-		return StatusOffline
-	default:
-		return StatusUnknown
-	}
-}
-
 func statusFromCephHealth(health string) ResourceStatus {
 	switch strings.ToUpper(strings.TrimSpace(health)) {
 	case "HEALTH_OK", "OK":

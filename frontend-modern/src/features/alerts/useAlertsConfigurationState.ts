@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
-import { AlertsAPI } from '@/api/alerts';
+import { AlertsAPI, type BackupAlertPreviewDraft } from '@/api/alerts';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
@@ -13,28 +13,19 @@ import {
   sessionCanWriteAlertPolicy,
   sessionSettingsCapabilities,
 } from '@/stores/sessionSettingsCapabilities';
+import type { AlertConfig, RawOverrideConfig } from '@/types/alerts';
 import type { Alert } from '@/types/api';
 import type { Resource, ResourceType } from '@/types/resource';
 import {
-  getAlertConfigDiscardedSuccess,
-  getAlertConfigLoadError,
-  getAlertConfigReloadFailure,
-  getAlertConfigSaveFailure,
+  ALERT_CONFIG_DISCARDED_SUCCESS,
+  ALERT_CONFIG_LOAD_ERROR,
+  ALERT_CONFIG_RELOAD_FAILURE,
+  ALERT_CONFIG_SAVE_FAILURE,
   getAlertConfigSaveSuccess,
 } from '@/utils/alertConfigPresentation';
 import { getDeadManPingUrlValidationError } from '@/utils/alertDeadManPresentation';
-import {
-  getAlertDestinationsAppriseApiKeyIssue,
-  getAlertDestinationsAppriseConfigNotice,
-  getAlertDestinationsAppriseServerUrlIssue,
-} from '@/utils/alertDestinationsPresentation';
-import {
-  getAlertEmailFromIssue,
-  getAlertEmailPasswordIssue,
-  getAlertEmailPortIssue,
-  getAlertEmailRecipientsIssue,
-  getAlertEmailServerIssue,
-} from '@/utils/alertEmailPresentation';
+import { getAlertDestinationsAppriseBlockingIssue } from '@/utils/alertDestinationsPresentation';
+import { getAlertEmailBlockingIssue } from '@/utils/alertEmailPresentation';
 import { logger } from '@/utils/logger';
 import { getOrgID } from '@/utils/apiClient';
 
@@ -68,42 +59,10 @@ export function getDestinationSaveValidationIssue(args: {
   const { emailConfig, appriseConfig, deadManPingUrl } = args;
 
   if (emailConfig?.enabled) {
-    const serverIssue = getAlertEmailServerIssue(emailConfig.server, { required: true });
-    if (serverIssue) {
+    const emailIssue = getAlertEmailBlockingIssue(emailConfig);
+    if (emailIssue) {
       return {
-        message: serverIssue.message,
-        locationLabel: 'Notifications → Email',
-        path: '/alerts/notifications#email-notifications',
-      };
-    }
-    const portIssue = getAlertEmailPortIssue(emailConfig.port);
-    if (portIssue) {
-      return {
-        message: portIssue,
-        locationLabel: 'Notifications → Email',
-        path: '/alerts/notifications#email-notifications',
-      };
-    }
-    const fromIssue = getAlertEmailFromIssue(emailConfig.from, { required: true });
-    if (fromIssue) {
-      return {
-        message: fromIssue,
-        locationLabel: 'Notifications → Email',
-        path: '/alerts/notifications#email-notifications',
-      };
-    }
-    const passwordIssue = getAlertEmailPasswordIssue(emailConfig);
-    if (passwordIssue) {
-      return {
-        message: passwordIssue,
-        locationLabel: 'Notifications → Email',
-        path: '/alerts/notifications#email-notifications',
-      };
-    }
-    const recipientsIssue = getAlertEmailRecipientsIssue(emailConfig.to);
-    if (recipientsIssue) {
-      return {
-        message: recipientsIssue.message,
+        message: emailIssue,
         locationLabel: 'Notifications → Email',
         path: '/alerts/notifications#email-notifications',
       };
@@ -111,44 +70,16 @@ export function getDestinationSaveValidationIssue(args: {
   }
 
   if (appriseConfig?.enabled) {
-    const targets = parseAppriseTargets(appriseConfig.targetsText);
-    const validTargets = targets.filter((target) => !target.startsWith('-'));
-
-    if (appriseConfig.mode === 'cli' && validTargets.length === 0) {
-      const notice = getAlertDestinationsAppriseConfigNotice({
-        enabled: true,
-        mode: 'cli',
-        targets,
-        serverUrl: appriseConfig.serverUrl,
-      });
-      if (notice) {
-        return {
-          message: notice,
-          locationLabel: 'Notifications → Apprise',
-          path: '/alerts/notifications#apprise-notifications',
-        };
-      }
-    }
-
-    if (appriseConfig.mode === 'http') {
-      const serverUrlIssue = getAlertDestinationsAppriseServerUrlIssue(appriseConfig.serverUrl, {
-        required: true,
-      });
-      if (serverUrlIssue) {
-        return {
-          message: serverUrlIssue.message,
-          locationLabel: 'Notifications → Apprise',
-          path: '/alerts/notifications#apprise-notifications',
-        };
-      }
-      const apiKeyIssue = getAlertDestinationsAppriseApiKeyIssue(appriseConfig);
-      if (apiKeyIssue) {
-        return {
-          message: apiKeyIssue,
-          locationLabel: 'Notifications → Apprise',
-          path: '/alerts/notifications#apprise-notifications',
-        };
-      }
+    const appriseIssue = getAlertDestinationsAppriseBlockingIssue({
+      ...appriseConfig,
+      targets: parseAppriseTargets(appriseConfig.targetsText),
+    });
+    if (appriseIssue) {
+      return {
+        message: appriseIssue,
+        locationLabel: 'Notifications → Apprise',
+        path: '/alerts/notifications#apprise-notifications',
+      };
     }
   }
 
@@ -181,6 +112,42 @@ export interface AlertsConfigurationSurfaceProps {
   openEdit?: Accessor<(() => void) | null>;
   setOpenEdit?: (commit: (() => void) | null) => void;
 }
+
+/** The same text for the same settings, whatever order they were set in. */
+const fingerprint = (value: unknown): string =>
+  JSON.stringify(value, (_key, part: unknown) =>
+    part && typeof part === 'object' && !Array.isArray(part)
+      ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : part,
+  );
+
+const normalizePreviewStringList = (values: string[] | undefined): string[] =>
+  (values ?? []).map((value) => value.trim()).filter((value) => value.length > 0);
+
+// Keep only override fields that affect backup/snapshot evaluation so unrelated
+// threshold or note edits do not re-trigger preview requests.
+const projectRecoveryPreviewOverrides = (
+  overrides: Record<string, RawOverrideConfig> | undefined,
+): AlertConfig['overrides'] => {
+  const projected: AlertConfig['overrides'] = {};
+  for (const [id, override] of Object.entries(overrides ?? {})) {
+    if (!override) continue;
+    const next: RawOverrideConfig = {};
+    if (override.disabled) next.disabled = true;
+    if (override.backup) next.backup = override.backup;
+    if (override.snapshot) next.snapshot = override.snapshot;
+    if (Object.keys(next).length > 0) {
+      projected[id] = next;
+    }
+  }
+  return projected;
+};
+
+const hasEnabledRecoveryAlerts = (draft: BackupAlertPreviewDraft): boolean =>
+  Boolean(draft.backupDefaults.enabled || draft.snapshotDefaults.enabled) ||
+  Object.values(draft.overrides ?? {}).some((override) =>
+    Boolean(!override?.disabled && (override?.backup?.enabled || override?.snapshot?.enabled)),
+  );
 
 export function useAlertsConfigurationState(props: AlertsConfigurationSurfaceProps) {
   const org = getOrgID() || 'default';
@@ -294,6 +261,23 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
     setOverviewOverrides: props.setOverviewOverrides,
   });
 
+  const backupAlertPreviewDraft = (): BackupAlertPreviewDraft => {
+    const backupDefaults = configurationSnapshotState.backupDefaults();
+    return {
+      backupDefaults: {
+        ...backupDefaults,
+        ignoreVMIDs: normalizePreviewStringList(backupDefaults.ignoreVMIDs),
+      },
+      snapshotDefaults: configurationSnapshotState.snapshotDefaults(),
+      overrides: projectRecoveryPreviewOverrides(overridesState.rawOverridesConfig()),
+      ignoredGuestPrefixes: normalizePreviewStringList(
+        configurationSnapshotState.ignoredGuestPrefixes(),
+      ),
+      guestTagWhitelist: normalizePreviewStringList(configurationSnapshotState.guestTagWhitelist()),
+      guestTagBlacklist: normalizePreviewStringList(configurationSnapshotState.guestTagBlacklist()),
+    };
+  };
+
   const loadAlertConfiguration = async (options: { notify?: boolean } = {}) => {
     if (!isCurrentReader()) return;
     readController?.abort();
@@ -333,17 +317,18 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
         await destinationsState.loadDestinations();
         if (!ownsRead()) return;
       }
+      savedBackupDraft = fingerprint(backupAlertPreviewDraft());
       setIsConfigLoaded(true);
 
       if (options.notify) {
-        notificationStore.success(getAlertConfigDiscardedSuccess());
+        notificationStore.success(ALERT_CONFIG_DISCARDED_SUCCESS);
       }
     } catch (error) {
       if (!ownsRead()) return;
-      setConfigLoadError(getAlertConfigLoadError());
+      setConfigLoadError(ALERT_CONFIG_LOAD_ERROR);
       logger.error('Failed to load alert configuration:', error);
       if (options.notify) {
-        notificationStore.error(getAlertConfigReloadFailure());
+        notificationStore.error(ALERT_CONFIG_RELOAD_FAILURE);
       }
     } finally {
       if (ownsRead()) {
@@ -433,6 +418,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
       ? destinationsState.captureDestinations()
       : null;
     const savedRevision = draftRevision;
+    const backupDraftBeingSaved = fingerprint(backupAlertPreviewDraft());
     const savedVersion = configurationVersion;
     const ownsSave = () => isCurrentReader() && savedVersion === configurationVersion;
     setIsSavingConfig(true);
@@ -442,6 +428,8 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
         await AlertsAPI.updateConfig(result.alertConfig, requestOptions);
         configSaved = true;
         if (!ownsSave()) return;
+        savedBackupDraft = backupDraftBeingSaved;
+        configurationSnapshotState.rememberSavedThresholds(result.alertConfig);
       }
       if (shouldSaveDestinationsSlice && destinationsSnapshot) {
         await destinationsState.saveDestinations(destinationsSnapshot, ownsSave, {
@@ -465,7 +453,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
             ? detail
               ? `Thresholds and schedule were saved, but notification destinations failed to save: ${detail}`
               : 'Thresholds and schedule were saved, but notification destinations failed to save.'
-            : detail || getAlertConfigSaveFailure(),
+            : detail || ALERT_CONFIG_SAVE_FAILURE,
         );
         throw error;
       }
@@ -477,6 +465,40 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
       if (configSaved && ownsSave()) void alertsActivation.refreshConfig();
     }
   };
+
+  // Turning backup or snapshot alerts on (globally or per guest) or editing
+  // draft overrides/exclusions changes how many alerts saving would raise.
+  let savedBackupDraft: string | null = null;
+  const [newBackupAlerts, setNewBackupAlerts] = createSignal(0);
+  createEffect(() => {
+    const draft = backupAlertPreviewDraft();
+    setNewBackupAlerts(0);
+    if (
+      !props.hasUnsavedChanges() ||
+      !isConfigLoaded() ||
+      !canWritePolicy() ||
+      !hasEnabledRecoveryAlerts(draft) ||
+      fingerprint(draft) === savedBackupDraft
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const count = await AlertsAPI.previewBackupAlerts(draft, {
+          ...requestOptions,
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted && isCurrentReader()) setNewBackupAlerts(count);
+      } catch (error) {
+        if (!controller.signal.aborted) logger.warn('Failed to preview backup alerts', error);
+      }
+    }, 300);
+    onCleanup(() => {
+      clearTimeout(timer);
+      controller.abort();
+    });
+  });
 
   onMount(() => {
     void loadAlertConfiguration();
@@ -507,6 +529,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
     blockedThresholdValidationIssue,
     saveError,
     clearSaveError,
+    newBackupAlerts,
     guardedSetHasUnsavedChanges,
     isLoadingDestinations: destinationsState.isLoadingDestinations,
     destConfigLoadError: destinationsState.destConfigLoadError,

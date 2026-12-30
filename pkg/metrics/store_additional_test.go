@@ -596,10 +596,10 @@ func TestStoreFlushLockedLogsStructuredContextWhenWriteChannelFull(t *testing.T)
 		tier:         TierRaw,
 	}}}
 
-	store.flushLocked()
+	store.enqueueWrite(writeRequest{metrics: store.detachBufferLocked()})
 
 	if len(store.buffer) != 0 {
-		t.Fatalf("expected flushLocked to clear in-memory buffer, got %d items", len(store.buffer))
+		t.Fatalf("expected the flush to clear in-memory buffer, got %d items", len(store.buffer))
 	}
 
 	logOutput := buf.String()
@@ -2176,5 +2176,42 @@ func TestWriteQueueSampleBudgetDropsAsyncBatch(t *testing.T) {
 	points, err := store.QueryCommitted("vm", "v1", "cpu", now.Add(-time.Minute), now.Add(time.Minute), 0)
 	if err != nil || len(points) != 0 {
 		t.Fatalf("over-budget batch reached the store: %+v, %v", points, err)
+	}
+}
+
+// Readings left from before a long stop are past raw retention at the next
+// start. They must reach the minute tier before they are deleted.
+func TestStartupMaintenanceSummarisesBeforeDeleting(t *testing.T) {
+	dir := t.TempDir()
+	cfg := DefaultConfig(dir)
+	cfg.DBPath = filepath.Join(dir, "startup-rollup.db")
+	cfg.FlushInterval = time.Hour
+	store, err := NewStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.WaitForMaintenance(10 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().Add(-cfg.RetentionRaw - time.Hour)
+	store.WriteBatchSync([]WriteMetric{{ResourceType: "vm", ResourceID: "vm-1", MetricType: "cpu", Value: 42, Timestamp: at, Tier: TierRaw}})
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if store, err = NewStore(cfg); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.WaitForMaintenance(10 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+
+	var raw, minute int
+	if err := store.db.QueryRow(`SELECT COALESCE(SUM(tier = 'raw'), 0), COALESCE(SUM(tier = 'minute'), 0) FROM metrics`).Scan(&raw, &minute); err != nil {
+		t.Fatal(err)
+	}
+	if raw != 0 || minute != 1 {
+		t.Fatalf("raw = %d, minute = %d, want 0 and 1", raw, minute)
 	}
 }

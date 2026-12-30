@@ -1,5 +1,8 @@
 import type { Resource, ResourceAvailabilityMeta } from '@/types/resource';
-import { getAvailabilityProbePresentation } from '@/utils/availabilityProbePresentation';
+import {
+  getAvailabilityProbePresentation,
+  isPushCheckWaiting,
+} from '@/utils/availabilityProbePresentation';
 import {
   getAgentFirstReportStatusIndicator,
   isPulseAgentPlatformResource,
@@ -12,8 +15,10 @@ import {
   hasUnrelatedImpairedSourceFor,
 } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
+import { isFeatureAvailable } from '@/utils/featureReleases';
+import { compareNatural } from '@/utils/naturalCompare';
 
-export type StandaloneTabId = 'machines' | 'vms' | 'availability';
+export type StandaloneTabId = 'machines' | 'updates' | 'vms' | 'availability';
 
 export type StandaloneVMStatusFilter = 'all' | 'running' | 'attention' | 'stopped';
 
@@ -78,6 +83,9 @@ export const getStandaloneTabSpecs = (
   const tabs: StandaloneTabSpec[] = [
     { id: 'machines', label: 'Machines', path: buildStandalonePath('machines') },
   ];
+  if (isFeatureAvailable('softwareUpdates')) {
+    tabs.push({ id: 'updates', label: 'Updates', path: buildStandalonePath('updates') });
+  }
   if (hasVms || activeTab === 'vms') {
     tabs.push({ id: 'vms', label: 'VMs', path: STANDALONE_VMS_PATH });
   }
@@ -179,6 +187,10 @@ export const isPausedAvailabilityCheck = (resource: Resource): boolean =>
 export const getStandaloneResourceStatusIndicator = (resource: Resource, nowMs = Date.now()) => {
   // Pulse is not looking at a paused check, so it is neither up nor a problem.
   if (isPausedAvailabilityCheck(resource)) return { variant: 'muted' as const, label: 'Paused' };
+  // Nor is a push check whose job has not run yet, which can take weeks.
+  if (isPushCheckWaiting(resource.availability)) {
+    return { variant: 'muted' as const, label: 'Waiting for ping' };
+  }
   const waiting = getAgentFirstReportStatusIndicator(resource);
   if (waiting) return waiting;
   const indicator = getSimpleStatusIndicator(resource.status);
@@ -275,7 +287,7 @@ export function sortStandaloneResourcesByAttention(
     const leftPriority = priority.get(left)!;
     const rightPriority = priority.get(right)!;
     if (leftPriority !== rightPriority) return leftPriority - rightPriority;
-    return left.displayName.localeCompare(right.displayName, undefined, { numeric: true });
+    return compareNatural(left.displayName, right.displayName);
   });
 }
 

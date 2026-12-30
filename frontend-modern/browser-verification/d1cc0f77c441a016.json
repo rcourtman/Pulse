@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "base_sha": "9cf5f6882ceb3824b65f9c043961f7a9528bc1fa",
+  "verified_at": "2026-12-29T05:27:26Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/alerts.ts",
+    "frontend-modern/src/components/Alerts/IncidentEventFilters.tsx",
+    "frontend-modern/src/components/Alerts/IncidentTimelineEventCard.tsx",
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryItemActions.tsx",
+    "frontend-modern/src/features/alerts/AlertIncidentSynthesisSummary.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx",
+    "frontend-modern/src/features/alerts/useAlertIncidentTimelineState.ts",
+    "frontend-modern/src/features/alerts/useAlertResourceIncidentsState.ts",
+    "frontend-modern/src/utils/alertIncidentPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/alerts.ts": "3d686ed523969d772ab9899eefe044be82b40315f105521bae88e79272f11237",
+    "frontend-modern/src/components/Alerts/IncidentEventFilters.tsx": "83489beb6e130cfdb3aabb5d3f7712d4ebfd5282e095c1eff04716d6c02c231f",
+    "frontend-modern/src/components/Alerts/IncidentTimelineEventCard.tsx": "648e2422c6888ed765833784f568ee83479a5da60027f38cb290f6928644bfb9",
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx": "a024d4a9b9f7a14fc20ad75c2299ab1fcca633b72bb2b9f1190635209a5d7f56",
+    "frontend-modern/src/features/alerts/AlertHistoryItemActions.tsx": "3478cfaa879d76685c67137c1d1f5d4eb4c9e033d73d6c3690ec0b5344c1b4ef",
+    "frontend-modern/src/features/alerts/AlertIncidentSynthesisSummary.tsx": "cd28cd14ba9780ac5ca0b7f66db85b50110a72b1d75b2d7e8df4be0074918a13",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "260e4664a594eca7b81d0661d5d49ebc51d68258633e67b3689f8cac0774e472",
+    "frontend-modern/src/features/alerts/AlertResourceIncidentsPanel.tsx": "d3fcc0fe436cded2e62c9f71816b6f4ff73e3c378b35e6c4a432361695c72a90",
+    "frontend-modern/src/features/alerts/useAlertIncidentTimelineState.ts": "9de348d1f924e64d587c55e149849de8644b321f277455ee72ab69c2e0b6257a",
+    "frontend-modern/src/features/alerts/useAlertResourceIncidentsState.ts": "02fca75b2f2add51b3cf0b2b69f8616a1a7898b86e07a6bf356e02ab84815ae0",
+    "frontend-modern/src/utils/alertIncidentPresentation.ts": "4a32c84a78d11e252167a094cc436317502dadfff753d7efeed4fc87866cd5be"
+  },
+  "routes": [
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Verified before (9cf5f6882ce) vs after at 1280x900 and 390x844 when GET /api/alerts/incidents returns null: before showed No incident timeline available. with no Refresh control and toggling Timeline stayed stuck on cached null (incidentRequests=1); after renders an operable Refresh button (26px desktop, 44px phone) that recovers live to the recorded incident (incidentRequests=2).",
+    "Verified before (9cf5f6882ce) vs after at 1280x900 and 390x844 on loaded incident evidence and correlation synthesis: Review synthesis evidence and Evidence details expand from 16px to 44px touch targets on 390x844 phone while keeping their native disclosure triangles and compact 16px desktop heights, with 0px horizontal overflow and 0 page or app console errors. All 8 paired captures inspected natively."
+  ],
+  "interactions": [
+    "Served matched production Vite builds (before 9cf5f6882ce and after) in offline Chromium 141.0.7390.37 via pulse-worker-browser with deterministic REST fixtures.",
+    "Expanded db-primary alert row and clicked Timeline while /api/alerts/incidents initially returned null; clicked Refresh on after build and confirmed live recovery to Command executed.",
+    "Loaded incident timeline with evidence provenance and clicked Evidence details to expand Observed, Occurred, Source, Recorded actor, and Record fields while measuring summary touch-target heights at desktop and phone viewports."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

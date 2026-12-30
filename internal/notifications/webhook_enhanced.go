@@ -3,6 +3,7 @@ package notifications
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -315,47 +316,42 @@ func (n *NotificationManager) sendWebhookWithRetry(webhook EnhancedWebhookConfig
 
 	for attempt := 0; attempt <= maxRetries; attempt++ {
 		if attempt > 0 {
-			// Check for Retry-After header from previous response (overrides backoff)
-			// Service-unavailable responses can advertise recovery time too
-			// (RFC 9110 section 10.2.3). Keep the same bounded parser and budget.
+			// Check for Retry-After header (or structured RetryAfter parsed from
+			// Discord X-RateLimit-Reset-After / Telegram retry_after) from the
+			// previous 429/503 response. Preserve the exponential schedule so a
+			// zero delay cannot erase later failure backoff.
+			wait := backoff
+			usedHint := false
 			if lastResp != nil && (lastResp.statusCode == http.StatusTooManyRequests || lastResp.statusCode == http.StatusServiceUnavailable) {
-				usedBackoff := false
 				if retryAfter := lastResp.headers.Get("Retry-After"); retryAfter != "" {
 					if customBackoff, ok := parseRetryAfterBackoff(retryAfter, time.Now()); ok {
-						log.Debug().
-							Str("webhook", webhook.Name).
-							Dur("retryAfter", customBackoff).
-							Msg("using Retry-After header for backoff")
-						time.Sleep(customBackoff)
-						// The header overrides this wait only. Preserve the exponential
-						// schedule so a zero delay cannot erase later failure backoff.
-						usedBackoff = true
+						wait, usedHint = customBackoff, true
 					} else {
 						log.Debug().
 							Str("webhook", webhook.Name).
 							Msg("invalid Retry-After header; falling back to exponential backoff")
 					}
 				}
-				if !usedBackoff {
-					// No Retry-After, use exponential backoff
-					log.Debug().
-						Str("webhook", webhook.Name).
-						Int("attempt", attempt).
-						Int("maxRetries", maxRetries).
-						Dur("backoff", backoff).
-						Msg("retrying webhook after backoff")
-					time.Sleep(backoff)
+				if !usedHint {
+					if customBackoff, ok := RetryAfterFromError(lastErr); ok {
+						wait, usedHint = min(customBackoff, WebhookMaxBackoff), true
+					}
 				}
+			}
+			if usedHint {
+				log.Debug().
+					Str("webhook", webhook.Name).
+					Dur("retryAfter", wait).
+					Msg("using Retry-After header for backoff")
 			} else {
-				// No supported retry hint, use exponential backoff
 				log.Debug().
 					Str("webhook", webhook.Name).
 					Int("attempt", attempt).
 					Int("maxRetries", maxRetries).
-					Dur("backoff", backoff).
+					Dur("backoff", wait).
 					Msg("retrying webhook after backoff")
-				time.Sleep(backoff)
 			}
+			time.Sleep(wait)
 
 			// Exponential backoff for next iteration
 			backoff *= 2
@@ -468,31 +464,24 @@ func (n *NotificationManager) sendWebhookWithRetry(webhook EnhancedWebhookConfig
 
 func parseRetryAfterBackoff(retryAfter string, now time.Time) (time.Duration, bool) {
 	retryAfter = strings.TrimSpace(retryAfter)
-
-	clampBackoff := func(backoff time.Duration) time.Duration {
-		if backoff < 0 {
-			return 0
-		}
-		if backoff > WebhookMaxBackoff {
-			return WebhookMaxBackoff
-		}
-		return backoff
+	if retryAfter == "" {
+		return 0, false
 	}
 
-	if seconds, err := strconv.ParseInt(retryAfter, 10, 64); err == nil {
+	if secs, err := strconv.ParseFloat(retryAfter, 64); err == nil && !math.IsNaN(secs) && !math.IsInf(secs, 0) {
 		// Clamp in seconds before conversion: multiplying an untrusted value
 		// by time.Second can overflow and turn a long delay into no delay.
-		if seconds <= 0 {
+		if secs <= 0 {
 			return 0, true
 		}
-		if seconds > int64(WebhookMaxBackoff/time.Second) {
+		if secs >= WebhookMaxBackoff.Seconds() {
 			return WebhookMaxBackoff, true
 		}
-		return clampBackoff(time.Duration(seconds) * time.Second), true
+		return time.Duration(math.Ceil(secs)) * time.Second, true
 	}
 
 	if retryAt, err := http.ParseTime(retryAfter); err == nil {
-		return clampBackoff(retryAt.Sub(now)), true
+		return min(max(retryAt.Sub(now), 0), WebhookMaxBackoff), true
 	}
 
 	return 0, false
@@ -510,16 +499,10 @@ func isRetryableWebhookError(err error) bool {
 	// a 403 mentioning "timeout" is not a transport timeout. Errors without
 	// a recognised status (including network failures) remain retryable below.
 	if statusCode, ok := webhookErrorStatusCode(err); ok {
-		switch statusCode {
-		case http.StatusRequestTimeout, http.StatusMisdirectedRequest, http.StatusLocked, http.StatusTooEarly, http.StatusTooManyRequests:
-			return true
-		}
-		if statusCode >= 500 && statusCode <= 599 {
-			return true
-		}
-		if statusCode >= 400 && statusCode <= 499 {
-			return false
-		}
+		return ClassFromHTTPStatus(statusCode).Retryable()
+	}
+	if isCertificateOrRecordTLSError(err) {
+		return false
 	}
 
 	// Default to retryable for unknown errors
@@ -561,8 +544,8 @@ func (n *NotificationManager) executeEnhancedWebhookRequest(webhook EnhancedWebh
 func (n *NotificationManager) TestEnhancedWebhook(webhook EnhancedWebhookConfig) (int, string, error) {
 	testAlert := buildNotificationTestAlert()
 	testAlert.ID = "test-" + time.Now().Format("20060102-150405")
-	if n.publicURL != "" {
-		testAlert.Instance = n.publicURL
+	if publicURL := n.GetPublicURL(); publicURL != "" {
+		testAlert.Instance = publicURL
 	}
 
 	var err error

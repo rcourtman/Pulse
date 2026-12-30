@@ -1,22 +1,16 @@
-import { Show, createSignal } from 'solid-js';
+import { Show, createSignal, onCleanup } from 'solid-js';
 
 import { MonitoringAPI } from '@/api/monitoring';
 import { apiErrorStatus } from '@/api/responseUtils';
 import { Button } from '@/components/shared/Button';
 import { Dialog } from '@/components/shared/Dialog';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { sessionCanManageDocker } from '@/stores/sessionSettingsCapabilities';
+import { t } from '@/i18n';
 import type { Alert } from '@/types/api';
-import {
-  getAlertOverviewCancelLabel,
-  getAlertOverviewRemoveDockerHostDescription,
-  getAlertOverviewRemoveDockerHostDone,
-  getAlertOverviewRemoveDockerHostFailed,
-  getAlertOverviewRemoveDockerHostLabel,
-  getAlertOverviewRemoveDockerHostOnline,
-  getAlertOverviewRemoveDockerHostTitle,
-} from '@/utils/alertOverviewPresentation';
+import { getOrgID } from '@/utils/apiClient';
 
 /** Closes the alert of a Docker host that is gone for good, listed or not. */
 export function AlertRemoveDockerHostAction(props: { alert: Alert }) {
@@ -28,6 +22,19 @@ export function AlertRemoveDockerHostAction(props: { alert: Alert }) {
   const [open, setOpen] = createSignal(false);
   const [removing, setRemoving] = createSignal(false);
   const [error, setError] = createSignal('');
+  let scopeVersion = 0;
+  let disposed = false;
+  const unsubscribeOrgSwitched = eventBus.on('org_switched', () => {
+    scopeVersion += 1;
+    setOpen(false);
+    setRemoving(false);
+    setError('');
+  });
+  onCleanup(() => {
+    disposed = true;
+    scopeVersion += 1;
+    unsubscribeOrgSwitched();
+  });
 
   // A failure must stay readable, so the question can't be closed meanwhile.
   const close = () => {
@@ -35,22 +42,37 @@ export function AlertRemoveDockerHostAction(props: { alert: Alert }) {
   };
 
   const remove = async () => {
-    if (removing()) return;
+    if (removing() || disposed) return;
+    const targetHostId = hostId();
+    const targetName = name();
+    const version = scopeVersion;
+    const org = getOrgID() || 'default';
+    const isCurrentScope = () =>
+      !disposed && scopeVersion === version && (getOrgID() || 'default') === org;
     setRemoving(true);
     setError('');
+    const requestOptions = { expectedOrgID: org, retry: false } as const;
     try {
       // Only a host Pulse does not list needs force, which would also remove
       // one that has just come back online.
-      const response = await MonitoringAPI.deleteDockerRuntime(hostId());
-      if (!response.success) await MonitoringAPI.deleteDockerRuntime(hostId(), { force: true });
+      const response = await MonitoringAPI.deleteDockerRuntime(targetHostId, requestOptions);
+      if (!isCurrentScope()) return;
+      if (!response.success) {
+        await MonitoringAPI.deleteDockerRuntime(targetHostId, { force: true, ...requestOptions });
+        if (!isCurrentScope()) return;
+      }
       setOpen(false);
-      notificationStore.success(getAlertOverviewRemoveDockerHostDone(name()));
+      notificationStore.success(t('alerts.overview.removeDockerHost.done', { name: targetName }));
     } catch (err) {
+      if (!isCurrentScope()) return;
       // Pulse answers 410 when the host is reporting again.
-      if (apiErrorStatus(err) === 410) setError(getAlertOverviewRemoveDockerHostOnline(name()));
-      else setError(err instanceof Error ? err.message : getAlertOverviewRemoveDockerHostFailed());
+      if (apiErrorStatus(err) === 410) {
+        setError(t('alerts.overview.removeDockerHost.online', { name: targetName }));
+      } else {
+        setError(err instanceof Error ? err.message : t('alerts.overview.removeDockerHost.failed'));
+      }
     } finally {
-      setRemoving(false);
+      if (isCurrentScope()) setRemoving(false);
     }
   };
 
@@ -64,19 +86,24 @@ export function AlertRemoveDockerHostAction(props: { alert: Alert }) {
           setOpen(true);
         }}
       >
-        {getAlertOverviewRemoveDockerHostLabel()}
+        {t('alerts.overview.removeDockerHost.label')}
       </Button>
       <Dialog
         isOpen={open()}
         onClose={close}
         panelClass="max-w-md"
-        ariaLabel={getAlertOverviewRemoveDockerHostTitle(name())}
+        ariaLabel={t('alerts.overview.removeDockerHost.title', { name: name() })}
       >
         <div class="p-5">
-          <h2 class="text-lg font-semibold text-base-content">
-            {getAlertOverviewRemoveDockerHostTitle(name())}
+          <h2 class="text-lg font-semibold text-base-content [overflow-wrap:anywhere]">
+            {t('alerts.overview.removeDockerHost.title', { name: name() })}
           </h2>
-          <p class="mt-1 text-sm text-muted">{getAlertOverviewRemoveDockerHostDescription()}</p>
+          <Show when={name() !== hostId()}>
+            <code class="block break-all text-sm text-muted" dir="ltr">
+              {hostId()}
+            </code>
+          </Show>
+          <p class="mt-1 text-sm text-muted">{t('alerts.overview.removeDockerHost.description')}</p>
           <Show when={error()}>
             <p role="alert" class="mt-3 text-sm text-red-700 dark:text-red-300">
               {error()}
@@ -84,10 +111,10 @@ export function AlertRemoveDockerHostAction(props: { alert: Alert }) {
           </Show>
           <div class="mt-4 flex justify-end gap-2">
             <Button variant="ghost" size="sm" disabled={removing()} onClick={close}>
-              {getAlertOverviewCancelLabel()}
+              {t('alerts.overview.action.cancel')}
             </Button>
             <Button variant="danger" size="sm" isLoading={removing()} onClick={() => void remove()}>
-              {getAlertOverviewRemoveDockerHostLabel()}
+              {t('alerts.overview.removeDockerHost.label')}
             </Button>
           </div>
         </div>

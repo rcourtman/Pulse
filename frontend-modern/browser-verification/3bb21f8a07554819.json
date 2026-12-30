@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "4dcb8313020883e9bf95a54d90ed3596738b1b1e",
+  "verified_at": "2026-12-28T00:09:26Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/i18n/messages.de.ts": "35e210902aeca019a97da29eeb6b96d10ba7ba2c69a1986a2f6f6337e42d3eff",
+    "frontend-modern/src/i18n/messages.es.ts": "aa95c6c83c66b3ef0c60b006a6ce611f9203f5953122cff135a98c014d9c687c",
+    "frontend-modern/src/i18n/messages.fr.ts": "99c121a7de8d4a1d0f2dc3b8a31fe1730ee2f2350db0638a5b027b80ae6c4c72",
+    "frontend-modern/src/i18n/messages.ts": "6c4ef719fe239de35b0969c3b9a314da9ae0df668cc14108d7d99a521173387b"
+  },
+  "routes": [
+    "/settings/system-general"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Pulse built from this branch joined with main, signed in as admin with mock data",
+    "Usage data line with its help closed and open",
+    "English, and German on a phone",
+    "Switch locked by the environment"
+  ],
+  "interactions": [
+    "Read what is sent, how long it is kept and how to turn it off without opening anything",
+    "Opened the full field list from the question mark and closed it with Escape",
+    "Opened the privacy document from the line that stays visible"
+  ]
+}

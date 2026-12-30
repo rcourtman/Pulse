@@ -1306,13 +1306,31 @@ class CarriedUpgradeNotesTests(unittest.TestCase):
         body = render_release_body.carry_upgrade_notes(self.NOTES, unreleased, "6.12.0-beta.2")
         self.assertIn("`pulse-v6.12.0.tar.gz` with the server installer from v6.12.0. Older installers refuse", body)
 
-    def test_v6_12_notes_tell_pro_servers_without_github_how_to_add_agents(self) -> None:
+    def test_v6_13_notes_tell_pro_servers_without_github_how_to_add_agents(self) -> None:
         unreleased = render_release_body._UNRELEASED_NOTES.read_text(encoding="utf-8")
-        if "v6.12.0" not in unreleased:
-            self.skipTest("v6.12.0 notes have been cleared")
-        body = render_release_body.carry_upgrade_notes(self.NOTES, unreleased, "6.12.0-beta.3")
-        self.assertIn("**Pulse Pro servers without GitHub access:**", body)
+        if "v6.13.0" not in unreleased:
+            self.skipTest("v6.13.0 notes have been cleared")
+        notes = self.NOTES.replace("v6.12.0", "v6.13.0")
+        body = render_release_body.carry_upgrade_notes(notes, unreleased, "6.13.0-beta.1")
+        self.assertIn("**Servers that can't reach GitHub need one more step.**", body)
         self.assertIn("Do not install Pulse from that archive, because it holds the Community server.", body)
+
+    def test_v6_13_notes_say_who_gets_the_simple_start(self) -> None:
+        unreleased = render_release_body._UNRELEASED_NOTES.read_text(encoding="utf-8")
+        if "v6.13.0" not in unreleased:
+            self.skipTest("v6.13.0 notes have been cleared")
+        notes = self.NOTES.replace("v6.12.0", "v6.13.0")
+        body = render_release_body.carry_upgrade_notes(notes, unreleased, "6.13.0-beta.1")
+        self.assertIn("**Only alpha and beta builds do this for now.**", body)
+        self.assertIn("**An install you already use does not change.**", body)
+
+    def test_current_unreleased_notes_say_each_thing_once(self) -> None:
+        # Joining two branches that both add notes can keep the same one twice.
+        unreleased = render_release_body._UNRELEASED_NOTES.read_text(encoding="utf-8")
+        for number, section in enumerate(unreleased.split("\n## ")):
+            leads = re.findall(r"^- \*\*(.+?)\*\*", section, re.M)
+            with self.subTest(section=number):
+                self.assertEqual(sorted(set(leads)), sorted(leads))
 
     def test_current_unreleased_sections_name_a_release_and_publish_cleanly(self) -> None:
         unreleased = render_release_body._UNRELEASED_NOTES.read_text(encoding="utf-8")

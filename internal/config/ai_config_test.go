@@ -481,12 +481,6 @@ func TestAIProviderDefinitions_CanonicalDirectProviderRegistry(t *testing.T) {
 
 func TestDeepSeekModelCatalogHelpers(t *testing.T) {
 	t.Parallel()
-	if got := DeepSeekV4ModelIDs(); len(got) != 2 || got[0] != DeepSeekModelV4Flash || got[1] != DeepSeekModelV4Pro {
-		t.Fatalf("DeepSeekV4ModelIDs() = %#v", got)
-	}
-	if got := DeepSeekLegacyAliasModelIDs(); len(got) != 2 || got[0] != DeepSeekModelLegacyChat || got[1] != DeepSeekModelLegacyReasoner {
-		t.Fatalf("DeepSeekLegacyAliasModelIDs() = %#v", got)
-	}
 	if !IsDeepSeekV4Model(" DeepSeek-V4-Flash ") {
 		t.Fatal("expected DeepSeek V4 Flash helper to normalize case and whitespace")
 	}
@@ -1485,7 +1479,7 @@ func TestResolvedPatrolAutonomyLevelDefaultsOnlyNeverChosenLicensedInstalls(t *t
 	}
 }
 
-func TestPatrolSubscriptionAgentGetsLongerTimeoutAndOneInvestigationAtATime(t *testing.T) {
+func TestPatrolInvestigationLimitsFollowTheProvider(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name            string
@@ -1511,6 +1505,18 @@ func TestPatrolSubscriptionAgentGetsLongerTimeoutAndOneInvestigationAtATime(t *t
 		{
 			name:            "api key provider",
 			cfg:             AIConfig{PatrolModel: AIProviderAnthropic + ":claude-sonnet-4-5"},
+			wantTimeout:     DefaultPatrolInvestigationTimeoutSec * time.Second,
+			wantConcurrency: MaxConcurrentInvestigations,
+		},
+		{
+			name:            "ollama runs one at a time on the ordinary timeout",
+			cfg:             AIConfig{PatrolModel: AIProviderOllama + ":qwen3:8b"},
+			wantTimeout:     DefaultPatrolInvestigationTimeoutSec * time.Second,
+			wantConcurrency: 1,
+		},
+		{
+			name:            "openai-compatible endpoint on this machine",
+			cfg:             AIConfig{PatrolModel: AIProviderOpenAI + ":qwen3-8b", OpenAIBaseURL: "http://127.0.0.1:8000/v1"},
 			wantTimeout:     DefaultPatrolInvestigationTimeoutSec * time.Second,
 			wantConcurrency: MaxConcurrentInvestigations,
 		},

@@ -1,32 +1,32 @@
-import { createSignal, Show } from 'solid-js';
+import { Show, createMemo, onCleanup } from 'solid-js';
 import { A } from '@solidjs/router';
+import BellOffIcon from 'lucide-solid/icons/bell-off';
+import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
+import OctagonAlertIcon from 'lucide-solid/icons/octagon-alert';
 
 import { InvestigateAlertButton } from '@/components/Alerts/InvestigateAlertButton';
 import { IncidentTimelinePanel } from '@/components/Alerts/IncidentTimelinePanel';
+import { t } from '@/i18n';
 import type { Alert } from '@/types/api';
 import {
   formatAlertSeverityLabel,
   getAlertSeverityBadgeClass,
 } from '@/utils/alertSeverityPresentation';
 import {
-  getAlertOverviewAcknowledgedBadgeClass,
-  getAlertOverviewAcknowledgedBadgeLabel,
+  ALERT_OVERVIEW_STARTED_AT_CLASS,
   getAlertOverviewCardPresentation,
-  getAlertOverviewNodeLabel,
   getAlertOverviewPrimaryActionLabel,
   getAlertOverviewPrimaryActionClass,
-  getAlertOverviewSecondaryActionClass,
-  getAlertOverviewStartedAtLabel,
-  getAlertOverviewStartedAtClass,
   getAlertOverviewTimelineActionLabel,
   getAlertOverviewMoreActionsLabel,
   formatAlertOverviewStartedAgo,
-  getAlertOverviewSnoozedUntilLabel,
-  getAlertOverviewSnoozeLabel,
 } from '@/utils/alertOverviewPresentation';
 
 import { alertTypeDisplayLabel } from './helpers';
-import { describeAlertDeliveryStatus } from './deliveryDiagnosisPresentation';
+import {
+  DELIVERY_ACTIVITY_URL,
+  describeAlertDeliveryStatus,
+} from './deliveryDiagnosisPresentation';
 import { getCanonicalAlertId } from './identity';
 import { getMetricAlertPresentation } from './metricAlertPresentation';
 import type { AlertIncidentTimelineState } from './useAlertIncidentTimelineState';
@@ -35,9 +35,10 @@ import { ResourceMonitoringPolicyAction } from './ResourceMonitoringPolicyAction
 import { AlertRemoveDockerHostAction } from './AlertRemoveDockerHostAction';
 import { AlertSnoozeAction } from './AlertSnoozeAction';
 import { isAlertSnoozed } from './useAlertSnoozeState';
+import { eventBus } from '@/stores/events';
 import { isPulseSystemAlert } from '@/utils/alertScope';
+import { getOrgID } from '@/utils/apiClient';
 import { getShippedDocUrl } from '@/utils/docsLinks';
-import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { formatTemperature } from '@/utils/temperature';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
@@ -80,6 +81,7 @@ interface AlertOverviewAlertCardProps {
   // True while the page states that delivery is off for every alert; the
   // per-alert line would only repeat that banner.
   deliveryPausedGlobally?: boolean;
+  deliveryWarningVisible?: boolean;
 }
 
 // Delivery holds that apply to every alert at once. The overview states them
@@ -87,7 +89,6 @@ interface AlertOverviewAlertCardProps {
 const GLOBAL_DELIVERY_HOLD_REASONS = new Set(['notifications_inactive', 'notifications_disabled']);
 const MONITORING_RECOVERY_URL = `${getShippedDocUrl('ALERTING.md')}#detect-an-outage-of-pulse-itself`;
 const METRICS_PERSISTENCE_RECOVERY_URL = `${getShippedDocUrl('METRICS_HISTORY.md')}#persistence-health-and-stall-detection`;
-const DELIVERY_ACTIVITY_URL = '/alerts/notifications#notification-delivery-activity';
 const EXTERNAL_WATCHDOG_URL = '/alerts/notifications#external-watchdog';
 const RECOVERY_LINK_CLASS =
   'rounded-xs font-medium text-blue-700 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300';
@@ -219,6 +220,16 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
   // The started age and the live reading's stale cut-off and ages measure
   // from the wall clock, so a card that mounts between ticks is current.
   const now = useRelativeTimeNow();
+  let scopeVersion = 0;
+  let disposed = false;
+  const unsubscribeOrgSwitched = eventBus.on('org_switched', () => {
+    ++scopeVersion;
+  });
+  onCleanup(() => {
+    disposed = true;
+    ++scopeVersion;
+    unsubscribeOrgSwitched();
+  });
   const isReadOnly = () => presentationPolicyIsReadOnly();
   const canOpenAlertConfig = () => !isReadOnly() && sessionCanAccessAlertDestinations();
   const canWriteMonitoring = () => !isReadOnly() && sessionCanWriteMonitoringMetadata();
@@ -230,15 +241,16 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
     props.state.processingAlerts().has(alertKey()) ||
     props.state.snoozeProcessingAlerts().has(alertKey());
   const alertCardPresentation = () =>
-    getAlertOverviewCardPresentation(
-      props.alert.level ?? 'warning',
-      props.alert.acknowledged,
-      processing(),
-    );
+    getAlertOverviewCardPresentation({
+      level: props.alert.level ?? 'warning',
+      acknowledged: props.alert.acknowledged,
+      processing: processing(),
+      expanded: isOpen(),
+    });
 
   const snoozed = () => isAlertSnoozed(props.alert, now());
   const deliveryDiagnosis = () => props.state.deliveryDiagnoses()[alertKey()];
-  const deliveryStatusLine = () => {
+  const deliveryLine = () => {
     const diagnosis = deliveryDiagnosis();
     if (
       props.deliveryPausedGlobally &&
@@ -248,31 +260,48 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
     }
     return describeAlertDeliveryStatus(diagnosis, props.alert.acknowledged, snoozed());
   };
-  const [moreOpen, setMoreOpen] = createSignal(false);
+  const moreOpen = () => props.state.openAlerts().has(alertKey());
+  const setMoreOpen = (open: boolean) => props.state.setAlertOpen(alertKey(), open);
+  // Only the degraded warning repeats the live counts and the path to
+  // delivery activity. A storage or configuration failure has its own fix.
+  const warningInBanner = () =>
+    systemAlertType() === 'notification-delivery' &&
+    props.alert.metadata?.deliveryStatus === 'degraded' &&
+    props.deliveryWarningVisible &&
+    canOpenAlertConfig();
+  const warningDispatch = () => {
+    const diagnosis = deliveryDiagnosis();
+    return (
+      warningInBanner() &&
+      (diagnosis?.status === 'would_send' ||
+        (!!diagnosis?.lastNotified && diagnosis.reason?.split(':')[0] === 'cooldown'))
+    );
+  };
+  // This dispatch belongs to the warning itself, not to the failed delivery.
+  const deliveryStatusLine = () => (warningDispatch() ? null : deliveryLine());
+  const nodeLabel = () => props.alert.nodeDisplayName || props.alert.node;
   // A threshold alert can stay open below its trigger, so the card leads with
   // the reading Pulse is evaluating now; the message keeps the last breach.
-  const metricPresentation = () =>
-    isPulseSystemAlert(props.alert) ? null : getMetricAlertPresentation(props.alert, now());
-  const alertLevels = (): { alert: string; clear?: string } | null => {
+  const metricPresentation = createMemo(() =>
+    isPulseSystemAlert(props.alert) ? null : getMetricAlertPresentation(props.alert, now()),
+  );
+  const extraAlertLevel = () => {
     const presentation = metricPresentation();
     if (presentation) {
-      return {
-        alert: presentation.alertLevel,
-        clear:
-          presentation.clearLevel !== presentation.alertLevel ? presentation.clearLevel : undefined,
-      };
+      // The clear rule always names its level. A stale summary or a recovery
+      // without a recorded breach can leave the trigger out of the reading.
+      const triggerShown =
+        presentation.lastBreach || (!presentation.stale && presentation.phase !== 'recovering');
+      return triggerShown ? null : presentation.alertLevel;
     }
     if (isPulseSystemAlert(props.alert) || !(props.alert.threshold > 0)) return null;
     // Without a live status only the metric types carry a known unit; other
     // thresholds (queue ages, counts) are stated in their own message.
     const unit = THRESHOLD_UNIT_BY_ALERT_TYPE[props.alert.type];
     if (!unit) return null;
-    return {
-      alert:
-        unit === '°C'
-          ? formatTemperature(props.alert.threshold)
-          : `${props.alert.threshold}${unit}`,
-    };
+    return unit === '°C'
+      ? formatTemperature(props.alert.threshold)
+      : `${props.alert.threshold}${unit}`;
   };
   const startTimeFormatted = () => formatValidAlertTimestamp(props.alert.startTime);
   const snoozedUntil = () => {
@@ -282,15 +311,9 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
     return raw && formatted ? { raw, formatted } : null;
   };
   const hasMetaLine = () =>
-    Boolean(alertLevels()) || Boolean(deliveryStatusLine()) || Boolean(snoozedUntil());
+    Boolean(extraAlertLevel()) || Boolean(deliveryStatusLine()) || Boolean(snoozedUntil());
   const timelineOpen = () => props.timelineState.expandedIncidents().has(alertKey());
-  // Below sm the four actions wrapped onto two rows and took more height than
-  // the alert itself, so a phone showed about three alerts per screen. There,
-  // Investigate joins Timeline and the monitoring policy behind More. Snooze
-  // stays on the row in every width, so its dialog never remounts mid-use.
-  const { isBelow } = useBreakpoint();
-  const compactActions = () => isBelow('sm');
-  const moreActionsId = () => `alert-${alertKey()}-more`;
+  const detailsId = () => `alert-${alertKey()}-more`;
   const snoozeAction = () => (
     <Show when={!props.alert.acknowledged || snoozed()}>
       <AlertSnoozeAction
@@ -300,10 +323,6 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
       />
     </Show>
   );
-  const investigateAction = () => (
-    <InvestigateAlertButton alert={props.alert} variant="text" size="sm" />
-  );
-
   // Incident alerts land on canonical agent/vm/storage/network resources, so
   // the resource type alone cannot name the platform. Their metadata carries
   // the incident's provider and the resource's sources, which do, whatever
@@ -484,35 +503,91 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
     return undefined;
   };
 
+  const isOpen = () => moreOpen() || timelineOpen();
+  const toggleOpen = () => {
+    if (!isOpen()) {
+      setMoreOpen(true);
+      return;
+    }
+    // Less closes everything the row opened, timeline included.
+    setMoreOpen(false);
+    if (timelineOpen()) {
+      void props.timelineState.toggleIncidentTimeline(
+        alertKey(),
+        alertKey(),
+        props.alert.startTime,
+      );
+    }
+  };
+  // A state alert's summary is its condition without the subject. Expand
+  // that same line into the full sentence. Live readings and Pulse's own
+  // warnings have a separate explanation in the panel.
+  const condition = () => props.alert.summary?.trim() || '';
+  const showFullMessage = () => isOpen() && !systemAlertType() && !metricPresentation();
+  const compactReading = () => !isOpen() && metricPresentation()?.breachReading;
+  const reason = () => {
+    if (systemAlertType()) return alertTypeDisplayLabel(props.alert.type);
+    const reading = metricPresentation();
+    if (reading) return reading.summary;
+    return (!isOpen() && condition()) || props.alert.message || condition();
+  };
+
   return (
     <div id={`alert-${alertKey()}`} class={alertCardPresentation().cardClassName}>
-      <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
-        {/* Without a floor the text column shrinks to its longest word and the
-            actions keep one row, squeezing the reading to ~110px beside them. */}
-        <div class="flex items-start flex-1 sm:min-w-64">
-          <div class={alertCardPresentation().iconClassName}>
-            {props.alert.acknowledged ? (
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-            ) : (
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                />
-              </svg>
-            )}
-          </div>
-          <div class="flex-1 min-w-0 wrap-anywhere">
-            <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+      <div
+        class="relative flex items-center gap-x-1 gap-y-2 px-2 py-1.5 hover:bg-surface-hover sm:gap-3 sm:px-3"
+        classList={{ 'max-sm:flex-wrap': isOpen() }}
+      >
+        {/* The arrow's target is the whole row; the name and the action sit above it. */}
+        <button
+          type="button"
+          class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted after:absolute after:inset-0 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+          aria-expanded={isOpen()}
+          aria-controls={isOpen() ? detailsId() : undefined}
+          aria-label={`${getAlertOverviewMoreActionsLabel(isOpen())}: ${props.alert.resourceName}, ${alertTypeDisplayLabel(props.alert.type)}`}
+          onClick={toggleOpen}
+        >
+          <ChevronRightIcon
+            class={`h-4 w-4 transition-transform ${isOpen() ? 'rotate-90' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+        <div
+          class="grid min-w-0 flex-1 items-center gap-x-3 gap-y-0.5"
+          classList={{
+            'sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]': !showFullMessage(),
+          }}
+        >
+          <div class="flex min-w-0 items-center">
+            <div class={alertCardPresentation().iconClassName}>
+              {props.alert.acknowledged ? (
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2"
+                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+                  />
+                </svg>
+              ) : (
+                <Show
+                  when={props.alert.level === 'critical'}
+                  fallback={
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                        d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                      />
+                    </svg>
+                  }
+                >
+                  <OctagonAlertIcon class="h-4 w-4" aria-hidden="true" />
+                </Show>
+              )}
+            </div>
+            <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 wrap-anywhere">
               <Show
                 when={hasResource()}
                 fallback={
@@ -523,212 +598,114 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
               >
                 <A
                   href={resourceLink()}
-                  class={`${alertCardPresentation().resourceClassName} rounded-xs hover:underline cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500`}
+                  class={`${alertCardPresentation().resourceClassName} relative z-1 rounded-xs hover:underline cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500`}
                   title="View resource"
                 >
                   {props.alert.resourceName}
                 </A>
               </Show>
-              <span class="text-xs text-muted">({alertTypeDisplayLabel(props.alert.type)})</span>
+              <Show
+                when={
+                  !isPulseSystemAlert(props.alert) &&
+                  props.alert.node &&
+                  nodeLabel() !== props.alert.resourceName
+                }
+              >
+                <span class="text-xs text-muted">
+                  {t('alerts.overview.nodePrefix', { node: nodeLabel()! })}
+                </span>
+              </Show>
               <Show when={props.scopeLabel}>
                 {(scope) => <span class="text-xs text-muted">{scope()}</span>}
               </Show>
-              <Show when={!props.alert.acknowledged}>
-                <span class={getAlertSeverityBadgeClass(props.alert.level)}>
-                  {formatAlertSeverityLabel(props.alert.level)}
-                </span>
-              </Show>
-              <Show when={!isPulseSystemAlert(props.alert) && props.alert.node}>
-                <span class="text-xs text-muted">
-                  {getAlertOverviewNodeLabel(props.alert.nodeDisplayName || props.alert.node)}
-                </span>
-              </Show>
               <Show when={props.alert.acknowledged}>
-                <span class={getAlertOverviewAcknowledgedBadgeClass()}>
-                  {getAlertOverviewAcknowledgedBadgeLabel()}
+                <span
+                  class="px-2 py-0.5 text-xs bg-yellow-200 dark:bg-yellow-800 text-yellow-800 dark:text-yellow-200 rounded-sm"
+                  classList={{ 'max-sm:sr-only': canWriteMonitoring() && !isOpen() }}
+                >
+                  {t('alerts.overview.acknowledgedBadge')}
                 </span>
               </Show>
               <Show when={snoozed()}>
                 <span class="shrink-0 rounded-sm bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:bg-blue-900/50 dark:text-blue-300">
-                  {getAlertOverviewSnoozeLabel()}
+                  {t('alerts.overview.snoozedBadge')}
                 </span>
               </Show>
-              <time
-                dateTime={startTimeFormatted() ? props.alert.startTime : undefined}
-                class={`${getAlertOverviewStartedAtClass()} shrink-0 whitespace-nowrap`}
-                title={
-                  startTimeFormatted()
-                    ? getAlertOverviewStartedAtLabel(startTimeFormatted()!)
-                    : undefined
-                }
-              >
-                {formatAlertOverviewStartedAgo(props.alert.startTime, now())}
-              </time>
             </div>
-            <Show
-              when={metricPresentation()}
-              fallback={
-                <p class="text-sm text-base-content mt-0.5 wrap-break-word">
-                  {props.alert.message}
-                </p>
-              }
+          </div>
+          <div class="flex min-w-0 items-center gap-2">
+            <Show when={!props.alert.acknowledged}>
+              {/* A phone says it with the icon's shape and the edge, so the reason has the room. */}
+              <span class={`max-sm:sr-only ${getAlertSeverityBadgeClass(props.alert.level)}`}>
+                {formatAlertSeverityLabel(props.alert.level)}
+              </span>
+            </Show>
+            <span
+              class={`min-w-0 text-sm text-base-content ${isOpen() ? 'wrap-break-word' : 'line-clamp-1 max-sm:text-[13px]'}`}
+              classList={{ '@container/reading flex-1': !!compactReading() }}
+              title={reason()}
             >
-              {(presentation) => (
-                <>
-                  <p
-                    class="text-sm text-base-content mt-0.5 wrap-break-word"
-                    title={presentation().lastBreach}
-                  >
-                    {presentation().summary}
-                  </p>
-                  <p class="text-xs text-muted wrap-break-word">{presentation().detail}</p>
-                  <Show when={presentation().lastBreach}>
-                    {(lastBreach) => (
-                      <p
-                        class="text-xs text-muted wrap-break-word"
-                        data-testid="alert-overview-last-breach"
-                      >
-                        {lastBreach()}
-                      </p>
-                    )}
-                  </Show>
-                </>
-              )}
-            </Show>
-            <Show when={systemAlertType() === 'deadman-monitoring-stalled'}>
-              <p class="mt-1 text-xs text-muted">
-                <A href={MONITORING_RECOVERY_URL} class={RECOVERY_LINK_CLASS}>
-                  Check monitoring progress
-                </A>
-                . Check the external watchdog separately: this alert does not confirm it received
-                Pulse’s failure signal.
-              </p>
-            </Show>
-            <Show when={systemAlertType() === 'notification-delivery' && canOpenAlertConfig()}>
-              <p class="mt-1 text-xs text-muted">
-                <A href={DELIVERY_ACTIVITY_URL} class={RECOVERY_LINK_CLASS}>
-                  Review delivery activity
-                </A>{' '}
-                to inspect failed destinations, error causes, and retry or dismiss controls.
-              </p>
-            </Show>
-            <Show when={systemAlertType() === 'deadman-delivery' && canOpenAlertConfig()}>
-              <p class="mt-1 text-xs text-muted">
-                <A href={EXTERNAL_WATCHDOG_URL} class={RECOVERY_LINK_CLASS}>
-                  Open external watchdog
-                </A>{' '}
-                to check the configured ping URL, recent delivery errors, and heartbeat status.
-              </p>
-            </Show>
-            <Show
-              when={
-                systemAlertType() === 'deadman-interruption' ||
-                systemAlertType() === 'deadman-state'
-              }
-            >
-              <p class="mt-1 text-xs text-muted">
-                <Show
-                  when={canOpenAlertConfig()}
-                  fallback={
-                    <A href={MONITORING_RECOVERY_URL} class={RECOVERY_LINK_CLASS}>
-                      Check monitoring recovery steps
-                    </A>
-                  }
+              <Show when={compactReading()} fallback={reason()}>
+                {(reading) => (
+                  <>
+                    <span class="@3xs/reading:hidden">{reading()}</span>
+                    <span class="hidden @3xs/reading:inline">{reason()}</span>
+                  </>
+                )}
+              </Show>
+            </span>
+            <Show when={deliveryStatusLine()?.tone === 'attention' && deliveryStatusLine()}>
+              {(line) => (
+                <span
+                  class="relative z-1 shrink-0 text-amber-700 dark:text-amber-300"
+                  title={line().label}
                 >
-                  <A href={EXTERNAL_WATCHDOG_URL} class={RECOVERY_LINK_CLASS}>
-                    Open external watchdog
-                  </A>{' '}
-                  or{' '}
-                  <A href={MONITORING_RECOVERY_URL} class={RECOVERY_LINK_CLASS}>
-                    check monitoring recovery steps
-                  </A>
-                </Show>
-                .
-              </p>
-            </Show>
-            <Show when={systemAlertType() === 'backup-evaluation'}>
-              <p class="mt-1 text-xs text-muted">
-                <A href={buildProxmoxPath('backups')} class={RECOVERY_LINK_CLASS}>
-                  Open Proxmox Backups
-                </A>{' '}
-                to inspect backup source health and stale or unreadable stores.
-              </p>
-            </Show>
-            <Show when={systemAlertType() === 'metrics-persistence'}>
-              <p class="mt-1 text-xs text-muted">
-                <A href={METRICS_PERSISTENCE_RECOVERY_URL} class={RECOVERY_LINK_CLASS}>
-                  Check metrics storage health
-                </A>{' '}
-                to inspect stalled writes and server storage guidance.
-              </p>
-            </Show>
-            <Show when={hasMetaLine()}>
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
-                <Show when={alertLevels()}>
-                  {(levels) => (
-                    <>
-                      <span class="text-xs text-muted">Alert level {levels().alert}</span>
-                      <Show when={levels().clear}>
-                        <span class="text-xs text-muted">Clear level {levels().clear}</span>
-                      </Show>
-                    </>
-                  )}
-                </Show>
-                <Show when={deliveryStatusLine()}>
-                  <span
-                    class={
-                      deliveryStatusLine()?.tone === 'attention'
-                        ? 'text-xs text-amber-700 dark:text-amber-300'
-                        : 'text-xs text-muted'
-                    }
-                    title={deliveryDiagnosis()?.message}
-                  >
-                    {deliveryStatusLine()?.label}
-                  </span>
-                </Show>
-                <Show when={snoozedUntil()}>
-                  {(expires) => (
-                    <time dateTime={expires().raw} class="text-xs text-blue-700 dark:text-blue-300">
-                      {getAlertOverviewSnoozedUntilLabel(expires().formatted)}
-                    </time>
-                  )}
-                </Show>
-              </div>
+                  <BellOffIcon class="h-3.5 w-3.5" aria-hidden="true" />
+                  <span class="sr-only">{line().label}</span>
+                </span>
+              )}
             </Show>
           </div>
         </div>
-        <div class="flex flex-wrap items-center justify-end gap-1.5 self-end sm:ml-4 sm:shrink-0 sm:flex-nowrap sm:self-start">
-          <Show
-            when={canWriteMonitoring()}
-            fallback={
-              <>
-                {investigateAction()}
-                <button
-                  type="button"
-                  class={getAlertOverviewSecondaryActionClass()}
-                  aria-expanded={timelineOpen()}
-                  onClick={() => {
-                    void props.timelineState.toggleIncidentTimeline(
-                      alertKey(),
-                      alertKey(),
-                      props.alert.startTime,
-                    );
-                  }}
-                >
-                  {getAlertOverviewTimelineActionLabel(timelineOpen())}
-                </button>
-              </>
+        <div
+          class="flex shrink-0 sm:items-center sm:gap-3"
+          classList={{
+            'max-sm:w-full max-sm:items-center max-sm:justify-end max-sm:gap-3': isOpen(),
+            'max-sm:flex-col max-sm:items-end max-sm:gap-1': !isOpen(),
+          }}
+        >
+          <time
+            dateTime={startTimeFormatted() ? props.alert.startTime : undefined}
+            class={`${ALERT_OVERVIEW_STARTED_AT_CLASS} shrink-0 whitespace-nowrap`}
+            title={
+              startTimeFormatted()
+                ? t('alerts.overview.startedAt', { startedAt: startTimeFormatted()! })
+                : undefined
             }
           >
+            {formatAlertOverviewStartedAgo(props.alert.startTime, now())}
+          </time>
+          <Show when={canWriteMonitoring()}>
             <button
               type="button"
-              class={getAlertOverviewPrimaryActionClass(props.alert.acknowledged)}
+              class={`relative z-1 shrink-0 ${getAlertOverviewPrimaryActionClass(props.alert.acknowledged)}`}
               disabled={processing()}
               aria-busy={processing()}
               onClick={async (e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                const version = scopeVersion;
+                const org = getOrgID() || 'default';
+                const targetKey = alertKey();
+                const startedAt = props.alert.startTime;
                 await props.state.handleAlertAcknowledgement(props.alert);
+                if (disposed || scopeVersion !== version || (getOrgID() || 'default') !== org) {
+                  return;
+                }
+                // An open timeline names the acknowledgement, so read it again.
+                if (timelineOpen() && alertKey() === targetKey) {
+                  await props.timelineState.loadIncidentTimeline(targetKey, targetKey, startedAt);
+                }
               }}
             >
               {getAlertOverviewPrimaryActionLabel({
@@ -736,95 +713,206 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                 processing: processing(),
               })}
             </button>
-            {snoozeAction()}
-            <Show when={!compactActions()}>{investigateAction()}</Show>
-            <button
-              type="button"
-              class={getAlertOverviewSecondaryActionClass()}
-              aria-expanded={moreOpen() || timelineOpen()}
-              aria-controls={moreOpen() || timelineOpen() ? moreActionsId() : undefined}
-              onClick={() => {
-                if (moreOpen() || timelineOpen()) {
-                  // Less closes everything the disclosure opened, timeline included.
-                  setMoreOpen(false);
-                  if (timelineOpen()) {
-                    void props.timelineState.toggleIncidentTimeline(
-                      alertKey(),
-                      alertKey(),
-                      props.alert.startTime,
-                    );
-                  }
-                  return;
-                }
-                setMoreOpen(true);
-              }}
-            >
-              {getAlertOverviewMoreActionsLabel(moreOpen() || timelineOpen())}
-            </button>
           </Show>
         </div>
       </div>
-      <Show when={canWriteMonitoring() && (moreOpen() || timelineOpen())}>
-        <div
-          id={moreActionsId()}
-          class="mt-2 flex flex-wrap items-center justify-end gap-1.5 border-t border-border pt-2"
-        >
-          <Show when={compactActions()}>{investigateAction()}</Show>
-          <button
-            type="button"
-            class={getAlertOverviewSecondaryActionClass()}
-            aria-expanded={timelineOpen()}
-            onClick={() => {
-              void props.timelineState.toggleIncidentTimeline(
-                alertKey(),
-                alertKey(),
-                props.alert.startTime,
-              );
-            }}
-          >
-            {getAlertOverviewTimelineActionLabel(timelineOpen())}
-          </button>
-          <AlertRemoveDockerHostAction alert={props.alert} />
-          <Show when={hasResource()}>
-            <ResourceMonitoringPolicyAction
-              resourceId={props.alert.resourceId}
-              resourceName={props.alert.resourceName || props.alert.resourceId}
-              resourceType={resourceTypeForPolicy()}
-              platformType={platformTypeForPolicy()}
-            />
+      <Show when={isOpen()}>
+        <div id={detailsId()} class="border-t border-border bg-surface-alt px-3 py-3 sm:pl-12">
+          {/* The open row shows its reason in full, so only what that leaves out is here. */}
+          <Show when={!systemAlertType() && !condition() && !metricPresentation()}>
+            <p class="text-xs text-muted">{alertTypeDisplayLabel(props.alert.type)}</p>
           </Show>
-        </div>
-      </Show>
-      <Show when={timelineOpen()}>
-        <div class="mt-2 border-t border-border pt-3">
-          <IncidentTimelinePanel
-            loading={() => props.timelineState.incidentLoading()[alertKey()]}
-            error={() => props.timelineState.incidentErrors()[alertKey()]}
-            timeline={() => props.timelineState.incidentTimelines()[alertKey()]}
-            filters={props.timelineState.eventFilters}
-            setFilters={props.timelineState.setEventFilters}
-            filterVariant="panel"
-            eventCardVariant="alt"
-            noteDraft={() => props.timelineState.incidentNoteDrafts()[alertKey()] || ''}
-            onNoteDraftChange={(value) =>
-              props.timelineState.setIncidentNoteDraft(alertKey(), value)
+          <Show
+            when={metricPresentation()}
+            fallback={
+              <Show when={!warningInBanner() && props.alert.message !== reason()}>
+                <p class="text-sm text-base-content wrap-break-word">{props.alert.message}</p>
+              </Show>
             }
-            noteSaving={() => props.timelineState.incidentNoteSaving().has(alertKey())}
-            onSaveNote={() => {
-              void props.timelineState.saveIncidentNote(
-                alertKey(),
-                alertKey(),
-                props.alert.startTime,
-              );
-            }}
-            onRetry={() => {
-              void props.timelineState.loadIncidentTimeline(
-                alertKey(),
-                alertKey(),
-                props.alert.startTime,
-              );
-            }}
-          />
+          >
+            {(presentation) => (
+              <>
+                <p class="text-xs text-muted wrap-break-word">{presentation().detail}</p>
+                <Show when={presentation().lastBreach}>
+                  {(lastBreach) => (
+                    <p
+                      class="text-xs text-muted wrap-break-word"
+                      data-testid="alert-overview-last-breach"
+                    >
+                      {lastBreach()}
+                    </p>
+                  )}
+                </Show>
+              </>
+            )}
+          </Show>
+          <Show when={systemAlertType() === 'deadman-monitoring-stalled'}>
+            <p class="mt-1 text-xs text-muted">
+              <A href={MONITORING_RECOVERY_URL} class={RECOVERY_LINK_CLASS}>
+                Check monitoring progress
+              </A>
+              . Check the external watchdog separately: this alert does not confirm it received
+              Pulse’s failure signal.
+            </p>
+          </Show>
+          <Show when={systemAlertType() === 'notification-delivery' && canOpenAlertConfig()}>
+            <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-muted">
+              <A
+                href={DELIVERY_ACTIVITY_URL}
+                class={`${RECOVERY_LINK_CLASS} inline-flex min-h-11 items-center sm:min-h-0`}
+              >
+                Review delivery activity
+              </A>
+              <Show when={warningInBanner()}>
+                <details class="min-w-0 open:w-full">
+                  <summary class="w-fit cursor-pointer rounded-xs py-3.5 focus-visible:ring-2 focus-visible:ring-blue-500 sm:py-1">
+                    Warning details
+                  </summary>
+                  <p class="text-sm text-base-content wrap-break-word">{props.alert.message}</p>
+                  <Show when={warningDispatch() && deliveryLine()}>
+                    {(line) => <p title={deliveryDiagnosis()?.message}>{line().label}</p>}
+                  </Show>
+                </details>
+              </Show>
+            </div>
+          </Show>
+          <Show when={systemAlertType() === 'deadman-delivery' && canOpenAlertConfig()}>
+            <p class="mt-1 text-xs text-muted">
+              <A href={EXTERNAL_WATCHDOG_URL} class={RECOVERY_LINK_CLASS}>
+                Open external watchdog
+              </A>{' '}
+              to check the configured ping URL, recent delivery errors, and heartbeat status.
+            </p>
+          </Show>
+          <Show
+            when={
+              systemAlertType() === 'deadman-interruption' || systemAlertType() === 'deadman-state'
+            }
+          >
+            <p class="mt-1 text-xs text-muted">
+              <Show
+                when={canOpenAlertConfig()}
+                fallback={
+                  <A href={MONITORING_RECOVERY_URL} class={RECOVERY_LINK_CLASS}>
+                    Check monitoring recovery steps
+                  </A>
+                }
+              >
+                <A href={EXTERNAL_WATCHDOG_URL} class={RECOVERY_LINK_CLASS}>
+                  Open external watchdog
+                </A>{' '}
+                or{' '}
+                <A href={MONITORING_RECOVERY_URL} class={RECOVERY_LINK_CLASS}>
+                  check monitoring recovery steps
+                </A>
+              </Show>
+              .
+            </p>
+          </Show>
+          <Show when={systemAlertType() === 'backup-evaluation'}>
+            <p class="mt-1 text-xs text-muted">
+              <A href={buildProxmoxPath('backups')} class={RECOVERY_LINK_CLASS}>
+                Open Proxmox Backups
+              </A>{' '}
+              to inspect backup source health and stale or unreadable stores.
+            </p>
+          </Show>
+          <Show when={systemAlertType() === 'metrics-persistence'}>
+            <p class="mt-1 text-xs text-muted">
+              <A href={METRICS_PERSISTENCE_RECOVERY_URL} class={RECOVERY_LINK_CLASS}>
+                Check metrics storage health
+              </A>{' '}
+              to inspect stalled writes and server storage guidance.
+            </p>
+          </Show>
+          <Show when={hasMetaLine()}>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
+              <Show when={extraAlertLevel()}>
+                {(level) => <span class="text-xs text-muted">Alert level {level()}</span>}
+              </Show>
+              <Show when={deliveryStatusLine()}>
+                <span
+                  class={
+                    deliveryStatusLine()?.tone === 'attention'
+                      ? 'text-xs text-amber-700 dark:text-amber-300'
+                      : 'text-xs text-muted'
+                  }
+                  title={deliveryDiagnosis()?.message}
+                >
+                  {deliveryStatusLine()?.label}
+                </span>
+              </Show>
+              <Show when={snoozedUntil()}>
+                {(expires) => (
+                  <time dateTime={expires().raw} class="text-xs text-blue-700 dark:text-blue-300">
+                    {t('alerts.overview.snoozedUntil', { until: expires().formatted })}
+                  </time>
+                )}
+              </Show>
+            </div>
+          </Show>
+          <div class="mt-2 flex flex-wrap items-center gap-1.5">
+            <Show when={canWriteMonitoring()}>{snoozeAction()}</Show>
+            <InvestigateAlertButton alert={props.alert} variant="text" size="sm" />
+            <button
+              type="button"
+              class="min-h-11 px-3 py-1.5 text-xs font-medium border rounded-md transition-all bg-surface text-base-content border-border hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
+              aria-expanded={timelineOpen()}
+              onClick={() => {
+                void props.timelineState.toggleIncidentTimeline(
+                  alertKey(),
+                  alertKey(),
+                  props.alert.startTime,
+                );
+              }}
+            >
+              {getAlertOverviewTimelineActionLabel(timelineOpen())}
+            </button>
+            <Show when={canWriteMonitoring()}>
+              <AlertRemoveDockerHostAction alert={props.alert} />
+              <Show when={hasResource()}>
+                <ResourceMonitoringPolicyAction
+                  resourceId={props.alert.resourceId}
+                  resourceName={props.alert.resourceName || props.alert.resourceId}
+                  resourceType={resourceTypeForPolicy()}
+                  platformType={platformTypeForPolicy()}
+                  onPolicyApplied={() => props.state.refreshDeliveryDiagnoses?.()}
+                />
+              </Show>
+            </Show>
+          </div>
+          <Show when={timelineOpen()}>
+            <div class="mt-3 border-t border-border pt-3">
+              <IncidentTimelinePanel
+                loading={() => props.timelineState.incidentLoading()[alertKey()]}
+                error={() => props.timelineState.incidentErrors()[alertKey()]}
+                timeline={() => props.timelineState.incidentTimelines()[alertKey()]}
+                filters={props.timelineState.eventFilters}
+                setFilters={props.timelineState.setEventFilters}
+                filterVariant="panel"
+                eventCardVariant="alt"
+                noteDraft={() => props.timelineState.incidentNoteDrafts()[alertKey()] || ''}
+                onNoteDraftChange={(value) =>
+                  props.timelineState.setIncidentNoteDraft(alertKey(), value)
+                }
+                noteSaving={() => props.timelineState.incidentNoteSaving().has(alertKey())}
+                onSaveNote={() => {
+                  void props.timelineState.saveIncidentNote(
+                    alertKey(),
+                    alertKey(),
+                    props.alert.startTime,
+                  );
+                }}
+                onRetry={() => {
+                  void props.timelineState.loadIncidentTimeline(
+                    alertKey(),
+                    alertKey(),
+                    props.alert.startTime,
+                  );
+                }}
+              />
+            </div>
+          </Show>
         </div>
       </Show>
     </div>

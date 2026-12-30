@@ -1,4 +1,4 @@
-import { apiFetchJSON } from '@/utils/apiClient';
+import { apiFetchJSON, getOrgID, type APIContextOptions } from '@/utils/apiClient';
 import {
   notifyResourceOperatorStateChanged,
   onResourceOperatorStateChanged,
@@ -6,6 +6,17 @@ import {
 } from './resourceOperatorStateEvents';
 
 export { onResourceOperatorStateChanged, type ResourceOperatorStateChangeListener };
+
+export const getActiveOperatorStateOrgId = (): string => {
+  try {
+    return getOrgID() || 'default';
+  } catch {
+    return 'default';
+  }
+};
+
+const resolveOperatorStateOrgId = (options?: APIContextOptions): string =>
+  options?.expectedOrgID ?? getActiveOperatorStateOrgId();
 
 /**
  * Operator-set per-resource intent. Mirrors the canonical Go shape from
@@ -124,11 +135,12 @@ const normalizeResourceOperatorState = (state: ResourceOperatorState): ResourceO
  */
 export async function getResourceOperatorState(
   resourceId: string,
+  options?: APIContextOptions,
 ): Promise<ResourceOperatorState | null> {
   try {
     const result = await apiFetchJSON<ResourceOperatorStateLookup | ResourceOperatorState>(
       `/api/resources/${encodeURIComponent(resourceId)}/operator-state?view=lookup`,
-      { cache: 'no-store' },
+      options ? { ...options, cache: 'no-store' } : { cache: 'no-store' },
     );
     if ('configured' in result) {
       if (!result.configured || !result.state) return null;
@@ -153,17 +165,21 @@ export async function getResourceOperatorState(
 }
 
 /**
- * Build a PUT payload that restores `monitoringMode: 'normal'` while preserving
- * every unrelated persisted operator override (maintenance windows, remediation
- * lock, auto-remediation policy, criticality, note, and lifecycle state).
+ * Build a PUT payload that updates monitoring mode or lifecycle state while
+ * preserving every unrelated persisted operator override.
  */
-export function buildNormalMonitoringOperatorStateInput(
+export function buildResourceOperatorStateInput(
   current: ResourceOperatorState | null | undefined,
+  patch: { monitoringMode?: ResourceMonitoringMode; lifecycleState?: ResourceLifecycleState } = {},
 ): ResourceOperatorStateInput {
+  const monitoringMode =
+    patch.monitoringMode ??
+    current?.monitoringMode ??
+    (current?.intentionallyOffline ? 'expected_offline' : 'normal');
   return {
-    monitoringMode: 'normal',
-    lifecycleState: current?.lifecycleState ?? 'active',
-    intentionallyOffline: false,
+    monitoringMode,
+    lifecycleState: patch.lifecycleState ?? current?.lifecycleState ?? 'active',
+    intentionallyOffline: monitoringMode === 'expected_offline',
     neverAutoRemediate: current?.neverAutoRemediate ?? false,
     autoRemediationPolicy: current?.autoRemediationPolicy ?? {
       enabled: false,
@@ -176,6 +192,16 @@ export function buildNormalMonitoringOperatorStateInput(
     maintenanceReason: current?.maintenanceReason,
     criticality: current?.criticality ?? '',
     note: current?.note,
+  };
+}
+
+export function buildNormalMonitoringOperatorStateInput(
+  current: ResourceOperatorState | null | undefined,
+): ResourceOperatorStateInput {
+  return {
+    ...buildResourceOperatorStateInput(current, { monitoringMode: 'normal' }),
+    monitoringMode: 'normal',
+    intentionallyOffline: false,
   };
 }
 
@@ -232,17 +258,19 @@ export function getResourceOperatorMonitoringSummary(
 export async function setResourceOperatorState(
   resourceId: string,
   state: ResourceOperatorStateInput,
+  options?: APIContextOptions,
 ): Promise<ResourceOperatorState> {
   const persisted = await apiFetchJSON<ResourceOperatorState>(
     `/api/resources/${encodeURIComponent(resourceId)}/operator-state`,
     {
+      ...options,
       method: 'PUT',
       body: JSON.stringify(state),
       headers: { 'Content-Type': 'application/json' },
     },
   );
   const normalized = normalizeResourceOperatorState(persisted);
-  notifyResourceOperatorStateChanged(resourceId, normalized);
+  notifyResourceOperatorStateChanged(resourceId, normalized, resolveOperatorStateOrgId(options));
   return normalized;
 }
 
@@ -250,9 +278,13 @@ export async function setResourceOperatorState(
  * Remove any operator-set state for the resource. Idempotent — resolves
  * cleanly whether or not an entry was present.
  */
-export async function clearResourceOperatorState(resourceId: string): Promise<void> {
-  await apiFetchJSON(`/api/resources/${encodeURIComponent(resourceId)}/operator-state`, {
-    method: 'DELETE',
-  });
-  notifyResourceOperatorStateChanged(resourceId, null);
+export async function clearResourceOperatorState(
+  resourceId: string,
+  options?: APIContextOptions,
+): Promise<void> {
+  await apiFetchJSON(
+    `/api/resources/${encodeURIComponent(resourceId)}/operator-state`,
+    options ? { ...options, method: 'DELETE' } : { method: 'DELETE' },
+  );
+  notifyResourceOperatorStateChanged(resourceId, null, resolveOperatorStateOrgId(options));
 }

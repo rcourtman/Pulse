@@ -259,6 +259,7 @@ Some endpoints require admin privileges and/or scopes. Common scopes include:
 - `agent:manage`
 - `actions:plan`, `actions:approve`, `actions:execute`
 - `audit:read`
+- `setup:assist` ([setup keys](#setup-keys) only)
 
 Endpoints that require admin access are noted below.
 
@@ -569,19 +570,22 @@ Returns recent changes for one canonical resource ID (including related changes)
 Returns the facet bundle for one canonical resource ID (`resourceId`, `capabilities`, `relationships`, `recentChanges`, and `counts` with `recentChanges`, `recentChangeKinds`, `recentChangeSourceTypes`, and `recentChangeSourceAdapters`), or HTTP `404` when the resource is not found. Accepts the same `since`, `limit` (default `25`), `kind`, `sourceType`, and `sourceAdapter` query parameters as `GET /api/resources/timeline`.
 
 `POST /api/resources/{id}/link` (`monitoring:write`)
-Manually link two resources.
+Manually link two resources. A signed-in user must be an
+administrator of the organization.
 ```json
 { "targetId": "resource-id", "reason": "optional note" }
 ```
 
 `POST /api/resources/{id}/unlink` (`monitoring:write`)
-Manually unlink two resources.
+Manually unlink two resources. A signed-in user must be an
+administrator of the organization.
 ```json
 { "targetId": "resource-id", "reason": "optional note" }
 ```
 
 `POST /api/resources/{id}/report-merge` (`monitoring:write`)
-Report an incorrect merge (creates exclusions).
+Report an incorrect merge (creates exclusions). A signed-in user must be an
+administrator of the organization.
 ```json
 { "sources": ["proxmox", "agent"], "notes": "optional note" }
 ```
@@ -1596,13 +1600,25 @@ it, use the snooze and unsnooze endpoints below.
 - `GET /api/alerts/config`
 - `PUT /api/alerts/config` — replaces only the top-level keys the body
   carries; a key left out keeps its stored value, and the merged config is
-  normalized as before. The body must be a JSON object.
+  normalized as before. The body must be a JSON object. Groups such as
+  `guestDefaults`, `backupDefaults` and `schedule` work the same way inside, so
+  `{"guestDefaults": {"cpu": {"trigger": 90, "clear": 85}}}` leaves the memory
+  and disk thresholds alone. Send `null` to remove a threshold, or a `trigger`
+  of `0` to turn it off. `overrides`, other maps and all lists are replaced
+  whole, so send every entry you want to keep. A name Pulse does not know, such
+  as `guestDefaults.memroy`, returns `400` and saves nothing.
   Request bodies are limited to 1 MiB, and updates carrying more than 500
   `customRules`, more than 100 `filterConditions.filters` on a custom rule, or
   more than 100 `schedule.escalation.levels` are rejected with `400`.
+  To leave guests out of backup alerts only, list their VMIDs in
+  `backupDefaults.ignoreVMIDs`, such as `["101"]`. For one resource, set
+  `overrides["<metricsTarget.resourceId>"]`, with the ID from `/api/resources`:
+  `{"disableConnectivity": true}` stops its powered-off and offline alerts, and
+  `{"disabled": true}` stops all its alerts.
 - `GET /api/alerts/intent-policies` (`monitoring:read`) - returns the current alert intent-policy document (see [Alert intent policies](#alert-intent-policies))
 - `PUT /api/alerts/intent-policies` (`monitoring:write`) - replaces the alert intent-policy document with strict JSON validation (1 MiB limit, unknown fields rejected) and optimistic-concurrency `revision` checks (`409` on conflict)
 - `POST /api/alerts/intent-policies/preview` (`monitoring:read`) - previews how the saved intent policy evaluates a signal without mutating live alert state (64 KiB strict JSON body)
+- `POST /api/alerts/backup-preview` (`monitoring:read`) - counts the backup and snapshot alerts that saving the given `backupDefaults` and `snapshotDefaults` (plus optional draft `overrides`, `ignoredGuestPrefixes`, `guestTagWhitelist`, and `guestTagBlacklist`) would raise straight away, as `{ "newAlerts": 24 }`. Already-open alerts and resources suppressed by active maintenance windows or operator monitoring policy are not counted. Omitted optional fields use the saved alert configuration. It saves and sends nothing (1 MiB limit)
 - `GET /api/alerts/deadman/config` — returns only whether an external watchdog
   is configured; `pingUrl` is `***REDACTED***` when present and never returns
   the credential-bearing URL
@@ -1661,7 +1677,7 @@ it, use the snooze and unsnooze endpoints below.
 - `GET /api/alerts/history` — each entry carries at most one `evidence` envelope, the newest; `operationalRecord.evidenceIds` keeps the full list, and `GET /api/alerts/active` returns an open alert's full evidence
 - `DELETE /api/alerts/history`
 - `GET /api/alerts/incidents`
-- `POST /api/alerts/incidents/note` (up to 8 KiB JSON body: `{ "alertIdentifier": "alert-id", "incident_id": "incident-id", "note": "..." }`, requiring `alertIdentifier` or `incident_id` and a non-empty `note`)
+- `POST /api/alerts/incidents/note` (up to 8 KiB JSON body: `{ "alertIdentifier": "alert-id", "incident_id": "incident-id", "note": "..." }`, requiring `alertIdentifier` or `incident_id` and a non-empty `note`). Signs the note with the authenticated caller and ignores any client-supplied `user` field.
 - `POST /api/alerts/bulk/acknowledge` (up to 1 MiB JSON body: `{ "alertIdentifiers": ["alert-id-1", ...] }`, up to 16,384 identifiers). Returns `400` if empty or over the cap. Uses the authenticated caller and ignores any client-supplied `user` field. Unknown identifiers fail per item with `"alert not found"` without repeating unknown IDs in the error text.
 - `POST /api/alerts/bulk/clear` (up to 1 MiB JSON body: `{ "alertIdentifiers": ["alert-id-1", ...] }`, up to 16,384 identifiers). Returns `400` if empty or over the cap. Unknown identifiers fail per item with `"alert not found"`.
 - `POST /api/alerts/acknowledge` (body: `{ "alertIdentifier": "alert-id" }`)
@@ -1806,6 +1822,37 @@ Returns metadata for a single configured API token without its raw secret, or `4
 ```json
 { "name": "ansible-script", "scopes": ["monitoring:read"] }
 ```
+
+### Setup Keys
+From v6.13.0, a setup key lets an AI assistant or a script set Pulse up without
+full access. Earlier versions refuse the scope with `400`. The key has
+`setup:assist` as its only scope, and must expire within 24 hours:
+```json
+{ "name": "AI setup", "scopes": ["setup:assist"], "expiresIn": "24h" }
+```
+
+It can read what Pulse monitors and its settings, connect new systems, make
+agent install commands, add availability checks and webhooks, send test
+notifications, change alert settings and activate alerts. In system settings it
+can change only `webhookAllowedPrivateCIDRs`.
+
+Start with these reads: `/api/resources` and `/api/agent/fleet-context` for what
+Pulse monitors, `/api/connections` for how it is connected,
+`/api/recovery/postures` for backups, `/api/agent/metric-history` for past
+readings, `/api/alerts/config` and
+`/api/alerts/active` for alerts, and `/api/notifications/webhooks`,
+`/api/notifications/email` and `/api/notifications/apprise` for where they go.
+
+Connect Proxmox with `POST /api/config/nodes` and an API token made on Proxmox
+for Pulse. An agent installed with a setup key reports its machine, but does not
+connect Proxmox by itself. Adding a cluster member that Pulse already monitors
+returns `409`.
+
+Every other request returns `403` with code `setup_key_not_allowed`. That
+includes changing or deleting a connection, check or webhook, making a Proxmox
+setup script, creating other tokens, exporting the configuration, updating Pulse, changing AI settings and
+enabling agent commands. A setup key can be renamed, but its scope can't change.
+Systems and agents it connected keep working after it expires.
 
 ### Edit API Token
 `PATCH /api/security/tokens/<id>`
@@ -2028,11 +2075,13 @@ Auto-update consent fields returned on `GET` (the two consent fields are omitted
 ### Update Settings
 `POST /api/system/settings/update` (instance admin, `settings:write`)
 Updates provided system settings fields (partial JSON patch). Requires instance admin + `settings:write`.
+- An unknown setting name returns HTTP `400` (`validation_error`) and saves nothing. `envOverrides` and `autoUpdateCapability` from `GET /api/system/settings` are ignored.
 - Environment-locked fields return HTTP `409` with error code `env_locked` before any part of the patch is persisted:
   - `autoUpdateEnabled: true` when `PULSE_DISABLE_AUTO_UPDATE` (or `envOverrides.autoUpdateEnabled`) is active.
   - `telemetryEnabled` when `PULSE_TELEMETRY` or `DO_NOT_TRACK` locks it.
   - `allowedOrigins` when changed while `ALLOWED_ORIGINS` locks it (unchanged values are accepted without copying into `system.json`).
 - Including `enableProxmoxGuestDockerInventory` (with any value) while `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY` locks it returns HTTP `400` (`env_override`).
+- `addedPages` (object) takes `patrol` and `summary`, each `true` to show that page in the navigation or `false` to leave it out. Pages it does not name keep their value, and an unknown page returns HTTP `400`.
 - Sending `autoUpdateEnabled: true` on `updateChannel: "rc"` without `autoUpdatePreviewConsent: true` (or on Pulse Pro without `autoUpdateProConsent: true`) normalizes `autoUpdateEnabled` back to `false`.
 
 ### Legacy System Settings (Read Only)
@@ -2042,7 +2091,7 @@ Legacy system settings endpoint (read-only, `GET` only).
 ### Runtime Display Defaults
 `GET /api/runtime/display` (authenticated, `monitoring:read`)
 
-Returns a narrow presentation-only whitelist of effective display defaults (`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, and `pvePollingInterval` in seconds) so non-admin viewers and `monitoring:read` tokens can render the authenticated shell and read-only polling cadence without instance-admin `settings:read` access to `GET /api/system/settings`. Effective environment overrides (`PULSE_DISABLE_DOCKER_UPDATE_ACTIONS`, `PVE_POLLING_INTERVAL`, and telemetry overrides) win over persisted values. Methods other than `GET` return `405` (`method_not_allowed`).
+Returns a narrow presentation-only whitelist of effective display defaults (`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, `pvePollingInterval` in seconds, `awaitingFirstSystem`, which is `true` on a new install until it has something to monitor, and `addedPages`, which says for each optional page of an install that started simple whether it has been added, and is empty where every page shows) so non-admin viewers and `monitoring:read` tokens can render the authenticated shell and read-only polling cadence without instance-admin `settings:read` access to `GET /api/system/settings`. Effective environment overrides (`PULSE_DISABLE_DOCKER_UPDATE_ACTIONS`, `PVE_POLLING_INTERVAL`, and telemetry overrides) win over persisted values. Methods other than `GET` return `405` (`method_not_allowed`).
 
 ### Telemetry Preview & Install ID Reset
 - `GET /api/system/settings/telemetry-preview` (instance admin, `settings:read`): returns `{ "enabled": <bool>, "payload": <heartbeat> }` with the exact pseudonymous heartbeat payload Pulse would send under the current runtime telemetry configuration (`503` `telemetry_unavailable` when telemetry preview is unavailable, `500` `telemetry_preview_failed` on error, `405` `method_not_allowed` for non-GET).
@@ -2266,7 +2315,9 @@ reading.
 ### Updates (Admin)
 - `GET /api/updates/check` (`settings:read`): checks available server releases
   (`Cache-Control: no-store`). Accepts optional `channel` (`stable` or `rc`)
-  and boolean `force` query parameters.
+  and boolean `force` query parameters. Pulse Pro withholds the
+  `dockerUpdate` commands when replacing the container would erase its
+  data. Read the update plan for recovery steps.
 - `POST /api/updates/apply` (`settings:write`): starts an in-app server update
   using a strict JSON body up to 8 KiB (`{"downloadUrl": "...", "allowDowngrade": false}`)
   and optional `?channel=stable|rc`. Runs the readiness checks first and
@@ -2289,7 +2340,11 @@ reading.
   `blocked`) with per-check results (`server-update-path`, `agent-continuity`,
   `agent-migration-security`, `agent-token-scopes`, and
   `container-data-persistence` when a Docker server stores its data directory
-  on the container's ephemeral root filesystem).
+  on the container's writable layer or on a memory mount such as `tmpfs`).
+  A failed `container-data-persistence` check blocks the plan and replaces
+  installation instructions with recovery steps. Preserve all data before
+  replacing the container. A memory mount can
+  disappear when the container stops. See [Docker recovery](AUTO_UPDATE.md#docker).
 - `GET /api/updates/history` (`settings:read`): lists recorded update history
   entries (optional `limit`, default `50`, and `status` filter, returning `503`
   when update history is unavailable).
@@ -2345,8 +2400,10 @@ tenant-bound API tokens and non-admin proxy-auth callers):
 
 - `GET /api/logs/stream` (instance admin, `settings:read`): Server-Sent Events
   stream (`text/event-stream`) that replays buffered log history and streams
-  live lines. Rechecks session and instance-token authority before writes and
-  every 15 seconds while idle so logout or token withdrawal closes the stream.
+  live lines. Rechecks the session, password sign-in or instance token before
+  writes and every 15 seconds while idle, so logout, a changed password or token
+  withdrawal closes the stream. Losing the administrator role closes it within
+  about 25 seconds.
 - `GET /api/logs/download` (instance admin, `settings:read`): downloads a
   private ZIP archive (`pulse-support-bundle-<timestamp>.zip`) containing
   `pulse.log` (when a log file is configured and readable, otherwise
@@ -2462,7 +2519,7 @@ Returns active `capabilities`, quantitative `limits`, `hosted_mode`, `runtime` b
 
 ## 👥 RBAC / Role Management (Pro)
 
-Role-based access control endpoints for managing roles and user assignments. Requires instance-level administrator access, the `rbac` license feature (included in Pulse Pro, Business, and Enterprise; `402` when unlicensed), and for API-token callers full-access (`*`) scope not bound to a non-default organization. Narrower tokens (including `settings:write`) and organization-bound tokens get `403` because role changes can grant instance administrator access.
+Role-based access control endpoints for managing roles and user assignments. Requires instance-level administrator access, the `rbac` license feature (included in Pulse Pro, Business, and Enterprise, with `402` when unlicensed), and for API-token callers full-access (`*`) scope not bound to a non-default organization. Narrower tokens (including `settings:write`) and organization-bound tokens get `403` because role changes can grant instance administrator access. A token that expires can read roles and assignments but not change them, because a role stays after the token has gone.
 
 ### List Roles
 `GET /api/admin/roles`

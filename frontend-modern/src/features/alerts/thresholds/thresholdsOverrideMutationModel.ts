@@ -16,15 +16,21 @@ export const upsertOverride = (overrides: Override[], override: Override): Overr
 export const withThresholdEntries = (
   rawConfig: RawOverrideConfig,
   thresholds: Record<string, number | undefined>,
+  previous?: RawOverrideConfig,
 ): RawOverrideConfig => {
   const next = { ...rawConfig };
 
   Object.entries(thresholds).forEach(([metric, value]) => {
     if (value !== undefined && value !== null) {
-      next[metric] = {
-        clear: Math.max(0, value - 5),
-        trigger: value,
-      };
+      // Editing another metric must not reset a custom recovery point.
+      const saved = previous?.[metric];
+      next[metric] =
+        saved && typeof saved === 'object' && 'trigger' in saved && saved.trigger === value
+          ? saved
+          : {
+              clear: Math.max(0, value - 5),
+              trigger: value,
+            };
     }
   });
 

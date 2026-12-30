@@ -33,6 +33,9 @@ if [[ "$1" == -test.list ]]; then
     unifiedresources.test)
       printf 'BenchmarkRegistryProjectionSnapshot\nBenchmarkHistoryIdentityQuery\nBenchmarkFindCandidates\n'
       ;;
+    metrics.test)
+      printf 'BenchmarkQuerySingleMetricOfWideResource\nBenchmarkQueryAllBatch\nBenchmarkWriteBatchSync\n'
+      ;;
     *)
       printf 'BenchmarkExample\n'
       ;;
@@ -95,10 +98,10 @@ fi
 if [[ "$1" == test && "$2" == -c ]]; then
   [[ "${FAKE_GO_COMPILE_FAIL:-0}" == 0 ]] || exit 1
   printf '%s\t%s\n' "$PWD" "$*" >> "${FAKE_GO_LOG}"
-  out_arg="$4"
+  out_arg="$5"
   if [[ "${out_arg}" == */ && -d "${out_arg%/}" ]]; then
     out_dir="${out_arg%/}"
-    for pkg in "${@:6}"; do
+    for pkg in "${@:7}"; do
       pkg_rel="${pkg#./}"
       pkg_rel="${pkg_rel%/}"
       pkg_base="${pkg_rel##*/}"
@@ -111,7 +114,7 @@ if [[ "$1" == test && "$2" == -c ]]; then
   fi
   exit 0
 fi
-if [[ "$1" == test && "$2" == -list ]]; then
+if [[ "$1" == test && "$2" == -vet=off && "$3" == -list ]]; then
   [[ "${FAKE_GO_BENCH_LIST_FAIL:-0}" == 0 ]] || exit 1
   package="${!#}"
   if [[ "${FAKE_GO_BENCH_LIST_EMPTY:-0}" == 1 ]]; then
@@ -135,6 +138,9 @@ if [[ "$1" == test && "$2" == -list ]]; then
       ;;
     ./internal/unifiedresources/)
       printf 'BenchmarkRegistryProjectionSnapshot\nBenchmarkHistoryIdentityQuery\nBenchmarkFindCandidates\n'
+      ;;
+    ./pkg/metrics/)
+      printf 'BenchmarkQuerySingleMetricOfWideResource\nBenchmarkQueryAllBatch\nBenchmarkWriteBatchSync\n'
       ;;
     *)
       printf 'BenchmarkExample\n'
@@ -189,8 +195,8 @@ chmod +x "${WORK_DIR}/bin/go"
 # parallel instead of invoking `go test` per package or per round.
 mapfile -t compile_calls < "${WORK_DIR}/go.log"
 [[ "${#compile_calls[@]}" == 2 ]]
-[[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -o '*"/ -ldflags=-funcalign=64 ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
-[[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -o '*"/ -ldflags=-funcalign=64 ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
+[[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -vet=off -o '*"/ -ldflags=-w -funcalign=64 ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
+[[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -vet=off -o '*"/ -ldflags=-w -funcalign=64 ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
 
 # Warm-up is baseline then candidate (9 packages each). Measured rounds must
 # alternate which tree goes first, avoiding a permanent order advantage.
@@ -271,9 +277,9 @@ grep -qFx "baseline.tree=$(git -C "${WORK_DIR}/baseline" rev-parse 'HEAD^{tree}'
 # split packages): 11 package reads across the matrix instead of 27.
 for shard in 0 1 2; do
   case "${shard}" in
-    0) expected=(./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/) ;;
-    1) expected=(./pkg/auth/ ./internal/api/ ./internal/unifiedresources/ ./cmd/pulse-agent/) ;;
-    2) expected=(./pkg/metrics/ ./internal/monitoring/) ;;
+    0) expected=(./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/) ;;
+    1) expected=(./pkg/metrics/ ./pkg/auth/ ./internal/api/) ;;
+    2) expected=(./internal/monitoring/ ./internal/unifiedresources/ ./cmd/pulse-agent/ ./internal/hostmetrics/) ;;
   esac
   : > "${list_log}"
   FAKE_GO_LIST_LOG="${list_log}" PULSE_BENCH_SHARD="${shard}" run_paired
@@ -296,7 +302,7 @@ grep -qFx 'packages=./internal/api/' "${metadata}"
 mapfile -t calls < "${WORK_DIR}/go.log"
 [[ "${#calls[@]}" == 2 ]]
 for call in "${calls[@]}"; do
-  [[ "${call}" == *$'\ttest -c -o '*' ./internal/api/' && "${call}" != *pkg/metrics* ]]
+  [[ "${call}" == *$'\ttest -c -vet=off -o '*' -ldflags=-w -funcalign=64 ./internal/api/' && "${call}" != *pkg/metrics* ]]
 done
 
 # Package selection is intersected with the fixed shard, not expanded. A shard
@@ -327,15 +333,15 @@ grep -qF 'packages=./pkg/metrics/ ./pkg/auth/' "${metadata}"
 
 # A late partial graph must discard any earlier narrowed selection, even if
 # stdout holds a directory and none of the visible dirs matches the diff.
-FAKE_GO_PARTIAL_GRAPH=1 PULSE_BENCH_SHARD=0 run_paired
+FAKE_GO_PARTIAL_GRAPH=1 PULSE_BENCH_SHARD=2 run_paired
 grep -qFx 'selection=all (package graph unreadable)' "${metadata}"
-grep -qFx 'packages=./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/' "${metadata}"
+grep -qFx 'packages=./internal/monitoring/ ./internal/unifiedresources/ ./cmd/pulse-agent/ ./internal/hostmetrics/' "${metadata}"
 [[ "$(grep -c '^sample=' "${metadata}")" == 2 ]]
 
 # Several main modules cannot safely be compared against one directory root.
 FAKE_GO_MULTI_ROOT=1 PULSE_BENCH_SHARD=0 run_paired
 grep -qFx 'selection=all (package graph unreadable)' "${metadata}"
-grep -qFx 'packages=./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/' "${metadata}"
+grep -qFx 'packages=./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/' "${metadata}"
 
 # Uncommitted edits are measured but invisible to the committed trees.
 echo '// local edit' >> "${WORK_DIR}/baseline/internal/api/handler.go"
@@ -351,38 +357,38 @@ grep -qFx 'selection=all (module files changed)' "${metadata}"
 grep -qF 'packages=./pkg/metrics/ ./pkg/auth/' "${metadata}"
 
 # Every unsplit package belongs to exactly one shard, and split packages
-# (internal/monitoring on 0+2; internal/unifiedresources on 0+1) partition
-# their discovered top-level Benchmark* union disjointly across their two
-# shards. Each shard retains both warmups, all ten base/candidate samples,
-# alternating order, filter provenance and executable hashes.
+# (internal/monitoring and internal/unifiedresources on 0+2) partition their
+# discovered top-level Benchmark* union disjointly across their two shards.
+# Each shard retains both warmups, all ten base/candidate samples, alternating
+# order, filter provenance and executable hashes.
 : > "${WORK_DIR}/unsplit-partition"
 : > "${WORK_DIR}/mon-partition"
 : > "${WORK_DIR}/ur-partition"
 for shard in 0 1 2; do
   case "${shard}" in
     0)
-      expected='./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/'
-      expected_unsplit='./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/'
+      expected='./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/'
+      expected_unsplit='./internal/dockeragent/ ./internal/hostagent/'
       calls_per_tree=3
-      pkg_count=5
-      unsplit_count=3
+      pkg_count=4
+      unsplit_count=2
       sample_binary='dockeragent.test'
       ;;
     1)
-      expected='./pkg/auth/ ./internal/api/ ./internal/unifiedresources/ ./cmd/pulse-agent/'
-      expected_unsplit='./pkg/auth/ ./internal/api/ ./cmd/pulse-agent/'
-      calls_per_tree=2
-      pkg_count=4
+      expected='./pkg/metrics/ ./pkg/auth/ ./internal/api/'
+      expected_unsplit='./pkg/metrics/ ./pkg/auth/ ./internal/api/'
+      calls_per_tree=1
+      pkg_count=3
       unsplit_count=3
       sample_binary='api.test'
       ;;
     2)
-      expected='./pkg/metrics/ ./internal/monitoring/'
-      expected_unsplit='./pkg/metrics/'
-      calls_per_tree=2
-      pkg_count=2
-      unsplit_count=1
-      sample_binary='metrics.test'
+      expected='./internal/monitoring/ ./internal/unifiedresources/ ./cmd/pulse-agent/ ./internal/hostmetrics/'
+      expected_unsplit='./cmd/pulse-agent/ ./internal/hostmetrics/'
+      calls_per_tree=3
+      pkg_count=4
+      unsplit_count=2
+      sample_binary='pulse-agent.test'
       ;;
   esac
   : > "${WORK_DIR}/go.log"
@@ -405,8 +411,6 @@ for shard in 0 1 2; do
     [[ "${mon_filter}" == ^\(*\)\$ ]]
     inner="${mon_filter#^(}"; inner="${inner%)\$}"
     printf '%s\n' "${inner}" | tr '|' '\n' >> "${WORK_DIR}/mon-partition"
-  fi
-  if [[ "${shard}" == 0 || "${shard}" == 1 ]]; then
     ur_filter="$(awk -F, '$1 == "bench_filter=./internal/unifiedresources/" { print $2 }' "${metadata}")"
     [[ "${ur_filter}" == ^\(*\)\$ ]]
     inner="${ur_filter#^(}"; inner="${inner%)\$}"
@@ -416,8 +420,8 @@ for shard in 0 1 2; do
   # invocation per tree, not per package or per round.
   mapfile -t compile_calls < "${WORK_DIR}/go.log"
   [[ "${#compile_calls[@]}" == 2 ]]
-  [[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -o '*"/ -ldflags=-funcalign=64 ${expected}" ]]
-  [[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -o '*"/ -ldflags=-funcalign=64 ${expected}" ]]
+  [[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -vet=off -o '*"/ -ldflags=-w -funcalign=64 ${expected}" ]]
+  [[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -vet=off -o '*"/ -ldflags=-w -funcalign=64 ${expected}" ]]
   mapfile -t exec_calls < "${WORK_DIR}/exec.log"
   [[ "${#exec_calls[@]}" == $((22 * pkg_count)) ]]
   for ((round=1; round<=10; round++)); do
@@ -442,7 +446,7 @@ for shard in 0 1 2; do
   grep -qFx 'selection=all (no baseline)' "${metadata}"
   grep -qFx "packages=${expected}" "${metadata}"
   [[ "$(wc -l < "${WORK_DIR}/go.log")" == "${calls_per_tree}" ]]
-  grep -qF -- "-bench=. -benchmem -count=10 -run=^$ -benchtime=100ms -timeout=5m ${expected_unsplit}" "${WORK_DIR}/go.log"
+  grep -qF -- "-vet=off -bench=. -benchmem -count=10 -run=^$ -benchtime=100ms -timeout=5m ${expected_unsplit}" "${WORK_DIR}/go.log"
 done
 [[ "$(wc -l < "${WORK_DIR}/unsplit-partition")" == 7 ]]
 [[ -z "$(sort "${WORK_DIR}/unsplit-partition" | uniq -d)" ]]
@@ -607,8 +611,8 @@ done
 mapfile -t compile_calls < "${WORK_DIR}/go.log"
 [[ "${#compile_calls[@]}" == 10 ]]
 for layout in 1 2 3 4 5; do
-  [[ "${compile_calls[2 * layout - 2]}" == "${WORK_DIR}/baseline"$'\t'*"/baseline.${layout}/ -ldflags=-funcalign=64 -randlayout=${layout} ./internal/api/ ./internal/monitoring/" ]]
-  [[ "${compile_calls[2 * layout - 1]}" == "${WORK_DIR}/candidate"$'\t'*"/candidate.${layout}/ -ldflags=-funcalign=64 -randlayout=${layout} ./internal/api/ ./internal/monitoring/" ]]
+  [[ "${compile_calls[2 * layout - 2]}" == "${WORK_DIR}/baseline"$'\t'*"/baseline.${layout}/ -ldflags=-w -funcalign=64 -randlayout=${layout} ./internal/api/ ./internal/monitoring/" ]]
+  [[ "${compile_calls[2 * layout - 1]}" == "${WORK_DIR}/candidate"$'\t'*"/candidate.${layout}/ -ldflags=-w -funcalign=64 -randlayout=${layout} ./internal/api/ ./internal/monitoring/" ]]
   for label in baseline candidate; do
     grep -qFx "layout=${label},$((2 * layout - 1)),${layout}" "${confirm_metadata}"
     grep -qFx "layout=${label},$((2 * layout)),${layout}" "${confirm_metadata}"

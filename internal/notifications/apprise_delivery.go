@@ -18,7 +18,7 @@ import (
 
 func (n *NotificationManager) sendGroupedApprise(config AppriseConfig, alertList []*alerts.Alert) error {
 	if len(alertList) == 0 {
-		return fmt.Errorf("no alerts to send")
+		return FailfWithClass(NotificationFailureConfiguration, "no alerts to send")
 	}
 
 	cfg := NormalizeAppriseConfig(config)
@@ -26,18 +26,26 @@ func (n *NotificationManager) sendGroupedApprise(config AppriseConfig, alertList
 		return FailfWithClass(NotificationFailureConfiguration, "apprise not enabled")
 	}
 
-	title, body, notifyType := buildApprisePayload(alertList, n.publicURL)
+	title, body, notifyType := buildApprisePayload(alertList, n.GetPublicURL())
 	if title == "" && body == "" {
-		return fmt.Errorf("failed to build apprise payload")
+		return FailfWithClass(NotificationFailureConfiguration, "failed to build apprise payload")
 	}
 
+	return n.deliverApprisePayload(cfg, title, body, notifyType, false)
+}
+
+func (n *NotificationManager) deliverApprisePayload(cfg AppriseConfig, title, body, notifyType string, resolved bool) error {
+	kind := "Apprise"
+	if resolved {
+		kind = "resolved Apprise"
+	}
 	switch cfg.Mode {
 	case AppriseModeHTTP:
 		if err := n.sendAppriseViaHTTP(cfg, title, body, notifyType); err != nil {
 			log.Warn().
 				Err(err).
 				Str("mode", string(cfg.Mode)).
-				Msg("failed to send Apprise notification via API")
+				Msg("failed to send " + kind + " notification via API")
 			return fmt.Errorf("apprise HTTP send failed: %w", err)
 		}
 	default:
@@ -46,7 +54,7 @@ func (n *NotificationManager) sendGroupedApprise(config AppriseConfig, alertList
 				Err(err).
 				Str("mode", string(cfg.Mode)).
 				Int("targetCount", len(cfg.Targets)).
-				Msg("failed to send Apprise notification")
+				Msg("failed to send " + kind + " notification")
 			return fmt.Errorf("apprise CLI send failed: %w", err)
 		}
 	}
@@ -54,21 +62,11 @@ func (n *NotificationManager) sendGroupedApprise(config AppriseConfig, alertList
 }
 
 func buildApprisePayload(alertList []*alerts.Alert, publicURL string) (string, string, string) {
-	validAlerts := make([]*alerts.Alert, 0, len(alertList))
-	var primary *alerts.Alert
-	for _, alert := range worstFirst(alertList) {
-		if alert == nil {
-			continue
-		}
-		if primary == nil {
-			primary = alert
-		}
-		validAlerts = append(validAlerts, alert)
-	}
-
-	if len(validAlerts) == 0 || primary == nil {
+	validAlerts := compactAlerts(worstFirst(alertList))
+	if len(validAlerts) == 0 {
 		return "", "", "info"
 	}
+	primary := validAlerts[0]
 
 	title := fmt.Sprintf("Pulse alert: %s", primary.ResourceName)
 	if len(validAlerts) > 1 {
@@ -109,21 +107,11 @@ func buildApprisePayload(alertList []*alerts.Alert, publicURL string) (string, s
 }
 
 func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time.Time, publicURL string) (string, string, string) {
-	validAlerts := make([]*alerts.Alert, 0, len(alertList))
-	var primary *alerts.Alert
-	for _, alert := range worstFirst(alertList) {
-		if alert == nil {
-			continue
-		}
-		if primary == nil {
-			primary = alert
-		}
-		validAlerts = append(validAlerts, alert)
-	}
-
-	if len(validAlerts) == 0 || primary == nil {
+	validAlerts := compactAlerts(worstFirst(alertList))
+	if len(validAlerts) == 0 {
 		return "", "", ""
 	}
+	primary := validAlerts[0]
 
 	if resolvedAt.IsZero() {
 		resolvedAt = time.Now()
@@ -390,7 +378,7 @@ func (n *NotificationManager) sendAppriseViaHTTP(cfg AppriseConfig, title, body,
 
 func (n *NotificationManager) sendResolvedApprise(config AppriseConfig, alertList []*alerts.Alert, resolvedAt time.Time) error {
 	if len(alertList) == 0 {
-		return fmt.Errorf("no alerts to send")
+		return FailfWithClass(NotificationFailureConfiguration, "no alerts to send")
 	}
 
 	cfg := NormalizeAppriseConfig(config)
@@ -398,29 +386,10 @@ func (n *NotificationManager) sendResolvedApprise(config AppriseConfig, alertLis
 		return FailfWithClass(NotificationFailureConfiguration, "apprise not enabled")
 	}
 
-	title, _, body := buildResolvedNotificationContent(alertList, resolvedAt, n.publicURL)
+	title, _, body := buildResolvedNotificationContent(alertList, resolvedAt, n.GetPublicURL())
 	if title == "" && body == "" {
-		return fmt.Errorf("failed to build resolved apprise payload")
+		return FailfWithClass(NotificationFailureConfiguration, "failed to build resolved apprise payload")
 	}
 
-	switch cfg.Mode {
-	case AppriseModeHTTP:
-		if err := n.sendAppriseViaHTTP(cfg, title, body, "info"); err != nil {
-			log.Warn().
-				Err(err).
-				Str("mode", string(cfg.Mode)).
-				Msg("failed to send resolved Apprise notification via API")
-			return fmt.Errorf("apprise HTTP send failed: %w", err)
-		}
-	default:
-		if err := n.sendAppriseViaCLI(cfg, title, body); err != nil {
-			log.Warn().
-				Err(err).
-				Str("mode", string(cfg.Mode)).
-				Int("targetCount", len(cfg.Targets)).
-				Msg("failed to send resolved Apprise notification")
-			return fmt.Errorf("apprise CLI send failed: %w", err)
-		}
-	}
-	return nil
+	return n.deliverApprisePayload(cfg, title, body, "info", true)
 }

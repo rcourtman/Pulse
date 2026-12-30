@@ -126,3 +126,61 @@ func TestGeminiUsageSeparatesCachedAndCountsThinkingTokens(t *testing.T) {
 		})
 	}
 }
+
+func TestGeminiPropagatesModelVersionAndDoesNotFabricateCacheWrites(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name         string
+		requestModel string
+		modelVersion string
+		wantModel    string
+	}{
+		{"auto-routed argon to carbon", "gemini-4-argon", "gemini-4-carbon", "gemini-4-carbon"},
+		{"strips models prefix", "gemini-2.5-pro", "models/gemini-3.8-flash", "gemini-3.8-flash"},
+		{"falls back to requested model when omitted", "gemini-4-hydrogen", "", "gemini-4-hydrogen"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			versionJSON := ""
+			if tc.modelVersion != "" {
+				versionJSON = `,"modelVersion":"` + tc.modelVersion + `"`
+			}
+			body := `{"candidates":[{"content":{"parts":[{"text":"ok"}]},"finishReason":"STOP"}]` + versionJSON + `,"usageMetadata":{"promptTokenCount":10000,"cachedContentTokenCount":2000,"candidatesTokenCount":100,"thoughtsTokenCount":50}}`
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.Contains(r.URL.Path, "streamGenerateContent") {
+					_, _ = w.Write([]byte("data: " + body + "\n\n"))
+					return
+				}
+				_, _ = w.Write([]byte(body))
+			}))
+			defer server.Close()
+
+			client := NewGeminiClient("key", tc.requestModel, server.URL, 5*time.Second)
+			resp, err := client.Chat(context.Background(), ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}})
+			if err != nil {
+				t.Fatalf("Chat: %v", err)
+			}
+			if resp.Model != tc.wantModel {
+				t.Fatalf("Chat Model = %q, want %q", resp.Model, tc.wantModel)
+			}
+			if resp.CacheCreationInputTokens != 0 || resp.InputTokens != 8000 || resp.CacheReadInputTokens != 2000 || resp.OutputTokens != 150 {
+				t.Fatalf("unexpected Chat usage buckets: %+v", resp)
+			}
+
+			var done DoneEvent
+			err = client.ChatStream(context.Background(), ChatRequest{Messages: []Message{{Role: "user", Content: "hi"}}}, func(event StreamEvent) {
+				if d, ok := event.Data.(DoneEvent); ok {
+					done = d
+				}
+			})
+			if err != nil {
+				t.Fatalf("ChatStream: %v", err)
+			}
+			if done.Model != tc.wantModel {
+				t.Fatalf("DoneEvent Model = %q, want %q", done.Model, tc.wantModel)
+			}
+			if done.CacheCreationInputTokens != 0 || done.InputTokens != 8000 || done.CacheReadInputTokens != 2000 || done.OutputTokens != 150 {
+				t.Fatalf("unexpected DoneEvent usage buckets: %+v", done)
+			}
+		})
+	}
+}

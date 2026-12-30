@@ -31,17 +31,24 @@ describe('AlertHistoryAdministrationCard', () => {
     expect(clearButton).toHaveAttribute('type', 'button');
     expect(clearButton).toHaveClass('min-h-11', 'sm:min-h-0');
 
+    expect(screen.queryByText('Administrative Actions')).toBeNull();
+    expect(screen.queryByText(/permanently/i)).toBeNull();
     fireEvent.click(clearButton);
     expect(clearAlertHistory).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('group', { name: 'Confirm clearing alert history' }),
+    ).toHaveAccessibleDescription(/permanently deletes all .*cannot be undone/);
 
     const cancelButton = screen.getByRole('button', { name: 'Cancel' });
     const confirmButton = screen.getByRole('button', { name: 'Confirm Clear All History' });
     expect(cancelButton).toHaveClass('min-h-11', 'sm:min-h-0');
     expect(confirmButton).toHaveClass('min-h-11', 'sm:min-h-0');
+    expect(cancelButton).toHaveFocus();
 
     fireEvent.click(cancelButton);
+    expect(screen.queryByText(/permanently/i)).toBeNull();
     expect(clearAlertHistory).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Clear All History' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear All History' })).toHaveFocus();
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear All History' }));
     setClearingHistory(true);

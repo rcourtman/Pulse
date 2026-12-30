@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ThresholdsTableProps } from '@/features/alerts/thresholds/types';
 import type { Resource as TableResource } from '@/features/alerts/thresholds/tableTypes';
 
+import { useThresholdsAvailabilityMutations } from '../useThresholdsAvailabilityMutations';
 import { useThresholdsOverrideMutations } from '../useThresholdsOverrideMutations';
 
 const buildTableProps = (overridesSignal: ReturnType<typeof createSignal<any[]>>) => {
@@ -49,6 +50,113 @@ const buildTableProps = (overridesSignal: ReturnType<typeof createSignal<any[]>>
 };
 
 describe('useThresholdsOverrideMutations', () => {
+  it.each(['single', 'bulk'])(
+    'keeps linked Offline inheritance separate from a %s edit',
+    (mode) => {
+      const { props, rawOverridesConfig } = buildTableProps(createSignal<any[]>([]));
+      const node = { disableConnectivity: true };
+      const key = 'agent:box';
+      props.setRawOverridesConfig({ node });
+      const empty = () => [];
+      const resources = {
+        nodesWithOverrides: empty,
+        agentDisksWithOverrides: empty,
+        dockerHostsWithOverrides: empty,
+        guestsFlat: empty,
+        dockerContainersFlat: empty,
+        pbsServersWithOverrides: empty,
+        pmgServersWithOverrides: empty,
+        storageWithOverrides: empty,
+        agentsWithOverrides: () => [
+          {
+            id: 'box',
+            name: 'box',
+            type: 'agent',
+            linkedMachine: true,
+            linkedNodeOfflineDisabled: true,
+            hasOverride: Boolean(props.overrides().length),
+            overrideStorageId: key,
+            overrideIdCandidates: [key],
+          },
+        ],
+      };
+      let draft = {};
+      const { result } = renderHook(() => ({
+        ...useThresholdsAvailabilityMutations({ props, resources }),
+        ...useThresholdsOverrideMutations({
+          props,
+          resources,
+          editingThresholds: () => draft,
+          editingNote: () => '',
+          bulkEditIds: () => ['box'],
+          cancelEdit: vi.fn(),
+        }),
+      }));
+      const save = () =>
+        mode === 'single' ? result.saveEdit('box') : result.handleSaveBulkEdit(draft);
+      result.toggleNodeConnectivity('box');
+      expect(rawOverridesConfig()).toEqual({ node, [key]: { disableConnectivity: false } });
+      props.setRawOverridesConfig({ node, [key]: {} });
+      save();
+      expect(rawOverridesConfig()).toEqual({ node, [key]: {} });
+      result.removeOverride('box');
+      expect(rawOverridesConfig()).toEqual({ node });
+      draft = { cpu: 92 };
+      save();
+      expect(rawOverridesConfig()).toEqual({ node, [key]: { cpu: { trigger: 92, clear: 87 } } });
+      result.removeOverride('box');
+      expect(rawOverridesConfig()).toEqual({ node });
+    },
+  );
+
+  it('stores a Machine default above a linked limit without pinning the sibling metric', () => {
+    const { props, rawOverridesConfig } = buildTableProps(createSignal<any[]>([]));
+    const node = { memory: { trigger: 75, clear: 69 }, cpu: { trigger: 82, clear: 77 } };
+    const original = { cpu: { trigger: 82, clear: 73 } };
+    props.setRawOverridesConfig({ node, 'agent:machine': original });
+    const machine: TableResource = {
+      id: 'machine',
+      name: 'machine',
+      type: 'agent',
+      linkedMachine: true,
+      hasOverride: true,
+      defaults: { cpu: 82, memory: 75 },
+      thresholds: { cpu: 82 },
+      overrideIdCandidates: ['agent:machine'],
+      overrideStorageId: 'agent:machine',
+    };
+    const empty = () => [];
+    const { result } = renderHook(() =>
+      useThresholdsOverrideMutations({
+        props,
+        resources: {
+          nodesWithOverrides: empty,
+          agentsWithOverrides: () => [machine],
+          agentDisksWithOverrides: empty,
+          dockerHostsWithOverrides: empty,
+          guestsFlat: empty,
+          dockerContainersFlat: empty,
+          pbsServersWithOverrides: empty,
+          pmgServersWithOverrides: empty,
+          storageWithOverrides: empty,
+        },
+        editingThresholds: () => ({ cpu: 82, memory: 96 }),
+        editingNote: () => '',
+        bulkEditIds: () => ['machine'],
+        cancelEdit: vi.fn(),
+      }),
+    );
+    result.saveEdit('machine');
+    expect(rawOverridesConfig()).toEqual({
+      node,
+      'agent:machine': { ...original, memory: { trigger: 96, clear: 91 } },
+    });
+    result.handleSaveBulkEdit({ memory: 75 });
+    expect(rawOverridesConfig()).toEqual({ node, 'agent:machine': original });
+    result.removeOverride('machine');
+    expect(rawOverridesConfig()).toEqual({ node });
+  });
+
   it('owns threshold override save persistence outside the table-state shell', () => {
     const overrideSignal = createSignal<any[]>([]);
     const { props, rawOverridesConfig, setHasUnsavedChanges } = buildTableProps(overrideSignal);
@@ -439,6 +547,84 @@ describe('useThresholdsOverrideMutations', () => {
     });
   });
 
+  it('toggleBackup clears inheritEnabled on display overrides and flips from the effective global state', () => {
+    const overrideSignal = createSignal<any[]>([
+      {
+        id: 'guest:cluster-a:100',
+        name: 'db-01',
+        type: 'guest',
+        thresholds: {},
+        backup: {
+          inheritEnabled: true,
+          enabled: true,
+          warningDays: 0,
+          criticalDays: 0,
+          freshHours: 192,
+          excludeFromCoverage: true,
+        },
+      },
+    ]);
+    const { props, rawOverridesConfig } = buildTableProps(overrideSignal);
+    // Global backup alerts are OFF even though the display override still carries stale enabled=true.
+    const propsWithGlobalOff = {
+      ...props,
+      backupDefaults: () => ({ enabled: false, warningDays: 7, criticalDays: 14 }),
+    };
+    const guestResource: TableResource = {
+      id: 'cluster-a:node-2:100',
+      name: 'db-01',
+      type: 'guest',
+      resourceType: 'VM',
+      vmid: 100,
+      node: 'node-2',
+      instance: 'cluster-a',
+      defaults: { cpu: 80 },
+      thresholds: { cpu: 80 },
+    };
+
+    const { result } = renderHook(() =>
+      useThresholdsOverrideMutations({
+        props: propsWithGlobalOff,
+        resources: {
+          nodesWithOverrides: () => [],
+          agentsWithOverrides: () => [],
+          agentDisksWithOverrides: () => [],
+          dockerHostsWithOverrides: () => [],
+          guestsFlat: () => [guestResource],
+          dockerContainersFlat: () => [],
+          pbsServersWithOverrides: () => [],
+          pmgServersWithOverrides: () => [],
+          storageWithOverrides: () => [],
+        },
+        editingThresholds: () => ({}),
+        editingNote: () => '',
+        bulkEditIds: () => [],
+        cancelEdit: vi.fn(),
+      }),
+    );
+
+    // Clicking the toggle flips from the effective global state (false -> true) and clears inheritEnabled.
+    result.toggleBackup(guestResource.id);
+
+    const rawEntries = Object.values(rawOverridesConfig());
+    expect(rawEntries).toHaveLength(1);
+    expect(rawEntries[0].backup).toEqual({
+      enabled: true,
+      warningDays: 0,
+      criticalDays: 0,
+      freshHours: 192,
+      excludeFromCoverage: true,
+    });
+    expect('inheritEnabled' in (rawEntries[0].backup ?? {})).toBe(false);
+    expect(overrideSignal[0]()[0].backup).toEqual({
+      enabled: true,
+      warningDays: 0,
+      criticalDays: 0,
+      freshHours: 192,
+      excludeFromCoverage: true,
+    });
+  });
+
   it('toggleSnapshot preserves explicit override thresholds while flipping enabled', () => {
     const overrideSignal = createSignal<any[]>([
       {
@@ -604,6 +790,117 @@ describe('useThresholdsOverrideMutations', () => {
       'pbs-primary': {
         cpu: { clear: 86, trigger: 91 },
       },
+    });
+  });
+
+  it('saveEdit uses dockerDisableConnectivity for Docker containers and avoids stamping disableConnectivity on threshold-only edits', () => {
+    // Case 1: Docker offline alerts globally OFF, Proxmox guest offline alerts ON.
+    // A Docker container with explicit poweredOffSeverity must keep disableConnectivity: false.
+    const overrideSignal1 = createSignal<any[]>([]);
+    const harness1 = buildTableProps(overrideSignal1);
+    const props1 = {
+      ...harness1.props,
+      guestDisableConnectivity: () => false,
+      dockerDisableConnectivity: () => true,
+    };
+    const dockerWithOwnSeverity: TableResource = {
+      id: 'docker:host-1/postgres',
+      overrideStorageId: 'docker:host-1/postgres',
+      overrideIdCandidates: ['docker:host-1/postgres'],
+      name: 'postgres',
+      type: 'dockerContainer',
+      resourceType: 'Container',
+      defaults: { cpu: 80 },
+      thresholds: {},
+      poweredOffSeverity: 'critical',
+    };
+    const { result: result1 } = renderHook(() =>
+      useThresholdsOverrideMutations({
+        props: props1,
+        resources: {
+          nodesWithOverrides: () => [],
+          agentsWithOverrides: () => [],
+          agentDisksWithOverrides: () => [],
+          dockerHostsWithOverrides: () => [],
+          guestsFlat: () => [],
+          dockerContainersFlat: () => [dockerWithOwnSeverity],
+          pbsServersWithOverrides: () => [],
+          pmgServersWithOverrides: () => [],
+          storageWithOverrides: () => [],
+        },
+        editingThresholds: () => ({ cpu: 92 }),
+        editingNote: () => '',
+        bulkEditIds: () => [],
+        cancelEdit: vi.fn(),
+      }),
+    );
+
+    result1.saveEdit('docker:host-1/postgres');
+    expect(harness1.rawOverridesConfig()).toEqual({
+      'docker:host-1/postgres': {
+        cpu: { clear: 87, trigger: 92 },
+        disableConnectivity: false,
+        poweredOffSeverity: 'critical',
+      },
+    });
+
+    // Case 2: Proxmox guest offline alerts globally OFF, Docker offline alerts ON.
+    // Threshold-only edits on either a guest or Docker container without a row-level
+    // poweredOffSeverity must not stamp disableConnectivity: false.
+    const overrideSignal2 = createSignal<any[]>([]);
+    const harness2 = buildTableProps(overrideSignal2);
+    const props2 = {
+      ...harness2.props,
+      guestDisableConnectivity: () => true,
+      dockerDisableConnectivity: () => false,
+    };
+    const guestThresholdOnly: TableResource = {
+      id: 'cluster-a:node-2:101',
+      name: 'vm-web-01',
+      type: 'guest',
+      resourceType: 'VM',
+      vmid: 101,
+      node: 'node-2',
+      instance: 'cluster-a',
+      defaults: { cpu: 80 },
+      thresholds: {},
+    };
+    const dockerThresholdOnly: TableResource = {
+      id: 'docker:host-1/nginx',
+      overrideStorageId: 'docker:host-1/nginx',
+      overrideIdCandidates: ['docker:host-1/nginx'],
+      name: 'nginx',
+      type: 'dockerContainer',
+      resourceType: 'Container',
+      defaults: { cpu: 80 },
+      thresholds: {},
+    };
+    const { result: result2 } = renderHook(() =>
+      useThresholdsOverrideMutations({
+        props: props2,
+        resources: {
+          nodesWithOverrides: () => [],
+          agentsWithOverrides: () => [],
+          agentDisksWithOverrides: () => [],
+          dockerHostsWithOverrides: () => [],
+          guestsFlat: () => [guestThresholdOnly],
+          dockerContainersFlat: () => [dockerThresholdOnly],
+          pbsServersWithOverrides: () => [],
+          pmgServersWithOverrides: () => [],
+          storageWithOverrides: () => [],
+        },
+        editingThresholds: () => ({ cpu: 95 }),
+        editingNote: () => '',
+        bulkEditIds: () => [],
+        cancelEdit: vi.fn(),
+      }),
+    );
+
+    result2.saveEdit('cluster-a:node-2:101');
+    result2.saveEdit('docker:host-1/nginx');
+    expect(harness2.rawOverridesConfig()).toEqual({
+      'guest:cluster-a:101': { cpu: { clear: 90, trigger: 95 } },
+      'docker:host-1/nginx': { cpu: { clear: 90, trigger: 95 } },
     });
   });
 });

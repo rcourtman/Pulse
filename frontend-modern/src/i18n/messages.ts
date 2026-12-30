@@ -61,6 +61,11 @@ export const EN_MESSAGES = {
     'This server is running the Pulse Pro build without an active license. Enter the activation key from your purchase email to unlock Pro features.',
   'setup.completion.proActivation.title': 'Activate Pulse Pro',
   'setup.completion.resource.unknownName': 'Unknown',
+  'setup.completion.simple.title': 'Your account is ready',
+  'setup.completion.simple.description':
+    'Save these sign-in details, then choose what Pulse should look after.',
+  'setup.completion.simple.credentials': 'Pulse shows the password and token only once.',
+  'setup.completion.simple.action': 'Choose what to monitor',
   'setup.completion.sourceOptions.agent.description':
     'Run the installer on a Linux, Windows, or macOS host. Pulse Agent reports host telemetry. Temperatures, SMART, Docker, and Kubernetes are available only where supported.',
   'setup.completion.sourceOptions.agent.title': 'Pulse Agent',
@@ -116,8 +121,7 @@ export const EN_MESSAGES = {
   'setup.welcome.telemetryNotice.title': 'Usage statistics',
   'setup.wizard.ariaLabel': 'Pulse Setup Wizard',
   'alerts.activation.switchLabel': 'Send notifications',
-  'alerts.activation.toast.activated':
-    "Notifications enabled. You'll now receive notifications when issues are detected.",
+  'alerts.activation.toast.activated': 'Notifications enabled.',
   'alerts.activation.toast.activateFailed': 'Unable to enable notifications. Please try again.',
   'alerts.activation.toast.deactivated':
     'Notifications paused. Pulse will keep detecting and showing active alerts.',
@@ -195,8 +199,6 @@ export const EN_MESSAGES = {
   'alerts.overview.notification.resumeFailed': 'Failed to resume alert notifications',
   'alerts.overview.notification.snoozed': 'Alert snoozed until {until}',
   'alerts.overview.notification.snoozeFailed': 'Failed to snooze alert',
-  'alerts.overview.paused.description':
-    'Toggle alerts on to resume monitoring and unlock configuration tabs',
   'alerts.overview.paused.title': 'Alerting is paused',
   'alerts.overview.section.activeAlerts': 'Active Alerts',
   'alerts.overview.summary.warning': '{count} warning',
@@ -204,18 +206,16 @@ export const EN_MESSAGES = {
   'alerts.delivery.paused.title': 'Notifications are paused',
   'alerts.delivery.paused.action': 'Turn on delivery',
   'alerts.delivery.paused.setupLink': 'Set up where alerts go',
-  'alerts.delivery.paused.reason.detectionOff':
-    'Alerts are switched off in the alert configuration.',
-  'alerts.delivery.paused.reason.snoozed': 'Notification delivery is snoozed.',
-  'alerts.delivery.paused.reason.notActivated': 'Notification delivery is turned off.',
-  'alerts.delivery.paused.consequence.destinations':
-    'Pulse is still detecting alerts, but none of them will be sent to the destinations below. Test messages bypass the pause, so a successful test does not mean live alerts are getting through.',
-  'alerts.delivery.paused.consequence.destinationsDetectionOff':
-    'Pulse is not raising new alerts while they are switched off, and none of them will be sent to the destinations below. Test messages bypass the pause, so a successful test does not mean live alerts are getting through.',
-  'alerts.delivery.paused.consequence.overview':
-    'Pulse is still detecting the alerts below, but nobody is being notified about them.',
-  'alerts.delivery.paused.consequence.overviewDetectionOff':
-    'Pulse is not raising new alerts while they are switched off, so nobody is being notified.',
+  'alerts.delivery.paused.reason.snoozed': 'Delivery is snoozed.',
+  'alerts.delivery.paused.detectionOn': 'Pulse still detects alerts.',
+  'alerts.delivery.paused.detectionOff': 'Alert detection is off.',
+  'alerts.delivery.paused.testsOnly': 'Only test messages go out.',
+  'alerts.delivery.paused.testSent': 'Test sent, delivery paused',
+  'alerts.delivery.test.dismiss': 'Dismiss',
+  'alerts.delivery.test.dismissResult': 'Dismiss test result',
+  'alerts.delivery.test.dismissFor': 'Dismiss test result for {destination}',
+  'alerts.delivery.paused.testAction': 'Select “Turn on delivery” at the top of this page.',
+  'alerts.delivery.paused.askAdmin': 'Ask an administrator to turn on delivery.',
   'alerts.overview.removeDockerHost.label': 'Remove host',
   'alerts.overview.removeDockerHost.online': '{name} is reporting again, so it was not removed.',
   'alerts.overview.removeDockerHost.title': 'Remove {name} from Pulse?',
@@ -231,6 +231,7 @@ export const EN_MESSAGES = {
   'alerts.overview.snooze.option.tomorrowMorning': 'Until tomorrow at 9:00',
   'alerts.overview.snooze.option.twoHours': 'For 2 hours',
   'alerts.overview.snooze.title': 'Snooze this alert',
+  'alerts.overview.snoozedBadge': 'Snoozed',
   'alerts.overview.snoozedUntil': 'Snoozed until {until}',
   'alerts.overview.startedAt': 'Started: {startedAt}',
   'alerts.overview.stats.acknowledged': 'Acknowledged',
@@ -241,14 +242,8 @@ export const EN_MESSAGES = {
   'alerts.page.default.description':
     'Review active incidents, inspect alert history, and manage thresholds, notifications, and schedules.',
   'alerts.page.default.title': 'Alerts',
-  'alerts.page.destinations.description':
-    'Route alert notifications to email, Apprise, webhook, and mobile push destinations.',
   'alerts.page.destinations.title': 'Notifications',
-  'alerts.page.history.description':
-    'Search prior alerts, review incident timelines, and inspect alert frequency over time.',
   'alerts.page.history.title': 'Alert History',
-  'alerts.page.overview.description':
-    'Review active incidents and confirm current alert coverage across monitored resources.',
   'alerts.page.overview.title': 'Alerts Overview',
   'alerts.page.schedule.description':
     'Define quiet hours, grouping, cooldowns, recovery, and escalation behavior for alert delivery.',
@@ -333,6 +328,24 @@ export const EN_MESSAGES = {
   'setup.welcome.hero.stepsThen': 'then',
   'setup.welcome.hero.title': 'Welcome to Pulse',
   'setup.welcome.placeholder.bootstrapToken': 'Paste your bootstrap token',
+  'setup.welcome.simple.intro': 'First, show that this server is yours.',
+  'setup.welcome.simple.choose': 'How is Pulse installed?',
+  'setup.welcome.simple.direct': 'On the server',
+  'setup.welcome.simple.console': 'Container app',
+  'setup.welcome.simple.run':
+    'Run this command. It shows a setup code after “Token:”. Paste that code below.',
+  'setup.welcome.simple.code': 'Setup code',
+  'setup.welcome.simple.verify': 'Continue',
+  'setup.welcome.simple.verifying': 'Checking...',
+  'setup.welcome.simple.missing': 'Paste the setup code first.',
+  'setup.welcome.simple.invalid':
+    'That code did not work. Run the command again and copy everything after “Token:”.',
+  'setup.welcome.simple.snapshot':
+    'That is the content of a file, not the setup code. Run the command above and copy what follows “Token:”.',
+  'setup.welcome.simple.unavailable':
+    'Pulse could not check the code. Make sure Pulse is running, reload this page and try again.',
+  'setup.welcome.simple.usage':
+    'Pulse sends a small usage summary once a day. You can turn it off in Settings.',
   'setup.welcome.success.commandCopied': 'Command copied to clipboard',
   'setup.welcome.telemetryNotice.detailsLink': 'Full details',
   'setup.welcome.tokenHelp.afterVerify':
@@ -354,12 +367,14 @@ export const EN_MESSAGES = {
     'Control how {sourceLabel} update actions appear across Pulse.',
   'settings.general.docker.section.title': '{sourceLabel} updates',
   'settings.general.docker.toggle.description':
-    'When enabled, {sourceLabel} "Update" actions are hidden across Pulse. Update detection still runs, so available updates remain visible.',
+    'Hides {sourceLabel} "Update" actions. Available updates still show.',
   'settings.general.docker.toggle.title': 'Hide update buttons',
   'settings.general.guestDocker.section.title': 'Docker in Proxmox LXCs',
   'settings.general.guestDocker.section.description':
     'Discover Docker containers running inside Proxmox LXC guests without installing an agent in every guest.',
   'settings.general.guestDocker.toggle.title': 'Discover Docker in LXC guests',
+  'settings.general.guestDocker.toggle.summary':
+    'Lists containers and their usage only. Pulse checks each guest with pct exec through the node agent.',
   'settings.general.guestDocker.toggle.description':
     'When enabled, Pulse runs bounded pct exec checks through connected Proxmox node agents to find Docker inside LXC guests and list their containers. Guests that already report through their own agent are skipped, and Pulse collects only the container list and usage stats — no inspect, environment, mount, command, or process details.',
   'settings.general.guestDocker.requirements':
@@ -373,7 +388,7 @@ export const EN_MESSAGES = {
     'Enter seconds ({min}-{max}). Applies to all clusters.',
   'settings.general.monitoringCadence.custom.title': 'Custom polling interval',
   'settings.general.monitoringCadence.description':
-    'Shorter intervals provide near-real-time updates at the cost of higher API and CPU usage on each node. Set a longer interval to reduce load on busy clusters.',
+    'Shorter intervals use more API and CPU on each node.',
   'settings.general.monitoringCadence.duration.minute': '{count} minute',
   'settings.general.monitoringCadence.duration.minutes': '{count} minutes',
   'settings.general.monitoringCadence.duration.underMinute': 'under a minute',
@@ -386,6 +401,8 @@ export const EN_MESSAGES = {
   'settings.general.monitoringCadence.section.description':
     'Control how frequently Pulse polls Proxmox VE nodes.',
   'settings.general.monitoringCadence.section.title': 'Monitoring cadence',
+  'settings.general.telemetry.summary':
+    'Pulse sends a usage summary at startup, once a day and after a failure: a rotating install ID, version, platform, counts and feature use, kept for up to 90 days. It never includes names, addresses or credentials. Turn it off with this switch.',
   'settings.general.telemetry.description':
     'Help improve Pulse by sharing a usage summary on startup and once a day. A startup or runtime failure can also send one immediate failure summary while telemetry is enabled. Preview payload shows the fields Pulse would send (using an illustrative install ID when no valid, unexpired install ID is available): a rotating pseudonymous install ID, normalized release identity, runtime platform, coarse deployment and lifecycle buckets, aggregate resource and outcome counts, coarse feature flags, content-free Patrol, Assistant, and capability-API usage counters, and four session-deduplicated workload-history adoption counts. It never includes hostnames, credentials, infrastructure identifiers, URLs, paths, locale, raw browser events, an event-level clickstream, prompts, chat messages, command text, action output, token values, names, email addresses, or IP addresses. It is never sold, shared with anyone else, or used for advertising, and it is not linked to a Pulse account or license. Telemetry rows are retained for up to 90 days, and request IP addresses are used only transiently for rate limiting and are not stored in telemetry rows.',
   'settings.general.temperature.description': 'Display temperatures in Celsius or Fahrenheit.',
@@ -490,7 +507,7 @@ export const EN_MESSAGES = {
     'Run health checks, validate connectivity, and export troubleshooting snapshots.',
   'settings.header.supportDiagnostics.title': 'Diagnostics & Health',
   'settings.header.supportLogs.description':
-    'Inspect the live Pulse log stream and download the captured buffer for support work.',
+    'Watch what Pulse is logging now and download a support bundle.',
   'settings.header.supportLogs.title': 'System Logs',
   'settings.header.supportReporting.description':
     'Export inventory data and generate performance reports.',
@@ -545,6 +562,8 @@ export const EN_MESSAGES = {
   'settings.shell.saveChangesLabel': 'Save Changes',
   'settings.shell.searchEmpty': 'No settings found for "{query}"',
   'settings.shell.searchPlaceholder': 'Search settings...',
+  'settings.shell.showAll': 'Show all settings',
+  'settings.shell.showFewer': 'Show fewer settings',
   'settings.shell.unsavedDescription': 'Your changes will be lost if you navigate away.',
   'settings.shell.unsavedTitle': 'Unsaved changes',
 } as const;
@@ -587,6 +606,7 @@ export const SETTINGS_GENERAL_MIGRATED_MESSAGE_KEYS = [
   'settings.general.monitoringCadence.section.title',
   'settings.general.telemetry.copyJson',
   'settings.general.telemetry.description',
+  'settings.general.telemetry.summary',
   'settings.general.telemetry.disabledPreview',
   'settings.general.telemetry.fullDetails',
   'settings.general.telemetry.payloadAriaLabel',
@@ -656,6 +676,10 @@ export const FIRST_SESSION_MONITORING_MIGRATED_MESSAGE_KEYS = [
   'setup.completion.proActivation.description',
   'setup.completion.proActivation.title',
   'setup.completion.resource.unknownName',
+  'setup.completion.simple.action',
+  'setup.completion.simple.credentials',
+  'setup.completion.simple.description',
+  'setup.completion.simple.title',
   'setup.completion.sourceOptions.agent.description',
   'setup.completion.sourceOptions.agent.title',
   'setup.completion.sourceOptions.both.description',
@@ -729,6 +753,19 @@ export const FIRST_SESSION_MONITORING_MIGRATED_MESSAGE_KEYS = [
   'setup.welcome.hero.stepsThen',
   'setup.welcome.hero.title',
   'setup.welcome.placeholder.bootstrapToken',
+  'setup.welcome.simple.intro',
+  'setup.welcome.simple.choose',
+  'setup.welcome.simple.direct',
+  'setup.welcome.simple.console',
+  'setup.welcome.simple.run',
+  'setup.welcome.simple.code',
+  'setup.welcome.simple.verify',
+  'setup.welcome.simple.verifying',
+  'setup.welcome.simple.missing',
+  'setup.welcome.simple.invalid',
+  'setup.welcome.simple.snapshot',
+  'setup.welcome.simple.unavailable',
+  'setup.welcome.simple.usage',
   'setup.welcome.success.commandCopied',
   'setup.welcome.telemetryNotice.description',
   'setup.welcome.telemetryNotice.detailsLink',
@@ -813,7 +850,6 @@ export const ALERTS_OVERVIEW_MIGRATED_MESSAGE_KEYS = [
   'alerts.overview.notification.resumeFailed',
   'alerts.overview.notification.snoozed',
   'alerts.overview.notification.snoozeFailed',
-  'alerts.overview.paused.description',
   'alerts.overview.paused.title',
   'alerts.overview.section.activeAlerts',
   'alerts.overview.summary.warning',
@@ -821,13 +857,10 @@ export const ALERTS_OVERVIEW_MIGRATED_MESSAGE_KEYS = [
   'alerts.delivery.paused.title',
   'alerts.delivery.paused.action',
   'alerts.delivery.paused.setupLink',
-  'alerts.delivery.paused.reason.detectionOff',
   'alerts.delivery.paused.reason.snoozed',
-  'alerts.delivery.paused.reason.notActivated',
-  'alerts.delivery.paused.consequence.destinations',
-  'alerts.delivery.paused.consequence.destinationsDetectionOff',
-  'alerts.delivery.paused.consequence.overview',
-  'alerts.delivery.paused.consequence.overviewDetectionOff',
+  'alerts.delivery.paused.detectionOn',
+  'alerts.delivery.paused.detectionOff',
+  'alerts.delivery.paused.testsOnly',
   'alerts.overview.removeDockerHost.label',
   'alerts.overview.removeDockerHost.online',
   'alerts.overview.removeDockerHost.title',
@@ -841,6 +874,7 @@ export const ALERTS_OVERVIEW_MIGRATED_MESSAGE_KEYS = [
   'alerts.overview.snooze.option.tomorrowMorning',
   'alerts.overview.snooze.option.twoHours',
   'alerts.overview.snooze.title',
+  'alerts.overview.snoozedBadge',
   'alerts.overview.snoozedUntil',
   'alerts.overview.startedAt',
   'alerts.overview.stats.acknowledged',
@@ -850,11 +884,8 @@ export const ALERTS_OVERVIEW_MIGRATED_MESSAGE_KEYS = [
   'alerts.page.actions.title',
   'alerts.page.default.description',
   'alerts.page.default.title',
-  'alerts.page.destinations.description',
   'alerts.page.destinations.title',
-  'alerts.page.history.description',
   'alerts.page.history.title',
-  'alerts.page.overview.description',
   'alerts.page.overview.title',
   'alerts.page.schedule.description',
   'alerts.page.schedule.title',

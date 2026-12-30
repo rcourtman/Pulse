@@ -17,8 +17,14 @@ import {
 import { TagBadges } from '@/components/shared/TagBadges';
 import { formatBytes, formatRelativeTime, formatUptime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
-import { getAgentFirstReportStatusIndicator } from '@/utils/agentResources';
-import { isAvailabilityCheckUnobserved } from '@/utils/availabilityProbePresentation';
+import {
+  getAgentFirstReportStatusIndicator,
+  isPulseAgentPlatformResource,
+} from '@/utils/agentResources';
+import {
+  isAvailabilityCheckUnobserved,
+  isPushCheckWaiting,
+} from '@/utils/availabilityProbePresentation';
 import { isAgentlessAvailabilityResource } from '@/features/standalone/standalonePageModel';
 import { getDockerImageRegistryLink } from '@/features/docker/dockerImageReference';
 import { getDockerContainerUpdateAction } from '@/features/docker/dockerContainerUpdateAction';
@@ -179,6 +185,7 @@ const dockerSection = (
   docker: NonNullable<Resource['docker']>,
   now: number,
   updateNextSteps: () => JSX.Element,
+  hasFacts: boolean,
 ): DetailSection => {
   const labels = docker.labels ?? {};
   const createdAt = dockerTimestampMillis(docker.createdAt);
@@ -209,7 +216,7 @@ const dockerSection = (
     : null;
 
   const rows = compactDetailRows([
-    identityRow('Image', image),
+    hasFacts ? null : identityRow('Image', image),
     makeDetailRow('Image update', updateState, {
       title: update?.error,
       tone: update?.updateAvailable
@@ -271,8 +278,8 @@ const dockerSection = (
     typeof docker.podman?.infra === 'boolean'
       ? makeDetailRow('Podman infra', docker.podman.infra ? 'Yes' : 'No')
       : null,
-    identityRow('Compose project', composeProject),
-    identityRow('Compose service', composeService),
+    hasFacts ? null : identityRow('Compose project', composeProject),
+    hasFacts && composeProject ? null : identityRow('Compose service', composeService),
     makeDetailRow('Auto-update', autoUpdatePolicy),
     makeDetailRow('User namespace', userNamespace),
     blockReadBytes !== null ? makeDetailRow('Block I/O read', formatBytes(blockReadBytes)) : null,
@@ -490,7 +497,10 @@ const observedStateRow = (resource: Resource, lastSeen: string | undefined) => {
   if (resource.availability && isAgentlessAvailabilityResource(resource)) {
     if (resource.availability.enabled === false) return makeDetailRow('Observed state', 'Paused');
     if (isAvailabilityCheckUnobserved(resource.availability)) {
-      return makeDetailRow('Observed state', 'Not checked yet');
+      return makeDetailRow(
+        'Observed state',
+        isPushCheckWaiting(resource.availability) ? 'Waiting for ping' : 'Not checked yet',
+      );
     }
   }
   const state = (resource.status || 'unknown').trim().toLowerCase();
@@ -516,7 +526,7 @@ const observedStateRow = (resource: Resource, lastSeen: string | undefined) => {
  * renders them all.
  */
 export const useResourceSummarySections = (
-  props: Omit<ResourceSummaryPresentationProps, 'dataTestId'>,
+  props: Omit<ResourceSummaryPresentationProps, 'dataTestId'> & { showsIdentityFacts?: boolean },
 ): (() => DetailSection[]) => {
   // An open drawer keeps its rows while the resource's timestamps stay the
   // same, so container and controller ages read the shared clock to keep
@@ -532,6 +542,14 @@ export const useResourceSummarySections = (
     )));
   return (): DetailSection[] => {
     const docker = dockerContainerMeta(props.resource);
+    // Only the drawer has a facts line. Standalone summary tables need every row.
+    const showsIdentityFacts = props.showsIdentityFacts === true;
+    const machine = showsIdentityFacts && isPulseAgentPlatformResource(props.resource);
+    const ips = props.drawer.identityIpValues();
+    const primaryIp = machine ? ips[0]?.trim() : undefined;
+    const detailIps = machine
+      ? ips.slice(1).filter((ip) => ip.trim() && ip.trim() !== primaryIp)
+      : ips;
     // An offline resource has no current uptime: the retained value is from
     // its last report, and the Last seen row already says when that was.
     const uptimeSeconds = docker
@@ -542,12 +560,12 @@ export const useResourceSummarySections = (
     const identityRows = compactDetailRows([
       ...props.drawer.primaryIdentityRows().map((row) => identityRow(row.label, row.value)),
       props.showPlatformId ? identityRow('Platform ID', props.resource.platformId) : null,
-      props.drawer.identityIpValues().length > 0
+      detailIps.length > 0
         ? richRow(
-            'IP Addresses',
-            props.drawer.identityIpValues().join(', '),
+            primaryIp ? 'Other IP addresses' : 'IP Addresses',
+            detailIps.join(', '),
             <div class="flex flex-wrap gap-1">
-              <For each={props.drawer.identityIpValues()}>
+              <For each={detailIps}>
                 {(ip) => (
                   <MetadataBadge tone="info" size="xs" shape="rounded" wrap title={ip}>
                     {ip}
@@ -603,7 +621,7 @@ export const useResourceSummarySections = (
                     valueClass: props.drawer.sourceSummary()?.className,
                   })
                 : null,
-              identityRow('Primary IP', props.drawer.identityIpValues()[0]),
+              machine ? null : identityRow('Primary IP', ips[0]),
             ]),
           }
         : null,
@@ -635,7 +653,13 @@ export const useResourceSummarySections = (
         : null,
       props.content !== 'overview' ? dockerFailureLogSection(props.resource, now()) : null,
       props.content !== 'overview' && docker
-        ? dockerSection(props.resource, docker, now(), updateNextSteps)
+        ? dockerSection(
+            props.resource,
+            docker,
+            now(),
+            updateNextSteps,
+            showsIdentityFacts && props.resource.platformType === 'docker',
+          )
         : null,
       props.content !== 'overview'
         ? dockerImageSection(props.resource, props.relatedResources)
@@ -698,12 +722,22 @@ export const getResourceDrawerFacts = (
   resource: Resource,
   primaryIp?: string,
   relatedResources?: readonly Resource[],
-): string[] => {
+): (string | Pick<DetailRow, 'label' | 'value'>)[] => {
   const inventory = dockerInventoryFacts(resource, relatedResources);
   if (inventory) return inventory;
   const docker = dockerContainerMeta(resource);
   if (docker) {
     const { project, service } = dockerComposeMembership(docker);
+    if (resource.platformType === 'docker') {
+      return [
+        ...compactDetailRows([
+          identityRow('Image', docker.image),
+          identityRow('Compose project', project),
+          project ? identityRow('Compose service', service) : null,
+        ]),
+        primaryIp ?? '',
+      ].filter(Boolean);
+    }
     return [
       trimmedDockerValue(docker.image),
       project && service ? `Compose ${project} / ${service}` : project ? `Compose ${project}` : '',
@@ -733,14 +767,19 @@ export const getResourceDrawerFacts = (
       ? resource.virtualMachine
       : undefined;
   const standaloneVmHypervisor = (() => {
-    const raw = (standaloneVm?.hypervisor ?? resource.technology ?? '').trim().toLowerCase();
+    if (!standaloneVm) return '';
+    const raw = (standaloneVm.hypervisor ?? resource.technology ?? '').trim().toLowerCase();
     if (raw === 'libvirt') return 'Libvirt';
     if (raw === 'xcp-ng') return 'XCP-ng';
     return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : '';
   })();
   const standaloneVmVcpus = standaloneVm?.vcpus ?? 0;
   const standaloneVmHost = standaloneVm ? (resource.parentName ?? '').trim() : '';
+  const machine = isPulseAgentPlatformResource(resource);
+  const address = primaryIp?.trim();
   return [
+    // Keep the address first even when a refresh adds or removes capacity readings.
+    machine && address ? { label: 'Primary IP', value: address } : '',
     ...getKubernetesPodFacts(resource),
     standaloneVmHypervisor,
     standaloneVmHost ? `Host ${standaloneVmHost}` : '',
@@ -751,7 +790,7 @@ export const getResourceDrawerFacts = (
         : '',
     size(resource.memory, 'RAM'),
     size(resource.disk, 'disk'),
-    primaryIp ?? '',
+    machine ? '' : (primaryIp ?? ''),
   ].filter(Boolean);
 };
 

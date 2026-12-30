@@ -13,9 +13,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/miekg/dns"
 	internalsecurity "github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 )
 
@@ -255,8 +257,9 @@ func TestPatrolNoticesWhenPiholeStopsAnsweringDNS(t *testing.T) {
 	previous := patrolAppDNSPort
 	_, patrolAppDNSPort, _ = net.SplitHostPort(dns.LocalAddr().String())
 	defer func() { patrolAppDNSPort = previous }()
+	blocking := `{"blocking":"enabled","timer":null}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, `{"blocking":"enabled","timer":null}`)
+		_, _ = io.WriteString(w, blocking)
 	}))
 	defer server.Close()
 
@@ -272,6 +275,10 @@ func TestPatrolNoticesWhenPiholeStopsAnsweringDNS(t *testing.T) {
 	h.check(objective)
 	if reading := h.check(objective); reading.State != PatrolWatchTripped || reading.Summary != "Pi-hole has stopped answering DNS questions." {
 		t.Fatalf("silent: %+v", reading)
+	}
+	blocking = `{"blocking":"disabled","timer":null}`
+	if reading := h.check(objective); reading.Summary != "Pi-hole has stopped answering DNS questions." {
+		t.Fatalf("silent is worse than not blocking: %+v", reading)
 	}
 }
 
@@ -450,5 +457,146 @@ func TestPatrolRefusesEndlessAppLists(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte("["+many(`{}`, patrolAppMaxTorrents+1)+"]"), &torrents); err == nil {
 		t.Fatal("an endless torrent list was read")
+	}
+}
+
+// A reverse proxy keeps answering when the app behind it is gone.
+func TestPatrolWatchReportsAnAppThatIsGoneBehindAProxy(t *testing.T) {
+	fake := &fakeArr{health: `[]`}
+	var status atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if code := status.Load(); code != 0 {
+			w.WriteHeader(int(code))
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	for _, gone := range []int{http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout} {
+		status.Store(0)
+		h := newWatchHarness(t)
+		if err := connectTestApp(t, h, PatrolAppRadarr, server.URL+"/radarr", "", "key"); err != nil {
+			t.Fatal(err)
+		}
+		objective := h.watch("Tell me if downloads stop for 6 hours")
+		status.Store(int32(gone))
+		if reading := h.check(objective); reading.State != PatrolWatchChecking {
+			t.Fatalf("%d, one miss: %+v", gone, reading)
+		}
+		h.check(objective)
+		if reading := h.check(objective); reading.State != PatrolWatchTripped || len(h.notified) != 1 || !strings.HasPrefix(h.notified[0].Message, "Radarr is not answering.") {
+			t.Fatalf("%d, gone: %+v %+v", gone, reading, h.notified)
+		}
+	}
+}
+
+// Nothing can move while the app is off, so that time says nothing about its
+// downloads.
+func TestPatrolWatchLeavesTimeTheAppWasOffOutOfStuckDownloads(t *testing.T) {
+	fake := &fakeArr{health: `[]`, queue: `{"id":1,"downloadId":"a","status":"downloading","sizeleft":100}`}
+	var off atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if off.Load() {
+			panic(http.ErrAbortHandler)
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	h := newWatchHarness(t)
+	if err := connectTestApp(t, h, PatrolAppRadarr, server.URL+"/radarr", "", "key"); err != nil {
+		t.Fatal(err)
+	}
+	objective := h.watch("Tell me if downloads stop for 6 hours")
+	h.check(objective)
+	off.Store(true)
+	h.check(objective)
+	h.now = h.now.Add(8 * time.Hour)
+	h.check(objective)
+	off.Store(false)
+	for range 3 {
+		if reading := h.check(objective); reading.State != PatrolWatchOK {
+			t.Fatalf("just back: %+v", reading)
+		}
+	}
+	h.now = h.now.Add(6 * time.Hour)
+	h.check(objective)
+	if reading := h.check(objective); reading.State != PatrolWatchTripped {
+		t.Fatalf("stuck since: %+v", reading)
+	}
+}
+
+func TestPatrolCountsTorrentsQBittorrentIsBusyWithAsSeeding(t *testing.T) {
+	for list, want := range map[string]patrolTorrentCount{
+		`[{"state":"moving","progress":1}]`:               {finished: 1, seeding: 1},
+		`[{"state":"checkingResumeData","progress":1}]`:   {finished: 1, seeding: 1},
+		`[{"state":"moving","progress":0.5}]`:             {},
+		`[{"state":"checkingResumeData","progress":0.5}]`: {},
+		`[{"state":"stoppedUP","progress":1}]`:            {finished: 1},
+	} {
+		var torrents patrolTorrentCount
+		if err := json.Unmarshal([]byte(list), &torrents); err != nil || torrents != want {
+			t.Errorf("%s: got %+v, %v, want %+v", list, torrents, err, want)
+		}
+	}
+}
+
+func TestPatrolSaysWhenQBittorrentBannedIt(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		if r.URL.Path == "/api/v2/auth/login" {
+			_, _ = io.WriteString(w, "Your IP address has been banned after too many failed authentication attempts.")
+		}
+	}))
+	defer server.Close()
+	var appErr *PatrolAppError
+	if err := connectTestApp(t, newWatchHarness(t), PatrolAppQBittorrent, server.URL, "admin", "right"); !errors.As(err, &appErr) || appErr.Code != PatrolAppRejected || !strings.Contains(appErr.Message, "too many failed sign-ins") {
+		t.Fatalf("banned: %v", err)
+	}
+}
+
+// People open Pi-hole at /admin, and its API is not under that.
+func TestPatrolConnectsPiholeAtTheAddressPeopleOpen(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/dns/blocking" && r.URL.Path != "/pi/api/dns/blocking" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `{"blocking":"enabled","timer":null}`)
+	}))
+	defer server.Close()
+	for _, opened := range []string{"", "/", "/admin", "/admin/", "/admin/login", "/admin/settings/api", "/pi/admin/"} {
+		h := newWatchHarness(t)
+		if err := connectTestApp(t, h, PatrolAppPihole, server.URL+opened, "", ""); err != nil {
+			t.Errorf("%q: %v", opened, err)
+		}
+	}
+}
+
+// Pi-hole refuses a client that asks too much. It is still answering.
+func TestPatrolTakesAnyDNSAnswerFromPihole(t *testing.T) {
+	packets, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var code atomic.Int32
+	server := &dns.Server{PacketConn: packets, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, question *dns.Msg) {
+		_ = w.WriteMsg(new(dns.Msg).SetRcode(question, int(code.Load())))
+	})}
+	go func() { _ = server.ActivateAndServe() }()
+	defer func() { _ = server.Shutdown() }()
+	previous := patrolAppDNSPort
+	_, patrolAppDNSPort, _ = net.SplitHostPort(packets.LocalAddr().String())
+	defer func() { patrolAppDNSPort = previous }()
+	client := newPatrolAppClient(PatrolAppConnection{App: PatrolAppPihole, URL: "http://127.0.0.1"})
+	defer client.close()
+	for _, answer := range []int{dns.RcodeSuccess, dns.RcodeNameError, dns.RcodeRefused, dns.RcodeServerFailure} {
+		code.Store(int32(answer))
+		if !client.answersDNS(context.Background()) {
+			t.Errorf("%s is an answer", dns.RcodeToString[answer])
+		}
+	}
+	client.connection.OutboundPolicy = internalsecurity.ConnectionOutboundTenantLAN
+	if client.answersDNS(context.Background()) {
+		t.Error("asked an address the owner may not reach")
 	}
 }

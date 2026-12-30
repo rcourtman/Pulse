@@ -65,6 +65,11 @@ type alertIntentPolicyPersistence interface {
 	SaveAlertIntentPolicies(alerts.AlertIntentPolicyDocument) error
 }
 
+// backupAlertPreviewer counts the alerts new backup settings would raise.
+type backupAlertPreviewer interface {
+	PreviewBackupAlerts(ctx context.Context, draft alerts.BackupAlertPreviewDraft) (int, error)
+}
+
 // AlertMonitor defines the interface for monitoring operations used by alert handlers.
 type AlertMonitor interface {
 	GetAlertManager() AlertManager
@@ -404,7 +409,11 @@ func (h *AlertHandlers) UpdateAlertConfig(w http.ResponseWriter, r *http.Request
 
 // ActivateAlerts activates alert notifications
 func (h *AlertHandlers) ActivateAlerts(w http.ResponseWriter, r *http.Request) {
-	// Get current config
+	// Serialize with UpdateAlertConfig so concurrent threshold saves and
+	// activation cannot overwrite each other in memory or on disk.
+	h.configSaveMu.Lock()
+	defer h.configSaveMu.Unlock()
+
 	monitor := h.requireMonitor(w, r)
 	if monitor == nil {
 		return
@@ -432,8 +441,13 @@ func (h *AlertHandlers) ActivateAlerts(w http.ResponseWriter, r *http.Request) {
 	// Update config
 	monitor.GetAlertManager().UpdateConfig(config)
 	notificationMgr := monitor.GetNotificationManager()
-	notificationMgr.SetEnabled(deliversAlerts(config))
-	monitor.GetAlertManager().NotifyOpenAlerts(notificationMgr.WaitingFirings())
+	var waiting func(string, time.Time) bool
+	if notificationMgr != nil {
+		notificationMgr.SetEnabled(deliversAlerts(config))
+		notificationMgr.RecheckHeldNotifications()
+		waiting = notificationMgr.WaitingFirings()
+	}
+	monitor.GetAlertManager().NotifyOpenAlerts(waiting)
 
 	// Save to persistent storage
 	if err := monitor.GetConfigPersistence().SaveAlertConfig(config); err != nil {
@@ -574,6 +588,35 @@ func (h *AlertHandlers) PreviewAlertIntentPolicy(w http.ResponseWriter, r *http.
 	}
 }
 
+// PreviewBackupAlerts reports how many backup and snapshot alerts saving the
+// given settings would raise straight away. It saves and sends nothing.
+func (h *AlertHandlers) PreviewBackupAlerts(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	var draft alerts.BackupAlertPreviewDraft
+	if err := json.NewDecoder(r.Body).Decode(&draft); err != nil {
+		http.Error(w, "Invalid backup alert settings", http.StatusBadRequest)
+		return
+	}
+	monitor := h.requireMonitor(w, r)
+	if monitor == nil {
+		return
+	}
+	previewer, ok := monitor.(backupAlertPreviewer)
+	if !ok {
+		http.Error(w, "backup alert preview is unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	count, err := previewer.PreviewBackupAlerts(r.Context(), draft)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to preview backup alerts")
+		http.Error(w, "backup data could not be read", http.StatusServiceUnavailable)
+		return
+	}
+	if err := utils.WriteJSONResponse(w, map[string]int{"newAlerts": count}); err != nil {
+		log.Error().Err(err).Msg("Failed to write backup alert preview response")
+	}
+}
+
 // GetAlertDeliveryDiagnosis explains current notification delivery policy
 // without sending a notification or mutating delivery state. With an
 // alertIdentifier query parameter it returns one diagnosis object; without
@@ -693,6 +736,19 @@ func (h *AlertHandlers) GetAlertEvents(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func trimAlertPage[T any](items []T, offset, limit int) []T {
+	if offset > 0 {
+		if offset >= len(items) {
+			return items[:0]
+		}
+		items = items[offset:]
+	}
+	if limit > 0 && len(items) > limit {
+		items = items[:limit]
+	}
+	return items
+}
+
 // GetAlertHistory returns alert history
 func (h *AlertHandlers) GetAlertHistory(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
@@ -782,32 +838,6 @@ func (h *AlertHandlers) GetAlertHistory(w http.ResponseWriter, r *http.Request) 
 		return true
 	}
 
-	trimAlerts := func(alerts []alerts.Alert) []alerts.Alert {
-		if offset > 0 {
-			if offset >= len(alerts) {
-				return alerts[:0]
-			}
-			alerts = alerts[offset:]
-		}
-		if limit > 0 && len(alerts) > limit {
-			alerts = alerts[:limit]
-		}
-		return alerts
-	}
-
-	trimMockAlerts := func(alerts []models.Alert) []models.Alert {
-		if offset > 0 {
-			if offset >= len(alerts) {
-				return alerts[:0]
-			}
-			alerts = alerts[offset:]
-		}
-		if limit > 0 && len(alerts) > limit {
-			alerts = alerts[:limit]
-		}
-		return alerts
-	}
-
 	// Check if mock mode is enabled
 	mockEnabled := mock.IsMockEnabled()
 	log.Debug().Bool("mockEnabled", mockEnabled).Msg("GetAlertHistory: mock mode status")
@@ -825,7 +855,7 @@ func (h *AlertHandlers) GetAlertHistory(w http.ResponseWriter, r *http.Request) 
 				filtered = append(filtered, alert)
 			}
 		}
-		filtered = trimMockAlerts(filtered)
+		filtered = trimAlertPage(filtered, offset, limit)
 		if err := utils.WriteJSONResponse(w, filtered); err != nil {
 			log.Error().Err(err).Msg("Failed to write mock alert history response")
 		}
@@ -851,7 +881,7 @@ func (h *AlertHandlers) GetAlertHistory(w http.ResponseWriter, r *http.Request) 
 			filtered = append(filtered, alert)
 		}
 	}
-	filtered = trimAlerts(filtered)
+	filtered = trimAlertPage(filtered, offset, limit)
 
 	if err := utils.WriteJSONResponse(w, filtered); err != nil {
 		log.Error().Err(err).Msg("Failed to write alert history response")
@@ -1019,7 +1049,6 @@ func (h *AlertHandlers) SaveAlertIncidentNote(w http.ResponseWriter, r *http.Req
 		AlertIdentifier string `json:"alertIdentifier"`
 		IncidentID      string `json:"incident_id"`
 		Note            string `json:"note"`
-		User            string `json:"user,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
@@ -1029,7 +1058,8 @@ func (h *AlertHandlers) SaveAlertIncidentNote(w http.ResponseWriter, r *http.Req
 	req.AlertIdentifier = strings.TrimSpace(req.AlertIdentifier)
 	req.IncidentID = strings.TrimSpace(req.IncidentID)
 	req.Note = strings.TrimSpace(req.Note)
-	req.User = strings.TrimSpace(req.User)
+	// Signed with the authenticated user, never a name from the request body.
+	user := w.Header().Get("X-Authenticated-User")
 
 	alertIdentifier := req.AlertIdentifier
 
@@ -1045,7 +1075,7 @@ func (h *AlertHandlers) SaveAlertIncidentNote(w http.ResponseWriter, r *http.Req
 		http.Error(w, "note is required", http.StatusBadRequest)
 		return
 	}
-	if mock.AddMockAlertIncidentNote(alertIdentifier, req.IncidentID, req.Note, req.User) {
+	if mock.AddMockAlertIncidentNote(alertIdentifier, req.IncidentID, req.Note, user) {
 		if err := utils.WriteJSONResponse(w, map[string]interface{}{"success": true}); err != nil {
 			log.Error().Err(err).Msg("Failed to write mock incident note response")
 		}
@@ -1062,7 +1092,7 @@ func (h *AlertHandlers) SaveAlertIncidentNote(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if ok := store.RecordNote(alertIdentifier, req.IncidentID, req.Note, req.User); !ok {
+	if ok := store.RecordNote(alertIdentifier, req.IncidentID, req.Note, user); !ok {
 		http.Error(w, "Failed to save note", http.StatusBadRequest)
 		return
 	}
@@ -1233,25 +1263,37 @@ func (r alertIdentifiersRequest) identifiers() []string {
 	return identifiers
 }
 
-// AcknowledgeAlertByBody acknowledges an alert using a canonical alert identifier from the request body.
-// POST /api/alerts/acknowledge with {"alertIdentifier": "alert-id"}
-func (h *AlertHandlers) AcknowledgeAlertByBody(w http.ResponseWriter, r *http.Request) {
+func (h *AlertHandlers) decodeAlertIdentifierBody(w http.ResponseWriter, r *http.Request, action string) (string, bool) {
 	var req alertIdentifierRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
-		log.Error().Err(err).Msg("Failed to decode acknowledge request body")
+		log.Error().Err(err).Msg("Failed to decode " + action + " request body")
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
-		return
+		return "", false
 	}
-
 	alertID := req.identifier()
 	if alertID == "" {
 		http.Error(w, "Alert identifier is required", http.StatusBadRequest)
-		return
+		return "", false
 	}
-
 	if !validateAlertIdentifier(alertID) {
 		log.Error().Str("alertIdentifier", alertID).Msg("Invalid alert identifier")
 		http.Error(w, "Invalid alert identifier", http.StatusBadRequest)
+		return "", false
+	}
+	return alertID, true
+}
+
+func (h *AlertHandlers) broadcastStateAsync(ctx context.Context) {
+	if h.wsHub != nil {
+		go h.broadcastStateForContext(ctx)
+	}
+}
+
+// AcknowledgeAlertByBody acknowledges an alert using a canonical alert identifier from the request body.
+// POST /api/alerts/acknowledge with {"alertIdentifier": "alert-id"}
+func (h *AlertHandlers) AcknowledgeAlertByBody(w http.ResponseWriter, r *http.Request) {
+	alertID, ok := h.decodeAlertIdentifierBody(w, r, "acknowledge")
+	if !ok {
 		return
 	}
 
@@ -1279,33 +1321,14 @@ func (h *AlertHandlers) AcknowledgeAlertByBody(w http.ResponseWriter, r *http.Re
 		log.Error().Err(err).Str("alertID", alertID).Msg("Failed to write acknowledge response")
 	}
 
-	if h.wsHub != nil {
-		ctx := r.Context()
-		go func() {
-			h.broadcastStateForContext(ctx)
-		}()
-	}
+	h.broadcastStateAsync(r.Context())
 }
 
 // UnacknowledgeAlertByBody unacknowledges an alert using a canonical alert identifier from the request body.
 // POST /api/alerts/unacknowledge with {"alertIdentifier": "alert-id"}
 func (h *AlertHandlers) UnacknowledgeAlertByBody(w http.ResponseWriter, r *http.Request) {
-	var req alertIdentifierRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
-		log.Error().Err(err).Msg("Failed to decode unacknowledge request body")
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
-		return
-	}
-
-	alertID := req.identifier()
-	if alertID == "" {
-		http.Error(w, "Alert identifier is required", http.StatusBadRequest)
-		return
-	}
-
-	if !validateAlertIdentifier(alertID) {
-		log.Error().Str("alertIdentifier", alertID).Msg("Invalid alert identifier")
-		http.Error(w, "Invalid alert identifier", http.StatusBadRequest)
+	alertID, ok := h.decodeAlertIdentifierBody(w, r, "unacknowledge")
+	if !ok {
 		return
 	}
 
@@ -1327,12 +1350,7 @@ func (h *AlertHandlers) UnacknowledgeAlertByBody(w http.ResponseWriter, r *http.
 		log.Error().Err(err).Str("alertID", alertID).Msg("Failed to write unacknowledge response")
 	}
 
-	if h.wsHub != nil {
-		ctx := r.Context()
-		go func() {
-			h.broadcastStateForContext(ctx)
-		}()
-	}
+	h.broadcastStateAsync(r.Context())
 }
 
 // SnoozeAlertByBody pauses this occurrence's notifications and escalations.
@@ -1371,10 +1389,7 @@ func (h *AlertHandlers) SnoozeAlertByBody(w http.ResponseWriter, r *http.Request
 	if err := utils.WriteJSONResponse(w, map[string]any{"success": true, "snoozedUntil": req.Until.UTC()}); err != nil {
 		log.Error().Err(err).Str("alertID", alertID).Msg("Failed to write snooze response")
 	}
-	if h.wsHub != nil {
-		ctx := r.Context()
-		go h.broadcastStateForContext(ctx)
-	}
+	h.broadcastStateAsync(r.Context())
 }
 
 // UnsnoozeAlertByBody resumes normal policy without resolving the alert.
@@ -1409,31 +1424,14 @@ func (h *AlertHandlers) UnsnoozeAlertByBody(w http.ResponseWriter, r *http.Reque
 	if err := utils.WriteJSONResponse(w, map[string]bool{"success": true}); err != nil {
 		log.Error().Err(err).Str("alertID", alertID).Msg("Failed to write unsnooze response")
 	}
-	if h.wsHub != nil {
-		ctx := r.Context()
-		go h.broadcastStateForContext(ctx)
-	}
+	h.broadcastStateAsync(r.Context())
 }
 
 // ClearAlertByBody clears an alert using a canonical alert identifier from the request body.
 // POST /api/alerts/clear with {"alertIdentifier": "alert-id"}
 func (h *AlertHandlers) ClearAlertByBody(w http.ResponseWriter, r *http.Request) {
-	var req alertIdentifierRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
-		log.Error().Err(err).Msg("Failed to decode clear request body")
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
-		return
-	}
-
-	alertID := req.identifier()
-	if alertID == "" {
-		http.Error(w, "Alert identifier is required", http.StatusBadRequest)
-		return
-	}
-
-	if !validateAlertIdentifier(alertID) {
-		log.Error().Str("alertIdentifier", alertID).Msg("Invalid alert identifier")
-		http.Error(w, "Invalid alert identifier", http.StatusBadRequest)
+	alertID, ok := h.decodeAlertIdentifierBody(w, r, "clear")
+	if !ok {
 		return
 	}
 
@@ -1454,12 +1452,7 @@ func (h *AlertHandlers) ClearAlertByBody(w http.ResponseWriter, r *http.Request)
 		log.Error().Err(err).Str("alertID", alertID).Msg("Failed to write clear response")
 	}
 
-	if h.wsHub != nil {
-		ctx := r.Context()
-		go func() {
-			h.broadcastStateForContext(ctx)
-		}()
-	}
+	h.broadcastStateAsync(r.Context())
 }
 
 // BulkAcknowledgeAlerts acknowledges multiple alerts at once
@@ -1628,6 +1621,11 @@ func (h *AlertHandlers) HandleAlerts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.UpdateAlertConfig(w, r)
+	case path == "backup-preview" && r.Method == http.MethodPost:
+		if !apihttp.EnsureScope(w, r, config.ScopeMonitoringRead) {
+			return
+		}
+		h.PreviewBackupAlerts(w, r)
 	case path == "deadman/status" && r.Method == http.MethodGet:
 		if !apihttp.EnsureScope(w, r, config.ScopeMonitoringRead) {
 			return

@@ -18,14 +18,14 @@ const NotFound: Component = () => {
           <div class="space-y-2">
             <PageHeader
               title="Page not found"
-              description="We could not find that page in Pulse. Check the address or return to your workspace."
+              description="Pulse has no page at this address. Check it for typing mistakes, or go back to Pulse."
               descriptionVisibility="always"
               class="items-center! justify-center! text-center sm:flex-col!"
               titleClass="w-full text-center text-xl!"
               descriptionClass="text-sm! font-normal!"
             />
             <p data-testid="not-found-path" class="pt-1 font-mono text-xs break-all text-muted">
-              No route matched {path()}.
+              {path()}
             </p>
           </div>
           <div class="flex justify-center pt-1">
@@ -35,7 +35,7 @@ const NotFound: Component = () => {
               class="gap-2 font-semibold"
               onClick={() => navigate('/')}
             >
-              Go to workspace
+              Back to Pulse
             </Button>
           </div>
         </div>

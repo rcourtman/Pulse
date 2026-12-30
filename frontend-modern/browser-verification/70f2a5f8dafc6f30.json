@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "fc0feb56195f04c99f15aad730360f14fb0065ea",
+  "verified_at": "2026-12-30T01:26:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx": "625ccc556fdd1e8163498753d036223e09ba40fc08e1ab612ff1460620baf881"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/kubernetes/workloads"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Two clusters with two pending pods. Searching worker or excluding -batch leaves one pod needing attention.",
+    "West cluster and production namespace with a punctuation search, an exclusion and Healthy selected. Review opens Attention with the same search and scope.",
+    "Default and scoped inventory, no matches, empty inventory, delayed load, failed inventory read and recovery on reload.",
+    "Expanded and collapsed filters, keyboard focus, dark touch layout, browser Back and reloaded filtered and cleared URLs."
+  ],
+  "interactions": [
+    "Compared inline Attention with Review by pointer, Tab and Enter, and touch. Both showed only west-worker for the filtered search.",
+    "Checked api+db&cache=#1 -batch across navigation, reload and Back. The textbox, URL and rows retained the query.",
+    "Selected cluster, namespace and Kind, dismissed filter menus with Escape and outside clicks, and checked focus return.",
+    "Cleared search alone, reset all filters from the toolbar and empty state, and followed unfiltered Review to both pending pods.",
+    "Inspected screenshots, accessible names, scroll position and touch targets across all three viewports."
+  ]
+}

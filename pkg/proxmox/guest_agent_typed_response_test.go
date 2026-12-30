@@ -40,7 +40,7 @@ func TestGuestAgentTypedSuccessDefersEveryRead(t *testing.T) {
 	t.Parallel()
 	for name, body := range invalidGuestAgentTypedReplies() {
 		t.Run(name, func(t *testing.T) {
-			if guestAgentSuccessResponse([]byte(body)) {
+			if _, ok := guestAgentSuccessData([]byte(body)); ok {
 				t.Fatal("impossible guest reply accepted as a successful envelope")
 			}
 			for reader, first := range backupAgentReads() {
@@ -210,7 +210,7 @@ func TestGuestAgentTypedSuccessPreservesFieldAndMeasurementSemantics(t *testing.
 		"unknown-metadata": `{"data":{"future-version":{"enabled":true},"result":[]}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			if !guestAgentSuccessResponse([]byte(body)) {
+			if _, ok := guestAgentSuccessData([]byte(body)); !ok {
 				t.Fatal("compatible typed reply rejected")
 			}
 		})

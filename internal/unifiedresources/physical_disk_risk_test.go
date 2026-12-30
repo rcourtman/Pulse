@@ -354,3 +354,63 @@ func TestPhysicalDiskSeenByAgentAndProxmoxRecordsNoRepeatedChange(t *testing.T) 
 		t.Fatalf("an unchanged disk added %d change records", added)
 	}
 }
+
+func TestIssue7665PhysicalDiskProjectionKingstonA400(t *testing.T) {
+	now := time.Now()
+
+	// PVE-only Kingston A400 with raw wearout=1 projects unreported (-1) and healthy.
+	pveRes, _ := resourceFromPhysicalDisk(models.PhysicalDisk{
+		ID:          "pve-main:pve1:/dev/sda",
+		Instance:    "pve-main",
+		Node:        "pve1",
+		DevPath:     "/dev/sda",
+		Model:       "KINGSTON SA400S37960G",
+		Serial:      "50026B7785000001",
+		Type:        "ssd",
+		Health:      "PASSED",
+		Wearout:     1,
+		LastChecked: now,
+	})
+	if pveRes.PhysicalDisk.Wearout != WearoutUnreported {
+		t.Fatalf("PVE-only A400 Wearout = %d, want %d", pveRes.PhysicalDisk.Wearout, WearoutUnreported)
+	}
+	if pveRes.Status != StatusOnline || pveRes.PhysicalDisk.Risk != nil {
+		t.Fatalf("PVE-only A400 Status=%s Risk=%+v, want online and nil risk", pveRes.Status, pveRes.PhysicalDisk.Risk)
+	}
+
+	// Real 0% spent Kingston A400 stays 0% and critical risk.
+	spentRes, _ := resourceFromPhysicalDisk(models.PhysicalDisk{
+		ID:          "pve-main:pve1:/dev/sdc",
+		Instance:    "pve-main",
+		Node:        "pve1",
+		DevPath:     "/dev/sdc",
+		Model:       "KINGSTON SA400S37240G",
+		Serial:      "50026B7785000003",
+		Type:        "ssd",
+		Health:      "PASSED",
+		Wearout:     0,
+		LastChecked: now,
+	})
+	if spentRes.PhysicalDisk.Wearout != 0 || spentRes.PhysicalDisk.Risk == nil || spentRes.PhysicalDisk.Risk.Level != storagehealth.RiskCritical {
+		t.Fatalf("spent A400 Wearout=%d Risk=%+v, want 0 and critical", spentRes.PhysicalDisk.Wearout, spentRes.PhysicalDisk.Risk)
+	}
+
+	// Agent-verified 99% used (1% remaining) preserves Wearout=1 and critical risk.
+	used99 := 99
+	wornRes, _ := resourceFromPhysicalDisk(models.PhysicalDisk{
+		ID:              "pve-main:pve1:/dev/sdb",
+		Instance:        "pve-main",
+		Node:            "pve1",
+		DevPath:         "/dev/sdb",
+		Model:           "KINGSTON SA400S37960G",
+		Serial:          "50026B7785000002",
+		Type:            "ssd",
+		Health:          "PASSED",
+		Wearout:         1,
+		SmartAttributes: &models.SMARTAttributes{PercentageUsed: &used99},
+		LastChecked:     now,
+	})
+	if wornRes.PhysicalDisk.Wearout != 1 || wornRes.PhysicalDisk.Risk == nil || wornRes.PhysicalDisk.Risk.Level != storagehealth.RiskCritical {
+		t.Fatalf("agent-verified worn A400 Wearout=%d Risk=%+v, want 1 and critical", wornRes.PhysicalDisk.Wearout, wornRes.PhysicalDisk.Risk)
+	}
+}

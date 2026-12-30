@@ -1,3 +1,4 @@
+import { HelpNote, helpNoteDescribedBy } from '@/components/shared/HelpNote';
 import { Component, Show, createUniqueId } from 'solid-js';
 import OperationsPanel from '@/components/Settings/OperationsPanel';
 import RefreshCw from 'lucide-solid/icons/refresh-cw';
@@ -58,7 +59,7 @@ export const DiagnosticsPanel: Component<DiagnosticsPanelProps> = (props) => {
                     ? DIAGNOSTICS_PANEL_COPY.runningActionLabel
                     : DIAGNOSTICS_PANEL_COPY.runActionLabel
                 }
-                aria-describedby={runSafetyId}
+                aria-describedby={helpNoteDescribedBy(runSafetyId)}
                 class="flex min-h-11 sm:min-h-9 min-w-11 sm:min-w-10 items-center gap-2 px-3 sm:px-4 py-2.5 rounded-md font-medium text-sm transition-colors whitespace-nowrap bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 disabled:bg-surface disabled:text-muted"
               >
                 <RefreshCw class={`w-4 h-4 ${loading() ? 'animate-spin' : ''}`} />
@@ -85,8 +86,24 @@ export const DiagnosticsPanel: Component<DiagnosticsPanelProps> = (props) => {
             <Show when={notice()}>
               <p role="status">{notice()}</p>
             </Show>
-            <p id={runSafetyId}>{DIAGNOSTICS_PANEL_COPY.runSafety}</p>
-            <p id={exportSafetyId}>{DIAGNOSTICS_PANEL_COPY.exportSafety}</p>
+            <HelpNote
+              id={runSafetyId}
+              class="text-sm text-muted"
+              title="Running diagnostics"
+              more={DIAGNOSTICS_PANEL_COPY.runSafetyHelp}
+            >
+              {DIAGNOSTICS_PANEL_COPY.runSafety}
+            </HelpNote>
+            <Show when={diagnosticsData()}>
+              <HelpNote
+                id={exportSafetyId}
+                class="text-sm text-muted"
+                title="Downloading results"
+                more={DIAGNOSTICS_PANEL_COPY.exportSafetyHelp}
+              >
+                {DIAGNOSTICS_PANEL_COPY.exportSafety}
+              </HelpNote>
+            </Show>
             <a
               href={`${TROUBLESHOOTING_DOC_URL}#collect-diagnostics-safely`}
               class="inline-flex min-h-11 items-center text-blue-600 dark:text-blue-400 hover:underline"
@@ -102,7 +119,7 @@ export const DiagnosticsPanel: Component<DiagnosticsPanelProps> = (props) => {
                   type="button"
                   onClick={() => exportDiagnostics(false)}
                   disabled={exportLoading() || loading()}
-                  aria-describedby={exportSafetyId}
+                  aria-describedby={helpNoteDescribedBy(exportSafetyId)}
                   class="flex min-h-11 sm:min-h-9 items-center gap-1.5 px-3 py-2 text-sm font-medium text-base-content bg-surface border border-border rounded-md hover:bg-surface-hover transition-colors"
                 >
                   <Download class="w-3.5 h-3.5" />
@@ -112,7 +129,7 @@ export const DiagnosticsPanel: Component<DiagnosticsPanelProps> = (props) => {
                   type="button"
                   onClick={() => exportDiagnostics(true)}
                   disabled={exportLoading() || loading()}
-                  aria-describedby={exportSafetyId}
+                  aria-describedby={helpNoteDescribedBy(exportSafetyId)}
                   class="flex min-h-11 sm:min-h-9 items-center gap-1.5 px-3 py-2 text-sm font-medium text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-900/25 border border-green-200 dark:border-green-800 rounded-md hover:bg-green-100 dark:hover:bg-green-900/25 transition-colors"
                 >
                   <Download class="w-3.5 h-3.5" />
@@ -126,7 +143,7 @@ export const DiagnosticsPanel: Component<DiagnosticsPanelProps> = (props) => {
           diagnosticsData={diagnosticsData()}
           loading={loading()}
           onRunDiagnostics={runDiagnostics}
-          runDescriptionId={runSafetyId}
+          runDescriptionId={helpNoteDescribedBy(runSafetyId)}
         />
       </div>
     </Show>

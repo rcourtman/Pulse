@@ -2,29 +2,28 @@ import type { I18nCatalog } from './messages';
 
 export const ES_MESSAGE_OVERRIDES = {
   'pricing.handoff.description.afterLink': '.',
-  'pricing.handoff.description.beforeLink': 'Si la redireccion no comienza automaticamente,',
-  'pricing.handoff.link.publicPricing': 'continua al sitio publico de precios',
-  'pricing.handoff.link.pulseAccount': 'continua a Pulse Account',
+  'pricing.handoff.description.beforeLink': 'Si la redirección no comienza automáticamente,',
+  'pricing.handoff.link.publicPricing': 'continúa al sitio público de precios',
+  'pricing.handoff.link.pulseAccount': 'continúa a Pulse Account',
   'pricing.handoff.title.publicPricing': 'Redirigiendo a precios',
   'pricing.handoff.title.pulseAccount': 'Redirigiendo a Pulse Account',
   'alerts.activation.switchLabel': 'Enviar notificaciones',
-  'alerts.activation.toast.activated':
-    'Notificaciones activadas. Ahora recibiras avisos cuando se detecten problemas.',
+  'alerts.activation.toast.activated': 'Notificaciones activadas.',
   'alerts.activation.toast.activateFailed':
-    'No se pudieron activar las notificaciones. Intentalo de nuevo.',
+    'No se pudieron activar las notificaciones. Inténtalo de nuevo.',
   'alerts.activation.toast.deactivated':
-    'Notificaciones pausadas. Pulse seguira detectando y mostrando alertas activas.',
+    'Notificaciones pausadas. Pulse seguirá detectando y mostrando alertas activas.',
   'alerts.activation.toast.deactivateFailed':
-    'No se pudieron pausar las notificaciones. Intentalo de nuevo.',
-  'alerts.investigate.failed': 'No se pudo iniciar la verificacion de Patrol',
+    'No se pudieron pausar las notificaciones. Inténtalo de nuevo.',
+  'alerts.investigate.failed': 'No se pudo iniciar la verificación de Patrol',
   'alerts.investigate.iconLabel': 'Pedir a Patrol que investigue {alertType} en {resourceName}',
   'alerts.investigate.iconLabelAt':
     'Pedir a Patrol que investigue {alertType} en {resourceName}, {startedAt}',
   'alerts.investigate.label': 'Pedir a Patrol que investigue',
   'alerts.investigate.title': 'Pedir a Patrol que investigue esta alerta',
   'alerts.investigate.triggered':
-    'Patrol esta investigando {resourceName}. Los hallazgos aparecen en la pagina de Patrol.',
-  'alerts.nav.ariaLabel': 'Navegacion de alertas',
+    'Patrol está investigando {resourceName}. Los hallazgos aparecen en la página de Patrol.',
+  'alerts.nav.ariaLabel': 'Navegación de alertas',
   'alerts.nav.collapseSidebar': 'Contraer barra lateral',
   'alerts.nav.expandSidebar': 'Expandir barra lateral',
   'alerts.nav.title': 'Alertas',
@@ -33,50 +32,50 @@ export const ES_MESSAGE_OVERRIDES = {
   'alerts.overview.action.acknowledging': 'Reconociendo...',
   'alerts.overview.action.cancel': 'Cancelar',
   'alerts.overview.action.hideAcknowledged': 'Ocultar reconocidas',
-  'alerts.overview.action.hideTimeline': 'Ocultar linea de tiempo',
+  'alerts.overview.action.hideTimeline': 'Ocultar línea de tiempo',
   'alerts.overview.action.moreActions': 'Más',
   'alerts.overview.action.lessActions': 'Menos',
   'alerts.overview.action.processing': 'Procesando...',
   'alerts.overview.action.resume': 'Reanudar',
   'alerts.overview.action.showAcknowledged': 'Mostrar reconocidas',
-  'alerts.overview.action.timeline': 'Linea de tiempo',
+  'alerts.overview.action.timeline': 'Línea de tiempo',
   'alerts.overview.action.snooze': 'Posponer',
   'alerts.overview.action.unacknowledge': 'Quitar reconocimiento',
   'alerts.overview.group.acknowledge': 'Reconocer todas ({count})',
   'alerts.overview.group.hide': 'Ocultar',
-  'alerts.overview.group.linkedSignal': '+{count} senal vinculada',
-  'alerts.overview.group.linkedSignals': '+{count} senales vinculadas',
+  'alerts.overview.group.linkedSignal': '+{count} señal vinculada',
+  'alerts.overview.group.linkedSignals': '+{count} señales vinculadas',
   'alerts.overview.group.pmgGateway': 'Toda la pasarela',
   'alerts.overview.group.pmgNode': 'Específico del nodo',
   'alerts.overview.group.related': '+{count} relacionadas',
   'alerts.overview.synthesis.title.supported': 'Causa de infraestructura respaldada',
   'alerts.overview.synthesis.title.observationSet': 'Conjunto de observaciones relacionadas',
-  'alerts.overview.synthesis.failure.runtime': 'Ejecucion',
+  'alerts.overview.synthesis.failure.runtime': 'Ejecución',
   'alerts.overview.synthesis.failure.networkPath': 'Ruta de red',
-  'alerts.overview.synthesis.failure.applicationResponse': 'Respuesta de aplicacion',
+  'alerts.overview.synthesis.failure.applicationResponse': 'Respuesta de aplicación',
   'alerts.overview.synthesis.failure.certificate': 'Certificado',
   'alerts.overview.synthesis.failure.dependency': 'Dependencia',
   'alerts.overview.synthesis.failure.evidenceCoverage': 'Cobertura de evidencia',
   'alerts.overview.synthesis.counts':
     '{affected} recursos afectados · {observations} observaciones',
-  'alerts.overview.synthesis.review': 'Revisar la evidencia de la sintesis',
+  'alerts.overview.synthesis.review': 'Revisar la evidencia de la síntesis',
   'alerts.overview.synthesis.challenge.supported':
-    'Expande cada senal vinculada y compara su tiempo antes de aceptar esta causa.',
+    'Expande cada señal vinculada y compara su tiempo antes de aceptar esta causa.',
   'alerts.overview.synthesis.challenge.observationSet':
-    'Estas observaciones estan relacionadas, pero Pulse no ha establecido una causa raiz.',
+    'Estas observaciones están relacionadas, pero Pulse no ha establecido una causa raíz.',
   'alerts.overview.acknowledgedBadge': 'Reconocida',
-  'alerts.overview.empty.description': 'Las alertas apareceran aqui cuando se superen los umbrales',
+  'alerts.overview.empty.description': 'Las alertas aparecerán aquí cuando se superen los umbrales',
   'alerts.overview.empty.title': 'No hay alertas activas',
   'alerts.overview.filteredEmpty.all': 'No hay alertas activas',
   'alerts.overview.filteredEmpty.unacknowledged': 'No hay alertas sin reconocer',
   'alerts.overview.hydration.pending.description':
-    'Pulse esta confirmando el estado actual de los incidentes antes de indicar que todo esta bien.',
+    'Pulse está confirmando el estado actual de los incidentes antes de indicar que todo está bien.',
   'alerts.overview.hydration.pending.title': 'Comprobando alertas activas',
   'alerts.overview.hydration.retry': 'Reintentar',
   'alerts.overview.hydration.unavailable.description':
-    'Pulse no pudo confirmar el estado actual de los incidentes. Esta pagina no indicara que todo esta bien hasta que los datos de alertas esten disponibles.',
+    'Pulse no pudo confirmar el estado actual de los incidentes. Esta página no indicará que todo está bien hasta que los datos de alertas estén disponibles.',
   'alerts.overview.hydration.unavailable.title':
-    'El estado de las alertas activas no esta disponible temporalmente',
+    'El estado de las alertas activas no está disponible temporalmente',
   'alerts.overview.nodePrefix': 'en {node}',
   'alerts.overview.notification.acknowledged': 'Alerta reconocida',
   'alerts.overview.notification.acknowledgeFailed': 'No se pudo reconocer la alerta',
@@ -91,27 +90,24 @@ export const ES_MESSAGE_OVERRIDES = {
   'alerts.overview.notification.resumeFailed': 'No se pudieron reanudar las notificaciones',
   'alerts.overview.notification.snoozed': 'Alerta pospuesta hasta {until}',
   'alerts.overview.notification.snoozeFailed': 'No se pudo posponer la alerta',
-  'alerts.overview.paused.description':
-    'Activa las alertas para reanudar la monitorizacion y desbloquear las pestañas de configuracion',
-  'alerts.overview.paused.title': 'Las alertas estan pausadas',
+  'alerts.overview.paused.title': 'Las alertas están pausadas',
   'alerts.overview.section.activeAlerts': 'Alertas activas',
-  'alerts.overview.summary.warning': '{count} de aviso',
-  'alerts.overview.summary.critical': '{count} críticas',
+  'alerts.overview.summary.warning': 'Avisos: {count}',
+  'alerts.overview.summary.critical': 'Críticas: {count}',
   'alerts.delivery.paused.title': 'Las notificaciones están en pausa',
   'alerts.delivery.paused.action': 'Activar el envío',
   'alerts.delivery.paused.setupLink': 'Configurar adónde van las alertas',
-  'alerts.delivery.paused.reason.detectionOff':
-    'Las alertas están desactivadas en la configuración de alertas.',
   'alerts.delivery.paused.reason.snoozed': 'El envío de notificaciones está pospuesto.',
-  'alerts.delivery.paused.reason.notActivated': 'El envío de notificaciones está desactivado.',
-  'alerts.delivery.paused.consequence.destinations':
-    'Pulse sigue detectando alertas, pero ninguna se enviará a los destinos de abajo. Los mensajes de prueba omiten la pausa, así que una prueba correcta no significa que las alertas reales lleguen.',
-  'alerts.delivery.paused.consequence.destinationsDetectionOff':
-    'Mientras las alertas estén desactivadas, Pulse no genera alertas nuevas y ninguna se enviará a los destinos de abajo. Los mensajes de prueba omiten la pausa, así que una prueba correcta no significa que las alertas reales lleguen.',
-  'alerts.delivery.paused.consequence.overview':
-    'Pulse sigue detectando las alertas de abajo, pero nadie recibe avisos sobre ellas.',
-  'alerts.delivery.paused.consequence.overviewDetectionOff':
-    'Mientras las alertas estén desactivadas, Pulse no genera alertas nuevas y nadie recibe avisos.',
+  'alerts.delivery.paused.detectionOn': 'Pulse sigue detectando alertas.',
+  'alerts.delivery.paused.detectionOff': 'La detección de alertas está desactivada.',
+  'alerts.delivery.paused.testsOnly': 'Solo se envían mensajes de prueba.',
+  'alerts.delivery.paused.testSent': 'Prueba enviada, envío en pausa',
+  'alerts.delivery.test.dismiss': 'Cerrar',
+  'alerts.delivery.test.dismissResult': 'Cerrar el resultado de la prueba',
+  'alerts.delivery.test.dismissFor': 'Cerrar el resultado de la prueba de {destination}',
+  'alerts.delivery.paused.testAction':
+    'Selecciona «Activar el envío» en la parte superior de la página.',
+  'alerts.delivery.paused.askAdmin': 'Pide a un administrador que active el envío.',
   'alerts.overview.removeDockerHost.label': 'Quitar host',
   'alerts.overview.removeDockerHost.online':
     '{name} vuelve a enviar informes, así que no se ha quitado.',
@@ -121,13 +117,14 @@ export const ES_MESSAGE_OVERRIDES = {
   'alerts.overview.removeDockerHost.done': '{name} se ha quitado de Pulse',
   'alerts.overview.removeDockerHost.failed': 'No se pudo quitar el host.',
   'alerts.overview.snooze.description':
-    'Pausa las notificaciones y el escalado de este incidente. La monitorizacion continua y la resolucion se sigue detectando.',
+    'Pausa las notificaciones y el escalado de este incidente. La monitorización continúa y la resolución se sigue detectando.',
   'alerts.overview.snooze.option.eightHours': 'Durante 8 horas',
   'alerts.overview.snooze.option.oneHour': 'Durante 1 hora',
-  'alerts.overview.snooze.option.sevenDays': 'Durante 7 dias',
-  'alerts.overview.snooze.option.tomorrowMorning': 'Hasta manana a las 9:00',
+  'alerts.overview.snooze.option.sevenDays': 'Durante 7 días',
+  'alerts.overview.snooze.option.tomorrowMorning': 'Hasta mañana a las 9:00',
   'alerts.overview.snooze.option.twoHours': 'Durante 2 horas',
   'alerts.overview.snooze.title': 'Posponer esta alerta',
+  'alerts.overview.snoozedBadge': 'Pospuesta',
   'alerts.overview.snoozedUntil': 'Pospuesta hasta {until}',
   'alerts.overview.startedAt': 'Inicio: {startedAt}',
   'alerts.overview.stats.acknowledged': 'Reconocidas',
@@ -139,40 +136,34 @@ export const ES_MESSAGE_OVERRIDES = {
   'alerts.page.default.description':
     'Revisa incidentes activos, el historial de alertas, umbrales, notificaciones y programaciones.',
   'alerts.page.default.title': 'Alertas',
-  'alerts.page.destinations.description':
-    'Enruta notificaciones de alerta a destinos de email, Apprise, webhook y push móvil.',
   'alerts.page.destinations.title': 'Notificaciones',
-  'alerts.page.history.description':
-    'Busca alertas anteriores, revisa lineas de tiempo de incidentes e inspecciona la frecuencia de alertas.',
   'alerts.page.history.title': 'Historial de alertas',
-  'alerts.page.overview.description':
-    'Revisa incidentes activos y confirma la cobertura actual de alertas en los recursos monitorizados.',
   'alerts.page.overview.title': 'Resumen de alertas',
   'alerts.page.schedule.description':
-    'Define horas de silencio, agrupacion, enfriamiento, recuperacion y escalado para la entrega de alertas.',
-  'alerts.page.schedule.title': 'Programacion de entregas',
+    'Define horas de silencio, agrupación, enfriamiento, recuperación y escalado para la entrega de alertas.',
+  'alerts.page.schedule.title': 'Programación de entregas',
   'alerts.page.thresholds.description':
-    'Ajusta umbrales y excepciones especificas para infraestructura, cargas e integraciones.',
+    'Ajusta umbrales y excepciones específicas para infraestructura, cargas e integraciones.',
   'alerts.page.thresholds.title': 'Umbrales de alerta',
   'alerts.tabs.disabledTitle': 'Activa las alertas para configurar este ajuste',
-  'alerts.tabs.group.configuration': 'Configuracion',
+  'alerts.tabs.group.configuration': 'Configuración',
   'alerts.tabs.group.status': 'Estado',
   'alerts.tabs.destinations': 'Notificaciones',
   'alerts.tabs.actions': 'Acciones',
   'alerts.tabs.history': 'Historial',
   'alerts.tabs.overview': 'Resumen',
-  'alerts.tabs.schedule': 'Programacion',
+  'alerts.tabs.schedule': 'Programación',
   'alerts.tabs.thresholds': 'Umbrales',
   'alerts.timeline.acknowledged': 'reconocida',
   'alerts.timeline.closedAt': 'cerrado {closedAt}',
-  'alerts.timeline.empty': 'Aun no hay eventos en la linea de tiempo.',
-  'alerts.timeline.failure': 'No se pudo cargar la linea de tiempo.',
+  'alerts.timeline.empty': 'Aún no hay eventos en la línea de tiempo.',
+  'alerts.timeline.failure': 'No se pudo cargar la línea de tiempo.',
   'alerts.timeline.filterEmpty':
-    'Ningun evento de la linea de tiempo coincide con los filtros seleccionados.',
+    'Ningún evento de la línea de tiempo coincide con los filtros seleccionados.',
   'alerts.timeline.filterLabel.compact': 'Filtros',
   'alerts.timeline.filterLabel.panel': 'Filtrar eventos:',
   'alerts.timeline.heading': 'Incidente',
-  'alerts.timeline.loading': 'Cargando linea de tiempo...',
+  'alerts.timeline.loading': 'Cargando línea de tiempo...',
   'alerts.timeline.event.alertAcknowledged': 'Reconocida',
   'alerts.timeline.event.alertFired': 'Activada',
   'alerts.timeline.event.alertResolved': 'Resuelta',
@@ -191,7 +182,7 @@ export const ES_MESSAGE_OVERRIDES = {
   'alerts.timeline.retry': 'Reintentar',
   'alerts.timeline.saveNote': 'Guardar nota',
   'alerts.timeline.savingNote': 'Guardando...',
-  'alerts.timeline.unavailable': 'No hay linea de tiempo de incidente disponible.',
+  'alerts.timeline.unavailable': 'No hay línea de tiempo de incidente disponible.',
   'runtimeHome.openingWorkspace': 'Abriendo el espacio de trabajo...',
   'setup.completion.action.addInfrastructure': 'Agregar infraestructura',
   'setup.completion.action.copyAdminToken': 'Copiar token de API de administrador',
@@ -247,6 +238,11 @@ export const ES_MESSAGE_OVERRIDES = {
     'Este servidor ejecuta la compilación Pulse Pro sin una licencia activa. Introduce la clave de activación de tu correo de compra para desbloquear las funciones Pro.',
   'setup.completion.proActivation.title': 'Activar Pulse Pro',
   'setup.completion.resource.unknownName': 'Desconocido',
+  'setup.completion.simple.title': 'Tu cuenta está lista',
+  'setup.completion.simple.description':
+    'Guarda estos datos de acceso y después elige qué debe monitorizar Pulse.',
+  'setup.completion.simple.credentials': 'Pulse muestra la contraseña y el token solo una vez.',
+  'setup.completion.simple.action': 'Elegir qué monitorizar',
   'setup.completion.sourceOptions.agent.description':
     'Ejecuta el instalador en un equipo Linux, Windows o macOS. El agente informa de la telemetría del equipo. Las temperaturas, SMART, Docker y Kubernetes dependen de la compatibilidad del equipo y la configuración.',
   'setup.completion.sourceOptions.agent.title': 'Pulse Agent',
@@ -342,6 +338,24 @@ export const ES_MESSAGE_OVERRIDES = {
   'setup.welcome.hero.stepsThen': 'luego',
   'setup.welcome.hero.title': 'Bienvenido a Pulse',
   'setup.welcome.placeholder.bootstrapToken': 'Pega tu token de bootstrap',
+  'setup.welcome.simple.intro': 'Primero, demuestra que este servidor es tuyo.',
+  'setup.welcome.simple.choose': '¿Cómo está instalado Pulse?',
+  'setup.welcome.simple.direct': 'En el servidor',
+  'setup.welcome.simple.console': 'App de contenedor',
+  'setup.welcome.simple.run':
+    'Ejecuta este comando. Muestra un código de configuración después de «Token:». Pégalo abajo.',
+  'setup.welcome.simple.code': 'Código de configuración',
+  'setup.welcome.simple.verify': 'Continuar',
+  'setup.welcome.simple.verifying': 'Comprobando...',
+  'setup.welcome.simple.missing': 'Pega primero el código de configuración.',
+  'setup.welcome.simple.invalid':
+    'Ese código no ha funcionado. Ejecuta el comando otra vez y copia todo lo que sigue a «Token:».',
+  'setup.welcome.simple.snapshot':
+    'Eso es el contenido de un archivo, no el código. Ejecuta el comando de arriba y copia lo que sigue a «Token:».',
+  'setup.welcome.simple.unavailable':
+    'Pulse no pudo comprobar el código. Asegúrate de que Pulse esté en ejecución, recarga la página e inténtalo de nuevo.',
+  'setup.welcome.simple.usage':
+    'Pulse envía un pequeño resumen de uso una vez al día. Puedes desactivarlo en Ajustes.',
   'setup.welcome.success.commandCopied': 'Comando copiado al portapapeles',
   'setup.welcome.telemetryNotice.detailsLink': 'Detalles completos',
   'setup.welcome.tokenHelp.afterVerify':
@@ -363,12 +377,14 @@ export const ES_MESSAGE_OVERRIDES = {
     'Controla cómo aparecen las acciones de actualización de {sourceLabel} en Pulse.',
   'settings.general.docker.section.title': 'Actualizaciones de {sourceLabel}',
   'settings.general.docker.toggle.description':
-    'Cuando está activado, las acciones "Update" de {sourceLabel} se ocultan en Pulse. La detección de actualizaciones sigue ejecutándose, por lo que las actualizaciones disponibles siguen visibles.',
+    'Oculta las acciones "Update" de {sourceLabel}. Las actualizaciones disponibles siguen visibles.',
   'settings.general.docker.toggle.title': 'Ocultar botones de actualización',
   'settings.general.guestDocker.section.title': 'Docker en LXCs de Proxmox',
   'settings.general.guestDocker.section.description':
     'Descubre contenedores Docker dentro de invitados LXC de Proxmox sin instalar un agente en cada invitado.',
   'settings.general.guestDocker.toggle.title': 'Descubrir Docker en invitados LXC',
+  'settings.general.guestDocker.toggle.summary':
+    'Solo lista los contenedores y su uso. Pulse revisa cada invitado con pct exec mediante el agente del nodo.',
   'settings.general.guestDocker.toggle.description':
     'Cuando está activado, Pulse ejecuta comprobaciones acotadas con pct exec a través de los agentes de nodo Proxmox conectados para encontrar Docker dentro de los invitados LXC y listar sus contenedores. Los invitados que ya informan mediante su propio agente se omiten, y Pulse solo recopila la lista de contenedores y sus estadísticas de uso — sin detalles de inspect, entorno, montajes, comandos ni procesos.',
   'settings.general.guestDocker.requirements':
@@ -382,7 +398,7 @@ export const ES_MESSAGE_OVERRIDES = {
     'Introduce segundos ({min}-{max}). Se aplica a todos los clusters.',
   'settings.general.monitoringCadence.custom.title': 'Intervalo de sondeo personalizado',
   'settings.general.monitoringCadence.description':
-    'Los intervalos más cortos ofrecen actualizaciones casi en tiempo real a costa de mayor uso de API y CPU en cada nodo. Usa un intervalo más largo para reducir la carga en clusters ocupados.',
+    'Los intervalos más cortos usan más API y CPU en cada nodo.',
   'settings.general.monitoringCadence.duration.minute': '{count} minuto',
   'settings.general.monitoringCadence.duration.minutes': '{count} minutos',
   'settings.general.monitoringCadence.duration.underMinute': 'menos de un minuto',
@@ -396,6 +412,8 @@ export const ES_MESSAGE_OVERRIDES = {
   'settings.general.monitoringCadence.section.description':
     'Controla con qué frecuencia Pulse sondea nodos de Proxmox VE.',
   'settings.general.monitoringCadence.section.title': 'Cadencia de supervisión',
+  'settings.general.telemetry.summary':
+    'Pulse envía un resumen de uso al iniciar, una vez al día y tras un fallo: un ID de instalación rotativo, versión, plataforma, conteos y uso de funciones, conservados hasta 90 días. Nunca incluye nombres, direcciones ni credenciales. Desactívalo con este interruptor.',
   'settings.general.telemetry.description':
     'Ayuda a mejorar Pulse compartiendo un resumen de uso al iniciar y una vez al día. Un fallo de inicio o en tiempo de ejecución también puede enviar un único resumen inmediato de fallo mientras la telemetría esté activada. Vista previa del payload muestra los campos que Pulse enviaría (con un ID de instalación ilustrativo cuando no hay un ID de instalación válido y no caducado disponible): un ID de instalación seudónimo rotativo, identidad de versión normalizada, plataforma de ejecución, categorías generales de método de despliegue y ciclo de vida, conteos agregados de recursos y resultados, flags generales de funciones, contadores sin contenido de uso de Patrol, Assistant y API de capacidades, y cuatro conteos de adopción del historial de cargas de trabajo deduplicados por sesión. Nunca incluye hostnames, credenciales, identificadores de infraestructura, URLs, rutas, configuración regional, eventos del navegador, datos de clickstream, prompts, mensajes de chat, texto de comandos, salida de acciones, valores de tokens, nombres, direcciones de email ni direcciones IP. Nunca se vende, se comparte con nadie ni se usa para publicidad, y no está vinculado a una cuenta o licencia de Pulse. Las filas de telemetría se conservan hasta 90 días, y las direcciones IP de las solicitudes se usan solo transitoriamente para rate limiting y no se guardan en filas de telemetría.',
   'settings.general.temperature.description': 'Muestra temperaturas en Celsius o Fahrenheit.',
@@ -474,11 +492,11 @@ export const ES_MESSAGE_OVERRIDES = {
     'Conecta Claude Code, Codex y otros clientes MCP con las herramientas gobernadas de Pulse.',
   'settings.header.systemAiAgents.title': 'Agentes externos',
   'settings.header.systemAiPatrol.description':
-    'Configura cuando se ejecuta Patrol, que lo inicia y que modelo usa.',
+    'Configura cuándo se ejecuta Patrol, qué lo inicia y qué modelo usa.',
   'settings.header.systemAiPatrol.title': 'Patrol',
   'settings.header.systemBilling.description':
     'Plan, licencia y modo de Patrol para esta instancia.',
-  'settings.header.systemBilling.title': 'Planes y facturacion',
+  'settings.header.systemBilling.title': 'Planes y facturación',
   'settings.header.systemGeneral.description':
     'Administra apariencia, diseño y cadencia predeterminada de supervisión.',
   'settings.header.systemGeneral.title': 'General',
@@ -489,7 +507,7 @@ export const ES_MESSAGE_OVERRIDES = {
     'Administra sondeos de copias/snapshots y flujos de exportación e importación de configuración.',
   'settings.header.systemRecovery.title': 'Recuperación',
   'settings.header.systemCloudCompanion.description':
-    'Configura alertas externas de caida y acceso remoto desde el navegador sin abrir puertos.',
+    'Configura alertas externas de caída y acceso remoto desde el navegador sin abrir puertos.',
   'settings.header.systemCloudCompanion.title': 'Cloud Companion',
   'settings.header.systemRelay.description':
     'Conecta los dispositivos Pulse Mobile emparejados con esta instancia. Pulse Mobile se retirará el 31 de marzo de 2027 y los teléfonos emparejados seguirán funcionando hasta entonces.',
@@ -501,7 +519,7 @@ export const ES_MESSAGE_OVERRIDES = {
     'Ejecuta comprobaciones de salud, valida conectividad y exporta snapshots de resolución de problemas.',
   'settings.header.supportDiagnostics.title': 'Diagnóstico y salud',
   'settings.header.supportLogs.description':
-    'Inspecciona el flujo de logs de Pulse en vivo y descarga el búfer capturado para soporte.',
+    'Consulta en vivo lo que Pulse registra y descarga un paquete de soporte.',
   'settings.header.supportLogs.title': 'Logs del sistema',
   'settings.header.supportReporting.description':
     'Exporta datos de inventario y genera informes de rendimiento.',
@@ -529,7 +547,7 @@ export const ES_MESSAGE_OVERRIDES = {
   'settings.nav.item.organizationAccess': 'Acceso',
   'settings.nav.item.organizationOverview': 'Resumen',
   'settings.nav.item.patrol': 'Patrol',
-  'settings.nav.item.plans': 'Planes y facturacion',
+  'settings.nav.item.plans': 'Planes y facturación',
   'settings.nav.item.providerModels': 'Proveedores y modelos',
   'settings.nav.item.recovery': 'Recuperación',
   'settings.nav.item.cloudCompanion': 'Cloud Companion',
@@ -556,6 +574,8 @@ export const ES_MESSAGE_OVERRIDES = {
   'settings.shell.saveChangesLabel': 'Guardar cambios',
   'settings.shell.searchEmpty': 'No se encontraron ajustes para "{query}"',
   'settings.shell.searchPlaceholder': 'Buscar ajustes...',
+  'settings.shell.showAll': 'Mostrar todos los ajustes',
+  'settings.shell.showFewer': 'Mostrar menos ajustes',
   'settings.shell.unsavedDescription': 'Tus cambios se perderán si sales.',
   'settings.shell.unsavedTitle': 'Cambios sin guardar',
 } as const satisfies Partial<I18nCatalog>;

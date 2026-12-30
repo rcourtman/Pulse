@@ -5,6 +5,10 @@ import { eventBus } from '@/stores/events';
 import { clearAuth, getOrgID, setApiToken, setOrgID } from '@/utils/apiClient';
 import { ProxmoxBackupJobsSection } from '../ProxmoxBackupJobsCard';
 
+// The feature switch loads the licence store, which reads again on every
+// organization change. Only the backup job reads belong to this test.
+vi.mock('@/utils/featureReleases', () => ({ isFeatureAvailable: () => false }));
+
 // The query, parser, apiClient and consuming card remain real. All responses
 // and identities are synthetic; this does not exercise a guest or restore.
 const fetchMock = vi.fn<typeof fetch>();

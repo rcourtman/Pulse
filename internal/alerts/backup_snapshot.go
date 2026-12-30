@@ -3,10 +3,12 @@ package alerts
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	alertconfig "github.com/rcourtman/pulse-go-rewrite/internal/alerts/config"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/proxmoxidentity"
@@ -64,6 +66,9 @@ func mergeSnapshotOverride(defaults SnapshotAlertConfig, override SnapshotAlertC
 // always win for those regardless of what a stale override carries.
 func mergeBackupOverride(defaults BackupAlertConfig, override BackupAlertConfig) BackupAlertConfig {
 	merged := override
+	if override.InheritEnabled {
+		merged.Enabled = defaults.Enabled
+	}
 	if merged.WarningDays <= 0 {
 		merged.WarningDays = defaults.WarningDays
 	}
@@ -355,6 +360,7 @@ func (m *Manager) CheckSnapshotsForInstance(instanceName string, snapshots []mod
 	m.mu.RUnlock()
 
 	if !enabled {
+		m.interruptAllRunsWhileDisabled()
 		return
 	}
 
@@ -362,7 +368,186 @@ func (m *Manager) CheckSnapshotsForInstance(instanceName string, snapshots []mod
 		m.clearSnapshotAlertsForInstance(instanceName)
 		return
 	}
+	m.evaluateSnapshots(instanceName, snapshots, guestsByKey, snapshotCfg, nil)
+}
 
+// BackupAlertPreviewDraft carries unsaved backup and snapshot alert settings to
+// preview. Omitted optional fields keep the currently saved alert configuration.
+type BackupAlertPreviewDraft struct {
+	BackupDefaults       BackupAlertConfig          `json:"backupDefaults"`
+	SnapshotDefaults     SnapshotAlertConfig        `json:"snapshotDefaults"`
+	Overrides            map[string]ThresholdConfig `json:"overrides,omitempty"`
+	IgnoredGuestPrefixes *[]string                  `json:"ignoredGuestPrefixes,omitempty"`
+	GuestTagWhitelist    *[]string                  `json:"guestTagWhitelist,omitempty"`
+	GuestTagBlacklist    *[]string                  `json:"guestTagBlacklist,omitempty"`
+}
+
+type recoveryPreviewCandidate struct {
+	stateID   string
+	alertType string
+	spec      alertspecs.ResourceAlertSpec
+	evidence  alertspecs.AlertEvidence
+	node      string
+	instance  string
+}
+
+type recoveryEvalOptions struct {
+	draft   *BackupAlertPreviewDraft
+	preview func(candidate recoveryPreviewCandidate)
+}
+
+func normalizedPreviewBackupConfig(defaults BackupAlertConfig) BackupAlertConfig {
+	cfg := AlertConfig{BackupDefaults: defaults}
+	alertconfig.NormalizeBackupDefaults(&cfg)
+	return cfg.BackupDefaults
+}
+
+func normalizedPreviewSnapshotConfig(defaults SnapshotAlertConfig) SnapshotAlertConfig {
+	cfg := AlertConfig{SnapshotDefaults: defaults}
+	alertconfig.NormalizeSnapshotDefaults(&cfg)
+	return cfg.SnapshotDefaults
+}
+
+func (m *Manager) effectivePreviewOverridesNoLock(draft BackupAlertPreviewDraft) map[string]ThresholdConfig {
+	if draft.Overrides != nil {
+		return draft.Overrides
+	}
+	return m.config.Overrides
+}
+
+func hasEffectiveBackupThresholds(defaults BackupAlertConfig, overrides map[string]ThresholdConfig) bool {
+	if defaults.WarningDays > 0 || defaults.CriticalDays > 0 {
+		return true
+	}
+	for _, override := range overrides {
+		if override.Disabled || override.Backup == nil {
+			continue
+		}
+		if (override.Backup.WarningDays > 0 || override.Backup.CriticalDays > 0) &&
+			(override.Backup.Enabled || (override.Backup.InheritEnabled && defaults.Enabled)) {
+			return true
+		}
+	}
+	return false
+}
+
+// PreviewAlertsEnabled reports whether saving draft would evaluate backup
+// and/or snapshot alerts under the current global switch and effective overrides.
+func (m *Manager) PreviewAlertsEnabled(draft BackupAlertPreviewDraft) (backupsEnabled, snapshotsEnabled bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if !m.config.Enabled {
+		return false, false
+	}
+	previewCfg := AlertConfig{
+		BackupDefaults:   normalizedPreviewBackupConfig(draft.BackupDefaults),
+		SnapshotDefaults: normalizedPreviewSnapshotConfig(draft.SnapshotDefaults),
+		Overrides:        m.effectivePreviewOverridesNoLock(draft),
+	}
+	backupsEnabled = previewCfg.BackupAlertsEnabled() &&
+		hasEffectiveBackupThresholds(previewCfg.BackupDefaults, previewCfg.Overrides)
+	snapshotsEnabled = previewCfg.SnapshotAlertsEnabled()
+	return backupsEnabled, snapshotsEnabled
+}
+
+// PreviewSnapshotAlerts counts the snapshot alerts that saving defaults would
+// raise straight away, across all instances. It changes nothing.
+func (m *Manager) PreviewSnapshotAlerts(defaults SnapshotAlertConfig, snapshots []models.GuestSnapshot, guestsByKey map[string]GuestLookup) int {
+	return m.PreviewSnapshotAlertsDraft(BackupAlertPreviewDraft{SnapshotDefaults: defaults}, snapshots, guestsByKey)
+}
+
+// PreviewSnapshotAlertsDraft counts the snapshot alerts that saving draft would
+// raise straight away, across all instances, honoring active maintenance and
+// operator suppression without mutating alert state.
+func (m *Manager) PreviewSnapshotAlertsDraft(draft BackupAlertPreviewDraft, snapshots []models.GuestSnapshot, guestsByKey map[string]GuestLookup) int {
+	_, snapshotsEnabled := m.PreviewAlertsEnabled(draft)
+	if !snapshotsEnabled {
+		return 0
+	}
+	count := 0
+	m.evaluateSnapshots("", snapshots, guestsByKey, normalizedPreviewSnapshotConfig(draft.SnapshotDefaults), &recoveryEvalOptions{
+		draft:   &draft,
+		preview: m.countUnopenedPreview(&count),
+	})
+	return count
+}
+
+// countUnopenedPreview counts preview candidates that live canonical evaluation
+// would open right now (unopened, not migrated, valid/matched, and not held by
+// active maintenance windows or operator monitoring policy).
+func (m *Manager) countUnopenedPreview(count *int) func(candidate recoveryPreviewCandidate) {
+	seen := make(map[string]struct{})
+	return func(candidate recoveryPreviewCandidate) {
+		if _, duplicate := seen[candidate.stateID]; duplicate {
+			return
+		}
+		if candidate.spec.Disabled {
+			return
+		}
+		if err := candidate.spec.Validate(); err != nil {
+			return
+		}
+		if err := alertspecs.ValidateEvidence(candidate.spec.Kind, candidate.evidence); err != nil {
+			return
+		}
+		if matched, _, _ := alertspecs.Match(candidate.spec, candidate.evidence); !matched {
+			return
+		}
+		observedAt := candidate.evidence.ObservedAt
+		if observedAt.IsZero() {
+			observedAt = time.Now()
+		}
+
+		m.mu.RLock()
+		defer m.mu.RUnlock()
+		if m.dockerContainerResourceMutedNoLock(candidate.spec.ResourceID) {
+			return
+		}
+		if _, open := m.getActiveAlertNoLock(candidate.stateID); open {
+			return
+		}
+		if m.hasMigratedGuestAlertNoLock(candidate.stateID, candidate.spec.ID, candidate.spec.ResourceID, string(candidate.spec.ResourceType)) {
+			return
+		}
+		if required := specConfirmationsRequired(candidate.spec); required > 1 {
+			confirmations := 0
+			if m.core != nil {
+				if incident, known := m.core.Incident(candidate.spec.ResourceID, candidate.spec.ID); known {
+					confirmations = incident.Confirmations
+				}
+			}
+			if confirmations+1 < required {
+				return
+			}
+		}
+		probe := Alert{
+			ID:         candidate.stateID,
+			Type:       candidate.alertType,
+			ResourceID: candidate.spec.ResourceID,
+			Node:       candidate.node,
+			Instance:   candidate.instance,
+			Metadata: map[string]interface{}{
+				"resourceType": string(candidate.spec.ResourceType),
+			},
+		}
+		if suppressed, _ := m.operatorSuppressionForAlertNoLock(&probe, observedAt.UTC()); suppressed {
+			return
+		}
+		seen[candidate.stateID] = struct{}{}
+		*count++
+	}
+}
+
+// evaluateSnapshots finds the snapshots that are too old or too large. With
+// opts.preview set it only reports each candidate alert and touches no state.
+func (m *Manager) evaluateSnapshots(instanceName string, snapshots []models.GuestSnapshot, guestsByKey map[string]GuestLookup, snapshotCfg SnapshotAlertConfig, opts *recoveryEvalOptions) {
+	isPreview := opts != nil && opts.preview != nil
+	var draft *BackupAlertPreviewDraft
+	var draftOverrides map[string]ThresholdConfig
+	if opts != nil && opts.draft != nil {
+		draft = opts.draft
+		draftOverrides = draft.Overrides
+	}
 	now := time.Now()
 	validAlerts := make(map[string]struct{})
 
@@ -396,16 +581,19 @@ func (m *Manager) CheckSnapshotsForInstance(instanceName string, snapshots []mod
 		}
 		guestContext := guestSnapshotFromLookup(lookup, "")
 		guestName := guestContext.Name
-		policy := m.resolveGuestAlertPolicy(guestContext)
+		m.mu.RLock()
+		policy := m.resolveGuestAlertPolicyWithDraftNoLock(guestContext, draft)
+		var gh ThresholdConfig
+		if policy.SuppressionReason == "" {
+			gh = m.getGuestThresholdsWithOverrides(guestContext, resourceID, draftOverrides)
+		}
+		m.mu.RUnlock()
 		if policy.SuppressionReason != "" {
-			if cleared := m.suppressGuestAlerts(resourceID); cleared {
+			if !isPreview && m.suppressGuestAlerts(resourceID) {
 				m.saveActiveAlertsAsync(policy.SuppressionReason)
 			}
 			continue
 		}
-		m.mu.RLock()
-		gh := m.getGuestThresholds(guestContext, resourceID)
-		m.mu.RUnlock()
 
 		if gh.Disabled {
 			continue
@@ -587,19 +775,32 @@ func (m *Manager) CheckSnapshotsForInstance(instanceName string, snapshots []mod
 				Msg("Skipping invalid canonical snapshot posture spec")
 			continue
 		}
-		validAlerts[canonicalTrackingKeyForSpec(spec, alertID)] = struct{}{}
+		stateID := canonicalTrackingKeyForSpec(spec, alertID)
+		evidence := alertspecs.AlertEvidence{
+			ObservedAt: now,
+			PostureThreshold: &alertspecs.PostureThresholdEvidence{
+				AgeMetric:  ageMetric,
+				AgeValue:   ageDays,
+				SizeMetric: sizeMetric,
+				SizeValue:  sizeValue,
+			},
+		}
+		if isPreview {
+			opts.preview(recoveryPreviewCandidate{
+				stateID:   stateID,
+				alertType: "snapshot-age",
+				spec:      spec,
+				evidence:  evidence,
+				node:      snapshot.Node,
+				instance:  snapshot.Instance,
+			})
+			continue
+		}
+		validAlerts[stateID] = struct{}{}
 
 		result, _ := m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
-			Spec: spec,
-			Evidence: alertspecs.AlertEvidence{
-				ObservedAt: now,
-				PostureThreshold: &alertspecs.PostureThresholdEvidence{
-					AgeMetric:  ageMetric,
-					AgeValue:   ageDays,
-					SizeMetric: sizeMetric,
-					SizeValue:  sizeValue,
-				},
-			},
+			Spec:              spec,
+			Evidence:          evidence,
 			AlertID:           alertID,
 			AlertType:         "snapshot-age",
 			ResourceID:        spec.ResourceID,
@@ -623,7 +824,9 @@ func (m *Manager) CheckSnapshotsForInstance(instanceName string, snapshots []mod
 		}
 	}
 
-	m.clearUnretainedRecoveryAlerts("snapshot-age", instanceName, validAlerts)
+	if !isPreview {
+		m.clearUnretainedRecoveryAlerts("snapshot-age", instanceName, validAlerts)
+	}
 }
 
 // CheckBackups evaluates storage, PBS, and PMG backups for age-based alerts.
@@ -635,6 +838,15 @@ func (m *Manager) CheckBackups(
 	m.CheckBackupsWithInventory(rollups, guestsByKey, guestsByVMID, nil)
 }
 
+// EvaluatesBackupAge reports whether any guest has a backup age to check,
+// from the defaults or from its own override.
+func (m *Manager) EvaluatesBackupAge() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.config.Enabled && m.config.BackupAlertsEnabled() &&
+		hasEffectiveBackupThresholds(m.config.BackupDefaults, m.config.Overrides)
+}
+
 // CheckBackupsWithInventory evaluates backup rollups with optional monitoring
 // inventory readiness for orphan detection.
 func (m *Manager) CheckBackupsWithInventory(
@@ -644,23 +856,91 @@ func (m *Manager) CheckBackupsWithInventory(
 	inventoryScope *BackupInventoryScope,
 ) {
 	m.mu.RLock()
-	enabled := m.config.Enabled && m.config.BackupAlertsEnabled()
+	enabled := m.config.Enabled
+	backupAlertsEnabled := m.config.BackupAlertsEnabled() &&
+		hasEffectiveBackupThresholds(m.config.BackupDefaults, m.config.Overrides)
 	backupCfg := m.config.BackupDefaults
 	m.mu.RUnlock()
 
+	if !enabled {
+		m.interruptAllRunsWhileDisabled()
+		return
+	}
+	if !backupAlertsEnabled {
+		m.clearBackupAlerts()
+		return
+	}
+	m.evaluateBackups(rollups, guestsByKey, guestsByVMID, inventoryScope, backupCfg, nil)
+}
+
+// PreviewBackupAlerts counts the backup-age alerts that saving defaults would
+// raise straight away: backups that are already too old and have no alert yet.
+// It changes nothing. Overrides count as they are saved now.
+func (m *Manager) PreviewBackupAlerts(
+	defaults BackupAlertConfig,
+	rollups []recovery.ProtectionRollup,
+	guestsByKey map[string]GuestLookup,
+	guestsByVMID map[string][]GuestLookup,
+	inventoryScope *BackupInventoryScope,
+) int {
+	return m.PreviewBackupAlertsDraft(
+		BackupAlertPreviewDraft{BackupDefaults: defaults},
+		rollups,
+		guestsByKey,
+		guestsByVMID,
+		inventoryScope,
+	)
+}
+
+// PreviewBackupAlertsDraft counts the backup-age alerts that saving draft would
+// raise straight away, honoring active maintenance, operator suppression, and
+// optional draft overrides/exclusions without mutating alert state.
+func (m *Manager) PreviewBackupAlertsDraft(
+	draft BackupAlertPreviewDraft,
+	rollups []recovery.ProtectionRollup,
+	guestsByKey map[string]GuestLookup,
+	guestsByVMID map[string][]GuestLookup,
+	inventoryScope *BackupInventoryScope,
+) int {
+	backupsEnabled, _ := m.PreviewAlertsEnabled(draft)
+	if !backupsEnabled {
+		return 0
+	}
+	count := 0
+	m.evaluateBackups(
+		rollups,
+		guestsByKey,
+		guestsByVMID,
+		inventoryScope,
+		normalizedPreviewBackupConfig(draft.BackupDefaults),
+		&recoveryEvalOptions{
+			draft:   &draft,
+			preview: m.countUnopenedPreview(&count),
+		},
+	)
+	return count
+}
+
+// evaluateBackups finds the backups that are too old. With opts.preview set it
+// only reports each candidate alert and touches no state.
+func (m *Manager) evaluateBackups(
+	rollups []recovery.ProtectionRollup,
+	guestsByKey map[string]GuestLookup,
+	guestsByVMID map[string][]GuestLookup,
+	inventoryScope *BackupInventoryScope,
+	backupCfg BackupAlertConfig,
+	opts *recoveryEvalOptions,
+) {
+	isPreview := opts != nil && opts.preview != nil
+	var draft *BackupAlertPreviewDraft
+	var draftOverrides map[string]ThresholdConfig
+	if opts != nil && opts.draft != nil {
+		draft = opts.draft
+		draftOverrides = draft.Overrides
+	}
 	if backupCfg.AlertOrphaned == nil {
 		alertOrphaned := true
 		backupCfg.AlertOrphaned = &alertOrphaned
-	}
-
-	if !enabled {
-		m.clearBackupAlerts()
-		return
-	}
-
-	if backupCfg.WarningDays <= 0 && backupCfg.CriticalDays <= 0 {
-		m.clearBackupAlerts()
-		return
 	}
 
 	now := time.Now()
@@ -690,11 +970,11 @@ func (m *Manager) CheckBackupsWithInventory(
 		providers := append([]recovery.Provider(nil), rollup.Providers...)
 
 		source := "Recovery"
-		if slicesContainsProvider(providers, recovery.ProviderProxmoxPMG) {
+		if slices.Contains(providers, recovery.ProviderProxmoxPMG) {
 			source = "PMG"
-		} else if slicesContainsProvider(providers, recovery.ProviderProxmoxPBS) {
+		} else if slices.Contains(providers, recovery.ProviderProxmoxPBS) {
 			source = "PBS"
-		} else if slicesContainsProvider(providers, recovery.ProviderProxmoxPVE) {
+		} else if slices.Contains(providers, recovery.ProviderProxmoxPVE) {
 			source = "PVE"
 		}
 
@@ -847,7 +1127,9 @@ func (m *Manager) CheckBackupsWithInventory(
 	}
 
 	if len(records) == 0 {
-		m.clearBackupAlerts()
+		if !isPreview {
+			m.clearBackupAlerts()
+		}
 		return
 	}
 
@@ -872,16 +1154,19 @@ func (m *Manager) CheckBackupsWithInventory(
 			guestResourceID = guestContext.ID
 		}
 		if guestResourceID != "" {
-			policy := m.resolveGuestAlertPolicy(guestContext)
+			m.mu.RLock()
+			policy := m.resolveGuestAlertPolicyWithDraftNoLock(guestContext, draft)
+			var gh ThresholdConfig
+			if policy.SuppressionReason == "" {
+				gh = m.getGuestThresholdsWithOverrides(guestContext, guestResourceID, draftOverrides)
+			}
+			m.mu.RUnlock()
 			if policy.SuppressionReason != "" {
-				if cleared := m.suppressGuestAlerts(guestResourceID); cleared {
+				if !isPreview && m.suppressGuestAlerts(guestResourceID) {
 					m.saveActiveAlertsAsync(policy.SuppressionReason)
 				}
 				continue
 			}
-			m.mu.RLock()
-			gh := m.getGuestThresholds(guestContext, guestResourceID)
-			m.mu.RUnlock()
 			if gh.Disabled {
 				continue
 			}
@@ -896,23 +1181,26 @@ func (m *Manager) CheckBackupsWithInventory(
 		if backupIgnoreVMID(record.vmID, currentBackupCfg.IgnoreVMIDs) {
 			continue
 		}
+		preserve := false
 		if record.vmID != "" && record.lookup.ResourceID == "" {
 			if backupMatchesKnownPVETemplate(inventoryScope, *record) {
 				continue
 			}
 			if !backupOrphanInventoryReady(inventoryScope, *record) {
-				continue
-			}
-			if currentBackupCfg.AlertOrphaned != nil && !*currentBackupCfg.AlertOrphaned {
+				preserve = true
+			} else if currentBackupCfg.AlertOrphaned != nil && !*currentBackupCfg.AlertOrphaned {
 				continue
 			}
 		}
 
-		if !currentBackupCfg.Enabled {
+		if !preserve && !currentBackupCfg.Enabled {
 			continue
 		}
 
-		if !observedBackupTime(record.lastTime, now) {
+		if preserve || !observedBackupTime(record.lastTime, now) {
+			if isPreview {
+				continue
+			}
 			// Preserve only this subject's occurrence and last trusted evidence.
 			// Policy exclusions above still clear normally; disappearance from
 			// the supplied inventory remains authoritative removal below.
@@ -1023,17 +1311,30 @@ func (m *Manager) CheckBackupsWithInventory(
 				Msg("Skipping invalid canonical backup posture spec")
 			continue
 		}
-		validAlerts[canonicalTrackingKeyForSpec(spec, alertID)] = struct{}{}
+		stateID := canonicalTrackingKeyForSpec(spec, alertID)
+		evidence := alertspecs.AlertEvidence{
+			ObservedAt: now,
+			PostureThreshold: &alertspecs.PostureThresholdEvidence{
+				AgeMetric: "backup-age-days",
+				AgeValue:  ageDays,
+			},
+		}
+		if isPreview {
+			opts.preview(recoveryPreviewCandidate{
+				stateID:   stateID,
+				alertType: "backup-age",
+				spec:      spec,
+				evidence:  evidence,
+				node:      node,
+				instance:  instance,
+			})
+			continue
+		}
+		validAlerts[stateID] = struct{}{}
 
 		result, _ := m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
-			Spec: spec,
-			Evidence: alertspecs.AlertEvidence{
-				ObservedAt: now,
-				PostureThreshold: &alertspecs.PostureThresholdEvidence{
-					AgeMetric: "backup-age-days",
-					AgeValue:  ageDays,
-				},
-			},
+			Spec:              spec,
+			Evidence:          evidence,
 			AlertID:           alertID,
 			AlertType:         "backup-age",
 			ResourceID:        spec.ResourceID,
@@ -1057,16 +1358,9 @@ func (m *Manager) CheckBackupsWithInventory(
 		}
 	}
 
-	m.clearUnretainedRecoveryAlerts("backup-age", "", validAlerts)
-}
-
-func slicesContainsProvider(providers []recovery.Provider, target recovery.Provider) bool {
-	for _, p := range providers {
-		if p == target {
-			return true
-		}
+	if !isPreview {
+		m.clearUnretainedRecoveryAlerts("backup-age", "", validAlerts)
 	}
-	return false
 }
 
 func parseGuestID(raw string) (instance string, node string, vmid int, ok bool) {

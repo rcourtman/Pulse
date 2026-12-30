@@ -1,11 +1,10 @@
 import { A } from '@solidjs/router';
-import { For, Show, untrack, type JSX } from 'solid-js';
+import { For, Show, createUniqueId, untrack, type JSX } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { LucideIcon } from 'lucide-solid';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import { ProgressBar } from '@/components/shared/ProgressBar';
 import { StatusDot } from '@/components/shared/StatusDot';
-import { namePatrolThings } from '@/features/patrol/patrolRoundsPresentation';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { createSummaryFold } from './summaryFolds';
 import type { SummaryNeed, SummaryPool, SummaryTone, SummaryUpkeep } from './summaryModel';
@@ -73,38 +72,70 @@ export function ToneDot(props: { tone: SummaryTone }) {
   );
 }
 
+/** One outline around rows that belong together, with a line between each. */
+export const SUMMARY_PANEL_CLASS =
+  'min-w-0 overflow-hidden rounded-xl border border-border bg-surface dark:bg-slate-900/40';
+
+/** The same lines between cells side by side. The panel cuts off the outer ones. */
+export const RULED_GRID_CLASS =
+  '-mb-px -mr-px grid [&>li]:border-b [&>li]:border-r [&>li]:border-border';
+
+/** The band that names a panel, with the link that belongs to it. */
+export function PanelHeading(props: { id?: string; children: JSX.Element; action?: JSX.Element }) {
+  return (
+    <div class="flex min-h-9 items-center justify-between gap-2 border-b border-border bg-surface-alt px-3 dark:bg-slate-700/40">
+      <h2 id={props.id} class="text-sm font-semibold text-heading">
+        {props.children}
+      </h2>
+      {props.action}
+    </div>
+  );
+}
+
 /** One thing with something wrong. `lit` puts a colour behind it, for the few that are worst. */
 export function NeedRow(props: { need: SummaryNeed; when?: string; lit: boolean }) {
   const critical = () => props.need.tone === 'critical';
+  const [open, setOpen] = createSummaryFold(`issue:${untrack(() => props.need.id)}`);
   return (
     <li>
       <RowLink
         href={props.need.href}
         title={[props.need.text, ...props.need.others].join('\n')}
-        class={`grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-baseline gap-x-3 rounded-lg px-2.5 py-1.5 text-sm leading-snug ${
-          props.lit ? 'mb-1 bg-red-50 dark:bg-red-500/10' : ''
+        class={`grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 gap-y-0.5 px-3 py-2 text-sm leading-snug [overflow-wrap:anywhere] ${
+          props.lit ? 'bg-red-50 dark:bg-red-500/10' : ''
         }`}
       >
         <span class="self-center">
           <ToneDot tone={props.need.tone} />
         </span>
-        <span class="min-w-0 truncate font-medium text-heading">
+        <span class="min-w-0 font-semibold text-heading">
           {props.need.subject}
           <Show when={props.need.where}>
             <span class="font-normal text-muted"> on {props.need.where}</span>
           </Show>
         </span>
-        <span class="text-xs tabular-nums text-muted">{props.when}</span>
-        <span class="col-span-2 col-start-2 min-w-0 text-[13px] text-muted">
+        <span class="text-xs tabular-nums text-muted">{props.when ?? props.need.source}</span>
+        <span class="col-span-2 col-start-2 min-w-0 text-sm text-muted">
           <span class={`font-medium ${toneTextClass('critical')}`}>
             {critical() ? 'Critical: ' : ''}
           </span>
           {props.need.text}
-          <Show when={props.need.others.length > 0}>
-            <span> and {props.need.others.length} more</span>
-          </Show>
         </span>
       </RowLink>
+      <Show when={props.need.others.length > 0}>
+        <details
+          class="group ml-7 text-[13px] text-muted [overflow-wrap:anywhere]"
+          open={open()}
+          onToggle={(event) => setOpen(event.currentTarget.open)}
+        >
+          <summary class="flex min-h-9 cursor-pointer list-none items-center gap-1 rounded-md text-blue-700 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 [&::-webkit-details-marker]:hidden">
+            <ChevronRightIcon class="h-3 w-3 group-open:rotate-90" aria-hidden="true" />
+            {props.need.others.length} more {props.need.others.length === 1 ? 'issue' : 'issues'}
+            <span class="sr-only"> on {props.need.subject}</span>
+          </summary>
+          <For each={props.need.others}>{(other) => <p class="pb-1.5 pl-4">{other}</p>}</For>
+        </details>
+      </Show>
     </li>
   );
 }
@@ -136,10 +167,10 @@ export function PoolRow(props: { pool: SummaryPool }) {
       <RowLink
         href={props.pool.href}
         title={props.pool.note}
-        class="block min-h-10 rounded-lg px-2 py-1.5"
+        class="flex h-full min-h-10 flex-col justify-end px-3 py-2"
       >
         <span class="flex items-baseline justify-between gap-2 text-xs">
-          <span class="min-w-0 truncate text-base-content">
+          <span class="min-w-0 leading-snug text-base-content [overflow-wrap:anywhere]">
             {props.pool.name}
             <Show when={props.pool.where}>
               <span class="text-muted"> on {props.pool.where}</span>
@@ -164,21 +195,30 @@ export function PoolRow(props: { pool: SummaryPool }) {
   );
 }
 
-/** One whole subject: what it is, and how it stands. */
+/** One whole subject: what it is, how it stands, and the worst of what is not as it should be. */
 export function FactRow(props: {
   href: string | null;
   icon: LucideIcon;
   tone: SummaryTone;
   name: string;
   text: JSX.Element;
-  /** What is not as it should be, one short line each. */
+  /** What is not as it should be, one short line each, worst first. */
   exceptions?: readonly { text: string; tone: SummaryTone }[];
+  /** Fold exceptions after the first behind "N more". Defaults to true. */
+  foldExceptions?: boolean;
 }) {
+  const [open, setOpen] = createSummaryFold(`fact:${untrack(() => props.name)}`);
+  const restId = createUniqueId();
+  const fold = () => props.foldExceptions !== false;
+  const shown = () => (fold() ? (props.exceptions ?? []).slice(0, 1) : (props.exceptions ?? []));
+  const rest = () => (fold() ? (props.exceptions ?? []).slice(1) : []);
   return (
     <li>
       <RowLink
         href={props.href}
-        class="flex h-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-[13px] leading-snug"
+        class={`flex items-start gap-2.5 px-3 pt-2 text-[13px] leading-snug ${
+          rest().length > 0 ? '' : 'h-full pb-2'
+        }`}
       >
         <span
           class={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full ${FACT_LOOK[props.tone]}`}
@@ -186,10 +226,10 @@ export function FactRow(props: {
         >
           <Dynamic component={props.icon} class="h-4 w-4" />
         </span>
-        <span class="min-w-0">
-          <span class="block text-xs text-muted">{props.name} </span>
+        <span class="min-w-0 [overflow-wrap:anywhere]">
+          <span class="block text-[13px] font-medium text-heading">{props.name} </span>
           <span class="block tabular-nums text-base-content">{props.text}</span>
-          <For each={props.exceptions ?? []}>
+          <For each={shown()}>
             {(exception) => (
               <span class={`block text-xs tabular-nums ${toneTextClass(exception.tone)}`}>
                 {' '}
@@ -199,12 +239,35 @@ export function FactRow(props: {
           </For>
         </span>
       </RowLink>
+      <Show when={rest().length > 0}>
+        <div class="pl-12.5 pr-3 text-xs leading-snug">
+          <ul id={restId} class="tabular-nums" hidden={!open()}>
+            <For each={rest()}>
+              {(exception) => <li class={toneTextClass(exception.tone)}>{exception.text}</li>}
+            </For>
+          </ul>
+          <button
+            type="button"
+            class="inline-flex min-h-11 items-center gap-1 rounded-sm text-blue-700 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 sm:min-h-8"
+            aria-expanded={open()}
+            aria-controls={restId}
+            onClick={() => setOpen(!open())}
+          >
+            <ChevronRightIcon
+              class={`h-3 w-3 transition-transform ${open() ? 'rotate-90' : ''}`}
+              aria-hidden="true"
+            />
+            {open() ? 'Show less' : `${rest().length} more`}
+            <span class="sr-only"> about {props.name}</span>
+          </button>
+        </div>
+      </Show>
     </li>
   );
 }
 
 const UPKEEP_ROW =
-  'flex min-h-9 items-baseline gap-x-2 rounded-lg px-2.5 py-1.5 text-[13px] leading-snug sm:min-h-7 sm:py-1';
+  'flex min-h-10 items-baseline gap-x-2 px-3 py-2 text-sm leading-snug [overflow-wrap:anywhere] sm:min-h-9';
 
 function UpkeepThing(props: { thing: SummaryUpkeep['things'][number] }) {
   return (
@@ -220,7 +283,7 @@ function UpkeepThing(props: { thing: SummaryUpkeep['things'][number] }) {
   );
 }
 
-/** A job that can wait. The same job on several things is one line that opens. */
+/** One group of related checks. The same job on several things is one line that opens. */
 export function UpkeepRow(props: { job: SummaryUpkeep }) {
   const [open, setOpen] = createSummaryFold(`upkeep:${untrack(() => props.job.id)}`);
   return (
@@ -241,14 +304,9 @@ export function UpkeepRow(props: { job: SummaryUpkeep }) {
               class="h-3 w-3 shrink-0 self-center text-muted transition-transform group-open:rotate-90"
               aria-hidden="true"
             />
-            <span class="min-w-0 truncate">
-              <span class="font-medium text-heading">{props.job.text}</span>
-              <span class="text-muted group-open:hidden">
-                : {namePatrolThings(props.job.things.map((thing) => thing.name))}
-              </span>
-            </span>
+            <span class="min-w-0 font-medium text-heading">{props.job.text}</span>
           </summary>
-          <ul class="pb-1">
+          <ul class="divide-y divide-border border-t border-border">
             <For each={props.job.things}>
               {(thing) => (
                 <li>

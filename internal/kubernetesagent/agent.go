@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -21,7 +22,6 @@ import (
 	"github.com/IGLOU-EU/go-wildcard/v2"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenttarget"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenttls"
-	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	agentsk8s "github.com/rcourtman/pulse-go-rewrite/pkg/agents/kubernetes"
 	"github.com/rs/zerolog"
@@ -72,6 +72,11 @@ type Config struct {
 	IncludeAllPods        bool // Include all non-succeeded pods (still capped)
 	IncludeAllDeployments bool // Include all deployments, not just problem ones
 	MaxPods               int  // Max pods included in the report
+
+	// OnPrimaryReportAccepted is called each time a newly collected report is
+	// accepted by the authoritative destination. Buffered reports and observers
+	// do not count.
+	OnPrimaryReportAccepted func()
 }
 
 // TargetConfig describes one Pulse report destination. Exactly one target is
@@ -283,17 +288,6 @@ func New(cfg Config) (*Agent, error) {
 		Msg("kubernetes agent initialized")
 
 	return agent, nil
-}
-
-func normalizePulseURL(rawURL string) (string, error) {
-	parsed, err := securityutil.NormalizePulseHTTPBaseURLWithOptions(rawURL, securityutil.PulseURLValidationOptions{
-		AllowLocalNetworkHTTP: true,
-	})
-	if err != nil {
-		return "", err
-	}
-
-	return parsed.String(), nil
 }
 
 func normalizeKubernetesTargets(cfg Config) ([]TargetConfig, error) {
@@ -528,6 +522,9 @@ func (a *Agent) runOnce(ctx context.Context) {
 			continue
 		}
 		agenttarget.MarkDelivery("kubernetes", target.config.Name, kubernetesTargetRole(target.config), true)
+		if target.config.Authoritative && a.cfg.OnPrimaryReportAccepted != nil {
+			a.cfg.OnPrimaryReportAccepted()
+		}
 		a.flushTargetReports(ctx, target)
 	}
 	if len(a.targets) == 0 {
@@ -1645,84 +1642,43 @@ func explicitNamespaces(patterns []string) ([]string, bool) {
 }
 
 func comparePodKey(left, right agentsk8s.Pod) int {
-	if left.Namespace < right.Namespace {
-		return -1
+	if order := strings.Compare(left.Namespace, right.Namespace); order != 0 {
+		return order
 	}
-	if left.Namespace > right.Namespace {
-		return 1
-	}
-	if left.Name < right.Name {
-		return -1
-	}
-	if left.Name > right.Name {
-		return 1
-	}
-	return 0
+	return strings.Compare(left.Name, right.Name)
 }
 
 func insertPodSortedBounded(items []agentsk8s.Pod, pod agentsk8s.Pod, max int) []agentsk8s.Pod {
-	if max <= 0 {
-		return items
-	}
-
-	idx := sort.Search(len(items), func(i int) bool {
-		return comparePodKey(items[i], pod) >= 0
-	})
-
-	if len(items) >= max && idx >= max {
-		return items
-	}
-
-	if len(items) < max {
-		items = append(items, agentsk8s.Pod{})
-		copy(items[idx+1:], items[idx:])
-		items[idx] = pod
-		return items
-	}
-
-	copy(items[idx+1:], items[idx:max-1])
-	items[idx] = pod
-	return items
+	return insertSortedBounded(items, pod, max, comparePodKey)
 }
 
 func compareDeploymentKey(left, right agentsk8s.Deployment) int {
-	if left.Namespace < right.Namespace {
-		return -1
+	if order := strings.Compare(left.Namespace, right.Namespace); order != 0 {
+		return order
 	}
-	if left.Namespace > right.Namespace {
-		return 1
-	}
-	if left.Name < right.Name {
-		return -1
-	}
-	if left.Name > right.Name {
-		return 1
-	}
-	return 0
+	return strings.Compare(left.Name, right.Name)
 }
 
 func insertDeploymentSortedBounded(items []agentsk8s.Deployment, deployment agentsk8s.Deployment, max int) []agentsk8s.Deployment {
+	return insertSortedBounded(items, deployment, max, compareDeploymentKey)
+}
+
+func insertSortedBounded[T any](items []T, item T, max int, compare func(T, T) int) []T {
 	if max <= 0 {
 		return items
 	}
 
-	idx := sort.Search(len(items), func(i int) bool {
-		return compareDeploymentKey(items[i], deployment) >= 0
-	})
-
-	if len(items) >= max && idx >= max {
+	idx, _ := slices.BinarySearchFunc(items, item, compare)
+	if idx >= max {
 		return items
 	}
-
 	if len(items) < max {
-		items = append(items, agentsk8s.Deployment{})
-		copy(items[idx+1:], items[idx:])
-		items[idx] = deployment
-		return items
+		return slices.Insert(items, idx, item)
 	}
 
+	// Shift only the bounded prefix, leaving any entries beyond the limit intact.
 	copy(items[idx+1:], items[idx:max-1])
-	items[idx] = deployment
+	items[idx] = item
 	return items
 }
 
@@ -1934,9 +1890,10 @@ func toNodeResources(list corev1.ResourceList) agentsk8s.NodeResources {
 	pods := list[corev1.ResourcePods]
 
 	return agentsk8s.NodeResources{
-		CPUCores:    cpu.MilliValue() / 1000,
-		MemoryBytes: mem.Value(),
-		Pods:        pods.Value(),
+		CPUCores:      cpu.MilliValue() / 1000,
+		CPUMilliCores: cpu.MilliValue(),
+		MemoryBytes:   mem.Value(),
+		Pods:          pods.Value(),
 	}
 }
 

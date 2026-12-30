@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { openAlertRows } from '../__fixtures__/openAlertRows';
 import { cleanup, render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
+import { eventBus } from '@/stores/events';
+import { notificationStore } from '@/stores/notifications';
 import type { Alert } from '@/types/api';
 
 const mockGetIncidentTimeline = vi.fn();
@@ -75,7 +78,7 @@ describe('OverviewTab incident timeline error state', () => {
     render(() => <OverviewTab {...defaultProps()} />);
 
     // Click the Timeline button to expand
-    fireEvent.click(screen.getByText('More'));
+    openAlertRows();
     const timelineBtn = screen.getByRole('button', { name: 'Timeline' });
     expect(timelineBtn).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(timelineBtn);
@@ -92,41 +95,33 @@ describe('OverviewTab incident timeline error state', () => {
     expect(screen.queryByText('No incident timeline available.')).not.toBeInTheDocument();
   });
 
-  it('retries and shows timeline on successful retry after error', async () => {
+  it('announces the failure inline and clears it on Retry without a second notification', async () => {
     setActiveLocale(DEFAULT_LOCALE);
-    mockGetIncidentTimeline.mockRejectedValueOnce(new Error('Network error'));
+    mockGetIncidentTimeline
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce({
+        id: 'inc-1',
+        status: 'open',
+        acknowledged: false,
+        openedAt: '2026-01-01T00:00:00Z',
+        closedAt: null,
+        events: [],
+      });
 
     render(() => <OverviewTab {...defaultProps()} />);
+    openAlertRows();
+    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }));
 
-    // Click Timeline to expand — first call fails
-    fireEvent.click(screen.getByText('More'));
-    const timelineBtn = screen.getByText('Timeline');
-    fireEvent.click(timelineBtn);
+    const failure = await screen.findByText('Failed to load timeline.');
+    expect(failure).toHaveAttribute('role', 'alert');
+    expect(notificationStore.error).not.toHaveBeenCalled();
 
-    await waitFor(() => {
-      expect(screen.getByText('Failed to load timeline.')).toBeInTheDocument();
-    });
-
-    // Now set up a successful response for retry
-    mockGetIncidentTimeline.mockResolvedValueOnce({
-      id: 'inc-1',
-      status: 'open',
-      acknowledged: false,
-      openedAt: '2026-01-01T00:00:00Z',
-      closedAt: null,
-      events: [],
-    });
-
-    // Click Retry
-    const retryBtn = screen.getByText('Retry');
-    fireEvent.click(retryBtn);
-
-    // Wait for successful load — error message should disappear
-    await waitFor(() => {
-      expect(screen.queryByText('Failed to load timeline.')).not.toBeInTheDocument();
-    });
-    expect(screen.getByText('Incident')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Incident')).toBeInTheDocument();
     expect(screen.getByText('open')).toBeInTheDocument();
+    expect(failure).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    expect(notificationStore.error).not.toHaveBeenCalled();
   });
 
   it('shows "No incident timeline available." when fetch succeeds with null', async () => {
@@ -135,7 +130,7 @@ describe('OverviewTab incident timeline error state', () => {
 
     render(() => <OverviewTab {...defaultProps()} />);
 
-    fireEvent.click(screen.getByText('More'));
+    openAlertRows();
     const timelineBtn = screen.getByText('Timeline');
     fireEvent.click(timelineBtn);
 
@@ -171,14 +166,16 @@ describe('OverviewTab incident timeline error state', () => {
 
     render(() => <OverviewTab {...defaultProps()} />);
 
-    fireEvent.click(screen.getByText('More'));
+    openAlertRows();
     const timelineBtn = screen.getByText('Timeline');
     fireEvent.click(timelineBtn);
 
     await waitFor(() => {
       expect(screen.getByText('Command executed')).toBeInTheDocument();
     });
-    expect(mockGetIncidentTimeline).toHaveBeenCalledWith('alert-1', '2026-01-01T00:00:00Z');
+    expect(mockGetIncidentTimeline).toHaveBeenCalledWith('alert-1', '2026-01-01T00:00:00Z', {
+      expectedOrgID: 'default',
+    });
     expect(screen.getByText('checked service health')).toBeInTheDocument();
     expect(screen.getByText('systemctl status pulse')).toBeInTheDocument();
     expect(screen.getByText('Active: active (running)')).toBeInTheDocument();
@@ -209,17 +206,17 @@ describe('OverviewTab incident timeline error state', () => {
 
     render(() => <OverviewTab {...defaultProps()} />);
 
-    fireEvent.click(screen.getByText('Mehr'));
+    openAlertRows('Mehr');
     fireEvent.click(screen.getByText('Zeitleiste'));
 
     await waitFor(() => {
       expect(screen.getByText('Vorfall')).toBeInTheDocument();
     });
-    expect(screen.getByText('bestaetigt')).toBeInTheDocument();
+    expect(screen.getByText('bestätigt')).toBeInTheDocument();
     expect(screen.getByText('Ereignisse filtern:')).toBeInTheDocument();
     expect(screen.getByText('Befehl')).toBeInTheDocument();
     expect(
-      screen.getByPlaceholderText('Notiz fuer diesen Vorfall hinzufuegen...'),
+      screen.getByPlaceholderText('Notiz für diesen Vorfall hinzufügen...'),
     ).toBeInTheDocument();
     expect(screen.getByText('Notiz speichern')).toBeInTheDocument();
 
@@ -227,5 +224,54 @@ describe('OverviewTab incident timeline error state', () => {
     expect(screen.getByText('checked service health')).toBeInTheDocument();
     expect(screen.getByText('systemctl status pulse')).toBeInTheDocument();
     expect(screen.getByText('Active: active (running)')).toBeInTheDocument();
+  });
+
+  it('clears cached timelines and note drafts on org switch before fetching the new org timeline', async () => {
+    setActiveLocale(DEFAULT_LOCALE);
+    mockGetIncidentTimeline
+      .mockResolvedValueOnce({
+        id: 'inc-org-a',
+        status: 'open',
+        acknowledged: false,
+        openedAt: '2026-01-01T00:00:00Z',
+        closedAt: null,
+        events: [
+          {
+            id: 'evt-a',
+            type: 'note',
+            timestamp: '2026-01-01T00:05:00Z',
+            summary: 'Org A private event',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        id: 'inc-org-b',
+        status: 'open',
+        acknowledged: false,
+        openedAt: '2026-01-01T00:00:00Z',
+        closedAt: null,
+        events: [
+          {
+            id: 'evt-b',
+            type: 'note',
+            timestamp: '2026-01-01T00:06:00Z',
+            summary: 'Org B fresh event',
+          },
+        ],
+      });
+
+    render(() => <OverviewTab {...defaultProps()} />);
+    openAlertRows();
+    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }));
+    expect(await screen.findByText('Org A private event')).toBeInTheDocument();
+
+    eventBus.emit('org_switched', 'org-b');
+    await waitFor(() => {
+      expect(screen.queryByText('Org A private event')).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Timeline' }));
+    expect(await screen.findByText('Org B fresh event')).toBeInTheDocument();
+    expect(mockGetIncidentTimeline).toHaveBeenCalledTimes(2);
   });
 });

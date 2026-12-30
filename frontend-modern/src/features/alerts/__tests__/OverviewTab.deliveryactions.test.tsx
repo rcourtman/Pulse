@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
-import type { Alert } from '@/types/api';
+import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
+import type { AlertConfig } from '@/types/alerts';
 import type { NotificationHealth } from '@/api/notifications';
 
 vi.mock('@solidjs/router', () => ({
@@ -10,12 +11,20 @@ vi.mock('@solidjs/router', () => ({
   A: (props: Record<string, unknown>) => props.children,
 }));
 
-const getDeliveryDiagnoses = vi.fn<() => Promise<never[]>>();
+const getDeliveryDiagnoses = vi.fn<() => Promise<AlertDeliveryDiagnosis[]>>();
+const getConfig = vi.fn<() => Promise<AlertConfig>>();
+const activate = vi.fn<() => Promise<{ success: boolean; state: string }>>();
 
 vi.mock('@/api/alerts', () => ({
   AlertsAPI: {
     get getDeliveryDiagnoses() {
       return getDeliveryDiagnoses;
+    },
+    get getConfig() {
+      return getConfig;
+    },
+    get activate() {
+      return activate;
     },
   },
 }));
@@ -50,6 +59,8 @@ vi.mock('@/components/Alerts/InvestigateAlertButton', () => ({
   InvestigateAlertButton: () => null,
 }));
 
+import { useAlertsActivation } from '@/stores/alertsActivation';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 
@@ -109,8 +120,11 @@ function defaultProps() {
 describe('OverviewTab delivery health actions', () => {
   beforeEach(() => {
     setActiveLocale(DEFAULT_LOCALE);
+    eventBus.emit('org_switched', 'default');
     getDeliveryDiagnoses.mockReset();
     getDeliveryDiagnoses.mockResolvedValue([]);
+    getConfig.mockReset();
+    activate.mockReset();
     getHealth.mockReset();
     retryTerminalFailures.mockReset();
     dismissTerminalFailures.mockReset();
@@ -136,9 +150,7 @@ describe('OverviewTab delivery health actions', () => {
     expect(screen.getByRole('button', { name: 'Retry retained deliveries' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Dismiss retained failures' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Refresh delivery status' })).toBeNull();
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Most common failure (7d): Connectivity failure (1).',
-    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Connectivity failure (1)');
   });
   for (const action of [
     {
@@ -299,5 +311,71 @@ describe('OverviewTab delivery health actions', () => {
     expect(getHealth).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: 'Retry retained deliveries' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Dismiss retained failures' })).toBeNull();
+  });
+
+  it('refreshes active alert delivery diagnoses immediately after turning delivery on from the paused banner', async () => {
+    getHealth.mockResolvedValue({
+      overallHealthy: true,
+      queue: {
+        ...degradedHealth().queue,
+        healthy: true,
+        status: 'healthy',
+        deadLetter: 0,
+        attentionRequired: 0,
+      },
+      destinations: { available: true, enabledCount: 1 },
+    });
+    getConfig
+      .mockResolvedValueOnce({ enabled: true, activationState: 'pending_review' } as AlertConfig)
+      .mockResolvedValueOnce({ enabled: true, activationState: 'active' } as AlertConfig);
+    activate.mockResolvedValue({ success: true, state: 'active' });
+    getDeliveryDiagnoses
+      .mockResolvedValueOnce([
+        {
+          alertId: 'a1',
+          alertIdentifier: 'a1',
+          status: 'suppressed',
+          reason: 'notifications_inactive',
+        } as AlertDeliveryDiagnosis,
+      ])
+      .mockResolvedValueOnce([
+        {
+          alertId: 'a1',
+          alertIdentifier: 'a1',
+          status: 'would_send',
+          reason: 'ready',
+        } as AlertDeliveryDiagnosis,
+      ]);
+
+    const activationStore = useAlertsActivation();
+    await activationStore.refreshConfig();
+
+    const alert: Alert = {
+      id: 'a1',
+      resourceId: 'vm-101',
+      resourceName: 'db-primary',
+      type: 'cpu',
+      level: 'warning',
+      message: 'CPU usage high',
+      startTime: new Date().toISOString(),
+      acknowledged: false,
+      node: 'pve1',
+    } as Alert;
+
+    render(() => <OverviewTab {...defaultProps()} activeAlerts={{ a1: alert }} />);
+
+    await waitFor(() => {
+      expect(getDeliveryDiagnoses).toHaveBeenCalledTimes(1);
+    });
+    const activateButton = await screen.findByRole('button', { name: 'Turn on delivery' });
+    fireEvent.click(activateButton);
+
+    await waitFor(() => {
+      expect(getDeliveryDiagnoses).toHaveBeenCalledTimes(2);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /More: db-primary/i }));
+    expect(await screen.findByText('Notification pending')).toBeInTheDocument();
+    expect(screen.queryByText('Notification delivery not turned on')).toBeNull();
   });
 });

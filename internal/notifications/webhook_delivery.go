@@ -200,6 +200,19 @@ func builtInWebhookServiceTemplate(service string) (WebhookTemplate, bool) {
 	return WebhookTemplate{}, false
 }
 
+// deleteWebhookHeadersCaseInsensitive removes any case-variant spellings of
+// keys so map iteration in executeWebhookRequest cannot race on duplicates.
+func deleteWebhookHeadersCaseInsensitive(headers map[string]string, keys ...string) {
+	for existing := range headers {
+		for _, key := range keys {
+			if strings.EqualFold(existing, key) {
+				delete(headers, existing)
+				break
+			}
+		}
+	}
+}
+
 // withWebhookTemplateHeaders returns a copy of webhook whose headers carry the
 // template's static headers, replacing stored values under any spelling of the
 // same name. Templated values are skipped, as executeWebhookRequest skips them.
@@ -212,11 +225,7 @@ func withWebhookTemplateHeaders(webhook WebhookConfig, templateHeaders map[strin
 		if webhook.Headers == nil {
 			webhook.Headers = make(map[string]string, len(templateHeaders))
 		}
-		for stored := range webhook.Headers {
-			if strings.EqualFold(stored, key) {
-				delete(webhook.Headers, stored)
-			}
-		}
+		deleteWebhookHeadersCaseInsensitive(webhook.Headers, key)
 		webhook.Headers[key] = value
 	}
 	return webhook
@@ -393,6 +402,7 @@ func withNtfyAlertHeaders(webhook WebhookConfig, alertList []*alerts.Alert) Webh
 		}
 	}
 
+	deleteWebhookHeadersCaseInsensitive(webhook.Headers, "Content-Type", "Title", "Priority", "Tags")
 	webhook.Headers["Content-Type"] = "text/plain"
 	webhook.Headers["Title"] = webhookHeaderValue(fmt.Sprintf("%s%s: %s", reasonPrefix(groupReason(alertList)), levelLabel, titleSubject))
 	webhook.Headers["Priority"] = priority
@@ -400,9 +410,10 @@ func withNtfyAlertHeaders(webhook WebhookConfig, alertList []*alerts.Alert) Webh
 	return webhook
 }
 
-// Isolation belongs to a queued attempt, never to saved destination settings.
+// Queue ownership and isolation belong to an attempt, never to saved settings.
 type webhookDelivery struct {
 	*NotificationManager
+	queued    bool
 	isolating bool
 }
 
@@ -418,8 +429,9 @@ func groupedWebhookAlertLine(alert *alerts.Alert, withReason bool) string {
 }
 
 func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*alerts.Alert) error {
+	alertList = compactAlerts(alertList)
 	if len(alertList) == 0 {
-		return fmt.Errorf("no alerts to send")
+		return FailfWithClass(NotificationFailureConfiguration, "no alerts to send")
 	}
 
 	groupLevel := string(worstFirst(alertList)[0].Level)
@@ -443,11 +455,8 @@ func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*
 	var otherAlerts []string
 	if usesRenderedAlert && len(alertList) > 1 {
 		otherAlerts = make([]string, 0, len(alertList)-1)
-		for i := 1; i < len(alertList); i++ {
-			if alertList[i] == nil {
-				continue
-			}
-			otherAlerts = append(otherAlerts, groupedWebhookAlertLine(alertList[i], builtIn))
+		for _, a := range alertList[1:] {
+			otherAlerts = append(otherAlerts, groupedWebhookAlertLine(a, builtIn))
 		}
 		if len(otherAlerts) > 0 {
 			if webhook.Service == "discord" {
@@ -483,7 +492,8 @@ func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*
 	data.Reason = reason
 	data.AlertCount = len(alertList)
 	data.Alerts = alertList
-	data.AlertURL = firstNonEmpty(alertsPageURL(n.publicURL, alertList, false), data.Instance)
+	publicURL := n.GetPublicURL()
+	data.AlertURL = firstNonEmpty(alertsPageURL(publicURL, alertList, false), data.Instance)
 	data.Mention = webhook.Mention
 	if webhook.Service == "ntfy" {
 		webhook = withNtfyAlertHeaders(webhook, alertList)
@@ -510,7 +520,7 @@ func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*
 			"source":    "pulse-monitoring",
 			"grouped":   true,
 		}
-		if link := alertsPageURL(n.publicURL, alertList, false); link != "" {
+		if link := alertsPageURL(publicURL, alertList, false); link != "" {
 			payload["alertUrl"] = link
 		}
 		return json.Marshal(payload)
@@ -525,7 +535,7 @@ func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*
 
 func (n webhookDelivery) sendResolvedWebhook(webhook WebhookConfig, alertList []*alerts.Alert, resolvedAt time.Time) error {
 	if len(alertList) == 0 {
-		return fmt.Errorf("no alerts to send")
+		return FailfWithClass(NotificationFailureConfiguration, "no alerts to send")
 	}
 
 	if !webhook.Enabled {
@@ -548,7 +558,7 @@ func (n webhookDelivery) sendResolvedWebhook(webhook WebhookConfig, alertList []
 		}
 	}
 	if alert == nil {
-		return fmt.Errorf("all alerts in resolved list are nil")
+		return FailfWithClass(NotificationFailureConfiguration, "all alerts in resolved list are nil")
 	}
 
 	// Prepare template data using the same pipeline as the firing path
@@ -698,37 +708,24 @@ func (n webhookDelivery) sendResolvedWebhookNtfy(webhook WebhookConfig, alertLis
 		body.WriteString(ntfyResolvedList(header, entries, ntfyMessageByteLimit))
 	}
 
-	method := webhook.Method
-	if method == "" {
-		method = "POST"
-	}
-
 	// Fit before signing so the signature covers the exact bytes ntfy receives.
 	payload := fitNtfyBody([]byte(body.String()))
-	targetURL, err := securityutil.NormalizeAbsoluteHTTPURL(webhook.URL)
-	if err != nil {
-		return FailfWithClass(NotificationFailureConfiguration, "failed to normalize ntfy request URL: %w", err)
-	}
-	req, err := securityutil.NewValidatedRequestWithContext(context.Background(), method, targetURL, bytes.NewReader(payload))
-	if err != nil {
-		return FailfWithClass(NotificationFailureConfiguration, "failed to create ntfy request: %w", err)
-	}
 
-	req.Header.Set("Content-Type", "text/plain")
-	req.Header.Set("Title", webhookHeaderValue(title))
-	req.Header.Set("Priority", "default")
-	req.Header.Set("Tags", tags)
-	req.Header.Set("User-Agent", "Pulse-Monitoring/2.0")
-
-	// Apply any custom headers from webhook config
+	reqWebhook := copyWebhookConfig(webhook)
+	reqWebhook.Service = "ntfy"
+	headers := map[string]string{
+		"Title":    webhookHeaderValue(title),
+		"Priority": "default",
+		"Tags":     tags,
+	}
 	for key, value := range webhook.Headers {
 		if !strings.Contains(value, "{{") {
-			req.Header.Set(key, value)
+			deleteWebhookHeadersCaseInsensitive(headers, key)
+			headers[key] = value
 		}
 	}
+	reqWebhook.Headers = headers
 
-	// Recovery follows the same signing contract as firing, over the exact
-	// plain-text bytes ntfy receives. Custom headers cannot replace integrity.
 	eventID := ""
 	for _, alert := range alertList {
 		if alert != nil {
@@ -736,41 +733,30 @@ func (n webhookDelivery) sendResolvedWebhookNtfy(webhook WebhookConfig, alertLis
 			break
 		}
 	}
-	setWebhookIntegrityHeaders(req, webhook.SigningSecret, eventID, payload)
 
-	resp, err := n.webhookClient.Do(req)
+	result, err := n.executeWebhookRequest(reqWebhook, payload, webhookRequestOptions{
+		alertType: "resolved",
+		eventID:   eventID,
+		timeout:   WebhookTimeout,
+		userAgent: "Pulse-Monitoring/2.0",
+	})
 	if err != nil {
-		err = redactWebhookTransportError(err)
-		log.Error().
-			Err(err).
-			Str("webhook", webhook.Name).
-			Msg("failed to send resolved ntfy webhook")
-		return fmt.Errorf("failed to send ntfy webhook: %w", err)
-	}
-	defer resp.Body.Close()
-
-	result, err := readWebhookResponse(resp, webhook.Service)
-	if err == nil {
-		log.Info().
-			Str("webhook", webhook.Name).
-			Str("service", "ntfy").
-			Str("type", "resolved").
-			Int("status", resp.StatusCode).
-			Int("alertCount", len(alertList)).
-			Msg("resolved ntfy webhook sent successfully")
-		return nil
+		if result == nil {
+			log.Error().Err(err).Str("webhook", webhook.Name).Msg("failed to send resolved ntfy webhook")
+		} else {
+			log.Warn().Err(err).Str("webhook", webhook.Name).Str("service", "ntfy").Int("status", result.statusCode).Msg("resolved ntfy webhook response did not complete successfully")
+		}
+		return fmt.Errorf("ntfy %w", err)
 	}
 
-	log.Warn().
-		Err(err).
+	log.Info().
 		Str("webhook", webhook.Name).
 		Str("service", "ntfy").
-		Int("status", resp.StatusCode).
-		Int64("responseBytes", result.responseBytes).
-		Bool("responseLimitReached", result.responseLimitReached).
-		Bool("responseIncomplete", result.responseIncomplete).
-		Msg("resolved ntfy webhook response did not complete successfully")
-	return fmt.Errorf("ntfy %w", err)
+		Str("type", "resolved").
+		Int("status", result.statusCode).
+		Int("alertCount", len(alertList)).
+		Msg("resolved ntfy webhook sent successfully")
+	return nil
 }
 
 // localWebhookRateLimitError builds a NotificationFailureRateLimited error
@@ -802,9 +788,10 @@ func (n webhookDelivery) reserveSend(webhook WebhookConfig) error {
 	if retryAt.IsZero() {
 		return nil
 	}
-	// The queue can split one message into many requests. Waiting for a
-	// slot must not cost those children a delivery attempt.
-	if n.isolating || usesBuiltInTelegramBody(webhook) || usesBuiltInPagerDutyBody(webhook) {
+	// Queued deliveries have a durable row to defer until the local minute
+	// window resets, so waiting for a slot never spends attempts or records
+	// false rate-limit failures. Direct sends still return the typed error.
+	if n.queued {
 		return &webhookRateHold{retryAt: retryAt}
 	}
 	log.Warn().
@@ -1000,32 +987,22 @@ func (n webhookDelivery) sendWebhookRequest(webhook WebhookConfig, jsonData []by
 		return err
 	}
 
-	if result.statusCode >= 200 && result.statusCode < 300 {
-		log.Info().
-			Str("webhook", webhook.Name).
-			Str("service", webhook.Service).
-			Str("type", alertType).
-			Int("status", result.statusCode).
-			Int("payloadSize", len(jsonData)).
-			Msg("webhook notification sent successfully")
+	log.Info().
+		Str("webhook", webhook.Name).
+		Str("service", webhook.Service).
+		Str("type", alertType).
+		Int("status", result.statusCode).
+		Int("payloadSize", len(jsonData)).
+		Msg("webhook notification sent successfully")
 
-		if result.responseBytes > 0 {
-			log.Debug().
-				Str("webhook", webhook.Name).
-				Int64("responseBytes", result.responseBytes).
-				Bool("responseLimitReached", result.responseLimitReached).
-				Msg("webhook response body withheld")
-		}
-		return nil
-	} else {
-		log.Warn().
+	if result.responseBytes > 0 {
+		log.Debug().
 			Str("webhook", webhook.Name).
-			Str("service", webhook.Service).
-			Str("type", alertType).
-			Int("status", result.statusCode).
-			Msg("webhook returned non-success status")
-		return FailfWithClassAndHTTPStatus(ClassFromHTTPStatus(result.statusCode), result.statusCode, 0, "webhook returned HTTP %d (response body withheld)", result.statusCode)
+			Int64("responseBytes", result.responseBytes).
+			Bool("responseLimitReached", result.responseLimitReached).
+			Msg("webhook response body withheld")
 	}
+	return nil
 }
 
 func convertWebhookCustomFields(fields map[string]string) map[string]interface{} {
@@ -1038,19 +1015,6 @@ func convertWebhookCustomFields(fields map[string]string) map[string]interface{}
 		converted[key] = value
 	}
 	return converted
-}
-
-func isEmptyInterface(value interface{}) bool {
-	switch v := value.(type) {
-	case string:
-		return strings.TrimSpace(v) == ""
-	case fmt.Stringer:
-		return strings.TrimSpace(v.String()) == ""
-	case nil:
-		return true
-	default:
-		return false
-	}
 }
 
 // setWebhookIntegrityHeaders applies the shared delivery contract after all
@@ -1129,15 +1093,12 @@ func (n *NotificationManager) prepareWebhookData(alert *alerts.Alert, customFiel
 func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert, customFields map[string]interface{}, publicURL string) WebhookPayloadData {
 	duration := time.Since(alert.StartTime)
 
-	// Construct full Pulse URL if publicURL is configured
-	// The Instance field should contain the full URL to the Pulse dashboard
+	// The links in a message lead to Pulse itself, so they need its own public
+	// URL. An alert's instance is text from the monitored system.
 	instance := ""
 	if publicURL != "" {
 		// Remove trailing slash from publicURL if present
 		instance = strings.TrimRight(publicURL, "/")
-	} else if alert.Instance != "" && (strings.HasPrefix(alert.Instance, "http://") || strings.HasPrefix(alert.Instance, "https://")) {
-		// If publicURL is not set but alert.Instance contains a full URL, use it
-		instance = alert.Instance
 	}
 
 	resourceType := ""

@@ -9,6 +9,7 @@ import {
   buildTrueNASPath,
   buildVmwarePath,
 } from '@/routing/resourceLinks';
+import { showsPatrolTab } from '@/features/patrol/patrolPresence';
 import { useResources } from '@/hooks/useResources';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
@@ -30,10 +31,13 @@ export function useCommandPaletteState(props: CommandPaletteModalProps) {
   const [listboxRef, setListboxRef] = createSignal<HTMLDivElement>();
   const [selectedIndex, setSelectedIndex] = createSignal(0);
 
+  const settingsVisible = () => props.hasSettingsAccess?.() ?? true;
   // Patrol's page is worth going to with AI on, and wherever Patrol makes its
   // rounds without it, though it may have no tab there.
   const patrolAvailable = () =>
-    aiAvailabilityStore.enabled === true || patrolRoundsStore.rounds() !== null;
+    settingsVisible() &&
+    !props.kioskMode?.() &&
+    (aiAvailabilityStore.enabled === true || patrolRoundsStore.rounds() !== null);
 
   const commands = createMemo(() =>
     buildCommandPaletteCommands({
@@ -50,7 +54,8 @@ export function useCommandPaletteState(props: CommandPaletteModalProps) {
       },
       platformVisibility: props.platformVisibility(),
       patrolVisible: patrolAvailable(),
-      settingsVisible: props.hasSettingsAccess ? props.hasSettingsAccess() : true,
+      patrolShortcutVisible: showsPatrolTab(),
+      settingsVisible: settingsVisible(),
       themePreference: props.themePreference?.(),
       onSetTheme: props.onSetTheme,
       kioskMode: props.kioskMode?.(),

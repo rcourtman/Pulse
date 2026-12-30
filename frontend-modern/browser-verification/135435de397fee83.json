@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "base_sha": "91378738feb5a4ff08ae45317f23f4fbd3750884",
+  "verified_at": "2026-12-28T14:12:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolChecksPanel.tsx",
+    "frontend-modern/src/features/patrol/patrolNeeds.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolChecksPanel.tsx": "1bacd7e53846574e29a8b3f1d6dd380b2aa4333757ca87b226e1767dc76b039f",
+    "frontend-modern/src/features/patrol/patrolNeeds.ts": "566771bc6b152a119a55bd3b8562bf132ada3991a78e71f4b028a46ca382d4b8"
+  },
+  "routes": [
+    "/patrol",
+    "/proxmox/overview",
+    "/vmware/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "width": 1440,
+      "height": 1152
+    },
+    {
+      "width": 1280,
+      "height": 1024
+    },
+    {
+      "width": 900,
+      "height": 980
+    },
+    {
+      "width": 740,
+      "height": 990
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 720
+    }
+  ],
+  "states": [
+    "Chrome on a private read-only demo using the production frontend and the matching Patrol service",
+    "All checks collapsed, a fine row with no button, storage and backups open together, security expanded",
+    "Six visible desktop columns and two compact columns, with long disk names wrapping on a phone",
+    "All five reasons expanded with 85 distinct names, plus one list open across a scheduled refresh"
+  ],
+  "interactions": [
+    "Opened and closed rows by mouse, Enter and Space. Checked hover, visible focus, Tab and Shift+Tab on the resource list.",
+    "Expanded and collapsed individual lists, scrolled on a phone and checked the wrapped link targets. Focus stayed on Show fewer through the next five-minute round.",
+    "Followed the two same-name VMs to their respective Proxmox and vSphere details. Checked an ESXi host on the shared vSphere page, Back and reload.",
+    "Opened help, dismissed with Escape and outside click and verified focus returned on Escape. Checked column spans and horizontal overflow at every size."
+  ]
+}

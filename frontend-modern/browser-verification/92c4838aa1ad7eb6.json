@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "base_sha": "02b175d2355e2e8674fd28de5cbbd1a29a3575ce",
+  "verified_at": "2026-12-30T10:11:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx",
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx",
+    "frontend-modern/src/components/Workloads/stackedDiskBarModel.ts",
+    "frontend-modern/src/components/Workloads/useGuestDrawerState.ts",
+    "frontend-modern/src/components/Workloads/useGuestRowState.ts",
+    "frontend-modern/src/components/shared/cards/DisksCard.tsx",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsResourceModel.ts",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx",
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/utils/metricThresholds.ts",
+    "frontend-modern/src/utils/resourceThresholds.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx": "daba88efe465248c90da590e035a9428935542111f6eb92f3fdb77cd5f58af4b",
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx": "b712e442bb63fbcda3c79d334fb9041733a879773a401bf1ddb9699c1032bcb1",
+    "frontend-modern/src/components/Workloads/stackedDiskBarModel.ts": "9530abef9604eb40847156c12336c81dbcc133aa06a31fff2739ba5b4e4f6dfa",
+    "frontend-modern/src/components/Workloads/useGuestDrawerState.ts": "9d8856f6332f3ce0d97b6df13d8b5568121594f7063f37b4cf917745a3352e76",
+    "frontend-modern/src/components/Workloads/useGuestRowState.ts": "9269d22d1906a30291d5985eb2fd656c960305b40c079acff7317e9b1a575bdd",
+    "frontend-modern/src/components/shared/cards/DisksCard.tsx": "a3dfe41166c2d3f1b70b45fa67d9eea7a33a90e6afb29cbb969079f22ca87b8e",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsResourceModel.ts": "44278e0d2d21e5906592bf5dc4686eb06f9a1d30ced42a75c0b4ae82aed88e33",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx": "4efc7f6bdc10207b02fc01a846652230bdf203588aab3bf9e7de57bfe7ebe55c",
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx": "0b81a8bfa997aef9c44348004790f156247732faf0993703f01b32b9147de5e8",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "7833870e69a6f66dffed87aa9994d074f24ffc57dc9408cd172365f0191bf381",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "474f726f43be31f9d526605db9ceb1cbe5dcb7ebab8f651ace2756047614142a",
+    "frontend-modern/src/utils/metricThresholds.ts": "f710de57a9ef79cb0868ab433032e107c238496f7d5888cb332ff5371c0b3ae4",
+    "frontend-modern/src/utils/resourceThresholds.ts": "24d7fbaa5ecc9b8d1e9363be9330a71593ab8d3e6e2fe6ec6417102b077064b6"
+  },
+  "routes": [
+    "/machines",
+    "/proxmox",
+    "/docker",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "AgentsMachinesTable (workstation-1 vertical disk bars) before (0287378c225c) vs after (split resourceThresholds.ts) at 1280x900 and 390x844: /boot at 74% against 70/65 agent-disk override (normal green -> critical red), /mnt/nvme at 90% against NVMe diskFillByType 92/87 (critical red -> warning amber), and /mnt/archive at 96% with disabled: true (critical red -> normal green).",
+    "ProxmoxNodesTable and NodeDrawer (pve-archive and pve-boot linked to agents with per-mount overrides) before vs after at 1280x900 and 390x844: pve-archive aggregate disk bar critical red -> normal green, and pve-boot NodeDrawer Worth checking strip switches from false-positive /mnt/archive 96% to real /boot 74% critical.",
+    "DockerHostDrawerOverview (docker-media with 70/65 /boot 74% and disabled /mnt/archive 96%) before vs after at 1280x900 and 390x844: Worth checking strip switches from false-positive /mnt/archive 96% to real /boot 74% critical.",
+    "ResourceDetailDrawerOverviewTab DisksCard (workstation-1 expanded via Details and Show host) before vs after at 1280x900 and 390x844: Total Usage text amber -> red (worst active disk) and mount rows align per mount (/boot normal -> critical, /mnt/nvme critical -> warning, /mnt/archive critical -> normal).",
+    "GuestDrawerOverview Filesystems (vm-media with pulse-relaxed tag, 70/65 guest-disk override on /boot at 74%, disabled guest-disk override on /mnt/media at 96%) before vs after at 1280x900 and 390x844: / 50% stays normal, /boot 74% normal -> critical, /mnt/media 96% critical -> normal."
+  ],
+  "interactions": [
+    "Expanded Details (<details><summary>) and clicked Show host button inside ResourceDetailDrawer on both before and after bundles at 1280x900 and 390x844 to reveal DisksCard per-mount bars and totals.",
+    "Toggled ProxmoxNodesTable pve-boot drawer row (aria-expanded false -> true -> false -> true) on both before and after bundles at 1280x900 and 390x844 with zero page errors, zero console errors, and zero horizontal overflow (1280/1280, 390/390)."
+  ]
+}

@@ -180,6 +180,29 @@ describe('PatrolObjectivesPanel', () => {
     expect(rows[1]).toHaveTextContent('Tell me if pihole stops');
   });
 
+  it('keeps the list, its rows and the focus through refreshes that change or fail', async () => {
+    const watched = (summary: string) => ({
+      ...objective,
+      watch: { kind: 'running', state: 'ok', summary, checked_at: new Date().toISOString() },
+    });
+    api.get.mockResolvedValueOnce([watched('Running.')]);
+    renderPanel();
+    const pause = await screen.findByRole('button', { name: 'Pause' });
+    pause.focus();
+
+    api.get.mockResolvedValueOnce([watched('Still running.')]);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(await screen.findByText(/Still running\./)).toBeInTheDocument();
+    expect(pause).toHaveFocus();
+
+    api.get.mockRejectedValueOnce(new Error('offline'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(3));
+    await Promise.resolve();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(pause).toHaveFocus();
+  });
+
   it('does not convert a failed objectives read into a broken Patrol route', async () => {
     api.get.mockRejectedValue(new Error('offline'));
     renderPanel();

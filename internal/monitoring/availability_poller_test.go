@@ -43,8 +43,8 @@ func TestProbeAvailabilityTargetHTTPFallsBackToGETWhenHeadUnsupported(t *testing
 				TimeoutMillis: 1000,
 			})
 
-			if err := ProbeAvailabilityTarget(context.Background(), target); err != nil {
-				t.Fatalf("ProbeAvailabilityTarget() error = %v", err)
+			if _, err := ProbeAvailabilityTargetDetailedResult(context.Background(), target); err != nil {
+				t.Fatalf("ProbeAvailabilityTargetDetailedResult() error = %v", err)
 			}
 		})
 	}
@@ -67,8 +67,8 @@ func TestProbeAvailabilityTargetHTTPTreatsServerErrorsAsUnavailable(t *testing.T
 		TimeoutMillis: 1000,
 	})
 
-	if err := ProbeAvailabilityTarget(context.Background(), target); err == nil {
-		t.Fatal("ProbeAvailabilityTarget() error = nil, want HTTP 5xx error")
+	if _, err := ProbeAvailabilityTargetDetailedResult(context.Background(), target); err == nil {
+		t.Fatal("ProbeAvailabilityTargetDetailedResult() error = nil, want HTTP 5xx error")
 	}
 }
 
@@ -81,9 +81,9 @@ func TestProbeAvailabilityTargetHTTPRejectsMetadataService(t *testing.T) {
 		TimeoutMillis: 1000,
 	})
 
-	err := ProbeAvailabilityTarget(context.Background(), target)
+	_, err := ProbeAvailabilityTargetDetailedResult(context.Background(), target)
 	if err == nil {
-		t.Fatal("ProbeAvailabilityTarget() error = nil, want metadata-service rejection")
+		t.Fatal("ProbeAvailabilityTargetDetailedResult() error = nil, want metadata-service rejection")
 	}
 	if got := err.Error(); !strings.Contains(got, "metadata service") {
 		t.Fatalf("error = %q, want metadata-service rejection", got)

@@ -40,7 +40,6 @@ export function ThresholdsTableKubernetesTab(props: ThresholdsTableSectionProps)
         defaults={defaults()}
         factoryDefaults={props.tableProps.factoryKubernetesDefaults}
         setGlobalDefaults={props.tableProps.setKubernetesDefaults}
-        onResetDefaults={props.tableProps.resetKubernetesDefaults}
       />
       <ThresholdsTableResourceSection
         {...props}
@@ -56,7 +55,6 @@ export function ThresholdsTableKubernetesTab(props: ThresholdsTableSectionProps)
         defaults={defaults()}
         factoryDefaults={props.tableProps.factoryKubernetesDefaults}
         setGlobalDefaults={props.tableProps.setKubernetesDefaults}
-        onResetDefaults={props.tableProps.resetKubernetesDefaults}
       />
       <ThresholdsTableResourceSection
         {...props}
@@ -84,7 +82,6 @@ export function ThresholdsTableKubernetesTab(props: ThresholdsTableSectionProps)
         defaults={defaults()}
         factoryDefaults={props.tableProps.factoryKubernetesDefaults}
         setGlobalDefaults={props.tableProps.setKubernetesDefaults}
-        onResetDefaults={props.tableProps.resetKubernetesDefaults}
       />
       <ThresholdsTableResourceSection
         {...props}
@@ -100,7 +97,6 @@ export function ThresholdsTableKubernetesTab(props: ThresholdsTableSectionProps)
         defaults={defaults()}
         factoryDefaults={props.tableProps.factoryKubernetesDefaults}
         setGlobalDefaults={props.tableProps.setKubernetesDefaults}
-        onResetDefaults={props.tableProps.resetKubernetesDefaults}
       />
     </>
   );

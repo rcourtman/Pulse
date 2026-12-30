@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "9467055dc9a2edafc7c2cbcf46c290a9c27026d5",
+  "verified_at": "2026-12-28T14:38:52Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/EnhancedStorageBar.tsx",
+    "frontend-modern/src/features/storageBackups/storageBarPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storageRowAlertPresentation.ts",
+    "frontend-modern/src/types/api.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/EnhancedStorageBar.tsx": "de23b025f4cd4e00418df42e53c326438818d0681f2ffdef4eb1e84123021b65",
+    "frontend-modern/src/features/storageBackups/storageBarPresentation.ts": "d43004a11bd39c2a7a5c024903682ce2b43889faed66744adcc691085efbd3d1",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts": "3914b035447921555daa4bf78a261ac3876dbe8d7972506cf361edcf34cf95ee",
+    "frontend-modern/src/features/storageBackups/storageRowAlertPresentation.ts": "6bd38613e8fe0b04f53d8f1673b073bf2f48592513953532e7b099cbfd1d5fd9",
+    "frontend-modern/src/types/api.ts": "36176a7cfb45f09916fa4aaaeeb046681532f27c7015afd78fd660810089ae7b"
+  },
+  "routes": [
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Comparable production Vite builds of base 9467055dc9a and this source served to Chromium 141.0.7390.37 via pulse-worker-browser with identical Proxmox storage APIResource fixtures: tank-data-err (ONLINE, 0 R/W/C, dataErrors: 3, acknowledged zfs-pool-errors alert), tank-mixed (ONLINE, 1R/0W/2C, dataErrors: 2), and local-zfs (healthy ONLINE control).",
+    "Before (9467055dc9a): tank-data-err lacked the red usage-bar error outline, showed green 'ONLINE' with no error line in the hover tooltip, and rendered no Worth checking section inside StoragePoolDrawer.",
+    "After: tank-data-err renders the red usage-bar error outline at both 1280px and 390px, shows bold red 'ONLINE' and wrapped red '3 data errors (files may be damaged)' in the hover tooltip, lifts 'WORTH CHECKING | Errors: 3 data errors (files may be damaged)' into StoragePoolDrawer across desktop light, desktop dark, and phone light, and preserves factual 'ZFS POOL -> State: ONLINE'.",
+    "Negative control local-zfs remains neutral 'Online' with no red bar overlay in both builds. Zero horizontal overflow (overflow: 0) and zero pageErrors across all captures; all 8 before/after PNGs were natively pixel-inspected."
+  ],
+  "interactions": [
+    "Loaded /proxmox/storage across desktop light (1280x900), desktop dark (1280x900), and phone light (390x844).",
+    "Hovered tank-data-err EnhancedStorageBar to inspect the ZFS Status tooltip before and after.",
+    "Clicked tank-data-err to expand StoragePoolDrawer and inspect Worth checking and ZFS POOL sections across desktop light, desktop dark, and phone light."
+  ],
+  "page_errors": [],
+  "browser": "Chromium 141.0.7390.37 via pulse-worker-browser against production Vite builds of base 9467055dc9a and this source."
+}

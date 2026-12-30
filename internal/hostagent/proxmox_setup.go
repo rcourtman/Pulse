@@ -412,17 +412,6 @@ func (p *ProxmoxSetup) clearRegistrationBlockedMarker(ptype proxmoxProductType) 
 	}
 }
 
-func parseProxmoxProductType(rawType string) proxmoxProductType {
-	switch strings.ToLower(strings.TrimSpace(rawType)) {
-	case string(proxmoxProductPVE):
-		return proxmoxProductPVE
-	case string(proxmoxProductPBS):
-		return proxmoxProductPBS
-	default:
-		return proxmoxProductUnknown
-	}
-}
-
 func proxmoxProductTypesToStrings(types []proxmoxProductType) []string {
 	if len(types) == 0 {
 		return nil
@@ -1087,6 +1076,11 @@ func (p *ProxmoxSetup) setupPBSToken(ctx context.Context, tokenName string) (str
 	if out, err := p.collector.CommandCombinedOutput(ctx, "proxmox-backup-manager", "acl", "update", "/", "Audit", "--auth-id", proxmoxUserPBS); err != nil {
 		p.logger.Warn().Err(err).Str("output", strings.TrimSpace(out)).Msg("Failed to apply PBS Audit role to monitor user")
 	}
+	// Audit does not include Remote.Audit, without which PBS silently leaves
+	// out every sync job that uses a remote.
+	if out, err := p.collector.CommandCombinedOutput(ctx, "proxmox-backup-manager", "acl", "update", "/remote", "RemoteAudit", "--auth-id", proxmoxUserPBS); err != nil {
+		p.logger.Warn().Err(err).Str("output", strings.TrimSpace(out)).Msg("Failed to apply PBS RemoteAudit role to monitor user")
+	}
 
 	// Create token
 	output, err := p.collector.CommandCombinedOutput(ctx, "proxmox-backup-manager", "user", "generate-token", proxmoxUserPBS, tokenName)
@@ -1113,6 +1107,9 @@ func (p *ProxmoxSetup) setupPBSToken(ctx context.Context, tokenName string) (str
 	tokenID := fmt.Sprintf("%s!%s", proxmoxUserPBS, tokenName)
 	if out, err := p.collector.CommandCombinedOutput(ctx, "proxmox-backup-manager", "acl", "update", "/", "Audit", "--auth-id", tokenID); err != nil {
 		p.logger.Warn().Err(err).Str("token_id", tokenID).Str("output", strings.TrimSpace(out)).Msg("Failed to apply PBS Audit role to token")
+	}
+	if out, err := p.collector.CommandCombinedOutput(ctx, "proxmox-backup-manager", "acl", "update", "/remote", "RemoteAudit", "--auth-id", tokenID); err != nil {
+		p.logger.Warn().Err(err).Str("token_id", tokenID).Str("output", strings.TrimSpace(out)).Msg("Failed to apply PBS RemoteAudit role to token")
 	}
 
 	return tokenID, tokenValue, nil
@@ -1802,13 +1799,6 @@ func (p *ProxmoxSetup) registerWithPulse(ctx context.Context, ptype proxmoxProdu
 func isAlreadyExistsOutput(output string) bool {
 	text := strings.ToLower(strings.TrimSpace(output))
 	return strings.Contains(text, "already exists")
-}
-
-// isAlreadyRegistered checks if we've already done Proxmox setup.
-// This uses the legacy single state file for backward compatibility.
-func (p *ProxmoxSetup) isAlreadyRegistered() bool {
-	_, err := p.collector.Stat(p.legacyStateFilePath())
-	return err == nil
 }
 
 // isTypeRegistered checks if a specific Proxmox type has been registered.

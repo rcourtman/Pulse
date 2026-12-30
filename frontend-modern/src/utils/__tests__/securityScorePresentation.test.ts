@@ -7,7 +7,6 @@ import {
   getSecurityPostureItems,
   getSecurityScoreIconComponent,
   getSecurityScorePresentation,
-  getSecurityScoreSymbol,
   getSecurityScoreTextClass,
   getSecurityWarningPresentation,
   shouldShowGlobalSecurityWarning,
@@ -40,11 +39,8 @@ describe('securityScorePresentation', () => {
 
   it('returns matching text classes and symbols for score tiers', () => {
     expect(getSecurityScoreTextClass(90)).toContain('emerald');
-    expect(getSecurityScoreSymbol(90)).toBe('✓');
     expect(getSecurityScoreTextClass(60)).toContain('amber');
-    expect(getSecurityScoreSymbol(60)).toBe('!');
     expect(getSecurityScoreTextClass(20)).toContain('rose');
-    expect(getSecurityScoreSymbol(20)).toBe('!!');
   });
 
   it('returns a critical public-access warning presentation', () => {
@@ -215,8 +211,6 @@ describe('securityScorePresentation', () => {
         critical: true,
       }),
     ).toMatchObject({
-      cardClassName:
-        'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/25',
       iconClassName: 'text-emerald-700 dark:text-emerald-300',
       statusLabel: 'Enabled',
       criticalLabelClassName: 'text-emerald-700 dark:text-emerald-300',
@@ -228,7 +222,6 @@ describe('securityScorePresentation', () => {
         critical: true,
       }),
     ).toMatchObject({
-      cardClassName: 'border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/25',
       iconClassName: 'text-rose-700 dark:text-rose-300',
       statusLabel: 'Disabled',
       criticalLabelClassName: 'text-rose-700 dark:text-rose-300',
@@ -240,7 +233,6 @@ describe('securityScorePresentation', () => {
         critical: false,
       }),
     ).toMatchObject({
-      cardClassName: 'border-border bg-surface-alt',
       iconClassName: 'text-muted',
       statusLabel: 'Disabled',
     });

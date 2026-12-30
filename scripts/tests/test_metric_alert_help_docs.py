@@ -76,9 +76,13 @@ class MetricAlertHelpDocsTest(unittest.TestCase):
         self.assertEqual(source.encode(),
                          (ROOT / 'frontend-modern/public/docs/CONFIGURATION.md').read_bytes())
         guide = ' '.join(source.split(heading, 1)[1].split('\n### ', 1)[0].split())
+        controls = (ROOT / 'frontend-modern/src/components/Alerts/AlertResourceTableControls.tsx').read_text()
+        self.assertIn('export function AlertResourceMetricValue(', controls)
+        self.assertIn('when={props.hasActiveAlert}', controls)
+        self.assertIn('title="Active alert"', controls)
         for file in ('AlertResourceTableRow.tsx', 'AlertResourceTableMobile.tsx'):
             consumer = (ROOT / 'frontend-modern/src/components/Alerts' / file).read_text()
-            self.assertIn('title="Active alert"', consumer)
+            self.assertIn('<AlertResourceMetricValue', consumer)
             self.assertIn('hasActiveAlert(', consumer)
         self.assertIn('current alert list contains an open alert for that row and metric', guide)
         self.assertIn('not a new reading, another threshold', guide)
@@ -98,7 +102,13 @@ class MetricAlertHelpDocsTest(unittest.TestCase):
         self.assertIn("child.startsWith('disk:') || child.startsWith('disk_temp:')", model)
         self.assertIn("row.type === 'agent' && index.byMachine", model)
         self.assertIn('alertResourceIds: uniqueIds(node.proxmox?.sourceId, node.id)', host)
-        self.assertIn('agentAlertResourceId(', host)
+        # The Machines marker follows the same scoped host key as an edit,
+        # not the linked node's ID or a discovery alias.
+        self.assertIn('const identity = machineOverrideIdentity(agentResource)', host)
+        self.assertIn('alertResourceIds: [identity.overrideStorageId]', host)
+        self.assertIn('const hostId = machineHostId(resource)', model)
+        self.assertIn('const storageId = hostScopedOverrideId(hostId)', model)
+        self.assertIn('overrideStorageId: storageId', model)
         for boundary in ('**Disk %** or **Disk Temp**', 'exact filesystem or device',
                          'does not mean every disk is affected',
                          "agent's CPU, memory and disk alerts", 'not the node',
@@ -129,6 +139,39 @@ class MetricAlertHelpDocsTest(unittest.TestCase):
         for rel_path, marker in runtime_markers.items():
             with self.subTest(path=rel_path):
                 self.assertIn(marker, (ROOT / rel_path).read_text())
+
+    def test_linked_proxmox_machine_precedence_matches_runtime_and_overview(self):
+        source = (ROOT / 'docs/CONFIGURATION.md').read_text()
+        heading = '#### Linked Proxmox nodes and Machines\n'
+        self.assertEqual(source.count(heading), 1)
+        self.assertEqual(source.encode(),
+                         (ROOT / 'frontend-modern/public/docs/CONFIGURATION.md').read_bytes())
+        self.assertIn('(#linked-proxmox-nodes-and-machines)', source)
+        guide = ' '.join(source.split(heading, 1)[1].split('\n### ', 1)[0].split())
+        for phrase in (
+            'takes priority for that metric',
+            'keeps the node\'s custom memory limit active',
+            'do not mix per metric with the Proxmox node',
+            'only while the Machine has no override of its own',
+            'reporting current CPU, memory or disk readings',
+            'Proxmox overview bars colour against the active Machine limit',
+            'fall back to the Proxmox node\'s own limit',
+            'does not force an immediate repeat alert',
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide)
+        host_go = (ROOT / 'internal/alerts/host.go').read_text()
+        self.assertIn('machine.CPU = cmp.Or(machine.CPU, node.CPU)', host_go)
+        self.assertIn('machine.Memory = cmp.Or(machine.Memory, node.Memory)', host_go)
+        host_ui = (ROOT / 'frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts').read_text()
+        self.assertIn('function linkedPolicy(', host_ui)
+        overview = (ROOT / 'frontend-modern/src/utils/resourceThresholds.ts').read_text()
+        self.assertIn('export function resolveProxmoxUsageThresholds(', overview)
+        self.assertIn('export function resolveProxmoxFilesystemDiskThresholds(', overview)
+        proxmox_table = (ROOT / 'frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx').read_text()
+        self.assertIn("usageThresholds('cpu')", proxmox_table)
+        self.assertIn("usageThresholds('memory')", proxmox_table)
+        self.assertIn('resolveProxmoxFilesystemDiskThresholds(', proxmox_table)
 
 
 if __name__ == '__main__':

@@ -29,23 +29,12 @@ import {
 } from '@/features/alerts/alertOverridesModel';
 import { buildAlertHistoryItems } from '@/features/alerts/alertHistoryModel';
 import {
-  getAlertIncidentAcknowledgedBadgeClass,
-  getAlertIncidentEventFilterActionButtonClass,
+  ALERT_INCIDENT_TIMELINE_HEADING_CLASS,
+  ALERT_INCIDENT_TIMELINE_META_ROW_CLASS,
+  ALERT_INCIDENT_TIMELINE_OUTPUT_CLASS,
   getAlertIncidentEventFilterChipClass,
   getAlertIncidentEventFilterContainerClass,
-  getAlertIncidentNoteSaveButtonClass,
-  getAlertIncidentNoteTextareaClass,
-  getAlertIncidentTimelineCommandClass,
-  getAlertIncidentTimelineDetailClass,
   getAlertIncidentTimelineEventCardClass,
-  getAlertIncidentTimelineHeadingClass,
-  getAlertIncidentTimelineMetaRowClass,
-  getAlertIncidentTimelineOutputClass,
-  getAlertResourceIncidentActivityChipClass,
-  getAlertResourceIncidentActivitySummaryClass,
-  getAlertResourceIncidentCardClass,
-  getAlertResourceIncidentSummaryRowClass,
-  getAlertResourceIncidentToggleButtonClass,
   getAlertResourceIncidentTruncatedEventsLabel,
 } from '@/utils/alertIncidentPresentation';
 import {
@@ -314,12 +303,6 @@ describe('incident event filter presentation helpers', () => {
     );
   });
 
-  it('returns the shared action button presentation', () => {
-    expect(getAlertIncidentEventFilterActionButtonClass()).toBe(
-      'px-2 py-0.5 rounded-sm border border-border text-muted hover:bg-surface-hover',
-    );
-  });
-
   it('returns the selected compact chip presentation', () => {
     expect(getAlertIncidentEventFilterChipClass(true, 'compact')).toBe(
       'px-2 py-0.5 rounded-sm border text-[10px] transition-colors border-blue-300 bg-blue-100 text-blue-700 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-300',
@@ -328,55 +311,21 @@ describe('incident event filter presentation helpers', () => {
 });
 
 describe('incident timeline presentation helpers', () => {
-  it('returns the acknowledged badge presentation', () => {
-    expect(getAlertIncidentAcknowledgedBadgeClass()).toBe(
-      'px-2 py-0.5 rounded-sm bg-emerald-100 text-emerald-700 dark:bg-emerald-900/25 dark:text-emerald-300',
-    );
-  });
-
   it('returns the surface event-card presentation', () => {
     expect(getAlertIncidentTimelineEventCardClass('surface')).toBe(
       'rounded-sm border border-border bg-surface p-2 whitespace-normal wrap-break-word',
     );
   });
 
-  it('returns the note editor presentation', () => {
-    expect(getAlertIncidentNoteTextareaClass()).toBe(
-      'w-full rounded-sm border border-border bg-surface p-2 text-xs text-base-content',
-    );
-    expect(getAlertIncidentNoteSaveButtonClass()).toBe(
-      'px-3 py-1.5 text-xs font-medium border rounded-md transition-all bg-surface text-base-content border-border hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed',
-    );
-  });
-
   it('returns the shared event detail presentation', () => {
-    expect(getAlertIncidentTimelineMetaRowClass()).toBe(
+    expect(ALERT_INCIDENT_TIMELINE_META_ROW_CLASS).toBe(
       'flex flex-wrap items-center gap-2 text-xs text-muted',
     );
-    expect(getAlertIncidentTimelineHeadingClass()).toBe('font-medium text-base-content');
-    expect(getAlertIncidentTimelineDetailClass()).toBe(
-      'mt-1 text-xs text-base-content whitespace-pre-wrap',
-    );
-    expect(getAlertIncidentTimelineCommandClass()).toBe('mt-1 font-mono text-xs text-base-content');
-    expect(getAlertIncidentTimelineOutputClass()).toBe('mt-1 text-xs text-muted');
+    expect(ALERT_INCIDENT_TIMELINE_HEADING_CLASS).toBe('font-medium text-base-content');
+    expect(ALERT_INCIDENT_TIMELINE_OUTPUT_CLASS).toBe('mt-1 text-xs text-muted');
   });
 
-  it('returns the resource incident panel presentation', () => {
-    expect(getAlertResourceIncidentCardClass()).toBe(
-      'rounded-sm border border-border bg-surface p-3',
-    );
-    expect(getAlertResourceIncidentSummaryRowClass()).toBe(
-      'mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted',
-    );
-    expect(getAlertResourceIncidentActivitySummaryClass()).toBe(
-      'flex flex-wrap items-center gap-1.5',
-    );
-    expect(getAlertResourceIncidentActivityChipClass()).toBe(
-      'rounded-sm bg-surface-alt px-2 py-0.5 text-[10px] font-medium text-base-content',
-    );
-    expect(getAlertResourceIncidentToggleButtonClass()).toBe(
-      'px-2 py-1 text-[10px] border rounded-md border-border text-muted hover:bg-surface-hover',
-    );
+  it('returns the resource incident truncated event labels', () => {
     expect(getAlertResourceIncidentTruncatedEventsLabel(6)).toBe('Showing last 6 events');
     expect(getAlertResourceIncidentTruncatedEventsLabel(6, 6)).toBe('Showing 6 events');
     expect(getAlertResourceIncidentTruncatedEventsLabel(6, 9)).toBe('Showing last 6 of 9 events');

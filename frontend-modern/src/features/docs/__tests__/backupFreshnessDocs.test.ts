@@ -100,10 +100,12 @@ describe('backup-cycle help matches the existing controls', () => {
   it('describes per-guest hours the way the shield resolves them', () => {
     const raw = read('PBS');
     const section = raw.slice(raw.indexOf('#### Different backup cycles for different guests'));
-    const example = section.match(/```json\n"backup": (.*)\n```/);
+    const example = section.match(/```json\n([\s\S]+?)\n```/);
     expect(example).not.toBeNull();
-    const backup = JSON.parse(example![1]);
-    expect(backup.enabled).toBe(true);
+    // The fragment must not overwrite a guest's alert switch, days or coverage policy.
+    const hours = JSON.parse(`{${example![1]}}`);
+    expect(hours).toEqual({ freshHours: 192, staleHours: 216 });
+    const backup = { enabled: false, inheritEnabled: true, ...hours };
     const config = {
       backupDefaults: {
         enabled: true,
@@ -141,8 +143,7 @@ describe('backup-cycle help matches the existing controls', () => {
     expect(words).toContain('falls back to **Global Defaults**');
     expect(words).toContain('Stale Hours is never treated as lower than Fresh Hours');
     expect(words).toContain('"this guest\'s Fresh Hours override"');
-    expect(words).toContain(
-      'without `"enabled": true` switches that guest\'s backup-age alerts off',
-    );
+    expect(words).toContain('`"inheritEnabled": true`');
+    expect(words).toContain('Creating one with just the hours turns off backup-age alerts');
   });
 });

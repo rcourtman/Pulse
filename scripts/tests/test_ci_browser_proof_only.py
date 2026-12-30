@@ -424,7 +424,7 @@ class GitTreeScopeTest(unittest.TestCase):
         for path in ("frontend-modern/src/components/Settings/types.d.ts",
                      "frontend-modern/src/api/connections.ts", "frontend-modern/src/routing/resourceLinks.ts",
                      "frontend-modern/package-lock.json",
-                     "frontend-modern/src/App.tsx", "go.mod", "install.sh", "internal/api/server.go",
+                     "frontend-modern/src/index.tsx", "go.mod", "install.sh", "internal/api/server.go",
                      ".github/workflows/build-and-test.yml", "scripts/ci_component_only.py",
                      "frontend-modern/src/components/Bad\nName.tsx"):
             with self.subTest(path=path):
@@ -463,8 +463,12 @@ class GitTreeScopeTest(unittest.TestCase):
         self.assertEqual(scope["env"], {"BASE_SHA": "${{ github.event.pull_request.base.sha }}",
                                         "TESTED_SHA": "${{ github.sha }}"})
         self.assertEqual(jobs["changes"]["outputs"]["component_only"], "${{ steps.component.outputs.only }}")
-        for name in ("frontend-build", "frontend-unit", "frontend-checks", "frontend", "script-smoke", "scripts-and-build"):
+        for name in ("frontend-build", "frontend-unit", "frontend", "script-smoke", "scripts-and-build"):
             self.assertNotIn("component_only", str(jobs[name]))
+        self.assertNotIn("component_only", str(jobs["frontend-checks"]["if"]))
+        embed_step = next(s for s in jobs["frontend-checks"]["steps"]
+                          if s.get("name") == "Verify backend with real frontend embed")
+        self.assertNotIn("component_only", str(embed_step))
         self.assertEqual(jobs["frontend-unit"]["strategy"], {"fail-fast": False, "matrix": {"shard": [1, 2]}})
         self.assertEqual(jobs["script-smoke"]["strategy"]["matrix"]["shard"], [0, 1])
 
@@ -684,7 +688,7 @@ class WorkflowScopeTest(unittest.TestCase):
     def test_completion_skip_keeps_required_runtime_verdicts_honest(self):
         workflow = BUILD.read_text()
         frontend = step_script(job_block(workflow, "frontend"), "Require complete frontend proof")
-        env = {**os.environ, "CHANGE_RESULT": "success", "CODE_CHANGED": "false",
+        env = {**os.environ, "CHANGE_RESULT": "success", "CODE_CHANGED": "false", "BACKEND_ONLY": "false",
                "BUILD_RESULT": "skipped", "CHECKS_RESULT": "skipped", "UNIT_RESULT": "skipped"}
         def run(command, variables):
             return subprocess.run(["bash", "-c", command], env=variables,
@@ -693,7 +697,7 @@ class WorkflowScopeTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("no frontend tests ran", result.stdout)
         self.assertNotIn("passed", result.stdout)
-        for key in ("CHANGE_RESULT", "CODE_CHANGED", "BUILD_RESULT", "CHECKS_RESULT", "UNIT_RESULT"):
+        for key in ("CHANGE_RESULT", "CODE_CHANGED", "BACKEND_ONLY", "BUILD_RESULT", "CHECKS_RESULT", "UNIT_RESULT"):
             self.assertNotEqual(run(frontend, {**env, key: ""}).returncode, 0)
         command = step_script(job_block(workflow, "backend"), "Require compiled backend tests")
         admitted = {**os.environ, "CODE_CHANGED": "false", "COMPILE_REQUIRED": "false",

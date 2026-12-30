@@ -17,6 +17,18 @@
 
 ## Purpose
 
+### Agent Proxmox setup and readings (26 December 2026)
+
+Backup Server setup grants the monitoring user and its token `RemoteAudit` on
+`/remote` beside `Audit` on `/`. Both roles only read. A refused grant is logged
+and does not stop setup. Servers set up earlier need the grant by hand or a new
+setup run. Adding a server by password creates the token through PUT on
+`/access/acl`, the only method PBS accepts there.
+
+The agent matches SAS disks to their ZFS pool by their SCSI link, keeps container
+mounts whose path ends in a slash or contains spaces, and leaves muted Ceph
+checks out of its report.
+
 ### Agent updates when staging space runs out (26 December 2026)
 
 When staging runs out of space, reports continue. Between regular version
@@ -166,6 +178,13 @@ reproduction of #6553.
 `internal/api/companion_handlers.go` and `internal/api/router_routes_ai_relay.go` add admin-only `/api/settings/companion*` routes gated by `featureRelayKey` without modifying agent registration, command execution, or token scopes. Covered by `internal/api/companion_handlers_test.go` and `internal/api/route_inventory_test.go`.
 
 ### Agent Profiles preview stays discoverable on self-hosted Community installs (1 December 2026)
+
+When `agent_profiles` has a `paid_runtime_required` block, the action
+opens the runtime switch in Plans. Once available, the return link opens
+the agent installer at `#agent-profiles` with the profile controls expanded.
+The same capability and presentation checks apply to the button and its
+contents. `AgentProfilesPanel.test.tsx` and `InfrastructureWorkspace.test.tsx`
+cover the licensed state, disclosure and hidden session.
 
 `frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx` and `useAgentProfilesPanelState.ts` show the **Manage agent profiles** entry and locked preview whenever commercial surfaces are allowed (`!presentationPolicyHidesCommercialSurfaces()`), rather than hiding them behind `presentationPolicyHidesUpgradePrompts()`. Environments that hide commercial surfaces (such as MSP-managed workspaces) keep the entry hidden. Covered by `InfrastructureWorkspace.test.tsx`, `SettingsDiscoveryPreview.test.tsx`, and Playwright desktop/mobile verification.
 
@@ -3687,6 +3706,11 @@ update, profile rollout, command reachability, or fleet-control authority.
 24. `internal/config/host_continuity.go` shared with `monitoring`: the durable host identity, report-order watermark, and removal tombstone journal is jointly owned by agent lifecycle admission and monitoring report continuity.
 25. `internal/kubernetesagent/agent.go` shared with `monitoring`: the Kubernetes native agent runtime is both a monitoring inventory source and an agent lifecycle Pulse control-plane transport client.
 26. `internal/models/models.go` shared with `monitoring`: removed host-agent identity aliases and tombstone state are both agent lifecycle authority and monitoring runtime report state.
+    The last accepted report's agent ID survives in host continuity and
+    the private host model. It connects the enrolled host to that same
+    agent's Docker report in Agent Doctor. It grants no control or
+    enrollment rights. A rejected report cannot replace either reported
+    ID in continuity.
     The PVE-side PBS guest-backup confirmation evidence the same file carries
     is monitoring-owned attribution state for Proxmox backup freshness: it is
     internal-only, never serialized into state payloads or snapshots, and does
@@ -4081,6 +4105,14 @@ module attests the first mutating step (the backup rename), so failures before
 it report an unmutated tree, and restore attempts with their outcome ride the
 result so the server-side executor reports declared compensation truth instead
 of guessing.
+While an update runs, the agent may send `action_progress` with one line of
+display text for the step it has reached. The message ID is the request ID and
+the payload carries no action identity. The server keeps the step on the
+pending request that exact session was sent, so an agent holding one request
+cannot describe another action, and the step is dropped with the request. The
+agent never waits for the connection to send it: the container may be stopped
+at that moment. An older agent sends none and an older server ignores it.
+Compose and network group updates report no steps.
 Agent (re)registration on the `internal/agentexec` command server is also the
 durable-dispatch recovery trigger: after a successful registration the server
 fires a router-installed notifier that re-drives the API-owned
@@ -6047,6 +6079,12 @@ explicitly mapped administrator reaches the lifecycle handlers.
    purpose, unless explicitly selected. `mount_protection.go` keeps the mount
    flag and the filesystem flag apart, so a disk the kernel made read-only after
    an error stays reported.
+   FreeBSD `nullfs` loopback mounts (such as OPNsense Unbound chroot mounts)
+   join `virtualFSTypes` in `pkg/fsfilters` so the host collector skips them
+   before the usage syscall unless explicitly included via `--disk-include`,
+   preventing duplicate capacity counting alongside the backing root volume.
+   `TestCollectDisksExcludesFreeBSDNullfsBeforeUsage` pins both the pre-usage
+   skip and the explicit-include override.
 4. Keep host-agent test hooks, command-client factories, and timing overrides
    instance-scoped under `internal/hostagent/agent.go`; lifecycle-owned
    registration and update paths must not depend on package-global mutable test
@@ -6397,6 +6435,31 @@ Agent` secondary handoff against the live setup wizard instead of relying
 
 ## Current State
 
+### Agents installed with a setup key (27 December 2026)
+
+A setup key can make a `host` install command, without commands and without
+repairing an agent. Its token carries `proxmox_install_grant_withheld`, so
+`proxmoxInstallGrantEligible` refuses it the Proxmox install grant: the agent
+reports its machine, but can't create or change a Proxmox connection. Agents
+installed by a signed-in administrator keep the grant.
+
+### A saved connection keeps its proxying agent (26 December 2026)
+
+For a saved PVE or PBS connection, an install grant no longer sets or changes
+`ProxyAgentID`. `verifyAgentAutoRegisterCredential` asks a proxying agent only when
+the caller's token holds its session, because that agent answers with its own
+credential. Otherwise the saved address must accept the credential. Setup tokens,
+first registrations and the token that registered a connection are unchanged.
+An open proxy session also ends once another token holds that agent.
+Proof: `TestInstallGrantCannotVouchForItselfThroughAnAgentProxy`.
+
+### A changed Proxmox address forgets its members (26 December 2026)
+
+`HandleUpdateNode` clears the saved cluster name and members when a connection
+moves to another address, so they cannot merge into another connection.
+`ClusterNodeIdentities`, which holds chosen names, stays.
+Proof: `TestHandleUpdateNode_AddressChangeForgetsClusterMembers`.
+
 The collector combines local APT permission, Linux support and the Software updates stage before adding freshness or failure details to its existing simulation. A packaged agent also checks its executable stamp against the running version. Buffered reports require both original and current eligibility. Kernel inventory stays development-only with its own opt-in.
 
 An opted-in development collector classifies failures of the existing APT simulation using its bounded result. A temporary file error needs the exact APT diagnostic and exit status 100. Deadlines and truncated output use the runner’s own signals. No extra probe, file write, retry or installation authority is requested. The collector sends only a fixed reason alongside the existing failure. On restart, both primary and observer queues recheck consent and the build before replay.
@@ -6491,10 +6554,22 @@ or `package_manager_busy` for a lock, without a started mutation. For the first
 refusal Patrol points to the local agent log. APT output stays there. APT exits 0
 when a repository can't be refreshed, so a refresh with a failed source counts
 as incomplete: updates it did find can still be installed, and an empty result is
-refused as `package_index_refresh_failed`. A complete refresh is recorded in
+refused as `package_index_refresh_failed`, or as one of the codes that name a
+cause APT is known to report: `package_index_refresh_dns_failed`,
+`package_index_refresh_unreachable`, `package_index_refresh_rejected`,
+`package_index_refresh_untrusted` and `package_index_refresh_disk_full`. The code
+is all that leaves the machine, since APT's words can name a private repository.
+A complete refresh is recorded in
 `/var/lib/apt/periodic/update-success-stamp`, which is what the list age is read
 from. `Dir::Bin::ischroot=/bin/false` keeps Ubuntu's phased updates the same
 inside and outside the sandbox.
+
+For a container the node's agent reads `/run/reboot-required` and
+`/run/reboot-required.pkgs` with one fixed `head` command. A list of only kernels
+or microcode asks for nothing, because a container runs the node's kernel. While a
+restart is due that one question is asked again every five minutes, so the note goes
+soon after the restart. No answer keeps the last one. Proof:
+`container_package_updates_test.go`.
 
 The package unit does not name `User=root`. Beside the sandbox properties that
 makes systemd drop CAP_SETUID, APT cannot switch to its `_apt` user, and every
@@ -12701,7 +12776,7 @@ The Patrol investigation wiring in `internal/api/ai_handlers.go` now passes the
 typed conclusion an investigation records with `patrol_conclude_investigation`
 to the private orchestrator. It also seeds the orchestrator's concurrency and
 timeout from the Patrol provider: one investigation at a time and a 25-minute
-default on a subscription agent. The digest email names the new `unclassified`
+default on a subscription agent, and one at a time on Ollama. The digest email names the new `unclassified`
 and `interrupted` outcomes. None of this enrols, commands, updates or removes an
 agent, or touches agent identity or credentials. Investigations still reach
 hosts only through the existing read-only evidence tools and the governed
@@ -13029,9 +13104,14 @@ changes.
 ### Ephemeral Docker data persistence update-readiness boundary (21 November 2026)
 
 `buildUpdateReadiness` in `internal/api/update_readiness.go` appends the
-optional `container-data-persistence` warning check after existing agent
+optional `container-data-persistence` blocking check after existing agent
 readiness checks when Docker container storage is ephemeral. No agent token,
 continuity, migration-security, or lifecycle authority changes.
+
+The Docker storage warning covers agent enrolment and keys. A new
+empty volume or a configuration export cannot replace the original
+registrations. Preserve and verify them before the old container or a
+temporary mount can disappear.
 
 ### Notification health Apprise inventory boundary (21 November 2026)
 
@@ -13292,6 +13372,14 @@ node's agent also reads `/etc/os-release` through the same allowlisted `pct exec
 path and reports `osName` and `osVersion`. Both are read-only, follow the
 package-check consent, and are optional, so older agents and servers keep working.
 Proofs: `package_updates_test.go`, `container_package_updates_test.go`.
+
+### Containers left out because of the service name (27 December 2026)
+
+An agent that is allowed to check and run commands on a Proxmox node, but doesn't run as
+`pulse-agent.service`, runs nothing in the node's containers. It reports `package update inspection
+needs the pulse-agent system service` as the error of every running container that uses APT. The gate
+itself is unchanged, and containment that is still being prepared is not reported.
+Proof: `TestContainersSayWhenTheAgentIsNotThePulseAgentService`.
 
 ### Patrol names the agent setup it needs for updates (23 December 2026)
 
@@ -13652,11 +13740,168 @@ so a library update cannot narrow it to one volume. The reading and its proof ar
 described in `monitoring.md`. Nothing about installing, updating or enrolling an
 agent changes. An agent on v6.12.0-beta.1 keeps the low figure until it updates.
 
+### An organisation's availability checks keep its address limits (26 December 2026)
+
+The limits saved with a check cover checks that Pulse runs. They are not sent to
+agents, and a check that an agent runs is unchanged.
+Proof: `internal/api/availability_outbound_policy_test.go`.
+
+### A nearly full agent list refuses new machines first (26 December 2026)
+
+`HostContinuityStore.ObserveReport` saves a machine it does not know only while the
+file stays under 12 MiB, and lets reports about known machines grow it to 14 MiB.
+Removals and other direct changes can use the full 16 MiB. A removal keeps its
+machine's entry until the marker expires, so room returns after that. A report from
+a refused machine is handled as a failed save, as before.
+Proof: `internal/config/host_continuity_limit_test.go`.
+
+The server installer replaces whatever stands at an agent script's name, including
+a link to a folder. The service account copies the existing scripts and writes the
+new ones, so a swapped link gives access to nothing it could not already read.
+Proof: `TestAgentScriptsReplaceLinkedAndRealFolders`,
+`TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
+### Slow agent downloads no longer hold a place (26 December 2026)
+
+When the server fetches an agent file from GitHub for another platform, at most two
+are in memory at once. Each moves to a private temporary file in the data folder as
+soon as it has been fetched, so a client that reads slowly or stops cannot make other
+downloads wait. At most six are stored at once. Beyond that, or if the file cannot be written, it is served from memory as before.
+Responses now state their length, and the five-minute limit is unchanged.
+Proof: `TestStalledDownloadsLeaveRoomForOtherReleaseAssets`,
+`TestReleaseAssetIsServedWithoutATemporaryFile` in `internal/api/unified_agent_more_test.go`.
+
+### Patrol messages and secret filter (26 December 2026)
+
+An address in a Patrol finding's title or resource name stays readable in alerts, but
+chat and mail programs no longer open or preview it. Slack is asked for no previews.
+The secret filter also masks `DB_PASS`-style keys, XML elements, indented key blocks,
+kubeconfig client keys, Slack and Discord webhook addresses, and passwords in JSON
+that is itself inside a JSON string.
+Proof: `pkg/secretredact/redact_test.go`,
+`internal/api/patrol_finding_notifications_test.go`, `internal/notifications/chat_text_test.go`.
+
+### Small protections (26 December 2026)
+
+- A client that stops halfway through sending a request body is disconnected after a
+  minute without data. Slow uploads that keep moving and long responses are not limited.
+- Once a host has a saved SSH key, a later scan never adds a key of another type. If none
+  of the scanned keys is the saved one, the connection is refused as a changed key.
+- An agent enrolment token sent over SSH is written to a new file that only root can read.
+- Alert messages link to Pulse only through its own public URL, never through an address
+  that a monitored system reported.
+- The log records the length of a chat message, not its text.
+- The hosted licence refresh reads at most 16 KiB before it checks anything.
+Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
+`TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
+`TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Live readers keep only the access their person still has (26 December 2026)
+
+- A live stream opened by a signed-in person applies its route's administrator rule again
+  while it is open. The log, update and Assistant command streams use the instance
+  administrator rule. Deployment streams use the organisation administrator rule with the
+  organisation's current roles. A granted answer is reused for at most 10 seconds.
+- A live reader that signed in with a username and password ends when the stored password
+  or administrator name changes. This covers event streams, the log stream and `/ws`.
+- The Patrol stream stays open for every signed-in person. It checks again before each
+  event that carries tool output and withholds that output once the permission is gone.
+- API tokens keep their own recheck, and proxy users keep the role their proxy sent.
+- `discovery_update` is the only live message about a network scan, and it carries only a
+  time. Scan results come from `/api/discover`, which needs an instance administrator.
+Proof: `internal/api/stream_sign_in_authority_test.go`,
+`internal/discovery/service_event_tenant_test.go`,
+`TestAutoRegistrationEventsStayWithRequestOrganization`,
+`TestMonitorDiscoveryEventsStayWithOwningOrganization`,
+`useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### A new install starts with its first system (27 December 2026)
+
+In builds that have the `simpleStart` feature, `SetupCompletionPanel.tsx` ends first-run setup
+with the sign-in details and one button to `/start`. That page opens the existing add
+flow for the chosen platform, so install commands and tokens keep their one owner.
+Proof: `SetupCompletionSimpleStart.test.tsx`.
+
+Offers of further extras appear on pages about systems, once one has reported. They touch no
+install command, agent token or enrollment.
+
+The unlock page of a simple start asks how Pulse is installed and shows that one command. The
+commands and the code they print are the same as before. The Settings menu starts short, and
+Infrastructure, where agents are added, is always in it. Proof: `WelcomeStep.test.tsx` and
+`shortSettings.test.tsx`.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Install folder hand-over (26 December 2026)
+
+- `pin_install_folder` opens a folder inside the install folder once, refuses a link, and
+  refuses root's own unpacked release under another name. Root hands `bin` and `scripts`
+  over only through that opened folder, before it makes any folder of its own there, and
+  reads nothing from the unpacked release after the final hand-over.
+- `write_file_as_pulse` creates each agent file itself, so a link at that name stops the
+  copy even where the account cannot be switched.
+- Text sent to a model also has a password in a cut-off XML element, short names in nested
+  JSON, escaped `sig` values and URL passwords without a user name masked.
+Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
+`TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Restarts, reinstalls and container installs (27 December 2026)
+
+A Docker agent reinstalled while Pulse restarts gets a separate record until its old token has been
+silent, then its own one back. A Kubernetes agent gets it back at the next restart of Pulse.
+Package commands inside a container have a gate of their own, and the checks after an install end
+after 10 minutes. The Windows installer asks the prepared copy for its version, and the TrueNAS
+runtime copy is always a new file.
+Proof: `internal/monitoring/agent_record_owner_test.go`,
+`internal/hostagent/typed_action_gate_linux_test.go`,
+`TestInstallSHPublishesTheTrueNASRuntimeCopyAsANewFile`.
+
+### Copies that stay root (26 December 2026)
+
+- Without `setpriv` the installer still copies as root. Agent files never open a device or
+  pipe, and the script copy reads the folder that was checked, not whatever has its name.
+- A source build records its version through `write_file_as_pulse`, and a new `.env` is only
+  ever created, never written through a link.
+Proof: `TestAgentFileCopyNeverWritesThroughALink`,
+`TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
+### Agent connections count against their own client (27 December 2026)
+
+- `internal/agentexec/` counts a command or Proxmox proxy connection against its
+  client address until the agent registers, and against that address and its token
+  afterwards. Connections that never register therefore cannot use up the room
+  registered agents need, and one token still cannot collect unlimited ones.
+- `internal/api/router.go` supplies `GetClientIP`, so agents behind a proxy in
+  `PULSE_TRUSTED_PROXY_CIDRS` no longer share one limit. Forwarded headers from
+  any other peer are ignored.
+- A connection that has not registered within 10 seconds is closed.
+
 ### Pulse's own container waits for a person (26 December 2026)
 
 The Patrol action broker asks for approval before it acts on the container Pulse itself runs in.
 The commands an agent accepts and how it runs them are unchanged.
 Proof: `internal/api/patrol_action_broker_test.go`.
+
+### Registration for an organization follows its address limits (27 December 2026)
+
+- `/api/auto-register` contacts new addresses for an organization under that
+  organization's outbound policy and records it on the connections it adds or
+  moves. The setup token names the organization, so the policy is applied after the
+  token is accepted and not from the request's own header. A registration at a saved connection's own address keeps that
+  connection's policy, so token rotation is unchanged.
 
 ### A lock follows a recreated container (26 December 2026)
 
@@ -13670,3 +13915,44 @@ before it reports success. It allows one restart. A container that stops is repo
 `container did not stay up`, and one that restarts again as `container keeps restarting`
 (`DockerContainerKeepsRestartingError`). Older agents still look once.
 Proof: `internal/hostagent/docker_lifecycle_test.go`.
+
+### A stopped action answers with a conflict (27 December 2026)
+
+Executing an action while changes are stopped answers `409`, not `500`. No command reaches an agent, as
+before. Proof: `internal/api/action_stop_response_test.go`.
+
+### Updates name the backup to go back to (27 December 2026)
+
+The review of a package update shows the last backup of the guest. What the agent may do, and what it
+is sent, are unchanged. Proof: `internal/api/actions_guest_backup_test.go`.
+
+### A misspelled agent setting is refused (27 December 2026)
+
+`POST /api/system/settings/update` refuses a name that is no system setting and saves nothing, so a script
+that misspells an agent setting, such as the automatic agent update switch, is told. What agents receive
+from valid settings is unchanged.
+Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.
+
+### Push check state survives a restart without agents (25 December 2026)
+
+`New` in `internal/monitoring/monitor.go` restores what each push check last
+heard. Jobs report to push checks directly, so no agent runs one, and agent
+reports, assignment and enrolment are unchanged.
+
+### Docker and Kubernetes reports can confirm an update (30 December 2026)
+
+When the host module is off, a newly collected Docker or Kubernetes report accepted by the
+primary server confirms a pending helper update. Before, only the host module could, so
+those agents rolled back every healthy update. With the host module on, it alone decides.
+Buffered reports and observers never count.
+Proof: `TestOnlyPrimaryDockerAcceptanceIsReported`,
+`TestOnlyPrimaryKubernetesAcceptanceIsReported`.
+
+### Event-timestamp AI cost export and patrol ResponseModel adapter (30 December 2026 — #7711)
+
+`HandleExportAICostHistory` in `internal/api/ai_handlers.go` prices exported AI cost events at each
+event's own UTC timestamp via `cost.EstimateUsageUSDAt`, and `adaptPatrolTurnUsages` in
+`internal/api/chat_service_adapter.go` preserves `ResponseModel` on adapted Patrol turn usages.
+Agent enrolment, reporting, heartbeat, update, and command dispatch contracts are unchanged.
+Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
+`TestAdaptPatrolTurnUsagesPreservesResponseModel`.

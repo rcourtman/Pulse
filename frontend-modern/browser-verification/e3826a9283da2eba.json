@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "be624da0071a417197ab4f6b0c1509a611081e09",
+  "verified_at": "2026-12-29T23:24:46Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxNodesSection.tsx",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/guestThresholdOverrideMutationModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts",
+    "frontend-modern/src/features/alerts/thresholds/tableTypes.ts",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsResourceModel.ts",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxNodesSection.tsx": "31ae7df857f863057e948f235fe17e845b19d326e6e9cb5830eebde9fad8f5a5",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts": "628241ffb06fa45964622bafd503c4507cc82d722330766760f07852d2920703",
+    "frontend-modern/src/features/alerts/thresholds/guestThresholdOverrideMutationModel.ts": "3ff801597f2ff63f2904e2ee81de784a243b90ec9a44d9b53bb6a0c6fc5e4fb9",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts": "3ea138cb1fc70151e6bf4f9c4c500acf9861c8ccb1a242a9909886e8817fc0c6",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts": "c9b37db60d799f68163d5a04ed9f73edfef551504d9a99a27ab8adebdd02145f",
+    "frontend-modern/src/features/alerts/thresholds/tableTypes.ts": "abfddf46d3e349635e0895626852a524b5d6c23a4476f18371482ff275108587",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsResourceModel.ts": "09a524627bef70ab47c2284a864dd95586d4fcea938c68b21dca267b35733488",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "7ea71ab7413263a14c5f74ede3992f944d1e82a7df2cfd14ccd22219837f6066"
+  },
+  "routes": [
+    "/alerts/thresholds/systems",
+    "/alerts/thresholds/proxmox",
+    "/summary/map"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 / Playwright 1.56.1 light, before and after, real ThresholdsTable, override state and InfrastructureMapSurface with synthetic inventory and local persistence, not live server evaluation. Local dependencies differ from lockfile.",
+    "Machines: one reporting target each for PBS and TrueNAS, unmatched 72% saved policy still visible. Late settings show custom 86% and inherited 55% with active alert dot.",
+    "Virtualization Hosts: distinct 79% policy retained, Machines precedence shown on linked row. Legacy delayed settings compared with beta.2 and parent.",
+    "Map: healthy 83% memory with amber load line, separate 60% memory warning badge, fixed load legend. Desktop and compact narrow layouts inspected."
+  ],
+  "interactions": [
+    "Expanded Machines and Virtualization Hosts before applying delayed overrides on reload. Compared visible memory values and edit labels.",
+    "Edited linked machine memory 88% to 86% with Enter, inspected raw overrides, reloaded and checked machine 86/81 and independent node 79/73. Edited PBS reporting agent to 69% and verified reload.",
+    "Hovered and focused the healthy Map tile, checked the Map load explanation, then focused the tile with the active memory alert."
+  ]
+}

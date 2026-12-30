@@ -365,6 +365,289 @@ func TestQueuedQuietHoursPartitionRollbackAndRestart(t *testing.T) {
 	}
 }
 
+func TestQuietHoursScheduleEditsKeepProviderRetryDeadline(t *testing.T) {
+	now := time.Now().UTC()
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	owner := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(owner.Stop)
+	m, hook, sink := newQuietReplayNotifier(t, q, owner)
+	quiet := quietReplaySchedule(now.Add(-time.Hour).Format("15:04"), now.Add(time.Hour).Format("15:04"), "UTC")
+	setQuietReplaySchedule(owner, quiet)
+	row := seedQuietReplay(t, q, hook, now, quietReplayAlert("disk", alerts.AlertLevelWarning, now))
+	q.processNotification(row)
+	if row.Method != quietHoursReplayMethod || len(sink.all()) != 0 {
+		t.Fatal("expected an alert held for quiet hours")
+	}
+	setQuietReplaySchedule(owner, alerts.QuietHours{})
+	m.RecheckHeldNotifications()
+	now = time.Now()
+	row = loadQuietReplay(t, q, row.ID)
+	if row.NextRetryAt == nil || row.NextRetryAt.After(now) {
+		t.Fatal("quiet hours ended without releasing the first attempt")
+	}
+	if err := q.IncrementAttemptAndSetStatus(row.ID, QueueStatusSending); err != nil {
+		t.Fatal(err)
+	}
+	// A busy destination asked us to retry later. Editing the schedule
+	// cannot bring that attempt forward, even after a quiet period.
+	retry := now.Add(2 * time.Minute).Truncate(time.Second)
+	if err := q.scheduleRetryAt(row.ID, 1, retry, "503 Service Unavailable", false); err != nil {
+		t.Fatal(err)
+	}
+	setQuietReplaySchedule(owner, quiet)
+	m.RecheckHeldNotifications()
+	after := loadQuietReplay(t, q, row.ID)
+	if after.NextRetryAt == nil || !after.NextRetryAt.Equal(retry) ||
+		after.Attempts != 1 || after.LastError == nil || *after.LastError != "503 Service Unavailable" {
+		t.Fatalf("schedule change overrode the provider retry: %+v", after)
+	}
+
+	// When the retry becomes due, the schedule can hold it again. An
+	// edit must still wake this row even though it has already failed once.
+	now = retry.Add(time.Second)
+	q.processNotification(after)
+	if after.NextRetryAt == nil || !after.NextRetryAt.After(now) || len(sink.all()) != 0 {
+		t.Fatal("due retry did not respect the new quiet period")
+	}
+	setQuietReplaySchedule(owner, alerts.QuietHours{})
+	m.RecheckHeldNotifications()
+	q.processNotification(loadQuietReplay(t, q, row.ID))
+	sent := loadQuietReplay(t, q, row.ID)
+	if sent.Status != QueueStatusSent || sent.Attempts != 2 || len(sink.all()) != 1 {
+		t.Fatalf("a schedule hold after a failure did not release once: %+v", sent)
+	}
+}
+
+func TestQuietHoursFreshReadingReleasesOnlyItsFiring(t *testing.T) {
+	now := time.Now().Add(-2 * time.Minute).Truncate(time.Second)
+	owner := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(owner.Stop)
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	m, hook, sink := newQuietReplayNotifier(t, q, owner)
+	first, second := make(chan struct{}), make(chan struct{})
+	observed := map[string]<-chan struct{}{"first": first, "second": second}
+	deadline := now.Add(27 * time.Second)
+	m.SetAlertHoldProvider(func(a *alerts.Alert, resolved bool) alerts.NotificationHold {
+		if ch := observed[a.ID]; ch != nil && now.Before(deadline) {
+			select {
+			case <-ch:
+			default:
+				return alerts.NotificationHold{Held: true, CheckBy: deadline, Confirmed: ch}
+			}
+		}
+		return alerts.NotificationHold{}
+	})
+	alert := func(id string) *alerts.Alert {
+		return quietReplayAlert(id, alerts.AlertLevelWarning, now.Add(-time.Hour))
+	}
+	row := seedQuietReplay(t, q, hook, now, alert("first"), alert("second"), alert("peer"))
+	id := row.ID
+	q.processNotification(row)
+	check := func(want ...string) {
+		t.Helper()
+		var got []string
+		for _, receipt := range sink.all() {
+			for _, a := range receipt.Alerts {
+				got = append(got, a.ID)
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("received %v, want %v", got, want)
+		}
+	}
+	check("peer")
+	now = now.Add(5 * time.Second)
+	q.recheckReadings(now)
+	held := loadQuietReplay(t, q, id)
+	if held.NextRetryAt == nil || !held.NextRetryAt.Equal(deadline) || held.Attempts != 0 {
+		t.Fatalf("did not keep the grace deadline: %+v", held)
+	}
+	close(first)
+	now = now.Add(5 * time.Second)
+	q.recheckReadings(now)
+	q.processNotification(loadQuietReplay(t, q, id))
+	check("peer", "first")
+	q.recheckReadings(now)
+	held = loadQuietReplay(t, q, id)
+	if held.Attempts != 0 || held.NextRetryAt == nil || !held.NextRetryAt.Equal(deadline) ||
+		len(held.Alerts) != 1 || held.Alerts[0].ID != "second" {
+		t.Fatalf("the unchecked machine lost its independent hold: %+v", held)
+	}
+	// With no observation, the existing grace deadline releases the last alert.
+	now = deadline
+	q.recheckReadings(now)
+	q.processNotification(held)
+	check("peer", "first", "second")
+	if len(q.readingWatches) != 0 {
+		t.Fatal("timed out checks retained a pending watch")
+	}
+}
+
+func TestQuietHoursReadingDoesNotOverrideANewerHold(t *testing.T) {
+	now := time.Now().Add(-2 * time.Minute).Truncate(time.Second)
+	owner := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(owner.Stop)
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	m, hook, sink := newQuietReplayNotifier(t, q, owner)
+	confirmed := make(chan struct{})
+	m.SetAlertHoldProvider(func(*alerts.Alert, bool) alerts.NotificationHold {
+		return alerts.NotificationHold{Held: true, Confirmed: confirmed, CheckBy: now.Add(5 * time.Minute)}
+	})
+	row := seedQuietReplay(t, q, hook, now, quietReplayAlert("disk", alerts.AlertLevelWarning, now))
+	q.processNotification(row)
+	if len(q.readingWatches) != 1 {
+		t.Fatal("no watch for a pending first reading")
+	}
+	later := now.Add(12 * time.Minute)
+	if _, err := q.db.Exec("UPDATE notification_queue SET next_retry_at = ? WHERE id = ?", later.Unix(), row.ID); err != nil {
+		t.Fatal(err)
+	}
+	close(confirmed)
+	q.recheckReadings(now)
+	held := loadQuietReplay(t, q, row.ID)
+	if held.NextRetryAt == nil || !held.NextRetryAt.Equal(later) || len(sink.all()) > 0 || len(q.readingWatches) > 0 {
+		t.Fatal("a stale observation overrode a newer wait")
+	}
+}
+
+func TestQuietHoursSecondStartupRechecksOnlyUntriedFirings(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	owner := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(owner.Stop)
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	m, hook, _ := newQuietReplayNotifier(t, q, owner)
+	row := seedQuietReplay(t, q, hook, now, quietReplayAlert("disk", alerts.AlertLevelWarning, now))
+	for _, tc := range []struct {
+		name, method, kind, reason string
+		attempts                   int
+		ready                      bool
+	}{
+		{"no observation owner", quietHoursReplayMethod, "webhook", "", 0, false},
+		{"restored", quietHoursReplayMethod, "webhook", "", 0, true},
+		{"long quiet period", quietHoursReplayMethod, "webhook", "", 0, false},
+		{"group", firingGroupMethod, "webhook", "", 0, false},
+		{"recovery", quietHoursReplayMethod, "webhook" + queueTypeSuffixResolved, "", 0, false},
+		{"retry", quietHoursReplayMethod, "webhook", "", 1, false},
+		{"rate limit", quietHoursReplayMethod, "webhook", webhookRateHoldMessage, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			later := now.Add(alertHoldRecheck)
+			if tc.name == "long quiet period" {
+				later = now.Add(3 * time.Hour)
+			}
+			if tc.name != "no observation owner" {
+				m.SetAlertHoldProvider(owner.HoldNotification)
+			}
+			if _, err := q.db.Exec(`UPDATE notification_queue SET next_retry_at = ?, method = ?,
+  type = ?, last_error = ?, attempts = ? WHERE id = ?`, later.Unix(), tc.method, tc.kind, tc.reason, tc.attempts, row.ID); err != nil {
+				t.Fatal(err)
+			}
+			q.restoreReadingWatches()
+			due := loadQuietReplay(t, q, row.ID).NextRetryAt
+			if due == nil || (tc.ready && !due.Equal(now)) || (!tc.ready && !due.Equal(later)) {
+				t.Fatalf("next attempt %v, ready on restart = %t", due, tc.ready)
+			}
+		})
+	}
+}
+
+func TestQuietHoursConfirmedReadingIsolatesFailedRow(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	owner := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(owner.Stop)
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	m, hook, _ := newQuietReplayNotifier(t, q, owner)
+	confirmed := make(chan struct{})
+	m.SetAlertHoldProvider(func(*alerts.Alert, bool) alerts.NotificationHold {
+		return alerts.NotificationHold{Held: true, Confirmed: confirmed, CheckBy: now.Add(time.Minute)}
+	})
+	first := seedQuietReplay(t, q, hook, now, quietReplayAlert("disk", alerts.AlertLevelWarning, now))
+	for _, id := range []string{"peer", "cancelled"} {
+		row := *first
+		row.ID = id
+		row.Alerts = []*alerts.Alert{quietReplayAlert(id, alerts.AlertLevelWarning, now)}
+		if err := q.Enqueue(&row); err != nil {
+			t.Fatal(err)
+		}
+		q.processNotification(&row)
+	}
+	q.processNotification(first)
+	if len(q.readingWatches) != 3 {
+		t.Fatal("expected separate first-reading checks")
+	}
+	if _, err := q.db.Exec(`UPDATE notification_queue SET status = 'cancelled' WHERE id = 'cancelled'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.db.Exec(`CREATE TRIGGER reject_recheck BEFORE UPDATE OF next_retry_at ON notification_queue
+  WHEN OLD.id = 'admitted-batch' BEGIN SELECT RAISE(ABORT, 'fixture row write failed'); END`); err != nil {
+		t.Fatal(err)
+	}
+	close(confirmed)
+	now = now.Add(5 * time.Second)
+	q.recheckReadings(now)
+	if _, ok := q.readingWatches[first.ID]; !ok || len(q.readingWatches) != 1 {
+		t.Fatal("only the failed write should need another check")
+	}
+	if due := loadQuietReplay(t, q, "peer").NextRetryAt; due == nil || !due.Equal(now) {
+		t.Fatal("the failed write blocked its peer")
+	}
+	var count int
+	if err := q.db.QueryRow(`SELECT count(*) FROM notification_queue
+  WHERE id = 'cancelled' AND status = 'cancelled' AND next_retry_at > ?`, now.Unix()).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("cancelled row changed: count=%d err=%v", count, err)
+	}
+	if _, err := q.db.Exec("DROP TRIGGER reject_recheck"); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(5 * time.Second)
+	q.recheckReadings(now)
+	if due := loadQuietReplay(t, q, first.ID).NextRetryAt; due == nil || !due.Equal(now) || len(q.readingWatches) != 0 {
+		t.Fatal("missed the next check after the failed write")
+	}
+}
+
+func TestQuietHoursEditBeforeClaimTakesAnotherSnapshot(t *testing.T) {
+	now := time.Now()
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	owner := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(owner.Stop)
+	m, hook, sink := newQuietReplayNotifier(t, q, owner)
+	row := seedQuietReplay(t, q, hook, now, quietReplayAlert("disk", alerts.AlertLevelWarning, now))
+	old := q.quietHoursSnapshot()
+	setQuietReplaySchedule(owner, quietReplaySchedule("00:00", "23:59", "UTC"))
+	m.RecheckHeldNotifications()
+	if ready, err := q.prepareQuietHoursDelivery(row, old); err != nil || ready {
+		t.Fatalf("stale schedule allowed claim: ready=%t err=%v", ready, err)
+	}
+	q.processNotification(row)
+	held := loadQuietReplay(t, q, row.ID)
+	if held.Attempts != 0 || held.NextRetryAt == nil || !held.NextRetryAt.After(now) || len(sink.all()) != 0 {
+		t.Fatal("new quiet hours must hold the due row without an attempt")
+	}
+}
+
+func TestQuietHoursChangeDoesNotFlushGroupingRecovery(t *testing.T) {
+	now := time.Now()
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	owner := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(owner.Stop)
+	m, _, _ := newQuietReplayNotifier(t, q, owner)
+	later := now.Add(8 * time.Hour)
+	alert := pendingGroupSnapshot("disk", now, now, alerts.AlertLevelWarning, "disk")
+	alert.Metadata[alerts.MetadataQuietHoursReplayAt] = later.UTC().Format(time.RFC3339Nano)
+	row := &QueuedNotification{Type: "webhook" + queueTypeSuffixResolved, Config: []byte(`{}`),
+		Alerts: []*alerts.Alert{alert}, NextRetryAt: &later}
+	window := 5 * time.Minute
+	if err := q.enqueueResolvedGroup(row, window); err != nil {
+		t.Fatal(err)
+	}
+	m.RecheckHeldNotifications()
+	due := loadQuietReplay(t, q, row.ID).NextRetryAt
+	if due == nil || due.Before(now.Add(window)) || due.After(time.Now().Add(window+time.Second)) {
+		t.Fatalf("schedule edit changed the recovery grouping deadline to %v", due)
+	}
+}
+
 func TestQueuedQuietHoursConcurrentSnapshotsAndCancellation(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 2, 1, 0, 0, 0, time.UTC)
@@ -518,7 +801,7 @@ func TestQueuedQuietHoursRejectsAmbiguousLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := loadQuietReplay(t, q, n.ID)
-	ready, err := q.prepareQuietHoursDelivery(n, owner.QuietHoursNotificationPolicy())
+	ready, err := q.prepareQuietHoursDelivery(n, quietHoursSnapshot{policy: owner.QuietHoursNotificationPolicy()})
 	if ready || err == nil || !strings.Contains(err.Error(), "ambiguous operational link") {
 		t.Fatalf("orphaned operational link was silently discarded: ready=%t err=%v", ready, err)
 	}

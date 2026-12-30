@@ -124,41 +124,61 @@ const formatGuestMeta = (row: GuestBackupFreshnessRow): string => {
   } else if (row.resourceType !== 'Guest') {
     parts.push(row.resourceType);
   }
-  if (row.node) {
-    parts.push(row.node);
-  } else if (row.instance) {
-    parts.push(row.instance);
-  }
+  if (row.instance && row.instance !== row.node) parts.push(row.instance);
+  if (row.node) parts.push(row.node);
   if (row.isOfflineOrMissing) {
     parts.push('saved override');
   }
   return parts.join(' · ');
 };
 
-const formatCandidateLabel = (candidate: GuestBackupFreshnessCandidate): string => {
-  if (candidate.vmid !== undefined) {
-    return `${candidate.name} (${candidate.resourceType} ${candidate.vmid})`;
-  }
-  return candidate.name;
+const guestLabel = ({ instance, name, vmid, resourceType }: GuestBackupFreshnessTarget) => {
+  const label = instance ? `${instance} · ${name}` : name;
+  return vmid === undefined ? label : `${label} (${resourceType} ${vmid})`;
 };
+
+interface GuestOption {
+  storageId: string;
+  label: string;
+}
+
+interface GuestOptionGroup {
+  label: string;
+  items: GuestOption[];
+}
+
+const sameGuestOptions = (left: GuestOption[], right: GuestOption[]): boolean =>
+  left.length === right.length &&
+  left.every(
+    (option, index) =>
+      option.storageId === right[index].storageId && option.label === right[index].label,
+  );
 
 export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOverridesCardProps) {
   const [selectedStorageId, setSelectedStorageId] = createSignal('');
   const [focusStorageId, setFocusStorageId] = createSignal<string | null>(null);
   const pickerId = `backup-guest-freshness-picker-${createUniqueId()}`;
 
-  const groupedCandidates = createMemo(() => {
-    const groups = new Map<string, GuestBackupFreshnessCandidate[]>();
+  // There is an option for every guest, and every live update sends new candidate
+  // objects. A node whose guests still read the same keeps its group, so its
+  // options stay in the page instead of being built again.
+  const groupedCandidates = createMemo<GuestOptionGroup[]>((previous) => {
+    const groups = new Map<string, GuestOption[]>();
     for (const candidate of props.availableCandidates) {
+      const option = { storageId: candidate.storageId, label: guestLabel(candidate) };
       const existing = groups.get(candidate.groupLabel);
       if (existing) {
-        existing.push(candidate);
+        existing.push(option);
       } else {
-        groups.set(candidate.groupLabel, [candidate]);
+        groups.set(candidate.groupLabel, [option]);
       }
     }
-    return Array.from(groups.entries()).map(([label, items]) => ({ label, items }));
-  });
+    const previousByLabel = new Map(previous.map((group) => [group.label, group]));
+    return Array.from(groups, ([label, items]) => {
+      const kept = previousByLabel.get(label);
+      return kept && sameGuestOptions(kept.items, items) ? kept : { label, items };
+    });
+  }, []);
 
   const resolvedSelectedId = createMemo(() => {
     const current = selectedStorageId();
@@ -186,7 +206,7 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
       const stale = row.staleHours;
       issues.push({
         id: `guest-backup-fresh-stale-${row.storageId}`,
-        message: `${row.name}: Stale Hours (${stale}h) must be greater than or equal to Fresh Hours (${fresh}h).`,
+        message: `${guestLabel(row)}: Stale Hours (${stale}h) must be greater than or equal to Fresh Hours (${fresh}h).`,
         quickFixes: [
           {
             label: `Set Stale Hours to ${fresh}`,
@@ -224,9 +244,8 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
         <div class="min-w-0 flex-1">
           <h3 class="text-sm font-semibold text-base-content">Per-guest backup freshness</h3>
           <p class="mt-1 text-xs leading-relaxed text-muted">
-            Override Fresh Hours and Stale Hours for guests on a different backup cycle (for
-            example, weekly VMs). Blank fields inherit Global Defaults, and backup-age alerts keep
-            their existing schedule.
+            For guests on a different backup cycle, such as weekly VMs. Blank fields use Global
+            Defaults, and backup-age alerts keep their own schedule.
           </p>
         </div>
 
@@ -246,9 +265,7 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
                   <optgroup label={group.label}>
                     <For each={group.items}>
                       {(candidate) => (
-                        <option value={candidate.storageId}>
-                          {formatCandidateLabel(candidate)}
-                        </option>
+                        <option value={candidate.storageId}>{candidate.label}</option>
                       )}
                     </For>
                   </optgroup>
@@ -328,7 +345,7 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
                               </Show>
                             </div>
                             <Show when={meta()}>
-                              <p class="mt-0.5 truncate text-xs text-muted">{meta()}</p>
+                              <p class="mt-0.5 break-words text-xs text-muted">{meta()}</p>
                             </Show>
                             <Show when={showEffectiveHint() && !isInverted()}>
                               <p class="mt-0.5 text-xs text-muted">
@@ -342,7 +359,7 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
                             <div class="sm:flex sm:w-24 sm:justify-center">
                               <GuestHoursInput
                                 label="Fresh Hours"
-                                guestName={currentRow().name}
+                                guestName={guestLabel(currentRow())}
                                 value={currentRow().freshHours}
                                 placeholder={props.globalFreshHours}
                                 readOnly={props.readOnly}
@@ -357,7 +374,7 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
                             <div class="sm:flex sm:w-24 sm:justify-center">
                               <GuestHoursInput
                                 label="Stale Hours"
-                                guestName={currentRow().name}
+                                guestName={guestLabel(currentRow())}
                                 value={currentRow().staleHours}
                                 placeholder={props.globalStaleHours}
                                 readOnly={props.readOnly}
@@ -376,8 +393,8 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
                                   class="min-h-11 sm:min-h-0"
                                   aria-label={
                                     currentRow().hasSavedOverride
-                                      ? `Reset backup freshness override for ${currentRow().name}`
-                                      : `Remove ${currentRow().name} from backup freshness overrides`
+                                      ? `Reset backup freshness override for ${guestLabel(currentRow())}`
+                                      : `Remove ${guestLabel(currentRow())} from backup freshness overrides`
                                   }
                                   onClick={() => {
                                     if (focusStorageId() === storageId) {

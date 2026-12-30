@@ -103,6 +103,16 @@ describe('proxmoxHostTableModel', () => {
     ]);
   });
 
+  it('labels the existing container count like the LXC guest filter', () => {
+    for (const layout of ['compact', 'wide'] as const) {
+      const columns = getProxmoxHostVisibleColumnsForLayout(layout);
+      expect(columns.find((column) => column.id === 'cts')).toMatchObject({
+        label: 'LXCs',
+        kind: 'numeric-value',
+      });
+    }
+  });
+
   it('chooses host columns from available container width', () => {
     expect(getProxmoxHostTableLayoutModeForContainer(359)).toBe('narrow');
     expect(getProxmoxHostTableLayoutModeForContainer(360)).toBe('phone');

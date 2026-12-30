@@ -1,5 +1,6 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
 import { Button } from '@/components/shared/Button';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import { TableCell, TableRow } from '@/components/shared/Table';
@@ -232,7 +233,7 @@ const getTrueNASProtectionSortValue = (
       return artifactLabel(point);
     case 'target': {
       const target = targetLabel(point);
-      return target === '-' ? null : target;
+      return target === '—' ? null : target;
     }
     case 'completed':
       return parseBackupTimestampMs(completionTimestamp(point)) ?? null;
@@ -308,6 +309,12 @@ const buildProtectionDetailSections = (
       : [detailRow('Outcome', outcomeLabel, { tone: outcomeTone(point) })]),
     detailRow('Dataset', datasetLabel(point)),
     detailRow('Host', hostLabel(point)),
+    // TrueNAS's own reason. The outcome alone does not say what to fix.
+    detailRow('Error', detailString(point, 'lastError'), {
+      tone: outcomeTone(point),
+      layout: 'stacked',
+      wrap: true,
+    }),
     detailRow('Started', detailDateTime(point.startedAt)),
     detailRow('Completed', detailDateTime(completionTimestamp(point))),
     detailRow('Size', sizeLabel(point)),
@@ -472,7 +479,7 @@ export const TrueNASProtectionTable: Component<{
         fallback={
           <PlatformErrorState
             title="Could not load TrueNAS protection"
-            description="Refresh the recovery point snapshot or check the API connection state."
+            description="Check that the Pulse server is running, then refresh."
             onRefresh={() => props.onRefresh?.()}
           />
         }
@@ -510,35 +517,35 @@ export const TrueNASProtectionTable: Component<{
                 </InlineNotice>
               </Show>
               <Show when={collectionFailedDisplayedSystems().length > 0}>
-                <InlineNotice
+                <DisclosureNotice
                   tone="warning"
                   role="status"
                   data-testid="truenas-protection-collection-banner"
+                  headline="Some TrueNAS protection collections failed."
                 >
-                  <strong>Some TrueNAS protection collections failed.</strong> Affected snapshot and
-                  replication outcomes reflect the last successful TrueNAS poll because Pulse could
-                  not refresh TrueNAS protection data. Newer runs or failures may be missing. Check
-                  the affected TrueNAS connections in Settings.
+                  Affected snapshot and replication outcomes reflect the last successful TrueNAS
+                  poll because Pulse could not refresh TrueNAS protection data. Newer runs or
+                  failures may be missing. Check the affected TrueNAS connections in Settings.
                   <TrueNASProtectionStaleDetail
                     items={collectionFailedDisplayedSystems()}
                     testId="truenas-protection-collection-banner-detail"
                   />
-                </InlineNotice>
+                </DisclosureNotice>
               </Show>
               <Show when={staleDisplayedSystems().length > 0}>
-                <InlineNotice
+                <DisclosureNotice
                   tone="warning"
                   role="status"
                   data-testid="truenas-protection-stale-banner"
+                  headline="Some TrueNAS protection readings are stale."
                 >
-                  <strong>Some TrueNAS protection readings are stale.</strong> Affected snapshot and
-                  replication outcomes reflect the last successful TrueNAS poll. Newer runs or
-                  failures may be missing.
+                  Affected snapshot and replication outcomes reflect the last successful TrueNAS
+                  poll. Newer runs or failures may be missing.
                   <TrueNASProtectionStaleDetail
                     items={staleDisplayedSystems()}
                     testId="truenas-protection-stale-banner-detail"
                   />
-                </InlineNotice>
+                </DisclosureNotice>
               </Show>
             </>
           }

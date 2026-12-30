@@ -67,18 +67,6 @@ func FailWithClass(class NotificationFailureClass, err error) error {
 	return &NotificationFailureError{Class: class, Err: err}
 }
 
-// FailWithClassAndRetryAfter labels err with an authoritative delivery failure
-// class and an optional positive retry delay supplied by the destination.
-func FailWithClassAndRetryAfter(class NotificationFailureClass, retryAfter time.Duration, err error) error {
-	if err == nil {
-		return nil
-	}
-	if retryAfter < 0 {
-		retryAfter = 0
-	}
-	return &NotificationFailureError{Class: class, Err: err, RetryAfter: retryAfter}
-}
-
 // FailfWithClass builds a labelled failure from a format string. The format
 // arguments may include destination response text; that text is preserved for
 // the operator-facing audit row but can no longer influence the class.
@@ -269,6 +257,21 @@ func ClassFromSMTPCode(code int) NotificationFailureClass {
 	}
 }
 
+// isCertificateOrRecordTLSError reports structured x509/TLS certificate and
+// protocol-record errors that cannot succeed on retry with the same endpoint.
+func isCertificateOrRecordTLSError(err error) bool {
+	var certVerifyErr *tls.CertificateVerificationError
+	var unknownAuthorityErr x509.UnknownAuthorityError
+	var hostnameErr x509.HostnameError
+	var certInvalidErr x509.CertificateInvalidError
+	var recordHeaderErr tls.RecordHeaderError
+	return errors.As(err, &certVerifyErr) ||
+		errors.As(err, &unknownAuthorityErr) ||
+		errors.As(err, &hostnameErr) ||
+		errors.As(err, &certInvalidErr) ||
+		errors.As(err, &recordHeaderErr)
+}
+
 // ClassifyNotificationFailureError determines the delivery failure class for a
 // send error. It prefers what the sender declared, then what Go's own error
 // types prove, and only then falls back to reading the message text.
@@ -299,16 +302,7 @@ func ClassifyNotificationFailureError(err error) NotificationFailureClass {
 
 	// Certificate and handshake failures, before the generic network checks:
 	// a verification failure is also reachable through a dial.
-	var certVerifyErr *tls.CertificateVerificationError
-	var unknownAuthorityErr x509.UnknownAuthorityError
-	var hostnameErr x509.HostnameError
-	var certInvalidErr x509.CertificateInvalidError
-	var recordHeaderErr tls.RecordHeaderError
-	if errors.As(err, &certVerifyErr) ||
-		errors.As(err, &unknownAuthorityErr) ||
-		errors.As(err, &hostnameErr) ||
-		errors.As(err, &certInvalidErr) ||
-		errors.As(err, &recordHeaderErr) {
+	if isCertificateOrRecordTLSError(err) {
 		return NotificationFailureTLS
 	}
 

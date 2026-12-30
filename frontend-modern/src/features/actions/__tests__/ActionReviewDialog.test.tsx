@@ -803,6 +803,69 @@ describe('ActionReviewDialog trust gates', () => {
     );
   });
 
+  it('shows the step the agent is on while an update runs, and drops it when the update ends', async () => {
+    vi.useFakeTimers();
+    const audit = makeAudit('resolved', '2099-01-01T00:00:00Z');
+    audit.state = 'approved';
+    const running = {
+      ...waitingDetail(),
+      currentStep: {
+        message: 'Pulling image nginx:latest: 3 of 8 layers done',
+        reportedAt: new Date().toISOString(),
+      },
+    };
+    const completed = detail({ ...audit, state: 'completed' });
+    let finish = () => {};
+    vi.mocked(ResourceActionsAPI.executeAction).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ actionId: audit.id, state: 'completed', audit: completed.audit });
+      }),
+    );
+    vi.mocked(ResourceActionsAPI.getAction)
+      .mockResolvedValueOnce(running)
+      .mockResolvedValueOnce(completed);
+    const onChanged = vi.fn((next: ActionDetailResponse) => {
+      setSelected(next);
+    });
+    const [selected, setSelected] = createSignal(detail(audit));
+    render(() => (
+      <ActionReviewDialog detail={selected()} onClose={vi.fn()} onChanged={onChanged} />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run action' }));
+    expect(screen.queryByTestId('action-current-step')).toBeNull();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(screen.getByTestId('action-current-step')).toHaveTextContent(
+      'Pulling image nginx:latest: 3 of 8 layers done Reported 2s ago',
+    );
+    // The running record stays inside the dialog: the page still holds the review.
+    expect(onChanged).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('action-receipt-waiting')).toBeNull();
+
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onChanged).toHaveBeenCalledWith(completed);
+    expect(screen.queryByTestId('action-current-step')).toBeNull();
+  });
+
+  it('shows the current step in a dialog opened while the update is already running', () => {
+    render(() => (
+      <ActionReviewDialog
+        detail={{
+          ...waitingDetail(),
+          currentStep: {
+            message: 'Waiting for container health check...',
+            reportedAt: new Date(Date.now() - 3 * 60 * 1000).toISOString(),
+          },
+        }}
+        onClose={vi.fn()}
+      />
+    ));
+    expect(screen.getByTestId('action-current-step')).toHaveTextContent(
+      'Waiting for container health check... Reported 3 mins ago',
+    );
+  });
+
   it('explains connection loss calmly inside the waiting banner when execute fails into receipt_pending', async () => {
     const audit = makeAudit('resolved', '2099-01-01T00:00:00Z');
     audit.state = 'approved';
@@ -830,5 +893,41 @@ describe('ActionReviewDialog trust gates', () => {
     );
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText('504 Gateway Timeout')).toBeNull();
+  });
+});
+
+describe('the backup someone could go back to', () => {
+  const now = Date.parse('2026-07-12T00:00:00Z');
+  const daysAgo = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
+  const note = (guestBackup?: { lastAt?: string }) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    const audit = makeAudit('resolved', '2026-07-12T00:10:00Z');
+    audit.request.capabilityName = 'install_os_updates';
+    audit.resource = { id: 'ct', name: 'files', type: 'system-container', guestBackup };
+    render(() => <ActionReviewDialog detail={detail(audit)} onClose={() => undefined} />);
+    return screen.queryByTestId('action-guest-backup')?.textContent;
+  };
+
+  it('asks the operator to check a recent backup rather than promising a restore', () => {
+    expect(note({ lastAt: daysAgo(3) })).toBe(
+      'Last backup: 3 days ago. Before updating, check that you can restore this backup in Proxmox.',
+    );
+    expect(screen.getByTestId('action-guest-backup').className).not.toContain('amber');
+  });
+
+  it('warns about an old one', () => {
+    expect(note({ lastAt: daysAgo(40) })).toContain('Consider making a backup in Proxmox first.');
+    expect(screen.getByTestId('action-guest-backup').className).toContain('amber');
+  });
+
+  it.each([{}, { lastAt: daysAgo(-1) }])('warns when Pulse has not seen one: %j', (backup) => {
+    expect(note(backup)).toContain('Pulse hasn’t seen a backup of this guest.');
+    // It informs, and leaves the decision to the person.
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  });
+
+  it('says nothing about a machine that is not a Proxmox guest', () => {
+    expect(note()).toBeUndefined();
   });
 });

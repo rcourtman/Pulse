@@ -2,6 +2,10 @@ import type { AlertIntentSignal } from '@/api/alertIntentPolicies';
 import type { Resource as UnifiedResource, ResourcePolicy } from '@/types/resource';
 import type { PlatformTableColumnKind } from '@/features/platformPage/columnAlignment';
 import { DEFAULT_DELAY_SECONDS } from '@/features/alerts/helpers';
+import {
+  ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER,
+  type AlertResourceTableOfflineState,
+} from '@/utils/alertResourceTablePresentation';
 import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
 import { getPulseRelaxedGuestTrigger, type MetricType } from '@/utils/metricThresholds';
 
@@ -94,19 +98,63 @@ export function hasAlertResourceTableRows<T extends AlertResourceTableResourceLi
   return Boolean(globalDefaults);
 }
 
+export function getAlertResourceColumnFactoryKeys(
+  columns: readonly string[],
+  factoryDefaults?: AlertResourceThresholdMap,
+): string[] {
+  if (!factoryDefaults) return [];
+  const keys: string[] = [];
+  for (const column of columns) {
+    const metric = normalizeAlertResourceMetricKey(column);
+    if (
+      metric !== 'backup' &&
+      metric !== 'snapshot' &&
+      Object.prototype.hasOwnProperty.call(factoryDefaults, metric) &&
+      !keys.includes(metric)
+    ) {
+      keys.push(metric);
+    }
+  }
+  return keys;
+}
+
 export function hasCustomAlertResourceGlobalDefaults(
   globalDefaults?: AlertResourceThresholdMap,
   factoryDefaults?: AlertResourceThresholdMap,
+  columns?: readonly string[],
 ): boolean {
   if (!globalDefaults || !factoryDefaults) {
     return false;
   }
 
-  return Object.keys(factoryDefaults).some((key) => {
+  const keys = columns
+    ? getAlertResourceColumnFactoryKeys(columns, factoryDefaults)
+    : Object.keys(factoryDefaults);
+
+  return keys.some((key) => {
     const current = globalDefaults[key];
     const factory = factoryDefaults[key];
     return current !== undefined && !alertResourceThresholdsEquivalent(current, factory);
   });
+}
+
+/**
+ * Resets only the metric keys shown in this table back to their factory
+ * defaults so tables sharing an underlying defaults object (for example,
+ * Machines + SMART rules, Docker Containers + Swarm/Updates, TrueNAS
+ * Systems + Pools, vSphere Hosts/VMs + Datastores, or Backups/Snapshots
+ * toggles) never wipe unrelated sections.
+ */
+export function resetAlertResourceGlobalDefaults(
+  current: AlertResourceThresholdMap,
+  columns: readonly string[],
+  factoryDefaults: AlertResourceThresholdMap,
+): AlertResourceThresholdMap {
+  const next: AlertResourceThresholdMap = { ...current };
+  for (const key of getAlertResourceColumnFactoryKeys(columns, factoryDefaults)) {
+    next[key] = factoryDefaults[key];
+  }
+  return next;
 }
 
 export function normalizeAlertResourceMetricKey(column: string): string {
@@ -508,24 +556,9 @@ export function getAlertResourceMetricDisplayValue(
 ): number {
   const extract = (source: Record<string, unknown> | undefined) =>
     parseAlertMetricNumber(source?.[metric]);
-  const defaults = resource.defaults as Record<string, unknown> | undefined;
-
-  if (isEditing) {
-    const edited = extract(editingThresholds as Record<string, unknown> | undefined);
-    if (edited !== undefined) {
-      return edited;
-    }
-    const fallback = extract(defaults);
-    return fallback !== undefined ? fallback : 0;
-  }
-
-  const liveValue = extract(resource.thresholds as Record<string, unknown> | undefined);
-  if (liveValue !== undefined) {
-    return liveValue;
-  }
-
-  const fallback = extract(defaults);
-  return fallback !== undefined ? fallback : 0;
+  return (
+    extract(isEditing ? editingThresholds : resource.thresholds) ?? extract(resource.defaults) ?? 0
+  );
 }
 
 const RELAXED_TRIGGER_METRIC_LABELS: Record<MetricType, string> = {
@@ -589,4 +622,70 @@ export function buildAlertResourceEditPayload(resource: AlertResourceTableResour
     defaults: resource.defaults ? { ...resource.defaults } : {},
     note: typeof resource.note === 'string' ? resource.note : undefined,
   };
+}
+
+export function isAlertResourceDelayMetric(metric: string): boolean {
+  return metric !== 'backup' && metric !== 'snapshot';
+}
+
+export function parseAlertResourceDelayInput(
+  raw: string,
+  defaultDelay: number,
+): { valid: boolean; value: number | null } {
+  const trimmed = raw.trim();
+  if (trimmed === '') return { valid: true, value: null };
+  if (!/^\d+$/.test(trimmed)) return { valid: false, value: null };
+  const parsed = Number.parseInt(trimmed, 10);
+  return { valid: true, value: parsed === defaultDelay ? null : parsed };
+}
+
+export function nextAlertResourceOfflineState(
+  state: AlertResourceTableOfflineState,
+): AlertResourceTableOfflineState {
+  const idx = ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.indexOf(state);
+  return ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER[
+    (idx + 1) % ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER.length
+  ];
+}
+
+export function resolveAlertResourceGlobalOfflineState(
+  defaultDisabled: boolean,
+  defaultSeverity?: 'warning' | 'critical',
+): AlertResourceTableOfflineState {
+  if (defaultDisabled) return 'off';
+  return defaultSeverity === 'critical' ? 'critical' : 'warning';
+}
+
+// A linked node supplies Offline only until the Machine has a policy of
+// its own. Keep that fallback out of Custom badges and saved thresholds.
+export function isRowOfflineDisabled(resource: {
+  disableConnectivity?: boolean;
+  linkedNodeOfflineDisabled?: boolean;
+  hasOverride?: boolean;
+}) {
+  return Boolean(
+    resource.disableConnectivity || (!resource.hasOverride && resource.linkedNodeOfflineDisabled),
+  );
+}
+
+export function resolveAlertResourceRowOfflineState(
+  resource: {
+    disableConnectivity?: boolean;
+    poweredOffSeverity?: 'warning' | 'critical';
+  },
+  defaultDisabled: boolean,
+  defaultSeverity?: 'warning' | 'critical',
+): AlertResourceTableOfflineState {
+  if (resource.disableConnectivity) return 'off';
+  if (resource.poweredOffSeverity) return resource.poweredOffSeverity;
+  return resolveAlertResourceGlobalOfflineState(defaultDisabled, defaultSeverity);
+}
+
+/** The value a metric cell shows, which its accessible name repeats. */
+export function formatAlertResourceMetricValueText(
+  metric: string,
+  value: number,
+  formatMetricValue: (metric: string, value: number | undefined) => string,
+): string {
+  return value <= 0 ? 'Off' : formatMetricValue(metric, value);
 }

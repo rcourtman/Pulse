@@ -41,7 +41,8 @@ def recipe(source):
     order = list(steps)
     assert order.index("Verify backend with real frontend embed") < order.index(STEP) < order.index("Check ordinary notification policy and restart")
     step = steps[STEP]
-    assert not re.search(r"^        (if|continue-on-error|working-directory):", step, re.M)
+    assert "        if: needs.changes.outputs.component_only != 'true'\n" in step
+    assert not re.search(r"^        (continue-on-error|working-directory):", step, re.M)
     assert "runs-on: ubuntu-24.04" in job and "timeout-minutes: 30" in job
     assert "persist-credentials: false" in steps["Checkout repository"]
     assert "EXPECTED_SOURCE_SHA: ${{ github.sha }}" in step
@@ -58,7 +59,7 @@ def recipe(source):
         assert command in shell, command
     assert "GH_TOKEN" not in shell and "secrets." not in step
     retention = steps["Retain bounded native updater receipt"]
-    assert "if: always()" in retention and "retention-days: 7" in retention
+    assert "if: always() && needs.changes.outputs.component_only != 'true'" in retention and "retention-days: 7" in retention
     assert "path: ${{ runner.temp }}/pulse-native-updater.json" in retention
     assert "*.log" not in retention and "pulse-native-before" not in retention
     return shell
@@ -672,6 +673,8 @@ os.execv({executable!r}, [{executable!r}, *arguments])
 import os, pathlib, sys
 marker = pathlib.Path(os.environ["PULSE_NATIVE_ROOT"]) / "fixture-user"
 if pathlib.Path(sys.argv[0]).name == "id":
+ # This fixture has no real pulse account, so nothing here may change to it.
+ if sys.argv[1:] == ["-u"]: print("1000"); sys.exit(0)
  if sys.argv[1:] != ["-u", "pulse"]: sys.exit(97)
  if not marker.exists(): sys.exit(1)
  print("1234")
@@ -682,9 +685,9 @@ elif pathlib.Path(sys.argv[0]).name == "userdel":
  if sys.argv[1:] != ["pulse"]: sys.exit(97)
  marker.unlink()
 elif pathlib.Path(sys.argv[0]).name == "chown":
- args = [arg for arg in sys.argv[1:] if arg != "-R"]
+ args = [arg for arg in sys.argv[1:] if arg not in ("-R", "-h")]
  if len(args) < 2 or args[0] != "pulse:pulse": sys.exit(97)
- if any(not pathlib.Path(p).is_relative_to(marker.parent) for p in args[1:]): sys.exit(97)
+ if any(not pathlib.Path(p).absolute().is_relative_to(marker.parent) for p in args[1:]): sys.exit(97)
 else: sys.exit(97)
 '''
             for name in ("id", "useradd", "userdel", "chown"):
@@ -758,8 +761,10 @@ else: sys.exit(97)
                     lab.run(sys.executable, "-c", "import time; time.sleep(60)", timeout=0.05)
                 if primary == "assertion":
                     raise RuntimeError("confined persistence assertion")
+            def failed_starts():
+                lab.receipt["phases"] = [{"name": "confined-control"}] * 2
             def exercise():
-                lab.receipt["phases"] = [{"name": "confined-control"}] * 7
+                lab.receipt["phases"] += [{"name": "confined-control"}] * 7
             def cleanup():
                 lab.operation = "cleanup"
                 if cleanup_fails:
@@ -771,6 +776,7 @@ else: sys.exit(97)
                  patch.object(sys, "argv", argv), patch.object(native, "hosted_admission"), \
                  patch.object(native, "NativeLab", return_value=lab), \
                  patch.object(lab, "prepare", side_effect=prepare), \
+                 patch.object(lab, "failed_starts", side_effect=failed_starts), \
                  patch.object(lab, "exercise", side_effect=exercise), \
                  patch.object(lab, "cleanup", side_effect=cleanup), \
                  contextlib.redirect_stdout(io.StringIO()):

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "390d32c786bcf4563f0f0e58586ebb3c873de1b7",
+  "verified_at": "2026-12-30T03:13:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "b42a0cce82707c1ee10c8035d7ac64753968f81bdbe40eb1806d8cf04c86c878",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "908d90b89b4c6a1df39a41249c8dcbe189cd3922da7c6538ee945737a9968102"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/notifications",
+    "/alerts/notifications#notification-delivery-activity"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Eleven held or deferred events alongside ten successful grouped deliveries. One explanation per consecutive reason, with the machine, status, reason and time on every row.",
+    "The delivery log, held events or both unavailable, followed by a delayed retry, independent restoration and a confirmed empty filter.",
+    "Quiet hours, maintenance, flapping across restart, recovery and schedule expiry. A rejected login, retries in progress and stopped deliveries."
+  ],
+  "interactions": [
+    "Expanded the affected alerts in Overview. Checked the pause and the time, followed the delivery warning and inspected the first action on each screen.",
+    "Hovered and selected Held and deferred with the keyboard. Scrolled the focused list with Home and End. Switched to All and Sent. Filtered by cause and destination and toggled grouped members with Enter and Space.",
+    "Refreshed during delayed and failed reads. Checked busy and disabled states, focus, retained selection, available results, a clear filter and a full reload. Verified one combined failure or progress message and no false zero.",
+    "Opened delivery and technical details. Followed settings links. Exercised retry and dismiss confirmations and checked activity after the repair. Inspected wrapping, focus and scrolling at all four sizes."
+  ]
+}

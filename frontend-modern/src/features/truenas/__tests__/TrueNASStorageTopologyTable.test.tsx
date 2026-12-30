@@ -1538,4 +1538,61 @@ describe('TrueNASStorageTopologyTable', () => {
       vi.useRealTimers();
     }
   });
+
+  it('colours pool and dataset usage bars against TrueNAS usage defaults and overrides', async () => {
+    vi.spyOn(AlertsAPI, 'getConfig').mockResolvedValue({
+      enabled: true,
+      activationState: 'active',
+      hysteresisMargin: 5,
+      truenasDefaults: { usage: { trigger: 85, clear: 80 } },
+      overrides: {
+        'pool-archive': { usage: { trigger: 95, clear: 90 } },
+        'dataset-nvme': { usage: { trigger: 70, clear: 65 } },
+      },
+    } as unknown as AlertConfig);
+    await useAlertsActivation().refreshConfig();
+
+    const resources = [
+      makeStorageResource({
+        id: 'pool-archive',
+        name: 'tank-archive',
+        disk: { current: 88, used: 880, total: 1000 },
+        storage: { topology: 'pool', platform: 'truenas', path: 'tank-archive' },
+      }),
+      makeStorageResource({
+        id: 'pool-default',
+        name: 'tank-default',
+        disk: { current: 86, used: 860, total: 1000 },
+        storage: { topology: 'pool', platform: 'truenas', path: 'tank-default' },
+      }),
+      makeStorageResource({
+        id: 'dataset-nvme',
+        name: 'tank-default/nvme',
+        disk: { current: 74, used: 740, total: 1000 },
+        storage: { topology: 'dataset', platform: 'truenas', path: '/mnt/tank-default/nvme' },
+      }),
+    ];
+
+    try {
+      const { container } = render(() => (
+        <TrueNASStorageTopologyTable
+          resources={resources}
+          scope={resources}
+          emptyIcon={<span />}
+          emptyTitle="No storage"
+          emptyDescription="No storage"
+          showToolbar={false}
+        />
+      ));
+
+      const barFor = (id: string) =>
+        container.querySelector(`[data-truenas-storage-resource="${id}"] .progress-fill`);
+      expect(barFor('pool-archive')).toHaveClass('bg-metric-normal-bg');
+      expect(barFor('pool-default')).toHaveClass('bg-metric-critical-bg');
+      expect(barFor('dataset-nvme')).toHaveClass('bg-metric-critical-bg');
+    } finally {
+      eventBus.emit('org_switched', 'reset');
+      vi.restoreAllMocks();
+    }
+  });
 });

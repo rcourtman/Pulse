@@ -742,7 +742,7 @@ test("starts from the normal monitor shell and reaches the canonical attention q
     page.getByRole("heading", { name: "AI checks", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText(/2 active alerts are in Alerts\./),
+    page.getByText("Look into 2 active alerts", { exact: true }),
   ).toBeVisible();
   await openPatrolAlertReview(page);
   await expect(

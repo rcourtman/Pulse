@@ -654,12 +654,12 @@ webhook-only disable/zero-window flushes, and notification disable/re-enable.
 Stopping the manager cancels its firing timer and checkpoints its accepted
 snapshots as ordinary delayed queue work after workers quiesce. It preserves
 batch membership, current destination snapshots and the first admission's
-original deadline (rounded up to queue precision), or a later quiet-hours
-replay deadline. It does not flush, restart the window, invent a delivery
-receipt, or fall back to an early direct send if checkpoint storage fails.
-A restarted manager treats this committed batch as immutable; new admissions
-start their own window rather than merging into the old process's batch.
-Queue replay still applies current quiet hours and destination/enable policy.
+original deadline (rounded up to queue precision). At that deadline the worker
+applies current quiet hours and destination policy. Without a schedule provider
+the queue retains the later of the original deadline and the saved replay time.
+A new occurrence after restart starts its own window. A reminder can refresh
+the same occurrence that is still waiting. A checkpoint error cannot trigger
+an early direct send or create a delivery receipt.
 `firing_group_checkpoint_test.go` verifies exact occurrence/link snapshots,
 original deadlines after config edits, cancellation, pause/channel selection,
 tenant-directory isolation, concurrent timer/stop ownership and storage-error
@@ -937,6 +937,32 @@ An independent webhook checks progress while another destination is slow
 or refusing a message. The long outage uses elapsed time and checks both
 an open incident and one that clears before delivery.
 
+The receiver browser checks compare each current failure with its action.
+Require a visible first check and allow the same check on consecutive rows
+inside the row's own details. Exercise the destination select, combined
+filters, queue details, original settings warning and expanded system alert.
+Open the matching Overview row by keyboard. Compare its visible reason and
+deadline with the server diagnosis for quiet hours and flapping. Check
+the flapping indicator on the collapsed row as well.
+In the combined policy cases, check all four quiet hours events in the
+activity list, one shared explanation and a separate next step for flapping.
+In `warning` and `actions`, check the review link inside the expanded row.
+When the banner already gives the current counts, open Warning details
+for the original message and its own dispatch status. Check both touch
+targets and keyboard focus after closing the details. Keep the banner
+link available when the row is closed.
+Follow the Overview link with the queue status response held back.
+Check the focus target while waiting and again after status arrives.
+Verify the first instruction is visible without scrolling the page in
+the test. Capturing a manually centred log can hide a broken link.
+Run `node --test __tests__/browser.test.cjs` in the receiver directory to
+check the browser assertions against missing, repeated and stale guidance.
+
+In `actions`, test the repaired saved webhook. Check for one acceptance at
+that receiver, no change to recorded alert attempts and one persistent
+result on the matching card. Keyboard focus returns to Test. Reject a second
+result in the card or a popup repeating the test.
+
 The Telegram receiver parses the balanced HTML tags used by the built-in
 templates and measures decoded text. It rejects declarations, comments
 and malformed tags. The HTTP and mail certificate tests use TLS 1.2 or
@@ -1070,6 +1096,11 @@ is offline or an operator policy still applies cannot count towards that
 wait. All destinations for the same occurrence share the clock.
 A firing from quiet hours also waits after a start until a check sees the problem
 again, for at most five minutes. The problem may have ended while Pulse was off.
+The queue checks for a confirmed reading on its ordinary five-second tick.
+Only the rows still waiting on the same deadline can become due. The worker
+applies the current schedule and all other holds again. A second restart
+rechecks untried quiet firings after the schedule and hold providers load.
+See `notification_hold_test.go` and `quiet_hours_queue_test.go`.
 
 A firing takes the destination's receipt generation at its first attempt. A
 destination that was switched off and on while the firing waited has a new one,
@@ -1108,10 +1139,19 @@ let through, `dropSupersededRecoveries` cancels the older recovery, so
 (`internal/monitoring/monitor_recovery_delivery_test.go`). The same goes for
 a recovery that is being retried. One that a later waiting message repeats is
 dropped too. New messages go before those that quiet hours held.
-A changed schedule reaches every waiting message through `recheckHeld`, which reads the
-time in its alerts, but not one that delivery being off held (`resumedMethod`): a fresh
-message about the open alert replaces that.
-Proof: `internal/notifications/waiting_recovery_test.go`.
+A schedule edit wakes messages waiting for quiet hours, including older rows
+whose only hint is the replay time in their alerts. Grouping deadlines and
+the pause for a fresh replacement (`resumedMethod`) stay in force. A firing
+that enters the queue after a schedule edit uses the current rule for the
+whole batch. If a save overlaps admission, the writer rechecks held messages.
+A worker with an outdated snapshot leaves the row due for a fresh check.
+After a failed attempt, `scheduleRetryAt` removes the quiet hours marker.
+Saving the schedule cannot shorten the wait requested by a destination.
+When a retry comes due it can enter quiet hours again. It then has the
+marker and a schedule edit can release it, even after an earlier failure.
+`TestQuietHoursScheduleEditsKeepProviderRetryDeadline` checks both waits.
+See `waiting_recovery_test.go`, `quiet_hours_reminder_test.go`,
+`quiet_hours_queue_test.go` and `firing_group_checkpoint_test.go`.
 `TestGuestRecoveryAfterQuietHoursReachesEveryDestinationType` there checks email,
 Apprise and every built-in webhook type.
 
@@ -1120,9 +1160,10 @@ Apprise and every built-in webhook type.
 `SendResolvedAlert` applies the configured grouping window to recoveries as
 well as firings. Event types are never mixed. With the persistent queue available,
 `internal/notifications/resolved_grouping.go` persists the first recovery's
-window and coalesces only untouched, not-yet-due pending jobs with identical
-notification type, destination configuration and quiet-hours schedule. Queue
-scheduling metadata identifies these groups; it is not the provider HTTP method.
+window and coalesces only untouched pending jobs within that window for the
+same notification type, destination configuration and receipt generation.
+With a live schedule the worker separates held recoveries from ready ones
+at the deadline. Otherwise the queue groups by saved replay time as well.
 Deadlines round up to queue timestamp precision, never shorten the grouping
 window, and do not slide with each added occurrence. Retry batches are immutable.
 No schema or driver modification is needed. Pending groups survive manager
@@ -1602,6 +1643,10 @@ or a pending retry of a terminal failure can take effect without another
 send, so reads also report `cancelled` and `requeued` from queue state.
 Neither timestamps nor attempt counts can order a manual retry reliably.
 This projection does not affect classification, retry eligibility or counts.
+The Failures & retries filter uses this disposition to put current failures
+ahead of past attempts. All retains the timeline. The receiver test checks
+both views after a user dismisses the failed delivery warning while Pulse
+is still retrying the original notification.
 
 `GET /api/notifications/delivery-log`
 (settings-read scope) serves the log as local operator evidence: webhook
@@ -1626,8 +1671,15 @@ result is exactly how installs come to believe delivery works while every
 real alert is suppressed. Successful responses from
 `POST /api/notifications/test` and `POST /api/notifications/webhooks/test`
 must therefore report `deliveryPaused: true` whenever the notification
-manager is disabled, and the destinations UI must surface that as a warning
-instead of a plain success toast.
+manager is disabled. Show one warning by that destination explaining how
+to resume live alerts. Direct people without alert policy access to an
+administrator. Dismissal, a settings edit, a new test or confirmed live
+delivery clears the warning. Activation must leave failed tests visible.
+A delayed reply must respect a confirmed change to delivery while the
+test was running. First-time setup and settings use the same test state.
+An edit during the request invalidates a success and marks a failure as
+belonging to earlier settings. Setup requires a fresh test before offering
+the arrival confirmation for the changed destination.
 
 A webhook test must also send the headers a real delivery sends. When a
 built-in service has no custom template, Pulse renders that service's body,
@@ -1819,6 +1871,13 @@ verdicts still outrank generic network evidence, and opaque failures remain
 Explicit `EmailAcceptanceUnconfirmedError` also remains `unknown`: loss of
 the final DATA acknowledgement must not be presented as a definitive delivery
 or rejection, nor as an ordinary pre-acceptance connection failure.
+
+A failed rehearsal records the last result. A refusal on a second attempt
+cannot rule out acceptance on the first. `GetDeliveryRehearsal` directs
+users to the error for a single, definitive refusal. Otherwise it asks
+them to check for the message before retrying. The structured cause and
+retry policy stay independent of that wording. Covered by
+`TestDeliveryRehearsalRefusedRetryDoesNotRuleOutFirstDelivery`.
 
 Two rules follow and are not optional. A destination's response body must never
 determine its own failure class: every site that builds an error from an HTTP
@@ -2640,17 +2699,18 @@ retries (`1s`, `2s`, `4s` for attempts 0–2) so transient blips and delivery
 rehearsals recover within seconds, then stretches later retries across roughly
 33 minutes (`30s`, `2m`, `5m`, `10m`, capped at `15m` for attempt 7+) so brief
 ISP, DNS, SMTP, or webhook outages recover without dead-lettering alerts.
-`scheduleRetryWithHint` passes the classified `NotificationFailureClass` into
+`calculateBackoffForRetry` passes the classified `NotificationFailureClass` into
 `calculateBackoffForClass`, enforcing a 60-second minimum floor from attempt 3
 onward for `NotificationFailureRateLimited` responses so persistent HTTP 429s
 cool down cleanly. On HTTP 429 and 503 responses, `readWebhookResponse` also
 parses bounded `Retry-After` (seconds or HTTP-date) and `X-RateLimit-Reset-After`
-(for HTTP 429) headers without reading or logging response bodies, attaches the
-clamped delay (capped at 15 minutes) onto `NotificationFailureError`, and
-`NotificationQueue.processNotification` forwards `RetryAfterFromError(err)` into
-`scheduleRetryWithHint` / `calculateBackoffForRetry` so queued webhooks, chat
-providers, and Apprise HTTP targets respect destination cooldowns instead of
-hammering rate-limited endpoints.
+(for HTTP 429) headers. For Telegram HTTP 429 only, it also checks complete
+JSON replies up to 4 KiB for a positive integer `parameters.retry_after` in
+seconds. The longer hint wins, capped at 15 minutes. No response text is
+retained or logged. The delay travels on `NotificationFailureError`, and
+`NotificationQueue.processNotification` uses `RetryAfterFromError(err)` and
+`calculateBackoffForRetry` to compute one deadline. For HTTP 429 the destination
+wait and the individual retry in `scheduleRetryAt` use that same deadline.
 Queue deadlines have one-second precision. `queueDeadline` rounds a fractional
 retry deadline up to the next whole second, just as it does for a firing group
 saved at shutdown. Another alert waking the worker must never shorten the
@@ -2663,7 +2723,9 @@ receiver's requested wait. A whole-second deadline stays unchanged.
 `TestReadWebhookResponsePropagatesRetryAfterAndDiscordResetHeader`, and
 the full `internal/notifications` suite (including rehearsal, acknowledgement
 budget, and burst rate-limit tests) verify the schedule, class floor, and header
-propagation.
+propagation. `TestTelegramRetryAfterQueue` checks the stored deadline after a
+local Bot API rejection. `TestTelegramRetryAfterScope` covers competing hints,
+the cap, invalid replies and other receivers.
 
 ### Authoritative classification of deterministic configuration and stdlib transport failures (21 November 2026)
 
@@ -2962,10 +3024,12 @@ boundary and the grouped failure reported in #4332.
   - Built-in `teams` and `teams-adaptive` templates now guard `potentialAction` / `actions` with `{{if .AlertURL}}` (and escape `{{.Level | title | jsonString}}` in `teams-adaptive`) so default installs without a configured `publicURL` do not send empty `OpenUri`/`Action.OpenUrl` URLs that Microsoft Teams rejects with HTTP `400`. Built-in `mattermost` and `gotify` firing templates likewise guard `[View in Pulse](...)` with `{{if .AlertURL}}`.
   - `renderWebhookPayloadJSON` runs `fitTeamsPayload` and `fitTeamsAdaptivePayload` (stripping invalid/non-HTTP `OpenUri` / `Action.OpenUrl` actions, ensuring non-empty MessageCard `summary`, and bounding serialized JSON payloads to Microsoft Teams' 28 KB / 28,672-byte ceiling), `fitMattermostPayload` (ensuring non-empty `text` when no attachments exist and bounding `text` and attachment `text`/`fallback` to Mattermost's 16,383-rune ceiling), and `fitGotifyPayload` (ensuring non-empty `message`). Valid bodies within limits are returned unchanged byte for byte.
   - Grouped firing and resolved Teams and Mattermost sends pre-fit alert lists line-by-line via `teamsGroupedMessage`, `teamsGroupedResolvedMessage`, `mattermostGroupedMessage`, and `mattermostGroupedResolvedMessage` (sharing `fitGroupedAlertLines` and `fitGroupedResolvedEntries`), preserving whole alert entries and stating `"… and N more not shown"`.
-- **Local webhook rate-limit `RetryAfter` propagation (`webhook_delivery.go`, `webhook_enhanced.go`):**
-  - `sendWebhookRequest` (except built-in Telegram and PagerDuty, whose split deliveries wait for a slot without using an attempt), `sendResolvedWebhookNtfy`, and `SendEnhancedWebhook` now construct local per-webhook rate-limit errors via `localWebhookRateLimitError` (`FailfWithClassAndRetryAfter(NotificationFailureRateLimited, ...)`), attaching the remaining wait until the 1-minute `WebhookRateLimitWindow` clears. The notification queue therefore schedules `next_retry_at` after window reset rather than burning early `2s`/`4s` attempts inside the same exhausted window.
+- **Local send-limit holds and provider 429 pacing (`webhook_delivery.go`, `webhook_enhanced.go`, `email_delivery.go`, `email_enhanced.go`, `delivery_flights.go`, `delivery_settlement.go`, `destination_rate_limits.go`, `quiet_hours_queue.go`, `queue.go`):**
+  - Queued webhook (`webhookDelivery.queued`) and queued email (`EnhancedEmailManager.queued`, `job.QueueID != ""`) deliveries defer cleanly via `webhookRateHold` (`webhookRateHoldMessage`) when Pulse's local 1-minute send cap (`WebhookRateLimitWindow` or email `RateLimit`) is full, without spending delivery attempts, writing `rate_limited` failure audits, persisting a provider-429 wait in `notification_rate_limits`, or degrading `DeliveryHealth`. Held `resolved-group` rows leave the grouping method (`rate-held` for email, `telegram-sized` for webhooks) so later recoveries cannot merge into an already-due batch, and `dropSupersededRecoveries` treats rate-held recoveries as waited so alerts that fired again during the hold are pruned before delivery. Direct (non-queued) webhook and email sends retain `FailfWithClassAndRetryAfter(NotificationFailureRateLimited, ...)` with the remaining wait until window reset.
+  - HTTP 429 pauses only the affected destination. Pulse saves the original deadline and a digest of the worker key in `notification_rate_limits` before rescheduling the row. The wait survives a restart, a resolved alert or an exhausted retry budget. Startup restores unexpired waits before starting the workers. The queue checks the deadline and claims a worker under the same lock.
+  - Delivery success clears the wait. An explicit retry of retained failures clears waits only for the destinations retried, in the same transaction as the affected rows. Cleanup removes expired waits.
 
-Verified by `TestFitTeamsPayloadSanitizesURLsSummaryAndByteLimit`, `TestFitTeamsAdaptivePayloadSanitizesURLsAndByteLimit`, `TestFitMattermostAndGotifyPayloads`, `TestBuiltInTeamsMattermostGotifyTemplatesOmitEmptyAlertURLAndFitLargeGroups`, and `TestLocalWebhookRateLimitPropagatesRetryAfterAndWaitsForWindowReset` in `internal/notifications/teams_mattermost_payload_budget_test.go`.
+Verified by `TestFitTeamsPayloadSanitizesURLsSummaryAndByteLimit`, `TestFitTeamsAdaptivePayloadSanitizesURLsAndByteLimit`, `TestFitMattermostAndGotifyPayloads`, `TestBuiltInTeamsMattermostGotifyTemplatesOmitEmptyAlertURLAndFitLargeGroups`, and `TestLocalWebhookRateLimitPropagatesRetryAfterAndWaitsForWindowReset` in `internal/notifications/teams_mattermost_payload_budget_test.go`, `TestWaitingRecoveryIsSentOnceAndOnlyWhileTrue` in `internal/notifications/waiting_recovery_test.go`, plus `TestQueuedWebhooksHoldLocalRateLimitWithoutRecordingFailures`, `TestDirectWebhookStillReturnsLocalRateLimitErrorWhenWindowFull`, `TestQueuedEmailsHoldLocalRateLimitWithoutRecordingFailures`, `TestQueuedEmailResolvedGroupLeavesGroupingMethodOnLocalRateHold`, `TestDirectEmailStillReturnsLocalRateLimitErrorWhenWindowFull`, `TestDestinationRateLimitCooldownPacesBacklogAndIsolatesHealthyPeers`, `TestDestinationRateLimitSurvivesRestart`, `TestRetryTerminalFailuresClearsDestinationRateLimitCooldown`, and `TestTelegramFloodControlCoolsDownDestinationBatch` in `internal/notifications/rate_limit_pacing_test.go`.
 
 ### Requested alerts have plain labels and units (24 December 2026)
 
@@ -3041,6 +3105,14 @@ alerts. ntfy leaves out `View in Pulse` when there is no public URL. A PagerDuty
 in the same request and reports a failure if PagerDuty refuses it. A custom
 template is sent once. Proof: `internal/notifications/group_wording_test.go`.
 
+### SMTP delivery keeps the saved outbound policy (27 December 2026)
+
+- `EnhancedEmailManager` connects through the policy saved with the SMTP server
+  for alerts, scheduled reports and tests, on plain, STARTTLS and TLS connections.
+  `email_outbound_policy_test.go` proves that a refused address is never contacted
+  and that an instance administrator's server still is. The policy is not part of
+  the delivery fingerprint, so changing it keeps a destination's receipts.
+
 ### Reminders and escalations say what they are (25 December 2026)
 
 `alertsWithReason` labels each firing just before it is sent. An escalation is
@@ -3060,3 +3132,28 @@ and carries `reason` in its custom details. Webhook fields are only added:
 `reason` for the message and `notificationReason` for each alert in the default
 payload. `event` stays `alert`, and `{{.Message}}` in a custom template does not
 change. Proof: `internal/notifications/notice_reason_test.go`.
+
+### Patrol messages and secret filter (26 December 2026)
+
+An address in a Patrol finding's title or resource name stays readable in alerts, but
+chat and mail programs no longer open or preview it. Slack is asked for no previews.
+The secret filter also masks `DB_PASS`-style keys, XML elements, indented key blocks,
+kubeconfig client keys, Slack and Discord webhook addresses, and passwords in JSON
+that is itself inside a JSON string.
+Proof: `pkg/secretredact/redact_test.go`,
+`internal/api/patrol_finding_notifications_test.go`, `internal/notifications/chat_text_test.go`.
+
+### Small protections (26 December 2026)
+
+- A client that stops halfway through sending a request body is disconnected after a
+  minute without data. Slow uploads that keep moving and long responses are not limited.
+- Once a host has a saved SSH key, a later scan never adds a key of another type. If none
+  of the scanned keys is the saved one, the connection is refused as a changed key.
+- An agent enrolment token sent over SSH is written to a new file that only root can read.
+- Alert messages link to Pulse only through its own public URL, never through an address
+  that a monitored system reported.
+- The log records the length of a chat message, not its text.
+- The hosted licence refresh reads at most 16 KiB before it checks anything.
+Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
+`TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
+`TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.

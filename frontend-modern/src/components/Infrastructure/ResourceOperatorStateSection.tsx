@@ -4,6 +4,7 @@ import { InlineNotice } from '@/components/shared/InlineNotice';
 import { Toggle } from '@/components/shared/Toggle';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { FormTextarea } from '@/components/shared/FormTextarea';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import {
   type ResourceCriticality,
@@ -12,6 +13,7 @@ import {
   type ResourceOperatorState,
   type ResourceOperatorStateInput,
   clearResourceOperatorState,
+  getActiveOperatorStateOrgId,
   getResourceOperatorState,
   setResourceOperatorState,
 } from '@/api/resourceOperatorState';
@@ -67,22 +69,23 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   // (the default no-state posture); load errors stay surfaced in
   // query.error() so a failed read never falls back to empty defaults
   // that could overwrite unseen server overrides on PUT.
+  let disposed = false;
+  let scopeVersion = 0;
+  const isCurrentScope = (version: number, org: string, resourceId: string) =>
+    !disposed &&
+    version === scopeVersion &&
+    getActiveOperatorStateOrgId() === org &&
+    props.resourceId === resourceId;
   const query = createNonSuspendingQuery<ResourceOperatorState | null, string>({
     source: () => props.resourceId || null,
-    fetcher: (id: string) => getResourceOperatorState(id),
+    fetcher: (id: string, signal: AbortSignal) =>
+      getResourceOperatorState(id, { expectedOrgID: getActiveOperatorStateOrgId(), signal }),
     initialValue: null,
     retainPreviousValueOnSourceChange: false,
     cacheKey: (id: string) => `resource-operator-state:${id}`,
   });
   const persisted = query.value;
   const loadError = () => query.error();
-
-  onCleanup(
-    onResourceOperatorStateChanged((changedResourceId) => {
-      if (changedResourceId !== props.resourceId || saving()) return;
-      void query.refetch();
-    }),
-  );
 
   // Local edit state, hydrated from the persisted record. Operators can
   // toggle either flag and the section dirty-tracks until they hit Save
@@ -102,7 +105,43 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   const [autoWindowEnd, setAutoWindowEnd] = createSignal('23:59');
   const [autoWindowTimezone, setAutoWindowTimezone] = createSignal('UTC');
 
-  const controlsDisabled = () => saving();
+  createEffect(() => {
+    props.resourceId;
+    ++scopeVersion;
+    setSaving(false);
+  });
+
+  onCleanup(
+    eventBus.on('org_switched', () => {
+      ++scopeVersion;
+      setSaving(false);
+      setConfirmingLock(false);
+      setConfirmingClear(false);
+      setSchedulerOpen(false);
+    }),
+  );
+
+  onCleanup(() => {
+    disposed = true;
+    ++scopeVersion;
+  });
+
+  onCleanup(
+    onResourceOperatorStateChanged((changedResourceId, _nextState, eventOrgId) => {
+      if (
+        (eventOrgId && eventOrgId !== getActiveOperatorStateOrgId()) ||
+        changedResourceId !== props.resourceId ||
+        saving()
+      ) {
+        return;
+      }
+      void query.refetch();
+    }),
+  );
+
+  // Until the saved overrides arrive the form shows defaults. Saving those
+  // would wipe a maintenance window or lock nobody has seen yet.
+  const controlsDisabled = () => saving() || !query.resolvedOnce();
 
   const eligibleAutoCapabilities = createMemo(() =>
     (props.capabilities ?? []).filter(
@@ -333,43 +372,60 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     };
   };
 
+  const runScopedMutation = async (options: {
+    mutate: (resourceId: string, requestOptions: { expectedOrgID: string }) => Promise<void>;
+    onSuccess?: () => void;
+    successMessage: string;
+    fallbackError: string;
+  }) => {
+    const targetResourceId = props.resourceId;
+    const org = getActiveOperatorStateOrgId();
+    const version = scopeVersion;
+    setSaving(true);
+    try {
+      await options.mutate(targetResourceId, { expectedOrgID: org });
+      if (!isCurrentScope(version, org, targetResourceId)) return;
+      await query.refetch();
+      if (!isCurrentScope(version, org, targetResourceId)) return;
+      options.onSuccess?.();
+      notificationStore.success(options.successMessage);
+    } catch (err) {
+      if (!isCurrentScope(version, org, targetResourceId)) return;
+      notificationStore.error(err instanceof Error ? err.message : options.fallbackError);
+    } finally {
+      if (isCurrentScope(version, org, targetResourceId)) setSaving(false);
+    }
+  };
+
   const handleSave = async () => {
-    if (loadError()) return;
+    if (loadError() || controlsDisabled()) return;
     const policyError = autoPolicyValidationError();
     if (policyError) {
       notificationStore.error(policyError);
       return;
     }
-    setSaving(true);
-    try {
-      const current = persisted();
-      const input: ResourceOperatorStateInput = {
-        monitoringMode: monitoringMode(),
-        intentionallyOffline: monitoringMode() === 'expected_offline',
-        ...remediationFieldsForSave(),
-        // Preserve any maintenance-window data the API currently holds
-        // — window scheduling is a separate action and clobbering it
-        // on save would surprise the operator.
-        maintenanceStartAt: current?.maintenanceStartAt,
-        maintenanceEndAt: current?.maintenanceEndAt,
-        maintenanceRecurrence: current?.maintenanceRecurrence,
-        maintenanceScope: current?.maintenanceScope ?? 'resource',
-        maintenanceReason: current?.maintenanceReason,
-        criticality: criticality(),
-        note: noteForSave(),
-      };
-      await setResourceOperatorState(props.resourceId, input);
-      // Refresh from server so the section displays the persisted
-      // attribution (setAt / setBy populated server-side).
-      await query.refetch();
-      notificationStore.success('Operator overrides saved');
-    } catch (err) {
-      notificationStore.error(
-        err instanceof Error ? err.message : 'Failed to save operator overrides',
-      );
-    } finally {
-      setSaving(false);
-    }
+    const current = persisted();
+    const input: ResourceOperatorStateInput = {
+      monitoringMode: monitoringMode(),
+      intentionallyOffline: monitoringMode() === 'expected_offline',
+      ...remediationFieldsForSave(),
+      // Preserve any maintenance-window data the API currently holds
+      // — window scheduling is a separate action and clobbering it
+      // on save would surprise the operator.
+      maintenanceStartAt: current?.maintenanceStartAt,
+      maintenanceEndAt: current?.maintenanceEndAt,
+      maintenanceRecurrence: current?.maintenanceRecurrence,
+      maintenanceScope: current?.maintenanceScope ?? 'resource',
+      maintenanceReason: current?.maintenanceReason,
+      criticality: criticality(),
+      note: noteForSave(),
+    };
+    await runScopedMutation({
+      mutate: (id, requestOptions) =>
+        setResourceOperatorState(id, input, requestOptions).then(() => undefined),
+      successMessage: 'Operator overrides saved',
+      fallbackError: 'Failed to save operator overrides',
+    });
   };
 
   const handleDiscard = () => {
@@ -394,32 +450,24 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   };
 
   const handleClear = async () => {
-    if (loadError() || !canClearAllOverrides()) return;
+    if (loadError() || controlsDisabled() || !canClearAllOverrides()) return;
     setConfirmingClear(false);
-    setSaving(true);
-    try {
-      await clearResourceOperatorState(props.resourceId);
-      // Refresh from server — DELETE leaves no entry, so refetch will
-      // resolve to null and the section will return to the no-state
-      // posture.
-      await query.refetch();
-      setMonitoringMode('normal');
-      setLifecycleState('active');
-      setNeverAutoRemediate(false);
-      setCriticality('');
-      setNote('');
-      setAutoRemediationEnabled(false);
-      setAutoCapabilities([]);
-      setAutoWindowEnabled(false);
-      setSchedulerOpen(false);
-      notificationStore.success('Operator overrides cleared');
-    } catch (err) {
-      notificationStore.error(
-        err instanceof Error ? err.message : 'Failed to clear operator overrides',
-      );
-    } finally {
-      setSaving(false);
-    }
+    await runScopedMutation({
+      mutate: (id, requestOptions) => clearResourceOperatorState(id, requestOptions),
+      onSuccess: () => {
+        setMonitoringMode('normal');
+        setLifecycleState('active');
+        setNeverAutoRemediate(false);
+        setCriticality('');
+        setNote('');
+        setAutoRemediationEnabled(false);
+        setAutoCapabilities([]);
+        setAutoWindowEnabled(false);
+        setSchedulerOpen(false);
+      },
+      successMessage: 'Operator overrides cleared',
+      fallbackError: 'Failed to clear operator overrides',
+    });
   };
 
   const toggleAutoCapability = (name: string, checked: boolean) => {
@@ -558,16 +606,12 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     );
   });
 
-  // Datetime-local input format is "YYYY-MM-DDTHH:mm" in the browser's
-  // local timezone. Both directions convert through Date so the API
-  // round-trip stays in ISO 8601 / UTC offset.
   const formatLocalForInput = (date: Date): string => {
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
   };
 
   const parseLocalFromInput = (value: string): Date | null => {
-    if (!value) return null;
     const parsed = new Date(value);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
   };
@@ -672,12 +716,17 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     const start = parseLocalFromInput(scheduleStart());
     const end = parseLocalFromInput(scheduleEnd());
     if (!start || !end) return 'Both start and end are required.';
+    // Date silently advances local times skipped by a clock change.
+    if (!scheduleStart().startsWith(formatLocalForInput(start)))
+      return 'Choose another start time. The local clock skips this time.';
+    if (!scheduleEnd().startsWith(formatLocalForInput(end)))
+      return 'Choose another end time. The local clock skips this time.';
     if (end.getTime() <= start.getTime()) return 'End must be after start.';
     return null;
   });
 
   const handleScheduleSave = async () => {
-    if (loadError()) return;
+    if (loadError() || controlsDisabled()) return;
     const policyError = autoPolicyValidationError();
     if (policyError) {
       notificationStore.error(policyError);
@@ -692,75 +741,63 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     }
     const recurringStartMinute = parseTimeToMinute(scheduleRecurringStart());
     const recurringEndMinute = parseTimeToMinute(scheduleRecurringEnd());
-    setSaving(true);
-    try {
-      const input: ResourceOperatorStateInput = {
-        // Keep the toggle state intact when scheduling — operator
-        // editing one facet must not lose work on the other.
-        monitoringMode: monitoringMode(),
-        intentionallyOffline: monitoringMode() === 'expected_offline',
-        ...remediationFieldsForSave(),
-        maintenanceStartAt: scheduleKind() === 'once' ? start!.toISOString() : undefined,
-        maintenanceEndAt: scheduleKind() === 'once' ? end!.toISOString() : undefined,
-        maintenanceRecurrence:
-          scheduleKind() === 'recurring'
-            ? {
-                timezone: scheduleTimezone().trim(),
-                weekdays: scheduleWeekdays(),
-                startMinute: recurringStartMinute!,
-                endMinute: recurringEndMinute!,
-              }
-            : undefined,
-        maintenanceScope: scheduleScope(),
-        maintenanceReason: scheduleReason().trim() || undefined,
-        criticality: criticality(),
-        note: noteForSave(),
-      };
-      await setResourceOperatorState(props.resourceId, input);
-      await query.refetch();
-      setSchedulerOpen(false);
-      notificationStore.success('Maintenance window saved');
-    } catch (err) {
-      notificationStore.error(
-        err instanceof Error ? err.message : 'Failed to save maintenance window',
-      );
-    } finally {
-      setSaving(false);
-    }
+    const input: ResourceOperatorStateInput = {
+      // Keep the toggle state intact when scheduling — operator
+      // editing one facet must not lose work on the other.
+      monitoringMode: monitoringMode(),
+      intentionallyOffline: monitoringMode() === 'expected_offline',
+      ...remediationFieldsForSave(),
+      maintenanceStartAt: scheduleKind() === 'once' ? start!.toISOString() : undefined,
+      maintenanceEndAt: scheduleKind() === 'once' ? end!.toISOString() : undefined,
+      maintenanceRecurrence:
+        scheduleKind() === 'recurring'
+          ? {
+              timezone: scheduleTimezone().trim(),
+              weekdays: scheduleWeekdays(),
+              startMinute: recurringStartMinute!,
+              endMinute: recurringEndMinute!,
+            }
+          : undefined,
+      maintenanceScope: scheduleScope(),
+      maintenanceReason: scheduleReason().trim() || undefined,
+      criticality: criticality(),
+      note: noteForSave(),
+    };
+    await runScopedMutation({
+      mutate: (id, requestOptions) =>
+        setResourceOperatorState(id, input, requestOptions).then(() => undefined),
+      onSuccess: () => setSchedulerOpen(false),
+      successMessage: 'Maintenance window saved',
+      fallbackError: 'Failed to save maintenance window',
+    });
   };
 
   const handleClearMaintenanceWindow = async () => {
-    if (loadError()) return;
+    if (loadError() || controlsDisabled()) return;
     const policyError = autoPolicyValidationError();
     if (policyError) {
       notificationStore.error(policyError);
       return;
     }
-    setSaving(true);
-    try {
-      const input: ResourceOperatorStateInput = {
-        monitoringMode: monitoringMode(),
-        intentionallyOffline: monitoringMode() === 'expected_offline',
-        ...remediationFieldsForSave(),
-        maintenanceStartAt: undefined,
-        maintenanceEndAt: undefined,
-        maintenanceRecurrence: undefined,
-        maintenanceScope: 'resource',
-        maintenanceReason: undefined,
-        criticality: criticality(),
-        note: noteForSave(),
-      };
-      await setResourceOperatorState(props.resourceId, input);
-      await query.refetch();
-      setSchedulerOpen(false);
-      notificationStore.success('Maintenance window cleared');
-    } catch (err) {
-      notificationStore.error(
-        err instanceof Error ? err.message : 'Failed to clear maintenance window',
-      );
-    } finally {
-      setSaving(false);
-    }
+    const input: ResourceOperatorStateInput = {
+      monitoringMode: monitoringMode(),
+      intentionallyOffline: monitoringMode() === 'expected_offline',
+      ...remediationFieldsForSave(),
+      maintenanceStartAt: undefined,
+      maintenanceEndAt: undefined,
+      maintenanceRecurrence: undefined,
+      maintenanceScope: 'resource',
+      maintenanceReason: undefined,
+      criticality: criticality(),
+      note: noteForSave(),
+    };
+    await runScopedMutation({
+      mutate: (id, requestOptions) =>
+        setResourceOperatorState(id, input, requestOptions).then(() => undefined),
+      onSuccess: () => setSchedulerOpen(false),
+      successMessage: 'Maintenance window cleared',
+      fallbackError: 'Failed to clear maintenance window',
+    });
   };
 
   return (
@@ -970,7 +1007,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
               density="compact"
               value={criticality()}
               onChange={(e) => setCriticality(e.currentTarget.value as ResourceCriticality)}
-              disabled={saving()}
+              disabled={controlsDisabled()}
               help="Orders this resource among same-severity Patrol findings."
               helpClass="text-[11px] leading-tight"
             >
@@ -986,7 +1023,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
               value={note()}
               onInput={(e) => setNote(e.currentTarget.value)}
               placeholder="e.g. Production database. Page before rebooting"
-              disabled={saving()}
+              disabled={controlsDisabled()}
               maxLength={500}
             />
           </div>
@@ -1009,7 +1046,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                   <button
                     type="button"
                     onClick={handleOpenScheduler}
-                    disabled={saving()}
+                    disabled={controlsDisabled()}
                     class={`min-h-11 self-start rounded-sm border border-border px-2.5 py-1 text-xs font-medium text-base-content hover:bg-surface-hover disabled:opacity-50 sm:min-h-0 ${FOCUS_RING}`}
                   >
                     Schedule window
@@ -1020,7 +1057,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                   <button
                     type="button"
                     onClick={handleOpenScheduler}
-                    disabled={saving()}
+                    disabled={controlsDisabled()}
                     class={`min-h-11 px-2.5 py-1 text-xs font-medium text-base-content border border-border rounded-sm hover:bg-surface-hover disabled:opacity-50 sm:min-h-0 ${FOCUS_RING}`}
                   >
                     Edit window
@@ -1045,7 +1082,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                 <button
                   type="button"
                   aria-pressed={scheduleKind() === 'once'}
-                  disabled={saving()}
+                  disabled={controlsDisabled()}
                   onClick={() => handleScheduleKindChange('once')}
                   class={`min-h-11 rounded-sm px-2.5 py-1 disabled:opacity-50 sm:min-h-0 ${FOCUS_RING} ${scheduleKind() === 'once' ? 'bg-blue-600 text-white' : 'text-muted hover:text-base-content hover:bg-surface-hover'}`}
                 >
@@ -1054,7 +1091,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                 <button
                   type="button"
                   aria-pressed={scheduleKind() === 'recurring'}
-                  disabled={saving()}
+                  disabled={controlsDisabled()}
                   onClick={() => handleScheduleKindChange('recurring')}
                   class={`min-h-11 rounded-sm px-2.5 py-1 disabled:opacity-50 sm:min-h-0 ${FOCUS_RING} ${scheduleKind() === 'recurring' ? 'bg-blue-600 text-white' : 'text-muted hover:text-base-content hover:bg-surface-hover'}`}
                 >
@@ -1071,7 +1108,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                       value={scheduleStart()}
                       onInput={(e) => setScheduleStart(e.currentTarget.value)}
                       class={`mt-0.5 min-h-11 w-full text-xs rounded-sm border border-border bg-surface px-2 py-1 text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
-                      disabled={saving()}
+                      disabled={controlsDisabled()}
                     />
                   </label>
                   <label class="block">
@@ -1081,7 +1118,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                       value={scheduleEnd()}
                       onInput={(e) => setScheduleEnd(e.currentTarget.value)}
                       class={`mt-0.5 min-h-11 w-full text-xs rounded-sm border border-border bg-surface px-2 py-1 text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
-                      disabled={saving()}
+                      disabled={controlsDisabled()}
                     />
                   </label>
                 </div>
@@ -1092,7 +1129,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                       <button
                         type="button"
                         onClick={() => applyPresetDuration(hours)}
-                        disabled={saving()}
+                        disabled={controlsDisabled()}
                         class={`min-h-11 min-w-11 px-1.5 py-0.5 rounded-sm border border-border text-base-content hover:bg-surface-hover disabled:opacity-50 sm:min-h-0 sm:min-w-0 ${FOCUS_RING}`}
                       >
                         {hours}h
@@ -1112,7 +1149,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                           <button
                             type="button"
                             aria-pressed={scheduleWeekdays().includes(value)}
-                            disabled={saving()}
+                            disabled={controlsDisabled()}
                             onClick={() => toggleMaintenanceWeekday(value)}
                             class={`min-h-11 rounded-sm border px-2 text-xs disabled:opacity-50 sm:min-h-8 ${FOCUS_RING} ${scheduleWeekdays().includes(value) ? 'border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950/25 dark:text-blue-200' : 'border-border text-muted hover:text-base-content hover:bg-surface-hover'}`}
                           >
@@ -1129,7 +1166,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                         type="time"
                         value={scheduleRecurringStart()}
                         onInput={(event) => setScheduleRecurringStart(event.currentTarget.value)}
-                        disabled={saving()}
+                        disabled={controlsDisabled()}
                         class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                       />
                     </label>
@@ -1139,7 +1176,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                         type="time"
                         value={scheduleRecurringEnd()}
                         onInput={(event) => setScheduleRecurringEnd(event.currentTarget.value)}
-                        disabled={saving()}
+                        disabled={controlsDisabled()}
                         class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                       />
                     </label>
@@ -1149,7 +1186,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                         type="text"
                         value={scheduleTimezone()}
                         onInput={(event) => setScheduleTimezone(event.currentTarget.value)}
-                        disabled={saving()}
+                        disabled={controlsDisabled()}
                         class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                       />
                     </label>
@@ -1164,7 +1201,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                 label="Applies to"
                 density="compact"
                 value={scheduleScope()}
-                disabled={saving()}
+                disabled={controlsDisabled()}
                 onChange={(event) =>
                   setScheduleScope(
                     event.currentTarget.value as 'resource' | 'resource_and_descendants',
@@ -1185,7 +1222,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                   onInput={(e) => setScheduleReason(e.currentTarget.value)}
                   placeholder="e.g. Q3 storage upgrade, kernel patch reboot"
                   class={`mt-0.5 min-h-11 w-full text-xs rounded-sm border border-border bg-surface px-2 py-1 text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
-                  disabled={saving()}
+                  disabled={controlsDisabled()}
                   maxLength={200}
                 />
               </label>
@@ -1253,7 +1290,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                     if (!canEditRemediation()) return;
                     setAutoRemediationEnabled(event.currentTarget.checked);
                   }}
-                  disabled={saving() || neverAutoRemediate() || !canEditRemediation()}
+                  disabled={controlsDisabled() || neverAutoRemediate() || !canEditRemediation()}
                 />
               </div>
 
@@ -1271,7 +1308,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                           onChange={(event) =>
                             toggleAutoCapability(capability.name, event.currentTarget.checked)
                           }
-                          disabled={saving() || !canEditRemediation()}
+                          disabled={controlsDisabled() || !canEditRemediation()}
                           class="mt-0.5"
                         />
                         <span class="min-w-0">
@@ -1307,7 +1344,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                         if (!canEditRemediation()) return;
                         setAutoWindowEnabled(event.currentTarget.checked);
                       }}
-                      disabled={saving() || !canEditRemediation()}
+                      disabled={controlsDisabled() || !canEditRemediation()}
                     />
                   </div>
 
@@ -1322,7 +1359,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                             if (!canEditRemediation()) return;
                             setAutoWindowStart(event.currentTarget.value);
                           }}
-                          disabled={saving() || !canEditRemediation()}
+                          disabled={controlsDisabled() || !canEditRemediation()}
                           class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                         />
                       </label>
@@ -1335,7 +1372,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                             if (!canEditRemediation()) return;
                             setAutoWindowEnd(event.currentTarget.value);
                           }}
-                          disabled={saving() || !canEditRemediation()}
+                          disabled={controlsDisabled() || !canEditRemediation()}
                           class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                         />
                       </label>
@@ -1348,7 +1385,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                             if (!canEditRemediation()) return;
                             setAutoWindowTimezone(event.currentTarget.value);
                           }}
-                          disabled={saving() || !canEditRemediation()}
+                          disabled={controlsDisabled() || !canEditRemediation()}
                           class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                         />
                       </label>

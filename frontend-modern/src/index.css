@@ -726,6 +726,9 @@
 
   .app-scroll-shell {
     scrollbar-gutter: stable;
+    /* The fixed Save bar includes the gap below it. A wrapped warning
+       can make it taller than the navigation even on a wide screen. */
+    scroll-padding-bottom: var(--pulse-alert-actions-inset, 0px);
     /* What is absolutely positioned inside this scroll area, with no
        positioned ancestor of its own, is placed against it and scrolls with
        it. Left to the window, a label for screen readers (`sr-only`) far down
@@ -742,7 +745,10 @@
      bar is mounted: without it (kiosk mode) the height falls back to the
      pre-measurement value above, which is not 0. */
   .app-scroll-shell:has(nav[aria-label='Mobile navigation']) {
-    scroll-padding-bottom: var(--pulse-mobile-nav-height, 0px);
+    scroll-padding-bottom: max(
+      var(--pulse-mobile-nav-height, 0px),
+      var(--pulse-alert-actions-inset, 0px)
+    );
   }
 
   .view-options-grid {
@@ -1678,113 +1684,6 @@
 
     50% {
       opacity: 0.75;
-    }
-  }
-
-  /* A finished Patrol round, seen on the map. */
-  @keyframes patrol-look {
-    from {
-      opacity: 0.55;
-      transform: scale(1);
-    }
-
-    to {
-      opacity: 0;
-      transform: scale(4);
-    }
-  }
-
-  [data-map-patrol-look] {
-    transform-box: fill-box;
-    transform-origin: center;
-  }
-
-  /* The steps in which the tiles follow each other. */
-  [data-map-patrol-look='1'] {
-    animation-delay: 120ms;
-  }
-
-  [data-map-patrol-look='2'] {
-    animation-delay: 240ms;
-  }
-
-  [data-map-patrol-look='3'] {
-    animation-delay: 360ms;
-  }
-
-  [data-map-patrol-look='4'] {
-    animation-delay: 480ms;
-  }
-
-  [data-map-patrol-look='5'] {
-    animation-delay: 600ms;
-  }
-
-  [data-map-patrol-look='6'] {
-    animation-delay: 720ms;
-  }
-
-  [data-map-patrol-look='7'] {
-    animation-delay: 840ms;
-  }
-
-  [data-map-patrol-look='8'] {
-    animation-delay: 960ms;
-  }
-
-  [data-map-patrol-look='9'] {
-    animation-delay: 1080ms;
-  }
-
-  [data-map-patrol-look='10'] {
-    animation-delay: 1200ms;
-  }
-
-  [data-map-patrol-look='11'] {
-    animation-delay: 1320ms;
-  }
-
-  [data-map-patrol-look='12'] {
-    animation-delay: 1440ms;
-  }
-
-  [data-map-patrol-look='13'] {
-    animation-delay: 1560ms;
-  }
-
-  [data-map-patrol-look='14'] {
-    animation-delay: 1680ms;
-  }
-
-  [data-map-patrol-look='15'] {
-    animation-delay: 1800ms;
-  }
-
-  [data-map-patrol-look='16'] {
-    animation-delay: 1920ms;
-  }
-
-  [data-map-patrol-look='17'] {
-    animation-delay: 2040ms;
-  }
-
-  [data-map-patrol-look='18'] {
-    animation-delay: 2160ms;
-  }
-
-  [data-map-patrol-look='19'] {
-    animation-delay: 2280ms;
-  }
-
-  [data-map-patrol-look='20'] {
-    animation-delay: 2400ms;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    [data-patrol-sweep] [data-map-patrol-look] {
-      animation-duration: 1.2s;
-      animation-name: patrol-look;
-      animation-timing-function: ease-out;
     }
   }
 

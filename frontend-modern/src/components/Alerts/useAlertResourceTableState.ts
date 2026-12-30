@@ -10,6 +10,7 @@ import {
 interface UseAlertResourceTableStateOptions<T extends AlertResourceTableResourceLike> {
   resources?: T[];
   groupedResources?: Record<string, T[]>;
+  columns?: readonly string[];
   globalDefaults?: AlertResourceThresholdMap;
   factoryDefaults?: AlertResourceThresholdMap;
 }
@@ -22,7 +23,7 @@ export function useAlertResourceTableState<T extends AlertResourceTableResourceL
     metric: string;
   } | null>(null);
   const [showDelayRow, setShowDelayRow] = createSignal(false);
-  const [selectedIds, setSelectedIds] = createSignal<Set<string>>(new Set());
+  const [checkedIds, setSelectedIds] = createSignal<Set<string>>(new Set());
 
   const flatResources = createMemo(() =>
     flattenAlertResourceTableResources(options.resources, options.groupedResources),
@@ -31,7 +32,22 @@ export function useAlertResourceTableState<T extends AlertResourceTableResourceL
     hasAlertResourceTableRows(options.resources, options.groupedResources, options.globalDefaults),
   );
   const hasCustomGlobalDefaults = createMemo(() =>
-    hasCustomAlertResourceGlobalDefaults(options.globalDefaults, options.factoryDefaults),
+    hasCustomAlertResourceGlobalDefaults(
+      options.globalDefaults,
+      options.factoryDefaults,
+      options.columns,
+    ),
+  );
+
+  // Bulk edit changes only the rows in the list, so a row that a search or
+  // filter hides does not count as selected until it is back.
+  const selectedIds = createMemo(
+    () =>
+      new Set(
+        flatResources()
+          .map((resource) => resource.id)
+          .filter((id) => checkedIds().has(id)),
+      ),
   );
 
   const toggleSelection = (id: string, checked: boolean) => {

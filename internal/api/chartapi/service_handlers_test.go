@@ -628,7 +628,7 @@ func TestHandleWorkloadCharts_WorkloadOnlyPayloadAndNodeFilter(t *testing.T) {
 			continue
 		}
 		if ct.Name() == "ct-301" {
-			containerResponseKey, _, _ = SystemContainerChartRequest(ct)
+			containerResponseKey, _, _ = systemContainerChartRequest(ct)
 		}
 	}
 	if vmResponseKey == "" || containerResponseKey == "" || excludedResponseKey == "" {

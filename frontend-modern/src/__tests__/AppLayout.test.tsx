@@ -13,7 +13,12 @@ import {
 import { isKioskMode, setKioskMode } from '@/utils/url';
 import type { PlatformNavigationVisibility } from '@/features/platformNavigation/platformNavigationModel';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
-import { clearRuntimeBranding, updateRuntimeBrandingFromResponse } from '@/stores/systemSettings';
+import {
+  clearRuntimeBranding,
+  updateRuntimeBrandingFromResponse,
+  updateRuntimeDisplayFromResponse,
+} from '@/stores/systemSettings';
+import { SettingsAPI } from '@/api/settings';
 import { PageHeader } from '@/components/shared/PageHeader';
 import * as featureReleases from '@/utils/featureReleases';
 
@@ -170,6 +175,7 @@ const renderLayout = (
       <Route path="/patrol" component={LayoutRoute} />
       <Route path="/map" component={LayoutRoute} />
       <Route path="/summary" component={LayoutRoute} />
+      <Route path="/start" component={LayoutRoute} />
       <Route path="/software-updates" component={LayoutRoute} />
     </Router>
   ));
@@ -221,6 +227,96 @@ describe('AppLayout navigation icons', () => {
     expect(machines).toHaveAttribute('href', '/standalone/vms/?host=agent-1');
     expect(machines).toHaveAttribute('aria-current', 'page');
     expect(document.title).toBe('Machines · Pulse');
+  });
+
+  it('shows a new install only the way to its first system, and Settings', async () => {
+    onTestFinished(() => updateRuntimeDisplayFromResponse({}));
+    updateRuntimeDisplayFromResponse({ awaitingFirstSystem: true });
+    const [state, setState] = createSignal({ activeAlerts: [], resources: [] } as unknown as State);
+    renderLayout([], '/start', undefined, undefined, undefined, undefined, state);
+
+    const navigation = await screen.findByRole('navigation', { name: 'Primary navigation' });
+    const links = () =>
+      within(navigation)
+        .getAllByRole('link')
+        .map((link) => link.textContent?.trim());
+    expect(links()).toEqual(['Get started', 'Settings']);
+    expect(screen.queryByRole('link', { name: 'Software updates' })).not.toBeInTheDocument();
+
+    // A problem brings its page back, even before there is a system.
+    setState({
+      activeAlerts: [{ id: 'alert-1', level: 'critical', acknowledged: false }],
+      resources: [],
+    } as unknown as State);
+    await waitFor(() =>
+      expect(within(navigation).getByRole('link', { name: 'Alerts 1' })).toBeInTheDocument(),
+    );
+  });
+
+  it('shows every page once the first system reports, and tells the server', async () => {
+    const getRuntimeDisplay = vi.spyOn(SettingsAPI, 'getRuntimeDisplay').mockResolvedValue({});
+    onTestFinished(() => {
+      getRuntimeDisplay.mockRestore();
+      updateRuntimeDisplayFromResponse({});
+    });
+    updateRuntimeDisplayFromResponse({ awaitingFirstSystem: true });
+    renderLayout([makeResource({ id: 'pve', platformType: 'proxmox-pve' })]);
+
+    const navigation = await screen.findByRole('navigation', { name: 'Primary navigation' });
+    expect(within(navigation).getByRole('link', { name: 'Proxmox' })).toBeInTheDocument();
+    expect(within(navigation).getByRole('link', { name: 'Alerts 1' })).toBeInTheDocument();
+    expect(within(navigation).queryByText('Get started')).not.toBeInTheDocument();
+    await waitFor(() => expect(getRuntimeDisplay).toHaveBeenCalledTimes(1));
+  });
+
+  it('leaves the extras of a new install out until they are added', async () => {
+    onTestFinished(() => updateRuntimeDisplayFromResponse({}));
+    updateRuntimeDisplayFromResponse({
+      addedPages: { patrol: false, summary: false },
+    });
+    renderLayout([makeResource({ id: 'pve', platformType: 'proxmox-pve' })]);
+
+    const navigation = await screen.findByRole('navigation', { name: 'Primary navigation' });
+    const has = (name: string) => within(navigation).queryByRole('link', { name }) !== null;
+    expect(['Proxmox', 'Alerts 1', 'Settings'].filter((name) => !has(name))).toEqual([]);
+    expect(['Summary', 'Patrol'].filter(has)).toEqual([]);
+
+    updateRuntimeDisplayFromResponse({
+      addedPages: { patrol: true, summary: true },
+    });
+    await waitFor(() => expect(has('Summary')).toBe(true));
+    expect(has('Patrol')).toBe(true);
+  });
+
+  it('keeps released Map and AI Patrol tabs available when simpleStart is on but Summary and Patrol without AI are off', async () => {
+    const spy = vi
+      .spyOn(featureReleases, 'isFeatureAvailable')
+      .mockImplementation(
+        (feature) => feature === 'simpleStart' || feature === 'infrastructureMap',
+      );
+    onTestFinished(() => {
+      spy.mockRestore();
+      updateRuntimeDisplayFromResponse({});
+    });
+
+    aiAvailabilityStore.setEnabled(true);
+    updateRuntimeDisplayFromResponse({
+      addedPages: { patrol: false, summary: false },
+    });
+    renderLayout([makeResource({ id: 'pve', platformType: 'proxmox-pve' })]);
+
+    const navigation = await screen.findByRole('navigation', { name: 'Primary navigation' });
+    const has = (name: string) => within(navigation).queryByRole('link', { name }) !== null;
+    expect(has('Map')).toBe(true);
+    expect(has('Patrol')).toBe(true);
+
+    // Persisted addedPages.patrol=true must not leak Patrol when AI and patrolWithoutAI are both off.
+    aiAvailabilityStore.setEnabled(false);
+    updateRuntimeDisplayFromResponse({
+      addedPages: { patrol: true, summary: false },
+    });
+    await waitFor(() => expect(has('Patrol')).toBe(false));
+    expect(has('Map')).toBe(true);
   });
 
   it('renders fresh utility icons for both desktop and mobile navigation trees', () => {
@@ -364,6 +460,20 @@ describe('AppLayout navigation icons', () => {
       .mockImplementation((id) => id !== 'summary' && isAvailable(id));
     onTestFinished(() => spy.mockRestore());
   };
+
+  it('hides Patrol from both navigation bars when the session cannot open it', () => {
+    onTestFinished(() => updateRuntimeDisplayFromResponse({}));
+    patrolFindingMockState.openCount = 1;
+    renderLayout([], '/docker/overview', undefined, ['monitoring:read', 'ai:execute']);
+    const tabs = () => screen.queryAllByRole('link', { name: /^Patrol\b/ });
+    expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument();
+    expect(tabs()).toHaveLength(0);
+
+    updateRuntimeDisplayFromResponse({ addedPages: { patrol: false, summary: false } });
+    expect(tabs()).toHaveLength(0);
+    updateRuntimeDisplayFromResponse({ addedPages: { patrol: true, summary: false } });
+    expect(tabs()).toHaveLength(0);
+  });
 
   it('gives Patrol no count where Summary lists what needs you', () => {
     patrolFindingMockState.openCount = 2;
@@ -523,14 +633,14 @@ describe('AppLayout navigation icons', () => {
 
     const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
     fireEvent.click(
-      within(mobileNav).getByRole('button', { name: 'Switch platform, current Proxmox' }),
+      within(mobileNav).getByRole('button', { name: 'Switch platform, current Summary' }),
     );
     const platformMenu = screen.getByRole('menu', { name: 'Switch platform' });
     expect(
       within(platformMenu)
         .getAllByRole('menuitem')
         .map((item) => item.getAttribute('data-tab-id')),
-    ).toEqual(['proxmox', 'docker', 'vmware', 'standalone']);
+    ).toEqual(['summary', 'proxmox', 'docker', 'vmware', 'standalone']);
   });
 
   it('shows Availability only once an availability check exists', () => {
@@ -834,24 +944,40 @@ describe('AppLayout navigation icons', () => {
     expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument();
   });
 
-  it('hides the empty left header slot below sm so the brand lockup stays flush-left on mobile', () => {
-    const spy = vi.spyOn(featureReleases, 'isFeatureAvailable').mockReturnValue(false);
-    try {
-      setViewportWidth(390);
-      renderLayout();
-      const leftSlot = screen.getByTestId('header-left-slot');
-      expect(leftSlot).toHaveClass('hidden', 'sm:flex');
-      expect(leftSlot).not.toHaveClass('flex');
-    } finally {
-      spy.mockRestore();
-    }
-
-    cleanup();
+  it('leaves no page buttons in the header, so the brand stays flush-left on mobile', () => {
+    setViewportWidth(390);
     renderLayout();
-    const populatedLeftSlot = screen.getByTestId('header-left-slot');
-    expect(populatedLeftSlot).toHaveClass('flex');
-    expect(populatedLeftSlot).not.toHaveClass('hidden');
+    const leftSlot = screen.getByTestId('header-left-slot');
+    expect(leftSlot).toHaveClass('hidden', 'sm:flex');
+    expect(leftSlot).not.toHaveClass('flex');
+    expect(within(leftSlot).queryAllByRole('link')).toEqual([]);
+    // The page keeps its address. Nothing in the shell is named after it.
+    expect(screen.queryByRole('link', { name: 'Software updates' })).toBeNull();
   });
+
+  it.each(['/summary', '/software-updates'])(
+    'names Summary in the phone switcher as the page somebody is on at %s',
+    (path) => {
+      setViewportWidth(390);
+      renderLayout(
+        [makeResource({ id: 'pve-1', type: 'agent', platformType: 'proxmox-pve' })],
+        path,
+      );
+      const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
+      const trigger = within(mobileNav).getByRole('button', {
+        name: 'Switch platform, current Summary',
+      });
+      expect(trigger).toHaveAttribute('aria-current', 'page');
+      fireEvent.click(trigger);
+      const entries = within(screen.getByRole('menu', { name: 'Switch platform' })).getAllByRole(
+        'menuitem',
+      );
+      expect(entries.map((entry) => entry.getAttribute('href'))).toEqual([
+        '/summary',
+        '/proxmox/overview',
+      ]);
+    },
+  );
 });
 
 describe('AppLayout Issue1650 kiosk scope containment', () => {
@@ -916,6 +1042,15 @@ describe('AppLayout Issue1650 kiosk scope containment', () => {
     vi.advanceTimersByTime(3500);
     expect(headerIsRevealed(container)).toBe(false);
     expect(isKioskMode()).toBe(true);
+  });
+
+  it('offers a new install its extras on the desk, never on a wall display', async () => {
+    onTestFinished(() => updateRuntimeDisplayFromResponse({}));
+    updateRuntimeDisplayFromResponse({ addedPages: { patrol: false, summary: false } });
+    renderLayout([], '/docker/overview', DOCKER_ONLY_VISIBILITY);
+    expect(await screen.findByTestId('next-addition')).toBeInTheDocument();
+    setKioskMode(true);
+    await waitFor(() => expect(screen.queryByTestId('next-addition')).toBeNull());
   });
 
   it('offers a phone the way out of kiosk mode, not the way in', () => {
@@ -1030,7 +1165,7 @@ describe('AppLayout map entry', () => {
     window.sessionStorage.clear();
   });
 
-  it('places Map as the leftmost desktop tab before platform tabs and keeps the header button only below lg', () => {
+  it('places Map as the leftmost desktop tab before platform tabs and first in the phone switcher', () => {
     renderLayout(
       [makeResource({ id: 'pve-node-1', type: 'agent', platformType: 'proxmox-pve' })],
       '/proxmox/overview',
@@ -1050,21 +1185,18 @@ describe('AppLayout map entry', () => {
     ).toBe(true);
     expect(within(tabs).getByTestId('infrastructure-map-nav-divider')).toBeInTheDocument();
 
-    const button = screen.getByTestId('infrastructure-map-header-button');
-    expect(button).toHaveAttribute('href', '/map');
-    expect(button).toHaveAccessibleName('Map');
-    expect(button).toHaveTextContent('Map');
-    expect(button).not.toHaveAttribute('aria-current');
-    expect(button.closest('.header-controls')).toBeNull();
-    expect(button.parentElement).toHaveClass('lg:hidden');
-
-    const brand = screen.getByTestId('pulse-brand-lockup');
-    expect(Boolean(button.compareDocumentPosition(brand) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(
-      true,
-    );
-
     const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
-    expect(within(mobileNav).queryByRole('link', { name: 'Map' })).toBeNull();
+    fireEvent.click(
+      within(mobileNav).getByRole('button', { name: 'Switch platform, current Proxmox' }),
+    );
+    const entries = within(screen.getByRole('menu', { name: 'Switch platform' })).getAllByRole(
+      'menuitem',
+    );
+    expect(entries.map((entry) => entry.getAttribute('data-tab-id'))).toEqual([
+      'infrastructure-map',
+      'proxmox',
+    ]);
+    expect(entries[0]).toHaveAttribute('href', '/map');
   });
 
   it('still renders the desktop Map tab without a trailing divider when no platform tabs are visible', () => {
@@ -1076,20 +1208,19 @@ describe('AppLayout map entry', () => {
     expect(within(tabs).queryByTestId('infrastructure-map-nav-divider')).toBeNull();
   });
 
-  it('marks both desktop Map tab and narrow header button as the current page on /map and preloads on hover/focus', () => {
+  it('marks Map as the current page on desktop and phones, and preloads it on hover/focus', () => {
     renderLayout([], '/map');
 
     const navTab = screen.getByTestId('infrastructure-map-nav-tab');
-    const button = screen.getByTestId('infrastructure-map-header-button');
     expect(navTab).toHaveAttribute('aria-current', 'page');
-    expect(button).toHaveAttribute('aria-current', 'page');
+    // With no systems yet it is the only page to switch to, so it is a plain link.
+    const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
+    expect(within(mobileNav).getByRole('link', { name: 'Map' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
 
-    for (const trigger of [
-      () => fireEvent.mouseEnter(navTab),
-      () => fireEvent.focus(navTab),
-      () => fireEvent.mouseEnter(button),
-      () => fireEvent.focus(button),
-    ]) {
+    for (const trigger of [() => fireEvent.mouseEnter(navTab), () => fireEvent.focus(navTab)]) {
       preloadRouteModuleMock.mockReset();
       preloadRouteModuleMock.mockResolvedValue(undefined);
       trigger();
@@ -1104,7 +1235,7 @@ describe('AppLayout map entry', () => {
 
     expect(screen.queryByTestId('infrastructure-map-edge-tab')).toBeNull();
     expect(screen.queryByTestId('infrastructure-map-nav-tab')).toBeNull();
-    expect(screen.queryByTestId('infrastructure-map-header-button')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).toBeNull();
   });
 
   it('omits a header command palette trigger and keeps decorative nav icons out of tab DOM text', () => {

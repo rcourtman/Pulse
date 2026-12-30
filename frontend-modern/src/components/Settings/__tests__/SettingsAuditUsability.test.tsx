@@ -5,6 +5,8 @@ import { getSettingsNavGroups } from '../settingsNavCatalog';
 import { resetSettingsScrollPosition } from '../Settings';
 import { AvailabilityTargetSlot } from '../ConnectionEditor/CredentialSlots/AvailabilityTargetSlot';
 import AuditLogPanel from '../AuditLogPanel';
+import { AuditWebhookPanel } from '../AuditWebhookPanel';
+import { readPlanTask, rememberPlanTask } from '@/utils/pricingHandoff';
 import { DiagnosticsPanel } from '../DiagnosticsPanel';
 import { InfrastructureSourceManager } from '../InfrastructureSourceManager';
 import type { Connection } from '@/api/connections';
@@ -211,6 +213,33 @@ describe('Settings usability audit fixes', () => {
     expect(screen.queryByRole('button', { name: /^Resume/ })).not.toBeInTheDocument();
   });
 
+  it.each([
+    { task: 'audit', path: '/settings/security-audit', panel: () => <AuditLogPanel /> },
+    { task: 'webhooks', path: '/settings/security-webhooks', panel: () => <AuditWebhookPanel /> },
+  ])('remembers $task only when View plans is followed', async ({ task, path, panel }) => {
+    const plans = '/settings/pulse-intelligence/billing/plan';
+    const previous = window.location.href;
+    try {
+      rememberPlanTask(null);
+      window.history.replaceState({}, '', path);
+      render(() => (
+        <Router>
+          <Route path={path} component={panel} />
+          <Route path={plans} component={() => <div>Plans opened</div>} />
+        </Router>
+      ));
+      const link = await screen.findByRole('link', { name: 'View plans' });
+      expect(readPlanTask()).toBeUndefined();
+      expect(link).toHaveAttribute('href', plans);
+      fireEvent.click(link);
+      expect(await screen.findByText('Plans opened')).toBeInTheDocument();
+      expect(readPlanTask()).toBe(task);
+    } finally {
+      rememberPlanTask(null);
+      window.history.replaceState({}, '', previous);
+    }
+  });
+
   it('filters connected systems in Infrastructure settings and keeps Discovery above the table', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
     const rows = [
@@ -237,9 +266,7 @@ describe('Settings usability audit fixes', () => {
       discovery.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
-    const search = screen.getByPlaceholderText(
-      'Filter connected systems by name, address, platform, or status...',
-    );
+    const search = screen.getByPlaceholderText('Filter by name, address, platform, or status...');
     fireEvent.input(search, { target: { value: 'truenas' } });
 
     expect(screen.getByText('truenas-nas-01')).toBeInTheDocument();

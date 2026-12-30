@@ -66,16 +66,21 @@ var ErrCommandRequiresApproval = errors.New("command requires approval")
 const maxWebSocketMessageBytes int64 = 1 << 20 // 1 MiB
 
 const (
-	maxAgentIDLength                          = 128
-	maxRequestIDLength                        = 128
-	maxExecuteCommandLength                   = 32 * 1024
-	maxTargetIDLength                         = 256
-	maxExecuteCommandTimeoutSeconds           = 3600
-	defaultMaxWebSocketConnectionsPerIP       = 128
+	maxAgentIDLength                    = 128
+	maxRequestIDLength                  = 128
+	maxExecuteCommandLength             = 32 * 1024
+	maxTargetIDLength                   = 256
+	maxExecuteCommandTimeoutSeconds     = 3600
+	defaultMaxWebSocketConnectionsPerIP = 128
+	// Agents send their registration as soon as they connect, so a socket that
+	// stays silent longer than this is not one.
+	defaultWebSocketRegistrationTimeout       = 10 * time.Second
 	defaultReadFileMaxBytes             int64 = 1 << 20  // 1 MiB
 	maxReadFileMaxBytes                 int64 = 10 << 20 // 10 MiB
 	maxReadFilePathLength                     = 4096
 )
+
+const tooManyTokenConnectionsMessage = "Too many agent connections with this token from this address"
 
 var safeTargetIDPattern = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
 var hostUpdateInventoryHashPattern = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
@@ -107,6 +112,8 @@ type Server struct {
 	commandPolicy                      *CommandPolicy
 	ipConnCounts                       map[string]int
 	maxConnsPerIP                      int
+	clientIPResolver                   func(*http.Request) string
+	registrationTimeout                time.Duration
 	shutdown                           chan struct{}
 	shutdownOnce                       sync.Once
 	pingInterval                       time.Duration
@@ -179,6 +186,9 @@ type pendingHostOperation struct {
 	operation string
 	identity  operationreceipt.Identity
 	subjectID string
+	// Set for typed container operations, whose agent may report its steps.
+	organizationID string
+	step           *ActionStep
 }
 
 type pendingOperationQuery struct {
@@ -268,6 +278,7 @@ func NewServerWithAdmissionValidator(admit AgentRegistrationValidator, validateS
 		commandPolicy:                      DefaultPolicy(),
 		ipConnCounts:                       make(map[string]int),
 		maxConnsPerIP:                      defaultMaxWebSocketConnectionsPerIP,
+		registrationTimeout:                defaultWebSocketRegistrationTimeout,
 		shutdown:                           make(chan struct{}),
 		pingInterval:                       defaultPingInterval,
 		newCommandApprovalGrant:            NewCommandApprovalGrant,
@@ -438,6 +449,19 @@ func (s *Server) SetCommandAuthorizationVerifier(verifier func(CommandAuthorizat
 		return
 	}
 	s.commandAuthorizationVerifier = verifier
+}
+
+// SetClientIPResolver installs the function that names the client a connection
+// came from. The API layer supplies it because only that layer knows which
+// proxies are trusted to report a client address. Without one, connections
+// count against the immediate peer.
+func (s *Server) SetClientIPResolver(resolve func(*http.Request) string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.clientIPResolver = resolve
+	s.mu.Unlock()
 }
 
 // SetAgentRegisteredNotifier installs a callback fired after an agent
@@ -888,6 +912,49 @@ func (s *Server) releasePendingHostOperation(key string) {
 	s.mu.Unlock()
 }
 
+const maxActionStepLength = 256
+
+// recordActionStep keeps the step on the pending request it answers, so an
+// agent can only describe work this exact session was sent, and the step goes
+// away with that request. The action it belongs to is the server's own record.
+func (s *Server) recordActionStep(ac *agentConn, requestID, step string) {
+	step = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return ' '
+		}
+		return r
+	}, step))
+	if runes := []rune(step); len(runes) > maxActionStepLength {
+		step = string(runes[:maxActionStepLength])
+	}
+	if step == "" {
+		return
+	}
+	key := pendingRequestKey(connectionAuthorityKey(ac), requestID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	operation, ok := s.pendingHostOperations[key]
+	if !ok || operation.organizationID == "" || !s.activeConnectionLocked(ac) {
+		return
+	}
+	operation.step = &ActionStep{Message: step, ReportedAt: s.currentTime()}
+	s.pendingHostOperations[key] = operation
+}
+
+// CurrentActionStep returns the step the agent last reported for an action
+// that is running now, or nil when it reported none.
+func (s *Server) CurrentActionStep(organizationID, actionID string) *ActionStep {
+	organizationID = normalizeOrganizationID(organizationID)
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, operation := range s.pendingHostOperations {
+		if operation.step != nil && operation.organizationID == organizationID && operation.identity.ActionID == actionID {
+			return operation.step
+		}
+	}
+	return nil
+}
+
 func deploySubKey(agentID, jobID string) string {
 	return agentID + "\x00" + jobID
 }
@@ -1215,6 +1282,36 @@ func normalizeWebSocketRemoteIP(remoteAddr string) string {
 	return strings.Trim(remoteAddr, "[]")
 }
 
+// webSocketClientIP returns the address a connection counts against.
+func (s *Server) webSocketClientIP(r *http.Request) string {
+	s.mu.RLock()
+	resolve := s.clientIPResolver
+	s.mu.RUnlock()
+	if resolve != nil {
+		if ip := strings.TrimSpace(resolve(r)); ip != "" {
+			return ip
+		}
+	}
+	return normalizeWebSocketRemoteIP(r.RemoteAddr)
+}
+
+// moveWebSocketSlotToToken stops an admitted connection counting against its
+// address alone and counts it against that address and its token instead. That
+// way connections that never register cannot use up the room registered agents
+// need, while one token still cannot collect unlimited connections. It returns
+// the key to release, and false when the token already holds its full share.
+func (s *Server) moveWebSocketSlotToToken(remoteIP, tokenID string) (string, bool) {
+	if s == nil || s.maxConnsPerIP <= 0 || remoteIP == "" {
+		return remoteIP, true
+	}
+	tokenKey := remoteIP + "\x00" + tokenID
+	if !s.acquireWebSocketIPSlot(tokenKey) {
+		return remoteIP, false
+	}
+	s.releaseWebSocketIPSlot(remoteIP)
+	return tokenKey, true
+}
+
 func (s *Server) acquireWebSocketIPSlot(remoteIP string) bool {
 	if s == nil || s.maxConnsPerIP <= 0 || remoteIP == "" {
 		return true
@@ -1251,7 +1348,7 @@ func (s *Server) releaseWebSocketIPSlot(remoteIP string) {
 // HandleWebSocket handles incoming WebSocket connections from agents
 func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 	remoteAddr := r.RemoteAddr
-	remoteIP := normalizeWebSocketRemoteIP(remoteAddr)
+	remoteIP := s.webSocketClientIP(r)
 
 	if s.isShuttingDown() {
 		http.Error(w, "agent execution server is shutting down", http.StatusServiceUnavailable)
@@ -1265,7 +1362,8 @@ func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Too many agent websocket connections from this IP", http.StatusTooManyRequests)
 		return
 	}
-	defer s.releaseWebSocketIPSlot(remoteIP)
+	slotKey := remoteIP
+	defer func() { s.releaseWebSocketIPSlot(slotKey) }()
 
 	// CRITICAL: Clear http.Server deadlines BEFORE WebSocket upgrade.
 	// The http.Server.ReadTimeout sets a deadline on the underlying connection when
@@ -1314,7 +1412,7 @@ func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Read first message (must be agent_register)
-	if err := conn.SetReadDeadline(time.Now().Add(30 * time.Second)); err != nil {
+	if err := conn.SetReadDeadline(time.Now().Add(s.registrationTimeout)); err != nil {
 		log.Warn().Err(err).Msg("Failed to set initial registration read deadline")
 	}
 	_, msgBytes, err := conn.ReadMessage()
@@ -1426,6 +1524,20 @@ func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 			log.Warn().Err(err).Str("agent_id", reg.AgentID).Msg("Failed to send rejection to agent")
 		}
 		closeConn("Failed to close connection after registration rejection")
+		return
+	}
+
+	var hasRoom bool
+	if slotKey, hasRoom = s.moveWebSocketSlotToToken(remoteIP, admission.TokenID); !hasRoom {
+		log.Warn().
+			Str("remote_ip", remoteIP).
+			Str("agent_id", admission.AgentID).
+			Int("max_connections", s.maxConnsPerIP).
+			Msg("Rejected agent registration because its token has too many connections from this address")
+		if rejMsg, rejErr := NewMessage(MsgTypeRegistered, "", RegisteredPayload{Success: false, Message: tooManyTokenConnectionsMessage}); rejErr == nil {
+			_ = s.sendMessage(conn, rejMsg)
+		}
+		closeConn("Failed to close connection after per-token connection cap")
 		return
 	}
 
@@ -1950,6 +2062,14 @@ func (s *Server) readLoop(ac *agentConn) {
 				}
 			}
 			s.mu.RUnlock()
+		case MsgTypeActionProgress:
+			var progress ActionProgressPayload
+			if err := msg.DecodePayload(&progress); err != nil {
+				log.Warn().Err(err).Str("agent_id", ac.agent.AgentID).Msg("Dropping invalid action progress")
+				continue
+			}
+			s.recordActionStep(ac, msg.ID, progress.Step)
+
 		case MsgTypeDeployProgress:
 			var progress DeployProgressPayload
 			if err := msg.DecodePayload(&progress); err != nil {
@@ -2724,6 +2844,9 @@ func dispatchTypedDockerContainerOperation[Res any](
 		return nil, fmt.Errorf("%s request %q is already pending", label, requestID)
 	}
 	pending[reqKey] = respCh
+	operation := s.pendingHostOperations[hostOperationKey]
+	operation.organizationID = normalizeOrganizationID(ac.admission.OrganizationID)
+	s.pendingHostOperations[hostOperationKey] = operation
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()

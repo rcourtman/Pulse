@@ -455,7 +455,7 @@ func TestRunDockerContainerUpdateSuccessMapsCompleteResult(t *testing.T) {
 		BackupCreated: true, BackupContainer: "app_pulse_backup_20260714_120000",
 	}})
 
-	result := client.runDockerContainerUpdate(context.Background(), payload)
+	result := client.runDockerContainerUpdate(context.Background(), payload, func(string) {})
 	if err := agentexec.ValidateDockerContainerUpdateResultForRequest(payload, result); err != nil {
 		t.Fatalf("success result failed the wire contract: %v (%+v)", err, result)
 	}
@@ -472,7 +472,7 @@ func TestRunDockerContainerUpdateFailureCarriesCompensationTruth(t *testing.T) {
 		RollbackAttempted: true, RolledBack: true,
 	}})
 
-	result := client.runDockerContainerUpdate(context.Background(), payload)
+	result := client.runDockerContainerUpdate(context.Background(), payload, func(string) {})
 	if err := agentexec.ValidateDockerContainerUpdateResultForRequest(payload, result); err != nil {
 		t.Fatalf("failure result failed the wire contract: %v (%+v)", err, result)
 	}
@@ -485,7 +485,7 @@ func TestRunDockerContainerUpdateWithoutModuleRefuses(t *testing.T) {
 	payload := boundUpdatePayload(t)
 	client := newUpdateTestClient(nil)
 
-	result := client.runDockerContainerUpdate(context.Background(), payload)
+	result := client.runDockerContainerUpdate(context.Background(), payload, func(string) {})
 	if err := agentexec.ValidateDockerContainerUpdateResultForRequest(payload, result); err != nil {
 		t.Fatalf("refusal result failed the wire contract: %v (%+v)", err, result)
 	}
@@ -511,7 +511,7 @@ func TestHostOperationReceiptConfigAcceptsDockerUpdateReceipts(t *testing.T) {
 		Success: true, ContainerName: "app", OldContainerID: payload.ContainerID, NewContainerID: newID,
 		BackupCreated: true, BackupContainer: "app_pulse_backup_20260714_120000",
 	}})
-	result := client.runDockerContainerUpdate(context.Background(), payload)
+	result := client.runDockerContainerUpdate(context.Background(), payload, func(string) {})
 	encoded, err := json.Marshal(result)
 	if err != nil {
 		t.Fatal(err)

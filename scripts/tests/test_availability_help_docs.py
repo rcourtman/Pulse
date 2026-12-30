@@ -211,13 +211,12 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
         for marker in (
             'data-testid="availability-checks-stale-banner"',
             "Some availability check readings are stale.",
-            "Affected checks show the",
-            "last result received before polling stopped. Newer outages or recoveries may be missing.",
+            "Affected checks show the last result received before polling stopped. Newer outages or recoveries may be missing.",
             "summarizeStaleAvailabilityChecks(tableState.filtered(), now(), props.probeAgentOptions ?? [])",
             "moreNoun: ['more check', 'more checks']",
         ):
             with self.subTest(table_marker=marker):
-                self.assertIn(marker, table)
+                self.assertIn(marker, " ".join(table.split()))
 
         for phrase in (
             "Some availability check readings are stale.",
@@ -736,7 +735,7 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
         for phrase in (
             "organization administrator (or an API token with docker:manage or *) in a non-read-only session",
             'Live reads require an administrator session on your Pulse instance.',
-            "Check updates (and Update all when shown) require a non-read-only organization-admin session or an API token with docker:manage (or *)",
+            "Check updates requires a non-read-only organization-admin session or an API token with docker:manage (or *)",
             "still see host facts and update counts, but the action buttons are hidden",
         ):
             with self.subTest(docker_phrase=phrase):

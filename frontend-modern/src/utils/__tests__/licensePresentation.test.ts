@@ -106,11 +106,11 @@ describe('licensePresentation', () => {
       planSelectionPromptActionLabel: 'View plans',
       purchaseActivatedPlanActionLabel: 'Review plan',
       purchaseCancelledActionLabel: 'View plans',
-      purchaseExpiredActionLabel: 'View plans',
-      purchaseFailedActionLabel: 'Enter a license key',
+      purchaseRecoveryActionLabel: 'Enter a license key',
       purchaseUnavailableActionLabel: 'Try again',
       manageSubscriptionBody: 'Already paying for a Pulse plan?',
       manageSubscriptionActionLabel: 'Manage or cancel your subscription',
+      enterKeyHint: 'If checkout gives you a key, paste it here to activate this install.',
       recoverySectionTitle: 'Enter a license key',
       recoverySectionDescription: 'Paste a license key or clear the license on this install.',
       mspReferralBody:
@@ -1287,6 +1287,27 @@ describe('licensePresentation', () => {
     );
   });
 
+  it('offers the switch after a refresh without claiming another purchase or key submission', () => {
+    const summary = getSelfHostedActivationSuccessPresentation({
+      entitlements: {
+        tier: 'pro',
+        subscription_state: 'active',
+        capabilities: ['rbac'],
+        limits: [],
+        upgrade_reasons: [],
+        runtime: { build: 'community', label: 'Pulse Community runtime' },
+      },
+      displayableCapabilities: ['Role-Based Access Control (RBAC)'],
+      source: null,
+      task: { feature: 'rbac', label: 'Roles', href: '/settings/security-roles' },
+    });
+    expect(summary?.title).toBe('Pulse Pro license is active');
+    expect(summary?.body).toBe(
+      'Switch this install to Pulse Pro below, then refresh Plans to return to Roles.',
+    );
+    expect(summary?.actionUrl).toBeUndefined();
+  });
+
   it('builds activation-success summaries for purchase and pasted-key paths', () => {
     expect(
       getSelfHostedActivationSuccessPresentation({
@@ -1517,7 +1538,7 @@ describe('licensePresentation', () => {
     });
     expect(getPurchaseActivationNotice('expired')).toMatchObject({
       title: 'Upgrade return expired',
-      body: expect.stringContaining('Start the upgrade again'),
+      body: expect.stringContaining('Check your receipt before starting another checkout'),
     });
     expect(getPurchaseActivationNotice('failed')).toMatchObject({
       title: 'Plan needs attention',

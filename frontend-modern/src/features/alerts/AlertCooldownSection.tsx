@@ -1,18 +1,11 @@
-import { Show, createSignal, createUniqueId } from 'solid-js';
+import { For, Show, createEffect, createSignal, createUniqueId, on } from 'solid-js';
 
 import { controlClass, formHelpText, formField, labelClass } from '@/components/shared/Form';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import { Toggle } from '@/components/shared/Toggle';
 import {
-  ALERT_CONFIG_COOLDOWN_DESCRIPTION,
-  ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP,
   ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL,
-  ALERT_CONFIG_COOLDOWN_MAX_ALERTS_RANGE_HINT,
-  ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX,
-  ALERT_CONFIG_COOLDOWN_PERIOD_HELP,
   ALERT_CONFIG_COOLDOWN_PERIOD_LABEL,
-  ALERT_CONFIG_COOLDOWN_PERIOD_RANGE_HINT,
-  ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX,
   ALERT_CONFIG_COOLDOWN_TITLE,
   getAlertConfigToggleStatusLabel,
   getAlertNumericClampNotice,
@@ -43,41 +36,66 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
     maxAlerts: `${fieldIdPrefix}-max-alerts`,
   };
   const [adjustmentNotice, setAdjustmentNotice] = createSignal<string | null>(null);
+  let applyingLocalAdjustment = false;
 
-  const handleMinutesChange = (event: Event & { currentTarget: HTMLInputElement }) => {
+  createEffect(
+    on(
+      () =>
+        [
+          props.cooldown,
+          props.cooldown.enabled,
+          props.cooldown.minutes,
+          props.cooldown.maxAlerts,
+        ] as const,
+      () => {
+        if (!applyingLocalAdjustment) setAdjustmentNotice(null);
+      },
+      { defer: true },
+    ),
+  );
+
+  const fields = [
+    {
+      id: fieldIds.minutes,
+      label: ALERT_CONFIG_COOLDOWN_PERIOD_LABEL,
+      min: COOLDOWN_MIN_MINUTES,
+      max: COOLDOWN_MAX_MINUTES,
+      unit: 'minutes',
+      help: '5 to 120 minutes. Repeats usage and temperature alerts. Others, such as RAID or offline, are sent once.',
+      value: () => props.cooldown.minutes,
+      clamp: clampCooldownMinutes,
+      commit: (raw: string) => props.setCooldownMinutes(raw),
+    },
+    {
+      id: fieldIds.maxAlerts,
+      label: ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL,
+      min: MAX_ALERTS_MIN,
+      max: MAX_ALERTS_MAX,
+      unit: 'alerts',
+      help: '1 to 10, for each metric on each resource.',
+      value: () => props.cooldown.maxAlerts,
+      clamp: clampMaxAlertsPerHour,
+      commit: (raw: string) => props.setCooldownMaxAlerts(raw),
+    },
+  ] as const;
+
+  const handleFieldChange = (
+    field: (typeof fields)[number],
+    event: Event & { currentTarget: HTMLInputElement },
+  ) => {
     const rawValue = event.currentTarget.value;
     const parsed = Number.parseInt(rawValue, 10);
-    const clamped = Number.isNaN(parsed) ? props.cooldown.minutes : clampCooldownMinutes(parsed);
-    props.setCooldownMinutes(rawValue);
+    const clamped = Number.isNaN(parsed) ? field.value() : field.clamp(parsed);
+    applyingLocalAdjustment = true;
+    try {
+      field.commit(rawValue);
+    } finally {
+      applyingLocalAdjustment = false;
+    }
     // Sync DOM value explicitly when clamping returns the already-stored bound.
     event.currentTarget.value = String(clamped);
     setAdjustmentNotice(
-      getAlertNumericClampNotice(
-        ALERT_CONFIG_COOLDOWN_PERIOD_LABEL,
-        rawValue,
-        clamped,
-        COOLDOWN_MIN_MINUTES,
-        COOLDOWN_MAX_MINUTES,
-        ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX,
-      ),
-    );
-  };
-
-  const handleMaxAlertsChange = (event: Event & { currentTarget: HTMLInputElement }) => {
-    const rawValue = event.currentTarget.value;
-    const parsed = Number.parseInt(rawValue, 10);
-    const clamped = Number.isNaN(parsed) ? props.cooldown.maxAlerts : clampMaxAlertsPerHour(parsed);
-    props.setCooldownMaxAlerts(rawValue);
-    event.currentTarget.value = String(clamped);
-    setAdjustmentNotice(
-      getAlertNumericClampNotice(
-        ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL,
-        rawValue,
-        clamped,
-        MAX_ALERTS_MIN,
-        MAX_ALERTS_MAX,
-        ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX,
-      ),
+      getAlertNumericClampNotice(field.label, rawValue, clamped, field.min, field.max, field.unit),
     );
   };
 
@@ -85,7 +103,7 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
     <SettingsPanel
       titleId={fieldIds.title}
       title={ALERT_CONFIG_COOLDOWN_TITLE}
-      description={ALERT_CONFIG_COOLDOWN_DESCRIPTION}
+      description="How often open alerts repeat."
       action={
         <Toggle
           checked={props.cooldown.enabled}
@@ -102,64 +120,35 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
           }
         />
       }
-      class="space-y-4"
       noPadding={!props.cooldown.enabled}
     >
       <Show when={props.cooldown.enabled}>
         <div class="space-y-4">
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div class={formField}>
-              <label
-                for={fieldIds.minutes}
-                class={labelClass('text-xs uppercase tracking-[0.08em]')}
-              >
-                {ALERT_CONFIG_COOLDOWN_PERIOD_LABEL}
-              </label>
-              <div class="relative">
-                <input
-                  id={fieldIds.minutes}
-                  type="number"
-                  min={COOLDOWN_MIN_MINUTES}
-                  max={COOLDOWN_MAX_MINUTES}
-                  value={props.cooldown.minutes}
-                  onChange={handleMinutesChange}
-                  class={controlClass('pr-16')}
-                />
-                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">
-                  {ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX}
-                </span>
-              </div>
-              <p class={`${formHelpText} mt-1`}>
-                {ALERT_CONFIG_COOLDOWN_PERIOD_HELP}. {ALERT_CONFIG_COOLDOWN_PERIOD_RANGE_HINT}
-              </p>
-            </div>
-
-            <div class={formField}>
-              <label
-                for={fieldIds.maxAlerts}
-                class={labelClass('text-xs uppercase tracking-[0.08em]')}
-              >
-                {ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL}
-              </label>
-              <div class="relative">
-                <input
-                  id={fieldIds.maxAlerts}
-                  type="number"
-                  min={MAX_ALERTS_MIN}
-                  max={MAX_ALERTS_MAX}
-                  value={props.cooldown.maxAlerts}
-                  onChange={handleMaxAlertsChange}
-                  class={controlClass('pr-16')}
-                />
-                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">
-                  {ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX}
-                </span>
-              </div>
-              <p class={`${formHelpText} mt-1`}>
-                {ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP}.{' '}
-                {ALERT_CONFIG_COOLDOWN_MAX_ALERTS_RANGE_HINT}
-              </p>
-            </div>
+            <For each={fields}>
+              {(field) => (
+                <div class={formField}>
+                  <label for={field.id} class={labelClass('text-xs uppercase tracking-[0.08em]')}>
+                    {field.label}
+                  </label>
+                  <div class="relative">
+                    <input
+                      id={field.id}
+                      type="number"
+                      min={field.min}
+                      max={field.max}
+                      value={field.value()}
+                      onChange={(event) => handleFieldChange(field, event)}
+                      class={controlClass('pr-16')}
+                    />
+                    <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">
+                      {field.unit}
+                    </span>
+                  </div>
+                  <p class={`${formHelpText} mt-1`}>{field.help}</p>
+                </div>
+              )}
+            </For>
           </div>
 
           <Show when={adjustmentNotice()}>

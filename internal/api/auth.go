@@ -402,7 +402,12 @@ func isWebSocketUpgrade(r *http.Request) bool {
 	return strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
 }
 
-// getCookieSettings returns the appropriate cookie settings based on proxy detection.
+type browserCookiePolicy struct {
+	secure   bool
+	sameSite http.SameSite
+}
+
+// getBrowserCookiePolicy returns the appropriate cookie settings based on proxy detection.
 //
 // SameSite defaults to Lax for ALL requests, regardless of proxy mode. The
 // previous behaviour auto-escalated to SameSite=None whenever the request
@@ -417,16 +422,6 @@ func isWebSocketUpgrade(r *http.Request) bool {
 //
 // Secure is still set automatically based on the actual connection state
 // (TLS, or X-Forwarded-Proto: https from a trusted proxy).
-func getCookieSettings(r *http.Request) (secure bool, sameSite http.SameSite) {
-	policy := getBrowserCookiePolicy(r)
-	return policy.secure, policy.sameSite
-}
-
-type browserCookiePolicy struct {
-	secure   bool
-	sameSite http.SameSite
-}
-
 func getBrowserCookiePolicy(r *http.Request) browserCookiePolicy {
 	if r == nil {
 		return browserCookiePolicy{}
@@ -1105,6 +1100,7 @@ func checkAuth(cfg *config.Config, w http.ResponseWriter, r *http.Request, write
 							// accepted. Mutating the request in place is required because
 							// RequireAuth passes the original request pointer to its handler.
 							*r = *attachUserContext(r, parts[0])
+							attachBasicReadAdmission(r, cfgAuthUser, cfgAuthPass)
 
 							if w != nil {
 								// A session cookie that reaches this branch was rejected above:
@@ -1176,8 +1172,10 @@ func writeBasicAuthLockedOut(w http.ResponseWriter, r *http.Request, username, c
 		remainingMinutes = 1
 	}
 
-	log.Warn().Str("user", username).Str("ip", clientIP).Msg("Account locked out")
-	LogAuditEventForTenant(GetOrgID(r.Context()), "login", username, clientIP, r.URL.Path, false, "Account locked")
+	if lockoutRefusals.due(clientIP, lockedUntil, time.Now()) {
+		log.Warn().Str("user", username).Str("ip", clientIP).Msg("Account locked out")
+		LogAuditEventForTenant(GetOrgID(r.Context()), "login", username, clientIP, r.URL.Path, false, "Account locked")
+	}
 	if w != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusForbidden)
@@ -1458,7 +1456,7 @@ func attachAPITokenRecord(r *http.Request, record *config.APITokenRecord) {
 	if record == nil {
 		return
 	}
-	clone := record.Clone()
+	clone := setupKeyRecordForRequest(r, record.Clone())
 	ctx := internalauth.WithAPIToken(r.Context(), &clone)
 	*r = *r.WithContext(ctx)
 }
@@ -1497,10 +1495,6 @@ func AuthContextMiddleware(cfg *config.Config, mtm *monitoring.MultiTenantMonito
 		func() (*monitoring.MultiTenantMonitor, bool) { return mtm, false },
 		next,
 	)
-}
-
-func authContextMiddlewareWithMonitorResolver(cfg *config.Config, resolve func() *monitoring.MultiTenantMonitor, next http.Handler) http.Handler {
-	return authContextMiddlewareWithMonitorResolvers(cfg, resolve, nil, next)
 }
 
 func authContextMiddlewareWithMonitorResolvers(cfg *config.Config, resolve func() *monitoring.MultiTenantMonitor, tryResolve func() (*monitoring.MultiTenantMonitor, bool), next http.Handler) http.Handler {

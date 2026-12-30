@@ -118,6 +118,33 @@ func (index nodeInventoryIndex) corroborates(node Node, host Host) bool {
 	return false
 }
 
+// endpointContradicts reports whether the node's endpoint address is absent from
+// the addresses an agent reports, with no inventory to explain it. An agent that
+// reports no address contradicts nothing.
+func (index nodeInventoryIndex) endpointContradicts(node Node, host Host) bool {
+	endpoint := normalizeIPAddress(extractHostEndpoint(node.Host))
+	// A port forward or tunnel to the node gives a loopback address, which
+	// every machine has and which says nothing about this one.
+	if endpoint == "" || net.ParseIP(endpoint).IsLoopback() {
+		return false
+	}
+	addresses := []string{host.ReportIP}
+	for _, nic := range host.NetworkInterfaces {
+		addresses = append(addresses, nic.Addresses...)
+	}
+	reported := false
+	for _, address := range addresses {
+		switch normalizeIPAddress(address) {
+		case "":
+		case endpoint:
+			return false
+		default:
+			reported = true
+		}
+	}
+	return reported && !index.corroborates(node, host)
+}
+
 func anotherMachineAmong(nodes []Node, node Node) bool {
 	for _, other := range nodes {
 		if !NodeObservationsSameMachine(node, other) {

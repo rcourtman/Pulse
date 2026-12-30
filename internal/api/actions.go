@@ -13,6 +13,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle"
 	"github.com/rcourtman/pulse-go-rewrite/internal/actionplanner"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/resourceapi"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -91,6 +92,15 @@ type actionResourcePresentation struct {
 	ID   string               `json:"id"`
 	Name string               `json:"name"`
 	Type unified.ResourceType `json:"type"`
+	// GuestBackup is set while a package update still has to be decided on or
+	// started, and a Proxmox backup could undo it.
+	GuestBackup *actionGuestBackup `json:"guestBackup,omitempty"`
+}
+
+// actionGuestBackup is the last backup of the guest that gets updated. Without
+// a time, Pulse has not seen one.
+type actionGuestBackup struct {
+	LastAt time.Time `json:"lastAt,omitzero"`
 }
 
 type actionAuditProjection struct {
@@ -128,6 +138,9 @@ type actionDetailResponse struct {
 	Receipt   *unified.ActionDispatchReceipt  `json:"receipt,omitempty"`
 	Readiness actionlifecycle.ActionReadiness `json:"readiness"`
 	ReadOnly  bool                            `json:"readOnly"`
+	// CurrentStep is present only while an agent is running the action and has
+	// said which step it is on. It is never stored with the audit.
+	CurrentStep *agentexec.ActionStep `json:"currentStep,omitempty"`
 }
 
 // ActionLifecycle returns the shared transport-independent action lifecycle
@@ -373,13 +386,18 @@ func (h *ResourceHandlers) HandleGetAction(w http.ResponseWriter, r *http.Reques
 	// The reader's identity decides whether readiness includes the agent
 	// check; a reader without one gets Pulse's own checks only.
 	viewer, _ := actionActorForRequest(h.cfg, r, orgID)
+	var step *agentexec.ActionStep
+	if h.actionStep != nil && detail.Audit.State == unified.ActionStateExecuting {
+		step = h.actionStep(orgID, actionID)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(actionDetailResponse{
-		Audit:     h.projectActionAudit(orgID, detail.Audit),
-		Events:    detail.Events,
-		Attempt:   detail.Attempt,
-		Receipt:   detail.Receipt,
-		Readiness: h.ActionLifecycle().AssessCurrentReadiness(r.Context(), orgID, detail.Audit, viewer),
+		Audit:       h.projectActionAudit(orgID, detail.Audit),
+		Events:      detail.Events,
+		Attempt:     detail.Attempt,
+		Receipt:     detail.Receipt,
+		Readiness:   h.ActionLifecycle().AssessCurrentReadiness(r.Context(), orgID, detail.Audit, viewer),
+		CurrentStep: step,
 	}); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, agentcapabilities.AgentErrCodeActionDetailEncodeFailed, "Failed to encode action detail")
 	}
@@ -890,6 +908,9 @@ func projectActionAudit(record unified.ActionAuditRecord, registry *unified.Reso
 			Name: strings.TrimSpace(resource.Name),
 			Type: resourceapi.ContractType(*resource),
 		}
+		if awaitsPackageUpdate(record) {
+			projection.Resource.GuestBackup = guestBackupOf(registry, *resource)
+		}
 		for _, capability := range resource.Capabilities {
 			if capability.Name == record.Request.CapabilityName {
 				projection.CapabilityAutoAuthorization = capability.AutoAuthorization
@@ -917,6 +938,49 @@ func projectActionAudit(record unified.ActionAuditRecord, registry *unified.Reso
 		}
 	}
 	return projection
+}
+
+// awaitsPackageUpdate is true until the updates start to install. After that,
+// the last backup may hold them too.
+func awaitsPackageUpdate(record unified.ActionAuditRecord) bool {
+	if record.Request.CapabilityName != hostPackageUpdateCapability {
+		return false
+	}
+	switch record.State {
+	case unified.ActionStatePlanned, unified.ActionStatePending, unified.ActionStateApproved:
+		return true
+	}
+	return false
+}
+
+// guestBackupOf finds the guest that a package update changes: the container
+// itself, or the guest that the updating agent runs in.
+func guestBackupOf(registry *unified.ResourceRegistry, resource unified.Resource) *actionGuestBackup {
+	if resource.Type == unified.ResourceTypeAgent && resource.Agent != nil {
+		linked, kind := resource.Agent.LinkedVMID, unified.ResourceTypeVM
+		if resource.Agent.LinkedContainerID != "" {
+			if linked != "" {
+				return nil
+			}
+			linked, kind = resource.Agent.LinkedContainerID, unified.ResourceTypeSystemContainer
+		}
+		guest, _, found := registry.GetByReference(linked)
+		if linked == "" || !found || guest.Type != kind {
+			return nil
+		}
+		// Dispatch prefers online agents. For recovery, even an offline
+		// second claimant makes this name-based link ambiguous.
+		online, silent := newPatrolUpdateRegistry(registry).linkedAgents(*guest)
+		owners := append(online, silent...)
+		if len(owners) != 1 || owners[0].ID != resource.ID {
+			return nil
+		}
+		resource = *guest
+	}
+	if resource.Proxmox == nil || (resource.Type != unified.ResourceTypeVM && resource.Type != unified.ResourceTypeSystemContainer) {
+		return nil
+	}
+	return &actionGuestBackup{LastAt: resource.Proxmox.LastBackup}
 }
 
 // writeActionLifecycleReadError handles the store/query/not-found failures
@@ -1006,6 +1070,8 @@ func writeActionExecutionApplyError(w http.ResponseWriter, err error) {
 		writeJSONError(w, http.StatusConflict, agentcapabilities.AgentErrCodeActionExecutionUnavailable, "Action execution is unavailable")
 	case errors.Is(err, unified.ErrActionPlanDrift):
 		writeJSONError(w, http.StatusConflict, agentcapabilities.AgentErrCodeActionPlanDrift, "Action plan no longer matches the current resource contract; re-plan before executing")
+	case errors.Is(err, unified.ErrActionEmergencyStop):
+		writeJSONError(w, http.StatusConflict, agentcapabilities.AgentErrCodeActionEmergencyStop, "Action dispatch is stopped by the operator")
 	case errors.Is(err, unified.ErrResourceRemediationLocked):
 		writeJSONError(w, http.StatusConflict, agentcapabilities.AgentErrCodeResourceRemediationLocked, "Resource is operator-locked against automated remediation")
 	case errors.Is(err, actionlifecycle.ErrActionAuthorizationDenied), errors.Is(err, actionlifecycle.ErrApprovalActorNotHuman):

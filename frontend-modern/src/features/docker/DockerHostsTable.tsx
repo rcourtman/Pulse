@@ -24,6 +24,7 @@ import {
 } from '@/features/platformPage/hostRowAlerts';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { useAlertsActivation } from '@/stores/alertsActivation';
+import { resolveHostFilesystemDiskThresholds } from '@/utils/resourceThresholds';
 import { hostOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getFullestDiskPercent } from '@/utils/filesystemByteUsage';
@@ -197,6 +198,19 @@ const getDockerHostSortValue = (host: Resource, key: DockerHostSortKey): Platfor
   }
 };
 
+/** Which hosts' figures are old. Docker's overview shows it with its other notices. */
+export const DockerHostsStaleBanner: Component<{ hosts: readonly Resource[] }> = (props) => (
+  <DockerStaleSourcesBanner
+    resources={props.hosts}
+    collectionHeading="Some Docker host collections failed."
+    heading="Some Docker host readings are stale."
+    body="Host metrics, uptime, and container counts reflect the last successful Docker report, not current conditions."
+    affectedNoun={['Docker host', 'Docker hosts']}
+    testId="docker-hosts-stale-banner"
+    collectionTestId="docker-hosts-collection-error-banner"
+  />
+);
+
 const DockerHostStaleUptimeCueContent: Component<{
   isCollectionError: boolean;
   age: string | null;
@@ -367,15 +381,7 @@ export const DockerHostsTable: Component<{
           }
         >
           <Show when={props.showStaleBanner !== false}>
-            <DockerStaleSourcesBanner
-              resources={tableState.filtered()}
-              collectionHeading="Some Docker host collections failed."
-              heading="Some Docker host readings are stale."
-              body="Host metrics, uptime, and container counts reflect the last successful Docker report, not current conditions."
-              affectedNoun={['Docker host', 'Docker hosts']}
-              testId="docker-hosts-stale-banner"
-              collectionTestId="docker-hosts-collection-error-banner"
-            />
+            <DockerHostsStaleBanner hosts={tableState.filtered()} />
           </Show>
           <PlatformTableShell
             title={props.title ?? 'Docker hosts'}
@@ -504,7 +510,14 @@ export const DockerHostsTable: Component<{
                     const memoryThresholds = () =>
                       alertsActivation.getMetricThresholds('agent', 'memory', alertResourceIds());
                     const diskThresholds = () =>
-                      alertsActivation.getMetricThresholds('agent', 'disk', alertResourceIds());
+                      typeof alertsActivation.config === 'function'
+                        ? (disk: Disk) =>
+                            resolveHostFilesystemDiskThresholds(
+                              alertsActivation.config(),
+                              alertResourceIds(),
+                              disk,
+                            )
+                        : alertsActivation.getMetricThresholds('agent', 'disk', alertResourceIds());
                     const cpuPercent = () => percentFromMetric(host.cpu);
                     const memoryUsed = () => memoryUsedFor(host);
                     const memoryTotal = () => memoryTotalFor(host);

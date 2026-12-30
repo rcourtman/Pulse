@@ -2485,9 +2485,11 @@ extract_pve_token_value() {
     '
 }
 
+# The checks below read a here-string, not a pipe. With pipefail, grep -q can stop
+# at its first match while printf still writes, and the match then counts as a miss.
 pve_token_already_exists_error() {
     local token_output="$1"
-    printf '%s\n' "$token_output" | grep -Eqi 'already exists|already defined|duplicate|exists already'
+    grep -Eqi 'already exists|already defined|duplicate|exists already' <<<"$token_output"
 }
 
 create_pve_auto_register_token() {
@@ -2505,7 +2507,7 @@ create_pve_auto_register_token() {
     set -e
 
     # Older pveum builds reject --output-format; fall back to the legacy table form.
-    if [[ $create_status -ne 0 ]] && printf '%s\n' "$create_output" | grep -Eqi 'unknown option|unknown command|no such option|unable to parse option|output-format'; then
+    if [[ $create_status -ne 0 ]] && grep -Eqi 'unknown option|unknown command|no such option|unable to parse option|output-format' <<<"$create_output"; then
         set +e
         create_output=$(pveum user token add pulse-monitor@pve "$token_name" --privsep 1 2>&1)
         create_status=$?
@@ -2519,7 +2521,7 @@ create_pve_auto_register_token() {
 # pveum builds before libpve-access-control 9.1 cannot regenerate a secret.
 pve_token_regenerate_unsupported() {
     local token_output="$1"
-    printf '%s\n' "$token_output" | grep -Eqi 'unknown option|no such option|unable to parse option'
+    grep -Eqi 'unknown option|no such option|unable to parse option' <<<"$token_output"
 }
 
 # True when a regenerated token already passed its expiration date. The secret
@@ -3269,12 +3271,6 @@ run_upgrade_readiness_preflight() {
 }
 
 
-# A stuck executable can ignore TERM while timeout waits for it to exit.
-# Bound installed and staged version checks alike, before any service stop.
-probe_server_version() {
-    timeout -k 1 5 "$1" --version 2>/dev/null
-}
-
 check_existing_installation() {
     CURRENT_VERSION=""  # Make it global so we can use it later
     CURRENT_BINARY_EDITION=unknown
@@ -3333,7 +3329,7 @@ check_existing_installation() {
         local version_output="" version_line="" reported_version=""
         CURRENT_VERSION="unknown"
         if [[ -f "$BINARY_PATH" && -x "$BINARY_PATH" ]] &&
-           version_output=$(probe_server_version "$BINARY_PATH"); then
+           version_output=$(probe_pulse_version "$BINARY_PATH"); then
             version_line=${version_output%%$'\n'*}
             case "$version_line" in
                 "Pulse Pro "*)
@@ -3850,6 +3846,94 @@ sweep_stale_server_staging() {
     return 0
 }
 
+# Run a command as the service account, for at most the given number of seconds.
+# That account can replace the Pulse binary, so root must not run it with root's
+# rights. The new session keeps it away from this terminal.
+run_as_pulse() {
+    local limit="$1" uid="" gid=""
+    local -a as_service=()
+    shift
+    if [[ "$(id -u)" -eq 0 ]] && uid=$(id -u pulse 2>/dev/null) && gid=$(id -g pulse 2>/dev/null) &&
+       command -v setpriv >/dev/null 2>&1 && command -v setsid >/dev/null 2>&1; then
+        as_service=(setsid -w setpriv --reuid "$uid" --regid "$gid" --clear-groups --no-new-privs --)
+    fi
+    timeout -k 1 "$limit" ${as_service[@]+"${as_service[@]}"} "$@"
+}
+
+# Ask a Pulse binary for its version. A stuck one can ignore the first signal,
+# so the time limit also kills it.
+probe_pulse_version() {
+    run_as_pulse 5 "$1" --version 2>/dev/null
+}
+
+# Give a file in a pulse-owned folder to the service account. That account can
+# put a link there, so a link is never followed: its target may be any file on
+# this machine.
+own_file_for_pulse() {
+    local file="$1" mode="${2:-}"
+    if [[ -L "$file" ]]; then
+        print_warn "$file is a link. Its target keeps its current owner and permissions."
+        return 0
+    fi
+    chown -h pulse:pulse "$file" || return 1
+    # Chmod follows links, and the file could have become one by now.
+    [[ -z "$mode" ]] || run_as_pulse 5 chmod "$mode" "$file"
+}
+
+# Point PINNED_DIR at a folder root has just made with mktemp, whatever happens
+# to its name later. The service account owns the folder around it, so it could
+# swap this one for a link between two steps.
+pin_staging_dir() {
+    local dir="$1" fd="" real=""
+    PINNED_DIR="$dir"
+    [[ -d /proc/self/fd ]] || return 0
+    { exec {fd}<"$dir/."; } 2>/dev/null || return 1
+    real=$(readlink "/proc/$BASHPID/fd/$fd") || return 1
+    [[ "${real##*/}" == "${dir##*/}" && -O "/proc/$BASHPID/fd/$fd" ]] || return 1
+    PINNED_DIR="/proc/$BASHPID/fd/$fd"
+}
+
+# Point PINNED_DIR at one of the folders inside the install folder that root hands
+# to the service account. That account owns the folder around it, so it could leave
+# a link there, or rename root's own unpacked release to this name.
+pin_install_folder() {
+    local name="$1" private="${2:-}" parent="" fd=""
+    PINNED_DIR="$INSTALL_DIR/$name"
+    if [[ -L "$PINNED_DIR" ]]; then
+        print_error "$PINNED_DIR is a link. Replace it with a regular folder, then run the installer again."
+        return 1
+    fi
+    if [[ -d /proc/self/fd ]]; then
+        parent=$(cd -P -- "$INSTALL_DIR" && pwd) || return 1
+        { exec {fd}<"$PINNED_DIR/."; } 2>/dev/null || return 1
+        [[ "$(readlink "/proc/$BASHPID/fd/$fd")" == "$parent/$name" ]] || return 1
+        PINNED_DIR="/proc/$BASHPID/fd/$fd"
+    fi
+    if [[ -n "$private" && "$PINNED_DIR/." -ef "$private/." ]]; then
+        print_error "$INSTALL_DIR/$name is the installer's own folder. Something moved it during the update."
+        return 1
+    fi
+}
+
+# Point PINNED_DIR at the folder that holds Pulse's programs.
+pin_bin_dir() {
+    (umask 022; mkdir -p "$INSTALL_DIR/bin") || return 1
+    pin_install_folder bin "${1:-}"
+}
+
+# Copy a verified binary into its staging folder. The service account owns the
+# folder around it and can swap the staging folder for a link at any time, so
+# go inside, check it is the one just made, and use only names relative to it.
+fill_binary_stage() {
+    local source="$1" stage="$2"
+    [[ "$source" == /* ]] || source="$PWD/$source"
+    (
+        cd -P -- "$stage" || exit 1
+        [[ "${PWD##*/}" == "${stage##*/}" && -O . ]] || exit 1
+        cp -- "$source" ./pulse && chmod 755 ./pulse && chown pulse:pulse ./pulse && chmod 755 .
+    )
+}
+
 # Recursive pulse ownership for the install directory, excluding root-consumed
 # update staging so the extracted payload and archive are never handed to the
 # service account while the installer still reads them.
@@ -4028,16 +4112,30 @@ download_release_archive() {
         return 1
     fi
 
-    if ! wget -q --timeout=60 --tries=2 -O "$archive_path" "$download_url"; then
-        print_error "Failed to download Pulse release"
-        print_info "This can happen due to network issues or GitHub rate limiting"
-        print_info "You can try downloading manually from: $download_url"
+    # GNU wget reports file I/O errors with exit code 3. Quiet mode hides
+    # the write error, so a full disk otherwise looks like a network issue.
+    local download_status=0
+    local write_help="Check free space and write access, then retry the download."
+    wget -q --timeout=60 --tries=2 -O "$archive_path" "$download_url" || download_status=$?
+    if (( download_status != 0 )); then
+        if (( download_status == 3 )); then
+            print_error "Could not save the Pulse release. $write_help"
+        else
+            print_error "Failed to download Pulse release"
+            print_info "This can happen due to network issues or GitHub rate limiting"
+            print_info "You can try downloading manually from: $download_url"
+        fi
         return 1
     fi
 
-    if ! wget -q --timeout=60 --tries=2 -O "$signature_file" "$signature_url"; then
+    wget -q --timeout=60 --tries=2 -O "$signature_file" "$signature_url" || download_status=$?
+    if (( download_status != 0 )); then
         rm -f "$signature_file" "$archive_path"
-        print_error "Failed to download signature for Pulse release"
+        if (( download_status == 3 )); then
+            print_error "Could not save the Pulse signature. $write_help"
+        else
+            print_error "Failed to download signature for Pulse release"
+        fi
         print_info "Refusing to install without signature verification"
         return 1
     fi
@@ -4083,8 +4181,8 @@ install_pulse_archive() {
     local archive_path="$1"
     local expected_release="${2:-}"
     local signature_path="${archive_path}.sshsig"
-    local temp_extract=""
-    local binary_stage=""
+    local temp_extract="" extracted=""
+    local binary_stage="" bin_dir=""
     local version_output=""
     local service_name=""
     local installed_version=""
@@ -4118,19 +4216,21 @@ install_pulse_archive() {
 
     local staging_parent=""
     if ! staging_parent=$(prepare_server_staging_parent) ||
-       ! temp_extract=$(mktemp -d "$staging_parent/.pulse-extract-XXXXXX"); then
+       ! temp_extract=$(mktemp -d "$staging_parent/.pulse-extract-XXXXXX") ||
+       ! pin_staging_dir "$temp_extract"; then
         print_error "Could not prepare archive extraction; Pulse has not been stopped"
         return 1
     fi
+    extracted="$PINNED_DIR"
     # --no-same-owner: do not honor uid/gid stored in the archive (extract as root, owned by root)
     # --no-overwrite-dir: refuse to replace existing directory metadata with archive entries
-    if ! tar --no-same-owner --no-overwrite-dir -xzf "$archive_path" -C "$temp_extract"; then
+    if ! tar --no-same-owner --no-overwrite-dir -xzf "$archive_path" -C "$extracted"; then
         print_error "Failed to extract Pulse release archive"
         rm -rf "$temp_extract"
         return 1
     fi
 
-    pulse_binary_path=$(find_pulse_binary_in_dir "$temp_extract" 2>/dev/null || true)
+    pulse_binary_path=$(find_pulse_binary_in_dir "$extracted" 2>/dev/null || true)
     if [[ -z "$pulse_binary_path" ]]; then
         print_error "Pulse binary not found in archive"
         rm -rf "$temp_extract"
@@ -4152,17 +4252,17 @@ install_pulse_archive() {
     # Prepare the final executable on the destination filesystem while the old
     # service keeps running. Copy/permissions/version failures must not create
     # an outage, and rename must never expose a partially copied live binary.
-    if ! mkdir -p "$INSTALL_DIR/bin" || ! binary_stage=$(mktemp -d "$INSTALL_DIR/bin/.pulse-stage-XXXXXX"); then
+    if ! pin_bin_dir || ! bin_dir="$PINNED_DIR" || ! binary_stage=$(mktemp -d "$bin_dir/.pulse-stage-XXXXXX"); then
         print_error "Could not stage the Pulse binary; Pulse has not been stopped"
         rm -rf "$temp_extract"
         return 1
     fi
-    if ! cp "$pulse_binary_path" "$binary_stage/pulse" || ! chmod 755 "$binary_stage/pulse" || ! chown pulse:pulse "$binary_stage/pulse"; then
-        print_error "Could not prepare the Pulse binary; Pulse has not been stopped"
+    if ! fill_binary_stage "$pulse_binary_path" "$binary_stage"; then
+        print_error "Could not prepare the Pulse binary. Pulse has not been stopped. Check free space and permissions, then retry."
         rm -rf "$binary_stage" "$temp_extract"
         return 1
     fi
-    if ! version_output=$(probe_server_version "$binary_stage/pulse"); then
+    if ! version_output=$(cd -- "$binary_stage" && probe_pulse_version ./pulse); then
         print_error "Staged Pulse binary could not report its version; Pulse has not been stopped"
         rm -rf "$binary_stage" "$temp_extract"
         return 1
@@ -4205,9 +4305,27 @@ install_pulse_archive() {
         return 1
     fi
 
+    # Space can disappear during a long stop. Root may still be able to
+    # rename the executable when Pulse cannot write its files or open a store.
+    local destination="" available=""
+    for destination in "$INSTALL_DIR" "$bin_dir/." "$CONFIG_DIR"; do
+        [[ -d "$destination" ]] || continue
+        if available=$(get_available_bytes_for_path "$destination") && [[ "$available" == 0 ]]; then
+            print_error "The disk is full. The previous Pulse files are unchanged."
+            if [[ "$PULSE_WAS_ACTIVE" == true ]]; then
+                print_error "Free disk space, run 'systemctl restart $service_name', then retry the update."
+            else
+                print_error "Free disk space and retry the installation."
+            fi
+            rm -rf "$binary_stage" "$temp_extract"
+            recover_pulse_after_failed_replacement "$service_name"
+            return 1
+        fi
+    done
+
     # Both paths are on the same filesystem. If rename fails the old binary is
     # untouched; do not move it aside, delete it or re-extract an admitted file.
-    if ! mv -fT "$binary_stage/pulse" "$INSTALL_DIR/bin/pulse"; then
+    if ! mv -fT "$binary_stage/pulse" "$bin_dir/pulse"; then
         print_error "Failed to replace Pulse; the previous binary is unchanged"
         rm -rf "$binary_stage" "$temp_extract"
         recover_pulse_after_failed_replacement "$service_name"
@@ -4216,9 +4334,14 @@ install_pulse_archive() {
     PULSE_BINARY_REPLACED=true
     rm -rf "$binary_stage"
 
-    install_additional_agent_binaries "$expected_release" "$temp_extract"
+    if ! install_additional_agent_binaries "$expected_release" "$extracted"; then
+        print_error "Pulse was replaced, but the agent files could not be installed. Check free space and permissions, then run this installer again."
+        rm -rf "$temp_extract"
+        recover_pulse_after_failed_replacement "$service_name"
+        return 1
+    fi
     local script_status=0
-    deploy_agent_scripts "$temp_extract" || script_status=$?
+    deploy_agent_scripts "$extracted" || script_status=$?
     if [[ "$script_status" -ne 0 ]]; then
         print_error "Pulse binary was installed, but agent script deployment is incomplete; installation has not completed"
         rm -rf "$temp_extract"
@@ -4230,15 +4353,27 @@ install_pulse_archive() {
         fi
         return 1
     fi
+    if [[ -f "$extracted/VERSION" ]]; then
+        cp -T --remove-destination "$extracted/VERSION" "$INSTALL_DIR/VERSION"
+        chown -h pulse:pulse "$INSTALL_DIR/VERSION"
+    fi
+    # Root reads nothing more from the unpacked release after this. The service
+    # account could have renamed that folder to one this step hands over.
     chown_install_dir_for_pulse
+
+    # A rename can reach disk before the new file contents. A power cut at
+    # first start then leaves a working server serving empty agent downloads.
+    # Flush the whole release, including sidecars and a separately mounted bin.
+    if ! timeout -k 5 120 sync -f -- "$INSTALL_DIR/." "$bin_dir/."; then
+        print_error "Could not save all Pulse files to disk. Check free space and disk errors, then run the installer again."
+        rm -rf "$temp_extract"
+        recover_pulse_after_failed_replacement "$service_name"
+        return 1
+    fi
 
     print_success "Pulse binary installed to $INSTALL_DIR/bin/pulse"
     install_binary_symlink "$INSTALL_DIR/bin/pulse" "$BINARY_LINK_PATH"
 
-    if [[ -f "$temp_extract/VERSION" ]]; then
-        cp "$temp_extract/VERSION" "$INSTALL_DIR/VERSION"
-        chown pulse:pulse "$INSTALL_DIR/VERSION"
-    fi
     print_success "Version verified: $installed_version"
 
     restore_selinux_contexts
@@ -4263,7 +4398,7 @@ download_pulse() {
 
     # Only do download if not building from source
     if [[ "$SKIP_DOWNLOAD" != "true" ]]; then
-        local archive_path=""
+        local archive_path="" staged_archive=""
         local expected_release=""
         local raw_arch=""
         local pulse_arch=""
@@ -4323,9 +4458,16 @@ download_pulse() {
                 print_error "Failed to create temporary archive path"
                 exit 1
             }
+            staged_archive="$archive_path"
+            if ! pin_staging_dir "${archive_path%/*}"; then
+                print_error "Failed to create temporary archive path"
+                cleanup_temp_archive_path "$staged_archive"
+                exit 1
+            fi
+            archive_path="$PINNED_DIR/${archive_path##*/}"
             archive_from_temp=true
             if ! download_release_archive "$LATEST_RELEASE" "$pulse_arch" "$archive_path"; then
-                cleanup_temp_archive_path "$archive_path"
+                cleanup_temp_archive_path "$staged_archive"
                 discard_last_config_backup
                 exit 1
             fi
@@ -4334,7 +4476,7 @@ download_pulse() {
 
         if ! run_upgrade_readiness_preflight "$CURRENT_VERSION" "$expected_release"; then
             if [[ "$archive_from_temp" == true ]]; then
-                cleanup_temp_archive_path "$archive_path"
+                cleanup_temp_archive_path "$staged_archive"
             fi
             exit 1
         fi
@@ -4344,7 +4486,7 @@ download_pulse() {
         PULSE_BINARY_REPLACED=false
         if ! install_pulse_archive "$archive_path" "$expected_release"; then
             if [[ "$archive_from_temp" == "true" ]]; then
-                cleanup_temp_archive_path "$archive_path"
+                cleanup_temp_archive_path "$staged_archive"
             fi
             # Nothing was installed, so this snapshot protects nothing. A few
             # nights of failed updates must not rotate out the snapshots taken
@@ -4357,7 +4499,7 @@ download_pulse() {
 
         rm -f "$BUILD_FROM_SOURCE_MARKER"
         if [[ "$archive_from_temp" == "true" ]]; then
-            cleanup_temp_archive_path "$archive_path"
+            cleanup_temp_archive_path "$staged_archive"
         fi
     fi  # End of SKIP_DOWNLOAD check
 }
@@ -4393,37 +4535,49 @@ prefetch_pulse_archive_for_container() {
 }
 
 copy_unified_agent_binaries_from_dir() {
-    local source_dir="$1"
+    local source_dir="$1" agent_file base link bin_dir stage="" work=""
+    local -a names=()
 
-    if [[ -z "$source_dir" ]] || [[ ! -d "$source_dir/bin" ]]; then
-        return 1
-    fi
-
-    local copied=0
-    shopt -s nullglob
+    # A release without bundled agents is supported. An incomplete copy is not.
+    [[ -n "$source_dir" && -d "$source_dir/bin" ]] || return 2
     for agent_file in "$source_dir"/bin/pulse-agent-*; do
         [[ -e "$agent_file" ]] || continue
-
-        local base
-        base=$(basename "$agent_file")
-        # Skip the wrapper script (pulse-agent without arch suffix)
-        if [[ "$base" == "pulse-agent" ]]; then
-            continue
-        fi
-
-        cp -a "$agent_file" "$INSTALL_DIR/bin/$base"
-        if [[ ! -L "$INSTALL_DIR/bin/$base" ]]; then
-            chmod +x "$INSTALL_DIR/bin/$base"
-        fi
-        chown -h pulse:pulse "$INSTALL_DIR/bin/$base" || true
-        copied=1
+        names+=("${agent_file##*/}")
     done
-    shopt -u nullglob
+    (( ${#names[@]} )) || return 2
 
-    if [[ $copied -eq 0 ]]; then
+    # Finish all writes before replacing any served file. Even a failed
+    # signature copy must leave the previous program and signature together.
+    pin_bin_dir "$source_dir" || return 1
+    bin_dir="$PINNED_DIR"
+    chown pulse:pulse "$bin_dir/." || true
+    if ! stage=$(mktemp -d -- "$bin_dir/.pulse-stage-XXXXXX") || ! pin_staging_dir "$stage"; then
+        [[ -z "$stage" ]] || rmdir -- "$stage" 2>/dev/null || true
         return 1
     fi
-    return 0
+    work="$PINNED_DIR"
+    # The service account writes and renames the files. It can reach the
+    # pinned destination through its own inherited descriptor.
+    [[ "$bin_dir" != /proc/* ]] || bin_dir="/proc/self/fd/${bin_dir##*/}"
+    if ! (
+        mkdir -- "$work/next" && chown pulse:pulse "$work/next" || exit 1
+        for base in "${names[@]}"; do
+            agent_file="$source_dir/bin/$base"
+            if [[ -L "$agent_file" ]]; then
+                link=$(readlink "$agent_file") || exit 1
+                run_in_folder_as_pulse "$work/next" ln -s -- "$link" "$base" || exit 1
+            else
+                write_file_as_pulse "$work/next" "$base" 755 < "$agent_file" || exit 1
+            fi
+        done
+        for base in "${names[@]}"; do
+            run_in_folder_as_pulse "$work/next" mv -fT -- "$base" "$bin_dir/$base" || exit 1
+        done
+    ); then
+        rm -rf -- "$stage"
+        return 1
+    fi
+    rm -rf -- "$stage"
 }
 
 install_additional_agent_binaries() {
@@ -4440,6 +4594,8 @@ install_additional_agent_binaries() {
     # Prefer locally available agents from the extracted archive to avoid network reliance
     if copy_unified_agent_binaries_from_dir "$source_dir"; then
         local_unified_installed=1
+    elif [[ $? != 2 ]]; then
+        return 1
     fi
 
     # Agents an earlier version left behind do not count: Pulse does not serve
@@ -4463,6 +4619,31 @@ install_additional_agent_binaries() {
     return 0
 }
 
+# Run a command as the service account from inside a folder it may not be able
+# to reach by name.
+run_in_folder_as_pulse() {
+    local folder="$1"
+    shift
+    ( cd -- "$folder" && run_as_pulse 60 "$@" )
+}
+
+# Replace a file in one of those folders with standard input. Without setpriv this
+# runs as root, so it must create the file itself and never write through a link
+# left at that name.
+write_file_as_pulse() {
+    run_in_folder_as_pulse "$1" rm -rf -- "$2" || return 1
+    # shellcheck disable=SC2016 # the inner shell expands these
+    run_in_folder_as_pulse "$1" sh -c '
+        set -eC
+        exec > "$1"
+        file="$1"
+        if [ -e /proc/self/fd/1 ]; then file=/proc/self/fd/1; elif [ -L "$1" ]; then exit 1; fi
+        # -C still opens a device or pipe that the name leads to.
+        [ -f "$file" ]
+        chmod "$2" "$file"
+        cat' sh "$2" "$3"
+}
+
 deploy_agent_scripts() {
     local extract_dir="$1"
 
@@ -4477,7 +4658,7 @@ deploy_agent_scripts() {
         "install.sh"
         "install.ps1"
     )
-    local deployed=0 script sidecar stage="" live="$INSTALL_DIR/scripts"
+    local deployed=0 script sidecar stage="" work="" live="$INSTALL_DIR/scripts" live_source=""
     for script in "${scripts[@]}"; do
         [[ ! -f "$extract_dir/scripts/$script" ]] || deployed=$((deployed + 1))
     done
@@ -4490,24 +4671,42 @@ deploy_agent_scripts() {
     # bytes/permissions in a private enclosure before touching the old bundle;
     # cp failure must never truncate the currently served installer. Preserve
     # unrelated local scripts, but never follow an overridden file's symlink.
+    # The old bundle belongs to the service account, which can swap anything in
+    # it at any moment, so that account does the reading and the writing. Root
+    # only opens the release's own files and moves the finished folder.
     if [[ -L "$live" || ( -e "$live" && ! -d "$live" ) ]]; then
         print_error "Agent script destination is not a regular directory; existing path is unchanged"
         return 2
     fi
-    if ! stage=$(mktemp -d -- "$INSTALL_DIR/.pulse-scripts-XXXXXX"); then
+    # A script root added by hand may not be readable to the service account yet.
+    # Do this before root makes its own folder here, so it cannot be handed over.
+    if [[ -d "$live" ]]; then
+        if ! pin_install_folder scripts "$extract_dir"; then
+            print_error "Could not check the agent script folder; existing scripts are unchanged"
+            return 1
+        fi
+        # Each process reaches the opened folder through its own descriptor. The
+        # service account may not look into root's.
+        live_source="$PINNED_DIR"
+        [[ "$PINNED_DIR" != /proc/* ]] || live_source="/proc/self/fd/${PINNED_DIR##*/}"
+        chown -hR pulse:pulse "$PINNED_DIR/." || true
+        run_in_folder_as_pulse "$PINNED_DIR" chmod -R u+rwX -- . || true
+    fi
+    if ! stage=$(mktemp -d -- "$INSTALL_DIR/.pulse-scripts-XXXXXX") || ! pin_staging_dir "$stage"; then
+        [[ -z "$stage" ]] || rmdir -- "$stage" 2>/dev/null || true
         print_error "Could not stage agent scripts; existing scripts are unchanged"
         return 1
     fi
-    if ! mkdir -- "$stage/next" ||
-       { [[ -d "$live" ]] && ! cp -a -- "$live/." "$stage/next/"; }; then
+    work="$PINNED_DIR"
+    if ! mkdir -- "$work/next" || ! chown -h pulse:pulse "$work/next" ||
+       { [[ -n "$live_source" ]] && ! run_in_folder_as_pulse "$work/next" cp -a -- "$live_source/." .; }; then
         rm -rf -- "$stage"
         print_error "Could not prepare agent scripts; existing scripts are unchanged"
         return 1
     fi
     for script in "${scripts[@]}"; do
         [[ -f "$extract_dir/scripts/$script" ]] || continue
-        if ! cp --remove-destination -- "$extract_dir/scripts/$script" "$stage/next/$script" ||
-           ! chmod 755 -- "$stage/next/$script" || ! chown pulse:pulse "$stage/next/$script"; then
+        if ! write_file_as_pulse "$work/next" "$script" 755 < "$extract_dir/scripts/$script"; then
             rm -rf -- "$stage"
             print_error "Could not prepare agent script $script; existing scripts are unchanged"
             return 1
@@ -4517,31 +4716,25 @@ deploy_agent_scripts() {
         # attach a previous release's signature to newly copied unsigned bytes.
         for sidecar in "${script}.sig" "${script}.sshsig"; do
             if [[ -f "$extract_dir/scripts/$sidecar" ]]; then
-                if ! cp --remove-destination -- "$extract_dir/scripts/$sidecar" "$stage/next/$sidecar" ||
-                   ! chmod 644 -- "$stage/next/$sidecar" || ! chown pulse:pulse "$stage/next/$sidecar"; then
+                if ! write_file_as_pulse "$work/next" "$sidecar" 644 < "$extract_dir/scripts/$sidecar"; then
                     rm -rf -- "$stage"
                     print_error "Could not prepare agent script signature $sidecar; existing scripts are unchanged"
                     return 1
                 fi
-            elif ! rm -f -- "$stage/next/$sidecar"; then
+            elif ! run_in_folder_as_pulse "$work/next" rm -rf -- "$sidecar"; then
                 rm -rf -- "$stage"
                 print_error "Could not remove a stale agent script signature; existing scripts are unchanged"
                 return 1
             fi
         done
     done
-    if ! chown pulse:pulse "$stage/next"; then
-        rm -rf -- "$stage"
-        print_error "Could not prepare agent script directory ownership; existing scripts are unchanged"
-        return 1
-    fi
 
     # Consumers have already confirmed the server stopped. These are same-
     # filesystem renames, not a recursive copy onto live files. Never overwrite
     # an unexpected destination, including mv -n's successful no-op result.
     if [[ -d "$live" ]]; then
-        if ! mv -T -n -- "$live" "$stage/previous" || [[ -e "$live" || -L "$live" ]]; then
-            if [[ -e "$stage/previous" || -L "$stage/previous" ]]; then
+        if ! mv -T -n -- "$live" "$work/previous" || [[ -e "$live" || -L "$live" ]]; then
+            if [[ -e "$work/previous" || -L "$work/previous" ]]; then
                 print_error "Agent script reservation is incomplete; previous scripts retained at $stage/previous. Reconcile the destination before recovery."
                 return 2
             fi
@@ -4550,14 +4743,14 @@ deploy_agent_scripts() {
             return 1
         fi
     fi
-    if ! mv -T -n -- "$stage/next" "$live" || [[ -e "$stage/next" || -L "$stage/next" ]]; then
-        if [[ ! -e "$stage/previous" && ! -L "$stage/previous" && ( -e "$live" || -L "$live" ) ]]; then
+    if ! mv -T -n -- "$work/next" "$live" || [[ -e "$work/next" || -L "$work/next" ]]; then
+        if [[ ! -e "$work/previous" && ! -L "$work/previous" && ( -e "$live" || -L "$live" ) ]]; then
             rm -rf -- "$stage"
             print_error "Unexpected agent script destination; publication is incomplete. Reconcile the destination before recovery."
             return 2
         fi
-        if [[ -d "$stage/previous" ]] &&
-           { ! mv -T -n -- "$stage/previous" "$live" || [[ -e "$stage/previous" || -L "$stage/previous" ]]; }; then
+        if [[ -d "$work/previous" ]] &&
+           { ! mv -T -n -- "$work/previous" "$live" || [[ -e "$work/previous" || -L "$work/previous" ]]; }; then
             print_error "Agent script publication and restore are incomplete; previous scripts retained at $stage/previous. Reconcile the destination before recovery."
             return 2
         fi
@@ -4585,7 +4778,7 @@ build_from_source() {
     local go_arch=""
     local go_archive=""
     local service_name=""
-    local binary_stage=""
+    local binary_stage="" bin_dir=""
     local version_output=""
     local source_revision=""
     local source_version=""
@@ -4720,19 +4913,19 @@ build_from_source() {
     # A successful build command alone does not admit its executable. Prepare
     # it on the destination filesystem before stopping the running service,
     # just as for signed archives. Source versions may be development builds.
-    if ! mkdir -p "$INSTALL_DIR/bin" || ! binary_stage=$(mktemp -d "$INSTALL_DIR/bin/.pulse-stage-XXXXXX"); then
+    if ! pin_bin_dir || ! bin_dir="$PINNED_DIR" || ! binary_stage=$(mktemp -d "$bin_dir/.pulse-stage-XXXXXX"); then
         print_error "Could not stage the built Pulse binary; Pulse has not been stopped"
         cd "$original_dir" >/dev/null 2>&1 || true
         rm -rf "$temp_build"
         return 1
     fi
-    if ! cp pulse "$binary_stage/pulse" || ! chmod 755 "$binary_stage/pulse" || ! chown pulse:pulse "$binary_stage/pulse"; then
+    if ! fill_binary_stage pulse "$binary_stage"; then
         print_error "Could not prepare the built Pulse binary; Pulse has not been stopped"
         cd "$original_dir" >/dev/null 2>&1 || true
         rm -rf "$binary_stage" "$temp_build"
         return 1
     fi
-    if ! version_output=$(probe_server_version "$binary_stage/pulse") || [[ -z "${version_output//[[:space:]]/}" ]]; then
+    if ! version_output=$(cd -- "$binary_stage" && probe_pulse_version ./pulse) || [[ -z "${version_output//[[:space:]]/}" ]]; then
         print_error "Built Pulse binary could not report its version; Pulse has not been stopped"
         cd "$original_dir" >/dev/null 2>&1 || true
         rm -rf "$binary_stage" "$temp_build"
@@ -4763,7 +4956,7 @@ build_from_source() {
         return 1
     fi
 
-    if ! mv -fT "$binary_stage/pulse" "$INSTALL_DIR/bin/pulse"; then
+    if ! mv -fT "$binary_stage/pulse" "$bin_dir/pulse"; then
         print_error "Failed to replace built Pulse; the previous binary is unchanged"
         cd "$original_dir" >/dev/null 2>&1 || true
         rm -rf "$binary_stage" "$temp_build"
@@ -4789,11 +4982,13 @@ build_from_source() {
 
     install_binary_symlink "$INSTALL_DIR/bin/pulse" "$BINARY_LINK_PATH"
 
-    echo "$branch-$source_revision" > "$INSTALL_DIR/VERSION"
-    echo "$branch" > "$BUILD_FROM_SOURCE_MARKER"
-
     chown_install_dir_for_pulse 2>/dev/null || true
-    chown pulse:pulse "$BUILD_FROM_SOURCE_MARKER" 2>/dev/null || true
+    # The service account owns this folder now and writes the files, so a link
+    # left at either name cannot send root's text to its target.
+    if ! write_file_as_pulse "$INSTALL_DIR" VERSION 644 <<< "$branch-$source_revision" ||
+       ! write_file_as_pulse "$INSTALL_DIR" "${BUILD_FROM_SOURCE_MARKER##*/}" 644 <<< "$branch"; then
+        print_warn "Could not record that this server was built from source"
+    fi
 
     cd "$original_dir" >/dev/null 2>&1 || true
     rm -rf "$temp_build"
@@ -4825,7 +5020,7 @@ setup_directories() {
     # Ensure critical config files retain proper permissions if they exist
     for config_file in "$CONFIG_DIR"/alerts.json "$CONFIG_DIR"/system.json "$CONFIG_DIR"/*.enc "$CONFIG_DIR"/*.json; do
         if [[ -f "$config_file" ]]; then
-            if ! chown pulse:pulse "$config_file"; then
+            if ! own_file_for_pulse "$config_file"; then
                 print_error "Could not set ownership of $config_file; directory setup is incomplete"
                 return 1
             fi
@@ -4842,8 +5037,9 @@ setup_directories() {
     done
 
     # Create .env file with mock mode explicitly disabled (unless it already exists)
-    if [[ ! -f "$CONFIG_DIR/.env" ]]; then
-        if ! cat > "$CONFIG_DIR/.env" << 'EOF'
+    if [[ ! -e "$CONFIG_DIR/.env" && ! -L "$CONFIG_DIR/.env" ]]; then
+        # Never write through a link that appears here after the check above.
+        if ! (set -C; cat > "$CONFIG_DIR/.env") << 'EOF'
 # Pulse Environment Configuration
 # This file is loaded by systemd when starting Pulse
 
@@ -4864,14 +5060,14 @@ EOF
         fi
     fi
     if [[ -f "$CONFIG_DIR/.env" ]]; then
-        if ! chown pulse:pulse "$CONFIG_DIR/.env" || ! chmod 600 "$CONFIG_DIR/.env"; then
+        if ! own_file_for_pulse "$CONFIG_DIR/.env" 600; then
             print_error "Could not protect Pulse environment configuration; directory setup is incomplete"
             return 1
         fi
     fi
 
     if [[ -f "$CONFIG_DIR/.encryption.key" ]]; then
-        if ! chown pulse:pulse "$CONFIG_DIR/.encryption.key" || ! chmod 600 "$CONFIG_DIR/.encryption.key"; then
+        if ! own_file_for_pulse "$CONFIG_DIR/.encryption.key" 600; then
             print_error "Could not protect the Pulse encryption key; directory setup is incomplete"
             return 1
         fi
@@ -5414,23 +5610,13 @@ install_auto_update_assets() {
         print_warn "Cannot write to ${auto_update_bin_dir} to stage the auto-update helper."
         return 1
     fi
-    if [[ -f "$install_dir/scripts/pulse-auto-update.sh" ]]; then
-        # Copy auto-update script if it exists in the release. Both callers
-        # invoke this function under `if !`, which suppresses errexit for the
-        # whole body, so an unchecked cp (ENOSPC, EIO) would fall through and
-        # swap a zero-byte "helper" over the working one.
-        if ! cp "$install_dir/scripts/pulse-auto-update.sh" "$staged_helper"; then
-            print_warn "Could not copy the bundled auto-update helper into ${auto_update_bin_dir}."
-            cleanup_auto_update_asset_stages "$staged_helper"
-            return 1
-        fi
-    else
-        print_info "Downloading auto-update script..."
-        if ! AUTO_UPDATE_DEST="$staged_helper" download_auto_update_script; then
-            print_warn "Could not download the auto-update helper after multiple attempts."
-            cleanup_auto_update_asset_stages "$staged_helper"
-            return 1
-        fi
+    # Root runs this helper, so it only ever comes from the verified download. No
+    # release puts a copy in the install folder, which the service account owns.
+    print_info "Downloading auto-update script..."
+    if ! AUTO_UPDATE_DEST="$staged_helper" download_auto_update_script; then
+        print_warn "Could not download the auto-update helper after multiple attempts."
+        cleanup_auto_update_asset_stages "$staged_helper"
+        return 1
     fi
 
     if ! configure_auto_update_script_repo "$staged_helper"; then
@@ -5674,7 +5860,7 @@ setup_auto_updates() {
         return 0
     fi
 
-    chown pulse:pulse "$config_dir/system.json" 2>/dev/null || true
+    chown -h pulse:pulse "$config_dir/system.json" 2>/dev/null || true
 
     if ! safe_systemctl start "$update_timer_unit"; then
         print_warn "Automatic update setup is incomplete: preferences were saved, but $update_timer_unit could not be started."
@@ -5931,13 +6117,17 @@ start_pulse() {
     if [[ "$PULSE_WAS_ACTIVE" == "true" ]]; then
         # Preserve the existing bounded retry only for an update that stopped
         # a running Pulse. Fresh/prior-stopped installs still require readback.
-        ensure_pulse_running_after_update || return 1
+        if ! ensure_pulse_running_after_update; then
+            stop_failed_release_for_updater
+            return 1
+        fi
     elif ! wait_for_service_active "$SERVICE_NAME" 20; then
         print_error "Could not confirm Pulse is active; installation is incomplete"
         print_info "Installed files and configuration have been retained; check the service before retrying:"
         print_info "  systemctl status $SERVICE_NAME"
         print_info "  journalctl -u $SERVICE_NAME -n 50"
         explain_service_failure
+        stop_failed_release_for_updater
         return 1
     fi
 
@@ -5945,11 +6135,24 @@ start_pulse() {
         print_error "Pulse is installed but stops as soon as it starts"
         print_info "See why:  journalctl -u $SERVICE_NAME -n 50"
         explain_service_failure
+        stop_failed_release_for_updater
         return 1
     fi
 
     print_success "Pulse started successfully"
     return 0
+}
+
+# The automatic updater puts the previous version back when this installer fails.
+# The updaters in v6.11.1 and earlier only do that once systemd calls the service
+# inactive. They give up on "failed" or a restart loop and leave Pulse down, and
+# the updater already on the machine runs the first update. Only it starts the
+# installer from this file name without PULSE_AUTO_UPDATE_DEST. For everyone else
+# systemd keeps trying, because the cause may clear on its own.
+stop_failed_release_for_updater() {
+    [[ "${0##*/}" == pulse-update-installer.* && -z "${PULSE_AUTO_UPDATE_DEST:-}" ]] || return 0
+    timeout -k 1 "$SERVICE_STOP_WAIT_SECONDS" systemctl stop "$SERVICE_NAME" 2>/dev/null || return 0
+    timeout -k 1 5 systemctl reset-failed "$SERVICE_NAME" 2>/dev/null || true
 }
 
 # systemd calls a service active the moment its process exists, so a server that
@@ -5992,9 +6195,6 @@ create_marker_file() {
 }
 
 print_completion() {
-    local IP=$(hostname -I | awk '{print $1}')
-    
-    # Get the port from the service file or use default
     local PORT
     PORT=$(current_frontend_port)
     
@@ -6002,9 +6202,13 @@ print_completion() {
     print_header
     print_success "Pulse installation completed!"
     echo
-    local PULSE_URL="http://${IP}:${PORT}"
-
-    echo -e "${GREEN}Access Pulse at:${NC} ${PULSE_URL}"
+    if [[ "${1:-}" == existing ]]; then
+        # A proxy or an explicit bind address can make the host's first IP unusable.
+        print_info "Keep using your usual Pulse address. The server uses port $PORT."
+    else
+        local IP=$(hostname -I | awk '{print $1}')
+        echo -e "${GREEN}Access Pulse at:${NC} http://${IP}:${PORT}"
+    fi
     echo
     echo -e "${YELLOW}Quick commands:${NC}"
     echo "  systemctl status $SERVICE_NAME    - Check status"
@@ -6033,7 +6237,7 @@ print_completion() {
 
         echo
         if [[ ${#BOOTSTRAP_TOKEN_COMMAND[@]} -gt 0 ]]; then
-            if ! PULSE_DATA_DIR="$TOKEN_DATA_DIR" "${BOOTSTRAP_TOKEN_COMMAND[@]}"; then
+            if ! PULSE_DATA_DIR="$TOKEN_DATA_DIR" run_as_pulse 10 "${BOOTSTRAP_TOKEN_COMMAND[@]}"; then
                 local QUOTED_TOKEN_DATA_DIR
                 local TOKEN_COMMAND_DISPLAY
                 printf -v QUOTED_TOKEN_DATA_DIR '%q' "$TOKEN_DATA_DIR"
@@ -6156,7 +6360,7 @@ main() {
 
             start_pulse || return 1
             create_marker_file
-            print_completion
+            print_completion existing
             exit 0
         fi
         # If a specific version was requested, just update to it
@@ -6205,7 +6409,7 @@ main() {
 
             start_pulse || return 1
             create_marker_file
-            print_completion
+            print_completion existing
             return 0
         fi
         
@@ -6444,7 +6648,7 @@ main() {
                 
                 start_pulse || return 1
                 create_marker_file
-                print_completion
+                print_completion existing
                 exit 0
                 ;;
             reinstall)
@@ -6476,7 +6680,7 @@ main() {
                 
                 start_pulse || return 1
                 create_marker_file
-                print_completion
+                print_completion existing
                 exit 0
                 ;;
             remove)

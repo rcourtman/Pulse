@@ -11,8 +11,10 @@ import {
   type Accessor,
 } from 'solid-js';
 import AlertTriangle from 'lucide-solid/icons/triangle-alert';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { buildInfrastructureAgentUpdatesPath } from '@/components/Settings/infrastructureWorkspaceModel';
+import { PlatformConnectAction } from '@/features/platformPage/PlatformConnectAction';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
 import {
@@ -57,7 +59,7 @@ import {
   summarizeStaleSourceItems,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
-import type { Resource } from '@/types/resource';
+import type { Resource, ResourceChange } from '@/types/resource';
 import { VsphereHostsTable } from './VsphereHostsTable';
 import {
   PlatformHostScopedTableTitle,
@@ -109,6 +111,8 @@ const VALID_TABS = new Set<VmwarePageTabId>(VMWARE_TAB_SPECS.map((tab) => tab.id
 const VMWARE_PLATFORM_FILTER = 'vmware-vsphere';
 const VMWARE_WORKLOAD_STATUS_STORAGE_SCOPE = 'vmware';
 const VMWARE_INVENTORY_SOURCES_POLL_MS = 15_000;
+const VMWARE_ACTIVITY_POLL_MS = 30_000;
+const NO_ACTIVITY: ResourceChange[] = [];
 const VMWARE_WORKLOAD_COLUMN_VISIBILITY_SCOPE = 'vmware-vms';
 // Backup column on the workload table is driven exclusively by Proxmox
 // vzdump / PBS data (`resource.proxmox.lastBackup` in useWorkloads).
@@ -158,15 +162,14 @@ function VmwareInventoryCompletenessNotice(props: {
           <div class="min-w-0 flex-1 space-y-1">
             <p class="font-semibold">
               {props.error
-                ? 'vSphere inventory completeness is unavailable'
-                : 'Some vSphere inventory details are incomplete'}
+                ? 'Pulse could not check for missing vSphere details'
+                : 'Some vSphere details could not be read'}
             </p>
             <Show
               when={!props.error}
               fallback={
                 <p class="text-xs leading-5 text-amber-800 dark:text-amber-200">
-                  Pulse could not read collection diagnostics, so this page cannot confirm that the
-                  current vCenter inventory is complete.{' '}
+                  Some hosts, VMs, datastores or networks may be missing from this page.{' '}
                   <button class="font-semibold underline" type="button" onClick={props.onRetry}>
                     Retry
                   </button>
@@ -177,12 +180,9 @@ function VmwareInventoryCompletenessNotice(props: {
                 <For each={degradedSources()}>
                   {(source) => (
                     <li>
-                      {source.name}: the last successful collection reported{' '}
-                      {source.completeness?.issueCount ?? 0}{' '}
-                      {(source.completeness?.issueCount ?? 0) === 1
-                        ? 'optional read issue'
-                        : 'optional read issues'}
-                      . Affected details may be absent from this page.
+                      {source.name}: {source.completeness?.issueCount ?? 0}{' '}
+                      {(source.completeness?.issueCount ?? 0) === 1 ? 'read' : 'reads'} failed in
+                      the last update. Some details may be missing from this page.
                     </li>
                   )}
                 </For>
@@ -264,26 +264,18 @@ const VmwareHealthFreshnessDetail = (props: { group: VmwareHealthFreshnessGroup 
 function VmwareHealthFreshnessBanner(props: { groups: VmwareHealthFreshnessGroup[] }) {
   return (
     <Show when={props.groups.length > 0}>
-      <div
-        role="status"
-        data-testid="vmware-health-freshness-banner"
-        class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
-      >
-        <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <div class="min-w-0 space-y-2">
-          <For each={props.groups}>
-            {(group) => (
-              <div>
-                <p class="text-sm font-semibold">{group.title}</p>
-                <VmwareHealthFreshnessDetail group={group} />
-              </div>
-            )}
-          </For>
-          <p class="text-xs leading-5">
-            New alarms may be missing, and older alarms may still be listed. Check collection status
-            for your vCenter connections in Settings.
-          </p>
-        </div>
+      <div role="status" data-testid="vmware-health-freshness-banner" class="space-y-2">
+        <For each={props.groups}>
+          {(group) => (
+            <DisclosureNotice tone="warning" headline={`${group.title}.`}>
+              <VmwareHealthFreshnessDetail group={group} />
+              <p>
+                New alarms may be missing, and older alarms may still be listed. Check collection
+                status for your vCenter connections in Settings.
+              </p>
+            </DisclosureNotice>
+          )}
+        </For>
       </div>
     </Show>
   );
@@ -374,9 +366,11 @@ export function VmwarePageSurface() {
     const nextFacets = state.facets?.();
     if (nextFacets) setResourceFacets(nextFacets);
   });
-  const [activityTimeline, { refetch: refetchActivityTimeline }] = createResource(
-    () => (activeTab() === 'activity' ? 'vmware-activity' : undefined),
-    async () => {
+  // Polled so an open Activity tab keeps up with vCenter. A failed refresh
+  // keeps the rows already loaded and says so.
+  const activityTimeline = createNonSuspendingQuery<ResourceChange[], string>({
+    source: () => (activeTab() === 'activity' ? 'vmware-activity' : null),
+    fetcher: async () => {
       const response = await ResourceAPI.getGlobalTimeline({
         limit: 100,
         kind: 'activity',
@@ -385,10 +379,12 @@ export function VmwarePageSurface() {
       });
       return response.recentChanges ?? [];
     },
-  );
-  const model = createMemo(() =>
-    buildVmwarePageModel(resources(), activityTimeline.error ? [] : (activityTimeline() ?? [])),
-  );
+    initialValue: NO_ACTIVITY,
+    pollMs: VMWARE_ACTIVITY_POLL_MS,
+  });
+  const activityReadPending = () =>
+    activityTimeline.loading() || (!activityTimeline.resolvedOnce() && !activityTimeline.error());
+  const model = createMemo(() => buildVmwarePageModel(resources(), activityTimeline.value()));
   // Decided from the whole vSphere inventory so a filtered table keeps the
   // column when more than one vCenter is connected.
   // The Overview's own resources are hosts and VMs, but its signals also cover
@@ -448,14 +444,14 @@ export function VmwarePageSurface() {
 
   return (
     <div data-testid="vmware-page" class="pulse-wide-data-surface space-y-3">
-      <PlatformSectionTabs tabs={tabs()} active={activeTab()} ariaLabel="VMware sections" />
+      <PlatformSectionTabs tabs={tabs()} active={activeTab()} ariaLabel="vSphere sections" />
 
       <Show
         when={!loading() || model().resources.length > 0}
         fallback={
           <PlatformTableLoadingState
-            title="Loading VMware resources"
-            description="Pulse is loading the VMware vSphere resource snapshot."
+            title="Loading vSphere"
+            description="Pulse is loading your vSphere hosts and VMs."
           />
         }
       >
@@ -463,8 +459,8 @@ export function VmwarePageSurface() {
           when={!error() || keepHealthSnapshot()}
           fallback={
             <PlatformErrorState
-              title="Could not load VMware resources"
-              description="Refresh the resource snapshot or check the API connection state."
+              title="Could not load vSphere"
+              description="Check that the Pulse server is running, then refresh."
               onRefresh={() => void refetch().catch(() => undefined)}
             />
           }
@@ -493,7 +489,8 @@ export function VmwarePageSurface() {
               <PlatformTableEmptyState
                 icon={vmwareIcon()}
                 title="No vSphere hosts"
-                description="Add a vCenter connection in Settings to populate this page."
+                description="Connect a vCenter server to see its hosts and virtual machines here."
+                actions={<PlatformConnectAction step="vmware" label="Connect vCenter" />}
               />
             }
           >
@@ -540,7 +537,7 @@ export function VmwarePageSurface() {
                   scope={model().resources}
                   emptyIcon={vmwareIcon()}
                   emptyTitle="No vSphere datastores"
-                  emptyDescription="Datastores appear here once the vCenter connection enumerates them."
+                  emptyDescription="Datastores appear here once vCenter reports them."
                 />
               </Suspense>
             </Show>
@@ -551,7 +548,7 @@ export function VmwarePageSurface() {
                   scope={model().resources}
                   emptyIcon={vmwareIcon()}
                   emptyTitle="No vSphere networks"
-                  emptyDescription="Networks appear here once the vCenter connection enumerates them."
+                  emptyDescription="Networks appear here once vCenter reports them."
                 />
               </Suspense>
             </Show>
@@ -574,17 +571,17 @@ export function VmwarePageSurface() {
             </Show>
             <Show when={activeTab() === 'activity'}>
               <Show
-                when={!activityTimeline.error || model().activity.length > 0}
+                when={!activityTimeline.error() || model().activity.length > 0}
                 fallback={
                   <PlatformErrorState
                     title="Could not load vSphere activity"
-                    description="Refresh the vSphere activity timeline or check the API connection state."
-                    onRefresh={() => void refetchActivityTimeline()}
+                    description="Check that the Pulse server is running, then refresh."
+                    onRefresh={() => void activityTimeline.refetch()}
                   />
                 }
               >
                 <Show
-                  when={!activityTimeline.loading || model().activity.length > 0}
+                  when={!activityReadPending() || model().activity.length > 0}
                   fallback={
                     <PlatformTableLoadingState
                       title="Loading vSphere activity"
@@ -592,6 +589,18 @@ export function VmwarePageSurface() {
                     />
                   }
                 >
+                  <Show when={activityTimeline.error()}>
+                    <InlineNotice
+                      tone="warning"
+                      role="status"
+                      icon={<AlertTriangle />}
+                      actionLabel="Retry"
+                      actionOnClick={() => void activityTimeline.refetch()}
+                    >
+                      <p class="font-semibold">Could not refresh vSphere activity</p>
+                      <p>Newer tasks and events may be missing.</p>
+                    </InlineNotice>
+                  </Show>
                   <Suspense>
                     <VsphereActivityTable
                       singleVcenter={singleVcenter()}

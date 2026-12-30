@@ -5,7 +5,7 @@ import { Portal } from 'solid-js/web';
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ActionIconButton, Button, ButtonLink } from '@/components/shared/Button';
-import { InlineNotice } from '@/components/shared/InlineNotice';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { TableCard } from '@/components/shared/TableCard';
 import { TableCardHeader } from '@/components/shared/TableCardHeader';
 import { sessionCanReadInfrastructureSettings } from '@/stores/sessionSettingsCapabilities';
@@ -180,8 +180,12 @@ export function WorkloadsSurface(props: WorkloadsSurfaceProps) {
           </TableCard>
         </Show>
         <Show when={tableReady() && hasInventory() && platformInventoryIssues().length > 0}>
-          <InlineNotice tone="warning" role="region" aria-label="Guest inventory status">
-            <p class="font-semibold">Guest inventory may be incomplete or out of date</p>
+          <DisclosureNotice
+            tone="warning"
+            role="region"
+            aria-label="Guest inventory status"
+            headline="Guest inventory may be incomplete or out of date"
+          >
             <ul
               class="mt-1 list-disc space-y-0.5 ps-4"
               classList={{
@@ -200,7 +204,7 @@ export function WorkloadsSurface(props: WorkloadsSurfaceProps) {
                 )}
               </For>
             </ul>
-          </InlineNotice>
+          </DisclosureNotice>
         </Show>
         <Show when={tableReady() && state.filteredGuests().length > 0}>
           <WorkloadsTable

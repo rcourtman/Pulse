@@ -1,4 +1,4 @@
-import { Show, type Component } from 'solid-js';
+import { Show, createEffect, onCleanup, onMount, type Component } from 'solid-js';
 import {
   createSummaryInteractiveActionKeydownHandler,
   SUMMARY_ROW_ACTION_BUTTON_FOCUS_CLASS,
@@ -55,8 +55,40 @@ export const SummaryRowActionButton: Component<SummaryRowActionButtonProps> = (p
       ? 'sr-only focus:not-sr-only sm:not-sr-only'
       : '';
 
+  let button!: HTMLButtonElement;
+  onMount(() => {
+    const disclosure = disclosureProps();
+    const row = button.closest('tr');
+    const main = row?.closest('main');
+    if (!row || !main || !disclosure?.controlsId) return;
+
+    // A whole-row click leaves focus on main. Only anchor focus if the
+    // delegated click actually opens this row. A later refresh or deep link
+    // can also expand it, after the event has finished dispatching.
+    let rowClick: MouseEvent | undefined;
+    const rememberClick = (event: MouseEvent) => {
+      if (!disclosure.expanded && document.activeElement === main) rowClick = event;
+    };
+    row.addEventListener('click', rememberClick);
+    onCleanup(() => row.removeEventListener('click', rememberClick));
+    createEffect(() => {
+      const click = rowClick;
+      rowClick = undefined;
+      if (!disclosure.expanded || click?.eventPhase !== Event.BUBBLING_PHASE) return;
+      const detail = row.nextElementSibling;
+      if (
+        document.activeElement === main &&
+        detail?.hasAttribute('data-inline-detail-row') &&
+        detail.firstElementChild?.id === disclosure.controlsId
+      ) {
+        button.focus({ preventScroll: true });
+      }
+    });
+  });
+
   return (
     <button
+      ref={button}
       type="button"
       data-row-action="true"
       class={`${props.kind === 'disclosure' ? DISCLOSURE_BUTTON_CLASS : SCOPE_BUTTON_CLASS} ${mobileRowTargetClass()} ${props.class ?? ''}`.trim()}
@@ -107,5 +139,3 @@ export const SummaryRowActionButton: Component<SummaryRowActionButtonProps> = (p
     </button>
   );
 };
-
-export default SummaryRowActionButton;

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "a66344af214d62de4898574093b2dfb0b53b341a",
+  "verified_at": "2026-12-28T05:13:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/useAlertWebhookDestinationsState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/useAlertWebhookDestinationsState.ts": "a1530af8532a4e22cd23120208b281278d30613dba5a361a6061a5e4f805b74b"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 850
+    },
+    {
+      "width": 390,
+      "height": 850
+    }
+  ],
+  "states": [
+    "Desktop (1280x850 light and dark) and phone (390x850 light) on /alerts/notifications: editing the webhook URL while a test request for https://hooks.example.test/primary is in flight suppresses the delayed Test passed banner and success toast on the untested https://hooks.example.test/secondary draft; retesting sends secondary and passes. 0 page errors, 0 horizontal overflow.",
+    "Desktop (1280x850 light) and phone (390x850 light): cancelling a testing webhook draft and opening a fresh webhook form before the delayed response arrives keeps the new form free of stale Test passed banners and toasts. 0 page errors, 0 horizontal overflow.",
+    "Desktop (1280x850 light): editing the webhook URL while a failing HTTP 502 test is in flight retains the error details marked 'Settings changed since this test. Send another test to verify.' and suppresses the stale error toast. 0 page errors, 0 horizontal overflow."
+  ],
+  "interactions": [
+    "Opened + Add Webhook, filled primary URL, clicked Test while server held POST /api/notifications/webhooks/test, edited URL to secondary, released delayed 200 response, verified no Test passed banner or toast, then clicked Test again and verified secondary URL payload and pass.",
+    "Opened + Add Webhook, clicked Test on primary URL, clicked Cancel, reopened + Add Webhook with Fresh Webhook and secondary URL, released delayed 200 response, verified no stale pass banner or toast.",
+    "Opened + Add Webhook, clicked Test on primary URL (held 502 Bad Gateway), edited URL to secondary, released 502 response, verified inline staleAfterEdit warning without error toast."
+  ]
+}

@@ -45,6 +45,7 @@ final proxy replace `X-Forwarded-For` with the real client address it
 established from the upstream hop, or add each upstream hop's address range to
 `PULSE_TRUSTED_PROXY_CIDRS`. Otherwise Pulse sees every user as the upstream
 hop, so they share one login lockout and rate limit.
+Agents behind that hop also share one limit on new command connections.
 `PULSE_TRUSTED_NETWORKS` is not a
 substitute for proxy trust, and proxy trust is not an authentication bypass.
 

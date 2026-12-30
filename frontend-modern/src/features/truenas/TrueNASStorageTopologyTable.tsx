@@ -1,6 +1,6 @@
 import { Show, createMemo, createSignal, type Component, type JSX } from 'solid-js';
 import type { FilterDef } from '@/components/shared/FilterBar';
-import { InlineNotice } from '@/components/shared/InlineNotice';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { ResponsiveMetricCell } from '@/components/shared/responsive';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
@@ -46,8 +46,10 @@ import {
   PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS,
   getPhysicalDiskTemperaturePresentation,
 } from '@/features/storageBackups/diskTemperaturePresentation';
+import { unifiedPlatformOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import type { Resource } from '@/types/resource';
+import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
 import {
   buildTrueNASStorageTopologyRows,
   collectTrueNASResourceWarningEntries,
@@ -143,6 +145,7 @@ const capacitySublabel = (row: TrueNASStorageTopologyRow): string | undefined =>
 const CapacityCell: Component<{
   row: TrueNASStorageTopologyRow;
   staleNotice?: TrueNASStaleNotice | null;
+  thresholds?: MetricDisplayThresholds | null;
 }> = (props) => {
   if (props.row.kind === 'disk') {
     const label = () => diskSizeLabel(props.row);
@@ -177,6 +180,7 @@ const CapacityCell: Component<{
         sublabel={sublabel()}
         resourceId={metricsKey()}
         isRunning={percent() !== undefined}
+        thresholds={props.thresholds}
         showMobile={false}
       />
       <Show when={isStale()}>
@@ -443,7 +447,7 @@ export const TrueNASStorageTopologyTable: Component<{
 }> = (props) => {
   // Disk heat follows the thresholds each disk's temperature alert fires at:
   // its own override, the TrueNAS-wide value, then its type's policy.
-  const { getTrueNASDiskTemperatureThresholds } = useAlertsActivation();
+  const { getMetricThresholds, getTrueNASDiskTemperatureThresholds } = useAlertsActivation();
   const rows = createMemo(() =>
     buildTrueNASStorageTopologyRows(props.resources, getTrueNASDiskTemperatureThresholds),
   );
@@ -558,31 +562,35 @@ export const TrueNASStorageTopologyTable: Component<{
       notice={
         <>
           <Show when={collectionFailedDisplayedSystems().length > 0}>
-            <InlineNotice
+            <DisclosureNotice
               tone="warning"
               role="status"
               data-testid="truenas-storage-collection-notice"
+              headline="Some TrueNAS storage collections failed."
             >
-              <strong>Some TrueNAS storage collections failed.</strong> Affected pool, dataset, and
-              disk capacity, health, and temperature figures reflect the last successful TrueNAS
-              poll because Pulse could not refresh TrueNAS storage data. Check the affected TrueNAS
-              connections in Settings.
+              Affected pool, dataset, and disk capacity, health, and temperature figures reflect the
+              last successful TrueNAS poll because Pulse could not refresh TrueNAS storage data.
+              Check the affected TrueNAS connections in Settings.
               <TrueNASStorageStaleDetail
                 items={collectionFailedDisplayedSystems()}
                 testId="truenas-storage-collection-notice-detail"
               />
-            </InlineNotice>
+            </DisclosureNotice>
           </Show>
           <Show when={staleDisplayedSystems().length > 0}>
-            <InlineNotice tone="warning" role="status" data-testid="truenas-storage-stale-notice">
-              <strong>Some TrueNAS storage readings are stale.</strong> Affected pool, dataset, and
-              disk capacity, health, and temperature figures reflect the last successful TrueNAS
-              poll, not current conditions.
+            <DisclosureNotice
+              tone="warning"
+              role="status"
+              data-testid="truenas-storage-stale-notice"
+              headline="Some TrueNAS storage readings are stale."
+            >
+              Affected pool, dataset, and disk capacity, health, and temperature figures reflect the
+              last successful TrueNAS poll, not current conditions.
               <TrueNASStorageStaleDetail
                 items={staleDisplayedSystems()}
                 testId="truenas-storage-stale-notice-detail"
               />
-            </InlineNotice>
+            </DisclosureNotice>
           </Show>
         </>
       }
@@ -715,7 +723,19 @@ export const TrueNASStorageTopologyTable: Component<{
                       <span class="text-base-content">{kindLabel(row.kind)}</span>
                     </TableCell>
                     <TableCell class={getPlatformTableCellClassForKind('metric-bar')}>
-                      <CapacityCell row={row} staleNotice={staleNotice()} />
+                      <CapacityCell
+                        row={row}
+                        staleNotice={staleNotice()}
+                        thresholds={
+                          row.kind === 'disk'
+                            ? undefined
+                            : getMetricThresholds(
+                                'truenas',
+                                'usage',
+                                unifiedPlatformOverrideIdCandidates(resource()),
+                              )
+                        }
+                      />
                     </TableCell>
                     <TableCell
                       class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}

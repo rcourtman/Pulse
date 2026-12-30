@@ -24,7 +24,7 @@ describe('AlertNoDestinationsCard', () => {
     expect(status).toHaveTextContent('No notification destinations enabled');
     expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
 
-    const manageLink = screen.getByRole('link', { name: 'Manage destinations' });
+    const manageLink = screen.getByRole('link', { name: 'Set up alerts' });
     expect(manageLink).toHaveAttribute('href', '/alerts/notifications');
     expect(manageLink.className).toContain('min-h-11');
     expect(manageLink.className).toContain('focus-visible:outline-hidden');

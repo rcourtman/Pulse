@@ -73,7 +73,7 @@ func TestIsLocalNetworkHost(t *testing.T) {
 			"pulse.home.arpa",
 		}
 		for _, tc := range cases {
-			if !IsLocalNetworkHost(tc) {
+			if !pubsec.IsLocalNetworkHost(tc) {
 				t.Fatalf("expected local/private host for %q", tc)
 			}
 		}
@@ -82,7 +82,7 @@ func TestIsLocalNetworkHost(t *testing.T) {
 	t.Run("false", func(t *testing.T) {
 		cases := []string{"", "example.com", "pulse.example.com", "8.8.8.8", "100.63.255.255", "100.128.0.1"}
 		for _, tc := range cases {
-			if IsLocalNetworkHost(tc) {
+			if pubsec.IsLocalNetworkHost(tc) {
 				t.Fatalf("expected public/non-local host for %q", tc)
 			}
 		}
@@ -237,7 +237,7 @@ func TestNormalizeSecureHTTPBaseURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := NormalizeSecureHTTPBaseURL(tt.raw)
+			got, err := pubsec.NormalizeSecureHTTPBaseURL(tt.raw)
 			if tt.wantError != "" {
 				if err == nil {
 					t.Fatalf("NormalizeSecureHTTPBaseURL(%q) expected error", tt.raw)
@@ -298,7 +298,7 @@ func TestNormalizePulseWebSocketBaseURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := NormalizePulseWebSocketBaseURL(tt.raw)
+			got, err := pubsec.NormalizePulseWebSocketBaseURL(tt.raw)
 			if tt.wantError != "" {
 				if err == nil {
 					t.Fatalf("NormalizePulseWebSocketBaseURL(%q) expected error", tt.raw)
@@ -384,7 +384,7 @@ func TestHTTPOriginForWebSocketBaseURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := HTTPOriginForWebSocketBaseURL(tt.raw)
+			got, err := pubsec.HTTPOriginForWebSocketBaseURL(tt.raw)
 			if tt.wantError != "" {
 				if err == nil {
 					t.Fatalf("HTTPOriginForWebSocketBaseURL(%q) expected error", tt.raw)

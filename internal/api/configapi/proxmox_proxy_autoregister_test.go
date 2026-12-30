@@ -255,3 +255,67 @@ func TestNodeCRUDAndTestConnectionSupportProxyAgentID(t *testing.T) {
 		t.Fatalf("expected ProxyAgentID preserved after update, got %+v", cfg.PVEInstances[0])
 	}
 }
+
+// A proxying agent answers with its own credential, so its reply cannot vouch
+// for the token an install grant submits for a connection someone else saved.
+func TestInstallGrantCannotVouchForItselfThroughAnAgentProxy(t *testing.T) {
+	t.Parallel()
+	const rawToken = "docker-host-install.12345678"
+	for name, tc := range map[string]struct {
+		savedProxy, requestedProxy string
+		callerHolds                string
+		wantCode                   int
+	}{
+		"direct connection, caller's own agent":       {"", "agent-caller", "agent-caller", http.StatusForbidden},
+		"another agent's proxy, caller's own agent":   {"agent-owner", "agent-caller", "agent-caller", http.StatusForbidden},
+		"another agent's proxy, naming that agent":    {"agent-owner", "agent-owner", "agent-caller", http.StatusForbidden},
+		"another agent's proxy, naming none":          {"agent-owner", "", "agent-caller", http.StatusForbidden},
+		"the caller's own agent already proxies this": {"agent-caller", "agent-caller", "agent-caller", http.StatusOK},
+	} {
+		for _, nodeType := range []string{"pve", "pbs"} {
+			t.Run(nodeType+" "+name, func(t *testing.T) {
+				t.Parallel()
+				handler, cfg := agentAuthorityFixture(t, rawToken, hostInstallGrant())
+				acceptAutoRegisterCredentials(t, handler, nil)
+				handler.fetchTLSFingerprintFn = func(string) (string, error) { return "", errors.New("i/o timeout") }
+				handler.SetAgentProxyTransportFactory(func(_, _, target string) http.RoundTripper {
+					return autoRegProxyRoundTripFunc(func(*http.Request) (*http.Response, error) {
+						body := `{"data":{"version":"3.3.1","release":"1"}}`
+						if target == "pve" {
+							body = `{"data":[{"node":"pve1","status":"online"}]}`
+						}
+						return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+					})
+				})
+				tokenID := cfg.APITokens[0].ID
+				handler.SetAgentProxySessionTokenLookup(func(_, agentID string) string {
+					if agentID == tc.callerHolds {
+						return tokenID
+					}
+					return "another-token"
+				})
+				cfg.PVEInstances[0].ProxyAgentID = tc.savedProxy
+				cfg.PBSInstances[0].ProxyAgentID = tc.savedProxy
+
+				port := map[string]string{"pve": "8006", "pbs": "8007"}[nodeType]
+				rec := runAgentAutoRegister(t, handler, rawToken, AutoRegisterRequest{
+					Type: nodeType, Host: "https://" + nodeType + "-real.local:" + port, ServerName: nodeType + "-real", Source: "agent",
+					TokenID: "pulse-monitor@" + nodeType + "!pulse-real", TokenValue: "made-up", ProxyAgentID: tc.requestedProxy,
+				})
+				if rec.Code != tc.wantCode {
+					t.Fatalf("status = %d, want %d, body=%s", rec.Code, tc.wantCode, rec.Body.String())
+				}
+				savedValue, savedProxy := cfg.PVEInstances[0].TokenValue, cfg.PVEInstances[0].ProxyAgentID
+				if nodeType == "pbs" {
+					savedValue, savedProxy = cfg.PBSInstances[0].TokenValue, cfg.PBSInstances[0].ProxyAgentID
+				}
+				if savedProxy != tc.savedProxy {
+					t.Fatalf("connection now polls through %q, want %q", savedProxy, tc.savedProxy)
+				}
+				if changed := savedValue == "made-up"; changed != (tc.wantCode == http.StatusOK) {
+					t.Fatalf("saved token = %q after status %d", savedValue, rec.Code)
+				}
+			})
+		}
+	}
+}

@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -18,7 +17,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/apicontext"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
-	"github.com/rcourtman/pulse-go-rewrite/internal/system"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
 	internalauth "github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
@@ -178,14 +177,6 @@ func pulseTokenSlug(raw string) string {
 	return slug
 }
 
-// isPulseAgentToken returns true if the token ID was created by the Pulse agent.
-// Agent tokens follow "pulse-monitor@pve!pulse-<scope>" (PVE) or
-// "pulse-monitor@pbs!pulse-<scope>" (PBS). Legacy tokens may include a timestamp suffix.
-func isPulseAgentToken(tokenID string) bool {
-	return strings.HasPrefix(tokenID, "pulse-monitor@pve!pulse-") ||
-		strings.HasPrefix(tokenID, "pulse-monitor@pbs!pulse-")
-}
-
 // SetupTokenRecord represents a one-time setup token for secure node registration.
 type SetupTokenRecord struct {
 	ExpiresAt time.Time
@@ -227,6 +218,7 @@ type ConfigHandlers struct {
 	mockModeChanged          func(bool)
 	ssoConfigReload          func() error
 	proxyTransportFactory    func(orgID, agentID, target string) http.RoundTripper
+	proxySessionTokenID      func(orgID, agentID string) string
 	wsHub                    *websocket.Hub
 	guestMetadataHandler     GuestMetadataReloader
 	runtime                  RuntimeDependencies
@@ -426,6 +418,50 @@ func (h *ConfigHandlers) SetAgentProxyTransportFactory(factory func(orgID, agent
 	h.stateMu.Lock()
 	h.proxyTransportFactory = factory
 	h.stateMu.Unlock()
+}
+
+// SetAgentProxySessionTokenLookup configures how to find the API token that an
+// agent's outbound proxy session was admitted with.
+func (h *ConfigHandlers) SetAgentProxySessionTokenLookup(lookup func(orgID, agentID string) string) {
+	if h == nil {
+		return
+	}
+	h.stateMu.Lock()
+	h.proxySessionTokenID = lookup
+	h.stateMu.Unlock()
+}
+
+// callerHoldsAgentProxy reports whether agentID's proxy session belongs to the
+// token making this registration.
+func (h *ConfigHandlers) callerHoldsAgentProxy(ctx context.Context, agentID string) bool {
+	auth, ok := getAgentAutoRegAuth(ctx)
+	tokenID := strings.TrimSpace(auth.tokenID)
+	agentID = strings.TrimSpace(agentID)
+	if h == nil || !ok || tokenID == "" || agentID == "" {
+		return false
+	}
+	h.stateMu.RLock()
+	lookup := h.proxySessionTokenID
+	h.stateMu.RUnlock()
+	if lookup == nil {
+		return false
+	}
+	orgID := strings.TrimSpace(apicontext.OrgID(ctx))
+	if orgID == "" {
+		orgID = "default"
+	}
+	return lookup(orgID, agentID) == tokenID
+}
+
+// verifyAgentAutoRegisterCredential proves the credential an agent submitted for
+// a saved connection. A proxying agent answers with its own local credential, so
+// its reply vouches for the caller only when the caller's token holds that
+// session. Otherwise the saved address itself has to accept the credential.
+func (h *ConfigHandlers) verifyAgentAutoRegisterCredential(ctx context.Context, nodeType string, clientCfg proxmox.ClientConfig, proxyAgentID string) error {
+	if h.callerHoldsAgentProxy(ctx, proxyAgentID) {
+		return h.verifyAutoRegisterCredentialForInstance(ctx, nodeType, clientCfg, proxyAgentID)
+	}
+	return h.verifyAutoRegisterCredential(ctx, nodeType, clientCfg)
 }
 
 func (h *ConfigHandlers) agentProxyTransport(ctx context.Context, agentID, target string) http.RoundTripper {
@@ -859,30 +895,6 @@ func (h *ConfigHandlers) isRecentlyAutoRegistered(nodeType, nodeName string) boo
 	return true
 }
 
-func (h *ConfigHandlers) findInstanceNameByHost(ctx context.Context, nodeType, host string) string {
-	cfg := h.getConfig(ctx)
-	if cfg == nil {
-		return ""
-	}
-	config.Mu.RLock()
-	defer config.Mu.RUnlock()
-	switch nodeType {
-	case "pve":
-		for _, node := range cfg.PVEInstances {
-			if node.Host == host {
-				return node.Name
-			}
-		}
-	case "pbs":
-		for _, node := range cfg.PBSInstances {
-			if node.Host == host {
-				return node.Name
-			}
-		}
-	}
-	return ""
-}
-
 // sanitizeErrorMessage returns a safe error message for external responses.
 // It logs the detailed error internally and never echoes raw error text,
 // credentials, or internal addresses back to the client. For node connection
@@ -1007,7 +1019,7 @@ func findDetectedPVEInstance(cfg *config.Config, probed *config.PVEInstance) *co
 		return nil
 	}
 	current := &cfg.PVEInstances[index]
-	if config.CreateProxmoxConfig(current) != config.CreateProxmoxConfig(probed) {
+	if !config.SamePVEClient(current, probed) {
 		return nil
 	}
 	return current
@@ -1295,10 +1307,6 @@ type NodeResponse struct {
 	ProxyAgentID                 string                    `json:"proxyAgentId,omitempty"` // Optional connected agent ID for outbound read-only API proxying
 }
 
-func EmptyNodeResponse() NodeResponse {
-	return NodeResponse{}.NormalizeCollections()
-}
-
 func (r NodeResponse) NormalizeCollections() NodeResponse {
 	if r.IncludeNodes == nil {
 		r.IncludeNodes = []string{}
@@ -1388,14 +1396,6 @@ func toClusterEndpointResponses(endpoints []config.ClusterEndpoint, identitySets
 		out = append(out, toClusterEndpointResponse(endpoint, identitySets...))
 	}
 	return out
-}
-
-func isContainerSSHRestricted() bool {
-	isContainer := os.Getenv("PULSE_DOCKER") == "true" || system.InContainer()
-	if !isContainer {
-		return false
-	}
-	return strings.ToLower(strings.TrimSpace(os.Getenv("PULSE_DEV_ALLOW_CONTAINER_SSH"))) != "true"
 }
 
 // deriveSchemeAndPort infers the scheme (without ://) and port from a base host URL.
@@ -1509,10 +1509,19 @@ func clusterEndpointsWithSavedTrust(instance config.PVEInstance, discoveryCfg co
 	return endpoints
 }
 
-// isNodeValidationAuthError reports whether the node's API answered but denied
-// access — proof enough that a real Proxmox endpoint is listening.
-func isNodeValidationAuthError(errStr string) bool {
-	return strings.Contains(errStr, "401") || strings.Contains(errStr, "403") || strings.Contains(errStr, "permission")
+// isNodeValidationAuthError reports whether the node's API answered with an
+// authorization denial — proof that a real Proxmox endpoint is listening. It
+// requires an observed HTTP status from the Proxmox client so transport, DNS,
+// TLS, or outbound-policy errors whose URL/port contains "401" or "403" (or a
+// local "permission denied" error) are never misclassified as reachable.
+func isNodeValidationAuthError(err error) bool {
+	status, ok := proxmox.APIErrorStatus(err)
+	if !ok {
+		return false
+	}
+	return status == http.StatusUnauthorized ||
+		status == http.StatusForbidden ||
+		strings.Contains(strings.ToLower(err.Error()), "permission")
 }
 
 // nodeValidationFailureReason maps a validation error to a short operator-facing
@@ -1552,6 +1561,9 @@ func validateNodeAPI(ctx context.Context, clusterNode proxmox.ClusterStatus, bas
 	// Skip empty hostnames (shouldn't happen but be safe)
 	if testHost == "" {
 		return false, "", "no hostname or IP reported for this cluster member"
+	}
+	if config.ReportedClusterMemberAddress(testHost) == "" {
+		return false, "", "the address reported for this cluster member is not a host name or IP address"
 	}
 
 	scheme, defaultPort := deriveSchemeAndPort(baseConfig.Host)
@@ -1596,11 +1608,11 @@ func validateNodeAPI(ctx context.Context, clusterNode proxmox.ClusterStatus, bas
 		capturedFingerprint = testConfig.Fingerprint
 	}
 	if capturedFingerprint == "" {
-		captureFingerprint := tlsutil.FetchFingerprintContext
+		captureFingerprint := tlsutil.FetchFingerprintWithDialer
 		if testConfig.VerifySSL && !firstUse {
-			captureFingerprint = tlsutil.FetchVerifiedFingerprintContext
+			captureFingerprint = tlsutil.FetchVerifiedFingerprintWithDialer
 		}
-		fp, err := captureFingerprint(ctx, testConfig.Host)
+		fp, err := captureFingerprint(ctx, testConfig.Host, testConfig.DialContext)
 		if err != nil {
 			log.Debug().
 				Str("node", clusterNode.Name).
@@ -1648,12 +1660,12 @@ func validateNodeAPI(ctx context.Context, clusterNode proxmox.ClusterStatus, bas
 	// Try to get the node version - this is a very lightweight API call
 	_, err = testClient.GetNodes(readCtx)
 	if err != nil {
-		errMsg := err.Error()
 		// If we reached the API but were denied (common when per-node permissions
 		// differ), treat it as valid. We only want to filter out hosts that aren't
-		// actually Proxmox endpoints. A failed TLS check never reached the API,
-		// whatever status-like digits its fingerprints or addresses contain.
-		if isNodeValidationAuthError(errMsg) && !isNodeValidationTLSError(errMsg) {
+		// actually Proxmox endpoints. Require an observed HTTP status so dial,
+		// DNS, outbound-policy, or TLS errors never match status-like digits in
+		// fingerprints, hosts, or ports.
+		if isNodeValidationAuthError(err) {
 			log.Debug().
 				Str("node", clusterNode.Name).
 				Err(err).
@@ -1703,7 +1715,7 @@ func retryNodeValidation(ctx context.Context, cfg proxmox.ClientConfig) bool {
 	readCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	if _, err := retryClient.GetNodes(readCtx); err != nil {
-		return isNodeValidationAuthError(err.Error()) && !isNodeValidationTLSError(err.Error())
+		return isNodeValidationAuthError(err)
 	}
 	return true
 }
@@ -1866,14 +1878,98 @@ func (h *ConfigHandlers) detectPVEClusterContext(ctx context.Context, clientConf
 	return detectPVEClusterContext(ctx, clientConfig, nodeName, existingEndpoints)
 }
 
+// registrationDialContext returns the dial function for an address an
+// automatic registration makes Pulse contact, or nil for the ordinary one. An
+// organization's registration is held to that organization's outbound policy,
+// except at the address of a connection already saved, which keeps its own.
+func (h *ConfigHandlers) registrationDialContext(ctx context.Context, host string) tlsutil.DialContextFunc {
+	policy := securityutil.ConnectionOutboundPolicyForContext(ctx)
+	if policy == "" {
+		return nil
+	}
+	if cfg := h.getConfig(ctx); cfg != nil {
+		config.Mu.RLock()
+		saved, found := savedConnectionPolicy(cfg, host)
+		config.Mu.RUnlock()
+		if found {
+			policy = saved
+		}
+	}
+	return config.ConnectionDialContext(policy)
+}
+
+// savedConnectionPolicy returns the outbound policy of the saved Proxmox
+// connection whose own address is host. An address only an agent connects to
+// gives Pulse no leave to connect there itself. The caller holds config.Mu.
+func savedConnectionPolicy(cfg *config.Config, host string) (securityutil.ConnectionOutboundPolicy, bool) {
+	for i := range cfg.PVEInstances {
+		if instance := &cfg.PVEInstances[i]; strings.TrimSpace(instance.ProxyAgentID) == "" && !nodeHostChanged("pve", instance.Host, host) {
+			return instance.OutboundPolicy, true
+		}
+	}
+	for i := range cfg.PBSInstances {
+		if instance := &cfg.PBSInstances[i]; strings.TrimSpace(instance.ProxyAgentID) == "" && !nodeHostChanged("pbs", instance.Host, host) {
+			return instance.OutboundPolicy, true
+		}
+	}
+	return "", false
+}
+
+// applyRegistrationOutboundPolicy records an organization's outbound policy on
+// each staged connection whose address, or whose cluster member's address, an
+// automatic registration introduced. Connections it left where they were keep
+// the policy they were saved with. The caller holds config.Mu.
+func applyRegistrationOutboundPolicy(ctx context.Context, live *config.Config, stagedPVE []config.PVEInstance, stagedPBS []config.PBSInstance) {
+	policy := securityutil.ConnectionOutboundPolicyForContext(ctx)
+	if policy == "" || live == nil {
+		return
+	}
+	for i := range stagedPVE {
+		staged := &stagedPVE[i]
+		known := false
+		for j := range live.PVEInstances {
+			saved := live.PVEInstances[j]
+			if !nodeHostChanged("pve", saved.Host, staged.Host) &&
+				!becameDirectConnection(saved.ProxyAgentID, staged.ProxyAgentID) &&
+				!clusterEndpointAddressChanged(saved, *staged) {
+				known = true
+				break
+			}
+		}
+		if !known {
+			staged.OutboundPolicy = policy
+		}
+	}
+	for i := range stagedPBS {
+		staged := &stagedPBS[i]
+		known := false
+		for j := range live.PBSInstances {
+			if saved := &live.PBSInstances[j]; !nodeHostChanged("pbs", saved.Host, staged.Host) &&
+				!becameDirectConnection(saved.ProxyAgentID, staged.ProxyAgentID) {
+				known = true
+				break
+			}
+		}
+		if !known {
+			staged.OutboundPolicy = policy
+		}
+	}
+}
+
 func (h *ConfigHandlers) fetchTLSFingerprint(ctx context.Context, host string) (string, error) {
 	if h != nil && h.fetchTLSFingerprintFn != nil {
 		return h.fetchTLSFingerprintFn(host)
+	}
+	if dial := h.registrationDialContext(ctx, host); dial != nil {
+		return tlsutil.FetchFingerprintWithDialer(ctx, host, dial)
 	}
 	return fetchTLSFingerprint(ctx, host)
 }
 
 func (h *ConfigHandlers) verifyAutoRegisterCredential(ctx context.Context, nodeType string, clientCfg proxmox.ClientConfig) error {
+	if dial := h.registrationDialContext(ctx, clientCfg.Host); dial != nil {
+		clientCfg.DialContext = dial
+	}
 	if h != nil && h.verifyAutoRegisterCredentialFn != nil {
 		return h.verifyAutoRegisterCredentialFn(ctx, nodeType, clientCfg)
 	}
@@ -1881,6 +1977,9 @@ func (h *ConfigHandlers) verifyAutoRegisterCredential(ctx context.Context, nodeT
 }
 
 func (h *ConfigHandlers) readAutoRegisterClusterView(ctx context.Context, clientConfig proxmox.ClientConfig, nodeName string) (bool, []config.ClusterEndpoint) {
+	if dial := h.registrationDialContext(ctx, clientConfig.Host); dial != nil {
+		clientConfig.DialContext = dial
+	}
 	if h != nil && h.readAutoRegisterClusterViewFn != nil {
 		return h.readAutoRegisterClusterViewFn(ctx, clientConfig, nodeName)
 	}
@@ -2029,6 +2128,7 @@ func detectPVEClusterWithValidator(ctx context.Context, clientConfig proxmox.Cli
 
 		validatedCount := 0
 		for _, clusterNode := range clusterNodes {
+			clusterNode.IP = config.ReportedClusterMemberAddress(clusterNode.IP)
 			// Reachability enriches a member endpoint but never defines cluster
 			// membership. Powered-off nodes remain canonical members even
 			// though their individual API cannot answer during discovery.

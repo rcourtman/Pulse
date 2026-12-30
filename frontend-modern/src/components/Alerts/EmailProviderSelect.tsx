@@ -48,6 +48,7 @@ import {
   getAlertEmailSetupInstructionsToggleLabel,
   getAlertEmailTestButtonLabel,
   getAlertEmailTransportNotice,
+  getAlertEmailUsernameIssue,
   getAlertEmailUsernamePlaceholder,
 } from '@/utils/alertEmailPresentation';
 import { formField, labelClass, controlClass, formHelpText } from '@/components/shared/Form';
@@ -59,8 +60,12 @@ import { FormSelect } from '@/components/shared/FormSelect';
 import { FormTextarea } from '@/components/shared/FormTextarea';
 import { TagInput } from '@/components/shared/TagInput';
 import { DestinationSeveritySelect } from './DestinationSeveritySelect';
-import { AlertDestinationTestResultBanner } from './AlertDestinationTestResultBanner';
 import {
+  AlertDestinationTestResultBanner,
+  createDestinationTestFocus,
+} from './AlertDestinationTestResultBanner';
+import {
+  ALERT_DESTINATION_RESOURCE_TAG_HELP,
   getAlertEmailTestGuidance,
   type AlertDestinationTestResult,
 } from '@/utils/alertDestinationsPresentation';
@@ -77,7 +82,7 @@ interface EmailProviderSelectProps extends EmailProviderSelectStateProps {
 const EMAIL_LABEL_CLASS = labelClass();
 const EMAIL_CONTROL_CLASS = controlClass('px-2 py-1.5');
 const EMAIL_INSTRUCTION_BOX_CLASS =
-  'mt-2 rounded-sm border border-blue-200 bg-blue-50 px-3 py-2 text-xs leading-relaxed text-blue-900 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200';
+  'mt-2 whitespace-pre-line rounded-sm border border-blue-200 bg-blue-50 px-3 py-2 text-xs leading-relaxed text-blue-900 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200';
 const EMAIL_ERROR_BOX_CLASS =
   'flex flex-col gap-2 rounded-sm border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900 sm:flex-row sm:items-center sm:justify-between dark:border-red-800 dark:bg-red-950/30 dark:text-red-100';
 const EMAIL_ERROR_ACTION_CLASS =
@@ -85,19 +90,53 @@ const EMAIL_ERROR_ACTION_CLASS =
 const EMAIL_WARNING_ACTION_CLASS =
   'min-h-11 shrink-0 rounded-sm border border-amber-400 bg-white/70 px-2.5 py-1 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-100 dark:hover:bg-amber-900/60';
 
+function EmailFieldIssue(props: {
+  id: string;
+  message: string;
+  class?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div
+      id={props.id}
+      role="alert"
+      class={`${props.class ? `${props.class} ` : ''}${EMAIL_ERROR_BOX_CLASS}`}
+    >
+      <span class="min-w-0 flex-1 break-words">{props.message}</span>
+      <Show when={props.actionLabel && props.onAction}>
+        <button type="button" onClick={() => props.onAction?.()} class={EMAIL_ERROR_ACTION_CLASS}>
+          {props.actionLabel}
+        </button>
+      </Show>
+    </div>
+  );
+}
+
 export function EmailProviderSelect(props: EmailProviderSelectProps) {
   const canWrite = () => props.canWrite !== false;
+  const testFocus = createDestinationTestFocus(() => Boolean(props.testing));
   const state = useEmailProviderSelectState(props);
   const serverIssue = () =>
     getAlertEmailServerIssue(props.config.server, { required: props.config.enabled });
   const portIssue = () => getAlertEmailPortIssue(props.config.port);
   const fromIssue = () =>
     getAlertEmailFromIssue(props.config.from, { required: props.config.enabled });
-  const passwordIssue = () => getAlertEmailPasswordIssue(props.config);
+  const usernameIssue = () =>
+    getAlertEmailUsernameIssue(props.config, { required: props.config.enabled });
+  const passwordIssue = () =>
+    getAlertEmailPasswordIssue(props.config, { required: props.config.enabled });
   const recipientsIssue = () => getAlertEmailRecipientsIssue(props.config.to);
   const transportNotice = () => getAlertEmailTransportNotice(props.config);
   const hasBlockingIssue = () =>
-    Boolean(serverIssue() || portIssue() || fromIssue() || passwordIssue() || recipientsIssue());
+    Boolean(
+      serverIssue() ||
+      portIssue() ||
+      fromIssue() ||
+      usernameIssue() ||
+      passwordIssue() ||
+      recipientsIssue(),
+    );
   const fieldIdPrefix = `alert-email-${createUniqueId()}`;
   const fieldIds = {
     smtpServer: `${fieldIdPrefix}-smtp-server`,
@@ -107,6 +146,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
     fromAddress: `${fieldIdPrefix}-from-address`,
     fromAddressIssue: `${fieldIdPrefix}-from-address-issue`,
     username: `${fieldIdPrefix}-username`,
+    usernameIssue: `${fieldIdPrefix}-username-issue`,
     password: `${fieldIdPrefix}-password`,
     passwordHelp: `${fieldIdPrefix}-password-help`,
     passwordIssue: `${fieldIdPrefix}-password-issue`,
@@ -138,23 +178,25 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             selectClass="sm:w-auto sm:min-w-[180px]"
           >
             <option value="">{ALERT_EMAIL_MANUAL_CONFIGURATION_LABEL}</option>
+            <Show when={props.config.provider && !state.currentProvider()}>
+              <option value={props.config.provider}>{props.config.provider}</option>
+            </Show>
             <For each={state.providers()}>
               {(provider) => (
                 <option value={provider.name}>{getAlertEmailProviderOptionLabel(provider)}</option>
               )}
             </For>
           </FormSelect>
-          <Show when={canWrite() && props.config.provider}>
-            <button
-              type="button"
-              onClick={() => {
-                const provider = state.currentProvider();
-                if (provider) state.applyProviderDefaults(provider);
-              }}
-              class="min-h-11 rounded-xs text-xs font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
-            >
-              {ALERT_EMAIL_REAPPLY_DEFAULTS_LABEL}
-            </button>
+          <Show when={canWrite() ? state.currentProvider() : undefined}>
+            {(provider) => (
+              <button
+                type="button"
+                onClick={() => state.applyProviderDefaults(provider())}
+                class="min-h-11 rounded-xs text-xs font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
+              >
+                {ALERT_EMAIL_REAPPLY_DEFAULTS_LABEL}
+              </button>
+            )}
           </Show>
         </div>
         <Show when={state.providerLoadError()}>
@@ -246,34 +288,27 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
 
         <Show when={serverIssue()}>
           {(issue) => (
-            <div
+            <EmailFieldIssue
               id={fieldIds.smtpServerIssue}
-              role="alert"
-              class={`sm:col-span-2 ${EMAIL_ERROR_BOX_CLASS}`}
-            >
-              <span class="min-w-0 flex-1 break-words">{issue().message}</span>
-              <Show when={canWrite() && issue().patch && issue().actionLabel}>
-                <button
-                  type="button"
-                  onClick={() => props.onChange({ ...props.config, ...issue().patch })}
-                  class={EMAIL_ERROR_ACTION_CLASS}
-                >
-                  {issue().actionLabel}
-                </button>
-              </Show>
-            </div>
+              class="sm:col-span-2"
+              message={issue().message}
+              actionLabel={canWrite() && issue().patch ? issue().actionLabel : undefined}
+              onAction={
+                canWrite() && issue().patch
+                  ? () => props.onChange({ ...props.config, ...issue().patch })
+                  : undefined
+              }
+            />
           )}
         </Show>
 
         <Show when={portIssue()}>
           {(message) => (
-            <div
+            <EmailFieldIssue
               id={fieldIds.smtpPortIssue}
-              role="alert"
-              class={`sm:col-span-2 ${EMAIL_ERROR_BOX_CLASS}`}
-            >
-              <span class="min-w-0 flex-1 break-words">{message()}</span>
-            </div>
+              class="sm:col-span-2"
+              message={message()}
+            />
           )}
         </Show>
 
@@ -292,11 +327,11 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
                 <button
                   type="button"
                   onClick={() => props.onChange({ ...props.config, ...notice().patch })}
-                  class={`min-h-11 shrink-0 rounded-sm border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 ${
+                  class={
                     notice().tone === 'warning'
-                      ? 'border-amber-400 bg-white/70 text-amber-900 hover:bg-amber-100 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-100 dark:hover:bg-amber-900/60'
-                      : 'border-blue-300 bg-white/70 text-blue-900 hover:bg-blue-100 dark:border-blue-600 dark:bg-blue-900/40 dark:text-blue-100 dark:hover:bg-blue-900/60'
-                  }`}
+                      ? EMAIL_WARNING_ACTION_CLASS
+                      : 'min-h-11 shrink-0 rounded-sm border border-blue-300 bg-white/70 px-2.5 py-1 text-xs font-medium text-blue-900 transition-colors hover:bg-blue-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:border-blue-600 dark:bg-blue-900/40 dark:text-blue-100 dark:hover:bg-blue-900/60'
+                  }
                 >
                   {notice().actionLabel}
                 </button>
@@ -323,13 +358,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
           />
           <Show when={fromIssue()}>
             {(message) => (
-              <div
-                id={fieldIds.fromAddressIssue}
-                role="alert"
-                class={`mt-1.5 ${EMAIL_ERROR_BOX_CLASS}`}
-              >
-                <span class="min-w-0 flex-1 break-words">{message()}</span>
-              </div>
+              <EmailFieldIssue id={fieldIds.fromAddressIssue} class="mt-1.5" message={message()} />
             )}
           </Show>
         </div>
@@ -343,11 +372,18 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             type="text"
             value={props.config.username}
             disabled={!canWrite()}
+            aria-invalid={Boolean(usernameIssue())}
+            aria-describedby={usernameIssue() ? fieldIds.usernameIssue : undefined}
             onInput={(e) => props.onChange({ ...props.config, username: e.currentTarget.value })}
             placeholder={getAlertEmailUsernamePlaceholder(props.config.provider)}
             class={EMAIL_CONTROL_CLASS}
             autocomplete="off"
           />
+          <Show when={usernameIssue()}>
+            {(message) => (
+              <EmailFieldIssue id={fieldIds.usernameIssue} class="mt-1.5" message={message()} />
+            )}
+          </Show>
         </div>
 
         <div class={formField}>
@@ -368,13 +404,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
           />
           <Show when={passwordIssue()}>
             {(message) => (
-              <div
-                id={fieldIds.passwordIssue}
-                role="alert"
-                class={`mt-1.5 ${EMAIL_ERROR_BOX_CLASS}`}
-              >
-                <span class="min-w-0 flex-1 break-words">{message()}</span>
-              </div>
+              <EmailFieldIssue id={fieldIds.passwordIssue} class="mt-1.5" message={message()} />
             )}
           </Show>
           <p id={fieldIds.passwordHelp} class={formHelpText + ' mt-1'}>
@@ -407,18 +437,16 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
         />
         <Show when={recipientsIssue()}>
           {(issue) => (
-            <div id={fieldIds.recipientsIssue} role="alert" class={EMAIL_ERROR_BOX_CLASS}>
-              <span class="min-w-0 flex-1 break-words">{issue().message}</span>
-              <Show when={canWrite() && issue().actionLabel && issue().splitRecipients}>
-                <button
-                  type="button"
-                  onClick={() => props.onChange({ ...props.config, to: issue().splitRecipients! })}
-                  class={EMAIL_ERROR_ACTION_CLASS}
-                >
-                  {issue().actionLabel}
-                </button>
-              </Show>
-            </div>
+            <EmailFieldIssue
+              id={fieldIds.recipientsIssue}
+              message={issue().message}
+              actionLabel={canWrite() && issue().splitRecipients ? issue().actionLabel : undefined}
+              onAction={
+                canWrite() && issue().splitRecipients
+                  ? () => props.onChange({ ...props.config, to: issue().splitRecipients! })
+                  : undefined
+              }
+            />
           )}
         </Show>
       </div>
@@ -436,10 +464,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
       <div class="space-y-2 border-t border-border pt-3">
         <div>
           <div class={EMAIL_LABEL_CLASS}>Resource tag routing</div>
-          <p class={formHelpText + ' mt-1'}>
-            Leave empty to receive all alerts. Add tags to deliver only alerts from matching
-            resources.
-          </p>
+          <p class={formHelpText + ' mt-1'}>{ALERT_DESTINATION_RESOURCE_TAG_HELP}</p>
         </div>
         <Show
           when={canWrite()}
@@ -451,7 +476,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
               >
                 <For each={props.config.tagFilter ?? []}>
                   {(tag) => (
-                    <span class="rounded-sm bg-sky-50 px-2 py-0.5 text-sky-700 dark:bg-sky-900/25 dark:text-sky-300">
+                    <span class="max-w-full wrap-anywhere rounded-sm bg-sky-50 px-2 py-0.5 text-sky-700 dark:bg-sky-900/25 dark:text-sky-300">
                       {tag}
                     </span>
                   )}
@@ -559,57 +584,56 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
                 <p class={formHelpText + ' mt-1'}>{ALERT_EMAIL_BRANDING_HELP}</p>
               </div>
               <div class="grid w-full gap-3 sm:grid-cols-2">
-                <div class={formField}>
-                  <label for={fieldIds.subjectPrefix} class={EMAIL_LABEL_CLASS}>
-                    {ALERT_EMAIL_SUBJECT_PREFIX_LABEL}
-                  </label>
-                  <input
-                    id={fieldIds.subjectPrefix}
-                    type="text"
-                    maxLength={ALERT_EMAIL_SUBJECT_PREFIX_MAX_LENGTH}
-                    value={props.config.subjectPrefix ?? ''}
-                    disabled={!canWrite()}
-                    onInput={(e) =>
-                      props.onChange({ ...props.config, subjectPrefix: e.currentTarget.value })
-                    }
-                    placeholder={ALERT_EMAIL_SUBJECT_PREFIX_PLACEHOLDER}
-                    class={EMAIL_CONTROL_CLASS}
-                  />
-                </div>
-                <div class={formField}>
-                  <label for={fieldIds.brandName} class={EMAIL_LABEL_CLASS}>
-                    {ALERT_EMAIL_BRAND_NAME_LABEL}
-                  </label>
-                  <input
-                    id={fieldIds.brandName}
-                    type="text"
-                    maxLength={ALERT_EMAIL_BRAND_NAME_MAX_LENGTH}
-                    value={props.config.brandName ?? ''}
-                    disabled={!canWrite()}
-                    onInput={(e) =>
-                      props.onChange({ ...props.config, brandName: e.currentTarget.value })
-                    }
-                    placeholder={ALERT_EMAIL_BRAND_NAME_PLACEHOLDER}
-                    class={EMAIL_CONTROL_CLASS}
-                  />
-                </div>
-                <div class={`${formField} sm:col-span-2`}>
-                  <label for={fieldIds.footerNote} class={EMAIL_LABEL_CLASS}>
-                    {ALERT_EMAIL_FOOTER_NOTE_LABEL}
-                  </label>
-                  <input
-                    id={fieldIds.footerNote}
-                    type="text"
-                    maxLength={ALERT_EMAIL_FOOTER_NOTE_MAX_LENGTH}
-                    value={props.config.footerNote ?? ''}
-                    disabled={!canWrite()}
-                    onInput={(e) =>
-                      props.onChange({ ...props.config, footerNote: e.currentTarget.value })
-                    }
-                    placeholder={ALERT_EMAIL_FOOTER_NOTE_PLACEHOLDER}
-                    class={EMAIL_CONTROL_CLASS}
-                  />
-                </div>
+                <For
+                  each={
+                    [
+                      {
+                        id: fieldIds.subjectPrefix,
+                        key: 'subjectPrefix',
+                        label: ALERT_EMAIL_SUBJECT_PREFIX_LABEL,
+                        maxLength: ALERT_EMAIL_SUBJECT_PREFIX_MAX_LENGTH,
+                        placeholder: ALERT_EMAIL_SUBJECT_PREFIX_PLACEHOLDER,
+                        class: formField,
+                      },
+                      {
+                        id: fieldIds.brandName,
+                        key: 'brandName',
+                        label: ALERT_EMAIL_BRAND_NAME_LABEL,
+                        maxLength: ALERT_EMAIL_BRAND_NAME_MAX_LENGTH,
+                        placeholder: ALERT_EMAIL_BRAND_NAME_PLACEHOLDER,
+                        class: formField,
+                      },
+                      {
+                        id: fieldIds.footerNote,
+                        key: 'footerNote',
+                        label: ALERT_EMAIL_FOOTER_NOTE_LABEL,
+                        maxLength: ALERT_EMAIL_FOOTER_NOTE_MAX_LENGTH,
+                        placeholder: ALERT_EMAIL_FOOTER_NOTE_PLACEHOLDER,
+                        class: `${formField} sm:col-span-2`,
+                      },
+                    ] as const
+                  }
+                >
+                  {(field) => (
+                    <div class={field.class}>
+                      <label for={field.id} class={EMAIL_LABEL_CLASS}>
+                        {field.label}
+                      </label>
+                      <input
+                        id={field.id}
+                        type="text"
+                        maxLength={field.maxLength}
+                        value={props.config[field.key] ?? ''}
+                        disabled={!canWrite()}
+                        onInput={(e) =>
+                          props.onChange({ ...props.config, [field.key]: e.currentTarget.value })
+                        }
+                        placeholder={field.placeholder}
+                        class={EMAIL_CONTROL_CLASS}
+                      />
+                    </div>
+                  )}
+                </For>
               </div>
             </div>
           </div>
@@ -619,6 +643,8 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
       <Show when={props.testResult}>
         {(result) => (
           <AlertDestinationTestResultBanner
+            destinationType="email"
+            focus={testFocus}
             result={result()}
             destinationLabel="Email"
             guidance={getAlertEmailTestGuidance(result())}
@@ -641,6 +667,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
           </Show>
           <button
             type="button"
+            ref={testFocus.setButton}
             onClick={props.onTest}
             disabled={props.testing || !props.config.enabled || hasBlockingIssue()}
             aria-busy={Boolean(props.testing)}

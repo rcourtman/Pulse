@@ -1,13 +1,14 @@
 import { A, useLocation, useSearchParams } from '@solidjs/router';
-import AlertTriangle from 'lucide-solid/icons/triangle-alert';
 import { For, Show, createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
 import { buildInfrastructureAgentUpdatesPath } from '@/components/Settings/infrastructureWorkspaceModel';
+import { PlatformConnectAction } from '@/features/platformPage/PlatformConnectAction';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
 import {
   collectOutdatedAgentHosts,
   formatAgentVersionDisplay,
 } from '@/features/platformPage/agentVersion';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { useRecoveryPoints } from '@/hooks/useRecoveryPoints';
 import { TRUENAS_QUERY_PARAMS } from '@/routing/resourceLinks';
@@ -245,8 +246,8 @@ export function TrueNASPageSurface() {
         when={!loading() || model().resources.length > 0}
         fallback={
           <PlatformTableLoadingState
-            title="Loading TrueNAS resources"
-            description="Pulse is loading the TrueNAS resource snapshot."
+            title="Loading TrueNAS"
+            description="Pulse is loading your TrueNAS systems."
           />
         }
       >
@@ -254,8 +255,8 @@ export function TrueNASPageSurface() {
           when={!error()}
           fallback={
             <PlatformErrorState
-              title="Could not load TrueNAS resources"
-              description="Refresh the resource snapshot or check the API connection state."
+              title="Could not load TrueNAS"
+              description="Check that the Pulse server is running, then refresh."
               onRefresh={() => void refetch()}
             />
           }
@@ -266,7 +267,8 @@ export function TrueNASPageSurface() {
               <PlatformTableEmptyState
                 icon={truenasIcon()}
                 title="No TrueNAS systems"
-                description="Add a TrueNAS connection in Settings or install the Pulse agent on a TrueNAS host."
+                description="Connect a TrueNAS system, or install Pulse Agent on it."
+                actions={<PlatformConnectAction step="truenas" label="Connect TrueNAS" />}
               />
             }
           >
@@ -286,47 +288,56 @@ export function TrueNASPageSurface() {
             <Show when={activeTab() === 'overview'}>
               <div class="space-y-4">
                 <Show when={hasStaleOverview() || hasCollectionOverview()}>
-                  <div
-                    role="status"
-                    class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
-                  >
-                    <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    <div class="min-w-0 space-y-2">
-                      <Show when={hasStaleOverview()}>
-                        <div data-testid="truenas-overview-stale-notice">
-                          <p class="text-sm font-semibold">Some TrueNAS readings are stale</p>
-                          <p class="text-xs leading-5">
-                            An online Pulse agent does not confirm that TrueNAS is still updating.
-                            Health alerts may be missing or still reflect an earlier poll.
-                          </p>
-                          <TrueNASStaleReadingDetail
-                            systems={staleOverview().systems}
-                            alertCount={staleOverview().alertCount}
-                            testId="truenas-overview-stale-detail"
-                          />
-                        </div>
-                      </Show>
-                      <Show when={hasCollectionOverview()}>
-                        <div data-testid="truenas-overview-collection-notice">
-                          <p class="text-sm font-semibold">TrueNAS collection failed</p>
-                          <p class="text-xs leading-5">
-                            Health alerts may be missing or out of date. Check the affected TrueNAS
-                            connections in Settings, even if the Pulse agent is online.
-                          </p>
-                          <TrueNASStaleReadingDetail
-                            systems={collectionOverview().systems}
-                            alertCount={collectionOverview().alertCount}
-                            testId="truenas-overview-collection-detail"
-                          />
-                        </div>
-                      </Show>
-                      <A
-                        href="/docs/TRUENAS#stale-truenas-data"
-                        class="inline-block text-xs font-medium underline underline-offset-2"
+                  <div role="status" class="space-y-2">
+                    <Show when={hasStaleOverview()}>
+                      <DisclosureNotice
+                        tone="warning"
+                        headline="Some TrueNAS readings are stale."
+                        data-testid="truenas-overview-stale-notice"
                       >
-                        How to check TrueNAS polling
-                      </A>
-                    </div>
+                        <p>
+                          An online Pulse agent does not confirm that TrueNAS is still updating.
+                          Health alerts may be missing or still reflect an earlier poll.
+                        </p>
+                        <TrueNASStaleReadingDetail
+                          systems={staleOverview().systems}
+                          alertCount={staleOverview().alertCount}
+                          testId="truenas-overview-stale-detail"
+                        />
+                        {/* Once is enough when both notices are open. */}
+                        <Show when={!hasCollectionOverview()}>
+                          <A
+                            href="/docs/TRUENAS#stale-truenas-data"
+                            class="inline-block font-medium underline underline-offset-2"
+                          >
+                            How to check TrueNAS polling
+                          </A>
+                        </Show>
+                      </DisclosureNotice>
+                    </Show>
+                    <Show when={hasCollectionOverview()}>
+                      <DisclosureNotice
+                        tone="warning"
+                        headline="TrueNAS collection failed."
+                        data-testid="truenas-overview-collection-notice"
+                      >
+                        <p>
+                          Health alerts may be missing or out of date. Check the affected TrueNAS
+                          connections in Settings, even if the Pulse agent is online.
+                        </p>
+                        <TrueNASStaleReadingDetail
+                          systems={collectionOverview().systems}
+                          alertCount={collectionOverview().alertCount}
+                          testId="truenas-overview-collection-detail"
+                        />
+                        <A
+                          href="/docs/TRUENAS#stale-truenas-data"
+                          class="inline-block font-medium underline underline-offset-2"
+                        >
+                          How to check TrueNAS polling
+                        </A>
+                      </DisclosureNotice>
+                    </Show>
                   </div>
                 </Show>
                 <TrueNASProblemsNotice
@@ -365,10 +376,7 @@ export function TrueNASPageSurface() {
                 {...tableSearch}
                 services={model().services}
                 emptyIcon={truenasIcon()}
-                {...emptyCopy(
-                  'services',
-                  'System services appear here once the TrueNAS API reports service.query inventory.',
-                )}
+                {...emptyCopy('services', 'System services appear here once TrueNAS reports them.')}
               />
             </Show>
             <Show when={activeTab() === 'apps'}>
@@ -377,10 +385,7 @@ export function TrueNASPageSurface() {
                 apps={model().apps}
                 scope={model().resources}
                 emptyIcon={truenasIcon()}
-                {...emptyCopy(
-                  'apps',
-                  'Apps appear here once the TrueNAS API reports app.query inventory.',
-                )}
+                {...emptyCopy('apps', 'Apps appear here once TrueNAS reports them.')}
               />
             </Show>
             <Show when={activeTab() === 'vms'}>
@@ -389,10 +394,7 @@ export function TrueNASPageSurface() {
                 vms={model().vms}
                 scope={model().resources}
                 emptyIcon={truenasIcon()}
-                {...emptyCopy(
-                  'VMs',
-                  'VMs appear here once the TrueNAS API reports vm.query inventory.',
-                )}
+                {...emptyCopy('VMs', 'VMs appear here once TrueNAS reports them.')}
               />
             </Show>
             <Show when={activeTab() === 'shares'}>
@@ -403,7 +405,7 @@ export function TrueNASPageSurface() {
                 emptyIcon={truenasIcon()}
                 {...emptyCopy(
                   'shares',
-                  'Shares appear here once the TrueNAS API reports SMB or NFS sharing inventory.',
+                  'SMB and NFS shares appear here once TrueNAS reports them.',
                 )}
               />
             </Show>
@@ -413,7 +415,7 @@ export function TrueNASPageSurface() {
                 systems={model().systems}
                 {...emptyCopy(
                   'snapshots or replication',
-                  'ZFS snapshots and replication tasks appear here once the TrueNAS API reports snapshot or replication activity.',
+                  'ZFS snapshots and replication tasks appear here once TrueNAS reports them.',
                 )}
                 {...tableSearch}
               />
@@ -444,8 +446,8 @@ function TrueNASStorage(props: TrueNASStorageProps) {
       resources={props.model().resources}
       scope={props.model().resources}
       emptyIcon={truenasIcon()}
-      emptyTitle="No TrueNAS storage inventory"
-      emptyDescription="Pools, datasets, and physical disks appear here once the TrueNAS API reports storage inventory."
+      emptyTitle="No TrueNAS storage"
+      emptyDescription="Pools, datasets, and physical disks appear here once TrueNAS reports them."
       kindFilter={props.kindFilter}
       onKindFilterChange={props.onKindFilterChange}
     />

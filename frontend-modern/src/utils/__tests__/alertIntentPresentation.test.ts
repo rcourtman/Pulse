@@ -8,6 +8,7 @@ import type { Resource } from '@/types/resource';
 import {
   buildAlertIntentResourceOptions,
   countAlertIntentResourceOverrides,
+  formatAlertIntentError,
   formatAlertIntentPolicySource,
   formatIntentDuration,
   formatIntentPreviewReason,
@@ -15,6 +16,7 @@ import {
   getAlertIntentPolicySummary,
   getAlertIntentPreviewPresentation,
   getAlertIntentSignalLabel,
+  isAlertIntentRevisionConflict,
   listAlertIntentResourceOverrides,
   resolveAlertIntentDefaults,
   summarizeAlertIntentRule,
@@ -356,5 +358,23 @@ describe('alertIntentPresentation', () => {
       'api · pod · Staging · ccc333',
       'web · pod',
     ]);
+  });
+
+  it('recognizes revision conflicts and formats errors cleanly', () => {
+    const conflictError = new Error('alert_intent_policy_revision_conflict: got 1 want 2');
+    expect(isAlertIntentRevisionConflict(conflictError)).toBe(true);
+    expect(isAlertIntentRevisionConflict({ status: 409 })).toBe(true);
+    expect(isAlertIntentRevisionConflict(new Error('Revision conflict while saving'))).toBe(true);
+    expect(isAlertIntentRevisionConflict(new Error('network timeout'))).toBe(false);
+    expect(isAlertIntentRevisionConflict(null)).toBe(false);
+
+    expect(formatAlertIntentError(conflictError, 'Fallback')).toBe(
+      'Alert delays were updated elsewhere. Reload the latest policies before saving again.',
+    );
+    expect(formatAlertIntentError(new Error('  Temporary outage  '), 'Fallback')).toBe(
+      'Temporary outage',
+    );
+    expect(formatAlertIntentError(new Error('   '), 'Fallback')).toBe('Fallback');
+    expect(formatAlertIntentError(null, 'Fallback')).toBe('Fallback');
   });
 });

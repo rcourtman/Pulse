@@ -34,18 +34,20 @@ func deliveredToSomeRecipients(err error) error {
 
 func (n *NotificationManager) sendAlertEmail(job notificationDeliveryJob) error {
 	if job.EmailConfig == nil {
-		return fmt.Errorf("missing email config")
+		return FailfWithClass(NotificationFailureConfiguration, "missing email config")
 	}
 	if len(job.Alerts) == 0 {
-		return fmt.Errorf("no alerts to send")
+		return FailfWithClass(NotificationFailureConfiguration, "no alerts to send")
 	}
 	branding := job.EmailConfig.Branding()
+	publicURL := n.GetPublicURL()
 	var subject, htmlBody, textBody string
 	if job.Event == eventResolved {
-		subject, htmlBody, textBody = buildResolvedNotificationContent(job.Alerts, job.ResolvedAt, n.publicURL)
+		subject, htmlBody, textBody = buildResolvedNotificationContent(job.Alerts, job.ResolvedAt, publicURL)
 		if subject == "" && textBody == "" {
-			return fmt.Errorf("failed to build resolved email content")
+			return FailfWithClass(NotificationFailureConfiguration, "failed to build resolved email content")
 		}
+		job.Alerts = compactAlerts(job.Alerts)
 		if branding.FooterNote != "" {
 			if !strings.HasSuffix(textBody, "\n") {
 				textBody += "\n"
@@ -56,28 +58,19 @@ func (n *NotificationManager) sendAlertEmail(job notificationDeliveryJob) error 
 		}
 		subject = resolvedEmailSubjectWithBranding(job.Alerts, branding)
 	} else {
-		subject, htmlBody, textBody = EmailTemplateWithBranding(job.Alerts, len(job.Alerts) == 1, n.publicURL, branding)
+		job.Alerts = compactAlerts(job.Alerts)
+		if len(job.Alerts) == 0 {
+			return FailfWithClass(NotificationFailureConfiguration, "no alerts to send")
+		}
+		subject, htmlBody, textBody = EmailTemplateWithBranding(job.Alerts, len(job.Alerts) == 1, publicURL, branding)
 	}
 	return deliveredToSomeRecipients(n.sendHTMLEmailForJob(job, subject, htmlBody, textBody))
 }
 
 func (n *NotificationManager) sendSingleEmailWithError(alert *alerts.Alert, config EmailConfig) error {
 	job := notificationDeliveryJob{Type: "email", Event: eventAlert, Alerts: []*alerts.Alert{alert}, EmailConfig: &config}
-	subject, htmlBody, textBody := EmailTemplateWithBranding(job.Alerts, true, n.publicURL, config.Branding())
+	subject, htmlBody, textBody := EmailTemplateWithBranding(job.Alerts, true, n.GetPublicURL(), config.Branding())
 	return n.sendHTMLEmailForJob(job, subject, htmlBody, textBody)
-}
-
-func (n *NotificationManager) sendEmail(alert *alerts.Alert) {
-	n.mu.RLock()
-	config := n.emailConfig
-	n.mu.RUnlock()
-
-	if err := n.sendSingleEmailWithError(alert, config); err != nil {
-		log.Error().
-			Err(err).
-			Str("alertID", alert.ID).
-			Msg("failed to send alert email notification")
-	}
 }
 
 func effectiveEmailRecipients(config EmailConfig) []string {
@@ -88,29 +81,23 @@ func effectiveEmailRecipients(config EmailConfig) []string {
 	return recipients
 }
 
-func newEmailDeliveryManager(config EmailConfig, recipients []string) *EnhancedEmailManager {
-	rl := effectiveEmailRateLimit(config.RateLimit)
-	return NewEnhancedEmailManager(EmailProviderConfig{
-		EmailConfig: EmailConfig{
-			Provider:  config.Provider,
-			From:      config.From,
-			To:        recipients,
-			SMTPHost:  config.SMTPHost,
-			SMTPPort:  config.SMTPPort,
-			Username:  config.Username,
-			Password:  config.Password,
-			TLS:       config.TLS,
-			StartTLS:  config.StartTLS,
-			RateLimit: config.RateLimit,
-		},
+func emailProviderConfigFor(config EmailConfig, recipients []string, maxRetries, retryDelay int) EmailProviderConfig {
+	emailCfg := copyEmailConfig(config)
+	emailCfg.To = append([]string(nil), recipients...)
+	return EmailProviderConfig{
+		EmailConfig:   emailCfg,
 		Provider:      config.Provider,
+		MaxRetries:    maxRetries,
+		RetryDelay:    retryDelay,
+		RateLimit:     effectiveEmailRateLimit(config.RateLimit),
 		StartTLS:      config.StartTLS,
-		MaxRetries:    2,
-		RetryDelay:    3,
-		RateLimit:     rl,
 		SkipTLSVerify: false,
 		AuthRequired:  config.Username != "" && config.Password != "",
-	})
+	}
+}
+
+func newEmailDeliveryManager(config EmailConfig, recipients []string) *EnhancedEmailManager {
+	return NewEnhancedEmailManager(emailProviderConfigFor(config, recipients, 2, 3))
 }
 
 func emailDeliveryTransportMatches(manager *EnhancedEmailManager, config EmailConfig) bool {
@@ -139,36 +126,24 @@ func (n *NotificationManager) emailDeliveryManager(config EmailConfig) (*Enhance
 	retryDelayOverride := n.testEmailRetryDelay
 	n.mu.RUnlock()
 
-	applyOverride := func(delivery *EnhancedEmailManager) (*EnhancedEmailManager, []string) {
-		if retryDelayOverride != nil {
-			delivery.config.RetryDelay = *retryDelayOverride
-		}
-		return delivery, recipients
+	var delivery *EnhancedEmailManager
+	if manager == nil || !emailDeliveryTransportMatches(manager, config) {
+		delivery = newEmailDeliveryManager(config, recipients)
+	} else {
+		// Concurrent queue workers and reports may share an SMTP transport while
+		// carrying different admitted envelopes. Keep the cached manager immutable:
+		// otherwise preparing one delivery changes another delivery's recipients,
+		// sender and rate policy while it is being sent or waiting to retry.
+		deliveryConfig := emailProviderConfigFor(config, recipients, manager.config.MaxRetries, manager.config.RetryDelay)
+		deliveryConfig.ReplyTo = manager.config.ReplyTo
+		delivery = NewEnhancedEmailManager(deliveryConfig)
+		// Isolating envelopes must not give every delivery a fresh rate budget.
+		delivery.rateLimit = manager.rateLimit
 	}
-
-	if manager == nil {
-		return applyOverride(newEmailDeliveryManager(config, recipients))
+	if retryDelayOverride != nil {
+		delivery.config.RetryDelay = *retryDelayOverride
 	}
-
-	if !emailDeliveryTransportMatches(manager, config) {
-		return applyOverride(newEmailDeliveryManager(config, recipients))
-	}
-
-	// Concurrent queue workers and reports may share an SMTP transport while
-	// carrying different admitted envelopes. Keep the cached manager immutable:
-	// otherwise preparing one delivery changes another delivery's recipients,
-	// sender and rate policy while it is being sent or waiting to retry.
-	deliveryConfig := manager.config
-	deliveryConfig.EmailConfig = copyEmailConfig(config)
-	deliveryConfig.To = append([]string(nil), recipients...)
-	deliveryConfig.Provider = config.Provider
-	deliveryConfig.StartTLS = config.StartTLS
-	deliveryConfig.RateLimit = effectiveEmailRateLimit(config.RateLimit)
-	deliveryConfig.AuthRequired = config.Username != "" && config.Password != ""
-	delivery := NewEnhancedEmailManager(deliveryConfig)
-	// Isolating envelopes must not give every delivery a fresh rate budget.
-	delivery.rateLimit = manager.rateLimit
-	return applyOverride(delivery)
+	return delivery, recipients
 }
 
 // sendHTMLEmailWithError sends an HTML email with multipart content and returns any error
@@ -192,6 +167,7 @@ func (n *NotificationManager) sendHTMLEmailForJob(job notificationDeliveryJob, s
 	// shared and direct sends retain their own retry policy.
 	if job.QueueID != "" {
 		manager.config.MaxRetries = 0
+		manager.queued = true
 	}
 
 	log.Info().
@@ -205,6 +181,9 @@ func (n *NotificationManager) sendHTMLEmailForJob(job notificationDeliveryJob, s
 	err := manager.SendEmailThreaded(subject, htmlBody, textBody, alertListThreadID(job.Alerts))
 
 	if err != nil {
+		if errors.As(err, new(*webhookRateHold)) {
+			return err
+		}
 		log.Error().
 			Err(err).
 			Str("smtp", fmt.Sprintf("%s:%d", config.SMTPHost, config.SMTPPort)).

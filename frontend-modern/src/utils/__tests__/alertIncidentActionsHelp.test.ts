@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest';
 
 import { renderSharedGuideArticle } from '@/features/docs/__tests__/guideFixture';
 import { snoozePresetExpiry } from '@/features/alerts/AlertSnoozeAction';
+import { t } from '@/i18n';
 import {
   getAlertOverviewAcknowledgedToggleLabel,
   getAlertOverviewPrimaryActionLabel,
-  getAlertOverviewResumeLabel,
   getAlertOverviewSnoozeOptionLabel,
 } from '@/utils/alertOverviewPresentation';
 
@@ -45,7 +45,7 @@ describe('existing alert incident actions help', () => {
     );
     expect(rows[1]).toContain('is sent if the alert is still open');
     expect(rows[2]).toContain('including critical notifications');
-    expect(rows[3]).toContain(getAlertOverviewResumeLabel());
+    expect(rows[3]).toContain(t('alerts.overview.action.resume'));
     expect(rows[3]).toContain('does not remove an acknowledgement');
   });
 

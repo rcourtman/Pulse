@@ -238,7 +238,7 @@ func (nq *NotificationQueue) startDeliveries() *sync.WaitGroup {
 			for _, notif := range recoveriesFirst(rows) {
 				// With a slow receiver this list is soon out of date. Start
 				// over, so that a new alert goes ahead of the repeats in it.
-				if nq.stopping() || (time.Since(began) > time.Second && nq.moreWaiting(key)) {
+				if nq.stopping() || nq.paused.Load() || (time.Since(began) > time.Second && nq.moreWaiting(key)) {
 					return
 				}
 				// An earlier send can take long enough for this row to have
@@ -250,6 +250,9 @@ func (nq *NotificationQueue) startDeliveries() *sync.WaitGroup {
 				}
 				if current != nil {
 					nq.processNotification(current)
+					if nq.destinationRateLimited(key) {
+						return
+					}
 					left, err := nq.reloadPending(notif.ID)
 					settled = settled || (err == nil && left == nil)
 				}
@@ -265,6 +268,11 @@ func (nq *NotificationQueue) startDeliveries() *sync.WaitGroup {
 func (nq *NotificationQueue) claimDestination(key string) bool {
 	nq.mu.Lock()
 	defer nq.mu.Unlock()
+	// Check the wait and claim the worker under the same lock. Another
+	// worker may have received a 429 after this batch loaded its rows.
+	if nq.destinationRateLimitedNoLock(key) {
+		return false
+	}
 	if _, busy := nq.busyDestinations[key]; busy {
 		nq.busyDestinations[key] = true
 		return false
@@ -288,10 +296,7 @@ func (nq *NotificationQueue) releaseDestination(key string) {
 	delete(nq.busyDestinations, key)
 	nq.mu.Unlock()
 	if more {
-		select {
-		case nq.notifyChan <- struct{}{}:
-		default:
-		}
+		nq.wake()
 	}
 }
 

@@ -1,7 +1,8 @@
 import type { Alert } from '@/types/api';
 import type { Resource, ResourceType } from '@/types/resource';
 import { getDiskPercent, getMemoryPercent } from '@/types/resource';
-import { getAlertsForUnifiedResource } from '@/utils/alerts';
+import { createUnifiedResourceAlertLookup } from '@/utils/alerts';
+import { parseBackupTimestampMs } from '@/utils/backupTimestamp';
 import { formatBytes } from '@/utils/format';
 import { isCacheInclusiveMemorySource } from '@/utils/memoryObservation';
 import { getServerNow } from '@/utils/relativeTimeClock';
@@ -249,6 +250,11 @@ export interface MapHost {
   platformBadge?: string;
   health: MapHealth;
   status: string;
+  /** Last valid report from an offline host, using the server clock. */
+  lastSeenMs?: number;
+  /** Active alerts can share a message. Their distinct reasons come first
+   * in attentionReasons, before host and storage observations. */
+  alertSummary?: { count: number; reasonCount: number };
   /** Human-readable reasons explaining why this host needs attention or is critical. */
   attentionReasons?: string[];
   /** Concise uppercase pill summarizing the primary warning/critical reason in the host header. */
@@ -335,6 +341,8 @@ export const formatMapTotalLabel = (total: MapTotal): string =>
   total.count === 1 ? total.singular : total.label;
 
 export interface InfrastructureMapModel {
+  /** Topology keeps stable ids. Display notes on an anonymized map must omit them. */
+  namesHidden?: true;
   blocks: MapBlock[];
   /** Every network the estate's addresses fall into, largest first. */
   segments: MapSegment[];
@@ -486,7 +494,8 @@ const pendingUpdatesOf = (resource: Resource): number | undefined => {
 const lastBackupAtOf = (resource: Resource): string | undefined => {
   const value = clean(resource.proxmox?.lastBackup);
   if (!value) return undefined;
-  return Number.isFinite(Date.parse(value)) ? value : undefined;
+  const parsed = parseBackupTimestampMs(value);
+  return parsed !== undefined && parsed > 0 ? value : undefined;
 };
 
 const compactGpuName = (raw: string): string => {
@@ -501,9 +510,13 @@ const compactGpuName = (raw: string): string => {
 
 const hostGpuTelemetryOf = (
   resource: Resource,
+  reachable: boolean,
 ): { gpuSummary?: string; gpuUtilPercent?: number; gpuTempC?: number } => {
   const gpus = resource.agent?.sensors?.gpu;
   if (!gpus?.length) return {};
+  const gpuSummary =
+    gpus.length === 1 ? compactGpuName(clean(gpus[0].name)) : `${gpus.length}× GPU`;
+  if (!reachable) return { gpuSummary };
   let maxUtil: number | undefined;
   let maxTemp: number | undefined;
   for (const gpu of gpus) {
@@ -520,8 +533,6 @@ const hostGpuTelemetryOf = (
       if (maxTemp === undefined || temp > maxTemp) maxTemp = temp;
     }
   }
-  const gpuSummary =
-    gpus.length === 1 ? compactGpuName(clean(gpus[0].name)) : `${gpus.length}× GPU`;
   return {
     gpuSummary,
     ...(maxUtil !== undefined ? { gpuUtilPercent: maxUtil } : {}),
@@ -806,11 +817,9 @@ const isLiveTelemetryFresh = (
   rateObservedAtMs?: number,
 ): boolean => {
   if (
-    health === 'off' ||
+    isUnreachableOrOffline(resource, health) ||
     health === 'stale' ||
     health === 'unknown' ||
-    resource.status === 'stopped' ||
-    resource.status === 'offline' ||
     resource.status === 'paused'
   ) {
     return false;
@@ -1327,9 +1336,7 @@ const ALERT_TYPE_LABELS: Record<string, string> = {
 
 const formatAlertReason = (alert: Alert): string => {
   const msg = clean(alert.message);
-  if (msg) {
-    return msg.length > 96 ? `${msg.slice(0, 95).trimEnd()}…` : msg;
-  }
+  if (msg) return msg;
   const typeKey = clean(alert.type);
   const typeLabel =
     ALERT_TYPE_LABELS[typeKey] ?? (typeKey ? typeKey.replace(/[_-]+/g, ' ') : 'Alert');
@@ -1438,20 +1445,17 @@ const deriveAttentionPill = (
 const collectResourceAttention = (
   resource: Resource,
   health: MapHealth,
-  activeAlerts?: Record<string, Alert>,
+  alertsFor?: (resource: Resource) => Alert[],
   pools?: readonly MapPool[],
 ): {
   attentionReasons?: string[];
   attentionPill?: string;
   hasActiveAlert?: boolean;
   hasCollectionError?: boolean;
+  alertSummary?: MapHost['alertSummary'];
 } => {
-  const matchedAlerts =
-    activeAlerts && Object.keys(activeAlerts).length > 0
-      ? [...getAlertsForUnifiedResource(resource, activeAlerts, true)].sort(
-          (a, b) => Number(b.level === 'critical') - Number(a.level === 'critical'),
-        )
-      : [];
+  // Most severe first.
+  const matchedAlerts = alertsFor?.(resource) ?? [];
   const collectionError = getMapCollectionError(resource);
   const hasProblem = health === 'attention' || health === 'critical' || matchedAlerts.length > 0;
   if (!hasProblem) {
@@ -1460,18 +1464,31 @@ const collectResourceAttention = (
 
   const reasons: string[] = [];
   const seen = new Set<string>();
-  const add = (text: string | undefined) => {
+  const add = (text: string | undefined, alertCount = 1) => {
     const trimmed = clean(text);
     if (!trimmed) return;
     const key = trimmed.toLowerCase();
-    if (seen.has(key) || reasons.length >= 3) return;
+    // The drawer can expand the full list. Compact previews choose their own
+    // limit without dropping the remaining matching alerts from the model.
+    if (seen.has(key)) return;
     seen.add(key);
-    reasons.push(trimmed);
+    reasons.push(alertCount > 1 ? `${trimmed} · ${alertCount.toLocaleString()} alerts` : trimmed);
   };
 
-  for (const alert of matchedAlerts) {
-    add(formatAlertReason(alert));
+  // Count equal messages before any display shortening. Two long alerts
+  // can differ only by the device or mount point at the end.
+  if (matchedAlerts.length) {
+    const messages = new Map<string, { text: string; count: number }>();
+    for (const alert of matchedAlerts) {
+      const text = formatAlertReason(alert);
+      const key = text.toLowerCase();
+      const existing = messages.get(key);
+      if (existing) existing.count += 1;
+      else messages.set(key, { text, count: 1 });
+    }
+    for (const { text, count } of messages.values()) add(text, count);
   }
+  const alertReasonCount = reasons.length;
 
   for (const incident of resource.incidents ?? []) {
     add(incident.summary);
@@ -1560,7 +1577,12 @@ const collectResourceAttention = (
     Boolean(collectionError),
   );
   return {
-    ...(matchedAlerts.length ? { hasActiveAlert: true } : {}),
+    ...(matchedAlerts.length
+      ? {
+          hasActiveAlert: true,
+          alertSummary: { count: matchedAlerts.length, reasonCount: alertReasonCount },
+        }
+      : {}),
     ...(collectionError ? { hasCollectionError: true } : {}),
     ...(reasons.length > 0 ? { attentionReasons: reasons } : {}),
     ...(attentionPill ? { attentionPill } : {}),
@@ -1788,7 +1810,7 @@ const resolveKubernetesPodExposures = (resources: readonly Resource[]): PodExpos
 interface MapSnapshot {
   nowMs: number;
   liveSamplesExpired: boolean;
-  activeAlerts?: Record<string, Alert>;
+  alertsFor?: (resource: Resource) => Alert[];
   resting?: ReadonlySet<string>;
   /** Docker networks whose containers sit straight on the LAN (macvlan, ipvlan). */
   lanNetworks: ReadonlySet<string>;
@@ -1821,12 +1843,12 @@ const toItem = (
   onBridge?: boolean,
   parentGuestId?: string,
 ): MapItem => {
-  const { nowMs, activeAlerts } = snapshot;
+  const { nowMs, alertsFor } = snapshot;
   const attached = attachments.get(resource.id) ?? [];
   const health = snapshot.resting?.has(resource.id)
     ? 'off'
     : resolveMapHealth(resource, snapshot.liveSamplesExpired);
-  const attention = collectResourceAttention(resource, health, activeAlerts);
+  const attention = collectResourceAttention(resource, health, alertsFor);
   const rates = networkRatesOf(resource, health, nowMs);
   const nic = interfaceTelemetryOf(resource, health);
   const uptimeSeconds = uptimeSecondsOf(resource, health);
@@ -2003,7 +2025,7 @@ const isBackupTarget = (resource: Resource): boolean => {
 };
 
 const toPool = (resource: Resource, snapshot: MapSnapshot): MapPool => {
-  const { activeAlerts } = snapshot;
+  const { alertsFor } = snapshot;
   const total = positiveFinite(resource.disk?.total);
   const used = finiteNonNegative(resource.disk?.used);
   const vdevLayout = clean(resource.storage?.vdevLayout) || undefined;
@@ -2011,14 +2033,29 @@ const toPool = (resource: Resource, snapshot: MapSnapshot): MapPool => {
   const zfsState = poolZfsStateOf(resource);
   const rebuildInProgress = poolRebuildInProgressOf(resource);
   const zfsErrorCount = zfsErrorCountOf(resource);
-  const consumerIds = (resource.storage?.topConsumers ?? [])
-    .map((consumer) => clean(consumer.resourceId))
-    .filter(Boolean);
+  const selfId = clean(resource.id);
+  const explicitConsumerIds = [
+    ...new Set(
+      (resource.storage?.consumerIds ?? [])
+        .map((id) => clean(id))
+        .filter((id) => Boolean(id) && id !== selfId),
+    ),
+  ];
+  const consumerIds =
+    explicitConsumerIds.length > 0
+      ? explicitConsumerIds
+      : [
+          ...new Set(
+            (resource.storage?.topConsumers ?? [])
+              .map((consumer) => clean(consumer.resourceId))
+              .filter((id) => Boolean(id) && id !== selfId),
+          ),
+        ];
   const health = resolveMapHealth(resource, snapshot.liveSamplesExpired);
   const { attentionReasons, hasCollectionError } = collectResourceAttention(
     resource,
     health,
-    activeAlerts,
+    alertsFor,
   );
   return {
     id: resource.id,
@@ -2170,7 +2207,7 @@ export function buildInfrastructureMapModel(
   },
 ): InfrastructureMapModel {
   const nowMs = options?.nowMs ?? getServerNow();
-  const activeAlerts = options?.activeAlerts;
+  const alertsFor = options?.activeAlerts && createUnifiedResourceAlertLookup(options.activeAlerts);
   let latestSampleAtMs: number | undefined;
   const byId = new Map<string, Resource>();
   for (const resource of resources) {
@@ -2186,7 +2223,7 @@ export function buildInfrastructureMapModel(
   const snapshot: MapSnapshot = {
     nowMs,
     liveSamplesExpired,
-    activeAlerts,
+    alertsFor,
     resting: options?.resting,
     lanNetworks: lanDockerNetworkNames(resources),
   };
@@ -2241,8 +2278,11 @@ export function buildInfrastructureMapModel(
     const memoryTotalBytes = hostMemoryTotalBytesOf(resource);
     const platformBadge = hostPlatformBadgeOf(resource, platform);
     const versionLabel = hostVersionLabelOf(resource);
-    const temperatureC = hostTemperatureOf(resource);
-    const gpu = hostGpuTelemetryOf(resource);
+    // Keep hardware identity, but never turn a lost machine's last sample
+    // into a new high-load or thermal warning in either layout.
+    const reachable = !isUnreachableOrOffline(resource, health);
+    const temperatureC = reachable ? hostTemperatureOf(resource) : undefined;
+    const gpu = hostGpuTelemetryOf(resource, reachable);
     const uptimeSeconds = uptimeSecondsOf(resource, health);
     const pendingUpdates = pendingUpdatesOf(resource);
     drafts.set(resource.id, {
@@ -2258,6 +2298,11 @@ export function buildInfrastructureMapModel(
         ...(platformBadge ? { platformBadge } : {}),
         health,
         status: resource.status,
+        ...(resource.status === 'offline' &&
+        isRealEpochMs(resource.lastSeen) &&
+        resource.lastSeen <= nowMs
+          ? { lastSeenMs: resource.lastSeen }
+          : {}),
         ...(cpuCores !== undefined ? { cpuCores } : {}),
         ...(memoryTotalBytes !== undefined ? { memoryTotalBytes } : {}),
         ...(versionLabel ? { versionLabel } : {}),
@@ -2265,8 +2310,8 @@ export function buildInfrastructureMapModel(
         ...gpu,
         ...(uptimeSeconds !== undefined ? { uptimeSeconds } : {}),
         ...(pendingUpdates !== undefined ? { pendingUpdates } : {}),
-        cpu: finitePercent(resource.cpu?.current),
-        memory: finitePercent(getMemoryPercent(resource)),
+        cpu: reachable ? finitePercent(resource.cpu?.current) : undefined,
+        memory: reachable ? finitePercent(getMemoryPercent(resource)) : undefined,
         ...rates,
         ...diskRatesOf(resource, health, nowMs),
         ...nic,
@@ -2427,7 +2472,12 @@ export function buildInfrastructureMapModel(
     const host = draft.host;
     const diskMeta = summarizeHostDisks(draft.disks);
     if (diskMeta.diskSummary) host.diskSummary = diskMeta.diskSummary;
-    if (diskMeta.diskMaxTempC !== undefined) host.diskMaxTempC = diskMeta.diskMaxTempC;
+    if (
+      diskMeta.diskMaxTempC !== undefined &&
+      !isUnreachableOrOffline(draft.resource, host.health)
+    ) {
+      host.diskMaxTempC = diskMeta.diskMaxTempC;
+    }
     if (diskMeta.unhealthyDiskCount !== undefined) {
       host.unhealthyDiskCount = diskMeta.unhealthyDiskCount;
       // The host is drawn with a disk warning, so it must be counted, coloured
@@ -2446,10 +2496,13 @@ export function buildInfrastructureMapModel(
     const hostAttention = collectResourceAttention(
       draft.resource,
       host.health,
-      activeAlerts,
+      alertsFor,
       host.pools,
     );
-    if (hostAttention.hasActiveAlert) host.hasActiveAlert = true;
+    if (hostAttention.alertSummary) {
+      host.hasActiveAlert = true;
+      host.alertSummary = hostAttention.alertSummary;
+    }
     if (hostAttention.hasCollectionError) host.hasCollectionError = true;
     if (hostAttention.attentionReasons) host.attentionReasons = hostAttention.attentionReasons;
     if (hostAttention.attentionPill) host.attentionPill = hostAttention.attentionPill;
@@ -2863,6 +2916,10 @@ export function anonymizeInfrastructureMapModel(
     return {
       ...host,
       ...anonymizeAttentionSummary(host.health, attentionReasons, attentionPill),
+      // A redacted host has at most one generic reason for all alerts.
+      ...(host.alertSummary
+        ? { alertSummary: { count: host.alertSummary.count, reasonCount: 1 } }
+        : {}),
       ...(host.gpuSummary
         ? { gpuSummary: /^\d+×\s+GPU$/i.test(host.gpuSummary) ? host.gpuSummary : 'GPU' }
         : {}),
@@ -2878,6 +2935,7 @@ export function anonymizeInfrastructureMapModel(
 
   return {
     ...model,
+    namesHidden: true,
     // A route's hostnames, estate-specific volume names, and a gateway's
     // address identify the estate. The connections and the counts stay: they
     // are the shape of it, not its names.

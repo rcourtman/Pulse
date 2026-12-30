@@ -81,12 +81,6 @@ type PortalEnvironment struct {
 	ProviderHostedMode   bool
 }
 
-// DefaultPortalEnvironment matches the historical behavior: Pulse-hosted
-// cloud with a working transactional email provider.
-func DefaultPortalEnvironment(signupPath string) PortalEnvironment {
-	return PortalEnvironment{SignupPath: signupPath, EmailSignInAvailable: true}
-}
-
 type BootstrapData struct {
 	Authenticated           bool               `json:"authenticated"`
 	Email                   string             `json:"email"`
@@ -113,10 +107,6 @@ func MarshalBootstrapJSON(data BootstrapData) (template.JS, error) {
 		return "", err
 	}
 	return template.JS(payload), nil
-}
-
-func BuildBootstrapDataWithSignupPath(authenticated bool, email string, accounts []portalPageAccount, hasSelfHostedCommercial bool, signupPath string) BootstrapData {
-	return BuildBootstrapDataWithEnvironment(authenticated, email, accounts, hasSelfHostedCommercial, DefaultPortalEnvironment(signupPath))
 }
 
 func BuildBootstrapDataWithEnvironment(authenticated bool, email string, accounts []portalPageAccount, hasSelfHostedCommercial bool, env PortalEnvironment) BootstrapData {
@@ -244,18 +234,6 @@ func defaultSetupTemplatesForAccount(account portalPageAccount) []BootstrapSetup
 	}
 }
 
-func BuildBootstrapData(authenticated bool, email string, accounts []portalPageAccount, hasSelfHostedCommercial bool) BootstrapData {
-	return BuildBootstrapDataWithSignupPath(authenticated, email, accounts, hasSelfHostedCommercial, PortalSignupPath)
-}
-
-func BuildAnonymousBootstrapDataWithSignupPath(signupPath string) BootstrapData {
-	return BuildBootstrapDataWithSignupPath(false, "", nil, false, signupPath)
-}
-
 func BuildAnonymousBootstrapDataWithEnvironment(env PortalEnvironment) BootstrapData {
 	return BuildBootstrapDataWithEnvironment(false, "", nil, false, env)
-}
-
-func BuildAnonymousBootstrapData() BootstrapData {
-	return BuildAnonymousBootstrapDataWithSignupPath(PortalSignupPath)
 }

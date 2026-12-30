@@ -1,3 +1,4 @@
+import { HelpNote } from '@/components/shared/HelpNote';
 import { Component, Show, Accessor, Setter } from 'solid-js';
 import SettingsPanel from '@/components/shared/SettingsPanel';
 import { Button } from '@/components/shared/Button';
@@ -8,6 +9,8 @@ import { FilterButtonGroup, type FilterOption } from '@/components/shared/Filter
 import type { TelemetryPreviewResponse } from '@/api/settings';
 import { DockerRuntimeSettingsCard } from './DockerRuntimeSettingsCard';
 import { GuestDockerDiscoverySettingsCard } from './GuestDockerDiscoverySettingsCard';
+import { createBoundedIntegerInputHandlers } from './boundedIntegerInput';
+import { ExtrasSettingsCard } from '@/features/firstSystem/ExtrasSettingsCard';
 import { BrandingSettingsCard } from './BrandingSettingsCard';
 import type { ReportBrandSettings } from '@/types/config';
 import Sun from 'lucide-solid/icons/sun';
@@ -113,6 +116,18 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
     props.setPVEPollingInterval(value === 'custom' ? props.pvePollingCustomSeconds() : value);
     props.setHasUnsavedChanges(true);
   };
+
+  const customPollingInput = createBoundedIntegerInputHandlers({
+    min: PVE_POLLING_MIN_SECONDS,
+    max: PVE_POLLING_MAX_SECONDS,
+    current: () => props.pvePollingCustomSeconds(),
+    commit: (seconds) => {
+      if (props.pvePollingEnvLocked() || !sessionCanReadSystemSettings()) return;
+      props.setPVEPollingCustomSeconds(seconds);
+      props.setPVEPollingInterval(seconds);
+      props.setHasUnsavedChanges(true);
+    },
+  });
 
   return (
     <div class="space-y-3 sm:space-y-6">
@@ -242,6 +257,8 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
         </div>
       </SettingsPanel>
 
+      <ExtrasSettingsCard />
+
       <Show when={sessionCanReadSystemSettings()}>
         {/* Usage Data + Privacy Card */}
         <SettingsPanel
@@ -262,19 +279,16 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
                     <EnvironmentLockBadge envVar={props.telemetryLockEnvVar()} />
                   </Show>
                 </div>
-                <p class="hidden text-xs leading-relaxed text-muted sm:block">
-                  {t('settings.general.telemetry.description')}{' '}
+                <HelpNote
+                  class="text-xs leading-relaxed text-muted"
+                  title={t('settings.general.telemetry.title')}
+                  more={t('settings.general.telemetry.description')}
+                >
+                  {t('settings.general.telemetry.summary')}{' '}
                   <ExternalTextLink href={PRIVACY_DOC_URL} variant="muted">
                     {t('settings.general.telemetry.fullDetails')}
                   </ExternalTextLink>
-                </p>
-                <ExternalTextLink
-                  href={PRIVACY_DOC_URL}
-                  variant="muted"
-                  class="text-[11px] sm:hidden"
-                >
-                  {t('settings.general.telemetry.fullDetails')}
-                </ExternalTextLink>
+                </HelpNote>
               </div>
               <Toggle
                 checked={props.telemetryEnabled()}
@@ -407,20 +421,8 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
                     value={props.pvePollingCustomSeconds()}
                     class="w-full sm:w-32 min-h-10 rounded-md border border-border px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:focus:ring-blue-400 shadow-xs"
                     disabled={props.pvePollingEnvLocked() || !sessionCanReadSystemSettings()}
-                    onInput={(e) => {
-                      if (props.pvePollingEnvLocked() || !sessionCanReadSystemSettings()) return;
-                      const parsed = Math.floor(Number(e.currentTarget.value));
-                      if (Number.isNaN(parsed)) {
-                        return;
-                      }
-                      const clamped = Math.min(
-                        PVE_POLLING_MAX_SECONDS,
-                        Math.max(PVE_POLLING_MIN_SECONDS, parsed),
-                      );
-                      props.setPVEPollingCustomSeconds(clamped);
-                      props.setPVEPollingInterval(clamped);
-                      props.setHasUnsavedChanges(true);
-                    }}
+                    onInput={customPollingInput.onInput}
+                    onChange={customPollingInput.onChange}
                   />
                 </div>
               </Show>

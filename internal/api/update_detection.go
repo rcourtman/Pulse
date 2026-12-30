@@ -23,11 +23,6 @@ type UpdateDetectionHandlers struct {
 	tenant func(context.Context) (*monitoring.Monitor, unifiedresources.ReadState)
 }
 
-// NewUpdateDetectionHandlers creates handlers bound to one monitor.
-func NewUpdateDetectionHandlers(monitor *monitoring.Monitor, readState unifiedresources.ReadState) *UpdateDetectionHandlers {
-	return &UpdateDetectionHandlers{monitor: monitor, readState: readState}
-}
-
 // NewTenantUpdateDetectionHandlers creates handlers that resolve the monitor
 // and read state of each request's organization.
 func NewTenantUpdateDetectionHandlers(resolve func(context.Context) (*monitoring.Monitor, unifiedresources.ReadState)) *UpdateDetectionHandlers {

@@ -1,4 +1,4 @@
-import { Show, createSignal } from 'solid-js';
+import { Show, createEffect, createSignal, on } from 'solid-js';
 
 import { Card } from '@/components/shared/Card';
 import Toggle from '@/components/shared/Toggle';
@@ -18,6 +18,19 @@ export function ThresholdsTableDockerUpdateAlertsSection(props: ThresholdsTableS
   );
   const [clampNotice, setClampNotice] = createSignal('');
   const clampNoticeId = `${state.dockerUpdateDelayInputId}-notice`;
+  let applyingLocalInput = false;
+
+  createEffect(
+    on(
+      () => tableProps.dockerDefaults.updateAlertDelayHours,
+      (delay, previous) => {
+        if (delay === previous) return;
+        if (delay > 0) setLastDelayHours(delay);
+        if (!applyingLocalInput) setClampNotice('');
+      },
+      { defer: true },
+    ),
+  );
 
   return (
     <Card padding="md" tone="card" class="mb-6">
@@ -94,11 +107,16 @@ export function ThresholdsTableDockerUpdateAlertsSection(props: ThresholdsTableS
                   setClampNotice('');
                 }
                 setLastDelayHours(normalized);
-                tableProps.setDockerDefaults((prev) => ({
-                  ...prev,
-                  updateAlertDelayHours: normalized,
-                }));
-                tableProps.setHasUnsavedChanges(true);
+                applyingLocalInput = true;
+                try {
+                  tableProps.setDockerDefaults((prev) => ({
+                    ...prev,
+                    updateAlertDelayHours: normalized,
+                  }));
+                  tableProps.setHasUnsavedChanges(true);
+                } finally {
+                  applyingLocalInput = false;
+                }
               }}
               onBlur={(event) => {
                 event.currentTarget.value = String(tableProps.dockerDefaults.updateAlertDelayHours);

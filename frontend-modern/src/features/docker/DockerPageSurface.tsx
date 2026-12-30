@@ -1,5 +1,5 @@
 import { useLocation, useSearchParams } from '@solidjs/router';
-import { Show, lazy, createEffect, createMemo, createSignal } from 'solid-js';
+import { Show, Suspense, lazy, createEffect, createMemo, createSignal } from 'solid-js';
 import BoxIcon from 'lucide-solid/icons/box';
 import { ButtonLink } from '@/components/shared/Button';
 import { PatrolWatchStrip } from '@/features/patrol/PatrolWatchStrip';
@@ -18,7 +18,7 @@ import { filterChipStatusDot } from '@/components/shared/FilterBar';
 import { DockerAlertsTable } from './DockerAlertsTable';
 import { DockerConfigsTable } from './DockerConfigsTable';
 import { DockerContainersTable } from './DockerContainersTable';
-import { DockerHostsTable } from './DockerHostsTable';
+import { DockerHostsStaleBanner, DockerHostsTable } from './DockerHostsTable';
 import { createDockerHistoryLens } from './dockerRowHistoryLens';
 import { useDockerStorageFilter } from './DockerNativeTableShared';
 import { DockerImagesTable } from './DockerImagesTable';
@@ -52,6 +52,7 @@ import {
   collectOutdatedAgentHosts,
   formatAgentVersionDisplay,
 } from '@/features/platformPage/agentVersion';
+import { PlatformNoticeStack } from '@/features/platformPage/PlatformNoticeStack';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
 import {
   PlatformHostScopedTableTitle,
@@ -66,12 +67,16 @@ import {
   buildInfrastructureOnboardingPath,
 } from '@/components/Settings/infrastructureWorkspaceModel';
 import { DOCKER_QUERY_PARAMS, buildStandalonePath } from '@/routing/resourceLinks';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { isPulseAgentPlatformResource } from '@/utils/agentResources';
 import type { Resource } from '@/types/resource';
 import { buildPlatformResourceSearchSuggestions } from '@/features/platformPage/platformSearchSuggestions';
 
-const DOCKER_RESOURCE_QUERY_BY_TAB: Record<Exclude<DockerPageTabId, 'applications'>, string> = {
+const DOCKER_RESOURCE_QUERY_BY_TAB: Record<
+  Exclude<DockerPageTabId, 'applications' | 'updates'>,
+  string
+> = {
   overview: 'type=agent,docker-host,vm,system-container,app-container&source=docker',
   images: 'type=agent,docker-host,vm,system-container,app-container,docker-image&source=docker',
   storage: 'type=agent,docker-host,vm,system-container,docker-volume&source=docker',
@@ -87,6 +92,8 @@ const dockerIcon = () => <DockerIcon class="h-6 w-6 text-slate-400" />;
 const DockerApplications = lazy(() =>
   import('./DockerApplications').then((module) => ({ default: module.DockerApplications })),
 );
+
+const SoftwareUpdates = lazy(() => import('@/pages/SoftwareUpdates'));
 
 export function DockerPageSurface() {
   const location = useLocation();
@@ -104,18 +111,22 @@ export function DockerPageSurface() {
       ? getDockerPageTabSpecs(navigationModel(), facets.byType)
       : navigationResources().length > 0
         ? getDockerPageTabSpecs(navigationModel())
-        : DOCKER_TAB_SPECS;
+        : DOCKER_TAB_SPECS.filter(
+            (tab) => tab.id !== 'updates' || isFeatureAvailable('softwareUpdates'),
+          );
   });
   const activeTab = createMemo<DockerPageTabId>(() =>
     tabs().some((tab) => tab.id === requestedTab()) ? requestedTab() : 'overview',
   );
   const shouldHydrateTab = (tab: DockerPageTabId) => activeTab() === tab;
+  // These sections are drawn from the hosts and containers Overview reads.
+  const usesOverviewResources = () => ['overview', 'applications', 'updates'].includes(activeTab());
   const overviewResources = useUnifiedResources({
     query: DOCKER_RESOURCE_QUERY_BY_TAB.overview,
     cacheKey: 'docker-overview',
     initialHydration: 'prefer-ws-then-rest',
-    enabled: () => shouldHydrateTab('overview') || shouldHydrateTab('applications'),
-    realtimeEnabled: () => shouldHydrateTab('overview') || shouldHydrateTab('applications'),
+    enabled: usesOverviewResources,
+    realtimeEnabled: usesOverviewResources,
   });
   const imageResources = useUnifiedResources({
     query: DOCKER_RESOURCE_QUERY_BY_TAB.images,
@@ -252,13 +263,23 @@ export function DockerPageSurface() {
               }
             >
               <DockerIdentityConflictNotice hosts={identityConflictHosts()} />
-              <PlatformOutdatedAgentNotice
-                hosts={outdatedAgentHosts()}
-                targetVersion={serverVersionDisplay()}
-                missingLabel="images, networks, storage, and Swarm details"
-                actionHref={outdatedAgentUpdatePath()}
-                actionLabel="Open agent upgrade commands"
-              />
+              <PlatformNoticeStack>
+                <PlatformOutdatedAgentNotice
+                  hosts={outdatedAgentHosts()}
+                  targetVersion={serverVersionDisplay()}
+                  missingLabel="images, networks, storage, and Swarm details"
+                  actionHref={outdatedAgentUpdatePath()}
+                  actionLabel="Open agent upgrade commands"
+                />
+                <Show when={activeTab() === 'overview'}>
+                  <DockerHostsStaleBanner hosts={model().hosts} />
+                  <PatrolWatchStrip
+                    resourceIds={[...model().hosts, ...model().containers].map(
+                      (resource) => resource.id,
+                    )}
+                  />
+                </Show>
+              </PlatformNoticeStack>
               <Show when={activeTab() === 'overview'}>
                 <DockerPortChecksNotice
                   containerSignature={containerSignature()}
@@ -274,6 +295,11 @@ export function DockerPageSurface() {
                     onLifecycleActionSettled={refreshDockerResources}
                   />
                 </div>
+              </Show>
+              <Show when={activeTab() === 'updates'}>
+                <Suspense>
+                  <SoftwareUpdates page="docker" />
+                </Suspense>
               </Show>
               <Show when={activeTab() === 'applications'}>
                 <DockerApplications
@@ -552,9 +578,6 @@ function DockerOverview(props: {
 
   return (
     <div class="space-y-4">
-      <PatrolWatchStrip
-        resourceIds={[...props.hosts, ...props.containers].map((resource) => resource.id)}
-      />
       <DockerHostsTable
         resources={props.hosts}
         sourceCount={props.hostSourceCount}
@@ -569,6 +592,7 @@ function DockerOverview(props: {
           </Show>
         }
         showToolbar={false}
+        showStaleBanner={false}
         historyLens={historyLens}
         containerScope={{
           sectionId: DOCKER_CONTAINERS_SECTION_ID,

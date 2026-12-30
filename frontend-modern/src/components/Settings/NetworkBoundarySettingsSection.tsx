@@ -1,5 +1,6 @@
+import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
+import { HelpNote, helpNoteDescribedBy } from '@/components/shared/HelpNote';
 import { Component, Show } from 'solid-js';
-import { Card } from '@/components/shared/Card';
 import type { NetworkBoundarySettingsSectionProps } from './networkSettingsModel';
 
 interface EnvironmentOverrideAlertProps {
@@ -30,7 +31,7 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
   props,
 ) => {
   return (
-    <>
+    <div class="divide-y divide-border">
       <section class="p-4 sm:p-6 space-y-4">
         <h4 class="flex items-center gap-2 text-sm font-medium text-base-content">
           <svg
@@ -50,11 +51,20 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
           <label for="pulse-public-url" class="text-sm font-medium text-base-content">
             Pulse URL for Alerts and Agent Commands
           </label>
-          <p class="text-xs text-muted">
-            Where email alert links and copied agent install/update commands point back to Pulse.
-            Set this to the URL you actually use to reach Pulse, such as an HTTPS domain behind a
-            reverse proxy. Required for Docker deployments with custom ports.
-          </p>
+          <HelpNote
+            class="text-xs text-muted"
+            title="Pulse URL"
+            more={
+              <>
+                Where email alert links and copied agent install/update commands point back to
+                Pulse. If you access Pulse at <code>https://pulse.example.com</code>, enter that
+                URL. When this is empty, Pulse works it out from each request, which may not be
+                right with Docker port mappings.
+              </>
+            }
+          >
+            The address you use to reach Pulse. Required for Docker with custom ports.
+          </HelpNote>
           <div class="relative">
             <input
               id="pulse-public-url"
@@ -81,11 +91,6 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
               />
             </Show>
           </div>
-          <p class="text-xs text-muted mt-1">
-            Example: If you access Pulse at <code>https://pulse.example.com</code>, enter that URL
-            here. Leave empty to auto-detect from each request (may not work correctly with Docker
-            port mappings).
-          </p>
         </div>
       </section>
 
@@ -108,21 +113,28 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
           <label for="cors-allowed-origins" class="text-sm font-medium text-base-content">
             CORS Allowed Origins
           </label>
-          <p id="cors-origin-help" class="text-xs text-muted">
-            A same-origin reverse proxy needs no CORS exception. For a separate browser app, allow
-            only its exact trusted origin (scheme, host and port), without a path or trailing slash.
-            Separate origins with commas.
-          </p>
-          <p id="cors-origin-limits" class="text-xs text-muted">
-            Empty grants no cross-origin browser permission. * allows any origin without
-            credentialed browser access. It is not a login or proxy repair. CORS does not replace
-            authentication, CSRF protection or TLS.
-          </p>
+          <HelpNote
+            id="cors-origin-help"
+            class="text-xs text-muted"
+            title="CORS Allowed Origins"
+            more={
+              <>
+                For a separate browser app, allow only its exact trusted origin (scheme, host and
+                port), without a path or trailing slash. Separate origins with commas. Empty grants
+                no cross-origin browser permission. * allows any origin without credentialed browser
+                access. It is not a login or proxy repair. CORS does not replace authentication,
+                CSRF protection or TLS.
+              </>
+            }
+          >
+            A same-origin reverse proxy needs no CORS exception. List only origins you trust: *
+            allows any.
+          </HelpNote>
           <div class="relative">
             <input
               id="cors-allowed-origins"
               type="text"
-              aria-describedby="cors-origin-help cors-origin-limits"
+              aria-describedby={helpNoteDescribedBy('cors-origin-help')}
               value={props.allowedOrigins()}
               onInput={(e) => {
                 if (!props.envOverrides().allowedOrigins) {
@@ -233,11 +245,19 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
             <label for="webhook-private-cidrs" class="text-sm font-medium text-base-content">
               Allowed Private IP Ranges for Webhooks
             </label>
-            <p class="text-xs text-muted mb-2">
-              By default, webhooks to private IP addresses are blocked for security. Enter trusted
-              CIDR ranges to allow webhooks to internal services (leave empty to block all private
-              IPs).
-            </p>
+            <HelpNote
+              class="mb-2 text-xs text-muted"
+              title="Private IP ranges"
+              more={
+                <>
+                  Enter trusted CIDR ranges to allow webhooks to internal services. For example,{' '}
+                  <code>192.168.1.0/24,10.0.0.0/8</code> allows both of those networks. Localhost
+                  and cloud metadata services stay blocked.
+                </>
+              }
+            >
+              Webhooks to private addresses are blocked unless you list them here.
+            </HelpNote>
             <input
               id="webhook-private-cidrs"
               type="text"
@@ -249,38 +269,28 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
               placeholder="192.168.1.0/24, 10.0.0.0/8"
               class="w-full min-h-10 sm:min-h-10 px-3 py-2.5 text-sm border rounded-md border-border bg-surface"
             />
-            <p class="text-xs text-muted mt-1">
-              Example: <code>192.168.1.0/24,10.0.0.0/8</code> allows webhooks to these private
-              networks. Localhost and cloud metadata services remain blocked.
-            </p>
           </div>
         </div>
       </section>
 
-      <div class="p-4 sm:p-6">
-        <Card
-          tone="warning"
-          padding="sm"
-          border={false}
-          class="border border-amber-200 dark:border-amber-800"
-        >
-          <p class="text-xs text-amber-800 dark:text-amber-200 mb-2">
-            <strong>Port Configuration:</strong> Use{' '}
-            <code class="font-mono bg-amber-100 dark:bg-amber-800 px-1 rounded-sm">
-              systemctl edit pulse
-            </code>
-          </p>
-          <p class="text-xs text-amber-700 dark:text-amber-300 font-mono">
-            [Service]
-            <br />
-            Environment="FRONTEND_PORT=8080"
-            <br />
-            <span class="text-xs text-amber-600 dark:text-amber-400">
-              Then restart: sudo systemctl restart pulse
-            </span>
-          </p>
-        </Card>
-      </div>
-    </>
+      <details class="group p-4 text-xs text-muted sm:p-6">
+        <summary class="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-sm text-sm font-medium text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-6 [&::-webkit-details-marker]:hidden">
+          Change the port Pulse runs on
+          <ChevronRightIcon
+            class="h-4 w-4 shrink-0 transition-transform group-open:rotate-90"
+            aria-hidden="true"
+          />
+        </summary>
+        <p class="mt-2">
+          Run <code class="font-mono">systemctl edit pulse</code> and add:
+        </p>
+        <pre class="mt-1 overflow-x-auto rounded-md border border-border bg-surface-alt p-3 font-mono text-base-content">
+          {'[Service]\nEnvironment="FRONTEND_PORT=8080"'}
+        </pre>
+        <p class="mt-2">
+          Then restart: <code class="font-mono">sudo systemctl restart pulse</code>
+        </p>
+      </details>
+    </div>
   );
 };

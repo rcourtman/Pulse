@@ -314,7 +314,8 @@ func TestFlappingMetricKeepsEvaluatingDuringDeliveryPause(t *testing.T) {
 			}
 			events := queryAlertEvents(t, rig.m, eventlog.Filter{Types: []string{eventlog.TypeNotificationSuppressed}})
 			if len(events) != 1 || events[0].Reason != AlertDeliveryReasonFlapping ||
-				!strings.Contains(events[0].Message, "changed state several times") {
+				!strings.Contains(events[0].Message, "alert kept coming back") ||
+				!strings.Contains(events[0].Message, "Check Alerts Overview") {
 				t.Errorf("want the reason for the pause in delivery history, got %+v", events)
 			}
 			rig.poll(98)

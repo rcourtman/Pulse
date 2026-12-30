@@ -4,13 +4,7 @@ import { formHelpText, formField, labelClass } from '@/components/shared/Form';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import { Toggle } from '@/components/shared/Toggle';
 import {
-  ALERT_CONFIG_GROUPING_BY_GUEST,
-  ALERT_CONFIG_GROUPING_BY_NODE,
-  ALERT_CONFIG_GROUPING_DESCRIPTION,
-  ALERT_CONFIG_GROUPING_STRATEGY_LABEL,
-  ALERT_CONFIG_GROUPING_TITLE,
   ALERT_CONFIG_GROUPING_WINDOW_HELP,
-  ALERT_CONFIG_GROUPING_WINDOW_LABEL,
   getAlertConfigGroupingWindowBadge,
   getAlertConfigGroupingWindowValueText,
   getAlertConfigToggleStatusLabel,
@@ -40,8 +34,8 @@ export function AlertGroupingSection(props: AlertGroupingSectionProps) {
   return (
     <SettingsPanel
       titleId={fieldIds.title}
-      title={ALERT_CONFIG_GROUPING_TITLE}
-      description={ALERT_CONFIG_GROUPING_DESCRIPTION}
+      title="Smart grouping"
+      description="Bundle similar alerts together."
       action={
         <Toggle
           checked={props.grouping.enabled}
@@ -55,14 +49,13 @@ export function AlertGroupingSection(props: AlertGroupingSectionProps) {
           }
         />
       }
-      class="space-y-4"
       noPadding={!props.grouping.enabled}
     >
       <Show when={props.grouping.enabled}>
         <div class="space-y-4">
           <div class={formField}>
             <label for={fieldIds.window} class={labelClass('text-xs uppercase tracking-[0.08em]')}>
-              {ALERT_CONFIG_GROUPING_WINDOW_LABEL}
+              Grouping window
             </label>
             <div class="flex items-center gap-3">
               <input
@@ -85,7 +78,7 @@ export function AlertGroupingSection(props: AlertGroupingSectionProps) {
 
           <div>
             <span class={`${labelClass('text-xs uppercase tracking-[0.08em]')} mb-2 block`}>
-              {ALERT_CONFIG_GROUPING_STRATEGY_LABEL}
+              Grouping strategy
             </span>
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label class={getAlertGroupingCardClass(props.grouping.byNode ?? false)}>
@@ -109,9 +102,7 @@ export function AlertGroupingSection(props: AlertGroupingSectionProps) {
                     </svg>
                   </Show>
                 </div>
-                <span class="text-sm font-medium text-base-content">
-                  {ALERT_CONFIG_GROUPING_BY_NODE}
-                </span>
+                <span class="text-sm font-medium text-base-content">By node</span>
               </label>
 
               <label class={getAlertGroupingCardClass(props.grouping.byGuest ?? false)}>
@@ -135,9 +126,7 @@ export function AlertGroupingSection(props: AlertGroupingSectionProps) {
                     </svg>
                   </Show>
                 </div>
-                <span class="text-sm font-medium text-base-content">
-                  {ALERT_CONFIG_GROUPING_BY_GUEST}
-                </span>
+                <span class="text-sm font-medium text-base-content">By workload</span>
               </label>
             </div>
           </div>

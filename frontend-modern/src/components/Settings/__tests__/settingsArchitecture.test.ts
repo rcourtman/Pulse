@@ -11,11 +11,13 @@ import {
   isChatGPTSignInOffered,
 } from '@/components/Settings/aiSettingsModel';
 import type { AISettings } from '@/types/ai';
+import { isFirstSetting } from '@/features/firstSystem/shortSettings';
 import { SETTINGS_NAV_GROUPS } from '../settingsNavCatalog';
 import { deriveTabFromPath, settingsTabPath } from '../settingsNavigationModel';
 import { SETTINGS_PANEL_REGISTRY_LOADERS } from '../settingsPanelRegistryLoaders';
 import settingsSource from '../Settings.tsx?raw';
 import { EN_MESSAGES } from '@/i18n/messages';
+import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import aiSettingsSource from '../AISettings.tsx?raw';
 import aiModelSelectionSectionSource from '../AIModelSelectionSection.tsx?raw';
 import aiProviderConfigurationSectionSource from '../AIProviderConfigurationSection.tsx?raw';
@@ -209,6 +211,10 @@ describe('settings architecture guardrails', () => {
     expect(generalSettingsPanelSource).not.toContain('api_tokens');
   });
 
+  it('keeps the list of extra pages in General, where every one can be added later', () => {
+    expect(generalSettingsPanelSource).toContain('<ExtrasSettingsCard />');
+  });
+
   it('reveals Patrol entry points after AI settings saves without a page reload', () => {
     // Every successful AI settings save path must re-derive the session
     // assistantEnabled capability so the Patrol tab and alert Investigate
@@ -335,6 +341,14 @@ describe('settings architecture guardrails', () => {
       ssoProviderPresentationSource.indexOf('export function getSSOAdminAccessNotice'),
     );
     expect(notice).toContain('unless another role gives them that access');
+  });
+
+  it('grants the manual Backup Server user and token both read-only roles', () => {
+    const guide = nodeModalSetupGuideSectionSource.replace(/\s+/g, ' ');
+    for (const grant of ['acl update / Audit', 'acl update /remote RemoteAudit']) {
+      expect(guide).toContain(`${grant} --auth-id pulse-monitor@pbs'`);
+      expect(guide).toContain(`${grant} --auth-id 'pulse-monitor@pbs!pulse-token'"`);
+    }
   });
 
   it('offers less storage access on every Proxmox VE setup path without choosing it', () => {
@@ -687,5 +701,28 @@ describe('User Access reader projection', () => {
     // Turning off and deleting share one rule and one notice.
     expect(ssoProvidersStateSource).toContain('const isLastSignInOption =');
     expect(ssoProvidersPanelSource.match(/<LastSignInOptionNotice \/>/g)).toHaveLength(2);
+  });
+
+  it('gives a simple start a short menu of pages that exist', () => {
+    // A renamed page would otherwise drop out of the short menu unnoticed.
+    const first = SETTINGS_NAV_GROUPS.flatMap((group) => group.items)
+      .map((item) => item.id)
+      .filter(isFirstSetting);
+    expect(first.sort()).toEqual([
+      'infrastructure-systems',
+      'security-auth',
+      'support-diagnostics',
+      'system-general',
+      'system-updates',
+    ]);
+  });
+
+  it('hides a repeated panel title from the page but not from screen readers', () => {
+    render(() =>
+      createComponent(SettingsPanel, { title: 'Recovery', hideTitle: true, children: 'Body' }),
+    );
+    const heading = screen.getByRole('heading', { name: 'Recovery' });
+    expect(heading.closest('.sr-only')).not.toBeNull();
+    expect(screen.getByText('Body').closest('.sr-only')).toBeNull();
   });
 });

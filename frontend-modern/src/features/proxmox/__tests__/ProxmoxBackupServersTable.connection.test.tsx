@@ -1,16 +1,29 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { LazyResourceDetailDrawer } from '@/components/Infrastructure/LazyResourceDetailDrawer';
+import { StatusDot } from '@/components/shared/StatusDot';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
-import type { StatusIndicatorVariant } from '@/utils/status';
+import type { StatusIndicator, StatusIndicatorVariant } from '@/utils/status';
 import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
 import { canonicalizeRealtimeResource } from '@/utils/resourceStateAdapters';
 import { buildBackupServerRows, ProxmoxBackupServersTable } from '../ProxmoxBackupServersTable';
 
 vi.mock('@/components/Infrastructure/ResourceDetailDrawer', () => ({
-  ResourceDetailDrawer: () => <div>Server details</div>,
+  ResourceDetailDrawer: (props: { statusIndicator?: StatusIndicator }) => (
+    <section aria-label="Server details">
+      <StatusDot
+        variant={props.statusIndicator?.variant}
+        ariaLabel={props.statusIndicator?.label}
+      />
+    </section>
+  ),
 }));
+
+beforeAll(async () => {
+  await LazyResourceDetailDrawer.preload();
+});
 
 afterEach(cleanup);
 
@@ -51,6 +64,11 @@ const usedCell = (container: HTMLElement) => {
 
 const connection = (container: HTMLElement) =>
   within(container.querySelector('[data-backup-server-group]') as HTMLElement).getByRole('img');
+
+const openServerStatus = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Show server' }));
+  return within(screen.getByRole('region', { name: 'Server details' })).getByRole('img');
+};
 
 const toneClass: Record<StatusIndicatorVariant, string> = {
   success: 'bg-emerald-500',
@@ -147,6 +165,7 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
     try {
       const resource = server('healthy', 'warning');
       resource.pbs!.datastores![0].used = 400;
+      resource.pbs!.datastores![0].available = 600;
       const [snapshot, setSnapshot] = createSignal(withReadings(resource, 'online', 'stale'));
       const { container } = render(() => (
         <ProxmoxBackupServersTable
@@ -367,6 +386,7 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
   it('qualifies collection-errored PBS sources with age and error instead of rendering false green', async () => {
     const base = server('healthy', 'online');
     base.pbs!.datastores![0].used = 400;
+    base.pbs!.datastores![0].available = 600;
     base.pbs!.jobHealthEvidence = [
       {
         id: 'verify-production',
@@ -416,13 +436,33 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
       expect(selected).toHaveTextContent(
         'The last PBS collection failed. Last PBS reading: 14m ago. Capacity, forecasts and jobs are last reported values. Last error: HTTP 503 Service Unavailable.',
       );
+      const serverStatus = openServerStatus();
+      expect(serverStatus).toHaveAccessibleName(
+        'PBS collection failed · 14m · Last status: Healthy',
+      );
 
       await vi.advanceTimersByTimeAsync(RELATIVE_TIME_TICK_MS * 2);
       expect(screen.getByText('PBS collection failed · 15m')).toBeVisible();
       expect(selected).toHaveTextContent('Last PBS reading: 15m ago.');
+      expect(serverStatus).toHaveAccessibleName(
+        'PBS collection failed · 15m · Last status: Healthy',
+      );
+
+      setSnapshot(
+        transport(
+          { ...base, sourceStatus: { pbs: { status: 'error', lastSeen: '0001-01-01T00:00:00Z' } } },
+          true,
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(RELATIVE_TIME_TICK_MS * 2);
+      expect(serverStatus).toHaveAccessibleName('PBS collection failed · Last status: Healthy');
+      expect(selected).not.toHaveTextContent('Last PBS reading');
 
       setSnapshot(withReadings(base, 'online'));
       await vi.advanceTimersByTimeAsync(0);
+      expect(serverStatus).toBeInTheDocument();
+      expect(serverStatus).toHaveAccessibleName('Healthy');
+      expect(serverStatus).toHaveClass(toneClass.success);
       expect(screen.queryByText(/PBS collection failed/)).toBeNull();
       expect(connection(container)).toHaveClass(toneClass.success);
       expect(screen.queryByText('Last report')).toBeNull();
@@ -434,6 +474,7 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
   it('preserves last-reported capacity, forecast, dedup and jobs when connectionHealth is stale', () => {
     const base = server('stale', 'degraded');
     base.pbs!.datastores![0].used = 400;
+    base.pbs!.datastores![0].available = 600;
     base.pbs!.datastores![0].deduplicationFactor = 2.4;
     base.pbs!.jobHealthEvidence = [
       {
@@ -514,14 +555,14 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
     expect(usedCell(container).textContent).toBe('Unavailable');
   });
 
-  it('ticks PBS server header badge, status label, and expanded datastore drawer live from sourceStatus.pbs.lastSeen', async () => {
+  it('keeps the open server, datastore and group labels on the same live PBS reading', async () => {
     vi.useFakeTimers();
     const start = Date.parse('2026-12-05T12:00:00.000Z');
     vi.setSystemTime(start);
     try {
       const resource: Resource = {
         ...server('healthy', 'online'),
-        health: { verdict: 'ok', reasons: [] },
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '9m' }] },
         sourceStatus: {
           pbs: {
             status: 'stale',
@@ -544,6 +585,10 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
       expect(selected).toHaveTextContent(
         'Stale (42m). Capacity, forecasts and jobs are last reported values. Last error: HTTP 503 Service Unavailable.',
       );
+      const serverStatus = openServerStatus();
+      const datastoreStatus = within(selected).getByRole('img');
+      expect(datastoreStatus).toHaveAccessibleName('PBS data stale · 42m · Last status: Healthy');
+      expect(serverStatus).toHaveAccessibleName('PBS data stale · 42m · Last status: Healthy');
 
       await vi.advanceTimersByTimeAsync(RELATIVE_TIME_TICK_MS * 2);
 
@@ -554,6 +599,8 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
       expect(selected).toHaveTextContent(
         'Stale (43m). Capacity, forecasts and jobs are last reported values. Last error: HTTP 503 Service Unavailable.',
       );
+      expect(datastoreStatus).toHaveAccessibleName('PBS data stale · 43m · Last status: Healthy');
+      expect(serverStatus).toHaveAccessibleName('PBS data stale · 43m · Last status: Healthy');
     } finally {
       vi.useRealTimers();
     }

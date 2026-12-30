@@ -521,6 +521,46 @@ func TestBuildConnectedInfrastructure_ResolvesLegacyAgentUpgradePlatform(t *test
 	}
 }
 
+func TestBuildConnectedInfrastructure_HostReportOwnsAgentUpgrade(t *testing.T) {
+	t.Parallel()
+	// A Docker report can still carry the requested agent ID after the
+	// server has assigned a persistent ID to the machine's host reports.
+	identity := unifiedresources.ResourceIdentity{MachineID: "same-machine", Hostnames: []string{"tower"}}
+	host := unifiedresources.Resource{
+		ID: "host", Type: unifiedresources.ResourceTypeAgent, Name: "tower", Identity: identity,
+		Agent: &unifiedresources.AgentData{
+			AgentID: "registered", AgentVersion: "6.11.0", Hostname: "tower",
+			Platform: "windows", CommandsEnabled: true,
+		},
+	}
+	docker := unifiedresources.Resource{
+		ID: "docker", Type: unifiedresources.ResourceTypeAgent, Name: "tower", Identity: identity,
+		Docker: &unifiedresources.DockerData{
+			HostSourceID: "engine", AgentID: "requested", Hostname: "tower", AgentVersion: "6.10.0", IsLegacy: true,
+		},
+	}
+	for _, rows := range [][]unifiedresources.Resource{{docker, host}, {host, docker}} {
+		items := buildConnectedInfrastructure(rows, rows, models.StateSnapshot{})
+		if len(items) != 1 || len(items[0].Surfaces) != 2 {
+			t.Fatalf("expected both reports on one machine, got %+v", items)
+		}
+		item := items[0]
+		if item.ScopeAgentID != "registered" || item.UninstallAgentID != "registered" ||
+			item.Version != "6.11.0" || item.IsOutdatedBinary || !item.CommandsEnabled || item.UpgradePlatform != "windows" {
+			t.Errorf("wrong agent for upgrade after %s appeared first: %+v", rows[0].ID, item)
+		}
+		if item.Surfaces[0].ControlID != "registered" || item.Surfaces[1].ControlID != "engine" {
+			t.Errorf("changed control targets: %+v", item.Surfaces)
+		}
+	}
+	only := []unifiedresources.Resource{docker}
+	items := buildConnectedInfrastructure(only, only, models.StateSnapshot{})
+	if len(items) != 1 || items[0].ScopeAgentID != "requested" || items[0].UninstallAgentID != "" ||
+		items[0].CommandsEnabled || items[0].Version != "6.10.0" || !items[0].IsOutdatedBinary {
+		t.Fatalf("unexpected Docker-only control: %+v", items)
+	}
+}
+
 func TestBuildConnectedInfrastructure_AmbiguousFallbackKeepsEverySurface(t *testing.T) {
 	t.Parallel()
 	resources := []unifiedresources.Resource{

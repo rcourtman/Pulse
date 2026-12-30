@@ -51,11 +51,32 @@ export type CommandPaletteCommandPaths = {
   vmwareNetworksPath: string;
 };
 
+const NAVIGATION_SHORTCUTS = {
+  proxmox: 'g p',
+  docker: 'g d',
+  kubernetes: 'g k',
+  truenas: 'g n',
+  vmware: 'g v',
+  standalone: 'g s',
+  availability: 'g c',
+  alerts: 'g a',
+  patrol: 'g r',
+  settings: 'g t',
+};
+const shortcutKeys = new Set(Object.values(NAVIGATION_SHORTCUTS));
+
+// Only explicit shortcuts are reserved. Keep "gr" and unrelated tags searchable.
+function typedShortcut(query: string) {
+  const keys = query.trim().toLowerCase().replace(/\s+/g, ' ');
+  return shortcutKeys.has(keys) ? keys : undefined;
+}
+
 export function buildCommandPaletteCommands(options: {
   paths: CommandPaletteCommandPaths;
   platformVisibility: PlatformNavigationVisibility;
   // Omitted means visible, for callers that do not gate Patrol.
   patrolVisible?: boolean;
+  patrolShortcutVisible: boolean;
   // Omitted checks feature release availability so held features stay absent in release builds.
   mapAvailable?: boolean;
   // Omitted means visible, for callers that do not restrict Settings access.
@@ -73,7 +94,7 @@ export function buildCommandPaletteCommands(options: {
       id: 'nav-proxmox',
       label: 'Go to Proxmox',
       description: 'Nodes, VMs, containers, storage, and backups',
-      shortcut: 'g p',
+      shortcut: NAVIGATION_SHORTCUTS.proxmox,
       keywords: [
         'proxmox',
         'pve',
@@ -95,7 +116,7 @@ export function buildCommandPaletteCommands(options: {
       id: 'nav-docker',
       label: 'Go to Docker',
       description: 'Hosts, containers, applications, and Swarm services',
-      shortcut: 'g d',
+      shortcut: NAVIGATION_SHORTCUTS.docker,
       keywords: [
         'docker',
         'podman',
@@ -115,15 +136,8 @@ export function buildCommandPaletteCommands(options: {
         id: 'nav-kubernetes',
         label: 'Go to Kubernetes',
         description: 'Clusters, nodes, services, and events',
-        shortcut: 'g k',
-        keywords: [
-          'k8s',
-          'kubernetes',
-          'clusters',
-          'nodes',
-          'deployments',
-          options.paths.kubernetesPath,
-        ],
+        shortcut: NAVIGATION_SHORTCUTS.kubernetes,
+        keywords: ['k8s', 'kubernetes', 'clusters', 'nodes', options.paths.kubernetesPath],
         action: () => options.navigate(options.paths.kubernetesPath),
       },
       {
@@ -137,6 +151,8 @@ export function buildCommandPaletteCommands(options: {
           'deployments',
           'controllers',
           'workloads',
+          'k8s deployments',
+          'kubernetes deployments',
           options.paths.kubernetesWorkloadsPath,
         ],
         action: () => options.navigate(options.paths.kubernetesWorkloadsPath),
@@ -149,7 +165,7 @@ export function buildCommandPaletteCommands(options: {
       id: 'nav-truenas',
       label: 'Go to TrueNAS',
       description: 'Pools, datasets, apps, shares, and protection',
-      shortcut: 'g n',
+      shortcut: NAVIGATION_SHORTCUTS.truenas,
       keywords: ['truenas', 'storage', 'disks', 'apps', options.paths.trueNasPath],
       action: () => options.navigate(options.paths.trueNasPath),
     });
@@ -161,16 +177,8 @@ export function buildCommandPaletteCommands(options: {
         id: 'nav-vmware',
         label: 'Go to vSphere',
         description: 'Hosts, VMs, datastores, and health',
-        shortcut: 'g v',
-        keywords: [
-          'vmware',
-          'vsphere',
-          'esxi',
-          'vms',
-          'datastores',
-          'networks',
-          options.paths.vmwarePath,
-        ],
+        shortcut: NAVIGATION_SHORTCUTS.vmware,
+        keywords: ['vmware', 'vsphere', 'esxi', 'vms', 'datastores', options.paths.vmwarePath],
         action: () => options.navigate(options.paths.vmwarePath),
       },
       {
@@ -183,6 +191,7 @@ export function buildCommandPaletteCommands(options: {
           'esxi',
           'networks',
           'portgroups',
+          'vmware networks',
           options.paths.vmwareNetworksPath,
         ],
         action: () => options.navigate(options.paths.vmwareNetworksPath),
@@ -195,7 +204,7 @@ export function buildCommandPaletteCommands(options: {
       id: 'nav-standalone',
       label: 'Go to Machines',
       description: 'Pulse Agent hosts and standalone virtual machines',
-      shortcut: 'g s',
+      shortcut: NAVIGATION_SHORTCUTS.standalone,
       keywords: [
         'standalone',
         'agents',
@@ -214,16 +223,18 @@ export function buildCommandPaletteCommands(options: {
   const hasAnyPrimaryInfra = PRIMARY_PLATFORM_NAV_IDS.some((id) =>
     primaryPlatformNavigationIsVisible(options.platformVisibility, id),
   );
-  if (
-    primaryPlatformNavigationIsVisible(options.platformVisibility, 'availability') ||
-    (options.settingsVisible !== false && hasAnyPrimaryInfra)
-  ) {
+  const availabilityVisible = primaryPlatformNavigationIsVisible(
+    options.platformVisibility,
+    'availability',
+  );
+  if (availabilityVisible || (options.settingsVisible !== false && hasAnyPrimaryInfra)) {
     const availabilityPath = options.paths.availabilityPath ?? '/availability';
+    const shortcut = NAVIGATION_SHORTCUTS.availability;
     commands.push({
       id: 'nav-availability',
       label: 'Go to Availability',
       description: 'Website, service, device, and TLS certificate checks',
-      shortcut: 'g c',
+      shortcut: availabilityVisible ? shortcut : undefined,
       keywords: [
         'availability',
         'checks',
@@ -239,6 +250,7 @@ export function buildCommandPaletteCommands(options: {
         'certificate',
         'mqtt',
         availabilityPath,
+        shortcut,
       ],
       action: () => options.navigate(availabilityPath),
     });
@@ -248,18 +260,22 @@ export function buildCommandPaletteCommands(options: {
     id: 'nav-alerts',
     label: 'Go to Alerts',
     description: 'Active alerts, thresholds, and notification rules',
-    shortcut: 'g a',
+    shortcut: NAVIGATION_SHORTCUTS.alerts,
     keywords: ['alarms', 'notifications', '/alerts'],
     action: () => options.navigate('/alerts'),
   });
 
   if (options.patrolVisible !== false) {
+    const shortcut = NAVIGATION_SHORTCUTS.patrol;
+    const keywords = ['needs attention', 'patrol', 'findings', 'ai', 'verification', '/patrol'];
     commands.push({
       id: 'nav-patrol',
       label: 'Go to Patrol',
       description: 'Operational attention and recent checks',
-      shortcut: 'g r',
-      keywords: ['needs attention', 'patrol', 'findings', 'ai', 'verification', '/patrol'],
+      // Keep the keys searchable even where the shortcut is inactive.
+      ...(options.patrolShortcutVisible
+        ? { shortcut, keywords }
+        : { keywords: [shortcut, ...keywords] }),
       action: () => options.navigate('/patrol'),
     });
   }
@@ -303,12 +319,13 @@ export function buildCommandPaletteCommands(options: {
     });
   }
 
-  if (options.settingsVisible !== false) {
+  const kioskActive = options.kioskMode ?? isKioskMode();
+  if (options.settingsVisible !== false && !kioskActive) {
     commands.push({
       id: 'nav-settings',
       label: 'Go to Settings',
       description: 'Connections, alerts, appearance, and system settings',
-      shortcut: 'g t',
+      shortcut: NAVIGATION_SHORTCUTS.settings,
       keywords: ['preferences', 'config', '/settings'],
       action: () => options.navigate('/settings'),
     });
@@ -361,7 +378,6 @@ export function buildCommandPaletteCommands(options: {
   );
 
   if (options.settingsVisible !== false) {
-    const kioskActive = options.kioskMode ?? isKioskMode();
     const toggleKiosk = () => {
       if (options.onToggleKioskMode) {
         options.onToggleKioskMode();
@@ -394,6 +410,14 @@ export function filterCommandPaletteCommands(
 ): CommandPaletteModalCommand[] {
   const normalizedQuery = normalizeCommandPaletteQuery(query);
   if (!normalizedQuery) return commands;
+
+  // A typed shortcut names one command. Flattening "g r" also matches "groups".
+  const shortcut = typedShortcut(query);
+  if (shortcut) {
+    return commands.filter(
+      (command) => command.shortcut === shortcut || command.keywords?.includes(shortcut),
+    );
+  }
 
   // Text runs together across words here, so "apt" is also in "map topology".
   const namesIt = (command: CommandPaletteModalCommand) =>
@@ -439,25 +463,27 @@ export function buildCommandPaletteResourceCommands(
   navigate: (path: string) => void,
 ): CommandPaletteModalCommand[] {
   const needle = query.trim().toLowerCase();
-  if (needle.length < 2) return [];
+  if (needle.length < 2 || typedShortcut(needle)) return [];
 
-  return resources
+  const matches = resources
     .flatMap((resource) => {
       const rank = resourceMatchRank(resource, needle);
       return rank === null ? [] : [{ resource, rank, label: resourceDisplayName(resource) }];
     })
-    .sort((left, right) => left.rank - right.rank || left.label.localeCompare(right.label))
-    .flatMap(({ resource, label }) => {
-      const path = buildResourcePagePath({ id: resource.id, resource });
-      if (!path) return [];
-      return [
-        {
-          id: `resource-${resource.id}`,
-          label,
-          description: resourceSuggestionDescription(resource),
-          action: () => navigate(path),
-        },
-      ];
-    })
-    .slice(0, MAX_RESOURCE_MATCHES);
+    .sort((left, right) => left.rank - right.rank || left.label.localeCompare(right.label));
+
+  // Two letters can match thousands. Only the few that are listed get a link.
+  const commands: CommandPaletteModalCommand[] = [];
+  for (const { resource, label } of matches) {
+    if (commands.length === MAX_RESOURCE_MATCHES) break;
+    const path = buildResourcePagePath({ id: resource.id, resource });
+    if (!path) continue;
+    commands.push({
+      id: `resource-${resource.id}`,
+      label,
+      description: resourceSuggestionDescription(resource),
+      action: () => navigate(path),
+    });
+  }
+  return commands;
 }

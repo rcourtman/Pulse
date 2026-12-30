@@ -1,4 +1,15 @@
-import { For, Show, Suspense, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import { requiresSettingsAccess } from '@/utils/settingsRoutes';
+import {
+  ErrorBoundary,
+  For,
+  Show,
+  Suspense,
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  onCleanup,
+} from 'solid-js';
 import type { Component, JSX } from 'solid-js';
 import { A, useLocation, useNavigate } from '@solidjs/router';
 import ArrowLeftIcon from 'lucide-solid/icons/arrow-left';
@@ -52,6 +63,7 @@ import {
   AVAILABILITY_PATH,
   DOCKER_PATH,
   INFRASTRUCTURE_MAP_PATH,
+  START_PATH,
   SUMMARY_PATH,
   KUBERNETES_PATH,
   PROXMOX_PATH,
@@ -76,17 +88,36 @@ import { getActionApprovalBadgePresentation } from '@/features/actions/actionPre
 import { actionInboxStore } from '@/stores/actionInbox';
 import { claimShellTitleOwnership, pageTitle } from '@/stores/pageTitle';
 import { isPro } from '@/stores/licenseCommercial';
-import { runtimeBranding } from '@/stores/systemSettings';
+import { SettingsAPI } from '@/api/settings';
+import {
+  awaitingFirstSystem,
+  runtimeBranding,
+  updateRuntimeDisplayFromResponse,
+} from '@/stores/systemSettings';
 import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
 import type { AppConnectionStatus, OrganizationListIssue } from '@/useAppRuntimeState';
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
 import {
-  EstateHeaderEntry,
   EstateNavEntry,
+  estateSwitcherEntry,
 } from '@/features/infrastructureMap/InfrastructureMapEntry';
+import {
+  FIRST_SYSTEM_SWITCHER_ENTRY,
+  FirstSystemNavEntry,
+} from '@/features/firstSystem/FirstSystemNavEntry';
+import { startsWithFirstSystem } from '@/features/firstSystem/firstSystem';
+import {
+  offersExtras,
+  pageWaitsToBeAdded,
+  pageWasAdded,
+} from '@/features/firstSystem/optionalPages';
 import { PreviewTag } from '@/components/FeatureRelease';
 import { isFeatureAvailable } from '@/utils/featureReleases';
-import PackageSearch from 'lucide-solid/icons/package-search';
+
+// Few installs have an extra to offer, so the rest never download this.
+const NextAddition = lazy(() =>
+  import('@/features/firstSystem/NextAddition').then((m) => ({ default: m.NextAddition })),
+);
 
 const ROOT_PROXMOX_PATH = buildProxmoxPath();
 const ROOT_DOCKER_PATH = buildDockerPath();
@@ -310,14 +341,32 @@ export function AppLayout(props: AppLayoutProps) {
     !props.organizationListIssue() &&
     Boolean(props.proxyAuthInfo()?.username);
 
-  const onSoftwareUpdates = () =>
-    isFeatureAvailable('softwareUpdates') &&
-    location.pathname.replace(/\/+$/, '') === '/software-updates';
-  const hasHeaderLeftSlot = () =>
-    isFeatureAvailable('softwareUpdates') ||
-    (isHostedModeEnabled() && Boolean(getCloudPortalUrl())) ||
-    isFeatureAvailable('infrastructureMap') ||
-    isFeatureAvailable('summary');
+  const hasHeaderLeftSlot = () => isHostedModeEnabled() && Boolean(getCloudPortalUrl());
+
+  // Until there is a system, only the way to add one and what needs somebody show.
+  const firstSystemOnly = createMemo(() => startsWithFirstSystem(props.state().resources) === true);
+
+  // Extras are offered where the systems are, one at a time, and never on a wall display.
+  // An effect decides, because it waits until the home page has finished redirecting.
+  // Mounted any earlier, the offer can miss the build's answer and never show.
+  const [offersNextAddition, setOffersNextAddition] = createSignal(false);
+  createEffect(() => {
+    const onSystemsPage = isPrimaryPlatformNavId(getNavigationActiveTab());
+    const extras = offersExtras();
+    setOffersNextAddition(onSystemsPage && extras && !kioskMode() && !firstSystemOnly());
+  });
+  const showsEstate = () =>
+    !firstSystemOnly() &&
+    (isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap')) &&
+    !pageWaitsToBeAdded('summary');
+
+  // The server ends the wait when it is next asked, so ask once a system has reported.
+  createEffect(() => {
+    if (!awaitingFirstSystem() || (props.state().resources ?? []).length === 0) return;
+    void SettingsAPI.getRuntimeDisplay()
+      .then(updateRuntimeDisplayFromResponse)
+      .catch((error) => logger.debug('Could not end the wait for a first system', error));
+  });
 
   const [headerVisible, setHeaderVisible] = createSignal(true);
   const [primaryRouteMemoryVersion, setPrimaryRouteMemoryVersion] = createSignal(0);
@@ -381,7 +430,9 @@ export function AppLayout(props: AppLayoutProps) {
         ? 'Map'
         : path === SUMMARY_PATH && isFeatureAvailable('summary')
           ? 'Summary'
-          : '';
+          : path === START_PATH && isFeatureAvailable('simpleStart')
+            ? 'Get started'
+            : '';
     const title = pageTitle() || section;
     document.title = title ? `${title} · ${browserBrandName()}` : browserBrandName();
   });
@@ -460,22 +511,8 @@ export function AppLayout(props: AppLayoutProps) {
     // whether or not kiosk is currently on (#1650).
     if (!kioskMode() && hasSettingsAccess()) return;
     const normalizedPath = location.pathname.replace(/\/+$/, '') || '/';
-    const blockedPrefixes = ['/settings', '/patrol'];
-    const isBlocked = blockedPrefixes.some(
-      (prefix) => normalizedPath === prefix || normalizedPath.startsWith(prefix + '/'),
-    );
-
-    const isAlertsPath = normalizedPath === '/alerts' || normalizedPath.startsWith('/alerts/');
-    const isAlertConfigTab =
-      isAlertsPath &&
-      normalizedPath !== '/alerts' &&
-      normalizedPath !== '/alerts/overview' &&
-      normalizedPath !== '/alerts/history' &&
-      !normalizedPath.startsWith('/alerts/overview/') &&
-      !normalizedPath.startsWith('/alerts/history/');
-
     const targetPath = primaryWorkspacePath();
-    if ((isBlocked || isAlertConfigTab) && normalizedPath !== targetPath) {
+    if (requiresSettingsAccess(normalizedPath) && normalizedPath !== targetPath) {
       navigate(targetPath, { replace: true });
     }
   });
@@ -510,7 +547,6 @@ export function AppLayout(props: AppLayoutProps) {
   });
 
   const getActiveTabDesktop = getNavigationActiveTab;
-  const getActiveTabMobile = getNavigationActiveTab;
   const actionApprovalBadge = createMemo(() =>
     getActionApprovalBadgePresentation(actionInboxStore.pendingActionCount),
   );
@@ -620,6 +656,40 @@ export function AppLayout(props: AppLayoutProps) {
   // buttons each tick — dropping taps that land mid-rebuild.
   const primaryTabs = createStableTabList(primaryTabsSource, primaryNavTabEquals);
 
+  // Phones have no tab bar, so the page about everything leads the page switcher.
+  const leadingMobileEntry = () => {
+    if (firstSystemOnly()) return FIRST_SYSTEM_SWITCHER_ENTRY;
+    return showsEstate() ? estateSwitcherEntry() : undefined;
+  };
+  const mobilePrimaryTabs = createStableTabList(
+    createMemo<PrimaryTab[]>(() => {
+      const entry = leadingMobileEntry();
+      if (!entry) return primaryTabs();
+      const { id, label, route, title, icon } = entry;
+      return [
+        {
+          id,
+          label,
+          route,
+          settingsRoute: route,
+          tooltip: title,
+          enabled: true,
+          live: true,
+          icon,
+          alwaysShow: true,
+        },
+        ...primaryTabs(),
+      ];
+    }),
+    primaryNavTabEquals,
+  );
+  const getActiveTabMobile = () => {
+    const entry = leadingMobileEntry();
+    return entry?.paths.includes(location.pathname.replace(/\/+$/, ''))
+      ? entry.id
+      : getNavigationActiveTab();
+  };
+
   const utilityTabsSource = createMemo<UtilityTab[]>(() => {
     const allAlerts = props.state().activeAlerts || [];
     const breakdown = allAlerts.reduce(
@@ -651,7 +721,11 @@ export function AppLayout(props: AppLayoutProps) {
       },
       // Without AI, and with nothing asked of it, Patrol needs no tab (#905). The
       // route itself stays reachable for links and the settings handoff.
-      ...(showsPatrolTab()
+      // A new install leaves it out until somebody adds it or it has found something.
+      ...(hasSettingsAccess() &&
+      (pageWaitsToBeAdded('patrol')
+        ? patrolFindingCount() > 0
+        : showsPatrolTab() || pageWasAdded('patrol'))
         ? [
             {
               id: 'ai' as const,
@@ -681,7 +755,9 @@ export function AppLayout(props: AppLayoutProps) {
       });
     }
 
-    return tabs;
+    return firstSystemOnly()
+      ? tabs.filter((tab) => tab.id === 'settings' || Boolean(tab.count) || Boolean(tab.approvals))
+      : tabs;
   });
 
   const utilityTabs = createStableTabList(utilityTabsSource, utilityNavTabEquals);
@@ -835,26 +911,7 @@ export function AppLayout(props: AppLayoutProps) {
                 </a>
               )}
             </Show>
-            {/* The slot stays so the brand mark remains centered across viewports.
-                Desktop (`lg`+) surfaces Summary and Map in the primary tab bar, while narrower
-                screens keep the header button so mobile bottom nav stays uncluttered. */}
-            <Show when={isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap')}>
-              <div class="lg:hidden">
-                <EstateHeaderEntry />
-              </div>
-            </Show>
-            <Show when={isFeatureAvailable('softwareUpdates')}>
-              <A
-                href="/software-updates"
-                aria-label="Software updates"
-                title="Software updates"
-                aria-current={onSoftwareUpdates() ? 'page' : undefined}
-                class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-base-content hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-blue-500 aria-[current=page]:border-blue-500"
-              >
-                <PackageSearch class="size-4" aria-hidden="true" />
-                <span class="hidden lg:inline">Software updates</span>
-              </A>
-            </Show>
+            {/* The slot stays so the brand mark remains centered across viewports. */}
           </div>
           <div class="flex items-center gap-1.5 sm:col-start-2 sm:col-end-3 sm:flex-initial sm:justify-self-center sm:gap-2">
             <div
@@ -877,17 +934,7 @@ export function AppLayout(props: AppLayoutProps) {
                 </span>
               </Show>
               <Show when={props.versionInfo()?.channel === 'rc'}>
-                {/* Two header buttons leave no room for this on a narrow phone, and the
-                    header would wrap. A page in preview carries its own tag. */}
-                <span
-                  class={
-                    isFeatureAvailable('summary') && isFeatureAvailable('softwareUpdates')
-                      ? 'hidden min-[430px]:contents'
-                      : 'contents'
-                  }
-                >
-                  <PreviewTag />
-                </span>
+                <PreviewTag />
               </Show>
             </div>
           </div>
@@ -1005,12 +1052,17 @@ export function AppLayout(props: AppLayoutProps) {
           contents={() => [
             isFeatureAvailable('summary'),
             isFeatureAvailable('infrastructureMap'),
+            firstSystemOnly(),
+            showsEstate(),
             primaryTabs(),
             utilityTabs(),
             getActiveTabDesktop(),
           ]}
         >
-          <Show when={isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap')}>
+          <Show when={firstSystemOnly()}>
+            <FirstSystemNavEntry />
+          </Show>
+          <Show when={showsEstate()}>
             <div class="flex items-end gap-0.5 xl:gap-1" role="group" aria-label="Overview">
               <EstateNavEntry />
             </div>
@@ -1122,6 +1174,13 @@ export function AppLayout(props: AppLayoutProps) {
         class="tab-content mb-1 block rounded-b rounded-tl rounded-tr bg-surface shadow-sm sm:mb-2"
       >
         <div class="pulse-panel">
+          <Show when={offersNextAddition()}>
+            <ErrorBoundary fallback={null}>
+              <Suspense>
+                <NextAddition />
+              </Suspense>
+            </ErrorBoundary>
+          </Show>
           <Suspense fallback={<div class="p-6 text-sm text-muted">Loading view...</div>}>
             {props.children}
           </Suspense>
@@ -1131,7 +1190,7 @@ export function AppLayout(props: AppLayoutProps) {
       <Show when={!kioskMode()}>
         <MobileNavBar
           activeTab={getActiveTabMobile}
-          primaryTabs={primaryTabs}
+          primaryTabs={mobilePrimaryTabs}
           utilityTabs={utilityTabs}
           getPrimaryHref={getPrimaryTargetRoute}
           onPrimaryClick={handlePrimaryClick}

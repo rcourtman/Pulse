@@ -73,6 +73,8 @@ export function buildInfrastructureAgentDoctorPath(
 /** @deprecated Use buildInfrastructureAgentDoctorPath. */
 export const buildInfrastructureAgentUpdatesPath = buildInfrastructureAgentDoctorPath;
 
+export const AGENT_PROFILES_ANCHOR = '#agent-profiles';
+
 export function buildInfrastructureOnboardingPath(step: InfrastructurePanelStep = 'agent'): string {
   const params = new URLSearchParams();
   params.set(INFRASTRUCTURE_ADD_QUERY_PARAM, step);
@@ -164,9 +166,3 @@ export function deriveAgentDoctorScopeFromLocation(pathname: string, search: str
     ),
   ).sort((left, right) => left.localeCompare(right));
 }
-
-/** @deprecated Use deriveAgentDoctorFromLocation. */
-export const deriveAgentUpdatesFromLocation = deriveAgentDoctorFromLocation;
-
-/** @deprecated Use deriveAgentDoctorScopeFromLocation. */
-export const deriveAgentUpdateScopeFromLocation = deriveAgentDoctorScopeFromLocation;

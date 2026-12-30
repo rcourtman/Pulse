@@ -33,7 +33,8 @@ import {
  */
 
 /** Regex matching valid authenticated landing pages (superset of helpers.ts login()). */
-const AUTHENTICATED_URL = /\/(infrastructure|proxmox|nodes|hosts|docker)/;
+// An empty alpha or beta install lands on /start.
+const AUTHENTICATED_URL = /\/(infrastructure|proxmox|nodes|hosts|docker|start$)/;
 
 let mockModeWasEnabled: boolean | null = null;
 

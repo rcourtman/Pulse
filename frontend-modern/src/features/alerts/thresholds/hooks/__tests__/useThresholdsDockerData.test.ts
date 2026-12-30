@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 
 import type { Resource } from '@/types/resource';
@@ -213,8 +213,8 @@ describe('useThresholdsDockerData overrides across same-named hosts', () => {
     );
 
     expect(rows.map((row) => [row.id, row.disableConnectivity])).toEqual([
-      ['alpine', true],
-      ['alpine::token-b', false],
+      ['docker:alpine', true],
+      ['docker:alpine::token-b', false],
     ]);
   });
 
@@ -252,7 +252,7 @@ describe('useThresholdsDockerData overrides across same-named hosts', () => {
       }),
     );
 
-    expect(hosts.map((row) => row.id)).toEqual(['proxmox-lxc-docker:lab:pve1:200']);
+    expect(hosts.map((row) => row.id)).toEqual(['docker:proxmox-lxc-docker:lab:pve1:200']);
     expect(groups['Unassigned Containers'].map((row) => row.id)).toEqual(
       expect.arrayContaining(['docker:proxmox-lxc-docker:lab:pve1:200/removed', 'docker:gone/old']),
     );
@@ -365,5 +365,49 @@ describe('useThresholdsDockerData host names', () => {
     );
 
     expect(rows[0]).toMatchObject({ id: 'gone-host', name: expected, rawName: name });
+  });
+});
+
+describe('useThresholdsDockerData container search', () => {
+  it('picks from the rows it already has by container, image, host and unassigned group', () => {
+    createRoot((dispose) => {
+      const host = dockerHost('one', 'atlas');
+      const other = dockerHost('two', 'borealis');
+      const web = {
+        ...dockerContainer(host, 'web'),
+        platformData: { image: 'Library/NGINX:1' },
+      } as unknown as Resource;
+      const [containers, setContainers] = createSignal([web, dockerContainer(other, 'db')]);
+      const [search, setSearch] = createSignal('');
+      const data = useThresholdsDockerData({
+        props: {
+          containerRuntimes: [host, other],
+          get allResources() {
+            return containers();
+          },
+          overrides: () => [containerOverride('docker:gone/old-job')],
+          dockerDefaults: { cpu: 80 },
+        } as unknown as ThresholdsTableProps,
+        editingId: () => null,
+        searchTerm: search,
+      });
+      const shown = () => data.dockerContainersFlat().map((row) => row.name);
+      const everything = shown();
+      expect(everything).toEqual(['web', 'db', 'docker:gone/old-job']);
+      const webRow = data.dockerContainersFlat()[0];
+
+      setSearch('nginx');
+      expect(shown()).toEqual(['web']);
+      expect(data.dockerContainersFlat()[0]).toBe(webRow);
+      setSearch('BOREALIS');
+      expect(shown()).toEqual(['db']);
+      setSearch('unassigned');
+      expect(shown()).toEqual(['docker:gone/old-job']);
+
+      setSearch('db');
+      setContainers([dockerContainer(other, 'db2')]);
+      expect(shown()).toEqual(['db2']);
+      dispose();
+    });
   });
 });

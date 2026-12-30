@@ -156,3 +156,20 @@ f46ff1792bd53436891c9a7a8b74180f443f0772:docs/TROUBLESHOOTING.md:curl-auth-heade
 # retain only these exact historical introduction/first-parent merge findings.
 ffdfefbc572215114a7aec92b84fa0b656c95356:scripts/tests/test_signed_installer_docs.py:generic-api-key:18
 ed75bc835ad035c9be74b2851cd24acb403849ff:scripts/tests/test_signed_installer_docs.py:generic-api-key:18
+
+# Monitoring contract prose on containment and equivalent pins.
+ecc174501479048ac1161608965f9568d938dc79:docs/release-control/v6/internal/subsystems/monitoring.md:generic-api-key:119
+79c28369f94ab56db786c9bb8522809282195a4f:docs/release-control/v6/internal/subsystems/monitoring.md:generic-api-key:40
+69198bfbc9f342cd120e4fd5aa0bd4df93145846:docs/release-control/v6/internal/subsystems/monitoring.md:generic-api-key:40
+7100938fb36630947d2bcd948f1a283742c20d1d:docs/release-control/v6/internal/subsystems/monitoring.md:generic-api-key:40
+
+# SHA-256 digests of the two public Go sources named in each receipt.
+1fbcaa04a4dd01ffa40af51e21a11067020dc6b6:docs/release-control/v6/internal/records/secure-agent-runtime-committed-main-attestation-v3-2026-08-30.json:generic-api-key:32
+1fbcaa04a4dd01ffa40af51e21a11067020dc6b6:docs/release-control/v6/internal/records/secure-agent-runtime-committed-main-attestation-v3-2026-08-30.json:generic-api-key:33
+1fbcaa04a4dd01ffa40af51e21a11067020dc6b6:docs/release-control/v6/internal/records/secure-agent-runtime-systemd-receipt-v3-2026-08-30.json:generic-api-key:18
+1fbcaa04a4dd01ffa40af51e21a11067020dc6b6:docs/release-control/v6/internal/records/secure-agent-runtime-systemd-receipt-v3-2026-08-30.json:generic-api-key:19
+
+# Go selector expressions reading alert counts, not Vault credentials.
+0df9747bd7ef97d768d5320e1952116ad4e675ea:internal/telemetry/telemetry.go:vault-service-token:1209
+0df9747bd7ef97d768d5320e1952116ad4e675ea:internal/telemetry/telemetry.go:vault-service-token:1212
+0df9747bd7ef97d768d5320e1952116ad4e675ea:internal/telemetry/telemetry.go:vault-service-token:1213

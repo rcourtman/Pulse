@@ -821,6 +821,16 @@ describe('ActionAuditAPI', () => {
     expect(detail.audit.plan.preflight?.targetName).toBe('heimdall');
   });
 
+  it('reads the step of a running action, and none from a server that reports no steps', async () => {
+    const currentStep = {
+      message: 'Starting container web...',
+      reportedAt: '2026-12-25T15:00:00Z',
+    };
+    apiFetchJSONMock.mockResolvedValueOnce({ currentStep }).mockResolvedValueOnce({});
+    expect((await ResourceActionsAPI.getAction('action-1')).currentStep).toEqual(currentStep);
+    expect((await ResourceActionsAPI.getAction('action-1')).currentStep).toBeUndefined();
+  });
+
   it('refuses action mutations without a reviewed plan identity', async () => {
     await expect(ResourceActionsAPI.decideAction('action-1', 'approved', '  ')).rejects.toThrow(
       'reviewed action plan identity',
@@ -830,4 +840,25 @@ describe('ActionAuditAPI', () => {
     );
     expect(apiFetchJSONMock).not.toHaveBeenCalled();
   });
+});
+
+describe('the last backup in an action review', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([{ lastAt: '2026-12-24T02:00:00Z' }, {}])(
+    'keeps %j as the server sent it',
+    async (guestBackup) => {
+      const resource: ActionAuditRecord['resource'] = {
+        id: 'system-container:101',
+        name: 'files',
+        type: 'system-container',
+        guestBackup,
+      };
+      vi.mocked(apiFetchJSON).mockResolvedValueOnce({ audit: { id: 'action-1', resource } });
+      const detail = await ResourceActionsAPI.getAction('action-1');
+      expect(detail.audit.resource?.guestBackup).toEqual(guestBackup);
+    },
+  );
 });

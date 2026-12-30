@@ -40,6 +40,9 @@ type RuntimeDependencies struct {
 	TokenOwnerUserID func(*config.Config, *http.Request) string
 	AuthConfigured   func(*config.Config) bool
 	ResolvePublicURL func(*http.Request, *config.Config, bool) string
+	// RegistrationContext applies the outbound policy of the organization an
+	// authenticated automatic registration belongs to.
+	RegistrationContext func(context.Context) context.Context
 }
 
 func defaultRuntimeDependencies() RuntimeDependencies {
@@ -71,7 +74,8 @@ func defaultRuntimeDependencies() RuntimeDependencies {
 			return cfg != nil && ((strings.TrimSpace(cfg.AuthUser) != "" && strings.TrimSpace(cfg.AuthPass) != "") ||
 				cfg.HasAPITokens() || strings.TrimSpace(cfg.ProxyAuthSecret) != "")
 		},
-		ResolvePublicURL: defaultPublicURL,
+		ResolvePublicURL:    defaultPublicURL,
+		RegistrationContext: func(ctx context.Context) context.Context { return ctx },
 	}
 }
 
@@ -94,6 +98,9 @@ func (h *ConfigHandlers) SetRuntimeDependencies(deps RuntimeDependencies) {
 	}
 	if deps.ResolvePublicURL == nil {
 		deps.ResolvePublicURL = defaults.ResolvePublicURL
+	}
+	if deps.RegistrationContext == nil {
+		deps.RegistrationContext = defaults.RegistrationContext
 	}
 	h.stateMu.Lock()
 	h.runtime = deps
@@ -154,14 +161,6 @@ func (h *ConfigHandlers) issueAgentInstallTokenForRequest(ctx context.Context, c
 		return agenttokens.IssueAndPersistForOrganization(instance.Config, instance.Persistence, opts)
 	}
 	return issueAndPersistAgentInstallToken(cfg, persistence, opts)
-}
-
-// validateAgentTokenLocked validates rawToken against the inventories from
-// agentTokenInventories. The caller holds config.Mu for writing, because
-// validation records LastUsedAt.
-func validateAgentTokenLocked(inventories []monitoring.APITokenInventory, rawToken string) (*config.APITokenRecord, bool) {
-	record, _, ok := validateAgentTokenInventoryLocked(inventories, rawToken)
-	return record, ok
 }
 
 func validateAgentTokenInventoryLocked(inventories []monitoring.APITokenInventory, rawToken string) (*config.APITokenRecord, *config.Config, bool) {

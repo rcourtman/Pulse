@@ -739,10 +739,10 @@
     {
       "id": "platform-inline-notice-shell",
       "category": "callout",
-      "summary": "Platform inline notices must compose InlineNotice for shared dense notice tone, icon/content layout, and action-link chrome instead of copying platform-local amber notice shells.",
+      "summary": "Platform setup notices must compose DisclosureNotice, the one-line InlineNotice that opens for detail, for shared tone, disclosure and action-link chrome instead of copying platform-local amber notice shells.",
       "canonical": {
-        "path": "src/components/shared/InlineNotice.tsx",
-        "export": "InlineNotice"
+        "path": "src/components/shared/DisclosureNotice.tsx",
+        "export": "DisclosureNotice"
       },
       "requiredConsumers": [
         {

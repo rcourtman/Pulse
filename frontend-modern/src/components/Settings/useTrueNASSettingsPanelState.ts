@@ -146,6 +146,16 @@ const monitoredSystemImpactPreviewUnavailableStateFromError = (error: unknown) =
   });
 };
 
+// Mirrors resolveEndpoint in internal/truenas/client.go: a scheme in the host
+// wins over the checkbox, and without a port Pulse connects over HTTPS.
+export const usesUnencryptedTrueNASConnection = (
+  form: Pick<TrueNASConnectionFormState, 'host' | 'port' | 'useHttps'>,
+): boolean => {
+  if (!form.port.trim()) return false;
+  const scheme = /^([a-z]+):\/\//i.exec(form.host.trim())?.[1]?.toLowerCase();
+  return scheme ? scheme === 'http' : !form.useHttps;
+};
+
 const buildConnectionInput = (form: TrueNASConnectionFormState): TrueNASConnectionInput => {
   const port = parseOptionalPort(form.port);
   const pollIntervalSeconds = parsePollIntervalSeconds(form.pollIntervalSeconds);
@@ -182,10 +192,12 @@ const buildConnectionInput = (form: TrueNASConnectionFormState): TrueNASConnecti
     input.apiKey = form.apiKey.trim() || (form.hasStoredApiKey ? REDACTED_SECRET : '');
     input.username = username;
     input.password = '';
+    if (!input.apiKey) throw new Error('Enter the TrueNAS API key.');
   } else {
     input.apiKey = '';
     input.username = username;
     input.password = form.password.trim() || (form.hasStoredPassword ? REDACTED_SECRET : '');
+    if (!username || !input.password) throw new Error('Enter the TrueNAS username and password.');
   }
 
   return input;

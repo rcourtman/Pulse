@@ -4,8 +4,8 @@ import {
   buildInfrastructureAgentUpdatesPath,
   buildInfrastructureOnboardingPath,
   buildInfrastructureWorkspacePath,
-  deriveAgentUpdateScopeFromLocation,
-  deriveAgentUpdatesFromLocation,
+  deriveAgentDoctorScopeFromLocation,
+  deriveAgentDoctorFromLocation,
   deriveAddStepFromLocation,
 } from '../infrastructureWorkspaceModel';
 
@@ -34,31 +34,29 @@ describe('infrastructureWorkspaceModel', () => {
     expect(buildInfrastructureAgentUpdatesPath(['agent:agent-delly', 'agent-pi'])).toBe(
       '/settings/infrastructure/agent-doctor?agents=agent%3Aagent-delly&agents=agent%3Aagent-pi',
     );
-    expect(deriveAgentUpdatesFromLocation('/settings/infrastructure/agent-doctor', '')).toBe(true);
+    expect(deriveAgentDoctorFromLocation('/settings/infrastructure/agent-doctor', '')).toBe(true);
     expect(
-      deriveAgentUpdateScopeFromLocation(
+      deriveAgentDoctorScopeFromLocation(
         '/settings/infrastructure/agent-doctor',
         '?agents=agent%3Aagent-pi&agents=agent-delly',
       ),
     ).toEqual(['agent:agent-delly', 'agent:agent-pi']);
-    expect(deriveAgentUpdatesFromLocation('/settings/infrastructure', '?agentDoctor=1')).toBe(true);
-    expect(deriveAgentUpdatesFromLocation('/settings/infrastructure', '?agentUpdates=1')).toBe(
-      true,
-    );
+    expect(deriveAgentDoctorFromLocation('/settings/infrastructure', '?agentDoctor=1')).toBe(true);
+    expect(deriveAgentDoctorFromLocation('/settings/infrastructure', '?agentUpdates=1')).toBe(true);
     expect(
-      deriveAgentUpdateScopeFromLocation(
+      deriveAgentDoctorScopeFromLocation(
         '/settings/infrastructure',
         '?agentUpdates=1&agents=agent%3Aagent-pi&agents=agent-delly',
       ),
     ).toEqual(['agent:agent-delly', 'agent:agent-pi']);
-    expect(deriveAgentUpdatesFromLocation('/settings/infrastructure', '?agentUpdates=0')).toBe(
+    expect(deriveAgentDoctorFromLocation('/settings/infrastructure', '?agentUpdates=0')).toBe(
       false,
     );
     expect(
-      deriveAgentUpdateScopeFromLocation('/settings/infrastructure', '?agentUpdates=0&agents=a'),
+      deriveAgentDoctorScopeFromLocation('/settings/infrastructure', '?agentUpdates=0&agents=a'),
     ).toEqual([]);
     expect(
-      deriveAgentUpdatesFromLocation('/settings/infrastructure/install', '?agentUpdates=1'),
+      deriveAgentDoctorFromLocation('/settings/infrastructure/install', '?agentUpdates=1'),
     ).toBe(false);
   });
 

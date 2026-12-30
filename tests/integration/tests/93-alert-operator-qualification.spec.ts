@@ -22,7 +22,7 @@ const test = base.extend<{}, WorkerFixtures>({
         '..',
         'tmp',
         'playwright-auth',
-        `alert-operator-qualification-${workerInfo.project.name}.json`,
+        `alert-operator-qualification-${workerInfo.project.name}-w${workerInfo.parallelIndex}.json`,
       );
       fs.mkdirSync(path.dirname(storageStatePath), { recursive: true });
       await createAuthenticatedStorageState(browser, storageStatePath);
@@ -182,7 +182,7 @@ test.describe('Alert operator qualification', () => {
     const desktopHistory = page.locator('table.alert-history-responsive-table');
     await expect(desktopHistory.getByText('Database Primary')).toBeVisible();
 
-    const search = page.getByPlaceholder('Search alerts...');
+    const search = page.getByPlaceholder('Find alerts');
     await search.fill('database');
     await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('database');
 
@@ -251,7 +251,7 @@ test.describe('Alert operator qualification', () => {
       ).toBeLessThanOrEqual(axisBoxes[index]!.left);
     }
 
-    const search = page.getByPlaceholder('Search alerts...');
+    const search = page.getByPlaceholder('Find alerts');
     await search.focus();
     await expect(search).toBeFocused();
     await search.fill('cache');
@@ -399,22 +399,24 @@ test.describe('Alert operator qualification', () => {
 
     await page.goto('/alerts/notifications', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Delivery activity' })).toBeVisible();
-    await expect(
-      page.getByText(
-        /Dismiss retained failures to clear this warning without deleting delivery history/,
-      ),
-    ).toBeVisible();
-    await expect(
-      page.getByText(
-        'Completed attempts are retained for 7 days. Deliveries Pulse has stopped retrying remain available for 30 days.',
-        { exact: false },
-      ),
-    ).toBeVisible();
     const activity = page.locator('#notification-delivery-activity');
+    await expect(activity.getByRole('heading', { name: 'Recent delivery activity' })).toBeVisible();
+    await expect(page.getByText('3 deliveries failed. Retries stopped.')).toBeVisible();
+    const details = page.getByTestId('delivery-health-details');
+    const dismissal = details.getByText(/Dismiss failures to clear the warning and keep the history/);
+    await expect(dismissal).toBeHidden();
+    await details.locator('summary').click();
+    await expect(dismissal).toBeVisible();
+    await details.locator('summary').click();
+    const about = activity.getByTestId('delivery-log-about');
+    const retention = about.getByText(/completed attempts for 7 days and stopped retries for 30 days/);
+    await expect(retention).toBeHidden();
+    await about.locator('summary').press('Enter');
+    await expect(retention).toBeVisible();
+    await about.locator('summary').press('Space');
     const deferred = activity.getByText('Deferred', { exact: true });
     const sent = activity.getByText('Sent', { exact: true });
-    await expect(activity.getByText(/not confirmed receipt/)).toBeVisible();
+    await expect(activity.getByText(/Sent doesn’t guarantee arrival/)).toBeVisible();
     const heldWarning = activity.getByRole('alert').filter({
       hasText: 'Pulse could not read held or deferred notifications. Refresh to try again.',
     });
@@ -470,14 +472,15 @@ test.describe('Alert operator qualification', () => {
     await expect(deferred).toHaveCount(0);
     await expect(sent).toBeVisible();
 
-    // A pending retry keeps the failure visible; only a healthy held read
-    // restores that source's rows and clears its warning.
+    // Announce the retry once in place of the previous failure. Only a
+    // successful read can bring back the deferred entries.
     heldEventsStatus = 200;
     heldEventsBarrier = new Promise<void>((resolve) => { releaseHeldEvents = resolve; });
     await refresh.focus();
     await page.keyboard.press('Enter');
     await expect(heldLoading).toBeVisible();
-    await expect(heldWarning).toBeVisible();
+    await expect(activity.getByRole('status')).toHaveCount(1);
+    await expect(activity.getByRole('alert')).toHaveCount(0);
     await expect(deferred).toHaveCount(0);
     await expect(sent).toBeVisible();
     await expect(refresh).toBeEnabled();

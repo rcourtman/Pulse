@@ -785,9 +785,17 @@ func TestSaveAlertIncidentNote(t *testing.T) {
 	body := `{"alertIdentifier": "a1", "note": "test note", "user": "admin"}`
 	req := httptest.NewRequest("POST", "/api/alerts/note", strings.NewReader(body))
 	w := httptest.NewRecorder()
+	w.Header().Set("X-Authenticated-User", "viewer1")
 	h.SaveAlertIncidentNote(w, req)
 
 	assert.Equal(t, 200, w.Code)
+	// The note is signed by whoever signed in, not by the name in the body.
+	timeline := mockStore.GetTimelineByAlertIdentifier("a1")
+	if timeline == nil {
+		t.Fatal("no timeline")
+	}
+	last := timeline.Events[len(timeline.Events)-1]
+	assert.Equal(t, "Note added by viewer1", last.Summary)
 }
 
 func TestGetAlertIncidentTimeline_ExportsCanonicalAlertIdentifier(t *testing.T) {
@@ -1245,6 +1253,63 @@ func TestHandleAlerts(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.HandleAlerts(w, req)
 	assert.Equal(t, 404, w.Code)
+}
+
+type previewingAlertMonitor struct {
+	*MockAlertMonitor
+	draft alerts.BackupAlertPreviewDraft
+	err   error
+}
+
+func (m *previewingAlertMonitor) PreviewBackupAlerts(_ context.Context, draft alerts.BackupAlertPreviewDraft) (int, error) {
+	m.draft = draft
+	return 24, m.err
+}
+
+func TestPreviewBackupAlerts(t *testing.T) {
+	t.Parallel()
+	monitor := &previewingAlertMonitor{MockAlertMonitor: new(MockAlertMonitor)}
+	monitor.On("GetAlertManager").Return(new(MockAlertManager))
+	h := NewAlertHandlers(nil, monitor, nil)
+	post := func(body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.HandleAlerts(w, httptest.NewRequest(http.MethodPost, "/api/alerts/backup-preview", strings.NewReader(body)))
+		return w
+	}
+
+	// Backward-compatible defaults-only payload leaves optional draft fields nil.
+	w := post(`{"backupDefaults":{"enabled":true,"warningDays":7},"snapshotDefaults":{"enabled":true,"warningDays":30}}`)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.JSONEq(t, `{"newAlerts":24}`, w.Body.String())
+	assert.Equal(t, 7, monitor.draft.BackupDefaults.WarningDays)
+	assert.Equal(t, 30, monitor.draft.SnapshotDefaults.WarningDays)
+	assert.Nil(t, monitor.draft.Overrides)
+	assert.Nil(t, monitor.draft.IgnoredGuestPrefixes)
+	assert.Nil(t, monitor.draft.GuestTagWhitelist)
+	assert.Nil(t, monitor.draft.GuestTagBlacklist)
+
+	// Optional draft overrides and exclusions decode faithfully, including explicit empty collections.
+	w = post(`{"backupDefaults":{"enabled":true,"warningDays":7},"snapshotDefaults":{"enabled":true,"warningDays":30},"overrides":{"pve1:node1:100":{"disabled":true}},"ignoredGuestPrefixes":["dev-"],"guestTagWhitelist":["prod"],"guestTagBlacklist":[]}`)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.True(t, monitor.draft.Overrides["pve1:node1:100"].Disabled)
+	if assert.NotNil(t, monitor.draft.IgnoredGuestPrefixes) {
+		assert.Equal(t, []string{"dev-"}, *monitor.draft.IgnoredGuestPrefixes)
+	}
+	if assert.NotNil(t, monitor.draft.GuestTagWhitelist) {
+		assert.Equal(t, []string{"prod"}, *monitor.draft.GuestTagWhitelist)
+	}
+	if assert.NotNil(t, monitor.draft.GuestTagBlacklist) {
+		assert.Empty(t, *monitor.draft.GuestTagBlacklist)
+	}
+
+	w = post(`{"backupDefaults":{"enabled":true,"warningDays":7},"overrides":{}}`)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.NotNil(t, monitor.draft.Overrides)
+	assert.Empty(t, monitor.draft.Overrides)
+
+	assert.Equal(t, http.StatusBadRequest, post(`{`).Code)
+	monitor.err = errors.New("closed")
+	assert.Equal(t, http.StatusServiceUnavailable, post(`{}`).Code)
 }
 
 func TestBulkClearAlerts(t *testing.T) {

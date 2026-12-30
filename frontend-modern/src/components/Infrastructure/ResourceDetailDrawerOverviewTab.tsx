@@ -1,4 +1,4 @@
-import { For, Show, Suspense, createMemo, lazy } from 'solid-js';
+import { For, Index, Show, Suspense, createMemo, lazy } from 'solid-js';
 import type { Component } from 'solid-js';
 import ExternalLinkIcon from 'lucide-solid/icons/external-link';
 import type {
@@ -8,9 +8,15 @@ import type {
   ResourceChangeSourceType,
 } from '@/types/resource';
 import { useWebSocket } from '@/contexts/appRuntime';
+import { hostOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
 import { useAlertsActivation } from '@/stores/alertsActivation';
+import type { Disk } from '@/types/api';
+import {
+  resolveHostFilesystemDiskThresholds,
+  resolveProxmoxFilesystemDiskThresholds,
+} from '@/utils/resourceThresholds';
 import { getAlertsForUnifiedResource, getOwnAlertsForUnifiedResource } from '@/utils/alerts';
 import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
 import { InlineNotice } from '@/components/shared/InlineNotice';
@@ -71,7 +77,10 @@ import { formatIdentifierLabel } from '@/utils/textPresentation';
 import { shouldShowResourcePlatformId } from '@/utils/resourceIdentity';
 import { MachineNameField, type MachineNaming } from './MachineNameField';
 import { formatInteger } from './resourceDetailMappers';
-import { buildPbsJobHealthEvidenceModel } from './resourceDetailDrawerServiceModel';
+import {
+  buildPbsJobHealthEvidenceModel,
+  isPmgQueueUnreported,
+} from './resourceDetailDrawerServiceModel';
 import { buildResourceDrawerOverviewInventory } from './resourceDetailDrawerOverviewModel';
 import { AvailabilityProbeStatusCards } from './AvailabilityProbeStatusCard';
 import { ResourceDetailDrawerSupportDisclosure as SupportDisclosure } from './ResourceDetailDrawerSupportDisclosure';
@@ -112,7 +121,26 @@ const HostDetailsDisclosure: Component<{
   class?: string;
   contentClass?: string;
 }> = (props) => {
+  const alertsActivation = useAlertsActivation();
   const noun = () => machineHostDetailsNoun(props.resource);
+  const diskThresholds = (disk: Disk) => {
+    const ids = hostOverrideIdCandidates(props.resource);
+    if (typeof alertsActivation.config !== 'function') {
+      return alertsActivation.getMetricThresholds(
+        props.drawer.proxmoxNode() ? 'node' : 'agent',
+        'disk',
+        ids,
+      );
+    }
+    return props.drawer.proxmoxNode()
+      ? resolveProxmoxFilesystemDiskThresholds(alertsActivation.config(), props.resource, ids, disk)
+      : resolveHostFilesystemDiskThresholds(alertsActivation.config(), ids, disk);
+  };
+  const rootDiskThresholds = createMemo(() => {
+    const disks = props.resource.agent?.disks?.filter((d) => (d.total ?? 0) > 0);
+    const summary = disks?.find((d) => d.mountpoint?.trim() === '/') ?? disks?.[0];
+    return diskThresholds(summary ?? { mountpoint: '/' });
+  });
 
   return (
     <SupportDisclosure
@@ -134,7 +162,7 @@ const HostDetailsDisclosure: Component<{
           <>
             <SystemInfoCard variant="node" node={node()} />
             <HardwareCard variant="node" node={node()} />
-            <RootDiskCard node={node()} />
+            <RootDiskCard node={node()} thresholds={rootDiskThresholds()} />
             <Show when={!props.drawer.agentInfo()?.networkInterfaces?.length}>
               <NetworkInterfacesCard interfaces={props.drawer.proxmoxNetworkInterfaces()} />
             </Show>
@@ -149,6 +177,7 @@ const HostDetailsDisclosure: Component<{
             <NetworkInterfacesCard interfaces={agent().networkInterfaces} />
             <DisksCard
               disks={agent().disks}
+              thresholds={diskThresholds}
               lastKnownReason={props.drawer.agentReadingsLastKnownReason()}
             />
             <RaidCard
@@ -387,6 +416,7 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
       return relatedResources();
     },
     content: 'all',
+    showsIdentityFacts: true,
   });
   const platformSections = () => [
     ...drawer.trueNASDetailSections(),
@@ -415,10 +445,6 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
     detailSections()
       .map((section) => section.label.toLowerCase())
       .join(', ');
-  const facts = () => [
-    ...getResourceDrawerFacts(resource(), drawer.identityIpValues()[0], relatedResources()),
-    ...(availabilityHealthy() ? ['Availability checks passing'] : []),
-  ];
   const hasPlatformDetails = () =>
     drawer.hasServiceDetails() || drawer.hasHostDetails() || drawer.hasInvestigationContext();
   const showAgentPhysicalDisks = () =>
@@ -444,6 +470,14 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
     !isAvailabilityResource() &&
     availabilityChecks().length > 0 &&
     availabilityChecks().every((check) => isDrawerAvailabilityHealthy(check, now()));
+  // Keep the text nodes in place while other readings refresh so a selected
+  // address or image reference stays selected.
+  const facts = createMemo(() =>
+    [
+      ...getResourceDrawerFacts(resource(), drawer.identityIpValues()[0], relatedResources()),
+      ...(availabilityHealthy() ? ['Availability checks passing'] : []),
+    ].map((fact) => (typeof fact === 'string' ? { label: '', value: fact } : fact)),
+  );
 
   return (
     <div class="space-y-2.5">
@@ -541,7 +575,18 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
           data-testid="resource-drawer-facts"
           class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted"
         >
-          <For each={facts()}>{(fact) => <span class="wrap-break-word">{fact}</span>}</For>
+          <Index each={facts()}>
+            {(fact) => (
+              <Show
+                when={fact().label}
+                fallback={<span class="wrap-break-word">{fact().value}</span>}
+              >
+                <span class="min-w-0 max-w-full wrap-anywhere select-text">
+                  {fact().label} <span class="font-medium text-base-content">{fact().value}</span>
+                </span>
+              </Show>
+            )}
+          </Index>
         </div>
       </Show>
 
@@ -729,30 +774,20 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
                                 >
                                   Check now
                                 </button>
-
-                                <button
-                                  type="button"
-                                  disabled={
-                                    drawer.dockerActionBusy() ||
-                                    drawer.dockerUpdateActionsLoading() ||
-                                    drawer.dockerUpdateActionsDisabled() ||
-                                    drawer.dockerHostCommandActive() ||
-                                    drawer.dockerHostSourceId() === null ||
-                                    drawer.dockerUpdatesAvailable() <= 0
-                                  }
-                                  onClick={drawer.queueDockerUpdateAll}
-                                  class="rounded-md border border-sky-200 bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-700 disabled:opacity-60 disabled:hover:bg-sky-600 dark:border-sky-700 dark:bg-sky-600 dark:hover:bg-sky-500 dark:disabled:hover:bg-sky-600"
-                                  title={
-                                    drawer.dockerUpdateActionsDisabled()
-                                      ? 'Updates disabled by server settings.'
-                                      : undefined
-                                  }
-                                >
-                                  {drawer.confirmUpdateAll()
-                                    ? 'Confirm update'
-                                    : `Update all${drawer.dockerUpdatesAvailable() > 0 ? ` (${drawer.dockerUpdatesAvailable()})` : ''}`}
-                                </button>
                               </div>
+                              {/* Pulse updates one container at a time, each with its own review. */}
+                              <Show
+                                when={
+                                  drawer.dockerUpdatesAvailable() > 0 &&
+                                  !drawer.dockerUpdateActionsLoading() &&
+                                  !drawer.dockerUpdateActionsDisabled()
+                                }
+                              >
+                                <p class="text-[11px] text-muted">
+                                  To update a container, select Update on its row in the Containers
+                                  table.
+                                </p>
+                              </Show>
                             </div>
                           </Show>
 
@@ -1064,7 +1099,9 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
                                       <div
                                         class={`text-sm font-semibold ${drawer.pmgQueueBacklog() > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-base-content'}`}
                                       >
-                                        {formatInteger(pmg().queueTotal)}
+                                        {isPmgQueueUnreported(pmg())
+                                          ? '—'
+                                          : formatInteger(pmg().queueTotal)}
                                       </div>
                                     </div>
                                     <div class="rounded-sm border border-rose-200 bg-surface px-2 py-1.5 dark:border-rose-700">
@@ -1072,7 +1109,9 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
                                       <div
                                         class={`text-sm font-semibold ${drawer.pmgQueueBacklog() > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-base-content'}`}
                                       >
-                                        {formatInteger(drawer.pmgQueueBacklog())}
+                                        {isPmgQueueUnreported(pmg())
+                                          ? '—'
+                                          : formatInteger(drawer.pmgQueueBacklog())}
                                       </div>
                                     </div>
                                   </div>

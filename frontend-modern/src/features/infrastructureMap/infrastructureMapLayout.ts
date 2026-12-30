@@ -1,4 +1,5 @@
 import { estimateTextWidth } from '@/utils/format';
+import type { DiagramTile } from './infrastructureMapServices';
 import type {
   InfrastructureMapModel,
   MapHealth,
@@ -50,6 +51,7 @@ export interface MapHit {
   spiking?: boolean;
   attentionReasons?: string[];
   attentionPill?: string;
+  lastSeenMs?: number;
   cpu?: number;
   memory?: number;
   memoryMayIncludeCache?: boolean;
@@ -95,8 +97,8 @@ export interface MapHit {
   segmentIds?: string[];
   address?: string;
   detail?: string;
-  /** What the thing's connections say about it, one sentence each. */
-  links?: string[];
+  /** Connections include folded peers, even when they have no arc in this view. */
+  links?: DiagramTile['links'];
   /** The tiles those connections join it to, by id. Only ones that are drawn. */
   linked?: string[];
   /** Short factual relationship labels for linked peer tiles, keyed by peer id. */
@@ -176,7 +178,19 @@ export type SceneNode =
       label: string;
       target: MapInspectTarget;
     }
-  | { kind: 'hit'; x: number; y: number; w: number; h: number; r: number; hit: MapHit };
+  | {
+      kind: 'hit';
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      r: number;
+      /** The host header continues behind a separately clickable workload count. */
+      artworkWidth?: number;
+      /** Lower corner of a row's leading icon, clear of the pin button at either end. */
+      iconCorner?: { x: number; y: number };
+      hit: MapHit;
+    };
 
 export interface MapScene {
   width: number;
@@ -464,11 +478,22 @@ const HEALTH_WORD: Record<MapHealth, string> = {
 const titleCase = (value: string): string =>
   value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
 
+/** A known application may already have its catalogue name as the title. */
+export const mapTileType = ({ name, typeLabel }: DiagramTile): string => {
+  const parts = typeLabel.split(' · ');
+  if (parts.length > 1 && parts[0].toLowerCase() === name.toLowerCase()) parts.shift();
+  return parts.join(' · ');
+};
+
 /** What a tile says about itself on hover: what it is, then how it is doing. */
-export const mapHitMeta = (typeLabel: string, status: string, health: MapHealth): string => {
+export const mapHitMeta = (tile: DiagramTile, caption = tile.caption): string => {
+  const { typeLabel, status, health } = tile;
   const state =
     health === 'off' ? HEALTH_WORD.off : health === 'ok' ? titleCase(status) : HEALTH_WORD[health];
-  return [typeLabel, state || HEALTH_WORD[health]].filter(Boolean).join(' · ');
+  // A bare machine uses its type as the caption in the drawing.
+  return [mapTileType(tile), state || HEALTH_WORD[health], caption !== typeLabel ? caption : '']
+    .filter(Boolean)
+    .join(' · ');
 };
 
 type PosterHeader = MapLayoutOptions['header'];

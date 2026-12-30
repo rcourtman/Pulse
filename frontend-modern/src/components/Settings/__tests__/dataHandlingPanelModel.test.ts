@@ -38,7 +38,9 @@ describe('dataHandlingPanelModel', () => {
       ['local-first', 3, 30],
       ['local-only', 2, 20],
     ]);
-    expect(model.redactionItems.map((item) => [item.key, item.count, item.percentage])).toEqual([
+    expect(
+      model.redactionItems.map((item) => [item.key, item.count, Math.round(item.percentage)]),
+    ).toEqual([
       ['hostname', 2, 67],
       ['ip-address', 1, 33],
     ]);

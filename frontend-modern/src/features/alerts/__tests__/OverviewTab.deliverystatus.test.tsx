@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSignal } from 'solid-js';
-import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
+import { openAlertRows } from '../__fixtures__/openAlertRows';
 import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
 
 vi.mock('@solidjs/router', () => ({
@@ -11,6 +12,8 @@ vi.mock('@solidjs/router', () => ({
 }));
 
 const getDeliveryDiagnoses = vi.fn<() => Promise<AlertDeliveryDiagnosis[]>>();
+const getResourceOperatorStateMock = vi.fn();
+const setResourceOperatorStateMock = vi.fn();
 
 vi.mock('@/api/alerts', () => ({
   AlertsAPI: {
@@ -19,6 +22,15 @@ vi.mock('@/api/alerts', () => ({
     },
   },
 }));
+
+vi.mock('@/api/resourceOperatorState', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/resourceOperatorState')>();
+  return {
+    ...actual,
+    getResourceOperatorState: (...args: unknown[]) => getResourceOperatorStateMock(...args),
+    setResourceOperatorState: (...args: unknown[]) => setResourceOperatorStateMock(...args),
+  };
+});
 
 vi.mock('@/stores/notifications', () => ({
   notificationStore: { success: vi.fn(), error: vi.fn() },
@@ -93,6 +105,8 @@ describe('OverviewTab delivery status line', () => {
   beforeEach(() => {
     setActiveLocale(DEFAULT_LOCALE);
     getDeliveryDiagnoses.mockReset();
+    getResourceOperatorStateMock.mockReset();
+    setResourceOperatorStateMock.mockReset();
   });
 
   afterEach(() => {
@@ -109,8 +123,9 @@ describe('OverviewTab delivery status line', () => {
     render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
 
     await waitFor(() => {
+      // The closed row marks it with an icon and names it for screen readers.
       const attention = screen.getByText('Notifications are turned off');
-      expect(attention).toHaveClass('text-amber-700', 'dark:text-amber-300');
+      expect(attention.parentElement).toHaveClass('text-amber-700', 'dark:text-amber-300');
     });
     expect(screen.getByRole('button', { name: 'Acknowledge' })).toHaveAttribute(
       'aria-busy',
@@ -127,6 +142,7 @@ describe('OverviewTab delivery status line', () => {
       makeDiagnosis('a1', { ...state, lastNotified: '2026-08-26T10:15:00Z' }),
     ]);
     render(() => <OverviewTab {...defaultProps({ activeAlerts: { a1: makeAlert('a1') } })} />);
+    openAlertRows();
     await waitFor(() => expect(screen.getByText(/^Notification queued /)).toBeTruthy());
     expect(screen.queryByText(/^Notified /)).toBeNull();
     if (state.reason === 'cooldown') expect(screen.getByText(/can repeat after/)).toBeTruthy();
@@ -149,8 +165,9 @@ describe('OverviewTab delivery status line', () => {
     await waitFor(() => expect(screen.getByText('Notifications are turned off')).toBeTruthy());
     finishOlder([makeDiagnosis('a1', { lastNotified: '2026-08-26T10:15:00Z' })]);
     await Promise.resolve();
+    openAlertRows();
     expect(screen.queryByText(/^Notification queued /)).toBeNull();
-    expect(screen.getByText('Notifications are turned off')).toBeTruthy();
+    expect(screen.getAllByText('Notifications are turned off')).not.toHaveLength(0);
   });
 
   it.each(['success', 'failure'] as const)(
@@ -186,10 +203,11 @@ describe('OverviewTab delivery status line', () => {
         rejectOlder(new Error('Previous incident diagnosis request failed'));
       }
       await Promise.resolve();
+      openAlertRows();
       expect(screen.getByText('High CPU on VM a2')).toBeTruthy();
       expect(screen.queryByText('High CPU on VM a1')).toBeNull();
       expect(screen.queryByText(/^Notification queued /)).toBeNull();
-      expect(screen.getByText('Notifications are turned off')).toBeTruthy();
+      expect(screen.getAllByText('Notifications are turned off')).not.toHaveLength(0);
     },
   );
 
@@ -254,20 +272,50 @@ describe('OverviewTab delivery status line', () => {
     ]);
 
     render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
+    openAlertRows();
 
     await waitFor(() => {
       expect(screen.getByText('Maintenance window: notifications paused')).toBeTruthy();
       expect(screen.getByText('Grouped: primary alert notifies')).toBeTruthy();
-      expect(screen.getByText('Awaiting backup evaluation')).toHaveClass(
+      expect(screen.getAllByText('Awaiting backup evaluation').at(-1)).toHaveClass(
         'text-amber-700',
         'dark:text-amber-300',
       );
-      expect(screen.getByText(/^Flapping: notifications paused until /)).toHaveClass(
+      expect(screen.getAllByText(/^Flapping: notifications paused until /).at(-1)).toHaveClass(
         'text-amber-700',
         'dark:text-amber-300',
       );
     });
-    // Snoozed card keeps its single semantic <time> "Snoozed until ..." line without duplicating it.
+    // An opened snoozed row keeps its single semantic <time> "Snoozed until ..." line without duplicating it.
     expect(screen.getAllByText(/^Snoozed until /)).toHaveLength(1);
+  });
+
+  it('refreshes delivery diagnoses immediately after changing a resource monitoring policy', async () => {
+    const activeAlerts: Record<string, Alert> = { a1: makeAlert('a1') };
+    getDeliveryDiagnoses
+      .mockResolvedValueOnce([makeDiagnosis('a1', { status: 'would_send', reason: 'ready' })])
+      .mockResolvedValueOnce([
+        makeDiagnosis('a1', { status: 'suppressed', reason: 'operator_muted' }),
+      ]);
+    getResourceOperatorStateMock.mockResolvedValue(null);
+    setResourceOperatorStateMock.mockResolvedValue({
+      canonicalId: 'vm-a1',
+      monitoringMode: 'muted',
+      lifecycleState: 'active',
+      intentionallyOffline: false,
+      neverAutoRemediate: false,
+      setAt: '2026-12-29T02:30:00Z',
+    });
+
+    render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
+    openAlertRows();
+
+    await waitFor(() => expect(screen.getByText('Notification pending')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Monitoring' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Mute all attention/ }));
+
+    await waitFor(() => expect(screen.getByText('Resource muted: no notifications')).toBeTruthy());
+    expect(getDeliveryDiagnoses).toHaveBeenCalledTimes(2);
   });
 });

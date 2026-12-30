@@ -62,7 +62,7 @@ export const getAvailabilityProbeTargetLabel = (
 };
 
 export const getAvailabilityProbeEndpointLabel = (
-  availability?: ResourceAvailabilityMeta | null,
+  availability?: Pick<ResourceAvailabilityMeta, 'address' | 'protocol' | 'port' | 'path'> | null,
 ): string => {
   const address = (availability?.address ?? '').trim();
   const protocol = normalizeAvailabilityProtocol(availability?.protocol);
@@ -145,6 +145,10 @@ export const isAvailabilityCheckUnobserved = (
   !availability?.probeOutcome &&
   !availability?.aggregateState &&
   !(availability?.consecutiveFailures ?? 0);
+
+/** True for a push check that no job has reported to yet. */
+export const isPushCheckWaiting = (availability?: ResourceAvailabilityMeta | null): boolean =>
+  availability?.protocol === 'push' && isAvailabilityCheckUnobserved(availability);
 
 const getAvailabilityProbeFailureLabel = (availability: ResourceAvailabilityMeta): string => {
   if (isAvailabilityTimeoutError(availability.lastError)) return 'timed out';

@@ -57,8 +57,9 @@ banner, and the **Confirm Update** dialog load upgrade readiness checks from
   valid `agent:report` token loaded.
 - **Container data persistence** (`container-data-persistence`): appears on
   Docker installs when Pulse's runtime data directory (`/data` or
-  `PULSE_DATA_DIR`) is on the container's ephemeral root filesystem instead of
-  a mounted volume.
+  `PULSE_DATA_DIR`) is on the container's writable layer or a memory mount
+  such as `tmpfs`. Pulse blocks the update plan and shows how to move
+  and verify your data before you replace the container.
 
 In the collapsed update banner, a blocked readiness check replaces **Apply
 Update** with an **Update blocked** badge and a **Review checks** button.
@@ -290,21 +291,53 @@ do not update during a backup, freeze/thaw or an unresponsive-guest incident.
 
 ### Docker
 
+**Check where Pulse writes its data before replacing the container.** Look
+for a persistent mount covering the active directory (`PULSE_DATA_DIR`,
+default `/data`). If Pulse finds the data on the container's writable
+layer or a memory mount, it shows a **Container data persistence** warning
+in the update banner and under **Upgrade checks** in **Settings → System → Updates**.
+Pulse blocks the update plan and shows **Move data first**. It cannot
+prevent Docker or another tool from replacing your container.
+
+**If the mount uses memory (`tmpfs` or `ramfs`), leave the container
+running.** Stopping or restarting it can erase the data. Preserve the
+contents of the live mount, including hidden files, keys and database
+journals, in a consistent backup on persistent storage. An image or a
+snapshot of only the container's writable layer omits this mount. Verify
+the backup with the same Pulse version in isolation. If you cannot do
+that, postpone the upgrade. Skip the stopped-container copy below.
+
+**If the only copy is inside the container, keep it.** An empty volume
+hides the old files. The **Settings → System → Recovery** configuration
+export leaves out history and agent enrolment.
+
+1. Check whether Docker removes it on exit (`--rm`) or a manager replaces
+   stopped containers. In either case, leave Pulse running until you
+   have a verified, consistent platform snapshot that includes the
+   writable layer. Use an isolated restore for the move. If you cannot
+   preserve the original, stop the upgrade here.
+2. Keep the container and prevent automatic replacement. Stop Pulse on
+   the retained copy, then copy the entire data directory to a private,
+   empty persistent volume. Include hidden files, keys and database
+   journals. Preserve file ownership and permissions. Keep any external
+   stores and keys together with the matching
+   [full-state backup](MIGRATION.md#full-state-recovery).
+3. Verify the files against the stopped source. Mount the copy at the
+   original path. For example, `-v pulse-data:/data` assumes the volume
+   named `pulse-data` already holds the verified copy for `/data`.
+4. With the old instance offline, start the same Pulse version with the
+   populated volume. Check your login, settings, history, alerts and
+   connected agents. If first-time setup appears, stop and check the
+   mount and keys. Keep the original until you verify the upgrade.
+
+Use `PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true` only for intentionally
+temporary storage.
+
 Use [Docker server updates](DOCKER.md#-updates). Change the configured image to
 the exact release first, then pull and recreate only the Pulse service with the
 same mounted data. Pulling another tag alone does not change the image in your
 Compose file. Do not run `docker compose down` for a Pulse-only update or remove
 its data volume.
-
-If Pulse detects that its Docker data directory (`/data` or `PULSE_DATA_DIR`)
-is not mounted on a persistent volume, it surfaces a **Container data
-persistence** warning in the available-update banner and under **Upgrade
-checks** in **Settings → System → Updates**. Recreating the container while
-storage is ephemeral erases your configuration, authentication, and history.
-Export a configuration backup from **Settings → System → Recovery** and mount
-a persistent volume (for example `-v pulse-data:/data`) before updating. Set
-`PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true` only when ephemeral container
-storage is intentional.
 
 Private Pro installs must keep the private image supplied by the
 [download page](https://pulserelay.pro/download.html); replacing it with
@@ -680,9 +713,10 @@ disk whenever a disk location has room. The updater that runs is the one in
 the version you are updating from, so an update started from an earlier
 version can still use `/tmp`.
 
-Community and Pulse Pro archives from v6.12.0 on are about a fifth of their earlier
-size, because they carry the agent for the server's own platform only. That makes
-this stall much less likely, also when an older version starts the update.
+Community archives from v6.12.0 on, and Pulse Pro archives from v6.13.0 on, are about
+a fifth of their earlier size, because they carry the agent for the server's own
+platform only. That makes this stall much less likely, also when an older version
+starts the update.
 
 1. **Check running state first.** After stopping the stalled attempt and
    regaining shell access, check `systemctl is-active pulse` and the running

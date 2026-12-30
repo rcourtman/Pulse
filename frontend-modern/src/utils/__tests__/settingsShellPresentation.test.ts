@@ -5,7 +5,6 @@ import {
   getSettingsSearchEmptyState,
   getSettingsShellCopy,
   getSettingsUnsavedChangesBanner,
-  SETTINGS_SHELL_COPY,
 } from '@/utils/settingsShellPresentation';
 
 describe('settingsShellPresentation', () => {
@@ -19,8 +18,9 @@ describe('settingsShellPresentation', () => {
       mobileCloseLabel: 'Close settings navigation',
       collapseSidebarLabel: 'Collapse settings navigation',
       expandSidebarLabel: 'Expand settings navigation',
+      showAllLabel: 'Show all settings',
+      showFewerLabel: 'Show fewer settings',
     };
-    expect(SETTINGS_SHELL_COPY).toEqual(expectedEnglishCopy);
     expect(getSettingsShellCopy('en')).toEqual(expectedEnglishCopy);
     expect(getSettingsUnsavedChangesBanner()).toEqual({
       title: 'Unsaved changes',
@@ -56,8 +56,8 @@ describe('settingsShellPresentation', () => {
       mobileCloseLabel: 'Einstellungsnavigation schließen',
     });
     expect(getSettingsUnsavedChangesBanner('de')).toMatchObject({
-      title: 'Nicht gespeicherte Aenderungen',
-      saveLabel: 'Aenderungen speichern',
+      title: 'Nicht gespeicherte Änderungen',
+      saveLabel: 'Änderungen speichern',
     });
     expect(getSettingsLoadingState('de')).toEqual({
       text: 'Einstellungen werden geladen...',

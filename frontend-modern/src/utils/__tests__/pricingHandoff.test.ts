@@ -1,7 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { SESSION_STORAGE_KEYS, STORAGE_KEYS } from '@/utils/localStorage';
 import { SELF_HOSTED_FEATURE_CATALOG } from '@/utils/selfHostedFeatureCatalog.generated';
 import {
   getManagedHostingRequestUrl,
+  rememberPlanTask,
+  beginPlanCheckout,
+  shouldOpenPlanKeyEntry,
+  takePlanCheckoutTask,
+  readPlanTask,
   getSelfHostedPurchaseStartUrl,
   getSelfHostedBillingHref,
   getSelfHostedBillingPlanDetail,
@@ -19,22 +25,135 @@ import {
   resolveCanonicalSelfHostedBillingHref,
   resolveSelfHostedBillingSection,
   resolveSelfHostedPurchaseStartDestination,
-  scopeSelfHostedBillingDestination,
   SELF_HOSTED_PRO_BILLING_COUNTING_RULES_DETAIL,
   SELF_HOSTED_PRO_BILLING_PLAN_HREF,
   SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_HREF,
-  SELF_HOSTED_PRO_BILLING_PLAN_RECOVERY_HREF,
   SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_INTENT,
   SELF_HOSTED_PRO_BILLING_PURCHASE_ACTIVATED,
   SELF_HOSTED_PRO_BILLING_PURCHASE_UNAVAILABLE,
   SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL,
-  SELF_HOSTED_PRO_BILLING_ROUTE,
-  SELF_HOSTED_PRO_BILLING_USAGE_COUNTING_RULES_HREF,
   SELF_HOSTED_PRO_BILLING_USAGE_HREF,
   SELF_HOSTED_PURCHASE_START_PATH,
 } from '@/utils/pricingHandoff';
 
 describe('pricingHandoff', () => {
+  it('keeps an allowlisted task in this tab and sends no task information to checkout', () => {
+    const key = SESSION_STORAGE_KEYS.SELF_HOSTED_PLAN_TASK;
+    try {
+      rememberPlanTask('roles');
+      expect(sessionStorage.getItem(key)).toBe('roles');
+      expect(localStorage.getItem(key)).toBeNull();
+      expect(readPlanTask()).toBe('roles');
+      expect(getSelfHostedPurchaseStartUrl('self_hosted_plan')).toBe(
+        '/auth/license-purchase-start?feature=self_hosted_plan',
+      );
+      for (const invalid of [
+        'https://example.invalid',
+        '//example.invalid',
+        '/settings/security-roles',
+        'constructor',
+      ]) {
+        sessionStorage.setItem(key, invalid);
+        expect(readPlanTask()).toBeUndefined();
+      }
+    } finally {
+      rememberPlanTask(null);
+    }
+    expect(sessionStorage.getItem(key)).toBeNull();
+  });
+
+  it('carries only a live checkout task across a detached return, once', () => {
+    const key = STORAGE_KEYS.PENDING_PLAN_CHECKOUT;
+    try {
+      rememberPlanTask('webhooks');
+      beginPlanCheckout();
+      expect(Object.keys(JSON.parse(localStorage.getItem(key)!)).sort()).toEqual(['task', 'until']);
+      // The detached tab has a different sessionStorage area.
+      rememberPlanTask(null);
+      expect(takePlanCheckoutTask(null)).toBeUndefined();
+      expect(takePlanCheckoutTask('activated')).toBe('webhooks');
+      expect(readPlanTask()).toBe('webhooks');
+      expect(localStorage.getItem(key)).toBeNull();
+      rememberPlanTask(null);
+      expect(takePlanCheckoutTask('activated')).toBeUndefined();
+      for (const pending of [
+        { task: 'users', until: Date.now() - 1 },
+        { task: 'users', until: Date.now() + 24 * 3600_000 },
+        { task: 'https://example.invalid', until: Date.now() + 600_000 },
+      ]) {
+        localStorage.setItem(key, JSON.stringify(pending));
+        expect(takePlanCheckoutTask('activated')).toBeUndefined();
+        expect(localStorage.getItem(key)).toBeNull();
+      }
+    } finally {
+      localStorage.removeItem(key);
+      rememberPlanTask(null);
+    }
+  });
+
+  it('still opens Plans when browser storage is unavailable', () => {
+    vi.stubGlobal('sessionStorage', undefined);
+    vi.stubGlobal('localStorage', undefined);
+    try {
+      expect(() => rememberPlanTask('audit')).not.toThrow();
+      expect(() => beginPlanCheckout()).not.toThrow();
+      expect(takePlanCheckoutTask('activated')).toBeUndefined();
+      expect(readPlanTask()).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('leaves a pending checkout intact when an unrelated arrival is opened', () => {
+    const key = STORAGE_KEYS.PENDING_PLAN_CHECKOUT;
+    try {
+      rememberPlanTask('roles');
+      beginPlanCheckout();
+      const pending = localStorage.getItem(key);
+      rememberPlanTask(null);
+      const result = getSelfHostedBillingPurchaseArrival('?purchase=failed%20again&extra=ignored');
+      expect(result).toBeNull();
+      expect(takePlanCheckoutTask(result)).toBeUndefined();
+      expect(localStorage.getItem(key)).toBe(pending);
+      expect(shouldOpenPlanKeyEntry(pending)).toBe(false);
+    } finally {
+      localStorage.removeItem(key);
+      rememberPlanTask(null);
+    }
+  });
+
+  it.each(['expired', 'failed'] as const)(
+    'requests key entry without saving the %s result or extending checkout',
+    (arrival) => {
+      const key = STORAGE_KEYS.PENDING_PLAN_CHECKOUT;
+      try {
+        rememberPlanTask('users');
+        beginPlanCheckout();
+        const { until } = JSON.parse(localStorage.getItem(key)!);
+        rememberPlanTask(null);
+        const result = getSelfHostedBillingPurchaseArrival(
+          `?purchase=%20${arrival}%20&extra=ignored`,
+        );
+        expect(takePlanCheckoutTask(result)).toBe('users');
+        const raw = localStorage.getItem(key)!;
+        expect(JSON.parse(raw)).toEqual({ task: 'users', until, showKeyEntry: true });
+        expect(shouldOpenPlanKeyEntry(raw)).toBe(true);
+        expect(takePlanCheckoutTask('manual')).toBe('users');
+        expect(localStorage.getItem(key)).toBeNull();
+      } finally {
+        localStorage.removeItem(key);
+        rememberPlanTask(null);
+      }
+    },
+  );
+
+  it('opens key entry only for an explicit instruction from the other tab', () => {
+    expect(shouldOpenPlanKeyEntry(null)).toBe(false);
+    expect(shouldOpenPlanKeyEntry('invalid')).toBe(false);
+    expect(shouldOpenPlanKeyEntry(JSON.stringify({ showKeyEntry: 'true' }))).toBe(false);
+    expect(shouldOpenPlanKeyEntry(JSON.stringify({ recovery: 'failed' }))).toBe(false);
+  });
+
   it('does not keep a special in-product monitored-system pricing route', () => {
     expect(getUpgradeFallbackDestination('max_monitored_systems')).toBe(
       getSelfHostedPurchaseStartUrl('max_monitored_systems'),
@@ -141,7 +260,7 @@ describe('pricingHandoff', () => {
       getSelfHostedBillingHref('usage', {
         detail: SELF_HOSTED_PRO_BILLING_COUNTING_RULES_DETAIL,
       }),
-    ).toBe(SELF_HOSTED_PRO_BILLING_USAGE_COUNTING_RULES_HREF);
+    ).toBe('/settings/pulse-intelligence/billing/usage?details=counting-rules');
     expect(
       getSelfHostedBillingHref('plan', {
         intent: SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_INTENT,
@@ -172,7 +291,7 @@ describe('pricingHandoff', () => {
         '',
         '#pulse-pro-recovery',
       ),
-    ).toBe(SELF_HOSTED_PRO_BILLING_PLAN_RECOVERY_HREF);
+    ).toBe('/settings/pulse-intelligence/billing/plan?details=recovery');
     expect(resolveCanonicalSelfHostedBillingHref(LEGACY_SELF_HOSTED_PRO_BILLING_ROUTE)).toBe(
       SELF_HOSTED_PRO_BILLING_PLAN_HREF,
     );
@@ -218,34 +337,8 @@ describe('pricingHandoff', () => {
     ).toBe(SELF_HOSTED_PRO_BILLING_PURCHASE_UNAVAILABLE);
   });
 
-  it('scopes in-product billing destinations to canonical routes and leaves external ones alone', () => {
-    expect(
-      scopeSelfHostedBillingDestination(
-        { href: SELF_HOSTED_PRO_BILLING_ROUTE, external: false },
-        'usage',
-        { detail: SELF_HOSTED_PRO_BILLING_COUNTING_RULES_DETAIL },
-      ),
-    ).toEqual({
-      href: SELF_HOSTED_PRO_BILLING_USAGE_COUNTING_RULES_HREF,
-      external: false,
-    });
-    expect(
-      scopeSelfHostedBillingDestination(
-        { href: SELF_HOSTED_PRO_BILLING_PLAN_HREF, external: false },
-        'plan',
-        { intent: SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_INTENT },
-      ),
-    ).toEqual({
-      href: SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_HREF,
-      external: false,
-    });
-    expect(
-      scopeSelfHostedBillingDestination(
-        resolveSelfHostedPurchaseStartDestination('relay'),
-        'usage',
-        { detail: SELF_HOSTED_PRO_BILLING_COUNTING_RULES_DETAIL },
-      ),
-    ).toEqual({
+  it('opens the purchase start in a new tab that keeps its opener', () => {
+    expect(resolveSelfHostedPurchaseStartDestination('relay')).toEqual({
       href: getSelfHostedPurchaseStartUrl('relay'),
       external: false,
       hardNavigation: true,

@@ -2116,7 +2116,8 @@ describe('useUnifiedResources', () => {
       label: 'stale inventory',
       sourceStatus: { docker: { status: 'stale', lastSeen: '2026-02-06T12:00:00Z' } },
       actionReadiness: [],
-      expected: 'Docker inventory is stale. Refresh inventory before running lifecycle actions.',
+      expected:
+        'Pulse has no recent Docker report from this host. Check that its Pulse agent is running.',
     },
     {
       label: 'failed inventory',
@@ -2138,8 +2139,7 @@ describe('useUnifiedResources', () => {
       label: 'no invented action grant',
       sourceStatus: { docker: { status: 'online', lastSeen: '2026-02-06T12:00:00Z' } },
       actionReadiness: [],
-      expected:
-        'Pulse does not currently advertise a fresh restart command capability for this container.',
+      expected: 'Pulse cannot restart this container right now.',
     },
   ])('preserves $label through REST mapping into lifecycle controls', async (testCase) => {
     apiFetchMock.mockResolvedValue(
@@ -2969,6 +2969,8 @@ describe('useUnifiedResources', () => {
             name: 'local-zfs',
             parentId: 'agent-123',
             parentName: 'pve1',
+            // Less than total minus used: ext4 holds 5% back for root.
+            metrics: { disk: { used: 900, total: 1000, free: 50, percent: 90 } },
           },
         ],
       }),
@@ -2984,6 +2986,7 @@ describe('useUnifiedResources', () => {
     await result!.refetch();
     expect(result!.resources()[0].parentId).toBe('agent-123');
     expect(result!.resources()[0].parentName).toBe('pve1');
+    expect(result!.resources()[0].disk?.free).toBe(50);
 
     dispose();
   });
@@ -3941,6 +3944,47 @@ describe('useUnifiedResources', () => {
     await flushAsync();
     expect(hook.resources()).toHaveLength(1);
     expect(apiFetchMock.mock.calls.length).toBe(callsAfterDefault);
+    dispose();
+  });
+
+  it('preserves full storage.consumerIds alongside capped storage.topConsumers from /api/v2/resources', async () => {
+    const consumerIds = Array.from({ length: 11 }, (_, idx) => `pve:node1:${101 + idx}`);
+    const topConsumers = consumerIds.slice(0, 5).map((resourceId, idx) => ({
+      resourceId,
+      resourceType: 'vm',
+      name: `guest-${idx + 1}`,
+      diskCount: 1,
+    }));
+    const pbsStoreV2 = {
+      ...v2Resource,
+      id: 'pbs:backup01:store-main',
+      type: 'datastore',
+      name: 'store-main',
+      displayName: 'store-main',
+      platformType: 'proxmox-pbs',
+      storage: {
+        type: 'pbs-datastore',
+        content: 'backup',
+        consumerCount: 11,
+        consumerTypes: ['system-container', 'vm'],
+        consumerIds,
+        topConsumers,
+      },
+    };
+    apiFetchMock.mockResolvedValueOnce(resourceResponse([pbsStoreV2]));
+
+    let dispose!: () => void;
+    let hook!: ReturnType<typeof useUnifiedResources>;
+    createRoot((d) => {
+      dispose = d;
+      hook = useUnifiedResources({ query: 'type=datastore', cacheKey: 'pbs-consumer-ids-test' });
+    });
+
+    await waitForResourceCount(() => hook.resources().length);
+    const store = hook.resources()[0];
+    expect(store.storage?.consumerCount).toBe(11);
+    expect(store.storage?.topConsumers).toHaveLength(5);
+    expect(store.storage?.consumerIds).toEqual(consumerIds);
     dispose();
   });
 });

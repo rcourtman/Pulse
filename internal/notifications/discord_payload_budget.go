@@ -52,6 +52,16 @@ func discordGroupedMessage(primary string, total int, others []string) string {
 	if chatTextSize(full) <= discordEmbedDescriptionLimit {
 		return full
 	}
+	omissionHead := fmt.Sprintf(" | %s: ", moreAlerts(total-1))
+	maxPrimary := max(discordEmbedDescriptionLimit-chatTextSize(omissionHead)-discordGroupedOmissionReserve, 0)
+	if chatTextSize(primary) > maxPrimary {
+		orig := primary
+		for keep := maxPrimary; chatTextSize(primary) > maxPrimary; {
+			primary, _ = truncateWebhookText(orig, keep, discordTruncationMarker)
+			keep = keep * maxPrimary / max(chatTextSize(primary), maxPrimary+1)
+		}
+		head = primary + omissionHead
+	}
 	used := chatTextSize(head) + discordGroupedOmissionReserve
 	var b strings.Builder
 	b.WriteString(head)
@@ -291,17 +301,5 @@ func fitDiscordStringKey(object map[string]any, key string, limit int) bool {
 // truncateDiscordText cuts text to at most limit code points, ending with an
 // ellipsis when anything was removed. It never splits a UTF-8 sequence.
 func truncateDiscordText(text string, limit int) (string, bool) {
-	if len(text) <= limit || utf8.RuneCountInString(text) <= limit {
-		return text, false
-	}
-	keep := limit - utf8.RuneCountInString(discordTruncationMarker)
-	if keep < 0 {
-		keep = 0
-	}
-	end := 0
-	for i := 0; i < keep; i++ {
-		_, size := utf8.DecodeRuneInString(text[end:])
-		end += size
-	}
-	return strings.TrimRight(text[:end], " \t\r\n,") + discordTruncationMarker, true
+	return truncateWebhookText(text, limit, discordTruncationMarker)
 }

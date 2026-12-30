@@ -13,8 +13,11 @@ import { Button } from '@/components/shared/Button';
 import { FormTextarea } from '@/components/shared/FormTextarea';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
+import { useKioskMode } from '@/hooks/useKioskMode';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { patrolWatchStore } from '@/stores/patrolWatches';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanAccessAlertDestinations } from '@/stores/sessionSettingsCapabilities';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { PatrolAppConnection } from './PatrolAppConnection';
@@ -36,7 +39,7 @@ interface ResourcePatrolSectionProps {
 const DISK_SUGGESTION = 'Tell me 7 days before the disk fills up';
 const SUGGESTIONS = ['Tell me if it stops', DISK_SUGGESTION] as const;
 
-const LINK_CLASS = 'text-blue-600 underline-offset-2 hover:underline dark:text-blue-400';
+const LINK_CLASS = 'text-blue-600 underline underline-offset-2 dark:text-blue-400';
 
 const errorText = (error: unknown, fallback: string) =>
   error instanceof Error && error.message ? error.message : fallback;
@@ -46,6 +49,14 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
   patrolWatchStore.use();
   const now = useRelativeTimeNow();
   const alerts = useAlertsActivation();
+  const kioskMode = useKioskMode();
+  const canOpenNotifications = () =>
+    !kioskMode() && !presentationPolicyIsReadOnly() && sessionCanAccessAlertDestinations();
+  const renderNotificationsLink = (label: string) => (
+    <a href="/alerts/notifications" class={LINK_CLASS}>
+      {label}
+    </a>
+  );
   const [text, setText] = createSignal('');
   const [parts, setParts] = createSignal<PatrolInstructionPart[] | null>(null);
   const [busy, setBusy] = createSignal(false);
@@ -380,17 +391,18 @@ export const ResourcePatrolSection: Component<ResourcePatrolSectionProps> = (pro
               when={alerts.activationState() === null || alerts.notificationDeliveryEnabled()}
               fallback={
                 <>
-                  Notifications are off, so Patrol only shows problems here.{' '}
-                  <a href="/alerts/destinations" class={LINK_CLASS}>
-                    Turn them on
-                  </a>
+                  Notifications are off, so Patrol only shows problems here.
+                  <Show when={canOpenNotifications()}>
+                    {' '}
+                    {renderNotificationsLink('View notification settings')}
+                  </Show>
                 </>
               }
             >
               Patrol tells you the same way as{' '}
-              <a href="/alerts/destinations" class={LINK_CLASS}>
-                your other alerts
-              </a>
+              <Show when={canOpenNotifications()} fallback="your other alerts">
+                {renderNotificationsLink('your other alerts')}
+              </Show>
               .
             </Show>
           </p>

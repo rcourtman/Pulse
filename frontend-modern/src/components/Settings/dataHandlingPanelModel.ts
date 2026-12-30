@@ -89,7 +89,7 @@ const percentageOf = (count: number, total: number): number => {
   if (total <= 0 || count <= 0) {
     return 0;
   }
-  return Math.min(100, Math.round((count / total) * 100));
+  return Math.min(100, (count / total) * 100);
 };
 
 const sumCounts = <T extends string>(counts: Partial<Record<T, number>> | undefined): number => {

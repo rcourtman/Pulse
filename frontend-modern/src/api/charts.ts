@@ -6,7 +6,6 @@
  */
 
 import { apiFetchJSON, getOrgID } from '@/utils/apiClient';
-import { canonicalizeFrontendResourceType } from '@/utils/resourceTypeCompat';
 
 // Types matching backend response format
 export interface MetricPoint {
@@ -168,36 +167,6 @@ export function asMetricsHistoryResourceType(type: string): ResourceType | null 
   return historyTypes.includes(normalizedType as ResourceType)
     ? (normalizedType as ResourceType)
     : null;
-}
-
-export function mapUnifiedTypeToHistoryResourceType(type: string): ResourceType | null {
-  const normalized = type.trim().toLowerCase();
-  if (normalized === 'node') return 'node';
-  const canonical = canonicalizeFrontendResourceType(type) || normalized;
-  switch (canonical) {
-    case 'agent':
-      return 'agent';
-    case 'docker-host':
-      return 'docker-host';
-    case 'k8s-node':
-      return 'k8s-node';
-    case 'k8s-cluster':
-      return 'k8s-cluster';
-    case 'k8s-deployment':
-      return 'k8s-deployment';
-    case 'vm':
-      return 'vm';
-    case 'system-container':
-      return 'system-container';
-    case 'oci-container':
-      return 'oci-container';
-    case 'app-container':
-      return 'app-container';
-    case 'pod':
-      return 'pod';
-    default:
-      return null;
-  }
 }
 
 export function canonicalizeMetricsHistoryTargetType(

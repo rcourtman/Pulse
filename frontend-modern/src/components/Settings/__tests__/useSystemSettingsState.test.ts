@@ -1,6 +1,7 @@
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TelemetryPingPreview } from '@/api/settings';
+import type { UpdateInfo, UpdatePlan } from '@/api/updates';
 import type { SettingsTab } from '../settingsNavigationModel';
 
 type UseSystemSettingsStateModule = typeof import('../useSystemSettingsState');
@@ -13,7 +14,7 @@ const flushAsync = async () => {
 const buildTelemetryPreviewPayload = (
   overrides: Partial<TelemetryPingPreview> = {},
 ): TelemetryPingPreview => ({
-  schema_version: 27,
+  schema_version: 28,
   pulse_intelligence_patrol_investigation_telemetry_available: false,
   pulse_intelligence_patrol_investigation_observation_days: 0,
   pulse_intelligence_patrol_investigation_runs_30d: 0,
@@ -84,6 +85,7 @@ const buildTelemetryPreviewPayload = (
   availability_targets: 1,
   availability_probe_targets: 0,
   availability_probe_agents: 0,
+  availability_push_targets_active_30d: 0,
   agent_hosts_commands_enabled: 0,
   docker_hosts_failure_logs_enabled: 0,
   ai_enabled: false,
@@ -460,6 +462,109 @@ describe('useSystemSettingsState', () => {
     return mounted;
   };
 
+  const offer: UpdateInfo = {
+    currentVersion: '6.10.0',
+    latestVersion: '6.11.0',
+    available: true,
+    releaseNotes: '',
+    downloadUrl: '/download',
+    isPrerelease: false,
+    isMajorUpgrade: false,
+  };
+  const ready: UpdatePlan = { canAutoUpdate: true, requiresRoot: true, rollbackSupport: true };
+  const blocked: UpdatePlan = {
+    ...ready,
+    readiness: { status: 'blocked', summary: 'No space', checks: [] },
+  };
+
+  it('shares a pending plan and retries after both failure and success', async () => {
+    const { updateStore } = await import('@/stores/updates');
+    const { UpdatesAPI } = await import('@/api/updates');
+    vi.mocked(updateStore.updateInfo).mockReturnValue(offer);
+    const fetchPlan = vi.mocked(UpdatesAPI.getUpdatePlan);
+    let reject!: (error: Error) => void;
+    fetchPlan
+      .mockReturnValueOnce(new Promise((_, fail) => (reject = fail)))
+      .mockResolvedValueOnce(ready)
+      .mockResolvedValueOnce(blocked);
+    const first = mountHook();
+    const second = mountHook();
+    try {
+      const loads = [first, second].map(({ hookState }) =>
+        hookState.initializeSystemSettingsState(),
+      );
+      await vi.waitFor(() => expect(updateStore.updateInfo).toHaveBeenCalledTimes(2));
+      reject(new Error('Plan unavailable'));
+      await Promise.all(loads);
+      expect(fetchPlan).toHaveBeenCalledTimes(1);
+      expect(first.hookState.updatePlan()).toBeNull();
+      expect(second.hookState.updatePlan()).toBeNull();
+      await first.hookState.checkForUpdates();
+      expect(first.hookState.updatePlan()).toBe(ready);
+      await first.hookState.checkForUpdates();
+      expect(first.hookState.updatePlan()).toBe(blocked);
+      expect(fetchPlan).toHaveBeenCalledTimes(3);
+    } finally {
+      first.dispose();
+      second.dispose();
+    }
+  });
+
+  it('keeps the new block when an earlier plan for the same version arrives late', async () => {
+    const { updateStore } = await import('@/stores/updates');
+    const { UpdatesAPI } = await import('@/api/updates');
+    vi.mocked(updateStore.updateInfo).mockReturnValue(offer);
+    let finish!: (plan: UpdatePlan) => void;
+    const fetchPlan = vi.mocked(UpdatesAPI.getUpdatePlan);
+    fetchPlan
+      .mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+      .mockResolvedValueOnce(blocked);
+    const { hookState, dispose } = mountHook();
+    try {
+      const load = hookState.initializeSystemSettingsState();
+      await vi.waitFor(() => expect(fetchPlan).toHaveBeenCalledWith(offer.latestVersion));
+      vi.mocked(updateStore.updateInfo).mockReturnValue({ ...offer });
+      await hookState.checkForUpdates();
+      expect(hookState.updatePlan()).toBe(blocked);
+      finish(ready);
+      await load;
+      expect(hookState.updatePlan()).toBe(blocked);
+      expect(fetchPlan).toHaveBeenCalledTimes(2);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('withdraws approval and instructions as soon as the checked offer changes', async () => {
+    const { updateStore } = await import('@/stores/updates');
+    const { UpdatesAPI } = await import('@/api/updates');
+    vi.mocked(updateStore.updateInfo).mockReturnValue(offer);
+    vi.mocked(UpdatesAPI.getUpdatePlan).mockResolvedValueOnce(ready).mockResolvedValueOnce(blocked);
+    const { hookState, dispose } = await mountLoadedHookWithTab('system-updates');
+    try {
+      await hookState.handleInstallUpdate();
+      expect(hookState.showUpdateConfirmation()).toBe(true);
+      vi.mocked(updateStore.updateInfo).mockReturnValue({ ...offer });
+      expect(hookState.updatePlan()).toBeNull();
+      expect(hookState.showUpdateConfirmation()).toBe(false);
+      await hookState.handleConfirmUpdate();
+      await hookState.checkForUpdates();
+      expect(hookState.updatePlan()).toBe(blocked);
+      await hookState.handleInstallUpdate();
+      await hookState.handleConfirmUpdate();
+      expect(updateStore.applyUpdate).not.toHaveBeenCalled();
+
+      vi.mocked(UpdatesAPI.getUpdatePlan).mockResolvedValueOnce(ready);
+      await hookState.checkForUpdates();
+      await hookState.handleInstallUpdate();
+      await hookState.handleConfirmUpdate();
+      expect(updateStore.applyUpdate).toHaveBeenCalledTimes(1);
+      expect(hookState.showUpdateConfirmation()).toBe(false);
+    } finally {
+      dispose();
+    }
+  });
+
   it('does not report latest-version success when a manual refresh fails', async () => {
     const { hookState, dispose } = mountHookWithTab('system-updates');
     const { updateStore } = await import('@/stores/updates');
@@ -524,6 +629,7 @@ describe('useSystemSettingsState', () => {
 
     await hookState.initializeSystemSettingsState();
     expect(hookState.hasLoadedSystemSettings()).toBe(false);
+    expect(hookState.systemSettingsLoadFailed()).toBe(true);
     hookState.setAllowedOrigins('https://pulse.example.com');
     await hookState.saveSettings();
     expect(updateSystemSettingsMock).not.toHaveBeenCalled();
@@ -538,6 +644,7 @@ describe('useSystemSettingsState', () => {
       webhookAllowedPrivateCIDRs: '192.0.2.0/24',
     });
     await hookState.initializeSystemSettingsState();
+    expect(hookState.systemSettingsLoadFailed()).toBe(false);
     hookState.setAllowedOrigins('https://pulse.example.com');
     await hookState.saveSettings();
     expect(updateSystemSettingsMock).toHaveBeenCalledWith(

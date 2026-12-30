@@ -16,12 +16,16 @@ export const SYSTEM_LOGS_PANEL_COPY = {
   title: 'System Logs',
   description: 'Stream live system logs and download support bundles.',
   levelLabel: 'Server Log Level:',
-  levelHelp:
-    'Changes logging for the whole Pulse server. Debug can include private guest names and paths. Keep the current level unless needed.',
-  displayHelp:
-    'Pause and Clear affect this display only. Monitoring and server logging continue. This is not a backup safety pause. Messages received while paused are not added to the display.',
+  levelHelp: 'Debug can include private guest names and paths.',
+  levelMore: 'Changes logging for the whole Pulse server. Keep the current level unless needed.',
+  displayHelp: 'Pause and Clear affect this display only.',
+  displayMore:
+    'Monitoring and server logging continue. This is not a backup safety pause. Messages received while paused are not added to the display. It keeps the latest 1,000 lines, and clearing it does not delete server logs.',
   bundleHelp:
-    'Support bundles include server logs, configuration and environment details, not just the lines shown here. Pausing or clearing this display does not remove them. Keep the archive private. Share only manually reviewed, redacted excerpts.',
+    'Support bundles include server logs, configuration and environment details. Keep the archive private.',
+  bundleMore:
+    'It holds everything, not just the lines shown here. Pausing or clearing this display does not remove them. Share only manually reviewed, redacted excerpts.',
+  outputLabel: 'Log output',
   clearTitle: 'Clear Log Output',
   downloadLabel: 'Support Bundle',
   emptyState: 'Waiting for log output.',
@@ -34,8 +38,6 @@ export const SYSTEM_LOGS_PANEL_COPY = {
     'The log connection was interrupted. Buffered lines were cleared while the stream reconnects.',
   levelError:
     'The log level change could not be confirmed. Buffered lines were cleared. Reconnect to check the current level.',
-  bufferHelp:
-    'This view keeps only the latest 1,000 received lines. Paused lines are not collected. Clearing the view does not delete server logs.',
 } as const;
 
 export const SYSTEM_LOG_LEVEL_OPTIONS: readonly SystemLogLevelOption[] = [

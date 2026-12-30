@@ -1185,16 +1185,6 @@ func extractHealthcheckTargets(test []string) []string {
 	return targets
 }
 
-// getImageRepoDigest retrieves the RepoDigest for an image and its platform details.
-// It returns the digest, architecture, OS, and variant.
-func (a *Agent) getImageRepoDigest(ctx context.Context, imageID, imageName string) (string, string, string, string) {
-	digests, arch, os, variant := a.getImageRepoDigests(ctx, imageID, imageName)
-	if len(digests) == 0 {
-		return "", arch, os, variant
-	}
-	return digests[0], arch, os, variant
-}
-
 // getImageRepoDigests returns every manifest digest the local image is known
 // by, with digests whose repository matches the requested image reference
 // first, plus the platform details. A single image can carry several
@@ -1549,29 +1539,6 @@ func (a *Agent) calculateContainerCPUPercent(containerID string, stats container
 		Bool("current_read_zero", current.read.IsZero()).
 		Msg("CPU calculation failed: no valid delta method available")
 	return 0
-}
-
-func calculateCPUPercent(stats containertypes.StatsResponse, hostCPUs int) float64 {
-	totalDelta := float64(stats.CPUStats.CPUUsage.TotalUsage - stats.PreCPUStats.CPUUsage.TotalUsage)
-	systemDelta := float64(stats.CPUStats.SystemUsage - stats.PreCPUStats.SystemUsage)
-
-	if totalDelta <= 0 || systemDelta <= 0 {
-		return 0
-	}
-
-	onlineCPUs := stats.CPUStats.OnlineCPUs
-	if onlineCPUs == 0 {
-		onlineCPUs = uint32(len(stats.CPUStats.CPUUsage.PercpuUsage))
-	}
-	if onlineCPUs == 0 && hostCPUs > 0 {
-		onlineCPUs = uint32(hostCPUs)
-	}
-
-	if onlineCPUs == 0 {
-		return 0
-	}
-
-	return safeFloat((totalDelta / systemDelta) * float64(onlineCPUs) * 100.0)
 }
 
 func calculateMemoryUsage(stats containertypes.StatsResponse) (usage int64, limit int64, percent float64) {

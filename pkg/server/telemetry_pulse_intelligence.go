@@ -25,16 +25,6 @@ func applyAIConfigTelemetrySnapshot(snap *telemetry.Snapshot, aiCfg *config.AICo
 	snap.AlertAIEnabled = aiCfg.IsAlertTriggeredAnalysisEnabled()
 }
 
-func applyPulseIntelligenceTelemetrySnapshot(
-	snap *telemetry.Snapshot,
-	persistence *config.ConfigPersistence,
-	currentCfg *config.Config,
-	actionSnapshot telemetry.PulseIntelligenceActionSnapshot,
-	now time.Time,
-) {
-	applyPulseIntelligenceTelemetrySnapshotWithMode(snap, persistence, currentCfg, actionSnapshot, now, false)
-}
-
 func applyPulseIntelligenceTelemetrySnapshotWithMode(
 	snap *telemetry.Snapshot,
 	persistence *config.ConfigPersistence,
@@ -252,10 +242,6 @@ func pulseIntelligenceExternalAgentActivity(snap *telemetry.Snapshot) bool {
 	return evidence.CollaborationActive()
 }
 
-func applyPulseIntelligenceAIUsageSnapshot(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time) {
-	applyPulseIntelligenceAIUsageSnapshotWithMode(snap, persistence, since, false)
-}
-
 func applyPulseIntelligenceAIUsageSnapshotWithMode(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time, readOnly bool) {
 	if snap == nil || persistence == nil {
 		return
@@ -282,10 +268,6 @@ func applyPulseIntelligenceAIUsageSnapshotWithMode(snap *telemetry.Snapshot, per
 	snap.PulseIntelligencePatrolOutputTokensBucket30d = telemetry.PatrolOutputTokensBucket(evidence.PatrolOutputTokens)
 }
 
-func applyPulseIntelligencePatrolRunSnapshot(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time) {
-	applyPulseIntelligencePatrolRunSnapshotWithMode(snap, persistence, since, false)
-}
-
 func applyPulseIntelligencePatrolRunSnapshotWithMode(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time, readOnly bool) {
 	if snap == nil || persistence == nil {
 		return
@@ -308,10 +290,6 @@ func applyPulseIntelligencePatrolRunSnapshotWithMode(snap *telemetry.Snapshot, p
 	// window rather than at its end.
 	snap.PulseIntelligencePatrolRuns30d += history.PatrolRunsSince(since)
 	snap.PulseIntelligencePatrolNewFindings30d += history.PatrolNewFindingsSince(since)
-}
-
-func applyPulseIntelligenceFindingSnapshot(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time) {
-	applyPulseIntelligenceFindingSnapshotWithMode(snap, persistence, since, false)
 }
 
 func applyPulseIntelligenceFindingSnapshotWithMode(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time, readOnly bool) {
@@ -394,16 +372,6 @@ func pulseIntelligenceFindingResolvedSince(finding *config.AIFindingRecord, sinc
 	return record != nil && record.CompletedAt != nil && !record.CompletedAt.IsZero() && !record.CompletedAt.Before(since)
 }
 
-func applyPulseIntelligenceExternalAgentSnapshot(
-	snap *telemetry.Snapshot,
-	persistence *config.ConfigPersistence,
-	currentCfg *config.Config,
-	since time.Time,
-	now time.Time,
-) {
-	applyPulseIntelligenceExternalAgentSnapshotWithMode(snap, persistence, currentCfg, since, now, false)
-}
-
 func applyPulseIntelligenceExternalAgentSnapshotWithMode(
 	snap *telemetry.Snapshot,
 	persistence *config.ConfigPersistence,
@@ -460,10 +428,6 @@ func applyPulseIntelligenceExternalAgentSnapshotWithMode(
 	snap.PulseIntelligenceExternalAgentOperatorStateRequests30d = evidence.OperatorStateRequests
 	snap.PulseIntelligenceExternalAgentFindingRequests30d = evidence.FindingRequests
 	snap.PulseIntelligenceExternalAgentActionRequests30d = evidence.ActionRequests
-}
-
-func applyPulseIntelligenceWorkflowPromptSnapshot(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time) {
-	applyPulseIntelligenceWorkflowPromptSnapshotWithMode(snap, persistence, since, false)
 }
 
 func applyPulseIntelligenceWorkflowPromptSnapshotWithMode(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time, readOnly bool) {
@@ -555,6 +519,10 @@ func pulseIntelligenceExternalAgentOperationsLoopToken(token config.APITokenReco
 // applyPersistedConnectionsTelemetrySnapshot reads TrueNAS, VMware, and
 // availability target counts strictly read-only without migrating plaintext files.
 func applyPersistedConnectionsTelemetrySnapshot(snap *telemetry.Snapshot, telemetryPersistence *config.ConfigPersistence) {
+	applyPersistedConnectionsTelemetrySnapshotAt(snap, telemetryPersistence, time.Now().UTC())
+}
+
+func applyPersistedConnectionsTelemetrySnapshotAt(snap *telemetry.Snapshot, telemetryPersistence *config.ConfigPersistence, now time.Time) {
 	if snap == nil || telemetryPersistence == nil {
 		return
 	}
@@ -567,14 +535,59 @@ func applyPersistedConnectionsTelemetrySnapshot(snap *telemetry.Snapshot, teleme
 	if targets, err := telemetryPersistence.LoadAvailabilityTargetsReadOnly(); err == nil {
 		snap.ConfiguredConnections += len(targets)
 		probeAgents := make(map[string]struct{})
+		var enabledPushIDs []string
 		for _, target := range targets {
 			if agentID := strings.TrimSpace(target.ProbeAgentID); agentID != "" {
 				snap.AvailabilityProbeTargets++
 				probeAgents[agentID] = struct{}{}
 			}
+			if target.Enabled && target.Protocol == config.AvailabilityProbePush && target.ID != "" {
+				enabledPushIDs = append(enabledPushIDs, target.ID)
+			}
 		}
 		snap.AvailabilityProbeAgents = len(probeAgents)
+		if len(enabledPushIDs) > 0 {
+			snap.AvailabilityPushTargetsActive30d = countActivePushTargets30d(telemetryPersistence, enabledPushIDs, now)
+		}
 	}
+}
+
+type persistedAvailabilityPushActivity struct {
+	LastPingAt         time.Time
+	LastStartAt        time.Time
+	LastExplicitFailAt time.Time
+}
+
+func countActivePushTargets30d(telemetryPersistence *config.ConfigPersistence, enabledPushIDs []string, now time.Time) int {
+	if telemetryPersistence == nil || len(enabledPushIDs) == 0 {
+		return 0
+	}
+	var states map[string]persistedAvailabilityPushActivity
+	if err := telemetryPersistence.LoadAvailabilityPushState(&states); err != nil || len(states) == 0 {
+		return 0
+	}
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	cutoff := now.UTC().Add(-telemetry.PulseIntelligenceTelemetryWindow)
+	active := 0
+	for _, id := range enabledPushIDs {
+		state, ok := states[id]
+		if !ok {
+			continue
+		}
+		lastCall := state.LastPingAt
+		if state.LastStartAt.After(lastCall) {
+			lastCall = state.LastStartAt
+		}
+		if state.LastExplicitFailAt.After(lastCall) {
+			lastCall = state.LastExplicitFailAt
+		}
+		if !lastCall.IsZero() && !lastCall.Before(cutoff) {
+			active++
+		}
+	}
+	return active
 }
 
 // applyPersistedFeatureConfigTelemetrySnapshot reads AI, Relay, licensed feature,

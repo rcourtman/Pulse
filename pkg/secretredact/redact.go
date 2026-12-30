@@ -10,8 +10,8 @@ import (
 
 var (
 	// Match a PEM block header/footer. Redact the whole block because it is almost always sensitive.
-	pemBeginRE = regexp.MustCompile(`(?m)^-----BEGIN [A-Z0-9 ][A-Z0-9 ]+-----\s*$`)
-	pemEndRE   = regexp.MustCompile(`(?m)^-----END [A-Z0-9 ][A-Z0-9 ]+-----\s*$`)
+	pemBeginRE = regexp.MustCompile(`(?m)^\s*-----BEGIN [A-Z0-9 ][A-Z0-9 ]+-----\s*$`)
+	pemEndRE   = regexp.MustCompile(`(?m)^\s*-----END [A-Z0-9 ][A-Z0-9 ]+-----\s*$`)
 
 	// Common secret-bearing key/value patterns. The key may carry an
 	// identifier prefix, because environment-style names (DB_PASSWORD,
@@ -23,9 +23,12 @@ var (
 
 	// Structured, URL, and header forms that commonly appear in prompts,
 	// provider errors, tool schemas, and operator-entered handoff context.
-	quotedKVSecretRE = regexp.MustCompile(`(?i)("[A-Za-z0-9_.-]*?(?:` + secretKeyWords + `|authorization|credential)"\s*:\s*")[^"]+`)
-	querySecretRE    = regexp.MustCompile(`(?i)([?&](?:key|api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|client[_-]?secret|secret|password|passwd)=)[^\s&"']+`)
-	bearerRE         = regexp.MustCompile(`(?i)(\bauthorization\s*:\s*bearer\s+)([A-Za-z0-9\-._~+/]+=*)`)
+	quotedKVSecretRE = regexp.MustCompile(`(?i)("(?:[A-Za-z0-9_.-]*?(?:` + secretKeyWords + `|authorization|credential)|pass|pwd)"\s*:\s*")(?:[^"\\]|\\.)+`)
+	// The same inside a JSON string, where every quote is escaped.
+	escapedKVSecretRE = regexp.MustCompile(`(?i)(\\"(?:[A-Za-z0-9_.-]*?(?:` + secretKeyWords + `|authorization|credential)|pass|pwd)\\"\s*:\s*\\")(?:[^"\\]|\\\\\\"|\\\\|\\[^"\\])+`)
+	xmlSecretRE       = regexp.MustCompile(`(?i)(<(?:[A-Za-z0-9_.:-]*?(?:` + secretKeyWords + `)|pass|pwd)(?:\s[^<>]*)?>)(?:[^<]+(</)|[^\s<][^<]*$)`)
+	querySecretRE     = regexp.MustCompile(`(?i)((?:[?&]|&amp;|\\u0026)(?:key|api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|client[_-]?secret|secret|password|passwd|sig)=)[^\s&"']+`)
+	bearerRE          = regexp.MustCompile(`(?i)(\bauthorization\s*:\s*bearer\s+)([A-Za-z0-9\-._~+/]+=*)`)
 	// Command-line flags that take a credential as the next word, as seen in
 	// process listings and unit files: --token VALUE, --db-password VALUE.
 	// The flag must start a word, so prose such as "csrf-token mismatch" stays.
@@ -34,7 +37,12 @@ var (
 	xAPIKeyHeaderRE = regexp.MustCompile(`(?i)(\bx-api-key\s*:\s*)[^\s,;]+`)
 	// Any URL scheme: database DSNs (postgres://, mysql://, redis://,
 	// amqp://) carry credentials the same way HTTP URLs do.
-	urlUserInfoRE = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)[^\s/@:]+:[^\s/@]+@`)
+	urlUserInfoRE = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)[^\s/@:"]*:[^\s/@"]+@`)
+
+	// Chat webhook addresses are credentials: whoever has one can post.
+	// JSON may write each slash as \/.
+	chatWebhookRE = regexp.MustCompile(`(?i)(\bhttps:\\?/\\?/(?:hooks\.slack\.com\\?/(?:services|workflows|triggers)|(?:[a-z]+\.)?discord(?:app)?\.com\\?/api\\?/(?:v\d+\\?/)?webhooks|[a-z0-9-]+\.webhook\.office\.com)\\?/)(?:[^\s"'<>\\]|\\/)+`)
+	telegramBotRE = regexp.MustCompile(`\d{8,10}:AA[A-Za-z0-9_-]{33}`)
 
 	// Common token formats to reduce accidental leakage even when not in k=v form.
 	awsAccessKeyRE = regexp.MustCompile(`\b(AKIA|ASIA)[0-9A-Z]{16}\b`)
@@ -49,8 +57,9 @@ const Placeholder = "[REDACTED]"
 
 const redactedSecretValue = Placeholder
 
-// secretKeyWords are the key endings that mark a credential value.
-const secretKeyWords = `password|passwd|passphrase|secret|token|api[_-]?key|apikey|access[_-]?key|secret[_-]?key(?:[_-]?base)?|auth[_-]?key|client[_-]?secret|private[_-]?key|access[_-]?token|refresh[_-]?token|credentials?`
+// secretKeyWords are the key endings that mark a credential value. "pass" and
+// "pwd" need a separator in front: "bypass" and a shell's PWD are not secrets.
+const secretKeyWords = `password|passwd|passphrase|secret|token|api[_-]?key|apikey|access[_-]?key|secret[_-]?key(?:[_-]?base)?|auth[_-]?key|client[_-]?secret|private[_-]?key|access[_-]?token|refresh[_-]?token|credentials?|client[_-]?key[_-]?data|[_.-](?:pass|pwd)`
 
 // Text removes likely-secret material from text outputs to reduce accidental
 // key/token leakage through AI tool results. It is intentionally conservative: if a value
@@ -114,6 +123,14 @@ func Text(input string) (string, int) {
 func redactLineSecretPatterns(line string, redactions int) (string, int) {
 	var count int
 	line, count = replaceAllCounting(quotedKVSecretRE, line, `${1}`+redactedSecretValue)
+	redactions += count
+	line, count = replaceAllCounting(escapedKVSecretRE, line, `${1}`+redactedSecretValue)
+	redactions += count
+	line, count = replaceAllCounting(xmlSecretRE, line, `${1}`+redactedSecretValue+`${2}`)
+	redactions += count
+	line, count = replaceAllCounting(chatWebhookRE, line, `${1}`+redactedSecretValue)
+	redactions += count
+	line, count = replaceAllCounting(telegramBotRE, line, redactedSecretValue)
 	redactions += count
 	line, count = replaceAllCounting(querySecretRE, line, `${1}`+redactedSecretValue)
 	redactions += count

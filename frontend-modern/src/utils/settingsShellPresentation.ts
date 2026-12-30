@@ -1,4 +1,4 @@
-import { DEFAULT_LOCALE, t, type SupportedLocale } from '@/i18n';
+import { t, type SupportedLocale } from '@/i18n';
 
 export function getSettingsShellCopy(locale?: SupportedLocale) {
   return {
@@ -10,10 +10,10 @@ export function getSettingsShellCopy(locale?: SupportedLocale) {
     mobileCloseLabel: t('settings.shell.mobileCloseLabel', {}, locale),
     collapseSidebarLabel: t('settings.shell.collapseSidebarLabel', {}, locale),
     expandSidebarLabel: t('settings.shell.expandSidebarLabel', {}, locale),
+    showAllLabel: t('settings.shell.showAll', {}, locale),
+    showFewerLabel: t('settings.shell.showFewer', {}, locale),
   } as const;
 }
-
-export const SETTINGS_SHELL_COPY = getSettingsShellCopy(DEFAULT_LOCALE);
 
 export function getSettingsUnsavedChangesBanner(locale?: SupportedLocale) {
   return {

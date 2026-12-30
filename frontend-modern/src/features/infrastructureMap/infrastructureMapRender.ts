@@ -2,6 +2,7 @@ import { DOCKER_ICON_PATH } from '@/components/icons/DockerIcon';
 import { KUBERNETES_ICON_PATH } from '@/components/icons/KubernetesIcon';
 import { PROXMOX_ICON_PATH } from '@/components/icons/ProxmoxIcon';
 import { TRUENAS_ICON_PATH } from '@/components/icons/TrueNASIcon';
+import type { PatrolPresence } from '@/features/patrol/patrolPresence';
 import { estimateTextWidth } from '@/utils/format';
 import { resolveMapAppLogo } from './infrastructureMapCatalogue';
 import type { MapGlyphKey, MapHit, MapScene, MapTone, SceneNode } from './infrastructureMapLayout';
@@ -13,10 +14,7 @@ import type { MapHealth, MapTrafficTier } from './infrastructureMapModel';
  */
 
 type LabelTone = 'accent' | 'attention' | 'critical' | 'ok';
-export type MapPalette = Record<
-  MapTone | MapHealth | 'none' | 'patrol' | `${LabelTone}Text`,
-  string
->;
+export type MapPalette = Record<MapTone | MapHealth | 'none' | `${LabelTone}Text`, string>;
 
 // A label can sit over a tint of its own colour. Use separate foregrounds
 // so improving contrast never darkens the underlying badge or traffic wash.
@@ -41,7 +39,6 @@ export const MAP_PALETTES: { light: MapPalette; dark: MapPalette } = {
     net4: '#4f46e5',
     net5: '#0f766e',
     netOther: '#64748b',
-    patrol: '#c026d3',
     ok: '#059669',
     attention: '#b45309',
     critical: '#b91c1c',
@@ -69,7 +66,6 @@ export const MAP_PALETTES: { light: MapPalette; dark: MapPalette } = {
     net4: '#818cf8',
     net5: '#2dd4bf',
     netOther: '#94a3b8',
-    patrol: '#e879f9',
     ok: '#34d399',
     attention: '#fbbf24',
     critical: '#f87171',
@@ -433,6 +429,7 @@ const lineToSvg = (
   node: Extract<SceneNode, { kind: 'line' }>,
   palette: MapPalette,
   live: boolean,
+  still: boolean,
 ): string => {
   if (node.points.length < 2) return '';
   const colour = palette[node.tone];
@@ -461,7 +458,8 @@ const lineToSvg = (
       ? `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${n(flowWidth)}" stroke-opacity="${n(profile.flowOpacity)}" stroke-dasharray="${profile.dashArray}" stroke-linecap="round" stroke-linejoin="round" class="pulse-map-flow pulse-map-flow-${node.activity} pulse-map-flow-${profile.intensity} ${flowDurationClass}"/>`
       : '';
   const packets =
-    profile && !node.bidirectional
+    // Left out, not hidden: the browser works out where a hidden one is, too.
+    profile && !node.bidirectional && !still
       ? renderTravelingPackets(node.points, colour, palette.surface, profile)
       : '';
   if (!node.arrow) return glow + path + flow + packets;
@@ -490,6 +488,7 @@ const nodeToSvg = (
   palette: MapPalette,
   live: boolean,
   anonymizeTileIds?: boolean,
+  still = false,
 ): string => {
   const attr = tileAttr(node, live, anonymizeTileIds);
   switch (node.kind) {
@@ -526,7 +525,7 @@ const nodeToSvg = (
     case 'app':
       return appToSvg(node, palette, live, anonymizeTileIds);
     case 'line':
-      return lineToSvg(node, palette, live);
+      return lineToSvg(node, palette, live, still);
     case 'dot':
       return node.health === 'off'
         ? `<circle cx="${n(node.x)}" cy="${n(node.y)}" r="${n(node.r - 0.75)}" fill="none" stroke="${palette.off}" stroke-width="1.5"${attr}/>`
@@ -566,41 +565,35 @@ const INSPECT_CLASS =
   'cursor-pointer fill-transparent stroke-2 [vector-effect:non-scaling-stroke] outline-none transition-colors hover:fill-slate-400/12 focus-visible:fill-slate-400/15 focus-visible:stroke-blue-500';
 const LINK_CLASS = 'group outline-none';
 
-export type MapPatrolTone = 'ok' | 'attention' | 'idle' | 'round';
-
-const PATROL_BADGE_RADIUS = 7;
-
 /**
- * Marks a tile Patrol looks after, at its bottom right corner.
- * The other corners carry the status dot and the traffic mark. The badge keeps
- * Patrol's colour. A problem adds a warning dot, and it is fainter where nobody
- * gave Patrol an instruction. The circle behind it stays unseen until Patrol
- * finishes a round, when it spreads from one tile after the other. Its delay is a
- * step in the stylesheet, because `style-src` blocks inline styles.
+ * How many things a drawing can hold and still have moving traffic lines. One
+ * moving line makes the browser paint the whole drawing again on every frame:
+ * past about this many that takes most of the page's time for as long as the
+ * map is open, and at the size such a map is shown the movement is barely
+ * visible. Past it the lines keep their colour, width and glow, and hold still.
  */
-const patrolBadgeToSvg = (
-  node: HitSceneNode,
-  tone: MapPatrolTone,
-  palette: MapPalette,
-  order: number,
-): string => {
-  const radius = Math.min(PATROL_BADGE_RADIUS, node.h / 3);
-  // A wide tile ends in a reading, so there the badge sits on the edge.
-  const wide = node.w > node.h * 1.5;
-  const cx = node.x + node.w - (wide ? 0 : radius - 1);
-  const cy = node.y + node.h - (wide ? 0 : radius - 1);
-  // Patrol's own mark is drawn on a 24 unit grid.
-  const scale = (radius * 1.7) / 24;
-  const warning =
-    tone === 'attention'
-      ? `<circle cx="${n(cx + radius * 0.7)}" cy="${n(cy - radius * 0.7)}" r="${n(radius * 0.4)}" fill="${palette.attention}" stroke="${palette.surface}"/>`
-      : '';
-  return (
-    `<circle data-map-patrol-look="${Math.min(order >> 1, 20)}" cx="${n(cx)}" cy="${n(cy)}" r="${n(radius)}" fill="${palette.patrol}" opacity="0"/>` +
-    `<g data-map-patrol="${tone}"${tone === 'idle' || tone === 'round' ? ' opacity="0.6"' : ''}><circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius)}" fill="${palette.surface}" stroke="${palette.patrol}"/>` +
-    `<path transform="translate(${n(cx - 12 * scale)} ${n(cy - 12 * scale)}) scale(${scale.toFixed(3)})" d="M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 1 0 0-8c-2 0-4 1.33-6 4Z" fill="none" stroke="${palette.patrol}" stroke-width="2.6"/>${warning}</g>`
-  );
+export const MAP_MOTION_MAX_NODES = 5_000;
+
+const patrolDotPosition = ({ iconCorner, x, y, w, h }: HitSceneNode) => {
+  if (iconCorner) return iconCorner;
+  // On compact tiles either bottom corner can hold the hover pin. The health
+  // dot occupies the top right, and the load and network strips hug the edges.
+  if (w === h) return { x: x + 9, y: y + 9 };
+  // Named role tiles have a caption and sometimes a storage bar below the icon.
+  return { x: x + Math.min(w / 2 + 15, w - 5), y: y + Math.min(38, h - 5) };
 };
+
+/** A drawing for the page, in the pieces `drawMapSceneBody` compares one by one. */
+export interface MapSceneMarkup {
+  /** The artwork, one entry for each thing drawn. An entry can be several elements. */
+  marks: string[];
+  /** What the pointer and the keyboard land on, one element each, drawn over the marks. */
+  targets: string[];
+  /** Nothing in it moves: it is too large, or the reader asked for less motion. */
+  still: boolean;
+  /** Only a warning on the current drawing needs a shortcut to Patrol. */
+  hasPatrolAttention: boolean;
+}
 
 /**
  * The inside of the on-page map: the drawn marks, then one target per
@@ -608,23 +601,30 @@ const patrolBadgeToSvg = (
  * own page; overflow tiles, group headers and network pills open the
  * inspector drawer; the rest still answer hover and focus with their details.
  */
-export function renderMapSceneBody(
+export function renderMapSceneMarkup(
   scene: MapScene,
   palette: MapPalette,
   hrefFor: (hitIndex: number) => string | null,
   options?: {
     anonymizeTileIds?: boolean;
-    patrolFor?: (hit: MapHit) => { tone: MapPatrolTone; label: string } | null;
+    linkClipId?: string;
+    patrolFor?: (hit: MapHit) => PatrolPresence | null;
+    reducedMotion?: boolean;
   },
-): string {
+): MapSceneMarkup {
+  const still = options?.reducedMotion || scene.nodes.length > MAP_MOTION_MAX_NODES;
   const anonymizeTileIds = options?.anonymizeTileIds ?? false;
   let hitIndex = 0;
   let inspectIndex = 0;
-  let looked = 0;
+  let hasPatrolAttention = false;
   // The named targets describe the drawing. Exposing its individual paths and
   // text fragments as well makes readers traverse the entire map twice.
   const marks: string[] = [];
   const targets: string[] = [];
+  // Keep the centre of every tile clear, even when an arc to a distant
+  // peer has to pass behind it. One compound path per drawing, not one
+  // mask per connection or pointer movement.
+  const interiors: string[] = [];
   for (const node of scene.nodes) {
     if (node.kind === 'inspect') {
       const index = inspectIndex;
@@ -636,14 +636,27 @@ export function renderMapSceneBody(
       continue;
     }
     if (node.kind !== 'hit') {
-      marks.push(nodeToSvg(node, palette, true, anonymizeTileIds));
+      marks.push(nodeToSvg(node, palette, true, anonymizeTileIds, still));
       continue;
     }
     const index = hitIndex;
     hitIndex += 1;
     const href = node.hit.navigable || node.hit.checkAddress ? hrefFor(index) : null;
+    const width = node.artworkWidth ?? node.w;
+    if (options?.linkClipId && width > 6 && node.h > 6) {
+      interiors.push(
+        `M${n(node.x + 3)} ${n(node.y + 3)}h${n(width - 6)}v${n(node.h - 6)}h-${n(width - 6)}Z`,
+      );
+    }
     const patrol = options?.patrolFor?.(node.hit);
-    if (patrol) marks.push(patrolBadgeToSvg(node, patrol.tone, palette, looked++));
+    const hitTileAttr = ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(resolveTileAttrId(node.hit.id, anonymizeTileIds))}"`;
+    if (patrol?.tone === 'attention') {
+      hasPatrolAttention = true;
+      const { x: cx, y: cy } = patrolDotPosition(node);
+      marks.push(
+        `<circle${hitTileAttr} data-map-patrol="attention" cx="${n(cx)}" cy="${n(cy)}" r="4" fill="${palette.attention}" stroke="${palette.surface}" stroke-width="1.5" pointer-events="none"/>`,
+      );
+    }
     // Said only where the tile does lead to the form that adds one.
     const adds = Boolean(node.hit.checkAddress) && href !== null;
     const label = escapeXml(
@@ -653,7 +666,6 @@ export function renderMapSceneBody(
     );
     const interactive = Boolean(href || node.hit.inspectTarget);
     const rect = `x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${n(node.r)}" pointer-events="all" class="${interactive ? HIT_CLASS : HIT_STATIC_CLASS}"`;
-    const hitTileAttr = ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(resolveTileAttrId(node.hit.id, anonymizeTileIds))}"`;
     if (href) {
       targets.push(
         `<a href="${escapeXml(href)}" class="${LINK_CLASS}" ${MAP_HIT_ATTRIBUTE}="${index}"${hitTileAttr} aria-label="${label}"><rect ${rect} aria-hidden="true"/></a>`,
@@ -665,23 +677,25 @@ export function renderMapSceneBody(
       `<rect ${rect} ${MAP_HIT_ATTRIBUTE}="${index}"${hitTileAttr} tabindex="0" role="${role}" aria-label="${label}"/>`,
     );
   }
-  return [
-    '<g aria-hidden="true">',
-    ...marks,
-    '</g>',
-    ...targets,
-    `<g ${MAP_RINGS_ATTRIBUTE}="" aria-hidden="true" pointer-events="none"></g>`,
-  ].join('');
+  if (options?.linkClipId) {
+    const viewport = `M0 0H${n(scene.width)}V${n(scene.height)}H0Z`;
+    marks.push(
+      `<defs><clipPath id="${escapeXml(options.linkClipId)}"><path clip-rule="evenodd" d="${viewport}${interiors.join('')}"/></clipPath></defs>`,
+    );
+  }
+  return { marks: marks.filter(Boolean), targets, still, hasPatrolAttention };
 }
 
-const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const sceneBody = ({ marks, targets }: MapSceneMarkup, between: string): string =>
+  `<g aria-hidden="true">${marks.join(between)}</g>${targets.join('')}` +
+  `<g ${MAP_RINGS_ATTRIBUTE}="" aria-hidden="true" pointer-events="none"></g>`;
 
-// What the pointer and the keyboard land on: a tile's target, a header's or a
-// pill's, and the layer the page draws rings in. They are drawn last.
-const isMapTarget = (element: Element): boolean =>
-  element.hasAttribute(MAP_HIT_ATTRIBUTE) ||
-  element.hasAttribute(MAP_INSPECT_ATTRIBUTE) ||
-  element.hasAttribute(MAP_RINGS_ATTRIBUTE);
+/** The same drawing as one piece of markup. */
+export const renderMapSceneBody = (...args: Parameters<typeof renderMapSceneMarkup>): string =>
+  sceneBody(renderMapSceneMarkup(...args), '');
+
+const MAP_STILL_CLASS = 'pulse-map-still';
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
 // The same target in the same place in the order: the same tile's, or the
 // same header's or pill's.
@@ -689,8 +703,7 @@ const isSameMapTarget = (kept: Element, fresh: Element): boolean =>
   kept.tagName === fresh.tagName &&
   kept.getAttribute(MAP_HIT_ATTRIBUTE) === fresh.getAttribute(MAP_HIT_ATTRIBUTE) &&
   kept.getAttribute(MAP_TILE_NODE_ATTRIBUTE) === fresh.getAttribute(MAP_TILE_NODE_ATTRIBUTE) &&
-  kept.getAttribute(MAP_INSPECT_ATTRIBUTE) === fresh.getAttribute(MAP_INSPECT_ATTRIBUTE) &&
-  kept.hasAttribute(MAP_RINGS_ATTRIBUTE) === fresh.hasAttribute(MAP_RINGS_ATTRIBUTE);
+  kept.getAttribute(MAP_INSPECT_ATTRIBUTE) === fresh.getAttribute(MAP_INSPECT_ATTRIBUTE);
 
 // Makes the element on the page read exactly as the fresh one does, without
 // replacing it. False where the two are not the same shape.
@@ -711,56 +724,133 @@ const adoptMapTarget = (kept: Element, fresh: Element): boolean => {
   return true;
 };
 
-/**
- * Puts a drawing from `renderMapSceneBody` into the page's SVG.
- *
- * The marks are replaced whole. The targets on top of them are kept where the
- * new drawing has the same target in the same place, and take its position,
- * label and link: a refresh that changes readings, which is most of them,
- * then leaves the element under the pointer or the keyboard where it is.
- * Replacing every target on every refresh dropped a press that a refresh
- * landed in the middle of, and a hover that had not finished had nothing left
- * to finish on. A target whose resource has changed is replaced, and a
- * drawing with a different number of targets is replaced whole.
- *
- * The markup is read once. A drawing of a different shape (another level of
- * detail, a filter cleared) used to be read a second time to replace the old
- * one, and on a large estate that is megabytes of markup: what was already
- * read is moved in instead.
- */
-export function drawMapSceneBody(svg: SVGSVGElement, markup: string): void {
-  const current = [...svg.children];
-  const keptFrom = current.findIndex(isMapTarget);
-  const kept = keptFrom < 0 ? [] : current.slice(keptFrom);
-  if (kept.length === 0 || !kept.every(isMapTarget)) {
-    svg.innerHTML = markup;
-    return;
+// Between two marks while they are read, so that each mark's elements can be told
+// from the next one's. Taken out before anything reaches the page.
+const MARK_END = '<!---->';
+
+const takeMarks = (group: Element): Element[][] => {
+  const marks: Element[][] = [[]];
+  for (const node of [...group.childNodes]) {
+    if (node.nodeType === Node.COMMENT_NODE) {
+      node.remove();
+      marks.push([]);
+    } else {
+      marks[marks.length - 1].push(node as Element);
+    }
   }
-  const drawn = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'svg');
-  drawn.innerHTML = markup;
-  const fresh = [...drawn.children];
-  const freshFrom = fresh.findIndex(isMapTarget);
-  const freshTargets = freshFrom < 0 ? [] : fresh.slice(freshFrom);
-  if (freshTargets.length !== kept.length || !freshTargets.every(isMapTarget)) {
-    const all = svg.ownerDocument.createRange();
-    all.selectNodeContents(drawn);
-    svg.textContent = '';
-    svg.appendChild(all.extractContents());
-    return;
+  return marks;
+};
+
+const readSvg = (svg: SVGSVGElement, markup: string): Element => {
+  const read = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'svg');
+  read.innerHTML = markup;
+  return read;
+};
+
+interface DrawnScene {
+  markup: MapSceneMarkup;
+  group: Element;
+  marks: Element[][];
+  targets: Element[];
+}
+
+const drawnScenes = new WeakMap<SVGSVGElement, DrawnScene>();
+
+const drawWhole = (svg: SVGSVGElement, markup: MapSceneMarkup): void => {
+  const [group, ...targets] = readSvg(svg, sceneBody(markup, MARK_END)).children;
+  const marks = takeMarks(group);
+  svg.replaceChildren(group, ...targets);
+  // The last one is the layer the page draws rings in.
+  drawnScenes.set(svg, { markup, group, marks, targets: targets.slice(0, -1) });
+};
+
+const redrawMarks = (svg: SVGSVGElement, drawn: DrawnScene, next: string[]): void => {
+  const old = drawn.markup.marks;
+  let from = 0;
+  let oldTo = old.length;
+  let nextTo = next.length;
+  // Where marks came or went, those before and after them can still be the same.
+  if (oldTo !== nextTo) {
+    while (from < oldTo && from < nextTo && old[from] === next[from]) from += 1;
+    while (oldTo > from && nextTo > from && old[oldTo - 1] === next[nextTo - 1]) {
+      oldTo -= 1;
+      nextTo -= 1;
+    }
   }
-  const marks = svg.ownerDocument.createRange();
-  marks.setStart(svg, 0);
-  marks.setEndBefore(kept[0]);
-  marks.deleteContents();
-  const freshMarks = svg.ownerDocument.createRange();
-  freshMarks.setStart(drawn, 0);
-  freshMarks.setEndBefore(freshTargets[0]);
-  svg.insertBefore(freshMarks.extractContents(), kept[0]);
-  kept.forEach((element, index) => {
-    const next = freshTargets[index];
-    if (isSameMapTarget(element, next) && adoptMapTarget(element, next)) return;
-    element.replaceWith(next);
+  const changed: number[] = [];
+  for (let index = from; index < nextTo; index += 1) {
+    if (index >= oldTo || old[index] !== next[index]) changed.push(index);
+  }
+  const fresh = changed.length
+    ? takeMarks(readSvg(svg, changed.map((index) => next[index]).join(MARK_END)))
+    : [];
+  const after = drawn.marks[oldTo]?.[0] ?? null;
+  const middle = drawn.marks.slice(from, oldTo);
+  const added: Element[] = [];
+  changed.forEach((index, at) => {
+    const was = middle[index - from];
+    if (was) {
+      was[0].before(...fresh[at]);
+      for (const element of was) element.remove();
+    } else {
+      added.push(...fresh[at]);
+    }
+    middle[index - from] = fresh[at];
   });
+  for (const gone of middle.splice(nextTo - from)) for (const element of gone) element.remove();
+  for (const element of added) drawn.group.insertBefore(element, after);
+  drawn.marks = [...drawn.marks.slice(0, from), ...middle, ...drawn.marks.slice(oldTo)];
+};
+
+const redrawTargets = (svg: SVGSVGElement, drawn: DrawnScene, next: string[]): void => {
+  const changed = next.flatMap((markup, index) =>
+    markup === drawn.markup.targets[index] ? [] : [index],
+  );
+  if (changed.length === 0) return;
+  const fresh = [...readSvg(svg, changed.map((index) => next[index]).join('')).children];
+  changed.forEach((index, at) => {
+    const kept = drawn.targets[index];
+    if (isSameMapTarget(kept, fresh[at]) && adoptMapTarget(kept, fresh[at])) return;
+    kept.replaceWith(fresh[at]);
+    drawn.targets[index] = fresh[at];
+  });
+};
+
+/**
+ * Puts a drawing from `renderMapSceneMarkup` into the page's SVG, or empties it.
+ *
+ * Only what has changed since the last drawing is read and put in. Most of a
+ * large map is the same from one refresh to the next, and the browser reads,
+ * measures and paints again everything that is replaced.
+ *
+ * A target is kept where the new drawing has the same target in the same
+ * place, and takes its position, label and link: a refresh that changes
+ * readings, which is most of them, then leaves the element under the pointer
+ * or the keyboard where it is. Replacing every target on every refresh dropped
+ * a press that a refresh landed in the middle of, and a hover that had not
+ * finished had nothing left to finish on. A target whose resource has changed
+ * is replaced, and a drawing with a different number of targets is replaced
+ * whole.
+ */
+export function drawMapSceneBody(svg: SVGSVGElement, markup: MapSceneMarkup | null): void {
+  if (!markup) {
+    svg.replaceChildren();
+    drawnScenes.delete(svg);
+    return;
+  }
+  svg.classList.toggle(MAP_STILL_CLASS, markup.still);
+  const drawn = drawnScenes.get(svg);
+  if (
+    !drawn ||
+    drawn.group.parentNode !== svg ||
+    drawn.markup.targets.length !== markup.targets.length
+  ) {
+    drawWhole(svg, markup);
+    return;
+  }
+  redrawMarks(svg, drawn, markup.marks);
+  redrawTargets(svg, drawn, markup.targets);
+  drawn.markup = markup;
 }
 
 /**
@@ -779,6 +869,8 @@ export function applyMapSpotlight(
     active && anonymizeTileIds
       ? new Set([...highlightedIds].map((id) => anonymizeMapTileId(id)))
       : highlightedIds;
+  // Nothing is lit, and nothing was: there is no mark to change.
+  if (!active && !svg.classList.contains(MAP_SPOTLIGHT_CLASS)) return;
   svg.classList.toggle(MAP_SPOTLIGHT_CLASS, active);
   const tagged = svg.querySelectorAll(`[${MAP_TILE_NODE_ATTRIBUTE}]`);
   for (const el of tagged) {
@@ -799,7 +891,9 @@ type LabelBox = { x: number; y: number; w: number; h: number };
 function linkLabelObstacles(scene: MapScene): LabelBox[] {
   const boxes: LabelBox[] = [];
   for (const node of scene.nodes) {
-    if (node.kind === 'hit' || node.kind === 'inspect') {
+    if (node.kind === 'hit' && node.artworkWidth) {
+      boxes.push({ x: node.x, y: node.y, w: node.artworkWidth, h: node.h });
+    } else if (node.kind === 'hit' || node.kind === 'inspect') {
       boxes.push(node);
     } else if (node.kind === 'text' && !node.tileId) {
       const w =
@@ -812,25 +906,82 @@ function linkLabelObstacles(scene: MapScene): LabelBox[] {
   return boxes;
 }
 
+// Route along the outside of a row or column. A centre-to-centre curve
+// crosses the very names and icons that the user is trying to trace.
+// Where the tiles share neither axis, use the facing edges across the gap.
+function linkArc(scene: MapScene, from: HitSceneNode, to: HitSceneNode, reverse = false) {
+  let sx = from.x + from.w / 2;
+  let sy = from.y + from.h / 2;
+  let tx = to.x + to.w / 2;
+  let ty = to.y + to.h / 2;
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const bend = reverse ? 64 : Math.min(48, Math.max(18, Math.hypot(dx, dy) * 0.18));
+  const columnGap = Math.abs(dx) - (from.w + to.w) / 2;
+  const rowGap = Math.abs(dy) - (from.h + to.h) / 2;
+  let cx = (sx + tx) / 2;
+  let cy = (sy + ty) / 2;
+  if (rowGap < 0) {
+    const above = Math.min(from.y, to.y);
+    const below = scene.height - Math.max(from.y + from.h, to.y + to.h);
+    const top = (above >= 16 || above >= below) !== reverse;
+    sy = top ? from.y : from.y + from.h;
+    ty = top ? to.y : to.y + to.h;
+    // A shallow arc fits between the top edge and the group heading.
+    const lift = reverse ? bend : Math.min(22, Math.max(8, Math.abs(dx) * 0.075));
+    cy = top ? Math.min(sy, ty) - lift : Math.max(sy, ty) + lift;
+  } else if (columnGap < 0 && (rowGap >= 32 || Math.abs(dx) < Math.min(from.w, to.w) / 2)) {
+    const left = Math.min(from.x, to.x);
+    const right = scene.width - Math.max(from.x + from.w, to.x + to.w);
+    // On a grid, leave the gap between adjacent columns free.
+    const countOnRight = (from.artworkWidth ?? from.w) > from.w || (to.artworkWidth ?? to.w) > to.w;
+    const useRight = !countOnRight && (dx === 0 ? left >= right : dx > 0) !== reverse;
+    sx = useRight ? from.x + from.w : from.x;
+    tx = useRight ? to.x + to.w : to.x;
+    cx = useRight ? Math.max(sx, tx) + bend : Math.min(sx, tx) - bend;
+  } else {
+    sy += (Math.sign(dy) * from.h) / 2;
+    ty -= (Math.sign(dy) * to.h) / 2;
+    cy = (sy + ty) / 2;
+    if (columnGap >= 0 && columnGap < 16) {
+      // Two adjacent columns can have another tile directly below the
+      // source. Use the gutter between them to reach a more distant row.
+      sx += Math.sign(dx) * (from.w / 2 - 8);
+      tx -= Math.sign(dx) * (to.w / 2 - 8);
+      cx = (sx + tx) / 2;
+      cy = reverse ? sy : ty;
+    } else {
+      cx += Math.sign(dx) * (reverse ? -bend : bend);
+    }
+  }
+  return {
+    sx,
+    sy,
+    tx,
+    ty,
+    cx: Math.max(0, Math.min(scene.width, cx)),
+    cy: Math.max(0, Math.min(scene.height, cy)),
+  };
+}
+
 function placeLinkLabel(
   scene: MapScene,
   occupied: LabelBox[],
   text: string,
-  arc: { sx: number; sy: number; dx: number; dy: number; nx: number; ny: number; bend: number },
+  paths: ReturnType<typeof linkArc>[],
 ) {
   const w = Math.max(36, estimateTextWidth(text, { fontPx: 9.5 }) + 12);
   const h = 15;
   const gap = 2;
-  const { sx, sy, dx, dy, nx, ny, bend } = arc;
-  // Try the original quadratic from the middle out. Neighbouring Compact
-  // tiles may have no gap at all. A control point 64 units away lifts the
-  // midpoint by 32, enough to clear a 44-unit row and half the label.
-  for (const offset of [bend, 64, -64]) {
+  // Follow the curve from its midpoint out. Try the opposite side only
+  // when the label will not fit on the short path.
+  for (const path of paths) {
+    const { sx, sy, tx, ty, cx, cy } = path;
     for (let step = 0; step < 15; step++) {
       const t = 0.5 + ((step % 2 ? -1 : 1) * Math.ceil(step / 2)) / 16;
-      const lift = 2 * t * (1 - t) * offset;
-      const mid = sx + t * dx + lift * nx;
-      const y = sy + t * dy + lift * ny - h / 2;
+      const u = 1 - t;
+      const mid = u * u * sx + 2 * u * t * cx + t * t * tx;
+      const y = u * u * sy + 2 * u * t * cy + t * t * ty - h / 2;
       if (y < gap || y + h + gap > scene.height) continue;
       // The arc must pass through the pill, even for a long route name.
       // Leave the rounded ends clear when the centre is obstructed.
@@ -847,7 +998,7 @@ function placeLinkLabel(
         )
           continue;
         occupied.push({ x, y, w, h });
-        return { x, y, w, h, offset, text };
+        return { x, y, w, h, path, text };
       }
     }
   }
@@ -862,12 +1013,24 @@ function placeLinkLabel(
  * not measured separately from each resource's own counters. Shown only
  * interactively while a tile is pointed at or focused, never in static exports.
  */
-export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPalette): string {
+export function renderMapLinkRings(
+  scene: MapScene,
+  of: MapHit,
+  palette: MapPalette,
+  linkClipId?: string,
+): string {
   const linked = new Set(of.linked ?? []);
   if (linked.size === 0) return '';
   let source: HitSceneNode | undefined;
   const targets: HitSceneNode[] = [];
+  const captioned = new Set<string>();
   for (const node of scene.nodes) {
+    if (node.kind === 'text' && node.tileId) {
+      const label = of.linkLabels?.[node.tileId];
+      // A live rate can share the caption with the full relationship.
+      if (label && (node.text === label || node.text.endsWith(` · ${label}`)))
+        captioned.add(node.tileId);
+    }
     if (node.kind !== 'hit') continue;
     if (node.hit.id === of.id) source = node;
     if (linked.has(node.hit.id)) targets.push(node);
@@ -876,44 +1039,22 @@ export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPale
 
   const halos: string[] = [];
   const arcs: string[] = [];
-  const dots: string[] = [];
+  const dots = new Set<string>();
   const labelPills: string[] = [];
   if (source) {
-    const sx = source.x + source.w / 2;
-    const sy = source.y + source.h / 2;
     const drawnTargets = targets.slice(0, MAP_MAX_LINK_ARCS);
     const occupied =
       drawnTargets.length <= 6 && of.linkLabels ? linkLabelObstacles(scene) : undefined;
-    drawnTargets.forEach((target, index) => {
-      const tx = target.x + target.w / 2;
-      const ty = target.y + target.h / 2;
-      const dx = tx - sx;
-      const dy = ty - sy;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 1) return;
-      const mx = (sx + tx) / 2;
-      const my = (sy + ty) / 2;
-      let nx = -dy / dist;
-      let ny = dx / dist;
-      if (Math.abs(dy) < 20) {
-        if (ny > 0) {
-          nx = -nx;
-          ny = -ny;
-        }
-      } else if (dx < 0 ? nx > 0 : dx > 0 ? nx < 0 : index % 2 === 1) {
-        nx = -nx;
-        ny = -ny;
-      }
-      const bend = Math.min(48, Math.max(18, dist * 0.16));
+    for (const target of drawnTargets) {
+      const path = linkArc(scene, source, target);
       const rawLabel = of.linkLabels?.[target.hit.id]?.trim();
       const text =
         rawLabel && rawLabel.length > 24 ? `${rawLabel.slice(0, 23).trimEnd()}…` : rawLabel;
       const label =
-        occupied && text
-          ? placeLinkLabel(scene, occupied, text, { sx, sy, dx, dy, nx, ny, bend })
+        occupied && text && !captioned.has(target.hit.id)
+          ? placeLinkLabel(scene, occupied, text, [path, linkArc(scene, source, target, true)])
           : undefined;
-      const cx = mx + nx * (label?.offset ?? bend);
-      const cy = my + ny * (label?.offset ?? bend);
+      const { sx, sy, tx, ty, cx, cy } = label?.path ?? path;
       const d = `M${n(sx)} ${n(sy)} Q${n(cx)} ${n(cy)} ${n(tx)} ${n(ty)}`;
       halos.push(
         `<path d="${d}" fill="none" stroke="${palette.surface}" stroke-width="4" stroke-opacity="0.72" class="pulse-map-link-halo"/>`,
@@ -921,9 +1062,14 @@ export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPale
       arcs.push(
         `<path d="${d}" fill="none" stroke="${palette.accent}" stroke-width="1.5" stroke-opacity="0.65" class="pulse-map-link-arc"/>`,
       );
-      dots.push(
-        `<circle cx="${n(tx)}" cy="${n(ty)}" r="2.5" fill="${palette.accent}" fill-opacity="0.85"/>`,
-      );
+      for (const [x, y] of [
+        [sx, sy],
+        [tx, ty],
+      ]) {
+        dots.add(
+          `<circle cx="${n(x)}" cy="${n(y)}" r="2.5" fill="${palette.accent}" fill-opacity="0.85"/>`,
+        );
+      }
       if (label) {
         const { x, y, w, h } = label;
         labelPills.push(
@@ -933,11 +1079,6 @@ export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPale
             `</g>`,
         );
       }
-    });
-    if (dots.length > 0) {
-      dots.unshift(
-        `<circle cx="${n(sx)}" cy="${n(sy)}" r="2.5" fill="${palette.accent}" fill-opacity="0.85"/>`,
-      );
     }
   }
 
@@ -948,7 +1089,9 @@ export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPale
     )
     .join('');
 
-  return `${halos.join('')}${arcs.join('')}${dots.join('')}${rings}${labelPills.join('')}`;
+  const lines = halos.join('') + arcs.join('');
+  const clipped = linkClipId ? `<g clip-path="url(#${escapeXml(linkClipId)})">${lines}</g>` : lines;
+  return `${clipped}${[...dots].join('')}${rings}${labelPills.join('')}`;
 }
 
 /**

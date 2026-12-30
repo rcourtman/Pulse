@@ -5,20 +5,6 @@ import (
 	"time"
 )
 
-func TestNewDefaultConfig(t *testing.T) {
-	t.Parallel()
-	cfg := NewDefaultConfig()
-
-	if cfg == nil {
-		t.Fatal("Expected non-nil config")
-	}
-
-	// Verify some default values
-	if cfg.Model != "" {
-		t.Errorf("Expected default model to remain empty until provider resolution, got %q", cfg.Model)
-	}
-}
-
 func TestDefaultBaselineConfig(t *testing.T) {
 	t.Parallel()
 	cfg := DefaultBaselineConfig()

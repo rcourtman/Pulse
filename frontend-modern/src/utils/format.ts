@@ -42,26 +42,30 @@ function shouldDisplayDisk(disk: DiskInput): boolean {
  *   - Values < 10: 2 decimals (e.g., "5.94 GB")
  *   - Values 10-100: 1 decimal (e.g., "45.2 GB")
  *   - Values >= 100: 0 decimals (e.g., "256 GB")
+ *   - Plain bytes: 0 decimals (e.g., "5 B")
  */
 export function formatBytes(bytes: number, decimals: number | 'auto' = 'auto'): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
 
   const k = 1024;
   const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
-  const i = Math.min(Math.max(0, Math.floor(Math.log(bytes) / Math.log(k))), sizes.length - 1);
-  const value = bytes / Math.pow(k, i);
+  let i = Math.min(Math.max(0, Math.floor(Math.log(bytes) / Math.log(k))), sizes.length - 1);
 
-  // Determine precision
-  let precision: number;
-  if (decimals === 'auto') {
-    if (value < 10) precision = 2;
-    else if (value < 100) precision = 1;
-    else precision = 0;
-  } else {
-    precision = decimals;
+  const formatIn = (unit: number): string => {
+    const value = bytes / Math.pow(k, unit);
+    if (decimals !== 'auto') return value.toFixed(decimals);
+    if (unit === 0 || value >= 100) return value.toFixed(0);
+    return value.toFixed(value < 10 ? 2 : 1);
+  };
+
+  let text = formatIn(i);
+  // Rounding can reach the next unit: 1023.9 KB is "1.00 MB", not "1024 KB".
+  if (Number(text) >= k && i < sizes.length - 1) {
+    i += 1;
+    text = formatIn(i);
   }
 
-  return `${value.toFixed(precision)} ${sizes[i]}`;
+  return `${text} ${sizes[i]}`;
 }
 
 export function formatSpeed(bytesPerSecond: number, decimals: number | 'auto' = 'auto'): string {
@@ -280,8 +284,10 @@ function formatTimeDiff(diffMs: number, compact?: boolean): string {
     return diffHours === 1 ? '1 hour ago' : `${diffHours} hours ago`;
   } else if (diffDays < 30) {
     return diffDays === 1 ? '1 day ago' : `${diffDays} days ago`;
-  } else if (diffMonths < 12) {
-    return diffMonths === 1 ? '1 month ago' : `${diffMonths} months ago`;
+  } else if (diffDays < 365) {
+    // Twelve 30-day months end five days before a year does.
+    const months = Math.min(diffMonths, 11);
+    return months === 1 ? '1 month ago' : `${months} months ago`;
   } else {
     return diffYears === 1 ? '1 year ago' : `${diffYears} years ago`;
   }
@@ -425,9 +431,9 @@ export function formatPowerOnHours(hours: number, condensed = false): string {
   }
   if (hours >= 24) {
     const days = Math.round(hours / 24);
-    return condensed ? `${days}d` : `${days} days`;
+    return condensed ? `${days}d` : `${days} ${days === 1 ? 'day' : 'days'}`;
   }
-  return condensed ? `${hours}h` : `${hours} hours`;
+  return condensed ? `${hours}h` : `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
 }
 
 // Metric bar labels are set at text-[10px]: the value semibold (with tabular
@@ -577,6 +583,7 @@ export function formatAnomalyRatio(
   const ratio = anomaly.current_value / anomaly.baseline_mean;
   if (ratio >= 2) return `${ratio.toFixed(1)}x`;
   if (ratio >= 1.5) return '↑↑';
+  if (ratio < 1) return '↓';
   return '↑';
 }
 

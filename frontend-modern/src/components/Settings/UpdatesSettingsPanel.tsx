@@ -15,12 +15,7 @@ import Package from 'lucide-solid/icons/package';
 import type { UpdateInfo, VersionInfo, UpdatePlan } from '@/api/updates';
 import type { AutoUpdateCapability } from '@/types/config';
 import { runtimeCapabilities } from '@/stores/license';
-import {
-  buildDockerImageTag,
-  buildLinuxAmd64DownloadCommand,
-  buildReleaseNotesUrl,
-} from '@/components/updateVersion';
-import { isReleaseVersion } from '@/components/updateVersion';
+import { buildReleaseNotesUrl, isReleaseVersion } from '@/components/updateVersion';
 import { openWhatsNewDialog } from '@/components/WhatsNewCard';
 import { UpdateInstallGuide } from '@/components/Settings/UpdateInstallGuide';
 import { UpdateHistorySection } from '@/components/Settings/UpdateHistorySection';
@@ -35,11 +30,13 @@ import {
   getUpdateAvailabilityHeading,
   getUpdateAvailabilityState,
   getUpdatePreparationDescription,
+  getAheadOfStableDescription,
   getUpdateBuildBadges,
   getUpdateCheckedLabel,
   getAutoUpdateControlState,
   getUpdateCheckModeLabel,
   getUpdatePrimaryStatusLabel,
+  getUpdateReviewLabel,
   UPDATES_PANEL_COPY,
 } from '@/utils/updatesPresentation';
 import { updateStore } from '@/stores/updates';
@@ -67,16 +64,22 @@ export interface UpdatesSettingsPanelProps {
 
 export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props) => {
   const now = useRelativeTimeNow();
+  const reviewLabel = () => getUpdateReviewLabel(props.updatePlan());
+  const offerBackground = () =>
+    reviewLabel() ? 'bg-surface-alt' : 'bg-green-50 dark:bg-green-900/25';
+  const offerText = () =>
+    reviewLabel() ? 'text-base-content' : 'text-green-700 dark:text-green-300';
   const availability = () =>
     getUpdateAvailabilityState(props.updateInfo(), {
       sourceBuild: props.versionInfo()?.isSourceBuild,
       checking: props.checkingForUpdates(),
       error: updateStore.lastError(),
     });
+  const aheadOfStableDescription = () =>
+    availability() === 'ahead_of_stable'
+      ? getAheadOfStableDescription(props.updateInfo(), props.updateChannel())
+      : undefined;
   const autoUpdateTitleId = `settings-updates-${createUniqueId()}-auto-update-title`;
-  const latestVersion = () => props.updateInfo()?.latestVersion;
-  const dockerImageTag = () => buildDockerImageTag(latestVersion());
-  const systemdDownloadCommand = () => buildLinuxAmd64DownloadCommand(latestVersion());
   // Keys off the compiled runtime identity (same signal UpdateBanner uses):
   // a Pro-runtime install must never be shown community pull commands.
   const isProRuntime = () => runtimeCapabilities()?.runtime?.build === 'pro';
@@ -187,13 +190,13 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
 
               {/* Update Status / Arrow */}
               <Show when={props.updateInfo()?.available}>
-                <div class="bg-green-50 dark:bg-green-900/25 p-4 flex items-center justify-center">
+                <div class={`${offerBackground()} p-4 flex items-center justify-center`}>
                   <div class="flex flex-col items-center gap-1.5">
-                    <div class="flex items-center gap-2 text-green-600 dark:text-green-400">
-                      <ArrowRight class="w-5 h-5" />
-                    </div>
-                    <span class="text-xs font-semibold text-green-700 dark:text-green-300 uppercase tracking-wide">
-                      {getUpdatePrimaryStatusLabel('available')}
+                    <ArrowRight class={`w-5 h-5 ${offerText()}`} />
+                    <span
+                      class={`text-xs font-semibold ${offerText()} uppercase tracking-wide text-center`}
+                    >
+                      {reviewLabel() ?? getUpdatePrimaryStatusLabel('available')}
                     </span>
                   </div>
                 </div>
@@ -202,15 +205,13 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
               {/* Latest Version / Status */}
               <div
                 class={`p-4 ${
-                  props.updateInfo()?.available
-                    ? 'bg-green-50 dark:bg-green-900/25'
-                    : 'bg-surface-alt'
+                  props.updateInfo()?.available ? offerBackground() : 'bg-surface-alt'
                 }`}
               >
                 <div class="flex items-start gap-3">
                   <div
                     class={`p-2 rounded-md ${
-                      props.updateInfo()?.available
+                      props.updateInfo()?.available && !reviewLabel()
                         ? 'bg-green-100 dark:bg-green-800'
                         : 'bg-surface-hover'
                     }`}
@@ -222,7 +223,10 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
                           when={availability() === 'preparing'}
                           fallback={
                             <Show
-                              when={availability() === 'up_to_date'}
+                              when={
+                                availability() === 'up_to_date' ||
+                                availability() === 'ahead_of_stable'
+                              }
                               fallback={<CircleHelp class="w-5 h-5 text-muted" />}
                             >
                               <CheckCircle class="w-5 h-5 text-muted" />
@@ -233,7 +237,9 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
                         </Show>
                       }
                     >
-                      <CheckCircle class="w-5 h-5 text-green-600 dark:text-green-400" />
+                      <Show when={!reviewLabel()} fallback={<Package class="w-5 h-5 text-muted" />}>
+                        <CheckCircle class="w-5 h-5 text-green-600 dark:text-green-400" />
+                      </Show>
                     </Show>
                   </div>
                   <div class="flex-1 min-w-0">
@@ -255,11 +261,11 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
                         </>
                       }
                     >
-                      <p class="mt-1 text-lg font-bold text-green-700 dark:text-green-300">
+                      <p class={`mt-1 text-lg font-bold ${offerText()}`}>
                         {props.updateInfo()?.latestVersion}
                       </p>
                       <Show when={formatUpdateReleaseDate(props.updateInfo()?.releaseDate)}>
-                        <p class="mt-0.5 text-xs text-green-600 dark:text-green-400">
+                        <p class="mt-0.5 text-xs text-muted">
                           Released {formatUpdateReleaseDate(props.updateInfo()?.releaseDate)}
                         </p>
                       </Show>
@@ -267,6 +273,11 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
                     <Show when={getUpdatePreparationDescription(props.updateInfo())}>
                       <p class="mt-2 text-sm text-base-content" role="status">
                         {getUpdatePreparationDescription(props.updateInfo())}
+                      </p>
+                    </Show>
+                    <Show when={aheadOfStableDescription()}>
+                      <p class="mt-2 text-sm text-base-content" role="status">
+                        {aheadOfStableDescription()}
                       </p>
                     </Show>
                     <Show when={availability() === 'unavailable' && props.updateInfo()?.warning}>
@@ -322,8 +333,6 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
             updateInfo={props.updateInfo()}
             updatePlan={props.updatePlan()}
             isInstalling={props.isInstalling()}
-            dockerImageTag={dockerImageTag()}
-            systemdDownloadCommand={systemdDownloadCommand()}
             isProRuntime={isProRuntime()}
             onInstallUpdate={props.onInstallUpdate}
           />

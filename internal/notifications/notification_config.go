@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rs/zerolog/log"
 )
 
@@ -268,7 +269,7 @@ func resolvedAlertListEntry(alert *alerts.Alert) string {
 	return entry
 }
 
-func notificationQueueBucketsForJob(job notificationDeliveryJob, now time.Time) []notificationQueueBucket {
+func notificationQueueBucketsForJob(job notificationDeliveryJob, now time.Time, policy func(*alerts.Alert, time.Time) *time.Time) []notificationQueueBucket {
 	if len(job.Alerts) == 0 {
 		return []notificationQueueBucket{{job: job}}
 	}
@@ -276,7 +277,13 @@ func notificationQueueBucketsForJob(job notificationDeliveryJob, now time.Time) 
 	buckets := make([]notificationQueueBucket, 0, len(job.Alerts))
 	bucketIndexes := make(map[string]int, len(job.Alerts))
 	for _, alert := range job.Alerts {
+		// A saved timestamp is only a hint. The schedule may have changed
+		// since the alert entered its grouping window. The worker checks
+		// again before sending, including alerts with no previous hold.
 		nextRetryAt := alert.QuietHoursReplayAfter(now)
+		if nextRetryAt != nil && policy != nil {
+			nextRetryAt = policy(alert, now)
+		}
 		key := "immediate"
 		if nextRetryAt != nil {
 			key = nextRetryAt.Format(time.RFC3339Nano)
@@ -408,6 +415,9 @@ type EmailConfig struct {
 	SubjectPrefix   string   `json:"subjectPrefix,omitempty"`   // Optional custom subject prefix (replaces "[Pulse Alert]")
 	BrandName       string   `json:"brandName,omitempty"`       // Optional custom header/footer brand name (replaces "Pulse Monitoring")
 	FooterNote      string   `json:"footerNote,omitempty"`      // Optional plain-text note appended to email footers
+	// OutboundPolicy is server-owned metadata describing which addresses the
+	// person who saved the SMTP server may reach. Empty means instance-managed.
+	OutboundPolicy securityutil.ConnectionOutboundPolicy `json:"outboundPolicy,omitempty"`
 }
 
 // WebhookConfig holds webhook settings

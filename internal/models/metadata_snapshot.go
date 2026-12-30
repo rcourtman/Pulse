@@ -1,6 +1,9 @@
 package models
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // GetActiveAlertsAndLastUpdate projects both fields from the same state read.
 // Use it when there is no live alert manager to supply current alerts.
@@ -53,6 +56,13 @@ func (s *State) GetPVEGuestSnapshotsForInstance(instance string) []GuestSnapshot
 	return copyBackupRows(s.PVEBackups.GuestSnapshots, func(row *GuestSnapshot) bool {
 		return row.Instance == instance
 	})
+}
+
+// GetPVEGuestSnapshots returns detached snapshot rows of every instance.
+func (s *State) GetPVEGuestSnapshots() []GuestSnapshot {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.Clone(s.PVEBackups.GuestSnapshots)
 }
 
 // The callers hold the state read lock across both passes. Count first to

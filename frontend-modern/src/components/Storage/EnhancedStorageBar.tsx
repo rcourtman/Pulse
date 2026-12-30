@@ -43,6 +43,7 @@ interface EnhancedStorageBarProps {
   zfsPool?: ZFSPool;
   reading?: StorageUsageReading;
   staleDetail?: string;
+  alertResourceIds?: string[];
 }
 
 export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
@@ -55,7 +56,8 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
       total: () => props.total,
       free: () => props.free,
       zfsPool: () => props.zfsPool,
-      thresholds: () => alertsActivation.getMetricThresholds('storage', 'disk'),
+      thresholds: () =>
+        alertsActivation.getMetricThresholds('storage', 'disk', props.alertResourceIds),
     });
 
   const scanning = () => zfsSummary()?.isScrubbing || zfsSummary()?.isResilvering;
@@ -122,7 +124,12 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
               <div class={STORAGE_BAR_ZFS_HEADING_CLASS}>{getStorageBarZfsHeadingLabel()}</div>
               <div class={STORAGE_BAR_ZFS_STATE_ROW_CLASS}>
                 <span class={STORAGE_BAR_ZFS_STATE_LABEL_CLASS}>State</span>
-                <span class={getZfsPoolStateTextClass(Boolean(zfsSummary()?.hasErrors))}>
+                <span
+                  class={getZfsPoolStateTextClass(
+                    Boolean(zfsSummary()?.hasErrors),
+                    zfsSummary()?.state,
+                  )}
+                >
                   {zfsSummary()?.state}
                 </span>
               </div>
@@ -132,7 +139,9 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
                 </div>
               </Show>
               <Show when={zfsSummary()?.errorSummary}>
-                <div class={`${getZfsErrorTextClass()} mt-0.5`}>{zfsSummary()?.errorSummary}</div>
+                <div class={`${getZfsErrorTextClass()} mt-0.5 max-w-[240px] wrap-break-word`}>
+                  {zfsSummary()?.errorSummary}
+                </div>
               </Show>
             </div>
           </Show>

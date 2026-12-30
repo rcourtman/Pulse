@@ -23,14 +23,16 @@ export const ALERT_RESOURCE_INCIDENT_REFRESH_LABEL = 'Refresh';
 export const ALERT_RESOURCE_INCIDENT_REFRESHING_LABEL = 'Refreshing...';
 export const ALERT_RESOURCE_INCIDENT_NO_EVENTS_FILTERED_STATE =
   'No events match the selected filters.';
-export const ALERT_RESOURCE_INCIDENT_NOTE_PLACEHOLDER = 'Add a note for this incident...';
-export const ALERT_RESOURCE_INCIDENT_SAVE_NOTE_LABEL = 'Save Note';
-export const ALERT_RESOURCE_INCIDENT_SAVING_NOTE_LABEL = 'Saving...';
 export const ALERT_RESOURCE_INCIDENT_LOAD_FAILURE = 'Failed to load resource incidents';
-const ALERT_RESOURCE_INCIDENT_TIMELINE_FAILURE = 'Failed to load incident timeline';
-const ALERT_RESOURCE_INCIDENT_NOTE_SAVED = 'Incident note saved';
+export const ALERT_RESOURCE_INCIDENT_TIMELINE_FAILURE = 'Failed to load incident timeline';
+export const ALERT_RESOURCE_INCIDENT_NOTE_SAVED = 'Incident note saved';
 export const ALERT_RESOURCE_INCIDENT_NOTE_SAVE_FAILURE = 'Failed to save incident note';
 export const ALERT_RESOURCE_INCIDENT_VIEW_TITLE = 'View incidents for this resource';
+
+export const ALERT_INCIDENT_TIMELINE_META_ROW_CLASS =
+  'flex flex-wrap items-center gap-2 text-xs text-muted';
+export const ALERT_INCIDENT_TIMELINE_HEADING_CLASS = 'font-medium text-base-content';
+export const ALERT_INCIDENT_TIMELINE_OUTPUT_CLASS = 'mt-1 text-xs text-muted';
 
 const ALERT_INCIDENT_STATUS_BASE = 'px-2 py-0.5 rounded-sm';
 const ALERT_INCIDENT_EVENT_FILTER_BUTTON_BASE =
@@ -178,30 +180,10 @@ export function getAlertHistoryStatusPresentation(
   };
 }
 
-export function getAlertResourceIncidentLoadingState() {
-  return {
-    text: ALERT_RESOURCE_INCIDENT_LOADING_STATE,
-  } as const;
-}
-
-export function getAlertResourceIncidentEmptyState() {
-  return {
-    text: ALERT_RESOURCE_INCIDENT_EMPTY_STATE,
-  } as const;
-}
-
-export function getAlertResourceIncidentPanelTitle() {
-  return ALERT_RESOURCE_INCIDENT_PANEL_TITLE;
-}
-
-export function getAlertIncidentTimelineDialogTitle() {
-  return ALERT_INCIDENT_TIMELINE_DIALOG_TITLE;
-}
-
 export function getAlertHistoryInvestigationDialogTitle(kind: 'timeline' | 'resource') {
   return kind === 'timeline'
-    ? getAlertIncidentTimelineDialogTitle()
-    : getAlertResourceIncidentPanelTitle();
+    ? ALERT_INCIDENT_TIMELINE_DIALOG_TITLE
+    : ALERT_RESOURCE_INCIDENT_PANEL_TITLE;
 }
 
 export function getAlertResourceIncidentCountLabel(count: number) {
@@ -220,46 +202,6 @@ export function getAlertResourceIncidentAcknowledgedByLabel(user: string) {
 
 export function getAlertResourceIncidentToggleLabel(isExpanded: boolean, filteredLabel: string) {
   return isExpanded ? 'Hide events' : `Events (${filteredLabel})`;
-}
-
-export function getAlertResourceIncidentFilteredEventsEmptyState() {
-  return {
-    text: ALERT_RESOURCE_INCIDENT_NO_EVENTS_FILTERED_STATE,
-  } as const;
-}
-
-export function getAlertResourceIncidentRecentEventsSummary(count: number) {
-  return `Showing last ${count} events`;
-}
-
-export function getAlertResourceIncidentNotePlaceholder() {
-  return ALERT_RESOURCE_INCIDENT_NOTE_PLACEHOLDER;
-}
-
-export function getAlertResourceIncidentSaveNoteLabel(isSaving: boolean) {
-  return isSaving
-    ? ALERT_RESOURCE_INCIDENT_SAVING_NOTE_LABEL
-    : ALERT_RESOURCE_INCIDENT_SAVE_NOTE_LABEL;
-}
-
-export function getAlertResourceIncidentLoadFailure() {
-  return ALERT_RESOURCE_INCIDENT_LOAD_FAILURE;
-}
-
-export function getAlertResourceIncidentTimelineFailure() {
-  return ALERT_RESOURCE_INCIDENT_TIMELINE_FAILURE;
-}
-
-export function getAlertResourceIncidentNoteSavedLabel() {
-  return ALERT_RESOURCE_INCIDENT_NOTE_SAVED;
-}
-
-export function getAlertResourceIncidentNoteSaveFailure() {
-  return ALERT_RESOURCE_INCIDENT_NOTE_SAVE_FAILURE;
-}
-
-export function getAlertResourceIncidentViewTitle() {
-  return ALERT_RESOURCE_INCIDENT_VIEW_TITLE;
 }
 
 /**
@@ -305,10 +247,6 @@ export function getAlertIncidentEventFilterLabelClass(
   return 'uppercase tracking-wide text-[11px] font-medium text-muted';
 }
 
-export function getAlertIncidentEventFilterActionButtonClass(): string {
-  return 'px-2 py-0.5 rounded-sm border border-border text-muted hover:bg-surface-hover';
-}
-
 export function getAlertIncidentEventFilterChipClass(
   selected: boolean,
   variant: AlertIncidentEventFilterVariant,
@@ -324,60 +262,8 @@ export function getAlertIncidentEventFilterChipClass(
   return `${ALERT_INCIDENT_EVENT_FILTER_BUTTON_BASE} border-border text-muted hover:bg-surface-hover`;
 }
 
-export function getAlertIncidentAcknowledgedBadgeClass(): string {
-  return 'px-2 py-0.5 rounded-sm bg-emerald-100 text-emerald-700 dark:bg-emerald-900/25 dark:text-emerald-300';
-}
-
 export function getAlertIncidentTimelineEventCardClass(variant: 'surface' | 'alt'): string {
   return `rounded-sm border border-border ${variant === 'alt' ? 'bg-surface-alt' : 'bg-surface'} p-2 whitespace-normal wrap-break-word`;
-}
-
-export function getAlertIncidentNoteTextareaClass(): string {
-  return 'w-full rounded-sm border border-border bg-surface p-2 text-xs text-base-content';
-}
-
-export function getAlertIncidentNoteSaveButtonClass(): string {
-  return 'px-3 py-1.5 text-xs font-medium border rounded-md transition-all bg-surface text-base-content border-border hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed';
-}
-
-export function getAlertIncidentTimelineMetaRowClass(): string {
-  return 'flex flex-wrap items-center gap-2 text-xs text-muted';
-}
-
-export function getAlertIncidentTimelineHeadingClass(): string {
-  return 'font-medium text-base-content';
-}
-
-export function getAlertIncidentTimelineDetailClass(): string {
-  return 'mt-1 text-xs text-base-content whitespace-pre-wrap';
-}
-
-export function getAlertIncidentTimelineCommandClass(): string {
-  return 'mt-1 font-mono text-xs text-base-content';
-}
-
-export function getAlertIncidentTimelineOutputClass(): string {
-  return 'mt-1 text-xs text-muted';
-}
-
-export function getAlertResourceIncidentCardClass(): string {
-  return 'rounded-sm border border-border bg-surface p-3';
-}
-
-export function getAlertResourceIncidentSummaryRowClass(): string {
-  return 'mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted';
-}
-
-export function getAlertResourceIncidentActivitySummaryClass(): string {
-  return 'flex flex-wrap items-center gap-1.5';
-}
-
-export function getAlertResourceIncidentActivityChipClass(): string {
-  return 'rounded-sm bg-surface-alt px-2 py-0.5 text-[10px] font-medium text-base-content';
-}
-
-export function getAlertResourceIncidentToggleButtonClass(): string {
-  return 'px-2 py-1 text-[10px] border rounded-md border-border text-muted hover:bg-surface-hover';
 }
 
 export function getAlertResourceIncidentTruncatedEventsLabel(

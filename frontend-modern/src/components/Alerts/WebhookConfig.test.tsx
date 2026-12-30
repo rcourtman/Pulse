@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { useWebhookConfigState } from './useWebhookConfigState';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
@@ -10,6 +10,10 @@ vi.mock('@/api/notifications', () => ({
   NotificationsAPI: {
     getWebhookTemplates: (...args: unknown[]) => getWebhookTemplatesMock(...args),
   },
+}));
+
+vi.mock('@/stores/notifications', () => ({
+  notificationStore: { success: vi.fn() },
 }));
 
 vi.mock('@/utils/logger', () => ({
@@ -659,7 +663,7 @@ describe('WebhookConfig', () => {
     fireEvent.click(screen.getByText('Add Webhook'));
 
     // Form closes only after the owner acknowledges the save.
-    await waitFor(() => expect(screen.getByText('+ Add Webhook')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('+ Add Webhook')).toHaveFocus());
     expect(screen.queryByText('Service Type')).not.toBeInTheDocument();
   });
 
@@ -681,12 +685,101 @@ describe('WebhookConfig', () => {
 
     fireEvent.click(screen.getByText('Cancel'));
 
-    // Form should close
     expect(screen.queryByText('Service Type')).not.toBeInTheDocument();
-    expect(screen.getByText('+ Add Webhook')).toBeInTheDocument();
+    expect(screen.getByText('+ Add Webhook')).toHaveFocus();
   });
 
   // --- Edit webhook flow ---
+
+  it('brings the editor into focus and returns to the selected webhook on cancel', async () => {
+    render(() => (
+      <WebhookConfig
+        webhooks={[
+          makeWebhook({ id: 'one', name: 'First', service: 'discord' }),
+          makeWebhook({ id: 'two', name: 'Second', service: 'slack' }),
+        ]}
+        onAdd={onAddMock}
+        onUpdate={onUpdateMock}
+        onDelete={onDeleteMock}
+        onTest={onTestMock}
+      />
+    ));
+    const edit = screen.getByRole('button', { name: 'Edit Second' });
+    fireEvent.click(edit);
+    const title = await screen.findByText('Setup Instructions');
+    const service = screen.getByRole('button', { name: /Slack →/ });
+    expect(service).toHaveFocus();
+    expect(service).toHaveAccessibleDescription(
+      /recovery messages only for alerts delivered after the change/,
+    );
+    expect(title.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(title);
+    expect(title.closest('details')).toHaveAttribute('open');
+    fireEvent.click(title);
+    fireEvent.click(service);
+    const choice = screen.getByText('Discord server webhook').closest('button')!;
+    choice.focus();
+    fireEvent.keyDown(choice, { key: 'Escape' });
+    expect(service).toHaveFocus();
+    expect(service).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(service);
+    fireEvent.click(screen.getByText('Discord server webhook').closest('button')!);
+    expect(service).toHaveFocus();
+    expect(screen.getByText('Setup Instructions').closest('details')).toHaveAttribute('open');
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(edit).toHaveFocus();
+  });
+
+  it('restores the save button with its error unless focus moved during the request', async () => {
+    onUpdateMock.mockResolvedValue(false);
+    render(() => (
+      <>
+        <WebhookConfig
+          webhooks={[makeWebhook()]}
+          onAdd={onAddMock}
+          onUpdate={onUpdateMock}
+          onDelete={onDeleteMock}
+          onTest={onTestMock}
+        />
+        <button type="button">Another setting</button>
+      </>
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Test Webhook' }));
+    const submit = screen.getByRole('button', { name: 'Update Webhook' });
+    const elsewhere = screen.getByRole('button', { name: 'Another setting' });
+    submit.focus();
+    fireEvent.click(submit);
+    // jsdom does not blur a control when its fieldset is disabled.
+    submit.blur();
+    await waitFor(() => expect(submit).toHaveFocus());
+    expect(submit).toHaveAccessibleDescription(/Could not confirm the save/);
+    fireEvent.click(submit);
+    expect(submit).not.toHaveAttribute('aria-describedby');
+    elsewhere.focus();
+    await waitFor(() => expect(submit).toHaveAccessibleDescription(/Could not confirm the save/));
+    expect(elsewhere).toHaveFocus();
+    expect(onUpdateMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns to the same ID after saving replaces the list and the button', async () => {
+    const [hooks, setHooks] = createSignal([makeWebhook({ name: 'Original' })]);
+    render(() => (
+      <WebhookConfig
+        webhooks={hooks()}
+        onAdd={onAddMock}
+        onUpdate={(hook) => {
+          setHooks([{ ...hook }]);
+          return true;
+        }}
+        onDelete={onDeleteMock}
+        onTest={onTestMock}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Original' }));
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Renamed' } });
+    fireEvent.click(screen.getByText('Update Webhook'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit Renamed' })).toHaveFocus());
+  });
 
   it('populates form with webhook data when Edit is clicked', () => {
     const webhook = makeWebhook({
@@ -751,14 +844,25 @@ describe('WebhookConfig', () => {
     fireEvent.click(screen.getByText('Edit'));
     const severity = screen.getByRole('combobox', { name: 'Minimum alert severity' });
     expect(severity).toHaveValue('warning-only');
+    expect(
+      screen.getByText('Leave blank for all resources at the selected severity.'),
+    ).toBeInTheDocument();
+    expect(severity).toHaveAccessibleDescription(
+      'This excludes critical alerts. Recoveries use the same destinations as the original alert.',
+    );
+    fireEvent.change(severity, { target: { value: 'warning' } });
+    expect(severity).toHaveAccessibleDescription(
+      'Recoveries use the same destinations as the original alert.',
+    );
+    fireEvent.change(severity, { target: { value: 'warning-only' } });
+    expect(severity).toHaveAccessibleDescription(
+      'This excludes critical alerts. Recoveries use the same destinations as the original alert.',
+    );
+    expect(severity).toHaveValue('warning-only');
     fireEvent.click(screen.getByText('Update Webhook'));
     expect(onUpdateMock).toHaveBeenLastCalledWith(
       expect.objectContaining({ minimumSeverity: 'warning-only' }),
     );
-
-    fireEvent.change(severity, { target: { value: 'warning' } });
-    fireEvent.change(severity, { target: { value: 'warning-only' } });
-    expect(severity).toHaveValue('warning-only');
   });
 
   it('calls onUpdate with updated data when saving an edited webhook', () => {
@@ -917,7 +1021,7 @@ describe('WebhookConfig', () => {
     const discordBtn = screen.getByText('Discord server webhook').closest('button')!;
     fireEvent.click(discordBtn);
 
-    expect(screen.getByText('Setup Instructions')).toBeInTheDocument();
+    expect(screen.getByText('Setup Instructions').closest('details')).toHaveAttribute('open');
     expect(screen.getByText(/Integrations → Webhooks/)).toBeInTheDocument();
   });
 
@@ -1506,7 +1610,10 @@ describe('WebhookConfig', () => {
     getWebhookTemplatesMock.mockRejectedValueOnce(new Error('network down'));
     render(() => (
       <WebhookConfig
-        webhooks={[makeWebhook({ id: 'wh-off', name: 'Quiet Gotify', enabled: false })]}
+        webhooks={[
+          makeWebhook({ id: 'wh-off', name: 'Quiet Gotify', enabled: false }),
+          makeWebhook({ id: 'wh-other', name: 'Quiet Slack', enabled: false }),
+        ]}
         onAdd={onAddMock}
         onUpdate={onUpdateMock}
         onDelete={onDeleteMock}
@@ -1514,7 +1621,13 @@ describe('WebhookConfig', () => {
       />
     ));
 
-    expect(screen.getByText('Enable this webhook to send a test.')).toBeInTheDocument();
+    const hint = 'Enable a webhook to test it.';
+    expect(screen.getByText(hint)).toBeInTheDocument();
+    for (const name of ['Test Quiet Gotify', 'Test Quiet Slack']) {
+      const test = screen.getByRole('button', { name });
+      expect(test).toBeDisabled();
+      expect(test).toHaveAccessibleDescription(hint);
+    }
     fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
     await waitFor(() =>
       expect(
@@ -1840,7 +1953,7 @@ describe('WebhookConfig', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Test Webhook' }));
 
-    const serviceButton = screen.getByRole('button', { name: /Generic →/ });
+    const serviceButton = await screen.findByRole('button', { name: /Generic →/ });
     expect(serviceButton).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(serviceButton);
     expect(serviceButton).toHaveAttribute('aria-expanded', 'true');
@@ -1913,11 +2026,20 @@ describe('WebhookConfig', () => {
       ).toBeInTheDocument(),
     );
 
+    const service = screen.getByRole('button', { name: 'Generic' });
+    expect(service).toHaveAttribute('aria-disabled', 'true');
+    expect(service).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(service);
+    expect(service).toHaveAttribute('aria-expanded', 'false');
     const retryButton = screen.getByRole('button', { name: 'Retry' });
     expect(retryButton).toHaveClass('min-h-11', 'sm:min-h-0');
+    retryButton.focus();
     fireEvent.click(retryButton);
 
     await waitFor(() => expect(screen.getByText('Discord')).toBeInTheDocument());
+    expect(service).toHaveFocus();
+    expect(service).toHaveAttribute('aria-disabled', 'false');
+    expect(service).toHaveAttribute('aria-expanded', 'true');
     expect(
       screen.queryByText(
         'Could not load service presets. You can still configure a Generic webhook manually.',
@@ -2368,6 +2490,48 @@ describe('webhook test/save parity', () => {
   });
 
   describe('inline test result diagnostics', () => {
+    it('returns focus after testing and dismissal without taking it from another control', async () => {
+      const hook = makeWebhook({ id: 'wh-1', name: 'Ops' });
+      const [testing, setTesting] = createSignal<string | null>(null);
+      const [passed, setPassed] = createSignal(false);
+      render(() => (
+        <WebhookConfig
+          webhooks={[hook]}
+          onAdd={vi.fn()}
+          onUpdate={vi.fn()}
+          onDelete={vi.fn()}
+          onTest={(id) => setTesting(id)}
+          testing={testing()}
+          testResults={passed() ? { 'wh-1': { status: 'success' } } : {}}
+          onDismissTestResult={() => setPassed(false)}
+        />
+      ));
+
+      const test = screen.getByRole('button', { name: 'Test Ops' });
+      vi.spyOn(test, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 80, 44));
+      test.focus();
+      fireEvent.click(test);
+      expect(test).toBeDisabled();
+      test.blur();
+      setPassed(true);
+      setTesting(null);
+      await waitFor(() => expect(test).toHaveFocus());
+
+      const dismiss = screen.getByRole('button', { name: 'Dismiss test result for Ops' });
+      dismiss.focus();
+      fireEvent.click(dismiss);
+      expect(screen.queryByTestId('destination-test-result')).toBeNull();
+      expect(test).toHaveFocus();
+
+      fireEvent.click(test);
+      const edit = screen.getByRole('button', { name: 'Edit Ops' });
+      edit.focus();
+      setPassed(true);
+      setTesting(null);
+      expect(screen.getByText('Test passed')).toBeTruthy();
+      expect(edit).toHaveFocus();
+    });
+
     it('moves a webhook test failure from the card into the edit form, marks edits stale, and clears on cancel after edit', async () => {
       const hook = makeWebhook({ id: 'wh-diag', name: 'Discord Ops' });
       const onDismissTestResult = vi.fn();
@@ -2411,6 +2575,138 @@ describe('webhook test/save parity', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(onDismissTestResult).toHaveBeenCalledWith('temp-new-webhook');
       expect(onDismissTestResult).toHaveBeenCalledWith('wh-diag');
+    });
+
+    it('blocks pasted Header: value names and trims webhook names, header keys, and custom field keys on save and test', async () => {
+      const addMock = vi.fn().mockResolvedValue(true);
+      const updateMock = vi.fn().mockResolvedValue(true);
+      const testMock = vi.fn();
+
+      const { unmount } = render(() => (
+        <WebhookConfig
+          webhooks={[]}
+          onAdd={addMock}
+          onUpdate={updateMock}
+          onDelete={vi.fn()}
+          onTest={testMock}
+        />
+      ));
+
+      fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
+      fireEvent.input(screen.getByLabelText('Name'), { target: { value: '  Ops Hook  ' } });
+      fireEvent.input(screen.getByLabelText('Webhook URL'), {
+        target: { value: '  https://example.com/hook  ' },
+      });
+
+      // Pasting "Authorization: Bearer secret" into Header name blocks Save and Test.
+      fireEvent.click(screen.getByRole('button', { name: '+ Add header' }));
+      const headerNameInput = screen.getByLabelText('Custom header 2 name');
+      const headerValueInput = screen.getByLabelText('Custom header 2 value');
+      fireEvent.input(headerNameInput, { target: { value: 'Authorization: Bearer secret' } });
+      expect(screen.getByText(/cannot contain ":"/)).toBeInTheDocument();
+      expect(headerNameInput).toHaveAttribute('aria-invalid', 'true');
+      expect(headerNameInput).toHaveAttribute('aria-describedby', 'alert-webhook-headers-issue');
+      expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Test' })).toBeDisabled();
+
+      // Fix header with padded key + whitespace-only row + padded custom field key.
+      fireEvent.input(headerNameInput, { target: { value: '  Authorization  ' } });
+      fireEvent.input(headerValueInput, { target: { value: 'Bearer secret' } });
+      fireEvent.click(screen.getByRole('button', { name: '+ Add header' }));
+      fireEvent.input(screen.getByLabelText('Custom header 3 name'), { target: { value: '   ' } });
+      fireEvent.click(screen.getByRole('button', { name: '+ Add custom field' }));
+      fireEvent.input(screen.getByLabelText('Custom field 1 key'), {
+        target: { value: '  env  ' },
+      });
+      fireEvent.input(screen.getByLabelText('Custom field 1 value'), { target: { value: 'prod' } });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+      expect(testMock).toHaveBeenCalledWith(
+        'temp-new-webhook',
+        expect.objectContaining({
+          name: 'Ops Hook',
+          url: 'https://example.com/hook',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer secret' },
+          customFields: { env: 'prod' },
+        }),
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add Webhook' }));
+      await waitFor(() => expect(addMock).toHaveBeenCalledTimes(1));
+      expect(addMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Ops Hook',
+          url: 'https://example.com/hook',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer secret' },
+          customFields: { env: 'prod' },
+        }),
+      );
+      expect(addMock.mock.calls[0][0]).not.toHaveProperty('payloadTemplate');
+
+      unmount();
+
+      // Editing omits frontend-only payloadTemplate and trims the updated name.
+      const saved = makeWebhook({
+        id: 'wh-edit-trim',
+        name: 'Saved Hook',
+        url: 'https://example.com/hook',
+        headers: { Authorization: 'Bearer old' },
+      });
+      render(() => (
+        <WebhookConfig
+          webhooks={[saved]}
+          onAdd={addMock}
+          onUpdate={updateMock}
+          onDelete={vi.fn()}
+          onTest={testMock}
+        />
+      ));
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Saved Hook' }));
+      fireEvent.input(screen.getByLabelText('Name'), { target: { value: '  Renamed Hook  ' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Update Webhook' }));
+      await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
+      expect(updateMock).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'wh-edit-trim', name: 'Renamed Hook' }),
+      );
+      expect(updateMock.mock.calls[0][0]).not.toHaveProperty('payloadTemplate');
+    });
+
+    it('keeps the Mention field editable on Discord webhooks when templates fail to load and clears stale list errors on Edit', async () => {
+      getWebhookTemplatesMock.mockRejectedValueOnce(new Error('Templates offline'));
+      const updateMock = vi.fn().mockResolvedValueOnce(false);
+      const saved = makeWebhook({
+        id: 'wh-discord-offline',
+        name: 'Discord Ops',
+        service: 'discord',
+        url: 'https://discord.com/api/webhooks/123/token',
+        mention: '@everyone',
+      });
+
+      render(() => (
+        <WebhookConfig
+          webhooks={[saved]}
+          onAdd={vi.fn()}
+          onUpdate={updateMock}
+          onDelete={vi.fn()}
+          onTest={vi.fn()}
+        />
+      ));
+
+      // Trigger a failed list toggle to create a mutationError banner.
+      fireEvent.click(screen.getByRole('button', { name: 'Enabled: Discord Ops' }));
+      await waitFor(() =>
+        expect(screen.getByText(/Could not confirm the change/)).toBeInTheDocument(),
+      );
+
+      // Opening Edit clears the stale list error and still shows Mention despite template load failure.
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Discord Ops' }));
+      expect(screen.queryByText(/Could not confirm the change/)).not.toBeInTheDocument();
+      const mentionInput = screen.getByLabelText(/Mention/);
+      expect(mentionInput).toHaveValue('@everyone');
+      expect(mentionInput).toHaveAttribute('placeholder', '@everyone or <@USER_ID> or <@&ROLE_ID>');
+      expect(
+        screen.getByText('Discord: Use @everyone, @here, <@USER_ID>, or <@&ROLE_ID>'),
+      ).toBeInTheDocument();
     });
   });
 });

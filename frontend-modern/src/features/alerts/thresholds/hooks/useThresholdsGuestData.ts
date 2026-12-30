@@ -13,6 +13,7 @@ import { getUnifiedResourceAlertResourceIds } from '@/utils/alerts';
 import { getMemoryPercent } from '@/types/resource';
 import { getMemoryObservationPresentation } from '@/utils/memoryObservation';
 import { hasPulseRelaxedGuestTag } from '@/utils/metricThresholds';
+import { compareNaturalIgnoringCase } from '@/utils/naturalCompare';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import { getWorkloadGuestDiskRead } from '@/utils/workloadGuestPresentation';
 
@@ -22,6 +23,7 @@ import {
   buildNodeHeaderMeta,
   buildThresholdsNodeNames,
   createOverridesMap,
+  filterThresholdGroups,
   findOverrideByCandidates,
   hasThresholdDiff,
 } from '../thresholdsResourceModel';
@@ -29,12 +31,13 @@ import {
 export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
   const { props, editingId, searchTerm } = inputs;
 
-  const guestsGroupedByNode = createMemo<Record<string, TableResource[]>>((prev = {}) => {
+  // Every guest's row, built and sorted once per change of guests or settings.
+  // The search only picks from these, so typing does not rebuild them.
+  const allGuestsGroupedByNode = createMemo<Record<string, TableResource[]>>((prev = {}) => {
     if (editingId()) {
       return prev;
     }
 
-    const search = searchTerm().toLowerCase();
     const overridesMap = createOverridesMap(props.overrides());
 
     const guests = (props.allGuests() ?? []).map((guest) => {
@@ -61,6 +64,13 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
       const pulseRelaxed =
         (!platformType || platformType === 'proxmox-pve') && hasPulseRelaxedGuestTag(guest.tags);
 
+      const backupDefaults = props.backupDefaults();
+      const backup = override?.backup
+        ? override.backup.inheritEnabled
+          ? { ...override.backup, enabled: backupDefaults.enabled }
+          : override.backup
+        : backupDefaults;
+
       return {
         id: guest.id,
         alertResourceIds: getUnifiedResourceAlertResourceIds(guest),
@@ -78,7 +88,7 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
         disableConnectivity: override?.disableConnectivity || false,
         thresholds: override?.thresholds || {},
         defaults: props.guestDefaults,
-        backup: override?.backup || props.backupDefaults(),
+        backup,
         snapshot: override?.snapshot || props.snapshotDefaults(),
         poweredOffSeverity: overrideSeverity,
         pulseRelaxed,
@@ -86,17 +96,8 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
       };
     });
 
-    const filteredGuests = search
-      ? guests.filter(
-          (guest) =>
-            guest.name.toLowerCase().includes(search) ||
-            guest.vmid?.toString().includes(search) ||
-            guest.node?.toLowerCase().includes(search),
-        )
-      : guests;
-
     const grouped: Record<string, TableResource[]> = {};
-    filteredGuests.forEach((guest) => {
+    guests.forEach((guest) => {
       const groupKey = guest.instance || guest.node || 'Unknown';
       if (!grouped[groupKey]) {
         grouped[groupKey] = [];
@@ -108,16 +109,29 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
     // so a vmid-first order reads as unsorted (#1680). vmid only breaks ties.
     Object.keys(grouped).forEach((node) => {
       grouped[node].sort((a, b) => {
-        const byName = a.name.localeCompare(b.name, undefined, {
-          numeric: true,
-          sensitivity: 'base',
-        });
+        const byName = compareNaturalIgnoringCase(a.name, b.name);
         if (byName !== 0) return byName;
         return (a.vmid ?? 0) - (b.vmid ?? 0);
       });
     });
 
     return grouped;
+  }, {});
+
+  const guestsGroupedByNode = createMemo<Record<string, TableResource[]>>((prev = {}) => {
+    if (editingId()) {
+      return prev;
+    }
+
+    const search = searchTerm().toLowerCase();
+    return filterThresholdGroups(
+      allGuestsGroupedByNode(),
+      search,
+      (guest) =>
+        guest.name.toLowerCase().includes(search) ||
+        Boolean(guest.vmid?.toString().includes(search)) ||
+        Boolean(guest.node?.toLowerCase().includes(search)),
+    );
   }, {});
 
   const guestsFlat = createMemo<TableResource[]>(() =>
@@ -150,7 +164,7 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
         return !override?.disabled && typeof trigger === 'number' && trigger > 0;
       })
       .map((guest) => getAlertResourceDisplayLabel(guest))
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+      .sort(compareNaturalIgnoringCase);
   };
 
   const allGuestDisksWithOverrides = createMemo<TableResource[]>((prev = []) => {

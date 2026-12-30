@@ -400,6 +400,40 @@ func TestComputeDiagnostics_PVE_HonoursClusterEndpointTrust(t *testing.T) {
 
 // Real loopback TLS probes exercise the production PVE/PBS diagnostics, not
 // just the guidance helper. No native guest, backup or trust setting is changed.
+func TestComputeDiagnosticsPVEClusterNodeCount(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, status string
+		want         int
+	}{
+		{name: "cluster", want: 2, status: `{"data":[
+			{"type":"cluster","id":"cluster","name":"lab","nodes":2,"version":2,"quorate":1},
+			{"type":"node","id":"node/pve1","name":"pve1","nodeid":1,"ip":"192.0.2.1","local":1,"online":1,"level":""},
+			{"type":"node","id":"node/pve2","name":"pve2","nodeid":2,"local":0,"online":0,"level":""}]}`},
+		{name: "standalone", want: 1, status: `{"data":[
+			{"type":"node","id":"node/pve1","name":"pve1","nodeid":0,"ip":"192.0.2.1","local":1,"online":1,"level":""}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newProxmoxTestServer(t, map[string]proxmoxTestResponse{
+				"/api2/json/nodes":          {body: `{"data":[{"node":"pve1","status":"online"}]}`},
+				"/api2/json/cluster/status": {body: tc.status},
+			})
+			t.Cleanup(server.Close)
+			router := &Router{config: &config.Config{DataPath: t.TempDir(), PVEInstances: []config.PVEInstance{{
+				Name: "lab", Host: server.URL, TokenName: "user@pam!token", TokenValue: "secret",
+			}}}, monitor: newMonitorForDiagnostics(t, nil)}
+
+			diag := router.computeDiagnostics(context.Background())
+			if len(diag.Nodes) != 1 || diag.Nodes[0].ClusterInfo == nil {
+				t.Fatalf("expected one PVE diagnostic with cluster information, got %+v", diag.Nodes)
+			}
+			if got := diag.Nodes[0].ClusterInfo.Nodes; got != tc.want {
+				t.Fatalf("cluster nodes = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestComputeDiagnosticsTLSRefusalAndVerifiedRecovery(t *testing.T) {
 	t.Parallel()
 	for _, initialPin := range []string{"", strings.Repeat("0", 64)} {
@@ -924,7 +958,7 @@ func TestCheckVMDiskMonitoring_Success(t *testing.T) {
 
 	client := newProxmoxClient(t, server.URL)
 	router := &Router{}
-	result := router.checkVMDiskMonitoring(context.Background(), client, "")
+	result := router.checkVMDiskMonitoring(context.Background(), client, []proxmox.Node{{Node: "pve1", Status: "online"}})
 
 	if result.VMsFound != 1 || result.VMsWithAgent != 1 || result.VMsWithDiskData != 1 {
 		t.Fatalf("unexpected VM stats: %+v", result)
@@ -936,15 +970,7 @@ func TestCheckVMDiskMonitoring_Success(t *testing.T) {
 
 func TestCheckVMDiskMonitoring_NoNodes(t *testing.T) {
 	t.Parallel()
-	responses := map[string]proxmoxTestResponse{
-		"/api2/json/nodes": {body: `{"data":[]}`},
-	}
-	server := newProxmoxTestServer(t, responses)
-	defer server.Close()
-
-	client := newProxmoxClient(t, server.URL)
-	router := &Router{}
-	result := router.checkVMDiskMonitoring(context.Background(), client, "")
+	result := (&Router{}).checkVMDiskMonitoring(t.Context(), nil, nil)
 	if result.TestResult != "No nodes found" {
 		t.Fatalf("test result = %q, want No nodes found", result.TestResult)
 	}
@@ -977,7 +1003,7 @@ func TestCheckVMDiskMonitoring_RejectsIncompleteStatus(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			result := (&Router{}).checkVMDiskMonitoring(context.Background(), newProxmoxClient(t, server.URL), "")
+			result := (&Router{}).checkVMDiskMonitoring(context.Background(), newProxmoxClient(t, server.URL), []proxmox.Node{{Node: "pve1", Status: "online"}})
 			if guestCalls.Load() != 0 || result.VMsWithAgent != 0 || result.VMsWithDiskData != 0 || strings.Contains(result.TestResult, "SUCCESS") {
 				t.Fatalf("invalid status became guest evidence: calls=%d result=%+v", guestCalls.Load(), result)
 			}
@@ -999,7 +1025,7 @@ func TestCheckPhysicalDisks_Found(t *testing.T) {
 
 	client := newProxmoxClient(t, server.URL)
 	router := &Router{}
-	result := router.checkPhysicalDisks(context.Background(), client, config.PVEInstance{})
+	result := router.checkPhysicalDisks(context.Background(), client, config.PVEInstance{}, []proxmox.Node{{Node: "pve1", Status: "online"}})
 
 	if result.NodesWithDisks != 1 || result.TotalDisks != 1 {
 		t.Fatalf("unexpected disk totals: %+v", result)
@@ -1030,8 +1056,8 @@ func TestCheckPhysicalDisks_FollowsConnectionDiskSettings(t *testing.T) {
 			var listed []string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
-				if r.URL.Path == "/api2/json/nodes" {
-					_, _ = w.Write([]byte(`{"data":[{"node":"pve1","status":"online"},{"node":"pve2","status":"online"}]}`))
+				if !strings.HasSuffix(r.URL.Path, "/disks/list") {
+					_, _ = w.Write([]byte(`{"data":null}`))
 					return
 				}
 				mu.Lock()
@@ -1041,7 +1067,9 @@ func TestCheckPhysicalDisks_FollowsConnectionDiskSettings(t *testing.T) {
 			}))
 			defer server.Close()
 
-			result := (&Router{}).checkPhysicalDisks(context.Background(), newProxmoxClient(t, server.URL), tc.instance)
+			var diag NodeDiagnostic
+			(&Router{}).checkPVENodes(t.Context(), newProxmoxClient(t, server.URL), tc.instance, []proxmox.Node{{Node: "pve1", Status: "online"}, {Node: "pve2", Status: "online"}}, &diag)
+			result := diag.PhysicalDisks
 			mu.Lock()
 			defer mu.Unlock()
 			if !slices.Equal(listed, tc.wantListed) {
@@ -1065,7 +1093,7 @@ func TestCheckPhysicalDisks_PermissionDenied(t *testing.T) {
 
 	client := newProxmoxClient(t, server.URL)
 	router := &Router{}
-	result := router.checkPhysicalDisks(context.Background(), client, config.PVEInstance{})
+	result := router.checkPhysicalDisks(context.Background(), client, config.PVEInstance{}, []proxmox.Node{{Node: "pve1", Status: "online"}})
 
 	if len(result.NodeResults) != 1 {
 		t.Fatalf("expected one node result")
@@ -1142,7 +1170,7 @@ func TestCheckVMDiskMonitoring_BackupAdmission(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			result := (&Router{}).checkVMDiskMonitoring(context.Background(), newProxmoxClient(t, server.URL), "")
+			result := (&Router{}).checkVMDiskMonitoring(context.Background(), newProxmoxClient(t, server.URL), []proxmox.Node{{Node: "pve1", Status: "online"}})
 			if result.VMsFound != 1 || result.VMsWithAgent != 1 || result.VMsWithDiskData != 0 || strings.Contains(result.TestResult, "SUCCESS") {
 				t.Fatalf("locked/unverified/refused data must not become successful diagnostics: %+v", result)
 			}
@@ -1243,6 +1271,60 @@ func TestComputeDiagnosticsAPIRejectionsPreserveCredentials(t *testing.T) {
 			}
 			if !reflect.DeepEqual(router.config.PVEInstances, originalPVE) || !reflect.DeepEqual(router.config.PBSInstances, originalPBS) {
 				t.Fatal("diagnostics changed saved TLS trust, credentials or target configuration")
+			}
+		})
+	}
+}
+
+func TestDiagnosticsProxmoxNodeSelection(t *testing.T) {
+	for name, tc := range map[string]struct {
+		instance config.PVEInstance
+		want     int
+	}{
+		"include":      {config.PVEInstance{IncludeNodes: []string{" A "}}, 1},
+		"exclude wins": {config.PVEInstance{IncludeNodes: []string{"a", "c"}, ExcludeNodes: []string{"C"}}, 1},
+		"no match":     {config.PVEInstance{IncludeNodes: []string{"other"}}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// An opaque transport permits status reads but deliberately
+			// cannot run guest commands. Check both the initial status
+			// and detailed sample without simulating guest success.
+			statusReads := 0
+			tr := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				path := strings.TrimPrefix(req.URL.Path, "/api2/json")
+				var data string
+				switch path {
+				case "/nodes/a/status":
+					data = `{"pveversion":"selected"}`
+				case "/nodes/a/disks/list":
+					data = `[]`
+				case "/nodes/a/qemu":
+					data = `[{"vmid":103,"node":"c","status":"running"},{"vmid":101,"node":"a","status":"running"}]`
+				case "/nodes/a/qemu/101/status/current":
+					statusReads++
+					data = `{"vmid":101,"status":"running","agent":1}`
+				default:
+					t.Errorf("unexpected request: %s", path)
+					data = "null"
+				}
+				if tc.want == 0 {
+					t.Errorf("no selected node: %s", path)
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"data":` + data + `}`)), Header: make(http.Header)}, nil
+			})
+			client, err := proxmox.NewClientWithTransport(t.Context(), proxmox.ClientConfig{Host: "https://pve.invalid", TokenName: "test@pam!monitor", TokenValue: "test"}, tr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			nodes := []proxmox.Node{{Node: "c", Status: "online"}, {Node: "a", Status: "online"}}
+			var diag NodeDiagnostic
+			(&Router{}).checkPVENodes(t.Context(), client, tc.instance, nodes, &diag)
+			vm := diag.VMDiskCheck
+			if diag.ClusterInfo.Nodes != tc.want || diag.PhysicalDisks.NodesChecked != tc.want || vm.VMsFound != tc.want || vm.VMsWithAgent != tc.want || vm.VMsWithDiskData != 0 || statusReads != 2*tc.want {
+				t.Fatalf("wrong selection: status reads=%d cluster=%+v disks=%+v vm=%+v", statusReads, diag.ClusterInfo, diag.PhysicalDisks, vm)
+			}
+			if tc.want == 1 && (diag.Details == nil || diag.Details.NodeCount != 1 || diag.Details.Version != "selected" || vm.TestVMID != 101) {
+				t.Fatalf("wrong sample: %+v %+v", diag.Details, vm)
 			}
 		})
 	}

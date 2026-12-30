@@ -7,25 +7,22 @@ export const ALERT_RESOURCE_TABLE_EDIT_NOTE_PLACEHOLDER = 'Add a note...';
 export const ALERT_RESOURCE_TABLE_RESET_FACTORY_DEFAULTS_LABEL = 'Reset to factory defaults';
 export const ALERT_RESOURCE_TABLE_REVERT_TO_DEFAULTS_LABEL = 'Revert to defaults';
 export const ALERT_RESOURCE_TABLE_ALERT_DELAY_LABEL = 'Alert Delay (s)';
-export const ALERT_RESOURCE_TABLE_OFFLINE_STATE_OFF_LABEL = 'Off';
-export const ALERT_RESOURCE_TABLE_OFFLINE_STATE_WARNING_LABEL = 'Warn';
-export const ALERT_RESOURCE_TABLE_OFFLINE_STATE_CRITICAL_LABEL = 'Crit';
-export const ALERT_RESOURCE_TABLE_OFFLINE_STATE_OFF_TITLE =
-  'Offline alerts disabled for this resource.';
-export const ALERT_RESOURCE_TABLE_OFFLINE_STATE_WARNING_TITLE =
-  'Offline alerts will raise warning-level notifications.';
-export const ALERT_RESOURCE_TABLE_OFFLINE_STATE_CRITICAL_TITLE =
-  'Offline alerts will raise critical-level notifications.';
-export const ALERT_RESOURCE_TABLE_ENABLE_METRIC_TITLE = 'Click to enable this metric';
-export const ALERT_RESOURCE_TABLE_DISABLE_METRIC_TITLE =
-  'Use the Off control to disable alerts for this metric';
 export const ALERT_RESOURCE_TABLE_EDIT_METRIC_TITLE = 'Click to edit this metric';
-const ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_LABEL_ON = 'On';
-const ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_LABEL_OFF = 'Off';
-const ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_TITLE_ON =
-  'Alerts enabled for this metric. Click to turn off.';
-const ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_TITLE_OFF =
-  'Alerts turned off for this metric. Click to re-enable.';
+
+export type AlertResourceTableOfflineState = 'off' | 'warning' | 'critical';
+
+export const ALERT_RESOURCE_TABLE_OFFLINE_STATE_ORDER: readonly AlertResourceTableOfflineState[] = [
+  'off',
+  'warning',
+  'critical',
+];
+
+export const ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_PROPS = {
+  labelEnabled: 'On',
+  labelDisabled: 'Off',
+  titleEnabled: 'Alerts enabled for this metric. Click to turn off.',
+  titleDisabled: 'Alerts turned off for this metric. Click to re-enable.',
+} as const;
 
 export function getAlertResourceTableEmptyState(emptyMessage?: string) {
   return emptyMessage || ALERT_RESOURCE_TABLE_EMPTY_STATE;
@@ -35,38 +32,8 @@ export function getAlertResourceTableNoResultsState(title: string) {
   return `No ${title.toLowerCase()} found`;
 }
 
-export function getAlertResourceTableCustomBadgeLabel() {
-  return ALERT_RESOURCE_TABLE_CUSTOM_BADGE_LABEL;
-}
-
 export function getAlertResourceTableMetricPlaceholder(isDisabled: boolean) {
   return isDisabled ? ALERT_RESOURCE_TABLE_METRIC_DISABLED_PLACEHOLDER : '';
-}
-
-export function getAlertResourceTableOverrideNotePlaceholder() {
-  return ALERT_RESOURCE_TABLE_OVERRIDE_NOTE_PLACEHOLDER;
-}
-
-export function getAlertResourceTableEditNotePlaceholder() {
-  return ALERT_RESOURCE_TABLE_EDIT_NOTE_PLACEHOLDER;
-}
-
-export function getAlertResourceTableResetFactoryDefaultsLabel() {
-  return ALERT_RESOURCE_TABLE_RESET_FACTORY_DEFAULTS_LABEL;
-}
-
-export function getAlertResourceTableRevertToDefaultsLabel() {
-  return ALERT_RESOURCE_TABLE_REVERT_TO_DEFAULTS_LABEL;
-}
-
-export function getAlertResourceTableAlertDelayLabel() {
-  return ALERT_RESOURCE_TABLE_ALERT_DELAY_LABEL;
-}
-
-export type AlertResourceTableOfflineState = 'off' | 'warning' | 'critical';
-
-export function getAlertResourceTableOfflineStateOrder(): AlertResourceTableOfflineState[] {
-  return ['off', 'warning', 'critical'];
 }
 
 export function getAlertResourceTableOfflineStatePresentation(
@@ -75,43 +42,30 @@ export function getAlertResourceTableOfflineStatePresentation(
   switch (state) {
     case 'off':
       return {
-        label: ALERT_RESOURCE_TABLE_OFFLINE_STATE_OFF_LABEL,
+        label: 'Off',
         className: 'bg-surface-alt text-muted hover:bg-surface-hover',
-        title: ALERT_RESOURCE_TABLE_OFFLINE_STATE_OFF_TITLE,
+        title: 'Offline alerts disabled for this resource.',
       } as const;
     case 'warning':
       return {
-        label: ALERT_RESOURCE_TABLE_OFFLINE_STATE_WARNING_LABEL,
+        label: 'Warn',
         className:
           'bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-900/25 dark:text-blue-200 dark:hover:bg-blue-800',
-        title: ALERT_RESOURCE_TABLE_OFFLINE_STATE_WARNING_TITLE,
+        title: 'Offline alerts will raise warning-level notifications.',
       } as const;
     case 'critical':
     default:
       return {
-        label: ALERT_RESOURCE_TABLE_OFFLINE_STATE_CRITICAL_LABEL,
+        label: 'Crit',
         className:
           'bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-900/25 dark:text-red-200 dark:hover:bg-red-800',
-        title: ALERT_RESOURCE_TABLE_OFFLINE_STATE_CRITICAL_TITLE,
+        title: 'Offline alerts will raise critical-level notifications.',
       } as const;
   }
 }
 
 export function getAlertResourceTableMetricInputTitle(isDisabled: boolean) {
   return isDisabled
-    ? ALERT_RESOURCE_TABLE_ENABLE_METRIC_TITLE
-    : ALERT_RESOURCE_TABLE_DISABLE_METRIC_TITLE;
-}
-
-export function getAlertResourceTableEditMetricTitle() {
-  return ALERT_RESOURCE_TABLE_EDIT_METRIC_TITLE;
-}
-
-export function getAlertResourceTableMetricOffToggleProps() {
-  return {
-    labelEnabled: ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_LABEL_ON,
-    labelDisabled: ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_LABEL_OFF,
-    titleEnabled: ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_TITLE_ON,
-    titleDisabled: ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_TITLE_OFF,
-  } as const;
+    ? 'Click to enable this metric'
+    : 'Use the Off control to disable alerts for this metric';
 }

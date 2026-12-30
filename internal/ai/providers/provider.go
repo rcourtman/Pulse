@@ -18,10 +18,6 @@ type Message struct {
 	ToolResult       *ToolResult `json:"tool_result,omitempty"`       // For user messages with tool results
 }
 
-func EmptyMessage() Message {
-	return Message{}.NormalizeCollections()
-}
-
 func (m Message) NormalizeCollections() Message {
 	if m.ToolCalls == nil {
 		m.ToolCalls = []ToolCall{}
@@ -41,10 +37,6 @@ var errStreamIncomplete = errors.New("stream ended before completion marker")
 // model-selected calls through the same boundary as external agent adapters.
 type ToolCall = agentcapabilities.ProviderToolCall
 
-func EmptyToolCall() ToolCall {
-	return agentcapabilities.EmptyProviderToolCall()
-}
-
 // ToolResult represents the result of a tool execution.
 type ToolResult = agentcapabilities.ProviderToolResult
 
@@ -52,10 +44,6 @@ type ToolResult = agentcapabilities.ProviderToolResult
 // Intelligence provider tool shape so Assistant provider clients project tools
 // through the same schema boundary.
 type Tool = agentcapabilities.ProviderTool
-
-func EmptyTool() Tool {
-	return agentcapabilities.EmptyProviderTool()
-}
 
 // ToolChoiceType represents how the model should choose tools
 type ToolChoiceType string
@@ -293,14 +281,16 @@ type ErrorEvent struct {
 // emitting a terminal DoneEvent. Consumers must record this usage without
 // treating the response as completed.
 type UsageEvent struct {
-	InputTokens              int `json:"input_tokens,omitempty"`
-	OutputTokens             int `json:"output_tokens,omitempty"`
-	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
-	CacheReadInputTokens     int `json:"cache_read_input_tokens,omitempty"`
+	Model                    string `json:"model,omitempty"`
+	InputTokens              int    `json:"input_tokens,omitempty"`
+	OutputTokens             int    `json:"output_tokens,omitempty"`
+	CacheCreationInputTokens int    `json:"cache_creation_input_tokens,omitempty"`
+	CacheReadInputTokens     int    `json:"cache_read_input_tokens,omitempty"`
 }
 
 // DoneEvent is the data for "done" stream events
 type DoneEvent struct {
+	Model        string     `json:"model,omitempty"`
 	StopReason   string     `json:"stop_reason,omitempty"`
 	ToolCalls    []ToolCall `json:"tool_calls"`
 	InputTokens  int        `json:"input_tokens,omitempty"`

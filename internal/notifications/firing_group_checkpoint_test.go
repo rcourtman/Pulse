@@ -130,6 +130,80 @@ func TestStopCheckpointsFiringWindowPolicy(t *testing.T) {
 	}
 }
 
+func TestQuietHoursCheckpointRefreshesHeldReminderOnce(t *testing.T) {
+	f := newShutdownAdmissionFixture(t)
+	owner := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(owner.Stop)
+	setQuietReplaySchedule(owner, quietReplaySchedule("00:00", "23:59", "UTC"))
+	m := f.open(func(m *NotificationManager) {
+		m.SetGroupingConfig(true, 600, true, true)
+		m.SetQuietHoursPolicyProvider(owner.QuietHoursNotificationPolicy)
+	})
+	now := time.Now()
+	alert := pendingGroupSnapshot("disk", now, now, alerts.AlertLevelWarning, "disk")
+	alert.Metadata[alerts.MetadataQuietHoursReplayAt] = now.Add(8 * time.Hour).UTC().Format(time.RFC3339Nano)
+	m.SendAlert(alert)
+	m.sendGroupedAlerts()
+	require.Len(t, quietReplayRows(t, m.GetQueue()), 1)
+	alert.LastSeen = now.Add(time.Minute)
+	alert.Value = 95
+	alert.Reminder = true
+	m.SendAlert(alert)
+	m.Stop()
+
+	rows := quietReplayRows(t, f.open(nil).GetQueue())
+	require.Len(t, rows, 1)
+	require.Len(t, rows[0].Alerts, 1)
+	require.Equal(t, 95.0, rows[0].Alerts[0].Value)
+	require.Equal(t, QueueStatusPending, rows[0].Status)
+	require.Zero(t, rows[0].Attempts)
+}
+
+func TestQuietHoursChangeKeepsOriginalGroupDeadlineOnRestart(t *testing.T) {
+	for _, change := range []string{"before stop", "after restart"} {
+		t.Run(change, func(t *testing.T) {
+			f := newShutdownAdmissionFixture(t)
+			owner := alerts.NewManagerWithDataDir(t.TempDir())
+			t.Cleanup(owner.Stop)
+			setQuietReplaySchedule(owner, quietReplaySchedule("00:00", "23:59", "UTC"))
+			open := func() *NotificationManager {
+				return f.open(func(m *NotificationManager) {
+					m.SetGroupingConfig(true, 600, true, true)
+					m.SetQuietHoursPolicyProvider(owner.QuietHoursNotificationPolicy)
+				})
+			}
+			m := open()
+			now := time.Now()
+			held := pendingGroupSnapshot("disk", now, now, alerts.AlertLevelWarning, "held")
+			held.Metadata[alerts.MetadataQuietHoursReplayAt] = now.Add(8 * time.Hour).UTC().Format(time.RFC3339Nano)
+			m.SendAlert(held)
+			m.mu.RLock()
+			due := queueDeadline(m.groupDeadline)
+			m.mu.RUnlock()
+			endQuietHours := func() {
+				setQuietReplaySchedule(owner, alerts.QuietHours{})
+				m.RecheckHeldNotifications()
+			}
+			if change == "before stop" {
+				endQuietHours()
+			}
+			m.Stop()
+			m = open()
+			if change == "after restart" {
+				endQuietHours()
+			}
+			rows := quietReplayRows(t, m.GetQueue())
+			require.Len(t, rows, 1)
+			require.Equal(t, QueueStatusPending, rows[0].Status)
+			require.Zero(t, rows[0].Attempts)
+			require.NotNil(t, rows[0].NextRetryAt)
+			require.Equal(t, due.Unix(), rows[0].NextRetryAt.Unix())
+			require.Len(t, rows[0].Alerts, 1)
+			require.Equal(t, held.ID, rows[0].Alerts[0].ID)
+		})
+	}
+}
+
 // Concurrent resolutions and pause retain the existing lifecycle lease and the
 // queue's cancellation semantics; no gap between memory and durable queue rows.
 func TestStopCheckpointConcurrentCancellation(t *testing.T) {

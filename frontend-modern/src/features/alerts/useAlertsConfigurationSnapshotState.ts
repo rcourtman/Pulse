@@ -4,12 +4,11 @@ import type { BackupAlertConfig, HysteresisThreshold, SnapshotAlertConfig } from
 
 import {
   createDefaultAlertsConfigurationSnapshot,
+  savedThresholds,
   FACTORY_AGENT_DEFAULTS,
   FACTORY_BACKUP_DEFAULTS,
   FACTORY_DISK_TEMP_BY_TYPE,
   FACTORY_DOCKER_DEFAULTS,
-  FACTORY_DOCKER_STATE_DISABLE_CONNECTIVITY,
-  FACTORY_DOCKER_STATE_SEVERITY,
   FACTORY_GUEST_DEFAULTS,
   FACTORY_KUBERNETES_DEFAULTS,
   FACTORY_NODE_DEFAULTS,
@@ -36,6 +35,7 @@ interface UseAlertsConfigurationSnapshotStateProps {
 export function useAlertsConfigurationSnapshotState(
   props: UseAlertsConfigurationSnapshotStateProps,
 ) {
+  let saved: AlertsConfigurationSnapshot['savedThresholds'];
   const defaultSnapshot = createDefaultAlertsConfigurationSnapshot();
   const [securityUpdateAlerts, setSecurityUpdateAlerts] = createSignal(
     defaultSnapshot.securityUpdateAlerts,
@@ -181,6 +181,7 @@ export function useAlertsConfigurationSnapshotState(
   );
 
   const applyConfigurationSnapshot = (snapshot: AlertsConfigurationSnapshot) => {
+    saved = snapshot.savedThresholds;
     setIdentitySchemaVersion(snapshot.identitySchemaVersion);
     setPackageUpdateMinimum(snapshot.packageUpdateMinimum);
     setSecurityUpdateAlerts(snapshot.securityUpdateAlerts);
@@ -254,6 +255,7 @@ export function useAlertsConfigurationSnapshotState(
   };
 
   const captureConfigurationSnapshot = (): AlertsConfigurationSnapshot => ({
+    savedThresholds: saved,
     identitySchemaVersion: identitySchemaVersion(),
     packageUpdateMinimum: packageUpdateMinimum(),
     securityUpdateAlerts: securityUpdateAlerts(),
@@ -326,64 +328,9 @@ export function useAlertsConfigurationSnapshotState(
     disableAllDockerHostsOffline: disableAllDockerHostsOffline(),
   });
 
-  const markUnsaved = () => {
-    props.setHasUnsavedChanges(true);
-  };
-
-  const resetGuestDefaults = () => {
-    setGuestDefaults({ ...FACTORY_GUEST_DEFAULTS });
-    markUnsaved();
-  };
-  const resetNodeDefaults = () => {
-    setNodeDefaults({ ...FACTORY_NODE_DEFAULTS });
-    markUnsaved();
-  };
-  const resetPBSDefaults = () => {
-    setPBSDefaults({ ...FACTORY_PBS_DEFAULTS });
-    markUnsaved();
-  };
-  const resetKubernetesDefaults = () => {
-    setKubernetesDefaults({ ...FACTORY_KUBERNETES_DEFAULTS });
-    markUnsaved();
-  };
-  const resetTrueNASDefaults = () => {
-    setTrueNASDefaults({ ...FACTORY_TRUENAS_DEFAULTS });
-    markUnsaved();
-  };
-  const resetTrueNASDiskDefaults = () => {
-    setTrueNASDiskDefaults({ ...FACTORY_TRUENAS_DISK_DEFAULTS });
-    markUnsaved();
-  };
-  const resetVMwareDefaults = () => {
-    setVMwareDefaults({ ...FACTORY_VMWARE_DEFAULTS });
-    markUnsaved();
-  };
-  const resetAgentDefaults = () => {
-    setAgentDefaults({ ...FACTORY_AGENT_DEFAULTS });
-    setDiskTempByType({ ...FACTORY_DISK_TEMP_BY_TYPE });
-    markUnsaved();
-  };
-  const resetDockerDefaults = () => {
-    setDockerDefaults({ ...FACTORY_DOCKER_DEFAULTS });
-    setDockerDisableConnectivity(FACTORY_DOCKER_STATE_DISABLE_CONNECTIVITY);
-    setDockerPoweredOffSeverity(FACTORY_DOCKER_STATE_SEVERITY);
-    markUnsaved();
-  };
   const resetDockerIgnoredPrefixes = () => {
     setDockerIgnoredPrefixes([]);
-    markUnsaved();
-  };
-  const resetStorageDefault = () => {
-    setStorageDefault(FACTORY_STORAGE_DEFAULT);
-    markUnsaved();
-  };
-  const resetBackupDefaults = () => {
-    setBackupDefaults({ ...FACTORY_BACKUP_DEFAULTS });
-    markUnsaved();
-  };
-  const resetSnapshotDefaults = () => {
-    setSnapshotDefaults({ ...FACTORY_SNAPSHOT_DEFAULTS });
-    markUnsaved();
+    props.setHasUnsavedChanges(true);
   };
 
   return {
@@ -495,21 +442,12 @@ export function useAlertsConfigurationSnapshotState(
     setDisableAllPMGOffline,
     disableAllDockerHostsOffline,
     setDisableAllDockerHostsOffline,
+    rememberSavedThresholds(config: Parameters<typeof savedThresholds>[0]) {
+      saved = savedThresholds(config);
+    },
     applyConfigurationSnapshot,
     captureConfigurationSnapshot,
-    resetGuestDefaults,
-    resetNodeDefaults,
-    resetPBSDefaults,
-    resetKubernetesDefaults,
-    resetTrueNASDefaults,
-    resetTrueNASDiskDefaults,
-    resetVMwareDefaults,
-    resetAgentDefaults,
-    resetDockerDefaults,
     resetDockerIgnoredPrefixes,
-    resetStorageDefault,
-    resetBackupDefaults,
-    resetSnapshotDefaults,
     factoryGuestDefaults: FACTORY_GUEST_DEFAULTS,
     factoryNodeDefaults: FACTORY_NODE_DEFAULTS,
     factoryPBSDefaults: FACTORY_PBS_DEFAULTS,

@@ -39,6 +39,7 @@ import {
 import {
   applyMapSpotlight,
   drawMapSceneBody,
+  MAP_MOTION_MAX_NODES,
   flowDurationClassForSeconds,
   flowDurationForBytes,
   MAP_FLOW_GLOW_MIN_BYTES,
@@ -51,10 +52,11 @@ import {
   renderMapLinkRings,
   renderMapNetworkRings,
   renderMapSceneBody,
+  renderMapSceneMarkup,
   renderMapSceneToSvg,
   resolveFlowVisualProfile,
 } from '../infrastructureMapRender';
-import { buildServiceDiagram } from '../infrastructureMapServices';
+import { buildServiceDiagram, mapConnectionPreview } from '../infrastructureMapServices';
 
 const resource = (partial: Partial<Resource> & Pick<Resource, 'id' | 'type' | 'name'>): Resource =>
   ({
@@ -452,7 +454,7 @@ describe('layoutServiceDiagram', () => {
     expect(hits.find((hit) => hit.name === 'jellyfin')).toMatchObject({
       id: 'ct-jellyfin',
       navigable: true,
-      meta: 'Jellyfin · LXC · Running · delly',
+      meta: 'LXC · Running · delly',
       address: '192.168.10.50',
     });
     expect(hits.find((hit) => hit.name === '+1')).toMatchObject({
@@ -624,10 +626,11 @@ describe('layoutServiceDiagram', () => {
       palette: MAP_PALETTES.light,
       now: new Date('2026-11-18T12:00:00Z'),
     });
-    expect(width).toBe(1480);
+    expect(width).toBe(1640);
     expect(svg).toContain('Infrastructure map');
     expect(svg).toContain('Drawn by Pulse · 2026-11-18');
     expect(svg).toContain('HOME AUTOMATION');
+    expect(svg).toContain('NETWORK TOOLS');
     expect(svg).toContain('fill="#00A4DC"');
   });
 
@@ -734,7 +737,7 @@ describe('layoutServiceDiagram', () => {
     expect(saved.width).toBeGreaterThan(1480);
     expect(saved.height).toBeLessThan(narrow.height * 0.93);
     // A small estate gains nothing from the width and keeps the narrow image.
-    expect(poster(estate()).width).toBe(1480);
+    expect(poster(estate().filter((entry) => entry.name !== 'adguard')).width).toBe(1480);
   });
 
   it('draws with the theme’s own variables on the page and with literal colours in a file', () => {
@@ -759,7 +762,7 @@ describe('layoutServiceDiagram', () => {
     }
   });
 
-  it('keeps small labels readable over tinted marks and on powered-off tiles', () => {
+  it('keeps warning dots and small labels readable on both map surfaces', () => {
     const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
     const luminance = (channels: number[]) =>
       channels.reduce((sum, value, i) => {
@@ -767,6 +770,7 @@ describe('layoutServiceDiagram', () => {
         const linear = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
         return sum + linear * [0.2126, 0.7152, 0.0722][i]!;
       }, 0);
+    const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     const tones = ['accent', 'attention', 'critical', 'ok'] as const;
     const scene: MapScene = {
       width: 320,
@@ -796,6 +800,10 @@ describe('layoutServiceDiagram', () => {
     };
     for (const theme of ['light', 'dark'] as const) {
       const palette = MAP_PALETTES[theme];
+      const dot = luminance(rgb(palette.attention));
+      for (const surface of [palette.surface, palette.surfaceAlt]) {
+        expect(contrast(dot, luminance(rgb(surface)))).toBeGreaterThanOrEqual(3);
+      }
       for (const tone of tones) {
         const foreground = luminance(rgb(palette[`${tone}Text`]));
         // Peak traffic wash is 22%, status pills are 18%.
@@ -803,9 +811,7 @@ describe('layoutServiceDiagram', () => {
         const background = luminance(
           rgb(palette.surfaceAlt).map((c, i) => c * (1 - alpha) + rgb(palette[tone])[i]! * alpha),
         );
-        expect(
-          (Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05),
-        ).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(background, foreground)).toBeGreaterThanOrEqual(4.5);
       }
       for (const svg of [
         renderMapSceneToSvg(scene, palette),
@@ -820,27 +826,156 @@ describe('layoutServiceDiagram', () => {
     }
   });
 
-  it('marks only the tiles Patrol watches, and says so in their labels', () => {
-    const scene = sceneOf(estate(), 1400);
-    const tile = ofKind(scene, 'hit')[0];
-    const markup = renderMapSceneBody(scene, MAP_PAGE_PALETTES.dark, () => null, {
-      patrolFor: (hit) =>
-        hit.id === tile.hit.id
-          ? { tone: 'attention', label: 'Patrol: 1 of 1 watch needs attention' }
-          : null,
+  it('joins tile edges and leaves the interiors clear when a path crosses other tiles', () => {
+    const tile = (id: string, x: number, y: number): Extract<SceneNode, { kind: 'hit' }> => ({
+      kind: 'hit',
+      x,
+      y,
+      w: 100,
+      h: 40,
+      r: 6,
+      hit: { id, name: id, meta: '', health: 'ok', navigable: true },
     });
-    const drawnTimes = ofKind(scene, 'hit').filter((node) => node.hit.id === tile.hit.id).length;
-    expect(markup.match(/data-map-patrol="attention"/g)).toHaveLength(drawnTimes);
-    expect(markup).toContain('Patrol: 1 of 1 watch needs attention"');
-    // Pulse's own content security policy blocks inline styles.
-    expect(markup).not.toContain(' style="');
-    expect(markup).toContain('data-map-patrol-look="0"');
-    // The badge stays in Patrol's colour. The problem is a dot beside it.
-    const badge = markup.match(/<g data-map-patrol="attention">.*?<\/g>/)![0];
-    expect(badge).toContain(`stroke="${MAP_PALETTES.dark.patrol}" stroke-width="2.6"`);
-    expect(badge).toContain(`fill="${MAP_PALETTES.dark.attention}"`);
-    expect(renderMapSceneToSvg(scene, MAP_PALETTES.dark)).not.toContain('data-map-patrol');
+    const source = tile('vpn', 60, 60);
+    source.hit.linked = ['side', 'below'];
+    source.hit.linkLabels = { side: 'via vpn', below: 'via vpn' };
+    const scene: MapScene = {
+      width: 400,
+      height: 300,
+      nodes: [
+        source,
+        tile('side', 164, 60),
+        tile('other', 60, 106),
+        tile('below', 60, 152),
+        {
+          kind: 'text',
+          x: 174,
+          y: 92,
+          text: '↓ 2K/s · via vpn',
+          size: 10,
+          weight: 400,
+          fill: 'muted',
+          tileId: 'side',
+        },
+        {
+          kind: 'text',
+          x: 74,
+          y: 184,
+          text: 'via vpn',
+          size: 10,
+          weight: 400,
+          fill: 'muted',
+          tileId: 'below',
+        },
+      ],
+    };
+    const palette = MAP_PAGE_PALETTES.light;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.innerHTML = renderMapSceneBody(scene, palette, () => null, { linkClipId: 'links' });
+    const clip = svg.querySelector('defs #links path')!;
+    expect(clip.getAttribute('clip-rule')).toBe('evenodd');
+    expect(clip.getAttribute('d')?.match(/M/g)).toHaveLength(5);
+    const layer = svg.querySelector('[data-map-rings]')!;
+    layer.innerHTML = renderMapLinkRings(scene, source.hit, palette, 'links');
+    const paths = layer.querySelectorAll('.pulse-map-link-arc');
+    expect(paths).toHaveLength(2);
+    expect(paths[0].parentElement?.getAttribute('clip-path')).toBe('url(#links)');
+    expect(paths[0].getAttribute('d')).toMatch(/^M110 60 Q.* 214 60$/);
+    expect(paths[1].getAttribute('d')).toMatch(/^M60 80 Q.* 60 172$/);
+    // The relationship already appears on the linked tile.
+    expect(layer.querySelectorAll('.pulse-map-link-label')).toHaveLength(0);
+    expect(renderMapSceneToSvg(scene, MAP_PALETTES.light)).not.toContain('clipPath');
   });
+
+  it('keeps the Patrol dot inside the hit area of a final empty host header', () => {
+    const hosts = [resource({ id: 'windy', name: 'windy', type: 'agent', status: 'offline' })];
+    const diagram = buildServiceDiagram(buildInfrastructureMapModel(hosts));
+    const options = { width: 820, density: 'names' } as const;
+    const scene = layoutHostDiagram(diagram, options);
+    expect(measureHostDiagram(diagram, options)).toEqual({
+      width: scene.width,
+      height: scene.height,
+    });
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.innerHTML = renderMapSceneBody(scene, MAP_PAGE_PALETTES.dark, () => null, {
+      patrolFor: () => ({ tone: 'attention', label: 'Patrol warning' }),
+    });
+    const dots = svg.querySelectorAll('circle[data-map-patrol="attention"]');
+    expect(dots).toHaveLength(1);
+    const [host] = ofKind(scene, 'hit');
+    const dot = dots[0];
+    const radius = Number(dot.getAttribute('r')) + Number(dot.getAttribute('stroke-width')) / 2;
+    expect(Number(dot.getAttribute('cy')) + radius).toBeLessThanOrEqual(host.y + host.h);
+    expect(Number(dot.getAttribute('cx')) + radius).toBeLessThanOrEqual(host.x + host.w);
+    expect(host.y + host.h).toBeLessThan(scene.height);
+    expect(host.x + host.w).toBeLessThanOrEqual(scene.width);
+  });
+
+  it.each(['ok', 'idle', 'round'] as const)('keeps %s Patrol state in labels alone', (tone) => {
+    const scene = sceneOf(estate(), 1400);
+    const palette = MAP_PAGE_PALETTES.light;
+    const plain = renderMapSceneMarkup(scene, palette, () => null);
+    const checked = renderMapSceneMarkup(scene, palette, () => null, {
+      patrolFor: () => ({ tone, label: 'Checked by Patrol' }),
+    });
+    expect(checked.hasPatrolAttention).toBe(false);
+    expect(checked.marks).toEqual(plain.marks);
+    expect(checked.targets.join('')).toContain('Checked by Patrol');
+  });
+
+  it.each(['names', 'marks'] as const)(
+    'keeps warnings above the storage bar on %s role tiles',
+    (density) => {
+      const resources = estate().map((item) =>
+        item.id === 'zfs' ? { ...item, disk: { current: 99, used: 99, total: 100 } } : item,
+      );
+      const scene = sceneOf(resources, 1400, density);
+      const bar = ofKind(scene, 'rect').find(
+        (node) => node.tileId === 'zfs' && node.fill === 'critical',
+      )!;
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.innerHTML = renderMapSceneBody(scene, MAP_PAGE_PALETTES.light, () => null, {
+        patrolFor: (hit) =>
+          hit.id === 'zfs' ? { tone: 'attention', label: 'Check the disk.' } : null,
+      });
+      const dot = svg.querySelector('circle[data-map-patrol="attention"]')!;
+      const radius = Number(dot.getAttribute('r')) + Number(dot.getAttribute('stroke-width')) / 2;
+      expect(Number(dot.getAttribute('cy')) + radius).toBeLessThan(bar.y);
+    },
+  );
+
+  it.each(['light', 'dark'] as const)(
+    'draws one amber dot per affected tile in %s mode',
+    (mode) => {
+      const scene = sceneOf(estate(), 1400);
+      const hits = ofKind(scene, 'hit');
+      const id = hits[0].hit.id;
+      const palette = MAP_PAGE_PALETTES[mode];
+      const markup = renderMapSceneMarkup(scene, palette, () => null, {
+        patrolFor: (hit) =>
+          hit.id === id ? { tone: 'attention', label: 'Patrol: Check "disk" & backup' } : null,
+      });
+      expect(markup.hasPatrolAttention).toBe(true);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      drawMapSceneBody(svg, markup);
+      const dots = svg.querySelectorAll('[data-map-patrol]');
+      expect(dots).toHaveLength(hits.filter((node) => node.hit.id === id).length);
+      for (const dot of dots) {
+        expect(dot.tagName).toBe('circle');
+        expect(dot.getAttribute('data-map-patrol')).toBe('attention');
+        expect(dot.getAttribute(MAP_TILE_NODE_ATTRIBUTE)).toBe(id);
+        expect(dot.getAttribute('fill')).toBe(palette.attention);
+        expect(dot.getAttribute('stroke')).toBe(palette.surface);
+        expect(dot.getAttribute('pointer-events')).toBe('none');
+        expect(dot.closest('[aria-hidden="true"]')).not.toBeNull();
+      }
+      expect(svg.querySelector('[data-map-hit="0"]')?.getAttribute('aria-label')).toContain(
+        'Patrol: Check "disk" & backup',
+      );
+      expect(svg.querySelector('[style], [data-map-patrol-look]')).toBeNull();
+      expect(renderMapSceneToSvg(scene, MAP_PALETTES[mode])).not.toMatch(/patrol/i);
+    },
+  );
 
   it('sets the Internet beside the ways in when there is room and above them when not', () => {
     const dashedTile = (scene: MapScene) =>
@@ -949,7 +1084,9 @@ describe('layoutServiceDiagram', () => {
       expect(from?.hit.linked).toEqual(['tower', 'c-gluetun']);
       expect(to?.hit.linked).toEqual(['tower', 'c-qbittorrent']);
       expect(from?.hit.links).toEqual(['Uses the network of gluetun']);
-      expect(to?.hit.links).toEqual(['Carries the network of 1 container']);
+      expect(to?.hit.links?.map(mapConnectionPreview)).toEqual([
+        'Network for 1 container (qbittorrent)',
+      ]);
       // What it uses is written under its name, where the host would be.
       expect(texts(scene)).toContain('via gluetun');
       expect(hitOf(scene, 'c-sonarr')?.hit.linked).toEqual(['tower']);
@@ -1057,7 +1194,7 @@ describe('layoutServiceDiagram', () => {
       for (const node of ofKind(scene, 'hit')) {
         if (node.hit.id === 'pve') {
           expect(node.hit.links).toEqual([
-            'Media 3 · Ways in 2 · Home automation 2 · Other 2 · Apps 1 · Monitoring 1 · Databases 1 · Development 1',
+            'Media 3 · Home automation 2 · Other 2 · Ways in 1 · Apps 1 · Monitoring 1 · Databases 1 · Development 1 · Network tools 1',
             'Backs up to pbs-delly',
           ]);
           continue;
@@ -1085,7 +1222,9 @@ describe('layoutServiceDiagram', () => {
       );
       expect(texts(scene).some((text) => text.startsWith('wiki.examp'))).toBe(true);
       expect(hitOf(scene, 'c-wiki')?.hit.links).toEqual(['Routed by traefik at wiki.example.test']);
-      expect(hitOf(scene, 'c-traefik')?.hit.links).toEqual(['Routes 1 container']);
+      expect(hitOf(scene, 'c-traefik')?.hit.links?.map(mapConnectionPreview)).toEqual([
+        'Routes traffic to 1 container (wiki)',
+      ]);
       expect(hitOf(scene, 'c-wiki')?.hit.linked).toEqual(['tower', 'c-traefik']);
     });
 
@@ -2073,7 +2212,20 @@ describe('layoutServiceDiagram', () => {
         overlay.indexOf('pulse-map-link-arc'),
       );
       expect(overlay).toMatch(/d="M[\d.]+ [\d.]+ Q[\d.]+ [\d.]+ [\d.]+ [\d.]+"/);
-      expect(overlay.match(/<circle /g)).toHaveLength(MAP_MAX_LINK_ARCS + 1);
+      // One dot per distinct attachment point. Links can leave more than
+      // one side of a host, and several can share the same starting point.
+      const endpoints = new Set<string>();
+      for (const match of overlay.matchAll(
+        /d="M([\d.]+ [\d.]+) Q[\d.]+ [\d.]+ ([\d.]+ [\d.]+)"[^>]*class="pulse-map-link-arc"/g,
+      )) {
+        endpoints.add(match[1]);
+        endpoints.add(match[2]);
+      }
+      const dots = [...overlay.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)].map(
+        (m) => `${m[1]} ${m[2]}`,
+      );
+      expect(endpoints.size).toBeGreaterThan(MAP_MAX_LINK_ARCS);
+      expect(dots.sort()).toEqual([...endpoints].sort());
       expect(overlay).not.toContain('pulse-map-link-flow');
 
       // Unmonitored gateway hover draws 1 ring, 1 halo, 1 static curved arc, and 1 factual relationship pill.
@@ -2870,6 +3022,9 @@ describe('layoutServiceDiagram', () => {
       expect(fastInspect).toBeDefined();
       expect(fastInspect.label).toBe('Inspect pve-fast (1)');
       expect(fastHit.x + fastHit.w).toBeLessThan(fastInspect.x);
+      expect(fastHit.x + fastHit.artworkWidth!).toBeGreaterThanOrEqual(
+        fastInspect.x + fastInspect.w,
+      );
 
       // VLAN-coloured drop for pve-fast (`net0`, 10G -> 2.75px) and amber saturated drop for pve-busy (`attention`, 1G -> 1.75px)
       const lines = ofKind(scene, 'line');
@@ -3663,9 +3818,9 @@ describe('layoutServiceDiagram', () => {
           status: 'running',
         }),
         resource({
-          id: 'adguard',
+          id: 'tailscale',
           type: 'system-container',
-          name: 'adguard',
+          name: 'tailscale',
           platformType: 'proxmox-pve',
           parentId: 'pve-tall',
           status: 'running',
@@ -4137,6 +4292,108 @@ describe('layoutServiceDiagram', () => {
       expect(frigateHit?.accelerators).toEqual(['iGPU', 'TPU']);
     });
 
+    it.each([
+      ['a standalone host', 'Apollo-114', {}],
+      [
+        'a cluster node',
+        'nas-backup-01',
+        { platformType: 'proxmox-pve', clusterId: 'c1', identity: { clusterName: 'lab' } },
+      ],
+    ])('keeps the name of %s whole beside its GPU label', (_kind, name, extra) => {
+      const header = (gpu: boolean) => {
+        const host = (id: string, hostName: string, sensors: object) =>
+          resource({
+            id,
+            type: 'agent',
+            name: hostName,
+            agent: { osName: 'Ubuntu', osVersion: '24.04', sensors },
+            ...extra,
+          } as Partial<Resource> & Pick<Resource, 'id' | 'type' | 'name'>);
+        const model = buildInfrastructureMapModel([
+          host('host-gpu', name, {
+            temperatureCelsius: { cpu: 42 },
+            ...(gpu
+              ? { gpu: [{ id: 'gpu0', name: 'GeForce RTX 4070', utilizationPercent: 42 }] }
+              : {}),
+          }),
+          host('host-other', 'other', {}),
+          ...['vm-a', 'vm-b', 'vm-c', 'vm-d'].map((vm) =>
+            resource({ id: vm, type: 'vm', name: vm, parentId: 'host-gpu' }),
+          ),
+        ]);
+        const scene = layoutHostDiagram(buildServiceDiagram(model), {
+          width: 1280,
+          density: 'names',
+          liveTraffic: false,
+        });
+        return ofKind(scene, 'text').map((node) => node.text);
+      };
+      const without = header(false);
+      expect(without).toEqual(expect.arrayContaining([name, '42°C', '4 guests']));
+      // The label joins what the header already said and replaces none of it.
+      expect(header(true).sort()).toEqual([...without, 'GPU 42%'].sort());
+    });
+
+    describe('on a phone', () => {
+      const header = (
+        name: string,
+        gpu: boolean,
+        density: MapDensity,
+        liveTraffic: boolean,
+      ): { texts: string[]; size: number[] } => {
+        const model = buildInfrastructureMapModel([
+          resource({
+            id: 'host-gpu',
+            type: 'agent',
+            name,
+            network: { rxBytes: 42e6, txBytes: 9e6 },
+            agent: {
+              osName: 'Ubuntu',
+              osVersion: '24.04',
+              sensors: {
+                temperatureCelsius: { cpu: 42 },
+                ...(gpu
+                  ? { gpu: [{ id: 'gpu0', name: 'GeForce RTX 4070', utilizationPercent: 42 }] }
+                  : {}),
+              },
+            },
+          } as Partial<Resource> & Pick<Resource, 'id' | 'type' | 'name'>),
+          ...['vm-a', 'vm-b', 'vm-c', 'vm-d'].map((vm) =>
+            resource({ id: vm, type: 'vm', name: vm, parentId: 'host-gpu' }),
+          ),
+        ]);
+        const scene = layoutHostDiagram(buildServiceDiagram(model), {
+          width: 342,
+          density,
+          liveTraffic,
+        });
+        return {
+          texts: ofKind(scene, 'text').map((node) => node.text),
+          size: [scene.width, scene.height],
+        };
+      };
+
+      it.each([false, true])(
+        'names the host, its OS and its GPU on a compact card (live traffic %s)',
+        (liveTraffic) => {
+          const card = header('media-transcode-02', true, 'marks', liveTraffic);
+          expect(card.texts).toEqual(
+            expect.arrayContaining(['media-transcode-02', 'Ubuntu', 'GPU 42%', '42°C', '4']),
+          );
+          expect(card.size).toEqual(header('media-transcode-02', false, 'marks', liveTraffic).size);
+        },
+      );
+
+      it('drops the word from the guest count only when the name gets its room', () => {
+        const quiet = header('Meridian-848', true, 'names', false).texts;
+        expect(quiet).toContain('Meridian-848');
+        // Live, the rate would take the room, so the word stays.
+        expect(header('Meridian-848', true, 'names', true).texts).toEqual(
+          expect.arrayContaining(['Meridian-848', '4 guests']),
+        );
+      });
+    });
+
     it('wires diskIO into directional tile readouts, spike halos, and ambient at-rest flow arcs', () => {
       const poolTotal = 20 * 1024 ** 4;
       const poolUsed = Math.round(poolTotal * 0.42);
@@ -4358,6 +4615,41 @@ describe('layoutServiceDiagram', () => {
         expect(offset).not.toBe('translate(0 0)');
         expect(packet.querySelector('animateMotion')?.getAttribute('path')).toMatch(/^M0 0L/);
       }
+
+      // The lines hold still for a reader who asked for less motion, and on a
+      // map too large to move: the same lines, with nothing travelling on them.
+      const draw = (nodes: SceneNode[], reducedMotion = false) => {
+        const markup = renderMapSceneMarkup(
+          { ...scene, nodes },
+          MAP_PAGE_PALETTES.dark,
+          () => null,
+          { reducedMotion },
+        );
+        drawMapSceneBody(drawing as SVGSVGElement, markup);
+        return drawing.classList.contains('pulse-map-still');
+      };
+      const flows = () => drawing.querySelectorAll('.pulse-map-flow').length;
+      expect(draw(scene.nodes)).toBe(false);
+      const moving = flows();
+      expect(moving).toBeGreaterThan(0);
+      expect(drawing.querySelectorAll('.pulse-map-packet')).toHaveLength(packetGroups);
+      expect(draw(scene.nodes, true)).toBe(true);
+      expect(flows()).toBe(moving);
+      expect(drawing.querySelector('.pulse-map-packet, animateMotion')).toBeNull();
+      const spare = scene.nodes.find((node) => node.kind === 'rect')!;
+      const large = renderMapSceneMarkup(
+        {
+          ...scene,
+          nodes: [...scene.nodes, ...Array.from({ length: MAP_MOTION_MAX_NODES }, () => spare)],
+        },
+        MAP_PAGE_PALETTES.dark,
+        () => null,
+      );
+      expect(large.still).toBe(true);
+      expect(large.marks.join('')).toContain('pulse-map-flow ');
+      expect(large.marks.join('')).not.toContain('pulse-map-packet');
+      expect(draw(scene.nodes)).toBe(false);
+      expect(drawing.querySelectorAll('.pulse-map-packet')).toHaveLength(packetGroups);
     });
 
     it('never invents host uplink, Ways in, or By-role directional arrows from guest-only or TX-only traffic', () => {
@@ -4439,7 +4731,7 @@ describe('layoutServiceDiagram', () => {
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       drawMapSceneBody(
         svg,
-        renderMapSceneBody(scene, MAP_PAGE_PALETTES.dark, () => '/somewhere'),
+        renderMapSceneMarkup(scene, MAP_PAGE_PALETTES.dark, () => '/somewhere'),
       );
       const hidden = '[aria-hidden="true"]';
       const art = svg.querySelectorAll('text, a > rect, [data-map-rings]');
@@ -4455,7 +4747,7 @@ describe('layoutServiceDiagram', () => {
 
     it('puts a drawing of another shape in whole, reading its markup once', () => {
       const body = (resources: Resource[]) =>
-        renderMapSceneBody(
+        renderMapSceneMarkup(
           layoutHostDiagram(buildServiceDiagram(buildInfrastructureMapModel(resources)), {
             width: 1440,
             density: 'names',
@@ -4468,7 +4760,7 @@ describe('layoutServiceDiagram', () => {
       // One resource fewer is one target fewer: a drawing of another shape.
       const fewer = body(richEstate().slice(0, -1));
       const fresh = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      fresh.innerHTML = fewer;
+      drawMapSceneBody(fresh, fewer);
       expect(fresh.querySelectorAll('[data-map-hit]').length).toBeLessThan(
         svg.querySelectorAll('[data-map-hit]').length,
       );
@@ -4481,6 +4773,61 @@ describe('layoutServiceDiagram', () => {
         read.mockRestore();
       }
       expect(svg.innerHTML).toBe(fresh.innerHTML);
+    });
+
+    it('leaves the page as a whole new drawing would, whatever changed', () => {
+      const newSvg = () => document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      const svg = newSvg();
+      const mark = (id: string) => `<rect id="${id}"/><text>${id} &amp; co</text>`;
+      const target = (id: string) => `<rect data-map-hit="0" data-map-tile="${id}"/>`;
+      const drawings = [
+        { marks: ['a', 'b', 'c', 'd'], targets: ['1', '2'] },
+        { marks: ['a', 'x', 'c', 'd'], targets: ['1', '2'] },
+        { marks: ['a', 'x', 'c', 'y', 'z', 'd'], targets: ['1', '3'] },
+        { marks: ['a', 'x', 'c', 'y', 'z', 'd', 'e'], targets: ['1', '3'] },
+        { marks: ['0', 'a', 'z', 'e'], targets: ['1', '3'] },
+        { marks: ['e'], targets: ['1', '3'] },
+        { marks: [], targets: ['1', '3'] },
+        { marks: ['a', 'a', 'b'], targets: ['1', '3'] },
+        { marks: ['a', 'b'], targets: ['1'] },
+      ];
+      for (const { marks, targets } of drawings) {
+        const markup = {
+          marks: marks.map(mark),
+          targets: targets.map(target),
+          still: false,
+          hasPatrolAttention: false,
+        };
+        drawMapSceneBody(svg, markup);
+        const whole = newSvg();
+        drawMapSceneBody(whole, markup);
+        expect(svg.innerHTML).toBe(whole.innerHTML);
+        expect(svg.innerHTML).toContain(
+          `<g aria-hidden="true">${markup.marks.join('').replaceAll('"/>', '"></rect>')}</g>`,
+        );
+      }
+      drawMapSceneBody(svg, null);
+      expect(svg.innerHTML).toBe('');
+    });
+
+    it('keeps the marks that have not changed on the page', () => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      const draw = (...marks: string[]) => {
+        drawMapSceneBody(svg, {
+          marks: marks.map((id) => `<rect id="${id}"/>`),
+          targets: [],
+          still: false,
+          hasPatrolAttention: false,
+        });
+        return new Map([...svg.querySelectorAll('rect')].map((mark) => [mark.id, mark]));
+      };
+      const first = draw('a', 'b', 'c');
+      const changed = draw('a', 'x', 'c');
+      expect(changed.get('a')).toBe(first.get('a'));
+      expect(changed.get('c')).toBe(first.get('c'));
+      const grown = draw('a', 'x', 'y', 'c');
+      expect(grown.get('x')).toBe(changed.get('x'));
+      expect(grown.get('c')).toBe(first.get('c'));
     });
 
     it('reads the size of a host layout without drawing it', () => {

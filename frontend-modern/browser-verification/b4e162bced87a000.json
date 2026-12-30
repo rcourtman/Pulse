@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "d911a79728f44b460b9e51cf214e763c7eea4e0b",
+  "verified_at": "2026-12-27T06:05:13Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx": "82e8ac449e09e475e2e4431d9f1a7b55f4cfd8032bbd51314b2f2980fc8d2259"
+  },
+  "routes": [
+    "/alerts/thresholds"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "writable expanded panel with disabled backup-wait inputs and saved overrides list (inventory VM and long non-inventory sensor ID)",
+    "saved non-inventory sensor override selected via keyboard with focus on Wait before alerting input",
+    "inline Confirm override removal region open with focus on Cancel and wrapped long sensor ID",
+    "override removal dismissed via Escape with focus restored to Remove override button",
+    "read-only scoped viewer session (monitoring:read + settings:read, alertPolicyWrite: false) with disabled policy-editing controls, View/Viewing labels, and active policy preview"
+  ],
+  "interactions": [
+    "expanded Alert delays and exceptions panel via Configure policies button",
+    "activated Edit on saved non-inventory sensor override with keyboard Enter and verified focus moved to Wait before alerting input instead of document.body",
+    "activated Remove override with keyboard Enter and verified focus moved to Cancel button inside Confirm override removal region",
+    "pressed Escape inside Confirm override removal region and verified dismissal and focus restoration to Remove override button",
+    "loaded read-only scoped viewer session, verified all policy-editing inputs/selects/checkboxes disabled while Resource, Signal, Preview with backup active, and Preview current policy stayed enabled, and triggered policy preview"
+  ]
+}

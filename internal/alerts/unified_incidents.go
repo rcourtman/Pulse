@@ -50,100 +50,44 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 		providerSpecsByResource[spec.ResourceID] = append(providerSpecsByResource[spec.ResourceID], spec)
 	}
 
-	m.mu.RLock()
-	enabled := m.config.Enabled
-	disableAllStorage, _ := m.alertPolicyTypeSwitchesNoLock("storage")
-	disableAllKubernetes, _ := m.alertPolicyTypeSwitchesNoLock("k8s-node")
-	disableAllTrueNAS, _ := m.alertPolicyTypeSwitchesNoLock("truenas-system")
-	disableAllVMware, _ := m.alertPolicyTypeSwitchesNoLock("vmware-host")
-	var disabledOverrides map[string]struct{}
-	for id, override := range m.config.Overrides {
-		if override.Disabled {
-			if disabledOverrides == nil {
-				disabledOverrides = make(map[string]struct{})
-			}
-			disabledOverrides[id] = struct{}{}
-		}
+	type incidentCandidate struct {
+		storageKey string
+		resource   unifiedresources.Resource
+		incident   unifiedresources.ResourceIncident
+		spec       alertspecs.ResourceAlertSpec
+		alert      *Alert
 	}
-	m.mu.RUnlock()
-
-	if enabled {
-		now := m.now()
-		for _, spec := range canonicalSpecs {
-			if spec.Kind != alertspecs.AlertSpecKindProviderIncident {
-				continue
-			}
-
-			resource, ok := resourcesByID[spec.ResourceID]
-			if !ok {
-				continue
-			}
-			if !resourceSupportsUnifiedIncidentAlerts(resource) {
-				continue
-			}
-
-			incident, ok := incidentForProviderSpec(resource, spec)
-			if !ok {
-				continue
-			}
-			level, ok := alertLevelFromCanonicalSeverity(spec.Severity)
-			if !ok {
-				continue
-			}
-			// TrueNAS informational conditions remain visible on the resource,
-			// but do not require acknowledgement as actionable incidents. NOTICE
-			// shares the monitor risk level but remains notification-worthy.
-			if strings.EqualFold(strings.TrimSpace(incident.Provider), "truenas") && level == AlertLevelInfo &&
-				!strings.EqualFold(strings.TrimSpace(incident.NativeSeverity), "NOTICE") {
-				continue
-			}
-			alert := unifiedIncidentAlert(resource, incident, level, now)
-			applyCanonicalIdentity(alert, spec.ID, string(spec.Kind))
-			storageKey := canonicalTrackingKeyForSpec(spec, alert.ID)
-			observedConditions[storageKey] = struct{}{}
-
-			// PBS capacity is evaluated by CheckStorageWithCapacityTrend using
-			// storage defaults, aliases, overrides and hysteresis. The topology's
-			// fixed risk bands are resource context, not a second alert policy.
-			// Keep the condition observed so pre-upgrade duplicates retire as a
-			// policy change without claiming that datastore health recovered.
-			if strings.EqualFold(strings.TrimSpace(incident.Provider), "pulse") &&
-				incident.Code == "capacity_runway_low" &&
-				(resource.Type == unifiedresources.ResourceTypePBS ||
-					(resource.Type == unifiedresources.ResourceTypeStorage && resource.Storage != nil &&
-						resource.Storage.Platform == "pbs" && resource.Storage.Type == "pbs-datastore")) {
-				continue
-			}
-
-			if alertType, ok := unifiedAlertResourceType(resource); ok {
-				if disableAllKubernetes && isUnifiedKubernetesAlertType(alertType) {
-					continue
-				}
-				if disableAllTrueNAS && isUnifiedTrueNASAlertType(alertType) {
-					continue
-				}
-				if disableAllVMware && isUnifiedVMwareAlertType(alertType) {
-					continue
-				}
-			}
-			if disableAllStorage && (resource.Type == unifiedresources.ResourceTypeStorage || resource.Type == unifiedresources.ResourceTypePhysicalDisk) {
-				continue
-			}
-			if _, disabled := disabledOverrides[spec.ResourceID]; disabled {
-				continue
-			}
-			if shouldSuppressCanonicalUnifiedIncidentSpec(spec, providerSpecsByResource) {
-				continue
-			}
-
-			if len(spec.SuppressionKeys) > 0 {
-				if alert.Metadata == nil {
-					alert.Metadata = map[string]interface{}{}
-				}
-				alert.Metadata["canonicalSuppressionKeys"] = append([]string(nil), spec.SuppressionKeys...)
-			}
-			desired[storageKey] = alert
+	now := m.now()
+	candidates := make([]incidentCandidate, 0, len(canonicalSpecs))
+	for _, spec := range canonicalSpecs {
+		if spec.Kind != alertspecs.AlertSpecKindProviderIncident {
+			continue
 		}
+		resource, ok := resourcesByID[spec.ResourceID]
+		if !ok || !resourceSupportsUnifiedIncidentAlerts(resource) {
+			continue
+		}
+		incident, ok := incidentForProviderSpec(resource, spec)
+		if !ok {
+			continue
+		}
+		level, ok := alertLevelFromCanonicalSeverity(spec.Severity)
+		if !ok {
+			continue
+		}
+		// TrueNAS informational conditions remain visible on the resource,
+		// but do not require acknowledgement as actionable incidents. NOTICE
+		// shares the monitor risk level but remains notification-worthy.
+		if strings.EqualFold(strings.TrimSpace(incident.Provider), "truenas") && level == AlertLevelInfo &&
+			!strings.EqualFold(strings.TrimSpace(incident.NativeSeverity), "NOTICE") {
+			continue
+		}
+		alert := unifiedIncidentAlert(resource, incident, level, now)
+		applyCanonicalIdentity(alert, spec.ID, string(spec.Kind))
+		storageKey := canonicalTrackingKeyForSpec(spec, alert.ID)
+		candidates = append(candidates, incidentCandidate{
+			storageKey: storageKey, resource: resource, incident: incident, spec: spec, alert: alert,
+		})
 	}
 
 	var clearedIDs []string
@@ -166,6 +110,36 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 			diagnostic.emit()
 		}
 	}()
+	enabled := m.config.Enabled
+	eligibleConditions := make(map[string]struct{}, len(candidates))
+	if enabled {
+		for _, c := range candidates {
+			observedConditions[c.storageKey] = struct{}{}
+			// PBS capacity is evaluated by CheckStorageWithCapacityTrend using
+			// storage defaults, aliases, overrides and hysteresis. Keep the
+			// condition observed so pre-upgrade duplicates retire as a policy
+			// change without claiming that datastore health recovered.
+			if strings.EqualFold(strings.TrimSpace(c.incident.Provider), "pulse") &&
+				c.incident.Code == "capacity_runway_low" &&
+				(c.resource.Type == unifiedresources.ResourceTypePBS ||
+					(c.resource.Type == unifiedresources.ResourceTypeStorage && c.resource.Storage != nil &&
+						c.resource.Storage.Platform == "pbs" && c.resource.Storage.Type == "pbs-datastore")) {
+				continue
+			}
+			if m.unifiedIncidentDisabledByPolicyNoLock(c.resource, c.incident, c.alert) ||
+				shouldSuppressCanonicalUnifiedIncidentSpec(c.spec, providerSpecsByResource) {
+				continue
+			}
+			if len(c.spec.SuppressionKeys) > 0 {
+				if c.alert.Metadata == nil {
+					c.alert.Metadata = map[string]interface{}{}
+				}
+				c.alert.Metadata["canonicalSuppressionKeys"] = append([]string(nil), c.spec.SuppressionKeys...)
+			}
+			eligibleConditions[c.storageKey] = struct{}{}
+			desired[c.storageKey] = c.alert
+		}
+	}
 	clearIncident := func(storageKey string) {
 		if publicID, cleared := m.resolveActiveAlertNoLock(storageKey); cleared {
 			clearedIDs = append(clearedIDs, publicID)
@@ -245,7 +219,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 		delete(m.unifiedIncidentFirstSeen, storageKey)
 	}
 	for storageKey := range m.unifiedIncidentConfirmations {
-		if _, observed := observedConditions[storageKey]; observed {
+		if _, eligible := eligibleConditions[storageKey]; eligible {
 			continue
 		}
 		delete(m.unifiedIncidentConfirmations, storageKey)
@@ -277,7 +251,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 			continue
 		}
 		resource, resourceObserved := resourcesByID[unifiedresources.CanonicalResourceID(alert.ResourceID)]
-		if availabilityIncidentUndecided(alert, resource) ||
+		if vmHaltUndecided(alert, resource) || availabilityIncidentUndecided(alert, resource) ||
 			(!resourceObserved && m.unifiedIncidentAwaitsFirstObservationNoLock(alert)) {
 			delete(m.unifiedIncidentRecoveries, storageKey)
 			alert.HeldAt = m.now()
@@ -382,6 +356,70 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 	}
 }
 
+func (m *Manager) unifiedIncidentDisabledByPolicyNoLock(resource unifiedresources.Resource, incident unifiedresources.ResourceIncident, alert *Alert) bool {
+	resourceID := resource.ID
+	if override, ok := m.thresholdOverrideForResourceNoLock(resourceID); ok && override.Disabled {
+		return true
+	}
+	isAvailability := incident.Provider == string(unifiedresources.SourceAvailability)
+	alertType, hasUnifiedType := unifiedAlertResourceType(resource)
+	if !isAvailability {
+		if hasUnifiedType {
+			if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock(alertType); allDisabled {
+				return true
+			}
+		}
+		nativeType := ""
+		switch resource.Type {
+		case unifiedresources.ResourceTypeStorage, unifiedresources.ResourceTypePhysicalDisk, unifiedresources.ResourceTypeCeph:
+			nativeType = "storage"
+		case unifiedresources.ResourceTypePBS:
+			nativeType = "pbs"
+		case unifiedresources.ResourceTypeVM, unifiedresources.ResourceTypeSystemContainer:
+			if !hasUnifiedType {
+				nativeType = "vm"
+			}
+		case unifiedresources.ResourceTypeAgent:
+			if !hasUnifiedType {
+				nativeType = "agent"
+			}
+		case unifiedresources.ResourceTypeAppContainer:
+			if !hasUnifiedType {
+				nativeType = "app-container"
+			}
+		}
+		if nativeType != "" {
+			if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock(nativeType); allDisabled {
+				return true
+			}
+		}
+	}
+	if hasUnifiedType {
+		return false
+	}
+	switch resource.Type {
+	case unifiedresources.ResourceTypeVM, unifiedresources.ResourceTypeSystemContainer:
+		return m.resolveGuestAlertThresholdsNoLock(alert, resourceID).Disabled
+	case unifiedresources.ResourceTypeAgent:
+		return m.resolveHostAlertThresholdsNoLock(alert, resourceID).Disabled
+	case unifiedresources.ResourceTypeAppContainer:
+		hostID, containerID := "", ""
+		if resource.Docker != nil {
+			hostID = strings.TrimSpace(resource.Docker.HostSourceID)
+			containerID = strings.TrimSpace(resource.Docker.ContainerID)
+		}
+		containerName := unifiedIncidentResourceName(resource)
+		if !isAvailability && (m.dockerContainerResourceMutedNoLock(resourceID) ||
+			(hostID != "" && m.config.DockerMutedContainerHosts[hostID]) ||
+			matchesDockerIgnoredPrefix(containerName, containerID, m.config.DockerIgnoredContainerPrefixes)) {
+			return true
+		}
+		override, ok := m.lookupDockerContainerOverrideNoLock(hostID, containerName, resourceID)
+		return ok && override.Disabled
+	}
+	return false
+}
+
 func alertMetadataInt(alert *Alert, key string) int {
 	if alert == nil || alert.Metadata == nil {
 		return 0
@@ -406,6 +444,19 @@ const unifiedIncidentRestoreGrace = 10 * time.Minute
 func (m *Manager) unifiedIncidentAwaitsFirstObservationNoLock(alert *Alert) bool {
 	return alert.LastSeen.Before(m.unifiedIncidentTrackingSince) &&
 		m.now().Sub(m.unifiedIncidentTrackingSince) < unifiedIncidentRestoreGrace
+}
+
+// A VM still in inventory can lack a run state. Check QEMU's own value:
+// a deliberate suspension can also map to unknown resource health.
+func vmHaltUndecided(alert *Alert, resource unifiedresources.Resource) bool {
+	if resource.Type != unifiedresources.ResourceTypeVM || alertMetadataString(alert, "incidentCode") != unifiedresources.VMHaltedIncidentCode {
+		return false
+	}
+	if resource.Proxmox == nil {
+		return resource.Status == unifiedresources.StatusUnknown || resource.Status == ""
+	}
+	state := strings.TrimSpace(resource.Proxmox.RuntimeStatus)
+	return state == "" || strings.EqualFold(state, "unknown")
 }
 
 // availabilityIncidentUndecided reports whether an availability check that has
@@ -887,48 +938,74 @@ func unifiedIncidentConsumerSummary(storage *unifiedresources.StorageMeta) strin
 	return unifiedresources.StorageConsumerImpactSummary(storage)
 }
 
+func formatProtectedWorkloadRiskSummary(count int, names []string) string {
+	if count <= 0 {
+		return ""
+	}
+	workloadLabel := "protected workload"
+	if count != 1 {
+		workloadLabel = "protected workloads"
+	}
+	if len(names) > 3 {
+		names = names[:3]
+	}
+	if len(names) == 0 {
+		return "Puts backups for " + intLabel(count) + " " + workloadLabel + " at risk"
+	}
+	if remaining := count - len(names); remaining > 0 {
+		return "Puts backups for " + intLabel(count) + " " + workloadLabel + " at risk: " + strings.Join(names, ", ") + ", and " + intLabel(remaining) + " more"
+	}
+	return "Puts backups for " + intLabel(count) + " " + workloadLabel + " at risk: " + strings.Join(names, ", ")
+}
+
 func unifiedIncidentBackupConsumerSummary(storage *unifiedresources.StorageMeta) string {
 	if storage == nil || storage.ConsumerCount <= 0 {
 		return ""
 	}
-
-	names := make([]string, 0, len(storage.TopConsumers))
+	names := make([]string, 0, min(len(storage.TopConsumers), 3))
 	for _, consumer := range storage.TopConsumers {
-		name := strings.TrimSpace(consumer.Name)
-		if name == "" {
-			continue
-		}
-		names = append(names, name)
-		if len(names) == 3 {
-			break
+		if name := strings.TrimSpace(consumer.Name); name != "" {
+			names = append(names, name)
+			if len(names) == 3 {
+				break
+			}
 		}
 	}
+	return formatProtectedWorkloadRiskSummary(storage.ConsumerCount, names)
+}
 
-	workloadLabel := "protected workload"
-	if storage.ConsumerCount != 1 {
-		workloadLabel = "protected workloads"
+func applyStorageRiskMetadata(metadata map[string]interface{}, risk *unifiedresources.StorageRisk) {
+	if risk == nil {
+		return
 	}
-
-	if len(names) == 0 {
-		return "Puts backups for " + intLabel(storage.ConsumerCount) + " " + workloadLabel + " at risk"
+	riskCodes, protectionReduced, rebuildInProgress, protectionSummary, rebuildSummary := storageRiskAlertSemantics(risk)
+	if len(riskCodes) > 0 {
+		metadata["storageRiskCodes"] = riskCodes
 	}
-
-	if remaining := storage.ConsumerCount - len(names); remaining > 0 {
-		return "Puts backups for " + intLabel(storage.ConsumerCount) + " " + workloadLabel + " at risk: " + strings.Join(names, ", ") + ", and " + intLabel(remaining) + " more"
+	if protectionReduced {
+		metadata["protectionReduced"] = true
 	}
-
-	return "Puts backups for " + intLabel(storage.ConsumerCount) + " " + workloadLabel + " at risk: " + strings.Join(names, ", ")
+	if rebuildInProgress {
+		metadata["rebuildInProgress"] = true
+	}
+	if protectionSummary != "" {
+		metadata["protectionSummary"] = protectionSummary
+	}
+	if rebuildSummary != "" {
+		metadata["rebuildSummary"] = rebuildSummary
+	}
 }
 
 func unifiedIncidentMetadata(resource unifiedresources.Resource, incident unifiedresources.ResourceIncident, alertType string) map[string]interface{} {
+	category := unifiedresources.IncidentCategoryForResource(&resource, incident)
 	metadata := map[string]interface{}{
 		"metric":           alertType,
 		"resourceType":     string(resource.Type),
 		"incidentProvider": incident.Provider,
 		"incidentCode":     incident.Code,
-		"incidentCategory": unifiedresources.IncidentCategoryForResource(&resource, incident),
-		"incidentLabel":    unifiedresources.IncidentLabelForResource(&resource, incident, unifiedresources.IncidentCategoryForResource(&resource, incident)),
-		"incidentPriority": unifiedresources.IncidentPriorityForResource(&resource, incident, unifiedresources.IncidentCategoryForResource(&resource, incident)),
+		"incidentCategory": category,
+		"incidentLabel":    unifiedresources.IncidentLabelForResource(&resource, incident, category),
+		"incidentPriority": unifiedresources.IncidentPriorityForResource(&resource, incident, category),
 		"incidentNativeID": incident.NativeID,
 		"incidentSource":   incident.Source,
 	}
@@ -938,7 +1015,7 @@ func unifiedIncidentMetadata(resource unifiedresources.Resource, incident unifie
 	if incident.RecoveryConfirmationsRequired > 1 {
 		metadata["recoveryConfirmationsRequired"] = incident.RecoveryConfirmationsRequired
 	}
-	if urgency, action := unifiedresources.IncidentActionForResource(&resource, incident, unifiedresources.IncidentCategoryForResource(&resource, incident)); urgency != "" {
+	if urgency, action := unifiedresources.IncidentActionForResource(&resource, incident, category); urgency != "" {
 		metadata["incidentUrgency"] = urgency
 		if action != "" {
 			metadata["incidentAction"] = action
@@ -970,24 +1047,7 @@ func unifiedIncidentMetadata(resource unifiedresources.Resource, incident unifie
 		if protection := strings.TrimSpace(resource.Storage.Protection); protection != "" {
 			metadata["storageProtection"] = protection
 		}
-		if resource.Storage.Risk != nil {
-			riskCodes, protectionReduced, rebuildInProgress, protectionSummary, rebuildSummary := storageRiskAlertSemantics(resource.Storage.Risk)
-			if len(riskCodes) > 0 {
-				metadata["storageRiskCodes"] = riskCodes
-			}
-			if protectionReduced {
-				metadata["protectionReduced"] = true
-			}
-			if rebuildInProgress {
-				metadata["rebuildInProgress"] = true
-			}
-			if protectionSummary != "" {
-				metadata["protectionSummary"] = protectionSummary
-			}
-			if rebuildSummary != "" {
-				metadata["rebuildSummary"] = rebuildSummary
-			}
-		}
+		applyStorageRiskMetadata(metadata, resource.Storage.Risk)
 		if resource.Storage.ConsumerCount > 0 {
 			metadata["consumerCount"] = resource.Storage.ConsumerCount
 			metadata["consumerImpactSummary"] = unifiedIncidentConsumerSummary(resource.Storage)
@@ -1058,24 +1118,7 @@ func unifiedIncidentMetadata(resource unifiedresources.Resource, incident unifie
 		if hostname := strings.TrimSpace(resource.PBS.Hostname); hostname != "" {
 			metadata["hostname"] = hostname
 		}
-		if resource.PBS.StorageRisk != nil {
-			riskCodes, protectionReduced, rebuildInProgress, protectionSummary, rebuildSummary := storageRiskAlertSemantics(resource.PBS.StorageRisk)
-			if len(riskCodes) > 0 {
-				metadata["storageRiskCodes"] = riskCodes
-			}
-			if protectionReduced {
-				metadata["protectionReduced"] = true
-			}
-			if rebuildInProgress {
-				metadata["rebuildInProgress"] = true
-			}
-			if protectionSummary != "" {
-				metadata["protectionSummary"] = protectionSummary
-			}
-			if rebuildSummary != "" {
-				metadata["rebuildSummary"] = rebuildSummary
-			}
-		}
+		applyStorageRiskMetadata(metadata, resource.PBS.StorageRisk)
 		if names := affectedPBSDatastoreNames(resource.PBS.Datastores, incident.Code); len(names) > 0 {
 			metadata["affectedDatastoreCount"] = len(names)
 			metadata["affectedDatastores"] = append([]string(nil), names...)
@@ -1147,25 +1190,10 @@ func unifiedIncidentPBSProtectedWorkloadSummary(pbs *unifiedresources.PBSData) s
 	if pbs == nil || pbs.ProtectedWorkloadCount <= 0 {
 		return ""
 	}
-	if strings.TrimSpace(pbs.ProtectedWorkloadSummary) != "" {
-		return strings.TrimSpace(pbs.ProtectedWorkloadSummary)
+	if summary := strings.TrimSpace(pbs.ProtectedWorkloadSummary); summary != "" {
+		return summary
 	}
-
-	workloadLabel := "protected workload"
-	if pbs.ProtectedWorkloadCount != 1 {
-		workloadLabel = "protected workloads"
-	}
-	if len(pbs.ProtectedWorkloadNames) == 0 {
-		return "Puts backups for " + intLabel(pbs.ProtectedWorkloadCount) + " " + workloadLabel + " at risk"
-	}
-	names := append([]string(nil), pbs.ProtectedWorkloadNames...)
-	if len(names) > 3 {
-		names = names[:3]
-	}
-	if remaining := pbs.ProtectedWorkloadCount - len(names); remaining > 0 {
-		return "Puts backups for " + intLabel(pbs.ProtectedWorkloadCount) + " " + workloadLabel + " at risk: " + strings.Join(names, ", ") + ", and " + intLabel(remaining) + " more"
-	}
-	return "Puts backups for " + intLabel(pbs.ProtectedWorkloadCount) + " " + workloadLabel + " at risk: " + strings.Join(names, ", ")
+	return formatProtectedWorkloadRiskSummary(pbs.ProtectedWorkloadCount, pbs.ProtectedWorkloadNames)
 }
 
 func storageRiskAlertSemantics(risk *unifiedresources.StorageRisk) ([]string, bool, bool, string, string) {

@@ -132,7 +132,7 @@ export const OrganizationAccessManagementSection: Component<
                   data-org-access-target="draft"
                   aria-label="Member role"
                   aria-describedby={effectID}
-                  labelClass="text-xs"
+                  labelClass="block text-xs"
                   fieldBaseClass="min-w-0 space-y-1"
                   value={props.state.inviteRole()}
                   disabled={!!props.state.invitationReadIssue()}

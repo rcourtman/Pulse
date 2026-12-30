@@ -2352,15 +2352,7 @@ func (a *orchestratorFindingsAdapter) Update(f *aicontracts.Finding) bool {
 // session returns the orchestrator's session for a run, or nil when its
 // session store holds no record of the run.
 func (a *orchestratorFindingsAdapter) session(findingID, sessionID string) *aicontracts.InvestigationSession {
-	if a.sessions == nil {
-		return nil
-	}
-	for _, session := range a.sessions.GetByFinding(findingID) {
-		if session != nil && session.SessionID == sessionID {
-			return session
-		}
-	}
-	return nil
+	return aicontracts.FindInvestigationSessionByFindingAndSessionID(a.sessions, findingID, sessionID)
 }
 
 // runStartedAt returns when the orchestrator's session for a run started, or
@@ -2544,10 +2536,6 @@ type PatrolModelReadinessSnapshot struct {
 	*ai.PatrolModelReadinessResult
 	RecordedAt     string `json:"recorded_at"`
 	RecordedAtUnix int64  `json:"recorded_at_unix"`
-}
-
-func EmptyAISettingsResponse() AISettingsResponse {
-	return AISettingsResponse{}.NormalizeCollections()
 }
 
 func (r AISettingsResponse) NormalizeCollections() AISettingsResponse {
@@ -3799,10 +3787,6 @@ type AIExecuteResponse struct {
 	PendingApprovals         []ai.ApprovalNeededData `json:"pending_approvals"` // Commands that require approval (non-streaming)
 }
 
-func EmptyAIExecuteResponse() AIExecuteResponse {
-	return AIExecuteResponse{}.NormalizeCollections()
-}
-
 func (r AIExecuteResponse) NormalizeCollections() AIExecuteResponse {
 	if r.ToolCalls == nil {
 		r.ToolCalls = []ai.ToolExecution{}
@@ -3822,10 +3806,6 @@ type aiExecuteStreamCompleteEvent struct {
 	CacheCreationInputTokens int                `json:"cache_creation_input_tokens,omitempty"`
 	CacheReadInputTokens     int                `json:"cache_read_input_tokens,omitempty"`
 	ToolCalls                []ai.ToolExecution `json:"tool_calls"`
-}
-
-func emptyAIExecuteStreamCompleteEvent() aiExecuteStreamCompleteEvent {
-	return aiExecuteStreamCompleteEvent{}.NormalizeCollections()
 }
 
 func (e aiExecuteStreamCompleteEvent) NormalizeCollections() aiExecuteStreamCompleteEvent {
@@ -5900,7 +5880,7 @@ func (h *AISettingsHandler) HandlePatrolStream(w http.ResponseWriter, r *http.Re
 	ch := patrol.SubscribeToStreamFrom(lastID)
 	defer patrol.UnsubscribeFromStream(ch)
 	// tool_end events carry what the tool returned from the host.
-	toolOutputAllowed := patrolToolOutputAllowed(r.Context())
+	toolOutputAllowed := patrolStreamToolOutputCheck(r.Context())
 
 	// Stream events until client disconnects
 	ctx := r.Context()
@@ -5921,7 +5901,7 @@ func (h *AISettingsHandler) HandlePatrolStream(w http.ResponseWriter, r *http.Re
 			if !ok {
 				return
 			}
-			if !toolOutputAllowed {
+			if event.ToolOutput != "" && !toolOutputAllowed() {
 				event.ToolOutput = ""
 			}
 			data, err := json.Marshal(event)
@@ -7493,7 +7473,7 @@ func (h *AISettingsHandler) HandleExportAICostHistory(w http.ResponseWriter, r *
 		exported := make([]exportEvent, 0, len(events))
 		for _, e := range events {
 			provider, model := cost.ResolveProviderAndModel(e.Provider, e.RequestModel, e.ResponseModel)
-			usd, ok, _ := cost.EstimateUsageUSD(provider, model, e.TokenUsage())
+			usd, ok, _ := cost.EstimateUsageUSDAt(provider, model, e.TokenUsage(), e.Timestamp)
 			exported = append(exported, exportEvent{
 				UsageEvent:   e,
 				EstimatedUSD: usd,
@@ -7530,7 +7510,7 @@ func (h *AISettingsHandler) HandleExportAICostHistory(w http.ResponseWriter, r *
 	})
 	for _, e := range events {
 		provider, model := cost.ResolveProviderAndModel(e.Provider, e.RequestModel, e.ResponseModel)
-		usd, ok, _ := cost.EstimateUsageUSD(provider, model, e.TokenUsage())
+		usd, ok, _ := cost.EstimateUsageUSDAt(provider, model, e.TokenUsage(), e.Timestamp)
 
 		_ = cw.Write([]string{
 			e.Timestamp.UTC().Format(time.RFC3339Nano),
@@ -7972,8 +7952,8 @@ func (h *AISettingsHandler) HandleApproveCommand(w http.ResponseWriter, r *http.
 
 // executeInvestigationFix has been moved to enterprise.
 
-// cleanTargetHost and the agent command/tool executor adapters have been
-// moved to router_routes_ai_relay.go as package-level helpers used by the
+// The agent command/tool executor adapters have been moved to
+// router_routes_ai_relay.go as package-level helpers used by the
 // AIAutoFixHandlerDeps adapters.
 
 // updateFindingOutcome updates the investigation outcome on a finding

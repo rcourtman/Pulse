@@ -53,7 +53,24 @@ const (
 
 	// Agent -> Server messages (deploy)
 	MsgTypeDeployProgress MessageType = "deploy_progress"
+
+	// Agent -> Server: the step a running typed operation has reached. The
+	// message ID is the request it answers; it names no action, because the
+	// server already knows which action that request belongs to.
+	MsgTypeActionProgress MessageType = "action_progress"
 )
+
+// ActionProgressPayload is display text only. It decides nothing about the
+// action, and an agent that never sends it behaves as before.
+type ActionProgressPayload struct {
+	Step string `json:"step"`
+}
+
+// ActionStep is the latest step reported for an action that is still running.
+type ActionStep struct {
+	Message    string    `json:"message"`
+	ReportedAt time.Time `json:"reportedAt"`
+}
 
 // Message is the envelope for all WebSocket messages
 type Message struct {
@@ -678,6 +695,13 @@ const (
 	ActionRefusalDockerRemovedOnStop       = "docker_removed_on_stop"
 	ActionRefusalPackageManagerBusy        = "package_manager_busy"
 	ActionRefusalPackageIndexRefreshFailed = "package_index_refresh_failed"
+	// These say why the package lists could not be refreshed, where APT's
+	// message is a known one.
+	ActionRefusalPackageRefreshDNS         = "package_index_refresh_dns_failed"
+	ActionRefusalPackageRefreshUnreachable = "package_index_refresh_unreachable"
+	ActionRefusalPackageRefreshRejected    = "package_index_refresh_rejected"
+	ActionRefusalPackageRefreshUntrusted   = "package_index_refresh_untrusted"
+	ActionRefusalPackageRefreshDiskFull    = "package_index_refresh_disk_full"
 	// ActionRefusalPackageInstallNotStarted: APT gave up before it changed
 	// anything, for example because a download failed or the disk is full.
 	ActionRefusalPackageInstallNotStarted = "package_install_not_started"

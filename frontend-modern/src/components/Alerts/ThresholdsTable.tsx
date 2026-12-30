@@ -78,7 +78,7 @@ export function ThresholdsTable(props: ThresholdsTableProps) {
         search={{
           value: state.searchTerm,
           setValue: state.setSearchTerm,
-          placeholder: state.getAlertThresholdsSearchPlaceholder(),
+          placeholder: state.searchPlaceholder,
           clearOnEscape: true,
           onBeforeAutoFocus: () => Boolean(state.editingId()),
         }}
@@ -93,8 +93,8 @@ export function ThresholdsTable(props: ThresholdsTableProps) {
             type="button"
             onClick={state.dismissHelpBanner}
             class="absolute right-1 top-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-md p-1 text-blue-700 transition-colors hover:bg-blue-100 hover:text-blue-900 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-blue-900/40 dark:hover:text-blue-100 sm:right-2 sm:top-1.5 sm:min-h-0 sm:min-w-0"
-            title={state.getAlertThresholdsHelpDismissLabel()}
-            aria-label={state.getAlertThresholdsHelpDismissLabel()}
+            title={state.helpDismissLabel}
+            aria-label={state.helpDismissLabel}
           >
             <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
@@ -121,15 +121,14 @@ export function ThresholdsTable(props: ThresholdsTableProps) {
               />
             </svg>
             <div class="space-y-0.5 text-xs leading-5 text-blue-900 dark:text-blue-100">
-              <p class="font-medium">{state.getAlertThresholdsHelpBanner().title}</p>
+              <p class="font-medium">{state.helpBanner.title}</p>
               <p>
-                {state.getAlertThresholdsHelpBanner().toggleGuidance}{' '}
-                {state.getAlertThresholdsHelpBanner().inheritanceGuidance}
+                {state.helpBanner.toggleGuidance} {state.helpBanner.inheritanceGuidance}
               </p>
               <p>
-                {state.getAlertThresholdsHelpBanner().bulkGuidance}{' '}
+                {state.helpBanner.bulkGuidance}{' '}
                 <span class="text-blue-700 dark:text-blue-300">
-                  {state.getAlertThresholdsHelpBanner().collapseHint}
+                  {state.helpBanner.collapseHint}
                 </span>
               </p>
             </div>
@@ -140,16 +139,14 @@ export function ThresholdsTable(props: ThresholdsTableProps) {
       <Show when={customOverrideItems().length > 0}>
         <section
           class="rounded-lg border border-sky-200 bg-sky-50/70 p-3 dark:border-sky-800 dark:bg-sky-950/30"
-          aria-label={state.getAlertThresholdsOverridesPresentation().title}
+          aria-label={state.overridesPresentation.title}
         >
           <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 class="text-sm font-semibold text-base-content">
-                {state.getAlertThresholdsOverridesPresentation().title}
+                {state.overridesPresentation.title}
               </h3>
-              <p class="mt-0.5 text-xs text-muted">
-                {state.getAlertThresholdsOverridesPresentation().description}
-              </p>
+              <p class="mt-0.5 text-xs text-muted">{state.overridesPresentation.description}</p>
             </div>
             <div class="flex flex-wrap gap-2">
               <For each={customOverrideItems()}>

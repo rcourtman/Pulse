@@ -193,6 +193,7 @@ func TestTransportCommandCatalogsResolveToRegistry(t *testing.T) {
 		"MsgTypeDeployInstall":            {Role: TransportRoleAdministrativeRequest, MutationID: "transport.agent.deploy-install"},
 		"MsgTypeDeployCancelJob":          {Role: TransportRoleAdministrativeRequest, MutationID: "transport.agent.deploy-cancel"},
 		"MsgTypeDeployProgress":           {Role: TransportRoleOperationResult},
+		"MsgTypeActionProgress":           {Role: TransportRoleOperationResult},
 	}
 	auditConstantCatalog(t, agent, agentCatalog)
 }

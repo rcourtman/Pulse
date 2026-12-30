@@ -13,14 +13,7 @@ interface AlertTabGroup {
   items: { id: AlertTab; label: string }[];
 }
 
-export const ALERT_TAB_GROUP_STATUS_LABEL = 'Status';
-export const ALERT_TAB_GROUP_CONFIGURATION_LABEL = 'Configuration';
-export const ALERT_TAB_OVERVIEW_LABEL = 'Overview';
-export const ALERT_TAB_HISTORY_LABEL = 'History';
-export const ALERT_TAB_ACTIONS_LABEL = 'Actions';
-export const ALERT_TAB_THRESHOLDS_LABEL = 'Thresholds';
 export const ALERT_TAB_DESTINATIONS_LABEL = 'Notifications';
-export const ALERT_TAB_SCHEDULE_LABEL = 'Schedule';
 
 function getLocalizedAlertTabGroups(): AlertTabGroup[] {
   return [

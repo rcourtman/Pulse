@@ -147,7 +147,7 @@ export interface Node {
   pendingUpdatesCheckedAt?: string; // When updates were last checked
   pendingUpdatesStatus?: 'checked' | 'stale' | 'unavailable' | 'not_checked';
   pendingUpdatesReason?:
-    'permission_denied' | 'source_unavailable' | 'check_failed' | 'node_offline';
+    'permission_denied' | 'source_unavailable' | 'check_failed' | 'refresh_failed' | 'node_offline';
   lastSeen: string;
   connectionHealth: string;
   isClusterMember?: boolean; // True if part of a cluster
@@ -667,6 +667,7 @@ export interface HostRAIDArray {
   devices?: HostRAIDDevice[];
   rebuildPercent?: number;
   rebuildSpeed?: string;
+  operation?: string;
 }
 
 export interface HostRAIDDevice {
@@ -788,6 +789,8 @@ export interface GuestSnapshot {
   parent?: string;
   vmstate: boolean;
   sizeBytes?: number;
+  /** Set while Proxmox is still taking ("prepare") or removing ("delete") it, or was interrupted. */
+  snapState?: string;
 }
 
 export interface PBSBackup {
@@ -924,6 +927,7 @@ export interface ZFSPool {
   readErrors: number;
   writeErrors: number;
   checksumErrors: number;
+  dataErrors?: number;
   devices: ZFSDevice[];
   datasets?: ZFSDataset[];
 }
@@ -1539,36 +1543,4 @@ export type WSMessage =
     }
   | { type: 'node_deleted'; data: { nodeType: string } }
   | { type: 'nodes_changed'; data?: unknown }
-  | {
-      type: 'discovery_update';
-      data: {
-        servers: Array<{
-          ip: string;
-          port: number;
-          type: string;
-          version: string;
-          hostname?: string;
-          release?: string;
-        }>;
-        errors?: string[];
-        timestamp?: number;
-        immediate?: boolean;
-        scanning?: boolean;
-        cached?: boolean;
-      };
-    }
-  | {
-      type: 'discovery_started';
-      data?: {
-        subnet?: string;
-        timestamp?: number;
-        scanning?: boolean;
-      };
-    }
-  | {
-      type: 'discovery_complete';
-      data?: {
-        timestamp?: number;
-        scanning?: boolean;
-      };
-    };
+  | { type: 'discovery_update'; data?: { timestamp?: number } };

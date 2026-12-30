@@ -106,25 +106,23 @@ Releases follow a fixed schedule rather than individual judgment.
   can block promotion. A delivery failure is retried with the same source.
   If a source change is necessary, the replacement starts from the published
   RC and includes only reviewed fixes for those blockers.
-- Successive candidates for the same version are published at least **24 hours**
-  apart. Time spent on a beta does not count towards an RC's soak.
+- If a confirmed blocker rules out an RC, you may see its replacement on
+  Preview less than a day later. Pulse publishes it as soon as it passes
+  the required checks. Its own **24 hours** of testing start at publication.
+  Time spent testing a beta or the previous RC does not count.
 - A defect that the current stable release already has is fixed on `main` and ships
-  in a containing minor release, or an eligible [stable patch](#limited-stable-patches)
-  once that path is available.
+  in a containing minor release, or an eligible [stable patch](#limited-stable-patches).
 
 Work merged during a candidate's soak waits for the next cycle's betas and
 candidate. Only a `release-blocker` requires a fresh candidate, and an important fix
 alone does not replace a soaking candidate or bring stable publication forward.
-Every replacement goes through the same required checks and a new full
-24-hour soak.
 
 ### Limited stable patches
 
-**As of 27 October 2026, stable patches are not yet available.** Until this path
-is enabled, stable users receive repairs in the next minor release that contains
-them. An approved patch policy, an issue label or a fix on `main` is not an
-available update; check the [published releases](https://github.com/rcourtman/Pulse/releases)
-and the containing version named in the issue reply.
+**Urgent repairs for the current stable can ship as a stable patch.** The first was
+`6.11.1`. Other repairs reach stable users in the next minor release that contains
+them. An issue label or a fix on `main` is not an available update. Check the
+[published releases](https://github.com/rcourtman/Pulse/releases) and the containing version named in the issue reply.
 
 The patch policy is narrower than the weekly minor cycle:
 

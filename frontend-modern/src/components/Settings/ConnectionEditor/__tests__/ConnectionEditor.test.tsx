@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { ConnectionsAPI, type ConnectionType, type ProbeResponse } from '@/api/connections';
+import { AddressProbeStep } from '../AddressProbeStep';
 import { ConnectionEditor } from '../ConnectionEditor';
 import { createConnectionEditorState } from '../useConnectionEditor';
 
@@ -181,7 +182,7 @@ describe('ConnectionEditor', () => {
       fireEvent.input(input, { target: { value: 'first.example.test' } });
       fireEvent.click(screen.getByRole('button', { name: 'Probe API endpoint' }));
       const previousResult = await (outcome === 'no-match'
-        ? screen.findByRole('button', { name: /^install Pulse Agent instead$/ })
+        ? screen.findByRole('button', { name: /^Install Pulse Agent instead$/ })
         : screen.findByRole('alert'));
       expect(previousResult).toBeVisible();
 
@@ -250,6 +251,66 @@ describe('ConnectionEditor', () => {
     expect(onBackToCatalog).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps recovery actions separate from submitting the address after a failed lookup', async () => {
+    const state = createConnectionEditorState();
+    state.setAddress('nas.example.test');
+    const back = vi.fn();
+    const install = vi.fn();
+    const message = 'Endpoint unavailable on ' + 'a'.repeat(180);
+    mockedProbe
+      .mockRejectedValueOnce(new Error(message))
+      .mockResolvedValueOnce({ candidates: [], probedMs: 20 });
+    render(() => (
+      <AddressProbeStep
+        state={state}
+        onSelectCandidate={vi.fn()}
+        onChooseSourceTypeInstead={back}
+        onInstallAgent={install}
+      />
+    ));
+    const submit = screen.getByRole('button', { name: 'Probe API endpoint' });
+    fireEvent.click(submit);
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    fireEvent.click(submit);
+    const source = await screen.findByRole('button', { name: 'Choose a source type instead' });
+    const agent = screen.getByRole('button', { name: 'Install Pulse Agent instead' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(source).toHaveAttribute('type', 'button');
+    expect(agent).toHaveAttribute('type', 'button');
+    fireEvent.click(source);
+    fireEvent.click(agent);
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(mockedProbe.mock.calls).toEqual([['nas.example.test'], ['nas.example.test']]);
+  });
+
+  it.each([true, false])(
+    'shows each recovery choice once on no match (unreachable %s)',
+    async (unreachable) => {
+      mockedProbe.mockResolvedValueOnce({ candidates: [], probedMs: 12, unreachable });
+      render(() => (
+        <ConnectionEditor
+          initialAddress="nas.example.test"
+          onBackToCatalog={vi.fn()}
+          renderCredentialSlot={() => <div />}
+          onClose={vi.fn()}
+        />
+      ));
+      const input = screen.getByLabelText('API endpoint');
+      const submit = screen.getByRole('button', { name: 'Probe API endpoint' });
+      expect(mockedProbe).not.toHaveBeenCalled();
+      fireEvent.click(submit);
+      await screen.findByRole('button', { name: /choose a source type instead/i });
+      expect(screen.getAllByRole('button', { name: /source type/i })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: /install pulse agent/i })).toHaveLength(1);
+      expect(submit).toBeEnabled();
+      expect(input).toHaveValue('nas.example.test');
+      fireEvent.input(input, { target: { value: 'alt.example.test' } });
+      expect(screen.getByRole('button', { name: /back to source types/i })).toBeVisible();
+      expect(screen.getByRole('button', { name: /^install pulse agent$/i })).toBeVisible();
+    },
+  );
+
   it('offers the source picker as a no-match escape hatch when provided', async () => {
     mockedProbe.mockResolvedValueOnce({ candidates: [], probedMs: 203 });
     const onBackToCatalog = vi.fn();
@@ -271,8 +332,10 @@ describe('ConnectionEditor', () => {
     );
     const normalizedBodyText = document.body.textContent?.replace(/\s+/g, ' ') ?? '';
     expect(normalizedBodyText).toContain(
-      'Choose a source type instead. If this is one of the supported Linux, macOS, Windows, FreeBSD, and Unraid host/appliance profiles',
+      'Pulse Agent supports Linux, macOS, Windows, FreeBSD, and Unraid host/appliance profiles.',
     );
+    expect(screen.getByRole('button', { name: 'Choose a source type instead' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Install Pulse Agent instead' })).toBeVisible();
     expect(normalizedBodyText).not.toContain('if this is this is');
 
     fireEvent.click(screen.getByRole('button', { name: /Choose a source type instead/i }));
@@ -296,7 +359,7 @@ describe('ConnectionEditor', () => {
     });
     const normalizedBodyText = document.body.textContent?.replace(/\s+/g, ' ') ?? '';
     expect(normalizedBodyText).toContain(
-      'If this is one of the supported Linux, macOS, Windows, FreeBSD, and Unraid host/appliance profiles',
+      'Pulse Agent supports Linux, macOS, Windows, FreeBSD, and Unraid host/appliance profiles.',
     );
     expect(normalizedBodyText).not.toContain('catalog below, or if this is');
 

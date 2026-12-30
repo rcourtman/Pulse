@@ -34,19 +34,24 @@ import (
 type Manager struct {
 	// Protected by recoveryMirrorMu. A failed bootstrap must not claim that an
 	// older live restore has incorporated a newer journal admission prefix.
-	activeRecoveryJournalFloor *eventlog.JournalBoundary
-	mu                         sync.RWMutex
-	saveMu                     sync.Mutex
-	recoveryMirrorMu           sync.Mutex
-	activeRecoveryDirSyncMu    sync.Mutex
-	activeRecoveryDirDirtyGen  uint64
-	activeRecoverySyncedDir    string
-	activeRecoveryDirSync      func(string) error
-	activeRecoveryMu           sync.RWMutex
-	callbacks                  callbackBus
-	alertsDir                  string
-	config                     AlertConfig
-	activeAlerts               map[string]*Alert
+	activeRecoveryJournalFloor   *eventlog.JournalBoundary
+	activeRecoveryMirrorSynced   bool
+	activeRecoveryMirrorDir      string
+	activeRecoveryMirrorSize     int64
+	activeRecoveryMirrorDigest   [32]byte
+	activeRecoveryMirrorBoundary eventlog.JournalBoundary
+	mu                           sync.RWMutex
+	saveMu                       sync.Mutex
+	recoveryMirrorMu             sync.Mutex
+	activeRecoveryDirSyncMu      sync.Mutex
+	activeRecoveryDirDirtyGen    uint64
+	activeRecoverySyncedDir      string
+	activeRecoveryDirSync        func(string) error
+	activeRecoveryMu             sync.RWMutex
+	callbacks                    callbackBus
+	alertsDir                    string
+	config                       AlertConfig
+	activeAlerts                 map[string]*Alert
 	// Complete package generations must not interleave their reconciliation.
 	packageSyncMu      sync.Mutex
 	packageChecks      map[string]packageCheck // protected by mu, never persisted
@@ -78,6 +83,7 @@ type Manager struct {
 	backupIntentResolver   BackupIntentContextResolver
 	resourceIntentResolver ResourceIntentIdentityResolver
 	metricWindowProvider   MetricWindowProvider
+	nodeDisksUnpolled      func(nodeID string) bool
 	// Offline confirmation tracking
 	// core is the authoritative transition state for the canonical
 	// lifecycle (match-spec) family: the deterministic reducer owns
@@ -134,6 +140,8 @@ type Manager struct {
 	// Restored backup occurrences stay visible, but cannot notify until a
 	// successful backup evaluation confirms they are still overdue. Under mu.
 	restoredBackupNotifications map[string]time.Time
+	// One first-reading signal per restored occurrence with a waiting firing. Under mu.
+	restoredReadings map[string]restoredReading
 
 	// Cached timezone for quiet hours
 	quietHoursLoc *time.Location

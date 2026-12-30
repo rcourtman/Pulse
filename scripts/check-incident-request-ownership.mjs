@@ -65,6 +65,8 @@ try {
       "retry",
     ]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
       await page.goto("http://127.0.0.1:5198/qualification");
       await page.getByRole("button", { name: "Open row", exact: true }).click();
       await page.waitForFunction(() => window.count?.() === 1);
@@ -82,11 +84,25 @@ try {
       } else if (scenario === "current-failure" || scenario === "retry") {
         await page.evaluate(() => window.finish(0, "error"));
         await page.waitForFunction(() => window.snapshot().error.host === true);
+        const warning = page.getByRole("alert").filter({ hasText: "Failed to load resource incidents" });
+        await warning.waitFor();
+        const retry = page.getByRole("button", { name: "Retry", exact: true });
+        await retry.waitFor();
+        assert.equal(await page.getByRole("button", { name: "Refresh", exact: true }).count(), 0);
         if (scenario === "retry") {
-          await page.getByRole("button", { name: "Overlap refresh", exact: true }).click();
+          await retry.press("Enter");
           await page.waitForFunction(() => window.count() === 2);
           assert.equal((await page.evaluate(() => window.snapshot())).error.host, false);
+          assert.equal(await warning.count(), 0);
+          const loading = page.getByRole("button", { name: "Refreshing...", exact: true });
+          assert(await loading.isDisabled());
+          await page.keyboard.press("Enter");
+          assert.equal(await page.evaluate(() => window.count()), 2);
           await page.evaluate(() => window.finish(1, "Latest incident"));
+          const refreshed = page.getByRole("button", { name: "Refresh", exact: true });
+          await refreshed.waitFor();
+          assert(await refreshed.evaluate(button => button === document.activeElement));
+          assert.equal(await warning.count(), 0);
         }
       } else {
         await page
@@ -111,6 +127,7 @@ try {
         } else {
           await page.evaluate(() => window.finish(1, "Latest incident"));
           await page.getByText("Latest incident", { exact: true }).waitFor();
+          await page.getByText("CPU", { exact: true }).waitFor();
           await page.evaluate(
             (s) =>
               window.finish(
@@ -127,11 +144,9 @@ try {
             requestAnimationFrame(() => requestAnimationFrame(r)),
           ),
       );
+      assert.deepEqual(errors, []);
       const snapshot = await page.evaluate(() => window.snapshot());
-      assert.equal(
-        await page.getByTestId("errors").textContent(),
-        ["current-failure", "retry"].includes(scenario) ? "1" : "0",
-      );
+      assert.equal(await page.getByTestId("errors").textContent(), "0");
       if (scenario === "reset") {
         assert.deepEqual(snapshot, { incidents: {}, loading: {}, error: {} });
       } else if (scenario.startsWith("dispose")) {
@@ -171,12 +186,18 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    page.on('dialog', dialog => dialog.accept());
     await page.goto('http://127.0.0.1:5198/history-qualification');
     await page.waitForFunction(() => window.snapshot?.().rows === 1);
     await page.getByRole('button', {name:'Refresh range',exact:true}).click();
     await page.waitForFunction(() => window.snapshot().loading && !!window.finishHistory);
-    await page.getByRole('button', {name: /Clear All History/i}).click();
+    await page.getByRole('button', {name:'Clear All History',exact:true}).click();
+    const confirmation = page.getByRole('group', {name:'Confirm clearing alert history'});
+    await confirmation.waitFor();
+    assert.match(await confirmation.innerText(), /permanently deletes all .*cannot be undone/i);
+    assert(await confirmation.getByRole('button', {name:'Cancel'}).evaluate(button => button === document.activeElement));
+    assert.deepEqual(await page.evaluate(() => window.snapshot()), {rows:1,loading:true});
+    await page.screenshot({path: output + '/' + width + '-history-confirm.png'});
+    await confirmation.getByRole('button', {name:'Confirm Clear All History',exact:true}).click();
     await page.waitForFunction(() => window.snapshot().rows === 0 && !window.snapshot().loading);
     await page.evaluate(() => window.finishHistory());
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));

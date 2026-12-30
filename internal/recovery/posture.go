@@ -323,6 +323,9 @@ func BuildProtectionPostureFromPointsAt(
 			agg.summary.BackupPointCount++
 			observation, observed := latestObservations[key]
 			confirmed := observed && pointConfirmedByObservation(point, observation)
+			if point.Outcome == OutcomeWarning && point.Verified != nil && !*point.Verified {
+				agg.summary.LastDamagedAt = latestProtectionTime(agg.summary.LastDamagedAt, &eventAt)
+			}
 			if point.Outcome == OutcomeSuccess && !eventAt.IsZero() {
 				agg.summary.LastSuccessAt = latestProtectionTime(agg.summary.LastSuccessAt, &eventAt)
 				if confirmed {
@@ -449,7 +452,7 @@ func DeriveProtectionPostureAt(
 	hasQualifyingSuccess := false
 	hasSupportedQualifyingSuccess := false
 	hasInvalidatingFailure := false
-	var lastCompletedJobAt, lastFailedJobAt *time.Time
+	var lastCompletedJobAt, lastFailedJobAt, latestFailureAt *time.Time
 	hasSnapshotsOnly := false
 	var unreadScopes []ProtectionUnreadScope
 	verificationExpected := policy.RequireVerification
@@ -552,6 +555,7 @@ func DeriveProtectionPostureAt(
 		if summary.SnapshotPointCount > 0 && summary.BackupPointCount == 0 {
 			hasSnapshotsOnly = true
 		}
+		posture.LastDamagedAt = latestProtectionTime(posture.LastDamagedAt, summary.LastDamagedAt)
 		if summary.VerificationExpected {
 			verificationExpected = true
 		}
@@ -565,6 +569,7 @@ func DeriveProtectionPostureAt(
 			(summary.LastSuccessAt == nil ||
 				!summary.LastAttemptAt.Before(*summary.LastSuccessAt)) {
 			hasInvalidatingFailure = true
+			latestFailureAt = latestProtectionTime(latestFailureAt, summary.LastAttemptAt)
 		}
 	}
 
@@ -574,8 +579,10 @@ func DeriveProtectionPostureAt(
 	if lastFailedJobAt != nil &&
 		(lastCompletedJobAt == nil || lastFailedJobAt.After(*lastCompletedJobAt)) {
 		hasInvalidatingFailure = true
+		latestFailureAt = latestProtectionTime(latestFailureAt, lastFailedJobAt)
 	}
 	posture.LatestBackupFailed = hasInvalidatingFailure
+	posture.LatestFailureAt = latestFailureAt
 
 	sort.Slice(posture.ProviderStates, func(i, j int) bool {
 		return providerStateSortKey(posture.ProviderStates[i]) <
@@ -693,6 +700,11 @@ func DeriveProtectionPostureAt(
 		if names := describeUnreadScopes(unreadScopes); names != "" {
 			posture.Explanation += " Pulse could not read " + names + "."
 		}
+	case hasCompleteHistory && posture.LastDamagedAt != nil:
+		posture.State = ProtectionStateAttention
+		posture.Verification = ProtectionVerificationUnverified
+		posture.Reason = ProtectionReasonVerificationOverdue
+		posture.Explanation = "A backup exists, but it failed verification, so a restore may not work."
 	case hasCompleteHistory:
 		posture.State = ProtectionStateUnprotected
 		posture.Reason = ProtectionReasonNoBackup

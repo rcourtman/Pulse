@@ -385,6 +385,21 @@ func TestPatrolUpdateSaysPlainlyWhyNothingChanged(t *testing.T) {
 	}
 }
 
+func TestPatrolUpdateNamesTheCauseOfAFailedRefresh(t *testing.T) {
+	for code, want := range map[string]string{
+		agentexec.ActionRefusalPackageRefreshDNS:         "DNS",
+		agentexec.ActionRefusalPackageRefreshUnreachable: "couldn't connect",
+		agentexec.ActionRefusalPackageRefreshRejected:    "refused the request",
+		agentexec.ActionRefusalPackageRefreshUntrusted:   "signature",
+		agentexec.ActionRefusalPackageRefreshDiskFull:    "disk is full",
+	} {
+		got := patrolUpdateRefusal(code, "phase=refresh")
+		if !strings.Contains(got, want) || !strings.Contains(got, "couldn't refresh its package lists") || strings.Contains(got, "agent's log") {
+			t.Errorf("%s: %q", code, got)
+		}
+	}
+}
+
 func TestPatrolUpdateSaysHowToAllowUpdateChecks(t *testing.T) {
 	f := newUpdateInstallerFixture(t, func(resource *unified.Resource) {
 		resource.Agent.PackageUpdates, resource.Agent.APTCheckState = nil, "disabled"
@@ -477,6 +492,7 @@ func TestPatrolLooksForUpdatesWithoutInstallingThem(t *testing.T) {
 func TestPatrolUpdatesAContainerThroughItsNode(t *testing.T) {
 	inside := func(resource *unified.Resource) {
 		updates := resource.Agent.PackageUpdates
+		updates.RebootRequired = true
 		resource.Type, resource.Agent, resource.Name = unified.ResourceTypeSystemContainer, nil, "pihole"
 		resource.Sources = []unified.DataSource{unified.SourceProxmox}
 		resource.SourceStatus = map[unified.DataSource]unified.SourceStatus{unified.SourceProxmox: {Status: "online", LastSeen: resource.LastSeen}}
@@ -492,6 +508,9 @@ func TestPatrolUpdatesAContainerThroughItsNode(t *testing.T) {
 		t.Fatalf("an agent that can't reach into containers: %+v", status)
 	}
 	support(agentexec.HostPackageUpdateSupport{Ready: true, Containers: true})
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); !status.RebootRequired {
+		t.Fatalf("the container needs a restart: %+v", status)
+	}
 	run, _ := f.install(true)
 	if run.State != ai.PatrolUpdateInstalled || len(f.agent.requests) != 1 || f.agent.requests[0].ContainerVMID != 105 || f.agent.agentID != "agent-1" {
 		t.Fatalf("run = %+v, requests %+v to %q", run, f.agent.requests, f.agent.agentID)
@@ -525,6 +544,18 @@ func TestPatrolSaysWhatAContainerNeedsForUpdates(t *testing.T) {
 		if onNode := test.fix == ai.PatrolUpdateFixCommands || test.fix == ai.PatrolUpdateFixChecks; onNode != (target.fixHostID != "") {
 			t.Errorf("%s: fix on %q", name, target.fixHostID)
 		}
+	}
+}
+
+// The node's agent leaves its containers out when it isn't the pulse-agent
+// service, and only its log used to say so.
+func TestPatrolSaysWhenTheNodeAgentIsNotThePulseAgentService(t *testing.T) {
+	container := unified.Resource{Type: unified.ResourceTypeSystemContainer, Proxmox: &unified.ProxmoxData{
+		VMID: 105, NodeName: "node", Instance: "pve", RuntimeStatus: "running", PackageUpdateAgentID: "agent-1",
+		PackageUpdates: &unified.AgentPackageUpdateMeta{Supported: true, Manager: "apt", Error: agentshost.APTInspectionNeedsService},
+	}}
+	if _, gap := patrolGuestContainerUpdateTarget(newPatrolUpdateRegistry(unified.NewRegistry(nil)), container); !strings.Contains(gap, "pulse-agent systemd service") {
+		t.Errorf("gap = %q", gap)
 	}
 }
 
@@ -670,6 +701,37 @@ func TestPatrolPlansAgainWhenSomethingChanged(t *testing.T) {
 				t.Fatalf("the run names %s, not the last of %v", run.ActionID, planned)
 			}
 		})
+	}
+}
+
+// Patrol looked at how the waiting updates went on other machines. What came in
+// since then may be what went wrong there.
+func TestPatrolInstallsOnlyWhatItLookedAt(t *testing.T) {
+	waiting := func(names ...string) func(*unified.Resource) {
+		return func(resource *unified.Resource) {
+			for _, name := range names {
+				resource.Agent.PackageUpdates.Packages = append(resource.Agent.PackageUpdates.Packages, unified.AgentPackageUpdate{Name: name, AvailableVersion: "2"})
+			}
+		}
+	}
+	f := newUpdateInstallerFixture(t, waiting("curl"))
+	plans := 0
+	run := f.installer.InstallUpdates(context.Background(), f.plan, ai.PatrolUpdateRequest{
+		ID:       "patrol-update:test",
+		Contents: f.installer.UpdateStatus(context.Background(), "agent:host-1").Contents(),
+		Planned: func(string) error {
+			plans++
+			now := time.Now().UTC()
+			resource := hostUpdateActionResource(now)
+			waiting("curl", "nginx")(&resource)
+			resource.Name = "renamed"
+			f.installer.resources.SetStateProvider(resourceUnifiedSeedProvider{snapshot: models.StateSnapshot{LastUpdate: now}, resources: []unified.Resource{resource}})
+			return nil
+		},
+		Allowed: func(time.Time) bool { return true },
+	})
+	if run.State != ai.PatrolUpdateSkipped || !strings.Contains(run.Summary, patrolUpdateListChanged) || plans != 1 || len(f.agent.requests) != 0 {
+		t.Fatalf("run = %+v after %d plans and %d installs", run, plans, len(f.agent.requests))
 	}
 }
 

@@ -999,4 +999,37 @@ describe('storageAdapters', () => {
       freshnessError: 'API connection refused',
     });
   });
+
+  it('preserves and merges storage.aliasIds onto record details', () => {
+    const [record] = buildStorageRecords({
+      state: baseState(),
+      resources: [
+        makeResourceStorage({
+          id: 'homelab-ceph-pool-bulk',
+          name: 'bulk',
+          platformId: 'homelab',
+          platformData: { type: 'ceph', node: 'cluster', instance: 'homelab', shared: true },
+          storage: {
+            type: 'ceph',
+            isCeph: true,
+            shared: true,
+            aliasIds: ['agent:homelab-ceph-pool-bulk'],
+          },
+        }),
+        makeResourceStorage({
+          id: 'homelab-ceph-pool-bulk-dup',
+          name: 'bulk',
+          platformId: 'homelab',
+          platformData: { type: 'ceph', node: 'cluster', instance: 'homelab', shared: true },
+          storage: {
+            type: 'ceph',
+            isCeph: true,
+            shared: true,
+            aliasIds: ['legacy-ceph-bulk'],
+          },
+        }),
+      ],
+    });
+    expect(record.details?.aliasIds).toEqual(['agent:homelab-ceph-pool-bulk', 'legacy-ceph-bulk']);
+  });
 });

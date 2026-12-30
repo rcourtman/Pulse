@@ -123,10 +123,6 @@ func resolveScopedBackupNodes(ctx context.Context, client PVEClientInterface, in
 	return filterPVENodesForInstance(instanceCfg, nodes), nil
 }
 
-func (m *Monitor) readBackupTaskHistory(ctx context.Context, instance string, client PVEClientInterface) (proxmox.BackupTaskHistory, model.BackupHistoryCollection, error) {
-	return m.readBackupTaskHistoryWithNodes(ctx, instance, client, m.getInstanceConfig(instance), nil, false)
-}
-
 func (m *Monitor) readBackupTaskHistoryWithNodes(ctx context.Context, instance string, client PVEClientInterface, instanceCfg *config.PVEInstance, scopedNodes []proxmox.Node, hasScopedNodes bool) (proxmox.BackupTaskHistory, model.BackupHistoryCollection, error) {
 	observation := model.BackupHistoryCollection{Provider: recovery.ProviderProxmoxPVE, Instance: instance}
 	m.mu.RLock()

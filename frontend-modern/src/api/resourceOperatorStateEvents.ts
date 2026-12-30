@@ -3,6 +3,7 @@ import type { ResourceOperatorState } from './resourceOperatorState';
 export type ResourceOperatorStateChangeListener = (
   resourceId: string,
   state: ResourceOperatorState | null,
+  orgId?: string,
 ) => void;
 
 const operatorStateChangeListeners = new Set<ResourceOperatorStateChangeListener>();
@@ -10,9 +11,10 @@ const operatorStateChangeListeners = new Set<ResourceOperatorStateChangeListener
 export function notifyResourceOperatorStateChanged(
   resourceId: string,
   state: ResourceOperatorState | null,
+  orgId?: string,
 ): void {
   for (const listener of operatorStateChangeListeners) {
-    listener(resourceId, state);
+    listener(resourceId, state, orgId);
   }
 }
 

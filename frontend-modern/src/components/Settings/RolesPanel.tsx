@@ -143,11 +143,7 @@ export const RolesPanel: Component<RolesPanelProps> = (props) => {
         </Show>
 
         <Show when={state.featureGate.paywallVisible()}>
-          <RBACFeatureGateSection
-            copy={state.featureGate.featureGateCopy()}
-            paywallLocation="settings_roles_panel"
-            showUpgradePrompts={state.featureGate.showUpgradePrompts()}
-          />
+          <RBACFeatureGateSection gate={state.featureGate} />
         </Show>
 
         <Show when={state.accessAllowed() && state.unconfirmedChange()}>
@@ -212,8 +208,8 @@ export const RolesPanel: Component<RolesPanelProps> = (props) => {
           }
         >
           <p class="px-3 py-3 text-xs text-muted sm:px-6">
-            Saved rules are not an access verdict. All conditions must match request attributes. A
-            missing attribute skips the rule, including a deny rule.
+            A rule applies only when all of its conditions match the request. If a condition has
+            nothing to check against, Pulse skips the rule, even a deny rule.
           </p>
           <PulseDataGrid
             data={state.roles()}
@@ -254,7 +250,7 @@ export const RolesPanel: Component<RolesPanelProps> = (props) => {
                   <div class="inline-flex items-center gap-1">
                     <Show
                       when={!role.isBuiltIn}
-                      fallback={<span class="text-xs text-slate-400 italic">Read-only</span>}
+                      fallback={<span class="text-xs text-muted italic">Read-only</span>}
                     >
                       <ActionIconButton
                         label={`Edit role ${getRoleIdentityLabel(role)}`}

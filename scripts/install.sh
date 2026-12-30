@@ -2133,6 +2133,24 @@ teardown_truenas_agent_boot_tasks() {
     [[ "$observed" == complete ]]
 }
 
+# Put the agent at its runtime path as a new file of root's own. That path can be
+# in /var/tmp, where another account could leave a file it still owns or a link.
+publish_truenas_runtime_binary() {
+    local source="$1" target="$2" staged
+    if ! staged=$(mktemp "$target.XXXXXX"); then
+        log_error "Could not write to $(dirname "$target")."
+        return 1
+    fi
+    [[ ! -L "$target" ]] || rm -f "$target"
+    if ! cp "$source" "$staged" || ! chmod 755 "$staged" ||
+       [[ -L "$target" || ( -e "$target" && ! -f "$target" ) ]] ||
+       ! mv -f "$staged" "$target" || [[ -L "$target" || ! -f "$target" ]]; then
+        rm -f "$staged"
+        log_error "Could not put the agent at $target. Remove anything already there, then run the installer again."
+        return 1
+    fi
+}
+
 write_truenas_bootstrap_script() {
     local platform="$1"
     local service_link=""
@@ -2795,22 +2813,113 @@ provision_action_runner() {
     log_info "Typed action runner enabled as a separate root service with its own credential; collector monitoring remains independently active."
 }
 
+# --- TrueNAS SCALE/CORE Detection ---
+# TrueNAS SCALE/CORE often have immutable root filesystems; /usr/local/bin may be read-only.
+# We store everything in /data which persists across reboots and upgrades.
+is_truenas() {
+    if [[ -f /etc/truenas-version ]]; then
+        return 0
+    fi
+    if [[ -f /etc/version ]] && grep -qi "truenas" /etc/version 2>/dev/null; then
+        return 0
+    fi
+    if [[ -d /data/ix-applications ]] || [[ -d /etc/ix-apps.d ]] || [[ -d /etc/ix.rc.d ]]; then
+        return 0
+    fi
+    # Fallback: check if hostname contains "truenas" (common default hostname)
+    if hostname 2>/dev/null | grep -qi "truenas"; then
+        return 0
+    fi
+    return 1
+}
+
+# Read-only mount check so --safe-profile-inspect never writes to the host and
+# still recognizes immutable root layouts when run without root privileges.
+is_path_on_readonly_mount() {
+    local probe="${1:-${INSTALL_DIR:-/usr/local/bin}}"
+    local opts=""
+    while [[ -n "$probe" && "$probe" != "/" && ! -e "$probe" ]]; do
+        probe="${probe%/*}"
+        probe="${probe:-/}"
+    done
+    if [[ -d "$probe" ]]; then
+        probe=$(cd -P "$probe" 2>/dev/null && pwd) || probe="${1:-${INSTALL_DIR:-/usr/local/bin}}"
+    fi
+    if command -v findmnt >/dev/null 2>&1; then
+        opts=$(findmnt -n -o OPTIONS --target "$probe" 2>/dev/null | head -n 1 || true)
+    fi
+    if [[ -z "$opts" && -r /proc/mounts ]]; then
+        opts=$(awk -v target="$probe" '
+            {
+                mp = $2
+                gsub(/\\040/, " ", mp)
+                gsub(/\\011/, "\t", mp)
+                gsub(/\\012/, "\n", mp)
+                gsub(/\\134/, "\\", mp)
+                if (mp == "/" || target == mp || index(target, mp "/") == 1) {
+                    if (length(mp) >= best_len) {
+                        best_len = length(mp)
+                        best_opts = $4
+                    }
+                }
+            }
+            END { print best_opts }
+        ' /proc/mounts 2>/dev/null || true)
+    fi
+    [[ ",${opts}," == *",ro,"* ]]
+}
+
+# Check if we can write to /usr/local/bin (catches immutable filesystems like TrueNAS)
+is_install_dir_writable() {
+    local test_file=""
+    test_file=$(mktemp "${INSTALL_DIR}/.pulse-write-test.XXXXXX" 2>/dev/null) || return 1
+    rm -f "$test_file" 2>/dev/null || true
+    return 0
+}
+
+is_immutable_data_layout() {
+    local allow_write_probe="${1:-false}"
+    [[ -d /data ]] || return 1
+    if is_path_on_readonly_mount "${INSTALL_DIR:-/usr/local/bin}"; then
+        return 0
+    fi
+    if [[ "$allow_write_probe" == "true" ]] && ! is_install_dir_writable; then
+        return 0
+    fi
+    return 1
+}
+
 # --- Safe collector profile migration transaction ---
 # These operations intentionally cover only the collector and typed helper.
 # The independently installed action runner has its own lifecycle and is never
 # snapshotted, stopped, rewritten, or restored here.
 safe_profile_platform_supported() {
+    local allow_write_probe="${1:-false}"
+    local install_dir="${INSTALL_DIR:-/usr/local/bin}"
     [[ "$(uname -s 2>/dev/null || true)" == "Linux" ]] || return 1
     command -v systemctl >/dev/null 2>&1 || return 1
     [[ ! -d /usr/syno ]] || return 1
     [[ ! -f /etc/unraid-version ]] || return 1
     [[ ! -d /boot/config/plugins ]] || return 1
     [[ ! -x /sbin/getcfg ]] || return 1
-    [[ ! -f /etc/truenas-version ]] || return 1
-    [[ ! -d /data/ix-applications ]] || return 1
-    [[ ! -d /etc/ix-apps.d ]] || return 1
-    [[ ! -d /etc/ix.rc.d ]] || return 1
-    if declare -F is_truenas >/dev/null 2>&1 && is_truenas; then
+    [[ ! -f /etc/config/qpkg.conf ]] || return 1
+    if is_truenas; then
+        return 1
+    fi
+    if [[ -e "${TRUENAS_BOOTSTRAP_SCRIPT:-/data/pulse-agent/bootstrap-pulse-agent.sh}" ||
+          -L "${TRUENAS_BOOTSTRAP_SCRIPT:-/data/pulse-agent/bootstrap-pulse-agent.sh}" ]]; then
+        return 1
+    fi
+    if [[ -n "${STATE_DIR:-}" &&
+          ( -e "${STATE_DIR%/}/bootstrap-pulse-agent.sh" || -L "${STATE_DIR%/}/bootstrap-pulse-agent.sh" ) ]]; then
+        return 1
+    fi
+    if is_path_on_readonly_mount "$install_dir"; then
+        return 1
+    fi
+    if [[ "$allow_write_probe" == "true" ]] &&
+       { [[ -d /data ]] || [[ -d "$install_dir" ]]; } &&
+       ! is_install_dir_writable; then
         return 1
     fi
     return 0
@@ -7222,11 +7331,26 @@ if [[ "$SAFE_PROFILE_ACTION" == "inspect" ]]; then
     safe_profile_inspect
     exit $?
 fi
+safe_profile_write_probe="false"
+if [[ $EUID -eq 0 && "$PREFLIGHT_ONLY" != "true" ]]; then
+    safe_profile_write_probe="true"
+fi
 if [[ "$SAFE_PROFILE_ACTION" == "rollback" ]]; then
-    safe_profile_platform_supported ||
+    safe_profile_platform_supported "$safe_profile_write_probe" ||
         fail "Safe-profile rollback is supported only on standard Linux systemd hosts; no broader-privilege fallback was applied" "$EXIT_MISSING_ARGS"
     safe_profile_rollback_last
     exit 0
+fi
+if [[ "$SAFE_PROFILE_ACTION" == "apply" ]]; then
+    safe_profile_platform_supported "$safe_profile_write_probe" ||
+        fail "Safe-profile migration is supported only on standard Linux systemd hosts; no broader-privilege fallback was applied" "$EXIT_MISSING_ARGS"
+elif [[ "$UNINSTALL" != "true" ]]; then
+    if [[ "$LEAST_PRIVILEGE" == "true" ]] && ! safe_profile_platform_supported "$safe_profile_write_probe"; then
+        fail "--least-privilege is supported only on standard Linux systemd hosts. This platform keeps the root profile; see docs/AGENT_SECURITY.md for the per-platform privilege model." "$EXIT_MISSING_ARGS"
+    fi
+    if [[ "$PRIVILEGED_HELPER_ENABLED" == "true" ]] && ! safe_profile_platform_supported "$safe_profile_write_probe"; then
+        fail "--enable-privileged-helper is supported only on standard Linux systemd hosts; no broader-privilege fallback was applied" "$EXIT_MISSING_ARGS"
+    fi
 fi
 
 if [[ "$UNINSTALL_ACTION_RUNNER" == "true" ]]; then
@@ -7851,59 +7975,25 @@ if [[ ! "$INTERVAL" =~ ^[0-9]+[smh]?$ ]]; then
     fail "Invalid interval format. Use format like '30s', '5m', or '1h'."
 fi
 
-# --- TrueNAS SCALE/CORE Detection ---
-# TrueNAS SCALE/CORE often have immutable root filesystems; /usr/local/bin may be read-only.
-# We store everything in /data which persists across reboots and upgrades.
-is_truenas() {
-    if [[ -f /etc/truenas-version ]]; then
-        return 0
-    fi
-    if [[ -f /etc/version ]] && grep -qi "truenas" /etc/version 2>/dev/null; then
-        return 0
-    fi
-    if [[ -d /data/ix-applications ]] || [[ -d /etc/ix-apps.d ]] || [[ -d /etc/ix.rc.d ]]; then
-        return 0
-    fi
-    # Fallback: check if hostname contains "truenas" (common default hostname)
-    if hostname 2>/dev/null | grep -qi "truenas"; then
-        return 0
-    fi
-    return 1
-}
-
-# Check if we can write to /usr/local/bin (catches immutable filesystems like TrueNAS)
-is_install_dir_writable() {
-    local test_file="${INSTALL_DIR}/.pulse-write-test-$$"
-    if touch "$test_file" 2>/dev/null; then
-        rm -f "$test_file" 2>/dev/null
-        return 0
-    fi
-    return 1
-}
-
 # The least-privilege profile is supported only on standard Linux systemd
 # hosts: appliance platforms (TrueNAS, Synology, QNAP, Unraid) and non-systemd
 # init systems keep the root profile because their service managers, mounts,
 # or vendor tooling assume it. Failing here is deliberate — a flag that
 # silently falls back to root would defeat its purpose.
-if [[ "$LEAST_PRIVILEGE" == "true" && "$UNINSTALL" != "true" ]]; then
-    if [[ "$(uname -s)" != "Linux" ]] || ! command -v systemctl >/dev/null 2>&1 ||
-        is_truenas || [[ -d /usr/syno ]] || [[ -f /etc/unraid-version ]] ||
-        [[ -d /boot/config/plugins ]] || [[ -x /sbin/getcfg ]]; then
+if [[ "$LEAST_PRIVILEGE" == "true" && "$UNINSTALL" != "true" && "$SAFE_PROFILE_ACTION" != "apply" ]]; then
+    if ! safe_profile_platform_supported "$safe_profile_write_probe"; then
         fail "--least-privilege is supported only on standard Linux systemd hosts. This platform keeps the root profile; see docs/AGENT_SECURITY.md for the per-platform privilege model." "$EXIT_MISSING_ARGS"
     fi
 fi
 
-if [[ "$PRIVILEGED_HELPER_ENABLED" == "true" && "$UNINSTALL" != "true" ]]; then
-    if [[ "$(uname -s)" != "Linux" ]] || ! command -v systemctl >/dev/null 2>&1 ||
-        is_truenas || [[ -d /usr/syno ]] || [[ -f /etc/unraid-version ]] ||
-        [[ -d /boot/config/plugins ]] || [[ -x /sbin/getcfg ]]; then
+if [[ "$PRIVILEGED_HELPER_ENABLED" == "true" && "$UNINSTALL" != "true" && "$SAFE_PROFILE_ACTION" != "apply" ]]; then
+    if ! safe_profile_platform_supported "$safe_profile_write_probe"; then
         fail "--enable-privileged-helper is supported only on standard Linux systemd hosts; no broader-privilege fallback was applied" "$EXIT_MISSING_ARGS"
     fi
 fi
 
 if [[ "$SAFE_PROFILE_ACTION" == "apply" ]]; then
-    safe_profile_platform_supported ||
+    safe_profile_platform_supported "$safe_profile_write_probe" ||
         fail "Safe-profile migration is supported only on standard Linux systemd hosts; no broader-privilege fallback was applied" "$EXIT_MISSING_ARGS"
     resolve_safe_profile_hostname ||
         fail "Safe-profile migration could not resolve a canonical local hostname" "$EXIT_MISSING_ARGS"
@@ -8136,7 +8226,7 @@ if [[ "$(uname -s)" == "Linux" ]] && is_truenas; then
     INSTALL_DIR="$TRUENAS_STATE_DIR"
     TRUENAS_LOG_FILE="$TRUENAS_LOG_DIR/${AGENT_NAME}.log"
     log_info "TrueNAS SCALE detected (immutable root). Using $TRUENAS_STATE_DIR for installation."
-elif [[ "$(uname -s)" == "Linux" ]] && [[ -d /data ]] && ! is_install_dir_writable; then
+elif [[ "$(uname -s)" == "Linux" ]] && is_immutable_data_layout "$safe_profile_write_probe"; then
     TRUENAS=true
     INSTALL_DIR="$TRUENAS_STATE_DIR"
     TRUENAS_LOG_FILE="$TRUENAS_LOG_DIR/${AGENT_NAME}.log"
@@ -8149,6 +8239,10 @@ elif [[ "$(uname -s)" == "FreeBSD" ]] && [[ -d /data ]] && ! is_install_dir_writ
     TRUENAS=true
     INSTALL_DIR="$TRUENAS_STATE_DIR"
     log_info "Immutable filesystem detected (read-only /usr/local/bin). Using $TRUENAS_STATE_DIR for installation."
+fi
+
+if [[ "$TRUENAS" == "true" && ( "$SAFE_PROFILE_ACTION" == "apply" || "$LEAST_PRIVILEGE" == "true" || "$PRIVILEGED_HELPER_ENABLED" == "true" ) ]]; then
+    fail "Safe-profile migration is supported only on standard Linux systemd hosts; no broader-privilege fallback was applied" "$EXIT_MISSING_ARGS"
 fi
 
 # QNAP QTS/QuTS hero: the root filesystem is a small RAM-backed volume that is
@@ -9163,7 +9257,8 @@ if [[ "$TRUENAS" == true ]]; then
             fi
 
             # Test if we can write and execute from this location
-            TEST_FILE="${RUNTIME_DIR}/.pulse-exec-test-$$"
+            # Everyone can write to /var/tmp, so the name must be new and unguessable.
+            TEST_FILE=$(mktemp "${RUNTIME_DIR}/.pulse-exec-test.XXXXXX" 2>/dev/null) || continue
             if cp "$TRUENAS_STORED_BINARY" "$TEST_FILE" 2>/dev/null && \
                chmod +x "$TEST_FILE" 2>/dev/null && \
                "$TEST_FILE" --version >/dev/null 2>&1; then
@@ -9184,8 +9279,7 @@ if [[ "$TRUENAS" == true ]]; then
 
     # Copy to runtime location if different from storage location
     if [[ "$TRUENAS_RUNTIME_BINARY" != "$TRUENAS_STORED_BINARY" ]]; then
-        cp "$TRUENAS_STORED_BINARY" "$TRUENAS_RUNTIME_BINARY"
-        chmod +x "$TRUENAS_RUNTIME_BINARY"
+        publish_truenas_runtime_binary "$TRUENAS_STORED_BINARY" "$TRUENAS_RUNTIME_BINARY" || exit 1
     fi
 
     # Build command line args

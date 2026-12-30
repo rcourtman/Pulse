@@ -34,7 +34,8 @@ func BenchmarkTopLevelOwnerIndexPass(b *testing.B) {
 			nodes = append(nodes, buildTopLevelSystemNode(&fixture.resources[i]))
 			parents[i] = i
 		}
-		groups := buildTopLevelSystemResolvedGroups(nodes, parents, nil)
+		groups := buildTopLevelSystemReferenceGroups(nodes, parents, nil)
+		fast := newOwnerFastGroups(groups)
 		best := int(^uint(0) >> 1)
 		for _, group := range groups {
 			if group.priority < best {
@@ -59,12 +60,12 @@ func BenchmarkTopLevelOwnerIndexPass(b *testing.B) {
 								}
 							}
 						} else {
-							index := buildTopLevelSystemFallbackIndex(groups)
-							for root, group := range groups {
+							index := buildTopLevelSystemFastFallbackIndex(fast.groups)
+							for slot, group := range fast.groups {
 								if !group.attachByHost || group.priority <= best {
 									continue
 								}
-								if _, ok := uniqueBetterTopLevelSystemTarget(root, group, index, groups); ok {
+								if _, ok := uniqueBetterTopLevelSystemFastTarget(slot, group, index, fast.groups); ok {
 									attached++
 								}
 							}

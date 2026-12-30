@@ -2,6 +2,7 @@ import { createEffect, createSignal, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
 import { NotificationsAPI, type Webhook, type WebhookTemplate } from '@/api/notifications';
+import { notificationStore } from '@/stores/notifications';
 import { toNotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
 import { getAPIWriteRefusalReason } from '@/utils/apiAccessError';
 import { logger } from '@/utils/logger';
@@ -11,6 +12,7 @@ import {
   getAlertWebhookCustomFieldsIssue,
   getAlertWebhookHeadersIssue,
   getAlertWebhookMaskedSecretOriginIssue,
+  getAlertWebhookMutationSuccess,
   getAlertWebhookPayloadTemplateIssue,
   getAlertWebhookUrlIssue,
   isAlertWebhookCustomFieldSatisfiedByHeaders,
@@ -58,11 +60,10 @@ const buildMapFromInputs = (
   inputs: Array<{ key: string; value: string }>,
 ): Record<string, string> => {
   const map: Record<string, string> = {};
-  inputs.forEach(({ key, value }) => {
-    if (key) {
-      map[key] = value;
-    }
-  });
+  for (const { key, value } of inputs) {
+    const trimmedKey = key.trim();
+    if (trimmedKey) map[trimmedKey] = value;
+  }
   return map;
 };
 
@@ -80,16 +81,32 @@ const createCustomFieldInput = (
   ...field,
 });
 
+export interface WebhookListError {
+  webhookId?: string;
+  message: string;
+}
+
+export interface WebhookFormValidation {
+  urlIssue: ReturnType<typeof getAlertWebhookUrlIssue>;
+  maskedSecretOriginIssue: ReturnType<typeof getAlertWebhookMaskedSecretOriginIssue>;
+  payloadTemplateIssue: ReturnType<typeof getAlertWebhookPayloadTemplateIssue>;
+  customFieldsIssue: ReturnType<typeof getAlertWebhookCustomFieldsIssue>;
+  headersIssue: ReturnType<typeof getAlertWebhookHeadersIssue>;
+  missingRequiredLabels: string[];
+  hasValidationIssues: boolean;
+  canSubmitOrTest: boolean;
+}
+
 interface WebhookConfigState {
   adding: Accessor<boolean>;
   saving: Accessor<boolean>;
   saveError: Accessor<string | null>;
-  mutationError: Accessor<string | null>;
+  mutationError: Accessor<WebhookListError | null>;
   templateLoadError: Accessor<boolean>;
   retryingTemplates: Accessor<boolean>;
   editingId: Accessor<string | null>;
-  originalUrl: Accessor<string>;
   formData: Accessor<WebhookConfigFormData>;
+  formValidation: Accessor<WebhookFormValidation>;
   templates: Accessor<WebhookTemplate[]>;
   currentTemplate: Accessor<WebhookTemplate | undefined>;
   showServiceDropdown: Accessor<boolean>;
@@ -122,7 +139,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
   const [adding, setAdding] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const [saveError, setSaveError] = createSignal<string | null>(null);
-  const [mutationError, setMutationError] = createSignal<string | null>(null);
+  const [mutationError, setMutationError] = createSignal<WebhookListError | null>(null);
   const [templateLoadError, setTemplateLoadError] = createSignal(false);
   const [retryingTemplates, setRetryingTemplates] = createSignal(false);
   const [editingId, setEditingId] = createSignal<string | null>(null);
@@ -221,50 +238,61 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
 
   // The form and list share one writer. Do not let a late toggle acknowledgement
   // replace a later operator choice, or let list changes invalidate an open draft.
-  const mutateList = async (
-    mutate: () => boolean | Promise<boolean>,
-    describeRefusal = (reason: string) => `The server refused the change. ${reason}`,
-  ) => {
-    if (disposed || saving() || adding()) return;
+  const mutateList = async (action: 'update' | 'delete' | 'bulk', submitted: Webhook[]) => {
+    if (disposed || saving() || adding() || !submitted.length) return;
     setSaving(true);
     setMutationError(null);
-    const failureMessage =
-      'Could not confirm all webhook changes. Some destinations may already have changed. Check the configured destinations before trying again.';
     try {
-      if ((await mutate()) !== true && !disposed) setMutationError(failureMessage);
-    } catch (error) {
-      // Only the server's own refusal is shown. Other callback/provider text
-      // may contain private destination details.
-      const reason = getAPIWriteRefusalReason(error);
-      if (!disposed) setMutationError(reason ? describeRefusal(reason) : failureMessage);
+      for (const [index, webhook] of submitted.entries()) {
+        if (disposed) return;
+        let reason: string | null = null;
+        try {
+          const accepted =
+            action === 'delete' ? await props.onDelete(webhook.id) : await props.onUpdate(webhook);
+          if (accepted === true) continue;
+        } catch (error) {
+          // Only the server's refusal is safe to display. Other callback text
+          // may contain private destination details.
+          reason = getAPIWriteRefusalReason(error);
+        }
+        if (disposed) return;
+        if (action === 'bulk') {
+          const earlier = index ? ' Earlier changes still apply.' : '';
+          const detail = reason
+            ? earlier + ' ' + reason
+            : ' Some destinations may already have changed. Check the list before trying again.';
+          setMutationError({ message: `Stopped at ${webhook.name}.${detail}` });
+        } else {
+          setMutationError({
+            webhookId: webhook.id,
+            message: reason
+              ? `The server refused the change. ${reason}`
+              : 'Could not confirm the change. Check the configured destinations before trying again.',
+          });
+        }
+        return;
+      }
     } finally {
       if (!disposed) setSaving(false);
     }
+    // For a batch the live enabled count gives one result for the whole action.
+    if (!disposed && action !== 'bulk')
+      notificationStore.success(getAlertWebhookMutationSuccess(action));
   };
 
-  const describeBulkRefusal = (reason: string) =>
-    `The server refused one of the changes, so the rest were not sent. Some destinations may already have changed. ${reason}`;
-
-  const toggleAllWebhooks = (enabled: boolean) =>
-    mutateList(async () => {
-      // Capture only changed rows before yielding. Each acknowledgement updates
-      // inventory; a failure leaves earlier accepted changes intact, not rolled back.
-      const submitted = props.webhooks
-        .filter((webhook) => webhook.enabled !== enabled)
-        .map((webhook) => structuredClone({ ...webhook, enabled }));
-      for (const webhook of submitted) {
-        if (disposed) return false;
-        if ((await props.onUpdate(webhook)) !== true) return false;
-      }
-      return true;
-    }, describeBulkRefusal);
+  const toggleAllWebhooks = (enabled: boolean) => {
+    // Each acknowledgment updates inventory. Snapshot only rows that need changing.
+    const submitted = props.webhooks
+      .filter((webhook) => webhook.enabled !== enabled)
+      .map((webhook) => structuredClone({ ...webhook, enabled }));
+    return mutateList('bulk', submitted);
+  };
 
   const toggleWebhook = (webhook: Webhook) =>
-    mutateList(() => props.onUpdate(structuredClone({ ...webhook, enabled: !webhook.enabled })));
+    mutateList('update', [structuredClone({ ...webhook, enabled: !webhook.enabled })]);
 
   const deleteWebhook = async (webhook: Webhook) => {
-    if (!webhook.id) return;
-    await mutateList(() => props.onDelete(webhook.id));
+    if (webhook.id) await mutateList('delete', [webhook]);
   };
 
   const allEnabled = () => props.webhooks.every((webhook) => webhook.enabled);
@@ -275,6 +303,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
     draftEditedSinceOpen = false;
     props.onDismissTestResult?.('temp-new-webhook');
     setSaveError(null);
+    setMutationError(null);
     setAdding(true);
     setEditingId(null);
     setOriginalUrl('');
@@ -296,6 +325,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
     draftEditedSinceOpen = false;
     props.onDismissTestResult?.('temp-new-webhook');
     setSaveError(null);
+    setMutationError(null);
     if (webhook.id) {
       setEditingId(webhook.id);
     }
@@ -366,7 +396,11 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
         service: template.service,
         method: template.method,
         headers: nextHeaders,
-        name: prev.name || template.name,
+        // A name Pulse filled in follows the service; a typed name stays.
+        name:
+          !prev.name || (!editingId() && prev.name === previousTemplate?.name)
+            ? template.name
+            : prev.name,
         payloadTemplate: service === 'generic' ? prev.payloadTemplate : '',
       }));
 
@@ -393,48 +427,76 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
     setShowServiceDropdown(false);
   };
 
-  const hasMissingRequiredCustomFields = () => {
-    const service = formData().service;
-    const headers = headerInputs();
-    return customFieldInputs().some(
-      (field) =>
-        field.required &&
-        !field.value.trim() &&
-        !isAlertWebhookCustomFieldSatisfiedByHeaders(service, field.key, headers),
-    );
-  };
-
-  const hasValidationIssues = () => {
+  const formValidation = (): WebhookFormValidation => {
     const data = formData();
     const headers = headerInputs();
     const customFields = customFieldInputs();
-    return Boolean(
-      getAlertWebhookUrlIssue(data.url, data.service) ||
-      getAlertWebhookMaskedSecretOriginIssue(
-        Boolean(editingId()),
-        originalUrl(),
-        data.url,
-        headers,
-        customFields,
-      ) ||
-      getAlertWebhookPayloadTemplateIssue(data.service, data.payloadTemplate || '') ||
-      getAlertWebhookCustomFieldsIssue(data.service, customFields) ||
-      getAlertWebhookHeadersIssue(headers),
+    const urlIssue = getAlertWebhookUrlIssue(data.url, data.service);
+    const maskedSecretOriginIssue = getAlertWebhookMaskedSecretOriginIssue(
+      Boolean(editingId()),
+      originalUrl(),
+      data.url,
+      headers,
+      customFields,
     );
+    const payloadTemplateIssue = getAlertWebhookPayloadTemplateIssue(
+      data.service,
+      data.payloadTemplate || '',
+    );
+    const customFieldsIssue = getAlertWebhookCustomFieldsIssue(data.service, customFields);
+    const headersIssue = getAlertWebhookHeadersIssue(headers);
+    const missingRequiredLabels: string[] = [];
+    if (!data.name.trim()) missingRequiredLabels.push('a name');
+    if (!data.url.trim()) missingRequiredLabels.push('a webhook URL');
+    for (const field of customFields) {
+      if (
+        field.required &&
+        !field.value.trim() &&
+        !isAlertWebhookCustomFieldSatisfiedByHeaders(data.service, field.key, headers)
+      ) {
+        missingRequiredLabels.push(field.label || field.key || 'required field');
+      }
+    }
+    const hasValidationIssues = Boolean(
+      urlIssue ||
+      maskedSecretOriginIssue ||
+      payloadTemplateIssue ||
+      customFieldsIssue ||
+      headersIssue,
+    );
+    return {
+      urlIssue,
+      maskedSecretOriginIssue,
+      payloadTemplateIssue,
+      customFieldsIssue,
+      headersIssue,
+      missingRequiredLabels,
+      hasValidationIssues,
+      canSubmitOrTest: missingRequiredLabels.length === 0 && !hasValidationIssues,
+    };
+  };
+
+  const buildWebhookPayload = () => {
+    const { payloadTemplate, ...rest } = formData();
+    return {
+      ...rest,
+      name: rest.name.trim(),
+      url: rest.url.trim(),
+      headers: buildMapFromInputs(headerInputs()),
+      customFields: normalizeAlertWebhookCustomFields(
+        rest.service,
+        buildMapFromInputs(customFieldInputs()),
+      ),
+      template: payloadTemplate ?? rest.template ?? '',
+      tagFilter: rest.tagFilter ?? [],
+      tagFilterMode: rest.tagFilterMode === 'any' ? ('any' as const) : ('all' as const),
+      minimumSeverity: toNotificationMinimumSeverity(rest.minimumSeverity),
+    };
   };
 
   const saveWebhook = async () => {
-    if (disposed || saving()) return;
-    const data = formData();
-    const trimmedName = data.name.trim();
-    const trimmedUrl = data.url.trim();
-    if (!trimmedName || !trimmedUrl || hasMissingRequiredCustomFields() || hasValidationIssues()) {
-      return;
-    }
-
-    const headers = buildMapFromInputs(headerInputs());
-    const customFields = buildMapFromInputs(customFieldInputs());
-    const normalizedCustomFields = normalizeAlertWebhookCustomFields(data.service, customFields);
+    if (disposed || saving() || !formValidation().canSubmitOrTest) return;
+    const payload = buildWebhookPayload();
 
     setSaving(true);
     setSaveError(null);
@@ -443,35 +505,13 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
     // result, and never retry a potentially accepted create automatically.
     const failureMessage =
       'Could not confirm the save. Your changes are still here. Check the configured destinations in another tab before trying again.';
+    const id = editingId();
     try {
-      const accepted = editingId()
-        ? await props.onUpdate({
-            ...data,
-            url: trimmedUrl,
-            id: editingId()!,
-            headers,
-            service: data.service,
-            template: data.payloadTemplate,
-            customFields: normalizedCustomFields,
-            mention: data.mention,
-          })
-        : await props.onAdd({
-            name: data.name,
-            url: trimmedUrl,
-            method: data.method,
-            headers,
-            enabled: data.enabled,
-            service: data.service,
-            template: data.payloadTemplate,
-            customFields: normalizedCustomFields,
-            mention: data.mention,
-            tagFilter: data.tagFilter ?? [],
-            tagFilterMode: data.tagFilterMode === 'any' ? 'any' : 'all',
-            minimumSeverity: toNotificationMinimumSeverity(data.minimumSeverity),
-          });
-      if (!disposed) {
-        if (accepted === true) resetForm();
-        else setSaveError(failureMessage);
+      const accepted = id ? await props.onUpdate({ ...payload, id }) : await props.onAdd(payload);
+      if (disposed) return;
+      if (accepted !== true) {
+        setSaveError(failureMessage);
+        return;
       }
     } catch (error) {
       // Only the server's own refusal is shown. Other callback/provider text
@@ -480,34 +520,18 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
       if (!disposed) {
         setSaveError(reason ? `Not saved. Your changes are still here. ${reason}` : failureMessage);
       }
+      return;
     } finally {
       if (!disposed) setSaving(false);
     }
+    if (id && mutationError()?.webhookId === id) setMutationError(null);
+    resetForm();
+    notificationStore.success(getAlertWebhookMutationSuccess(id ? 'update' : 'add'));
   };
 
   const testWebhookForm = () => {
-    const data = formData();
-    const trimmedUrl = data.url.trim();
-    if (
-      !data.name.trim() ||
-      !trimmedUrl ||
-      hasMissingRequiredCustomFields() ||
-      hasValidationIssues()
-    ) {
-      return;
-    }
-    const headers = buildMapFromInputs(headerInputs());
-    const customFields = buildMapFromInputs(customFieldInputs());
-    const { payloadTemplate, ...restFormData } = data;
-    const testPayload = {
-      ...restFormData,
-      url: trimmedUrl,
-      headers,
-      customFields: normalizeAlertWebhookCustomFields(data.service, customFields),
-      template: payloadTemplate ?? restFormData.template ?? '',
-    };
-    const tempId = editingId() || 'temp-new-webhook';
-    props.onTest(tempId, testPayload);
+    if (!formValidation().canSubmitOrTest) return;
+    props.onTest(editingId() || 'temp-new-webhook', buildWebhookPayload());
   };
 
   const updateHeaderInput = (index: number, patch: Partial<HeaderInput>) => {
@@ -548,10 +572,19 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
     ]);
   };
 
+  const isContentType = (key: string) => key.trim().toLowerCase() === 'content-type';
+  // The server masks every saved header. Content-Type is not a secret, so put
+  // back the service's own value instead of asking for it.
+  const defaultContentType = () =>
+    Object.entries(currentTemplate()?.headers ?? {}).find(([key]) => isContentType(key))?.[1] ??
+    'application/json';
+
   const clearMaskedSecrets = () => {
     setHeaderInputs((inputs) =>
       inputs.map((header) =>
-        header.value === ALERT_WEBHOOK_REDACTED_VALUE ? { ...header, value: '' } : header,
+        header.value === ALERT_WEBHOOK_REDACTED_VALUE
+          ? { ...header, value: isContentType(header.key) ? defaultContentType() : '' }
+          : header,
       ),
     );
     updateCustomFieldInputs((inputs) =>
@@ -569,8 +602,8 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
     templateLoadError,
     retryingTemplates,
     editingId,
-    originalUrl,
     formData,
+    formValidation,
     templates,
     currentTemplate,
     showServiceDropdown,

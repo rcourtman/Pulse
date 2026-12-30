@@ -1980,18 +1980,22 @@ alert was generated, routed or delivered to the intended recipient.
 
 #### Recover retained delivery failures
 
-Pulse shows a delivery warning for failed or dead-lettered notifications in its
-persistent queue, not for every recoverable retry. Authentication,
-configuration, rejected, and TLS failures stop automatic retries as soon as they
-are classified, even with attempts left. They carry a **Not retried** tag next
-to their count in **Failure causes (last 7 days)**. A terminal failure can
-therefore appear without exhausting the retry budget, and waiting alone will not
-resend it. Select a cause to filter **Recent delivery activity**. Failed rows
-for existing destinations include **Open settings**. **Disabled** and
-**Removed** badges mark destinations that are turned off or deleted. See
-[Alerting delivery health](ALERTING.md#read-delivery-health-and-status-banners)
-and [webhook retry behaviour](WEBHOOKS.md#-delivery-contract) for transient
-failures and the normal queued attempt limit.
+Open **Alerts → Notifications**. Pulse is still trying deliveries marked
+**Retrying**. A **Not retried** row means Pulse stopped after one attempt.
+Authentication, configuration, rejected, and TLS failures stop automatic
+retries as soon as they are classified, even with attempts left.
+Waiting will not resend these messages.
+
+1. Select a cause to filter **Recent delivery activity**. **Failures & retries**
+   (**Failures** on phones) puts current failures first. Use **All** for the
+   full history, newest first, or choose a name from **All destinations**.
+2. Read the first fix. **Technical details** holds the error and any repeated
+   advice. Failed rows for existing destinations include **Open settings**.
+   **Disabled** and **Removed** badges mark destinations that are turned off
+   or deleted.
+3. Open **Delivery details** for counts, retention and the causes that stop
+   retries. See [delivery health](ALERTING.md#read-delivery-health-and-status-banners)
+   and [webhook retry limits](WEBHOOKS.md#retries-and-retained-failures).
 
 **Recent delivery activity** masks recognised credentials in URLs, **not all
 private information**. Older records and other error sources can still include
@@ -2026,26 +2030,24 @@ again. If the old destination must no longer receive data, disable it rather
 than relying on a URL edit to redirect queued work. This is not a recall of
 requests already sent; see the [pause and cancellation limits](#pause-and-cancellation-limits).
 
-**Retry retained deliveries** gives all retained terminal failures a fresh retry
-budget, not just the destination you tested. Use it only when sending those
-original deliveries is still intended and their original settings remain
-appropriate, for example after a temporary provider outage. A destination that
-accepted an earlier attempt may receive a duplicate. Review the confirmation's
-delivery count and provider limits before retrying. A successful test does not
-itself retry retained items or prove that their saved settings now work. If
-uncertain, leave the failures retained and check the next normally occurring
-alert instead; do not use a batch retry to test a settings edit.
+Check the count before confirming. Filters do not limit either action.
 
-Use **Dismiss retained failures** only when those deliveries should not be sent.
-Dismissal clears the warning without retrying them; delivery history remains.
-Neither action deletes the audit trail. Do not delete `notification_queue.db`
-or audit data to clear the warning. Because the persistent notification queue is
-instance-shared, **Retry retained deliveries** and **Dismiss retained failures**
-require an instance-administrator session (or an API token with `settings:write`
-or `*`) and are hidden in read-only sessions. Organization-scoped managers can
-still inspect delivery health and **Recent delivery activity**, while sessions
-that cannot open **Alerts → Notifications** see summary copy asking an
-administrator with notification settings access to review delivery activity.
+- **Retry** (Retry retained deliveries) retries all stopped deliveries with
+  their original settings. Use it only if the original settings still apply.
+  A destination that accepted an earlier attempt may receive a duplicate.
+  Check for the message and any provider limits first. If unsure, leave
+  the failures in place. Never use Retry to test a settings change. A
+  successful test does not itself retry the failed deliveries.
+- **Dismiss** (Dismiss retained failures) clears the stopped deliveries and
+  keeps their history. Other retries continue and the warning stays open
+  while they still need attention. Do not delete `notification_queue.db`
+  or audit data to clear a warning.
+
+The queue is shared across the instance. Both actions require an instance
+administrator or an API token with `settings:write` or `*`. Read-only sessions
+hide both actions. Organization-scoped managers can still inspect delivery
+health and **Recent delivery activity**. If you cannot open Notifications,
+ask an administrator to check delivery activity.
 
 If `notification_queue.db` itself is damaged, for example after a power cut,
 Pulse sets it aside at startup as `notification_queue.db.damaged-` followed by

@@ -8,14 +8,20 @@ import {
   lazy,
   onCleanup,
   type Accessor,
+  type JSX,
 } from 'solid-js';
-import { InlineNotice } from '@/components/shared/InlineNotice';
+import { isFeatureAvailable } from '@/utils/featureReleases';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import StorageSurface from '@/components/Storage/Storage';
 import { WorkloadsFilter } from '@/components/Workloads/WorkloadsFilter';
 import { WorkloadsSurface } from '@/components/Workloads/WorkloadsSurface';
 import { useWorkloadsState } from '@/components/Workloads/useWorkloadsState';
+import { filterWorkloads } from '@/components/Workloads/workloadSelectors';
 import { workloadNodeScopeId } from '@/components/Workloads/workloadTopology';
+import { getNodeDisplayName } from '@/utils/nodes';
 import { nodeFromResource } from '@/utils/resourceStateAdapters';
+import { hasFilterSearch } from '@/utils/searchQuery';
+import { getCanonicalWorkloadId } from '@/utils/workloads';
 import {
   PlatformHostScopedTableTitle,
   createPlatformHostScopeFocus,
@@ -33,11 +39,13 @@ import {
   buildInfrastructureAgentUpdatesPath,
   buildInfrastructureWorkspacePath,
 } from '@/components/Settings/infrastructureWorkspaceModel';
+import { PlatformConnectAction } from '@/features/platformPage/PlatformConnectAction';
 import {
   collectOutdatedAgentHosts,
   formatAgentVersionDisplay,
 } from '@/features/platformPage/agentVersion';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
+import { PlatformNoticeStack } from '@/features/platformPage/PlatformNoticeStack';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
 import { PlatformOutdatedSensorSetupNotice } from '@/features/platformPage/PlatformOutdatedSensorSetupNotice';
 import {
@@ -72,6 +80,7 @@ import type { Resource } from '@/types/resource';
 import { updateStore } from '@/stores/updates';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
+  buildProxmoxNodeLabel,
   describeFailedProxmoxVeReadings,
   describeOfflineProxmoxVeReadings,
   describeStaleProxmoxVeReadings,
@@ -89,7 +98,7 @@ import {
 // Each workflow hydrates only the source-scoped resource families it consumes.
 // Backups reuse the Overview guest snapshot and add PBS servers and standalone
 // host telemetry, without downloading the same large guest inventory twice.
-const PROXMOX_RESOURCE_QUERY_BY_TAB: Record<ProxmoxPageTabId, string> = {
+const PROXMOX_RESOURCE_QUERY_BY_TAB: Record<Exclude<ProxmoxPageTabId, 'updates'>, string> = {
   overview: 'type=agent,vm,system-container,oci-container&source=proxmox',
   storage: 'type=agent,pbs,storage,physical_disk,ceph&source=proxmox,pbs,agent',
   replication: 'type=agent&source=proxmox',
@@ -124,6 +133,8 @@ const ProxmoxMailGatewayTable = lazy(() =>
   })),
 );
 
+const SoftwareUpdates = lazy(() => import('@/pages/SoftwareUpdates'));
+
 const ProxmoxIcon = getPlatformIcon('proxmox');
 const proxmoxIcon = () => <ProxmoxIcon class="h-6 w-6 text-slate-400" />;
 const EMPTY_PROXMOX_PAGE_MODEL = buildProxmoxPageModel([]);
@@ -135,7 +146,8 @@ export function ProxmoxPageSurface() {
   const phoneViewport = typeof window !== 'undefined' && window.innerWidth < 640;
   const requestedTab = createMemo<ProxmoxPageTabId>(() => {
     const segment = location.pathname.split('/').filter(Boolean)[1] as ProxmoxPageTabId | undefined;
-    return segment && VALID_TABS.has(segment) ? segment : 'overview';
+    if (!segment || !VALID_TABS.has(segment)) return 'overview';
+    return segment === 'updates' && !isFeatureAvailable('softwareUpdates') ? 'overview' : segment;
   });
   // List aggregations count the whole estate, not the query scope. The small
   // PMG row query returns source-scoped type facets for every Proxmox workflow
@@ -200,11 +212,13 @@ export function ProxmoxPageSurface() {
     return countsUnknown || visibleTabIds().has(requested) ? requested : 'overview';
   });
   const shouldHydrateTab = (tab: ProxmoxPageTabId) => activeTab() === tab;
+  // Backups names guests from this read, and Updates only needs to know there are systems.
+  const usesOverviewResources = () => ['overview', 'backups', 'updates'].includes(activeTab());
   const overviewResources = useUnifiedResources({
     query: PROXMOX_RESOURCE_QUERY_BY_TAB.overview,
     cacheKey: 'proxmox-overview',
-    enabled: () => shouldHydrateTab('overview') || shouldHydrateTab('backups'),
-    realtimeEnabled: () => activeTab() === 'overview' || activeTab() === 'backups',
+    enabled: usesOverviewResources,
+    realtimeEnabled: usesOverviewResources,
   });
   const storageResources = useUnifiedResources({
     query: PROXMOX_RESOURCE_QUERY_BY_TAB.storage,
@@ -323,7 +337,7 @@ export function ProxmoxPageSurface() {
     ),
   );
   const model = createMemo(() => {
-    if (activeTab() === 'overview') return overviewModel();
+    if (activeTab() === 'overview' || activeTab() === 'updates') return overviewModel();
     if (activeTab() === 'backups') return backupModel();
     return buildModel(resourceState().resources());
   });
@@ -421,6 +435,23 @@ export function ProxmoxPageSurface() {
     { deserialize: deserializePlatformEstateCountsVisibility },
   );
 
+  const setupNotices = () => (
+    <>
+      <PlatformOutdatedAgentNotice
+        hosts={outdatedAgentHosts()}
+        targetVersion={serverVersionDisplay()}
+        missingLabel="fixes and node details"
+        copyVariant="latest-detail"
+        actionHref={outdatedAgentUpdatePath()}
+        actionLabel="Open agent upgrade commands"
+      />
+      <PlatformOutdatedSensorSetupNotice
+        nodes={outdatedSensorSetupNodes()}
+        actionHref={buildInfrastructureWorkspacePath()}
+      />
+    </>
+  );
+
   return (
     <div data-testid="proxmox-page" class="pulse-wide-data-surface space-y-3">
       <PlatformSectionTabs tabs={visibleTabs()} active={activeTab()} ariaLabel="Proxmox sections" />
@@ -450,22 +481,14 @@ export function ProxmoxPageSurface() {
               <PlatformTableEmptyState
                 icon={proxmoxIcon()}
                 title="No Proxmox resources"
-                description="Add Proxmox VE, Proxmox Backup Server, or Proxmox Mail Gateway in Settings to populate this platform page."
+                description="Connect Proxmox VE, Proxmox Backup Server or Proxmox Mail Gateway to see it here."
+                actions={<PlatformConnectAction step="pick" label="Add a Proxmox system" />}
               />
             }
           >
-            <PlatformOutdatedAgentNotice
-              hosts={outdatedAgentHosts()}
-              targetVersion={serverVersionDisplay()}
-              missingLabel="fixes and node details"
-              copyVariant="latest-detail"
-              actionHref={outdatedAgentUpdatePath()}
-              actionLabel="Open agent upgrade commands"
-            />
-            <PlatformOutdatedSensorSetupNotice
-              nodes={outdatedSensorSetupNodes()}
-              actionHref={buildInfrastructureWorkspacePath()}
-            />
+            <Show when={activeTab() !== 'overview'}>
+              <PlatformNoticeStack>{setupNotices()}</PlatformNoticeStack>
+            </Show>
             <Show when={mountedTabs().has('overview')}>
               <div
                 class="space-y-4"
@@ -473,6 +496,7 @@ export function ProxmoxPageSurface() {
                 aria-hidden={activeTab() !== 'overview' ? 'true' : undefined}
               >
                 <ProxmoxOverview
+                  setupNotices={setupNotices}
                   model={overviewModel}
                   active={() => activeTab() === 'overview'}
                   metricDisplayMode={metricDisplayMode}
@@ -508,6 +532,11 @@ export function ProxmoxPageSurface() {
                   filterSearchEmptyMessage="Recent Proxmox storage searches appear here."
                 />
               </div>
+            </Show>
+            <Show when={activeTab() === 'updates'}>
+              <Suspense>
+                <SoftwareUpdates page="proxmox" />
+              </Suspense>
             </Show>
             <Show when={activeTab() === 'replication'}>
               <ProxmoxReplicationTable
@@ -559,6 +588,8 @@ export function ProxmoxPageSurface() {
 }
 
 interface ProxmoxOverviewProps {
+  /** Notices about agents and sensors, which head every tab. */
+  setupNotices: () => JSX.Element;
   model: Accessor<ProxmoxPageModel>;
   active: Accessor<boolean>;
   metricDisplayMode: Accessor<WorkloadsMetricDisplayMode>;
@@ -643,6 +674,31 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
         }),
       ),
   );
+  // The guest table reads "tags:web" and "cpu>80" as filters on a guest. Show
+  // the nodes that hold those guests instead of looking for the text on a node.
+  const fieldSearchNodeIds = createMemo<ReadonlySet<string> | null>(() => {
+    const searchTerm = workloadsState.search();
+    if (!hasFilterSearch(searchTerm, workloadsState.allGuests())) return null;
+    const parents = workloadsState.guestParentNodeMap();
+    const guestScopes = new Set(
+      filterWorkloads({
+        guests: workloadsState.allGuests(),
+        viewMode: 'all',
+        statusMode: 'all',
+        searchTerm,
+        selectedNode: null,
+        selectedHostHint: null,
+        selectedKubernetesContext: null,
+        nodeLabel: (guest) => {
+          const node = parents[getCanonicalWorkloadId(guest)];
+          return node ? getNodeDisplayName(node) : undefined;
+        },
+      }).map(workloadNodeScopeId),
+    );
+    return new Set(
+      [...nodeScopes()].filter(([, scope]) => guestScopes.has(scope)).map(([nodeId]) => nodeId),
+    );
+  });
   const selectedScope = () => workloadsState.selectedNode() || workloadsState.selectedHostHint();
   const selectedNode = createMemo(() =>
     currentModel().pveNodes.find((node) => nodeScopes().get(node.id) === selectedScope()),
@@ -650,8 +706,9 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
   const selectedNodeLabel = createMemo(() => {
     const scope = selectedScope();
     if (!scope) return null;
+    const node = selectedNode();
+    if (node) return buildProxmoxNodeLabel(currentModel().pveNodes)(node);
     return (
-      selectedNode()?.name ||
       workloadsState.hostFilterConfig()?.options.find((option) => option.value === scope)?.label ||
       scope
     );
@@ -675,65 +732,70 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
 
   return (
     <div ref={overviewWidth.setElement} class="pulse-wide-data-surface flex flex-col gap-4">
-      <Show when={pveReadings().hasCollectionError}>
-        <InlineNotice tone="warning" data-testid="pve-overview-collection-notice">
-          <p role="status">
-            <strong>Some Proxmox VE collections failed.</strong> Affected node and guest readings
-            from Proxmox may be missing or out of date.
-          </p>
-          <Show when={failedPveDetail()}>
-            {(detail) => (
-              <p class="mt-1 wrap-anywhere" data-testid="pve-overview-collection-detail">
+      <PlatformNoticeStack>
+        {props.setupNotices()}
+        <Show when={pveReadings().hasCollectionError}>
+          <DisclosureNotice
+            tone="warning"
+            data-testid="pve-overview-collection-notice"
+            headline={<span role="status">Some Proxmox VE collections failed.</span>}
+          >
+            <p>Affected node and guest readings from Proxmox may be missing or out of date.</p>
+            <Show when={failedPveDetail()}>
+              {(detail) => (
+                <p class="mt-1 wrap-anywhere" data-testid="pve-overview-collection-detail">
+                  {detail()}
+                </p>
+              )}
+            </Show>
+          </DisclosureNotice>
+        </Show>
+        <Show when={offlinePveDetail()}>
+          {(detail) => (
+            <DisclosureNotice
+              tone="danger"
+              data-testid="pve-overview-offline-notice"
+              headline={
+                <span role="status">
+                  {pveReadings().offlineNodes.length === 1
+                    ? `${pveReadings().offlineNodes[0].name} is offline.`
+                    : `${pveReadings().offlineNodes.length} Proxmox VE nodes are offline.`}
+                </span>
+              }
+            >
+              <p>
+                {pveReadings().offlineNodes.length === 1
+                  ? 'Current readings for its guests are not available.'
+                  : 'Current readings for their guests are not available.'}
+              </p>
+              <p class="mt-1 wrap-anywhere" data-testid="pve-overview-offline-detail">
                 {detail()}
               </p>
-            )}
-          </Show>
-        </InlineNotice>
-      </Show>
-      <Show when={offlinePveDetail()}>
-        {(detail) => (
-          <InlineNotice tone="danger" data-testid="pve-overview-offline-notice">
-            <p role="status">
-              <Show
-                when={pveReadings().offlineNodes.length === 1}
-                fallback={
-                  <>
-                    <strong>
-                      {pveReadings().offlineNodes.length} Proxmox VE nodes are offline.
-                    </strong>{' '}
-                    Current readings for their guests are not available.
-                  </>
-                }
-              >
-                <strong>{pveReadings().offlineNodes[0].name} is offline.</strong> Current readings
-                for its guests are not available.
-              </Show>
-            </p>
-            <p class="mt-1 wrap-anywhere" data-testid="pve-overview-offline-detail">
-              {detail()}
-            </p>
-          </InlineNotice>
-        )}
-      </Show>
-      <Show when={stalePveDetail()}>
-        {(detail) => (
-          <InlineNotice tone="warning" data-testid="pve-overview-stale-notice">
-            <p role="status">
-              <strong>Some Proxmox VE readings are stale.</strong> Treat affected node and guest
-              readings from Proxmox as historical, not current.
-            </p>
-            <p class="mt-1 wrap-anywhere" data-testid="pve-overview-stale-detail">
-              {detail()}
-            </p>
-          </InlineNotice>
-        )}
-      </Show>
-      <PatrolWatchStrip resourceIds={currentModel().resources.map((resource) => resource.id)} />
+            </DisclosureNotice>
+          )}
+        </Show>
+        <Show when={stalePveDetail()}>
+          {(detail) => (
+            <DisclosureNotice
+              tone="warning"
+              data-testid="pve-overview-stale-notice"
+              headline={<span role="status">Some Proxmox VE readings are stale.</span>}
+            >
+              <p>Treat affected node and guest readings from Proxmox as historical, not current.</p>
+              <p class="mt-1 wrap-anywhere" data-testid="pve-overview-stale-detail">
+                {detail()}
+              </p>
+            </DisclosureNotice>
+          )}
+        </Show>
+        <PatrolWatchStrip resourceIds={currentModel().resources.map((resource) => resource.id)} />
+      </PlatformNoticeStack>
       <section>
         <ProxmoxNodesTable
           nodes={currentModel().pveNodes}
           guests={currentModel().guests}
           search={workloadsState.search}
+          fieldSearchNodeIds={fieldSearchNodeIds}
           metricDisplayMode={props.metricDisplayMode}
           metricHoverMode={workloadsState.workloadMetricHoverMode}
           metricHistoryRange={props.metricHistoryRange}

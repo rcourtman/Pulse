@@ -1,4 +1,4 @@
-import type { HistoryTimeRange, ResourceType as HistoryChartResourceType } from '@/api/charts';
+import type { ResourceType as HistoryChartResourceType } from '@/api/charts';
 import {
   extractPhysicalDiskFreshness,
   getPhysicalDiskStaleDetail,
@@ -16,9 +16,9 @@ import {
   getStorageRecordZfsPool,
 } from '@/features/storageBackups/recordPresentation';
 import { resolveStorageRecordMetricResourceId } from '@/features/storageBackups/storageMetricsIdentity';
+import type { ZFSPool } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { formatBytes, formatPercent } from '@/utils/format';
-import { formatHistoryRangeOptionLabel } from '@/components/shared/historyChartModel';
 
 export type StoragePoolDetailConfigRow = {
   label: string;
@@ -41,6 +41,8 @@ export type StoragePoolDetailLinkedDisk = {
   /** Set only when the disk's source has stopped refreshing: why its facts are last known. */
   staleDetail?: string;
   hasIssue: boolean;
+  /** The drive's own SMART verdict is a failure. */
+  smartFailed?: boolean;
   spunDown: boolean;
   errorCount: number;
   ioLabel: string;
@@ -81,23 +83,37 @@ export type StoragePoolDetailZfsSummary = {
   }>;
 };
 
-export const STORAGE_POOL_DETAIL_HISTORY_RANGE_OPTIONS: readonly {
-  value: HistoryTimeRange;
-  label: string;
-}[] = (['24h', '7d', '14d', '30d', '90d'] as const).map((value) => ({
-  value,
-  label: formatHistoryRangeOptionLabel(value),
-}));
-
 export function getZfsScanTextClass(): string {
   return 'text-amber-700 dark:text-amber-300 italic';
+}
+
+export function hasZfsPoolErrors(
+  pool?: Pick<ZFSPool, 'readErrors' | 'writeErrors' | 'checksumErrors' | 'dataErrors'> | null,
+): boolean {
+  if (!pool) return false;
+  return (
+    (pool.readErrors || 0) > 0 ||
+    (pool.writeErrors || 0) > 0 ||
+    (pool.checksumErrors || 0) > 0 ||
+    (pool.dataErrors || 0) > 0
+  );
 }
 
 export function getZfsErrorSummary(
   readErrors: number,
   writeErrors: number,
   checksumErrors: number,
+  dataErrors = 0,
 ): string {
+  const hasIo = readErrors > 0 || writeErrors > 0 || checksumErrors > 0;
+  const dataLabel =
+    dataErrors > 0
+      ? `${dataErrors} ${dataErrors === 1 ? 'data error' : 'data errors'} (files may be damaged)`
+      : '';
+  if (hasIo && dataLabel) {
+    return `Errors: R:${readErrors} W:${writeErrors} C:${checksumErrors} · ${dataLabel}`;
+  }
+  if (dataLabel) return dataLabel;
   return `Errors: R:${readErrors} W:${writeErrors} C:${checksumErrors}`;
 }
 
@@ -256,7 +272,7 @@ export function buildStoragePoolDetailZfsSummary(
   const pool = getStorageRecordZfsPool(record);
   if (!pool) return null;
 
-  const hasErrors = pool.readErrors > 0 || pool.writeErrors > 0 || pool.checksumErrors > 0;
+  const hasErrors = hasZfsPoolErrors(pool);
 
   return {
     state: pool.state,
@@ -266,7 +282,12 @@ export function buildStoragePoolDetailZfsSummary(
         ? Math.max(0, pool.scanDetails.errors)
         : 0,
     errorSummary: hasErrors
-      ? getZfsErrorSummary(pool.readErrors, pool.writeErrors, pool.checksumErrors)
+      ? getZfsErrorSummary(
+          pool.readErrors || 0,
+          pool.writeErrors || 0,
+          pool.checksumErrors || 0,
+          pool.dataErrors || 0,
+        )
       : null,
     devices: (pool.devices || []).map((device) => ({
       name: device.name,
@@ -335,12 +356,21 @@ const readDiskType = (disk: Resource): string => {
   return typeof physicalDisk.diskType === 'string' ? physicalDisk.diskType.trim() : '';
 };
 
+const readDiskSmartFailed = (disk: Resource): boolean => {
+  const health = readPhysicalDisk(disk).health;
+  return typeof health === 'string' && health.trim().toUpperCase() === 'FAILED';
+};
+
 const readDiskHasIssue = (disk: Resource): boolean => {
   const physicalDisk = readPhysicalDisk(disk);
   const smart = physicalDisk.smart as Record<string, unknown> | undefined;
   const reallocated = smart?.reallocatedSectors;
   const errorCount = typeof physicalDisk.errorCount === 'number' ? physicalDisk.errorCount : 0;
-  return errorCount > 0 || (typeof reallocated === 'number' && reallocated > 0);
+  return (
+    readDiskSmartFailed(disk) ||
+    errorCount > 0 ||
+    (typeof reallocated === 'number' && reallocated > 0)
+  );
 };
 
 const readDiskStorageGroup = (disk: Resource): string => {
@@ -455,6 +485,7 @@ export function getStoragePoolLinkedDisks(
       temperatureLastKnownTitle: readDiskTemperatureLastKnownTitle(disk, nowMs),
       staleDetail: readDiskStaleDetail(disk, nowMs),
       hasIssue: readDiskHasIssue(disk),
+      smartFailed: readDiskSmartFailed(disk) || undefined,
       spunDown: readDiskSpunDown(disk),
       errorCount: readDiskErrorCount(disk),
       ioLabel: readDiskIOLabel(disk),

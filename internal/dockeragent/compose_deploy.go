@@ -376,7 +376,7 @@ func (a *Agent) applyLocalCompose(ctx context.Context, req agentexec.DockerConta
 		return out
 	}
 	out.SourceStage = "image_pull"
-	if err = a.pullUpdateImage(ctx, req.Compose.AfterImage); err != nil {
+	if err = a.pullUpdateImage(ctx, req.Compose.AfterImage, nil); err != nil {
 		out.Error = "pulling the reviewed image digest failed"
 		out.ReasonCode = agentexec.ActionRefusalImagePullFailed
 		return out

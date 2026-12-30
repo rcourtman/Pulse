@@ -1,4 +1,5 @@
 import type { PatrolUpdateSubject, PatrolUpdateView } from '@/api/patrol';
+import { PATROL_NEEDS_PRO } from './PatrolUpdateFields';
 
 export const PATROL_CHECKS_UPDATE = 'Patrol is checking that everything still works.';
 export const PATROL_STOPPED_UPDATES = 'Patrol stopped installing updates here.';
@@ -25,6 +26,9 @@ export interface PatrolUpdateHold {
   detail: string;
   /** Patrol has a reason not to install now, so nobody should install without reading it. */
   held: boolean;
+  installing?: boolean;
+  /** The reason already included in the detail, if any. */
+  reason?: string;
 }
 
 export function patrolUpdateHold(
@@ -32,10 +36,12 @@ export function patrolUpdateHold(
   allStopped: boolean,
 ): PatrolUpdateHold | undefined {
   if (!plan) return undefined;
-  const say = (label: string, held: boolean, ...detail: (string | undefined)[]) => ({
+  const say = (label: string, held: boolean, detail: string, reason?: string) => ({
     label,
     held,
-    detail: detail.filter(Boolean).join(' '),
+    installing: status.installing,
+    reason,
+    detail: reason ? `${detail} ${reason}` : detail,
   });
   if (status.installing)
     return say('Patrol is updating', true, 'Patrol is installing updates now.');
@@ -51,6 +57,7 @@ export function patrolUpdateHold(
     );
   if (allStopped)
     return say('Patrol stopped', true, 'Somebody stopped all changes, so Patrol installs nothing.');
+  if (status.needs_pro) return say('Patrol can’t update', false, PATROL_NEEDS_PRO);
   if (patrolWaitsForAnother({ plan, status }))
     return say('Patrol is waiting', true, PATROL_WAITS_FOR_ANOTHER);
   const reason =

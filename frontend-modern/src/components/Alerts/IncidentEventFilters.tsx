@@ -6,7 +6,6 @@ import {
   getAlertTimelineQuickFilterLabel,
 } from '@/utils/alertOverviewPresentation';
 import {
-  getAlertIncidentEventFilterActionButtonClass,
   getAlertIncidentEventFilterChipClass,
   getAlertIncidentEventFilterContainerClass,
   getAlertIncidentEventFilterLabelClass,
@@ -58,7 +57,7 @@ export function IncidentEventFilters(props: IncidentEventFiltersProps) {
               class={`${
                 isActive()
                   ? getAlertIncidentEventFilterChipClass(true, props.variant)
-                  : getAlertIncidentEventFilterActionButtonClass()
+                  : 'px-2 py-0.5 rounded-sm border border-border text-muted hover:bg-surface-hover'
               } min-h-11 text-[10px] font-medium focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0`}
               onClick={() =>
                 props.setFilters(action.id === 'all' ? new Set(INCIDENT_EVENT_TYPES) : new Set())

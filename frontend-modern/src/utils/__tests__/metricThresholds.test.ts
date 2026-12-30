@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DISABLED_METRIC_THRESHOLDS,
   getMetricSeverity,
   getMetricColorClass,
   getMetricColorRgba,
-  getMetricColorHex,
   getMetricTextColorClass,
   getDefaultDisplayMetricThresholds,
-  getDefaultMetricDisplayThresholds,
   getPulseRelaxedGuestTrigger,
   hasPulseRelaxedGuestTag,
   resolveBackupDisplayThresholds,
@@ -16,6 +15,14 @@ import {
   METRIC_THRESHOLDS,
   type MetricType,
 } from '@/utils/metricThresholds';
+import { getWorstDiskSeverity } from '@/components/Workloads/stackedDiskBarModel';
+import {
+  hostDiskOverrideResourceId,
+  resolveGuestFilesystemDiskThresholds,
+  resolveHostFilesystemDiskThresholds,
+  resolveProxmoxFilesystemDiskThresholds,
+  resolveProxmoxUsageThresholds,
+} from '@/utils/resourceThresholds';
 import {
   FACTORY_AGENT_DEFAULTS,
   FACTORY_KUBERNETES_DEFAULTS,
@@ -24,9 +31,402 @@ import {
   FACTORY_TRUENAS_DISK_DEFAULTS,
   FACTORY_VMWARE_DEFAULTS,
 } from '@/utils/alertThresholdDefaults';
+import type { Resource } from '@/types/resource';
 import type { AlertConfig, HysteresisThreshold } from '@/types/alerts';
 
 describe('metricThresholds', () => {
+  describe('linked Proxmox usage thresholds', () => {
+    const node = {
+      id: 'registry',
+      sources: ['agent', 'proxmox'],
+      agent: { agentId: 'machine' },
+      proxmox: { sourceId: 'cluster-pve' },
+    } as Resource;
+    const ids = ['machine', 'cluster-pve', 'registry', 'agent:machine'];
+    const limit = (trigger: number) => ({ trigger, clear: trigger - 5 });
+    const config: AlertConfig = {
+      enabled: true,
+      guestDefaults: {},
+      storageDefault: limit(85),
+      agentDefaults: { cpu: limit(90), memory: limit(85) },
+      nodeDefaults: { cpu: limit(80), memory: limit(95) },
+      overrides: {
+        registry: { memory: { trigger: 75, clear: 69 } },
+        machine: { memory: limit(55) },
+        'agent:machine': { cpu: limit(92) },
+      },
+    };
+
+    it('uses scoped CPU and inherits memory with its own clear point, not the shadowed bare row', () => {
+      expect(resolveProxmoxUsageThresholds(config, node, 'cpu', ids)).toEqual({
+        critical: 92,
+        warning: 87,
+      });
+      expect(resolveProxmoxUsageThresholds(config, node, 'memory', ids)).toEqual({
+        critical: 75,
+        warning: 69,
+      });
+    });
+
+    it('keeps group defaults, node-first and Machine-first saves distinct', () => {
+      const registry = { memory: limit(75) };
+      const own = { memory: limit(96) };
+      for (const overrides of [
+        { registry, 'agent:machine': own },
+        { 'agent:machine': own, registry },
+      ]) {
+        const saved = { ...config, overrides };
+        expect(resolveProxmoxUsageThresholds(saved, node, 'cpu', ids)?.critical).toBe(90);
+        expect(resolveProxmoxUsageThresholds(saved, node, 'memory', ids)?.critical).toBe(96);
+      }
+      expect(
+        resolveProxmoxUsageThresholds(
+          { ...config, overrides: { registry, machine: own } },
+          node,
+          'memory',
+          ids,
+        )?.critical,
+      ).toBe(96);
+      expect(
+        resolveProxmoxUsageThresholds({ ...config, overrides: {} }, node, 'memory', ids)?.critical,
+      ).toBe(85);
+    });
+
+    it('returns unevaluated metrics to the node without borrowing Machine limits', () => {
+      for (const n of [
+        { ...node, agent: { ...node.agent, stale: true } },
+        { ...node, sourceStatus: { agent: { status: 'offline' } } },
+      ]) {
+        expect(resolveProxmoxUsageThresholds(config, n, 'cpu', ids)?.critical).toBe(80);
+      }
+      expect(
+        resolveProxmoxUsageThresholds({ ...config, disableAllAgents: true }, node, 'cpu', ids)
+          ?.critical,
+      ).toBe(80);
+      const off = {
+        ...config,
+        overrides: { ...config.overrides, 'agent:machine': { cpu: limit(0), memory: limit(96) } },
+      };
+      expect(resolveProxmoxUsageThresholds(off, node, 'cpu', ids)?.critical).toBe(80);
+      expect(resolveProxmoxUsageThresholds(off, node, 'memory', ids)?.critical).toBe(96);
+      const api = {
+        ...node,
+        memory: { current: 83, observation: { state: 'current', source: 'proxmox' } },
+      };
+      expect(resolveProxmoxUsageThresholds(off, api, 'memory', ids)?.critical).toBe(75);
+    });
+
+    it('resolves linked disk thresholds without mixing a partial Machine override with the node', () => {
+      const withDisk = {
+        ...node,
+        agent: {
+          ...node.agent,
+          disks: [{ mountpoint: '/', device: '/dev/sda2', total: 100, used: 88 }],
+        },
+      } as Resource;
+      const diskConfig: AlertConfig = {
+        ...config,
+        agentDefaults: { ...config.agentDefaults, disk: limit(85) },
+        nodeDefaults: { ...config.nodeDefaults, disk: limit(80) },
+        overrides: {
+          registry: { disk: limit(95) },
+          machine: { disk: limit(60) },
+          'agent:machine': { cpu: limit(92) },
+        },
+      };
+
+      // Partial Machine override stops disk inheritance from the node; agent default wins.
+      expect(resolveProxmoxUsageThresholds(diskConfig, withDisk, 'disk', ids)).toEqual({
+        critical: 85,
+        warning: 80,
+      });
+
+      // Explicit scoped Machine disk override beats both node override and agent default.
+      const scopedDisk = {
+        ...diskConfig,
+        overrides: {
+          ...diskConfig.overrides,
+          'agent:machine': { disk: { trigger: 94, clear: 88 } },
+        },
+      };
+      expect(resolveProxmoxUsageThresholds(scopedDisk, withDisk, 'disk', ids)).toEqual({
+        critical: 94,
+        warning: 88,
+      });
+
+      // Without any Machine override, the linked node's disk override applies; with no overrides
+      // at all, the agent default applies rather than the node default.
+      expect(
+        resolveProxmoxUsageThresholds(
+          { ...diskConfig, overrides: { registry: { disk: limit(95) } } },
+          withDisk,
+          'disk',
+          ids,
+        )?.critical,
+      ).toBe(95);
+      expect(
+        resolveProxmoxUsageThresholds({ ...diskConfig, overrides: {} }, withDisk, 'disk', ids)
+          ?.critical,
+      ).toBe(85);
+
+      // Missing disks, unmeasured root summary disk, stale/disabled agent, or Off agent disk
+      // return disk evaluation to the node without borrowing legacy bare Machine overrides.
+      const unmeasuredRoot = {
+        ...node,
+        agent: {
+          ...node.agent,
+          disks: [
+            { mountpoint: '/', device: '/dev/sda2', total: 100, used: -1 },
+            { mountpoint: '/data', device: '/dev/sdb1', total: 100, used: 50 },
+          ],
+        },
+      } as Resource;
+      for (const fallbackNode of [
+        node,
+        unmeasuredRoot,
+        { ...withDisk, agent: { ...withDisk.agent, stale: true } },
+      ]) {
+        expect(resolveProxmoxUsageThresholds(diskConfig, fallbackNode, 'disk', ids)?.critical).toBe(
+          95,
+        );
+      }
+      const diskOff = {
+        ...diskConfig,
+        overrides: {
+          registry: { disk: limit(95) },
+          'agent:machine': { disk: limit(0) },
+        },
+      };
+      expect(resolveProxmoxUsageThresholds(diskOff, withDisk, 'disk', ids)?.critical).toBe(95);
+      expect(
+        resolveProxmoxUsageThresholds(
+          {
+            ...diskConfig,
+            agentDefaults: { ...diskConfig.agentDefaults, disk: limit(0) },
+            overrides: { machine: { disk: limit(60) } },
+          },
+          { ...withDisk, agent: { ...withDisk.agent, stale: true } },
+          'disk',
+          ids,
+        )?.critical,
+      ).toBe(80);
+    });
+  });
+
+  describe('per-filesystem disk thresholds', () => {
+    const limit = (trigger: number, clear = trigger - 5): HysteresisThreshold => ({
+      trigger,
+      clear,
+    });
+
+    it('builds canonical host filesystem override IDs matching backend sanitization', () => {
+      expect(hostDiskOverrideResourceId('host-1', { mountpoint: '/', device: '/dev/sda2' })).toBe(
+        'agent:host-1/disk:unknown',
+      );
+      expect(
+        hostDiskOverrideResourceId('agent:host-1', {
+          mountpoint: '/mnt/NVMe_Data',
+          device: '/dev/nvme0n1p1',
+        }),
+      ).toBe('agent:host-1/disk:mnt-nvme-data');
+      expect(hostDiskOverrideResourceId('host-1', { mountpoint: '', device: '/dev/vdb1' })).toBe(
+        'agent:host-1/disk:dev-vdb1',
+      );
+    });
+
+    it('resolves host filesystem overrides, disablement, and NVMe diskFillByType', () => {
+      const baseConfig = {
+        enabled: true,
+        hysteresisMargin: 5,
+        agentDefaults: { disk: limit(90, 85) },
+        diskFillByType: { nvme: limit(92, 87), sata: limit(90, 85), hdd: limit(85, 80) },
+        overrides: {
+          'agent:host-1/disk:boot': { disk: limit(70, 65) },
+          'agent:host-1/disk:mnt-archive': { disabled: true },
+          'agent:host-1/disk:mnt-zero': { disk: limit(0, 0) },
+        },
+      } as unknown as AlertConfig;
+
+      // Per-mount override wins over host default and NVMe diskFillByType
+      expect(
+        resolveHostFilesystemDiskThresholds(baseConfig, ['host-1'], {
+          mountpoint: '/boot',
+          device: '/dev/nvme0n1p1',
+        }),
+      ).toEqual({ warning: 65, critical: 70 });
+
+      // Explicitly disabled mount returns DISABLED_METRIC_THRESHOLDS (normal severity even at 99%)
+      const disabled = resolveHostFilesystemDiskThresholds(baseConfig, ['host-1'], {
+        mountpoint: '/mnt/archive',
+        device: '/dev/sda1',
+      });
+      expect(disabled).toEqual(DISABLED_METRIC_THRESHOLDS);
+      expect(getMetricSeverity(99, 'disk', disabled)).toBe('normal');
+
+      expect(
+        resolveHostFilesystemDiskThresholds(baseConfig, ['host-1'], {
+          mountpoint: '/mnt/zero',
+          device: '/dev/sdb1',
+        }),
+      ).toEqual(DISABLED_METRIC_THRESHOLDS);
+
+      // NVMe device without host disk override inherits diskFillByType.nvme (92/87)
+      expect(
+        resolveHostFilesystemDiskThresholds(baseConfig, ['host-1'], {
+          mountpoint: '/mnt/fast',
+          device: '/dev/nvme0n1p2',
+        }),
+      ).toEqual({ warning: 87, critical: 92 });
+
+      // Non-NVMe device falls back to host default (90/85)
+      expect(
+        resolveHostFilesystemDiskThresholds(baseConfig, ['host-1'], {
+          mountpoint: '/srv/data',
+          device: '/dev/sda2',
+        }),
+      ).toEqual({ warning: 85, critical: 90 });
+
+      // Explicit host-level disk override beats diskFillByType.nvme
+      const hostOverridden = {
+        ...baseConfig,
+        overrides: {
+          ...baseConfig.overrides,
+          'agent:host-1': { disk: limit(80, 75) },
+        },
+      } as unknown as AlertConfig;
+      expect(
+        resolveHostFilesystemDiskThresholds(hostOverridden, ['host-1'], {
+          mountpoint: '/mnt/fast',
+          device: '/dev/nvme0n1p2',
+        }),
+      ).toEqual({ warning: 75, critical: 80 });
+    });
+
+    it('resolves linked Proxmox node filesystems and hands disabled summary disk back to node policy', () => {
+      const node = {
+        id: 'pve1',
+        sources: ['agent', 'proxmox'],
+        proxmox: { sourceId: 'registry' },
+        agent: {
+          agentId: 'machine',
+          disks: [
+            { mountpoint: '/', device: '/dev/sda2', total: 100, used: 50 },
+            { mountpoint: '/mnt/nvme', device: '/dev/nvme0n1p1', total: 100, used: 90 },
+            { mountpoint: '/mnt/archive', device: '/dev/sdb1', total: 100, used: 96 },
+          ],
+        },
+      } as unknown as Resource;
+      const config = {
+        enabled: true,
+        hysteresisMargin: 5,
+        nodeDefaults: { disk: limit(80, 75) },
+        agentDefaults: { disk: limit(88, 83) },
+        diskFillByType: { nvme: limit(92, 87) },
+        overrides: {
+          registry: { disk: limit(95, 90) },
+          'agent:machine/disk:unknown': { disabled: true },
+          'agent:machine/disk:mnt-archive': { disabled: true },
+        },
+      } as unknown as AlertConfig;
+
+      // Disabling the summary disk (/) hands evaluation back to CheckNode (registry override 95/90)
+      expect(
+        resolveProxmoxFilesystemDiskThresholds(config, node, ['machine', 'registry'], {
+          mountpoint: '/',
+          device: '/dev/sda2',
+        }),
+      ).toEqual({ warning: 90, critical: 95 });
+
+      // Disabling a non-summary mount (/mnt/archive) stays disabled (CheckNode never checks it)
+      expect(
+        resolveProxmoxFilesystemDiskThresholds(config, node, ['machine', 'registry'], {
+          mountpoint: '/mnt/archive',
+          device: '/dev/sdb1',
+        }),
+      ).toEqual(DISABLED_METRIC_THRESHOLDS);
+
+      // Without a Machine override, linked node disk override (95/90) applies over diskFillByType
+      expect(
+        resolveProxmoxFilesystemDiskThresholds(config, node, ['machine', 'registry'], {
+          mountpoint: '/mnt/nvme',
+          device: '/dev/nvme0n1p1',
+        }),
+      ).toEqual({ warning: 90, critical: 95 });
+
+      // Without any node or machine disk override, NVMe diskFillByType (92/87) applies
+      const noHostOverride = {
+        ...config,
+        overrides: { 'agent:machine/disk:mnt-archive': { disabled: true } },
+      } as unknown as AlertConfig;
+      expect(
+        resolveProxmoxFilesystemDiskThresholds(noHostOverride, node, ['machine', 'registry'], {
+          mountpoint: '/mnt/nvme',
+          device: '/dev/nvme0n1p1',
+        }),
+      ).toEqual({ warning: 87, critical: 92 });
+    });
+
+    it('resolves guest filesystem overrides ahead of guest defaults and pulse-relaxed', () => {
+      const guest = { id: 'pve1:node1:108', instance: 'pve1', node: 'node1', vmid: 108 };
+      const config = {
+        enabled: true,
+        hysteresisMargin: 5,
+        guestDefaults: { disk: limit(90, 85) },
+        overrides: {
+          'guest-disk:guest:pve1:108/disk:boot-dev-vda1': { disk: limit(70, 65) },
+          'guest-disk:guest:pve1:108/disk:mnt-media-dev-vdb1': { disabled: true },
+        },
+      } as unknown as AlertConfig;
+
+      // Per-filesystem override beats pulse-relaxed
+      expect(
+        resolveGuestFilesystemDiskThresholds(
+          config,
+          guest,
+          { mountpoint: '/boot', device: '/dev/vda1' },
+          ['pulse-relaxed'],
+        ),
+      ).toEqual({ warning: 65, critical: 70 });
+
+      // Disabled guest filesystem returns DISABLED_METRIC_THRESHOLDS
+      expect(
+        resolveGuestFilesystemDiskThresholds(
+          config,
+          guest,
+          { mountpoint: '/mnt/media', device: '/dev/vdb1' },
+          ['pulse-relaxed'],
+        ),
+      ).toEqual(DISABLED_METRIC_THRESHOLDS);
+
+      // Unoverridden filesystem falls back to guest policy including pulse-relaxed (95/85)
+      expect(
+        resolveGuestFilesystemDiskThresholds(
+          config,
+          guest,
+          { mountpoint: '/', device: '/dev/vda2' },
+          ['pulse-relaxed'],
+        ),
+      ).toEqual({ warning: 85, critical: 95 });
+    });
+
+    it('picks worst severity across measured disks under per-disk thresholds', () => {
+      const disks = [
+        { mountpoint: '/boot', total: 100, used: 74 },
+        { mountpoint: '/mnt/archive', total: 100, used: 96 },
+      ];
+      expect(
+        getWorstDiskSeverity(disks, (disk) =>
+          disk.mountpoint === '/boot' ? { warning: 65, critical: 70 } : DISABLED_METRIC_THRESHOLDS,
+        ),
+      ).toBe('critical');
+      expect(
+        getWorstDiskSeverity(disks, (disk) =>
+          disk.mountpoint === '/boot' ? { warning: 80, critical: 90 } : DISABLED_METRIC_THRESHOLDS,
+        ),
+      ).toBe('normal');
+    });
+  });
+
   describe('getMetricSeverity', () => {
     describe('cpu', () => {
       const metric: MetricType = 'cpu';
@@ -133,23 +533,6 @@ describe('metricThresholds', () => {
     });
   });
 
-  describe('getMetricColorHex', () => {
-    it('returns green for normal severity', () => {
-      const result = getMetricColorHex(50, 'cpu');
-      expect(result).toBe('#22c55e');
-    });
-
-    it('returns yellow for warning severity', () => {
-      const result = getMetricColorHex(85, 'cpu');
-      expect(result).toBe('#eab308');
-    });
-
-    it('returns red for critical severity', () => {
-      const result = getMetricColorHex(95, 'cpu');
-      expect(result).toBe('#ef4444');
-    });
-  });
-
   describe('getMetricTextColorClass', () => {
     it('returns muted for normal severity', () => {
       const result = getMetricTextColorClass(50, 'cpu');
@@ -183,9 +566,6 @@ describe('metricThresholds', () => {
 
   describe('alert-backed display thresholds', () => {
     it('derives guest display thresholds from alert trigger and clear defaults', () => {
-      expect(getDefaultMetricDisplayThresholds('cpu')).toEqual({ warning: 75, critical: 80 });
-      expect(getDefaultMetricDisplayThresholds('memory')).toEqual({ warning: 80, critical: 85 });
-      expect(getDefaultMetricDisplayThresholds('disk')).toEqual({ warning: 85, critical: 90 });
       expect(getDefaultDisplayMetricThresholds('temperature', 'node')).toEqual({
         warning: 75,
         critical: 80,
@@ -193,10 +573,6 @@ describe('metricThresholds', () => {
       expect(getDefaultDisplayMetricThresholds('diskTemperature')).toEqual({
         warning: 50,
         critical: 55,
-      });
-      expect(getDefaultMetricDisplayThresholds('generic')).toEqual({
-        warning: 75,
-        critical: 90,
       });
     });
 
@@ -604,6 +980,49 @@ describe('metricThresholds', () => {
       expect(
         resolveDiskTemperatureDisplayThresholds(agentsOff, 'nvme', ['host-raised']),
       ).toBeNull();
+    });
+
+    it('resolves scoped agent:<id> overrides ahead of legacy bare keys for Machine display thresholds (#7546)', () => {
+      const config = {
+        enabled: true,
+        guestDefaults: {},
+        nodeDefaults: {},
+        agentDefaults: {
+          cpu: { trigger: 80, clear: 75 },
+          diskTemperature: { trigger: 55, clear: 50 },
+        },
+        diskTempByType: { nvme: { trigger: 70, clear: 65 } },
+        storageDefault: { trigger: 85, clear: 80 },
+        overrides: {
+          'unified-box-1': {
+            cpu: { trigger: 90, clear: 85 },
+            diskTemperature: { trigger: 65, clear: 60 },
+          },
+          'agent:unified-box-1': {
+            cpu: { trigger: 65, clear: 60 },
+            diskTemperature: { trigger: 78, clear: 73 },
+          },
+          'agent:scoped-only': {
+            cpu: { trigger: 72, clear: 67 },
+            disabled: true,
+          },
+        },
+      } as AlertConfig;
+
+      // Bare host IDs from Machines/Docker tables still resolve scoped agent:<id> overrides first.
+      expect(resolveMetricDisplayThresholds(config, 'agent', 'cpu', ['unified-box-1'])).toEqual({
+        warning: 60,
+        critical: 65,
+      });
+      expect(resolveMetricDisplayThresholds(config, 'agent', 'cpu', ['scoped-only'])).toEqual({
+        warning: 67,
+        critical: 72,
+      });
+      expect(resolveDiskTemperatureDisplayThresholds(config, 'nvme', ['unified-box-1'])).toEqual({
+        warning: 73,
+        critical: 78,
+      });
+      expect(resolveDiskTemperatureDisplayThresholds(config, 'nvme', ['scoped-only'])).toBeNull();
     });
 
     it('judges a TrueNAS disk by the tiers its temperature alert resolves', () => {

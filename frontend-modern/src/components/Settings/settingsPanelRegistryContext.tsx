@@ -1,8 +1,10 @@
-import type { Accessor, Component, Setter } from 'solid-js';
+import { Show, type Accessor, type Component, type Setter } from 'solid-js';
 import type { VersionInfo } from '@/api/updates';
 import type { SecurityStatus as SecurityStatusInfo } from '@/types/config';
 import { AICostDashboard } from '@/components/AI/AICostDashboard';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 import { AgentIntegrationsPanel } from './AgentIntegrationsPanel';
+import { AISetupPanel } from './AISetupPanel';
 import { AISettings, AIPatrolSettings } from './AISettings';
 import { ProLicensePanel } from './ProLicensePanel';
 import { SSOProvidersPanel } from './SSOProvidersPanel';
@@ -13,8 +15,7 @@ import type { SettingsSystemPanels } from './useSettingsSystemPanels';
 export interface UseSettingsPanelRegistryParams {
   securityStatus: Accessor<SecurityStatusInfo | null>;
   securityStatusLoading: Accessor<boolean>;
-  organizationMonitoredSystemUsage: Accessor<number>;
-  organizationGuestUsage: Accessor<number>;
+  organizationGuestUsage: Accessor<number | undefined>;
   loadSecurityStatus: () => Promise<void>;
   showQuickSecuritySetup: Accessor<boolean>;
   setShowQuickSecuritySetup: Setter<boolean>;
@@ -55,7 +56,14 @@ export function buildSettingsPanelRegistryContext(
   );
 
   const systemAiPatrolPanel: Component = () => <AIPatrolSettings />;
-  const systemAiAgentsPanel: Component = () => <AgentIntegrationsPanel />;
+  const systemAiAgentsPanel: Component = () => (
+    <div class="space-y-6">
+      <Show when={isFeatureAvailable('aiSetup')}>
+        <AISetupPanel />
+      </Show>
+      <AgentIntegrationsPanel />
+    </div>
+  );
 
   const securitySsoPanel: Component = () => (
     <div class="space-y-6">
@@ -91,7 +99,6 @@ export function buildSettingsPanelRegistryContext(
       currentUser: currentUser(),
     }),
     getOrganizationBillingPanelProps: () => ({
-      nodeUsage: params.organizationMonitoredSystemUsage(),
       guestUsage: params.organizationGuestUsage(),
     }),
     getApiAccessPanelProps: () => ({

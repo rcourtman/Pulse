@@ -5,7 +5,7 @@ import type {
   DockerRuntimeCommand,
   AgentLookupResponse,
 } from '@/types/api';
-import { apiFetch, apiFetchJSON } from '@/utils/apiClient';
+import { apiFetch, apiFetchJSON, type APIContextOptions } from '@/utils/apiClient';
 import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   assertAPIResponseOK,
@@ -22,8 +22,10 @@ import {
 async function deleteResource<T extends object>(
   url: string,
   parseErrorMessage: string,
+  options?: APIContextOptions,
 ): Promise<T> {
   const response = await apiFetch(url, {
+    ...options,
     method: 'DELETE',
   });
   const requestErrorMessage = `Failed with status ${response.status}`;
@@ -122,17 +124,19 @@ export class MonitoringAPI {
 
   static async deleteDockerRuntime(
     agentId: string,
-    options: { hide?: boolean; force?: boolean } = {},
+    options: { hide?: boolean; force?: boolean } & APIContextOptions = {},
   ): Promise<DeleteDockerRuntimeResponse> {
+    const { hide, force, ...contextOptions } = options;
     const params = new URLSearchParams();
-    if (options.hide) params.set('hide', 'true');
-    if (options.force) params.set('force', 'true');
+    if (hide) params.set('hide', 'true');
+    if (force) params.set('force', 'true');
     const query = params.toString();
     const url = `${this.baseUrl}/agents/docker/runtimes/${encodeURIComponent(agentId)}${query ? `?${query}` : ''}`;
 
     return deleteResource<DeleteDockerRuntimeResponse>(
       url,
       'Failed to parse Docker / Podman agent delete response',
+      contextOptions,
     );
   }
 

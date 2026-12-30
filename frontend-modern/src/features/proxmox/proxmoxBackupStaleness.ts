@@ -2,10 +2,10 @@ import {
   ensureStaleNoticeSentence,
   getResourceStaleness,
   hasUnrelatedImpairedSourceFor,
+  parseValidStaleTimestampMs,
 } from '@/features/platformPage/resourceStaleness';
 import {
   compareStaleSourceItems,
-  getSourceLastReadingMs,
   pickLongerReportedAge,
   resolveStaleSourceAge,
   type StaleSourceItem,
@@ -152,7 +152,7 @@ export const resolveProxmoxSourceStaleness = (
         asTrimmedString(resource.platformId) ||
         asTrimmedString(resource.name) ||
         'Proxmox');
-  const lastReadingMs = getSourceLastReadingMs(resource, kind);
+  const lastReadingMs = parseValidStaleTimestampMs(source?.lastSeen);
   const age = isCollectionFailure
     ? resolveCollectionFailureAge(lastReadingMs, nowMs)
     : resolveBackupStaleAge(lastReadingMs, staleness?.age ?? null, nowMs);
@@ -248,8 +248,11 @@ export const getPBSServerPollStaleness = (
   const kind = isBackupCollectionFailure(srcStatus, connHealth, Boolean(error))
     ? 'collection-error'
     : 'stale';
+  // The source stays "online" until its last reading ages out, so a failed
+  // connection has to count by itself.
   const srcImpaired =
     Boolean(error) ||
+    COLLECTION_FAILURE_STATUSES.has(connHealth) ||
     (srcStatus !== '' &&
       srcStatus !== 'pending' &&
       srcStatus !== 'unknown' &&
@@ -257,7 +260,7 @@ export const getPBSServerPollStaleness = (
   const connStale = connHealth === 'stale';
   if (!srcImpaired && !connStale && !staleness) return null;
 
-  const lastReadingMs = getSourceLastReadingMs(server, 'pbs');
+  const lastReadingMs = parseValidStaleTimestampMs(source?.lastSeen);
   const age =
     kind === 'collection-error'
       ? resolveCollectionFailureAge(lastReadingMs, nowMs)

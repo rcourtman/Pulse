@@ -6,7 +6,6 @@ import {
   formatResourceCorrelationPattern,
   formatResourceCorrelationSummary,
   formatResourceCorrelationSummaryText,
-  formatResourceRelationshipEndpoint,
   formatResourceRelationshipSummary,
   formatResourceRelationshipType,
   sortResourceCorrelations,
@@ -115,8 +114,6 @@ describe('resourceCorrelationPresentation utils', () => {
   });
 
   it('formats and sorts canonical resource relationships', () => {
-    expect(formatResourceRelationshipEndpoint(relationship, 'source')).toBe('node:pve-1');
-    expect(formatResourceRelationshipEndpoint(relationship, 'target')).toBe('vm-42');
     expect(formatResourceRelationshipType(relationship)).toBe('Runs On');
     expect(formatResourceRelationshipSummary(relationship)).toBe(
       '98% confidence · Proxmox Adapter',

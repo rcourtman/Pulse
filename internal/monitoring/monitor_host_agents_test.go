@@ -786,7 +786,7 @@ func TestMonitor_GetConfiguredHostIPs_ResolvesOutsideMonitorLock(t *testing.T) {
 
 	done := make(chan []string, 1)
 	go func() {
-		done <- m.getConfiguredHostIPs()
+		done <- m.discoveryConfigSnapshot().IPBlocklist
 	}()
 
 	select {
@@ -3396,6 +3396,134 @@ func TestApplyHostReportBoundsRAIDArrays(t *testing.T) {
 	stored, ok := monitor.state.GetHost(host.ID)
 	if !ok || len(stored.RAID) != maxHostRAIDArrays {
 		t.Fatalf("stored host RAID count = %d (found=%v), want %d", len(stored.RAID), ok, maxHostRAIDArrays)
+	}
+	if host.RAIDInventoryComplete || stored.RAIDInventoryComplete {
+		t.Fatalf("truncated RAID report kept RAIDInventoryComplete=true (host=%v stored=%v)", host.RAIDInventoryComplete, stored.RAIDInventoryComplete)
+	}
+}
+
+// TestApplyHostReportTruncatedRAIDDoesNotRetireAlertBeyondCap pins that capping
+// report.RAID at maxHostRAIDArrays clears RAIDInventoryComplete so an active
+// alert for an array beyond the cap is held instead of falsely retired.
+func TestApplyHostReportTruncatedRAIDDoesNotRetireAlertBeyondCap(t *testing.T) {
+	t.Parallel()
+	alertManager := alerts.NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(alertManager.Stop)
+	cfg := alertManager.GetConfig()
+	cfg.Enabled = true
+	cfg.ActivationState = alerts.ActivationActive
+	cfg.Schedule.QuietHours.Enabled = false
+	cfg.TimeThresholds = map[string]int{}
+	alertManager.UpdateConfig(cfg)
+
+	monitor := &Monitor{
+		state:             models.NewState(),
+		alertManager:      alertManager,
+		hostTokenBindings: make(map[string]string),
+		config:            &config.Config{},
+		rateTracker:       NewRateTracker(),
+	}
+
+	makeReport := func(seq uint64, arrays []agentshost.RAIDArray) agentshost.Report {
+		return agentshost.Report{
+			SequenceID: agentshost.FormatReportSequenceID("raid-cap-stream", seq),
+			Agent: agentshost.AgentInfo{
+				ID:              "agent-raid-cap-alert",
+				Version:         "1.0.0",
+				IntervalSeconds: 30,
+			},
+			Host: agentshost.HostInfo{
+				ID:       "machine-raid-cap-alert",
+				Hostname: "raid-cap.local",
+				Platform: "linux",
+				OSName:   "Debian",
+			},
+			Timestamp:             time.Now().UTC(),
+			RAID:                  arrays,
+			RAIDInventoryComplete: true,
+		}
+	}
+
+	hasMD128Alert := func() bool {
+		for _, alert := range alertManager.GetActiveAlerts() {
+			if alert.Type == "raid" && alert.Metadata["raidDevice"] == "/dev/md128" {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Initial report establishes an active critical alert on /dev/md128.
+	host, err := monitor.ApplyHostReport(makeReport(1, []agentshost.RAIDArray{{
+		Device:          "/dev/md128",
+		Level:           "raid6",
+		State:           "active, degraded",
+		RequiredDevices: 4,
+		TotalDevices:    4,
+		ActiveDevices:   2,
+		WorkingDevices:  2,
+		FailedDevices:   2,
+	}}), nil)
+	if err != nil {
+		t.Fatalf("ApplyHostReport initial: %v", err)
+	}
+	if !host.RAIDInventoryComplete {
+		t.Fatal("initial non-truncated complete RAID report had RAIDInventoryComplete=false")
+	}
+	if !hasMD128Alert() {
+		t.Fatal("expected active RAID alert for /dev/md128")
+	}
+
+	// Reports carrying > maxHostRAIDArrays push /dev/md128 past the cap.
+	// Because the stored inventory is truncated, RAIDInventoryComplete must be
+	// false and the active /dev/md128 alert must stay open across repeated polls.
+	truncatedArrays := make([]agentshost.RAIDArray, 0, maxHostRAIDArrays+2)
+	for i := 0; i < maxHostRAIDArrays+2; i++ {
+		array := agentshost.RAIDArray{
+			Device:          fmt.Sprintf("/dev/md%d", i),
+			Level:           "raid1",
+			State:           "clean",
+			RequiredDevices: 2,
+			TotalDevices:    2,
+			ActiveDevices:   2,
+			WorkingDevices:  2,
+		}
+		if i == maxHostRAIDArrays {
+			array.State = "active, degraded"
+			array.ActiveDevices = 1
+			array.WorkingDevices = 1
+			array.FailedDevices = 1
+		}
+		truncatedArrays = append(truncatedArrays, array)
+	}
+
+	for seq := uint64(2); seq <= 6; seq++ {
+		host, err = monitor.ApplyHostReport(makeReport(seq, truncatedArrays), nil)
+		if err != nil {
+			t.Fatalf("ApplyHostReport truncated seq=%d: %v", seq, err)
+		}
+		if host.RAIDInventoryComplete {
+			t.Fatalf("truncated report seq=%d kept RAIDInventoryComplete=true", seq)
+		}
+		if !hasMD128Alert() {
+			t.Fatalf("active /dev/md128 alert was falsely retired after truncated report seq=%d", seq)
+		}
+	}
+
+	// Once a non-truncated complete inventory (<= maxHostRAIDArrays) omits
+	// /dev/md128 for three consecutive polls, normal retirement still clears it.
+	completeWithinCap := truncatedArrays[:maxHostRAIDArrays]
+	for seq := uint64(7); seq <= 9; seq++ {
+		host, err = monitor.ApplyHostReport(makeReport(seq, completeWithinCap), nil)
+		if err != nil {
+			t.Fatalf("ApplyHostReport complete seq=%d: %v", seq, err)
+		}
+		if !host.RAIDInventoryComplete {
+			t.Fatalf("non-truncated complete report seq=%d had RAIDInventoryComplete=false", seq)
+		}
+	}
+	if hasMD128Alert() {
+		t.Fatal("retired /dev/md128 alert stayed active after 3 complete non-truncated inventories")
 	}
 }
 
@@ -8061,6 +8189,63 @@ func TestAgentReportsPreserveExplicitDiskIncludes(t *testing.T) {
 	})
 }
 
+func TestAgentReportsFilterFreeBSDNullfsUnlessExplicitlyIncluded(t *testing.T) {
+	t.Parallel()
+	const rootBytes = int64(85 * 1024 * 1024 * 1024)
+	disks := []agentshost.Disk{
+		{Device: "/dev/ada0p2", Mountpoint: "/", Filesystem: "ufs", Type: "ufs", TotalBytes: rootBytes, UsedBytes: 12 * 1024 * 1024 * 1024},
+		{Device: "/lib", Mountpoint: "/var/unbound/lib", Filesystem: "nullfs", Type: "nullfs", TotalBytes: rootBytes, UsedBytes: 12 * 1024 * 1024 * 1024},
+		{Device: "/usr/local/lib/python3.13", Mountpoint: "/var/unbound/usr/local/lib/python3.13", Filesystem: "nullfs", Type: "nullfs", TotalBytes: rootBytes, UsedBytes: 12 * 1024 * 1024 * 1024},
+		{Device: "/usr/local/share", Mountpoint: "/var/unbound/share", Filesystem: "nullfs", Type: "nullfs", TotalBytes: rootBytes, UsedBytes: 12 * 1024 * 1024 * 1024, ExplicitlyIncluded: true},
+	}
+	check := func(t *testing.T, got []models.Disk) {
+		t.Helper()
+		if len(got) != 2 {
+			t.Fatalf("accepted disks = %+v, want root and explicitly included nullfs only", got)
+		}
+		if got[0].Mountpoint != "/" || got[0].Total != rootBytes {
+			t.Fatalf("root disk = %+v", got[0])
+		}
+		if got[1].Mountpoint != "/var/unbound/share" || got[1].Type != "nullfs" {
+			t.Fatalf("explicitly included nullfs disk = %+v", got[1])
+		}
+	}
+	t.Run("host", func(t *testing.T) {
+		m := newTestMonitor(t)
+		host, err := m.ApplyHostReport(agentshost.Report{
+			Agent: agentshost.AgentInfo{ID: "opnsense-host", IntervalSeconds: 30},
+			Host:  agentshost.HostInfo{ID: "opnsense-machine", Hostname: "opnsense"},
+			Disks: disks, Timestamp: time.Now().UTC(),
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, host.Disks)
+	})
+	t.Run("docker", func(t *testing.T) {
+		m := newTestMonitor(t)
+		host, err := m.ApplyDockerReport(agentsdocker.Report{
+			Agent:     agentsdocker.AgentInfo{ID: "opnsense-docker", IntervalSeconds: 30},
+			Host:      agentsdocker.HostInfo{MachineID: "opnsense-docker-machine", Hostname: "opnsense-docker", Disks: disks},
+			Timestamp: time.Now().UTC(),
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, host.Disks)
+	})
+	t.Run("qga", func(t *testing.T) {
+		summary := (&Monitor{}).summarizeVMFSInfo("pve", proxmox.ClusterResource{}, []proxmox.VMFileSystem{
+			{Mountpoint: "/", Type: "ufs", Disk: "/dev/ada0p2", TotalBytes: uint64(rootBytes), UsedBytes: 12 * 1024 * 1024 * 1024},
+			{Mountpoint: "/var/unbound/lib", Type: "nullfs", Disk: "/lib", TotalBytes: uint64(rootBytes), UsedBytes: 12 * 1024 * 1024 * 1024},
+			{Mountpoint: "/var/unbound/usr/local/lib/python3.13", Type: "nullfs", Disk: "/usr/local/lib/python3.13", TotalBytes: uint64(rootBytes), UsedBytes: 12 * 1024 * 1024 * 1024},
+		})
+		if summary.totalBytes != uint64(rootBytes) || len(summary.individualDisks) != 1 || summary.individualDisks[0].Mountpoint != "/" {
+			t.Fatalf("QGA nullfs summary = %+v, want only root capacity", summary)
+		}
+	})
+}
+
 // Issue #1966: read-side registry rebuilds re-run the unified metric sync as
 // often as every two seconds, so one poll observation was re-written many
 // times between polls. The store upserts on (resource, metric, tier,
@@ -9722,38 +9907,14 @@ func TestMonitorDiscoveryEventsStayWithOwningOrganization(t *testing.T) {
 				if err := owner.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
 					t.Fatal(err)
 				}
-				readDiscoveryEvent := func() (string, map[string]interface{}) {
-					t.Helper()
-					var message websocket.Message
-					if err := owner.ReadJSON(&message); err != nil {
-						t.Fatalf("read discovery event for %q: %v", ownerOrg, err)
-					}
-					envelope, ok := message.Data.(map[string]interface{})
-					if message.Type != "custom" || !ok {
-						t.Fatalf("discovery envelope = %#v", message)
-					}
-					kind, ok := envelope["type"].(string)
-					if !ok {
-						t.Fatalf("discovery event type = %#v", envelope["type"])
-					}
-					data, ok := envelope["data"].(map[string]interface{})
-					if !ok {
-						t.Fatalf("discovery event payload = %#v", envelope["data"])
-					}
-					return kind, data
+				// The live update says only that the result changed.
+				var message websocket.Message
+				if err := owner.ReadJSON(&message); err != nil {
+					t.Fatalf("read discovery event for %q: %v", ownerOrg, err)
 				}
-				kind, data := readDiscoveryEvent()
-				if kind != "discovery_started" || data["subnet"] != subnet || data["scanning"] != true {
-					t.Fatalf("discovery start = %q %#v", kind, data)
-				}
-				for {
-					kind, data = readDiscoveryEvent()
-					if kind == "discovery_complete" {
-						if data["scanning"] != false {
-							t.Fatalf("discovery completion = %#v", data)
-						}
-						break
-					}
+				data, ok := message.Data.(map[string]interface{})
+				if message.Type != "discovery_update" || !ok || len(data) != 1 || data["timestamp"] == nil {
+					t.Fatalf("discovery event = %#v, want a discovery_update without scan details", message)
 				}
 				if err := other.SetReadDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
 					t.Fatal(err)
@@ -9910,13 +10071,12 @@ func TestPVEPollKeepsNATNodeAgentLinkThroughTheGuestPoll(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if host.LinkedNodeID != nodeID {
-				t.Fatalf("agent report linked %q, want the only node of that name", host.LinkedNodeID)
-			}
-
 			wantNode, wantAgent := "", ""
 			if tc.wantLinked {
 				wantNode, wantAgent = nodeID, host.ID
+			}
+			if host.LinkedNodeID != wantNode {
+				t.Fatalf("agent report linked %q, want %q as the node poll decides", host.LinkedNodeID, wantNode)
 			}
 			for poll := 0; poll < 3; poll++ {
 				guestPolls := 0

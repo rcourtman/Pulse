@@ -8,15 +8,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
-// evaluateFilterCondition evaluates a single filter condition against a guest
-func (m *Manager) evaluateFilterCondition(guest any, condition FilterCondition) bool {
-	metrics, ok := extractGuestMetrics(guest)
-	if !ok {
-		return false
-	}
-	return evaluateGuestCondition(metrics, condition)
-}
-
 // guestMetrics holds common metrics for filter evaluation
 type guestMetrics struct {
 	CPU               float64 // CPU usage as percentage (0-100)
@@ -177,25 +168,6 @@ func numericConditionValue(raw any) (float64, bool) {
 	}
 }
 
-// evaluateVMCondition evaluates a filter condition against a VM
-func (m *Manager) evaluateVMCondition(vm models.VM, condition FilterCondition) bool {
-	return evaluateGuestCondition(guestReadViewFromVM(vm).metrics(), condition)
-}
-
-// evaluateContainerCondition evaluates a filter condition against a Container
-func (m *Manager) evaluateContainerCondition(ct models.Container, condition FilterCondition) bool {
-	return evaluateGuestCondition(guestReadViewFromContainer(ct).metrics(), condition)
-}
-
-// evaluateFilterStack evaluates a filter stack against a guest
-func (m *Manager) evaluateFilterStack(guest any, stack FilterStack) bool {
-	if len(stack.Filters) == 0 {
-		return true
-	}
-	metrics, ok := extractGuestMetrics(guest)
-	return evaluateGuestFilterStack(metrics, ok, stack)
-}
-
 // evaluateGuestFilterStack reads one guest projection without retaining it.
 // An empty stack matches even an unsupported guest; a non-empty one does not.
 func evaluateGuestFilterStack(metrics guestMetrics, hasGuest bool, stack FilterStack) bool {
@@ -223,5 +195,9 @@ func evaluateGuestFilterStack(metrics guestMetrics, hasGuest bool, stack FilterS
 // getGuestThresholds returns the appropriate thresholds for a guest
 // Priority: Guest-specific overrides > Custom rules (by priority) > Global defaults
 func (m *Manager) getGuestThresholds(guest any, guestID string) ThresholdConfig {
-	return m.effectiveAlertPolicyNoLock(alertPolicyQuery{TypeKey: "vm", ResourceID: guestID, Guest: guest}).Thresholds
+	return m.getGuestThresholdsWithOverrides(guest, guestID, nil)
+}
+
+func (m *Manager) getGuestThresholdsWithOverrides(guest any, guestID string, overrides map[string]ThresholdConfig) ThresholdConfig {
+	return m.effectiveAlertPolicyNoLock(alertPolicyQuery{TypeKey: "vm", ResourceID: guestID, Guest: guest, Overrides: overrides}).Thresholds
 }

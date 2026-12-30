@@ -17,12 +17,14 @@ import BellIcon from 'lucide-solid/icons/bell';
 import CheckIcon from 'lucide-solid/icons/check';
 import HardDriveIcon from 'lucide-solid/icons/hard-drive';
 import LayoutListIcon from 'lucide-solid/icons/layout-list';
+import PackageSearchIcon from 'lucide-solid/icons/package-search';
 import PlugIcon from 'lucide-solid/icons/plug';
 import ShieldCheckIcon from 'lucide-solid/icons/shield-check';
 import TriangleAlertIcon from 'lucide-solid/icons/triangle-alert';
 import { recordSummaryOpen } from '@/api/summaryActivity';
 import { FeaturePreviewTag } from '@/components/FeatureRelease';
 import { Button, ButtonLink } from '@/components/shared/Button';
+import { FeatureIntroduction, useIntroductionShown } from '@/components/shared/FeatureIntroduction';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { useWebSocket } from '@/contexts/appRuntime';
@@ -42,7 +44,11 @@ import {
   PROXMOX_BACKUPS_PATH,
   SUMMARY_PATH,
   buildProxmoxPath,
+  SOFTWARE_UPDATES_PATH,
 } from '@/routing/resourceLinks';
+import { softwareUpdateRows } from '@/features/softwareUpdates/model';
+import { isFeatureAvailable } from '@/utils/featureReleases';
+import { updatesFact } from './updatesFact';
 import { actionInboxStore } from '@/stores/actionInbox';
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
@@ -58,10 +64,14 @@ import {
   FactRow,
   NeedName,
   NeedRow,
+  PanelHeading,
   PoolRow,
+  RULED_GRID_CLASS,
+  SUMMARY_PANEL_CLASS,
   UpkeepRow,
   toneTextClass,
 } from './SummaryRows';
+import { RecentlyUpdatedLine } from './RecentlyUpdatedLine';
 import { SystemCard, hasReadings } from './SummarySystems';
 import { createSummaryFold } from './summaryFolds';
 import {
@@ -90,6 +100,9 @@ const LINES_PER_HOST = 3;
 // The map is a lot of code, and many people never open it.
 const EstateMap = lazy(() => import('@/features/infrastructureMap/EstateMap'));
 
+const counted = (count: number, one: string, many = `${one}s`) =>
+  `${count.toLocaleString()} ${count === 1 ? one : many}`;
+
 const linkClass = 'text-blue-700 hover:underline dark:text-blue-300';
 
 export function SummarySurface(props: { view?: EstateView } = {}) {
@@ -97,6 +110,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
   const { resources, snapshot, loading, error, refetch } = useResources();
   const ws = useWebSocket();
   const kioskMode = useKioskMode();
+  const introducing = useIntroductionShown('summary');
   const { isMobile, isAtLeast } = useBreakpoint();
   const now = useRelativeTimeNow();
   const delivery = useNotificationDeliveryHealth();
@@ -133,10 +147,18 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
   const [model, setModel] = createStore<SummaryModel>({ ...EMPTY_SUMMARY });
   createComputed(() => setModel(reconcile(compute(), { key: 'id' })));
 
+  const updates = createMemo(() =>
+    isFeatureAvailable('softwareUpdates')
+      ? updatesFact(softwareUpdateRows(resources(), now()))
+      : undefined,
+  );
+
   const nothingListed = () =>
+    !model.backupReview &&
     model.needs.length + model.upkeep.length + model.acknowledgedAlerts + model.minorFindings === 0;
   /** With next to nothing to list beside them, the systems take the whole width. */
-  const isCalm = () => model.needs.length + model.upkeep.length <= FEW;
+  const isCalm = () =>
+    model.needs.length + model.upkeep.length + Number(!!model.backupReview) <= FEW;
   const shown = () =>
     isMobile() ? SHOWN_ON_PHONE : { ...SHOWN, hosts: isCalm() ? 12 : SHOWN.hosts };
   const [allNeeds, setAllNeeds] = createSummaryFold('needs');
@@ -177,47 +199,76 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
   const hasProxmox = () => model.hosts.some((host) => host.platform === 'Proxmox');
   const isEmpty = () => model.hosts.length === 0 && model.checks.total === 0;
 
-  const guestIds = createMemo(() =>
-    resources()
-      .filter(
-        (resource) =>
-          resource.platformType === 'proxmox-pve' &&
-          (resource.type === 'vm' || resource.type === 'system-container'),
-      )
-      .map((resource) => resource.id),
-  );
+  const guestIds = createMemo(() => [...model.backupGuests.keys()]);
   const postures = useProtectionPostures(guestIds);
   const backups = createMemo(() =>
     postures.resolvedOnce() && !postures.response.error
       ? summarizeProtection(postures.postures(), postures.policy())
       : null,
   );
-  const backupFact = (): {
-    text: string;
-    tone: SummaryTone;
-    exceptions?: { text: string; tone: SummaryTone }[];
-  } => {
+  const backupFact = createMemo(
+    (): {
+      text: string;
+      tone: SummaryTone;
+      exceptions?: { text: string; tone: SummaryTone }[];
+    } => {
+      const verdict = backups();
+      if (!verdict) {
+        return postures.response.error
+          ? { text: 'Status could not be read', tone: 'warning' }
+          : { text: 'Reading...', tone: 'quiet' };
+      }
+      const failed = postures
+        .postures()
+        .filter((item) => item.reason === 'source-failed' && item.state !== 'excluded');
+      const failedId = failed.length === 1 ? failed[0].subjectResourceId : undefined;
+      const failedName = failedId && model.backupGuests.get(failedId);
+      return {
+        text: verdict.headline,
+        tone:
+          verdict.tone === 'protected'
+            ? 'ok'
+            : verdict.tone === 'attention' || verdict.tone === 'unprotected'
+              ? 'warning'
+              : 'quiet',
+        exceptions: verdict.exceptions.map((one) => ({
+          text:
+            one.id === 'source-failed' && one.count === 1 && failedName
+              ? `${one.label}: ${failedName}`
+              : `${one.label}: ${one.count.toLocaleString()}`,
+          tone: one.tone === 'unknown' ? 'quiet' : 'warning',
+        })),
+      };
+    },
+  );
+  const backupNotice = () => {
+    if (!guestIds().length) return;
+    if (postures.response.error) return 'Pulse could not read backup status';
     const verdict = backups();
-    if (!verdict) {
-      return postures.response.error
-        ? { text: 'Status could not be read', tone: 'warning' }
-        : { text: 'Reading...', tone: 'quiet' };
-    }
-    return {
-      text: verdict.headline,
-      tone: verdict.exceptions.some((one) => one.tone !== 'unknown') ? 'warning' : 'ok',
-      exceptions: verdict.exceptions.map((one) => ({
-        text: `${one.label}: ${one.count.toLocaleString()}`,
-        tone: one.tone === 'unknown' ? 'quiet' : 'warning',
-      })),
-    };
+    if (!verdict || verdict.tone === 'checking') return 'Checking backups...';
+    if (verdict.tone === 'attention' || verdict.tone === 'unprotected')
+      return 'Backups need attention';
+    if (verdict.tone === 'unknown' && verdict.exceptions.length)
+      return 'Some backup statuses are unknown';
   };
+  const BackupFact = () => (
+    <FactRow
+      href={PROXMOX_BACKUPS_PATH}
+      icon={ArchiveIcon}
+      name="Backups"
+      tone={backupFact().tone}
+      text={backupFact().text}
+      exceptions={backupFact().exceptions}
+    />
+  );
+
   const alertDelivery = () =>
     canReadDelivery()
       ? describeAlertDelivery(delivery.deliveryHealth(), delivery.phonePushes(), pausedReason())
       : null;
 
-  const pools = () => model.pools.slice(0, shown().pools);
+  const [allPools, setAllPools] = createSummaryFold('pools');
+  const pools = () => (allPools() ? model.pools : model.pools.slice(0, shown().pools));
   const connections = () => {
     const [first, ...others] = model.unread;
     if (!first) return 'All working';
@@ -233,8 +284,10 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
   const overall = (): SummaryTone => {
     if (criticalNeeds() > 0) return 'critical';
     if (alertsRead() === 'pending') return 'quiet';
-    if (model.needs.length > 0 || alertsRead() === 'unavailable') return 'warning';
-    return model.unread.length > 0 ? 'quiet' : 'ok';
+    if (model.needs.length > 0 || model.backupReview || alertsRead() === 'unavailable')
+      return 'warning';
+    if (backupNotice()) return backupFact().tone;
+    return model.samplesExpired || model.unread.length > 0 ? 'quiet' : 'ok';
   };
   /** The other half of the answer: how much is as it should be. */
   const runningWell = () => {
@@ -248,9 +301,15 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
     const running = model.hosts.flatMap((host) => host.guests.filter((guest) => !guest.off));
     const well = running.filter((guest) => guest.tone === 'ok').length;
     if (running.length === 0) {
+      const total = model.hosts.length;
       const up = model.hosts.filter((host) => host.tone === 'ok').length;
-      return `${up.toLocaleString()} of ${model.hosts.length.toLocaleString()} systems are fine.`;
+      // With checks alone there are no systems to count. The checks say how they are.
+      if (total === 0) return '';
+      if (total === 1) return up === 1 ? 'Your system is fine.' : '';
+      if (up === total) return `All ${total.toLocaleString()} systems are fine.`;
+      return `${up.toLocaleString()} of ${total.toLocaleString()} systems are fine.`;
     }
+    if (running.length === 1) return well === 1 ? '1 guest or app is running well.' : '';
     return well === running.length
       ? `All ${well.toLocaleString()} guests and apps are running well.`
       : `${well.toLocaleString()} of ${running.length.toLocaleString()} guests and apps are running well.`;
@@ -267,6 +326,13 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
       {startsHere() ? 'Stop starting here' : 'Make this my start page'}
     </Button>
   );
+
+  const introductionCount = () => {
+    const systems = `${model.hosts.length === 1 ? 'is' : 'are'} your ${counted(model.hosts.length, 'system')}`;
+    return model.guestCount > 0
+      ? `${systems} with the ${counted(model.guestCount, 'guest or app', 'guests and apps')} on ${model.hosts.length === 1 ? 'it' : 'them'}`
+      : systems;
+  };
 
   /** The worst by name, so the list is still there while the map has the screen. */
   const NeedNames = () => {
@@ -318,7 +384,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
 
   /** The same line above both views, so switching moves only what is below it. */
   const Headline = () => (
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-1 pb-1">
       <div class="flex min-w-0 flex-1 basis-72 items-center gap-3">
         <span
           class={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${FACT_LOOK[overall()]}`}
@@ -332,17 +398,23 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
           </Show>
         </span>
         <div class="min-w-0 flex-1">
-          <h2 id="summary-needs" class="text-2xl font-normal leading-tight text-heading">
-            {summaryHeadline(model, alertsRead())}
+          <h2
+            id="summary-needs"
+            class="text-xl font-semibold leading-tight tracking-tight text-heading sm:text-2xl"
+          >
+            {summaryHeadline(model, alertsRead(), backupNotice())}
           </h2>
           <p class="text-sm text-muted" data-testid="summary-running">
-            <Show when={criticalNeeds() > 0}>
+            <Show
+              when={criticalNeeds() > 0 && (model.samplesExpired || alertsRead() === 'pending')}
+            >
               <span class={`font-medium ${toneTextClass('critical')}`}>
                 {criticalNeeds().toLocaleString()} critical.{' '}
               </span>
             </Show>
             {runningWell()}
           </p>
+          <RecentlyUpdatedLine />
           <Show when={alertsRead() === 'unavailable'}>
             <Button
               variant="secondary"
@@ -363,6 +435,14 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
     <div class="space-y-2" data-testid="summary-page">
       <Show when={!isEmpty()} fallback={<ViewAndTag />}>
         <Headline />
+        <Show when={!onMap()}>
+          <FeatureIntroduction
+            feature="summary"
+            title="Everything Pulse monitors, on one page"
+            lead={`The most urgent issues come first. Below ${introductionCount()}, then backups, checks, disks and storage.`}
+            action={<StartPageButton />}
+          />
+        </Show>
       </Show>
       <Show
         when={!isEmpty()}
@@ -430,44 +510,53 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
               aria-labelledby="summary-needs"
               data-testid="summary-needs"
             >
-              <div class="min-w-0">
-                <ul
-                  hidden={model.needs.length === 0}
-                  class={isCalm() ? 'lg:grid lg:grid-cols-3 lg:gap-x-4' : ''}
-                >
-                  <For each={needs()}>
-                    {(need) => (
-                      <NeedRow
-                        need={need}
-                        lit={need.tone === 'critical' && criticalNeeds() <= LIT}
-                        when={
-                          need.sinceMs
-                            ? formatRelativeTime(need.sinceMs, { compact: true, now: now() })
-                            : need.alerted || need.id === 'actions'
-                              ? undefined
-                              : 'No alert'
-                        }
-                      />
-                    )}
-                  </For>
-                </ul>
-                <Show when={model.needs.length > shown().needs}>
-                  <button
-                    type="button"
-                    class={`min-h-9 px-2.5 text-[13px] sm:min-h-8 ${linkClass}`}
-                    aria-expanded={allNeeds()}
-                    onClick={() => setAllNeeds(!allNeeds())}
-                  >
-                    {allNeeds() ? 'Show fewer' : moreNeeds()}
-                  </button>
+              <div class="min-w-0 space-y-3">
+                <div class={SUMMARY_PANEL_CLASS} hidden={model.needs.length === 0}>
+                  <ul aria-label="Issues" class="divide-y divide-border">
+                    <For each={needs()}>
+                      {(need) => (
+                        <NeedRow
+                          need={need}
+                          lit={need.tone === 'critical' && criticalNeeds() <= LIT}
+                          when={
+                            need.sinceMs
+                              ? formatRelativeTime(need.sinceMs, { compact: true, now: now() })
+                              : need.lastSeenMs
+                                ? `Last seen ${formatRelativeTime(need.lastSeenMs, { compact: true, now: now() })}`
+                                : undefined
+                          }
+                        />
+                      )}
+                    </For>
+                  </ul>
+                  <Show when={model.needs.length > shown().needs}>
+                    <button
+                      type="button"
+                      class={`block min-h-9 w-full border-t border-border px-3 text-left text-[13px] ${linkClass}`}
+                      aria-expanded={allNeeds()}
+                      onClick={() => setAllNeeds(!allNeeds())}
+                    >
+                      {allNeeds() ? 'Show fewer' : moreNeeds()}
+                    </button>
+                  </Show>
+                </div>
+                <Show when={model.backupReview}>
+                  {(review) => (
+                    <ul
+                      class={`${SUMMARY_PANEL_CLASS} divide-y divide-border`}
+                      data-testid="summary-backup-review"
+                    >
+                      <Show when={guestIds().length > 0}>
+                        <BackupFact />
+                      </Show>
+                      <UpkeepRow job={review()} />
+                    </ul>
+                  )}
                 </Show>
                 <Show when={model.upkeep.length > 0}>
-                  <div
-                    class={model.needs.length > 0 ? 'mt-2 border-t border-border pt-2' : ''}
-                    data-testid="summary-upkeep"
-                  >
-                    <h3 class="px-2.5 pb-0.5 text-xs font-medium text-muted">When you have time</h3>
-                    <ul>
+                  <div class={SUMMARY_PANEL_CLASS} data-testid="summary-upkeep">
+                    <PanelHeading>Maintenance</PanelHeading>
+                    <ul class="divide-y divide-border">
                       <For each={model.upkeep}>{(job) => <UpkeepRow job={job} />}</For>
                     </ul>
                   </div>
@@ -490,8 +579,14 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
             <div class="min-w-0 space-y-4">
               <Show when={model.hosts.length > 0}>
                 <section aria-label="Hosts" data-testid="summary-hosts">
+                  <h2 class="mb-2 flex items-baseline gap-2 text-sm font-semibold text-heading">
+                    Systems{' '}
+                    <span class="text-xs font-normal tabular-nums text-muted">
+                      {model.hosts.length.toLocaleString()}
+                    </span>
+                  </h2>
                   <ul
-                    class={`grid grid-flow-row-dense grid-cols-1 gap-3 sm:grid-cols-2 ${isCalm() ? 'xl:grid-cols-3' : 'min-[1800px]:grid-cols-3'}`}
+                    class={`grid grid-flow-row-dense grid-cols-1 gap-3 sm:grid-cols-2 ${isCalm() ? 'xl:grid-cols-3' : 'min-[1650px]:grid-cols-3'}`}
                   >
                     <For each={hosts()}>
                       {(host) => (
@@ -521,130 +616,150 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
                 </section>
               </Show>
 
-              <section aria-label="Backups, checks, disks and alerts" data-testid="summary-facts">
-                <ul
-                  class={`grid grid-cols-2 gap-1 sm:grid-cols-3 ${isCalm() ? 'xl:grid-cols-6' : ''}`}
-                >
-                  <Show when={guestIds().length > 0}>
-                    <FactRow
-                      href={PROXMOX_BACKUPS_PATH}
-                      icon={ArchiveIcon}
-                      name="Backups"
-                      tone={backupFact().tone}
-                      text={backupFact().text}
-                      exceptions={backupFact().exceptions}
-                    />
-                  </Show>
-                  <Show when={model.checks.total > 0}>
-                    <FactRow
-                      href={AVAILABILITY_PATH}
-                      icon={ActivityIcon}
-                      name="Checks"
-                      tone={model.checks.answering < model.checks.total ? 'warning' : 'ok'}
-                      text={
-                        model.checks.answering < model.checks.total
-                          ? `${model.checks.answering} of ${model.checks.total} answering`
-                          : `All ${model.checks.total} answering`
-                      }
-                    />
-                  </Show>
-                  <Show when={model.disks.read > 0}>
-                    <FactRow
-                      href={hasProxmox() ? buildProxmoxPath('storage') : null}
-                      icon={HardDriveIcon}
-                      name="Disks"
-                      tone={model.disks.healthy < model.disks.read ? 'warning' : 'ok'}
-                      text={
-                        model.disks.healthy < model.disks.read
-                          ? `${model.disks.healthy} of ${model.disks.read} healthy`
-                          : model.disks.read === 1
-                            ? 'Healthy'
-                            : `All ${model.disks.read} healthy`
-                      }
-                      exceptions={
-                        model.disks.unread > 0
-                          ? [{ text: `Health not reported: ${model.disks.unread}`, tone: 'quiet' }]
-                          : []
-                      }
-                    />
-                  </Show>
-                  <Show when={alertDelivery()}>
-                    {(line) => (
-                      <FactRow
-                        href="/alerts/destinations"
-                        icon={BellIcon}
-                        name="Alerts"
-                        tone={line().tone}
-                        text={line().text}
-                      />
-                    )}
-                  </Show>
-                  <FactRow
-                    href={
-                      sessionCanReadInfrastructureSettings()
-                        ? buildInfrastructureWorkspacePath()
-                        : null
-                    }
-                    icon={PlugIcon}
-                    name="Connections"
-                    tone={model.unread.length > 0 ? 'warning' : 'ok'}
-                    text={connections()}
-                  />
-                  <Show when={model.patrol}>
-                    {(patrol) => (
-                      <FactRow
-                        href={PATROL_PATH}
-                        icon={ShieldCheckIcon}
-                        name="Patrol"
-                        tone="ok"
-                        text={
-                          <>
-                            Checked {patrol().checked.toLocaleString()}{' '}
-                            {patrol().checked === 1 ? 'thing' : 'things'}
-                            <Show when={patrol().atMs}>
-                              {' '}
-                              {formatRelativeTime(patrol().atMs, { compact: true, now: now() })}
-                            </Show>
-                          </>
-                        }
-                      />
-                    )}
-                  </Show>
-                </ul>
-              </section>
-
               <Show when={model.pools.length > 0}>
-                <section aria-labelledby="summary-storage">
-                  <div class="flex items-baseline justify-between gap-2 px-2">
-                    <h2 id="summary-storage" class="text-xs font-medium text-muted">
-                      Fullest storage
-                    </h2>
-                    <Show when={hasProxmox()}>
-                      <A
-                        href={buildProxmoxPath('storage')}
-                        class={`inline-flex min-h-7 shrink-0 items-center text-xs ${linkClass}`}
-                      >
-                        Proxmox storage
-                      </A>
-                    </Show>
-                  </div>
-                  <ul class="grid grid-cols-1 gap-x-3 sm:grid-cols-3">
+                <section class={SUMMARY_PANEL_CLASS} aria-labelledby="summary-storage">
+                  <PanelHeading
+                    id="summary-storage"
+                    action={
+                      <Show when={hasProxmox()}>
+                        <A
+                          href={buildProxmoxPath('storage')}
+                          class={`inline-flex min-h-9 shrink-0 items-center text-xs ${linkClass}`}
+                        >
+                          Proxmox storage
+                        </A>
+                      </Show>
+                    }
+                  >
+                    Fullest storage
+                  </PanelHeading>
+                  <ul class={`${RULED_GRID_CLASS} grid-cols-1 sm:grid-cols-2 xl:grid-cols-3`}>
                     <For each={pools()}>{(pool) => <PoolRow pool={pool} />}</For>
                   </ul>
-                  <Show when={model.pools.length > pools().length}>
-                    <p class="px-2 text-xs text-muted">
-                      {(model.pools.length - pools().length).toLocaleString()} more, all less full
-                    </p>
+                  <Show when={model.pools.length > shown().pools}>
+                    <button
+                      type="button"
+                      class={`relative block min-h-10 w-full border-t border-border px-3 text-left text-[13px] sm:min-h-9 ${linkClass}`}
+                      aria-expanded={allPools()}
+                      onClick={() => setAllPools(!allPools())}
+                    >
+                      {allPools()
+                        ? 'Show less storage'
+                        : `Show all ${model.pools.length.toLocaleString()} storage locations`}
+                    </button>
                   </Show>
                 </section>
               </Show>
             </div>
+            <section
+              class={`${SUMMARY_PANEL_CLASS} lg:col-span-full`}
+              aria-label="Monitoring status"
+              data-testid="summary-facts"
+            >
+              <ul
+                class={`${RULED_GRID_CLASS} grid-cols-2 sm:grid-cols-3 xl:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]`}
+              >
+                <Show when={guestIds().length > 0 && !model.backupReview}>
+                  <BackupFact />
+                </Show>
+                <Show when={model.checks.total > 0}>
+                  <FactRow
+                    href={AVAILABILITY_PATH}
+                    icon={ActivityIcon}
+                    name="Checks"
+                    tone={model.checks.answering < model.checks.total ? 'warning' : 'ok'}
+                    text={
+                      model.checks.answering < model.checks.total
+                        ? `${model.checks.answering} of ${model.checks.total} answering`
+                        : model.checks.total === 1
+                          ? 'Answering'
+                          : `All ${model.checks.total} answering`
+                    }
+                  />
+                </Show>
+                <Show when={model.disks.read > 0}>
+                  <FactRow
+                    href={hasProxmox() ? buildProxmoxPath('storage') : null}
+                    icon={HardDriveIcon}
+                    name="Disks"
+                    tone={model.disks.healthy < model.disks.read ? 'warning' : 'ok'}
+                    text={
+                      model.disks.healthy < model.disks.read
+                        ? `${model.disks.healthy} of ${model.disks.read} healthy`
+                        : model.disks.read === 1
+                          ? 'Healthy'
+                          : `All ${model.disks.read} healthy`
+                    }
+                    exceptions={
+                      model.disks.unread > 0
+                        ? [{ text: `Health not reported: ${model.disks.unread}`, tone: 'quiet' }]
+                        : []
+                    }
+                  />
+                </Show>
+                <Show when={alertDelivery()}>
+                  {(line) => (
+                    <FactRow
+                      href="/alerts/destinations"
+                      icon={BellIcon}
+                      name="Alerts"
+                      tone={line().tone}
+                      text={line().text}
+                    />
+                  )}
+                </Show>
+                <Show when={updates()}>
+                  {(fact) => (
+                    <FactRow
+                      href={SOFTWARE_UPDATES_PATH}
+                      icon={PackageSearchIcon}
+                      name="Updates"
+                      tone={fact().tone}
+                      text={fact().text}
+                      exceptions={fact().exceptions}
+                      foldExceptions={false}
+                    />
+                  )}
+                </Show>
+                <FactRow
+                  href={
+                    sessionCanReadInfrastructureSettings()
+                      ? buildInfrastructureWorkspacePath()
+                      : null
+                  }
+                  icon={PlugIcon}
+                  name="Connections"
+                  tone={model.unread.length > 0 ? 'warning' : 'ok'}
+                  text={connections()}
+                />
+                <Show when={model.patrol}>
+                  {(patrol) => (
+                    <FactRow
+                      href={PATROL_PATH}
+                      icon={ShieldCheckIcon}
+                      name="Patrol"
+                      tone="ok"
+                      text={
+                        <>
+                          Checked {patrol().checked.toLocaleString()}{' '}
+                          {patrol().checked === 1 ? 'thing' : 'things'}
+                          <Show when={patrol().atMs}>
+                            {' '}
+                            {formatRelativeTime(patrol().atMs, { compact: true, now: now() })}
+                          </Show>
+                        </>
+                      }
+                    />
+                  )}
+                </Show>
+              </ul>
+            </section>
           </div>
         </Show>
       </Show>
-      {/* Asked once, so it does not take room at the top. */}
-      <Show when={!kioskMode() && !onMap()}>
-        <div class="flex justify-center pt-1 lg:justify-end">
+      {/* The introduction asks first. After that it takes no room at the top. */}
+      <Show when={!kioskMode() && !onMap() && (isEmpty() || !introducing())}>
+        <div class="flex justify-center pt-2 lg:justify-end">
           <StartPageButton />
         </div>
       </Show>

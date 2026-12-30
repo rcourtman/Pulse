@@ -483,15 +483,92 @@ describe('AlertDeliveryRehearsal', () => {
     expect(discordRow.getByTestId('rehearsal-not-retried')).toHaveTextContent('Not retried');
     fireEvent.click(discordRow.getByText('Delivery details', { exact: true }));
     expect(discordRow.getByTestId('rehearsal-failure-guidance')).toHaveTextContent(
-      /Check the URL path, recipient, and any custom payload template/,
+      /Check the destination URL, message format and size limit/,
     );
 
     const appriseRow = within(screen.getByRole('listitem', { name: 'Apprise' }));
     expect(appriseRow.getByText('Destination server error')).toBeVisible();
     expect(appriseRow.queryByTestId('rehearsal-not-retried')).toBeNull();
     fireEvent.click(appriseRow.getByText('Delivery details', { exact: true }));
-    expect(appriseRow.getByTestId('rehearsal-failure-guidance')).toBeVisible();
+    expect(appriseRow.getByTestId('rehearsal-failure-guidance')).toHaveTextContent(
+      'Check the Apprise service and its targets.',
+    );
   });
+
+  it('keeps a webhook named Email distinct from the mail server without settings access', async () => {
+    const run = fixture();
+    const mail = run.destinations[0];
+    mail.name = 'Email';
+    mail.firing = {
+      status: 'failed',
+      reason: 'delivery_failed',
+      message: 'Check for the message before retrying.',
+      attempts: 2,
+      failureClass: 'rejected',
+      diagnostic: 'SMTP 550',
+    };
+    run.destinations.push({
+      ...mail,
+      id: 'webhook:mail',
+      firing: {
+        ...mail.firing,
+        attempts: 1,
+        message: 'Check the error in Recent delivery activity.',
+        diagnostic: 'HTTP 400',
+      },
+    });
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+    render(() => <AlertDeliveryRehearsal destinationsAvailable={false} />);
+    open();
+
+    const [email, webhook] = await screen.findAllByRole('listitem', { name: 'Email' });
+    expect(email).toHaveTextContent('Check for the message before retrying.');
+    expect(webhook).toHaveTextContent('Check the destination URL, message format and size limit.');
+    fireEvent.click(within(email).getByText('Delivery details'));
+    fireEvent.click(within(webhook).getByText('Delivery details'));
+    expect(email).toHaveTextContent(
+      'Check the recipient address and the mail server’s message size limit.',
+    );
+    expect(email).not.toHaveTextContent('URL');
+    expect(email).toHaveTextContent('SMTP 550');
+    expect(webhook).toHaveTextContent('HTTP 400');
+    expect(within(webhook).getAllByText(/Check the destination URL/)).toHaveLength(1);
+    expect(screen.queryByText('Open settings')).toBeNull();
+  });
+
+  it.each(['firing', 'recovery'] as const)(
+    'does not describe a refused %s retry as Not retried',
+    async (phase) => {
+      const run = fixture();
+      const destination = run.destinations[0];
+      if (phase === 'recovery') {
+        run.recoveredAt = '2026-11-16T12:05:00Z';
+        destination.firing = {
+          status: 'passed',
+          reason: 'accepted',
+          message: 'Alert accepted.',
+          attempts: 1,
+        };
+      }
+      destination[phase] = {
+        status: 'failed',
+        reason: 'delivery_failed',
+        message: 'Check for the message before retrying.',
+        attempts: 2,
+        failureClass: 'rejected',
+      };
+      vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+      render(() => <AlertDeliveryRehearsal />);
+      open();
+
+      const row = within(await screen.findByRole('listitem', { name: 'Ops' }));
+      expect(row.getByText('Rejected by destination')).toBeVisible();
+      expect(row.getByText(/Check for the message before retrying/)).toBeVisible();
+      fireEvent.click(row.getByText('Delivery details', { exact: true }));
+      expect(row.getByText('2')).toBeVisible();
+      expect(row.queryByTestId('rehearsal-not-retried')).toBeNull();
+    },
+  );
 
   it('shows collapsed failure count alongside In progress for active failing rehearsals', async () => {
     const activeRun = fixture();
@@ -683,5 +760,136 @@ describe('AlertDeliveryRehearsal', () => {
     await screen.findByRole('listitem', { name: 'Discord Ops' });
     expect(screen.queryByTestId('rehearsal-destination-state')).toBeNull();
     expect(screen.queryByTestId('rehearsal-jump-destination')).toBeNull();
+  });
+
+  it('surfaces 409 conflicts clearly and loads the active rehearsal instead of locking into an uncertain retry', async () => {
+    const older = {
+      ...fixture(),
+      id: 'older-run',
+      tags: ['old'],
+      recoveredAt: '2026-11-16T11:00:00Z',
+    };
+    const otherActive = { ...fixture(), id: 'other-active-run', tags: ['oncall'] };
+    vi.mocked(NotificationsAPI.listRehearsals)
+      .mockResolvedValueOnce([older])
+      .mockResolvedValueOnce([otherActive, older])
+      .mockResolvedValueOnce([otherActive, older]);
+    vi.mocked(NotificationsAPI.startRehearsal).mockRejectedValueOnce(
+      Object.assign(new Error('finish the current delivery rehearsal before starting another'), {
+        status: 409,
+      }),
+    );
+
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Send rehearsal alert' })).toBeEnabled(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send rehearsal alert' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Finish the current delivery rehearsal before starting another.',
+    );
+    expect(await screen.findByText('oncall')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Send recovery and finish rehearsal' }),
+    ).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Retry same rehearsal request' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start over' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh rehearsal' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('keeps form inputs unlocked after deterministic 4xx start rejections and clears stale errors on edit', async () => {
+    vi.mocked(NotificationsAPI.startRehearsal)
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Choose a valid rehearsal ID, level and tags'), { status: 400 }),
+      )
+      .mockResolvedValueOnce(fixture());
+
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Send rehearsal alert' })).toBeEnabled(),
+    );
+
+    const tagsInput = screen.getByLabelText(/Routing tags/);
+    fireEvent.input(tagsInput, { target: { value: 'prod' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send rehearsal alert' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Choose a valid rehearsal ID, level and tags.',
+    );
+    expect(screen.getByRole('combobox', { name: 'Rehearsal severity' })).toBeEnabled();
+    expect(tagsInput).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Send rehearsal alert' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Retry same rehearsal request' })).toBeNull();
+
+    const rejectedID = vi.mocked(NotificationsAPI.startRehearsal).mock.calls[0][0].id;
+    fireEvent.input(tagsInput, { target: { value: 'staging' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send rehearsal alert' }));
+    expect(await screen.findByText('Receiver rejected the message.')).toBeInTheDocument();
+    expect(vi.mocked(NotificationsAPI.startRehearsal).mock.calls[1][0].id).not.toBe(rejectedID);
+  });
+
+  it('lets operators Start over after an unconfirmed 503 start and clears stale retry state when Refresh finds another active run', async () => {
+    vi.mocked(NotificationsAPI.startRehearsal)
+      .mockRejectedValueOnce(Object.assign(new Error('Service unavailable'), { status: 503 }))
+      .mockRejectedValueOnce(Object.assign(new Error('Timed out'), { status: 408 }));
+
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Send rehearsal alert' })).toBeEnabled(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send rehearsal alert' }));
+    const retryBtn = await screen.findByRole('button', { name: 'Retry same rehearsal request' });
+    const startOverBtn = screen.getByRole('button', { name: 'Start over' });
+    const firstID = vi.mocked(NotificationsAPI.startRehearsal).mock.calls[0][0].id;
+    expect(screen.getByLabelText(/Routing tags/)).toBeDisabled();
+
+    fireEvent.click(startOverBtn);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start over' })).toBeNull();
+    expect(screen.getByLabelText(/Routing tags/)).toBeEnabled();
+    expect(retryBtn).toHaveTextContent('Send rehearsal alert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send rehearsal alert' }));
+    await screen.findByRole('button', { name: 'Retry same rehearsal request' });
+    const secondID = vi.mocked(NotificationsAPI.startRehearsal).mock.calls[1][0].id;
+    expect(secondID).not.toBe(firstID);
+
+    const otherActive = { ...fixture(), id: 'another-operator-run', tags: ['peer-run'] };
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValueOnce([otherActive]);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh rehearsal' }));
+    expect(await screen.findByText('peer-run')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry same rehearsal request' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start over' })).toBeNull();
+  });
+
+  it('shows definite 403 recovery rejections directly without marking evidence unavailable', async () => {
+    const activeRun = fixture();
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([activeRun]);
+    vi.mocked(NotificationsAPI.recoverRehearsal).mockRejectedValueOnce(
+      Object.assign(new Error('Missing settings:write permission'), { status: 403 }),
+    );
+
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+    const finishBtn = await screen.findByRole('button', {
+      name: 'Send recovery and finish rehearsal',
+    });
+    fireEvent.click(finishBtn);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Missing settings:write permission.',
+    );
+    expect(screen.queryByText(/Current outcomes are unknown/)).toBeNull();
+    expect(finishBtn).toBeEnabled();
   });
 });

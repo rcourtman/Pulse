@@ -553,3 +553,79 @@ func TestEnduranceUsedTextFitsEverySSD(t *testing.T) {
 	}
 	t.Fatalf("reasons = %+v", assessment.Reasons)
 }
+
+func TestHasKnownUnreliableProxmoxWearout(t *testing.T) {
+	tests := []struct {
+		model string
+		want  bool
+	}{
+		{"KINGSTON SA400S37960G", true},
+		{"KINGSTON SA400S37240G", true},
+		{"kingston sa400m8120g", true},
+		{"SA400S37480G", true},
+		{"SA400M8240G", true},
+		{"Kingston SA2000M8", false},
+		{"Samsung SSD 980 1TB", false},
+		{"Crucial CT1000MX500SSD1", false},
+		{"", false},
+	}
+	for _, tc := range tests {
+		if got := HasKnownUnreliableProxmoxWearout(tc.model); got != tc.want {
+			t.Errorf("HasKnownUnreliableProxmoxWearout(%q) = %v, want %v", tc.model, got, tc.want)
+		}
+		if got := IsUnreliableProxmoxWearout(tc.model, 1); got != tc.want {
+			t.Errorf("IsUnreliableProxmoxWearout(%q, 1) = %v, want %v", tc.model, got, tc.want)
+		}
+		if IsUnreliableProxmoxWearout(tc.model, 0) {
+			t.Errorf("IsUnreliableProxmoxWearout(%q, 0) must stay false (real spent SSD)", tc.model)
+		}
+	}
+}
+
+func TestAssessPhysicalDisk_KingstonA400UnreliableProxmoxOne(t *testing.T) {
+	// PVE-only Kingston A400 reporting bogus normalized attr 231 value 1 must not assess critical.
+	pveOnly := AssessPhysicalDisk(models.PhysicalDisk{
+		Model:   "KINGSTON SA400S37960G",
+		Type:    "ssd",
+		Health:  "PASSED",
+		Wearout: 1,
+	})
+	if pveOnly.Level != RiskHealthy || len(pveOnly.Reasons) != 0 {
+		t.Fatalf("PVE-only Kingston A400 wearout=1 assessed as %+v, want healthy", pveOnly)
+	}
+
+	// Real 0% spent Kingston A400 must still assess critical.
+	spent := AssessPhysicalDisk(models.PhysicalDisk{
+		Model:   "KINGSTON SA400S37960G",
+		Type:    "ssd",
+		Health:  "PASSED",
+		Wearout: 0,
+	})
+	if spent.Level != RiskCritical {
+		t.Fatalf("spent Kingston A400 wearout=0 assessed as %+v, want critical", spent)
+	}
+
+	// Real SMART failure must still assess critical even when wearout=1.
+	failed := AssessPhysicalDisk(models.PhysicalDisk{
+		Model:   "KINGSTON SA400S37960G",
+		Type:    "ssd",
+		Health:  "FAILED",
+		Wearout: 1,
+	})
+	if failed.Level != RiskCritical || len(failed.Reasons) != 1 || failed.Reasons[0].Code != "health_status" {
+		t.Fatalf("FAILED Kingston A400 assessed as %+v, want only health_status critical", failed)
+	}
+
+	// Agent-verified 99% used (1% remaining) must still assess critical.
+	used99 := 99
+	verifiedWorn := AssessPhysicalDisk(models.PhysicalDisk{
+		Model:           "KINGSTON SA400S37960G",
+		Type:            "ssd",
+		Health:          "PASSED",
+		Wearout:         1,
+		SmartAttributes: &models.SMARTAttributes{PercentageUsed: &used99},
+	})
+	if verifiedWorn.Level != RiskCritical {
+		t.Fatalf("agent-verified 99%% used Kingston A400 assessed as %+v, want critical", verifiedWorn)
+	}
+}

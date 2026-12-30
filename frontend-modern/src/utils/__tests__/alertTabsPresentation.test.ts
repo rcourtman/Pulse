@@ -2,12 +2,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import {
   ALERT_TAB_DESTINATIONS_LABEL,
-  ALERT_TAB_GROUP_CONFIGURATION_LABEL,
-  ALERT_TAB_GROUP_STATUS_LABEL,
-  ALERT_TAB_HISTORY_LABEL,
-  ALERT_TAB_OVERVIEW_LABEL,
-  ALERT_TAB_SCHEDULE_LABEL,
-  ALERT_TAB_THRESHOLDS_LABEL,
   getAlertsTabGroups,
   getAlertsMobileTabClass,
   getAlertsSidebarTabClass,
@@ -51,13 +45,7 @@ describe('alertTabsPresentation', () => {
   });
 
   it('exports canonical alerts tab groups and labels', () => {
-    expect(ALERT_TAB_GROUP_STATUS_LABEL).toBe('Status');
-    expect(ALERT_TAB_GROUP_CONFIGURATION_LABEL).toBe('Configuration');
-    expect(ALERT_TAB_OVERVIEW_LABEL).toBe('Overview');
-    expect(ALERT_TAB_HISTORY_LABEL).toBe('History');
-    expect(ALERT_TAB_THRESHOLDS_LABEL).toBe('Thresholds');
     expect(ALERT_TAB_DESTINATIONS_LABEL).toBe('Notifications');
-    expect(ALERT_TAB_SCHEDULE_LABEL).toBe('Schedule');
     expect(getAlertsTabGroups()).toEqual([
       {
         id: 'status',
@@ -148,7 +136,7 @@ describe('alertTabsPresentation', () => {
         id: 'status',
         label: 'Status',
         items: [
-          { id: 'overview', label: 'Uebersicht' },
+          { id: 'overview', label: 'Übersicht' },
           { id: 'history', label: 'Verlauf' },
           { id: 'actions', label: 'Aktionen' },
         ],

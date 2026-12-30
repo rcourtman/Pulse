@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "54abf4d4f4290c418c1bd19c0bdb1b8a5b98b851",
+  "verified_at": "2026-12-30T07:44:22Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/metricAlertPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx": "2c23e09bf10577a82045f76b72b7492e990bfada9f538667a39198f433922bf4",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "26c542c32927393b6b884201b01fe6d333b70486042c6d4413e63971ae1dae44",
+    "frontend-modern/src/features/alerts/metricAlertPresentation.ts": "15191e2f15008ad8fc0f95caff014eb08c083f05f06ae05ee4668505a5e3a2f5"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/notifications#notification-delivery-activity"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Compact and expanded Docker warning, queued update, read-only access, filtered view, cleared list",
+    "CPU readings above the alert level, acknowledgement in progress, one and two active rows, restored and acknowledged rows",
+    "Degraded delivery warning with the live banner, original warning in details, simulated health read failure and recovery"
+  ],
+  "interactions": [
+    "Open and close a row by keyboard. Open Snooze, dismiss it with Escape and an outside click, and check focus return. Open the timeline, filter, reload and clear the alert.",
+    "Acknowledge one alert, hide and show acknowledged rows, restore, use the bulk action and press Enter again while a request is pending. Repeat the sequence on a fresh server.",
+    "Focus Review delivery activity, hover Warning details, toggle it with Enter, Space and a click, and check focus and touch targets. Open delivery activity and return. Recheck the warning with read-only access."
+  ]
+}

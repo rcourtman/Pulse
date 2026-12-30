@@ -70,6 +70,47 @@ describe('FilterBar', () => {
     expect(within(filterSelect).getByRole('option', { name: 'Node: pve1' })).toBeInTheDocument();
   });
 
+  it('keeps only search on a folded desktop bar until the filters are asked for', () => {
+    render(() => (
+      <FilterBar
+        search={search}
+        filters={[inlineTypeFilter(), menuNodeFilter()]}
+        trailingControls={<button type="button">History</button>}
+        isMobile={() => false}
+        folded={() => true}
+      />
+    ));
+
+    expect(screen.getByPlaceholderText('Search')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Type' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'History' })).not.toBeInTheDocument();
+
+    fireEvent.input(screen.getByPlaceholderText('Search'), { target: { value: 'web' } });
+    expect(screen.queryByRole('group', { name: 'Type' })).not.toBeInTheDocument();
+
+    const filters = screen.getByRole('button', { name: 'Filters' });
+    expect(filters).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(filters);
+    expect(filters).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('group', { name: 'Type' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'History' })).toBeInTheDocument();
+  });
+
+  it('never folds away a filter that is set', () => {
+    render(() => (
+      <FilterBar
+        search={search}
+        filters={[inlineTypeFilter(vi.fn(), 'vm')]}
+        isMobile={() => false}
+        folded={() => true}
+      />
+    ));
+
+    expect(screen.getByRole('group', { name: 'Type' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Filters' })).not.toBeInTheDocument();
+  });
+
   it('hides the add-filter trigger when every filter is inline', () => {
     render(() => (
       <FilterBar search={search} filters={[inlineTypeFilter()]} isMobile={() => false} />
@@ -123,8 +164,77 @@ describe('FilterBar', () => {
       />
     ));
 
-    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+    const toggle = screen.getByRole('button', { name: /^Filters/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getAllByRole('button', { name: 'Clear filters' })).toHaveLength(1);
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['visible', true],
+    ['hidden', true],
+    ['absent', true],
+    ['hidden', false],
+    ['absent', false],
+  ] as const)(
+    'recovers keyboard focus after clear when search is %s and mobile is %s',
+    async (state, mobile) => {
+      const [query, setQuery] = createSignal('atlas');
+      render(() => (
+        <FilterBar
+          search={{ ...search, value: query, setValue: setQuery }}
+          filters={[inlineTypeFilter()]}
+          isMobile={() => mobile}
+        />
+      ));
+      const toggle = screen.queryByRole('button', { name: /^Filters/ });
+      if (toggle) fireEvent.click(toggle);
+      const input = screen.getByRole('textbox');
+      if (state === 'hidden') input.hidden = true;
+      if (state === 'absent') input.remove();
+      const clear = screen.getByRole('button', { name: 'Clear filters' });
+      clear.focus();
+      await fireEvent.click(clear, { detail: 0 });
+      expect(query()).toBe('');
+      expect(clear).not.toBeInTheDocument();
+      const fallback = toggle ?? screen.getByRole('button', { name: 'All' });
+      expect(state === 'visible' ? input : fallback).toHaveFocus();
+    },
+  );
+
+  it('does not open search on a tap or steal focus chosen by the consumer', async () => {
+    const [query, setQuery] = createSignal('atlas');
+    const onClearAll = vi.fn(() => setQuery(''));
+    render(() => (
+      <>
+        <button type="button">Results</button>
+        <FilterBar
+          search={{ ...search, value: query, setValue: setQuery }}
+          filters={[]}
+          isMobile={() => false}
+          onClearAll={onClearAll}
+        />
+      </>
+    ));
+    const input = screen.getByRole('textbox');
+    const clear = () => screen.getByRole('button', { name: 'Clear filters' });
+    clear().focus();
+    await fireEvent.click(clear(), { detail: 1 });
+    expect(input).not.toHaveFocus();
+    const results = screen.getByRole('button', { name: 'Results' });
+    setQuery('atlas');
+    onClearAll.mockImplementationOnce(() => {
+      results.focus();
+      return setQuery('');
+    });
+    clear().focus();
+    await fireEvent.click(clear(), { detail: 0 });
+    expect(results).toHaveFocus();
+    expect(onClearAll).toHaveBeenCalledTimes(2);
   });
 
   it('keeps clear filters and View together in the mobile action rail', () => {
@@ -310,6 +420,36 @@ describe('FilterBar', () => {
     expect(label).not.toHaveClass('sr-only');
     expect(label).toHaveTextContent('Filter');
     expect(label?.parentElement).toHaveClass('p-0.5');
+  });
+
+  it('names the highlighted chip value and returns focus to the chip', async () => {
+    const setNode = vi.fn();
+    render(() => (
+      <FilterBar
+        search={search}
+        filters={[menuNodeFilter(setNode, 'pve1')]}
+        isMobile={() => false}
+      />
+    ));
+    const chip = screen.getByRole('button', { name: 'Node: pve1' });
+
+    fireEvent.click(chip);
+    const field = screen.getByRole('combobox', { name: 'Filter Node values' });
+    await waitFor(() => expect(field).toHaveFocus());
+    const values = within(screen.getByRole('listbox', { name: 'Node values' }));
+    expect(field).toHaveAttribute(
+      'aria-activedescendant',
+      values.getByRole('option', { name: 'pve1' }).id,
+    );
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    expect(field).toHaveAttribute(
+      'aria-activedescendant',
+      values.getByRole('option', { name: 'All nodes' }).id,
+    );
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(chip).toHaveFocus();
+    expect(setNode).not.toHaveBeenCalled();
   });
 
   it('completes a matching filter inline before pinning it as a chip on Enter', () => {

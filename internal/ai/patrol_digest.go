@@ -333,6 +333,11 @@ func summarizeDigestFindings(digest *PatrolDigest, findings []*Finding, inWindow
 			}
 			switch event.Type {
 			case "dismissed":
+				if event.Metadata["operator_state_cause"] != "" {
+					// Pulse kept it quiet, for a mute or maintenance. The
+					// digest says "dismissed by you".
+					continue
+				}
 				digest.Findings.Dismissed++
 			case "suppressed":
 				digest.Findings.Suppressed++
@@ -507,7 +512,7 @@ func summarizeDigestSpend(events []cost.UsageEvent, inWindow func(time.Time) boo
 		summary.CacheCreationInputTokens += int64(event.CacheCreationInputTokens)
 		summary.CacheReadInputTokens += int64(event.CacheReadInputTokens)
 		provider, model := cost.ResolveProviderAndModel(event.Provider, event.RequestModel, event.ResponseModel)
-		usd, known, _ := cost.EstimateUsageUSD(provider, model, event.TokenUsage())
+		usd, known, _ := cost.EstimateUsageUSDAt(provider, model, event.TokenUsage(), event.Timestamp)
 		if !known {
 			summary.PricingKnown = false
 			continue

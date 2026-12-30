@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { openAlertRows } from '../__fixtures__/openAlertRows';
+import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
 import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
@@ -99,6 +100,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
         })}
       />
     ));
+    openAlertRows();
     await waitFor(() => expect(screen.getByText(/^Notification queued /)).toBeTruthy());
     expect(screen.queryByText(/^Notified /)).toBeNull();
     expect(
@@ -127,7 +129,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
       .closest('[data-alert-overview-stat]')
       ?.querySelector('[data-testid="alert-overview-stat-value"]');
     expect(statValue?.textContent).toBe('1');
-    expect(screen.getAllByRole('button', { name: 'More' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^More: / })).toHaveLength(2);
   });
 
   it('shows 0 when all alerts are older than 24 hours', async () => {
@@ -299,8 +301,8 @@ describe('OverviewTab Last 24 Hours stat', () => {
     expect(screen.getByText('Reconocidas')).toBeInTheDocument();
     expect(screen.getByText('Alertas activas')).toBeInTheDocument();
     expect(screen.getAllByText('Reconocer').length).toBeGreaterThan(0);
-    fireEvent.click(screen.getAllByText('Más')[0]);
-    expect(screen.getByText('Linea de tiempo')).toBeInTheDocument();
+    openAlertRows('Más');
+    expect(screen.getAllByText('Línea de tiempo')[0]).toBeInTheDocument();
     expect(screen.getAllByText('en node1').length).toBeGreaterThan(0);
     expect(screen.getByText('VM recent')).toBeInTheDocument();
     expect(screen.getByText('High CPU on VM recent')).toBeInTheDocument();

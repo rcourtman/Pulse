@@ -3,9 +3,157 @@ import { Show, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
-import { Table, TableBody } from '@/components/shared/Table';
+import { SummaryRowActionButton } from '@/components/shared/SummaryRowActionButton';
+import { Table, TableBody, TableRow } from '@/components/shared/Table';
+
+function renderResourceRow(controlsId = 'detail:alpha') {
+  const [open, setOpen] = createSignal(false);
+  const [menuOpen, setMenuOpen] = createSignal(false);
+  const toggle = vi.fn(() => setOpen((value) => !value));
+  const scope = vi.fn();
+  render(() => (
+    <main tabindex="-1">
+      <Table>
+        <TableBody>
+          <TableRow onClick={toggle}>
+            <td>
+              <span>Alpha name</span>
+              <SummaryRowActionButton kind="scope" pressed subjectLabel="Alpha" onAction={scope} />
+              <SummaryRowActionButton
+                kind="disclosure"
+                subjectLabel="Alpha"
+                controlsId={controlsId}
+                expanded={open()}
+                onAction={toggle}
+                hideWhenRowTappableOnMobile
+              />
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setMenuOpen(true);
+                }}
+                onKeyDown={(event) => {
+                  event.stopPropagation();
+                  if (event.key === 'Escape' && menuOpen()) {
+                    event.preventDefault();
+                    setMenuOpen(false);
+                  }
+                }}
+              >
+                Actions
+              </button>
+            </td>
+          </TableRow>
+          <Show when={open()}>
+            <InlineDetailTableRow cellId="detail:alpha">
+              <button type="button">Detail</button>
+              <input aria-label="Editor" onKeyDown={(event) => event.preventDefault()} />
+              <div role="dialog" aria-label="Nested">
+                <button type="button">Cancel</button>
+              </div>
+            </InlineDetailTableRow>
+          </Show>
+        </TableBody>
+      </Table>
+    </main>
+  ));
+  const disclosure = screen.getByRole('button', { name: 'Expand Alpha' });
+  return { disclosure, toggle, scope };
+}
 
 describe('InlineDetailTableRow', () => {
+  it.each(['disclosure', 'detail', 'actions'])(
+    'closes only the expanded row from %s before Escape reaches kiosk',
+    async (from) => {
+      const { disclosure, toggle } = renderResourceRow();
+      disclosure.focus();
+      fireEvent.keyDown(disclosure, { key: 'Enter' });
+      expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+      const target =
+        from === 'disclosure'
+          ? disclosure
+          : screen.getByRole('button', { name: from === 'detail' ? 'Detail' : 'Actions' });
+      target.focus();
+      if (from === 'actions') {
+        fireEvent.click(target);
+        fireEvent.keyDown(target, { key: 'Escape' });
+        expect(target).toHaveAttribute('aria-expanded', 'false');
+        expect(target).toHaveFocus();
+        expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+      }
+      const kiosk = vi.fn();
+      window.addEventListener('keydown', kiosk);
+      try {
+        expect(fireEvent.keyDown(target, { key: 'Escape' })).toBe(false);
+        expect(kiosk).not.toHaveBeenCalled();
+        expect(toggle).toHaveBeenCalledTimes(2);
+        expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+        await waitFor(() => expect(disclosure).toHaveFocus());
+        fireEvent.keyDown(screen.getByRole('main'), { key: 'Escape' });
+        expect(kiosk).toHaveBeenCalledTimes(1);
+      } finally {
+        window.removeEventListener('keydown', kiosk);
+      }
+    },
+  );
+
+  it('anchors a whole-row click without scrolling', async () => {
+    const { disclosure } = renderResourceRow();
+    screen.getByRole('main').focus();
+    const focus = vi.spyOn(disclosure, 'focus');
+    fireEvent.click(screen.getByText('Alpha name'));
+    await waitFor(() => expect(disclosure).toHaveFocus());
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it('leaves focus alone when a selected row returns on refresh', () => {
+    const { toggle } = renderResourceRow();
+    const main = screen.getByRole('main');
+    const actions = screen.getByRole('button', { name: 'Actions' });
+    main.focus();
+    // A prior click that did not open the row must not count as activation.
+    fireEvent.click(actions);
+    toggle();
+    expect(main).toHaveFocus();
+    toggle();
+    actions.focus();
+    toggle();
+    expect(actions).toHaveFocus();
+  });
+
+  it('leaves nested, modified, already handled and scope keys to their owners', () => {
+    const { disclosure, scope, toggle } = renderResourceRow();
+    fireEvent.click(disclosure);
+    const detail = screen.getByRole('button', { name: 'Detail' });
+    fireEvent.keyDown(detail, { key: 'Escape', shiftKey: true });
+    fireEvent.keyDown(detail, { key: 'Escape', isComposing: true });
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Cancel' }), { key: 'Escape' });
+    const pin = screen.getByRole('button', { name: 'Unpin summary scope for Alpha' });
+    pin.focus();
+    fireEvent.keyDown(pin, { key: 'Escape' });
+    expect(pin).not.toHaveFocus();
+    expect(scope).not.toHaveBeenCalled();
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('leaves focus and Escape alone if the disclosure controls a different detail', () => {
+    const { toggle } = renderResourceRow('detail:elsewhere');
+    const main = screen.getByRole('main');
+    main.focus();
+    fireEvent.click(screen.getByText('Alpha name'));
+    expect(main).toHaveFocus();
+    const detail = screen.getByRole('button', { name: 'Detail' });
+    detail.focus();
+    expect(fireEvent.keyDown(detail, { key: 'Escape' })).toBe(true);
+    expect(detail).toHaveFocus();
+    expect(toggle).toHaveBeenCalledTimes(1);
+  });
+
   it('renders the canonical inline detail shell with caller row attributes', () => {
     render(() => (
       <Table>

@@ -2,12 +2,6 @@ import type { SSOProviderTestSource } from '@/components/Settings/ssoProvidersMo
 
 export type SSOProviderType = 'oidc' | 'saml';
 
-interface SSOProviderFeatureGateCopy {
-  title: string;
-  subtitle: string;
-  body: string;
-}
-
 export interface SSOProviderSummaryLike {
   type: SSOProviderType;
   oidcIssuerUrl?: string;
@@ -33,14 +27,6 @@ export function getSSOProviderTypeLabel(type: SSOProviderType): string {
 
 export function getSSOProviderAddButtonLabel(type: SSOProviderType): string {
   return `Add ${getSSOProviderTypeLabel(type)}`;
-}
-
-export function getSSOSamlFeatureGateCopy(): SSOProviderFeatureGateCopy {
-  return {
-    title: 'Single Sign-On',
-    subtitle: 'Single Sign-On',
-    body: 'OIDC, SAML, and multi-provider SSO are included with Community and higher tiers.',
-  };
 }
 
 export function getSSOProviderModalTitle(editing: boolean, type: SSOProviderType): string {
@@ -112,14 +98,6 @@ export function getSSOCopySuccessMessage(label: string): string {
 
 export function getSSOCopyErrorMessage(label: string): string {
   return `Unable to copy ${label.toLowerCase()}. Select and copy the URL manually.`;
-}
-
-export function getSSOConnectionTestSuccessMessage(): string {
-  return 'Connection test completed successfully.';
-}
-
-export function getSSOConnectionTestFailureMessage(message: string): string {
-  return `Connection test failed: ${message}`;
 }
 
 export function getSSOConnectionTestErrorMessage(): string {

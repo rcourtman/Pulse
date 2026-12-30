@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "3bd17b0060e3c10cda1f700e26ead6848b8d7d05",
+  "verified_at": "2026-12-30T09:40:05Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx": "685d771091647253ed16a9ce829a10579c85616dcce78bc5e2a9995acbb82a3d"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/proxmox/backups/coverage?reason=stale",
+    "/proxmox/backups/coverage?reason=history-partial",
+    "/proxmox/backups/date",
+    "/proxmox/overview?resource=east-pve-east-106"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    },
+    {
+      "width": 320,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Local synthetic workloads in light desktop, light touch and dark phone layouts. Inspected screenshots and accessible row names with repeated and long workload names.",
+    "Collapsed and expanded rows distinguish overdue backups, failed jobs with usable backups, verification issues, partial and unreadable history, snapshots only and no successful backup.",
+    "Protected, unknown, excluded and read-only workloads, missing and future timestamps, stale readings, empty results, loading and retry. Checked compact age and job cells across 17 widths."
+  ],
+  "interactions": [
+    "Searched and sorted workloads, filtered by protection, reason and location, cleared filters, switched to By date and returned from a workload.",
+    "Opened and closed workloads and restore points with mouse, touch, Enter and Space. Checked Tab and Shift+Tab, focus after closing, focus during a refresh that reordered rows and paging through 44 restore points.",
+    "Inspected backup evidence, comparison and permissions. Retried simulated protection and inventory failures and verified recovery."
+  ]
+}

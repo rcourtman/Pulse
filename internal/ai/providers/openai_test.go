@@ -1825,17 +1825,6 @@ func TestOpenAIClient_TestConnection(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestIsLocalOpenAIEndpoint(t *testing.T) {
-	assert.True(t, isLocalOpenAIEndpoint("http://127.0.0.1:8000/v1"))
-	assert.True(t, isLocalOpenAIEndpoint("http://localhost:8080/v1"))
-	assert.True(t, isLocalOpenAIEndpoint("http://192.168.1.42:8000/v1"))
-	assert.True(t, isLocalOpenAIEndpoint("http://vllm.lan:8000/v1"))
-	assert.True(t, isLocalOpenAIEndpoint("http://llama-box:8080/v1"))
-	assert.False(t, isLocalOpenAIEndpoint("https://api.openai.com/v1"))
-	assert.False(t, isLocalOpenAIEndpoint("https://openrouter.ai/api/v1"))
-	assert.False(t, isLocalOpenAIEndpoint(""))
-}
-
 func TestOpenAIClient_ListModelsLocalEndpointSkipsModelsDev(t *testing.T) {
 	modelsDevHits := 0
 	modelsDevServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

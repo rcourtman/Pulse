@@ -1,9 +1,9 @@
+import type { PMGPlatformData } from '@/components/Infrastructure/resourceDetailMappers';
 import { describe, expect, it } from 'vitest';
 
 import {
   buildPbsActiveTasks,
   buildPbsJobHealthEvidenceModel,
-  getPbsActivitySummary,
   buildPbsVisibleJobBreakdown,
   buildPmgVisibleMailBreakdown,
   buildPmgVisibleQueueBreakdown,
@@ -107,11 +107,6 @@ describe('resourceDetailDrawerServiceModel', () => {
         error: undefined,
       },
     ]);
-    expect(getPbsActivitySummary(pbs)).toEqual({
-      label: '2 active',
-      detail: '4 total',
-      activeTaskCount: 2,
-    });
     expect(
       getServiceDetailsSummary({
         resourceType: 'pbs',
@@ -259,6 +254,18 @@ describe('resourceDetailDrawerServiceModel', () => {
         pmg,
       }),
     ).toBe('519 queued messages · 16 delayed messages');
+  });
+
+  it('does not call a PMG queue empty when no node reported one', () => {
+    // A failed or switched-off queue read leaves queueStatus off every node and
+    // the zero queue counts out of the payload.
+    const summarize = (pmg: PMGPlatformData) =>
+      getServiceDetailsSummary({ resourceType: 'pmg', docker: undefined, pbs: undefined, pmg });
+
+    expect(summarize({ nodeCount: 1, nodes: [{}] })).toBe('Mail queue not reported');
+    expect(summarize({ nodeCount: 1, nodes: [{ queueStatus: { total: 0 } }] })).toBe(
+      '0 queued messages · 0 delayed messages',
+    );
   });
 
   it('keeps docker service summary on container and update counts', () => {

@@ -143,6 +143,7 @@ func testBackupDateObservations(t *testing.T) {
 			if len(m.GetActiveAlerts()) != 1 {
 				t.Fatal("control must start with a firing incident")
 			}
+			before := backupDateJSON(t, m.GetActiveAlerts())
 			rollups[0].LastSuccessAt = nil
 			cfg := m.GetConfig()
 			switch policy {
@@ -163,6 +164,14 @@ func testBackupDateObservations(t *testing.T) {
 			}
 			m.UpdateConfig(cfg)
 			m.CheckBackups(rollups, guests, byVMID)
+			if policy == "global-disabled" {
+				// The global switch pauses evaluation; it is not backup
+				// recovery or per-resource disablement. Preserve that contract.
+				if !bytes.Equal(before, backupDateJSON(t, m.GetActiveAlerts())) {
+					t.Fatal("global evaluation pause changed the trusted occurrence")
+				}
+				return
+			}
 			if len(m.GetActiveAlerts()) != 0 {
 				t.Fatal("missing date overrode explicit disablement, exclusion or authoritative removal")
 			}

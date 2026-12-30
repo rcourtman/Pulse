@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  getWorkloadsDisconnectedBannerState,
   getWorkloadsDisconnectedState,
   getWorkloadsGuestsEmptyState,
   getWorkloadsInfrastructureEmptyState,
   getWorkloadsLoadingState,
-  getWorkloadsNoResourcesState,
   getWorkloadsNoInventoryState,
-  getWorkloadsUnavailableState,
 } from '@/utils/workloadEmptyStatePresentation';
 
 describe('workloadEmptyStatePresentation', () => {
@@ -61,25 +58,7 @@ describe('workloadEmptyStatePresentation', () => {
     });
   });
 
-  it('returns the workloads disconnected banner copy', () => {
-    expect(getWorkloadsDisconnectedBannerState(true)).toEqual({
-      title: 'Connection lost',
-      description: 'Real-time data is reconnecting. Showing last-known state.',
-      actionLabel: 'Reconnect',
-    });
-    expect(getWorkloadsDisconnectedBannerState(false)).toEqual({
-      title: 'Connection lost',
-      description: 'Real-time data is currently unavailable. Showing last-known state.',
-      actionLabel: 'Reconnect',
-    });
-  });
-
   it('returns the workloads unavailable and empty states', () => {
-    expect(getWorkloadsUnavailableState()).toEqual({
-      title: 'Workloads unavailable',
-      description: 'Real-time workload data is currently unavailable. Reconnect to try again.',
-      actionLabel: 'Reconnect',
-    });
     expect(getWorkloadsNoInventoryState()).toEqual({
       title: 'No workload inventory available',
       description:
@@ -87,12 +66,6 @@ describe('workloadEmptyStatePresentation', () => {
       actionLabel: 'Review infrastructure sources',
     });
     expect(getWorkloadsNoInventoryState(true)).toEqual(getWorkloadsNoInventoryState());
-    expect(getWorkloadsNoResourcesState()).toEqual({
-      title: 'Connect your first infrastructure source',
-      description:
-        'Workloads appear after Pulse receives its first monitored system. Add an infrastructure source with API inventory, Agent telemetry, or both, then return here to inspect running VMs, containers, and pods.',
-      actionLabel: 'Add infrastructure source',
-    });
   });
 
   it('drops the Settings → Infrastructure call to action without infrastructureRead', () => {

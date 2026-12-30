@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "9da39754ed01049b3e3a0d215a9b94f85558fa6b",
+  "verified_at": "2026-12-29T18:56:18Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "30e310bc01bdff95d481bafe36e80782e8dc11f067088231c3db2b00547db846",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx": "eef97cd0c12e3af368b1562103f44b8d5d86f5a674909037a714324b4302ac84",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "2b3b9a386cf091b3729dce7d3553f006331607032e6ce39b582892a18f22dc6a"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/notifications#notification-delivery-activity",
+    "/alerts/overview",
+    "/docs/ALERTING#read-delivery-health-and-status-banners",
+    "/docs/ALERTING#rehearse-the-saved-delivery-path"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Compared delivery activity before and after a retry using the production build and isolated loopback HTTP and SMTP receivers. Replayed the saved responses for filters and simulated empty, loading, read failure and stopped retry states.",
+    "Checked missing confirmation before and after acceptance, an incomplete response, an initial refusal and a refusal on the second attempt. The retry tests still recorded extra copies after acceptance when confirmation was lost.",
+    "Compared an email the server kept with one it discarded before refusing the retry. Verified the same advice after recovery, a refused recovery retry, cancellation before retry and a webhook named Email.",
+    "Inspected the overview warning, notification settings, delivery log, rehearsal, both guide sections and narrow layouts in Chromium."
+  ],
+  "interactions": [
+    "Filtered by cause and destination, followed the warning from Overview, opened settings and checked focus. Refreshed and reloaded after the next delivery attempt.",
+    "Used hover, keyboard focus, Enter and Space on disclosures. Checked Escape and an outside click. Compared the collapsed next step with Technical details and Delivery details.",
+    "Opened a live rehearsal, checked the first attempt from its saved result and reopened the finished rehearsal. Compared the count, message and next step with the receiver log.",
+    "Checked that a successful retry clears the inbox instruction and keeps the earlier attempt unconfirmed. Verified that only a permanent refusal on the first attempt shows Not retried."
+  ]
+}

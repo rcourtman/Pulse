@@ -12,7 +12,8 @@
 # Samples split resident memory into the Go heap mapping, unnamed anonymous
 # memory (where the modernc SQLite driver allocates) and file pages. At the end
 # each run's heap profile is saved, and summarize_release_memory.py writes the
-# comparison and exits 1 when the candidate grew past the tolerance.
+# comparison and exits 1 when the candidate's memory or disk writes grew past
+# their tolerance.
 # The mapping breakdown is optional; VmRSS is read separately for the verdict.
 # Each sample also retains Linux's process RSS high-water mark (VmHWM), which
 # can include peaks between samples. Read it again at the end of sampling

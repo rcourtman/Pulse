@@ -296,7 +296,11 @@ func TestSendViaProvider_RoutingByTLSConfig(t *testing.T) {
 			}
 
 			manager := NewEnhancedEmailManager(config)
-			err := manager.sendViaProvider([]byte("test"))
+			addresses, err := manager.resolveEmailAddresses()
+			if err != nil {
+				t.Fatalf("resolveEmailAddresses() error = %v", err)
+			}
+			err = manager.sendViaProviderWithAddresses([]byte("test"), addresses)
 
 			if err == nil {
 				t.Error("expected connection error")
@@ -383,7 +387,7 @@ func TestSendEmailOnce_BuildsMultipartMessage(t *testing.T) {
 	}
 
 	manager := NewEnhancedEmailManager(config)
-	err := manager.sendEmailOnce("Test Subject", "<p>HTML Body</p>", "Text Body")
+	err := manager.sendEmailOnceWithOptions("Test Subject", "<p>HTML Body</p>", "Text Body", nil, "")
 
 	// Should fail on connection, not on message building
 	if err == nil {
@@ -828,7 +832,7 @@ func TestSendEmailOnceRejectsInvalidFromAddress(t *testing.T) {
 	}
 
 	manager := NewEnhancedEmailManager(config)
-	err := manager.sendEmailOnce("Test Subject", "<p>HTML Body</p>", "Text Body")
+	err := manager.sendEmailOnceWithOptions("Test Subject", "<p>HTML Body</p>", "Text Body", nil, "")
 	if err == nil {
 		t.Fatal("expected invalid from address error")
 	}
@@ -837,7 +841,7 @@ func TestSendEmailOnceRejectsInvalidFromAddress(t *testing.T) {
 	}
 }
 
-func TestSendViaProviderRejectsInvalidRecipientAddress(t *testing.T) {
+func TestResolveEmailAddressesRejectsInvalidRecipient(t *testing.T) {
 	t.Parallel()
 	config := EmailProviderConfig{
 		EmailConfig: EmailConfig{
@@ -849,7 +853,7 @@ func TestSendViaProviderRejectsInvalidRecipientAddress(t *testing.T) {
 	}
 
 	manager := NewEnhancedEmailManager(config)
-	err := manager.sendViaProvider([]byte("test"))
+	_, err := manager.resolveEmailAddresses()
 	if err == nil {
 		t.Fatal("expected invalid recipient address error")
 	}

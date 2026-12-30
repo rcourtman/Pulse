@@ -91,7 +91,7 @@ func (m *Manager) CheckNode(node models.Node) {
 	released := make([]string, 0, 3)
 	if owners.cpu.cpu {
 		released = append(released, "cpu")
-	} else {
+	} else if !node.CPUUnavailable {
 		input.CPU = &UnifiedResourceMetric{Percent: node.CPU * 100}
 	}
 	if owners.memory.memory {
@@ -103,14 +103,9 @@ func (m *Manager) CheckNode(node models.Node) {
 		released = append(released, "disk")
 	} else if percent, observed := unifiedresources.DiskUsagePercent(node.Disk); observed {
 		input.Disk = &UnifiedResourceMetric{Percent: percent}
-	} else if !liveHysteresisThreshold(thresholds.Disk) {
-		// Explicit policy still releases the alert, even without a
-		// reading. Otherwise leave it unknown: missing capacity or
-		// contradictory used space is not measured zero/recovery.
-		input.Disk = &UnifiedResourceMetric{}
 	}
 	m.releaseNodeMetricAlerts(node, owners, released...)
-	m.evaluateUnifiedMetrics(input, thresholds, nil, "temperature") // checkNodeTemperature owns its observation gaps.
+	m.evaluateUnifiedMetrics(input, thresholds, nil, append(released, "temperature")...) // checkNodeTemperature owns its observation gaps.
 
 	// CPU temperature stays with the node even when a host agent runs on it:
 	// CheckHost has no CPU temperature metric, and the node poll already

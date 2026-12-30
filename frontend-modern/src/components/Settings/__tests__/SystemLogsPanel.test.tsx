@@ -81,7 +81,7 @@ describe('SystemLogsPanel architecture', () => {
     render(() => <SystemLogsPanel />);
 
     expect(screen.getByRole('combobox', { name: 'Server Log Level:' })).toHaveAccessibleDescription(
-      /whole Pulse server.*private guest names and paths/,
+      /private guest names and paths.*whole Pulse server/,
     );
     for (const name of ['Pause Stream', 'Clear Log Output']) {
       const control = screen.getByRole('button', { name });

@@ -105,6 +105,8 @@ func GetWebhookTemplates() []WebhookTemplate {
 			Method:             "POST",
 			Headers:            map[string]string{"Content-Type": "application/json"},
 			PayloadTemplate: `{
+				"unfurl_links": false,
+				"unfurl_media": false,
 				"text": "{{if .Mention}}{{.Mention | slackMention | jsonString}} {{end}}{{.Reason | reasonPrefix}}Pulse Alert: {{.Level | title | jsonString}} - {{.ResourceName | slackText | jsonString}}",
 				"blocks": [
 					{{if .Mention}}{
@@ -152,6 +154,8 @@ func GetWebhookTemplates() []WebhookTemplate {
 				]
 			}`,
 			ResolvedPayloadTemplate: `{
+				"unfurl_links": false,
+				"unfurl_media": false,
 				"text": "{{if .Mention}}{{.Mention | slackMention | jsonString}} {{end}}{{if .NotRecovered}}Closed{{else}}Resolved{{end}}: {{if and .NotRecovered (le .AlertCount 1)}}{{.ResourceName | slackText | jsonString}}. {{end}}{{.Message | slackText | jsonString}}",
 				"blocks": [
 					{{if .Mention}}{

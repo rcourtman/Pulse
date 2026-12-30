@@ -200,11 +200,12 @@ func TestPatrolAutopilotRequiresHumanActorAndHonestOutcomeLimits(t *testing.T) {
 	if _, _, err := IssuePatrolAutopilotAcknowledgement(nil, "ack-token-0001", tokenActor, policy); PatrolAutopilotErrorCode(err) != PatrolAutopilotStatusUserRequired {
 		t.Fatalf("token acknowledgement error=%v code=%q", err, PatrolAutopilotErrorCode(err))
 	}
-	limits := CurrentPatrolAutopilotAcceptedLimits()
+	contract, _ := PatrolAutopilotContractForVersion(policy.CurrentVersion)
+	limits := contract.AcceptedLimits
 	if !limits.VerificationReconciledWhenSupported || !limits.EvidenceClassDisclosed || !limits.InconclusiveOutcomeAllowed || !limits.ExecutionSuccessIsNotOutcomeTruth {
 		t.Fatalf("accepted limits overstate or omit outcome truth: %#v", limits)
 	}
-	for _, scope := range CurrentPatrolAutopilotAcceptedScope() {
+	for _, scope := range contract.AcceptedScope {
 		if scope == "verified_outcomes" {
 			t.Fatal("accepted scope must not promise universal verified outcomes")
 		}

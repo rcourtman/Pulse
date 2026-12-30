@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationsAPI, type Webhook } from '@/api/notifications';
 import { setOrgID } from '@/utils/apiClient';
+import { notificationStore } from '@/stores/notifications';
 import { useAlertWebhookDestinationsState } from '@/features/alerts/useAlertWebhookDestinationsState';
 import { WebhookConfig } from './WebhookConfig';
 
@@ -134,11 +135,14 @@ describe('acknowledged webhook list mutations', () => {
       { expectedOrgID: 'default', retry: false },
     );
     expect(owner.webhooks()).toEqual([{ ...webhook, enabled: false }, secondWebhook, unchanged]);
+    expect(notificationStore.success).not.toHaveBeenCalled();
     expectListLocked();
 
     second.resolve({ ...secondWebhook, enabled: false });
     await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
     expect(owner.webhooks().every((entry) => !entry.enabled)).toBe(true);
+    expect(screen.getByText('0 of 3 webhooks enabled')).toHaveAttribute('aria-live', 'polite');
+    expect(notificationStore.success).not.toHaveBeenCalled();
     expect(NotificationsAPI.updateWebhook).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('button', { name: 'Enable All' })).toBeEnabled();
   });
@@ -195,7 +199,11 @@ describe('acknowledged webhook list mutations', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Some destinations may already have changed',
     );
+    expect(screen.getByRole('alert')).toHaveTextContent('Stopped at Second destination.');
     expect(screen.getByRole('alert')).not.toHaveTextContent('Synthetic receiver detail');
+    expect(notificationStore.success).not.toHaveBeenCalled();
+    expect(notificationStore.error).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').closest('[data-webhook-id]')).toBeNull();
     expect(owner.webhooks()).toEqual([{ ...webhook, enabled: false }, secondWebhook, thirdWebhook]);
     expect(NotificationsAPI.updateWebhook).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
@@ -251,6 +259,11 @@ describe('acknowledged webhook list mutations', () => {
     expect(owner.webhooks()).toEqual([webhook]);
     expect(NotificationsAPI.deleteWebhook).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('alert')).toHaveTextContent('Check the configured destinations');
+    expect(screen.getByRole('alert').closest('[data-webhook-id]')).toHaveAttribute(
+      'data-webhook-id',
+      webhook.id,
+    );
+    expect(notificationStore.error).not.toHaveBeenCalled();
 
     const retry = deferred<{ success: boolean }>();
     vi.mocked(NotificationsAPI.deleteWebhook).mockReturnValueOnce(retry.promise);
@@ -261,6 +274,7 @@ describe('acknowledged webhook list mutations', () => {
     retry.resolve({ success: true });
     await waitFor(() => expect(owner.webhooks()).toEqual([]));
     expect(NotificationsAPI.deleteWebhook).toHaveBeenCalledTimes(2);
+    expect(notificationStore.success).toHaveBeenCalledTimes(1);
   });
 
   it('does not treat an unaccepted deletion response as an acknowledged removal', async () => {
@@ -269,5 +283,165 @@ describe('acknowledged webhook list mutations', () => {
     expect(await owner.deleteWebhook(webhook.id)).toBe(false);
     expect(owner.webhooks()).toEqual([webhook]);
     expect(NotificationsAPI.deleteWebhook).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('webhook form entry and exit', () => {
+  const template = (service: string, name: string) => ({
+    service,
+    name,
+    label: service,
+    urlPattern: '',
+    method: 'POST',
+    headers: { 'Content-Type': service === 'ntfy' ? 'text/plain' : 'application/json' },
+    payloadTemplate: '',
+    instructions: '',
+  });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    setOrgID('default');
+    vi.mocked(NotificationsAPI.getWebhookTemplates).mockResolvedValue([
+      template('discord', 'Discord Webhook'),
+      template('ntfy', 'ntfy.sh'),
+    ]);
+  });
+  afterEach(cleanup);
+
+  it('renames an untouched destination with the service but keeps a typed name', async () => {
+    mount([]);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
+    const pick = async (service: RegExp) => {
+      if (!screen.queryAllByRole('button', { pressed: true }).length) {
+        const toggle = screen.queryByRole('button', { expanded: false });
+        if (toggle) fireEvent.click(toggle);
+      }
+      const options = await screen.findAllByRole('button', { name: service });
+      fireEvent.click(options.find((option) => option.hasAttribute('aria-pressed'))!);
+    };
+    await pick(/^discord/);
+    expect(screen.getByLabelText('Name')).toHaveValue('Discord Webhook');
+    await pick(/^ntfy/);
+    expect(screen.getByLabelText('Name')).toHaveValue('ntfy.sh');
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'My phone' } });
+    await pick(/^discord/);
+    expect(screen.getByLabelText('Name')).toHaveValue('My phone');
+  });
+
+  it('restores the service content type when saved values are cleared', async () => {
+    mount([
+      {
+        ...webhook,
+        service: 'ntfy',
+        headers: { Authorization: '***REDACTED***', 'Content-Type': '***REDACTED***' },
+      },
+    ]);
+    await Promise.resolve();
+    fireEvent.click(screen.getByRole('button', { name: /^Edit/ }));
+    fireEvent.input(screen.getByLabelText('Webhook URL'), {
+      target: { value: 'https://moved.example.test/topic' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear saved values' }));
+    expect(screen.getByLabelText('Custom header 1 value')).toHaveValue('');
+    expect(screen.getByLabelText('Custom header 2 value')).toHaveValue('text/plain');
+  });
+
+  it('moves focus into the form and back to the webhook that opened it', async () => {
+    mount([webhook, secondWebhook]);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Second destination' }));
+    const editor = screen.getByRole('group', { name: 'Webhook configuration' });
+    expect(within(editor).getByRole('button', { expanded: false })).toHaveFocus();
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    cancel.focus();
+    fireEvent.click(cancel);
+    expect(screen.getByRole('button', { name: 'Edit Second destination' })).toHaveFocus();
+  });
+
+  it('locks every test button while one test is running', () => {
+    const noop = async () => true;
+    render(() => (
+      <WebhookConfig
+        webhooks={[webhook, secondWebhook]}
+        onAdd={noop}
+        onUpdate={noop}
+        onDelete={noop}
+        onTest={vi.fn()}
+        testing="hook-1"
+      />
+    ));
+    expect(screen.getByRole('button', { name: 'Test Second destination' })).toBeDisabled();
+  });
+  it('keeps the card mounted and restores focus after toggling a webhook', async () => {
+    const pending = deferred<Webhook>();
+    vi.mocked(NotificationsAPI.updateWebhook).mockReturnValueOnce(pending.promise);
+    mount([webhook, secondWebhook]);
+
+    const card = document.querySelector<HTMLElement>('[data-webhook-id="hook-1"]')!;
+    const toggle = screen.getByRole('button', { name: 'Enabled: First destination' });
+    toggle.focus();
+    fireEvent.click(toggle);
+    expectListLocked();
+
+    pending.resolve({ ...webhook, enabled: false });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Disabled: First destination' })).toBeEnabled(),
+    );
+
+    const updatedToggle = screen.getByRole('button', { name: 'Disabled: First destination' });
+    expect(document.querySelector('[data-webhook-id="hook-1"]')).toBe(card);
+    expect(updatedToggle).toBe(toggle);
+    expect(updatedToggle).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => expect(document.activeElement).toBe(updatedToggle));
+  });
+
+  it('moves focus into delete confirmation, closes on Escape or Cancel, and wraps long names', async () => {
+    const longHook = {
+      ...webhook,
+      name: 'prod_proxmox_eu_west_primary_pagerduty_critical_alerts_webhook',
+      tagFilter: ['region:eu-west-production-primary-cluster'],
+    };
+    mount([longHook]);
+
+    expect(screen.getByRole('button', { name: 'Enable All' })).toHaveClass(
+      'disabled:cursor-not-allowed',
+      'disabled:opacity-50',
+    );
+    expect(screen.getByText(longHook.name)).toHaveClass('min-w-0', '[overflow-wrap:anywhere]');
+    expect(screen.getByText(longHook.tagFilter[0])).toHaveClass(
+      'max-w-full',
+      '[overflow-wrap:anywhere]',
+    );
+
+    const deleteButton = screen.getByRole('button', { name: `Delete ${longHook.name}` });
+    deleteButton.focus();
+    fireEvent.click(deleteButton);
+
+    const cancelButton = screen.getByRole('button', { name: `Cancel delete ${longHook.name}` });
+    const confirmGroup = screen.getByRole('group', { name: `Delete "${longHook.name}"?` });
+    expect(within(confirmGroup).getByText(`Delete "${longHook.name}"?`)).toHaveClass(
+      'min-w-0',
+      '[overflow-wrap:anywhere]',
+    );
+    await waitFor(() => expect(document.activeElement).toBe(cancelButton));
+
+    fireEvent.keyDown(confirmGroup, { key: 'Escape' });
+    expect(
+      screen.queryByRole('group', { name: `Delete "${longHook.name}"?` }),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: `Delete ${longHook.name}` }),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: `Delete ${longHook.name}` }));
+    const cancelAgain = screen.getByRole('button', { name: `Cancel delete ${longHook.name}` });
+    await waitFor(() => expect(document.activeElement).toBe(cancelAgain));
+    fireEvent.click(cancelAgain);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: `Delete ${longHook.name}` }),
+      ),
+    );
   });
 });

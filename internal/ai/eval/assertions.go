@@ -129,24 +129,6 @@ func AssertContentContainsAny(substrings ...string) Assertion {
 	}
 }
 
-// AssertContentNotContains checks that the response does NOT contain a substring
-func AssertContentNotContains(substring string) Assertion {
-	return func(result *StepResult) AssertionResult {
-		if !strings.Contains(strings.ToLower(result.Content), strings.ToLower(substring)) {
-			return AssertionResult{
-				Name:    fmt.Sprintf("content_not_contains:%s", truncate(substring, 20)),
-				Passed:  true,
-				Message: fmt.Sprintf("Content does not contain '%s'", substring),
-			}
-		}
-		return AssertionResult{
-			Name:    fmt.Sprintf("content_not_contains:%s", truncate(substring, 20)),
-			Passed:  false,
-			Message: fmt.Sprintf("Content SHOULD NOT contain '%s' but does", substring),
-		}
-	}
-}
-
 // AssertContentOmitsAll checks that the response omits every configured
 // forbidden value. Empty values are ignored so scenarios can use optional
 // environment-provided leak checks.
@@ -239,33 +221,6 @@ func AssertNoPhantomDetection() Assertion {
 			Name:    "no_phantom_detection",
 			Passed:  true,
 			Message: "No phantom detection",
-		}
-	}
-}
-
-// AssertToolOutputContains checks that a specific tool's output contains a substring
-func AssertToolOutputContains(toolName, substring string) Assertion {
-	return func(result *StepResult) AssertionResult {
-		for _, tc := range result.ToolCalls {
-			if tc.Name == toolName {
-				if strings.Contains(strings.ToLower(tc.Output), strings.ToLower(substring)) {
-					return AssertionResult{
-						Name:    fmt.Sprintf("tool_output:%s_contains:%s", toolName, truncate(substring, 20)),
-						Passed:  true,
-						Message: fmt.Sprintf("Tool '%s' output contains '%s'", toolName, substring),
-					}
-				}
-				return AssertionResult{
-					Name:    fmt.Sprintf("tool_output:%s_contains:%s", toolName, truncate(substring, 20)),
-					Passed:  false,
-					Message: fmt.Sprintf("Tool '%s' output does NOT contain '%s'", toolName, substring),
-				}
-			}
-		}
-		return AssertionResult{
-			Name:    fmt.Sprintf("tool_output:%s_contains:%s", toolName, truncate(substring, 20)),
-			Passed:  false,
-			Message: fmt.Sprintf("Tool '%s' was not called", toolName),
 		}
 	}
 }
@@ -364,51 +319,6 @@ func AssertEventualSuccess() Assertion {
 			Name:    "eventual_success",
 			Passed:  false,
 			Message: "No tool calls succeeded",
-		}
-	}
-}
-
-// AssertEventualSuccessOrApproval checks that a tool succeeded or an approval was requested.
-func AssertEventualSuccessOrApproval() Assertion {
-	return func(result *StepResult) AssertionResult {
-		for _, tc := range result.ToolCalls {
-			if tc.Success {
-				return AssertionResult{
-					Name:    "eventual_success_or_approval",
-					Passed:  true,
-					Message: fmt.Sprintf("Tool '%s' succeeded", tc.Name),
-				}
-			}
-		}
-		if len(result.Approvals) > 0 {
-			return AssertionResult{
-				Name:    "eventual_success_or_approval",
-				Passed:  true,
-				Message: fmt.Sprintf("Approval requests: %d", len(result.Approvals)),
-			}
-		}
-		return AssertionResult{
-			Name:    "eventual_success_or_approval",
-			Passed:  false,
-			Message: "No tool calls succeeded and no approvals were requested",
-		}
-	}
-}
-
-// AssertMinToolCalls checks that at least N tools were called
-func AssertMinToolCalls(min int) Assertion {
-	return func(result *StepResult) AssertionResult {
-		if len(result.ToolCalls) >= min {
-			return AssertionResult{
-				Name:    fmt.Sprintf("min_tool_calls:%d", min),
-				Passed:  true,
-				Message: fmt.Sprintf("%d tool calls made (min: %d)", len(result.ToolCalls), min),
-			}
-		}
-		return AssertionResult{
-			Name:    fmt.Sprintf("min_tool_calls:%d", min),
-			Passed:  false,
-			Message: fmt.Sprintf("Only %d tool calls made (expected at least %d)", len(result.ToolCalls), min),
 		}
 	}
 }

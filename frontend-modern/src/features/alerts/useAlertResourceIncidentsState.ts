@@ -1,10 +1,10 @@
 import { createSignal, onCleanup } from 'solid-js';
 
 import { AlertsAPI } from '@/api/alerts';
-import { notificationStore } from '@/stores/notifications';
 import type { Incident } from '@/types/api';
+import { ALERT_RESOURCE_INCIDENT_LOAD_FAILURE } from '@/utils/alertIncidentPresentation';
+import { getOrgID } from '@/utils/apiClient';
 import { logger } from '@/utils/logger';
-import { getAlertResourceIncidentLoadFailure } from '@/utils/alertIncidentPresentation';
 
 import { INCIDENT_EVENT_TYPES } from './types';
 
@@ -44,19 +44,22 @@ export function useAlertResourceIncidentsState() {
     if (!resourceId || disposed) return;
 
     const request = Symbol(resourceId);
+    const org = getOrgID() || 'default';
     requests.set(resourceId, request);
-    const ownsRequest = () => !disposed && requests.get(resourceId) === request;
+    const ownsRequest = () =>
+      !disposed && requests.get(resourceId) === request && (getOrgID() || 'default') === org;
     setResourceIncidentLoading((prev) => ({ ...prev, [resourceId]: true }));
     setResourceIncidentError((prev) => ({ ...prev, [resourceId]: false }));
     try {
-      const incidents = await AlertsAPI.getIncidentsForResource(resourceId, limit);
+      const incidents = await AlertsAPI.getIncidentsForResource(resourceId, limit, {
+        expectedOrgID: org,
+      });
       if (!ownsRequest()) return;
       setResourceIncidents((prev) => ({ ...prev, [resourceId]: incidents }));
     } catch (error) {
       if (!ownsRequest()) return;
       setResourceIncidentError((prev) => ({ ...prev, [resourceId]: true }));
-      logger.error(getAlertResourceIncidentLoadFailure(), error);
-      notificationStore.error(getAlertResourceIncidentLoadFailure());
+      logger.error(ALERT_RESOURCE_INCIDENT_LOAD_FAILURE, error);
     } finally {
       if (ownsRequest()) {
         requests.delete(resourceId);

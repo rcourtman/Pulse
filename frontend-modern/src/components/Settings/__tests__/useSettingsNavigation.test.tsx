@@ -1,14 +1,29 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import {
+  buildSettingsPanelRegistryContext,
+  type UseSettingsPanelRegistryParams,
+} from '../settingsPanelRegistryContext';
+import { getPlanTask } from '../selfHostedBillingPresentation';
 import { useSettingsNavigation } from '../useSettingsNavigation';
 
 const presentationPolicyIsReadOnlyMock = vi.hoisted(() => vi.fn(() => false));
 const sessionPresentationPolicyResolvedMock = vi.hoisted(() => vi.fn(() => true));
+const featureAvailableMock = vi.hoisted(() => vi.fn(() => false));
 const navigateSpy = vi.hoisted(() => vi.fn());
 
 vi.mock('@/stores/sessionPresentationPolicy', () => ({
   presentationPolicyIsReadOnly: () => presentationPolicyIsReadOnlyMock(),
   sessionPresentationPolicyResolved: () => sessionPresentationPolicyResolvedMock(),
+}));
+
+vi.mock('@/utils/featureReleases', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/featureReleases')>()),
+  isFeatureAvailable: featureAvailableMock,
+}));
+vi.mock('../AISetupPanel', () => ({ AISetupPanel: () => <div>AI setup</div> }));
+vi.mock('../AgentIntegrationsPanel', () => ({
+  AgentIntegrationsPanel: () => <div>MCP setup</div>,
 }));
 
 function renderHarness(pathname = '/settings', search = '', hash = '') {
@@ -34,6 +49,23 @@ function renderHarness(pathname = '/settings', search = '', hash = '') {
   });
 }
 
+describe('External agents page', () => {
+  afterEach(cleanup);
+
+  it.each([true, false])('shows AI setup only where it is available (%s)', (available) => {
+    featureAvailableMock.mockReturnValue(available);
+    const { systemAiAgentsPanel: Panel } = buildSettingsPanelRegistryContext({
+      securityStatus: () => null,
+      systemPanels: {},
+    } as unknown as UseSettingsPanelRegistryParams);
+    render(() => <Panel />);
+
+    expect(screen.queryByText('AI setup') !== null).toBe(available);
+    expect(screen.getByText('MCP setup')).toBeInTheDocument();
+    featureAvailableMock.mockReturnValue(false);
+  });
+});
+
 describe('useSettingsNavigation', () => {
   afterEach(() => {
     cleanup();
@@ -42,6 +74,20 @@ describe('useSettingsNavigation', () => {
     sessionPresentationPolicyResolvedMock.mockReset();
     presentationPolicyIsReadOnlyMock.mockReturnValue(false);
     sessionPresentationPolicyResolvedMock.mockReturnValue(true);
+  });
+
+  it.each([
+    { task: 'roles', tab: 'security-roles' },
+    { task: 'users', tab: 'security-users' },
+    { task: 'audit', tab: 'security-audit' },
+    { task: 'webhooks', tab: 'security-webhooks' },
+    { task: 'profiles', tab: 'infrastructure-systems' },
+  ] as const)('returns from Plans to the $task panel', ({ task, tab }) => {
+    const { pathname, search, hash } = new URL(getPlanTask(task).href, window.location.origin);
+    renderHarness(pathname, search, hash);
+
+    expect(screen.getByTestId('active-tab')).toHaveTextContent(tab);
+    expect(navigateSpy).not.toHaveBeenCalled();
   });
 
   it('lands /settings on reporting inventory when the session is read-only', async () => {

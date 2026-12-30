@@ -194,18 +194,19 @@ func TestUnreadableLegacyKeyCannotStartNewAuthority(t *testing.T) {
 func TestMissingKeyIsNotReplacedWhileEncryptedStateExists(t *testing.T) {
 	t.Setenv("PULSE_LEGACY_KEY_PATH", filepath.Join(t.TempDir(), "absent-key"))
 	for name, wantRefusal := range map[string]bool{
-		"truenas.enc":              true,
-		"vmware.enc":               true,
-		"availability_targets.enc": true,
-		"apprise.enc":              true,
-		"deadman.enc":              true,
-		"ai.enc":                   true,
-		"nodes.enc.backup":         true,
-		"license.enc":              false, // sealed with the licence's own key
-		"activation.enc":           false,
-		"ai_patrol_apps.enc":       true,
-		"relay.enc":                true,
-		"pulse-config.enc":         false, // a settings export waiting to be imported
+		"truenas.enc":                 true,
+		"vmware.enc":                  true,
+		"availability_targets.enc":    true,
+		"availability_push_state.enc": true,
+		"apprise.enc":                 true,
+		"deadman.enc":                 true,
+		"ai.enc":                      true,
+		"nodes.enc.backup":            true,
+		"license.enc":                 false, // sealed with the licence's own key
+		"activation.enc":              false,
+		"ai_patrol_apps.enc":          true,
+		"relay.enc":                   true,
+		"pulse-config.enc":            false, // a settings export waiting to be imported
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { AICostDashboard } from '../AICostDashboard';
 import { resetAIRuntimeState } from '@/stores/aiRuntimeState';
+import { eventBus } from '@/stores/events';
+import { setOrgID } from '@/utils/apiClient';
 import type { AICostSummary, AISettings } from '@/types/ai';
 
 // ---- mock function handles ----
@@ -785,11 +787,31 @@ describe('AICostDashboard', () => {
     expect(screen.getByText(/Pro-rated for 30d/)).toBeInTheDocument();
 
     // Switch to 7d: budget becomes $10 * 7/30 ≈ $2.33
-    getCostSummaryMock.mockResolvedValue(baseSummary());
+    getCostSummaryMock.mockResolvedValue(baseSummary({ days: 7, effective_days: 7 }));
     fireEvent.click(screen.getByText('7d'));
     await waitFor(() => {
       expect(screen.getByText(/Pro-rated for 7d/)).toBeInTheDocument();
     });
+  });
+
+  it('compares spend with the budget for the range on screen when a new range fails', async () => {
+    renderDashboard();
+    await waitFor(() => {
+      const budgetCard = screen.getByText('30-day budget (USD)').closest('.p-3')!;
+      expect(budgetCard.textContent).toMatch(/for 30d:.*10\.00/);
+    });
+    // $0.42 over 30 days is within $10, but above a day's $0.33.
+    getCostSummaryMock.mockRejectedValue(new Error('offline'));
+    fireEvent.click(screen.getByText('1d'));
+    expect(await screen.findByText(/Showing last loaded data/)).toBeInTheDocument();
+    expect(screen.queryByText(/is above your budget/)).not.toBeInTheDocument();
+    expect(screen.getByText('over 30 days')).toBeInTheDocument();
+  });
+
+  it('says one day, not one days', async () => {
+    getCostSummaryMock.mockResolvedValue(baseSummary({ days: 1, effective_days: 1 }));
+    renderDashboard();
+    expect(await screen.findByText('over 1 day')).toBeInTheDocument();
   });
 
   // ---- budget with zero/negative/NaN values ----
@@ -825,5 +847,182 @@ describe('AICostDashboard', () => {
     });
     const budgetCard = screen.getByText('30-day budget (USD)').closest('.p-3')!;
     expect(budgetCard.textContent).toContain('—');
+  });
+
+  it('pro-rates and checks budget against effective_days when retention truncates the range', async () => {
+    getCostSummaryMock.mockResolvedValue(
+      baseSummary({
+        days: 90,
+        retention_days: 30,
+        effective_days: 30,
+        truncated: true,
+        totals: {
+          provider: '',
+          model: '',
+          input_tokens: 500000,
+          output_tokens: 100000,
+          total_tokens: 600000,
+          estimated_usd: 15,
+          pricing_known: true,
+        },
+      }),
+    );
+    renderDashboard();
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/is above your budget.*10\.00/);
+    });
+    const budgetCard = screen.getByText('30-day budget (USD)').closest('.p-3')!;
+    expect(budgetCard.textContent).toMatch(/Pro-rated for 30d:.*10\.00/);
+    expect(budgetCard.textContent).not.toMatch(/Pro-rated for 90d/);
+  });
+
+  it('warns when estimated spend has exactly reached the budget', async () => {
+    getCostSummaryMock.mockResolvedValue(
+      baseSummary({
+        totals: {
+          provider: '',
+          model: '',
+          input_tokens: 500000,
+          output_tokens: 100000,
+          total_tokens: 600000,
+          estimated_usd: 10,
+          pricing_known: true,
+        },
+      }),
+    );
+    renderDashboard();
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /Estimated spend.*10\.00.*has reached your budget.*10\.00/,
+      );
+    });
+  });
+
+  it('uses singular grammar and unavailable wording when all models lack pricing', async () => {
+    getCostSummaryMock.mockResolvedValue(
+      baseSummary({
+        provider_models: [
+          {
+            provider: 'gemini',
+            model: 'gemini-custom',
+            input_tokens: 50000,
+            output_tokens: 10000,
+            total_tokens: 60000,
+            pricing_known: false,
+          },
+        ],
+        totals: {
+          provider: '',
+          model: '',
+          input_tokens: 50000,
+          output_tokens: 10000,
+          total_tokens: 60000,
+          pricing_known: false,
+        },
+      }),
+    );
+    renderDashboard();
+    const note = await screen.findByText(
+      /Estimated spend is unavailable — 1 model has unknown pricing\./,
+    );
+    expect(note.getAttribute('title')).toContain('Gemini/gemini-custom');
+  });
+
+  it('offers Retry on initial load failure and recovers', async () => {
+    getCostSummaryMock
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce(baseSummary());
+    renderDashboard();
+    expect(await screen.findByText('Network error')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Estimated spend')).toBeInTheDocument();
+  });
+
+  it('prevents duplicate concurrent history resets while a reset is in flight', async () => {
+    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
+    let resolveReset: (v: { ok: boolean }) => void;
+    resetCostHistoryMock.mockReturnValue(
+      new Promise<{ ok: boolean }>((resolve) => {
+        resolveReset = resolve;
+      }),
+    );
+    renderDashboard();
+    await waitFor(() => expect(screen.getByText('Estimated spend')).toBeInTheDocument());
+
+    const resetButton = screen.getByRole('button', { name: 'Reset usage history' });
+    fireEvent.click(resetButton);
+    fireEvent.click(resetButton);
+    expect(resetCostHistoryMock).toHaveBeenCalledTimes(1);
+    expect(resetButton).toBeDisabled();
+
+    resolveReset!({ ok: true });
+    await waitFor(() => expect(notificationSuccessMock).toHaveBeenCalledTimes(1));
+  });
+
+  it('clears stale spend and reloads summary and budget on org switch', async () => {
+    setOrgID('org-a');
+    getCostSummaryMock.mockResolvedValueOnce(
+      baseSummary({
+        provider_models: [
+          {
+            provider: 'anthropic',
+            model: 'org-a-model',
+            input_tokens: 1000,
+            output_tokens: 500,
+            total_tokens: 1500,
+            estimated_usd: 1.25,
+            pricing_known: true,
+          },
+        ],
+        totals: {
+          provider: '',
+          model: '',
+          input_tokens: 1000,
+          output_tokens: 500,
+          total_tokens: 1500,
+          estimated_usd: 1.25,
+          pricing_known: true,
+        },
+      }),
+    );
+    getSettingsMock.mockResolvedValueOnce(baseSettings({ cost_budget_usd_30d: 10 }));
+
+    renderDashboard();
+    expect(await screen.findByText('org-a-model')).toBeInTheDocument();
+
+    getCostSummaryMock.mockResolvedValueOnce(
+      baseSummary({
+        provider_models: [
+          {
+            provider: 'gemini',
+            model: 'org-b-model',
+            input_tokens: 2000,
+            output_tokens: 1000,
+            total_tokens: 3000,
+            estimated_usd: 2.5,
+            pricing_known: true,
+          },
+        ],
+        totals: {
+          provider: '',
+          model: '',
+          input_tokens: 2000,
+          output_tokens: 1000,
+          total_tokens: 3000,
+          estimated_usd: 2.5,
+          pricing_known: true,
+        },
+      }),
+    );
+    getSettingsMock.mockResolvedValueOnce(baseSettings({ cost_budget_usd_30d: 40 }));
+
+    setOrgID('org-b');
+    eventBus.emit('org_switched', 'org-b');
+
+    expect(await screen.findByText('org-b-model')).toBeInTheDocument();
+    expect(screen.queryByText('org-a-model')).not.toBeInTheDocument();
+    const budgetCard = screen.getByText('30-day budget (USD)').closest('.p-3')!;
+    expect(budgetCard.textContent).toMatch(/40\.00/);
+    setOrgID('default');
   });
 });

@@ -23,7 +23,6 @@ const (
 
 	maxHostedOrganizationIDLength = 64
 	maxHostedSignupEmailLength    = 254
-	maxHostedSignupPasswordLength = 1024
 )
 
 type ProvisionStatus string
@@ -57,12 +56,6 @@ type Provisioner struct {
 	newOrgID     func() string
 	newUserID    func() (string, error)
 	now          func() time.Time
-}
-
-type ProvisionRequest struct {
-	Email    string
-	Password string
-	OrgName  string
 }
 
 type HostedSignupRequest struct {
@@ -107,11 +100,6 @@ func IsValidationError(err error) bool {
 	return errors.As(err, &target)
 }
 
-func IsSystemError(err error) bool {
-	var target *SystemError
-	return errors.As(err, &target)
-}
-
 func NewProvisioner(persistence OrgPersistence, authProvider AuthProvider) *Provisioner {
 	return &Provisioner{
 		persistence:  persistence,
@@ -120,29 +108,6 @@ func NewProvisioner(persistence OrgPersistence, authProvider AuthProvider) *Prov
 		newUserID:    registry.GenerateUserID,
 		now:          time.Now,
 	}
-}
-
-func (p *Provisioner) ProvisionTenant(ctx context.Context, req ProvisionRequest) (*ProvisionResult, error) {
-	if err := p.ensureReady(); err != nil {
-		return nil, err
-	}
-
-	req = normalizeProvisionRequest(req)
-	if err := validateProvisionRequest(req); err != nil {
-		return nil, err
-	}
-	if err := contextErr(ctx); err != nil {
-		return nil, err
-	}
-
-	if existing, err := p.findExistingOrganizationByOwnerEmail(req.Email); err != nil {
-		return nil, err
-	} else if existing != nil {
-		return existing, nil
-	}
-
-	orgID := p.newOrgID()
-	return p.createOrganization(ctx, orgID, req.Email, req.OrgName)
 }
 
 func (p *Provisioner) ProvisionHostedSignup(ctx context.Context, req HostedSignupRequest) (*ProvisionResult, error) {
@@ -510,22 +475,6 @@ func isSafeTenantDataDir(dataDir, orgID string) bool {
 	return true
 }
 
-func validateProvisionRequest(req ProvisionRequest) error {
-	if err := validateHostedSignupRequest(HostedSignupRequest{
-		Email:   req.Email,
-		OrgName: req.OrgName,
-	}); err != nil {
-		return err
-	}
-	if len(req.Password) < 8 {
-		return &ValidationError{Field: "password", Message: "password must be at least 8 characters"}
-	}
-	if len(req.Password) > maxHostedSignupPasswordLength {
-		return &ValidationError{Field: "password", Message: "password exceeds maximum length"}
-	}
-	return nil
-}
-
 func validateHostedSignupRequest(req HostedSignupRequest) error {
 	if !isValidSignupEmail(req.Email) {
 		return &ValidationError{Field: "email", Message: "invalid email format"}
@@ -534,12 +483,6 @@ func validateHostedSignupRequest(req HostedSignupRequest) error {
 		return &ValidationError{Field: "org_name", Message: "invalid organization name"}
 	}
 	return nil
-}
-
-func normalizeProvisionRequest(req ProvisionRequest) ProvisionRequest {
-	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
-	req.OrgName = strings.TrimSpace(req.OrgName)
-	return req
 }
 
 func normalizeHostedSignupRequest(req HostedSignupRequest) HostedSignupRequest {

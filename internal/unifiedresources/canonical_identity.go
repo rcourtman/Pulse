@@ -195,20 +195,6 @@ func canonicalProxmoxNodePrimaryID(resource *Resource) string {
 	return "node:" + sourceID
 }
 
-func canonicalAliases(resource *Resource, primaryID, platformID, hostname string) []string {
-	var small [24]string
-	n, heap := canonicalAliasesCore(&small, resource, primaryID, platformID, hostname)
-	if heap != nil {
-		return heap
-	}
-	if n == 0 {
-		return emptyCanonicalStrings
-	}
-	out := make([]string, n)
-	copy(out, small[:n])
-	return out
-}
-
 func canonicalAliasesCore(small *[24]string, resource *Resource, primaryID, platformID, hostname string) (int, []string) {
 	// Every resource offers about two dozen optional alias candidates.
 	// uniqueTrimmedCore writes deduplicated survivors into small (stack-backed),

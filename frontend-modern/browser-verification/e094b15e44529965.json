@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "9be87008758616fccb138484bafe2969e21cf39a",
+  "verified_at": "2026-12-27T21:13:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts",
+    "frontend-modern/src/features/softwareUpdates/model.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "b48880de31ead4056a543ca7e03bd1dcc675d6a25a09883ff23401de180158b8",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "e8d30ae8e6f0778d2e6bf159f37ac62894416dc18201e6ee2384c1455b8aaf45"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/schedule",
+    "/alerts/notifications",
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Backup alerts drafted on with a count of 120 in the unsaved changes bar, drafted off without a count, discarded, and saved with 120 alerts raised",
+    "Notifications and Schedule after loading, without an unsaved changes bar",
+    "A container whose Proxmox node agent runs under another service name, put into the API reply"
+  ],
+  "interactions": [
+    "Switched backup alerts on and off in Recovery, saved and discarded the draft",
+    "Switched quiet hours on and discarded the draft",
+    "Opened the skipped container and read its details",
+    "Checked desktop and narrow pages for horizontal overflow and script errors"
+  ]
+}

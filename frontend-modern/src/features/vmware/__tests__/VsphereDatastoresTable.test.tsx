@@ -8,9 +8,19 @@ vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
 }));
 
 vi.mock('@/components/Workloads/StackedDiskBar', () => ({
-  StackedDiskBar: () => <div data-testid="stacked-disk-bar" />,
+  StackedDiskBar: (props: { thresholds?: { warning: number; critical: number } | null }) => (
+    <div
+      data-testid="stacked-disk-bar"
+      data-warning={props.thresholds?.warning}
+      data-critical={props.thresholds?.critical}
+    />
+  ),
 }));
 
+import { AlertsAPI } from '@/api/alerts';
+import { useAlertsActivation } from '@/stores/alertsActivation';
+import { eventBus } from '@/stores/events';
+import type { AlertConfig } from '@/types/alerts';
 import { VsphereDatastoresTable } from '@/features/vmware/VsphereDatastoresTable';
 import type { Resource } from '@/types/resource';
 
@@ -613,5 +623,52 @@ describe('VsphereDatastoresTable', () => {
     expect(screen.getByTestId('vsphere-datastores-collection-banner-detail')).not.toHaveTextContent(
       '47m',
     );
+  });
+
+  it('passes vSphere datastore usage defaults and per-datastore overrides to StackedDiskBar', async () => {
+    vi.spyOn(AlertsAPI, 'getConfig').mockResolvedValue({
+      enabled: true,
+      activationState: 'active',
+      hysteresisMargin: 5,
+      vmwareDefaults: { usage: { trigger: 85, clear: 80 } },
+      overrides: {
+        'ds-archive': { usage: { trigger: 95, clear: 90 } },
+        'ds-nvme': { usage: { trigger: 70, clear: 65 } },
+      },
+    } as unknown as AlertConfig);
+    await useAlertsActivation().refreshConfig();
+
+    const rows = [
+      makeDatastore({ id: 'ds-archive', disk: { current: 88, used: 880, total: 1000 } }),
+      makeDatastore({ id: 'ds-default', disk: { current: 86, used: 860, total: 1000 } }),
+      makeDatastore({ id: 'ds-nvme', disk: { current: 74, used: 740, total: 1000 } }),
+    ];
+
+    try {
+      const { container } = render(() => (
+        <VsphereDatastoresTable
+          datastores={rows}
+          scope={rows}
+          emptyIcon={<span />}
+          emptyTitle="No datastores"
+          emptyDescription="No datastores"
+          showToolbar={false}
+        />
+      ));
+
+      const barFor = (id: string) =>
+        container.querySelector(
+          `[data-vsphere-datastore-row="${id}"] [data-testid="stacked-disk-bar"]`,
+        );
+      expect(barFor('ds-archive')).toHaveAttribute('data-warning', '90');
+      expect(barFor('ds-archive')).toHaveAttribute('data-critical', '95');
+      expect(barFor('ds-default')).toHaveAttribute('data-warning', '80');
+      expect(barFor('ds-default')).toHaveAttribute('data-critical', '85');
+      expect(barFor('ds-nvme')).toHaveAttribute('data-warning', '65');
+      expect(barFor('ds-nvme')).toHaveAttribute('data-critical', '70');
+    } finally {
+      eventBus.emit('org_switched', 'reset');
+      vi.restoreAllMocks();
+    }
   });
 });

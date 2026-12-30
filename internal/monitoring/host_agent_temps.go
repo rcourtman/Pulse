@@ -13,15 +13,6 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// getHostAgentTemperature looks for a matching host agent and converts
-// its sensor data to the Temperature model used by Proxmox nodes.
-// It first tries to match by nodeID using the LinkedNodeID field (preferred for
-// duplicate hostname scenarios), then falls back to hostname matching.
-// Returns nil if no matching host agent is found or if no temperature data is available.
-func (m *Monitor) getHostAgentTemperature(nodeName string) *models.Temperature {
-	return m.getHostAgentTemperatureForNode(models.Node{Name: nodeName})
-}
-
 func shouldSkipTemperatureSSHCollection(hostAgentTemp *models.Temperature) bool {
 	if hostAgentTemp == nil {
 		return false

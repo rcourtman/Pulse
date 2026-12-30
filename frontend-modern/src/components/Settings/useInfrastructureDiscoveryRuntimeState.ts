@@ -104,16 +104,9 @@ export const useInfrastructureDiscoveryRuntimeState = ({
     return value < 1_000_000_000_000 ? value * 1000 : value;
   };
 
-  const updateDiscoveredNodesFromServers = (
-    servers: RawDiscoveredServer[] | undefined | null,
-    options: { merge?: boolean } = {},
-  ) => {
-    const { merge = false } = options;
-
+  const updateDiscoveredNodesFromServers = (servers: RawDiscoveredServer[] | undefined | null) => {
     if (!servers || servers.length === 0) {
-      if (!merge) {
-        setDiscoveredNodes([]);
-      }
+      setDiscoveredNodes([]);
       return;
     }
 
@@ -156,19 +149,7 @@ export const useInfrastructureDiscoveryRuntimeState = ({
       })
       .filter((server): server is DiscoveredServer => server !== null);
 
-    const filtered = filterRepresentedDiscoveredServers(normalized, nodes());
-
-    if (merge) {
-      setDiscoveredNodes((previous) => {
-        const existingMap = new Map(previous.map((item) => [`${item.ip}:${item.port}`, item]));
-        filtered.forEach((server) => {
-          existingMap.set(`${server.ip}:${server.port}`, server);
-        });
-        return Array.from(existingMap.values());
-      });
-    } else {
-      setDiscoveredNodes(filtered);
-    }
+    setDiscoveredNodes(filterRepresentedDiscoveredServers(normalized, nodes()));
   };
 
   const loadDiscoveredNodes = async () => {
@@ -351,8 +332,8 @@ export const useInfrastructureDiscoveryRuntimeState = ({
       }
 
       if (enabled) {
+        notificationStore.success('Discovery enabled. Scanning now.', 2000);
         await triggerDiscoveryScan({ quiet: true });
-        notificationStore.success('Discovery enabled — scanning network...', 2000);
       } else {
         notificationStore.info('Discovery disabled', 2000);
         setDiscoveryScanStatus((previous) => ({
@@ -419,10 +400,10 @@ export const useInfrastructureDiscoveryRuntimeState = ({
       setLastCustomSubnet(normalizedValue);
       applySavedDiscoverySubnet(normalizedValue);
       if (discoveryEnabled()) {
+        notificationStore.success('Discovery subnets saved. Scanning now.', 2000);
         await triggerDiscoveryScan({ quiet: true });
-        notificationStore.success('Discovery subnet updated — scanning network...', 2000);
       } else {
-        notificationStore.success('Discovery subnet saved', 2000);
+        notificationStore.success('Discovery subnets saved', 2000);
       }
       return true;
     } catch (error) {
@@ -488,65 +469,10 @@ export const useInfrastructureDiscoveryRuntimeState = ({
   };
 
   onMount(() => {
-    const unsubscribeDiscovery = eventBus.on('discovery_updated', (data) => {
-      if (!data) {
-        updateDiscoveredNodesFromServers([]);
-        setDiscoveryScanStatus((previous) => ({
-          ...previous,
-          scanning: false,
-        }));
-        return;
-      }
-
-      if (Array.isArray(data.servers)) {
-        updateDiscoveredNodesFromServers(data.servers as RawDiscoveredServer[], {
-          merge: !!data.immediate,
-        });
-        setDiscoveryScanStatus((previous) => ({
-          ...previous,
-          scanning: data.scanning ?? previous.scanning,
-          lastResultAt: data.timestamp ?? getServerNow(),
-          errors: Array.isArray(data.errors) && data.errors.length > 0 ? data.errors : undefined,
-        }));
-      } else if (!data.immediate) {
-        updateDiscoveredNodesFromServers([]);
-        setDiscoveryScanStatus((previous) => ({
-          ...previous,
-          scanning: data.scanning ?? previous.scanning,
-          lastResultAt: data.timestamp ?? previous.lastResultAt,
-          errors: Array.isArray(data.errors) && data.errors.length > 0 ? data.errors : undefined,
-        }));
-      } else {
-        setDiscoveryScanStatus((previous) => ({
-          ...previous,
-          scanning: data.scanning ?? previous.scanning,
-          errors: Array.isArray(data.errors) && data.errors.length > 0 ? data.errors : undefined,
-        }));
-      }
-    });
-
-    const unsubscribeDiscoveryStatus = eventBus.on('discovery_status', (data) => {
-      if (!data) {
-        setDiscoveryScanStatus((previous) => ({
-          ...previous,
-          scanning: false,
-        }));
-        return;
-      }
-
-      setDiscoveryScanStatus((previous) => ({
-        ...previous,
-        scanning: !!data.scanning,
-        subnet: data.subnet || previous.subnet,
-        lastScanStartedAt: data.scanning
-          ? (data.timestamp ?? getServerNow())
-          : previous.lastScanStartedAt,
-        lastResultAt: !data.scanning && data.timestamp ? data.timestamp : previous.lastResultAt,
-      }));
-
-      if (typeof data.subnet === 'string' && data.subnet !== discoverySubnet()) {
-        applySavedDiscoverySubnet(data.subnet);
-      }
+    // The live update carries no scan details, because it also reaches people
+    // who may not see them. Ask for the result as this person.
+    const unsubscribeDiscovery = eventBus.on('discovery_updated', () => {
+      void loadDiscoveredNodes();
     });
 
     let discoveryInterval: ReturnType<typeof setInterval> | undefined;
@@ -569,7 +495,6 @@ export const useInfrastructureDiscoveryRuntimeState = ({
 
     onCleanup(() => {
       unsubscribeDiscovery();
-      unsubscribeDiscoveryStatus();
       if (discoveryInterval) {
         clearInterval(discoveryInterval);
       }

@@ -23,6 +23,16 @@ and sort the complete canonical change table while startup and ingestion wait.
 
 ## Purpose
 
+### Proxmox resource fields for absent and native states (26 December 2026)
+
+`Metrics.CPU` is nil when Proxmox gave no CPU reading. A guest share just above 1
+is full load, not a percentage. A cluster that has lost quorum is degraded even
+while every API answers. Storage carries the `free` that Proxmox reports. PMG
+nodes carry their real state, uptime and load; the cluster role is not a state,
+and a queue that was not read is reported as such, not as empty. Replication
+placeholders (`next_sync` of 0 or 1) are not dates, and a job with a `pid` is
+syncing.
+
 ### A guest halted by a fault carries a critical incident (27 December 2026)
 
 A VM that QEMU reports as `io-error`, `internal-error` or `guest-panicked` carries
@@ -35,6 +45,12 @@ carry the same reviewed source signature. Project deployment history follows
 runtime and service identity across container replacement.
 
 Docker runtime metadata includes the agent’s local live-log opt-in. The Compose application view requests the selected container from that runtime and discards log text when the selection or organization changes.
+
+### Docker and Machines notices share one block (27 December 2026)
+
+Docker and Machines overviews put their page notices in one `PlatformNoticeStack`.
+Docker's stale-host notice sits there on the overview and stays with
+`DockerHostsTable` elsewhere, so it shows once.
 
 ### Summary promises no phone it can't see (25 December 2026)
 
@@ -790,6 +806,28 @@ they are connected to, including an end that By role folds away.
 Hover and focus keep the connection arcs and peer rings visible even when
 there is no clear space for a relationship label. Adjacent Compact tiles can
 use an arc above or below the row to keep the label clear of both icons.
+A pinned inspection follows the current tile by id. Its contents and link are
+resolved again after a redraw. Removing the tile or hiding names clears the pin.
+Both layouts use the same provider relationship for search and distinguish
+direct matches from connected containers. The network drawer and both layouts
+use the same membership. A workload with no network of its own is included
+with its host without inventing an address or changing its primary network.
+Connection text uses the projected names so sharing the map cannot expose
+the original client names.
+
+A host's alert badge and drawer use the same matched active alerts. The
+drawer separates their distinct messages from other host observations. A
+repeated message shows how many alerts share it. Only a preview can shorten
+a message, so alerts with the same prefix remain distinguishable.
+Workloads are counted separately, with their unfiltered row count when a map
+filter narrows the list. Each host's category counts describe those same rows.
+By role, the machine describes all its services. Only a visible group with a
+matching Internet path shows that path after filtering.
+Only a valid last report at or before the server's
+current time supplies an offline host's last contact. The model retains the
+hardware identity of an unreachable host and withdraws live CPU, memory, GPU
+load and temperature readings until it reports again.
+
 The Map browser test checks the rendered opacity of the hovered guest and
 an unrelated mark. The unrelated mark must dim without a transition so the
 browser can open the guest without animating thousands of marks.
@@ -4584,6 +4622,12 @@ application resource-provider or WebSocket lifecycle.
 
 ## Current State
 
+### Setup keys read resources (27 December 2026)
+
+A setup key can read `/api/resources` and everything below it. It can't set
+operator state. `AI_SETUP_PATH` in `resourceLinks.ts` is an anchor on the External
+agents settings page, not a resource route.
+
 Guest identity persistence and inventory reconciliation follow the same Software updates stage. When held, preserve canonical slot lookup and avoid reading or creating guest bindings. Host projection suppresses restored APT detail on downgrade while retaining the ordinary count and check time.
 
 Software updates uses `agent.packageUpdates.aptInspectionIssue` to explain a failed development APT check in the machine row and offer local guidance on expansion. Never use a partial inventory as a count. A separate valid Proxmox report can still supply its own count. Consent, identity and connectivity take precedence over inspection guidance.
@@ -4868,6 +4912,10 @@ Show independent source problems before the package inventory. A package name se
 ### Infrastructure Map automatic cluster metadata, category labels, link-speed flag, and factual arc labels (27 November 2026)
 
 `buildServiceDiagram` (`infrastructureMapServices.ts`) now attaches factual relationship labels onto `DiagramLink` (reverse-proxy route hostnames or `routes` when names are hidden, `via <container>`, `checks`, `gateway`, `DNS`, `mounts`, `storage`, `backups`, and `runs on` with higher-specificity precedence), projects `categoryLabel` and `isRouted` onto `DiagramTile`, projects `clusterId`, `clusterTypeLabel`, and non-backup `clusterPools` onto `DiagramHostFrame` without duplicating 2+ node cluster pools in `sharedStorage`, and computes `ServiceDiagram.hasLinkSpeeds` from collected NIC speeds. All projections remain 100% automatic from live unified resource telemetry.
+
+### Infrastructure Map host panel lists host connections and GPU (28 December 2026)
+
+`buildServiceDiagram` (`infrastructureMapServices.ts`) records `DiagramTile.runsSummary` alongside `links` in `describeWorkloads` so `InfrastructureMapDrawer` can list the host tile's connections (via `mapConnectionPreview`) without repeating the workload breakdown already shown below, and adds the host's GPU reading to the panel facts line. Proof: `InfrastructureMapDrawer.test.tsx`.
 
 ### Infrastructure Map host frames, hardware specs, Compose stacks, storage bars, and exposed endpoints (27 November 2026)
 
@@ -5165,6 +5213,31 @@ What the diagram does with them:
   between 0.42 and 0.1 of its outline), and a unit test reads the
   stylesheet against the drawn values. Change the two together, and do
   not animate `opacity` on a mark inside the map's SVG.
+- A large map holds its traffic lines still (27 December 2026). One
+  moving line makes the browser paint the whole drawing on every frame,
+  so on a simulated estate of about 6,000 resources, in headless Chromium
+  without a graphics card, the page's own thread was 99% busy for as long
+  as the map was open, and under 1% with nothing moving. Past
+  `MAP_MOTION_MAX_NODES` things drawn, about 650 tiles, `renderMapSceneMarkup`
+  returns `still`: the lines keep their colour, width, glow and dashes, busy
+  tiles keep their highlight, and nothing is animated. Travelling dots are
+  left out of the markup rather than hidden, there and for a reader who asked
+  for reduced motion, because the browser works out the position of a hidden
+  one on every frame too. The legend does not mention moving packets then.
+- A refresh redraws only the marks that changed (27 December 2026).
+  `renderMapSceneMarkup` returns one entry for each thing drawn, and
+  `drawMapSceneBody` compares them with those of the drawing before. Entries
+  that differ are read and put in place of the old elements. The rest are
+  neither read nor touched, so nothing outside `drawMapSceneBody` may add,
+  remove or reorder marks. A unit test compares every kind of change with a
+  whole new drawing. The model also matches alerts through one index for each
+  build (`createUnifiedResourceAlertLookup`), and the page reads plain rows
+  from `useResources().snapshot` for links and stale counts.
+- Samples that expire close together are redrawn together (27 December
+  2026). Each expiry works out the whole map again, and when a large estate
+  stopped reporting they came one after another and kept the page redrawing
+  for over a minute. The first is still taken on time, and the next no sooner than
+  `MAP_EXPIRY_REDRAW_INTERVAL_MS` (5 seconds) after it.
 - The fit keeps the layout it last settled on (4 December 2026).
   `fitServiceDiagram` searches up to 25 layouts, and five more for each
   way of giving names room, and the page fits on every refresh: on the
@@ -5256,7 +5329,8 @@ What the diagram does with them:
   that a refresh landed in the middle of was dropped, and a hover that
   had not finished had nothing left to finish on, which is how the
   end-to-end spec's pointer journey failed one run in seven after the
-  spike limit. `drawMapSceneBody` now replaces the marks whole and keeps
+  spike limit. `drawMapSceneBody` now replaces the marks that changed (see
+  the entry on redrawing below) and keeps
   each target where the new drawing has the same one in the same place
   in the order (the same tile by `data-map-tile`, or the same header or
   pill by its index), making it read exactly as the fresh one does. A
@@ -7863,7 +7937,7 @@ without entry-count badges or multi-column mini-dashboard layout, so the opened
 state stays readable and scan-first.
 The Docker service card now follows the same rule: its opened state uses
 compact labels (`Docker runtime`, `Updates`, `Checked`, `Show actions`,
-`Check now`, `Update all`) and short queued/confirm feedback so action
+`Check now`) and short queued feedback so action
 surfaces stay readable without turning the card into a paragraph of control
 copy.
 The remaining PBS and PMG cards also stay neutral and resource-first now:
@@ -10308,6 +10382,11 @@ uses its own status. The audit supplies the final outcome, including
 any gap in verification. Losing an inventory row never settles the action.
 `ActionReviewDialog.test.tsx` checks the transition into receipt waiting.
 
+The dialog reads the action every two seconds during that wait and shows the
+agent's `currentStep`, when it reports one. It keeps the reading to itself:
+handing the half-finished record to the page would replace the review with the
+lost-connection notice. A dialog opened during the update shows the step too.
+
 ### Action review notices say what happened
 
 After Approve on an action that does not collapse to one confirmation, the
@@ -11547,6 +11626,14 @@ and result formatting (`waiting for ping`, `missed`, `failed`, `ok`, or measured
 duration) for unified availability resources backed by `protocol: "push"` checks
 without exposing ping tokens in unified resource payloads.
 
+An enabled push check with no report yet is waiting, not failing.
+`isPushCheckWaiting` decides this for the status dot, the posture counts, the
+drawer's observed state and the availability card. All of them say
+`Waiting for ping` in a muted tone, so it is counted as unknown and never as
+needing attention. The card describes a push check as a job: it shows
+`Run time`, and leaves out the target, reachability and `Responding normally`,
+which only a probe can establish.
+
 ### Host tables share one alert presentation (22 December 2026)
 
 Proxmox, Docker, vSphere, TrueNAS and Machines host rows read their alerts from
@@ -11804,13 +11891,20 @@ container that isn't a template offers `install_os_updates`, or `check_os_update
 when nothing waits, on the terms of a machine. Machines offer `check_os_updates`
 too. Proof: `adapters_test.go`.
 
-### Patrol's mark on every resource it looks after (23 December 2026)
+### Containers the node's agent leaves out (27 December 2026)
 
-The Proxmox node, Docker host, Docker container and machine tables show
-`PatrolWatchMark` beside the name, and the Docker and Machines pages show
-`PatrolWatchStrip`. A resource drawer has the Patrol tab when Patrol's rounds cover
-the resource. The Map marks the same resources, and its chip counts everything
-Patrol looks after. `ProxmoxData` carries `osName` and `osVersion` of an LXC
+`proxmox.packageUpdates.error` can be `package update inspection needs the pulse-agent system service`.
+Software updates lists such a container under "Couldn't check", names the service the node's agent has to
+run as, and shows the guidance of every failed container check when its row is opened.
+Proof: `frontend-modern/src/features/softwareUpdates/model.test.ts`.
+
+### Patrol warnings on resources
+
+Proxmox, Docker and Machines use `PatrolWatchMark` only on rows with something
+to review. `PatrolWatchStrip` counts those resources by ID across the page.
+A resource can have a Patrol tab even when its row needs no warning. A grouped
+Map tile shows one dot when any member needs attention and keeps the affected
+member as its destination. `ProxmoxData` carries `osName` and `osVersion` of an LXC
 container, and a package update carries `security`.
 Proof: `ProxmoxNodesTable.test.tsx`.
 
@@ -11896,9 +11990,9 @@ Proof: `host_apt_action_result_test.go`.
 
 ### No inline styles on the map (23 December 2026)
 
-`infrastructureMapRender.ts` names a step in `data-map-patrol-look` instead of
-writing a `style` attribute, which the content security policy blocks. Resources and
-their relations are unchanged. Proof: `infrastructureMapDiagram.test.ts`.
+`infrastructureMapRender.ts` draws a stationary warning dot with SVG attributes.
+Resource identities and relations are unchanged. Proof comes from
+`infrastructureMapDiagram.test.ts`.
 
 ### Summary lists upkeep (23 December 2026)
 
@@ -11907,6 +12001,7 @@ health verdicts. Something broken that none of those mention becomes a warning.
 Upkeep goes below, one line for each kind of check, and never changes the tone of a
 resource. A check is left out when an alert or a finding already says the same about
 the same resource. Resource identity and health verdicts are unchanged.
+A guest whose last backup failed is a warning, while one with an old backup is upkeep.
 Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`.
 
 A warning that a container has a newer image waiting goes with upkeep as well. The
@@ -12096,6 +12191,21 @@ keeps it on an expired one. The server still decides every write. Proof:
 `AgentPackageUpdateMeta.NeedsRepair` carries what the agent reported about a package that is only
 partly installed. It changes neither the resource's status nor its count of updates.
 
+### A new install starts with its first system (27 December 2026)
+
+The shell stops waiting for a first system when the resource list holds anything, whatever its
+type, then asks the server to confirm. No resource is hidden or filtered.
+Proof: `firstSystem.test.ts` and `AppLayout.test.tsx`.
+
+### Updates sit beside the resources they apply to (27 December 2026)
+
+`updatesPageFor` gives a row of the Software updates page to at most one platform page: a container
+image to Docker, a system in the Proxmox scope to Proxmox, a machine with a Pulse agent to Machines
+and any other Docker host to Docker. The full page lists all of them, with any that fit none. Summary's **Updates** fact counts the same rows from
+`softwareUpdateRows`, so the two cannot disagree, and warns only for a security fix. A machine that
+could not be checked is counted apart, never as up to date. Nothing new is read from the server.
+Proof: `SoftwareUpdates.test.tsx`, `updatesFact.test.ts` and `SummarySurface.test.tsx`.
+
 ### Summary opens the disk an alert is about (25 December 2026)
 
 A disk alert is matched to its disk by `device` or, for a disk Proxmox reports, by `disk_path`,
@@ -12148,3 +12258,64 @@ buttons it had before.
 Opening Summary counts once per browser session in either view, and drawing the map
 also adds to the map's own count. Proof: `features/summary/__tests__/SummarySurface.test.tsx` and
 `features/infrastructureMap/__tests__/InfrastructureMapSurface.test.tsx`.
+
+### One unreadable resource does not hide the rest (26 December 2026)
+
+`writeResourceList` encodes the whole page before sending it. When a resource holds
+a value JSON cannot carry, it is left out and logged, and the others are returned.
+Proof: `TestResourceListLeavesOutOnlyTheResourceItCannotEncode`.
+
+### Summary introduces itself (27 December 2026)
+
+`SummarySurface.tsx` shows a one-time introduction with the number of systems, guests and apps
+from the model it already builds. It reads no new resource field and does not change what is
+listed. Proof: `features/summary/__tests__/SummarySurface.test.tsx`.
+
+### Summary priorities and backup evidence (27 December 2026)
+
+Summary counts each affected resource once at its highest severity. The headline
+separates critical issues from warnings. The timestamp for an offline resource
+without a known start time is its last valid report, labelled "Last seen".
+Missing or future report times never stand in for the start of an outage.
+
+The Backups verdict owns coverage, exclusions and the policy window. Patrol's
+backup check owns its separate list of failed or old backups. Keep that list
+beside coverage and out of maintenance. Only name a single failed backup from
+that list when its resource ID matches the server's failure reason. Preserve
+the alert and stale-reading guards before offering a backup-only headline.
+
+`FactRow` shows the first exception a fact is given and folds the others behind
+"N more". It reads no new field and changes no count, so callers list the worst
+exception first.
+
+Proof is in `features/summary/__tests__/summaryModel.test.ts` and
+`features/summary/__tests__/SummarySurface.test.tsx`.
+
+### Updates name the backup to go back to (27 December 2026)
+
+`ActionReviewDialog` shows the last backup of a Proxmox guest above the plan of `install_os_updates`,
+and warns when it is over 7 days old or Pulse has seen none. It informs and disables nothing.
+Proof: `features/actions/__tests__/ActionReviewDialog.test.tsx`.
+
+### Restart and refresh facts of a container (27 December 2026)
+
+`proxmox.packageUpdates.rebootRequired` is set from what the node's agent reads inside the container. A
+kernel alone doesn't set it. The action result keeps the agent's reason code for a failed refresh as sent,
+and the cause is worded only where it is shown. Proof: `container_package_updates_test.go` and
+`aptActionPresentation.test.ts`.
+
+### Storage consumer links are not capped at five (28 December 2026)
+
+`StorageMeta.TopConsumers` remains capped at five entries for compact incident summaries and table displays,
+while `StorageMeta.ConsumerIDs` (`storage.consumerIds`) carries every linked consumer resource ID in the
+same deterministic order across Proxmox pools, VMware datastores, and PBS datastores (preserved on seeded
+registries and cloned across registry copies and `StoragePoolView.ConsumerIDs()`). `BuildTopology` builds
+`protected_by` and `stores_on` edges from `storage.consumerIds`, falling back to `storage.topConsumers` only
+when `storage.consumerIds` is absent. Proof: `storage_consumers_test.go`, `pbs_guest_attribution_test.go`,
+`topology_test.go`, `clone_test.go`, `clone_arena_test.go`, and `views_test.go`.
+
+On the frontend, `ResourceStorageMeta` (`frontend-modern/src/types/resource.ts`) and `useUnifiedResources`
+preserve `storage.consumerIds`, and `toPool` in `infrastructureMapModel.ts` builds `MapPool.consumerIds`
+from cleaned, deduplicated non-self entries in `storage.consumerIds`, falling back to `storage.topConsumers`
+only when `storage.consumerIds` is absent or contains no usable IDs. Proof:
+`infrastructureMapModel.test.ts` and `useUnifiedResources.test.ts`.

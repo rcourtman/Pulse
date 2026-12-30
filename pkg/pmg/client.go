@@ -66,6 +66,10 @@ type ClientConfig struct {
 	Fingerprint string
 	VerifySSL   bool
 	Timeout     time.Duration
+	// DialContext, when set, opens every connection to the server and turns off
+	// the environment's web proxy. It carries the outbound policy of a
+	// connection saved by an organization.
+	DialContext tlsutil.DialContextFunc
 }
 
 type auth struct {
@@ -136,6 +140,26 @@ type ClusterStatusEntry struct {
 	Type        string `json:"type"`
 	IP          string `json:"ip"`
 	Fingerprint string `json:"fingerprint"`
+
+	// PMG merges the member's own /nodes/{node}/status into its entry. When it
+	// cannot read that status it sends only ConnError in its place.
+	ConnError string          `json:"conn_error"`
+	InSync    *flexibleInt    `json:"insync"` // 0 once the last database sync is over 3 minutes old
+	Uptime    flexibleInt     `json:"uptime"`
+	LoadAvg   []flexibleFloat `json:"loadavg"` // 1, 5 and 15 minutes
+}
+
+// Status is the member's condition as PMG reports it. Type is only its role
+// ("master", "node", or "-" without a cluster).
+func (e ClusterStatusEntry) Status() string {
+	switch {
+	case strings.TrimSpace(e.ConnError) != "":
+		return "unreachable"
+	case e.InSync != nil && *e.InSync == 0:
+		return "degraded"
+	default:
+		return "online"
+	}
 }
 
 type QuarantineStatus struct {
@@ -242,15 +266,18 @@ func (r queueShapeRow) ageBoundsMinutes() (lower, upper int64, bounded bool) {
 }
 
 // DomainStatisticsEntry represents aggregated statistics for a single domain.
-//
-// PMG returns numeric fields inconsistently (numbers or strings), so these use flexible types.
-// Field names are based on PMG's API and may vary across versions; unknown fields are ignored.
+// PMG reports every figure per direction, in as the receiving domain and out
+// as the sending one, and never a combined figure.
 type DomainStatisticsEntry struct {
-	Domain     string        `json:"domain"`
-	Count      flexibleFloat `json:"count"`
-	SpamCount  flexibleFloat `json:"spamcount,omitempty"`
-	VirusCount flexibleFloat `json:"viruscount,omitempty"`
-	Bytes      flexibleFloat `json:"bytes,omitempty"`
+	Domain   string        `json:"domain"`
+	CountIn  flexibleFloat `json:"count_in"`
+	CountOut flexibleFloat `json:"count_out"`
+	SpamIn   flexibleFloat `json:"spamcount_in"`
+	SpamOut  flexibleFloat `json:"spamcount_out"`
+	VirusIn  flexibleFloat `json:"viruscount_in"`
+	VirusOut flexibleFloat `json:"viruscount_out"`
+	BytesIn  flexibleFloat `json:"bytes_in"`
+	BytesOut flexibleFloat `json:"bytes_out"`
 }
 
 // BackupEntry represents a PMG configuration backup stored on a node.
@@ -336,7 +363,7 @@ func NewClientWithContext(ctx context.Context, cfg ClientConfig) (*Client, error
 		}
 	}
 
-	httpClient := tlsutil.CreateHTTPClientWithTimeout(cfg.VerifySSL, cfg.Fingerprint, cfg.Timeout)
+	httpClient := tlsutil.CreateHTTPClientWithDialer(cfg.VerifySSL, cfg.Fingerprint, cfg.Timeout, cfg.DialContext)
 
 	client := &Client{
 		baseURL:    baseAPIURL.String(),
@@ -474,9 +501,17 @@ type authHTTPError struct {
 // HTTPStatusCode is the status the server answered the login with.
 func (e *authHTTPError) HTTPStatusCode() int { return e.status }
 
+// answered reports whether the login itself was judged. The web server hands
+// logins to a separate daemon and refuses bad credentials with 401. While that
+// daemon is down it answers 595 to 599 on its own, which says nothing about them.
+func (e *authHTTPError) answered() bool { return e.status < 595 || e.status > 599 }
+
 func (e *authHTTPError) Error() string {
 	if e.status == http.StatusUnauthorized || e.status == http.StatusForbidden {
 		return fmt.Sprintf("authentication failed (status %d): %s", e.status, e.body)
+	}
+	if !e.answered() {
+		return fmt.Sprintf("sign-in service unavailable (status %d): %s", e.status, e.body)
 	}
 	return fmt.Sprintf("authentication failed: %s", e.body)
 }

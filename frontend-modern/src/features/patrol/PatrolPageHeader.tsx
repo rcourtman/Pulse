@@ -67,7 +67,8 @@ export const PatrolPageHeader: Component = () => {
             <p class="mt-1 text-base text-base-content" role="status" data-testid="patrol-status">
               {describePatrolRound(
                 current(),
-                summaryListsNeeds() ? undefined : countPatrolNeedsYou(),
+                // A zero count covers rounds and findings, but a watch can still need attention.
+                summaryListsNeeds() ? undefined : countPatrolNeedsYou() || undefined,
               )}
               <Show when={summaryListsNeeds() && patrolLooks(current())}>
                 {' '}

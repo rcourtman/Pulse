@@ -8,8 +8,10 @@ import {
   setResourceOperatorState,
   type ResourceOperatorState,
 } from '@/api/resourceOperatorState';
+import { notifyResourceOperatorStateChanged } from '@/api/resourceOperatorStateEvents';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import type { Resource } from '@/types/resource';
+import { setOrgID } from '@/utils/apiClient';
 import { AlertIntentPolicyPanel } from '../AlertIntentPolicyPanel';
 
 vi.mock('@/api/alertIntentPolicies', () => ({
@@ -71,6 +73,7 @@ const dockerHost = (sourceId: string, type: Resource['type'] = 'docker-host'): R
 describe('AlertIntentPolicyPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setOrgID('default');
     syncSessionPresentationPolicy({
       presentationPolicy: {
         readOnly: false,
@@ -355,6 +358,7 @@ describe('AlertIntentPolicyPanel', () => {
           signal: 'incident.availability',
           conditionActive: true,
         }),
+        { expectedOrgID: 'default', retry: false },
       ),
     );
     expect(await screen.findByText('Would wait before alerting')).toBeInTheDocument();
@@ -521,6 +525,7 @@ describe('AlertIntentPolicyPanel', () => {
         neverAutoRemediate: true,
         note: 'Offsite PBS',
       }),
+      { expectedOrgID: 'default', retry: false },
     );
 
     expect(
@@ -768,9 +773,554 @@ describe('AlertIntentPolicyPanel', () => {
     expect(screen.queryByRole('button', { name: 'Save override' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove override' })).not.toBeInTheDocument();
 
+    // Policy-editing inputs and selects stay disabled while inspection and preview remain usable.
+    expect(
+      screen.getByLabelText(/^VM \/ container powered-off tolerance \(seconds\)/),
+    ).toBeDisabled();
+    expect(screen.getByLabelText(/^Wait before an availability alert \(seconds\)/)).toBeDisabled();
+    expect(
+      screen.getByLabelText('Stay quiet during maintenance or when expected offline'),
+    ).toBeDisabled();
+    expect(screen.getByLabelText('Wait longer while a Proxmox backup runs')).toBeDisabled();
+    expect(screen.getByLabelText(/^Wait before alerting \(seconds\)/)).toBeDisabled();
+    expect(screen.getByLabelText('Maintenance and muting')).toBeDisabled();
+    expect(screen.getByLabelText('During backups')).toBeDisabled();
+    expect(screen.getByLabelText('Resource')).toBeEnabled();
+    expect(screen.getByLabelText('Signal')).toBeEnabled();
+    expect(screen.getByLabelText('Preview with backup active')).toBeEnabled();
+    expect(screen.getByTestId('alert-intent-saved-overrides')).toHaveTextContent('Viewing');
+    expect(screen.queryByText('Editing')).not.toBeInTheDocument();
+
     fireEvent.click(await screen.findByRole('button', { name: 'Preview current policy' }));
     expect(await screen.findByTestId('alert-intent-preview-provenance')).toHaveTextContent(
       'Wait from resource override · Alerts during maintenance (resource override)',
     );
+  });
+
+  it('preserves keyboard focus across saved-override selection and supports Escape cancellation on override removal', async () => {
+    const sensorId = 'agent:macbook-pve/sensor:tb0t';
+    vi.mocked(AlertIntentPoliciesAPI.get).mockResolvedValueOnce({
+      ...baseDocument(),
+      resources: {
+        [resource.id]: {
+          'state.offline': { graceSeconds: 300, honorOperatorState: false },
+        },
+        [sensorId]: {
+          'metric.temperature': { graceSeconds: 900 },
+        },
+      },
+    });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const editSensorBtn = await screen.findByRole('button', {
+      name: `Edit ${sensorId} Temperature threshold override`,
+    });
+    editSensorBtn.focus();
+    fireEvent.click(editSensorBtn);
+
+    const graceInput = screen.getByLabelText(/^Wait before alerting \(seconds\)/);
+    await waitFor(() => expect(document.activeElement).toBe(graceInput));
+
+    const removeBtn = screen.getByRole('button', { name: 'Remove override' });
+    removeBtn.focus();
+    fireEvent.click(removeBtn);
+
+    const cancelBtn = await screen.findByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(document.activeElement).toBe(cancelBtn));
+
+    fireEvent.keyDown(cancelBtn, { key: 'Escape' });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('region', { name: 'Confirm override removal' }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove override' })),
+    );
+    expect(AlertIntentPoliciesAPI.update).not.toHaveBeenCalled();
+  });
+
+  it('uses View labels and moves focus safely when selecting saved overrides in read-only sessions', async () => {
+    const sensorId = 'agent:macbook-pve/sensor:tb0t';
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        readOnly: true,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      tokenScopes: undefined,
+    });
+    vi.mocked(AlertIntentPoliciesAPI.get).mockResolvedValueOnce({
+      ...baseDocument(),
+      resources: {
+        [resource.id]: {
+          'state.offline': { graceSeconds: 300 },
+        },
+        [sensorId]: {
+          'metric.temperature': { graceSeconds: 900 },
+        },
+      },
+    });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const viewSensorBtn = await screen.findByRole('button', {
+      name: `View ${sensorId} Temperature threshold override`,
+    });
+    viewSensorBtn.focus();
+    fireEvent.click(viewSensorBtn);
+
+    // Non-inventory sensors cannot be previewed, so read-only focus lands on Signal rather than document.body.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Signal')));
+    expect(screen.getByTestId('alert-intent-saved-overrides')).toHaveTextContent('Viewing');
+    expect(
+      screen.queryByText(
+        'Preview checks the saved policy. Save override first to preview your edits.',
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it('clears the shown preview when toggling Preview with backup active without wiping draft edits', async () => {
+    vi.mocked(AlertIntentPoliciesAPI.preview).mockResolvedValueOnce({
+      resourceId: resource.id,
+      resourceType: resource.type,
+      signal: 'state.offline',
+      status: 'expected_transient',
+      reason: 'backup_active',
+      effective: {
+        graceSeconds: 30,
+        honorOperatorState: true,
+        backupOffline: { enabled: true, postGraceSeconds: 60, maxDeferralSeconds: 3600 },
+        sources: { backupOffline: 'defaults.state.offline' },
+        explicit: true,
+      },
+      contexts: [{ kind: 'backup', active: true, evidence: 'Backup running' }],
+      warnings: [],
+    });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const grace = await screen.findByLabelText(/^Wait before alerting \(seconds\)/);
+    fireEvent.input(grace, { target: { value: '120' } });
+
+    const backupToggle = screen.getByLabelText('Preview with backup active');
+    fireEvent.click(backupToggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Preview current policy' }));
+    expect(await screen.findByText('Held back as expected')).toBeInTheDocument();
+
+    fireEvent.click(backupToggle);
+    expect(screen.queryByText('Held back as expected')).not.toBeInTheDocument();
+    expect(grace).toHaveValue(120);
+  });
+
+  it('drops late preview responses and re-enables Preview when resource or signal changes mid-flight', async () => {
+    const secondResource: Resource = {
+      ...resource,
+      id: 'vm-web',
+      name: 'web-app',
+      displayName: 'web-app',
+    };
+    let resolveFirstPreview!: (
+      value: Awaited<ReturnType<typeof AlertIntentPoliciesAPI.preview>>,
+    ) => void;
+    vi.mocked(AlertIntentPoliciesAPI.preview)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirstPreview = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        resourceId: secondResource.id,
+        resourceType: secondResource.type,
+        signal: 'metric.cpu',
+        status: 'would_activate',
+        reason: 'no_grace',
+        effective: {
+          graceSeconds: 0,
+          honorOperatorState: true,
+          sources: { graceSeconds: 'default' },
+          explicit: false,
+        },
+        contexts: [],
+        warnings: [],
+      });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource, secondResource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const previewButton = await screen.findByRole('button', { name: 'Preview current policy' });
+    fireEvent.click(previewButton);
+    expect(previewButton).toBeDisabled();
+
+    // Switching resource immediately frees the Preview button for the new target.
+    fireEvent.click(screen.getByLabelText('Resource'));
+    fireEvent.click(screen.getByRole('option', { name: 'web-app · vm' }));
+    expect(previewButton).toBeEnabled();
+
+    fireEvent.change(screen.getByLabelText('Signal'), { target: { value: 'metric.cpu' } });
+    fireEvent.click(previewButton);
+    expect(await screen.findByText('Would activate alert')).toBeInTheDocument();
+
+    // Late settlement from the earlier database offline preview must be ignored.
+    resolveFirstPreview({
+      resourceId: resource.id,
+      resourceType: resource.type,
+      signal: 'state.offline',
+      status: 'expected_transient',
+      reason: 'operator_muted',
+      effective: {
+        graceSeconds: 30,
+        honorOperatorState: true,
+        sources: { graceSeconds: 'defaults.state.offline' },
+        explicit: true,
+      },
+      contexts: [{ kind: 'operator_state', active: true, evidence: 'database muted' }],
+      warnings: [],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(screen.queryByText('Held back as expected')).not.toBeInTheDocument();
+    expect(screen.getByText('Would activate alert')).toBeInTheDocument();
+  });
+
+  it('clears a stale save confirmation when a subsequent preview fails', async () => {
+    vi.mocked(AlertIntentPoliciesAPI.preview).mockRejectedValueOnce(
+      new Error('Preview service temporarily unavailable'),
+    );
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save defaults' }));
+    expect(await screen.findByText('Defaults saved.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview current policy' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Preview service temporarily unavailable',
+    );
+    expect(screen.queryByText('Defaults saved.')).not.toBeInTheDocument();
+  });
+
+  it('binds expectedOrgID on reads/writes/previews and ignores late settlements after an organization switch', async () => {
+    setOrgID('org-alpha');
+    let resolvePreview!: (
+      value: Awaited<ReturnType<typeof AlertIntentPoliciesAPI.preview>>,
+    ) => void;
+    vi.mocked(AlertIntentPoliciesAPI.preview).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePreview = resolve;
+        }),
+    );
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() =>
+      expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledWith({
+        expectedOrgID: 'org-alpha',
+        retry: false,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save defaults' }));
+    await waitFor(() =>
+      expect(AlertIntentPoliciesAPI.update).toHaveBeenCalledWith(expect.any(Object), {
+        expectedOrgID: 'org-alpha',
+        retry: false,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview current policy' }));
+    await waitFor(() =>
+      expect(AlertIntentPoliciesAPI.preview).toHaveBeenCalledWith(expect.any(Object), {
+        expectedOrgID: 'org-alpha',
+        retry: false,
+      }),
+    );
+
+    setOrgID('org-beta');
+    resolvePreview({
+      resourceId: resource.id,
+      resourceType: resource.type,
+      signal: 'state.offline',
+      status: 'expected_transient',
+      reason: 'backup_active',
+      effective: {
+        graceSeconds: 30,
+        honorOperatorState: true,
+        sources: { graceSeconds: 'defaults.state.offline' },
+        explicit: true,
+      },
+      contexts: [],
+      warnings: [],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(screen.queryByText('Held back as expected')).not.toBeInTheDocument();
+  });
+
+  it('binds expectedOrgID on operator-state reads and quick-resume writes', async () => {
+    setOrgID('org-alpha');
+    const mutedState: ResourceOperatorState = {
+      canonicalId: resource.id,
+      monitoringMode: 'muted',
+      lifecycleState: 'active',
+      intentionallyOffline: false,
+      neverAutoRemediate: false,
+      setAt: '2026-12-29T04:00:00Z',
+    };
+    const normalState: ResourceOperatorState = {
+      ...mutedState,
+      monitoringMode: 'normal',
+      setAt: '2026-12-29T05:00:00Z',
+    };
+    vi.mocked(getResourceOperatorState).mockResolvedValue(mutedState);
+    vi.mocked(setResourceOperatorState).mockResolvedValueOnce(normalState);
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    await waitFor(() =>
+      expect(getResourceOperatorState).toHaveBeenCalledWith(resource.id, {
+        expectedOrgID: 'org-alpha',
+        retry: false,
+      }),
+    );
+
+    const resumeButton = await screen.findByRole('button', { name: 'Resume normal monitoring' });
+    fireEvent.click(resumeButton);
+
+    await waitFor(() =>
+      expect(setResourceOperatorState).toHaveBeenCalledWith(
+        resource.id,
+        expect.objectContaining({ monitoringMode: 'normal', intentionallyOffline: false }),
+        { expectedOrgID: 'org-alpha', retry: false },
+      ),
+    );
+  });
+
+  it('resyncs normalized default inputs after saving defaults and preserves unsaved default edits when saving an override', async () => {
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const offlineGraceInput = (await screen.findByLabelText(
+      /VM \/ container powered-off tolerance/i,
+    )) as HTMLInputElement;
+    fireEvent.input(offlineGraceInput, { target: { value: '00120' } });
+    expect(
+      screen.getByText(
+        'Defaults have unsaved edits. Save them to apply them to alerts and preview.',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+    expect(await screen.findByText('Defaults saved.')).toBeInTheDocument();
+    expect(offlineGraceInput.value).toBe('120');
+    expect(
+      screen.queryByText(
+        'Defaults have unsaved edits. Save them to apply them to alerts and preview.',
+      ),
+    ).not.toBeInTheDocument();
+
+    // Unsaved default edits must stay intact when saving a per-resource override.
+    fireEvent.input(offlineGraceInput, { target: { value: '240' } });
+    const overrideGraceInput = screen.getByLabelText(/^Wait before alerting \(seconds\)/);
+    fireEvent.input(overrideGraceInput, { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save override' }));
+    expect(await screen.findByText('Override saved.')).toBeInTheDocument();
+    expect(offlineGraceInput.value).toBe('240');
+    expect(
+      screen.getByText(
+        'Defaults have unsaved edits. Save them to apply them to alerts and preview.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('invalidates a stale preview on same-org operator-state changes and ignores cross-org notifications', async () => {
+    setOrgID('org-alpha');
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview current policy' }));
+    expect(await screen.findByText('Would wait before alerting')).toBeInTheDocument();
+
+    // Cross-org notification for the same resource ID must be ignored.
+    notifyResourceOperatorStateChanged(
+      resource.id,
+      {
+        canonicalId: resource.id,
+        monitoringMode: 'muted',
+        lifecycleState: 'active',
+        intentionallyOffline: false,
+        neverAutoRemediate: false,
+        setAt: '2026-12-29T05:00:00Z',
+      },
+      'org-beta',
+    );
+    expect(screen.queryByTestId('alert-intent-resource-operator-state')).not.toBeInTheDocument();
+    expect(screen.getByText('Would wait before alerting')).toBeInTheDocument();
+
+    // Same-org notification updates the banner and clears the now-stale preview.
+    notifyResourceOperatorStateChanged(
+      resource.id,
+      {
+        canonicalId: resource.id,
+        monitoringMode: 'muted',
+        lifecycleState: 'active',
+        intentionallyOffline: false,
+        neverAutoRemediate: false,
+        setAt: '2026-12-29T05:05:00Z',
+      },
+      'org-alpha',
+    );
+    expect(await screen.findByTestId('alert-intent-resource-operator-state')).toHaveTextContent(
+      'Resource monitoring mode: Alerts muted',
+    );
+    expect(screen.queryByText('Would wait before alerting')).not.toBeInTheDocument();
+  });
+
+  it('preserves unsaved per-resource override edits when saving defaults and normalizes override inputs on save', async () => {
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const offlineGraceInput = (await screen.findByLabelText(
+      /^VM \/ container powered-off tolerance \(seconds\)/,
+    )) as HTMLInputElement;
+    const overrideGraceInput = screen.getByLabelText(
+      /^Wait before alerting \(seconds\)/,
+    ) as HTMLInputElement;
+    const operatorModeSelect = screen.getByLabelText('Maintenance and muting') as HTMLSelectElement;
+    const backupModeSelect = screen.getByLabelText('During backups') as HTMLSelectElement;
+
+    fireEvent.input(overrideGraceInput, { target: { value: '0090' } });
+    fireEvent.change(operatorModeSelect, { target: { value: 'ignore' } });
+    fireEvent.change(backupModeSelect, { target: { value: 'enabled' } });
+    fireEvent.input(offlineGraceInput, { target: { value: '180' } });
+
+    expect(
+      screen.getByText(
+        'Preview checks the saved policy. Save defaults and override first to preview your edits.',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+    expect(await screen.findByText('Defaults saved.')).toBeInTheDocument();
+
+    // Unsaved per-resource override edits must survive saving defaults.
+    expect(overrideGraceInput.value).toBe('0090');
+    expect(operatorModeSelect.value).toBe('ignore');
+    expect(backupModeSelect.value).toBe('enabled');
+    expect(
+      screen.getByText(
+        'Preview checks the saved policy. Save override first to preview your edits.',
+      ),
+    ).toBeInTheDocument();
+
+    // Saving the override normalizes leading zeros and clears the unsaved preview notice.
+    fireEvent.click(screen.getByRole('button', { name: 'Save override' }));
+    expect(await screen.findByText('Override saved.')).toBeInTheDocument();
+    expect(overrideGraceInput.value).toBe('90');
+    expect(screen.queryByText(/Preview checks the saved policy\./)).not.toBeInTheDocument();
+  });
+
+  it('recovers from a 409 revision conflict with plain guidance and a Reload latest policies action', async () => {
+    vi.mocked(AlertIntentPoliciesAPI.update)
+      .mockRejectedValueOnce(new Error('alert_intent_policy_revision_conflict: got 0 want 1'))
+      .mockImplementationOnce(async (doc) => ({ ...doc, revision: doc.revision + 1 }));
+    vi.mocked(AlertIntentPoliciesAPI.get)
+      .mockResolvedValueOnce(baseDocument())
+      .mockResolvedValueOnce({
+        ...baseDocument(),
+        revision: 1,
+        resourceTypes: {
+          guest: {
+            'state.offline': {
+              graceSeconds: 45,
+              honorOperatorState: true,
+              backupOffline: { enabled: true, postGraceSeconds: 60, maxDeferralSeconds: 3600 },
+            },
+          },
+        },
+      });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const offlineGraceInput = (await screen.findByLabelText(
+      /^VM \/ container powered-off tolerance \(seconds\)/,
+    )) as HTMLInputElement;
+    fireEvent.input(offlineGraceInput, { target: { value: '240' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Alert delays were updated elsewhere. Reload the latest policies before saving again.',
+    );
+    expect(alert).not.toHaveTextContent('alert_intent_policy_revision_conflict');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reload latest policies' }));
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(offlineGraceInput.value).toBe('45'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    fireEvent.input(offlineGraceInput, { target: { value: '240' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+    expect(await screen.findByText('Defaults saved.')).toBeInTheDocument();
+    expect(vi.mocked(AlertIntentPoliciesAPI.update).mock.calls[1][0].revision).toBe(1);
+  });
+
+  it('warns next to Preview when defaults have unsaved edits, marks invalid inputs aria-invalid, and clears stale banners on edit', async () => {
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const offlineGraceInput = (await screen.findByLabelText(
+      /^VM \/ container powered-off tolerance \(seconds\)/,
+    )) as HTMLInputElement;
+    fireEvent.input(offlineGraceInput, { target: { value: '120' } });
+    expect(
+      screen.getByText(
+        'Preview checks the saved policy. Save defaults first to preview your edits.',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+    expect(await screen.findByText('Defaults saved.')).toBeInTheDocument();
+
+    const overrideGraceInput = screen.getByLabelText(
+      /^Wait before alerting \(seconds\)/,
+    ) as HTMLInputElement;
+    fireEvent.input(overrideGraceInput, { target: { value: '1.5' } });
+    // Editing clears stale save confirmation.
+    expect(screen.queryByText('Defaults saved.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save override' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Wait before alerting must be a whole number of seconds.',
+    );
+    expect(overrideGraceInput).toHaveAttribute('aria-invalid', 'true');
+
+    // Fixing the invalid input clears both aria-invalid and the validation alert.
+    fireEvent.input(overrideGraceInput, { target: { value: '60' } });
+    expect(overrideGraceInput).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

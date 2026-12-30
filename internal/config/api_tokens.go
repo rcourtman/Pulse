@@ -36,6 +36,7 @@ const (
 	ScopeActionsPlan       = auth.ScopeActionsPlan
 	ScopeActionsApprove    = auth.ScopeActionsApprove
 	ScopeActionsExecute    = auth.ScopeActionsExecute
+	ScopeSetupAssist       = auth.ScopeSetupAssist
 )
 
 // AllKnownScopes enumerates scopes recognized by the backend (excluding the wildcard sentinel).
@@ -208,27 +209,6 @@ func NewAPITokenRecord(rawToken, name string, scopes []string) (*APITokenRecord,
 		OrgID:     "default",
 	}
 	return record, nil
-}
-
-// NewHashedAPITokenRecord constructs a record from an already hashed token.
-func NewHashedAPITokenRecord(hashedToken, name string, createdAt time.Time, scopes []string) (*APITokenRecord, error) {
-	if hashedToken == "" {
-		return nil, ErrInvalidToken
-	}
-	if createdAt.IsZero() {
-		createdAt = time.Now().UTC()
-	}
-
-	return &APITokenRecord{
-		ID:        uuid.NewString(),
-		Name:      name,
-		Hash:      hashedToken,
-		Prefix:    tokenPrefix(hashedToken),
-		Suffix:    tokenSuffix(hashedToken),
-		CreatedAt: createdAt,
-		Scopes:    normalizeScopes(scopes),
-		OrgID:     "default",
-	}, nil
 }
 
 func bindLegacyAPITokensToDefault(tokens []APITokenRecord) int {

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertsAPI } from '@/api/alerts';
 import { notificationStore } from '@/stores/notifications';
+import { setOrgID } from '@/utils/apiClient';
 import { useAlertResourceIncidentsState } from '../useAlertResourceIncidentsState';
 
 vi.mock('@/api/alerts', () => ({ AlertsAPI: { getIncidentsForResource: vi.fn() } }));
@@ -22,7 +23,10 @@ function deferred() {
 
 // Request ownership covers success, failure and loading writes independently.
 describe('resource incident request ownership', () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    setOrgID('default');
+    vi.resetAllMocks();
+  });
 
   it('does not repopulate cleared history after reset', async () => {
     const pending = deferred();
@@ -139,7 +143,7 @@ describe('resource incident request ownership', () => {
     expect(AlertsAPI.getIncidentsForResource).toHaveBeenCalledTimes(1);
   });
 
-  it('retains independent resource results and reports current failures', async () => {
+  it('retains independent results and reports failures only in the panel', async () => {
     const first = deferred();
     vi.mocked(AlertsAPI.getIncidentsForResource)
       .mockReturnValueOnce(first.promise)
@@ -147,7 +151,7 @@ describe('resource incident request ownership', () => {
     const { result } = renderHook(useAlertResourceIncidentsState);
     const load = result.openResourceIncidentPanel('first', 'First', 'row-1');
     await result.openResourceIncidentPanel('second', 'Second', 'row-2');
-    expect(notificationStore.error).toHaveBeenCalledTimes(1);
+    expect(notificationStore.error).not.toHaveBeenCalled();
     expect(result.resourceIncidentError().second).toBe(true);
     first.resolve([]);
     await load;
@@ -167,7 +171,7 @@ describe('resource incident request ownership', () => {
     await load;
     expect(result.resourceIncidentError().host).toBe(true);
     expect(result.resourceIncidents()).toEqual({});
-    expect(notificationStore.error).toHaveBeenCalledTimes(1);
+    expect(notificationStore.error).not.toHaveBeenCalled();
   });
 
   it('clears a current error on retry without discarding cached history', async () => {
@@ -211,5 +215,24 @@ describe('resource incident request ownership', () => {
     await result.openResourceIncidentPanel('', 'Missing', 'row');
     await result.refreshResourceIncidentPanel();
     expect(AlertsAPI.getIncidentsForResource).not.toHaveBeenCalled();
+  });
+
+  it('binds resource incident reads to the originating org and drops stale completions after org switch', async () => {
+    const pending = deferred();
+    vi.mocked(AlertsAPI.getIncidentsForResource).mockReturnValueOnce(pending.promise);
+    setOrgID('org-a');
+    const { result, cleanup } = renderHook(useAlertResourceIncidentsState);
+    const load = result.openResourceIncidentPanel('host', 'Host', 'row');
+    expect(AlertsAPI.getIncidentsForResource).toHaveBeenCalledWith('host', 10, {
+      expectedOrgID: 'org-a',
+    });
+
+    setOrgID('org-b');
+    pending.resolve([{ id: 'org-a-incident' }] as Incidents);
+    await load;
+
+    expect(result.resourceIncidents().host).toBeUndefined();
+    setOrgID('default');
+    cleanup();
   });
 });

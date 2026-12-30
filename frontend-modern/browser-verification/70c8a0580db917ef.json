@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "48e8d755bb2181d7cae8c583e7bb09abf48b64cc",
+  "verified_at": "2026-12-29T09:26:55Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableControls.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableControls.tsx": "5b3e305ba12be36056966e63848aa7e5f12ee59bf6bb818bce72a94990e10111",
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx": "1056724f0333d8168a69ae83a5122f2ce6863ff05e3760d8bf6df2bf48870500",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "8e85c9eb1b77a0166bd3409d803c2cee6eccda7f907f9e68bb76261d15c3e2fb",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx": "1170af8e6c852548b2863389c39272d6fe3e05a2dfe3e16a83dd476b1a2dbf63",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts": "11d63956e9eaeec47f9b4d782d4d550f7500c1b2f43dd38691497a29891351eb"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Matched before/after production Vite builds (base 48e8d755bb2181d7cae8c583e7bb09abf48b64cc vs candidate) served locally in headless Chromium 141.0.7390.37 via pulse-worker-browser with identical light-theme API and WebSocket fixtures, 0 console errors, 0 page errors, and 0 px horizontal overflow across 1440x900, 1280x900, and 390x844.",
+    "Desktop 1440x900 Proxmox Virtualization Hosts table (/alerts/thresholds/proxmox): changing Global Defaults CPU from 80 to 92 and reverting pve-prod-02 override (95%) left mounted desktop rows frozen at 80% and 95% before and updates both live to 92% after; Reset to factory defaults updates both live to 80% after (pve-prod-02 stayed frozen at 95% before).",
+    "Desktop 1440x900 Alert Delay (s) row: delay inputs gained accessible labels (0/4 labeled before -> 4/4 labeled after), reactive updates on delay changes, and omission of non-numeric Backup/Snapshot delay inputs (verified in unit tests and desktop table layout).",
+    "Desktop 1440x900 Nodes Alerts/Offline toggles and Desktop 1280x900 + Phone 390x844 Guests tri-state Offline alerts buttons (Warn -> Crit): keyboard focus dropped to document.body before and stays pinned on the activated control after, with identical visual layout and 0 px horizontal overflow."
+  ],
+  "interactions": [
+    "Expanded Virtualization Hosts on /alerts/thresholds/proxmox at 1440x900, opened Alert Delay (s), changed Global Defaults CPU % from 80 to 92, clicked Revert to defaults for pve-prod-02, verified live visible cell updates, toggled Alerts for pve-prod-01 and Offline alerts for pve-prod-01 while checking document.activeElement identity, and clicked Reset to factory defaults.",
+    "Expanded VMs & Containers on /alerts/thresholds/proxmox at 1280x900 and 390x844, opened Alert Delay (s) on phone, focused Offline alerts for web-edge-01 (Warn), activated it to cycle to Crit, and verified document.activeElement remained the same button with 0 px horizontal overflow."
+  ]
+}

@@ -27,6 +27,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/apicontext"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/apihttp"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	discoveryinternal "github.com/rcourtman/pulse-go-rewrite/internal/discovery"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/system"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
@@ -300,6 +301,9 @@ func installTokenTypeGrantsBootstrap(installType, requestedType string) bool {
 // token that never held a grant.
 func proxmoxInstallGrantEligible(record *config.APITokenRecord, req *AutoRegisterRequest) bool {
 	if record == nil || req == nil || strings.TrimSpace(req.Source) != "agent" {
+		return false
+	}
+	if strings.TrimSpace(record.Metadata[proxmoxInstallGrantWithheldKey]) != "" {
 		return false
 	}
 	if proxmoxInstallRegistrationConsumedForType(record, req.Type) {
@@ -1801,22 +1805,6 @@ func (h *ConfigHandlers) autoRegisterHostConfirmsClusterMembership(ctx context.C
 	return false
 }
 
-// adoptCanonicalAutoRegisterClusterMember handles re-registration of an agent
-// whose node is a non-primary cluster member rather than a top-level instance:
-// the cluster connection already covers it, so instead of creating a
-// standalone duplicate, adopt the Pulse-verified selected host as the member's
-// connection override only when proven by its pinned certificate. A covered
-// member must not replace the cluster's credentials with its own per-node
-// token: the only credential writes are a same-token-identity secret refresh
-// (confirmed by the registering host's own /cluster/status) and a full
-// promotion onto a cluster that has no credentials at all.
-//
-// Because the member keeps the cluster's credentials, Pulse presents them
-// wherever the member's address points. The address therefore moves only to a
-// host that presented the certificate already pinned for the member, and an
-// agent token never replaces a pinned certificate with a different one.
-//
-// i and j are the member findCanonicalAutoRegisterClusterMember matched.
 func clonePVEInstancesForStaging(in []config.PVEInstance) []config.PVEInstance {
 	out := make([]config.PVEInstance, len(in))
 	for i, inst := range in {
@@ -1870,10 +1858,22 @@ func findInstanceNameByHostInSlices(pve []config.PVEInstance, pbs []config.PBSIn
 	return ""
 }
 
-func (h *ConfigHandlers) adoptCanonicalAutoRegisterClusterMember(ctx context.Context, i, j int, serverName, selectedHost, fingerprint, tokenID, tokenValue string, candidateHosts []string, source string, allowAddressChange bool, confirmedSecretRefresh bool) (bool, string) {
-	return h.adoptCanonicalAutoRegisterClusterMemberInSlice(ctx, h.getConfig(ctx).PVEInstances, i, j, serverName, selectedHost, fingerprint, tokenID, tokenValue, candidateHosts, source, allowAddressChange, confirmedSecretRefresh)
-}
-
+// adoptCanonicalAutoRegisterClusterMemberInSlice handles re-registration of an agent
+// whose node is a non-primary cluster member rather than a top-level instance:
+// the cluster connection already covers it, so instead of creating a
+// standalone duplicate, adopt the Pulse-verified selected host as the member's
+// connection override only when proven by its pinned certificate. A covered
+// member must not replace the cluster's credentials with its own per-node
+// token: the only credential writes are a same-token-identity secret refresh
+// (confirmed by the registering host's own /cluster/status) and a full
+// promotion onto a cluster that has no credentials at all.
+//
+// Because the member keeps the cluster's credentials, Pulse presents them
+// wherever the member's address points. The address therefore moves only to a
+// host that presented the certificate already pinned for the member, and an
+// agent token never replaces a pinned certificate with a different one.
+//
+// i and j are the member findCanonicalAutoRegisterClusterMember matched.
 func (h *ConfigHandlers) adoptCanonicalAutoRegisterClusterMemberInSlice(ctx context.Context, instances []config.PVEInstance, i, j int, serverName, selectedHost, fingerprint, tokenID, tokenValue string, candidateHosts []string, source string, allowAddressChange bool, confirmedSecretRefresh bool) (bool, string) {
 	if i < 0 || i >= len(instances) || j < 0 || j >= len(instances[i].ClusterEndpoints) {
 		return false, ""
@@ -2013,10 +2013,6 @@ func canonicalAutoRegisterCheckMissingFieldsMessage(typeValue string, host strin
 		return "Missing required canonical auto-register check fields"
 	}
 	return "Missing required canonical auto-register check fields: " + strings.Join(missing, ", ")
-}
-
-func CanonicalAutoRegisterCheckMissingFieldsMessage(typeValue, host, serverName string) string {
-	return canonicalAutoRegisterCheckMissingFieldsMessage(typeValue, host, serverName)
 }
 
 func canonicalAutoRegisterMissingFieldsMessage(typeValue string, host string, hasTokenID bool, serverName string) string {
@@ -2264,16 +2260,7 @@ func (h *ConfigHandlers) notifyAutoUnregisterSuccess(ctx context.Context, req *A
 
 	if h.getMonitor(ctx) != nil && h.getMonitor(ctx).GetDiscoveryService() != nil {
 		if result, _ := h.getMonitor(ctx).GetDiscoveryService().GetCachedResult(); result != nil {
-			h.wsHub.BroadcastMessageToTenant(apicontext.OrgID(ctx), websocket.Message{
-				Type: "discovery_update",
-				Data: map[string]interface{}{
-					"servers":           result.Servers,
-					"errors":            result.LegacyErrors(),
-					"structured_errors": result.StructuredErrors,
-					"timestamp":         time.Now().Unix(),
-				},
-				Timestamp: time.Now().Format(time.RFC3339),
-			})
+			h.wsHub.BroadcastMessageToTenant(apicontext.OrgID(ctx), discoveryinternal.NewUpdateMessage(time.Now()))
 		}
 	}
 }
@@ -2485,16 +2472,7 @@ func (h *ConfigHandlers) notifyAutoRegistrationSuccess(ctx context.Context, req 
 	if h.getMonitor(ctx) != nil && h.getMonitor(ctx).GetDiscoveryService() != nil {
 		result, _ := h.getMonitor(ctx).GetDiscoveryService().GetCachedResult()
 		if result != nil {
-			h.wsHub.BroadcastMessageToTenant(apicontext.OrgID(ctx), websocket.Message{
-				Type: "discovery_update",
-				Data: map[string]interface{}{
-					"servers":           result.Servers,
-					"errors":            result.LegacyErrors(),
-					"structured_errors": result.StructuredErrors,
-					"timestamp":         time.Now().Unix(),
-				},
-				Timestamp: time.Now().Format(time.RFC3339),
-			})
+			h.wsHub.BroadcastMessageToTenant(apicontext.OrgID(ctx), discoveryinternal.NewUpdateMessage(time.Now()))
 			log.Info().Msg("Broadcasted discovery update after auto-registration")
 		}
 	}
@@ -2831,6 +2809,10 @@ func (h *ConfigHandlers) handleAutoRegister(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// The setup token has settled the organization by now, whatever the request
+	// named, so this is the first point that knows whose address limits apply.
+	r = r.WithContext(h.runtimeDependencies().RegistrationContext(r.Context()))
+
 	// Resolve the source through the root security policy supplied at wiring time.
 	clientIP := h.runtimeDependencies().ClientIP(r)
 	requestEvent := log.Info()
@@ -3103,6 +3085,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 		effectiveProxyAgentID = proxyAgentID
 	}
 
+	// An install grant proves nothing about a connection it did not create, so it
+	// cannot send that connection's polling through an agent of its choosing. A
+	// setup token, or the token that registered the connection, can.
+	mayMoveProxy := !agentAuth || !agentAuthority.installGrant
+
 	log.Info().
 		Str("requestedHost", req.Host).
 		Str("selectedHost", host).
@@ -3324,7 +3311,9 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 					inst.Source = pveNode.Source
 				}
 				if effectiveProxyAgentID != "" {
-					inst.ProxyAgentID = effectiveProxyAgentID
+					if mayMoveProxy {
+						inst.ProxyAgentID = effectiveProxyAgentID
+					}
 				} else if registrationSource == "agent" && proxyAgentID != "" && fingerprint != "" {
 					inst.ProxyAgentID = ""
 				}
@@ -3349,7 +3338,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 					return
 				}
 				releaseGate()
-				if err := h.verifyAutoRegisterCredentialForInstance(r.Context(), "pve", probeClientCfg, probeInstance.ProxyAgentID); err != nil {
+				if err := h.verifyAgentAutoRegisterCredential(r.Context(), "pve", probeClientCfg, probeInstance.ProxyAgentID); err != nil {
 					refuseAgentAutoRegisterCredential(w, "pve", serverName, probeInstance.Name, err)
 					return
 				}
@@ -3589,7 +3578,9 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 					inst.Source = pbsNode.Source
 				}
 				if effectiveProxyAgentID != "" {
-					inst.ProxyAgentID = effectiveProxyAgentID
+					if mayMoveProxy {
+						inst.ProxyAgentID = effectiveProxyAgentID
+					}
 				} else if registrationSource == "agent" && proxyAgentID != "" && fingerprint != "" {
 					inst.ProxyAgentID = ""
 				}
@@ -3607,7 +3598,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			probeInstance := applyPBSAutoRegisterUpdate(current)
 			if agentAuth {
 				releaseGate()
-				if err := h.verifyAutoRegisterCredentialForInstance(r.Context(), "pbs", proxmox.ClientConfig(config.CreatePBSConfig(&probeInstance)), probeInstance.ProxyAgentID); err != nil {
+				if err := h.verifyAgentAutoRegisterCredential(r.Context(), "pbs", proxmox.ClientConfig(config.CreatePBSConfig(&probeInstance)), probeInstance.ProxyAgentID); err != nil {
 					refuseAgentAutoRegisterCredential(w, "pbs", serverName, probeInstance.Name, err)
 					return
 				}
@@ -3695,6 +3686,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 
 	// Normalize staged PVE config privately before comparing fingerprints or
 	// touching live memory.
+	// getConfig may load the organization, which takes config.Mu itself.
+	savedCfg := h.getConfig(r.Context())
+	config.Mu.RLock()
+	applyRegistrationOutboundPolicy(r.Context(), savedCfg, stagedPVE, stagedPBS)
+	config.Mu.RUnlock()
 	if normalized, changed := config.ConsolidatePVEInstances(stagedPVE); changed {
 		stagedPVE = normalized
 	}
@@ -3974,6 +3970,11 @@ func (h *ConfigHandlers) handleAgentInstallCommand(w http.ResponseWriter, r *htt
 		return
 	}
 
+	if !isHost && isSetupKeyRequest(r) {
+		http.Error(w, "A setup key can make install commands for type 'host' only. Connect Proxmox with POST /api/config/nodes", http.StatusForbidden)
+		return
+	}
+
 	if isHost {
 		h.handleHostAgentInstallToken(w, r, req)
 		return
@@ -4063,7 +4064,7 @@ func (h *ConfigHandlers) handleAgentInstallCommand(w http.ResponseWriter, r *htt
 // scope must be decided here at mint time, because scopes cannot be upgraded
 // on an existing token; the frontend regenerates the token when the operator
 // toggles command execution. The install_type metadata makes the token
-// eligible for first-use binding in canBindAgentInstallExecToken, without
+// eligible for first-use binding in agentbinding.CanBindInstallToken, without
 // which the command channel rejects it even with the scope present (#1586).
 func (h *ConfigHandlers) handleHostAgentInstallToken(w http.ResponseWriter, r *http.Request, req AgentInstallCommandRequest) {
 	cfg := h.getConfig(r.Context())
@@ -4083,6 +4084,9 @@ func (h *ConfigHandlers) handleHostAgentInstallToken(w http.ResponseWriter, r *h
 		"install_type":                     agentInstallTypeHost,
 		"issued_via":                       agentInstallIssuedViaConfig,
 		agentInstallCommandPolicyIntentKey: agentInstallCommandPolicyIntent(req.EnableCommands),
+	}
+	if isSetupKeyRequest(r) {
+		metadata[proxmoxInstallGrantWithheldKey] = "true"
 	}
 	if req.RepairAgentID != "" {
 		metadata[agenttokens.RepairAgentIDMetadataKey] = req.RepairAgentID

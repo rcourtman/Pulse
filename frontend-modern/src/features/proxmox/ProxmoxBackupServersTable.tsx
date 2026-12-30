@@ -13,6 +13,7 @@ import { unwrap } from 'solid-js/store';
 
 import {
   buildNormalMonitoringOperatorStateInput,
+  getActiveOperatorStateOrgId,
   getResourceOperatorMonitoringSummary,
   getResourceOperatorState,
   setResourceOperatorState,
@@ -58,6 +59,7 @@ import {
   type StatusIndicatorVariant,
 } from '@/utils/status';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
@@ -322,8 +324,8 @@ function connectionToneClass(variant: StatusIndicatorVariant): string {
   return 'text-muted';
 }
 
-const normalizedDatastoreStatus = (datastore: ResourcePBSDatastore) =>
-  typeof datastore.status === 'string' ? datastore.status.trim().toLowerCase() : datastore.status;
+const normalizedDatastoreStatus = (datastore?: ResourcePBSDatastore) =>
+  typeof datastore?.status === 'string' ? datastore.status.trim().toLowerCase() : datastore?.status;
 
 function reportsUnavailableCapacity(
   datastore: ResourcePBSDatastore,
@@ -334,6 +336,14 @@ function reportsUnavailableCapacity(
     ['unavailable', 'offline', 'error', 'failed'].includes(status ?? '')
   );
 }
+
+// Blocks reserved for root count towards the total but not towards what PBS can
+// still write, so PBS itself measures fullness against used plus available. An
+// available figure that does not fit beside the used bytes is not current.
+const datastoreFreeBytes = ({ total, used, available }: ResourcePBSDatastore): number =>
+  typeof available === 'number' && available >= 0 && used + available <= total
+    ? available
+    : Math.max(0, total - used);
 
 // PBS retains a named datastore when its status read fails, with zero-valued
 // capacity and explicit unavailable/error evidence. Those zeros are not an
@@ -353,7 +363,7 @@ function datastoreCapacity(
   // keeps its last-reported capacity visible and qualifies it separately.
   if (
     (connection !== 'success' && !connectionStale) ||
-    (status && !['available', 'online', 'healthy', 'ok'].includes(status)) ||
+    (status && !['available', 'online', 'healthy', 'ok', 'read_only'].includes(status)) ||
     !Number.isFinite(datastore.total) ||
     datastore.total <= 0 ||
     !Number.isFinite(datastore.used) ||
@@ -364,7 +374,8 @@ function datastoreCapacity(
   // Fullness and its warning tone must describe the bytes shown beside them.
   // A defaulted or retained usagePercent must not make a full store look empty
   // (or an empty store look full). Both byte fields passed admission above.
-  const percent = (datastore.used / datastore.total) * 100;
+  const writable = Math.min(datastore.total, datastore.used + datastoreFreeBytes(datastore));
+  const percent = (datastore.used / writable) * 100;
   if (!Number.isFinite(percent) || percent < 0) {
     return { state: 'unknown' as const, percent: undefined };
   }
@@ -412,16 +423,20 @@ const inventoryPendingLabel = (state: BackupInventoryState | undefined) =>
 // scan keeps its single-line cells, but hover titles are not an inspection path
 // on a phone. Keep the selected store's full identity and admitted readings in
 // its existing disclosure, without changing the host inspector's identity.
-function BackupServerDatastoreContext(props: {
+function BackupServerDetailRow(props: {
   row: BackupServerRow;
+  detailRowId: string;
+  colSpan: number;
+  operatorSummary?: ResourceOperatorMonitoringSummary | null;
   inventoryState?: BackupInventoryState;
   historyIncomplete: boolean;
   collectionOff?: PBSBackupCollectionOffPresentation | null;
   forecast?: DatastoreFillForecast | null;
-  onClose?: () => void;
+  onClose: () => void;
 }) {
   const id = createUniqueId();
   const headingId = () => `backup-datastore-drawer-${id}`;
+  // Only the expanded row subscribes. Its datastore and server share one poll age.
   const now = useRelativeTimeNow();
   const livePollStaleness = createMemo(() => {
     if (!props.row.pollStale) return null;
@@ -458,12 +473,11 @@ function BackupServerDatastoreContext(props: {
     const displayStatus =
       status.variant === 'success' && (state === 'unavailable' || state === 'unknown')
         ? { variant: 'warning' as const, label: `Datastore capacity ${state}` }
-        : status;
-    return withPBSPollFreshness(
-      displayStatus,
-      props.row.pollStale,
-      livePollStaleness()?.badge ?? props.row.pollStaleBadge,
-    );
+        : status.variant === 'success' &&
+            normalizedDatastoreStatus(props.row.datastore) === 'read_only'
+          ? { variant: 'warning' as const, label: 'Datastore is read-only' }
+          : status;
+    return withPBSPollFreshness(displayStatus, props.row.pollStale, livePollStaleness()?.badge);
   });
   const capacityText = () => {
     const datastore = props.row.datastore;
@@ -473,10 +487,7 @@ function BackupServerDatastoreContext(props: {
       return `${unreadCapacityLabel(reading.state)}. ${UNREAD_CAPACITY_NOTE}`;
     }
     // The available result already entails finite numeric used/total bytes.
-    const free = formatPlatformTableBytesValue(
-      Math.max(0, datastore.total - datastore.used),
-      '0 B',
-    );
+    const free = formatPlatformTableBytesValue(datastoreFreeBytes(datastore), '0 B');
     return `${formatPlatformTablePercentValue(reading.percent)} used · ${datastoreByteUsage(datastore)} · ${free} free`;
   };
   const inventoryText = () => {
@@ -495,7 +506,7 @@ function BackupServerDatastoreContext(props: {
     return usagePressure(reading.percent);
   };
 
-  return (
+  const datastoreContext = (
     <section class="mb-3 space-y-2" aria-label="Selected PBS datastore">
       {/* A datastore row's drawer is about the datastore; its server is one
           click away below. A server row with no datastore is about the server,
@@ -504,7 +515,7 @@ function BackupServerDatastoreContext(props: {
         {(datastore) => (
           <ObjectDrawerHeader
             collapseLabel={`Collapse ${datastore().name} details`}
-            onCollapse={() => props.onClose?.()}
+            onCollapse={props.onClose}
           >
             <DrawerSubjectHeading
               headingId={headingId()}
@@ -570,6 +581,35 @@ function BackupServerDatastoreContext(props: {
         ]}
       />
     </section>
+  );
+
+  return (
+    <PlatformResourceDetailTableRow
+      resource={props.row.resource}
+      statusIndicator={withPBSPollFreshness(
+        { variant: props.row.connectionVariant, label: props.row.connectionLabel },
+        props.row.pollStale,
+        livePollStaleness()?.badge,
+      )}
+      open
+      detailRowId={props.detailRowId}
+      colSpan={props.colSpan}
+      context={datastoreContext}
+      initialShowHostDetails
+      collapseResource={
+        props.row.datastore
+          ? {
+              title: 'Server',
+              summary: props.operatorSummary
+                ? `${props.row.serverName} · ${props.operatorSummary.badgeLabel} · CPU, memory, network, disk, monitoring`
+                : `${props.row.serverName} · CPU, memory, network, disk, monitoring`,
+              showLabel: 'Show server',
+              hideLabel: 'Hide server',
+            }
+          : undefined
+      }
+      onClose={props.onClose}
+    />
   );
 }
 
@@ -1079,16 +1119,33 @@ export function ProxmoxBackupServersTable(props: {
     ).sort(),
   );
   const pbsServerIdsKey = createMemo(() => pbsServerIds().join('\u0000'));
+  const [orgScopeVersion, setOrgScopeVersion] = createSignal(0);
   const loadedOperatorStateIds = new Set<string>();
   let disposed = false;
+  let orgGeneration = 0;
+  const isCurrentOrgScope = (generation: number, org: string) =>
+    !disposed && generation === orgGeneration && getActiveOperatorStateOrgId() === org;
+  onCleanup(
+    eventBus.on('org_switched', () => {
+      ++orgGeneration;
+      loadedOperatorStateIds.clear();
+      setOperatorStates({});
+      setResumingServerId(null);
+      setOrgScopeVersion((version) => version + 1);
+    }),
+  );
   onCleanup(() => {
     disposed = true;
+    ++orgGeneration;
   });
 
   createEffect(() => {
+    orgScopeVersion();
     const key = pbsServerIdsKey();
     const ids = key ? key.split('\u0000') : [];
     const present = new Set(ids);
+    const generation = orgGeneration;
+    const org = getActiveOperatorStateOrgId();
     for (const id of Array.from(loadedOperatorStateIds)) {
       if (!present.has(id)) loadedOperatorStateIds.delete(id);
     }
@@ -1107,9 +1164,9 @@ export function ProxmoxBackupServersTable(props: {
     for (const id of ids) {
       if (loadedOperatorStateIds.has(id)) continue;
       loadedOperatorStateIds.add(id);
-      void getResourceOperatorState(id)
+      void getResourceOperatorState(id, { expectedOrgID: org })
         .then((state) => {
-          if (disposed || !loadedOperatorStateIds.has(id)) return;
+          if (!isCurrentOrgScope(generation, org) || !loadedOperatorStateIds.has(id)) return;
           setOperatorStates((prev) => ({ ...prev, [id]: state }));
         })
         .catch(() => {
@@ -1120,8 +1177,14 @@ export function ProxmoxBackupServersTable(props: {
   });
 
   onCleanup(
-    onResourceOperatorStateChanged((resourceId, nextState) => {
-      if (disposed || !pbsServerIds().includes(resourceId)) return;
+    onResourceOperatorStateChanged((resourceId, nextState, eventOrgId) => {
+      if (
+        disposed ||
+        (eventOrgId && eventOrgId !== getActiveOperatorStateOrgId()) ||
+        !pbsServerIds().includes(resourceId)
+      ) {
+        return;
+      }
       loadedOperatorStateIds.add(resourceId);
       setOperatorStates((prev) => ({ ...prev, [resourceId]: nextState }));
     }),
@@ -1132,25 +1195,30 @@ export function ProxmoxBackupServersTable(props: {
 
   const resumeServerMonitoring = async (serverId: string, serverName: string) => {
     if (!canEditMonitoring() || resumingServerId() === serverId || disposed) return;
+    const generation = orgGeneration;
+    const org = getActiveOperatorStateOrgId();
+    const requestOptions = { expectedOrgID: org };
     setResumingServerId(serverId);
     try {
       const latest =
-        (await getResourceOperatorState(serverId).catch(() => null)) ?? operatorStates()[serverId];
-      if (disposed) return;
+        (await getResourceOperatorState(serverId, requestOptions).catch(() => null)) ??
+        operatorStates()[serverId];
+      if (!isCurrentOrgScope(generation, org)) return;
       const persisted = await setResourceOperatorState(
         serverId,
         buildNormalMonitoringOperatorStateInput(latest),
+        requestOptions,
       );
-      if (disposed) return;
+      if (!isCurrentOrgScope(generation, org)) return;
       setOperatorStates((prev) => ({ ...prev, [serverId]: persisted }));
       notificationStore.success(`Normal monitoring saved for ${serverName}`);
     } catch (error) {
-      if (disposed) return;
+      if (!isCurrentOrgScope(generation, org)) return;
       notificationStore.error(
         error instanceof Error ? error.message : 'Failed to update resource monitoring',
       );
     } finally {
-      if (!disposed) {
+      if (isCurrentOrgScope(generation, org)) {
         setResumingServerId((current) => (current === serverId ? null : current));
       }
     }
@@ -1562,41 +1630,19 @@ export function ProxmoxBackupServersTable(props: {
                           </TableCell>
                         </Show>
                       </TableRow>
-                      <PlatformResourceDetailTableRow
-                        resource={row.resource}
-                        statusIndicator={withPBSPollFreshness(
-                          { variant: row.connectionVariant, label: row.connectionLabel },
-                          row.pollStale,
-                          row.pollStaleBadge,
-                        )}
-                        open={isExpanded()}
-                        detailRowId={detailRowId()}
-                        colSpan={visibleColumns().length}
-                        context={
-                          <BackupServerDatastoreContext
-                            row={row}
-                            inventoryState={props.backupInventoryState}
-                            historyIncomplete={rowHistoryIncomplete()}
-                            collectionOff={rowCollectionOff()}
-                            forecast={forecast()}
-                            onClose={() => detail.close(rowIdentity)}
-                          />
-                        }
-                        initialShowHostDetails
-                        collapseResource={
-                          row.datastore
-                            ? {
-                                title: 'Server',
-                                summary: operatorSummaryFor(row.resource.id)
-                                  ? `${row.serverName} · ${operatorSummaryFor(row.resource.id)!.badgeLabel} · CPU, memory, network, disk, monitoring`
-                                  : `${row.serverName} · CPU, memory, network, disk, monitoring`,
-                                showLabel: 'Show server',
-                                hideLabel: 'Hide server',
-                              }
-                            : undefined
-                        }
-                        onClose={() => detail.close(rowIdentity)}
-                      />
+                      <Show when={isExpanded()}>
+                        <BackupServerDetailRow
+                          row={row}
+                          detailRowId={detailRowId()}
+                          colSpan={visibleColumns().length}
+                          operatorSummary={operatorSummaryFor(row.resource.id)}
+                          inventoryState={props.backupInventoryState}
+                          historyIncomplete={rowHistoryIncomplete()}
+                          collectionOff={rowCollectionOff()}
+                          forecast={forecast()}
+                          onClose={() => detail.close(rowIdentity)}
+                        />
+                      </Show>
                     </>
                   );
                 }}
@@ -1608,5 +1654,3 @@ export function ProxmoxBackupServersTable(props: {
     </Show>
   );
 }
-
-export default ProxmoxBackupServersTable;

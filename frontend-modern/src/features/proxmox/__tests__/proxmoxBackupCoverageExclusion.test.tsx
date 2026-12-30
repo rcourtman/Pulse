@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/te
 import { Route, Router } from '@solidjs/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCreateNonSuspendingQueryCacheForTest } from '@/hooks/createNonSuspendingQuery';
+import { eventBus } from '@/stores/events';
 import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import type { AlertConfig } from '@/types/alerts';
 import type { SecurityStatusSettingsCapabilities } from '@/types/config';
@@ -19,8 +20,17 @@ import {
 } from '../__fixtures__/backupIdentity';
 import { revealCoverageDetail } from '../__fixtures__/coverageDetail';
 
-const api = vi.hoisted(() => ({ fetch: vi.fn(), json: vi.fn(), width: 1200 }));
-vi.mock('@/utils/apiClient', () => ({ apiFetch: api.fetch, apiFetchJSON: api.json }));
+const api = vi.hoisted(() => ({
+  fetch: vi.fn(),
+  json: vi.fn(),
+  width: 1200,
+  orgId: 'default' as string | null,
+}));
+vi.mock('@/utils/apiClient', () => ({
+  apiFetch: api.fetch,
+  apiFetchJSON: api.json,
+  getOrgID: () => api.orgId,
+}));
 vi.mock('@/hooks/useObservedElementWidth', () => ({
   useObservedElementWidth: () => ({ setElement: () => {}, width: () => api.width }),
 }));
@@ -76,6 +86,7 @@ describe('buildCoverageExclusionAlertConfig', () => {
 
     const afterExcludeEast = buildCoverageExclusionAlertConfig(baseAlertConfig(), eastPbsVm, true);
     expect(afterExcludeEast.overrides['guest:east:100']?.backup).toEqual({
+      inheritEnabled: true,
       enabled: true,
       warningDays: 0,
       criticalDays: 0,
@@ -85,6 +96,77 @@ describe('buildCoverageExclusionAlertConfig', () => {
 
     const afterIncludeWest = buildCoverageExclusionAlertConfig(afterExcludeEast, westPbsVm, false);
     expect(afterIncludeWest.overrides['guest:east:100']?.backup?.excludeFromCoverage).toBe(true);
+  });
+
+  it('prunes inheriting coverage exclusions after global toggle changes and keeps explicit switches unmarked', () => {
+    const workload = {
+      key: 'resource:pbs-vm',
+      resourceId: 'pve:cluster-a:vm:201',
+      type: 'vm' as const,
+      typeLabel: 'VM',
+      vmid: '201',
+      label: 'pbs-vm (VM 201)',
+      name: 'pbs-vm',
+      node: 'pve1',
+      nativeNode: 'pve1',
+      instance: 'cluster-a',
+    };
+
+    const excluded = buildCoverageExclusionAlertConfig(baseAlertConfig(), workload, true);
+    expect(excluded.overrides['guest:cluster-a:201']?.backup).toEqual({
+      inheritEnabled: true,
+      enabled: true,
+      warningDays: 0,
+      criticalDays: 0,
+      excludeFromCoverage: true,
+    });
+
+    // Even if global backupDefaults.enabled flipped to false before re-including,
+    // an inheriting exclusion-only override must prune cleanly.
+    const globalOffConfig: AlertConfig = {
+      ...excluded,
+      backupDefaults: { ...excluded.backupDefaults!, enabled: false },
+    };
+    const included = buildCoverageExclusionAlertConfig(globalOffConfig, workload, false);
+    expect(included.overrides['guest:cluster-a:201']).toBeUndefined();
+
+    // Combining with an inheriting freshness override keeps inheritEnabled and syncs enabled.
+    const withInheritingFreshness: AlertConfig = {
+      ...baseAlertConfig(),
+      backupDefaults: { ...baseAlertConfig().backupDefaults!, enabled: false },
+      overrides: {
+        'guest:cluster-a:201': {
+          backup: {
+            inheritEnabled: true,
+            enabled: true,
+            warningDays: 0,
+            criticalDays: 0,
+            freshHours: 168,
+          },
+        },
+      },
+    };
+    const excludedWithFresh = buildCoverageExclusionAlertConfig(
+      withInheritingFreshness,
+      workload,
+      true,
+    );
+    expect(excludedWithFresh.overrides['guest:cluster-a:201']?.backup).toEqual({
+      inheritEnabled: true,
+      enabled: false,
+      warningDays: 0,
+      criticalDays: 0,
+      freshHours: 168,
+      excludeFromCoverage: true,
+    });
+    const includedWithFresh = buildCoverageExclusionAlertConfig(excludedWithFresh, workload, false);
+    expect(includedWithFresh.overrides['guest:cluster-a:201']?.backup).toEqual({
+      inheritEnabled: true,
+      enabled: false,
+      warningDays: 0,
+      criticalDays: 0,
+      freshHours: 168,
+    });
   });
 
   it('preserves existing threshold and backup settings when toggling and prunes empty overrides on re-include', () => {
@@ -169,6 +251,7 @@ describe('ProxmoxBackupsTable Recovery Coverage exclusion and optional verificat
     resetCreateNonSuspendingQueryCacheForTest();
     vi.clearAllMocks();
     api.width = 1200;
+    api.orgId = 'default';
     alertConfig = baseAlertConfig();
     putError = null;
     syncSessionSettingsCapabilities({
@@ -446,5 +529,79 @@ describe('ProxmoxBackupsTable Recovery Coverage exclusion and optional verificat
     fireEvent.click(retry);
     await waitFor(() => expect(screen.getByText('· 1 excluded')).toBeVisible());
     expect(document.querySelector('[data-coverage-exclusion-error]')).toBeNull();
+  });
+
+  it('binds exclusion reads/writes to the active organization and aborts PUT if organization switches mid-flight', async () => {
+    api.orgId = 'org-alpha';
+    mountTable();
+
+    await waitFor(() => {
+      expect(screen.getByText('pbs-appliance')).toBeVisible();
+    });
+    const respond = api.json.getMockImplementation()!;
+    let resolveConfigRead!: (value: AlertConfig) => void;
+    api.json.mockImplementation((url: string, options?: RequestInit) => {
+      if (url === '/api/alerts/config' && (!options?.method || options.method === 'GET')) {
+        return new Promise<AlertConfig>((resolve) => {
+          resolveConfigRead = resolve;
+        });
+      }
+      return respond(url, options);
+    });
+
+    fireEvent.click(screen.getByText('pbs-appliance').closest('tr')!);
+    const detail = await revealCoverageDetail(await screen.findByTestId('proxmox-coverage-detail'));
+    const excludeButton = within(detail).getByRole('button', { name: 'Exclude from coverage' });
+    fireEvent.click(excludeButton);
+
+    await waitFor(() => expect(resolveConfigRead).toBeDefined());
+    expect(api.json).toHaveBeenCalledWith(
+      '/api/alerts/config',
+      expect.objectContaining({
+        expectedOrgID: 'org-alpha',
+        retry: false,
+        cache: 'no-store',
+      }),
+    );
+
+    // Switch organization before GET /api/alerts/config resolves: PUT must never run.
+    api.orgId = 'org-beta';
+    eventBus.emit('org_switched', 'org-beta');
+    resolveConfigRead(alertConfig);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const writes = api.json.mock.calls.filter(([, options]) => options?.method === 'PUT');
+    expect(writes).toHaveLength(0);
+    await waitFor(() => {
+      expect(
+        within(screen.getByTestId('proxmox-coverage-detail')).getByRole('button', {
+          name: 'Exclude from coverage',
+        }),
+      ).toBeEnabled();
+    });
+
+    // Toggling again in org-beta binds both GET and PUT to org-beta and refreshes alertsActivation.
+    api.json.mockImplementation(respond);
+    api.json.mockClear();
+    fireEvent.click(
+      within(screen.getByTestId('proxmox-coverage-detail')).getByRole('button', {
+        name: 'Exclude from coverage',
+      }),
+    );
+    await waitFor(() => expect(screen.getByText('· 1 excluded')).toBeVisible());
+    expect(api.json).toHaveBeenCalledWith(
+      '/api/alerts/config',
+      expect.objectContaining({
+        expectedOrgID: 'org-beta',
+        retry: false,
+        method: 'PUT',
+      }),
+    );
+    const configReads = api.json.mock.calls.filter(
+      ([url, options]) =>
+        url === '/api/alerts/config' && (!options?.method || options.method === 'GET'),
+    );
+    expect(configReads.length).toBeGreaterThanOrEqual(2);
   });
 });

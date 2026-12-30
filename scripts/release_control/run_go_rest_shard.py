@@ -25,7 +25,36 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 MODULE = "github.com/rcourtman/pulse-go-rewrite/"
 SLICED = ("internal/monitoring", "scripts/installtests")
+FOUR_WAY_EXTRA_SLICED = ("internal/notifications", "pkg/metrics")
+ALL_SLICED = (*SLICED, *FOUR_WAY_EXTRA_SLICED)
+# Cross-pair 4-way package slices across rest-0..3 so the heavy pkg/metrics
+# tail (TestTimeBlockChartsMatchResourceLayout in slice 3/4) and heavy
+# scripts/installtests slices do not stack onto rest-3 alongside monitoring 3/4.
+# Every tuple is a bijection of (0, 1, 2, 3), preserving exact 1x coverage.
+FOUR_WAY_SLICE_INDEX = {
+    "internal/monitoring": (0, 1, 2, 3),
+    "scripts/installtests": (3, 2, 1, 0),
+    "internal/notifications": (0, 1, 2, 3),
+    "pkg/metrics": (3, 0, 1, 2),
+}
 SLOTS = 4
+
+
+def sliced_packages(count: int = 2) -> tuple[str, ...]:
+    """Return the slow packages sliced across `count` rest shards.
+
+    Keep 2-way (release/patch stdin) and 3-way partitions on `SLICED` so
+    stable-patch callers and source contracts stay unchanged, while 4-way
+    `--from-source` runs also slice `internal/notifications` and `pkg/metrics`.
+    """
+    return ALL_SLICED if count == 4 else SLICED
+
+
+def slice_index(package: str, index: int, count: int) -> int:
+    """Map a rest shard index to its per-package slice index."""
+    if count == 4 and package in FOUR_WAY_SLICE_INDEX:
+        return FOUR_WAY_SLICE_INDEX[package][index]
+    return index
 LEADING_SINGLE_PACKAGES = 2
 COMPILE_BATCH_SIZE = 8
 ORDINARY_COMMAND = "go test -race -timeout 50m $pkgs"
@@ -353,7 +382,8 @@ def ordinary_packages(index: int, count: int = 2) -> list[str]:
     listing = subprocess.run(["go", "list", "./..."], cwd=ROOT,
                              capture_output=True, text=True, check=True)
     packages = listing.stdout.splitlines()
-    required = {MODULE + name for name in (*SLICED, "internal/api")}
+    sliced = sliced_packages(count)
+    required = {MODULE + name for name in (*sliced, "internal/api")}
     if (not required.issubset(packages) or len(packages) != len(set(packages))
             or any(not name.startswith(MODULE) for name in packages)):
         raise ValueError("incomplete, duplicate or foreign source package inventory")
@@ -373,9 +403,9 @@ def ordinary_packages(index: int, count: int = 2) -> list[str]:
 def tasks(packages: list[str], index: int, output: Path,
           ordinary_command: str, count: int = 2) -> list[tuple[str, list[str]]]:
     sliced = [(name, [sys.executable, str(ROOT / "scripts/release_control/run_go_package_slice.py"),
-                      "--package", name, "--index", str(index), "--count", str(count),
-                      "--output", str(output / name.rsplit("/", 1)[-1])])
-              for name in SLICED]
+                      "--package", name, "--index", str(slice_index(name, index, count)),
+                      "--count", str(count), "--output", str(output / name.rsplit("/", 1)[-1])])
+              for name in sliced_packages(count)]
     # One package per lease. -p=1 bounds its compiler as well as its binary;
     # GOMAXPROCS=2 still bounds each binary, exactly as in the previous recipe.
     # A completed slice can immediately admit another ordinary package.
@@ -389,7 +419,7 @@ def run_task(task: tuple[str, list[str]], output: Path | None = None,
     start = time.monotonic()
     try:
         env = dict(os.environ)
-        if name not in SLICED:
+        if name not in ALL_SLICED:
             env["pkgs"] = name
             # Keep the bounded compiler assignment compatible with frozen
             # source contracts when main's controls are copied to patches.
@@ -406,7 +436,7 @@ def run_task(task: tuple[str, list[str]], output: Path | None = None,
             # Build-only and dry-run modes can also return success without any
             # test execution. Keep these distinct from the compile-only gate.
             env["GOFLAGS"] += " -c=false -n=false"
-        if name not in SLICED and command == ["bash", "-euo", "pipefail", "-c", ORDINARY_COMMAND]:
+        if name not in ALL_SLICED and command == ["bash", "-euo", "pipefail", "-c", ORDINARY_COMMAND]:
             prebuilt_kwargs: dict[str, object] = {}
             if batch_compiler is not None:
                 status, binary = batch_compiler.acquire(name, env)
@@ -458,7 +488,7 @@ def retain_results(output: Path, index: int, planned: list[str], results: dict,
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--index", type=int, required=True)
-    parser.add_argument("--count", type=int, choices=(2, 3), default=2)
+    parser.add_argument("--count", type=int, choices=(2, 3, 4), default=2)
     parser.add_argument("--from-source", action="store_true",
                         help="Use the checked-out Go package inventory directly.")
     parser.add_argument("--output", type=Path, required=True)

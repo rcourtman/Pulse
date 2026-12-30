@@ -1,4 +1,5 @@
-import { getResourceVmid } from '@/features/proxmox/proxmoxPageModel';
+import { getResourceVmid, resolveProxmoxPlatformScope } from '@/features/proxmox/proxmoxPageModel';
+import { isPulseAgentPlatformResource } from '@/utils/agentResources';
 import { getWorkloadTypePresentation } from '@/utils/workloadTypePresentation';
 import type { Resource } from '@/types/resource';
 import type { HostPackageUpdateStatus } from '@/types/api';
@@ -42,6 +43,9 @@ export type UpdateRow = {
   parent?: string;
   resource: Resource;
   guest?: string;
+  /** The other resource in a uniquely matched guest and agent pair. */
+  linkedResource?: { id: string; separateReport: boolean };
+  sources?: [local: UpdateRow, node: UpdateRow];
   checks: UpdateCheck[];
   state: 'pending' | 'reported' | 'unknown';
   reboot: boolean;
@@ -58,6 +62,7 @@ const clockSkew = 5 * 60_000;
 // Debian and Ubuntu refresh their lists once a day at a random time, so two
 // refreshes can be well over a day apart.
 const listWindow = 2 * day;
+const staleListsProblem = 'Package lists are missing or over a month old';
 
 function metadataProblem(issue: HostPackageUpdateStatus['aptMetadataIssue']) {
   switch (issue) {
@@ -146,16 +151,21 @@ function listProblem(
   now: number,
 ): (Partial<UpdateCheck> & { problem: string }) | undefined {
   const { report, checkedAt, aptRefreshMarkerAt: marker } = check;
-  if (check.fromNode) {
-    // The node's agent only says whether a container's lists are very old.
-    return report?.staleLists ? { problem: 'Package lists are over a month old' } : undefined;
-  }
   if (report?.aptMetadataIssue) {
     return {
       aptRefreshMarkerAt: undefined,
       ...metadataProblem(report.aptRefreshMarkerAt ? undefined : report.aptMetadataIssue),
     };
   }
+  if (report?.staleLists) {
+    return {
+      problem: staleListsProblem,
+      aptRefreshMarkerAt: undefined,
+      metadataDetail: 'APT can record a refresh without updating the local package lists.',
+    };
+  }
+  // The node's agent checks the container's lists but reports no refresh time.
+  if (check.fromNode) return;
   if (!marker || !checkedAt || marker > checkedAt || marker > now + clockSkew) {
     return { aptRefreshMarkerAt: undefined, problem: 'APT list refresh unknown' };
   }
@@ -230,6 +240,10 @@ function aptReport(apt: HostPackageUpdateStatus): UpdateCheck {
   };
 }
 
+const nodeCannotCheck = 'The node’s agent can’t check its containers';
+// The agent's own words, from pkg/agents/host/report.go.
+const needsService = 'package update inspection needs the pulse-agent system service';
+
 function packageChecks(resource: Resource): UpdateCheck[] {
   const checks: UpdateCheck[] = [];
   const agent = resource.agent;
@@ -243,9 +257,17 @@ function packageChecks(resource: Resource): UpdateCheck[] {
             source: 'APT',
             fromNode: true,
             checkedAt: time(inside.checkedAt),
-            problem: 'Package check failed',
-            inspectionDetail:
-              'The agent on this container’s Proxmox node couldn’t check it. That agent’s log says why.',
+            ...(inside.error === needsService
+              ? {
+                  problem: nodeCannotCheck,
+                  inspectionDetail:
+                    'The agent on this container’s Proxmox node checks and updates containers only when its systemd service is named pulse-agent.service. Rename the service on the node, or run an agent inside this container.',
+                }
+              : {
+                  problem: 'Package check failed',
+                  inspectionDetail:
+                    'The agent on this container’s Proxmox node couldn’t check it. That agent’s log says why.',
+                }),
           }
         : { ...aptReport(inside), fromNode: true },
     );
@@ -351,26 +373,53 @@ function imageCheck(resource: Resource): UpdateCheck {
   };
 }
 
+// A linked agent and node inspect the same container independently. Either
+// list can be incomplete, so keep both reports but count the machine once.
+function linkedRows(rows: UpdateRow[]) {
+  const guests = new Map<string, UpdateRow | null>();
+  const agents = new Map<string, UpdateRow | null>();
+  for (const row of rows) {
+    const { type, agent, proxmox } = row.resource;
+    if (type === 'vm' || type === 'system-container') {
+      const id = proxmox?.sourceId;
+      if (id) guests.set(id, guests.has(id) ? null : row);
+    } else if (type === 'agent' && agent) {
+      const id = agent.linkedVmId || agent.linkedContainerId;
+      if (id) agents.set(id, agents.has(id) ? null : row);
+    }
+  }
+  const covered = new Set<UpdateRow>();
+  for (const [id, host] of agents) {
+    const guest = guests.get(id);
+    const agent = host?.resource.agent;
+    if (!guest || !host || !agent || agent.identityConflict) continue;
+    const vm = guest.resource.type === 'vm';
+    if (vm ? agent.linkedContainerId : agent.linkedVmId) continue;
+    host.guest = guest.guest;
+    host.parent = guest.parent;
+    covered.add(guest);
+    host.linkedResource = {
+      id: guest.id,
+      separateReport: guest.checks.some((check) => check.fromNode),
+    };
+    if (host.linkedResource.separateReport) {
+      guest.linkedResource = { id: host.id, separateReport: true };
+      host.sources = [{ ...host }, guest];
+      host.checks = [...host.checks, ...guest.checks];
+      if (guest.state === 'pending' || bucketFor(host.sources[0]) === 'excluded')
+        host.state = guest.state;
+      host.security = Math.max(host.security, guest.security);
+      host.reboot ||= guest.reboot;
+    }
+  }
+  return rows.filter((row) => !covered.has(row));
+}
+
 // A host aggregate counts the same updates as its child containers. Use only
 // individual image checks. A hybrid machine keeps both reports in a single row.
 export function softwareUpdateRows(resources: readonly Resource[], now: number): UpdateRow[] {
   const rows: UpdateRow[] = [];
-  // An agent inside a guest reports as a machine of its own. Show that machine
-  // once, under the agent, with the guest's place in Proxmox.
-  const guests = new Map(
-    resources.flatMap((resource) =>
-      resource.type === 'vm' || resource.type === 'system-container'
-        ? [[resource.proxmox?.sourceId, resource] as const]
-        : [],
-    ),
-  );
-  guests.delete(undefined);
-  const guestOf = ({ type, agent }: Resource) =>
-    type === 'agent' ? guests.get(agent?.linkedVmId || agent?.linkedContainerId) : undefined;
-  const covered = new Set(resources.map((resource) => guestOf(resource)?.id));
   for (const resource of resources) {
-    if (covered.has(resource.id)) continue;
-    const place = guestOf(resource) ?? resource;
     const kind = resource.type === 'app-container' && resource.docker ? 'images' : 'machines';
     const reports = kind === 'images' ? [imageCheck(resource)] : packageChecks(resource);
     if (!reports.length) continue;
@@ -389,13 +438,13 @@ export function softwareUpdateRows(resources: readonly Resource[], now: number):
       id: resource.id,
       resource,
       guest:
-        place.type === 'vm' || place.type === 'system-container'
-          ? [getWorkloadTypePresentation(place.type).label, getResourceVmid(place)]
+        resource.type === 'vm' || resource.type === 'system-container'
+          ? [getWorkloadTypePresentation(resource.type).label, getResourceVmid(resource)]
               .filter(Boolean)
               .join(' ')
           : undefined,
       name: resource.displayName || resource.name || resource.id,
-      parent: place.parentName,
+      parent: resource.parentName,
       checks,
       state,
       security: valid.reduce((most, check) => Math.max(most, check.security ?? 0), 0),
@@ -404,7 +453,7 @@ export function softwareUpdateRows(resources: readonly Resource[], now: number):
     });
   }
   const rank = { pending: 0, unknown: 1, reported: 2 };
-  return rows.sort(
+  return linkedRows(rows).sort(
     (a, b) =>
       rank[a.state] - rank[b.state] ||
       Number(!!b.security) - Number(!!a.security) ||
@@ -423,6 +472,7 @@ type UpdateAction = {
 // What someone can do about a row from here. The server decides; this only
 // explains its answer, or why it was never asked.
 export function updateAction(row: UpdateRow): UpdateAction | undefined {
+  if (row.sources) return updateAction(row.sources[0]);
   const { resource } = row;
   const check = row.checks.find((item) => item.source === 'APT');
   const { agent } = resource;
@@ -477,7 +527,7 @@ const noDigest = 'Installed image digest unavailable';
 // Problems that fresh package lists solve.
 const oldLists = [
   'APT list refresh over 2 days ago',
-  'Package lists are over a month old',
+  staleListsProblem,
   'No local package lists found',
 ];
 
@@ -504,30 +554,56 @@ export function nextStep(row: UpdateRow): string | undefined {
   if (agent?.aptCheckState === 'enabled' && !agent.packageUpdates) {
     return 'Nothing to do yet. The first report takes a few minutes.';
   }
+  if (check.problem === nodeCannotCheck) {
+    return 'Rename the agent’s service on its node to pulse-agent.service.';
+  }
   if (oldLists.includes(check.problem!)) return 'Run “apt-get update” on this machine.';
   return 'Open this row to see what to check.';
 }
 
-/** The answer in a sentence or two, before any of the numbers. */
-export function updatesHeadline(rows: readonly UpdateRow[]): string {
-  const count = (matches: (row: UpdateRow) => boolean) => rows.filter(matches).length;
-  const pending = count((row) => row.state === 'pending');
-  const reported = count((row) => row.state === 'reported');
-  const security = count((row) => row.security > 0);
-  const reboot = count((row) => row.reboot);
-  const unchecked = count((row) => sectionFor(row) === 'verify');
-  const sentences = [
-    pending
-      ? `${pending} ${pending === 1 ? 'thing has' : 'things have'} updates${
-          security ? `, ${security} with security fixes` : ''
-        }.`
-      : reported
+/** A page about one kind of system, which lists the updates of what it shows. */
+export type UpdatesPage = 'docker' | 'proxmox' | 'standalone';
+
+/** Undefined for a system on another page. Software updates itself lists it. */
+export function updatesPageFor({ kind, resource }: UpdateRow): UpdatesPage | undefined {
+  if (kind === 'images') return 'docker';
+  if (resolveProxmoxPlatformScope(resource)) return 'proxmox';
+  if (isPulseAgentPlatformResource(resource)) return 'standalone';
+  return resource.docker ? 'docker' : undefined;
+}
+
+/** Count affected machines and containers, even when several share an image. */
+export function updatesHeadline(rows: readonly UpdateRow[], page?: UpdatesPage): string {
+  const { machines, images, security, reboot, linked } = updateCoverage(rows);
+  const pending = machines.pending + images.pending;
+  const unchecked = machines.unknown + images.unknown + linked.unknown;
+  const fixes = security ? `, ${security} with security fixes` : '';
+  const sentences = [];
+  if (!pending) {
+    sentences.push(
+      machines.reported || images.reported
         ? 'No updates found in what Pulse could check.'
         : 'Pulse has no current update results.',
-    reboot && `${reboot} ${reboot === 1 ? 'needs' : 'need'} a restart.`,
-    unchecked && `${unchecked} couldn’t be checked.`,
-  ];
-  return sentences.filter(Boolean).join(' ');
+    );
+  } else if (page) {
+    sentences.push(`${pending} ${pending === 1 ? 'thing has' : 'things have'} updates${fixes}.`);
+  } else {
+    if (machines.pending) {
+      const who = machines.pending === 1 ? '1 machine has' : `${machines.pending} machines have`;
+      const what = security === machines.pending ? 'security updates' : `package updates${fixes}`;
+      sentences.push(`${who} ${what}.`);
+    }
+    if (images.pending) {
+      sentences.push(
+        images.pending === 1
+          ? '1 container has an image update.'
+          : `${images.pending} containers have image updates.`,
+      );
+    }
+  }
+  if (reboot) sentences.push(`${reboot} ${reboot === 1 ? 'needs' : 'need'} a restart.`);
+  if (unchecked) sentences.push(`${unchecked} couldn’t be checked.`);
+  return sentences.join(' ');
 }
 
 export const primarySections: Section[] = ['packages', 'images', 'verify'];
@@ -562,6 +638,20 @@ export function bucketFor(row: UpdateRow): Bucket {
   }
 }
 
+// A machine can have updates through one check while the other is off
+// or failed. Keep these filters usable without adding a second machine.
+function hasBucket(row: UpdateRow, bucket: Bucket) {
+  return (
+    bucketFor(row) === bucket ||
+    ((bucket === 'unknown' || bucket === 'excluded') &&
+      !!row.sources?.some((source) => bucketFor(source) === bucket))
+  );
+}
+
+export function needsChecking(row: UpdateRow) {
+  return hasBucket(row, 'unknown');
+}
+
 export type CoverageFilter =
   { kind: UpdateKind; bucket?: Bucket } | 'reboot' | 'security' | undefined;
 
@@ -569,14 +659,25 @@ export function matchesCoverage(row: UpdateRow, filter: CoverageFilter) {
   if (!filter) return true;
   if (filter === 'reboot') return row.reboot;
   if (filter === 'security') return row.security > 0;
-  return row.kind === filter.kind && (!filter.bucket || bucketFor(row) === filter.bucket);
+  return row.kind === filter.kind && (!filter.bucket || hasBucket(row, filter.bucket));
 }
 
 export function updateCoverage(rows: readonly UpdateRow[]) {
   const counts = () => ({ pending: 0, reported: 0, unknown: 0, excluded: 0 });
-  const coverage = { machines: counts(), images: counts(), reboot: 0, security: 0 };
+  const coverage = {
+    machines: counts(),
+    images: counts(),
+    reboot: 0,
+    security: 0,
+    linked: counts(),
+  };
   for (const row of rows) {
-    coverage[row.kind][bucketFor(row)]++;
+    const bucket = bucketFor(row);
+    coverage[row.kind][bucket]++;
+    if (row.sources) {
+      if (bucket !== 'unknown' && needsChecking(row)) coverage.linked.unknown++;
+      if (bucket !== 'excluded' && hasBucket(row, 'excluded')) coverage.linked.excluded++;
+    }
     // Restart can overlap an unverified report. It never changes coverage.
     if (row.reboot) coverage.reboot++;
     if (row.security) coverage.security++;
@@ -586,9 +687,9 @@ export function updateCoverage(rows: readonly UpdateRow[]) {
 
 export function matchingPackages(row: UpdateRow, query: string) {
   return query
-    ? (row.checks
-        .find((check) => check.source === 'APT')
-        ?.packages?.filter((pkg) => pkg.name.toLowerCase().includes(query)) ?? [])
+    ? row.checks.flatMap(
+        (check) => check.packages?.filter((pkg) => pkg.name.toLowerCase().includes(query)) ?? [],
+      )
     : [];
 }
 
@@ -597,6 +698,7 @@ export function matchesUpdate(row: UpdateRow, query: string) {
   return (
     !query ||
     matches(row.name) ||
+    matches(row.sources?.[1].name) ||
     matches(row.parent) ||
     matches(row.guest) ||
     row.checks.some((check) => matches(check.image)) ||

@@ -11,8 +11,6 @@ export function getShippedDocUrl(filename: string): string {
   return docRouteForPath(filename);
 }
 
-export const README_DOC_URL = getShippedDocUrl('README.md');
-export const MIGRATION_GUIDE_DOC_URL = getShippedDocUrl('MIGRATION_UNIFIED_NAV.md');
 export const TROUBLESHOOTING_DOC_URL = getShippedDocUrl('TROUBLESHOOTING.md');
 export const PRIVACY_DOC_URL = getShippedDocUrl('PRIVACY.md');
 export const CONFIGURATION_DOC_URL = getShippedDocUrl('CONFIGURATION.md');

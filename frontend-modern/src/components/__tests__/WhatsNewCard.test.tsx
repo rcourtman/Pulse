@@ -174,7 +174,7 @@ describe('WhatsNewCard', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('yields the notice slot to a higher-priority owner already holding the session', async () => {
+  it('waits for the next session when another notice holds this one', async () => {
     localStorage.setItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN, '6.0.5');
     sessionStorage.setItem('pulse-low-priority-notice-owner', 'github-star');
     versionInfoMock.mockReturnValue({
@@ -191,10 +191,107 @@ describe('WhatsNewCard', () => {
 
     await renderCard();
 
-    await waitFor(() => {
-      expect(localStorage.getItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN)).toBe('6.1.0-rc.1');
-    });
+    expect(getReleaseNotesMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId('whats-new-notice')).not.toBeInTheDocument();
+    expect(localStorage.getItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN)).toBe('6.0.5');
+
+    cleanup();
+    sessionStorage.clear();
+    await renderCard();
+
+    expect(await screen.findByTestId('whats-new-notice')).toBeInTheDocument();
+    expect(localStorage.getItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN)).toBe('6.1.0-rc.1');
+  });
+
+  it('keeps manual notes without advertising or recording unreachable links', async () => {
+    const version = '6.12.0-beta.3';
+    versionInfoMock.mockReturnValue({
+      version,
+      isDevelopment: false,
+      isSourceBuild: false,
+      featurePreview: true,
+    });
+    getReleaseNotesMock.mockResolvedValue({
+      version,
+      releaseNotes: [
+        '## Highlights',
+        '- Longer history on every plan.',
+        '## See the difference',
+        '### New watch list',
+        '',
+        '_Patrol_ · `/patrol?tab=watch`',
+        '',
+        'Read the latest watch.',
+        '',
+        `![Watch](https://github.com/rcourtman/Pulse/releases/download/v${version}/release-note-watch-now.png)`,
+        '',
+        '### Alert thresholds editor',
+        '',
+        '_Alerts_ · `/alerts/thresholds`',
+        '',
+        'Tune thresholds per guest.',
+        '',
+        `![Thresholds](https://github.com/rcourtman/Pulse/releases/download/v${version}/release-note-thresholds-now.png)`,
+        '',
+        '### Alert history timeline',
+        '',
+        '_Alerts_ · `/alerts/history`',
+        '',
+        'Inspect past alerts.',
+        '',
+        `![History](https://github.com/rcourtman/Pulse/releases/download/v${version}/release-note-history-now.png)`,
+      ].join('\n'),
+    });
+    const onNavigate = vi.fn();
+    const { WhatsNewCard, openWhatsNewDialog } = await import('../WhatsNewCard');
+    render(() => <WhatsNewCard hasSettingsAccess={false} onNavigate={onNavigate} />);
+    openWhatsNewDialog();
+    expect(await screen.findByRole('heading', { name: 'New watch list' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open Patrol' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open Summary' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Open Software updates' })).toBeVisible();
+    expect(localStorage.getItem('pulse-announced-summary')).toBe(version);
+    expect(localStorage.getItem('pulse-announced-softwareUpdates')).toBe(version);
+    expect(localStorage.getItem('pulse-announced-patrolWithoutAI')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Alert thresholds editor/ }));
+    expect(screen.queryByRole('button', { name: 'Open Alerts' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Alert history timeline/ }));
+    const openAlerts = screen.getByRole('button', { name: 'Open Alerts' });
+    expect(openAlerts).toBeVisible();
+    fireEvent.click(openAlerts);
+    expect(onNavigate).toHaveBeenCalledWith('/alerts/history');
+  });
+
+  it('names the new pages in the notice and opens them from the dialog', async () => {
+    localStorage.setItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN, '6.11.0');
+    localStorage.setItem('pulse-introduced-summary', 'true');
+    versionInfoMock.mockReturnValue({
+      version: '6.12.0-beta.3',
+      isDevelopment: false,
+      isSourceBuild: false,
+      featurePreview: true,
+    });
+    getReleaseNotesMock.mockResolvedValue({
+      version: '6.12.0-beta.3',
+      releaseNotes: '## Improved\n- Faster resource updates.',
+      releaseDate: '2026-12-27T12:00:00Z',
+      isPrerelease: true,
+    });
+    const onNavigate = vi.fn();
+
+    await renderCard({ onNavigate });
+
+    // Summary already introduced itself in this browser.
+    expect(await screen.findByTestId('whats-new-notice')).toHaveTextContent(
+      'New: Software updates and Patrol.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: "See what's new in Pulse 6.12.0-beta.3" }));
+    expect(screen.getByRole('button', { name: 'Open Summary' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Software updates' }));
+    expect(onNavigate).toHaveBeenCalledWith('/software-updates');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('falls back to the Highlights list for a release without change groups', async () => {
@@ -223,7 +320,7 @@ describe('WhatsNewCard', () => {
     expect(screen.getByText('General improvements')).toBeVisible();
   });
 
-  it('orders breaking changes, highlights, screenshots, compact known issues, changes and upgrade notes inline', async () => {
+  it('orders breaking changes, new pages, highlights, screenshots, compact known issues, changes and upgrade notes inline', async () => {
     localStorage.setItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN, '6.5.0');
     versionInfoMock.mockReturnValue({
       version: '6.6.0',
@@ -266,7 +363,9 @@ describe('WhatsNewCard', () => {
     const knownIssues = screen.getByRole('region', { name: 'Known issues' });
     const changes = screen.getByRole('region', { name: 'Changes' });
     const upgradeNotes = screen.getByRole('region', { name: 'Upgrade notes' });
-    expect(breaking.nextElementSibling).toBe(highlights);
+    const newPages = screen.getByRole('region', { name: 'New pages' });
+    expect(breaking.nextElementSibling).toBe(newPages);
+    expect(newPages.nextElementSibling).toBe(highlights);
     expect(highlights.nextElementSibling).toBe(comparison);
     expect(comparison.nextElementSibling).toBe(knownIssues);
     expect(knownIssues.nextElementSibling).toBe(changes);
@@ -291,7 +390,7 @@ describe('WhatsNewCard', () => {
     expect(compareSlider).toHaveValue('72');
 
     const zoomNowButton = screen.getByRole('button', {
-      name: /View Backup coverage at a glance, now, full size/,
+      name: /Zoom Backup coverage at a glance, now/,
     });
     fireEvent.click(zoomNowButton);
     const lightbox = screen.getByTestId('whats-new-lightbox');
@@ -512,7 +611,7 @@ describe('WhatsNewCard', () => {
     });
 
     const { WhatsNewCard, openWhatsNewDialog } = await import('../WhatsNewCard');
-    render(() => <WhatsNewCard allowAutoNotice={false} />);
+    render(() => <WhatsNewCard hasSettingsAccess={false} />);
 
     expect(screen.queryByTestId('whats-new-notice')).not.toBeInTheDocument();
     expect(getReleaseNotesMock).not.toHaveBeenCalled();

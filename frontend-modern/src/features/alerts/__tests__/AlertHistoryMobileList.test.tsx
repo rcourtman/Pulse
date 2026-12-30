@@ -94,11 +94,20 @@ function createState() {
   };
 }
 
+// A phone row keeps its detail and actions inside.
+const openRows = () => {
+  for (const row of document.querySelectorAll<HTMLDetailsElement>('article details:not([open])')) {
+    row.open = true;
+    fireEvent(row, new Event('toggle'));
+  }
+};
+
 describe('AlertHistoryMobileList', () => {
   it('keeps the operator context and actions together in a phone-sized card', async () => {
     const { openResourceIncidentPanel, state, toggleIncidentTimeline } = createState();
 
     const { container } = render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
 
     expect(container.querySelector('[data-testid="alert-history-mobile-list"]')).not.toHaveClass(
       'hidden',
@@ -144,6 +153,21 @@ describe('AlertHistoryMobileList', () => {
     expect(screen.getAllByRole('heading', { name: 'Resource incidents' })).toHaveLength(1);
   });
 
+  it('wraps long resource and node names, so similar ones can be told apart', () => {
+    const { state } = createState();
+
+    render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
+
+    for (const name of [
+      screen.getByRole('heading', { name: 'pve-production-01' }),
+      screen.getByText('Production cluster'),
+    ]) {
+      expect(name).toHaveClass('wrap-anywhere');
+      expect(name).not.toHaveClass('truncate');
+    }
+  });
+
   it('shows one page of cards, adds more on request and starts over for a new filter', async () => {
     const { state, setGroupedAlerts } = createState();
     const [severity, setSeverity] = createSignal('all');
@@ -159,6 +183,7 @@ describe('AlertHistoryMobileList', () => {
     ] as never);
     Object.assign(state, { severityFilter: severity });
     render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
 
     await fireEvent.click(screen.getByRole('button', { name: 'Load more (35 remaining)' }));
     expect(screen.getByRole('button', { name: 'Load more (10 remaining)' })).toBeVisible();
@@ -212,6 +237,7 @@ describe('AlertHistoryMobileList', () => {
     ]);
 
     render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
 
     expect(screen.getByText('Temperature 78°C now, back under the 80°C alert level')).toBeVisible();
     expect(
@@ -226,6 +252,7 @@ describe('AlertHistoryMobileList', () => {
     const { state } = createState();
 
     const { container } = render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
     await fireEvent.click(screen.getByRole('button', { name: /^Resource incidents for / }));
 
     const card = container.querySelector('article');
@@ -247,6 +274,7 @@ describe('AlertHistoryMobileList', () => {
     const { closeResourceIncidentPanel, state } = createState();
 
     render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
     const resourceButton = screen.getByRole('button', { name: /^Resource incidents for / });
     resourceButton.focus();
     await fireEvent.click(resourceButton);
@@ -272,6 +300,7 @@ describe('AlertHistoryMobileList changing history', () => {
       if (kind === 'timeline') await state.toggleIncidentTimeline('alert-1-row', 'alert-1');
       else await state.openResourceIncidentPanel('node-1', 'pve-production-01', 'alert-1-row');
       const mounted = render(() => <AlertHistoryMobileList state={state} active={cardsShown} />);
+      openRows();
       try {
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(screen.getByRole('button', { name: /^Timeline for / })).toBeVisible();
@@ -336,6 +365,7 @@ describe('AlertHistoryMobileList changing history', () => {
     await keyed.toggleIncidentTimeline('alert-2-row', 'alert-2');
     const [cardWidth, setCardWidth] = createSignal(1000);
     render(() => <AlertHistoryMobileList state={keyed} active={() => cardWidth() < 800} />);
+    openRows();
 
     setCardWidth(602);
     expect(
@@ -351,6 +381,7 @@ describe('AlertHistoryMobileList changing history', () => {
   it('returns focus to the list when the investigated row disappears', async () => {
     const { closeResourceIncidentPanel, setGroupedAlerts, state } = createState();
     render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
 
     const resourceButton = screen.getByRole('button', { name: /^Resource incidents for / });
     resourceButton.focus();
@@ -372,6 +403,22 @@ describe('AlertHistoryMobileList changing history', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(closeResourceIncidentPanel).toHaveBeenCalledOnce();
     expect(screen.getByTestId('alert-history-mobile-list')).toHaveFocus();
+  });
+
+  it('names an unknown duration for screen readers without a second visible status', () => {
+    const { state, setGroupedAlerts } = createState();
+    setGroupedAlerts((groups) =>
+      groups.map((group) => ({
+        ...group,
+        alerts: group.alerts.map((alert) => ({ ...alert, status: 'unknown', duration: null })),
+      })),
+    );
+    const { container } = render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
+    expect(screen.getByText('unknown')).toBeInTheDocument();
+    const duration = container.querySelector('[data-alert-history-cell="duration"]');
+    expect(duration).toHaveTextContent('Duration Unknown');
+    expect(duration?.querySelectorAll('.sr-only')).toHaveLength(2);
   });
 
   it('ticks active card duration live while keeping resolved cards static and renders semantic time', () => {
@@ -406,6 +453,7 @@ describe('AlertHistoryMobileList changing history', () => {
       ]);
 
       const { container } = render(() => <AlertHistoryMobileList state={state} />);
+      openRows();
       const timeEl = container.querySelector('time');
       expect(timeEl).not.toBeNull();
       expect(timeEl).toHaveAttribute('datetime', '2026-08-04T14:30:00.000Z');
@@ -449,8 +497,33 @@ describe('AlertHistoryMobileList changing history', () => {
     ]);
 
     render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
     expect(screen.getByText('runtime muted')).toBeVisible();
     expect(screen.getByText(closeDetail)).toBeVisible();
     expect(screen.queryByText('moved to agent')).toBeNull();
+  });
+
+  it('dismisses the mobile investigation drawer when its backing state is cleared externally', async () => {
+    const { closeResourceIncidentPanel, state, toggleIncidentTimeline } = createState();
+    render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
+
+    await fireEvent.click(screen.getByRole('button', { name: /^Timeline for / }));
+    expect(
+      screen.getByRole('dialog', { name: 'Incident timeline for pve-production-01' }),
+    ).toBeInTheDocument();
+
+    // External reset (such as org_switched clearing expandedIncidents) closes the drawer.
+    toggleIncidentTimeline('alert-1-row');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await fireEvent.click(screen.getByRole('button', { name: /^Resource incidents for / }));
+    expect(
+      screen.getByRole('dialog', { name: 'Resource incidents for pve-production-01' }),
+    ).toBeInTheDocument();
+
+    // External reset clearing resourceIncidentPanel closes the resource drawer too.
+    closeResourceIncidentPanel();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

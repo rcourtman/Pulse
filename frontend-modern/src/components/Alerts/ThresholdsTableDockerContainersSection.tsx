@@ -171,7 +171,6 @@ export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSec
             }}
             onSetOfflineState={state.setOfflineState}
             factoryDefaults={tableProps.factoryDockerDefaults}
-            onResetDefaults={tableProps.resetDockerDefaults}
           />
         </div>
       </CollapsibleSection>

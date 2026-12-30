@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -144,6 +145,25 @@ func ssoLegacyPrincipalCandidates(values ...string) []string {
 		}
 	}
 	return candidates
+}
+
+// warnUnclaimedLegacyRoles tells the administrator that roles are still saved
+// under the plain username this person signed in with. A username alone does not
+// claim them, so whoever they belong to needs them assigned again.
+func warnUnclaimedLegacyRoles(manager internalauth.Manager, principal, username string, legacyCandidates []string) {
+	username = strings.TrimSpace(username)
+	if manager == nil || username == "" || username == principal || isStableSSOPrincipal(username) || slices.Contains(legacyCandidates, username) {
+		return
+	}
+	if current, ok := manager.GetUserAssignment(principal); ok && len(current.RoleIDs) > 0 {
+		return
+	}
+	if saved, ok := manager.GetUserAssignment(username); ok && len(saved.RoleIDs) > 0 {
+		log.Warn().
+			Str("user", principal).
+			Str("display_user", username).
+			Msg("Roles saved under this username were not given to the single sign-on user; assign them in Settings if they belong to this person")
+	}
 }
 
 // errSSORolesNotReplaced reports that an authoritative group mapping could not

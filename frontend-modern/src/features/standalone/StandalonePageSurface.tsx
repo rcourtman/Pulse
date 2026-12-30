@@ -1,4 +1,13 @@
-import { Show, createEffect, createMemo, createSignal, type Component, type JSX } from 'solid-js';
+import {
+  Show,
+  Suspense,
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  type Component,
+  type JSX,
+} from 'solid-js';
 import { useLocation, useNavigate, useSearchParams } from '@solidjs/router';
 import ActivityIcon from 'lucide-solid/icons/activity';
 import CircleAlertIcon from 'lucide-solid/icons/circle-alert';
@@ -13,6 +22,7 @@ import {
   buildInfrastructureAgentUpdatesPath,
   buildInfrastructureOnboardingPath,
 } from '@/components/Settings/infrastructureWorkspaceModel';
+import { PlatformNoticeStack } from '@/features/platformPage/PlatformNoticeStack';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
 import {
   collectOutdatedAgentHosts,
@@ -149,8 +159,13 @@ const resolveStandaloneTab = (pathname: string, vmsAvailable: boolean): Standalo
   const normalized = pathname.replace(/\/+$/, '');
   if (normalized === buildStandalonePath('availability')) return 'availability';
   if (vmsAvailable && isStandaloneVmsRoute(normalized)) return 'vms';
+  if (normalized === buildStandalonePath('updates') && isFeatureAvailable('softwareUpdates')) {
+    return 'updates';
+  }
   return 'machines';
 };
+
+const SoftwareUpdates = lazy(() => import('@/pages/SoftwareUpdates'));
 
 export function StandalonePageSurface() {
   const location = useLocation();
@@ -302,6 +317,15 @@ export function StandalonePageSurface() {
     </div>
   );
 
+  const renderEmptyMachines = () => (
+    <PlatformTableEmptyState
+      icon={machineIcon()}
+      title="No standalone machines"
+      description="If a host or VM is linked to Proxmox, TrueNAS, or another platform, open that platform in Pulse. Install Pulse Agent on standalone machines. Find reachability checks in Availability."
+      actions={renderEmptyMachineActions()}
+    />
+  );
+
   return (
     <div data-testid="standalone-page" class="pulse-wide-data-surface space-y-3">
       <Show when={tabs().length > 1}>
@@ -353,42 +377,35 @@ export function StandalonePageSurface() {
             />
           </Show>
 
+          <Show when={activeTab() === 'updates'}>
+            <Suspense>
+              <SoftwareUpdates page="standalone" />
+            </Suspense>
+          </Show>
+
           <Show when={activeTab() === 'machines'}>
-            <Show
-              when={!showOverviewEmpty()}
-              fallback={
-                <PlatformTableEmptyState
-                  icon={machineIcon()}
-                  title="No Pulse Agent machines"
-                  description="Install Pulse Agent on servers, laptops, and desktops for CPU, memory, disk, and network telemetry. Agentless reachability checks live in Availability checks."
-                  actions={renderEmptyMachineActions()}
-                />
-              }
-            >
+            <Show when={!showOverviewEmpty()} fallback={renderEmptyMachines()}>
               <div class="space-y-4">
                 <HostIdentityConflictNotice hosts={identityConflictHosts()} />
-                <PlatformOutdatedAgentNotice
-                  hosts={outdatedAgentHosts()}
-                  targetVersion={serverVersionDisplay()}
-                  missingLabel="fixes and machine details"
-                  copyVariant="latest-detail"
-                  actionHref={outdatedAgentUpdatePath()}
-                  actionLabel="Open agent upgrade commands"
-                />
+                <PlatformNoticeStack>
+                  <PlatformOutdatedAgentNotice
+                    hosts={outdatedAgentHosts()}
+                    targetVersion={serverVersionDisplay()}
+                    missingLabel="fixes and machine details"
+                    copyVariant="latest-detail"
+                    actionHref={outdatedAgentUpdatePath()}
+                    actionLabel="Open agent upgrade commands"
+                  />
+                  <PatrolWatchStrip resourceIds={model().machines.map((machine) => machine.id)} />
+                </PlatformNoticeStack>
                 <Show
                   when={model().machines.length > 0}
                   fallback={
                     <Show when={model().availabilityChecks.length > 0 || visibleVms().length > 0}>
-                      <PlatformTableEmptyState
-                        icon={machineIcon()}
-                        title="No Pulse Agent machines"
-                        description="Availability checks, including ICMP checks for computers, stay in the Availability checks tab. Install Pulse Agent when you need full machine telemetry."
-                        actions={renderEmptyMachineActions()}
-                      />
+                      {renderEmptyMachines()}
                     </Show>
                   }
                 >
-                  <PatrolWatchStrip resourceIds={model().machines.map((machine) => machine.id)} />
                   <AgentsMachinesTable
                     resources={model().machines}
                     machineMetadata={machineMetadata}

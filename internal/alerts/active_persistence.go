@@ -17,6 +17,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
+	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rs/zerolog/log"
 )
@@ -91,6 +92,10 @@ func (m *Manager) runActiveAlertsSaveWorker(save func() error) {
 
 // SaveActiveAlerts persists active alerts to disk.
 func (m *Manager) SaveActiveAlerts() error {
+	return m.saveActiveAlerts(false)
+}
+
+func (m *Manager) saveActiveAlerts(forceMirror bool) error {
 	// Serialize snapshots and writes so concurrent async saves cannot
 	// overwrite newer state with an older snapshot.
 	var savedMessage string
@@ -138,9 +143,9 @@ func (m *Manager) SaveActiveAlerts() error {
 
 		boundary := store.JournalBoundary()
 		alerts := m.snapshotActiveAlerts()
-		mirrorErr := m.writeActiveAlertsRecoveryMirrorWithDiagnostics(alerts, &diagnostics, boundary)
-		intentErr := m.saveIntentPendingSnapshot()
 		if store == nil {
+			mirrorErr := m.writeActiveAlertsRecoveryMirrorWithDiagnostics(alerts, &diagnostics, boundary)
+			intentErr := m.saveIntentPendingSnapshot()
 			if err := errors.Join(mirrorErr, intentErr); err != nil {
 				return err
 			}
@@ -176,6 +181,11 @@ func (m *Manager) SaveActiveAlerts() error {
 			continue
 		}
 		m.activeStateAuthoritative.Store(true)
+		var mirrorErr error
+		if forceMirror || !m.canSkipHealthyRecoveryMirror(alerts, boundary) {
+			mirrorErr = m.writeActiveAlertsRecoveryMirrorWithDiagnostics(alerts, &diagnostics, boundary)
+		}
+		intentErr := m.saveIntentPendingSnapshot()
 		if err := errors.Join(mirrorErr, intentErr); err != nil {
 			return fmt.Errorf("SQLite active alert checkpoint succeeded but recovery persistence failed: %w", err)
 		}
@@ -279,6 +289,11 @@ func activeAlertsWithinRecoveryFileLimit(alerts []*Alert, encoded int, diagnosti
 }
 
 func (m *Manager) writeActiveAlertsRecoveryMirrorLocked(alerts []*Alert, diagnostics *notificationPolicyDiagnostics, boundaries ...eventlog.JournalBoundary) error {
+	return m.writeActiveAlertsRecoveryMirrorInnerLocked(alerts, diagnostics, true, boundaries...)
+}
+
+func (m *Manager) writeActiveAlertsRecoveryMirrorInnerLocked(alerts []*Alert, diagnostics *notificationPolicyDiagnostics, cacheResult bool, boundaries ...eventlog.JournalBoundary) error {
+	m.activeRecoveryMirrorSynced = false
 	if m.activeRecoveryWriteBlock.Load() {
 		return fmt.Errorf("active alert recovery mirror is write-blocked because its startup source was unreadable")
 	}
@@ -321,7 +336,7 @@ func (m *Manager) writeActiveAlertsRecoveryMirrorLocked(alerts []*Alert, diagnos
 		if len(kept) == len(alerts) {
 			kept = []*Alert{}
 		}
-		return m.writeActiveAlertsRecoveryMirrorLocked(kept, diagnostics, boundaries...)
+		return m.writeActiveAlertsRecoveryMirrorInnerLocked(kept, diagnostics, false, boundaries...)
 	}
 
 	finalFile := filepath.Join(alertsDir, "active-alerts.json")
@@ -339,7 +354,13 @@ func (m *Manager) writeActiveAlertsRecoveryMirrorLocked(alerts []*Alert, diagnos
 				if err := m.syncActiveRecoveryDir(alertsDir, false); err != nil {
 					return err
 				}
-				return m.writeActiveRecoveryCapture(data, boundaries...)
+				if err := m.writeActiveRecoveryCapture(data, boundaries...); err != nil {
+					return err
+				}
+				if cacheResult {
+					m.recordSyncedRecoveryMirrorLocked(alertsDir, alerts, int64(len(data)), boundaries...)
+				}
+				return nil
 			}
 		}
 	}
@@ -396,7 +417,141 @@ func (m *Manager) writeActiveAlertsRecoveryMirrorLocked(alerts []*Alert, diagnos
 	if err := m.syncActiveRecoveryDir(alertsDir, true); err != nil {
 		return err
 	}
-	return m.writeActiveRecoveryCapture(data, boundaries...)
+	if err := m.writeActiveRecoveryCapture(data, boundaries...); err != nil {
+		return err
+	}
+	if cacheResult {
+		m.recordSyncedRecoveryMirrorLocked(alertsDir, alerts, int64(len(data)), boundaries...)
+	}
+	return nil
+}
+
+func (m *Manager) recordSyncedRecoveryMirrorLocked(alertsDir string, alerts []*Alert, size int64, boundaries ...eventlog.JournalBoundary) {
+	if m == nil || m.activeRecoveryJournalFloor != nil {
+		return
+	}
+	digest, ok := activeAlertsMirrorStructuralDigest(alerts)
+	if !ok {
+		return
+	}
+	var boundary eventlog.JournalBoundary
+	if len(boundaries) > 0 {
+		boundary = boundaries[0]
+	}
+	m.activeRecoveryMirrorSynced = true
+	m.activeRecoveryMirrorDir = alertsDir
+	m.activeRecoveryMirrorSize = size
+	m.activeRecoveryMirrorDigest = digest
+	m.activeRecoveryMirrorBoundary = boundary
+}
+
+// canSkipHealthyRecoveryMirror reports whether the on-disk active-alerts.json
+// compatibility mirror already covers the current durable alert state when
+// SQLite is healthy and authoritative. Steady observation refreshes (LastSeen,
+// HeldAt, and latest steady-run evidence timestamps) are persisted sparsely in
+// SQLite and flushed to the mirror on structural changes, SQLite failures, or
+// clean shutdown without rewriting the whole mirror on every poll (#1966).
+func (m *Manager) canSkipHealthyRecoveryMirror(alerts []*Alert, boundary eventlog.JournalBoundary) bool {
+	if m == nil {
+		return false
+	}
+	m.recoveryMirrorMu.Lock()
+	defer m.recoveryMirrorMu.Unlock()
+	if m.activeRecoveryWriteBlock.Load() || !m.activeRecoveryMirrorSynced || m.activeRecoveryJournalFloor != nil {
+		return false
+	}
+	alertsDir := m.getAlertsDir()
+	if alertsDir == "" || m.activeRecoveryMirrorDir != alertsDir || m.activeRecoveryMirrorBoundary != boundary {
+		return false
+	}
+	if !m.activeRecoveryDirIsSynced(alertsDir) {
+		return false
+	}
+	dirInfo, err := os.Stat(alertsDir)
+	if err != nil || dirInfo.Mode().Perm() != alertsDirPerm || dirInfo.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 {
+		return false
+	}
+	mirrorInfo, err := os.Lstat(filepath.Join(alertsDir, "active-alerts.json"))
+	if err != nil || !mirrorInfo.Mode().IsRegular() || mirrorInfo.Mode().Perm() != alertsFilePerm || mirrorInfo.Size() != m.activeRecoveryMirrorSize {
+		return false
+	}
+	if boundary.ID != "" {
+		captureInfo, err := os.Lstat(filepath.Join(alertsDir, "active-alerts.capture.json"))
+		if err != nil || !captureInfo.Mode().IsRegular() || captureInfo.Mode().Perm() != alertsFilePerm {
+			return false
+		}
+	}
+	digest, ok := activeAlertsMirrorStructuralDigest(alerts)
+	return ok && digest == m.activeRecoveryMirrorDigest
+}
+
+func (m *Manager) activeRecoveryDirIsSynced(alertsDir string) bool {
+	if m == nil || alertsDir == "" {
+		return false
+	}
+	m.activeRecoveryDirSyncMu.Lock()
+	synced := m.activeRecoverySyncedDir == alertsDir
+	m.activeRecoveryDirSyncMu.Unlock()
+	return synced
+}
+
+// activeAlertsMirrorStructuralDigest hashes the durable active-alert set with
+// volatile steady-poll refresh timestamps stripped. Any alert addition,
+// removal, severity/message/value/metadata change, acknowledgement, snooze,
+// notification, escalation, operational state transition, or new evidence
+// shape changes the digest and triggers an atomic mirror rewrite.
+func activeAlertsMirrorStructuralDigest(alerts []*Alert) ([32]byte, bool) {
+	records := make([][]byte, 0, len(alerts))
+	for _, alert := range alerts {
+		if alert == nil {
+			continue
+		}
+		record, err := json.Marshal(normalizeAlertForMirrorDigest(alert))
+		if err != nil {
+			return [32]byte{}, false
+		}
+		records = append(records, record)
+	}
+	sort.Slice(records, func(i, j int) bool { return bytes.Compare(records[i], records[j]) < 0 })
+	h := sha256.New()
+	for _, record := range records {
+		_, _ = h.Write(record)
+		_, _ = h.Write([]byte{0})
+	}
+	var sum [32]byte
+	h.Sum(sum[:0])
+	return sum, true
+}
+
+func normalizeAlertForMirrorDigest(alert *Alert) Alert {
+	normalized := *alert
+	normalized.LastSeen = time.Time{}
+	normalized.HeldAt = time.Time{}
+	if normalized.OperationalRecord != nil {
+		record := *normalized.OperationalRecord
+		record.LastObservedAt = time.Time{}
+		record.EvidenceIDs = nil
+		normalized.OperationalRecord = &record
+	}
+	if len(normalized.Evidence) > 0 {
+		runs := make([]operationaltrust.EvidenceEnvelope, 0, len(normalized.Evidence))
+		for _, env := range normalized.Evidence {
+			if len(runs) > 0 && sameEvidenceRun(runs[len(runs)-1], env) {
+				continue
+			}
+			runs = append(runs, operationaltrust.EvidenceEnvelope{
+				Source:       env.Source,
+				Subject:      env.Subject,
+				Completeness: env.Completeness,
+				Confidence:   env.Confidence,
+				Reason:       env.Reason,
+				Permissions:  env.Permissions,
+				Correlation:  env.Correlation,
+			})
+		}
+		normalized.Evidence = runs
+	}
+	return normalized
 }
 
 func (m *Manager) markActiveRecoveryDirDirty() {
@@ -530,10 +685,6 @@ func (m *Manager) resetActiveRecoveryState() {
 	m.activeRecoveryMu.Unlock()
 }
 
-func (m *Manager) checkpointActiveRecoveryAfterDurableFailure(cause error) error {
-	return m.checkpointActiveRecoveryAfterDurableFailureWithDiagnostics(cause, nil)
-}
-
 func (m *Manager) checkpointActiveRecoveryAfterDurableFailureWithDiagnostics(cause error, diagnostics *notificationPolicyDiagnostics) error {
 	if m == nil {
 		return nil
@@ -547,7 +698,7 @@ func (m *Manager) checkpointActiveRecoveryAfterDurableFailureWithDiagnostics(cau
 	boundary := m.eventLogStore().JournalBoundary()
 	alerts := m.activeRecoverySnapshot()
 	markerErr := m.writeActiveStateDegradedRecoveryWithDiagnostics(alerts, cause, target, boundary)
-	mirrorErr := m.writeActiveAlertsRecoveryMirrorLocked(alerts, target, boundary)
+	mirrorErr := m.writeActiveAlertsRecoveryMirrorInnerLocked(alerts, target, false, boundary)
 	m.recoveryMirrorMu.Unlock()
 	m.activeStateAuthoritative.Store(false)
 	if diagnostics == nil {
@@ -572,7 +723,7 @@ func (m *Manager) writeDegradedActiveStateWithDiagnostics(alerts []*Alert, cause
 	m.activeStateAuthoritative.Store(false)
 	m.recoveryMirrorMu.Lock()
 	markerErr = m.writeActiveStateDegradedRecoveryWithDiagnostics(alerts, cause, target, boundaries...)
-	mirrorErr = m.writeActiveAlertsRecoveryMirrorLocked(alerts, target, boundaries...)
+	mirrorErr = m.writeActiveAlertsRecoveryMirrorInnerLocked(alerts, target, false, boundaries...)
 	m.recoveryMirrorMu.Unlock()
 	if diagnostics == nil {
 		localDiagnostics.emit()
@@ -635,6 +786,7 @@ func (m *Manager) restoreActiveAlertSnapshots(alerts []*Alert, source string, re
 		m.packageChecks = nil
 		m.resetActiveRecoveryState()
 		m.restoredBackupNotifications = nil
+		m.restoredReadings = nil
 		m.activeAlertAlias = make(map[string]string)
 		m.ackState = make(map[string]ackRecord)
 		m.ackStateByCanonical = make(map[string]ackRecord)

@@ -147,7 +147,31 @@ const QUIET_HOUR_WEEKDAYS = [
   'saturday',
 ] as const;
 
+// Editors expose triggers only. Keep their paired recovery levels from the
+// last successful load or save, not from an earlier version of the draft.
+export function savedThresholds(config: Omit<AlertConfig, 'enabled'>) {
+  return {
+    guestDefaults: config.guestDefaults,
+    nodeDefaults: config.nodeDefaults,
+    agentDefaults: config.agentDefaults,
+    dockerDefaults: config.dockerDefaults,
+    pbsDefaults: config.pbsDefaults,
+    kubernetesDefaults: config.kubernetesDefaults,
+    truenasDefaults: config.truenasDefaults,
+    truenasDiskDefaults: config.truenasDiskDefaults,
+    vmwareDefaults: config.vmwareDefaults,
+    storageDefault: config.storageDefault,
+    diskTempByType: Object.fromEntries(
+      Object.entries(config.diskTempByType ?? {}).map(([key, value]) => [
+        key.trim().toLowerCase(),
+        value,
+      ]),
+    ),
+  };
+}
+
 export interface AlertsConfigurationSnapshot extends Record<DisableAllKey, boolean> {
+  savedThresholds?: ReturnType<typeof savedThresholds>;
   identitySchemaVersion: number;
   packageUpdateMinimum: number;
   securityUpdateAlerts: boolean;
@@ -205,11 +229,20 @@ const cloneBackupDefaults = (backupDefaults: BackupAlertConfig): BackupAlertConf
 // Off is written as 0. The editors stage -1 for Off, but the backend reads a
 // negative default trigger as unset and restores the factory threshold, so a
 // saved -1 came back On.
-const createHysteresisThreshold = (trigger: number | undefined, clearMargin = 5) => {
+const createHysteresisThreshold = (trigger: number | undefined, saved?: unknown) => {
   const normalized = typeof trigger === 'number' && trigger > 0 ? trigger : 0;
   return {
     trigger: normalized,
-    clear: Math.max(0, normalized - clearMargin),
+    clear:
+      normalized > 0 &&
+      saved &&
+      typeof saved === 'object' &&
+      'trigger' in saved &&
+      saved.trigger === normalized &&
+      'clear' in saved &&
+      typeof saved.clear === 'number'
+        ? saved.clear
+        : Math.max(0, normalized - 5),
   };
 };
 
@@ -227,10 +260,11 @@ const readTriggerDefaults = (
 const buildHysteresisDefaults = (
   values: Record<string, number | undefined>,
   factory: Record<string, number>,
+  saved?: Record<string, unknown>,
 ): Record<string, HysteresisThreshold> => {
   const out: Record<string, HysteresisThreshold> = {};
   for (const key of Object.keys(factory)) {
-    out[key] = createHysteresisThreshold(values[key]);
+    out[key] = createHysteresisThreshold(values[key], saved?.[key]);
   }
   return out;
 };
@@ -259,10 +293,12 @@ const buildTimeThresholds = (
 // Unset leaves TrueNAS disks on Disk temperature by type, so it is omitted
 // rather than written as a trigger. Off is written as 0: the backend reads a
 // negative trigger as unset.
-const buildTrueNASDiskDefaultsConfig = (temperature: number | undefined) => {
+const buildTrueNASDiskDefaultsConfig = (
+  temperature: number | undefined,
+  saved?: HysteresisThreshold,
+) => {
   if (temperature === undefined) return {};
-  if (temperature <= 0) return { temperature: { trigger: 0, clear: 0 } };
-  return { temperature: createHysteresisThreshold(temperature) };
+  return { temperature: createHysteresisThreshold(temperature, saved) };
 };
 
 const normalizeGap = (value: unknown, fallback: number) => {
@@ -388,6 +424,7 @@ export function createDefaultAlertsConfigurationSnapshot(): AlertsConfigurationS
 export function readAlertsConfigurationSnapshot(config: AlertConfig): AlertsConfigurationSnapshot {
   const snapshot = createDefaultAlertsConfigurationSnapshot();
 
+  snapshot.savedThresholds = savedThresholds(config);
   snapshot.packageUpdateMinimum = config.packageUpdateMinimum ?? 0;
   snapshot.securityUpdateAlerts = config.securityUpdateAlerts ?? false;
   snapshot.identitySchemaVersion = Math.max(0, Math.trunc(config.identitySchemaVersion ?? 0));
@@ -839,11 +876,12 @@ export function buildAlertsConfigurationPayload({
     disableAllFlags[key] = snapshot[key];
   }
 
+  const saved = snapshot.savedThresholds;
   const agentDefaultsPayload: Record<string, HysteresisThreshold | number | undefined> = {};
   for (const key of Object.keys(FACTORY_AGENT_DEFAULTS)) {
     agentDefaultsPayload[key] = key.startsWith('smart')
       ? snapshot.agentDefaults[key]
-      : createHysteresisThreshold(snapshot.agentDefaults[key]);
+      : createHysteresisThreshold(snapshot.agentDefaults[key], saved?.agentDefaults?.[key]);
   }
 
   const snapshotWarningSizeGiB = roundSnapshotSize(snapshot.snapshotDefaults.warningSizeGiB);
@@ -864,32 +902,59 @@ export function buildAlertsConfigurationPayload({
         : {}),
       ...disableAllFlags,
       guestDefaults: {
-        ...buildHysteresisDefaults(snapshot.guestDefaults, FACTORY_GUEST_DEFAULTS),
+        ...buildHysteresisDefaults(
+          snapshot.guestDefaults,
+          FACTORY_GUEST_DEFAULTS,
+          saved?.guestDefaults,
+        ),
         disableConnectivity: snapshot.guestDisableConnectivity,
         poweredOffSeverity: snapshot.guestPoweredOffSeverity,
       },
-      nodeDefaults: buildHysteresisDefaults(snapshot.nodeDefaults, FACTORY_NODE_DEFAULTS),
+      nodeDefaults: buildHysteresisDefaults(
+        snapshot.nodeDefaults,
+        FACTORY_NODE_DEFAULTS,
+        saved?.nodeDefaults,
+      ),
       agentDefaults: agentDefaultsPayload as AlertConfig['agentDefaults'],
       diskTempByType: Object.fromEntries(
         Object.entries(snapshot.diskTempByType).map(([key, trigger]) => [
           key,
-          createHysteresisThreshold(trigger),
+          createHysteresisThreshold(trigger, saved?.diskTempByType[key]),
         ]),
       ),
       diskFillByType: { ...snapshot.diskFillByType },
-      pbsDefaults: buildHysteresisDefaults(snapshot.pbsDefaults, FACTORY_PBS_DEFAULTS),
+      pbsDefaults: buildHysteresisDefaults(
+        snapshot.pbsDefaults,
+        FACTORY_PBS_DEFAULTS,
+        saved?.pbsDefaults,
+      ),
       kubernetesDefaults: buildHysteresisDefaults(
         snapshot.kubernetesDefaults,
         FACTORY_KUBERNETES_DEFAULTS,
+        saved?.kubernetesDefaults,
       ),
-      truenasDefaults: buildHysteresisDefaults(snapshot.trueNASDefaults, FACTORY_TRUENAS_DEFAULTS),
-      truenasDiskDefaults: buildTrueNASDiskDefaultsConfig(snapshot.trueNASDiskDefaults.temperature),
+      truenasDefaults: buildHysteresisDefaults(
+        snapshot.trueNASDefaults,
+        FACTORY_TRUENAS_DEFAULTS,
+        saved?.truenasDefaults,
+      ),
+      truenasDiskDefaults: buildTrueNASDiskDefaultsConfig(
+        snapshot.trueNASDiskDefaults.temperature,
+        saved?.truenasDiskDefaults?.temperature,
+      ),
       truenasDiskTemperatureByType: true,
-      vmwareDefaults: buildHysteresisDefaults(snapshot.vmwareDefaults, FACTORY_VMWARE_DEFAULTS),
+      vmwareDefaults: buildHysteresisDefaults(
+        snapshot.vmwareDefaults,
+        FACTORY_VMWARE_DEFAULTS,
+        saved?.vmwareDefaults,
+      ),
       dockerDefaults: {
-        cpu: createHysteresisThreshold(snapshot.dockerDefaults.cpu),
-        memory: createHysteresisThreshold(snapshot.dockerDefaults.memory),
-        disk: createHysteresisThreshold(snapshot.dockerDefaults.disk),
+        cpu: createHysteresisThreshold(snapshot.dockerDefaults.cpu, saved?.dockerDefaults?.cpu),
+        memory: createHysteresisThreshold(
+          snapshot.dockerDefaults.memory,
+          saved?.dockerDefaults?.memory,
+        ),
+        disk: createHysteresisThreshold(snapshot.dockerDefaults.disk, saved?.dockerDefaults?.disk),
         restartCount: snapshot.dockerDefaults.restartCount,
         restartWindow: snapshot.dockerDefaults.restartWindow,
         memoryWarnPct: Math.max(0, Math.round(snapshot.dockerDefaults.memoryWarnPct)),
@@ -910,10 +975,7 @@ export function buildAlertsConfigurationPayload({
       vmMemoryAlertsIncludeCache: snapshot.vmMemoryAlertsIncludeCache,
       guestTagWhitelist: normalizeStringList(snapshot.guestTagWhitelist),
       guestTagBlacklist: normalizeStringList(snapshot.guestTagBlacklist),
-      storageDefault: createHysteresisThreshold(snapshot.storageDefault),
-      minimumDelta: 2.0,
-      suppressionWindow: 5,
-      hysteresisMargin: 5.0,
+      storageDefault: createHysteresisThreshold(snapshot.storageDefault, saved?.storageDefault),
       timeThresholds: { ...snapshot.timeThresholds },
       metricTimeThresholds: normalizeMetricDelayMap(snapshot.metricTimeThresholds),
       metricEvaluationWindows: normalizeMetricDelayMap(snapshot.metricEvaluationWindows),

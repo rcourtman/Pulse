@@ -147,25 +147,21 @@ const (
 	EventPending        EventType = "pending"
 	EventPendingCleared EventType = "pending_cleared"
 	EventFired          EventType = "fired"
-	// EventRefired marks an activation that consumed a recently resolved
-	// occurrence within RefireRetention: the incident keeps the original
-	// occurrence's StartedAt, and downstream consumers treat it as the
-	// same occurrence (the manager reactivates without a new history
-	// entry, while still notifying).
+	// EventRefired reopens the same occurrence. It keeps its original
+	// start and history entry and can notify again.
 	EventRefired         EventType = "refired"
 	EventSeverityChanged EventType = "severity_changed"
 	EventResolved        EventType = "resolved"
 )
 
-// RefireRetention is how long a resolved occurrence remains consumable by a
-// re-fire, mirroring the manager's recentlyResolvedRetention. Time is
-// measured on the signal's ObservedAt.
+// RefireRetention is how long a new observation inherits a resolved
+// occurrence's start. A detector that already knows the identical start
+// keeps that occurrence even after this interval.
 const RefireRetention = 5 * time.Minute
 
 // AckRetention is how long an acknowledgement survives after its incident
-// resolves: a re-activation inside this window starts acknowledged. It is the
-// refire window, because a later activation is a new occurrence that nobody
-// has seen. Measured on the signal's ObservedAt.
+// resolves. Even an exact occurrence match cannot extend this window.
+// Time is measured on the signal's ObservedAt.
 const AckRetention = RefireRetention
 
 // Event is one transition emitted by Apply.
@@ -178,9 +174,7 @@ type Event struct {
 	At         time.Time
 }
 
-// resolvedRecord remembers one resolved occurrence so a re-fire inside
-// RefireRetention can restore its start time (the confirmation family's
-// canonical lifecycle behavior).
+// resolvedRecord identifies the last resolved occurrence for a re-fire.
 type resolvedRecord struct {
 	StartedAt  time.Time
 	ResolvedAt time.Time
@@ -684,14 +678,12 @@ func (s *State) Reset() {
 	s.acks = make(map[string]ackRecord)
 }
 
-// DropPendingForResource clears pending (not firing) incidents for one
-// resource — the mirror for the manager's per-resource pending resets
-// (guest suppression, threshold changes). It reports how many runs were
-// dropped so callers can tell whether anything was cleared.
-func (s *State) DropPendingForResource(resourceID string) int {
+// DropPendingForResourceMatching clears pending (not firing) incidents for one
+// resource whose sub-key satisfies match (nil matches every sub-key).
+func (s *State) DropPendingForResourceMatching(resourceID string, match func(subKey string) bool) int {
 	dropped := 0
 	for key, incident := range s.incidents {
-		if incident.ResourceID == resourceID && incident.State == StatePending {
+		if incident.ResourceID == resourceID && incident.State == StatePending && (match == nil || match(incident.Key)) {
 			delete(s.incidents, key)
 			dropped++
 		}
@@ -699,22 +691,21 @@ func (s *State) DropPendingForResource(resourceID string) int {
 	return dropped
 }
 
+// DropPendingForResource clears pending (not firing) incidents for one
+// resource — the mirror for the manager's per-resource pending resets
+// (guest suppression, threshold changes). It reports how many runs were
+// dropped so callers can tell whether anything was cleared.
+func (s *State) DropPendingForResource(resourceID string) int {
+	return s.DropPendingForResourceMatching(resourceID, nil)
+}
+
 // DropPendingForResourceExcept clears pending (not firing) incidents for one
 // resource except keepSubKey, so offline metric cleanup can discard pre-outage
 // runs without resetting an active offline confirmation run on the same resource.
 func (s *State) DropPendingForResourceExcept(resourceID, keepSubKey string) int {
-	keepKey := ""
-	if keepSubKey != "" {
-		keepKey = incidentKey(resourceID, keepSubKey)
-	}
-	dropped := 0
-	for key, incident := range s.incidents {
-		if incident.ResourceID == resourceID && incident.State == StatePending && key != keepKey {
-			delete(s.incidents, key)
-			dropped++
-		}
-	}
-	return dropped
+	return s.DropPendingForResourceMatching(resourceID, func(subKey string) bool {
+		return keepSubKey == "" || subKey != keepSubKey
+	})
 }
 
 // CollectPendingResourceIDs adds pending (not firing) resource IDs to an

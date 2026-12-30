@@ -1,0 +1,119 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { checkHold, checkReadback } = require('../browser.cjs');
+const { checkSavedTestFeedback } = require('../operator.cjs');
+
+const login = 'Check the login, token and permissions for this destination.';
+const certificate = 'Check that the certificate is trusted, current and matches the server name.';
+
+function verify(...attempts) {
+  const rows = attempts.map(([cause, text, insideDetails]) =>
+    ['Not retried', 'Email', cause, insideDetails ? '' : text, 'Open settings'].join('\n'),
+  );
+  const steps = attempts.map(([, text, insideDetails]) => ({ text, insideDetails }));
+  checkReadback('problems', rows, steps, 'causes', 'actions');
+}
+
+test('the open alert must show the reason and deadline recorded by Pulse', () => {
+  const quiet = { reason: 'quiet_hours:performance', quietHoursReplayAt: '2026-05-15T08:00:00Z' };
+  const flap = { reason: 'flapping', suppressedUntil: '2026-05-15T09:14:30Z' };
+  const visible = { width: 180, height: 18 };
+  const paused = 'Flapping: notifications paused until 09:14';
+  checkHold('quiet-hours', quiet, 'Quiet hours until 08:00', visible);
+  checkHold('flapping', flap, paused, visible);
+  assert.throws(() => checkHold('quiet-hours', quiet, paused, visible), /pause reason/);
+  assert.throws(
+    () => checkHold('quiet-hours', quiet, 'Quiet hours until 09:00', visible),
+    /deadline/,
+  );
+  assert.throws(() => checkHold('flapping', flap, paused, { width: 1, height: 1 }), /hidden/);
+});
+
+test('the activity list preserves each deferred event and explains its quiet period once', () => {
+  const pause = 'Held\ncycling-node\nFlapping\nCheck Alerts Overview.';
+  const row = 'Deferred\ncycling-node\nQuiet hours';
+  const explained = row + '\nPulse checks whether the alert is still active when quiet hours end.';
+  const check = (...held) => checkReadback('activity', [pause, ...held], [], 'quiet', 'policy');
+  check(explained, row, row, row);
+  assert.throws(() => check(explained, row), /keep all four events/);
+  assert.throws(() => check(row, row, row, row), /explain the quiet period once/);
+  assert.throws(() => check(explained, explained, row, row), /explain the quiet period once/);
+});
+
+test('only a repeated correction may move into the details of a later attempt', () => {
+  const first = ['Authentication failure', login, false];
+  const repeated = ['Authentication failure', login, true];
+  verify(first, repeated, repeated, ['TLS failure', certificate, false]);
+  assert.throws(() => verify(repeated), /only identical adjacent advice/);
+  assert.throws(() => verify(first, first), /only identical adjacent advice/);
+  assert.throws(
+    () => verify(first, ['TLS failure', certificate, true]),
+    /only identical adjacent advice/,
+  );
+  assert.throws(
+    () => verify(first, ['TLS failure', login, true]),
+    /advice does not address the cause/,
+  );
+});
+
+test('the Overview link must land on the first fix without opening details', () => {
+  const step = { text: login, insideDetails: false };
+  for (const stage of ['opening-activity', 'from-overview']) {
+    const review = (rows, steps) => checkReadback(stage, rows, steps, 'result', '401');
+    review([login], [step]);
+    assert.throws(() => review(['Sent', login], [null, step]), /first fix missing/);
+    assert.throws(() => review([login], [{ ...step, insideDetails: true }]), /first fix missing/);
+    assert.throws(() => review(['Authentication failure'], [step]), /first fix hidden/);
+  }
+});
+
+test('a dismissed warning stays behind the notification still retrying', () => {
+  const step = { text: login, insideDetails: false };
+  const retry = 'Retrying\nEmail\n' + login;
+  const past = 'Cancelled later\nEmail';
+  for (const stage of ['opening-activity', 'from-overview', 'problems-after-dismiss']) {
+    const review = (rows, steps) => checkReadback(stage, rows, steps, 'warning', 'warning');
+    review([retry, past], [step, null]);
+    assert.throws(() => review([past, retry], [null, step]), /remaining retry must come first/);
+    assert.throws(() => review([retry], [step]), /dismissed attempt must stay/);
+  }
+});
+
+test('a lost mail reply leaves the first attempt unconfirmed even after success', () => {
+  const inbox = 'Check the inbox before retrying.';
+  const step = { text: inbox, insideDetails: false };
+  const active = ['Retrying', 'Email', 'Delivery unconfirmed', inbox, 'Open settings'].join('\n');
+  const past = 'Sent later\nEmail\nEarlier attempt unconfirmed';
+  for (const scenario of ['close-before-accept', 'lost-ack']) {
+    const review = (row, action) =>
+      checkReadback('problems', [row], [action], 'unconfirmed', scenario);
+    review(active, step);
+    review(past, null);
+    assert.throws(() =>
+      review(active.replace('Delivery unconfirmed', 'Rejected by destination'), step),
+    );
+    assert.throws(() => review(active.replace(inbox, login), { ...step, text: login }));
+    assert.throws(() => review(past.replace('Earlier attempt', 'Delivery'), null));
+    assert.throws(() => review(past + '\n' + inbox, step));
+  }
+});
+
+test('a repaired delivery must not keep a stale correction', () => {
+  const repaired = 'Sent later\nEmail\nAuthentication failure';
+  checkReadback('problems', [repaired], [null], 'repaired', 'actions');
+  assert.throws(
+    () => checkReadback('problems', [repaired + '\nOpen settings'], [null], 'repaired', 'actions'),
+    /stale correction/,
+  );
+});
+
+test('one saved webhook test has one persistent result', () => {
+  const pass = 'Test passed\nDismiss';
+  const repeated = 'Test webhook sent successfully!';
+  checkSavedTestFeedback([pass], []);
+  checkSavedTestFeedback([pass], ['Settings saved']);
+  assert.throws(() => checkSavedTestFeedback([], [repeated]));
+  assert.throws(() => checkSavedTestFeedback([pass, pass], []));
+  assert.throws(() => checkSavedTestFeedback([pass + '\n' + repeated], []));
+  assert.throws(() => checkSavedTestFeedback([pass], [repeated]));
+});

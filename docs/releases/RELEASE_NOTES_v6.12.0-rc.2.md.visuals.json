@@ -1,0 +1,200 @@
+{
+  "schema_version": 1,
+  "decision": "Selected six focused single-state captures covering the headline v6.12.0 UI changes: Actions inside Alerts, ChatGPT Plus and Pro sign-in in Pulse Intelligence, Proxmox VM cached-memory alert opt-in, chip-grouped hardware sensors in the Machines drawer, per-guest backup freshness overrides and Docker View row-hover history options.",
+  "captures": [
+    {
+      "id": "patrol-overview",
+      "title": "Patrol shows what needs you",
+      "description": "Once AI is on, Patrol looks over everything Pulse monitors every five minutes and lists what needs you. These checks use no AI tokens and change nothing. Under Your instructions, ask it to watch something for you.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "image_url": "https://raw.githubusercontent.com/rcourtman/Pulse/c380bf95d03b8f18c0cde04dc695dd07e54921a5/docs/images/patrol-overview.png",
+        "pull_request_url": "https://github.com/rcourtman/Pulse/pull/7730"
+      },
+      "section": "Pulse Pro, AI and hosted"
+    },
+    {
+      "id": "actions-in-alerts",
+      "title": "Actions moved into Alerts",
+      "description": "Actions now lives inside Alerts beside Overview and History, keeping approvals, running work and past outcomes in one place.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/actions",
+        "steps": [],
+        "ready": {
+          "kind": "testid",
+          "value": "actions-queue",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "chatgpt-plan-sign-in",
+      "title": "Sign in with a ChatGPT Plus or Pro plan",
+      "description": "Self-hosted Pulse can connect an existing ChatGPT Plus or Pro plan in Settings under Pulse Intelligence without a separate API key.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/settings/pulse-intelligence/provider",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "ChatGPT plan (preview)",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "role",
+          "role": "button",
+          "name": "Continue with ChatGPT",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Pulse Pro, AI and hosted"
+    },
+    {
+      "id": "proxmox-vm-cached-memory-alerts",
+      "title": "Proxmox VM cached-memory alert opt-in",
+      "description": "Alerts under Thresholds lists Proxmox VMs whose memory reading may include cache and provides an opt-in switch instead of raising false memory alerts.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/alerts/thresholds/proxmox",
+        "steps": [],
+        "ready": {
+          "kind": "text",
+          "value": "Alert on Proxmox's reading",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Proxmox, PBS and backups"
+    },
+    {
+      "id": "chip-grouped-hardware-sensors",
+      "title": "Hardware sensors grouped by chip",
+      "description": "Machines and Proxmox node drawers now group native temperature and fan readings by hardware chip instead of a flat list.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/standalone",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand details for Meridian-731",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "testid",
+              "value": "resource-technical-details",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Show details",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "thermals-native-sensors",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "thermals-native-sensors",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "backup-guest-freshness-overrides",
+      "title": "Per-guest backup freshness overrides",
+      "description": "Alerts under Thresholds adds per-guest Fresh Hours and Stale Hours overrides so VMs and containers on custom backup cycles stay accurate.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/alerts/thresholds/proxmox#backups",
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "testid",
+              "value": "backup-guest-freshness-overrides-card",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Add guest",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "backup-guest-freshness-list",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "backup-guest-freshness-overrides-card",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Proxmox, PBS and backups"
+    }
+  ]
+}

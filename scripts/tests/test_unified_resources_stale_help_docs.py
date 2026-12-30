@@ -408,9 +408,9 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
                 "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
                 (
                     'data-testid="truenas-storage-collection-notice"',
-                    "<strong>Some TrueNAS storage collections failed.</strong>",
+                    'headline="Some TrueNAS storage collections failed."',
                     'data-testid="truenas-storage-stale-notice"',
-                    "<strong>Some TrueNAS storage readings are stale.</strong>",
+                    'headline="Some TrueNAS storage readings are stale."',
                     "Check the affected TrueNAS connections in Settings.",
                 ),
             ),
@@ -418,9 +418,9 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
                 "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx",
                 (
                     'data-testid="truenas-protection-collection-banner"',
-                    "<strong>Some TrueNAS protection collections failed.</strong>",
+                    'headline="Some TrueNAS protection collections failed."',
                     'data-testid="truenas-protection-stale-banner"',
-                    "<strong>Some TrueNAS protection readings are stale.</strong>",
+                    'headline="Some TrueNAS protection readings are stale."',
                     "Check the affected TrueNAS connections in Settings.",
                 ),
             ),

@@ -130,6 +130,14 @@ func TestNew_RejectsInvalidPulseCABundle(t *testing.T) {
 	}
 }
 
+func normalizedPrimaryURL(raw string) (string, error) {
+	targets, err := normalizeKubernetesTargets(Config{PulseURL: raw, APIToken: "token"})
+	if err != nil {
+		return "", err
+	}
+	return targets[0].URL, nil
+}
+
 func TestNormalizePulseURL(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -196,33 +204,33 @@ func TestNormalizePulseURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := normalizePulseURL(tt.raw)
+			got, err := normalizedPrimaryURL(tt.raw)
 			if tt.wantError != "" {
 				if err == nil {
-					t.Fatalf("normalizePulseURL(%q) expected error", tt.raw)
+					t.Fatalf("normalized primary URL(%q) expected error", tt.raw)
 				}
 				if !strings.Contains(err.Error(), tt.wantError) {
-					t.Fatalf("normalizePulseURL(%q) error = %q, want substring %q", tt.raw, err.Error(), tt.wantError)
+					t.Fatalf("normalized primary URL(%q) error = %q, want substring %q", tt.raw, err.Error(), tt.wantError)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("normalizePulseURL(%q) error = %v", tt.raw, err)
+				t.Fatalf("normalized primary URL(%q) error = %v", tt.raw, err)
 			}
 			if got != tt.want {
-				t.Fatalf("normalizePulseURL(%q) = %q, want %q", tt.raw, got, tt.want)
+				t.Fatalf("normalized primary URL(%q) = %q, want %q", tt.raw, got, tt.want)
 			}
 		})
 	}
 }
 
 func TestNormalizePulseURLAllowsLocalNetworkHTTP(t *testing.T) {
-	got, err := normalizePulseURL("http://10.0.0.5:7655/base/")
+	got, err := normalizedPrimaryURL("http://10.0.0.5:7655/base/")
 	if err != nil {
-		t.Fatalf("normalizePulseURL() error = %v", err)
+		t.Fatalf("normalized primary URL() error = %v", err)
 	}
 	if got != "http://10.0.0.5:7655/base" {
-		t.Fatalf("normalizePulseURL() = %q", got)
+		t.Fatalf("normalized primary URL() = %q", got)
 	}
 }
 

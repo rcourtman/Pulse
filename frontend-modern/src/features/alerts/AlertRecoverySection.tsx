@@ -2,11 +2,8 @@ import { createUniqueId } from 'solid-js';
 
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import { Toggle } from '@/components/shared/Toggle';
-import { formHelpText } from '@/components/shared/Form';
 import {
-  ALERT_CONFIG_RECOVERY_DESCRIPTION,
   ALERT_CONFIG_RECOVERY_TITLE,
-  getAlertConfigRecoveryHelp,
   getAlertConfigToggleStatusLabel,
 } from '@/utils/alertConfigPresentation';
 
@@ -22,7 +19,7 @@ export function AlertRecoverySection(props: AlertRecoverySectionProps) {
     <SettingsPanel
       titleId={titleId}
       title={ALERT_CONFIG_RECOVERY_TITLE}
-      description={ALERT_CONFIG_RECOVERY_DESCRIPTION}
+      description="Send a follow-up when an alert returns to normal."
       action={
         <Toggle
           checked={props.notifyOnResolve}
@@ -36,9 +33,7 @@ export function AlertRecoverySection(props: AlertRecoverySectionProps) {
           }
         />
       }
-      class="space-y-3"
-    >
-      <p class={formHelpText}>{getAlertConfigRecoveryHelp()}</p>
-    </SettingsPanel>
+      noPadding
+    />
   );
 }

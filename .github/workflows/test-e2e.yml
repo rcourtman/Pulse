@@ -246,6 +246,7 @@ jobs:
           restore-keys: |
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-
       # Apply only to this disposable hosted runner, never the maintainer host.
       # Keep the provider's repositories and apt authentication unchanged.
       - name: Bound browser OS dependency acquisition
@@ -410,7 +411,9 @@ jobs:
         with:
           node-version: '24'
           cache: 'npm'
-          cache-dependency-path: tests/integration/package-lock.json
+          cache-dependency-path: |
+            tests/integration/package-lock.json
+            internal/cloudcp/portal/frontend/package-lock.json
 
       # Apply only to this disposable hosted runner, never the maintainer host.
       # Keep the provider's repositories and apt authentication unchanged.
@@ -478,7 +481,7 @@ jobs:
         run: npm ci
 
       - name: Validate native settings scroll geometry
-        if: matrix.shard == 1
+        if: matrix.shard == 4
         working-directory: tests/integration
         run: node --test scripts/settings-scroll-audit.test.mjs
 

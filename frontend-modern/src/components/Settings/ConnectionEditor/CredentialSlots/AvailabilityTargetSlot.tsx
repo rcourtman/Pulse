@@ -1,4 +1,16 @@
-import { Component, For, Show, Suspense, createMemo, createSignal, lazy, onMount } from 'solid-js';
+import {
+  Component,
+  For,
+  Index,
+  Show,
+  Suspense,
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  on,
+  onMount,
+} from 'solid-js';
 import { Button } from '@/components/shared/Button';
 import { CalloutCard } from '@/components/shared/CalloutCard';
 import { FeatureGateSection } from '@/components/shared/FeatureGateSection';
@@ -273,12 +285,14 @@ const payloadFromForm = (form: AvailabilityForm): AvailabilityTarget => {
     targetKind: form.targetKind,
     address: isPush ? '' : form.address.trim(),
     protocol: form.protocol,
-    port: form.protocol === 'icmp' || isPush ? undefined : port,
-    path: isHTTP ? form.path.trim() : undefined,
+    // The server decodes an update onto the stored check, so a field the
+    // operator emptied is sent as empty. Leaving it out would keep the old value.
+    port: form.protocol === 'icmp' || isPush ? 0 : (port ?? 0),
+    path: isHTTP ? form.path.trim() : '',
     udpMode: form.protocol === 'udp' ? form.udpMode : undefined,
     udpRequest: form.protocol === 'udp' ? form.udpRequest : undefined,
     udpExpectedResponse: form.protocol === 'udp' ? form.udpExpectedResponse : undefined,
-    linkedResourceId: form.linkedResourceId.trim() || undefined,
+    linkedResourceId: form.linkedResourceId.trim(),
     // Always serialized, never `undefined`: the server decodes updates onto the
     // existing record, so an explicit empty string is what clears a probe
     // assignment and moves the check back to the local Pulse server.
@@ -326,11 +340,9 @@ const payloadFromForm = (form: AvailabilityForm): AvailabilityTarget => {
           body: httpBody,
           expectedStatusMin: parsePositiveInt(form.httpStatusMin) ?? 200,
           expectedStatusMax: parsePositiveInt(form.httpStatusMax) ?? 399,
-          textContains:
-            form.httpMethod !== 'HEAD' ? form.httpTextContains.trim() || undefined : undefined,
-          jsonPath: form.httpMethod !== 'HEAD' ? form.httpJSONPath.trim() || undefined : undefined,
-          jsonEquals:
-            form.httpMethod !== 'HEAD' ? form.httpJSONEquals.trim() || undefined : undefined,
+          textContains: form.httpMethod !== 'HEAD' ? form.httpTextContains.trim() : '',
+          jsonPath: form.httpMethod !== 'HEAD' ? form.httpJSONPath.trim() : '',
+          jsonEquals: form.httpMethod !== 'HEAD' ? form.httpJSONEquals.trim() : '',
           // Always serialized: the server decodes updates onto the existing
           // record, so an omitted value would keep the stored one.
           tlsFingerprintSha256: form.protocol === 'https' ? form.httpTLSFingerprint.trim() : '',
@@ -343,7 +355,7 @@ const payloadFromForm = (form: AvailabilityForm): AvailabilityTarget => {
             queryName: form.dnsQueryName.trim(),
             recordType: form.dnsRecordType,
             transport: form.dnsTransport,
-            expectedValue: form.dnsExpectedValue.trim() || undefined,
+            expectedValue: form.dnsExpectedValue.trim(),
           }
         : undefined,
   };
@@ -362,6 +374,15 @@ const presetSensitiveFormKeys: ReadonlySet<keyof AvailabilityForm> = new Set([
   'dnsTransport',
   'dnsExpectedValue',
 ]);
+
+const defaultFailureThreshold = (protocol: AvailabilityProbeProtocol) =>
+  protocol === 'push' ? '1' : '2';
+
+/** One missed job matters; one dropped probe may not. A number the user chose stays. */
+const failureThresholdFor = (form: AvailabilityForm, protocol: AvailabilityProbeProtocol) =>
+  form.failureThreshold === defaultFailureThreshold(form.protocol)
+    ? defaultFailureThreshold(protocol)
+    : form.failureThreshold;
 
 const initialPresetForTargetKind = (
   targetKind: AvailabilityTargetKind | undefined,
@@ -554,8 +575,23 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
     setError(null);
     setTestResult(null);
     if (presetId === CUSTOM_AVAILABILITY_PRESET_ID) return;
-    setForm((current) => applyAvailabilityTargetPreset(current, presetId));
+    setForm((current) => {
+      const next = applyAvailabilityTargetPreset(current, presetId);
+      return { ...next, failureThreshold: failureThresholdFor(current, next.protocol) };
+    });
   };
+
+  // Pause and Resume in the footer save at once. The form keeps its other edits
+  // but takes the new state, so a later save does not undo it.
+  createEffect(
+    on(
+      () => props.connectionEnabled,
+      (enabled) => {
+        if (enabled !== undefined) setForm((current) => ({ ...current, enabled }));
+      },
+      { defer: true },
+    ),
+  );
 
   onMount(async () => {
     void loadRuntimeCapabilities();
@@ -717,9 +753,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
               const nextProtocol = event.currentTarget.value as AvailabilityProbeProtocol;
               updateForm({
                 protocol: nextProtocol,
-                ...(nextProtocol === 'push' && form().failureThreshold === '2'
-                  ? { failureThreshold: '1' }
-                  : {}),
+                failureThreshold: failureThresholdFor(form(), nextProtocol),
               });
             }}
           >
@@ -762,14 +796,14 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
               </Show>
               <span class={formHelpText}>
                 {form().protocol === 'icmp'
-                  ? 'Use a hostname or IP address. Pulse will run one ping per poll.'
+                  ? 'Use a hostname or IP address. Pulse sends one ping each time it checks.'
                   : form().protocol === 'tcp'
                     ? 'Use a hostname or IP address and the port to open.'
                     : form().protocol === 'udp'
-                      ? 'Use a hostname or unicast IP. UDP checks send one small datagram per poll.'
+                      ? 'Use a hostname or unicast IP. Pulse sends one small packet each time it checks.'
                       : form().protocol === 'dns'
                         ? 'Use the DNS resolver IP or hostname (for example Pi-hole, AdGuard Home, or Unbound).'
-                        : 'Use a full URL or hostname, then define the accepted application response below.'}
+                        : 'Use a full URL or hostname, then say below which answer counts as working.'}
               </span>
             </label>
           </Show>
@@ -825,9 +859,8 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
             <fieldset class="space-y-3 sm:col-span-2">
               <legend class={formLabel}>Observation locations</legend>
               <p class={formHelpText}>
-                One logical check can be observed from several networks. Pulse keeps each path
-                separate and shows disagreement instead of turning one path failure into a universal
-                outage.
+                Run this check from more than one place. Pulse shows each result, so a problem on
+                one network is not reported as an outage everywhere.
               </p>
               <div class="grid gap-2 sm:grid-cols-2" data-observation-location-picker>
                 <For each={observationLocationOptions()}>
@@ -851,8 +884,8 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                           <span class="block font-medium text-base-content">{option.label}</span>
                           <span class="block text-xs text-muted">
                             {option.kind === 'pulse'
-                              ? 'Local Pulse path'
-                              : 'Connected Pulse Agent path'}
+                              ? 'Runs on this server'
+                              : 'Runs on this Pulse Agent machine'}
                           </span>
                         </span>
                       </label>
@@ -941,8 +974,8 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                   What proves this service is working?
                 </h3>
                 <p class="mt-1 text-xs text-muted">
-                  Pulse records whether the endpoint answered separately from whether this response
-                  contract passed. Response bodies and credentials are never stored as evidence.
+                  Pulse shows whether the server answered and whether the answer was the one you
+                  expect. It never stores response bodies or credentials in the check history.
                 </p>
               </div>
 
@@ -996,7 +1029,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                     }
                     placeholder={
                       form().httpBodyConfigured
-                        ? 'Stored securely — leave blank to keep it'
+                        ? 'Saved. Leave blank to keep it'
                         : '{"operation":"health"}'
                     }
                   />
@@ -1058,9 +1091,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                         })
                       }
                       placeholder={
-                        form().httpPasswordConfigured
-                          ? 'Stored securely — leave blank to keep it'
-                          : 'Required'
+                        form().httpPasswordConfigured ? 'Saved. Leave blank to keep it' : 'Required'
                       }
                     />
                   </label>
@@ -1081,7 +1112,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                       }
                       placeholder={
                         form().httpBearerTokenConfigured
-                          ? 'Stored securely — leave blank to keep it'
+                          ? 'Saved. Leave blank to keep it'
                           : 'Required'
                       }
                     />
@@ -1093,24 +1124,24 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                 <div class="flex items-center justify-between gap-3">
                   <div>
                     <div class={formLabel}>Request headers</div>
-                    <div class={formHelpText}>
-                      Optional operator-defined headers. Values are write-only.
-                    </div>
+                    <div class={formHelpText}>Optional. Saved values are never shown again.</div>
                   </div>
                   <Button variant="outline" size="settingsAction" onClick={addHTTPHeader}>
                     Add header
                   </Button>
                 </div>
-                <For each={form().httpHeaders}>
+                {/* By position: typing replaces the header object, and a keyed list
+                    would rebuild the field being typed in. */}
+                <Index each={form().httpHeaders}>
                   {(header, index) => (
                     <div class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                       <label class={formField}>
                         <span class={formLabel}>Header name</span>
                         <input
                           class={formControl}
-                          value={header.name}
+                          value={header().name}
                           onInput={(event) =>
-                            updateHTTPHeader(index(), { name: event.currentTarget.value })
+                            updateHTTPHeader(index, { name: event.currentTarget.value })
                           }
                           placeholder="X-Health-Check"
                         />
@@ -1120,30 +1151,28 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                         <input
                           class={formControl}
                           type="password"
-                          value={header.value}
+                          value={header().value}
                           onInput={(event) =>
-                            updateHTTPHeader(index(), {
+                            updateHTTPHeader(index, {
                               value: event.currentTarget.value,
                               valueConfigured: false,
                             })
                           }
                           placeholder={
-                            header.valueConfigured
-                              ? 'Stored securely — leave blank to keep it'
-                              : 'Value'
+                            header().valueConfigured ? 'Saved. Leave blank to keep it' : 'Value'
                           }
                         />
                       </label>
                       <Button
                         variant="dangerOutline"
                         size="settingsAction"
-                        onClick={() => removeHTTPHeader(index())}
+                        onClick={() => removeHTTPHeader(index)}
                       >
                         Remove
                       </Button>
                     </div>
                   )}
-                </For>
+                </Index>
               </div>
 
               <Show when={form().httpMethod !== 'HEAD'}>
@@ -1169,7 +1198,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                       placeholder="data.status"
                     />
                     <span class={formHelpText}>
-                      Dot fields and bounded array indexes are supported.
+                      Separate fields with dots, such as data.status or items[0].state.
                     </span>
                   </label>
                   <label class={formField}>
@@ -1251,7 +1280,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
               onChange={(event) =>
                 updateForm({ udpMode: event.currentTarget.value as AvailabilityUDPMode })
               }
-              help="No DNS-answer validation. Open or filtered keeps silence indeterminate. Port-unreachable replies still fail."
+              help="Many UDP services stay silent. “Accept open or filtered” shows no reply as unclear instead of down. A reply that the port is closed still fails the check."
             >
               <option value="response_required">Require a response</option>
               <option value="open_or_filtered">Accept open or filtered</option>
@@ -1265,7 +1294,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                 placeholder={form().udpMode === 'response_required' ? 'PING' : 'Optional'}
               />
               <span class={formHelpText}>
-                Literal UTF-8 only, up to 512 bytes. No hex or escape decoding.
+                Sent exactly as typed, up to 512 bytes. Hex and escape codes are not converted.
               </span>
             </label>
             <label class={`${formField} sm:col-span-2`}>
@@ -1276,7 +1305,9 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                 onInput={(event) => updateForm({ udpExpectedResponse: event.currentTarget.value })}
                 placeholder="PONG"
               />
-              <span class={formHelpText}>Exact UTF-8 match. Empty accepts any reply.</span>
+              <span class={formHelpText}>
+                The reply must match exactly. Leave empty to accept any reply.
+              </span>
             </label>
           </Show>
           <Show when={!isPushProtocol()}>

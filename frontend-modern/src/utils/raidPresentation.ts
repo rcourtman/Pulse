@@ -3,6 +3,19 @@ import type { StatusIndicatorVariant } from '@/utils/status';
 
 const normalize = (value?: string | null): string => (value || '').trim().toLowerCase();
 
+export function getRaidOperation(operation?: string) {
+  switch (normalize(operation)) {
+    case 'check':
+      return { label: 'Check', active: 'Checking', maintenance: true };
+    case 'resync':
+      return { label: 'Resync', active: 'Resyncing', maintenance: true };
+    case 'reshape':
+      return { label: 'Reshape', active: 'Reshaping', maintenance: false };
+    default: // Recovery and older agents reporting only a percentage.
+      return { label: 'Rebuild', active: 'Rebuilding', maintenance: false };
+  }
+}
+
 export function getRaidStateVariant(state?: string | null): StatusIndicatorVariant {
   const normalized = normalize(state);
   if (normalized === 'active' || normalized === 'clean') return 'success';

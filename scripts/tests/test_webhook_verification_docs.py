@@ -300,13 +300,16 @@ class WebhookVerificationDocsTest(unittest.TestCase):
                 self.assertIn(marker, source)
 
         for phrase in (
-            "The list interleaves delivery attempts with held and deferred notification events newest first.",
-            "outcome filters (**All**, **Failures & retries**, **Held & deferred**, **Sent**, and **Cancelled**)",
-            "**Show all activity** to reset an empty filter view",
-            "plain-language failure category (matching **Delivery rehearsal**) and attempt count when more than one attempt was made",
-            "held and deferred rows show their reason and explanation inline without hover",
-            "grouped multi-alert deliveries expand to list every alert ID in the batch",
-            "Both **Recent delivery activity** and active alert cards in **Alerts → Overview** render plain-language suppression reasons (**Snoozed**, **Grouped under primary alert**, **Awaiting backup check**, **Maintenance window**, **Resource muted**, **Resource retired**, **Expected offline**, **Container runtime muted**, and **Flapping** with its pause end time when available) rather than raw `snake_case` tokens.",
+            "**Failures & retries** puts current failures first.",
+            "**All** shows attempts and held or deferred notifications, newest first.",
+            "Use **Held & deferred**, **Sent** or **Cancelled** to narrow the list.",
+            "If nothing matches, select **Show all activity**.",
+            "**Failed** shows the same cause as **Delivery rehearsal** and the number of attempts after a retry.",
+            "**Held** and **Deferred** show the alert type and why Pulse is waiting.",
+            "Expand a group to see every alert ID in that delivery.",
+            "**Recent delivery activity** and **Alerts → Overview** use the same reasons",
+            "**Snoozed**, **Grouped under primary alert**, **Awaiting backup check**, **Maintenance window**, **Resource muted**, **Resource retired**, **Expected offline**, **Container runtime muted** and **Flapping**.",
+            "For flapping, check when the pause ends.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
@@ -351,14 +354,14 @@ class WebhookVerificationDocsTest(unittest.TestCase):
                 "Could not load service presets. You can still configure a Generic webhook manually.",
                 webhook_presentation,
             ),
-            ("Enable this webhook to send a test.", webhook_presentation),
+            ("Enable a webhook to test it.", webhook_presentation),
             ("ALERT_WEBHOOK_DELETE_CONFIRM_LABEL = 'Confirm delete'", webhook_presentation),
             ("(required)", webhook_form),
             ("getAlertWebhookMissingRequiredMessage(missingRequiredLabels())", webhook_form),
             ("ALERT_WEBHOOK_TEST_DISABLED_HINT", webhook_list),
             ("ALERT_WEBHOOK_DELETE_CONFIRM_LABEL", webhook_list),
-            ("Most common: {failureBreakdown()[0].label}", delivery_health_card),
-            ("Most common failure (${windowDays}d): ${dominant.label}", destinations_presentation),
+            ("Last {failureWindowDays()} days", delivery_health_card),
+            ("compareDeliveryFailureClasses(leftKey, leftCount, rightKey, rightCount)", destinations_presentation),
             ('data-testid="delivery-health-not-retried"', delivery_health_card),
             ('data-testid="delivery-health-not-retried-note"', delivery_health_card),
             ("Not retried", delivery_health_card),
@@ -372,10 +375,11 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             "If built-in service presets fail to load from the server, Pulse shows an inline notice and still lets you configure a **Generic** webhook manually.",
             "Enter a non-empty name, a non-empty URL, and any service-required custom fields (marked `(required)`, such as Pushover's `token` and `user`).",
             "Inline guidance names any missing required field before saving or testing.",
-            "**Test** is disabled while the destination is switched off (**Enable this webhook to send a test**)",
+            "Choose a service. Follow **Setup Instructions** if shown.",
+            "Enable a webhook to test it. **Test** is disabled while the destination is switched off.",
             "**Delete** asks for inline confirmation (**Confirm delete** / **Cancel**) before removing it.",
-            "the delivery health summary highlights the **Most common** terminal failure over the reporting window (default 7 days) using plain-language failure causes rather than raw internal tokens",
-            "In its **Failure causes** breakdown, authentication, TLS, configuration, and rejected failures carry a **Not retried** tag with one shared note beneath the list reminding you to fix the cause before retrying, while retryable causes (including unknown failures) stay untagged.",
+            "**Failure causes** lists the most frequent cause first. Open **Delivery details** to see what to check.",
+            "**Not retried** marks authentication, TLS, configuration and rejection errors. Fix the cause before retrying.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
@@ -405,19 +409,24 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             ("In progress", delivery_rehearsal),
             ("formatAlertSeverityLabel(run().level)", delivery_rehearsal),
             ('aria-label="Send recovery and finish rehearsal"', delivery_rehearsal),
-            ("Cause (recent list):", delivery_log_card),
-            ("isDeliveryFailureClassNotRetried", delivery_log_card),
-            ("Retained deliveries keep the settings saved when they were queued", destinations_presentation),
-            ("Wait until provider rate limits clear before retrying rate-limited deliveries.", destinations_presentation),
+            ('label="Filter failures by cause"', delivery_log_card),
+            ("counted('All causes', categoryCounts().problems)", delivery_log_card),
+            ("isUnretriedDeliveryFailure(row.entry)", delivery_log_card),
+            ("isDeliveryFailureClassNotRetried(entry.failureClass)", destinations_presentation),
+            ("Pulse uses the original settings.", destinations_presentation),
+            ("If you changed settings in Pulse, dismiss the old failures.", destinations_presentation),
+            ("Wait for any rate limits to clear.", destinations_presentation),
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)
 
         for phrase in (
-            "Selecting a cause in **Failure causes** (7-day queue totals) or using the **Cause (recent list)** filter chips in **Recent delivery activity** (counts for the attempts listed below) narrows the list to matching attempts.",
-            "non-retryable failed rows also carry a per-row **Not retried** tag before `Cause:`.",
-            "held and deferred rows show their reason and explanation inline without hover alongside readable alert-type labels",
-            "**Rehearse alert delivery**, an **In progress** badge stays visible on the collapsed disclosure while a rehearsal is active, runs show formatted severity badges, and **Send recovery and finish rehearsal** closes the active rehearsal.",
+            "Select a cause in the warning to filter the list. The counts cover the last seven days.",
+            "The **All causes** menu in **Recent delivery activity** counts only the attempts in the log.",
+            "A refusal that stops on the first attempt shows **Not retried**.",
+            "**Held** and **Deferred** show the alert type and why Pulse is waiting.",
+            "**Rehearse alert delivery** shows **In progress** even when closed.",
+            "Open it to check the severity. Choose **Send recovery and finish rehearsal** to end the run.",
             "Before choosing **Retry retained deliveries** or **Dismiss retained failures**",
             "Both actions open an inline confirmation panel (**Confirm retry** / **Cancel** or **Confirm dismiss** / **Cancel**) showing the retained-failure count before running.",
             "When non-retryable causes are present, the retry confirmation also warns that retained deliveries keep the settings saved at queue time and should be dismissed if you updated destination settings inside Pulse.",

@@ -81,6 +81,7 @@ var virtualFSTypes = map[string]bool{
 	"devfs":      true, // FreeBSD device filesystem
 	"linprocfs":  true, // FreeBSD Linux proc compatibility layer
 	"linsysfs":   true, // FreeBSD Linux sys compatibility layer
+	"nullfs":     true, // FreeBSD loopback view of an existing directory tree
 }
 
 // networkFSPatterns are substrings that indicate network/remote filesystems.

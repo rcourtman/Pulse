@@ -117,9 +117,7 @@ func (m *Monitor) checkBackupAlerts(ctx context.Context) {
 	// Rollups and the guest lookup come from the fixture graph in mock mode;
 	// an evaluation that read them must not land after a mode change.
 	scope := m.mockModeFence.begin()
-	cfg := m.alertManager.GetConfig()
-	if !cfg.Enabled || !cfg.BackupAlertsEnabled() ||
-		(cfg.BackupDefaults.WarningDays <= 0 && cfg.BackupDefaults.CriticalDays <= 0) {
+	if !m.alertManager.EvaluatesBackupAge() {
 		// Disabling evaluation is a deliberate policy change, not a read failure.
 		m.alertManager.CheckBackupsWithInventory(nil, nil, nil, nil)
 		m.alertManager.ClearSystemAlert(alerts.BackupEvaluationAlertType)
@@ -160,4 +158,31 @@ func (m *Monitor) checkBackupAlerts(ctx context.Context) {
 		// older successful read cannot later erase a newer failure.
 		m.alertManager.ClearSystemAlert(alerts.BackupEvaluationAlertType)
 	})
+}
+
+// PreviewBackupAlerts counts the backup and snapshot alerts that saving the
+// given settings would raise straight away. A switch that is off counts none
+// unless a per-guest override enables it.
+func (m *Monitor) PreviewBackupAlerts(ctx context.Context, draft alerts.BackupAlertPreviewDraft) (int, error) {
+	if m == nil || m.alertManager == nil {
+		return 0, errors.New("alerts are unavailable")
+	}
+	backupsEnabled, snapshotsEnabled := m.alertManager.PreviewAlertsEnabled(draft)
+	if !backupsEnabled && !snapshotsEnabled {
+		return 0, nil
+	}
+	guestsByKey, guestsByVMID := buildGuestLookupsFromReadState(m.currentModeReadState(), m.guestMetadataStore)
+	count := 0
+	if backupsEnabled {
+		rollups, err := m.listBackupRollupsForAlerts(ctx)
+		if err != nil {
+			return 0, err
+		}
+		count += m.alertManager.PreviewBackupAlertsDraft(draft, rollups, guestsByKey, guestsByVMID, m.backupInventoryScopeForAlerts())
+	}
+	// Snapshot alerts come only from live polls, so mock mode raises none.
+	if snapshotsEnabled && !mock.IsMockEnabled() {
+		count += m.alertManager.PreviewSnapshotAlertsDraft(draft, m.state.GetPVEGuestSnapshots(), guestsByKey)
+	}
+	return count, nil
 }

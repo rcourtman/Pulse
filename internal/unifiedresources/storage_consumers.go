@@ -60,6 +60,7 @@ type storageConsumerSummary struct {
 type sourceOwnedStorageConsumers struct {
 	ConsumerCount int
 	ConsumerTypes []string
+	ConsumerIDs   []string
 	TopConsumers  []StorageConsumerMeta
 }
 
@@ -123,6 +124,7 @@ func (rr *ResourceRegistry) refreshStorageConsumersLocked() {
 		}
 		resource.Storage.ConsumerCount = 0
 		resource.Storage.ConsumerTypes = nil
+		resource.Storage.ConsumerIDs = nil
 		resource.Storage.TopConsumers = nil
 	}
 
@@ -150,12 +152,16 @@ func preserveSourceOwnedStorageConsumers(resources map[string]*Resource, pbsBack
 		if !hasDataSource(resource.Sources, SourceVMware) && (pbsBackupsRead || !isPBSDatastoreResource(resource)) {
 			continue
 		}
-		if resource.Storage.ConsumerCount <= 0 && len(resource.Storage.ConsumerTypes) == 0 && len(resource.Storage.TopConsumers) == 0 {
+		if resource.Storage.ConsumerCount <= 0 &&
+			len(resource.Storage.ConsumerTypes) == 0 &&
+			len(resource.Storage.ConsumerIDs) == 0 &&
+			len(resource.Storage.TopConsumers) == 0 {
 			continue
 		}
 		preserved[id] = sourceOwnedStorageConsumers{
 			ConsumerCount: resource.Storage.ConsumerCount,
 			ConsumerTypes: cloneStringSlice(resource.Storage.ConsumerTypes),
+			ConsumerIDs:   cloneStringSlice(resource.Storage.ConsumerIDs),
 			TopConsumers:  cloneStorageConsumerMetaSlice(resource.Storage.TopConsumers),
 		}
 	}
@@ -168,11 +174,15 @@ func applySourceOwnedStorageConsumers(resources map[string]*Resource, preserved 
 		if resource == nil || resource.Storage == nil {
 			continue
 		}
-		if resource.Storage.ConsumerCount > 0 || len(resource.Storage.ConsumerTypes) > 0 || len(resource.Storage.TopConsumers) > 0 {
+		if resource.Storage.ConsumerCount > 0 ||
+			len(resource.Storage.ConsumerTypes) > 0 ||
+			len(resource.Storage.ConsumerIDs) > 0 ||
+			len(resource.Storage.TopConsumers) > 0 {
 			continue
 		}
 		resource.Storage.ConsumerCount = sourceOwned.ConsumerCount
 		resource.Storage.ConsumerTypes = cloneStringSlice(sourceOwned.ConsumerTypes)
+		resource.Storage.ConsumerIDs = cloneStringSlice(sourceOwned.ConsumerIDs)
 		resource.Storage.TopConsumers = cloneStorageConsumerMetaSlice(sourceOwned.TopConsumers)
 	}
 }
@@ -329,6 +339,15 @@ func applyStorageConsumers(resources map[string]*Resource, consumersByStorage ma
 			}
 			return topConsumers[i].ResourceID < topConsumers[j].ResourceID
 		})
+		consumerIDs := make([]string, 0, len(topConsumers))
+		for _, consumer := range topConsumers {
+			if id := strings.TrimSpace(consumer.ResourceID); id != "" {
+				consumerIDs = append(consumerIDs, id)
+			}
+		}
+		if len(consumerIDs) == 0 {
+			consumerIDs = nil
+		}
 		if len(topConsumers) > maxStorageTopConsumers {
 			topConsumers = topConsumers[:maxStorageTopConsumers]
 		}
@@ -336,6 +355,7 @@ func applyStorageConsumers(resources map[string]*Resource, consumersByStorage ma
 		resource.Storage.ConsumerCount = len(storageConsumers)
 		resource.Storage.ConsumerTypes = uniqueStrings(consumerTypes)
 		sort.Strings(resource.Storage.ConsumerTypes)
+		resource.Storage.ConsumerIDs = consumerIDs
 		resource.Storage.TopConsumers = topConsumers
 	}
 }
@@ -680,17 +700,6 @@ func appendStorageLookupNames(dst []string, resource *Resource) []string {
 		}
 	}
 	return dst
-}
-
-func storageLookupNames(resource *Resource) []string {
-	var buf [3]string
-	names := appendStorageLookupNames(buf[:0], resource)
-	if len(names) == 0 {
-		return nil
-	}
-	out := make([]string, len(names))
-	copy(out, names)
-	return out
 }
 
 func proxmoxStorageNameFromDevice(device string) string {

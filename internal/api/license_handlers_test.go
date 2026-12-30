@@ -1028,7 +1028,7 @@ func TestHandleCheckoutActivation_RedeemsCompletedCheckoutAndWritesSuccessBridge
 	if !strings.Contains(rec.Body.String(), "window.close()") {
 		t.Fatalf("body = %q, want popup close bridge", rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "/settings/system/billing/plan?intent=self_hosted_plan&purchase=activated") {
+	if !strings.Contains(rec.Body.String(), `href="/settings/system/billing/plan?intent=self_hosted_plan&amp;purchase=activated"`) {
 		t.Fatalf("body = %q, want monitored-system billing route", rec.Body.String())
 	}
 	if !handler.Service(context.Background()).IsActivated() {

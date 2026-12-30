@@ -80,6 +80,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/actionrunner"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentupdate"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationreceipt"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
@@ -102,6 +103,8 @@ const (
 	secureRuntimeRunnerBindingV2    = "secure-runtime-runner-binding-v2"
 	secureRuntimeUpdateStatePath    = "/var/lib/pulse-agent-helper/update-activation.json"
 	secureRuntimeUpdateHandoff      = "/var/lib/pulse-agent/.pulse-agent-update-pending.json"
+	secureRuntimeUpdateFailedPath   = "/var/lib/pulse-agent/.pulse-update-failed.json"
+	secureRuntimeFailedUpdateDelay  = time.Hour
 	secureRuntimeUpdateLKGPath      = "/usr/local/bin/pulse-agent.last-known-good"
 	secureRuntimeDockerFixtureImage = "pulse-secure-runtime-fixture:v7"
 )
@@ -1443,6 +1446,92 @@ func TestSecureRuntimeDockerInventoryDigestIsOrderIndependent(t *testing.T) {
 	}
 }
 
+func TestSecureRuntimeFailedUpdateRecordVerificationAndReset(t *testing.T) {
+	t.Parallel()
+	const candidateSHA = "A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90"
+	stateDir := t.TempDir()
+	recordPath := filepath.Join(stateDir, ".pulse-update-failed.json")
+
+	recoveryStarted := time.Now().UTC()
+	agentupdate.RecordFailedPrivilegedUpdate(stateDir, candidateSHA)
+	observedAt := time.Now().UTC()
+
+	record, err := resetSecureRuntimeFailedUpdateRecord(recordPath, candidateSHA, 1, recoveryStarted, observedAt)
+	if err != nil {
+		t.Fatalf("reset valid failed-update record: %v", err)
+	}
+	if !strings.EqualFold(record.SHA256, candidateSHA) || record.Failures != 1 {
+		t.Fatalf("unexpected verified record: %+v", record)
+	}
+	if _, err := os.Stat(recordPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected failed-update record to be removed after reset, got err=%v", err)
+	}
+
+	if _, err := verifySecureRuntimeFailedUpdateRecord(recordPath, candidateSHA, 1, recoveryStarted, observedAt); err == nil {
+		t.Fatalf("expected error for missing failed-update record")
+	}
+
+	baseStart := time.Date(2026, 12, 28, 23, 0, 0, 0, time.UTC)
+	baseObserved := baseStart.Add(2 * time.Second)
+	cases := []struct {
+		name   string
+		record secureRuntimeFailedUpdateRecord
+	}{
+		{
+			name: "wrong sha256",
+			record: secureRuntimeFailedUpdateRecord{
+				SHA256:   strings.Repeat("0", 64),
+				Failures: 1,
+				RetryAt:  baseStart.Add(time.Hour + time.Second),
+			},
+		},
+		{
+			name: "wrong failures count",
+			record: secureRuntimeFailedUpdateRecord{
+				SHA256:   strings.ToLower(candidateSHA),
+				Failures: 2,
+				RetryAt:  baseStart.Add(time.Hour + time.Second),
+			},
+		},
+		{
+			name: "retryAt before lower bound",
+			record: secureRuntimeFailedUpdateRecord{
+				SHA256:   strings.ToLower(candidateSHA),
+				Failures: 1,
+				RetryAt:  baseStart.Add(time.Hour - time.Millisecond),
+			},
+		},
+		{
+			name: "retryAt after upper bound",
+			record: secureRuntimeFailedUpdateRecord{
+				SHA256:   strings.ToLower(candidateSHA),
+				Failures: 1,
+				RetryAt:  baseObserved.Add(time.Hour + time.Millisecond),
+			},
+		},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), ".pulse-update-failed.json")
+			data, err := json.Marshal(tc.record)
+			if err != nil {
+				t.Fatalf("marshal record: %v", err)
+			}
+			if err := os.WriteFile(path, data, 0o600); err != nil {
+				t.Fatalf("write record: %v", err)
+			}
+			if _, err := resetSecureRuntimeFailedUpdateRecord(path, candidateSHA, 1, baseStart, baseObserved); err == nil {
+				t.Fatalf("expected error for %s", tc.name)
+			}
+			if _, err := os.Stat(path); err != nil {
+				t.Fatalf("invalid failed-update record should not be removed: %v", err)
+			}
+		})
+	}
+}
+
 func TestSecureRuntimeSystemdLab(t *testing.T) {
 	t.Parallel()
 	runSecureRuntimeSystemdLab(t, 6)
@@ -1867,9 +1956,13 @@ func runSecureRuntimeSystemdLab(t *testing.T, schemaVersion int) {
 	secureRuntimeCommand(t, 10*time.Second, "systemctl", "kill", "--kill-who=main", "--signal=STOP", "pulse-agent.service")
 	secureRuntimeWaitForUpdateState(t, "rolled_back", collectorV3SHA256, collectorV4SHA256, 150*time.Second)
 	secureRuntimeAssertUpdateBinaryIdentities(t, collectorV3SHA256, collectorV4SHA256)
+	watchdogRecoveryStarted := time.Now().UTC()
 	secureRuntimeCommand(t, 10*time.Second, "systemctl", "kill", "--kill-who=main", "--signal=KILL", "pulse-agent.service")
 	secureRuntimeWaitForAcceptedVersion(t, fixture, collectorV3Version, acceptedV3BeforeWatchdog+1, 45*time.Second)
 	secureRuntimeWaitForFileAbsent(t, secureRuntimeUpdateHandoff, 30*time.Second)
+	if _, err := resetSecureRuntimeFailedUpdateRecord(secureRuntimeUpdateFailedPath, collectorV4SHA256, 1, watchdogRecoveryStarted, time.Now().UTC()); err != nil {
+		t.Fatalf("verify and reset failed-update cooldown after watchdog rollback: %v", err)
+	}
 	secureRuntimeAssertSafeProfile(t)
 	pass("helper_update_watchdog_rollback", "the independent helper watchdog restored V3 after the unresponsive V4 collector missed its production rollback deadline", map[string]any{
 		"candidate_sha256":       collectorV4SHA256,
@@ -1893,9 +1986,13 @@ func runSecureRuntimeSystemdLab(t *testing.T, schemaVersion int) {
 	secureRuntimeCommand(t, 20*time.Second, "systemctl", "restart", "pulse-agent-helper.service")
 	secureRuntimeWaitForUpdateState(t, "rolled_back", collectorV3SHA256, collectorV4SHA256, 20*time.Second)
 	secureRuntimeAssertUpdateBinaryIdentities(t, collectorV3SHA256, collectorV4SHA256)
+	interruptedRecoveryStarted := time.Now().UTC()
 	secureRuntimeCommand(t, 10*time.Second, "systemctl", "kill", "--kill-who=main", "--signal=KILL", "pulse-agent.service")
 	secureRuntimeWaitForAcceptedVersion(t, fixture, collectorV3Version, acceptedV3BeforeRecovery+1, 45*time.Second)
 	secureRuntimeWaitForFileAbsent(t, secureRuntimeUpdateHandoff, 30*time.Second)
+	if _, err := verifySecureRuntimeFailedUpdateRecord(secureRuntimeUpdateFailedPath, collectorV4SHA256, 1, interruptedRecoveryStarted, time.Now().UTC()); err != nil {
+		t.Fatalf("verify failed-update cooldown after interrupted recovery: %v", err)
+	}
 	secureRuntimeAssertSafeProfile(t)
 	pass("helper_update_interrupted_recovery", "restarting only the helper recovered the durable pending activation before the stopped collector could participate", map[string]any{
 		"candidate_sha256":       collectorV4SHA256,
@@ -2092,6 +2189,49 @@ func secureRuntimeWaitForFileAbsent(t *testing.T, path string, timeout time.Dura
 	} else {
 		t.Fatalf("inspect %s while waiting for removal: %v", path, err)
 	}
+}
+
+type secureRuntimeFailedUpdateRecord struct {
+	SHA256   string    `json:"sha256"`
+	Failures int       `json:"failures"`
+	RetryAt  time.Time `json:"retryAt"`
+}
+
+func verifySecureRuntimeFailedUpdateRecord(path, expectedSHA256 string, expectedFailures int, recoveryStarted, observedAt time.Time) (secureRuntimeFailedUpdateRecord, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return secureRuntimeFailedUpdateRecord{}, fmt.Errorf("read %s: %w", path, err)
+	}
+	var record secureRuntimeFailedUpdateRecord
+	if err := json.Unmarshal(data, &record); err != nil {
+		return secureRuntimeFailedUpdateRecord{}, fmt.Errorf("parse %s: %w", path, err)
+	}
+	if strings.TrimSpace(expectedSHA256) == "" || !strings.EqualFold(strings.TrimSpace(record.SHA256), strings.TrimSpace(expectedSHA256)) {
+		return record, fmt.Errorf("%s sha256 = %q, want %q", path, record.SHA256, expectedSHA256)
+	}
+	if record.Failures != expectedFailures {
+		return record, fmt.Errorf("%s failures = %d, want %d", path, record.Failures, expectedFailures)
+	}
+	if record.RetryAt.IsZero() {
+		return record, fmt.Errorf("%s retryAt is zero", path)
+	}
+	minRetryAt := recoveryStarted.UTC().Add(secureRuntimeFailedUpdateDelay)
+	maxRetryAt := observedAt.UTC().Add(secureRuntimeFailedUpdateDelay)
+	if record.RetryAt.Before(minRetryAt) || record.RetryAt.After(maxRetryAt) {
+		return record, fmt.Errorf("%s retryAt = %s, want within [%s, %s]", path, record.RetryAt.UTC().Format(time.RFC3339Nano), minRetryAt.Format(time.RFC3339Nano), maxRetryAt.Format(time.RFC3339Nano))
+	}
+	return record, nil
+}
+
+func resetSecureRuntimeFailedUpdateRecord(path, expectedSHA256 string, expectedFailures int, recoveryStarted, observedAt time.Time) (secureRuntimeFailedUpdateRecord, error) {
+	record, err := verifySecureRuntimeFailedUpdateRecord(path, expectedSHA256, expectedFailures, recoveryStarted, observedAt)
+	if err != nil {
+		return record, err
+	}
+	if err := os.Remove(path); err != nil {
+		return record, fmt.Errorf("remove %s: %w", path, err)
+	}
+	return record, nil
 }
 
 func secureRuntimeWaitForReportAttempt(t *testing.T, fixture *secureRuntimeLabFixture, version, updatedFrom string, timeout time.Duration) secureRuntimeLabReport {

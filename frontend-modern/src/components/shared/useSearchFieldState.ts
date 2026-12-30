@@ -76,6 +76,13 @@ export function useSearchFieldState(options: SearchFieldStateOptions) {
     }
   };
 
+  const handleClear = (event: MouseEvent) => {
+    options.onChange('');
+    // A keyboard press removes the focused button. A tap or click must not open
+    // the phone keyboard.
+    if (event.detail === 0) inputEl?.focus();
+  };
+
   const handleFocus = (event: FocusEvent & { currentTarget: HTMLInputElement }) => {
     options.onFocus?.(normalizeEventTarget(event) as SearchFieldFocusEvent);
   };
@@ -86,6 +93,7 @@ export function useSearchFieldState(options: SearchFieldStateOptions) {
 
   return {
     handleBlur,
+    handleClear,
     handleFocus,
     handleKeyDown,
     inputPaddingRight,

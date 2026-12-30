@@ -1,5 +1,5 @@
 import { AlertQueueActionFeedback } from './AlertQueueActionFeedback';
-import { createSignal, onCleanup, createEffect, Show } from 'solid-js';
+import { createSignal, onCleanup, createEffect, on, Show } from 'solid-js';
 import { useLocation } from '@solidjs/router';
 
 import type { AlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
@@ -11,6 +11,12 @@ import { AlertDeliveryHealthCard } from './AlertDeliveryHealthCard';
 import { AlertDeliveryPausedCard } from './AlertDeliveryPausedCard';
 import { AlertNoDestinationsCard } from './AlertNoDestinationsCard';
 import { AlertOverviewActiveAlertsSection } from './AlertOverviewActiveAlertsSection';
+import {
+  NOTIFICATION_SETUP_PATH,
+  canSetUpNotifications,
+  notificationSetupRequested,
+} from './notificationSetup/notificationSetupModel';
+import { DELIVERY_ACTIVITY_URL } from './deliveryDiagnosisPresentation';
 import type { Override } from './types';
 import { useAlertDeliveryPausedReason } from './useAlertDeliveryPausedReason';
 import { useAlertIncidentTimelineState } from './useAlertIncidentTimelineState';
@@ -61,10 +67,33 @@ export function OverviewTab(props: {
     false,
   );
   const canReadDeliveryHealth = () => sessionCanReadNotificationHealth();
+  const showDeliveryWarning = () =>
+    canReadDeliveryHealth() && deliveryHealthState.deliveryNeedsAttention();
   createEffect(() => {
     if (!canReadDeliveryHealth()) return;
     void deliveryHealthState.loadDeliveryHealth();
   });
+  // The setup steps can add the first destination, and turning delivery on or
+  // off changes every card's delivery diagnosis, so refresh when either shifts.
+  createEffect(
+    on(
+      [() => notificationSetupRequested(location.search), deliveryPaused.pausedReason],
+      (now, before) => {
+        if (before?.[0] && canReadDeliveryHealth()) {
+          void deliveryHealthState.loadDeliveryHealth();
+        }
+        if (before && (now[1] !== before[1] || before[0])) {
+          void overviewState.refreshDeliveryDiagnoses();
+        }
+      },
+    ),
+  );
+  // With nowhere to send, turning delivery on tells nobody, so setup comes first.
+  const setupNeeded = () =>
+    canSetUpNotifications() &&
+    canReadDeliveryHealth() &&
+    deliveryPaused.pausedReason() !== 'detection_off' &&
+    deliveryHealthState.hasNoEnabledDestinations();
 
   const scrollToAlertHash = () => {
     const hash = location.hash;
@@ -109,7 +138,7 @@ export function OverviewTab(props: {
         message={deliveryHealthState.queueActionFeedback()}
         onClear={deliveryHealthState.clearQueueActionFeedback}
       />
-      <Show when={canReadDeliveryHealth() && deliveryHealthState.deliveryNeedsAttention()}>
+      <Show when={showDeliveryWarning()}>
         <AlertDeliveryHealthCard
           health={deliveryHealthState.deliveryHealth()?.queue ?? null}
           unavailable={deliveryHealthState.deliveryHealthUnavailable()}
@@ -119,7 +148,7 @@ export function OverviewTab(props: {
           dismissingFailures={deliveryHealthState.dismissingTerminalFailures()}
           onRetryFailures={() => void deliveryHealthState.retryTerminalFailures()}
           onDismissFailures={() => void deliveryHealthState.dismissTerminalFailures()}
-          detailsHref="/alerts/notifications#notification-delivery-activity"
+          detailsHref={DELIVERY_ACTIVITY_URL}
           detailLevel="summary"
           showRefresh={deliveryHealthState.deliveryHealthUnavailable()}
         />
@@ -129,7 +158,8 @@ export function OverviewTab(props: {
           <AlertDeliveryPausedCard
             reason={reason()}
             surface="overview"
-            setupHref="/alerts/notifications"
+            setupHref={setupNeeded() ? NOTIFICATION_SETUP_PATH : '/alerts/notifications'}
+            setupFirst={setupNeeded()}
             activating={deliveryPaused.activating()}
             onActivate={() => void deliveryPaused.activate()}
           />
@@ -146,7 +176,7 @@ export function OverviewTab(props: {
         }
       >
         <AlertNoDestinationsCard
-          setupHref="/alerts/notifications"
+          setupHref={canSetUpNotifications() ? NOTIFICATION_SETUP_PATH : '/alerts/notifications'}
           onDismiss={() => setNoDestinationsDismissed(true)}
         />
       </Show>
@@ -158,6 +188,11 @@ export function OverviewTab(props: {
         showAcknowledged={props.showAcknowledged()}
         setShowAcknowledged={props.setShowAcknowledged}
         deliveryPausedGlobally={deliveryPaused.pausedReason() !== null}
+        deliveryWarningVisible={
+          showDeliveryWarning() &&
+          !deliveryHealthState.deliveryHealthUnavailable() &&
+          deliveryHealthState.deliveryHealth()?.queue.status === 'degraded'
+        }
       />
     </div>
   );

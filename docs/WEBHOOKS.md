@@ -6,9 +6,9 @@ Pulse includes built-in templates for popular services and a generic JSON templa
 
 1. Go to **Alerts → Notifications**.
 2. Click **Add Webhook**.
-3. Click the current service label (Generic by default) to open the service picker, choose the destination type, and paste the URL. If built-in service presets fail to load from the server, Pulse shows an inline notice and still lets you configure a **Generic** webhook manually.
+3. Choose a service. Follow **Setup Instructions** if shown. If built-in service presets fail to load from the server, Pulse shows an inline notice and still lets you configure a **Generic** webhook manually.
 4. Enter a non-empty name, a non-empty URL, and any service-required custom fields (marked `(required)`, such as Pushover's `token` and `user`). Inline guidance names any missing required field before saving or testing.
-5. On a saved webhook, **Test** is disabled while the destination is switched off (**Enable this webhook to send a test**), and **Delete** asks for inline confirmation (**Confirm delete** / **Cancel**) before removing it.
+5. Enable a webhook to test it. **Test** is disabled while the destination is switched off. **Delete** asks for inline confirmation (**Confirm delete** / **Cancel**) before removing it.
 6. Clicking **Test** on a webhook card or inside the webhook editor keeps the result in a persistent, dismissible inline banner (**Test passed**, **Test sent, delivery paused**, or **Test failed** with the server's failure category, **Not retried** badge, guidance, and expandable **Technical details**). See [read inline destination test results](ALERTING.md#read-inline-destination-test-results).
 
 A successful **Test** is not proof of queued alert delivery. For missing alerts
@@ -66,7 +66,7 @@ For generic webhooks, use Go templates to format the JSON payload.
 - `{{.ResourceName}}`, `{{.ResourceID}}`, `{{.ResourceType}}`, `{{.Node}}`, `{{.NodeDisplayName}}`
 - `{{.Message}}`, `{{.Value}}`, `{{.Threshold}}`, `{{.Duration}}`, `{{.Timestamp}}`
 - `{{.Instance}}` (Pulse public URL if configured)
-- `{{.AlertURL}}` (opens the alert in Pulse's Alert History, or the Alerts page for a grouped notification; falls back to `{{.Instance}}` when no public URL is configured)
+- `{{.AlertURL}}` (opens the alert in Pulse's Alert History, or the Alerts page for a grouped notification. Empty when no public URL is configured)
 - `{{.TenantID}}`, `{{.TenantName}}` (tenant identity in multi-tenant orgs and MSP client runtimes; empty on plain single-tenant installs)
 - `{{.CustomFields.<name>}}` (user-defined fields in the UI)
 - `{{.Metadata}}` (alert metadata map)
@@ -152,14 +152,13 @@ webhook (service **Telegram** with no custom template) handles both for you:
 - A single alert whose message is too long is shortened with `…` in Telegram.
   The alert itself is unchanged in Pulse.
 
-These protections do not apply in three cases:
+Pulse does not escape or shorten text from a custom template. It does not
+split a group **to fit the length limit** if you use a custom template, if the
+URL contains placeholders (`{{`) that could change the chat, or if Pulse has
+already tried to send the group.
 
-- **A custom template.** Pulse sends exactly what your template renders. It does
-  not escape, split or shorten the text.
-- **A URL containing template placeholders (`{{`).** The URL can choose a
-  different chat for each group, so the group is not split.
-- **A delivery that was already attempted.** Retrying an old failed or parked
-  group sends it with its original membership. It is not split afterwards.
+If Telegram returns HTTP 400, [Pulse can split a rejected group][rejections]
+even when the message was short. This starts in `v6.12.0`.
 
 To send your own Telegram format, add a **Generic** webhook with the same
 `sendMessage?chat_id=...` URL, because only Generic shows the custom template
@@ -184,8 +183,10 @@ short.
 
 Discord rejects a whole webhook message with HTTP 400 when any embed field
 name or value is empty, or when an embed exceeds Discord's character or count
-limits. Pulse records HTTP 400 as a terminal `rejected` failure that retries
-cannot fix. On releases through `v6.11.0`, Pulse's own system alerts (such as
+limits.
+See [how Pulse handles rejected groups][rejections].
+
+On releases through `v6.11.0`, Pulse's own system alerts (such as
 stalled monitoring, watchdog, notification delivery, or metrics persistence
 alerts, which have no node) could send an empty Node field, and large grouped
 alerts could overrun Discord's 4,096-character description limit.
@@ -220,9 +221,10 @@ shortening oversized embeds.
 Pushover rejects a whole Messages API request with HTTP 400 when `device` is
 invalid or unknown for the user, `timestamp` is not a Unix integer, `message`
 is blank or longer than 1,024 characters, `title`, `url`, or `url_title` exceed
-their limits, or emergency `priority: 2` omits `retry` and `expire`. Pulse
-records HTTP 400 as a terminal `rejected` failure that retries cannot fix. On
-releases through `v6.11.0`, the built-in Pushover template sent the resource
+their limits, or emergency `priority: 2` omits `retry` and `expire`.
+See [how Pulse handles rejected groups][rejections].
+
+On releases through `v6.11.0`, the built-in Pushover template sent the resource
 name as `device` when no `device` custom field was set, sent an RFC3339
 timestamp string instead of a Unix integer, omitted configured `device` values
 on resolved alerts, and had no length fitting or emergency `retry`/`expire`
@@ -264,8 +266,8 @@ fields.
 
 Slack Incoming Webhooks reject a whole Block Kit payload with HTTP 400
 (`invalid_blocks` or `no_text`) when any block exceeds Slack's character or
-element caps or contains an empty text object. Pulse records HTTP 400 as a
-terminal `rejected` failure that retries cannot fix.
+element caps or contains an empty text object.
+See [how Pulse handles rejected groups][rejections].
 
 Starting in `v6.12.0`, every **Slack** webhook send (live, grouped, resolved,
 and **Test**, with either the built-in format or a custom template) is fitted
@@ -296,8 +298,8 @@ or shortening oversized blocks.
 PagerDuty Events API v2 rejects a request with HTTP 400 when `payload.summary`
 is blank or longer than 1,024 characters, `payload.source` is blank,
 `dedup_key` exceeds 255 characters, or `client_url` or `links[].href` is blank
-or not a valid HTTP(S) URL. Pulse records HTTP 400 as a terminal `rejected`
-failure that retries cannot fix.
+or not a valid HTTP(S) URL.
+See [how Pulse handles rejected groups][rejections].
 
 Starting in `v6.12.0`, every **PagerDuty** webhook send (live, grouped,
 resolved, and **Test**, with either the built-in format or a custom template)
@@ -369,8 +371,7 @@ UTF-8 and no larger than the server's `message-size-limit`, which defaults to
 4,096 bytes. A larger body becomes a file attachment instead. On ntfy.sh the
 phone then shows "You received a file: attachment.txt" rather than the alert.
 A self-hosted server without an attachment cache rejects the publish with
-HTTP 400, which Pulse records as a terminal `rejected` failure that retries
-cannot fix.
+HTTP 400. See [how Pulse handles rejected groups][rejections].
 
 Every **ntfy** webhook send (single, grouped, resolved, and **Test**, with
 either the built-in format or a custom template) is fitted to that default
@@ -473,7 +474,7 @@ by a successful firing-delivery receipt for the same occurrence and destination,
 even if tags or minimum severity change before recovery; other recovery controls
 and holds still apply.
 
-**Retries and retained failures.**
+### Retries and retained failures
 
 Normal queued firing and recovery webhooks have a budget of **up to eight
 queue delivery attempts, including the initial attempt**, spread over about
@@ -496,14 +497,18 @@ window to reopen instead of burning retry attempts in the same minute.
 
 | Observed failure | Automatic queue behaviour |
 | --- | --- |
-| Authentication, configuration or rejected request (most HTTP 4xx, including 400, 401 and 403) | Stops as soon as this failure is classified, even with attempts left; retains the delivery as a terminal failure. |
+| Authentication, configuration or rejected request (most HTTP 4xx, including 400, 401 and 403) | No automatic retry of the same request. Pulse keeps the failure unless it splits a rejected group as described below. |
 | HTTP 408, 421, 423, 425 or 429; HTTP 5xx; connectivity or unknown failure | Can retry with backoff while the saved attempt budget remains; exhaustion retains a terminal failure. |
 | TLS failure (certificate trust, expiry, hostname or HTTP-on-HTTPS mismatch) | Stops as soon as this failure is classified, even with attempts left. Retains the delivery as a terminal failure. Fix the server certificate or TLS settings rather than retrying, and do not disable verification. |
 
-Starting in `v6.12.0`, when a receiver rejects a grouped webhook with HTTP 400,
-413 or 422, Pulse splits the group and sends the smaller parts, so one alert the
-receiver won't accept doesn't stop the others. After eight splits, any part that
-is still rejected stops as a terminal failure.
+**Rejected groups.** From `v6.12.0`, if a receiver rejects a grouped webhook
+with HTTP 400, 413 or 422, Pulse splits the group and sends the smaller parts.
+That way, other alerts can still get through. A rejected single alert stops
+immediately. After eight splits across the original group, any part still
+rejected stops as a terminal failure. Check **Alerts → Notifications** to see
+which parts failed before you retry.
+
+[rejections]: WEBHOOKS.md#retries-and-retained-failures
 
 HTTP responses map to failure classes directly: `401`, `403`, and `407` record
 `authentication`, `402` records `configuration`, `408` and `421` record
@@ -513,38 +518,38 @@ non-retryable TLS classification applies across webhooks, email/SMTP, and
 Apprise. Webhook and email destinations have no Skip TLS Verify setting (only
 Apprise HTTP provides one).
 
-A terminal failure means **no further automatic retry**, not that the delivery
-was successful or its history was deleted. In **Alerts → Notifications**, the
-delivery health summary highlights the **Most common** terminal failure over the
-reporting window (default 7 days) using plain-language failure causes rather
-than raw internal tokens. In its **Failure causes** breakdown, authentication,
-TLS, configuration, and rejected failures carry a **Not retried** tag with one
-shared note beneath the list reminding you to fix the cause before retrying,
-while retryable causes (including unknown failures) stay untagged. Selecting a
-cause in **Failure causes** (7-day queue totals) or using the **Cause (recent
-list)** filter chips in **Recent delivery activity** (counts for the attempts
-listed below) narrows the list to matching attempts. **Recent
-delivery activity** shows the per-attempt
-destination, timestamp, failure class and HTTP status. The list interleaves
-delivery attempts with held and deferred notification events newest first. When
-more than one category is present, use
-the outcome filters (**All**, **Failures & retries**, **Held & deferred**,
-**Sent**, and **Cancelled**) to narrow the list, with **Show all activity** to
-reset an empty filter view. Failed rows show their plain-language failure
-category (matching **Delivery rehearsal**) and attempt count when more than one
-attempt was made, and non-retryable failed rows also carry a per-row **Not
-retried** tag before `Cause:`. In the same list, held and deferred rows show their reason and explanation
-inline without hover alongside readable alert-type labels, and grouped
-multi-alert deliveries expand to list every alert ID in the batch. Both
-**Recent delivery activity** and active alert cards in **Alerts → Overview**
-render plain-language suppression reasons (**Snoozed**, **Grouped under primary
-alert**, **Awaiting backup check**, **Maintenance window**, **Resource muted**,
-**Resource retired**, **Expected offline**, **Container runtime muted**, and
-**Flapping** with its pause end time when available) rather than raw
-`snake_case` tokens. When you use
-**Rehearse alert delivery**, an **In progress** badge stays visible on the
-collapsed disclosure while a rehearsal is active, runs show formatted severity
-badges, and **Send recovery and finish rehearsal** closes the active rehearsal.
+A terminal failure means **no further automatic retry**. It does not confirm
+delivery. Pulse keeps the attempt in **Alerts → Notifications**.
+**Failure causes** lists the most frequent cause first. Open **Delivery
+details** to see what to check. **Not retried** marks authentication, TLS,
+configuration and rejection errors. Fix the cause before retrying.
+
+Select a cause in the warning to filter the list. The counts cover the last
+seven days.
+The **All causes** menu in **Recent delivery activity** counts only
+the attempts in the log. Each attempt shows the destination, timestamp,
+failure class and HTTP status.
+
+**Failures & retries** puts current failures first. **All** shows attempts
+and held or deferred notifications, newest first. Use **Held & deferred**,
+**Sent** or **Cancelled** to narrow the list. If nothing matches, select
+**Show all activity**.
+
+- **Failed** shows the same cause as **Delivery rehearsal** and the number
+  of attempts after a retry. A refusal that stops on the first attempt shows
+  **Not retried**. Open **Technical details** for the error and repeated advice.
+- **Held** and **Deferred** show the alert type and why Pulse is waiting.
+  **Recent delivery activity** and **Alerts → Overview** use the same
+  reasons, including **Snoozed**, **Grouped under primary alert**,
+  **Awaiting backup check**, **Maintenance window**, **Resource muted**,
+  **Resource retired**, **Expected offline**, **Container runtime muted**
+  and **Flapping**. For flapping, check when the pause ends.
+- Expand a group to see every alert ID in that delivery.
+
+**Rehearse alert delivery** shows **In progress** even when closed. Open it
+to check the severity. Choose **Send recovery and finish rehearsal** to end
+the run.
+
 A pending or held delivery is not a terminal failure.
 Quiet hours and other delivery policies can postpone it. There is no fixed
 delivery deadline promised by the attempt count.
@@ -597,6 +602,8 @@ flight**, revoke a provider credential or delete the receiver's copy. Follow
 the [pause and cancellation limits](TROUBLESHOOTING.md#pause-and-cancellation-limits)
 before treating a paused banner or cancelled row as containment. Alert delivery
 controls do not stop the separate [audit forwarding route](#-audit-webhooks-probusinesslegacy-procloud).
+
+### Correlation and signatures
 
 **Correlation header.** Alert webhooks carry `X-Pulse-Event-ID` in the form
 `<alertID>:<event>` (e.g. `a1b2c3:alert`, `a1b2c3:resolved`). Retries retain it,

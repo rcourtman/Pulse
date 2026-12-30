@@ -221,6 +221,7 @@ func NewRouter(cfg *config.Config, monitor *monitoring.Monitor, mtMonitor *monit
 		bootstrapTokenValidationLimiter: NewRateLimiter(10, 5*time.Minute), // bootstrap token validation attempts per 5 minutes per IP
 		persistence:                     config.NewConfigPersistence(cfg.DataPath),
 		multiTenant:                     config.NewMultiTenantPersistence(cfg.DataPath),
+		proxiedReleaseAssets:            proxiedReleaseAssets{spoolDir: cfg.DataPath},
 		sessionStore:                    sessionStore,
 		csrfStore:                       csrfStore,
 		authorizer:                      auth.GetAuthorizer(),
@@ -657,11 +658,6 @@ func (r *Router) setupRoutes() {
 			InstanceFingerprint: state.InstanceFingerprint,
 		}, true
 	})
-	if r.systemSettingsHandler != nil {
-		r.systemSettingsHandler.autoUpdateCapabilityFunc = func() updates.AutoUpdateCapability {
-			return updates.DetectAutoUpdateCapabilityWithOptions(r.updateManager.HasProUpdateCredentials)
-		}
-	}
 	rbacProvider := r.rbacProvider
 	orgHandlers := NewOrgHandlers(r.multiTenant, r.mtMonitor, rbacProvider)
 	orgHandlers.SetHostedMode(r.hostedMode)
@@ -717,6 +713,17 @@ func (r *Router) setupRoutes() {
 
 	// System settings and API token management
 	r.systemSettingsHandler = NewSystemSettingsHandler(r.config, r.persistence, r.wsHub, r.mtMonitor, r.monitor, r.reloadSystemSettings, r.reloadFunc)
+	// Settings reads this install's activation through the updater, so the
+	// automatic update toggle and Check Now agree about the license.
+	r.systemSettingsHandler.autoUpdateCapabilityFunc = func() updates.AutoUpdateCapability {
+		return updates.DetectAutoUpdateCapabilityWithOptions(r.updateManager.HasProUpdateCredentials)
+	}
+	r.systemSettingsHandler.firstSystem = newFirstSystemTracker(r.persistence.DataDir(), r.monitorsAnything)
+	if r.startsWithoutSetup() {
+		if err := r.systemSettingsHandler.startSimple(context.Background()); err != nil {
+			log.Warn().Err(err).Msg("Failed to prepare the simple start of this new install")
+		}
+	}
 	r.systemSettingsHandler.SetSSOEnabledFunc(func() bool {
 		return len(r.ensureSSOConfig().GetEnabledProviders()) > 0
 	})
@@ -731,6 +738,7 @@ func (r *Router) setupRoutes() {
 
 	// Agent execution server for AI tool use
 	r.agentExecServer = agentexec.NewServerWithAdmissionValidator(r.admitAgentExecToken, r.validateAgentExecSession)
+	r.agentExecServer.SetClientIPResolver(GetClientIP)
 	r.agentExecServer.SetProxmoxProxyAdmissionValidator(r.admitProxmoxProxyToken, r.validateProxmoxProxySession)
 	r.agentExecServer.SetCommandAuthorizationVerifier(verifyAndConsumeCommandAuthorization)
 	if r.connectionsHandlers != nil {
@@ -744,6 +752,7 @@ func (r *Router) setupRoutes() {
 			newHostStorageCleanupActionExecutor(r.resourceHandlers, r.agentExecServer),
 			newHostUpdateActionExecutor(r.resourceHandlers, r.agentExecServer),
 		))
+		r.resourceHandlers.actionStep = r.agentExecServer.CurrentActionStep
 		// Receipt-pending dispatch attempts can only reconcile while the
 		// owning agent is connected, so each agent (re)registration re-drives
 		// the durable-dispatch recovery pass that startup begins.
@@ -762,6 +771,7 @@ func (r *Router) setupRoutes() {
 		r.configHandlers.SetAgentProxyTransportFactory(func(orgID, agentID, target string) http.RoundTripper {
 			return agentexec.NewProxmoxProxyRoundTripper(r.agentExecServer.ForOrganization(orgID), agentID, target)
 		})
+		r.configHandlers.SetAgentProxySessionTokenLookup(r.agentExecServer.ProxmoxProxySessionTokenID)
 	}
 
 	// Deploy store and handlers for cluster agent deployment
@@ -2579,10 +2589,9 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 						// Never send WWW-Authenticate - use custom login page.
 						writeAuthenticationRequired(w, req)
 					}
-					log.Warn().
-						Str("ip", req.RemoteAddr).
-						Str("path", loggablePath(req.URL.Path)).
-						Msg("Unauthorized access attempt")
+					// Anyone can cause this without signing in, so it must not
+					// write a log line for each request at the default level.
+					logAuthDenial(req, "", "Unauthorized access attempt", nil)
 					return
 				}
 				// checkAuth accepts Basic credentials only for the configured
@@ -2592,6 +2601,10 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 					r.capturePublicURL(req)
 				}
 			}
+		}
+		// A setup key reaches only its own list of routes, public ones included.
+		if !admitSetupKeyRequest(w, req) {
+			return
 		}
 		// Check CSRF for state-changing requests.
 		// CSRF is only needed when using session-based auth.

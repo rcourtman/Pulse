@@ -189,16 +189,16 @@ func (s *Store) replaceActiveStateChecked(snapshots []ActiveStateSnapshot, check
 		_ = tx.Rollback()
 		return false, err
 	}
-	unchanged, err := activeStateMatchesTx(tx, desired)
+	toDelete, toUpsert, metaComplete, err := diffActiveStateTx(tx, desired)
 	if err != nil {
 		_ = tx.Rollback()
 		return false, err
 	}
-	if unchanged {
+	if metaComplete && len(toDelete) == 0 && len(toUpsert) == 0 {
 		_ = tx.Rollback()
 		return true, nil
 	}
-	if err := replaceActiveStateTx(tx, snapshots); err != nil {
+	if err := applyActiveStateDiffTx(tx, toDelete, toUpsert); err != nil {
 		_ = tx.Rollback()
 		return false, err
 	}
@@ -212,6 +212,7 @@ type normalizedActiveStateRow struct {
 	alertID             string
 	occurrenceStartedAt string
 	snapshot            string
+	raw                 ActiveStateSnapshot
 }
 
 func normalizeActiveStateSnapshots(snapshots []ActiveStateSnapshot) ([]normalizedActiveStateRow, error) {
@@ -234,6 +235,7 @@ func normalizeActiveStateSnapshots(snapshots []ActiveStateSnapshot) ([]normalize
 			alertID:             snapshot.AlertID,
 			occurrenceStartedAt: startedAt,
 			snapshot:            string(snapshot.Snapshot),
+			raw:                 snapshot,
 		}
 	}
 	rows := make([]normalizedActiveStateRow, 0, len(byID))
@@ -246,17 +248,15 @@ func normalizeActiveStateSnapshots(snapshots []ActiveStateSnapshot) ([]normalize
 	return rows, nil
 }
 
-func activeStateMatchesTx(tx *sql.Tx, desired []normalizedActiveStateRow) (bool, error) {
+func diffActiveStateTx(tx *sql.Tx, desired []normalizedActiveStateRow) (toDelete []string, toUpsert []ActiveStateSnapshot, metaComplete bool, err error) {
 	var metaCount int
 	if err := tx.QueryRow(`
 		SELECT COUNT(*) FROM alert_store_meta
 		WHERE (key = ? AND value = '1') OR (key = ? AND value = '1')
 	`, activeStateInitializedKey, activeCheckpointCompleteKey).Scan(&metaCount); err != nil {
-		return false, fmt.Errorf("read active alert checkpoint state: %w", err)
+		return nil, nil, false, fmt.Errorf("read active alert checkpoint state: %w", err)
 	}
-	if metaCount != 2 {
-		return false, nil
-	}
+	metaComplete = metaCount == 2
 
 	rows, err := tx.Query(`
 		SELECT alert_id, occurrence_started_at, snapshot
@@ -264,36 +264,45 @@ func activeStateMatchesTx(tx *sql.Tx, desired []normalizedActiveStateRow) (bool,
 		ORDER BY alert_id ASC
 	`)
 	if err != nil {
-		return false, fmt.Errorf("read active alert checkpoint rows: %w", err)
+		return nil, nil, false, fmt.Errorf("read active alert checkpoint rows: %w", err)
 	}
 	defer rows.Close()
 
 	index := 0
 	for rows.Next() {
-		if index >= len(desired) {
-			return false, nil
-		}
 		var alertID, startedAt, snapshot string
 		if err := rows.Scan(&alertID, &startedAt, &snapshot); err != nil {
-			return false, fmt.Errorf("scan active alert checkpoint row: %w", err)
+			return nil, nil, false, fmt.Errorf("scan active alert checkpoint row: %w", err)
 		}
-		want := desired[index]
-		if alertID != want.alertID || startedAt != want.occurrenceStartedAt || snapshot != want.snapshot {
-			return false, nil
+		for index < len(desired) && desired[index].alertID < alertID {
+			toUpsert = append(toUpsert, desired[index].raw)
+			index++
 		}
-		index++
+		if index < len(desired) && desired[index].alertID == alertID {
+			if startedAt != desired[index].occurrenceStartedAt || snapshot != desired[index].snapshot {
+				toUpsert = append(toUpsert, desired[index].raw)
+			}
+			index++
+		} else {
+			toDelete = append(toDelete, alertID)
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return false, fmt.Errorf("iterate active alert checkpoint rows: %w", err)
+		return nil, nil, false, fmt.Errorf("iterate active alert checkpoint rows: %w", err)
 	}
-	return index == len(desired), nil
+	for ; index < len(desired); index++ {
+		toUpsert = append(toUpsert, desired[index].raw)
+	}
+	return toDelete, toUpsert, metaComplete, nil
 }
 
-func replaceActiveStateTx(tx *sql.Tx, snapshots []ActiveStateSnapshot) error {
-	if _, err := tx.Exec(`DELETE FROM alert_active_state`); err != nil {
-		return fmt.Errorf("clear active alert checkpoint: %w", err)
+func applyActiveStateDiffTx(tx *sql.Tx, toDelete []string, toUpsert []ActiveStateSnapshot) error {
+	for _, alertID := range toDelete {
+		if _, err := tx.Exec(`DELETE FROM alert_active_state WHERE alert_id = ?`, alertID); err != nil {
+			return fmt.Errorf("delete resolved active alert %q: %w", alertID, err)
+		}
 	}
-	for _, snapshot := range snapshots {
+	for _, snapshot := range toUpsert {
 		if err := upsertActiveSnapshot(tx, snapshot); err != nil {
 			return err
 		}

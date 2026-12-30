@@ -304,9 +304,10 @@ describe('alert store acknowledgement request lifetime', () => {
       const cardAck = result.handleAlertAcknowledgement(byId('cpu-1'));
       const groupAck = result.handleGroupAcknowledge([byId('cpu-2'), byId('cpu-3')]);
       const globalAck = result.handleBulkAcknowledge();
+      const defaultWriteOptions = { expectedOrgID: 'default', retry: false };
       expect(vi.mocked(AlertsAPI.bulkAcknowledge).mock.calls).toEqual([
-        [['cpu-2', 'cpu-3']],
-        [['cpu-4']],
+        [['cpu-2', 'cpu-3'], undefined, defaultWriteOptions],
+        [['cpu-4'], undefined, defaultWriteOptions],
       ]);
 
       // The organization switch reuses the store; the next organization has

@@ -393,13 +393,10 @@ func TestOIDCConfigValidate(t *testing.T) {
 	})
 }
 
-func TestNewOIDCConfig(t *testing.T) {
+func TestOIDCConfigApplyDefaultsOnEmptyConfig(t *testing.T) {
 	t.Parallel()
-	cfg := NewOIDCConfig()
-
-	if cfg == nil {
-		t.Fatal("NewOIDCConfig() returned nil")
-	}
+	cfg := &OIDCConfig{}
+	cfg.ApplyDefaults("")
 
 	// Should have default scopes applied
 	if len(cfg.Scopes) != 3 {

@@ -1068,6 +1068,17 @@ func (c *ConfigPersistence) loadAvailabilityTargets(readOnly bool) ([]Availabili
 	return targets, nil
 }
 
+// SaveAvailabilityPushState persists what push checks last heard, so a restart
+// does not forget which jobs are due.
+func (c *ConfigPersistence) SaveAvailabilityPushState(state any) error {
+	return saveJSONWithLimit(c, filepath.Join(c.configDir, "availability_push_state.enc"), state, true, maxConfigSliceFileSizeBytes)
+}
+
+// LoadAvailabilityPushState reads what SaveAvailabilityPushState wrote.
+func (c *ConfigPersistence) LoadAvailabilityPushState(state any) error {
+	return loadJSONReadOnly(c, filepath.Join(c.configDir, "availability_push_state.enc"), true, &state)
+}
+
 // SaveAPITokens persists API token metadata to disk.
 func (c *ConfigPersistence) SaveAPITokens(tokens []APITokenRecord) error {
 	c.mu.Lock()
@@ -1632,18 +1643,30 @@ func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
 		config.BackupDefaults.StaleHours = config.BackupDefaults.FreshHours
 	}
 
-	// Load-specific migration: Set I/O metrics to Off (0) if they have old default values
-	if config.GuestDefaults.DiskRead != nil && config.GuestDefaults.DiskRead.Trigger == 150 {
-		config.GuestDefaults.DiskRead = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+	// Load-specific migration: Set I/O metrics to Off (0) if they have old default
+	// values. Every save writes the marker, so in a marked file these numbers are
+	// the user's own choice and must survive a restart.
+	if presence.AlertHygieneDefaultsMigrated == nil || !*presence.AlertHygieneDefaultsMigrated {
+		if config.GuestDefaults.DiskRead != nil && config.GuestDefaults.DiskRead.Trigger == 150 {
+			config.GuestDefaults.DiskRead = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+		}
+		if config.GuestDefaults.DiskWrite != nil && config.GuestDefaults.DiskWrite.Trigger == 150 {
+			config.GuestDefaults.DiskWrite = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+		}
+		if config.GuestDefaults.NetworkIn != nil && config.GuestDefaults.NetworkIn.Trigger == 200 {
+			config.GuestDefaults.NetworkIn = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+		}
+		if config.GuestDefaults.NetworkOut != nil && config.GuestDefaults.NetworkOut.Trigger == 200 {
+			config.GuestDefaults.NetworkOut = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+		}
 	}
-	if config.GuestDefaults.DiskWrite != nil && config.GuestDefaults.DiskWrite.Trigger == 150 {
-		config.GuestDefaults.DiskWrite = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
-	}
-	if config.GuestDefaults.NetworkIn != nil && config.GuestDefaults.NetworkIn.Trigger == 200 {
-		config.GuestDefaults.NetworkIn = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
-	}
-	if config.GuestDefaults.NetworkOut != nil && config.GuestDefaults.NetworkOut.Trigger == 200 {
-		config.GuestDefaults.NetworkOut = &alerts.HysteresisThreshold{Trigger: 0, Clear: 0}
+
+	// A saved file without an activation state predates activation, when alerts
+	// were always delivered. The running manager starts in pending review and
+	// would lend this config that state, silencing an existing install. When it
+	// was activated is unknown, so the time stays empty.
+	if config.ActivationState == "" && string(data) != "{}" {
+		config.ActivationState = alerts.ActivationActive
 	}
 
 	log.Info().
@@ -2135,6 +2158,11 @@ type SystemSettings struct {
 
 	// UX + privacy knobs (server-wide)
 	ReduceProUpsellNoise bool `json:"reduceProUpsellNoise,omitempty"` // Legacy compatibility preference for proactive commercial prompts
+
+	// AddedPages says, on an install that started simple, which extra pages somebody
+	// has added to the navigation. A page that is not listed always shows, so an
+	// install without this setting keeps every page.
+	AddedPages map[string]bool `json:"addedPages,omitempty"`
 
 	// Telemetry (enabled by default, opt-out)
 	TelemetryEnabled *bool `json:"telemetryEnabled,omitempty"` // Send outbound usage telemetry (rotating pseudonymous install ID, version, resource counts, feature flags)
@@ -5020,14 +5048,6 @@ type rootTokensImportDirState struct {
 	inFlightGen    uint64
 	pending        bool
 	rollbackFailed bool
-}
-
-// markRootTokensImportPending records that a committed root backup import
-// replaced api_tokens.json in this persistence directory and has not yet been
-// published into live config.Config.APITokens.
-func (c *ConfigPersistence) markRootTokensImportPending() uint64 {
-	gen, _, _, _ := c.beginRootTokensImportPublication()
-	return gen
 }
 
 const rootTokensImportRollbackFailedMarker = "api_tokens.import_rollback_failed"

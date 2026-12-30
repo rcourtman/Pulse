@@ -108,14 +108,8 @@ export const ConnectionEditor: Component<ConnectionEditorProps> = (props) => {
           <div class="space-y-6 p-4">
             <section class="space-y-4 rounded-xl border border-border bg-surface p-4">
               <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div class="space-y-1">
-                  <div class="text-sm font-semibold text-base-content">API platform probe</div>
-                  <p class="text-xs text-muted">
-                    Pulse can auto-detect these platforms from an address when their management API
-                    is reachable.
-                  </p>
-                </div>
-                <Show when={props.onBackToCatalog}>
+                <div class="text-sm font-semibold text-base-content">API platform probe</div>
+                <Show when={props.onBackToCatalog && state.phase() !== 'no-match'}>
                   <Button
                     variant="outline"
                     size="settingsAction"
@@ -131,17 +125,19 @@ export const ConnectionEditor: Component<ConnectionEditorProps> = (props) => {
                 <For each={autoDetectLabels()}>{(label) => renderBadge(label)}</For>
               </div>
 
-              <p class="text-xs text-muted">
-                Not in this list?{' '}
-                <button
-                  type="button"
-                  onClick={installAgent}
-                  class="font-medium text-blue-600 underline underline-offset-2 hover:text-blue-500 dark:text-blue-300 dark:hover:text-blue-200"
-                >
-                  Install Pulse Agent
-                </button>{' '}
-                for {getInfrastructureAgentHostProfileSupportText()}.
-              </p>
+              <Show when={state.phase() !== 'no-match'}>
+                <p class="text-xs text-muted">
+                  Not in this list?{' '}
+                  <button
+                    type="button"
+                    onClick={installAgent}
+                    class="font-medium text-blue-600 underline underline-offset-2 hover:text-blue-500 dark:text-blue-300 dark:hover:text-blue-200"
+                  >
+                    Install Pulse Agent
+                  </button>{' '}
+                  for {getInfrastructureAgentHostProfileSupportText()}.
+                </p>
+              </Show>
 
               <AddressProbeStep
                 state={state}

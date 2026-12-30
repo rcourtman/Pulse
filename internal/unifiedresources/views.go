@@ -15,45 +15,45 @@ import (
 //
 // Note: This package already has a different `metricPercent(*MetricValue) float64`
 // helper used by unified AI adapters. These view helpers intentionally take a
-// `*ResourceMetrics` + selector to keep accessors thin and consistent.
-func viewMetricPercent(m *ResourceMetrics, pick func(*ResourceMetrics) *MetricValue) float64 {
-	if m == nil {
+// resource and selector so zero-value views and missing metrics both return zero.
+func viewMetricPercent(r *Resource, pick func(*ResourceMetrics) *MetricValue) float64 {
+	if r == nil || r.Metrics == nil {
 		return 0
 	}
-	v := pick(m)
+	v := pick(r.Metrics)
 	if v == nil {
 		return 0
 	}
 	return v.Percent
 }
 
-func viewMetricUsed(m *ResourceMetrics, pick func(*ResourceMetrics) *MetricValue) int64 {
-	if m == nil {
+func viewMetricUsed(r *Resource, pick func(*ResourceMetrics) *MetricValue) int64 {
+	if r == nil || r.Metrics == nil {
 		return 0
 	}
-	v := pick(m)
+	v := pick(r.Metrics)
 	if v == nil || v.Used == nil {
 		return 0
 	}
 	return *v.Used
 }
 
-func viewMetricTotal(m *ResourceMetrics, pick func(*ResourceMetrics) *MetricValue) int64 {
-	if m == nil {
+func viewMetricTotal(r *Resource, pick func(*ResourceMetrics) *MetricValue) int64 {
+	if r == nil || r.Metrics == nil {
 		return 0
 	}
-	v := pick(m)
+	v := pick(r.Metrics)
 	if v == nil || v.Total == nil {
 		return 0
 	}
 	return *v.Total
 }
 
-func viewMetricValue(m *ResourceMetrics, pick func(*ResourceMetrics) *MetricValue) float64 {
-	if m == nil {
+func viewMetricValue(r *Resource, pick func(*ResourceMetrics) *MetricValue) float64 {
+	if r == nil || r.Metrics == nil {
 		return 0
 	}
-	v := pick(m)
+	v := pick(r.Metrics)
 	if v == nil {
 		return 0
 	}
@@ -109,7 +109,7 @@ func linkedAgentDisksFromResource(r *Resource) ([]DiskInfo, time.Time, bool) {
 	if !ok {
 		return nil, time.Time{}, false
 	}
-	return cloneDiskInfos(r.Agent.Disks), observedAt, true
+	return cloneShallowSlice(r.Agent.Disks), observedAt, true
 }
 
 // linkedAgentLease reports when the agent merged into r last reported, and
@@ -206,6 +206,17 @@ func (v VMView) RuntimeStatus() string {
 	}
 	if v.r.VirtualMachine != nil {
 		return strings.TrimSpace(v.r.VirtualMachine.RuntimeState)
+	}
+	if v.r.VMware != nil {
+		// A triggered alarm makes the row a warning; the machine still runs.
+		switch strings.ToUpper(strings.TrimSpace(v.r.VMware.PowerState)) {
+		case "POWERED_ON":
+			return "running"
+		case "POWERED_OFF":
+			return "stopped"
+		case "SUSPENDED":
+			return "suspended"
+		}
 	}
 	return ""
 }
@@ -361,7 +372,7 @@ func (v VMView) Disks() []DiskInfo {
 	if v.r == nil || v.r.Proxmox == nil {
 		return nil
 	}
-	return cloneDiskInfos(v.r.Proxmox.Disks)
+	return cloneShallowSlice(v.r.Proxmox.Disks)
 }
 
 func (v VMView) Tags() []string {
@@ -411,31 +422,19 @@ func (v VMView) ParentName() string {
 }
 
 func (v VMView) CPUPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsCPU)
+	return viewMetricPercent(v.r, selectMetricsCPU)
 }
 
 func (v VMView) MemoryUsed() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricUsed(v.r.Metrics, selectMetricsMemory)
+	return viewMetricUsed(v.r, selectMetricsMemory)
 }
 
 func (v VMView) MemoryTotal() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricTotal(v.r.Metrics, selectMetricsMemory)
+	return viewMetricTotal(v.r, selectMetricsMemory)
 }
 
 func (v VMView) MemoryPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsMemory)
+	return viewMetricPercent(v.r, selectMetricsMemory)
 }
 
 // MemoryObservation returns provenance of the selected memory metric, not a
@@ -458,24 +457,15 @@ func selectedMemoryObservation(r *Resource) (models.MemoryObservation, bool) {
 }
 
 func (v VMView) DiskUsed() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricUsed(v.r.Metrics, selectMetricsDisk)
+	return viewMetricUsed(v.r, selectMetricsDisk)
 }
 
 func (v VMView) DiskTotal() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricTotal(v.r.Metrics, selectMetricsDisk)
+	return viewMetricTotal(v.r, selectMetricsDisk)
 }
 
 func (v VMView) DiskPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsDisk)
+	return viewMetricPercent(v.r, selectMetricsDisk)
 }
 
 // DiskFromLinkedAgent reports whether the selected disk metric is the linked
@@ -487,31 +477,19 @@ func (v VMView) DiskFromLinkedAgent() bool {
 }
 
 func (v VMView) NetIn() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricValue(v.r.Metrics, selectMetricsNetIn)
+	return viewMetricValue(v.r, selectMetricsNetIn)
 }
 
 func (v VMView) NetOut() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricValue(v.r.Metrics, selectMetricsNetOut)
+	return viewMetricValue(v.r, selectMetricsNetOut)
 }
 
 func (v VMView) DiskRead() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricValue(v.r.Metrics, selectMetricsDiskRead)
+	return viewMetricValue(v.r, selectMetricsDiskRead)
 }
 
 func (v VMView) DiskWrite() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricValue(v.r.Metrics, selectMetricsDiskWrite)
+	return viewMetricValue(v.r, selectMetricsDiskWrite)
 }
 
 func (v VMView) Lock() string {
@@ -720,7 +698,7 @@ func (v ContainerView) Disks() []DiskInfo {
 	if v.r == nil || v.r.Proxmox == nil {
 		return nil
 	}
-	return cloneDiskInfos(v.r.Proxmox.Disks)
+	return cloneShallowSlice(v.r.Proxmox.Disks)
 }
 
 func (v ContainerView) Tags() []string {
@@ -770,31 +748,19 @@ func (v ContainerView) ParentName() string {
 }
 
 func (v ContainerView) CPUPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsCPU)
+	return viewMetricPercent(v.r, selectMetricsCPU)
 }
 
 func (v ContainerView) MemoryUsed() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricUsed(v.r.Metrics, selectMetricsMemory)
+	return viewMetricUsed(v.r, selectMetricsMemory)
 }
 
 func (v ContainerView) MemoryTotal() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricTotal(v.r.Metrics, selectMetricsMemory)
+	return viewMetricTotal(v.r, selectMetricsMemory)
 }
 
 func (v ContainerView) MemoryPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsMemory)
+	return viewMetricPercent(v.r, selectMetricsMemory)
 }
 
 func (v ContainerView) MemoryObservation() (models.MemoryObservation, bool) {
@@ -807,52 +773,31 @@ func (v ContainerView) MemoryEvidence(now time.Time) GuestMemoryEvidence {
 }
 
 func (v ContainerView) DiskUsed() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricUsed(v.r.Metrics, selectMetricsDisk)
+	return viewMetricUsed(v.r, selectMetricsDisk)
 }
 
 func (v ContainerView) DiskTotal() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricTotal(v.r.Metrics, selectMetricsDisk)
+	return viewMetricTotal(v.r, selectMetricsDisk)
 }
 
 func (v ContainerView) DiskPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsDisk)
+	return viewMetricPercent(v.r, selectMetricsDisk)
 }
 
 func (v ContainerView) NetIn() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricValue(v.r.Metrics, selectMetricsNetIn)
+	return viewMetricValue(v.r, selectMetricsNetIn)
 }
 
 func (v ContainerView) NetOut() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricValue(v.r.Metrics, selectMetricsNetOut)
+	return viewMetricValue(v.r, selectMetricsNetOut)
 }
 
 func (v ContainerView) DiskRead() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricValue(v.r.Metrics, selectMetricsDiskRead)
+	return viewMetricValue(v.r, selectMetricsDiskRead)
 }
 
 func (v ContainerView) DiskWrite() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricValue(v.r.Metrics, selectMetricsDiskWrite)
+	return viewMetricValue(v.r, selectMetricsDiskWrite)
 }
 
 func (v ContainerView) Lock() string {
@@ -1037,7 +982,7 @@ func (v NodeView) LoadAverage() []float64 {
 	if v.r == nil || v.r.Proxmox == nil {
 		return nil
 	}
-	return cloneFloat64Slice(v.r.Proxmox.LoadAverage)
+	return cloneShallowSlice(v.r.Proxmox.LoadAverage)
 }
 
 func (v NodeView) NetworkInterfaces() []NetworkInterface {
@@ -1096,53 +1041,37 @@ func (v NodeView) HAState() string {
 	return strings.TrimSpace(v.r.Proxmox.HAState)
 }
 
+// HasCPU reports whether the node has a CPU reading at all.
+func (v NodeView) HasCPU() bool {
+	return v.r != nil && v.r.Metrics != nil && v.r.Metrics.CPU != nil
+}
+
 func (v NodeView) CPUPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsCPU)
+	return viewMetricPercent(v.r, selectMetricsCPU)
 }
 
 func (v NodeView) MemoryUsed() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricUsed(v.r.Metrics, selectMetricsMemory)
+	return viewMetricUsed(v.r, selectMetricsMemory)
 }
 
 func (v NodeView) MemoryTotal() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricTotal(v.r.Metrics, selectMetricsMemory)
+	return viewMetricTotal(v.r, selectMetricsMemory)
 }
 
 func (v NodeView) MemoryPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsMemory)
+	return viewMetricPercent(v.r, selectMetricsMemory)
 }
 
 func (v NodeView) DiskUsed() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricUsed(v.r.Metrics, selectMetricsDisk)
+	return viewMetricUsed(v.r, selectMetricsDisk)
 }
 
 func (v NodeView) DiskTotal() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricTotal(v.r.Metrics, selectMetricsDisk)
+	return viewMetricTotal(v.r, selectMetricsDisk)
 }
 
 func (v NodeView) DiskPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsDisk)
+	return viewMetricPercent(v.r, selectMetricsDisk)
 }
 
 func (v NodeView) Tags() []string {
@@ -1301,7 +1230,7 @@ func (v HostView) LoadAverage() []float64 {
 	if v.r == nil || v.r.Agent == nil {
 		return nil
 	}
-	return cloneFloat64Slice(v.r.Agent.LoadAverage)
+	return cloneShallowSlice(v.r.Agent.LoadAverage)
 }
 
 func (v HostView) AgentVersion() string {
@@ -1413,7 +1342,7 @@ func (v HostView) Disks() []DiskInfo {
 	if v.r == nil || v.r.Agent == nil {
 		return nil
 	}
-	return cloneDiskInfos(v.r.Agent.Disks)
+	return cloneShallowSlice(v.r.Agent.Disks)
 }
 
 // CurrentAgentDisks excludes retained inventory whose source stopped reporting;
@@ -1615,24 +1544,15 @@ func (v HostView) SourceStatus(source DataSource) (SourceStatus, bool) {
 }
 
 func (v HostView) CPUPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsCPU)
+	return viewMetricPercent(v.r, selectMetricsCPU)
 }
 
 func (v HostView) MemoryUsed() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricUsed(v.r.Metrics, selectMetricsMemory)
+	return viewMetricUsed(v.r, selectMetricsMemory)
 }
 
 func (v HostView) MemoryTotal() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricTotal(v.r.Metrics, selectMetricsMemory)
+	return viewMetricTotal(v.r, selectMetricsMemory)
 }
 
 func (v HostView) SwapUsed() int64 {
@@ -1650,17 +1570,11 @@ func (v HostView) SwapTotal() int64 {
 }
 
 func (v HostView) MemoryPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsMemory)
+	return viewMetricPercent(v.r, selectMetricsMemory)
 }
 
 func (v HostView) DiskPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsDisk)
+	return viewMetricPercent(v.r, selectMetricsDisk)
 }
 
 func (v HostView) NetInRate() float64 {
@@ -1778,7 +1692,7 @@ func (v HostView) DiskIO() []HostDiskIOMeta {
 	if v.r == nil || v.r.Agent == nil {
 		return nil
 	}
-	return cloneHostDiskIOMetaSlice(v.r.Agent.DiskIO)
+	return cloneShallowSlice(v.r.Agent.DiskIO)
 }
 
 func (v HostView) Ceph() *HostCephMeta {
@@ -1986,7 +1900,7 @@ func (v DockerHostView) LoadAverage() []float64 {
 	if v.r == nil || v.r.Docker == nil {
 		return nil
 	}
-	return cloneFloat64Slice(v.r.Docker.LoadAverage)
+	return cloneShallowSlice(v.r.Docker.LoadAverage)
 }
 
 func (v DockerHostView) Temperature() float64 {
@@ -2004,7 +1918,7 @@ func (v DockerHostView) Swarm() *DockerSwarmInfo {
 	if v.r == nil || v.r.Docker == nil {
 		return nil
 	}
-	return cloneDockerSwarmInfo(v.r.Docker.Swarm)
+	return cloneShallowPtr(v.r.Docker.Swarm)
 }
 
 func (v DockerHostView) Containers() []models.DockerContainer {
@@ -2061,21 +1975,15 @@ func (v DockerHostView) Disks() []DiskInfo {
 	if v.r == nil || v.r.Docker == nil {
 		return nil
 	}
-	return cloneDiskInfos(v.r.Docker.Disks)
+	return cloneShallowSlice(v.r.Docker.Disks)
 }
 
 func (v DockerHostView) MemoryUsed() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricUsed(v.r.Metrics, selectMetricsMemory)
+	return viewMetricUsed(v.r, selectMetricsMemory)
 }
 
 func (v DockerHostView) MemoryTotal() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricTotal(v.r.Metrics, selectMetricsMemory)
+	return viewMetricTotal(v.r, selectMetricsMemory)
 }
 
 func (v DockerHostView) Status() ResourceStatus {
@@ -2112,17 +2020,11 @@ func (v DockerHostView) SourceStatus(source DataSource) (SourceStatus, bool) {
 }
 
 func (v DockerHostView) CPUPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsCPU)
+	return viewMetricPercent(v.r, selectMetricsCPU)
 }
 
 func (v DockerHostView) MemoryPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsMemory)
+	return viewMetricPercent(v.r, selectMetricsMemory)
 }
 
 func (v DockerHostView) NetInRate() float64 {
@@ -2695,6 +2597,13 @@ func (v StoragePoolView) ConsumerTypes() []string {
 	return cloneStringSlice(v.r.Storage.ConsumerTypes)
 }
 
+func (v StoragePoolView) ConsumerIDs() []string {
+	if v.r == nil || v.r.Storage == nil {
+		return nil
+	}
+	return cloneStringSlice(v.r.Storage.ConsumerIDs)
+}
+
 func (v StoragePoolView) TopConsumers() []StorageConsumerMeta {
 	if v.r == nil || v.r.Storage == nil {
 		return nil
@@ -2745,24 +2654,15 @@ func (v StoragePoolView) RebuildSummary() string {
 }
 
 func (v StoragePoolView) DiskUsed() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricUsed(v.r.Metrics, selectMetricsDisk)
+	return viewMetricUsed(v.r, selectMetricsDisk)
 }
 
 func (v StoragePoolView) DiskTotal() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricTotal(v.r.Metrics, selectMetricsDisk)
+	return viewMetricTotal(v.r, selectMetricsDisk)
 }
 
 func (v StoragePoolView) DiskPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsDisk)
+	return viewMetricPercent(v.r, selectMetricsDisk)
 }
 
 func (v StoragePoolView) Tags() []string {
@@ -2967,7 +2867,7 @@ func (v PBSInstanceView) Datastores() []PBSDatastoreMeta {
 	if v.r == nil || v.r.PBS == nil {
 		return nil
 	}
-	return clonePBSDatastoreMetaSlice(v.r.PBS.Datastores)
+	return cloneShallowSlice(v.r.PBS.Datastores)
 }
 
 func (v PBSInstanceView) DatastoreDetails() []models.PBSDatastore {
@@ -3125,38 +3025,23 @@ func (v PBSInstanceView) ConnectionHealth() string {
 }
 
 func (v PBSInstanceView) CPUPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsCPU)
+	return viewMetricPercent(v.r, selectMetricsCPU)
 }
 
 func (v PBSInstanceView) MemoryPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsMemory)
+	return viewMetricPercent(v.r, selectMetricsMemory)
 }
 
 func (v PBSInstanceView) MemoryUsed() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricUsed(v.r.Metrics, selectMetricsMemory)
+	return viewMetricUsed(v.r, selectMetricsMemory)
 }
 
 func (v PBSInstanceView) MemoryTotal() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricTotal(v.r.Metrics, selectMetricsMemory)
+	return viewMetricTotal(v.r, selectMetricsMemory)
 }
 
 func (v PBSInstanceView) DiskPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsDisk)
+	return viewMetricPercent(v.r, selectMetricsDisk)
 }
 
 func (v PBSInstanceView) Tags() []string {
@@ -3323,24 +3208,15 @@ func (v PMGInstanceView) ConnectionHealth() string {
 }
 
 func (v PMGInstanceView) CPUPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsCPU)
+	return viewMetricPercent(v.r, selectMetricsCPU)
 }
 
 func (v PMGInstanceView) MemoryPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsMemory)
+	return viewMetricPercent(v.r, selectMetricsMemory)
 }
 
 func (v PMGInstanceView) DiskPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsDisk)
+	return viewMetricPercent(v.r, selectMetricsDisk)
 }
 
 func (v PMGInstanceView) Tags() []string {
@@ -3375,7 +3251,7 @@ func (v PMGInstanceView) MailStats() *PMGMailStatsMeta {
 	if v.r == nil || v.r.PMG == nil {
 		return nil
 	}
-	return clonePMGMailStatsMeta(v.r.PMG.MailStats)
+	return cloneShallowPtr(v.r.PMG.MailStats)
 }
 
 func (v PMGInstanceView) MailCount() []models.PMGMailCountPoint {
@@ -3396,7 +3272,7 @@ func (v PMGInstanceView) SpamDistribution() []PMGSpamBucketMeta {
 	if v.r == nil || v.r.PMG == nil {
 		return nil
 	}
-	return clonePMGSpamBucketMetaSlice(v.r.PMG.SpamDistribution)
+	return cloneShallowSlice(v.r.PMG.SpamDistribution)
 }
 
 func (v PMGInstanceView) LastUpdated() time.Time {
@@ -3410,14 +3286,14 @@ func (v PMGInstanceView) RelayDomains() []PMGRelayDomainMeta {
 	if v.r == nil || v.r.PMG == nil {
 		return nil
 	}
-	return clonePMGRelayDomainMetaSlice(v.r.PMG.RelayDomains)
+	return cloneShallowSlice(v.r.PMG.RelayDomains)
 }
 
 func (v PMGInstanceView) DomainStats() []PMGDomainStatMeta {
 	if v.r == nil || v.r.PMG == nil {
 		return nil
 	}
-	return clonePMGDomainStatMetaSlice(v.r.PMG.DomainStats)
+	return cloneShallowSlice(v.r.PMG.DomainStats)
 }
 
 func (v PMGInstanceView) DomainStatsAsOf() time.Time {
@@ -3528,17 +3404,11 @@ func (v K8sClusterView) MetricCapabilities() *K8sMetricCapabilities {
 }
 
 func (v K8sClusterView) CPUPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsCPU)
+	return viewMetricPercent(v.r, selectMetricsCPU)
 }
 
 func (v K8sClusterView) MemoryPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsMemory)
+	return viewMetricPercent(v.r, selectMetricsMemory)
 }
 
 func (v K8sClusterView) Tags() []string {
@@ -3633,24 +3503,15 @@ func (v WorkloadView) Instance() string {
 }
 
 func (v WorkloadView) CPUPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsCPU)
+	return viewMetricPercent(v.r, selectMetricsCPU)
 }
 
 func (v WorkloadView) MemoryPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsMemory)
+	return viewMetricPercent(v.r, selectMetricsMemory)
 }
 
 func (v WorkloadView) DiskPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsDisk)
+	return viewMetricPercent(v.r, selectMetricsDisk)
 }
 
 func (v WorkloadView) Tags() []string {
@@ -3704,24 +3565,15 @@ func (v InfrastructureView) Status() ResourceStatus {
 }
 
 func (v InfrastructureView) CPUPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsCPU)
+	return viewMetricPercent(v.r, selectMetricsCPU)
 }
 
 func (v InfrastructureView) MemoryPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsMemory)
+	return viewMetricPercent(v.r, selectMetricsMemory)
 }
 
 func (v InfrastructureView) DiskPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsDisk)
+	return viewMetricPercent(v.r, selectMetricsDisk)
 }
 
 func (v InfrastructureView) Tags() []string {
@@ -3899,17 +3751,11 @@ func (v K8sNodeView) AllocPods() int64 {
 }
 
 func (v K8sNodeView) CPUPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsCPU)
+	return viewMetricPercent(v.r, selectMetricsCPU)
 }
 
 func (v K8sNodeView) MemoryPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsMemory)
+	return viewMetricPercent(v.r, selectMetricsMemory)
 }
 
 func (v K8sNodeView) Tags() []string {
@@ -4039,38 +3885,23 @@ func (v PodView) Labels() map[string]string {
 }
 
 func (v PodView) CPUPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsCPU)
+	return viewMetricPercent(v.r, selectMetricsCPU)
 }
 
 func (v PodView) MemoryPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsMemory)
+	return viewMetricPercent(v.r, selectMetricsMemory)
 }
 
 func (v PodView) DiskPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsDisk)
+	return viewMetricPercent(v.r, selectMetricsDisk)
 }
 
 func (v PodView) NetInRate() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricValue(v.r.Metrics, selectMetricsNetIn)
+	return viewMetricValue(v.r, selectMetricsNetIn)
 }
 
 func (v PodView) NetOutRate() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricValue(v.r.Metrics, selectMetricsNetOut)
+	return viewMetricValue(v.r, selectMetricsNetOut)
 }
 
 func (v PodView) Tags() []string {
@@ -4354,52 +4185,31 @@ func (v DockerContainerView) OOMKilled() *bool {
 }
 
 func (v DockerContainerView) CPUPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsCPU)
+	return viewMetricPercent(v.r, selectMetricsCPU)
 }
 
 func (v DockerContainerView) MemoryUsed() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricUsed(v.r.Metrics, selectMetricsMemory)
+	return viewMetricUsed(v.r, selectMetricsMemory)
 }
 
 func (v DockerContainerView) MemoryTotal() int64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricTotal(v.r.Metrics, selectMetricsMemory)
+	return viewMetricTotal(v.r, selectMetricsMemory)
 }
 
 func (v DockerContainerView) MemoryPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsMemory)
+	return viewMetricPercent(v.r, selectMetricsMemory)
 }
 
 func (v DockerContainerView) DiskPercent() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricPercent(v.r.Metrics, selectMetricsDisk)
+	return viewMetricPercent(v.r, selectMetricsDisk)
 }
 
 func (v DockerContainerView) NetInRate() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricValue(v.r.Metrics, selectMetricsNetIn)
+	return viewMetricValue(v.r, selectMetricsNetIn)
 }
 
 func (v DockerContainerView) NetOutRate() float64 {
-	if v.r == nil {
-		return 0
-	}
-	return viewMetricValue(v.r.Metrics, selectMetricsNetOut)
+	return viewMetricValue(v.r, selectMetricsNetOut)
 }
 
 func (v DockerContainerView) UptimeSeconds() int64 {
@@ -4409,11 +4219,20 @@ func (v DockerContainerView) UptimeSeconds() int64 {
 	return v.r.Docker.UptimeSeconds
 }
 
+// StartedAt is when the container last started, or nil when it isn't known.
+func (v DockerContainerView) StartedAt() *time.Time {
+	if v.r == nil || v.r.Docker == nil || v.r.Docker.StartedAt == nil {
+		return nil
+	}
+	startedAt := *v.r.Docker.StartedAt
+	return &startedAt
+}
+
 func (v DockerContainerView) Ports() []DockerPortMeta {
 	if v.r == nil || v.r.Docker == nil {
 		return nil
 	}
-	return cloneDockerPortMetaSlice(v.r.Docker.Ports)
+	return cloneShallowSlice(v.r.Docker.Ports)
 }
 
 func (v DockerContainerView) Labels() map[string]string {
@@ -4427,14 +4246,14 @@ func (v DockerContainerView) Networks() []DockerNetworkMeta {
 	if v.r == nil || v.r.Docker == nil {
 		return nil
 	}
-	return cloneDockerNetworkMetaSlice(v.r.Docker.Networks)
+	return cloneShallowSlice(v.r.Docker.Networks)
 }
 
 func (v DockerContainerView) Mounts() []DockerMountMeta {
 	if v.r == nil || v.r.Docker == nil {
 		return nil
 	}
-	return cloneDockerMountMetaSlice(v.r.Docker.Mounts)
+	return cloneShallowSlice(v.r.Docker.Mounts)
 }
 
 func (v DockerContainerView) Filesystems() []filesystem.Observation {

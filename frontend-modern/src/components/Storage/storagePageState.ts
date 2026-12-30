@@ -1,11 +1,10 @@
 import type { Accessor } from 'solid-js';
 import { getAllFilterOptionLabel } from '@/components/shared/filterOptionPresentation';
-import type { StorageHealthFilter, StorageRecord } from '@/features/storageBackups/models';
+import type { StorageHealthFilter } from '@/features/storageBackups/models';
 import {
   DEFAULT_PHYSICAL_DISK_FACET_FILTER,
   normalizePhysicalDiskFacetFilter,
 } from '@/features/storageBackups/diskPresentation';
-import { isCephStorageRecord } from '@/features/storageBackups/cephRecordPresentation';
 import type { Resource } from '@/types/resource';
 import { getProxmoxData } from '@/utils/resourcePlatformData';
 import { getResourceIdentityAliases } from '@/utils/resourceIdentity';
@@ -175,24 +174,6 @@ export const toStorageHealthFilterValue = (
   return value;
 };
 
-export const countActiveStorageFilters = (state: StorageFilterActivityState): number => {
-  let count = 0;
-  if (state.search.trim() !== '') count++;
-  if ((state.groupBy || 'none') !== 'none') count++;
-  if ((state.statusFilter || 'all') !== 'all') count++;
-  if ((state.sourceFilter || 'all') !== 'all') count++;
-  if (
-    (state.diskRoleFilter || DEFAULT_STORAGE_DISK_ROLE_FILTER) !== DEFAULT_STORAGE_DISK_ROLE_FILTER
-  )
-    count++;
-  if (
-    (state.diskGroupFilter || DEFAULT_STORAGE_DISK_GROUP_FILTER) !==
-    DEFAULT_STORAGE_DISK_GROUP_FILTER
-  )
-    count++;
-  return count;
-};
-
 export const hasActiveStorageFilters = (state: StorageFilterActivityState): boolean =>
   state.search.trim() !== '' ||
   state.sortKey !== DEFAULT_STORAGE_SORT_KEY ||
@@ -341,21 +322,6 @@ export const buildStorageNodeFilterOptions = (
   ...nodeOptions.map((node) => ({ value: node.id, label: node.label })),
 ];
 
-export const getStorageMetaBoolean = (
-  record: StorageRecord,
-  key: 'isCeph' | 'isZfs',
-): boolean | null => {
-  const details = (record.details || {}) as Record<string, unknown>;
-  const value = details[key];
-  return typeof value === 'boolean' ? value : null;
-};
-
-export const isStorageRecordCeph = (record: StorageRecord): boolean => {
-  const isCephMeta = getStorageMetaBoolean(record, 'isCeph');
-  if (isCephMeta !== null) return isCephMeta;
-  return isCephStorageRecord(record);
-};
-
 export const buildStorageNodeOptions = (nodes: Resource[]): StoragePageNodeOption[] =>
   nodes.map((node) => ({
     id: node.id,
@@ -467,17 +433,4 @@ export const toggleCollapsedStorageGroup = (previous: Set<string>, key: string):
   if (next.has(key)) next.delete(key);
   else next.add(key);
   return next;
-};
-
-export const countVisiblePhysicalDisksForNode = (
-  selectedNodeId: string,
-  nodeOptions: StoragePageNodeOption[],
-  physicalDisks: Resource[],
-): number => {
-  if (selectedNodeId === 'all') return physicalDisks.length;
-  const node = nodeOptions.find((candidate) => candidate.id === selectedNodeId);
-  if (!node) return physicalDisks.length;
-  return physicalDisks.filter((disk) =>
-    matchesPhysicalDiskNode(disk, { id: node.id, name: node.label, instance: node.instance }),
-  ).length;
 };

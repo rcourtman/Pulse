@@ -5,6 +5,7 @@ import { AlertsAPI } from '@/api/alerts';
 import { eventBus } from '@/stores/events';
 import type { AlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
 import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
+import { getOrgID } from '@/utils/apiClient';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { buildAlertHistoryParams } from './alertHistoryModel';
 import type { Override } from './types';
@@ -57,6 +58,22 @@ const matchesAlertOverviewSearch = (alert: Alert, query: string): boolean => {
   );
 };
 
+/**
+ * Which rows are open for their detail. It lives above the rows because one can
+ * be rebuilt while open, when its group changes or it scrolls out of the window.
+ */
+export function createOpenAlertRows() {
+  const [openAlerts, setOpenAlerts] = createSignal<ReadonlySet<string>>(new Set<string>());
+  const setAlertOpen = (alertKey: string, open: boolean) =>
+    setOpenAlerts((current) => {
+      const next = new Set(current);
+      if (open) next.add(alertKey);
+      else next.delete(alertKey);
+      return next;
+    });
+  return { openAlerts, setAlertOpen };
+}
+
 export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
   const now = useRelativeTimeNow();
   const activeAlerts = createMemo(() => Object.values(props.activeAlerts()));
@@ -80,15 +97,9 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     alerts: activeAlerts,
     updateAlert: props.updateAlert,
     acknowledgementRequests: props.acknowledgementRequests,
+    refreshDeliveryDiagnoses: () => refreshDeliveryDiagnoses(),
     allowRestore: true,
   });
-  const {
-    effectiveAlerts,
-    processing: snoozeProcessingAlerts,
-    handleSnooze,
-    handleUnsnooze,
-  } = useAlertSnoozeState({ alerts: activeAlerts, updateAlert: props.updateAlert });
-
   // Delivery diagnoses answer "did/will this alert notify?" per card. One
   // bulk request covers every active alert; a failed refresh keeps the last
   // snapshot and the card simply shows no delivery line for unknown alerts.
@@ -104,13 +115,19 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     // A slower previous refresh must not replace a newer notification state.
     // Increment even for an empty alert set to invalidate outstanding requests.
     const requestVersion = ++diagnosisRequestVersion;
+    const expectedOrg = getOrgID() || 'default';
     if (activeAlerts().length === 0) {
       setDeliveryDiagnoses({});
       return;
     }
     try {
-      const list = await AlertsAPI.getDeliveryDiagnoses();
-      if (diagnosisStateDisposed || requestVersion !== diagnosisRequestVersion) return;
+      const list = await AlertsAPI.getDeliveryDiagnoses({ expectedOrgID: expectedOrg });
+      if (
+        diagnosisStateDisposed ||
+        requestVersion !== diagnosisRequestVersion ||
+        (getOrgID() || 'default') !== expectedOrg
+      )
+        return;
       const next: Record<string, AlertDeliveryDiagnosis> = {};
       for (const diagnosis of list) {
         next[diagnosis.alertIdentifier || diagnosis.alertId] = diagnosis;
@@ -121,6 +138,18 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     }
   };
 
+  const {
+    effectiveAlerts,
+    processing: snoozeProcessingAlerts,
+    handleSnooze,
+    handleUnsnooze,
+  } = useAlertSnoozeState({
+    alerts: activeAlerts,
+    deliveryDiagnoses,
+    refreshDeliveryDiagnoses,
+    updateAlert: props.updateAlert,
+  });
+
   // Alerts that already closed are only in history. Until the first read
   // succeeds the 24-hour total is unknown rather than the open alerts alone;
   // a failed refresh keeps the last snapshot.
@@ -128,16 +157,26 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
   let historyRequestVersion = 0;
   const refreshRecentHistory = async () => {
     const requestVersion = ++historyRequestVersion;
+    const expectedOrg = getOrgID() || 'default';
     try {
-      const history = await AlertsAPI.getHistory(buildAlertHistoryParams('24h'));
-      if (diagnosisStateDisposed || requestVersion !== historyRequestVersion) return;
+      const history = await AlertsAPI.getHistory(buildAlertHistoryParams('24h'), {
+        expectedOrgID: expectedOrg,
+      });
+      if (
+        diagnosisStateDisposed ||
+        requestVersion !== historyRequestVersion ||
+        (getOrgID() || 'default') !== expectedOrg
+      )
+        return;
       setRecentHistory(history ?? []);
     } catch {
       // Keep the last snapshot, or the unknown total.
     }
   };
   const unsubscribeOrgSwitched = eventBus.on('org_switched', () => {
+    setDeliveryDiagnoses({});
     setRecentHistory(null);
+    void refreshDeliveryDiagnoses();
     void refreshRecentHistory();
   });
   onCleanup(unsubscribeOrgSwitched);
@@ -225,7 +264,8 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
       });
   });
 
-  const groupedAlerts = createMemo<AlertGroup[]>(() => {
+  const groupedAlerts = createMemo<AlertGroup[]>((previous) => {
+    const previousByKey = new Map(previous.map((group) => [group.key, group]));
     const sorted = filteredAlerts();
     const groups = new Map<string, Alert[]>();
     for (const alert of sorted) {
@@ -241,15 +281,22 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     for (const [key, alerts] of groups) {
       const primaryIndex = alerts.findIndex((alert) => alert.correlation?.role === 'primary');
       const primary = primaryIndex >= 0 ? alerts[primaryIndex] : alerts[0];
-      result.push({
-        key,
-        primary,
-        related: alerts.filter((_, index) => index !== (primaryIndex >= 0 ? primaryIndex : 0)),
-        correlated: key.startsWith('correlation:'),
-      });
+      const related = alerts.filter((alert) => alert !== primary);
+      // The list renders by object identity. An unchanged group keeps its
+      // object, so a refresh does not rebuild a row someone is reading.
+      const before = previousByKey.get(key);
+      const unchanged =
+        before?.primary === primary &&
+        before.related.length === related.length &&
+        before.related.every((alert, index) => alert === related[index]);
+      result.push(
+        unchanged ? before : { key, primary, related, correlated: key.startsWith('correlation:') },
+      );
     }
     return result;
-  });
+  }, []);
+
+  const { openAlerts, setAlertOpen } = createOpenAlertRows();
 
   return {
     alertStats,
@@ -262,6 +309,8 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     countForSeverity,
     filteredAlerts,
     groupedAlerts,
+    openAlerts,
+    setAlertOpen,
     unacknowledgedAlerts,
     processingAlerts,
     snoozeProcessingAlerts,

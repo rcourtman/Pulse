@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "3bd17b0060e3c10cda1f700e26ead6848b8d7d05",
+  "verified_at": "2026-12-30T09:30:57Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/summary/SummarySystems.tsx",
+    "frontend-modern/src/features/summary/summaryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/summary/SummarySystems.tsx": "31a7fbbb10cd8167320cb596a263295d48dc226cb7182849f03f9c5a52fb3b1f",
+    "frontend-modern/src/features/summary/summaryModel.ts": "26ab1dc1f34c9878c72f989665ac3f87752135e03c74bc73ca3d39b354a930c1"
+  },
+  "routes": [
+    "/summary",
+    "/map",
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Mixed and crowded priorities, grouped alerts, long names and hidden critical counts.",
+    "Conflicting hostnames, old aliases, rename and reuse, unknown owners, guests and disk faults.",
+    "Live, stale, offline and recovered cards, including a separate critical fault while offline.",
+    "Healthy and empty inventories, viewer and operator access, pending and failed reads with retry."
+  ],
+  "interactions": [
+    "Compared screenshots and accessible names on desktop, tablet and a dark touch phone. Refreshed focused cards and checked that hidden readings disappeared and current values returned.",
+    "Dismissed the introduction, reloaded, expanded grouped and overflow rows, opened scoped machine details and navigated back with keyboard, pointer and touch.",
+    "Checked guest and component link targets, opened compact priorities on Map and checked focus after Escape and outside dismissal.",
+    "Retried failed alert and resource reads and checked that known critical issues stayed visible."
+  ]
+}

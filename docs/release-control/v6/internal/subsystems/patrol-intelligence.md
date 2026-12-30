@@ -3145,21 +3145,23 @@ reading, and needs no AI provider for the parts Patrol reads itself. Sessions
 without `ai:execute` do not get the tab; sessions that cannot write objectives
 see the list without controls.
 
-`PatrolWatchMark.tsx` marks each guest row that has an active objective. Missing
-data is muted and never green. Both read `patrolWatchStore`, which makes one
-shared request while something on screen uses it and updates rows in place.
+`PatrolWatchMark.tsx` shows an amber dot with a title and an accessible name only
+when a resource needs attention. The drawer keeps watch details and missing
+readings. Both read `patrolWatchStore`, which makes one shared request while
+something on screen uses it and updates rows in place.
 Proof: `frontend-modern/src/features/patrol/__tests__/ResourcePatrolSection.test.tsx`.
 
-### Patrol is visible on the pages people already use (23 December 2026)
+### Patrol warnings on platform pages
 
-`PatrolWatchStrip.tsx` states how many instructions Patrol watches among the
-resources it is given, when it last looked, and how many need attention. The
-Proxmox overview renders it. With nothing watched it shows one dismissible tip,
-and only to sessions that can add instructions. (The tip is gone since the
-section on Patrol's rounds below.)
-
-`countPatrolWatches` is the one count behind the strip, the Map chip and
-**Patrol, Watching**. An instruction without a reading is not counted as watched.
+`PatrolWatchStrip.tsx` counts distinct resources flagged by `patrolPresenceFor`
+across the Machines, Docker or Proxmox inventory supplied by the page, before
+table filters. The count stays visible on phones. The strip stays subscribed
+when quiet. A healthy round or active instruction alone adds no status line.
+If no round has a reading and none of the active instructions has one either,
+the strip explains the gap. Only sessions that can open Patrol get the link.
+Kiosk mode hides the link and the introduction.
+While a new installation is waiting to add Patrol, the introduction and
+missing-reading notice stay hidden unless the page has an active warning.
 `PatrolObjectivesPanel.tsx` lists instructions with their latest reading and
 linked resources, attention first. The route stays `/patrol/protection`; its tab
 reads "Your instructions". Proofs: `PatrolWatchStrip.test.tsx`,
@@ -3204,8 +3206,8 @@ has nothing to show.
 `patrolPresenceFor` is the one answer to "what is Patrol doing about this", used
 by the marks in the Proxmox, Docker and Machines tables, `PatrolWatchStrip.tsx`
 and the Map. An instruction that tripped comes first, then an open problem from
-the round, then the instruction, then the round. The Map plays one short sweep
-when a round finishes, and none when the device asks for reduced motion.
+the round, then the instruction, then the round. The Map uses an amber dot for attention and keeps the explanation
+in the inspector and the accessible name. A completed round triggers no animation.
 
 The Patrol tab in the navigation shows when AI is on, or when rounds are on and
 may be shown (see **Patrol without AI waits for its release**). Its count
@@ -3235,7 +3237,7 @@ stable builds do not show it.
 `patrolIsOffered` (`stores/patrolAvailability.ts`) is the one answer to whether
 Pulse offers Patrol, and `patrolRoundsStore` returns no round where it may not be
 shown. Every surface that reads the store then looks as it does on a server
-without rounds: no navigation tab, marks, strips, Map sweep or **Everyday checks**
+without rounds: no navigation tab, warnings, notices or **Everyday checks**
 setting. `showsPatrolFor` decides on the Patrol tab of every drawer, and Patrol's
 page opens on connecting AI. The server keeps making rounds, which notify nobody.
 
@@ -3293,7 +3295,7 @@ not be loaded. Opening a finding draws the same review as Activity
 **Everything Patrol found** in Activity.
 
 **Done for you this week** (`PatrolHandledPanel`) shows installed and failed
-updates from the Patrol log, or where to hand Patrol something.
+updates from the Patrol log, and is not drawn without any.
 
 ### AI is an extra (23 December 2026)
 
@@ -3313,8 +3315,8 @@ Proofs: `patrolRounds.test.tsx`, `PatrolIntelligenceSurface.test.tsx`,
 
 When nothing needs anybody, the Overview says that all is in order only if no
 security updates are waiting and none are out of sight. Otherwise it names where
-they wait, or counts the systems it can't see. **What is worth knowing** and **Why
-some can't be checked** under each check name the resources. A schedule that can't
+they wait, or counts the systems it can't see. Each check names the resources behind its
+numbers (see **The Patrol page is made of tables and lines**). A schedule that can't
 run is under **Needs you** with a link to it, and its row offers the setup that
 fixes it. **Done for you this week** shows installed and failed updates only.
 Skipped ones are in Activity with the reason.
@@ -3403,8 +3405,8 @@ Proof: `stores/__tests__/patrolRounds.test.ts`, `AppLayout.test.tsx`, `patrolRou
 ### The checks list follows Summary's words (25 December 2026)
 
 Where Summary lists what needs somebody, **What Patrol checks** no longer says "need you".
-What `isPressingPatrolCheck` calls broken reads "with a problem". The rest reads "for when you
-have time", as on Summary, with a blue dot. Other builds are unchanged.
+What is broken is amber under **To fix**, and the rest is blue under **Can wait** (see **The
+Patrol page is made of tables and lines**). Other builds say "Needs you".
 Proof: `patrolRounds.test.tsx`.
 
 ### Stop all changes (24 December 2026)
@@ -3421,8 +3423,9 @@ Proof: `PatrolUpdatesPanel.test.tsx`.
 
 ### Names and links that lead somewhere (24 December 2026)
 
-Disks and storage that share a name in a round are named with their machine, then their device
-(`nameApart`). On a view-only screen, which cannot open Patrol, the strip on platform pages has
+Resources that share a name in a round show where they are when known, even across different
+platforms. Disks that still share a name include their device (`nameApart`). Resource links
+use the round's names and original IDs. On a view-only screen, which cannot open Patrol, the strip on platform pages has
 no link and no introduction. A Kubernetes node that runs the Pulse agent opens under **Nodes**,
 filtered to it. When update checks are off, a schedule asks for those before it asks to allow
 commands, because they give Pulse less and are enough to see what is waiting.
@@ -3466,3 +3469,58 @@ unchanged. Proofs: `aiIntelligence.test.ts`, `PatrolAttentionWorkbench.test.tsx`
 
 What Patrol checks lists **Installs finished** ahead of security updates. It is not a reason to
 offer **Let Patrol keep them updated**. Proof: `patrolRounds.test.tsx`.
+
+### Patrol introduces itself on its page (27 December 2026)
+
+`PatrolIntroduction.tsx` says once in each browser what Patrol is, after its first round, at
+the top of **Overview**: that it looks for problems, and that its everyday checks use no AI and
+change nothing. **Give Patrol an instruction** opens **Your instructions** for those who may write one.
+Closing it also closes the introduction in `PatrolWatchStrip.tsx`, but not the other way round,
+because the strip explains only the everyday checks. Proof: `PatrolIntroduction.test.tsx` and
+`PatrolWatchStrip.test.tsx`.
+
+### The Patrol page is made of tables and lines (27 December 2026)
+
+Every block on the page is a `PatrolCard` with the same heading and edges. A line never prints a
+full sentence: it names the thing, its state in a few words and at most one action. The sentence
+is inside, for findings, everyday problems and the log alike (`PatrolDisclosure`). Text that
+explains a feature is behind a question mark beside its name.
+
+**What Patrol checks** (`PatrolChecksPanel.tsx`) is a table with one row per check. The numeric
+columns share the available width on wide screens. The last column is **Fine**.
+What Summary puts under **When you have time** has its own column, **Can wait**, and never counts as **To fix**,
+where Summary lists what needs somebody. A table with less than 42rem of its own room shows the most important number in words, and
+under it what was not checked. A row with something behind
+its numbers opens in place and says what was found (`patrolCheckFound`), what is worth knowing and
+what is not checked. Each group pairs the affected resources with the reason, side by side when
+there is room and names first on a phone. Longer lists expand in place. When a finding changes
+a count, `patrolCheckTotals` moves the resource out of the old group too. Refreshing a round keeps
+the check and its expanded resource lists open while the same reasons remain. What somebody
+called fine is the last row. Turning the checks off is only in Patrol's settings.
+
+A problem, not only a check, decides whether it can wait (`isPressingPatrolIssue`). A guest whose
+last backup **failed** has `failed: true` on its issue, and is under **To fix** here and among what
+needs somebody on Summary. An old backup stays under **Can wait** here and **When you have time** on Summary, and one
+Pulse can't see stays worth knowing. The two are separate groups in every list. A failure is over
+once a later backup worked. Where that was another source and the failed one hasn't worked since,
+the check is a note, not a problem. Proof: `patrol_rounds_test.go`, `posture_test.go`,
+`patrolRounds.test.tsx` and `summaryModel.test.ts`.
+
+`PatrolMorePanel.tsx` closes the Overview with what else Patrol can do: install updates, use an AI
+model, review alerts. The page still has three tabs. Proof: `patrolRounds.test.tsx`,
+`PatrolIntelligenceSurface.test.tsx` and `78-monitor-first-patrol-workbench.spec.ts`.
+
+### Instructions for everything (27 December 2026)
+
+An instruction without `resource_ids` is about everything. Patrol watches it by itself when it can read
+it, without an AI model, as it does for named resources. Each check covers what has the reading at that
+moment, so something added later is included. "Stops" covers only what this Pulse has seen running since
+it started. A name or place in the words that Patrol doesn't know leaves the instruction to a model, so
+it never watches more than was asked. The alert of a resource that has been missing for 15 minutes closes.
+
+`needs_model` on an objective is true when Patrol can't watch it and no AI model is ready. The page then
+says so and never that a model is working on it.
+Proof: `TestPatrolWatchesEverythingWithoutAModel`,
+`TestPatrolWatchOnEverythingClosesTheAlertOfARemovedResource`,
+`TestPatrolWatchForEverythingNeverWidensTheRequest`,
+`TestPatrolObjectivesHTTPSaysWhenAnObjectiveNeedsAModel`.

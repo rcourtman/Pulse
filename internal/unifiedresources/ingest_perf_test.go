@@ -82,7 +82,7 @@ func TestBuildVMMetricPayloadSlabFields(t *testing.T) {
 
 	mem := models.Memory{Used: 2048, Total: 4096, Usage: 50}
 	disk := models.Disk{Used: 10000, Total: 20000, Usage: 50}
-	payload := buildVMMetricPayload(0.25, mem, disk, 100, 200, 300, 400, models.IORateValidity{}, SourceProxmox)
+	payload := buildVMMetricPayloadInto(0.25, mem, disk, 100, 200, 300, 400, models.IORateValidity{}, SourceProxmox, nil)
 	if payload == nil || payload.CPU == nil || payload.Memory == nil || payload.Disk == nil {
 		t.Fatalf("missing core metrics: %+v", payload)
 	}

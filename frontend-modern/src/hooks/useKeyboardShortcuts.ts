@@ -142,6 +142,13 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
       if (paletteOpen) {
         options.onCloseCommandPalette?.();
       }
+      if (shortcutsOpen || paletteOpen) {
+        // This Escape is spent. Closing the overlay also removes its own dialog
+        // handler, so nothing else would stop the key from leaving kiosk mode or
+        // closing the drawer underneath.
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
       return;
     }
 
@@ -233,5 +240,3 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
     awaitingSecondKey,
   };
 }
-
-export default useKeyboardShortcuts;

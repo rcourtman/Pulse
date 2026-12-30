@@ -48,7 +48,7 @@ export const SecurityPostureSummary: Component<SecurityPostureSummaryProps> = (p
     >
       {/* Header with Security Score */}
       <div
-        class={`px-6 py-5 ${scorePresentation().tone.headerBg} ${scorePresentation().tone.headerBorder}`}
+        class={`px-4 py-4 sm:px-6 ${scorePresentation().tone.headerBg} ${scorePresentation().tone.headerBorder}`}
       >
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-4">
@@ -78,51 +78,38 @@ export const SecurityPostureSummary: Component<SecurityPostureSummaryProps> = (p
         </div>
       </div>
 
-      {/* Security Items Grid */}
-      <div class="p-6">
-        <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <For each={items()}>
-            {(item) => {
-              const card = getSecurityFeatureCardPresentation({
-                enabled: item.enabled,
-                critical: item.critical,
-              });
-              return (
-                <div class={`rounded-md border p-4 transition-all ${card.cardClassName}`}>
-                  <div class="flex items-center justify-between mb-2">
-                    <span class="text-sm font-semibold text-base-content">{item.label}</span>
-                    <Show
-                      when={item.enabled}
-                      fallback={<XCircle class={`w-5 h-5 ${card.iconClassName}`} />}
-                    >
-                      <CheckCircle class="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
-                    </Show>
-                  </div>
-                  <div class="flex items-center justify-between">
-                    <p class="text-xs text-muted">{item.description}</p>
-                    <Show when={item.critical && !item.enabled}>
-                      <span
-                        class={`text-[10px] font-medium uppercase ${card.criticalLabelClassName}`}
-                      >
-                        Critical
-                      </span>
-                    </Show>
-                  </div>
-                </div>
-              );
-            }}
-          </For>
-        </div>
-
-        {/* Client IP Badge */}
+      <ul class="divide-y divide-border border-t border-border">
+        <For each={items()}>
+          {(item) => {
+            const row = getSecurityFeatureCardPresentation({
+              enabled: item.enabled,
+              critical: item.critical,
+            });
+            return (
+              <li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2.5 text-sm sm:px-6">
+                <Show
+                  when={item.enabled}
+                  fallback={<XCircle class={`h-4 w-4 shrink-0 ${row.iconClassName}`} />}
+                >
+                  <CheckCircle class={`h-4 w-4 shrink-0 ${row.iconClassName}`} />
+                </Show>
+                <span class="font-medium text-base-content">{item.label}</span>
+                <Show when={item.critical && !item.enabled}>
+                  <span class={`text-[10px] font-medium uppercase ${row.criticalLabelClassName}`}>
+                    Critical
+                  </span>
+                </Show>
+                <span class="ml-auto text-right text-xs text-muted">{item.description}</span>
+              </li>
+            );
+          }}
+        </For>
         <Show when={props.status.clientIP}>
-          <div class="mt-4 pt-4 border-t border-border flex items-center justify-end">
-            <span class="inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-full bg-surface-alt text-muted">
-              Your IP: {props.status.clientIP}
-            </span>
-          </div>
+          <li class="px-4 py-2.5 text-right text-xs text-muted sm:px-6">
+            Your IP: {props.status.clientIP}
+          </li>
         </Show>
-      </div>
+      </ul>
     </Card>
   );
 };

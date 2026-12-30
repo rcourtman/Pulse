@@ -2282,16 +2282,6 @@ func TestAgenticLoop_DoesNotRetryErrorEventAfterVisibleOutput(t *testing.T) {
 	}
 }
 
-func TestCommandExtraction(t *testing.T) {
-	t.Parallel()
-	if cmd := getCommandFromInput(map[string]interface{}{"command": "ls"}); cmd != "ls" {
-		t.Fatalf("expected command to be extracted")
-	}
-	if cmd := getCommandFromInput(map[string]interface{}{}); cmd != "<unknown>" {
-		t.Fatalf("expected fallback command string")
-	}
-}
-
 func TestAgenticLoop_DoesNotAutoRecoverStructuredToolCall(t *testing.T) {
 	t.Parallel()
 	executor := tools.NewPulseToolExecutor(tools.ExecutorConfig{})

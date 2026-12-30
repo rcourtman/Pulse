@@ -1,6 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PatrolObjective } from '@/api/patrol';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
+import type { ActivationState } from '@/types/alerts';
+import { setKioskMode } from '@/utils/url';
 
 const api = vi.hoisted(() => ({
   getPatrolObjectives: vi.fn(),
@@ -16,13 +19,13 @@ const api = vi.hoisted(() => ({
 }));
 const access = vi.hoisted(() => ({ canManage: true }));
 
-const delivery = vi.hoisted(() => ({ enabled: true }));
+const delivery = vi.hoisted(() => ({ state: 'active' as ActivationState | null }));
 
 vi.mock('@/api/patrol', () => api);
 vi.mock('@/stores/alertsActivation', () => ({
   useAlertsActivation: () => ({
-    activationState: () => (delivery.enabled ? 'active' : 'pending_review'),
-    notificationDeliveryEnabled: () => delivery.enabled,
+    activationState: () => delivery.state,
+    notificationDeliveryEnabled: () => delivery.state === 'active',
   }),
 }));
 vi.mock('../patrolSessionAccess', () => ({
@@ -53,7 +56,7 @@ describe('ResourcePatrolSection', () => {
   beforeEach(() => {
     saved = [];
     access.canManage = true;
-    delivery.enabled = true;
+    delivery.state = 'active';
     vi.clearAllMocks();
     api.getPatrolObjectives.mockImplementation(async () => [...saved]);
     api.getPatrolApp.mockResolvedValue({ apps: [] });
@@ -64,7 +67,11 @@ describe('ResourcePatrolSection', () => {
       saved.push(watch({ id: input.brief, brief: input.brief }));
     });
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    setKioskMode(false);
+    syncSessionPresentationPolicy(null);
+  });
 
   const show = () =>
     render(() => <ResourcePatrolSection resourceId="pihole" resourceName="Pi-hole" />);
@@ -135,15 +142,57 @@ describe('ResourcePatrolSection', () => {
     expect(screen.getByRole('textbox')).toHaveValue('something');
   });
 
-  it('says so when nobody would be notified', async () => {
-    delivery.enabled = false;
+  it.each(['active', 'pending_review', null] as const)(
+    'keeps the notification explanation and only links while reachable (state %s)',
+    async (state) => {
+      delivery.state = state;
+      access.canManage = false;
+      saved = [watch()];
+      syncSessionPresentationPolicy({ tokenScopes: ['ai:execute', 'settings:read'] });
+      show();
+      const off = state === 'pending_review';
+      const name = off ? 'View notification settings' : 'your other alerts';
+      const link = await screen.findByRole('link', { name });
+      expect(link).toHaveAttribute('href', '/alerts/notifications');
+      expect(link).toHaveClass('underline', 'underline-offset-2');
+
+      syncSessionPresentationPolicy({ tokenScopes: ['ai:execute'] });
+      const section = screen.getByRole('region', { name: 'What Patrol is watching here' });
+      expect(within(section).queryByRole('link')).not.toBeInTheDocument();
+      expect(section).not.toHaveTextContent('View notification settings');
+      expect(section).toHaveTextContent(
+        off
+          ? 'Notifications are off, so Patrol only shows problems here.'
+          : 'Patrol tells you the same way as your other alerts.',
+      );
+
+      syncSessionPresentationPolicy({ tokenScopes: ['*'] });
+      expect(within(section).getByRole('link', { name })).toHaveAttribute(
+        'href',
+        '/alerts/notifications',
+      );
+    },
+  );
+
+  it('keeps notification settings out of kiosk and read-only modes', async () => {
+    delivery.state = 'pending_review';
     saved = [watch()];
+    setKioskMode(true);
     show();
     expect(await screen.findByText(/Notifications are off/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Turn them on' })).toHaveAttribute(
-      'href',
-      '/alerts/destinations',
-    );
+    expect(screen.queryByText('View notification settings')).not.toBeInTheDocument();
+    setKioskMode(false);
+    expect(screen.getByRole('link', { name: 'View notification settings' })).toBeInTheDocument();
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        readOnly: true,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+    });
+    expect(screen.queryByText('View notification settings')).not.toBeInTheDocument();
+    expect(screen.getByText(/Notifications are off/)).toBeInTheDocument();
   });
 
   it('only shows the watches to someone who cannot change them', async () => {
@@ -161,6 +210,19 @@ describe('patrol watch presentation', () => {
     const blind = watch({ watch: { kind: 'running', state: 'unknown', summary: 'No data.' } });
     expect(presentPatrolWatch(blind)).toMatchObject({ variant: 'muted', label: 'No data' });
     expect(summarizePatrolWatches([blind])?.tone).toBe('idle');
+  });
+
+  it('never says a model is at work when there is none', () => {
+    const waiting = watch({
+      watch: undefined,
+      needs_model: true,
+      scope: { resource_ids: [] },
+      coverage: { ...watch().coverage, state: 'uncovered', reason_code: 'observer_missing' },
+    });
+    const { label, detail } = presentPatrolWatch(waiting);
+    expect(label).toBe('Not watching');
+    expect(detail).toContain('connect an AI model');
+    expect(detail).not.toContain('working on it');
   });
 
   it('puts a problem ahead of everything that is fine', () => {

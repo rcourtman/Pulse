@@ -27,6 +27,13 @@ func patrolFindingNotificationLifecycle(findings *ai.FindingsStore, alertLifecyc
 	}
 }
 
+// withoutLinks keeps addresses readable but stops chat and mail programs from
+// opening or previewing them. A model writes these texts from data that others
+// can influence, and a preview alone would send an address to its server.
+func withoutLinks(text string) string {
+	return strings.ReplaceAll(text, "://", ":\u200b//")
+}
+
 // patrolFindingNotificationAlert projects a Patrol finding into the alert
 // shape the notification manager delivers, so findings reach the operator's
 // existing email, webhook, and Apprise destinations. The synthetic alert is
@@ -55,10 +62,10 @@ func patrolFindingNotificationAlert(f *ai.Finding) *alerts.Alert {
 		"category":  string(f.Category),
 	}
 	if f.Description != "" {
-		metadata["description"] = f.Description
+		metadata["description"] = withoutLinks(f.Description)
 	}
 	if f.Recommendation != "" {
-		metadata["recommendation"] = f.Recommendation
+		metadata["recommendation"] = withoutLinks(f.Recommendation)
 	}
 
 	return &alerts.Alert{
@@ -66,9 +73,9 @@ func patrolFindingNotificationAlert(f *ai.Finding) *alerts.Alert {
 		Type:         "patrol_finding",
 		Level:        level,
 		ResourceID:   f.ResourceID,
-		ResourceName: f.ResourceName,
-		Node:         f.Node,
-		Message:      f.Title,
+		ResourceName: withoutLinks(f.ResourceName),
+		Node:         withoutLinks(f.Node),
+		Message:      withoutLinks(f.Title),
 		StartTime:    startTime,
 		LastSeen:     lastSeen,
 		Metadata:     metadata,

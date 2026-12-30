@@ -21,6 +21,19 @@
 
 ## Purpose
 
+### API token help is one line (27 December 2026)
+
+`apiTokenPresentation.ts` shortens the page help for API tokens. Token scopes,
+expiry, one-time display and the API payloads are unchanged.
+
+### Additive Proxmox reading fields (26 December 2026)
+
+Nodes may carry `cpuUnavailable`, storage `free`, and guest snapshots
+`snapState` (`prepare` or `delete`). Each is omitted when it does not apply, and
+no existing field changes meaning. Metrics history leaves out the live CPU point
+of a node without a reading. The generated PBS setup script grants the read-only
+roles `Audit` on `/` and `RemoteAudit` on `/remote` to the user and the token.
+
 ### Recovered nodes come from the newest readable copy (24 December 2026)
 
 When `nodes.enc` cannot be decrypted, `LoadNodesConfig` restores the newest copy this key opens, counting `.corrupted-*` files as well as `.backup`. The set-aside file wins when both carry the same timestamp.
@@ -1267,6 +1280,14 @@ branch controls cover defaults, saved/partial/failed patches and readback.
 `TestContract_PMGUncollectedDatasetsRemainAbsent` preserves missing optional
 readings across the existing PMG endpoint; it adds no route or payload dataset.
 
+### Unknown system settings are refused
+
+`POST /api/system/settings/update` returns `400 validation_error` naming the
+first sent key that is no `SystemSettings` field, before any save, so a
+misspelled name cannot report success. `envOverrides` and
+`autoUpdateCapability`, which `GET /api/system/settings` adds, and the retired
+`autoUpdateCheckInterval` and `autoUpdateTime` are accepted and ignored. `TestHandleUpdateSystemSettings_RefusesUnknownSettings` binds it.
+
 ### Saved Pulse URL must be a complete address
 
 `POST /api/system/settings/update` trims a string `publicURL` and returns
@@ -2312,6 +2333,16 @@ raw profile or metadata desire. A profile that wants commands enabled but is
 served to a runtime token without an allowed `agent:exec` binding is
 desired-disabled for the connections payload, matching
 `/api/agents/agent/{id}/config` and agent report responses.
+
+If an active agent reports commands enabled without an admitted command
+session, the ledger keeps the connection healthy for reports and marks
+command access blocked. If two active legacy command tokens are bound to
+this agent in the same organization and one is the reporting token,
+`fleet.commandPolicy.reason` directs the operator to check Usage and
+Last used in API Access. More than two eligible bindings are ambiguous.
+Agent Doctor reads the reason from the ledger. The advice clears when
+command access returns.
+
 The internal connection-to-alert snapshot also carries the platform monitor's
 resource ID separately from the public connection-row ID. Alert policy lookup
 must resolve that source identity through the unified registry so a PBS or PMG
@@ -4384,7 +4415,11 @@ a new API state machine, queue contract, or verification-accounting field.
    when it was planned, outside the plan hash. When the target's ID no longer
    resolves, as after a container update that replaced it, action reads return
    that name in `resource` with an empty type. A target that resolves keeps its
-   current name. MCP, CLI, and UI consumers may
+   current name. While an agent runs a container update, `GET
+   /api/actions/{id}` may carry `currentStep` with the agent's own `message` and
+   the server's `reportedAt`. It is present only while the action is executing
+   on a live agent request, is never stored with the audit, and says nothing
+   about the outcome. MCP, CLI, and UI consumers may
    adapt this payload, but they must not become the source of truth for action
    planning semantics.
    The plan/decision/execution lifecycle itself is transport-independent and
@@ -6663,6 +6698,32 @@ auto-register mutation boundary.
 
 ## Current State
 
+### Setup keys (27 December 2026)
+
+`POST /api/security/tokens` accepts the scope `setup:assist` alone and with an
+`expiresIn` of 24 hours or less. The scope exists from v6.13.0. Earlier versions
+answer `400` for it, so public guides that ask for one name that version. Such a token gets `403` with code
+`setup_key_not_allowed` on a route outside `setupKeyRoutes`, and for a body field
+that its route does not list. With it, `POST /api/config/nodes` answers `409` when
+the node would merge into a saved cluster. For every caller, adding a TrueNAS or
+VMware connection with an ID in use answers `409` (`truenas_duplicate`,
+`vmware_duplicate`) in place of saving a second row that takes over polling.
+
+### Sign-in refusals and resource replies (26 December 2026)
+
+A refused sign-in during a lockout keeps its 403 reply, and is logged and audited
+once per address and lockout. After a lockout ends, the full number of attempts is
+available again. `GET /api/resources` leaves out a resource it cannot encode and
+logs it, and `GET /api/resources/{id}` answers 500 for one.
+
+### Role, link and note writes (26 December 2026)
+
+Changing roles or assignments with an API token that expires answers 403. Reads
+stay allowed. `POST /api/resources/{id}/link`, `unlink` and `report-merge` need an
+organization administrator from a signed-in user, and tokens still need only
+`monitoring:write`. `POST /api/alerts/incidents/note` ignores a `user` field and
+signs with the authenticated caller.
+
 `install_os_updates` is refused with `proxmox_full_upgrade_required` on a machine that runs a Proxmox product, before approval and again before dispatch. `package_install_not_started` means APT refused before changing anything, so the action ends as not run. A failed `check_os_updates` explains `package_index_refresh_failed` and `package_manager_busy` in its result summary, and a check that finds updates succeeds without installing them. `linkedVmId` and `linkedContainerId` on a resource's `agent` name the guest that agent runs in. The alert configuration accepts `securityUpdateAlerts`, false when absent.
 
 `/api/version` exposes `featurePreview` for binaries eligible for Preview features. Only a literal true enables the Preview stage in a production frontend. Missing, invalid or unreadable values leave it off. The existing `channel` continues to group alpha, beta and RC for updater compatibility. The server never sets the test-only development marker.
@@ -7414,7 +7475,7 @@ their own logout through a cross-site `GET` and clear another user's session. `S
 provider's own service, against the session-store hash of the session
 `handleSAMLLogout` is ending. A record is honored for ten minutes unless the
 1,024-record cap evicts it first, oldest first. `SAMLService.ValidateLogoutResponse`
-has crewjam/saml v0.6.3 `ParseLogoutResponse` verify the response over the
+has crewjam/saml v0.6.5 `ParseLogoutResponse` verify the response over the
 HTTP-Redirect binding (a `SigAlg`/`Signature` query string signature, as IdPs
 send it, or an enveloped one), HTTP-POST or HTTP-POST-SimpleSign, check its
 `Destination`, `Issuer`, `Status` and age (no more than 90 seconds old), and
@@ -7447,12 +7508,18 @@ in `internal/api/audit_handlers_test.go` replays one user's signed response
 into another user's browser and proves the victim's session survives and the
 refusal is audited.
 
-SAML assertions are read through crewjam/saml v0.6.3, which fixes GO-2026-6909.
+SAML assertions are read through crewjam/saml v0.6.5, which fixes GO-2026-6909.
 It binds assertion fields to the SAML assertion namespace, discards an assertion
 with no bearer `SubjectConfirmation` or no `AudienceRestriction` naming this
 service provider, no longer decrypts RSA PKCS#1 v1.5 key transport, and refuses
 an unsigned Response that carries more than one assertion. An IdP relying on any
-of those now gets the existing validation-failed redirect. An unconfirmed
+of those now gets the existing validation-failed redirect. Because crewjam/saml
+v0.6.5 permits an assertion whose `Subject` omits `<NameID>` (SAML Core §2.4.1),
+`SAMLService.ProcessResponse` explicitly requires a non-blank `Subject.NameID`
+before spending the browser's `AuthnRequest`, refusing missing or blank `NameID`
+assertions with `errSAMLMissingSubject` (`missing_subject` redirect and
+`"the assertion has no NameID"` audit reason, tested in
+`TestSAMLRefusalNamesTheCause`). An unconfirmed
 assertion cannot lend a login its identity:
 `TestHandleSAMLACS_BindsTheAssertionItReturns` places an unconfirmed signed
 assertion for another user ahead of the victim's in an unsigned Response, proves
@@ -7461,7 +7528,8 @@ victim's own Response then logs in as the victim. SAML artifact resolution sends
 `ArtifactResolve` only to an https `ArtifactResolutionService`, for a
 well-formed type 0x0004 artifact, through the provider's SSO outbound HTTP client
 (the same boundary as the IdP metadata fetch, `PULSE_SSO_TRUSTED_ORIGINS`
-included), following no redirect off https.
+included), following no redirects on SOAP exchanges and requiring an `<Issuer>`
+matching the saved IdP metadata on `<ArtifactResponse>` (SAML Profiles §5.4.2).
 
 The SAML ACS at `/api/saml/{id}/acs` accepts a Response, at default settings,
 only as the IdP's answer to a login the presenting browser started. crewjam/saml
@@ -7504,7 +7572,7 @@ refusing another browser's Response leaves that browser's record for it. With
 answers no request) is accepted in any browser without the cookie or the
 repost and returns to its posted `RelayState`, as before. A Response in that
 mode that does answer a request must answer an unexpired recorded one
-(crewjam/saml v0.6.3 refuses any other `InResponseTo`); it spends that record,
+(crewjam/saml v0.6.5 refuses any other `InResponseTo`); it spends that record,
 whichever browser presents it, because the IdP's cross-site POST carries no
 login cookie and this mode has no repost, and returns to the recorded
 `returnTo`. So a solicited Response completes at most once and cannot be
@@ -9341,10 +9409,19 @@ those results in-product. If Pulse cannot create the initial Pulse Account
 portal handoff, `GET /auth/license-purchase-start` must still return the
 browser to owned billing with `purchase=unavailable` so the runtime can
 surface the failure in-product instead of leaving the operator on a raw
-service error. When the upgrade flow was opened in a secondary tab,
-the callback may refresh the originating billing tab and close itself; when no
-owned billing tab is present, the same contract still owns intent
-normalization. Product-originated self-hosted purchase handoff must emit
+service error.
+
+`internal/api/license_purchase_pages.go` renders the checkout form and all
+outcomes with the request nonce from the production security middleware.
+The browser must be able to submit the signed fields once without a click.
+The callback reopens a same-origin Plans tab when it is still available.
+Otherwise the current tab returns to Plans. An ordinary form or link remains
+usable without scripts. The pages disable caching and referrer forwarding.
+`license_purchase_pages_test.go` checks the response policy and
+`tests/integration/tests/10-v6-license-activation.spec.ts` exercises the
+real GET and POST against the loopback checkout fixture.
+
+Product-originated self-hosted purchase handoff must emit
 `feature=self_hosted_plan` and `intent=self_hosted_plan` as the canonical
 browser/runtime value. The older `max_monitored_systems` label may be accepted
 only as a backward-compatible alias during request or callback normalization,
@@ -9354,9 +9431,6 @@ Compatibility-only Pro capabilities and legacy monitored-system aliases must
 not become marketed upgrade reasons in the free-tier entitlement payload; the
 payload should describe paid surfaces that are actually being sold rather than
 recreating the retired monitored-infrastructure paywall.
-opener is available, the callback must still return the current tab to the
-owned billing route automatically instead of leaving the operator on a dead
-success page.
 That same typed bootstrap/runtime contract must also derive the default signed-
 in shell section from account shape: hosted accounts open on `Workspaces`,
 self-hosted-only accounts open on `Billing`, and the signed-in shell keeps
@@ -13241,9 +13315,13 @@ the API must not invent a TrueNAS-specific threshold sidecar.
 and keeps the stored value of every key it leaves out, so a client that does
 not know a setting cannot turn it off by leaving it out: the thresholds page
 has no flapping-detection or alert-TTL controls, and an older browser bundle
-or API script predates later fields. A sent key replaces its stored value
-whole, so `"overrides": {}` removes every override rather than merging, and
-the merged config then goes through the same normalization as any update (for
+or API script predates later fields. The same holds inside a group of settings
+such as `guestDefaults`, `dockerDefaults` or `schedule`: a setting left out of
+a sent group is kept, and `null` clears a threshold. Maps and lists are
+replaced whole, so `"overrides": {}` removes every override rather than
+merging. An unknown setting name, at the top level or inside a group, is a 400
+naming it and changes nothing, except the retired `flapping`, `aggregation` and
+`ioNormalization` objects, which are ignored. The merged config then goes through the same normalization as any update (for
 example, activation state is never cleared). The read, merge and apply run
 under the alert manager's lock, so two concurrent partial saves cannot revert
 each other in memory; the handler runs one save at a time and persists a
@@ -13252,6 +13330,14 @@ reach `alerts.json` in the order they were applied. A body that is not a JSON ob
 nothing. `TestUpdateAlertConfig_KeepsStoredValuesForUnsentKeys`
 and `TestUpdateAlertConfig_RejectsNonObjectBody` in
 `internal/api/alerting/alerts_test.go` prove the transport.
+
+`POST /api/alerts/backup-preview` requires `monitoring:read` and takes
+`backupDefaults` and `snapshotDefaults` objects. It returns `newAlerts`, the
+number of backup-age and snapshot-age alerts those defaults would raise at the
+next evaluation, using the same
+evaluation as the live check. It is read-only: no alert, suppression or pending
+state changes, and nothing is sent. Failure to read recovery data returns
+`503`, never a zero count.
 
 ### Alert intent and UDP availability transport
 
@@ -13859,7 +13945,30 @@ case honest against live 403s on `/api/config/nodes` and `/api/system/settings`.
 `monitoring:read`, matching the sibling `/api/runtime/branding` route. Its
 explicit `RuntimeDisplayResponse` whitelist contains only `theme`,
 `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`,
-`reduceProUpsellNoise`, and `pvePollingInterval`.
+`reduceProUpsellNoise`, `pvePollingInterval`, `awaitingFirstSystem`, and
+`addedPages`.
+
+`awaitingFirstSystem` is true only between a completed first-run setup and the
+first saved connection, availability check or reporting agent in the default
+organization. `internal/api/first_system.go` keeps that mark in
+`awaiting_first_system.json` and deletes it once there is something to monitor,
+so the answer never returns to true. Setup leaves no mark when API tokens or
+systems already exist. An install without the file is one already in use, and its
+shell does not change. `internal/api/first_system_test.go` pins this.
+
+`addedPages` is an object of optional pages, each true once somebody has added it.
+It is always present, and empty on an install that did not start simple, where every
+page shows. Setup writes it only while the `simpleStart` feature is available in the
+running build, so an install set up before that never loses a page. Only `patrol`
+and `summary` are accepted. `POST /api/system/settings/update` takes the same object
+and changes only the pages it names. `TestQuickSetupMarksANewInstall` and
+`TestAddedPagesChangeOneAtATime` pin this.
+
+An install whose login the deployment already set never runs quick setup, so the
+router starts it simple on its first start instead, with the same two values.
+Demo, sample-data and hosted installs are left out, and so is any data directory
+that was there before. `TestStartsWithoutSetup` pins this. No route or payload
+changes.
 
 Authenticated app bootstrap needs those values for every role. It must not read
 them from `GET /api/system/settings`, whose `RequireAdmin` plus `settings:read`
@@ -15503,14 +15612,31 @@ category and redaction boundary.
 ### Ephemeral Docker data persistence check in update readiness (21 November 2026)
 
 `GET /api/updates/plan` (`internal/api/updates.go` and
-`internal/api/update_readiness.go`) appends an optional `warning` readiness
-check (`id: "container-data-persistence"`) when `updates.IsDockerDataDirEphemeral`
-detects that a Docker container's data directory is not backed by a mounted
-volume or bind mount. Persistent Docker mounts, suppressed installs
-(`PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true`), and non-Docker deployments keep
-the existing four readiness checks unchanged.
+`internal/api/update_readiness.go`) appends an optional `blocked` readiness
+check (`id: "container-data-persistence"`) when `updates.DockerDataDirRisk`
+finds that the container data lives in its writable layer or on a
+memory mount. Persistent Docker mounts, suppressed installs
+(`PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true`), and non-Docker deployments
+keep their existing readiness checks.
 
-`TestBuildUpdateReadiness_WarnsOnEphemeralDockerDataDir` in
+For a retained writable layer, the warning explains how to preserve the
+container, copy its stopped data and verify it on the same version. Its
+details use the resolved data path. A configuration export alone cannot
+restore the agent registration and metric history. The blocked plan
+replaces deployment instructions with recovery steps. Tools outside
+Pulse can still replace the container. The Pro update check also
+withholds `dockerUpdate` commands for a known storage hazard.
+Manual server plans keep the current service running through download
+and signature verification. Retain the edition, architecture, installation
+and data paths. Automatic plans describe the installer's actual order.
+The readiness check also covers memory-backed Docker storage. The
+closest mount enclosing the configured path determines the warning.
+A tmpfs or ramfs directory can vanish at shutdown, so the first copy
+must be verified while that mount is still live.
+The manual update path also respects these blocks. Never advise a
+restart or refer to replacement commands that the plan has withheld.
+
+`TestBuildUpdateReadiness_BlocksEphemeralDockerReplacement` in
 `internal/api/update_readiness_test.go` and
 `internal/updates/ephemeral_data_test.go` verify this contract.
 
@@ -15655,6 +15781,8 @@ can still be edited, rotated, paused and deleted, so hiding the feature never
 silently stops monitoring. Verified by `availability_push_handlers_test.go`,
 `availability_handlers_test.go`, `route_inventory_test.go`,
 `AvailabilityTargetSlot.test.tsx`, and `npm run lint:feature-releases`.
+The editor sends `failureThreshold: 1` for a push check and `2` for any other
+method unless the user typed another number, matching the server's defaults.
 
 
 ### Live infrastructure topology API, CLI, and MCP capability (29 November 2026)
@@ -16003,6 +16131,14 @@ resource with an update schedule. Log entries gain the kind `skipped`.
 check on the machine itself failed. Proofs: `patrol_updates_test.go`,
 `patrol_rounds_test.go`.
 
+### Patrol says which backup problem is a failure (27 December 2026)
+
+An issue in `GET /api/ai/patrol/rounds` can carry `failed: true`: it was tried and did
+not work. Today only `backup` sets it. It is absent for a backup that is only old, and
+older servers never send it, so a client treats absence as able to wait. With several
+backup sources, a later good backup turns the failure into an entry of `noted`.
+Proof: `patrol_rounds_test.go`.
+
 ### No answer from the agent is said plainly (23 December 2026)
 
 An update that Patrol did not start because of `agent_preflight_unavailable` says
@@ -16248,7 +16384,14 @@ reports it. `status.gap` of `/api/ai/patrol/updates` covers it. Proof: `patrol_u
 
 An empty APT result has `status.local_lists` if Pulse cannot tell when those
 lists were refreshed. `status.check_missed` takes priority when a scheduled
-check could not confirm the count. Both fields are optional.
+check could not confirm the count. Both fields are optional. `status.local_lists`
+is left out when Patrol's own last run fetched the lists, and `status.reboot_required`
+also covers a container that its node's agent looks into.
+
+An action that could not refresh the package lists has the reason code
+`package_index_refresh_failed`, or `package_index_refresh_` followed by `dns_failed`,
+`unreachable`, `rejected`, `untrusted` or `disk_full`. An older agent sends only the
+first.
 
 ### A recovery session administers Pulse (25 December 2026)
 
@@ -16330,6 +16473,115 @@ names and types are unchanged. A saved address that contains the mask gets `400`
 `GET /api/admin/webhooks/audit` needs `settings:read` and `settings:write`.
 Proof: `internal/api/alerting/destination_masking_test.go`, `internal/api/audit_reporting_scope_test.go`.
 
+### An organisation's availability checks keep its address limits (26 December 2026)
+
+Requests and answers under `/api/availability-targets` are unchanged. A supplied
+`outboundPolicy` is ignored, and the saved value is never returned.
+Proof: `internal/api/availability_outbound_policy_test.go`.
+
+### A failed TrueNAS name lookup omits the server's resolver (26 December 2026)
+
+The connection test reports the name and the reason, without the address of the
+DNS server that Pulse's own machine uses.
+Proof: `internal/api/truenas_handlers_test.go`.
+
+### Slow agent downloads no longer hold a place (26 December 2026)
+
+When the server fetches an agent file from GitHub for another platform, at most two
+are in memory at once. Each moves to a private temporary file in the data folder as
+soon as it has been fetched, so a client that reads slowly or stops cannot make other
+downloads wait. At most six are stored at once. Beyond that, or if the file cannot be written, it is served from memory as before.
+Responses now state their length, and the five-minute limit is unchanged.
+Proof: `TestStalledDownloadsLeaveRoomForOtherReleaseAssets`,
+`TestReleaseAssetIsServedWithoutATemporaryFile` in `internal/api/unified_agent_more_test.go`.
+
+### Patrol messages and secret filter (26 December 2026)
+
+An address in a Patrol finding's title or resource name stays readable in alerts, but
+chat and mail programs no longer open or preview it. Slack is asked for no previews.
+The secret filter also masks `DB_PASS`-style keys, XML elements, indented key blocks,
+kubeconfig client keys, Slack and Discord webhook addresses, and passwords in JSON
+that is itself inside a JSON string.
+Proof: `pkg/secretredact/redact_test.go`,
+`internal/api/patrol_finding_notifications_test.go`, `internal/notifications/chat_text_test.go`.
+
+### Small protections (26 December 2026)
+
+- A client that stops halfway through sending a request body is disconnected after a
+  minute without data. Slow uploads that keep moving and long responses are not limited.
+- Once a host has a saved SSH key, a later scan never adds a key of another type. If none
+  of the scanned keys is the saved one, the connection is refused as a changed key.
+- An agent enrolment token sent over SSH is written to a new file that only root can read.
+- Alert messages link to Pulse only through its own public URL, never through an address
+  that a monitored system reported.
+- The log records the length of a chat message, not its text.
+- The hosted licence refresh reads at most 16 KiB before it checks anything.
+Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
+`TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
+`TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Live readers keep only the access their person still has (26 December 2026)
+
+- A live stream opened by a signed-in person applies its route's administrator rule again
+  while it is open. The log, update and Assistant command streams use the instance
+  administrator rule. Deployment streams use the organisation administrator rule with the
+  organisation's current roles. A granted answer is reused for at most 10 seconds.
+- A live reader that signed in with a username and password ends when the stored password
+  or administrator name changes. This covers event streams, the log stream and `/ws`.
+- The Patrol stream stays open for every signed-in person. It checks again before each
+  event that carries tool output and withholds that output once the permission is gone.
+- API tokens keep their own recheck, and proxy users keep the role their proxy sent.
+- `discovery_update` is the only live message about a network scan, and it carries only a
+  time. Scan results come from `/api/discover`, which needs an instance administrator.
+Proof: `internal/api/stream_sign_in_authority_test.go`,
+`internal/discovery/service_event_tenant_test.go`,
+`TestAutoRegistrationEventsStayWithRequestOrganization`,
+`TestMonitorDiscoveryEventsStayWithOwningOrganization`,
+`useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Install folder hand-over (26 December 2026)
+
+- `pin_install_folder` opens a folder inside the install folder once, refuses a link, and
+  refuses root's own unpacked release under another name. Root hands `bin` and `scripts`
+  over only through that opened folder, before it makes any folder of its own there, and
+  reads nothing from the unpacked release after the final hand-over.
+- `write_file_as_pulse` creates each agent file itself, so a link at that name stops the
+  copy even where the account cannot be switched.
+- Text sent to a model also has a password in a cut-off XML element, short names in nested
+  JSON, escaped `sig` values and URL passwords without a user name masked.
+Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
+`TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Copies that stay root (26 December 2026)
+
+- Without `setpriv` the installer still copies as root. Agent files never open a device or
+  pipe, and the script copy reads the folder that was checked, not whatever has its name.
+- A source build records its version through `write_file_as_pulse`, and a new `.env` is only
+  ever created, never written through a link.
+Proof: `TestAgentFileCopyNeverWritesThroughALink`,
+`TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
+### Hosted sign-in links and organization deletion (27 December 2026)
+
+A hosted sign-in link is used up by its signed nonce. `POST /api/admin/orgs/{id}/soft-delete`
+answers an API token with 403 `session_required`, as `DELETE /api/orgs/{id}` does.
+Proof: `TestHandleCloudHandoffRejectsReplay`, `TestOrgSoftDeleteRefusesAPITokens`.
+
 ### Pulse's own container waits for a person (26 December 2026)
 
 The Patrol action broker recognises the container this Pulse server runs in
@@ -16337,14 +16589,84 @@ The Patrol action broker recognises the container this Pulse server runs in
 stays and needs approval. Request and response fields are unchanged.
 Proof: `internal/api/patrol_action_broker_test.go`.
 
+### Agent connection limits follow the trusted client address (27 December 2026)
+
+- `/api/agent/ws` and `/api/agent/proxmox-proxy/ws` answer 429 when one client
+  address holds too many unregistered connections. A token with too many
+  registered connections from one address gets an unsuccessful `registered`
+  reply instead. `agent_websocket_client_limit_test.go` proves the router wiring.
+
 ### A lock follows a recreated container (26 December 2026)
 
 `patrolChangeLocks` reads and writes the existing resource operator state, so a recreated container
 keeps its remediation lock. Routes and fields are unchanged.
 Proof: `internal/api/patrol_updates_safety_test.go`.
 
+### Proxmox and SMTP saves record an outbound policy (27 December 2026)
+
+- Adding a Proxmox VE, Backup Server or Mail Gateway connection, or changing its
+  address or a cluster member's, records `ConnectionOutboundPolicyForContext` on it. `PUT
+  /api/notifications/email` and an organization administrator's import do the same.
+  An instance administrator who submits the address clears it. Removing
+  `proxyAgentId` counts as a new address, because Pulse connects to it directly from
+  then on. Saving email settings for an unchanged server that has no policy leaves it so.
+- The policy is never read from a request or returned in a response. Organization
+  tests, saved-connection tests, cluster refresh and `/api/connections/probe`
+  connect under it. `/api/auto-register` takes the policy of the organization it
+  registers into. Records saved without a policy behave as before.
+
 ### A started container must stay up (26 December 2026)
 
 A Docker start or restart whose agent reports `container keeps restarting` is verified as contradicted
 with reason `container_keeps_restarting`, even if the container reads as running between two crashes.
 Proof: `internal/api/docker_container_action_result_test.go`.
+
+### A stopped action answers with a conflict (27 December 2026)
+
+When changes are stopped, executing an approved action answers `409` with the existing emergency stop
+error code. Before, it answered `500`. Proof: `internal/api/action_stop_response_test.go`.
+
+### Patrol's introduction reads the rounds it already has (27 December 2026)
+
+`frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx` shows `PatrolIntroduction.tsx`
+at the top of **Overview**. It reads `enabled`, `completed_at` and `total` from the rounds the page
+already loads, to wait for the first round. It makes no request and changes no payload.
+Proof: `PatrolIntroduction.test.tsx`.
+
+### Updates name the backup to go back to (27 December 2026)
+
+`actionResourcePresentation` in `internal/api/actions.go` gains an optional `guestBackup` with an
+optional `lastAt`. It is set for `install_os_updates` on a Proxmox VM or LXC container, or on the one
+agent linked to it, until the updates start. Without `lastAt`, Pulse has not seen a backup. It is
+read-time display data, stays outside the plan identity and blocks nothing.
+Proof: `internal/api/actions_guest_backup_test.go`.
+
+### Objectives that wait for a model
+
+`GET` and the writes of `/api/ai/patrol/objectives` return the optional `needs_model: true` on an objective
+that Patrol can't watch by itself while no AI model is ready. It is absent otherwise and refused as input.
+`TestPatrolObjectivesHTTPSaysWhenAnObjectiveNeedsAModel` binds it.
+
+### Push check active usage count at schema v28 (26 December 2026)
+
+`TelemetryPingPreview` in `frontend-modern/src/api/settings.ts` and the telemetry
+preview endpoint gain the integer `availability_push_targets_active_30d` at
+schema version 28. It counts enabled push availability checks that received a
+ping (`up`, `start`, or `fail`) within the last 30 days, and stays `0` when none
+exist or the feature is held off. No new HTTP routes are added.
+Proof: `internal/telemetry/availability_push_test.go`,
+`pkg/server/telemetry_pulse_intelligence_test.go`,
+`pkg/server/telemetry_consent_test.go`,
+`frontend-modern/src/api/__tests__/settings.test.ts`,
+`frontend-modern/src/components/Settings/__tests__/useSystemSettingsState.test.ts`.
+
+### Event-timestamp AI cost export and patrol ResponseModel adapter (30 December 2026 — #7711)
+
+`HandleExportAICostHistory` (`GET /api/ai/cost/export`, JSON and CSV) in `internal/api/ai_handlers.go`
+prices each exported event with `cost.EstimateUsageUSDAt(..., e.Timestamp)` so historical exports
+preserve the tariff in effect when each event occurred and match `cost.Store.GetSummary` across
+scheduled tariff transitions without altering route paths, auth scopes, or export columns.
+`adaptPatrolTurnUsages` in `internal/api/chat_service_adapter.go` preserves `ResponseModel` when
+adapting `chat.TurnUsage` to `ai.PatrolTurnUsage`.
+Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
+`TestAdaptPatrolTurnUsagesPreservesResponseModel`.

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "c35c98e87c99f208938bc580daab953e3e64dc1f",
+  "verified_at": "2026-12-29T12:22:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableControls.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts",
+    "frontend-modern/src/features/alerts/AlertCooldownSection.tsx",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx",
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableControls.tsx": "fc4d61b054442da245a602752d0300353c8c2481a29da53875f89e277d657d4a",
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx": "acc35d237677d9692fc9fcf60ebdd5d5420259627382e422f204bbf5b2d3823d",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "eeb7623922fe1d502b198f9c94f089e04ec82c171124bb494fe542d2c5f7524a",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx": "7fe0ad029e47b1452a8d7ff858daf552896cfdcec80537f844369e4ad1da568a",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts": "193733a573974c64fab8fefc9d44b3434eaab450f8d2ed75649f6303e67c03fd",
+    "frontend-modern/src/features/alerts/AlertCooldownSection.tsx": "4b174290c12d3e65be4acc28d277a29db7f50bd122967826a939c76ca4189d44",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx": "fbc248596a8c4eeaca0325136623eb5171024ae328d7c6c322ade2312ad6999c",
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts": "44c62535353a656e3e004df0c58ea97cd37c10b0c9c82e7c97f10b1a03dc56ba"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Matched before/after production Vite builds (base c35c98e87c99f208938bc580daab953e3e64dc1f vs candidate) served locally in headless Chromium 141.0.7390.37 via pulse-worker-browser with identical light-theme API and WebSocket fixtures, 0 console errors, 0 page errors, and 0 px horizontal overflow at 1440x900 and 390x844.",
+    "Proxmox Virtualization Hosts (/alerts/thresholds/proxmox) with disableAllNodesOffline=true and cpu delay override 45s: before left pve-01 Offline button enabled (clicking added a spurious Custom override and unsaved banner) and silently clamped -5 delay into 0s on input/blur; after disables pve-01 Offline with title 'Offline alerts controlled globally', marks -5 invalid (aria-invalid=true, red border) without dirtying unsaved state, and restores 45 on blur across both desktop 1440x900 and mobile 390x844.",
+    "Delivery Schedule (/alerts/schedule) with saved boundary values (cooldown minutes=5, maxAlerts=1, escalation level 1 after=5, repeatEvery=5): entering 1 into Cooldown period and Escalation Level 1 After still clamps and displays the amber notices, but before raised a false 'You have unsaved changes' bar (covering the notice on mobile 390x844) while after keeps unsaved state clean across both desktop 1440x900 and mobile 390x844, and Discard clears all notices."
+  ],
+  "interactions": [
+    "Opened /alerts/thresholds/proxmox at 1440x900 and 390x844, expanded Virtualization Hosts, verified pve-01 Offline Alerts disabled state and tooltip, expanded Show alert delay settings, entered -5 in CPU % alert delay in seconds, inspected aria-invalid and unsaved-bar state, captured before/after screenshots, and blurred to confirm restoration to 45.",
+    "Opened /alerts/schedule at 1440x900 and 390x844, entered 1 in Cooldown period and Escalation Level 1 After (saved at min bound 5), verified amber adjustment notices and absence of false unsaved-changes bar, captured before/after screenshots, then toggled Quiet hours and clicked Discard to confirm notices cleared."
+  ]
+}

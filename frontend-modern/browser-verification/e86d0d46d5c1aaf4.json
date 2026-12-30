@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "aa222f0298aa13709da3709e29cc4b38be7859dc",
+  "verified_at": "2026-12-28T23:50:43Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/SoftwareUpdatesIntroduction.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetup.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/SoftwareUpdatesIntroduction.tsx": "431216787ffd975637e43fa24397f459a4e5899cec0455f1e1ff666b15c051bb",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetup.tsx": "55229bbf920f3e31b827e7a93fcc431c76839520df49aec73bb240bc77f32567"
+  },
+  "routes": [
+    "/software-updates",
+    "/software-updates?kiosk=1",
+    "/software-updates?kiosk=0",
+    "/standalone/updates",
+    "/docker/updates",
+    "/standalone/machines?q=Atlas",
+    "/docker/overview?q=edge-api"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Local Vite with synthetic reports in Chromium. Light desktop and intermediate layouts, dark touch phone. Inspected screenshots, accessibility trees and focus order.",
+    "First visit, dismissed and reloaded, kiosk and read-only. Mixed and single-kind inventories, loading, failed read and retry, empty inventory and no matches.",
+    "Security and restart filters, stale and unknown APT results, opted-out checks, conflicting source counts, missing reports and excluded images."
+  ],
+  "interactions": [
+    "Compared both original triggers with the remaining Setup guide. The two original dialogs had the same content. The mixed list now has 15 focus stops before the first machine instead of 16. On the phone the results still require scrolling.",
+    "Opened the default, filtered, Package setup and Image setup guides. Switched topics, expanded opt-in, revocation and data sharing instructions, scrolled, cycled focus and closed by Escape, close button and backdrop. Verified return focus and new reports while open.",
+    "Dismissed and reloaded the introduction, entered and left kiosk mode, and checked that restricted viewers retained help without installer links or install actions.",
+    "Filtered and searched, expanded all eight reported versions and returned to matches, checked two missing versions and both image digests. Followed both resource links and returned from each scoped Updates tab to the combined list. No changes were applied to any system."
+  ]
+}

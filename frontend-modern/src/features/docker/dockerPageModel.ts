@@ -28,6 +28,7 @@ import {
 } from '@/utils/resourceBadgePresentation';
 import { hasDockerRuntimeHostEvidence } from '@/utils/agentResources';
 import { hasFailedAttachedAvailabilityCheck } from '@/utils/availabilityProbePresentation';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 
 const DOCKER_HOST_TYPES = new Set<ResourceType>(['agent', 'docker-host']);
 const DOCKER_CONTAINER_TYPES = new Set<ResourceType>(['app-container']);
@@ -41,7 +42,7 @@ const DOCKER_SECRET_TYPES = new Set<ResourceType>(['docker-secret']);
 const DOCKER_CONFIG_TYPES = new Set<ResourceType>(['docker-config']);
 
 export type DockerPageTabId =
-  'overview' | 'applications' | 'images' | 'storage' | 'networks' | 'swarm';
+  'overview' | 'updates' | 'applications' | 'images' | 'storage' | 'networks' | 'swarm';
 
 type DockerTabSpec = {
   id: DockerPageTabId;
@@ -54,6 +55,7 @@ export const DOCKER_TAB_SPECS: readonly DockerTabSpec[] = [
   // runtime hosts plus primary container workloads; detailed supporting object
   // inventory belongs in the Images, Storage, Networks, and Swarm workflows.
   { id: 'overview', label: 'Overview', path: '/docker/overview' },
+  { id: 'updates', label: 'Updates', path: '/docker/updates' },
   { id: 'applications', label: 'Applications', path: '/docker/applications' },
   { id: 'images', label: 'Images', path: '/docker/images' },
   { id: 'storage', label: 'Storage', path: '/docker/storage' },
@@ -1320,6 +1322,8 @@ const hasDockerTabInventory = (
   switch (tab) {
     case 'overview':
       return true;
+    case 'updates':
+      return isFeatureAvailable('softwareUpdates');
     case 'applications':
       return model.containers.length > 0 || hasDockerTypeEvidence(typeCounts, 'app-container');
     case 'images':
@@ -1421,6 +1425,10 @@ function getDockerHostReclaimableBytes(host: Resource): number {
   );
 }
 
+// Docker reports -1 when it has not counted the containers using a volume.
+export const isDockerVolumeUseUnknown = (resource: Resource): boolean =>
+  resource.type === 'docker-volume' && (resource.docker?.refCount ?? 0) < 0;
+
 function isDockerStorageReclaimable(resource: Resource): boolean {
   if (resource.type === 'docker-volume') {
     return (resource.docker?.refCount ?? 0) <= 0;
@@ -1443,6 +1451,7 @@ export function filterDockerStorageResources(
   );
   if (filter === 'all') return matchingSearch;
   return matchingSearch.filter((resource) => {
+    if (isDockerVolumeUseUnknown(resource)) return false;
     const reclaimable = isDockerStorageReclaimable(resource);
     return filter === 'reclaimable' ? reclaimable : !reclaimable;
   });

@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "base_sha": "4cf482fde6ef8898aa3aff2ac304c16a239f9855",
+  "verified_at": "2026-12-27T20:00:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/api/settings.ts",
+    "frontend-modern/src/components/Settings/GeneralSettingsPanel.tsx",
+    "frontend-modern/src/components/shared/searchTipsPopoverModel.ts",
+    "frontend-modern/src/features/firstSystem/ExtrasSettingsCard.tsx",
+    "frontend-modern/src/features/firstSystem/NextAddition.tsx",
+    "frontend-modern/src/features/firstSystem/additionOffers.ts",
+    "frontend-modern/src/features/firstSystem/optionalPages.ts",
+    "frontend-modern/src/features/patrol/PatrolWatchMark.tsx",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx",
+    "frontend-modern/src/stores/patrolAvailability.ts",
+    "frontend-modern/src/stores/systemSettings.ts",
+    "frontend-modern/src/types/config.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/AppLayout.tsx": "1d83430e6bc63ad287c291d954468a7c6ceebf2db7f25de38322de4375d66680",
+    "frontend-modern/src/api/settings.ts": "cc74869f893eddc5a583f9bf3f9d6ef16184c8165a62ea8cd85d2acf539a2813",
+    "frontend-modern/src/components/Settings/GeneralSettingsPanel.tsx": "99b49b31fceeb3b0024f0a54280d2b8a585cf9e706643ccf52fc7e36b9b97372",
+    "frontend-modern/src/components/shared/searchTipsPopoverModel.ts": "e52f8ba2375c1bf5012b753cb7aa19b3063fae2096dd8959c6221f32175cd390",
+    "frontend-modern/src/features/firstSystem/ExtrasSettingsCard.tsx": "5262afe9fcc70ef2d9f889b6d5ffc1a56c7ae52ecba73f247ecc52310f2dc4bf",
+    "frontend-modern/src/features/firstSystem/NextAddition.tsx": "b55febcc1b2b094b8fe4bc465e094f2ca21109e98802ebfd909c863bd5d6b459",
+    "frontend-modern/src/features/firstSystem/additionOffers.ts": "678482cc290e62aff3217be1cec06e8efbc359a5b8f6d99590a18ab92a1b5e26",
+    "frontend-modern/src/features/firstSystem/optionalPages.ts": "d00dffa6a23dff55247c4e709142db2c00efbe106e4ffbb744d56b0f861534ff",
+    "frontend-modern/src/features/patrol/PatrolWatchMark.tsx": "a07e6ace09149d0c0cd01df79707769bf1c6e283fd4aaaaa0bf4448df6691575",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx": "ba40b7b27a96004dd6e4be9486ebc93821db0e4069feed7b6563f799b9a3ca8f",
+    "frontend-modern/src/stores/patrolAvailability.ts": "389e6e2e832db9751f39747912e3b1720f24104f9a122bf7d285ec3d8c4b1ec4",
+    "frontend-modern/src/stores/systemSettings.ts": "3853300865f526b05a3962a4f1e05a4088ca9cedbcf3f433f32c4ec2dc02362d",
+    "frontend-modern/src/types/config.ts": "81d333ae3adcd6adf4a8c7ded8397d682a3b53576e7317d9d2a8fc7dc42e761b"
+  },
+  "routes": [
+    "/start",
+    "/proxmox/overview",
+    "/docker/overview",
+    "/alerts/overview",
+    "/patrol",
+    "/settings/system-general"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 860
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Built app of this exact content as a development build with simpleStart on, on a fresh install set up through first-run setup and connected to a simulated Proxmox server. Settings in the dark theme, the rest in light. No page scrolled sideways and none logged a page error.",
+    "Before anything is added: the navigation holds Proxmox, Alerts and Settings, and one offer shows.",
+    "Docker with sample data and the offer showing, light and dark, on desktop and phone Chromium: no accessibility violations. software-updates, 101-summary and 83-product-trust-accessibility specs passed.",
+    "A packaged beta build, where simpleStart is off: setup leaves nothing out, and the server lists no optional pages.",
+    "With a failed disk and a degraded pool and nothing added, Alerts and Patrol both showed with a count, at desktop size.",
+    "Chromium emulation only. Simulated systems, no real ones."
+  ],
+  "interactions": [
+    "Opened alert setup from its offer, put it off, and moved the wait on to see the next extra offered.",
+    "Added Patrol from its offer on desktop and phone, which opened it and put it in the navigation.",
+    "Turned Summary and Patrol on with the keyboard and off with the pointer in Settings, General, and reloaded to see the choice kept."
+  ]
+}

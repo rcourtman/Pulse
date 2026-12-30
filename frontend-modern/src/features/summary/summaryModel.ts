@@ -17,10 +17,10 @@ import {
 import { patrolChecksOfFinding } from '@/features/patrol/patrolNeeds';
 import {
   groupPatrolRoundIssues,
-  isPressingPatrolCheck,
   namePatrolThings,
 } from '@/features/patrol/patrolRoundsPresentation';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
+import { parseStandaloneTimestampMs } from '@/features/standalone/standaloneStaleness';
 import { isCephType } from '@/features/storageBackups/storageDomain';
 import {
   describeStorageAlertHeadline,
@@ -78,6 +78,9 @@ export interface SummaryNeed {
   /** Already back under its alert level, and open only until it stays there. */
   easing?: boolean;
   sinceMs?: number;
+  /** A report time is not the start of an outage. */
+  lastSeenMs?: number;
+  source?: 'Patrol' | 'Health check';
   href: string;
 }
 
@@ -119,6 +122,7 @@ export interface SummaryGuest {
 }
 
 export interface SummaryHost extends SummaryGuest {
+  lastSeenMs?: number;
   /** What kind of host it is, such as "Proxmox". */
   platform: string;
   kind: MapPlatform;
@@ -154,7 +158,10 @@ interface SummaryUnread {
 }
 
 export interface SummaryModel {
+  backupGuests: ReadonlyMap<string, string>;
   needs: SummaryNeed[];
+  /** Backups that didn't fail but need a look, separate from routine maintenance. */
+  backupReview?: SummaryUpkeep;
   /** Nothing here is broken. It never raises the alarm and never sends one. */
   upkeep: SummaryUpkeep[];
   /** Containers left stopped, by id. They count as off, here and on the map. */
@@ -421,6 +428,22 @@ const mountedCephPools = (
 export function buildSummaryModel(input: SummaryInput): SummaryModel {
   const { resources, map, nowMs } = input;
   const byId = new Map(resources.map((resource) => [resource.id, resource] as const));
+  // Alert and Patrol names can predate a rename. Use the same current identity
+  // for the backup verdict and its issue, even when a different alert leads.
+  const backupGuests = new Map<string, string>();
+  const seen = new Map<string, string>();
+  for (const guest of resources) {
+    if (
+      guest.platformType !== 'proxmox-pve' ||
+      (guest.type !== 'vm' && guest.type !== 'system-container')
+    )
+      continue;
+    const name = resourceName(guest);
+    const previous = seen.get(name);
+    if (previous) backupGuests.set(previous, `${name} (${previous})`);
+    else seen.set(name, guest.id);
+    backupGuests.set(guest.id, previous ? `${name} (${guest.id})` : name);
+  }
   const activeAlerts = Object.fromEntries(input.alerts.map((alert) => [alert.id, alert] as const));
 
   const mapHosts = map.blocks.flatMap((block) =>
@@ -455,9 +478,9 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       : clusterOfPool.get(owner?.id ?? '') ||
         hostNames.get(owner?.parentId ?? '') ||
         nameOfHost(reported);
-  /** Only a host goes by its host's name: a guest can share its hostname. */
+  /** A reported name can be out of date or match a different host's hostname. */
   const subjectName = (owner: Resource | undefined, reported: string): string =>
-    !owner || hostNames.has(owner.id) ? nameOfHost(reported) : reported;
+    owner ? (hostNames.get(owner.id) ?? reported) : nameOfHost(reported);
 
   const ownerName = (resource: Resource): string | undefined => {
     const parent = resource.parentId ? byId.get(resource.parentId) : undefined;
@@ -619,6 +642,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       subject,
       ...(where && !alreadyNames(subject, where) ? { where } : {}),
       text: withoutSubject(clean(finding.title), reported),
+      source: 'Patrol',
       sinceMs: epoch(finding.detectedAt),
       href: PATROL_PATH,
     });
@@ -700,6 +724,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     add(resource.id, {
       tone,
       harm: isStorage(resource) ? AT_RISK : BROKEN,
+      source: 'Health check',
       subject: resourceName(resource),
       ...(where ? { where } : {}),
       text: withoutSubject(
@@ -730,13 +755,19 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     );
   };
   const upkeep: SummaryUpkeep[] = [];
+  let backupReview: SummaryUpkeep | undefined;
   const roundsOnce = input.rounds && {
     ...input.rounds,
     resources: (input.rounds.resources ?? []).filter((round) => !mounts.has(round.resource_id)),
   };
   for (const group of groupPatrolRoundIssues(roundsOnce, alreadySaid)) {
-    const things = group.issues.map(({ resourceId, name, check }): SummaryUpkeepThing => {
+    const things = group.issues.map(({ resourceId, name: reported, check }): SummaryUpkeepThing => {
       const resource = byId.get(resourceId);
+      const name =
+        backupGuests.get(resourceId) ??
+        (!resource && group.id === 'backup'
+          ? `${resourceId} (last reported as ${reported})`
+          : reported);
       const where = resource && placeOf(resource, ownerName(resource) ?? '');
       return {
         id: resourceId,
@@ -746,7 +777,15 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
         href: hrefFor(resource),
       };
     });
-    if (!isPressingPatrolCheck(group.id)) {
+    if (!group.pressing && group.id === 'backup') {
+      backupReview = {
+        id: group.id,
+        text: `Review backups for ${plural(things.length, 'system', 'systems')}`,
+        things,
+      };
+      continue;
+    }
+    if (!group.pressing) {
       upkeep.push({ id: group.id, text: group.title, things });
       continue;
     }
@@ -754,7 +793,8 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     for (const { id, name, where, text, href } of things) {
       add(id, {
         tone: 'warning',
-        harm: group.id === 'disk' ? FILLING : BROKEN,
+        source: 'Patrol',
+        harm: group.id === 'disk' ? FILLING : group.id === 'backup' ? AT_RISK : BROKEN,
         subject: name,
         ...(where ? { where } : {}),
         text: withoutSubject(text.replace(/^It /, `${name} `), name),
@@ -787,12 +827,20 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     Number(a.easing ?? false) - Number(b.easing ?? false) ||
     a.harm - b.harm ||
     (b.sinceMs ?? 0) - (a.sinceMs ?? 0);
+  const lastSeen = (id: string) => {
+    const resource = byId.get(id);
+    if (resource?.status !== 'offline') return undefined;
+    const seen = parseStandaloneTimestampMs(resource.lastSeen);
+    return seen && seen <= nowMs ? seen : undefined;
+  };
   const needs: SummaryNeed[] = [...problems].map(([id, list]) => {
     const [{ kind, ...first }, ...rest] = list.sort(byUrgency);
     const more = rest.filter((problem) => !kind || problem.kind !== kind);
     return {
       id,
       ...first,
+      subject: backupGuests.get(id) ?? first.subject,
+      lastSeenMs: lastSeen(id),
       ...(list.some((problem) => problem.alerted) ? { alerted: true } : {}),
       others: [...new Set(more.map((problem) => problem.text))].filter(
         (text) => text !== first.text,
@@ -931,6 +979,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       ...readings(host.id, hostOff, host),
       platform,
       kind: host.platform,
+      lastSeenMs: lastSeen(host.id),
       temperatureC: hostOff ? undefined : host.temperatureC,
       href: hrefFor(byId.get(host.id)),
       guests,
@@ -1071,7 +1120,12 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
 
   const { rounds } = input;
   return {
+    backupGuests,
     needs: needs.map(withoutOnlyHost),
+    backupReview: backupReview && {
+      ...backupReview,
+      things: backupReview.things.map(withoutOnlyHost),
+    },
     upkeep: upkeep.map((job) => ({ ...job, things: job.things.map(withoutOnlyHost) })),
     resting,
     ...(rounds?.enabled && rounds.completed_at && rounds.total > 0
@@ -1091,6 +1145,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
 }
 
 export const EMPTY_SUMMARY: SummaryModel = {
+  backupGuests: new Map(),
   needs: [],
   upkeep: [],
   resting: [],
@@ -1109,16 +1164,26 @@ export const EMPTY_SUMMARY: SummaryModel = {
 export function summaryHeadline(
   model: SummaryModel,
   alerts: ActiveAlertsHydrationStatus = 'ready',
+  backupNotice?: string,
 ): string {
   if (model.samplesExpired) return 'These readings are out of date';
   // Without the alerts, an all-clear or a count would only be a guess.
   if (alerts === 'pending') return 'Reading your alerts...';
   if (model.needs.length === 0) {
     if (alerts === 'unavailable') return 'Pulse could not read your alerts';
+    if (model.backupReview) return 'Backups need attention';
+    if (backupNotice) return backupNotice;
     const nothing = model.upkeep.length > 0 ? 'Nothing urgent needs you' : 'Nothing needs you';
     return model.unread.length > 0 ? `${nothing} in what Pulse can read` : nothing;
   }
-  return model.needs.length === 1 ? '1 thing needs you' : `${model.needs.length} things need you`;
+  const critical = model.needs.filter((need) => need.tone === 'critical').length;
+  const warnings = model.needs.length - critical;
+  return [
+    critical && plural(critical, 'critical issue', 'critical issues'),
+    warnings && plural(warnings, 'warning', 'warnings'),
+  ]
+    .filter(Boolean)
+    .join(' and ');
 }
 
 /** Where alerts go, in a few words, or null while Pulse has not said. */

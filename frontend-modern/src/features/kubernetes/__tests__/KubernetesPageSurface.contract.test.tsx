@@ -248,7 +248,7 @@ describe('KubernetesPageSurface contract', () => {
     ]);
     renderSurface();
 
-    const warning = () => screen.queryByText('Some Kubernetes readings are stale');
+    const warning = () => screen.queryByText('Some Kubernetes readings are stale.');
     const signals = screen.getByTestId('alerts-table');
     expect(warning()).toBeNull();
     expect(signals).toHaveAttribute('data-rows', '1');
@@ -277,7 +277,7 @@ describe('KubernetesPageSurface contract', () => {
       }),
     ]);
     renderSurface();
-    expect(screen.queryByText('Some Kubernetes readings are stale')).toBeNull();
+    expect(screen.queryByText('Some Kubernetes readings are stale.')).toBeNull();
   });
 
   it.each([
@@ -301,7 +301,7 @@ describe('KubernetesPageSurface contract', () => {
       ]);
       renderSurface();
 
-      const warning = () => screen.queryByText('Some Kubernetes readings are stale');
+      const warning = () => screen.queryByText('Some Kubernetes readings are stale.');
       const table = screen.getByTestId(tableTestId);
       expect(warning()).toBeNull();
       expect(table).toHaveAttribute('data-rows', '1');
@@ -343,7 +343,7 @@ describe('KubernetesPageSurface contract', () => {
       }),
     ]);
     renderSurface();
-    expect(screen.queryByText('Some Kubernetes readings are stale')).toBeNull();
+    expect(screen.queryByText('Some Kubernetes readings are stale.')).toBeNull();
   });
 
   it('shows and clears the degraded collection banner when Kubernetes sources report collection errors', () => {
@@ -411,8 +411,8 @@ describe('KubernetesPageSurface contract', () => {
       renderSurface();
 
       const banner = () => screen.queryByTestId('kubernetes-stale-readings-banner');
-      const staleHeading = 'Some Kubernetes readings are stale';
-      const degradedHeading = 'Some Kubernetes collection sources are degraded';
+      const staleHeading = 'Some Kubernetes readings are stale.';
+      const degradedHeading = 'Some Kubernetes collection sources are degraded.';
       expect(banner()).toHaveTextContent(staleHeading);
       expect(banner()).toHaveTextContent(degradedHeading);
       expect(banner()).toHaveTextContent('Last Kubernetes reading: west 1 hour ago.');
@@ -744,7 +744,7 @@ describe('KubernetesPageSurface contract', () => {
     renderSurface();
 
     const notice = screen.getByTestId('platform-outdated-agent-notice');
-    expect(notice).toHaveTextContent('k8s-node-1 runs an older Pulse agent (v5.1.34), so');
+    expect(notice).toHaveTextContent('k8s-node-1 runs an older Pulse agent (v5.1.34).');
     expect(notice).toHaveTextContent('Kubernetes nodes, workloads, services, storage');
     expect(screen.getByRole('link', { name: 'Open agent upgrade commands' })).toHaveAttribute(
       'href',
@@ -787,8 +787,8 @@ describe('KubernetesPageSurface contract', () => {
     renderSurface();
 
     const notice = screen.getByTestId('platform-outdated-agent-notice');
-    expect(notice).toHaveTextContent('worker-1 runs an older Pulse agent (v5.1.34), so');
-    expect(notice).toHaveTextContent('for this node');
+    expect(notice).toHaveTextContent('worker-1 runs an older Pulse agent (v5.1.34).');
+    expect(notice).toHaveTextContent('Missing until this node is updated');
     expect(notice).toHaveTextContent('Kubernetes nodes, workloads, services, storage');
     expect(screen.getByRole('link', { name: 'Open agent upgrade commands' })).toHaveAttribute(
       'href',

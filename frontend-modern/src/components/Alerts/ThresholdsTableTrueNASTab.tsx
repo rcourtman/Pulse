@@ -94,7 +94,6 @@ export function ThresholdsTableTrueNASTab(props: ThresholdsTableSectionProps) {
         defaults={trueNASDefaults()}
         factoryDefaults={props.tableProps.factoryTrueNASDefaults}
         setGlobalDefaults={props.tableProps.setTrueNASDefaults}
-        onResetDefaults={props.tableProps.resetTrueNASDefaults}
       />
       <ThresholdsTableResourceSection
         {...props}
@@ -110,7 +109,6 @@ export function ThresholdsTableTrueNASTab(props: ThresholdsTableSectionProps) {
         defaults={trueNASStorageDefaults()}
         factoryDefaults={storageFactoryDefaults()}
         setGlobalDefaults={setStorageDefaults}
-        onResetDefaults={props.tableProps.resetTrueNASDefaults}
       />
       <ThresholdsTableResourceSection
         {...props}
@@ -126,7 +124,6 @@ export function ThresholdsTableTrueNASTab(props: ThresholdsTableSectionProps) {
         defaults={trueNASStorageDefaults()}
         factoryDefaults={storageFactoryDefaults()}
         setGlobalDefaults={setStorageDefaults}
-        onResetDefaults={props.tableProps.resetTrueNASDefaults}
       />
       <ThresholdsTableResourceSection
         {...props}
@@ -146,7 +143,6 @@ export function ThresholdsTableTrueNASTab(props: ThresholdsTableSectionProps) {
         note="Unless set here, each disk alerts at Disk temperature by type, set under Agents."
         factoryDefaults={props.tableProps.factoryTrueNASDiskDefaults}
         setGlobalDefaults={props.tableProps.setTrueNASDiskDefaults}
-        onResetDefaults={props.tableProps.resetTrueNASDiskDefaults}
       />
     </>
   );

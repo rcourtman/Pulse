@@ -464,6 +464,30 @@ func TestProviderRecords_ProjectCanonicalVMwareResources(t *testing.T) {
 	}
 }
 
+func TestInventoryMetricsPreservePartialSamples(t *testing.T) {
+	in := &InventoryMetrics{
+		NetInBytesPerSecond: float64Ptr(0),
+		MemoryPercent:       float64Ptr(25),
+		MemoryUsedBytes:     int64Ptr(64),
+		DiskTotalBytes:      int64Ptr(1024),
+	}
+	got := inventoryMetricsResourceMetrics(in)
+	if got == nil || got.NetIn == nil || got.NetOut != nil {
+		t.Fatalf("expected a measured receive rate and no transmit rate, got %+v", got)
+	}
+	if rate := got.NetIn; rate.Value != 0 || rate.Unit != "bytes/s" || rate.Source != unifiedresources.SourceVMware {
+		t.Fatalf("zero receive rate = %+v", rate)
+	}
+
+	*in.MemoryUsedBytes, *in.DiskTotalBytes = 0, 0
+	if m := got.Memory; m == nil || m.Used == nil || *m.Used != 64 || m.Total != nil {
+		t.Fatalf("partial memory sample = %+v", m)
+	}
+	if d := got.Disk; d == nil || d.Total == nil || *d.Total != 1024 || d.Used != nil {
+		t.Fatalf("partial guest disk sample = %+v", d)
+	}
+}
+
 func TestProviderActivityChanges_ProjectCanonicalTimelineEntries(t *testing.T) {
 	previous := IsFeatureEnabled()
 	SetFeatureEnabled(true)

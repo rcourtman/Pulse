@@ -85,6 +85,10 @@ type Config struct {
 	DiskInclude                []string // Devices or mount points to opt into monitoring despite automatic filtering
 	LogLevel                   zerolog.Level
 	Logger                     *zerolog.Logger
+	// OnPrimaryReportAccepted is called each time a newly collected report is
+	// accepted by the authoritative destination. Buffered reports and observers
+	// do not count.
+	OnPrimaryReportAccepted func()
 	// HelperInventory is the optional closed, summary-only fallback used when
 	// this process cannot access a container runtime socket directly.
 	HelperInventory ContainerInventory
@@ -648,10 +652,6 @@ func normalizeTargets(raw []TargetConfig) ([]TargetConfig, error) {
 		return nil, fmt.Errorf("exactly one authoritative Pulse target is required (got %d)", authoritativeCount)
 	}
 	return normalized, nil
-}
-
-func normalizeTargetURL(raw string) (string, error) {
-	return normalizeTargetURLWithPolicy(raw, true, false)
 }
 
 func normalizeTargetURLWithPolicy(raw string, authoritative bool, allowPlaintext bool) (string, error) {
@@ -1265,6 +1265,9 @@ func (a *Agent) deliverReport(ctx context.Context, report agentsdocker.Report) e
 			continue
 		}
 		agenttarget.MarkDelivery("docker", target.Name, targetRole(target), true)
+		if target.Authoritative && a.cfg.OnPrimaryReportAccepted != nil {
+			a.cfg.OnPrimaryReportAccepted()
+		}
 		a.flushTargetBuffer(ctx, target)
 	}
 	return nil
@@ -1897,10 +1900,6 @@ func (a *Agent) collectManualUpdateCheck(ctx context.Context) (agentsdocker.Repo
 		return a.manualCheckCollect(ctx)
 	}
 	return a.collectOnceWithReport(ctx)
-}
-
-func summarizeManualUpdateCheck(report agentsdocker.Report) string {
-	return summarizeManualUpdateCheckWithDeferred(report, 0)
 }
 
 // summarizeManualUpdateCheckWithDeferred reports registry lookups the cycle's

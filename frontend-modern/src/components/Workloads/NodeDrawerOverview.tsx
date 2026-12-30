@@ -31,7 +31,7 @@ import { NativeSensorChipRows } from '@/components/shared/cards/TemperaturesCard
 import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
 import { formatBytes, formatRelativeTime, normalizeDiskArray } from '@/utils/format';
-import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
+import type { DiskThresholdsResolver, MetricDisplayThresholds } from '@/utils/metricThresholds';
 import { getMemoryObservationPresentation } from '@/utils/memoryObservation';
 import { getProxmoxUpdateEvidencePresentation } from '@/utils/proxmoxUpdateEvidence';
 import { formatTemperature, getTemperatureTextClass } from '@/utils/temperature';
@@ -69,6 +69,7 @@ interface NodeDrawerOverviewProps {
   node: Node;
   lastKnown?: boolean;
   disks?: Disk[];
+  diskThresholds?: DiskThresholdsResolver;
   temperatureThresholds?: MetricDisplayThresholds | null;
   alerts?: Alert[];
   historyTarget?: GuestDrawerHistoryTarget | null;
@@ -421,7 +422,7 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
   const perDiskItems = () => {
     const disks = normalizeDiskArray(props.disks) ?? [];
     if (disks.length < 2) return [];
-    return buildDrawerDiskListItems(disks);
+    return buildDrawerDiskListItems(disks, props.diskThresholds);
   };
 
   const thermalRows = () =>

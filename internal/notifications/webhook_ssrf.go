@@ -73,10 +73,10 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 	}
 
 	// Block localhost and loopback addresses (SSRF protection) unless allowlisted
-	if host == "localhost" || host == "127.0.0.1" || host == "::1" || strings.HasPrefix(host, "127.") {
-		// Check if localhost is in the allowlist
-		localhostIP := net.ParseIP("127.0.0.1")
-		if !n.isIPInAllowlist(localhostIP) {
+	if ip := net.ParseIP(host); (ip != nil && ip.IsLoopback()) || host == "localhost" {
+		allowed := (ip != nil && n.isIPInAllowlist(ip)) ||
+			(ip == nil && (n.isIPInAllowlist(net.IPv4(127, 0, 0, 1)) || n.isIPInAllowlist(net.IPv6loopback)))
+		if !allowed {
 			return FailfWithClass(NotificationFailureConfiguration, "webhook URLs pointing to localhost are not allowed for security reasons")
 		}
 		log.Debug().
@@ -169,11 +169,10 @@ func isPrivateIP(ip net.IP) bool {
 	return false
 }
 
-// isPrivateIPLiteral checks the address exactly as given against the private
-// and special-use ranges.
-func isPrivateIPLiteral(ip net.IP) bool {
-	// Private and special-use ranges that should not be reachable via webhooks.
-	privateRanges := []string{
+// privateWebhookIPNets lists private and special-use ranges that must not be
+// reachable via webhooks unless explicitly allowlisted, parsed once at init.
+var privateWebhookIPNets = func() []*net.IPNet {
+	cidrs := []string{
 		"10.0.0.0/8",      // RFC1918
 		"172.16.0.0/12",   // RFC1918
 		"192.168.0.0/16",  // RFC1918
@@ -191,12 +190,19 @@ func isPrivateIPLiteral(ip net.IP) bool {
 		"fe80::/10",       // IPv6 link-local
 		"fc00::/7",        // IPv6 unique local
 	}
-
-	for _, cidr := range privateRanges {
-		_, ipnet, err := net.ParseCIDR(cidr)
-		if err != nil {
-			continue
+	nets := make([]*net.IPNet, 0, len(cidrs))
+	for _, cidr := range cidrs {
+		if _, ipnet, err := net.ParseCIDR(cidr); err == nil {
+			nets = append(nets, ipnet)
 		}
+	}
+	return nets
+}()
+
+// isPrivateIPLiteral checks the address exactly as given against the private
+// and special-use ranges.
+func isPrivateIPLiteral(ip net.IP) bool {
+	for _, ipnet := range privateWebhookIPNets {
 		if ipnet.Contains(ip) {
 			return true
 		}
@@ -273,6 +279,15 @@ func (n *NotificationManager) ApplyAllowedPrivateCIDRs(cidrsString string, nets 
 	n.allowedPrivateMu.Lock()
 	n.allowedPrivateNets = nets
 	n.allowedPrivateMu.Unlock()
+
+	// Drop idle keep-alive sockets so removing a private CIDR takes effect
+	// immediately instead of letting pooled connections outlive the allowlist.
+	n.mu.RLock()
+	client := n.webhookClient
+	n.mu.RUnlock()
+	if client != nil {
+		client.CloseIdleConnections()
+	}
 
 	if len(nets) == 0 {
 		log.Info().Msg("webhook private IP allowlist cleared - all private IPs blocked")

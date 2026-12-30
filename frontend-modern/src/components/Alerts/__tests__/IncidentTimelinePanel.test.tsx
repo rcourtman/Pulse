@@ -86,9 +86,57 @@ describe('IncidentTimelinePanel', () => {
     );
     expect(retryButton).not.toHaveClass('text-primary');
 
+    retryButton.focus();
+    setState({ loading: true, error: true, timeline: undefined });
+    expect(retryButton).toHaveFocus();
+    expect(retryButton).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    setState({ loading: false, error: false, timeline: makeTimeline() });
+    expect(screen.getByRole('button', { name: 'Refresh timeline' })).toBe(retryButton);
+    expect(retryButton).toHaveFocus();
+
     setState({ loading: false, error: false, timeline: undefined });
 
     expect(screen.getByRole('status')).toHaveTextContent('No incident timeline available.');
+    expect(screen.getByRole('button', { name: 'Refresh timeline' })).toBeVisible();
+  });
+
+  it('offers an operable Refresh action when no incident timeline has been recorded yet', () => {
+    const [filters, setFilters] = createSignal(new Set(['command']));
+    const [loading, setLoading] = createSignal(false);
+    const [timeline, setTimeline] = createSignal<Incident | null>(null);
+    const onRetry = vi.fn(() => setLoading(true));
+
+    render(() => (
+      <IncidentTimelinePanel
+        loading={loading}
+        error={() => false}
+        timeline={timeline}
+        filters={filters}
+        setFilters={setFilters}
+        filterVariant="panel"
+        eventCardVariant="alt"
+        noteDraft={() => ''}
+        onNoteDraftChange={vi.fn()}
+        noteSaving={() => false}
+        onSaveNote={vi.fn()}
+        onRetry={onRetry}
+      />
+    ));
+
+    expect(screen.getByRole('status')).toHaveTextContent('No incident timeline available.');
+    const refresh = screen.getByRole('button', { name: 'Refresh timeline' });
+    refresh.focus();
+    fireEvent.click(refresh);
+    expect(onRetry).toHaveBeenCalledOnce();
+    expect(refresh).toHaveFocus();
+    expect(refresh).toHaveAttribute('aria-disabled', 'true');
+    expect(refresh).toHaveAttribute('aria-busy', 'true');
+
+    setTimeline(makeTimeline());
+    setLoading(false);
+    expect(screen.getByText('Command executed')).toBeVisible();
   });
 
   it('keeps failure recovery operable and out of implicit form submission', () => {
@@ -196,13 +244,16 @@ describe('IncidentTimelinePanel', () => {
     expect(screen.getByText('unknown')).toBeInTheDocument();
     expect(screen.queryByText(/^opened /)).not.toBeInTheDocument();
   });
-  it('keeps refresh failure and retry visible alongside saved evidence', () => {
+  it('uses one focused action to retry a refresh while earlier events stay visible', () => {
     const [filters, setFilters] = createSignal(new Set(['command']));
+    const [loading, setLoading] = createSignal(false);
+    const [error, setError] = createSignal(false);
+    const read = vi.fn(() => setLoading(true));
     render(() => (
       <IncidentTimelinePanel
         timeline={() => makeTimeline()}
-        loading={() => false}
-        error={() => true}
+        loading={loading}
+        error={error}
         filters={filters}
         setFilters={setFilters}
         filterVariant="compact"
@@ -211,12 +262,34 @@ describe('IncidentTimelinePanel', () => {
         onNoteDraftChange={() => undefined}
         noteSaving={() => false}
         onSaveNote={() => undefined}
-        onRetry={() => undefined}
+        onRetry={read}
       />
     ));
+
+    const refresh = screen.getByRole('button', { name: 'Refresh timeline' });
+    refresh.focus();
+    fireEvent.click(refresh);
+    setError(true);
+    setLoading(false);
     expect(screen.getByRole('alert')).toHaveTextContent('Failed to load timeline.');
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Refresh timeline' })).toBeNull();
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    expect(retry).toBe(refresh);
+    expect(retry).toHaveFocus();
+
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText('Command executed')).toBeInTheDocument();
+
+    setError(false);
+    setLoading(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Refresh timeline' })).toBe(refresh);
+    expect(refresh).toHaveAttribute('aria-disabled', 'false');
+    expect(refresh).toHaveFocus();
   });
 
   it('omits Go zero-time closedAt timestamps instead of rendering year 1', () => {
@@ -289,7 +362,7 @@ describe('IncidentTimelinePanel', () => {
     expect(onRetry).toHaveBeenCalledOnce();
 
     setLoading(true);
-    expect(refreshButton).toBeDisabled();
+    expect(refreshButton).toHaveAttribute('aria-disabled', 'true');
     expect(refreshButton).toHaveAttribute('aria-busy', 'true');
     expect(refreshButton).toHaveTextContent('Refreshing...');
     expect(screen.getByText('Command executed')).toBeInTheDocument();
@@ -322,7 +395,7 @@ describe('IncidentTimelinePanel', () => {
         />
       ));
 
-      expect(screen.getByText('bestaetigt')).toBeInTheDocument();
+      expect(screen.getByText('bestätigt')).toBeInTheDocument();
       expect(screen.queryByText(/^acknowledged$/)).not.toBeInTheDocument();
       expect(screen.queryByText(/^open$/)).not.toBeInTheDocument();
     } finally {

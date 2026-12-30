@@ -311,6 +311,10 @@ func buildAgentFleetSubjects(state models.StateSnapshot) []agentFleetSubject {
 		return subject
 	}
 
+	// A single installation can present an explicit agent ID to both
+	// collectors while Pulse retains the host's enrolled ID. Only a unique
+	// report can connect those rows. Direct matches always take precedence.
+	reported := make(map[string]*agentFleetSubject)
 	for i := range state.Hosts {
 		host := state.Hosts[i]
 		if strings.TrimSpace(host.ID) == "" {
@@ -318,6 +322,13 @@ func buildAgentFleetSubjects(state models.StateSnapshot) []agentFleetSubject {
 		}
 		subject := getOrCreate(host.ID)
 		subject.host = &host
+		if id := host.AgentReportedID; id != "" && id != host.ID {
+			if _, seen := reported[id]; seen {
+				reported[id] = nil
+			} else {
+				reported[id] = subject
+			}
+		}
 		subject.types["host"] = struct{}{}
 		subject.agentID = firstNonEmpty(subject.agentID, host.ID)
 		subject.name = firstNonEmpty(host.DisplayName, host.Hostname, host.ID)
@@ -330,9 +341,34 @@ func buildAgentFleetSubjects(state models.StateSnapshot) []agentFleetSubject {
 	}
 
 	for i := range state.DockerHosts {
+		docker := &state.DockerHosts[i]
+		if direct := subjectsByID[docker.ID]; direct != nil && !docker.Hidden {
+			delete(reported, direct.host.AgentReportedID)
+		}
+	}
+	aliasMatches := make(map[*agentFleetSubject]int)
+	for i := range state.DockerHosts {
+		docker := &state.DockerHosts[i]
+		if strings.TrimSpace(docker.ID) == "" || docker.Hidden || subjectsByID[docker.ID] != nil {
+			continue
+		}
+		if owner := aliasOwnerForDocker(reported, docker); owner != nil {
+			aliasMatches[owner]++
+		}
+	}
+	for i := range state.DockerHosts {
 		docker := state.DockerHosts[i]
 		if strings.TrimSpace(docker.ID) == "" || docker.Hidden {
 			continue
+		}
+		if subjectsByID[docker.ID] == nil {
+			if owner := aliasOwnerForDocker(reported, &docker); owner != nil && aliasMatches[owner] == 1 {
+				// The host owns enrollment, version, liveness and update state.
+				// Leave the Docker record and its separate control ID intact.
+				owner.docker = &docker
+				owner.types["docker"] = struct{}{}
+				continue
+			}
 		}
 		subject := getOrCreate(docker.ID)
 		subject.docker = &docker
@@ -340,7 +376,7 @@ func buildAgentFleetSubjects(state models.StateSnapshot) []agentFleetSubject {
 		subject.agentID = firstNonEmpty(subject.agentID, docker.AgentID, docker.ID)
 		subject.name = firstNonEmpty(docker.CustomDisplayName, docker.DisplayName, docker.Hostname, docker.ID, subject.name)
 		subject.hostname = firstNonEmpty(docker.Hostname, subject.hostname)
-		subject.rawStatus = firstNonEmpty(docker.Status, subject.rawStatus)
+		subject.rawStatus = firstNonEmpty(subject.rawStatus, docker.Status)
 		subject.lastSeen = newestTime(subject.lastSeen, docker.LastSeen)
 		subject.intervalSeconds = maxInt(subject.intervalSeconds, docker.IntervalSeconds)
 		subject.version = firstNonEmpty(subject.version, docker.AgentVersion, docker.DockerVersion)
@@ -485,7 +521,7 @@ func diagnoseAgentFleetSubject(
 		return result
 	}
 
-	result.Reasons = append(result.Reasons, diagnoseAgentConnectivity(subject, now)...)
+	result.Reasons = append(result.Reasons, diagnoseAgentConnectivity(subject, state, now)...)
 	result.Reasons = append(result.Reasons, diagnoseAgentCredential(subject, tokenInventory, now)...)
 	result.Reasons = append(result.Reasons, diagnoseAgentVersion(subject, serverVersion)...)
 	result.Reasons = append(result.Reasons, diagnoseAgentUpdate(subject, serverVersion)...)
@@ -742,47 +778,158 @@ func diagnoseDuplicateHostAgentInstallation(subject agentFleetSubject, identity 
 	return nil
 }
 
-func diagnoseAgentConnectivity(subject agentFleetSubject, now time.Time) []AgentFleetDiagnosticReason {
+func diagnoseAgentConnectivity(subject agentFleetSubject, state models.StateSnapshot, now time.Time) []AgentFleetDiagnosticReason {
 	if subject.kubernetes == nil && subject.host == nil && subject.docker == nil {
 		return nil
 	}
 
+	if subject.host == nil {
+		if subject.docker != nil && dockerHostAwaitingHandover(*subject.docker, state.DockerHosts, now) {
+			return nil
+		}
+		return diagnoseStreamConnectivity(subject.lastSeen, subject.intervalSeconds, subject.rawStatus, now, "", "")
+	}
+
 	reasons := []AgentFleetDiagnosticReason{}
-	interval := subject.intervalSeconds
+	if !agentModuleDisabled(subject, "host", subject.host.LastSeen) {
+		reasons = append(reasons, diagnoseStreamConnectivity(
+			subject.host.LastSeen,
+			subject.host.IntervalSeconds,
+			subject.host.Status,
+			now,
+			"",
+			"",
+		)...)
+	}
+
+	if subject.docker != nil &&
+		!agentModuleDisabled(subject, "docker", subject.docker.LastSeen) &&
+		!dockerHostAwaitingHandover(*subject.docker, state.DockerHosts, now) {
+		for _, reason := range diagnoseStreamConnectivity(
+			subject.docker.LastSeen,
+			subject.docker.IntervalSeconds,
+			subject.docker.Status,
+			now,
+			"docker",
+			subject.docker.ID,
+		) {
+			if (reason.Code == "agent_disconnected" || reason.Code == "agent_never_reported") &&
+				diagnosticHasAnyReason(reasons, "agent_disconnected", "agent_never_reported") {
+				continue
+			}
+			if diagnosticHasAnyReason(reasons, reason.Code) {
+				continue
+			}
+			reasons = append(reasons, reason)
+		}
+	}
+
+	return reasons
+}
+
+func diagnoseStreamConnectivity(
+	lastSeen time.Time,
+	intervalSeconds int,
+	rawStatus string,
+	now time.Time,
+	stream string,
+	streamID string,
+) []AgentFleetDiagnosticReason {
+	reasons := []AgentFleetDiagnosticReason{}
+	interval := intervalSeconds
 	if interval <= 0 {
 		interval = 30
 	}
 
-	staleThreshold := fleethealth.AgentStaleThreshold(subject.intervalSeconds)
-	switch fleethealth.DeriveAgentLiveness(subject.lastSeen, now, subject.intervalSeconds) {
+	streamEvidence := func(extra ...string) []string {
+		evidence := make([]string, 0, len(extra)+2)
+		if stream != "" {
+			evidence = append(evidence, "Telemetry stream: "+stream)
+		}
+		if stream == "docker" && strings.TrimSpace(streamID) != "" {
+			evidence = append(evidence, "Docker host ID: "+strings.TrimSpace(streamID))
+		}
+		evidence = append(evidence, extra...)
+		return evidence
+	}
+
+	staleThreshold := fleethealth.AgentStaleThreshold(intervalSeconds)
+	switch fleethealth.DeriveAgentLiveness(lastSeen, now, intervalSeconds) {
 	case fleethealth.AgentLivenessPending:
+		message := "This agent has no last-seen timestamp, so Pulse cannot confirm it is reporting."
+		if stream == "docker" {
+			message = "Docker telemetry has no last-seen timestamp, so Pulse cannot confirm it is reporting."
+		}
 		return append(reasons, AgentFleetDiagnosticReason{
 			Code:     "agent_never_reported",
 			Severity: AgentFleetStatusCritical,
-			Message:  "This agent has no last-seen timestamp, so Pulse cannot confirm it is reporting.",
+			Message:  message,
+			Evidence: streamEvidence(),
 		})
 	case fleethealth.AgentLivenessStale:
-		age := now.Sub(subject.lastSeen)
+		age := now.Sub(lastSeen)
+		message := fmt.Sprintf("No report has arrived for %s. Pulse marks an agent stale after %s without a report.", formatFleetDuration(age), formatFleetDuration(staleThreshold))
+		if stream == "docker" {
+			message = fmt.Sprintf("No Docker telemetry report has arrived for %s. Pulse marks Docker reporting stale after %s without a report.", formatFleetDuration(age), formatFleetDuration(staleThreshold))
+		}
 		reasons = append(reasons, AgentFleetDiagnosticReason{
 			Code:     "agent_disconnected",
 			Severity: AgentFleetStatusCritical,
-			Message:  fmt.Sprintf("No report has arrived for %s. Pulse marks an agent stale after %s without a report.", formatFleetDuration(age), formatFleetDuration(staleThreshold)),
-			Evidence: []string{
-				"Last seen: " + subject.lastSeen.UTC().Format(time.RFC3339),
+			Message:  message,
+			Evidence: streamEvidence(
+				"Last seen: "+lastSeen.UTC().Format(time.RFC3339),
 				fmt.Sprintf("Expected report interval: %ds", interval),
-			},
+			),
 		})
 	}
 
-	if subject.rawStatus != "" && !agentFleetStatusIsOnline(subject.rawStatus) {
+	if rawStatus != "" && !agentFleetStatusIsOnline(rawStatus) {
+		message := fmt.Sprintf("The agent's most recent report described it as %q rather than online.", rawStatus)
+		var evidence []string
+		if stream == "docker" {
+			message = fmt.Sprintf("Docker telemetry is currently %q rather than online.", rawStatus)
+			if !lastSeen.IsZero() {
+				evidence = streamEvidence("Last seen: " + lastSeen.UTC().Format(time.RFC3339))
+			} else {
+				evidence = streamEvidence()
+			}
+		}
 		reasons = append(reasons, AgentFleetDiagnosticReason{
 			Code:     "agent_status_not_online",
 			Severity: AgentFleetStatusWarning,
-			Message:  fmt.Sprintf("The agent's most recent report described it as %q rather than online.", subject.rawStatus),
+			Message:  message,
+			Evidence: evidence,
 		})
 	}
 
 	return reasons
+}
+
+func agentModuleDisabled(subject agentFleetSubject, moduleName string, streamLastSeen time.Time) bool {
+	for _, module := range agentFleetModuleStatuses(subject) {
+		if !strings.EqualFold(strings.TrimSpace(module.Name), moduleName) {
+			continue
+		}
+		if !module.Enabled || strings.EqualFold(strings.TrimSpace(module.State), "disabled") {
+			return module.UpdatedAt.IsZero() || !streamLastSeen.After(module.UpdatedAt)
+		}
+		return false
+	}
+	return false
+}
+
+func aliasOwnerForDocker(reported map[string]*agentFleetSubject, docker *models.DockerHost) *agentFleetSubject {
+	if docker == nil {
+		return nil
+	}
+	owner := reported[docker.ID]
+	if owner == nil && docker.AgentID != "" && docker.AgentID != docker.ID {
+		owner = reported[docker.AgentID]
+	}
+	if owner != nil && sameAgentFleetReporter(owner.host, docker) {
+		return owner
+	}
+	return nil
 }
 
 func diagnoseAgentVersion(subject agentFleetSubject, targetVersion string) []AgentFleetDiagnosticReason {
@@ -1195,6 +1342,17 @@ func cloneFleetDiagnosticTime(value *time.Time) *time.Time {
 	return &cloned
 }
 
+// Require matching reports, even when one credential monitors several
+// machines. A shared token or a similar hostname alone is only a clue.
+func sameAgentFleetReporter(host *models.Host, docker *models.DockerHost) bool {
+	name := unifiedresources.NormalizeFullHostname(host.Hostname)
+	return !host.SharesMachineID && host.IdentityConflict == nil && docker.IdentityConflict == nil &&
+		host.AgentReportedID != "" && host.AgentReportedID == docker.AgentID &&
+		host.TokenID != "" && host.TokenID == docker.TokenID &&
+		host.MachineID != "" && strings.EqualFold(host.MachineID, docker.MachineID) &&
+		name != "" && name == unifiedresources.NormalizeFullHostname(docker.Hostname)
+}
+
 func diagnoseAgentIdentitySplit(subject agentFleetSubject, identity agentFleetIdentityReader) []AgentFleetDiagnosticReason {
 	if subject.hostname == "" || subject.removed {
 		return nil
@@ -1202,12 +1360,12 @@ func diagnoseAgentIdentitySplit(subject agentFleetSubject, identity agentFleetId
 
 	if subject.host != nil && subject.docker == nil {
 		if docker, ok := identity.dockerPeer(subject); ok {
-			return []AgentFleetDiagnosticReason{identitySplitReason("Docker", docker.ID, docker.AgentID, docker.TokenID)}
+			return []AgentFleetDiagnosticReason{identitySplitReason("Docker", docker.ID, docker.AgentID, subject.tokenID, docker.TokenID)}
 		}
 	}
 	if subject.docker != nil && subject.host == nil {
 		if host, ok := identity.hostPeer(subject); ok {
-			return []AgentFleetDiagnosticReason{identitySplitReason("Host", host.ID, host.ID, host.TokenID)}
+			return []AgentFleetDiagnosticReason{identitySplitReason("Host", host.ID, host.ID, subject.tokenID, host.TokenID)}
 		}
 	}
 
@@ -1348,12 +1506,12 @@ func diagnoseProfileCapabilityDrift(subject agentFleetSubject, state models.Stat
 	return reasons
 }
 
-func identitySplitReason(peerType, peerID, peerAgentID, peerTokenID string) AgentFleetDiagnosticReason {
+func identitySplitReason(peerType, peerID, peerAgentID, tokenID, peerTokenID string) AgentFleetDiagnosticReason {
 	evidence := []string{"Peer type: " + peerType, "Peer ID: " + peerID}
 	if peerAgentID != "" {
 		evidence = append(evidence, "Peer agent ID: "+peerAgentID)
 	}
-	if peerTokenID != "" {
+	if peerTokenID != "" && peerTokenID == tokenID {
 		evidence = append(evidence, "Peer shares the reporting token binding")
 	}
 	return AgentFleetDiagnosticReason{

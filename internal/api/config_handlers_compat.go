@@ -14,32 +14,24 @@ const proxmoxInstallGrantExpiredMessage = configapi.ProxmoxInstallGrantExpiredMe
 
 type ConfigHandlers = configapi.ConfigHandlers
 type SetupTokenRecord = configapi.SetupTokenRecord
-type RecentSetupTokenRecord = configapi.RecentSetupTokenRecord
 type NodeConfigRequest = configapi.NodeConfigRequest
-type ClusterEndpointOverrideRequest = configapi.ClusterEndpointOverrideRequest
-type ClusterNodeDisplayNameOverrideRequest = configapi.ClusterNodeDisplayNameOverrideRequest
 type NodeResponse = configapi.NodeResponse
-type ClusterEndpointResponse = configapi.ClusterEndpointResponse
 type AutoRegisterRequest = configapi.AutoRegisterRequest
-type AutoRegisterResponse = configapi.AutoRegisterResponse
 type AutoUnregisterRequest = configapi.AutoUnregisterRequest
-type AutoUnregisterResponse = configapi.AutoUnregisterResponse
-type SSHKeyPair = configapi.SSHKeyPair
-type AgentInstallCommandRequest = configapi.AgentInstallCommandRequest
 type AgentInstallCommandResponse = configapi.AgentInstallCommandResponse
-type ExportConfigRequest = configapi.ExportConfigRequest
 type ImportConfigRequest = configapi.ImportConfigRequest
 type setupScriptRenderContext = configapi.SetupScriptRenderContext
 
 func NewConfigHandlers(mtp *config.MultiTenantPersistence, mtm *monitoring.MultiTenantMonitor, reloadFunc func() error, wsHub *websocket.Hub, guestMetadataHandler *GuestMetadataHandler, reloadSystemSettingsFunc func(), hostedMode bool) *ConfigHandlers {
 	handler := configapi.NewConfigHandlers(mtp, mtm, reloadFunc, wsHub, guestMetadataHandler, reloadSystemSettingsFunc, hostedMode)
 	handler.SetRuntimeDependencies(configapi.RuntimeDependencies{
-		AuditEvent:       LogAuditEventForTenant,
-		ClientIP:         GetClientIP,
-		AuthUsername:     getAuthUsername,
-		TokenOwnerUserID: apiTokenOwnerUserIDForRequest,
-		AuthConfigured:   authConfiguredForAgentLifecycle,
-		ResolvePublicURL: resolveConfiguredPublicBaseURL,
+		AuditEvent:          LogAuditEventForTenant,
+		ClientIP:            GetClientIP,
+		AuthUsername:        getAuthUsername,
+		TokenOwnerUserID:    apiTokenOwnerUserIDForRequest,
+		AuthConfigured:      authConfiguredForAgentLifecycle,
+		ResolvePublicURL:    resolveConfiguredPublicBaseURL,
+		RegistrationContext: registrationOutboundContext,
 	})
 	return handler
 }
@@ -84,23 +76,12 @@ func canonicalAutoUnregisterMissingFieldsMessage(typeValue, host, serverName str
 	return configapi.CanonicalAutoUnregisterMissingFieldsMessage(typeValue, host, serverName)
 }
 
-func normalizePBSUser(user string) string { return configapi.NormalizePBSUser(user) }
-func normalizePMGUser(user string) string { return configapi.NormalizePMGUser(user) }
-
-func canonicalAutoRegisterCheckMissingFieldsMessage(typeValue, host, serverName string) string {
-	return configapi.CanonicalAutoRegisterCheckMissingFieldsMessage(typeValue, host, serverName)
-}
-
 func canBootstrapProxmoxInstallRegistrationAt(record *config.APITokenRecord, req *AutoRegisterRequest, now time.Time) bool {
 	return configapi.CanBootstrapProxmoxInstallRegistrationAt(record, req, now)
 }
 
 func proxmoxInstallGrantEligible(record *config.APITokenRecord, req *AutoRegisterRequest) bool {
 	return configapi.ProxmoxInstallGrantEligible(record, req)
-}
-
-func deriveSetupScriptServerName(serverHost string) string {
-	return configapi.DeriveSetupScriptServerName(serverHost)
 }
 
 func renderSetupScript(serverType string, ctx setupScriptRenderContext) string {

@@ -253,17 +253,7 @@ const baseProps = () => ({
   setDockerDefaults: vi.fn(),
   storageDefault: () => 85,
   setStorageDefault: vi.fn(),
-  resetGuestDefaults: vi.fn(),
-  resetNodeDefaults: vi.fn(),
-  resetPBSDefaults: vi.fn(),
-  resetKubernetesDefaults: vi.fn(),
-  resetTrueNASDefaults: vi.fn(),
-  resetTrueNASDiskDefaults: vi.fn(),
-  resetVMwareDefaults: vi.fn(),
-  resetAgentDefaults: vi.fn(),
-  resetDockerDefaults: vi.fn(),
   resetDockerIgnoredPrefixes: vi.fn(),
-  resetStorageDefault: vi.fn(),
   factoryGuestDefaults: {},
   factoryNodeDefaults: {},
   factoryPBSDefaults: { cpu: 80, memory: 85 },
@@ -304,7 +294,6 @@ const baseProps = () => ({
   backupDefaults: () => ({ enabled: false, warningDays: 7, criticalDays: 14 }),
   setBackupDefaults: vi.fn(),
   backupFactoryDefaults: { enabled: false, warningDays: 7, criticalDays: 14 } as BackupAlertConfig,
-  resetBackupDefaults: vi.fn(),
   snapshotDefaults: () => ({
     enabled: false,
     warningDays: 30,
@@ -320,7 +309,6 @@ const baseProps = () => ({
     warningSizeGiB: 0,
     criticalSizeGiB: 0,
   } as SnapshotAlertConfig,
-  resetSnapshotDefaults: vi.fn(),
   timeThresholds: () => ({
     guest: 5,
     node: 5,
@@ -990,7 +978,9 @@ describe('ThresholdsTable Resource Rendering', () => {
       expect(screen.getByTestId('section-Container Runtimes')).toBeInTheDocument();
     });
 
-    expect(screen.getByTestId('resource-name-truenas-resource')).toHaveTextContent('TrueNAS');
+    expect(screen.getByTestId('resource-name-docker:truenas-resource')).toHaveTextContent(
+      'TrueNAS',
+    );
     expect(screen.getByTestId('resource-name-docker:truenas-resource/nextcloud')).toHaveTextContent(
       'Nextcloud',
     );
@@ -1232,7 +1222,7 @@ describe('ThresholdsTable V6 ID compatibility', () => {
     ));
 
     await waitFor(() => {
-      expect(screen.getByTestId('resource-row-docker-source-123')).toBeInTheDocument();
+      expect(screen.getByTestId('resource-row-docker:docker-source-123')).toBeInTheDocument();
     });
 
     expect(screen.queryByTestId('resource-row-resource:docker:xyz789')).not.toBeInTheDocument();
@@ -1344,7 +1334,9 @@ describe('ThresholdsTable V6 ID compatibility', () => {
     await waitFor(() => {
       expect(screen.getByTestId('resource-row-docker:app-source/web')).toBeInTheDocument();
     });
-    expect(screen.getByTestId('resource-name-app-source')).toHaveTextContent('App Platform 01');
+    expect(screen.getByTestId('resource-name-docker:app-source')).toHaveTextContent(
+      'App Platform 01',
+    );
     expect(screen.getByTestId('resource-node-docker:app-source/web')).toHaveTextContent(
       'App Platform 01',
     );
@@ -1414,26 +1406,26 @@ describe('ThresholdsTable V6 ID compatibility', () => {
         setHasUnsavedChanges={setHasUnsavedChanges}
       />
     ));
-    expect(screen.queryByTestId('toggle-disabled-runtime-a')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('toggle-disabled-runtime-b')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('toggle-disabled-docker:runtime-a')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('toggle-disabled-docker:runtime-b')).not.toBeInTheDocument();
     expect(setHasUnsavedChanges).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole('checkbox', { name: 'runtime-a' }));
     expect(muted()).toEqual(['runtime-a']);
     expect(rawOverridesConfig()).toEqual({ 'machine-a': { cpu: 77 } });
-    await fireEvent.click(screen.getByTestId('toggle-connectivity-runtime-a'));
+    await fireEvent.click(screen.getByTestId('toggle-connectivity-docker:runtime-a'));
     expect(rawOverridesConfig()).toEqual({
       'machine-a': { cpu: 77 },
-      'runtime-a': { disableConnectivity: true },
+      'docker:runtime-a': { disableConnectivity: true },
     });
-    expect(overrides().find((entry) => entry.id === 'runtime-a')).toMatchObject({
+    expect(overrides().find((entry) => entry.id === 'docker:runtime-a')).toMatchObject({
       type: 'dockerHost',
       disableConnectivity: true,
     });
-    expect(overrides().find((entry) => entry.id === 'runtime-a')?.disabled).not.toBe(true);
+    expect(overrides().find((entry) => entry.id === 'docker:runtime-a')?.disabled).not.toBe(true);
     await fireEvent.click(screen.getByTestId('toggle-disabled-docker:runtime-a/web'));
     expect(rawOverridesConfig()).toEqual({
       'machine-a': { cpu: 77 },
-      'runtime-a': { disableConnectivity: true },
+      'docker:runtime-a': { disableConnectivity: true },
       'docker:runtime-a/web': { disabled: true },
     });
     expect(overrides().find((entry) => entry.id === 'machine-a')).toEqual(machineOverride);
@@ -1518,7 +1510,7 @@ describe('ThresholdsTable V6 ID compatibility', () => {
     expect(rawOverridesConfig()).toEqual({ [rowId]: { poweredOffSeverity: 'warning' } });
 
     // The runtime row keeps its on/off connectivity switch, not three levels.
-    expect(screen.queryByTestId('set-offline-off-runtime-a')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('set-offline-off-docker:runtime-a')).not.toBeInTheDocument();
 
     // The defaults row sets the level every container without its own inherits.
     const containers = within(screen.getByTestId('section-Containers'));
@@ -1551,7 +1543,7 @@ describe('ThresholdsTable V6 ID compatibility', () => {
       />
     ));
 
-    await fireEvent.click(screen.getByTestId('toggle-connectivity-docker-source-123'));
+    await fireEvent.click(screen.getByTestId('toggle-connectivity-docker:docker-source-123'));
 
     expect(removeAlerts).toHaveBeenCalledTimes(1);
     const predicate = removeAlerts.mock.calls[0][0] as (alert: Alert) => boolean;
@@ -1984,5 +1976,65 @@ describe('AlertResourceMetricEditor range entry', () => {
     }
     expect(temperature()).toBe(150);
     expect(temperatureInput.value).toBe('150');
+  });
+
+  it('clears invalid state when toggling Off/On or when an external reset replaces the threshold', () => {
+    const [memory, setMemory] = createSignal<number | undefined>(80);
+    const [cpuDefault, setCpuDefault] = createSignal<number | undefined>(85);
+    const onConfirm = vi.fn();
+
+    render(() => (
+      <div>
+        <AlertResourceMetricEditor
+          metric="memory"
+          column="Memory %"
+          scope="override"
+          layout="table"
+          value={memory()}
+          inheritedDefault={85}
+          resourceName="c9800"
+          onChange={setMemory}
+          onConfirm={onConfirm}
+        />
+        <AlertResourceMetricEditor
+          metric="cpu"
+          column="CPU %"
+          scope="default"
+          layout="table"
+          value={cpuDefault()}
+          onChange={setCpuDefault}
+        />
+      </div>
+    ));
+
+    // Type out-of-range "0" on override row, then click the Off toggle (which
+    // prevents blur via onMouseDown): invalid state must clear and Enter must confirm.
+    const memoryInput = screen.getByLabelText('Memory % for c9800') as HTMLInputElement;
+    memoryInput.value = '0';
+    fireEvent.input(memoryInput);
+    expect(memoryInput).toHaveAttribute('aria-invalid', 'true');
+
+    fireEvent.keyDown(memoryInput, { key: 'Enter' });
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    const memoryToggle = screen.getByRole('button', { name: /^Memory % for c9800 alerts/i });
+    fireEvent.mouseDown(memoryToggle);
+    fireEvent.click(memoryToggle);
+    expect(memory()).toBe(-1);
+    expect(memoryInput).not.toHaveAttribute('aria-invalid');
+    expect(memoryInput.value).toBe('');
+
+    fireEvent.keyDown(memoryInput, { key: 'Enter' });
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+
+    // External reset on a default input with out-of-range "0" clears invalid state and syncs DOM.
+    const cpuInput = screen.getByLabelText('CPU % default') as HTMLInputElement;
+    cpuInput.value = '0';
+    fireEvent.input(cpuInput);
+    expect(cpuInput).toHaveAttribute('aria-invalid', 'true');
+
+    setCpuDefault(80);
+    expect(cpuInput).not.toHaveAttribute('aria-invalid');
+    expect(cpuInput.value).toBe('80');
   });
 });

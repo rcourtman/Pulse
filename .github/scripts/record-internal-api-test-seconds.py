@@ -125,7 +125,185 @@ def active_slot_weights(active_parents: set[str], active_children: dict[str, set
     return weights, sum(weights.values())
 
 
+def load_selected_tests(path: str) -> set[str] | None:
+    try:
+        names = Path(path).read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError):
+        print("API shard selection is unavailable; no coverage verdict", file=sys.stderr)
+        return None
+    # These are source-level identifiers from go test -list, never
+    # parameterised subtest labels. Valid Unicode Go names are not subject
+    # to the narrower ASCII export allowlist used by the bounded sidecar.
+    if (not names or len(set(names)) != len(names) or
+            any(not name.isidentifier() or not name.startswith(("Test", "Fuzz", "Example"))
+                for name in names)):
+        print("API shard selection is invalid; no coverage verdict", file=sys.stderr)
+        return None
+    return set(names)
+
+
+def merge_parts(output_path: str, selected_path: str, part_paths: list[str]) -> int:
+    expected = load_selected_tests(selected_path)
+    if expected is None:
+        return 2
+
+    merged_seconds: dict[str, float] = {}
+    package_seconds_total = 0.0
+    has_package_seconds = False
+    failed = False
+    failed_tests: set[str] = set()
+    unfinished_tests: set[str] = set()
+    skipped_tests: set[str] = set()
+    parents_with_skipped_subtests: set[str] = set()
+    missing_tests: set[str] = set()
+    unexpected_tests: set[str] = set()
+    skipped_subtest_events = 0
+    non_json_lines = 0
+    invalid_events = 0
+    unexpected_package_events = 0
+    package_identity_count = 0
+    completed_count = 0
+    part_selected_total = 0
+    terminal_actions: list[str | None] = []
+    terminal_counts: list[int] = []
+
+    for part in part_paths:
+        seconds_file = Path(part)
+        index_file = Path(part + ".failures.json")
+        if not seconds_file.is_file() or not index_file.is_file():
+            failed = True
+            invalid_events += 1
+            continue
+        try:
+            part_index = json.loads(index_file.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            failed = True
+            invalid_events += 1
+            continue
+        if not isinstance(part_index, dict):
+            failed = True
+            invalid_events += 1
+            continue
+
+        if part_index.get("recorder_exit_code") != 0:
+            failed = True
+        for bucket, target in (
+            ("failed_top_level_tests", failed_tests),
+            ("unfinished_top_level_tests", unfinished_tests),
+            ("skipped_top_level_tests", skipped_tests),
+            ("top_level_tests_with_skipped_subtests", parents_with_skipped_subtests),
+            ("missing_selected_tests", missing_tests),
+            ("unexpected_top_level_tests", unexpected_tests),
+        ):
+            entry = part_index.get(bucket)
+            if isinstance(entry, dict) and isinstance(entry.get("names"), list):
+                target.update(str(n) for n in entry["names"])
+
+        skipped_subtest_events += int(part_index.get("skipped_subtest_event_count") or 0)
+        non_json_lines += int(part_index.get("non_json_line_count") or 0)
+        invalid_events += int(part_index.get("invalid_event_count") or 0)
+        unexpected_package_events += int(part_index.get("unexpected_package_event_count") or 0)
+        package_identity_count = max(package_identity_count, int(part_index.get("package_identity_count") or 0))
+        completed_count += int(part_index.get("completed_top_level_test_count") or 0)
+        sel_cnt = part_index.get("selected_test_count")
+        if isinstance(sel_cnt, int):
+            part_selected_total += sel_cnt
+        else:
+            failed = True
+            invalid_events += 1
+        terminal_actions.append(part_index.get("package_terminal_action"))
+        terminal_counts.append(int(part_index.get("package_terminal_count") or 0))
+
+        try:
+            lines = seconds_file.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeError):
+            failed = True
+            invalid_events += 1
+            continue
+        for line in lines:
+            fields = line.split()
+            if len(fields) == 3 and fields[:2] == ["#","package-seconds"]:
+                try:
+                    package_seconds_total += float(fields[2])
+                    has_package_seconds = True
+                except ValueError:
+                    failed = True
+                    invalid_events += 1
+                continue
+            if len(fields) != 2 or fields[0].startswith("#"):
+                continue
+            name = fields[0]
+            try:
+                value = float(fields[1])
+            except ValueError:
+                failed = True
+                invalid_events += 1
+                continue
+            if name in merged_seconds:
+                failed = True
+                invalid_events += 1
+            merged_seconds[name] = value
+
+    if len(terminal_actions) == len(part_paths) and all(a == "pass" for a in terminal_actions):
+        package_terminal_action = "pass"
+    else:
+        package_terminal_action = next((a for a in terminal_actions if a != "pass"), None)
+        failed = True
+    if len(terminal_counts) == len(part_paths) and all(c == 1 for c in terminal_counts):
+        package_terminal_count = 1
+    else:
+        package_terminal_count = sum(terminal_counts)
+        failed = True
+
+    if part_selected_total != len(expected):
+        failed = True
+        invalid_events += 1
+
+    observed_names = set(merged_seconds)
+    missing = missing_tests | (expected - observed_names - unfinished_tests)
+    unexpected = unexpected_tests | (observed_names - expected)
+    if (package_identity_count != 1 or completed_count != len(expected) or
+            non_json_lines or invalid_events or unexpected_package_events or
+            missing or unexpected or failed_tests or unfinished_tests):
+        failed = True
+        print("API shard execution evidence is incomplete or inconsistent; no passing verdict",
+              file=sys.stderr)
+
+    with open(output_path, "w", encoding="utf-8") as handle:
+        if has_package_seconds:
+            handle.write(f"# package-seconds {package_seconds_total:.2f}\n")
+        for name, value in merged_seconds.items():
+            handle.write(f"{name} {value:.2f}\n")
+
+    index = {
+        "schema_version": 1,
+        "recorder_exit_code": 1 if failed else 0,
+        "failed_top_level_tests": bounded_identifiers(failed_tests),
+        "unfinished_top_level_tests": bounded_identifiers(unfinished_tests),
+        "skipped_top_level_tests": bounded_identifiers(skipped_tests),
+        "top_level_tests_with_skipped_subtests": bounded_identifiers(parents_with_skipped_subtests),
+        "skipped_subtest_event_count": skipped_subtest_events,
+        "package_terminal_action": package_terminal_action,
+        "package_terminal_count": package_terminal_count,
+        "non_json_line_count": non_json_lines,
+        "invalid_event_count": invalid_events,
+        "package_identity_count": package_identity_count,
+        "unexpected_package_event_count": unexpected_package_events,
+        "selected_test_count": len(expected),
+        "completed_top_level_test_count": completed_count,
+        "missing_selected_tests": bounded_identifiers(missing),
+        "unexpected_top_level_tests": bounded_identifiers(unexpected),
+    }
+    with open(output_path + ".failures.json", "w", encoding="utf-8") as handle:
+        json.dump(index, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+
+    return 1 if failed else 0
+
+
 def main() -> int:
+    if len(sys.argv) >= 5 and sys.argv[1] == "--merge":
+        return merge_parts(sys.argv[2], sys.argv[3], sys.argv[4:])
     if len(sys.argv) not in (2, 4):
         print(f"usage: {sys.argv[0]} <seconds-file> [<selected-tests-file> <expected-package>]",
               file=sys.stderr)
@@ -134,20 +312,11 @@ def main() -> int:
     expected = None
     expected_package = None
     if len(sys.argv) == 4:
-        try:
-            names = Path(sys.argv[2]).read_text(encoding="utf-8").splitlines()
-        except (OSError, UnicodeError):
-            print("API shard selection is unavailable; no coverage verdict", file=sys.stderr)
+        expected = load_selected_tests(sys.argv[2])
+        if expected is None or not sys.argv[3]:
+            if expected is not None:
+                print("API shard selection is invalid; no coverage verdict", file=sys.stderr)
             return 2
-        # These are source-level identifiers from go test -list, never
-        # parameterised subtest labels. Valid Unicode Go names are not subject
-        # to the narrower ASCII export allowlist used by the bounded sidecar.
-        if (not names or len(set(names)) != len(names) or
-                any(not name.isidentifier() or not name.startswith(("Test", "Fuzz", "Example"))
-                    for name in names) or not sys.argv[3]):
-            print("API shard selection is invalid; no coverage verdict", file=sys.stderr)
-            return 2
-        expected = set(names)
         expected_package = sys.argv[3]
 
     held = defaultdict(lambda: tempfile.SpooledTemporaryFile(

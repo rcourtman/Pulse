@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
@@ -369,59 +370,69 @@ func buildEmailMessageID(from *mail.Address, now time.Time) string {
 	return fmt.Sprintf("<%d.%s@%s>", now.UnixNano(), token, domain)
 }
 
-func buildMultipartEmailMessage(addresses resolvedEmailAddresses, subject, htmlBody, textBody, threadID string, now time.Time) ([]byte, error) {
-	var message bytes.Buffer
-	var body bytes.Buffer
-
-	multipartWriter := multipart.NewWriter(&body)
-
-	if _, err := fmt.Fprintf(&message, "From: %s\r\n", addresses.from.String()); err != nil {
-		return nil, fmt.Errorf("write from header: %w", err)
+func writeEmailMessageHeaders(message *bytes.Buffer, addresses resolvedEmailAddresses, subject, contentType, threadID string, now time.Time) error {
+	if _, err := fmt.Fprintf(message, "From: %s\r\n", addresses.from.String()); err != nil {
+		return fmt.Errorf("write from header: %w", err)
 	}
-	if _, err := fmt.Fprintf(&message, "To: %s\r\n", formatHeaderAddresses(addresses.to)); err != nil {
-		return nil, fmt.Errorf("write to header: %w", err)
+	if _, err := fmt.Fprintf(message, "To: %s\r\n", formatHeaderAddresses(addresses.to)); err != nil {
+		return fmt.Errorf("write to header: %w", err)
 	}
 	if addresses.replyTo != nil {
-		if _, err := fmt.Fprintf(&message, "Reply-To: %s\r\n", addresses.replyTo.String()); err != nil {
-			return nil, fmt.Errorf("write reply-to header: %w", err)
+		if _, err := fmt.Fprintf(message, "Reply-To: %s\r\n", addresses.replyTo.String()); err != nil {
+			return fmt.Errorf("write reply-to header: %w", err)
 		}
 	}
-	if _, err := fmt.Fprintf(&message, "Subject: %s\r\n", emailSubjectHeader(subject)); err != nil {
-		return nil, fmt.Errorf("write subject header: %w", err)
+	if _, err := fmt.Fprintf(message, "Subject: %s\r\n", emailSubjectHeader(subject)); err != nil {
+		return fmt.Errorf("write subject header: %w", err)
 	}
-	if _, err := fmt.Fprintf(&message, "Date: %s\r\n", now.Format(time.RFC1123Z)); err != nil {
-		return nil, fmt.Errorf("write date header: %w", err)
+	if _, err := fmt.Fprintf(message, "Date: %s\r\n", now.Format(time.RFC1123Z)); err != nil {
+		return fmt.Errorf("write date header: %w", err)
 	}
-	if _, err := fmt.Fprintf(&message, "Message-ID: %s\r\n", buildEmailMessageID(addresses.from, now)); err != nil {
-		return nil, fmt.Errorf("write message-id header: %w", err)
+	if _, err := fmt.Fprintf(message, "Message-ID: %s\r\n", buildEmailMessageID(addresses.from, now)); err != nil {
+		return fmt.Errorf("write message-id header: %w", err)
 	}
-	if err := writeEmailThreadingHeaders(&message, threadID); err != nil {
-		return nil, err
+	if err := writeEmailThreadingHeaders(message, threadID); err != nil {
+		return err
 	}
 	if _, err := message.WriteString("MIME-Version: 1.0\r\n"); err != nil {
-		return nil, fmt.Errorf("write mime-version header: %w", err)
+		return fmt.Errorf("write mime-version header: %w", err)
 	}
-	if _, err := fmt.Fprintf(&message, "Content-Type: multipart/alternative; boundary=%q\r\n", multipartWriter.Boundary()); err != nil {
-		return nil, fmt.Errorf("write content-type header: %w", err)
+	if _, err := fmt.Fprintf(message, "Content-Type: %s\r\n", contentType); err != nil {
+		return fmt.Errorf("write content-type header: %w", err)
 	}
 	if _, err := message.WriteString("X-Mailer: Pulse Monitoring System\r\n\r\n"); err != nil {
-		return nil, fmt.Errorf("write x-mailer header: %w", err)
+		return fmt.Errorf("write x-mailer header: %w", err)
 	}
+	return nil
+}
 
-	if err := writeMultipartBodyPart(multipartWriter, "text/plain", textBody); err != nil {
+func buildAlternativeBody(textBody, htmlBody string) (string, []byte, error) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	if err := writeMultipartBodyPart(writer, "text/plain", textBody); err != nil {
+		return "", nil, err
+	}
+	if err := writeMultipartBodyPart(writer, "text/html", htmlBody); err != nil {
+		return "", nil, err
+	}
+	if err := writer.Close(); err != nil {
+		return "", nil, fmt.Errorf("close multipart writer: %w", err)
+	}
+	return writer.Boundary(), body.Bytes(), nil
+}
+
+func buildMultipartEmailMessage(addresses resolvedEmailAddresses, subject, htmlBody, textBody, threadID string, now time.Time) ([]byte, error) {
+	boundary, body, err := buildAlternativeBody(textBody, htmlBody)
+	if err != nil {
 		return nil, err
 	}
-	if err := writeMultipartBodyPart(multipartWriter, "text/html", htmlBody); err != nil {
+	var message bytes.Buffer
+	if err := writeEmailMessageHeaders(&message, addresses, subject, fmt.Sprintf("multipart/alternative; boundary=%q", boundary), threadID, now); err != nil {
 		return nil, err
 	}
-	if err := multipartWriter.Close(); err != nil {
-		return nil, fmt.Errorf("close multipart writer: %w", err)
-	}
-
-	if _, err := message.Write(body.Bytes()); err != nil {
+	if _, err := message.Write(body); err != nil {
 		return nil, fmt.Errorf("write multipart body: %w", err)
 	}
-
 	return message.Bytes(), nil
 }
 
@@ -433,58 +444,21 @@ func buildMultipartEmailMessageWithAttachments(addresses resolvedEmailAddresses,
 	var message bytes.Buffer
 	var body bytes.Buffer
 	mixedWriter := multipart.NewWriter(&body)
-
-	if _, err := fmt.Fprintf(&message, "From: %s\r\n", addresses.from.String()); err != nil {
-		return nil, fmt.Errorf("write from header: %w", err)
-	}
-	if _, err := fmt.Fprintf(&message, "To: %s\r\n", formatHeaderAddresses(addresses.to)); err != nil {
-		return nil, fmt.Errorf("write to header: %w", err)
-	}
-	if addresses.replyTo != nil {
-		if _, err := fmt.Fprintf(&message, "Reply-To: %s\r\n", addresses.replyTo.String()); err != nil {
-			return nil, fmt.Errorf("write reply-to header: %w", err)
-		}
-	}
-	if _, err := fmt.Fprintf(&message, "Subject: %s\r\n", emailSubjectHeader(subject)); err != nil {
-		return nil, fmt.Errorf("write subject header: %w", err)
-	}
-	if _, err := fmt.Fprintf(&message, "Date: %s\r\n", now.Format(time.RFC1123Z)); err != nil {
-		return nil, fmt.Errorf("write date header: %w", err)
-	}
-	if _, err := fmt.Fprintf(&message, "Message-ID: %s\r\n", buildEmailMessageID(addresses.from, now)); err != nil {
-		return nil, fmt.Errorf("write message-id header: %w", err)
-	}
-	if err := writeEmailThreadingHeaders(&message, threadID); err != nil {
+	if err := writeEmailMessageHeaders(&message, addresses, subject, fmt.Sprintf("multipart/mixed; boundary=%q", mixedWriter.Boundary()), threadID, now); err != nil {
 		return nil, err
-	}
-	if _, err := message.WriteString("MIME-Version: 1.0\r\n"); err != nil {
-		return nil, fmt.Errorf("write mime-version header: %w", err)
-	}
-	if _, err := fmt.Fprintf(&message, "Content-Type: multipart/mixed; boundary=%q\r\n", mixedWriter.Boundary()); err != nil {
-		return nil, fmt.Errorf("write content-type header: %w", err)
-	}
-	if _, err := message.WriteString("X-Mailer: Pulse Monitoring System\r\n\r\n"); err != nil {
-		return nil, fmt.Errorf("write x-mailer header: %w", err)
 	}
 
-	var alternativeBody bytes.Buffer
-	alternativeWriter := multipart.NewWriter(&alternativeBody)
-	if err := writeMultipartBodyPart(alternativeWriter, "text/plain", textBody); err != nil {
+	altBoundary, altBody, err := buildAlternativeBody(textBody, htmlBody)
+	if err != nil {
 		return nil, err
-	}
-	if err := writeMultipartBodyPart(alternativeWriter, "text/html", htmlBody); err != nil {
-		return nil, err
-	}
-	if err := alternativeWriter.Close(); err != nil {
-		return nil, fmt.Errorf("close alternative writer: %w", err)
 	}
 	alternativeHeader := textproto.MIMEHeader{}
-	alternativeHeader.Set("Content-Type", fmt.Sprintf("multipart/alternative; boundary=%q", alternativeWriter.Boundary()))
+	alternativeHeader.Set("Content-Type", fmt.Sprintf("multipart/alternative; boundary=%q", altBoundary))
 	alternativePart, err := mixedWriter.CreatePart(alternativeHeader)
 	if err != nil {
 		return nil, fmt.Errorf("create alternative part: %w", err)
 	}
-	if _, err := alternativePart.Write(alternativeBody.Bytes()); err != nil {
+	if _, err := alternativePart.Write(altBody); err != nil {
 		return nil, fmt.Errorf("write alternative part: %w", err)
 	}
 
@@ -644,6 +618,7 @@ type EnhancedEmailManager struct {
 	config        EmailProviderConfig
 	rateLimit     *RateLimiter
 	localHostname func() (string, error)
+	queued        bool
 }
 
 func (e *EnhancedEmailManager) ehloHostname() string {
@@ -659,6 +634,39 @@ var (
 	smtpDialTimeout       = net.DialTimeout
 	smtpTLSDialWithDialer = tls.DialWithDialer
 )
+
+const smtpConnectTimeout = 10 * time.Second
+
+// dialSMTP opens the connection to the SMTP server under the policy its
+// settings were saved with.
+func (e *EnhancedEmailManager) dialSMTP(addr string) (net.Conn, error) {
+	dial := e.config.OutboundPolicy.DialContext(smtpConnectTimeout, nil)
+	if dial == nil {
+		return smtpDialTimeout("tcp", addr, smtpConnectTimeout)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), smtpConnectTimeout)
+	defer cancel()
+	return dial(ctx, "tcp", addr)
+}
+
+// dialSMTPTLS is dialSMTP followed by a TLS handshake.
+func (e *EnhancedEmailManager) dialSMTPTLS(addr string, tlsConfig *tls.Config) (net.Conn, error) {
+	if e.config.OutboundPolicy == "" {
+		return smtpTLSDialWithDialer(&net.Dialer{Timeout: smtpConnectTimeout}, "tcp", addr, tlsConfig)
+	}
+	rawConn, err := e.dialSMTP(addr)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), smtpConnectTimeout)
+	defer cancel()
+	conn := tls.Client(rawConn, tlsConfig)
+	if err := conn.HandshakeContext(ctx); err != nil {
+		_ = rawConn.Close()
+		return nil, err
+	}
+	return conn, nil
+}
 
 // RateLimiter implements a simple rate limiter
 type RateLimiter struct {
@@ -747,6 +755,14 @@ func completedEmailError(err error) error {
 }
 
 func (e *EnhancedEmailManager) sendEmailWithOptions(subject, htmlBody, textBody string, attachments []EmailAttachment, threadID string) error {
+	// Reject invalid envelope/server config before spending a rate-limit slot.
+	if _, err := e.resolveEmailAddresses(); err != nil {
+		return emailAttemptError(1, err)
+	}
+	if _, err := e.smtpServerAddress(); err != nil {
+		return emailAttemptError(1, err)
+	}
+
 	var lastErr error
 
 	for attempt := 0; attempt <= e.config.MaxRetries; attempt++ {
@@ -761,10 +777,11 @@ func (e *EnhancedEmailManager) sendEmailWithOptions(subject, htmlBody, textBody 
 
 		// Check rate limit
 		if err := e.checkRateLimit(); err != nil {
-			// Pulse's own window refused the send, so no transport attempt was
-			// made. Sleeping RetryDelay here would hold a queue worker and then
-			// spend another check on the same window. Return the declared
-			// rate-limited failure so the queue retries after the reset.
+			if e.queued {
+				return err
+			}
+			// Direct sends have no queue row to hold; return immediately rather
+			// than sleeping RetryDelay inside the same exhausted window.
 			return fmt.Errorf("email withheld after %d send attempts: %w", attempt, err)
 		}
 
@@ -819,11 +836,10 @@ func (e *EnhancedEmailManager) checkRateLimit() error {
 	}
 
 	if e.rateLimit.sentCount >= e.config.RateLimit {
-		// The queue retries a rate-limited row after this delay rather than
-		// its 1s/2s/4s backoff, which otherwise dead-letters a burst before
-		// the one-minute window could reopen. Round up to the next whole
-		// second because queued retry times are stored in Unix seconds.
 		reset := e.rateLimit.lastSent.Add(time.Minute)
+		if e.queued {
+			return &webhookRateHold{retryAt: reset}
+		}
 		wait := reset.Truncate(time.Second).Add(time.Second).Sub(now)
 		return FailfWithClassAndRetryAfter(NotificationFailureRateLimited, wait,
 			"local rate limit exceeded: %d emails per minute", e.config.RateLimit)
@@ -831,11 +847,6 @@ func (e *EnhancedEmailManager) checkRateLimit() error {
 
 	e.rateLimit.sentCount++
 	return nil
-}
-
-// sendEmailOnce sends a single email.
-func (e *EnhancedEmailManager) sendEmailOnce(subject, htmlBody, textBody string) error {
-	return e.sendEmailOnceWithOptions(subject, htmlBody, textBody, nil, "")
 }
 
 func (e *EnhancedEmailManager) sendEmailOnceWithOptions(subject, htmlBody, textBody string, attachments []EmailAttachment, threadID string) error {
@@ -850,15 +861,6 @@ func (e *EnhancedEmailManager) sendEmailOnceWithOptions(subject, htmlBody, textB
 	}
 
 	// Send based on provider configuration
-	return e.sendViaProviderWithAddresses(msg, addresses)
-}
-
-// sendViaProvider sends email using provider-specific settings
-func (e *EnhancedEmailManager) sendViaProvider(msg []byte) error {
-	addresses, err := e.resolveEmailAddresses()
-	if err != nil {
-		return err
-	}
 	return e.sendViaProviderWithAddresses(msg, addresses)
 }
 
@@ -952,40 +954,83 @@ func offerRecipients(client *smtp.Client, recipients []string) (partial, err err
 	return FailWithClass(NotificationFailureRejected, &EmailRecipientsRefusedError{Recipients: refused, Err: refusal}), nil
 }
 
-// sendTLS sends email over TLS connection
-func (e *EnhancedEmailManager) sendTLS(addr string, msg []byte, addresses resolvedEmailAddresses) error {
-	tlsConfig := &tls.Config{
-		ServerName:         e.config.SMTPHost,
-		InsecureSkipVerify: e.config.SkipTLSVerify,
+func (e *EnhancedEmailManager) dialSMTPTransport(addr string, implicitTLS bool) (net.Conn, error) {
+	if implicitTLS {
+		conn, err := e.dialSMTPTLS(addr, &tls.Config{
+			ServerName:         e.config.SMTPHost,
+			InsecureSkipVerify: e.config.SkipTLSVerify,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("TLS dial failed: %w", err)
+		}
+		return conn, nil
 	}
-
-	// Use DialWithDialer with timeout
-	dialer := &net.Dialer{
-		Timeout: 10 * time.Second,
-	}
-	conn, err := smtpTLSDialWithDialer(dialer, "tcp", addr, tlsConfig)
+	conn, err := e.dialSMTP(addr)
 	if err != nil {
-		return fmt.Errorf("TLS dial failed: %w", err)
+		return nil, fmt.Errorf("TCP dial failed: %w", err)
+	}
+	return conn, nil
+}
+
+// initSMTPClient takes ownership of conn and runs deadline, EHLO, optional
+// STARTTLS, and authentication so delivery and connection tests share one path.
+func (e *EnhancedEmailManager) initSMTPClient(conn net.Conn, startTLS bool) (*smtp.Client, error) {
+	if err := conn.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("failed to set connection deadline: %w", err)
+	}
+	client, err := smtp.NewClient(conn, e.config.SMTPHost)
+	if err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("SMTP client creation failed: %w", err)
+	}
+	if err = client.Hello(e.ehloHostname()); err != nil {
+		_ = client.Close()
+		return nil, fmt.Errorf("SMTP EHLO failed: %w", err)
+	}
+	if startTLS {
+		if err = client.StartTLS(&tls.Config{
+			ServerName:         e.config.SMTPHost,
+			InsecureSkipVerify: e.config.SkipTLSVerify,
+		}); err != nil {
+			_ = client.Close()
+			return nil, fmt.Errorf("STARTTLS failed: %w", err)
+		}
+	}
+	auth, err := e.negotiateAuth(client)
+	if err != nil {
+		_ = client.Close()
+		return nil, fmt.Errorf("SMTP auth negotiation failed: %w", err)
+	}
+	if auth != nil {
+		if err = client.Auth(auth); err != nil {
+			_ = client.Close()
+			return nil, fmt.Errorf("SMTP auth failed: %w", err)
+		}
+	}
+	return client, nil
+}
+
+func (e *EnhancedEmailManager) sendTLS(addr string, msg []byte, addresses resolvedEmailAddresses) error {
+	conn, err := e.dialSMTPTransport(addr, true)
+	if err != nil {
+		return err
 	}
 	return e.sendSMTPTransaction(conn, false, msg, addresses)
 }
 
-// sendStartTLS sends email using STARTTLS
 func (e *EnhancedEmailManager) sendStartTLS(addr string, msg []byte, addresses resolvedEmailAddresses) error {
-	// Use DialTimeout to prevent hanging on unreachable servers
-	conn, err := smtpDialTimeout("tcp", addr, 10*time.Second)
+	conn, err := e.dialSMTPTransport(addr, false)
 	if err != nil {
-		return fmt.Errorf("TCP dial failed: %w", err)
+		return err
 	}
 	return e.sendSMTPTransaction(conn, true, msg, addresses)
 }
 
-// sendPlain sends email over plain SMTP connection with timeout
 func (e *EnhancedEmailManager) sendPlain(addr string, msg []byte, addresses resolvedEmailAddresses) error {
-	// Use DialTimeout to prevent hanging on unreachable servers
-	conn, err := smtpDialTimeout("tcp", addr, 10*time.Second)
+	conn, err := e.dialSMTPTransport(addr, false)
 	if err != nil {
-		return fmt.Errorf("TCP dial failed: %w", err)
+		return err
 	}
 	return e.sendSMTPTransaction(conn, false, msg, addresses)
 }
@@ -993,14 +1038,9 @@ func (e *EnhancedEmailManager) sendPlain(addr string, msg []byte, addresses reso
 // sendSMTPTransaction owns conn. On all three transports the final DATA
 // reply settles the transaction, including partial recipient acceptance.
 func (e *EnhancedEmailManager) sendSMTPTransaction(conn net.Conn, startTLS bool, msg []byte, addresses resolvedEmailAddresses) error {
-	if err := conn.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
-		_ = conn.Close()
-		return fmt.Errorf("failed to set connection deadline: %w", err)
-	}
-	client, err := smtp.NewClient(conn, e.config.SMTPHost)
+	client, err := e.initSMTPClient(conn, startTLS)
 	if err != nil {
-		_ = conn.Close()
-		return fmt.Errorf("SMTP client creation failed: %w", err)
+		return err
 	}
 	accepted := false
 	defer func() {
@@ -1010,28 +1050,6 @@ func (e *EnhancedEmailManager) sendSMTPTransaction(conn net.Conn, startTLS bool,
 			_ = client.Close()
 		}
 	}()
-
-	if err = client.Hello(e.ehloHostname()); err != nil {
-		return fmt.Errorf("SMTP EHLO failed: %w", err)
-	}
-	if startTLS {
-		if err = client.StartTLS(&tls.Config{
-			ServerName:         e.config.SMTPHost,
-			InsecureSkipVerify: e.config.SkipTLSVerify,
-		}); err != nil {
-			return fmt.Errorf("STARTTLS failed: %w", err)
-		}
-	}
-
-	auth, err := e.negotiateAuth(client)
-	if err != nil {
-		return fmt.Errorf("SMTP auth negotiation failed: %w", err)
-	}
-	if auth != nil {
-		if err = client.Auth(auth); err != nil {
-			return fmt.Errorf("SMTP auth failed: %w", err)
-		}
-	}
 
 	if err = client.Mail(addresses.from.Address); err != nil {
 		return fmt.Errorf("MAIL FROM failed: %w", err)
@@ -1090,64 +1108,14 @@ func (e *EnhancedEmailManager) TestConnection() error {
 	if err != nil {
 		return err
 	}
-
-	// Try to connect
-	var conn net.Conn
-
-	if e.usesImplicitTLS() {
-		tlsConfig := &tls.Config{
-			ServerName:         e.config.SMTPHost,
-			InsecureSkipVerify: e.config.SkipTLSVerify,
-		}
-		dialer := &net.Dialer{
-			Timeout: 10 * time.Second,
-		}
-		conn, err = smtpTLSDialWithDialer(dialer, "tcp", addr, tlsConfig)
-	} else {
-		conn, err = smtpDialTimeout("tcp", addr, 10*time.Second)
-	}
-
+	conn, err := e.dialSMTPTransport(addr, e.usesImplicitTLS())
 	if err != nil {
-		return fmt.Errorf("connection failed: %w", err)
+		return err
 	}
-	defer conn.Close()
-
-	// Bound handshake/auth commands so TestConnection cannot hang indefinitely.
-	if err := conn.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
-		return fmt.Errorf("failed to set connection deadline: %w", err)
-	}
-
-	client, err := smtp.NewClient(conn, e.config.SMTPHost)
+	client, err := e.initSMTPClient(conn, e.config.StartTLS && !e.usesImplicitTLS())
 	if err != nil {
-		return fmt.Errorf("SMTP handshake failed: %w", err)
+		return err
 	}
 	defer client.Close()
-
-	if err = client.Hello(e.ehloHostname()); err != nil {
-		return fmt.Errorf("SMTP EHLO failed: %w", err)
-	}
-
-	// Test STARTTLS if configured
-	if e.config.StartTLS && !e.usesImplicitTLS() {
-		tlsConfig := &tls.Config{
-			ServerName:         e.config.SMTPHost,
-			InsecureSkipVerify: e.config.SkipTLSVerify,
-		}
-		if err = client.StartTLS(tlsConfig); err != nil {
-			return fmt.Errorf("STARTTLS failed: %w", err)
-		}
-	}
-
-	// Test authentication if configured
-	auth, authErr := e.negotiateAuth(client)
-	if authErr != nil {
-		return fmt.Errorf("auth negotiation failed: %w", authErr)
-	}
-	if auth != nil {
-		if err = client.Auth(auth); err != nil {
-			return fmt.Errorf("authentication failed: %w", err)
-		}
-	}
-
 	return client.Quit()
 }

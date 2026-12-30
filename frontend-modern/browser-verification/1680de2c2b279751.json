@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "d9d22cd0c6defe073b7fa17c833f1a49e516b919",
+  "verified_at": "2026-12-29T03:27:40Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/resourceOperatorState.ts",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx",
+    "frontend-modern/src/features/alerts/ResourceMonitoringPolicyAction.tsx",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx",
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/resourceOperatorState.ts": "23d4501bda443a4fa6990bdbebd96e6b24d7562404eb6458ca1507bfe1dee456",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx": "bbd56f0f133b610285637d400bcd315908e9c465ad2b52a9385475185134f1ea",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "f0edeae3edba6edbe45371624c2c0d550742454d4d435b0cf784809c392ffdbe",
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx": "fc2bf2173fae67a19b3eeafe71e1bd10345d4c08c44c02bebba13e7019bb205c",
+    "frontend-modern/src/features/alerts/ResourceMonitoringPolicyAction.tsx": "5b3b189c7f941826c636590edd8887cc913b71791e8c4272e30d257374b9aa04",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx": "2d3b1f909e54de2918a1b4bc1e1c852da2557593aef724b121f3c55d89821eaa",
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts": "8a5bbbc7297c604b04f63b2aceb63121d5a2979075b47abb41ccc88ee9fb20e3"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Active alert card expanded before and after Monitoring -> Mute all attention (Notification pending -> Resource muted: no notifications)",
+    "Active alert card expanded before and after Monitoring -> Normal monitoring (Resource muted: no notifications -> Notification pending)",
+    "Alert schedule page with quiet hours day toggle and escalation level addition after dead legacy prop removal"
+  ],
+  "interactions": [
+    "Expanded active alert card db-primary and opened Monitoring menu on desktop (1280x900) and phone (390x844)",
+    "Applied Mute all attention and verified immediate delivery-diagnosis refresh without waiting for the 60s poll",
+    "Applied Normal monitoring on a muted resource and verified immediate return to Notification pending",
+    "Toggled Saturday quiet day and clicked Add Escalation Level on /alerts/schedule at desktop and phone viewports"
+  ]
+}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -102,6 +103,10 @@ type ClientConfig struct {
 	Fingerprint string
 	VerifySSL   bool
 	Timeout     time.Duration
+	// DialContext, when set, opens every connection to the server and turns off
+	// the environment's web proxy. It carries the outbound policy of a
+	// connection saved by an organization.
+	DialContext tlsutil.DialContextFunc
 }
 
 // auth represents authentication details
@@ -214,7 +219,7 @@ func NewClientWithTransport(ctx context.Context, cfg ClientConfig, transport htt
 			Timeout:   timeout,
 		}
 	} else {
-		httpClient = tlsutil.CreateHTTPClientWithTimeout(cfg.VerifySSL, cfg.Fingerprint, timeout)
+		httpClient = tlsutil.CreateHTTPClientWithDialer(cfg.VerifySSL, cfg.Fingerprint, timeout, cfg.DialContext)
 	}
 
 	client := &Client{
@@ -679,6 +684,10 @@ func (c *Client) SetupMonitoringAccess(ctx context.Context, tokenName string) (t
 		monitorUser    = "pulse-monitor@pbs"
 		monitorComment = "Pulse monitoring service"
 		auditRole      = "Audit"
+		// Audit does not include Remote.Audit. Without it PBS leaves every
+		// sync job that uses a remote out of its answer, with no error.
+		remotePath      = "/remote"
+		remoteAuditRole = "RemoteAudit"
 	)
 
 	log.Info().Str("tokenName", tokenName).Msg("PBS SetupMonitoringAccess: starting turnkey setup")
@@ -692,6 +701,9 @@ func (c *Client) SetupMonitoringAccess(ctx context.Context, tokenName string) (t
 	// Step 2: Grant Audit role on / (root path)
 	if err := c.SetUserACL(ctx, monitorUser, "/", auditRole); err != nil {
 		return "", "", fmt.Errorf("set user ACL: %w", err)
+	}
+	if err := c.SetUserACL(ctx, monitorUser, remotePath, remoteAuditRole); err != nil {
+		log.Warn().Err(err).Msg("PBS SetupMonitoringAccess: failed to let user read remotes; sync jobs may be missing")
 	}
 
 	// Step 3: Create API token
@@ -713,6 +725,9 @@ func (c *Client) SetupMonitoringAccess(ctx context.Context, tokenName string) (t
 	if err := c.SetUserACL(ctx, token.TokenID, "/", auditRole); err != nil {
 		log.Warn().Err(err).Msg("PBS SetupMonitoringAccess: failed to set ACL on token (may not be required)")
 		// Continue - might not be strictly necessary
+	}
+	if err := c.SetUserACL(ctx, token.TokenID, remotePath, remoteAuditRole); err != nil {
+		log.Warn().Err(err).Msg("PBS SetupMonitoringAccess: failed to let token read remotes; sync jobs may be missing")
 	}
 
 	log.Info().
@@ -966,6 +981,21 @@ func (c *Client) GetDatastores(ctx context.Context) ([]Datastore, error) {
 	return c.GetDatastoresFiltered(ctx, nil)
 }
 
+// maintenanceType reads the type from a PBS maintenance property string such as
+// "read-only", "type=read-only" or "read-only,message=...".
+func maintenanceType(maintenance string) string {
+	for i, field := range strings.Split(maintenance, ",") {
+		key, value, hasKey := strings.Cut(strings.TrimSpace(field), "=")
+		if !hasKey && i == 0 {
+			return key
+		}
+		if key == "type" {
+			return value
+		}
+	}
+	return ""
+}
+
 // Release each detail response before decoding or issuing another request.
 // After a read error the body may not be at EOF. Do not retain that transport
 // work until the entire scan returns. As before, only the read result governs
@@ -1002,8 +1032,9 @@ func (c *Client) GetDatastoresFiltered(
 	}
 
 	type datastoreEntry struct {
-		Store   string `json:"store"`
-		Comment string `json:"comment,omitempty"`
+		Store       string `json:"store"`
+		Comment     string `json:"comment,omitempty"`
+		Maintenance string `json:"maintenance,omitempty"`
 	}
 	datastoreList, err := decodeBackupInventory[datastoreEntry](body)
 	if err != nil {
@@ -1116,6 +1147,9 @@ func (c *Client) GetDatastoresFiltered(
 		status := "available"
 		if rawStatus, ok := statusResult.Data["status"].(string); ok && strings.TrimSpace(rawStatus) != "" {
 			status = strings.TrimSpace(rawStatus)
+		} else if maintenanceType(ds.Maintenance) == "read-only" {
+			// PBS still answers status reads in this mode but refuses backups.
+			status = "read_only"
 		}
 		gcStatus, _ := statusResult.Data["gc-status"].(string)
 
@@ -1137,7 +1171,10 @@ func (c *Client) GetDatastoresFiltered(
 				if json.Unmarshal(gcBody, &gcResult) == nil {
 					// Calculate deduplication factor from index-data-bytes / disk-bytes
 					if gcResult.Data.DiskBytes > 0 && gcResult.Data.IndexDataBytes > 0 {
-						dedupFactor = gcResult.Data.IndexDataBytes / gcResult.Data.DiskBytes
+						// Extreme values can divide to infinity, which JSON cannot carry.
+						if factor := gcResult.Data.IndexDataBytes / gcResult.Data.DiskBytes; !math.IsInf(factor, 0) {
+							dedupFactor = factor
+						}
 						log.Debug().
 							Float64("index_bytes", gcResult.Data.IndexDataBytes).
 							Float64("disk_bytes", gcResult.Data.DiskBytes).
@@ -1242,7 +1279,7 @@ type BackupSnapshot struct {
 
 // RunningDataTask describes a PBS task which may currently be writing a
 // backup snapshot. Backup tasks identify one backup group through WorkerID;
-// sync jobs can write several groups during one task.
+// syncs and tape restores can write several groups during one task.
 type RunningDataTask struct {
 	WorkerType string
 	WorkerID   string
@@ -1254,7 +1291,9 @@ var (
 	pbsRunningTaskMaxPages  = 3
 )
 
-// ListRunningDataTasks returns the currently running backup and sync tasks.
+// ListRunningDataTasks returns the currently running backup, sync and tape
+// restore tasks. A scheduled sync runs as "syncjob", a manual pull as
+// "sync".
 // Querying each writer type separately prevents unrelated running tasks from
 // consuming the bounded result window. Reaching the page cap returns an error
 // rather than a partial set so callers retain conservative running state.
@@ -1269,7 +1308,7 @@ func (c *Client) ListRunningDataTasks(ctx context.Context) ([]RunningDataTask, e
 	}
 
 	tasks := make([]RunningDataTask, 0)
-	for _, requestedType := range []string{pbsTaskTypeBackup, pbsTaskTypeSyncJob} {
+	for _, requestedType := range []string{pbsTaskTypeBackup, pbsTaskTypeSyncJob, pbsTaskTypeSync, pbsTaskTypeTapeRestore} {
 		for page := 0; page < maxPages; page++ {
 			params := url.Values{}
 			params.Set("limit", fmt.Sprintf("%d", limit))
@@ -1453,6 +1492,22 @@ func (c *Client) GetJobHealthEvidence(ctx context.Context, datastores []string, 
 	collectConfigs("prune", opts.MonitorPruneJobs)
 
 	if opts.MonitorGarbageJobs {
+		// PBS before 3.2 reports no run result from the gc endpoint, and later
+		// versions report one only once a run has succeeded, so a datastore
+		// whose garbage collection always fails looks as if it never ran. The
+		// worker id of a garbage collection task is the datastore name, so its
+		// newest finished run can speak for that datastore.
+		newestGC := make(map[string]JobHealthEvidence)
+		for i, task := range taskHistory {
+			store := strings.TrimSpace(task.WorkerID)
+			if task.WorkerType != pbsTaskTypeGarbageCollection || store == "" {
+				continue
+			}
+			taskHistory[i].Store = firstNonEmptyString(task.Store, store)
+			if task.UPID != "" && task.TaskEndTime > newestGC[store].TaskEndTime {
+				newestGC[store] = task
+			}
+		}
 		for _, datastore := range datastores {
 			datastore = strings.TrimSpace(datastore)
 			if datastore == "" {
@@ -1478,6 +1533,9 @@ func (c *Client) GetJobHealthEvidence(ctx context.Context, datastores []string, 
 			fact.Confidence = JobEvidenceConfidenceConfigOnly
 			if fact.LastRunState != "" || fact.LastRunUPID != "" || fact.LastRunEndtime > 0 {
 				fact.Confidence = JobEvidenceConfidenceConfigLastRun
+			}
+			if task, ok := newestGC[datastore]; ok && fact.LastRunUPID == "" && task.TaskEndTime >= fact.LastRunEndtime {
+				fact.LastRunUPID = task.UPID
 			}
 			if fact.LastRunUPID != "" {
 				if task, ok := taskByUPID[fact.LastRunUPID]; ok {
@@ -1581,6 +1639,8 @@ type taskHistoryQuery struct {
 const (
 	pbsTaskTypeBackup            = "backup"
 	pbsTaskTypeSyncJob           = "syncjob"
+	pbsTaskTypeSync              = "sync"
+	pbsTaskTypeTapeRestore       = "tape-restore"
 	pbsTaskTypeVerificationJob   = "verificationjob"
 	pbsTaskTypePruneJob          = "prunejob"
 	pbsTaskTypeGarbageCollection = "garbage_collection"
@@ -1935,8 +1995,16 @@ func jobFamilyEnabled(family string, opts JobHealthOptions) bool {
 }
 
 func familyFromPBSTask(workerType, workerID string) string {
-	combined := strings.ToLower(strings.TrimSpace(workerType + " " + workerID))
-	combined = strings.ReplaceAll(combined, "_", "-")
+	// The worker id holds names people choose: a backup into a datastore called
+	// "offsite-sync" is still a backup. Read it only when the type is unknown.
+	if family := familyFromPBSTaskText(workerType); family != "" {
+		return family
+	}
+	return familyFromPBSTaskText(workerID)
+}
+
+func familyFromPBSTaskText(text string) string {
+	combined := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(text)), "_", "-")
 	switch {
 	case strings.Contains(combined, "sync"):
 		return "sync"

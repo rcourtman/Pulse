@@ -328,7 +328,7 @@ func (m *Manager) SyncStorageAlertsForInstance(instanceName string, storages []m
 // Gated on the storage resourceType metadata that v6 stamps on storage alerts
 // plus the ZFS pool/offline alert types; anything else is left untouched.
 func isStorageInventoryAlert(alert *Alert) bool {
-	if alert == nil {
+	if alert == nil || isIndependentResourceAlert(alert) {
 		return false
 	}
 	if resourceType := alertMetadataResourceType(alert); resourceType != "" {
@@ -349,6 +349,16 @@ func (m *Manager) clearStorageAliasAlerts(storage models.Storage) {
 		m.clearAlert(canonicalMetricStateID(resourceID, "usage"))
 		m.clearAlert(canonicalConnectivityStateID(resourceID))
 	}
+}
+
+func (m *Manager) activeZFSErrors(id string) (total, damaged float64, exists bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if alert, ok := m.getActiveAlertNoLock(id); ok && alert != nil {
+		damaged, _ = metadataFloatValue(alert.Metadata, "data_errors")
+		return alert.Value, damaged, true
+	}
+	return 0, 0, false
 }
 
 // checkZFSPoolHealth checks ZFS pool for errors and degraded state
@@ -400,19 +410,25 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 			Msg("ZFS pool is not healthy")
 	}
 
-	// Check for read/write/checksum errors
-	totalErrors := pool.ReadErrors + pool.WriteErrors + pool.ChecksumErrors
+	// Check for read/write/checksum errors and damaged data
+	totalErrors := pool.ReadErrors + pool.WriteErrors + pool.ChecksumErrors + pool.DataErrors
 	errorsAlertID := fmt.Sprintf("zfs-pool-errors-%s", storage.ID)
 	errorsSpecResourceID := storage.ID + "/zfs-pool:" + sanitizeHostComponent(pool.Name)
 	errorsSpecID := errorsSpecResourceID + "-errors"
-	if totalErrors > 0 {
-		existingValue, exists := m.activeAlertValue(buildCanonicalStateID(errorsSpecResourceID, errorsSpecID))
-		if !exists || float64(totalErrors) > existingValue {
+	stateID := buildCanonicalStateID(errorsSpecResourceID, errorsSpecID)
+	existingValue, damaged, exists := m.activeZFSErrors(stateID)
+	// A partial detail reply must neither clear damage nor replace it with
+	// an I/O-only alert. Device evaluation below remains independent.
+	switch {
+	case damaged > 0 && pool.DataErrors == 0 && !pool.DataErrorsRead:
+	case totalErrors > 0:
+		if !exists || float64(totalErrors) > existingValue || (damaged > 0) != (pool.DataErrors > 0) {
 			errorMetadata := map[string]interface{}{
 				"pool_name":         pool.Name,
 				"read_errors":       pool.ReadErrors,
 				"write_errors":      pool.WriteErrors,
 				"checksum_errors":   pool.ChecksumErrors,
+				"data_errors":       pool.DataErrors,
 				"storageResourceId": storage.ID,
 			}
 			errorReasons := filterStorageHealthReasonsByCodes(poolAssessment.Reasons, zfsPoolErrorAssessmentCodes)
@@ -431,10 +447,14 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 				Instance:       storage.Instance,
 				Metadata:       errorMetadata,
 				MessageBuilder: func(result alertspecs.EvaluationResult) (string, float64, float64) {
-					return fmt.Sprintf(
+					message := fmt.Sprintf(
 						"ZFS pool '%s' has errors: %d read, %d write, %d checksum",
 						pool.Name, pool.ReadErrors, pool.WriteErrors, pool.ChecksumErrors,
-					), float64(totalErrors), 0
+					)
+					if pool.DataErrors > 0 {
+						message += fmt.Sprintf(", %d data errors (files may be damaged)", pool.DataErrors)
+					}
+					return message, float64(totalErrors), 0
 				},
 			})
 			if result.Transition != nil && result.Transition.Kind == alertspecs.EvaluationTransitionActivated {
@@ -447,8 +467,8 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 					Msg("ZFS pool has I/O errors")
 			}
 		}
-	} else if detailsRead {
-		m.clearAlert(buildCanonicalStateID(errorsSpecResourceID, errorsSpecID))
+	case detailsRead:
+		m.clearAlert(stateID)
 	}
 
 	// Check individual devices for errors

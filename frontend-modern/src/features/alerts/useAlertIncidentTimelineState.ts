@@ -1,20 +1,22 @@
 import { createSignal, onCleanup } from 'solid-js';
 
 import { AlertsAPI } from '@/api/alerts';
+import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import type { Incident } from '@/types/api';
 import {
-  getAlertResourceIncidentNoteSaveFailure,
-  getAlertResourceIncidentNoteSavedLabel,
-  getAlertResourceIncidentTimelineFailure,
+  ALERT_RESOURCE_INCIDENT_NOTE_SAVED,
+  ALERT_RESOURCE_INCIDENT_NOTE_SAVE_FAILURE,
+  ALERT_RESOURCE_INCIDENT_TIMELINE_FAILURE,
 } from '@/utils/alertIncidentPresentation';
+import { getOrgID } from '@/utils/apiClient';
 import { logger } from '@/utils/logger';
 
 import { INCIDENT_EVENT_TYPES } from './types';
 
 const createIncidentEventFilterSet = () => new Set<string>(INCIDENT_EVENT_TYPES);
 
-export function useAlertIncidentTimelineState() {
+export function useAlertIncidentTimelineState(options?: { resetOnOrgSwitch?: boolean }) {
   const [incidentTimelines, setIncidentTimelines] = createSignal<Record<string, Incident | null>>(
     {},
   );
@@ -26,15 +28,22 @@ export function useAlertIncidentTimelineState() {
   const [eventFilters, setEventFilters] = createSignal<Set<string>>(createIncidentEventFilterSet());
 
   // Only the latest request for each timeline row owns completion writes so
-  // overlapping refreshes or a disposed view cannot overwrite newer evidence.
+  // overlapping refreshes, org switches, or a disposed view cannot overwrite newer evidence.
   const requests = new Map<string, symbol>();
+  let contextVersion = 0;
   let disposed = false;
-  onCleanup(() => {
-    disposed = true;
-    requests.clear();
-  });
+
+  const updateNoteSaving = (key: string, saving: boolean) => {
+    setIncidentNoteSaving((prev) => {
+      const next = new Set<string>(prev);
+      if (saving) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  };
 
   const resetState = () => {
+    contextVersion++;
     requests.clear();
     setIncidentTimelines({});
     setIncidentLoading({});
@@ -45,21 +54,35 @@ export function useAlertIncidentTimelineState() {
     setEventFilters(createIncidentEventFilterSet());
   };
 
+  const unsubscribeOrgSwitched =
+    options?.resetOnOrgSwitch === false ? undefined : eventBus.on('org_switched', resetState);
+  onCleanup(() => {
+    disposed = true;
+    contextVersion++;
+    unsubscribeOrgSwitched?.();
+    requests.clear();
+  });
+
   const loadIncidentTimeline = async (key: string, alertIdentifier: string, startedAt?: string) => {
     if (disposed) return;
     const request = Symbol(key);
+    const org = getOrgID() || 'default';
     requests.set(key, request);
-    const ownsRequest = () => !disposed && requests.get(key) === request;
+    const ownsRequest = () =>
+      !disposed && requests.get(key) === request && (getOrgID() || 'default') === org;
     setIncidentLoading((prev) => ({ ...prev, [key]: true }));
     try {
-      const timeline = await AlertsAPI.getIncidentTimeline(alertIdentifier, startedAt);
+      const timeline = await AlertsAPI.getIncidentTimeline(alertIdentifier, startedAt, {
+        expectedOrgID: org,
+      });
       if (!ownsRequest()) return;
       setIncidentTimelines((prev) => ({ ...prev, [key]: timeline }));
       setIncidentErrors((prev) => ({ ...prev, [key]: false }));
     } catch (error) {
       if (!ownsRequest()) return;
-      logger.error(getAlertResourceIncidentTimelineFailure(), error);
-      notificationStore.error(getAlertResourceIncidentTimelineFailure());
+      logger.error(ALERT_RESOURCE_INCIDENT_TIMELINE_FAILURE, error);
+      // The panel announces the failure beside Retry. A separate toast
+      // would survive a successful retry or follow the user to another row.
       setIncidentErrors((prev) => ({ ...prev, [key]: true }));
     } finally {
       if (ownsRequest()) {
@@ -84,7 +107,9 @@ export function useAlertIncidentTimelineState() {
     next.add(key);
     setExpandedIncidents(next);
 
-    if (!(key in incidentTimelines())) {
+    // Re-check when no incident has been cached yet (including a previous null
+    // response before an incident record was written).
+    if (!incidentTimelines()[key]) {
       await loadIncidentTimeline(key, alertIdentifier, startedAt);
     }
   };
@@ -99,32 +124,30 @@ export function useAlertIncidentTimelineState() {
       return;
     }
 
-    setIncidentNoteSaving((prev) => {
-      const next = new Set<string>(prev);
-      next.add(key);
-      return next;
-    });
+    const version = contextVersion;
+    const org = getOrgID() || 'default';
+    const ownsSave = () =>
+      !disposed && contextVersion === version && (getOrgID() || 'default') === org;
+    updateNoteSaving(key, true);
 
     try {
       const incidentId = incidentTimelines()[key]?.id;
-      await AlertsAPI.addIncidentNote({ alertIdentifier, incidentId, note });
-      if (disposed) return;
-      setIncidentNoteDraft(key, '');
+      await AlertsAPI.addIncidentNote(
+        { alertIdentifier, incidentId, note },
+        { expectedOrgID: org },
+      );
+      if (!ownsSave()) return;
+      // Text typed while the note was saving is a new draft; keep it.
+      if ((incidentNoteDrafts()[key] || '').trim() === note) setIncidentNoteDraft(key, '');
       await loadIncidentTimeline(key, alertIdentifier, startedAt);
-      if (disposed) return;
-      notificationStore.success(getAlertResourceIncidentNoteSavedLabel());
+      if (!ownsSave()) return;
+      notificationStore.success(ALERT_RESOURCE_INCIDENT_NOTE_SAVED);
     } catch (error) {
-      if (disposed) return;
-      logger.error(getAlertResourceIncidentNoteSaveFailure(), error);
-      notificationStore.error(getAlertResourceIncidentNoteSaveFailure());
+      if (!ownsSave()) return;
+      logger.error(ALERT_RESOURCE_INCIDENT_NOTE_SAVE_FAILURE, error);
+      notificationStore.error(ALERT_RESOURCE_INCIDENT_NOTE_SAVE_FAILURE);
     } finally {
-      if (!disposed) {
-        setIncidentNoteSaving((prev) => {
-          const next = new Set<string>(prev);
-          next.delete(key);
-          return next;
-        });
-      }
+      if (ownsSave()) updateNoteSaving(key, false);
     }
   };
 

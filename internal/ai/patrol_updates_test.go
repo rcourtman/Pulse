@@ -226,7 +226,7 @@ func TestPatrolInstallsWithTheEverydayChecksOff(t *testing.T) {
 // be old news.
 func TestPatrolLooksForNewUpdatesOncePerWindow(t *testing.T) {
 	h := newUpdateHarness(t, func(p *PatrolUpdatePlan) { p.BackupDays = 7 })
-	h.patrol.SetBackupPostures(recentGuestBackups)
+	h.patrol.SetBackupPostures(recentGuestBackups(&h.now))
 	h.installer.status = PatrolUpdateStatus{CanCheck: true, Guest: true}
 	install := h.installer.run
 	h.installer.run = func(request PatrolUpdateRequest) PatrolUpdateRun {
@@ -632,6 +632,20 @@ func TestPatrolRoundDoesNotTrustAZeroAfterAFailedRefresh(t *testing.T) {
 	if check := h.check("pihole", PatrolRoundUpdates); check.State != PatrolRoundOK {
 		t.Errorf("schedule after a successful retry: %+v", check)
 	}
+	// The agent can't say when a container's lists were fetched. Patrol can, if
+	// it was the one to do it.
+	updates.APTRefreshMarkerAt = time.Time{}
+	installer.subjects[0].Status.LocalLists = true
+	for state, known := range map[PatrolUpdateState]bool{PatrolUpdateChecked: true, PatrolUpdateInstalled: true, PatrolUpdateSkipped: false} {
+		check := look(state)
+		subjects, err := h.patrol.UpdateSubjects(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (check.Summary == "No updates waiting.") != known || subjects[0].Status.LocalLists == known {
+			t.Errorf("%s: %+v, local lists %t", state, check, subjects[0].Status.LocalLists)
+		}
+	}
 }
 
 func TestPatrolRoundSaysWhenAScheduleCannotRun(t *testing.T) {
@@ -832,5 +846,28 @@ func TestPatrolUpdateIsDueWhileItsWindowIsOpen(t *testing.T) {
 	plan.Stopped = true
 	if plan.due(open.Add(24 * time.Hour)) {
 		t.Fatal("a stopped schedule is not due")
+	}
+}
+
+// What Patrol looked at before Pulse stopped says nothing about now, such as
+// whether the backup is still recent enough.
+func TestPatrolLooksAgainBeforeItStartsWhatPulseOnlyPlanned(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	if err := h.plans.record("pihole", func(plan *PatrolUpdatePlan) {
+		window, _ := plan.OpenWindow(h.now)
+		plan.Progress = PatrolUpdateProgress{Window: window, Attempt: 1, RequestID: "planned", ActionID: "action-1", StartedAt: h.now}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h.installer.run = func(request PatrolUpdateRequest) PatrolUpdateRun {
+		if allowed := request.Allowed(h.now); allowed != (request.ActionID == "") {
+			t.Errorf("request %+v allowed: %t", request, allowed)
+		}
+		return PatrolUpdateRun{State: PatrolUpdateSkipped}
+	}
+	h.sweep(3 * time.Minute)
+	h.sweep(patrolUpdateRetryAfter + time.Minute)
+	if len(h.installer.requests) != 2 || h.installer.requests[0].ActionID != "action-1" || h.installer.requests[1].ActionID != "" {
+		t.Fatalf("requests = %+v", h.installer.requests)
 	}
 }

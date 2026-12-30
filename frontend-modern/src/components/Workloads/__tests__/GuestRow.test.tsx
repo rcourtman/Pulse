@@ -58,9 +58,7 @@ vi.mock('@/stores/alertsActivation', () => ({
     isLoading: () => false,
     activeAlerts: () => ({}),
     lastError: () => null,
-    isPastObservationWindow: () => true,
     getBackupThresholds: (resourceIds?: string | string[]) => getBackupThresholdsMock(resourceIds),
-    getTemperatureThreshold: () => null,
     getMetricThresholds: () => ({ warning: 70, critical: 85 }),
     refreshConfig: vi.fn(),
     refreshActiveAlerts: vi.fn(),
@@ -2794,6 +2792,18 @@ describe('GuestRow', () => {
       const memoryContainer = screen.getByTestId('memory-bar')?.parentElement;
       const titleAttr = memoryContainer?.getAttribute('title');
       expect(titleAttr).toContain('Balloon');
+    });
+
+    it('has no balloon title when the guest total is below its full allocation', () => {
+      renderGuestRow({
+        guest: makeGuest({
+          // 8 GiB VM, not ballooned; the guest's own MemTotal is smaller.
+          memory: makeMemory({ balloon: 8589934592, total: 8326938624, swapTotal: undefined }),
+        }),
+        visibleColumnIds: ['name', 'memory'],
+      });
+      const memoryContainer = screen.getByTestId('memory-bar')?.parentElement;
+      expect(memoryContainer?.getAttribute('title')).toBeFalsy();
     });
 
     it('includes swap info in title when swap is present', () => {

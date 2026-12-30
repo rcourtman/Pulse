@@ -459,6 +459,12 @@ func (r *Router) handleCreateAPIToken(w http.ResponseWriter, req *http.Request) 
 		return
 	}
 
+	if err := validateSetupKeyRequest(scopes, payload.ExpiresIn); err != nil {
+		r.auditTokenEvent(req, "token_created", false, "Invalid setup key request")
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
 	rawToken, record, err := r.createAPITokenRecord(req, name, scopes, payload.ExpiresIn, nil)
 	if err != nil {
 		if failure, ok := err.(*tokenMutationFailure); ok {
@@ -675,6 +681,16 @@ func (r *Router) handleUpdateAPIToken(w http.ResponseWriter, req *http.Request) 
 			}
 		}
 
+		// A setup key is confined because of what it is, so its scope is fixed
+		// when it is made and no other token can turn into one.
+		if payload.Scopes != nil && (isSetupKeyScopes(oldRecord.Scopes) || isSetupKeyScopes(scopes)) {
+			updateAfter = func() {
+				r.auditTokenEvent(req, "token_updated", false, fmt.Sprintf("Setup key scope change denied for token id=%s", tokenID))
+				http.Error(w, "The access of a setup key cannot be changed. Create a new token instead.", http.StatusBadRequest)
+			}
+			return nil
+		}
+
 		if payload.Scopes != nil {
 			r.config.APITokens[tokenIndex].Scopes = append([]string(nil), scopes...)
 		}
@@ -795,11 +811,6 @@ func (r *Router) handleCreateRelayMobileAccessToken(w http.ResponseWriter, req *
 		"token":  rawToken,
 		"record": toAPITokenDTO(*record),
 	})
-}
-
-// handleRenameAPIToken changes token metadata without rotating the credential.
-func (r *Router) handleRenameAPIToken(w http.ResponseWriter, req *http.Request) {
-	r.handleUpdateAPIToken(w, req)
 }
 
 // handleDeleteAPIToken removes an API token by ID.

@@ -4,6 +4,7 @@ import {
   guestOverrideStorageId,
 } from '@/features/alerts/guestOverrideIdentity';
 import { getAlertResourceDisplayLabel } from '@/features/alerts/helpers';
+import { compareNaturalIgnoringCase } from '@/utils/naturalCompare';
 import type { BackupAlertConfig, RawOverrideConfig } from '@/types/alerts';
 import type { Resource as UnifiedResource } from '@/types/resource';
 import { DEFAULT_BACKUP_FRESH_HOURS, DEFAULT_BACKUP_STALE_HOURS } from './constants';
@@ -73,10 +74,7 @@ const compareByNameThenVmid = (
   left: { name: string; vmid?: number; storageId: string },
   right: { name: string; vmid?: number; storageId: string },
 ): number => {
-  const byName = left.name.localeCompare(right.name, undefined, {
-    numeric: true,
-    sensitivity: 'base',
-  });
+  const byName = compareNaturalIgnoringCase(left.name, right.name);
   if (byName !== 0) return byName;
   const vmidDiff = (left.vmid ?? 0) - (right.vmid ?? 0);
   if (vmidDiff !== 0) return vmidDiff;
@@ -206,10 +204,7 @@ export function resolveGuestBackupFreshnessState(args: {
 
   rows.sort(compareByNameThenVmid);
   availableCandidates.sort((left, right) => {
-    const byGroup = left.groupLabel.localeCompare(right.groupLabel, undefined, {
-      numeric: true,
-      sensitivity: 'base',
-    });
+    const byGroup = compareNaturalIgnoringCase(left.groupLabel, right.groupLabel);
     if (byGroup !== 0) return byGroup;
     return compareByNameThenVmid(left, right);
   });
@@ -244,32 +239,48 @@ export function applyGuestBackupFreshnessUpdate(args: {
   const nextFresh = sanitizeBackupFreshnessHours(args.freshHours);
   const nextStale = sanitizeBackupFreshnessHours(args.staleHours);
   const preserveExcluded = existingBackup?.excludeFromCoverage === true;
+  const inheritEnabled = existingBackup ? existingBackup.inheritEnabled === true : true;
+  const resolvedEnabled = inheritEnabled
+    ? Boolean(args.backupDefaults.enabled)
+    : Boolean(existingBackup?.enabled);
 
   let nextBackup: BackupAlertConfig | undefined;
   if (nextFresh !== undefined || nextStale !== undefined) {
-    // Preserve the guest's backup-age alert policy verbatim: omitting enabled
-    // would otherwise switch alerts off on the backend (#5915), while copying
-    // non-zero global days would detach the guest from future global edits (#1126).
+    // Preserve the guest's backup-age alert policy verbatim: display-only
+    // overrides inherit backupDefaults.enabled via inheritEnabled, while
+    // explicit guest switches keep their saved enabled flag without copying
+    // non-zero global days (#5915, #1126).
     nextBackup = {
-      enabled: existingBackup
-        ? Boolean(existingBackup.enabled)
-        : Boolean(args.backupDefaults.enabled),
+      ...(inheritEnabled ? { inheritEnabled: true } : {}),
+      enabled: resolvedEnabled,
       warningDays: existingBackup?.warningDays ?? 0,
       criticalDays: existingBackup?.criticalDays ?? 0,
       ...(nextFresh !== undefined ? { freshHours: nextFresh } : {}),
       ...(nextStale !== undefined ? { staleHours: nextStale } : {}),
       ...(preserveExcluded ? { excludeFromCoverage: true } : {}),
+      ...(existingBackup?.alertOrphaned !== undefined
+        ? { alertOrphaned: existingBackup.alertOrphaned }
+        : {}),
+      ...(existingBackup?.ignoreVMIDs?.length ? { ignoreVMIDs: existingBackup.ignoreVMIDs } : {}),
     };
   } else if (existingBackup) {
     const hasCustomDays =
       (existingBackup.warningDays ?? 0) > 0 || (existingBackup.criticalDays ?? 0) > 0;
-    const differsEnabled = Boolean(existingBackup.enabled) !== Boolean(args.backupDefaults.enabled);
-    if (hasCustomDays || differsEnabled || preserveExcluded) {
+    const differsEnabled =
+      !inheritEnabled && Boolean(existingBackup.enabled) !== Boolean(args.backupDefaults.enabled);
+    const hasFilters =
+      existingBackup.alertOrphaned !== undefined || (existingBackup.ignoreVMIDs?.length ?? 0) > 0;
+    if (hasCustomDays || differsEnabled || preserveExcluded || hasFilters) {
       nextBackup = {
-        enabled: Boolean(existingBackup.enabled),
+        ...(inheritEnabled ? { inheritEnabled: true } : {}),
+        enabled: resolvedEnabled,
         warningDays: existingBackup.warningDays ?? 0,
         criticalDays: existingBackup.criticalDays ?? 0,
         ...(preserveExcluded ? { excludeFromCoverage: true } : {}),
+        ...(existingBackup.alertOrphaned !== undefined
+          ? { alertOrphaned: existingBackup.alertOrphaned }
+          : {}),
+        ...(existingBackup.ignoreVMIDs?.length ? { ignoreVMIDs: existingBackup.ignoreVMIDs } : {}),
       };
     }
   }

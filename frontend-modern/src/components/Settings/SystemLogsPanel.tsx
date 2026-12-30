@@ -1,3 +1,4 @@
+import { HelpNote, helpNoteDescribedBy } from '@/components/shared/HelpNote';
 import { Component, For, Show, createMemo, createSignal, createUniqueId } from 'solid-js';
 import OperationsPanel from '@/components/Settings/OperationsPanel';
 import {
@@ -44,7 +45,7 @@ export const SystemLogsPanel: Component<SystemLogsPanelProps> = (props) => {
             <FormSelect
               id={`system-log-level-${levelHelpId}`}
               label={SYSTEM_LOGS_PANEL_COPY.levelLabel}
-              aria-describedby={levelHelpId}
+              aria-describedby={helpNoteDescribedBy(levelHelpId)}
               disabled={!state.canUseControls() || state.changingLevel()}
               value={state.level()}
               onChange={(e) => void state.handleLevelChange(e.currentTarget.value)}
@@ -63,7 +64,7 @@ export const SystemLogsPanel: Component<SystemLogsPanelProps> = (props) => {
                 type="button"
                 onClick={state.togglePaused}
                 aria-label={streamPresentation().toggleTitle}
-                aria-describedby={displayHelpId}
+                aria-describedby={helpNoteDescribedBy(displayHelpId)}
                 aria-pressed={state.isPaused()}
                 class={`min-h-11 sm:min-h-9 min-w-11 sm:min-w-9 p-2.5 rounded transition-colors ${
                   streamPresentation().pauseButtonClass
@@ -80,7 +81,7 @@ export const SystemLogsPanel: Component<SystemLogsPanelProps> = (props) => {
                 type="button"
                 onClick={state.clearLogs}
                 aria-label={SYSTEM_LOGS_PANEL_COPY.clearTitle}
-                aria-describedby={displayHelpId}
+                aria-describedby={helpNoteDescribedBy(displayHelpId)}
                 class="min-h-11 sm:min-h-9 min-w-11 sm:min-w-9 p-2.5 rounded-sm hover:bg-surface-hover text-muted transition-colors"
                 title={SYSTEM_LOGS_PANEL_COPY.clearTitle}
               >
@@ -91,7 +92,7 @@ export const SystemLogsPanel: Component<SystemLogsPanelProps> = (props) => {
                 type="button"
                 disabled={!state.canUseControls()}
                 onClick={state.handleDownload}
-                aria-describedby={bundleHelpId}
+                aria-describedby={helpNoteDescribedBy(bundleHelpId)}
                 variant="primaryFlat"
                 size="settingsAction"
                 class="gap-2"
@@ -101,10 +102,31 @@ export const SystemLogsPanel: Component<SystemLogsPanelProps> = (props) => {
               </Button>
             </div>
           </div>
-          <div class="space-y-2 text-sm text-muted">
-            <p id={levelHelpId}>{SYSTEM_LOGS_PANEL_COPY.levelHelp}</p>
-            <p id={displayHelpId}>{SYSTEM_LOGS_PANEL_COPY.displayHelp}</p>
-            <p id={bundleHelpId}>{SYSTEM_LOGS_PANEL_COPY.bundleHelp}</p>
+          <div class="space-y-1">
+            <HelpNote
+              id={levelHelpId}
+              class="text-xs text-muted"
+              title="Server log level"
+              more={SYSTEM_LOGS_PANEL_COPY.levelMore}
+            >
+              {SYSTEM_LOGS_PANEL_COPY.levelHelp}
+            </HelpNote>
+            <HelpNote
+              id={displayHelpId}
+              class="text-xs text-muted"
+              title="Pause and Clear"
+              more={SYSTEM_LOGS_PANEL_COPY.displayMore}
+            >
+              {SYSTEM_LOGS_PANEL_COPY.displayHelp}
+            </HelpNote>
+            <HelpNote
+              id={bundleHelpId}
+              class="text-xs text-muted"
+              title="Support bundle"
+              more={SYSTEM_LOGS_PANEL_COPY.bundleMore}
+            >
+              {SYSTEM_LOGS_PANEL_COPY.bundleHelp}
+            </HelpNote>
           </div>
         </div>
 
@@ -155,7 +177,10 @@ export const SystemLogsPanel: Component<SystemLogsPanelProps> = (props) => {
 
           <div
             ref={state.setLogContainer}
-            class="bg-slate-950 text-slate-300 font-mono text-xs p-4 rounded-md h-[500px] overflow-y-auto whitespace-pre-wrap wrap-anywhere leading-relaxed border border-slate-800/80 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent"
+            role="region"
+            aria-label={SYSTEM_LOGS_PANEL_COPY.outputLabel}
+            tabIndex={0}
+            class="bg-slate-950 text-slate-300 font-mono text-xs p-4 rounded-md h-[500px] overflow-y-auto focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 whitespace-pre-wrap wrap-anywhere leading-relaxed border border-slate-800/80 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent"
           >
             <For each={filteredLogs()}>
               {(log) => (
@@ -203,7 +228,6 @@ export const SystemLogsPanel: Component<SystemLogsPanelProps> = (props) => {
               {streamPresentation().label}
             </span>
           </div>
-          <p class="text-xs text-muted px-1">{SYSTEM_LOGS_PANEL_COPY.bufferHelp}</p>
         </div>
       </OperationsPanel>
     </div>

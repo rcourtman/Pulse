@@ -13,12 +13,13 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationreceipt"
-	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
@@ -680,71 +681,142 @@ func TestHandleWebSocket_RejectsMissingOrigin(t *testing.T) {
 	}
 }
 
-func TestHandleWebSocket_RejectsPerIPConnectionFlood(t *testing.T) {
-	t.Parallel()
+func registerTestAgent(t *testing.T, conn *websocket.Conn, agentID, token string) RegisteredPayload {
+	t.Helper()
+	wsWriteMessage(t, conn, mustNewMessage(t, MsgTypeAgentRegister, "", AgentRegisterPayload{
+		AgentID: agentID, Hostname: agentID, Version: "1.2.3", Platform: "linux", Token: token,
+	}))
+	return wsReadRegisteredPayload(t, conn)
+}
 
+func mustDialAgentExec(t *testing.T, url string) *websocket.Conn {
+	t.Helper()
+	conn, _, err := dialAgentExecWebSocket(t, url)
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	return conn
+}
+
+func requireAgentExecDialRefused(t *testing.T, url string) {
+	t.Helper()
+	conn, resp, err := dialAgentExecWebSocket(t, url)
+	if err == nil {
+		conn.Close()
+		t.Fatal("expected the websocket upgrade to be refused")
+	}
+	if resp == nil || resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("response = %v, want %d", resp, http.StatusTooManyRequests)
+	}
+}
+
+func webSocketSlotCount(s *Server) int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	total := 0
+	for _, count := range s.ipConnCounts {
+		total += count
+	}
+	return total
+}
+
+func TestHandleWebSocket_UnregisteredConnectionsAreCappedPerAddress(t *testing.T) {
+	t.Parallel()
 	s := NewServer(allowAllTestTokens)
 	s.maxConnsPerIP = 1
 	ts := newWSServer(t, s)
 	defer ts.Close()
 
-	firstConn, _, err := dialAgentExecWebSocket(t, ts.URL)
-	if err != nil {
-		t.Fatalf("Dial first connection: %v", err)
-	}
-	defer firstConn.Close()
-	remoteIP := normalizeWebSocketRemoteIP(firstConn.LocalAddr().String())
+	silent := mustDialAgentExec(t, ts.URL)
+	requireAgentExecDialRefused(t, ts.URL)
 
-	wsWriteMessage(t, firstConn, mustNewMessage(t, MsgTypeAgentRegister, "", AgentRegisterPayload{
-		AgentID:  "a1",
-		Hostname: "host1",
-		Version:  "1.2.3",
-		Platform: "linux",
-		Token:    "any",
-	}))
-	reg := wsReadRegisteredPayload(t, firstConn)
-	if !reg.Success {
-		t.Fatalf("first registration failed: %q", reg.Message)
+	silent.Close()
+	waitFor(t, 2*time.Second, func() bool { return webSocketSlotCount(s) == 0 })
+	if reg := registerTestAgent(t, mustDialAgentExec(t, ts.URL), "a1", "any"); !reg.Success {
+		t.Fatalf("registration after release failed: %q", reg.Message)
 	}
+}
 
-	secondConn, resp, err := dialAgentExecWebSocket(t, ts.URL)
-	if err == nil {
-		secondConn.Close()
-		t.Fatalf("expected second websocket upgrade to be rejected")
-	}
-	if resp == nil {
-		t.Fatalf("expected HTTP response for rejected websocket upgrade")
-	}
-	if resp.StatusCode != http.StatusTooManyRequests {
-		t.Fatalf("expected %d, got %d", http.StatusTooManyRequests, resp.StatusCode)
-	}
+func tokenNamedAdmission(token, agentID, hostname string) (AgentAdmission, bool) {
+	return AgentAdmission{TokenID: token, AgentID: agentID, Hostname: hostname}, true
+}
 
-	firstConn.Close()
-	waitFor(t, 2*time.Second, func() bool { return !s.IsAgentConnected("a1") })
-	// The read loop removes the agent before the handler's deferred slot release.
-	// Wait for admission capacity itself before testing that it can be reused.
-	waitFor(t, 2*time.Second, func() bool {
-		s.mu.RLock()
-		defer s.mu.RUnlock()
-		return s.ipConnCounts[remoteIP] == 0
-	})
+var webSocketSlotHandlers = map[string]func(*Server) http.HandlerFunc{
+	"commands":      func(s *Server) http.HandlerFunc { return s.HandleWebSocket },
+	"proxmox proxy": func(s *Server) http.HandlerFunc { return s.HandleProxmoxProxyWebSocket },
+}
 
-	thirdConn, _, err := dialAgentExecWebSocket(t, ts.URL)
-	if err != nil {
-		t.Fatalf("Dial third connection after release: %v", err)
+func TestWebSocketRegisteredAgentsLeaveRoomForOthers(t *testing.T) {
+	t.Parallel()
+	for name, handler := range webSocketSlotHandlers {
+		t.Run(name, func(t *testing.T) {
+			s := NewServerWithAdmissionValidator(tokenNamedAdmission, func(AgentAdmission) bool { return true })
+			s.maxConnsPerIP = 1
+			ts := httptest.NewServer(handler(s))
+			defer ts.Close()
+
+			first := mustDialAgentExec(t, ts.URL)
+			if reg := registerTestAgent(t, first, "a1", "token-1"); !reg.Success {
+				t.Fatalf("first registration failed: %q", reg.Message)
+			}
+			if reg := registerTestAgent(t, mustDialAgentExec(t, ts.URL), "a2", "token-2"); !reg.Success {
+				t.Fatalf("an agent with its own token was refused: %q", reg.Message)
+			}
+			// One token still cannot collect connections without limit.
+			if reg := registerTestAgent(t, mustDialAgentExec(t, ts.URL), "a3", "token-1"); reg.Success || reg.Message != tooManyTokenConnectionsMessage {
+				t.Fatalf("third registration = %+v, want the per-token refusal", reg)
+			}
+
+			// Both the refused connection and the closed one give their room back.
+			first.Close()
+			waitFor(t, 2*time.Second, func() bool { return webSocketSlotCount(s) == 1 })
+			if reg := registerTestAgent(t, mustDialAgentExec(t, ts.URL), "a3", "token-1"); !reg.Success {
+				t.Fatalf("registration after release failed: %q", reg.Message)
+			}
+		})
 	}
-	defer thirdConn.Close()
+}
 
-	wsWriteMessage(t, thirdConn, mustNewMessage(t, MsgTypeAgentRegister, "", AgentRegisterPayload{
-		AgentID:  "a2",
-		Hostname: "host2",
-		Version:  "1.2.3",
-		Platform: "linux",
-		Token:    "any",
-	}))
-	reg = wsReadRegisteredPayload(t, thirdConn)
-	if !reg.Success {
-		t.Fatalf("third registration failed after slot release: %q", reg.Message)
+func TestWebSocketClosesConnectionsThatNeverRegister(t *testing.T) {
+	t.Parallel()
+	for name, handler := range webSocketSlotHandlers {
+		t.Run(name, func(t *testing.T) {
+			s := NewServer(allowAllTestTokens)
+			if s.registrationTimeout != defaultWebSocketRegistrationTimeout {
+				t.Fatalf("registration timeout = %s", s.registrationTimeout)
+			}
+			s.registrationTimeout = 50 * time.Millisecond
+			ts := httptest.NewServer(handler(s))
+			defer ts.Close()
+
+			mustDialAgentExec(t, ts.URL)
+			waitFor(t, 2*time.Second, func() bool { return webSocketSlotCount(s) == 0 })
+		})
+	}
+}
+
+func TestWebSocketSlotsCountTheResolvedClient(t *testing.T) {
+	t.Parallel()
+	for name, handler := range webSocketSlotHandlers {
+		t.Run(name, func(t *testing.T) {
+			s := NewServer(allowAllTestTokens)
+			s.maxConnsPerIP = 1
+			var client atomic.Value
+			client.Store("192.0.2.1")
+			s.SetClientIPResolver(func(*http.Request) string { return client.Load().(string) })
+			ts := httptest.NewServer(handler(s))
+			defer ts.Close()
+
+			mustDialAgentExec(t, ts.URL)
+			requireAgentExecDialRefused(t, ts.URL)
+			client.Store("192.0.2.2")
+			mustDialAgentExec(t, ts.URL)
+			// An unresolved client falls back to the peer rather than going uncounted.
+			client.Store("")
+			mustDialAgentExec(t, ts.URL)
+			requireAgentExecDialRefused(t, ts.URL)
+		})
 	}
 }
 

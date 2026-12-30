@@ -75,15 +75,15 @@ func (m *Manager) applyEscalations() []escalationDiagnostic {
 	// the alert lock or delay admission for other alerts in this scan.
 	var diagnostics []escalationDiagnostic
 	info := logging.IsLevelEnabled(zerolog.InfoLevel)
+	escalated := false
 	for _, alert := range m.activeAlerts {
 		if alert == nil {
 			continue
 		}
-		// A supported symptom has a primary delivery owner. Like monitor-only
-		// alerts, it stays visible without its own escalation or critical repeat.
-		_, snoozed := alertSnoozeUntil(alert, now)
-		if snoozed || alert.Acknowledged || isMonitorOnlyAlert(alert) || isSupportedInfrastructureSymptom(alert) ||
-			m.answeredByRequestNoLock(alert) || m.awaitsBackupRevalidationNoLock(alert) {
+		// Pause escalation while delivery for this alert is suppressed or its
+		// initial notification is still held back, so levels never fire through
+		// a hold or arrive overdue when it ends.
+		if m.escalationSuppressedNoLock(alert, now) {
 			alert.EscalationFrom = now
 			continue
 		}
@@ -120,6 +120,7 @@ func (m *Manager) applyEscalations() []escalationDiagnostic {
 					// Like a reminder, it tells people that the alert eased.
 					alert.CriticalNotice = criticalNoticeEased
 				}
+				escalated = true
 
 				if info {
 					diagnostics = append(diagnostics, escalationDiagnostic{
@@ -134,7 +135,7 @@ func (m *Manager) applyEscalations() []escalationDiagnostic {
 		}
 
 		escalation := m.config.Schedule.Escalation
-		if !escalation.RepeatCritical || alert.Level != AlertLevelCritical || len(escalation.Levels) == 0 || alert.LastEscalation < len(escalation.Levels) {
+		if !escalation.RepeatCritical || NormalizeAlertLevel(alert.Level) != AlertLevelCritical || len(escalation.Levels) == 0 || alert.LastEscalation < len(escalation.Levels) {
 			continue
 		}
 		repeatEvery := time.Duration(escalation.RepeatEvery) * time.Minute
@@ -151,6 +152,7 @@ func (m *Manager) applyEscalations() []escalationDiagnostic {
 		}
 
 		alert.EscalationTimes = append(alert.EscalationTimes, now)
+		escalated = true
 		if info {
 			diagnostics = append(diagnostics, escalationDiagnostic{
 				alertID: alert.ID, trackingKey: canonicalTrackingKeyForAlert(alert),
@@ -159,7 +161,25 @@ func (m *Manager) applyEscalations() []escalationDiagnostic {
 		}
 		m.safeCallEscalationRepeatCallback(alert, len(escalation.Levels))
 	}
+	if escalated {
+		m.saveActiveAlertsAsync("alert escalation")
+	}
 	return diagnostics
+}
+
+// escalationSuppressedNoLock reports whether escalation and critical repeats
+// must pause for alert. Caller MUST hold m.mu.
+func (m *Manager) escalationSuppressedNoLock(alert *Alert, now time.Time) bool {
+	if alert == nil || alert.Acknowledged || isMonitorOnlyAlert(alert) || isSupportedInfrastructureSymptom(alert) ||
+		m.answeredByRequestNoLock(alert) || m.awaitsBackupRevalidationNoLock(alert) ||
+		(alert.NotificationHeld && alert.LastNotified == nil) {
+		return true
+	}
+	if _, snoozed := alertSnoozeUntil(alert, now); snoozed || m.suppressionWindowActiveNoLock(canonicalTrackingKeyForAlert(alert), now) {
+		return true
+	}
+	suppressed, _ := m.operatorSuppressionForAlertNoLock(alert, now.UTC())
+	return suppressed
 }
 
 // PrepareEscalationNotification revalidates an asynchronously dispatched
@@ -172,20 +192,20 @@ func (m *Manager) PrepareEscalationNotification(snapshot *Alert, level int) (*Al
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !m.config.Enabled || m.config.ActivationState != ActivationActive || !m.config.Schedule.Escalation.Enabled || level <= 0 || level > len(m.config.Schedule.Escalation.Levels) {
+	escalation := m.config.Schedule.Escalation
+	if !m.config.Enabled || m.config.ActivationState != ActivationActive || !escalation.Enabled || level <= 0 || level > len(escalation.Levels) {
 		return nil, EscalationLevel{}, false
 	}
 	active, ok := m.getActiveAlertNoLock(snapshot.ID)
-	if !ok || active == nil || !active.StartTime.Equal(snapshot.StartTime) || active.Acknowledged || isMonitorOnlyAlert(active) || isSupportedInfrastructureSymptom(active) || m.answeredByRequestNoLock(active) {
+	if !ok || active == nil || !active.StartTime.Equal(snapshot.StartTime) || m.escalationSuppressedNoLock(active, m.policyNow()) {
 		return nil, EscalationLevel{}, false
 	}
-	if m.awaitsBackupRevalidationNoLock(active) {
+	if snapshot.Reminder && (!escalation.RepeatCritical || escalation.RepeatEvery <= 0 || NormalizeAlertLevel(active.Level) != AlertLevelCritical || level != len(escalation.Levels)) {
 		return nil, EscalationLevel{}, false
 	}
-	if _, snoozed := alertSnoozeUntil(active, m.policyNow()); snoozed {
-		return nil, EscalationLevel{}, false
-	}
-	target := m.config.Schedule.Escalation.Levels[level-1]
+	target := escalation.Levels[level-1]
 	target.DestinationIDs = append([]string(nil), target.DestinationIDs...)
-	return cloneAlertForOutput(active), target, true
+	out := cloneAlertForOutput(active)
+	out.Reminder = snapshot.Reminder
+	return out, target, true
 }

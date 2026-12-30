@@ -1,23 +1,25 @@
-import { Show, createMemo, createSignal, type Component } from 'solid-js';
+import { Show, createMemo, createSignal, createUniqueId, type Component } from 'solid-js';
 import { A } from '@solidjs/router';
-import { PulsePatrolLogo } from '@/components/Brand/PulsePatrolLogo';
 import { Button } from '@/components/shared/Button';
+import { InlineNotice } from '@/components/shared/InlineNotice';
+import { pageWaitsToBeAdded } from '@/features/firstSystem/optionalPages';
 import { useKioskMode } from '@/hooks/useKioskMode';
 import { sessionCanReadSettings } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { introductionPending } from '@/stores/featureIntroductions';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { patrolWatchStore } from '@/stores/patrolWatches';
-import { formatRelativeTime } from '@/utils/format';
 import { createLocalStorageBooleanSignal } from '@/utils/localStorage';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { showError, showSuccess } from '@/utils/toast';
-import { patrolPresenceFor, usePatrolPresence } from './patrolPresence';
+import {
+  activePatrolFindings,
+  describePatrolPresence,
+  patrolPresenceFor,
+  usePatrolPresence,
+} from './patrolPresence';
 import { sessionCanManagePatrolObjectives } from './patrolSessionAccess';
 import { countPatrolWatches, describePatrolWatchCount } from './patrolWatchPresentation';
 import { buildPatrolWorkspacePath } from './patrolWorkspaceRouting';
-
-const LINK_CLASS =
-  'inline-flex min-h-11 items-center font-medium text-blue-600 underline-offset-2 hover:underline sm:min-h-0 dark:text-blue-400';
 
 const CHECKS_INTRODUCED_KEY = 'pulse-patrol-checks-introduced';
 
@@ -26,130 +28,166 @@ const CHECKS_INTRODUCED_KEY = 'pulse-patrol-checks-introduced';
  * by themselves after an update. Turning them off here is the same switch as in
  * Patrol's settings.
  */
-const PatrolChecksIntroduction: Component = () => {
-  const [introduced, setIntroduced] = createLocalStorageBooleanSignal(CHECKS_INTRODUCED_KEY, false);
+const PatrolChecksIntroduction: Component<{ onDismiss: () => void }> = (props) => {
+  const descriptionId = createUniqueId();
   const [saving, setSaving] = createSignal(false);
-  const turnOff = async () => {
+  const turnOff = async (button: HTMLButtonElement) => {
+    // Disabling a focused button can leave focus on the document until the save finishes.
+    let restoreFocus = document.activeElement === button;
+    const cancelRestore = () => {
+      restoreFocus = false;
+    };
+    if (restoreFocus) document.addEventListener('focusin', cancelRestore, true);
+    let failed = false;
     setSaving(true);
     try {
       await patrolRoundsStore.change({ enabled: false });
-      setIntroduced(true);
+      props.onDismiss();
       showSuccess(
         'Everyday checks are off.',
         'You can turn them back on in Settings, under Patrol.',
       );
     } catch {
+      failed = true;
       showError('Pulse could not save that. Try again.');
     } finally {
+      document.removeEventListener('focusin', cancelRestore, true);
       setSaving(false);
+    }
+    if (
+      failed &&
+      restoreFocus &&
+      button.isConnected &&
+      !button.disabled &&
+      document.activeElement === document.body
+    ) {
+      button.focus({ preventScroll: true });
     }
   };
   return (
-    <Show when={!introduced() && !presentationPolicyIsReadOnly()}>
-      <div
-        class="mt-1 flex flex-col gap-2 border-t border-patrol-edge pt-2 max-sm:mt-0 max-sm:pb-2 sm:flex-row sm:items-center sm:gap-4"
-        data-testid="patrol-checks-introduction"
-      >
-        <p class="min-w-0 flex-1 text-muted">
-          <span class="font-medium text-base-content">New: everyday checks.</span> Every few
-          minutes, Patrol looks for problems in everything Pulse monitors. This uses no AI, changes
-          nothing and sends no notifications.
-        </p>
-        <div class="flex shrink-0 gap-2">
-          <Show when={sessionCanManagePatrolObjectives()}>
-            <Button
-              variant="secondary"
-              size="sm"
-              class="min-h-11 sm:min-h-0"
-              isLoading={saving()}
-              onClick={() => void turnOff()}
-            >
-              Turn off
-            </Button>
-          </Show>
+    <div
+      role="group"
+      aria-label="Everyday checks"
+      class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3"
+      data-testid="patrol-checks-introduction"
+    >
+      <p id={descriptionId} class="min-w-0 flex-1 text-muted">
+        Patrol checks for problems every few minutes. These checks use no AI, change nothing and
+        send no notifications.
+      </p>
+      <div class="flex shrink-0 flex-wrap gap-2">
+        <Show when={sessionCanManagePatrolObjectives()}>
           <Button
-            variant="primary"
+            variant="ghost"
             size="sm"
             class="min-h-11 sm:min-h-0"
-            disabled={saving()}
-            onClick={() => setIntroduced(true)}
+            title="Turn off everyday checks"
+            aria-describedby={descriptionId}
+            isLoading={saving()}
+            onClick={(event) => void turnOff(event.currentTarget)}
           >
-            Got it
+            Turn off
           </Button>
-        </div>
+        </Show>
+        <Button
+          variant="secondary"
+          size="sm"
+          class="min-h-11 sm:min-h-0"
+          disabled={saving()}
+          onClick={props.onDismiss}
+        >
+          Got it
+        </Button>
       </div>
-    </Show>
+    </div>
   );
 };
 
-/** One line on a platform page: what Patrol is looking after there. */
+/** Keep the table marks up to date even when the page needs no notice. */
 export const PatrolWatchStrip: Component<{ resourceIds: readonly string[] }> = (props) => {
   usePatrolPresence();
-  const now = useRelativeTimeNow();
-  const looked = createMemo(
-    () =>
-      props.resourceIds.filter((id) => {
-        const state = patrolRoundsStore.forResource(id)?.state;
-        return state !== undefined && state !== 'unknown';
-      }).length,
+  const kioskMode = useKioskMode();
+  const [introduced, setIntroduced] = createLocalStorageBooleanSignal(CHECKS_INTRODUCED_KEY, false);
+  const here = createMemo(() => new Set(props.resourceIds));
+  const hasRoundReading = createMemo(() =>
+    props.resourceIds.some((id) => {
+      const state = patrolRoundsStore.forResource(id)?.state;
+      return state !== undefined && state !== 'unknown';
+    }),
   );
-  const watches = createMemo(() => {
-    const here = new Set(props.resourceIds);
-    return countPatrolWatches(
+  const watches = createMemo(() =>
+    countPatrolWatches(
       patrolWatchStore
         .all()
-        .filter((objective) => objective.scope.resource_ids.some((id) => here.has(id))),
-    );
-  });
-  const kioskMode = useKioskMode();
-  const attention = createMemo(
-    () => props.resourceIds.filter((id) => patrolPresenceFor(id)?.tone === 'attention').length,
+        .filter((objective) => objective.scope.resource_ids.some((id) => here().has(id))),
+    ),
   );
-  const checkedAt = () =>
-    looked() > 0 ? patrolRoundsStore.rounds()?.completed_at : watches().lastCheckedAt;
+  const attention = createMemo(() => {
+    let count = 0;
+    for (const id of here()) {
+      if (patrolPresenceFor(id)?.tone === 'attention') count++;
+    }
+    return count;
+  });
+  const noReadings = () => !hasRoundReading() && watches().active > 0 && watches().watching === 0;
+  const showStatus = () => attention() > 0 || noReadings();
+  const showIntroduction = () =>
+    hasRoundReading() &&
+    !kioskMode() &&
+    !introduced() &&
+    introductionPending('patrolWithoutAI') &&
+    !presentationPolicyIsReadOnly();
+  const canOpen = () => !kioskMode() && sessionCanReadSettings();
+  // A tripped watch can mask a round issue or finding on the same resource.
+  // Keep Overview for mixed warnings. Only instructions explain a watch alone.
+  const watchOnly = () =>
+    watches().attention > 0 &&
+    !activePatrolFindings().some((finding) => here().has(finding.resourceId)) &&
+    !props.resourceIds.some(
+      (id) => describePatrolPresence([], patrolRoundsStore.forResource(id))?.tone === 'attention',
+    );
 
   return (
-    <Show when={looked() > 0 || watches().active > 0}>
-      <div
-        class="rounded-lg border border-patrol-edge bg-patrol-tint px-3 py-2 text-sm max-sm:py-0"
-        data-testid="patrol-watch-strip"
+    <Show
+      when={
+        (showStatus() || showIntroduction()) && (!pageWaitsToBeAdded('patrol') || attention() > 0)
+      }
+    >
+      <InlineNotice
+        tone={attention() > 0 ? 'warning' : 'info'}
+        surface={attention() > 0 ? 'tinted' : 'solid'}
+        class={showStatus() && canOpen() ? 'max-sm:py-0' : ''}
+        data-testid="patrol-notice"
       >
-        <div class="flex items-center gap-2">
-          <PulsePatrolLogo class="h-4 w-4 shrink-0" decorative />
-          <p class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-muted">
-            <span class="text-base-content">
-              <Show
-                when={looked() > 0}
-                fallback={`${describePatrolWatchCount(watches(), 'here')}.`}
-              >
-                Patrol is looking after {looked()} {looked() === 1 ? 'thing' : 'things'}
-                <span class="max-sm:hidden"> here</span>.
+        <div class="flex flex-col gap-1">
+          <Show when={showStatus()}>
+            <div
+              class="flex flex-wrap items-center justify-between gap-x-3"
+              data-testid="patrol-watch-strip"
+            >
+              <p role="status">
+                <Show
+                  when={attention() > 0}
+                  fallback={`${describePatrolWatchCount(watches(), 'here')}.`}
+                >
+                  Patrol flagged {attention()} {attention() === 1 ? 'resource' : 'resources'}.
+                </Show>
+              </p>
+              <Show when={canOpen()}>
+                <A
+                  href={buildPatrolWorkspacePath(watchOnly() ? 'protection' : 'inbox')}
+                  class="inline-flex min-h-11 items-center font-medium underline underline-offset-2 sm:min-h-0"
+                >
+                  Open Patrol
+                </A>
               </Show>
-            </span>
-            <Show when={checkedAt()}>
-              {(at) => (
-                <span class="max-sm:hidden">
-                  Last look {formatRelativeTime(at(), { now: now() })}.
-                </span>
-              )}
-            </Show>
-            <Show when={attention() > 0}>
-              <span class="font-medium text-amber-700 dark:text-amber-300">
-                {attention()} {attention() === 1 ? 'needs' : 'need'} you.
-              </span>
-            </Show>
-          </p>
-          {/* AppLayout keeps view-only screens off Patrol's page. */}
-          <Show when={!kioskMode() && sessionCanReadSettings()}>
-            <A href={buildPatrolWorkspacePath('inbox')} class={LINK_CLASS}>
-              Open Patrol
-            </A>
+            </div>
+          </Show>
+          <Show when={showIntroduction()}>
+            <PatrolChecksIntroduction onDismiss={() => setIntroduced(true)} />
           </Show>
         </div>
-        <Show when={looked() > 0 && !kioskMode()}>
-          <PatrolChecksIntroduction />
-        </Show>
-      </div>
+      </InlineNotice>
     </Show>
   );
 };

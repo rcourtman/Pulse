@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -41,6 +42,34 @@ const (
 	hostStorageAlertResourceType = "agent-storage" // RAID and Unraid arrays
 	hostSensorAlertResourceType  = "agent-sensor"  // custom sensors
 )
+
+func hostBaseMetadata(host models.Host) map[string]interface{} {
+	baseMetadata := map[string]interface{}{
+		"resourceType":       "agent",
+		alertPlatformTypeKey: string(unifiedresources.SourceAgent),
+		"hostId":             host.ID,
+		"hostname":           host.Hostname,
+		"displayName":        host.DisplayName,
+		"platform":           host.Platform,
+		"osName":             host.OSName,
+		"osVersion":          host.OSVersion,
+		"agentVersion":       host.AgentVersion,
+		"architecture":       host.Architecture,
+	}
+	if linkedNodeID := strings.TrimSpace(host.LinkedNodeID); linkedNodeID != "" {
+		baseMetadata["linkedNodeId"] = linkedNodeID
+	}
+	if linkedVMID := strings.TrimSpace(host.LinkedVMID); linkedVMID != "" {
+		baseMetadata["linkedVmId"] = linkedVMID
+	}
+	if linkedContainerID := strings.TrimSpace(host.LinkedContainerID); linkedContainerID != "" {
+		baseMetadata["linkedContainerId"] = linkedContainerID
+	}
+	if len(host.Tags) > 0 {
+		baseMetadata["tags"] = append([]string(nil), host.Tags...)
+	}
+	return baseMetadata
+}
 
 // hostChildAlertMetadata clones a host's base alert metadata for an alert
 // about something the agent reports rather than the machine itself.
@@ -112,20 +141,52 @@ func (m *Manager) resolveHostThresholdsNoLock(hostID, linkedNodeID, linkedVMID, 
 	return base
 }
 
-// hostThresholdOverrideNoLock returns the first override in the host-agent
-// resolution chain (host, linked node, linked guest), mirroring
-// resolveHostThresholdsNoLock's precedence. Callers must hold m.mu.
-func (m *Manager) hostThresholdOverrideNoLock(hostID, linkedNodeID, linkedVMID, linkedContainerID string) (ThresholdConfig, bool) {
+// machineOverrideNoLock looks up the machine's own row before link inheritance.
+func (m *Manager) machineOverrideNoLock(hostID string) (ThresholdConfig, bool) {
 	if hostID = strings.TrimSpace(hostID); hostID != "" {
+		// Prefer the Machine-scoped key ("agent:<hostID>") before legacy bare
+		// keys so Machine and Docker host overrides stay independent when both
+		// share a bare host ID (#7546).
+		bareID := stripHostResourcePrefix(hostID)
+		if bareID != "" {
+			if override, exists := m.config.Overrides[hostResourceID(bareID)]; exists {
+				return override, true
+			}
+		}
 		if override, exists := m.thresholdOverrideForResourceNoLock(hostID); exists {
 			return override, true
 		}
-	}
-
-	if linkedNodeID = strings.TrimSpace(linkedNodeID); linkedNodeID != "" {
-		if override, exists := m.thresholdOverrideForResourceNoLock(linkedNodeID); exists {
-			return override, true
+		if bareID != "" && bareID != hostID {
+			if override, exists := m.thresholdOverrideForResourceNoLock(bareID); exists {
+				return override, true
+			}
 		}
+	}
+	return ThresholdConfig{}, false
+}
+
+// CPU and memory are handed to the reporting agent individually. An unrelated
+// machine edit must not hide the node limit when CheckNode releases that metric.
+// Other policies (including per-filesystem and guest settings) keep whole-row
+// precedence. Callers must hold m.mu.
+func (m *Manager) hostThresholdOverrideNoLock(hostID, linkedNodeID, linkedVMID, linkedContainerID string) (ThresholdConfig, bool) {
+	machine, hasMachine := m.machineOverrideNoLock(hostID)
+	if hasMachine && (machine.Disabled || (machine.CPU != nil && machine.Memory != nil)) {
+		return machine, true
+	}
+	if linkedNodeID = strings.TrimSpace(linkedNodeID); linkedNodeID != "" {
+		if node, ok := m.thresholdOverrideForResourceNoLock(linkedNodeID); ok {
+			if !hasMachine {
+				return node, true
+			}
+			if !node.Disabled {
+				machine.CPU = cmp.Or(machine.CPU, node.CPU)
+				machine.Memory = cmp.Or(machine.Memory, node.Memory)
+			}
+		}
+	}
+	if hasMachine {
+		return machine, true
 	}
 
 	if linkedVMID = strings.TrimSpace(linkedVMID); linkedVMID != "" {
@@ -378,30 +439,7 @@ func (m *Manager) CheckHost(host models.Host) {
 	nodeName := strings.TrimSpace(host.Hostname)
 	instanceName := hostInstanceName(host)
 
-	baseMetadata := map[string]interface{}{
-		"resourceType":       "agent",
-		alertPlatformTypeKey: string(unifiedresources.SourceAgent),
-		"hostId":             host.ID,
-		"hostname":           host.Hostname,
-		"displayName":        host.DisplayName,
-		"platform":           host.Platform,
-		"osName":             host.OSName,
-		"osVersion":          host.OSVersion,
-		"agentVersion":       host.AgentVersion,
-		"architecture":       host.Architecture,
-	}
-	if linkedNodeID := strings.TrimSpace(host.LinkedNodeID); linkedNodeID != "" {
-		baseMetadata["linkedNodeId"] = linkedNodeID
-	}
-	if linkedVMID := strings.TrimSpace(host.LinkedVMID); linkedVMID != "" {
-		baseMetadata["linkedVmId"] = linkedVMID
-	}
-	if linkedContainerID := strings.TrimSpace(host.LinkedContainerID); linkedContainerID != "" {
-		baseMetadata["linkedContainerId"] = linkedContainerID
-	}
-	if len(host.Tags) > 0 {
-		baseMetadata["tags"] = append([]string(nil), host.Tags...)
-	}
+	baseMetadata := hostBaseMetadata(host)
 	m.syncHostCustomSensorAlerts(host, nodeName, instanceName, baseMetadata)
 	m.syncHostNativeSensorAlerts(host, nodeName, instanceName, baseMetadata)
 
@@ -572,8 +610,9 @@ func (m *Manager) CheckHost(host models.Host) {
 	}
 	evaluatesSummaryDisk := false
 	summaryDiskLive := false
-	if host.LinkedNodeID != "" {
-		// Preserve node ownership even when this report carries no SMART list.
+	if host.LinkedNodeID != "" && !m.linkedNodeDisksUnpolled(host.LinkedNodeID) {
+		// The node's disk poll merges this agent's SMART rows and alerts on
+		// them. Preserve its ownership even when this report carries no list.
 		m.clearHostSMARTDiskAlerts(host.ID)
 	} else {
 		var seenSMARTDisks map[string]struct{}
@@ -648,25 +687,6 @@ func (m *Manager) CheckHost(host models.Host) {
 		if diskResourceID == summaryDiskResourceID {
 			summaryDiskLive = liveHysteresisThreshold(effectiveDiskThreshold)
 			evaluatesSummaryDisk = evaluated
-		}
-	}
-
-	// Clear all disk alerts if host-level disk alerting is completely disabled and no disk-specific overrides
-	if thresholds.Disk == nil || thresholds.Disk.Trigger <= 0 {
-		// Only clear alerts for disks that don't have their own overrides
-		m.mu.RLock()
-		var disksToClear []string
-		for _, disk := range host.Disks {
-			diskResourceID, _ := hostDiskResourceID(host, disk)
-			_, hasDiskOverride := m.config.Overrides[diskResourceID]
-			if !hasDiskOverride {
-				disksToClear = append(disksToClear, canonicalMetricStateID(diskResourceID, "disk"))
-			}
-		}
-		m.mu.RUnlock()
-
-		for _, alertID := range disksToClear {
-			m.clearAlert(alertID)
 		}
 	}
 
@@ -845,6 +865,9 @@ func (m *Manager) clearHostEvaluationAlerts(hostID string) {
 
 // hostOwnsAlert reports whether an agent raised alert.
 func hostOwnsAlert(alert *Alert, hostID string) bool {
+	if isIndependentResourceAlert(alert) {
+		return false
+	}
 	resourceID := hostResourceID(hostID)
 	return strings.HasPrefix(alert.ResourceID, resourceID+"/") || hostRAIDAlertArrayKey(alert, hostID) != "" ||
 		(alert.ResourceID == resourceID && (alert.Type == "cpu" || alert.Type == "memory" || alert.Type == HostOfflineAlertType))
@@ -993,36 +1016,12 @@ func (m *Manager) HandleHostTelemetryExpired(host models.Host) {
 	unraid.SyncProgress = 0
 	host.Unraid = &unraid
 	if storagehealth.AssessUnraidStorage(unraid).Level != storagehealth.RiskHealthy {
-		baseMetadata := map[string]interface{}{
-			"resourceType":       "agent",
-			alertPlatformTypeKey: string(unifiedresources.SourceAgent),
-			"hostId":             host.ID,
-			"hostname":           host.Hostname,
-			"displayName":        host.DisplayName,
-			"platform":           host.Platform,
-			"osName":             host.OSName,
-			"osVersion":          host.OSVersion,
-			"agentVersion":       host.AgentVersion,
-			"architecture":       host.Architecture,
-		}
-		if linkedNodeID := strings.TrimSpace(host.LinkedNodeID); linkedNodeID != "" {
-			baseMetadata["linkedNodeId"] = linkedNodeID
-		}
-		if linkedVMID := strings.TrimSpace(host.LinkedVMID); linkedVMID != "" {
-			baseMetadata["linkedVmId"] = linkedVMID
-		}
-		if linkedContainerID := strings.TrimSpace(host.LinkedContainerID); linkedContainerID != "" {
-			baseMetadata["linkedContainerId"] = linkedContainerID
-		}
-		if len(host.Tags) > 0 {
-			baseMetadata["tags"] = append([]string(nil), host.Tags...)
-		}
 		m.syncHostUnraidStorageAlert(
 			host,
 			strings.TrimSpace(host.Hostname),
 			hostInstanceName(host),
 			hostDisplayName(host),
-			baseMetadata,
+			hostBaseMetadata(host),
 		)
 	}
 }
@@ -1214,14 +1213,10 @@ func (m *Manager) clearHostDiskAlerts(hostID string) {
 	}
 
 	for storageKey, alert := range m.activeAlerts {
-		alertID := effectiveAlertID(alert, storageKey)
-		if alert == nil {
+		if alert == nil || isIndependentResourceAlert(alert) || !matchesDiskPrefix(alert.ResourceID) {
 			continue
 		}
-		if !matchesDiskPrefix(alert.ResourceID) {
-			continue
-		}
-		clears.resolveNoLock(m, alertID)
+		clears.resolveNoLock(m, storageKey)
 	}
 }
 
@@ -1370,7 +1365,7 @@ func (m *Manager) cleanupHostDiskTemperatureAlerts(hostID string, seen map[strin
 		// Only CheckHost raises alerts under this prefix. Matching on it
 		// alone also catches alerts raised before the type became
 		// diskTemperature ("disk_temperature", January 2026).
-		if alert == nil || !strings.HasPrefix(alert.ResourceID, resourcePrefix) {
+		if alert == nil || isIndependentResourceAlert(alert) || !strings.HasPrefix(alert.ResourceID, resourcePrefix) {
 			continue
 		}
 		if _, exists := seen[alert.ResourceID]; exists {
@@ -1556,7 +1551,7 @@ func (m *Manager) cleanupHostCustomSensorAlerts(hostID string, seen map[string]s
 		clears.emit()
 	}()
 	for storageKey, alert := range m.activeAlerts {
-		if alert == nil || !strings.HasPrefix(alert.ResourceID, prefix) {
+		if alert == nil || isIndependentResourceAlert(alert) || !strings.HasPrefix(alert.ResourceID, prefix) {
 			continue
 		}
 		if seen != nil {
@@ -1628,7 +1623,7 @@ func (m *Manager) cleanupGuestDiskAlerts(guestID string, seen map[string]struct{
 
 	cleared := 0
 	for storageKey, alert := range m.activeAlerts {
-		if alert == nil {
+		if alert == nil || isIndependentResourceAlert(alert) {
 			continue
 		}
 		if !strings.HasPrefix(alert.ResourceID, prefix) && !guestDiskAlertBelongsToGuest(alert.ResourceID, guestID) {
@@ -1662,9 +1657,7 @@ func (m *Manager) cleanupHostDiskAlerts(host models.Host, seen map[string]struct
 		return
 	}
 
-	prefixes := []string{
-		fmt.Sprintf("%s/disk:", hostResourceID(host.ID)),
-	}
+	prefix := fmt.Sprintf("%s/disk:", hostResourceID(host.ID))
 
 	var clears alertClearDiagnostics
 	m.mu.Lock()
@@ -1674,18 +1667,7 @@ func (m *Manager) cleanupHostDiskAlerts(host models.Host, seen map[string]struct
 	}()
 
 	for storageKey, alert := range m.activeAlerts {
-		alertID := effectiveAlertID(alert, storageKey)
-		if alert == nil {
-			continue
-		}
-		matches := false
-		for _, prefix := range prefixes {
-			if strings.HasPrefix(alert.ResourceID, prefix) {
-				matches = true
-				break
-			}
-		}
-		if !matches {
+		if alert == nil || isIndependentResourceAlert(alert) || !strings.HasPrefix(alert.ResourceID, prefix) {
 			continue
 		}
 		// SMART health and wear follow their own inventory, not filesystems.
@@ -1695,7 +1677,7 @@ func (m *Manager) cleanupHostDiskAlerts(host models.Host, seen map[string]struct
 		if _, exists := seen[alert.ResourceID]; exists {
 			continue
 		}
-		clears.resolveNoLock(m, alertID)
+		clears.resolveNoLock(m, storageKey)
 	}
 }
 

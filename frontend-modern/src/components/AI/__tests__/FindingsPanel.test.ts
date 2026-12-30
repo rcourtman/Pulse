@@ -17,34 +17,25 @@ import {
   getFindingTitlePresentation,
   getFindingPatrolWorkflowPresentation,
   getPatrolFindingIssueCountLabel,
-  getPatrolFindingClassification,
-  getFindingSeverityCompactLabel,
   getFindingSeveritySortOrder,
   getFindingResolutionReason,
   getFindingRecencyPresentation,
   getFindingReminderPresentation,
   getFindingSnoozePresentation,
-  getFindingLoopStateBadgeClasses,
   getFindingLoopStateBadgeTone,
   getFindingSeverityBadgeClasses,
   getFindingSeverityPresentation,
-  getFindingStatusBadgeClasses,
   getFindingStatusBadgeTone,
   getFindingStatusLabel,
-  getFindingSeverityToneClasses,
-  getPatrolFindingsBadgePresentation,
-  getFindingSourceBadgeClasses,
   getFindingSourceBadgeTone,
   getFindingSourceLabel,
   hasFindingInvestigationDetails,
   hasPendingInvestigationFixApproval,
   isPatrolInvestigationFixApproval,
-  getInvestigationOutcomeBadgeClasses,
   getInvestigationOutcomeBadgeTone,
   getInvestigationOutcomeLabel,
   getInvestigationOutcomeSortOrder,
   getInvestigationStatusLabel,
-  getInvestigationStatusBadgeClasses,
   getInvestigationStatusBadgeTone,
   getInvestigationConfidenceBadgeTone,
   doesFindingNeedAttention,
@@ -134,13 +125,6 @@ describe('aiFindingPresentation', () => {
         }),
       ).toBe(1);
     });
-
-    it('returns compact severity labels', () => {
-      expect(getFindingSeverityCompactLabel('critical')).toBe('CRIT');
-      expect(getFindingSeverityCompactLabel('warning')).toBe('WARN');
-      expect(getFindingSeverityCompactLabel('watch')).toBe('WATCH');
-      expect(getFindingSeverityCompactLabel('info')).toBe('INFO');
-    });
   });
 
   describe('sourceLabels', () => {
@@ -189,10 +173,6 @@ describe('aiFindingPresentation', () => {
       expect(getFindingSeverityBadgeClasses('watch')).toContain('bg-surface-alt');
     });
 
-    it('contains compact tone classes for critical severity', () => {
-      expect(getFindingSeverityToneClasses('critical')).toContain('bg-red-100');
-    });
-
     it('keeps ordinary infrastructure severity badges generic', () => {
       expect(
         getFindingSeverityPresentation({
@@ -225,49 +205,13 @@ describe('aiFindingPresentation', () => {
         uppercase: false,
       });
     });
-
-    it('uses patrol runtime badge tones when only runtime findings are active', () => {
-      expect(
-        getPatrolFindingsBadgePresentation([
-          {
-            status: 'active',
-            severity: 'warning',
-            resourceId: 'ai-service',
-            resourceName: 'Pulse Patrol Service',
-            title: 'Pulse Patrol: Provider billing or quota issue',
-          },
-        ]),
-      ).toEqual({
-        tone: 'info',
-      });
-    });
-
-    it('keeps warning tones for infrastructure warning findings', () => {
-      expect(
-        getPatrolFindingsBadgePresentation([
-          {
-            status: 'active',
-            severity: 'warning',
-            resourceId: 'vm-101',
-            resourceName: 'db-01',
-            title: 'Disk nearly full',
-          },
-        ]),
-      ).toEqual({
-        tone: 'warning',
-      });
-    });
   });
 
   describe('findingStatusPresentation', () => {
     it('returns canonical badge classes', () => {
-      expect(getFindingStatusBadgeClasses('resolved')).toContain('green');
       expect(getFindingStatusBadgeTone('resolved')).toBe('success');
-      expect(getFindingStatusBadgeClasses('snoozed')).toContain('blue');
       expect(getFindingStatusBadgeTone('snoozed')).toBe('info');
-      expect(getFindingStatusBadgeClasses('dismissed')).toContain('bg-surface-alt');
       expect(getFindingStatusBadgeTone('dismissed')).toBe('muted');
-      expect(getFindingStatusBadgeClasses('unexpected')).toContain('bg-surface-alt');
       expect(getFindingStatusBadgeTone('unexpected')).toBe('muted');
     });
 
@@ -401,35 +345,6 @@ describe('aiFindingPresentation', () => {
       expect(getPatrolFindingIssueCountLabel(2.9)).toBe('2 issues');
       expect(aiFindingPresentationSource).toContain('getPatrolFindingIssueCountLabel');
       expect(aiFindingPresentationSource).not.toContain('getPatrolFindingSignalCountLabel');
-    });
-
-    it('classifies ai-service findings as patrol runtime issues', () => {
-      expect(
-        getPatrolFindingClassification({
-          resourceId: 'ai-service',
-          resourceName: 'Pulse Patrol Service',
-          title: 'Pulse Patrol: Provider billing or quota issue',
-        }),
-      ).toEqual({
-        kind: 'runtime',
-        label: 'Patrol runtime',
-        badgeClasses:
-          'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-900/25 dark:text-sky-300',
-      });
-    });
-
-    it('keeps ordinary findings classified as infrastructure', () => {
-      expect(
-        getPatrolFindingClassification({
-          resourceId: 'vm-101',
-          resourceName: 'db-01',
-          title: 'Disk nearly full',
-        }),
-      ).toEqual({
-        kind: 'infrastructure',
-        label: 'Infrastructure',
-        badgeClasses: 'border-border bg-surface-alt text-muted',
-      });
     });
   });
 
@@ -747,39 +662,32 @@ describe('aiFindingPresentation', () => {
 
   describe('sourceColors', () => {
     it('has threshold color', () => {
-      expect(getFindingSourceBadgeClasses('threshold')).toContain('orange');
       expect(getFindingSourceBadgeTone('threshold')).toBe('orange');
     });
 
     it('has ai-patrol color', () => {
-      expect(getFindingSourceBadgeClasses('ai-patrol')).toContain('blue');
       expect(getFindingSourceBadgeTone('ai-patrol')).toBe('info');
     });
 
     it('has ai-chat color', () => {
-      expect(getFindingSourceBadgeClasses('ai-chat')).toContain('teal');
       expect(getFindingSourceBadgeTone('ai-chat')).toBe('teal');
     });
   });
 
   describe('investigationStatusColors', () => {
     it('has pending color', () => {
-      expect(getInvestigationStatusBadgeClasses('pending')).toContain('bg-surface-alt');
       expect(getInvestigationStatusBadgeTone('pending')).toBe('muted');
     });
 
     it('has running color', () => {
-      expect(getInvestigationStatusBadgeClasses('running')).toContain('blue');
       expect(getInvestigationStatusBadgeTone('running')).toBe('info');
     });
 
     it('has completed color', () => {
-      expect(getInvestigationStatusBadgeClasses('completed')).toContain('green');
       expect(getInvestigationStatusBadgeTone('completed')).toBe('success');
     });
 
     it('has failed color', () => {
-      expect(getInvestigationStatusBadgeClasses('failed')).toContain('red');
       expect(getInvestigationStatusBadgeTone('failed')).toBe('danger');
     });
 
@@ -795,11 +703,9 @@ describe('aiFindingPresentation', () => {
   describe('investigationOutcomePresentation', () => {
     it('returns canonical outcome labels and badge classes', () => {
       expect(getInvestigationOutcomeLabel('fix_verified')).toBe('Fix verified');
-      expect(getInvestigationOutcomeBadgeClasses('fix_failed')).toContain('red');
       expect(getInvestigationOutcomeBadgeTone('fix_failed')).toBe('danger');
       expect(getInvestigationOutcomeLabel('fix_rejected')).toBe('Fix rejected');
       expect(getInvestigationOutcomeBadgeTone('fix_rejected')).toBe('warning');
-      expect(getInvestigationOutcomeBadgeClasses('cannot_fix')).toContain('bg-surface-alt');
       expect(getInvestigationOutcomeBadgeTone('cannot_fix')).toBe('muted');
       expect(getInvestigationOutcomeSortOrder('fix_failed')).toBe(0);
       expect(getInvestigationOutcomeSortOrder('needs_attention')).toBe(1);
@@ -854,13 +760,14 @@ describe('aiFindingPresentation', () => {
     });
 
     it('promotes queued fixes without a pending approval into the needs-attention bucket', () => {
+      const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
       expect(
         hasPendingInvestigationFixApproval('finding-1', [
           {
             status: 'pending',
             toolId: 'investigation_fix',
             targetId: 'finding-1',
-            expiresAt: '2026-12-30T00:06:00Z',
+            expiresAt,
           },
         ] as never),
       ).toBe(true);
@@ -888,7 +795,7 @@ describe('aiFindingPresentation', () => {
               status: 'pending',
               toolId: 'investigation_fix',
               targetId: 'finding-1',
-              expiresAt: '2026-12-30T00:06:00Z',
+              expiresAt,
             },
           ] as never,
         ),
@@ -916,17 +823,14 @@ describe('aiFindingPresentation', () => {
 
   describe('loopStateColors', () => {
     it('has detected color', () => {
-      expect(getFindingLoopStateBadgeClasses('detected')).toContain('blue');
       expect(getFindingLoopStateBadgeTone('detected')).toBe('info');
     });
 
     it('has resolved color', () => {
-      expect(getFindingLoopStateBadgeClasses('resolved')).toContain('green');
       expect(getFindingLoopStateBadgeTone('resolved')).toBe('success');
     });
 
     it('has remediation_failed color', () => {
-      expect(getFindingLoopStateBadgeClasses('remediation_failed')).toContain('red');
       expect(getFindingLoopStateBadgeTone('remediation_failed')).toBe('danger');
     });
   });

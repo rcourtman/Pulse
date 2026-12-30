@@ -5,6 +5,7 @@ import type {
   InfrastructureSourcePickerItemPresentation,
   InfrastructureSourcePickerRouteStep,
 } from '@/utils/infrastructureOnboardingPresentation';
+import { Button } from '@/components/shared/Button';
 import { SearchField } from '@/components/shared/SearchField';
 import {
   getInfrastructureGovernanceBadgeLabel,
@@ -13,7 +14,7 @@ import {
 
 interface InfrastructureSourcePickerProps {
   onSelectStep: (step: InfrastructureSourcePickerRouteStep) => void;
-  onDetectApiPlatform?: () => void;
+  onDetectApiPlatform?: (address?: string) => void;
 }
 
 const readinessBadgeClass =
@@ -107,7 +108,7 @@ export const InfrastructureSourcePicker: Component<InfrastructureSourcePickerPro
             <Show when={props.onDetectApiPlatform}>
               <button
                 type="button"
-                onClick={props.onDetectApiPlatform}
+                onClick={() => props.onDetectApiPlatform?.()}
                 class={primaryPathCardClass}
               >
                 <div
@@ -119,8 +120,7 @@ export const InfrastructureSourcePicker: Component<InfrastructureSourcePickerPro
                 <div class="min-w-0 flex-1 space-y-1">
                   <div class="text-sm font-semibold text-base-content">Detect API platform</div>
                   <p class="text-xs leading-5 text-muted">
-                    Paste a hostname, IP, or URL. Pulse identifies the platform (Proxmox, TrueNAS,
-                    VMware, PBS, PMG) and opens the right credential form.
+                    Identify Proxmox, TrueNAS or VMware by address.
                   </p>
                 </div>
               </button>
@@ -139,8 +139,7 @@ export const InfrastructureSourcePicker: Component<InfrastructureSourcePickerPro
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="text-sm font-semibold text-base-content">Install Pulse Agent</div>
                 <p class="text-xs leading-5 text-muted">
-                  Run an installer on a host (Linux, macOS, Windows, Unraid). Pulse classifies the
-                  host profile from its OS and starts collecting telemetry.
+                  Run the installer on Linux, macOS, Windows or Unraid.
                 </p>
               </div>
             </button>
@@ -170,9 +169,18 @@ export const InfrastructureSourcePicker: Component<InfrastructureSourcePickerPro
         <Show
           when={visibleItems().length > 0}
           fallback={
-            <div class="rounded-md border border-dashed border-border bg-surface-alt p-4 text-sm text-muted">
-              No matching source yet. Try a device, host type, service, platform, or endpoint
-              address.
+            <div class="space-y-3 rounded-md border border-dashed border-border bg-surface-alt p-4 text-sm text-muted">
+              <p role="status">No matching source. Try a name like Docker or TrueNAS.</p>
+              <Show when={props.onDetectApiPlatform && !/\s/.test(normalizedQuery())}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="settingsAction"
+                  onClick={() => props.onDetectApiPlatform?.(query().trim())}
+                >
+                  Use as API address
+                </Button>
+              </Show>
             </div>
           }
         >
@@ -214,7 +222,7 @@ export const InfrastructureSourcePicker: Component<InfrastructureSourcePickerPro
             <button
               type="button"
               onClick={() => setShowAllSources(true)}
-              class="mt-1 inline-flex items-center text-xs font-medium text-blue-700 hover:text-blue-900 hover:underline dark:text-blue-300 dark:hover:text-blue-100"
+              class="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-blue-700 hover:text-blue-900 hover:underline sm:min-h-0 sm:text-xs dark:text-blue-300 dark:hover:text-blue-100"
             >
               Show {hiddenCount()} more source{hiddenCount() === 1 ? '' : 's'}
             </button>

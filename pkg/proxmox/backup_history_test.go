@@ -39,11 +39,11 @@ func TestBackupHistoryPaginationAndCollectionQuality(t *testing.T) {
 				case "/api2/json/nodes":
 					fmt.Fprint(w, `{"data":[{"node":"node","status":"online"},{"node":"offline","status":"offline"}]}`)
 				case "/api2/json/access/permissions":
-					value := 0
+					privilege := "VM.Audit"
 					if test.audit {
-						value = 1
+						privilege = "Sys.Audit"
 					}
-					fmt.Fprintf(w, `{"data":{"/nodes/node":{"Sys.Audit":%d}}}`, value)
+					fmt.Fprintf(w, `{"data":{"/nodes/node":{"%s":1}}}`, privilege)
 				case "/api2/json/nodes/node/tasks":
 					require.Equal(t, "vzdump", r.URL.Query().Get("typefilter"))
 					require.Equal(t, "all", r.URL.Query().Get("source"))

@@ -33,6 +33,11 @@ export interface ActionResourceReference {
   id: string;
   name: string;
   type: string;
+  /**
+   * Set while a package update of a Proxmox guest is not started yet. Without
+   * a time, Pulse has not seen a backup of it.
+   */
+  guestBackup?: { lastAt?: string };
 }
 
 export type ResourceActionRequest = Omit<ActionAuditRequest, 'actor'>;
@@ -358,6 +363,8 @@ export interface ActionDetailResponse {
   receipt?: ActionDispatchReceipt;
   readiness: ActionReadiness;
   readOnly?: boolean;
+  /** The step the agent last reported, present only while the action runs. */
+  currentStep?: { message: string; reportedAt: string };
 }
 
 interface ActionReadiness {

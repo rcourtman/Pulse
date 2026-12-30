@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "338986a8a05b70e63df172924bf892917269f79e",
+  "verified_at": "2026-12-29T10:23:58Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/useTooltipState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/useTooltipState.ts": "2aa4eec8bac9b98dabf5f9a8eb2573f824eac876d04380e97ceb0fc593d554b5"
+  },
+  "routes": [
+    "/standalone/machines",
+    "/standalone/machines?q=absent-synthetic",
+    "/proxmox/overview",
+    "/patrol",
+    "/truenas/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Inspected pixels and accessibility trees in local Vite with synthetic data and Chromium. Desktop and tablet used a fine pointer. The dark phone used touch.",
+    "Machines showed 3.84 GB used and 4.16 GB free, live 50%, 75% and 25% updates, sibling memory and CPU, row replacement and an empty search.",
+    "Proxmox node and guest memory, guest history, a Patrol round issue alone and with a tripped watch, and the expanded Disk space issue.",
+    "TrueNAS showed 4.00 GB used and 4.00 GB free in the hover tooltip and the accessible memory dialog."
+  ],
+  "interactions": [
+    "Repeated hover, movement, resize, scroll, rapid leave, sibling changes, removal, reopening and search reset. At most one tooltip and one matching resize listener remained while visible. Both cleared on close.",
+    "Scrubbed Proxmox memory history through 20%, 50% and 80%. The same tooltip moved with the pointer.",
+    "At 1366x850 followed Open Patrol, expanded Disk space and went Back with the pointer at (677, 413) over the returning memory bar in both cases. Values and placement matched the baseline. Four reproductions went from 14 Solid warnings to zero.",
+    "Used Tab, Enter, Space, Escape and Close on TrueNAS. Tapped and dismissed details on all three tables. Focus returned and touch produced no floating hover."
+  ]
+}

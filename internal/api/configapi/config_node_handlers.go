@@ -24,6 +24,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pmg"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 	"github.com/rs/zerolog/log"
 )
 
@@ -373,6 +374,7 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 	if refuseTenantOutboundDestination(w, r, normalizedHost) {
 		return
 	}
+	outboundPolicy := securityutil.ConnectionOutboundPolicyForContext(r.Context())
 
 	// Check for duplicate nodes by HOST URL (not name!)
 	// Different physical hosts can share the same hostname (Issue #891).
@@ -427,6 +429,7 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 				verifySSL = *req.VerifySSL
 			}
 			clientConfig := config.CreateProxmoxConfigFromFields(host, req.User, req.Password, req.TokenName, req.TokenValue, req.Fingerprint, verifySSL)
+			clientConfig.DialContext = config.ConnectionDialContext(outboundPolicy)
 			isCluster, clusterName, clusterEndpoints = detectPVECluster(clientConfig, req.Name, nil)
 		}
 
@@ -445,6 +448,10 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 			for i := range h.getConfig(r.Context()).PVEInstances {
 				existingInstance := &h.getConfig(r.Context()).PVEInstances[i]
 				if config.PVEClusterInstancesShareIdentity(*existingInstance, candidateCluster) {
+					if isSetupKeyRequest(r) {
+						http.Error(w, pveNodeAlreadyMonitoredMessage, http.StatusConflict)
+						return
+					}
 					// Strong identity evidence confirms this is another view
 					// of the existing cluster, so merge its endpoints.
 					log.Info().
@@ -458,8 +465,12 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 					for _, ep := range existingInstance.ClusterEndpoints {
 						existingEndpointMap[ep.NodeName] = true
 					}
+					// Members this server reports are not added to a connection that
+					// may reach more addresses than the person adding it. Monitoring
+					// learns new members from that connection's own server.
+					mergeReportedMembers := outboundPolicy == "" || existingInstance.OutboundPolicy != ""
 					for _, newEp := range clusterEndpoints {
-						if !existingEndpointMap[newEp.NodeName] {
+						if mergeReportedMembers && !existingEndpointMap[newEp.NodeName] {
 							existingInstance.ClusterEndpoints = append(existingInstance.ClusterEndpoints, newEp)
 							log.Info().
 								Str("cluster", clusterName).
@@ -547,6 +558,7 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 			TokenName:                    req.TokenName,
 			TokenValue:                   req.TokenValue,
 			Fingerprint:                  req.Fingerprint,
+			OutboundPolicy:               outboundPolicy,
 			VerifySSL:                    verifySSL,
 			VerifySSLExplicit:            req.VerifySSL != nil,
 			MonitorVMs:                   monitorVMs,
@@ -569,6 +581,10 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 			pve.PhysicalDiskAgentOnly = *req.PhysicalDiskAgentOnly
 		}
 
+		if isSetupKeyRequest(r) && pveInstanceWouldMerge(h.getConfig(r.Context()).PVEInstances, pve) {
+			http.Error(w, pveNodeAlreadyMonitoredMessage, http.StatusConflict)
+			return
+		}
 		h.getConfig(r.Context()).PVEInstances = append(h.getConfig(r.Context()).PVEInstances, pve)
 		h.normalizePVEConfigState(r.Context())
 
@@ -621,6 +637,7 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 				Password:    req.Password,
 				VerifySSL:   req.VerifySSL != nil && *req.VerifySSL,
 				Fingerprint: req.Fingerprint,
+				DialContext: config.ConnectionDialContext(outboundPolicy),
 			})
 
 			if err != nil {
@@ -696,6 +713,7 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 			TokenName:                    pbsTokenName,
 			TokenValue:                   pbsTokenValue,
 			Fingerprint:                  req.Fingerprint,
+			OutboundPolicy:               outboundPolicy,
 			VerifySSL:                    verifySSL,
 			VerifySSLExplicit:            req.VerifySSL != nil,
 			MonitorBackups:               monitorBackups,
@@ -783,6 +801,7 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 			TokenName:                    pmgTokenName,
 			TokenValue:                   pmgTokenValue,
 			Fingerprint:                  req.Fingerprint,
+			OutboundPolicy:               outboundPolicy,
 			VerifySSL:                    verifySSL,
 			MonitoringConfigured:         true,
 			MonitorMailStats:             monitorMailStats,
@@ -1043,6 +1062,8 @@ func (h *ConfigHandlers) handleTestConnection(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	dialContext := config.ConnectionDialContext(securityutil.ConnectionOutboundPolicyForContext(r.Context()))
+
 	// Test connection based on type
 	if req.Type == "pve" {
 		host := normalizedHost
@@ -1065,6 +1086,7 @@ func (h *ConfigHandlers) handleTestConnection(w http.ResponseWriter, r *http.Req
 			TokenValue:  req.TokenValue,
 			VerifySSL:   verifySSL,
 			Fingerprint: req.Fingerprint,
+			DialContext: dialContext,
 		}
 
 		tempClient, err := proxmox.NewClient(clientConfig)
@@ -1137,6 +1159,7 @@ func (h *ConfigHandlers) handleTestConnection(w http.ResponseWriter, r *http.Req
 			TokenValue:  req.TokenValue,
 			VerifySSL:   verifySSL,
 			Fingerprint: req.Fingerprint,
+			DialContext: dialContext,
 		}
 
 		tempClient, err := pbs.NewClient(clientConfig)
@@ -1171,6 +1194,7 @@ func (h *ConfigHandlers) handleTestConnection(w http.ResponseWriter, r *http.Req
 			verifySSL = *req.VerifySSL
 		}
 		clientConfig := config.CreatePMGConfigFromFields(host, req.User, req.Password, req.TokenName, req.TokenValue, req.Fingerprint, verifySSL)
+		clientConfig.DialContext = dialContext
 
 		if req.Password != "" && req.TokenName == "" && req.TokenValue == "" {
 			if clientConfig.User != "" && !strings.Contains(clientConfig.User, "@") {
@@ -1406,8 +1430,6 @@ func normalizePBSUser(user string) string {
 	return user + "@pbs"
 }
 
-func NormalizePBSUser(user string) string { return normalizePBSUser(user) }
-
 func normalizePMGUser(user string) string {
 	user = strings.TrimSpace(user)
 	if user == "" || strings.Contains(user, "@") {
@@ -1415,8 +1437,6 @@ func normalizePMGUser(user string) string {
 	}
 	return user + "@pmg"
 }
-
-func NormalizePMGUser(user string) string { return normalizePMGUser(user) }
 
 // HandleUpdateNode updates an existing node
 // normalizeClusterEndpointIPOverride validates a user-supplied per-member
@@ -1620,6 +1640,39 @@ func clusterEndpointAddressChanged(stored, updated config.PVEInstance) bool {
 	return false
 }
 
+// becameDirectConnection reports whether an edit makes Pulse connect to an
+// address that only an agent connected to before. The saved address was never
+// checked against an organization's limits then, so it counts as a new one.
+func becameDirectConnection(savedAgentID, updatedAgentID string) bool {
+	return strings.TrimSpace(savedAgentID) != "" && strings.TrimSpace(updatedAgentID) == ""
+}
+
+// updatedOutboundPolicy returns the outbound policy an edited connection keeps.
+// An organization's administrator sets their own policy with an address they
+// choose, and leaves an instance-managed connection alone when they change
+// something else. An instance administrator who submits the address vouches
+// for it, which clears an organization's policy.
+func updatedOutboundPolicy(ctx context.Context, saved securityutil.ConnectionOutboundPolicy, hostSubmitted, addressChanged bool) securityutil.ConnectionOutboundPolicy {
+	policy := securityutil.ConnectionOutboundPolicyForContext(ctx)
+	switch {
+	case policy == "" && hostSubmitted:
+		return ""
+	case policy != "" && (addressChanged || saved != ""):
+		return policy
+	}
+	return saved
+}
+
+// savedConnectionDialContext returns the dial function for a request that
+// contacts a saved connection: the requesting person's policy when they have
+// one, and otherwise the policy the connection was saved under.
+func savedConnectionDialContext(ctx context.Context, saved securityutil.ConnectionOutboundPolicy) tlsutil.DialContextFunc {
+	if policy := securityutil.ConnectionOutboundPolicyForContext(ctx); policy != "" {
+		return config.ConnectionDialContext(policy)
+	}
+	return config.ConnectionDialContext(saved)
+}
+
 func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request) {
 	// Prevent node modifications in mock mode
 	if mock.IsMockEnabled() {
@@ -1812,6 +1865,20 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 			return
 		}
 		clearMovedClusterEndpointChecks(current, &updated)
+		nowDirect := becameDirectConnection(current.ProxyAgentID, updated.ProxyAgentID)
+		if nowDirect && refuseTenantOutboundDestination(w, r, updated.Host) {
+			return
+		}
+		addressChanged := nowDirect || nodeHostChanged(nodeType, current.Host, updated.Host) || clusterEndpointAddressChanged(current, updated)
+		updated.OutboundPolicy = updatedOutboundPolicy(ctx, current.OutboundPolicy, req.Host != "", addressChanged)
+		if nodeHostChanged(nodeType, current.Host, updated.Host) {
+			// The member list came from the old address. Keeping it could let this
+			// connection merge its members, and the servers they name, into another
+			// connection to the new address. Discovery relearns the members there.
+			updated.IsCluster = false
+			updated.ClusterName = ""
+			updated.ClusterEndpoints = nil
+		}
 		pendingPVE = make([]config.PVEInstance, len(h.getConfig(r.Context()).PVEInstances))
 		for i, instance := range h.getConfig(r.Context()).PVEInstances {
 			pendingPVE[i] = instance.DeepCopy()
@@ -1901,6 +1968,11 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 			updated.Disabled = !*req.Enabled
 		}
 
+		nowDirect := becameDirectConnection(current.ProxyAgentID, updated.ProxyAgentID)
+		if nowDirect && refuseTenantOutboundDestination(w, r, updated.Host) {
+			return
+		}
+		updated.OutboundPolicy = updatedOutboundPolicy(ctx, current.OutboundPolicy, req.Host != "", nowDirect || nodeHostChanged(nodeType, current.Host, updated.Host))
 		*pbs = updated
 	} else if nodeType == "pmg" && index < len(h.getConfig(r.Context()).PMGInstances) {
 		pmgInst := &h.getConfig(r.Context()).PMGInstances[index]
@@ -1968,6 +2040,7 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 			updated.Disabled = !*req.Enabled
 		}
 
+		updated.OutboundPolicy = updatedOutboundPolicy(ctx, current.OutboundPolicy, req.Host != "", nodeHostChanged(nodeType, current.Host, updated.Host))
 		pendingPMG = append([]config.PMGInstance(nil), h.getConfig(r.Context()).PMGInstances...)
 		pendingPMG[index] = updated
 	} else {
@@ -2054,28 +2127,6 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 	if h.getMonitor(r.Context()) != nil && h.getMonitor(r.Context()).GetDiscoveryService() != nil {
 		log.Info().Msg("Triggering discovery refresh after adding node")
 		h.getMonitor(r.Context()).GetDiscoveryService().ForceRefresh()
-
-		// Broadcast discovery update via WebSocket
-		if h.wsHub != nil {
-			// Wait a moment for discovery to complete
-			go func() {
-				time.Sleep(2 * time.Second)
-				result, _ := h.getMonitor(r.Context()).GetDiscoveryService().GetCachedResult()
-				if result != nil {
-					h.wsHub.BroadcastMessageToTenant(apicontext.OrgID(r.Context()), websocket.Message{
-						Type: "discovery_update",
-						Data: map[string]interface{}{
-							"servers":           result.Servers,
-							"errors":            result.LegacyErrors(),
-							"structured_errors": result.StructuredErrors,
-							"timestamp":         time.Now().Unix(),
-						},
-						Timestamp: time.Now().Format(time.RFC3339),
-					})
-					log.Info().Msg("Broadcasted discovery update after adding node")
-				}
-			}()
-		}
 	}
 
 	h.runtimeDependencies().AuditEvent(apicontext.OrgID(r.Context()), "node_updated", h.runtimeDependencies().AuthUsername(h.getConfig(r.Context()), r), h.runtimeDependencies().ClientIP(r), r.URL.Path, true,
@@ -2333,6 +2384,7 @@ func (h *ConfigHandlers) handleRefreshClusterNodes(w http.ResponseWriter, r *htt
 	// Create client config for cluster detection. The saved address keeps the
 	// endpoint pin polling enforces for it.
 	clientConfig := config.CreateProxmoxConfig(&original)
+	clientConfig.DialContext = savedConnectionDialContext(ctx, original.OutboundPolicy)
 	fingerprint, err := monitoring.PVEEndpointFingerprint(original, clientConfig.Host, cfg.Discovery)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -2464,7 +2516,7 @@ func (h *ConfigHandlers) handleRefreshClusterNodes(w http.ResponseWriter, r *htt
 
 func sameClusterDiscoveryInput(current *config.PVEInstance, original config.PVEInstance, _ proxmox.ClientConfig) bool {
 	return current.Name == original.Name && current.IsCluster == original.IsCluster && current.ClusterName == original.ClusterName &&
-		config.CreateProxmoxConfig(current) == config.CreateProxmoxConfig(&original) &&
+		config.SamePVEClient(current, &original) &&
 		maps.Equal(current.TLSFingerprintOverrides, original.TLSFingerprintOverrides) &&
 		slices.EqualFunc(current.ClusterEndpoints, original.ClusterEndpoints, func(a, b config.ClusterEndpoint) bool {
 			// Ordinary polling may update reachability while discovery is
@@ -2491,6 +2543,7 @@ func (h *ConfigHandlers) handleTestNodeConfig(w http.ResponseWriter, r *http.Req
 	if refuseTenantOutboundDestination(w, r, req.Host) {
 		return
 	}
+	dialContext := config.ConnectionDialContext(securityutil.ConnectionOutboundPolicyForContext(r.Context()))
 
 	var testResult map[string]interface{}
 
@@ -2513,6 +2566,7 @@ func (h *ConfigHandlers) handleTestNodeConfig(w http.ResponseWriter, r *http.Req
 			TokenValue:  req.TokenValue,
 			VerifySSL:   verifySSL,
 			Fingerprint: req.Fingerprint,
+			DialContext: dialContext,
 		}
 		client, err := proxmox.NewClient(clientConfig)
 		if err != nil {
@@ -2541,9 +2595,9 @@ func (h *ConfigHandlers) handleTestNodeConfig(w http.ResponseWriter, r *http.Req
 			}
 		}
 	} else if req.Type == "pbs" {
-		testResult = testProxmoxBackupConnection(req)
+		testResult = testProxmoxBackupConnection(req, dialContext)
 	} else if req.Type == "pmg" {
-		testResult = testProxmoxMailGatewayConnection(req)
+		testResult = testProxmoxMailGatewayConnection(req, dialContext)
 	} else {
 		http.Error(w, "Invalid node type", http.StatusBadRequest)
 		return
@@ -2646,6 +2700,7 @@ func (h *ConfigHandlers) handleTestNode(w http.ResponseWriter, r *http.Request) 
 			TokenValue:  pve.TokenValue,
 			VerifySSL:   verifySSL,
 			Fingerprint: fingerprint,
+			DialContext: savedConnectionDialContext(r.Context(), pve.OutboundPolicy),
 		}
 		client, err := proxmox.NewClient(clientConfig)
 		if err != nil {
@@ -2689,6 +2744,7 @@ func (h *ConfigHandlers) handleTestNode(w http.ResponseWriter, r *http.Request) 
 			TokenValue:  pbsInstance.TokenValue,
 			VerifySSL:   verifySSL,
 			Fingerprint: fingerprint,
+			DialContext: savedConnectionDialContext(r.Context(), pbsInstance.OutboundPolicy),
 		}
 		client, err := pbs.NewClient(clientConfig)
 		if err != nil {
@@ -2723,6 +2779,7 @@ func (h *ConfigHandlers) handleTestNode(w http.ResponseWriter, r *http.Request) 
 		}
 
 		clientConfig := config.CreatePMGConfig(&pmgInstance)
+		clientConfig.DialContext = savedConnectionDialContext(r.Context(), pmgInstance.OutboundPolicy)
 		clientConfig.VerifySSL, clientConfig.Fingerprint = tlsOptions.apply(clientConfig.VerifySSL, clientConfig.Fingerprint)
 		if pmgInstance.Password != "" && pmgInstance.TokenName == "" && pmgInstance.TokenValue == "" {
 			if clientConfig.User != "" && !strings.Contains(clientConfig.User, "@") {
@@ -2827,7 +2884,7 @@ func testProxmoxPlatformConnection(req NodeConfigRequest, successMsg string, con
 	}
 }
 
-func testProxmoxBackupConnection(req NodeConfigRequest) map[string]interface{} {
+func testProxmoxBackupConnection(req NodeConfigRequest, dialContext tlsutil.DialContextFunc) map[string]interface{} {
 	return testProxmoxPlatformConnection(req, "Connected to PBS instance", func(verifySSL bool) (func(context.Context) error, error) {
 		client, err := pbs.NewClient(pbs.ClientConfig{
 			Host:        req.Host,
@@ -2837,6 +2894,7 @@ func testProxmoxBackupConnection(req NodeConfigRequest) map[string]interface{} {
 			TokenValue:  req.TokenValue,
 			VerifySSL:   verifySSL,
 			Fingerprint: req.Fingerprint,
+			DialContext: dialContext,
 		})
 		if err != nil {
 			return nil, err
@@ -2848,7 +2906,7 @@ func testProxmoxBackupConnection(req NodeConfigRequest) map[string]interface{} {
 	})
 }
 
-func testProxmoxMailGatewayConnection(req NodeConfigRequest) map[string]interface{} {
+func testProxmoxMailGatewayConnection(req NodeConfigRequest, dialContext tlsutil.DialContextFunc) map[string]interface{} {
 	return testProxmoxPlatformConnection(req, "Connected to PMG instance", func(verifySSL bool) (func(context.Context) error, error) {
 		client, err := pmg.NewClient(pmg.ClientConfig{
 			Host:        req.Host,
@@ -2858,6 +2916,7 @@ func testProxmoxMailGatewayConnection(req NodeConfigRequest) map[string]interfac
 			TokenValue:  req.TokenValue,
 			VerifySSL:   verifySSL,
 			Fingerprint: req.Fingerprint,
+			DialContext: dialContext,
 		})
 		if err != nil {
 			return nil, err

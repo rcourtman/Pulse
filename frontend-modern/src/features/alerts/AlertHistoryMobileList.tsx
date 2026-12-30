@@ -1,4 +1,14 @@
-import { Show, createEffect, createMemo, createSignal, on, type Accessor } from 'solid-js';
+import {
+  Show,
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  type Accessor,
+  type JSX,
+} from 'solid-js';
+import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import { Button } from '@/components/shared/Button';
 import { useKioskMode } from '@/hooks/useKioskMode';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -10,7 +20,8 @@ import {
 } from '@/utils/alertIncidentPresentation';
 
 import { AlertHistoryItemActions } from './AlertHistoryItemActions';
-import { getAlertHistoryRowCopy, resolveAlertHistoryRowDuration } from './alertHistoryModel';
+import { AlertHistoryDuration } from './AlertHistoryDuration';
+import { getAlertHistoryRowCopy } from './alertHistoryModel';
 import { PlatformWindowedList } from '@/features/platformPage/PlatformWindowedList';
 import { getGroupSummaryLabel } from './AlertHistoryTableGroupRow';
 import {
@@ -34,30 +45,34 @@ type AlertHistoryMobileItem =
   | { kind: 'group'; key: string; group: AlertHistoryGroup }
   | { kind: 'alert'; key: string; alert: AlertHistoryAlert };
 
-// Mounted only for active cards so resolved history cards do not subscribe to
-// the shared relative-time clock.
-function LiveMobileAlertDescription(props: { alert: AlertHistoryAlert }) {
-  const now = useRelativeTimeNow();
-  const descriptionCopy = () => getAlertHistoryRowCopy(props.alert, now);
+type AlertHistoryRowCopyAccessor = () => ReturnType<typeof getAlertHistoryRowCopy>;
 
+// Mounted only for active alerts so resolved ones do not subscribe to the
+// shared relative-time clock.
+function LiveMobileAlertCopy(props: {
+  alert: AlertHistoryAlert;
+  children: (copy: AlertHistoryRowCopyAccessor) => JSX.Element;
+}) {
+  const now = useRelativeTimeNow();
   return (
-    <>
-      <p class="mt-2 text-xs leading-relaxed text-base-content">{descriptionCopy().text}</p>
-      {/* A phone has no hover, so what clears the alert and its last
-          breach stay visible under the live reading. */}
-      <Show when={descriptionCopy().detail}>
-        {(detail) => <p class="mt-0.5 text-xs leading-relaxed text-muted">{detail()}</p>}
-      </Show>
-      <Show when={descriptionCopy().lastBreach}>
-        {(lastBreach) => <p class="mt-0.5 text-xs leading-relaxed text-muted">{lastBreach()}</p>}
-      </Show>
-    </>
+    <>{props.children(() => getAlertHistoryRowCopy(props.alert, now, { subjectFree: true }))}</>
   );
 }
 
-function LiveMobileAlertDuration(props: { alert: AlertHistoryAlert }) {
-  const now = useRelativeTimeNow();
-  return <>{resolveAlertHistoryRowDuration(props.alert, now)}</>;
+function MobileAlertCopy(props: {
+  alert: AlertHistoryAlert;
+  children: (copy: AlertHistoryRowCopyAccessor) => JSX.Element;
+}) {
+  return (
+    <Show
+      when={props.alert.liveAlert}
+      fallback={props.children(() =>
+        getAlertHistoryRowCopy(props.alert, undefined, { subjectFree: true }),
+      )}
+    >
+      <LiveMobileAlertCopy alert={props.alert}>{props.children}</LiveMobileAlertCopy>
+    </Show>
+  );
 }
 
 // Cards shown before the reader asks for more, and added each time they do.
@@ -67,6 +82,18 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
   const [investigation, setInvestigation] = createSignal<MobileAlertHistoryInvestigation | null>(
     null,
   );
+
+  // Kept above the rows, which are rebuilt when they scroll out of the window.
+  const [openRows, setOpenRows] = createSignal<ReadonlySet<string>>(new Set<string>());
+  const setRowOpen = (rowKey: string, open: boolean) => {
+    if (openRows().has(rowKey) === open) return;
+    setOpenRows((current) => {
+      const next = new Set(current);
+      if (open) next.add(rowKey);
+      else next.delete(rowKey);
+      return next;
+    });
+  };
 
   const kioskMode = useKioskMode();
   const [cardLimit, setCardLimit] = createSignal(ALERT_HISTORY_CARD_PAGE_SIZE);
@@ -155,6 +182,17 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
     ),
   );
 
+  // Dismiss the mobile drawer when its backing state is cleared externally (e.g. org switch).
+  createEffect(() => {
+    const current = investigation();
+    if (!current) return;
+    const stillOpen =
+      current.kind === 'timeline'
+        ? props.state.expandedIncidents().has(current.rowKey)
+        : props.state.resourceIncidentPanel()?.rowKey === current.rowKey;
+    if (!stillOpen) setInvestigation(null);
+  });
+
   const getInvestigationReturnFocusTarget = (
     current: MobileAlertHistoryInvestigation,
   ): HTMLElement | null => {
@@ -165,7 +203,25 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
       `[data-alert-history-action="${current.kind}"]`,
     );
     const list = document.querySelector<HTMLElement>('[data-testid="alert-history-mobile-list"]');
+    // A closed row cannot give focus to an action inside it.
+    const row = card?.querySelector('details');
+    if (row && !row.open) return row.querySelector('summary');
     return action ?? list;
+  };
+
+  const clearBackingInvestigation = (current: MobileAlertHistoryInvestigation) => {
+    if (current.kind === 'timeline' && props.state.expandedIncidents().has(current.rowKey)) {
+      void props.state.toggleIncidentTimeline(
+        current.rowKey,
+        current.alert.id,
+        current.alert.startTime,
+      );
+    } else if (
+      current.kind === 'resource' &&
+      props.state.resourceIncidentPanel()?.rowKey === current.rowKey
+    ) {
+      props.state.setResourceIncidentPanel(null);
+    }
   };
 
   const closeInvestigation = () => {
@@ -174,46 +230,12 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
     const currentFocusTarget = getInvestigationReturnFocusTarget(current);
     setInvestigation(null);
     currentFocusTarget?.focus({ preventScroll: true });
-
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         getInvestigationReturnFocusTarget(current)?.focus({ preventScroll: true });
       });
     });
-
-    if (current.kind === 'timeline') {
-      if (props.state.expandedIncidents().has(current.rowKey)) {
-        void props.state.toggleIncidentTimeline(
-          current.rowKey,
-          current.alert.id,
-          current.alert.startTime,
-        );
-      }
-      return;
-    }
-
-    if (props.state.resourceIncidentPanel()?.rowKey === current.rowKey) {
-      props.state.setResourceIncidentPanel(null);
-    }
-  };
-
-  const closePreviousInvestigationState = () => {
-    const current = investigation();
-    if (!current) return;
-
-    if (current.kind === 'timeline' && props.state.expandedIncidents().has(current.rowKey)) {
-      void props.state.toggleIncidentTimeline(
-        current.rowKey,
-        current.alert.id,
-        current.alert.startTime,
-      );
-    }
-    if (
-      current.kind === 'resource' &&
-      props.state.resourceIncidentPanel()?.rowKey === current.rowKey
-    ) {
-      props.state.setResourceIncidentPanel(null);
-    }
+    clearBackingInvestigation(current);
   };
 
   const openTimelineInvestigation = (alert: AlertHistoryAlert, rowKey: string) => {
@@ -223,11 +245,13 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
       return;
     }
 
-    closePreviousInvestigationState();
-    setInvestigation({ kind: 'timeline', alert, rowKey });
-    if (!props.state.expandedIncidents().has(rowKey)) {
-      void props.state.toggleIncidentTimeline(rowKey, alert.id, alert.startTime);
-    }
+    batch(() => {
+      if (current) clearBackingInvestigation(current);
+      if (!props.state.expandedIncidents().has(rowKey)) {
+        void props.state.toggleIncidentTimeline(rowKey, alert.id, alert.startTime);
+      }
+      setInvestigation({ kind: 'timeline', alert, rowKey });
+    });
   };
 
   const openResourceInvestigation = (alert: AlertHistoryAlert, rowKey: string) => {
@@ -237,33 +261,35 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
       return;
     }
 
-    closePreviousInvestigationState();
-    setInvestigation({ kind: 'resource', alert, rowKey });
-    void props.state.openResourceIncidentPanel(
-      alert.resourceId as string,
-      alert.resourceName,
-      rowKey,
-    );
+    batch(() => {
+      if (current) clearBackingInvestigation(current);
+      void props.state.openResourceIncidentPanel(
+        alert.resourceId as string,
+        alert.resourceName,
+        rowKey,
+      );
+      setInvestigation({ kind: 'resource', alert, rowKey });
+    });
   };
 
   return (
     <>
       <div
-        class="space-y-3"
+        class="divide-y divide-border overflow-hidden rounded-lg border border-border"
         classList={{ hidden: !active() }}
         data-testid="alert-history-mobile-list"
         tabindex="-1"
       >
         <PlatformWindowedList
           items={mobileItems}
-          estimatedItemHeight={170}
+          estimatedItemHeight={58}
           enableThreshold={18}
           windowSize={24}
         >
           {(item) => {
             if (item.kind === 'group') {
               return (
-                <header class="flex items-start justify-between gap-3 rounded-lg border border-border bg-surface-alt px-3 py-2">
+                <header class="flex items-start justify-between gap-3 bg-surface-alt px-3 py-2">
                   <h3
                     class="min-w-0 truncate text-xs font-semibold text-base-content"
                     title={item.group.fullLabel}
@@ -280,86 +306,112 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
             const alert = item.alert;
             const rowKey = () => props.state.getIncidentRowKey(alert);
             const status = () => getAlertHistoryStatusPresentation(alert.status);
-            const recordedCopy = () => getAlertHistoryRowCopy(alert);
 
             return (
-              <article
-                class={`overflow-hidden rounded-lg border border-border bg-surface p-3 ${status().rowClassName}`}
-                data-alert-history-row-key={rowKey()}
-              >
-                <div class="flex items-center gap-1.5">
-                  <h4
-                    class="min-w-0 flex-1 truncate text-sm font-semibold text-base-content"
-                    title={alert.resourceName}
-                  >
-                    {alert.resourceName}
-                  </h4>
-                  <span class={`shrink-0 ${getAlertIncidentLevelBadgeClass(alert.severity)}`}>
-                    {alert.severity}
-                  </span>
-                  <span class={`shrink-0 ${status().className}`}>{status().label}</span>
-                </div>
-                <div class="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
-                  <span
-                    class={`${getAlertHistoryResourceTypeBadgeClass(alert.resourceType)} inline-flex`}
-                    title={alert.resourceType}
-                  >
-                    {alert.title}
-                  </span>
-                  <time
-                    class="font-mono"
-                    dateTime={alert.startTime}
-                    title={props.state.formatAlertRowTimestamp(alert.startTime)}
-                  >
-                    {props.state.formatAlertRowTime(alert.startTime)}
-                  </time>
-                  <span data-alert-history-cell="duration">
-                    <span class="sr-only">Duration </span>
-                    <Show when={alert.status === 'active'} fallback={alert.duration}>
-                      <LiveMobileAlertDuration alert={alert} />
-                    </Show>
-                  </span>
-                  <Show when={alert.nodeDisplayName || alert.node}>
-                    {(node) => (
-                      <span class="max-w-full truncate" title={node()}>
-                        <span class="sr-only">Node </span>
-                        {node()}
-                      </span>
-                    )}
-                  </Show>
-                </div>
-
-                <Show
-                  when={alert.liveAlert}
-                  fallback={
-                    <p class="mt-2 text-xs leading-relaxed text-base-content">
-                      {recordedCopy().text}
-                    </p>
-                  }
+              <article class={status().rowClassName} data-alert-history-row-key={rowKey()}>
+                <details
+                  class="group"
+                  open={openRows().has(rowKey())}
+                  onToggle={(event) => setRowOpen(rowKey(), event.currentTarget.open)}
                 >
-                  <LiveMobileAlertDescription alert={alert} />
-                </Show>
-                <Show when={alert.closeDetail}>
-                  {(detail) => <p class="mt-1 text-xs leading-relaxed text-muted">{detail()}</p>}
-                </Show>
-
-                <AlertHistoryItemActions
-                  alert={alert}
-                  state={props.state}
-                  class="mt-2"
-                  touchSized
-                  timelineOpen={
-                    investigation()?.kind === 'timeline' && investigation()?.rowKey === rowKey()
-                  }
-                  onTimelineClick={() => openTimelineInvestigation(alert, rowKey())}
-                  onResourceClick={() => openResourceInvestigation(alert, rowKey())}
-                />
+                  <summary class="flex min-h-11 cursor-pointer list-none items-center gap-2 px-2 py-2 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500 [&::-webkit-details-marker]:hidden">
+                    <ChevronRightIcon
+                      class="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90"
+                      aria-hidden="true"
+                    />
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center gap-1.5">
+                        <h4
+                          class="min-w-0 flex-1 wrap-anywhere text-sm font-semibold text-base-content"
+                          title={alert.resourceName}
+                        >
+                          {alert.resourceName}
+                        </h4>
+                        <span class={`shrink-0 ${getAlertIncidentLevelBadgeClass(alert.severity)}`}>
+                          {alert.severity}
+                        </span>
+                        <span class={`shrink-0 ${status().className}`}>{status().label}</span>
+                      </div>
+                      <div class="mt-0.5 flex items-baseline gap-2 text-xs">
+                        <MobileAlertCopy alert={alert}>
+                          {(copy) => (
+                            <span class="min-w-0 flex-1 truncate text-base-content group-open:whitespace-normal">
+                              {copy().text}
+                            </span>
+                          )}
+                        </MobileAlertCopy>
+                        <time
+                          class="shrink-0 font-mono text-[11px] text-muted"
+                          dateTime={alert.startTime}
+                          title={props.state.formatAlertRowTimestamp(alert.startTime)}
+                        >
+                          {props.state.formatAlertRowTime(alert.startTime)}
+                        </time>
+                      </div>
+                    </div>
+                  </summary>
+                  <div class="space-y-1 border-t border-border px-3 pb-3 pt-2 text-xs leading-relaxed">
+                    <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
+                      <span
+                        class={`${getAlertHistoryResourceTypeBadgeClass(alert.resourceType)} inline-flex`}
+                        title={alert.resourceType}
+                      >
+                        {alert.title}
+                      </span>
+                      <span data-alert-history-cell="duration">
+                        <span class="sr-only">Duration </span>
+                        <AlertHistoryDuration alert={alert} />
+                      </span>
+                      <Show when={alert.nodeDisplayName || alert.node}>
+                        {(node) => (
+                          <span class="max-w-full wrap-anywhere" title={node()}>
+                            <span class="sr-only">Node </span>
+                            {node()}
+                          </span>
+                        )}
+                      </Show>
+                    </div>
+                    {/* The open row shows its short text in full, so only what
+                        that leaves out is here. */}
+                    <MobileAlertCopy alert={alert}>
+                      {(copy) => (
+                        <Show
+                          when={copy().detail}
+                          fallback={
+                            <Show when={copy().title !== copy().text}>
+                              <p class="text-base-content">{copy().title}</p>
+                            </Show>
+                          }
+                        >
+                          <p class="text-muted">{copy().detail}</p>
+                          <Show when={copy().lastBreach}>
+                            <p class="text-muted">{copy().lastBreach}</p>
+                          </Show>
+                        </Show>
+                      )}
+                    </MobileAlertCopy>
+                    <Show when={alert.closeDetail}>
+                      {(detail) => <p class="text-muted">{detail()}</p>}
+                    </Show>
+                    <AlertHistoryItemActions
+                      alert={alert}
+                      state={props.state}
+                      class="pt-1"
+                      touchSized
+                      timelineOpen={
+                        investigation()?.kind === 'timeline' && investigation()?.rowKey === rowKey()
+                      }
+                      onTimelineClick={() => openTimelineInvestigation(alert, rowKey())}
+                      onResourceClick={() => openResourceInvestigation(alert, rowKey())}
+                    />
+                  </div>
+                </details>
               </article>
             );
           }}
         </PlatformWindowedList>
         <Show when={remainingCount() > 0}>
-          <div class="flex justify-center">
+          <div class="flex justify-center py-3">
             <Button
               variant="secondary"
               size="sm"

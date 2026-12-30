@@ -96,8 +96,8 @@ func TestRound42_AllActivityRecordersResistReadAndTmpFIFOsAndAllowOptOut(t *test
 	fifos := []string{
 		p.externalAgentActivityFile,
 		p.workflowPromptActivityFile,
-		p.infrastructureMapActivityTallyPath(),
-		p.infrastructureMapActivityTallyPath() + ".tmp",
+		infrastructureMapActivityTally.path(p),
+		infrastructureMapActivityTally.path(p) + ".tmp",
 		summaryActivityTally.path(p),
 		summaryActivityTally.path(p) + ".tmp",
 		p.workloadHistoryActivityTallyPath(),

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "base_sha": "c435d8be5b6dc1ad1dd2793e4973d553b56a9750",
+  "verified_at": "2026-12-28T15:19:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/useAlertDestinationsState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/useAlertDestinationsState.ts": "7987769b88176a95e3c0f5cce64e7b2d0e395b6709f134f8191fc1589811a142"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop light (1280x900) Email and Apprise panels after partial save where PUT /api/notifications/email and PUT /api/notifications/apprise succeed and PUT /api/alerts/deadman/config returns 500: both entered secrets clear immediately and show saved-credential placeholders and Apprise saved-key help text while the partial-save error alert stays visible.",
+    "Desktop dark (1280x900) and phone light (390x844) Email panels after the same partial save: entered SMTP password clears immediately to Leave blank to keep saved password with overflow 0 and zero page errors (Chromium 141.0.7390.37)."
+  ],
+  "interactions": [
+    "Edited SMTP server and Password / API key in Email notifications plus Server URL and API key in Apprise notifications, clicked Save Changes with External watchdog returning 500, and compared before (c435d8be5b6) and after builds pixel-by-pixel across desktop light/dark and phone light viewports."
+  ]
+}

@@ -118,3 +118,87 @@ func TestVMHaltedByAFaultRaisesAnAlert(t *testing.T) {
 		})
 	}
 }
+
+// To back up a stopped VM, vzdump starts QEMU without starting the guest and
+// stops it again afterwards. The guest was down the whole time.
+func TestBackupOfAStoppedVMDoesNotResolveItsPoweredOffAlert(t *testing.T) {
+	t.Parallel()
+	f := newGuestRunStateFixture(t)
+	for range 3 {
+		f.poll(`"status":"stopped","uptime":0`)
+	}
+	before := f.monitor.alertManager.GetActiveAlerts()
+	if len(before) != 1 {
+		t.Fatalf("alerts for the stopped VM = %+v, want one", before)
+	}
+
+	f.poll(`"status":"prelaunch","uptime":5,"lock":"backup"`)
+	during := f.monitor.alertManager.GetActiveAlerts()
+	if len(during) != 1 || during[0].ID != before[0].ID || !during[0].StartTime.Equal(before[0].StartTime) {
+		t.Fatalf("alerts during the backup = %+v, want the powered-off alert unchanged", during)
+	}
+
+	f.poll(`"status":"running","uptime":9`)
+	if active := f.monitor.alertManager.GetActiveAlerts(); len(active) != 0 {
+		t.Errorf("alert stayed open after the VM started: %+v", active)
+	}
+}
+
+func TestVMHaltedAcrossUnreadablePolls(t *testing.T) {
+	t.Parallel()
+	for _, end := range []string{"running", "stopped", "paused", "suspended", "removed"} {
+		t.Run(end, func(t *testing.T) {
+			t.Parallel()
+			f := newGuestRunStateFixture(t)
+			am := f.monitor.alertManager
+			resolved := make(chan string, 4)
+			am.SetResolvedCallback(func(id string) { resolved <- id })
+			poll := func(status string) {
+				f.poll(fmt.Sprintf(`"status":%q,"uptime":60`, status))
+			}
+			poll("io-error")
+			first := am.GetActiveAlerts()
+			if len(first) != 1 {
+				t.Fatalf("expected one halt, got %+v", first)
+			}
+			lastSeen := first[0].LastSeen
+			for _, state := range []string{"unknown", "", "internal-error", "unknown"} {
+				poll(state)
+				active := am.GetActiveAlerts()
+				if len(active) != 1 || active[0].ID != first[0].ID || !active[0].StartTime.Equal(first[0].StartTime) ||
+					len(am.GetRecentlyResolved()) != 0 || len(resolved) != 0 {
+					t.Fatalf("state %q interrupted the halt: %+v", state, active)
+				}
+				if state != "internal-error" && !active[0].LastSeen.Equal(lastSeen) {
+					t.Fatalf("state %q refreshed fault evidence", state)
+				}
+				lastSeen = active[0].LastSeen
+			}
+			if end == "removed" {
+				am.SyncUnifiedResourceIncidents(nil)
+			} else {
+				poll(end)
+			}
+			active := am.GetActiveAlerts()
+			if end == "stopped" {
+				// This fixture enables powered-off alerts with no grace period.
+				if len(active) != 1 || active[0].Type != "powered-off" {
+					t.Fatalf("expected only a powered-off alert, got %+v", active)
+				}
+			} else if len(active) != 0 {
+				t.Fatalf("%s left alerts open: %+v", end, active)
+			}
+			if len(am.GetRecentlyResolved()) != 1 {
+				t.Fatalf("%s did not resolve exactly one halt", end)
+			}
+			select {
+			case id := <-resolved:
+				if id != first[0].ID {
+					t.Fatalf("resolved %q instead of %q", id, first[0].ID)
+				}
+			case <-time.After(guestPollFixtureHangGuard):
+				t.Fatal("missing resolution callback")
+			}
+		})
+	}
+}

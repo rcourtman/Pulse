@@ -1,5 +1,5 @@
 import type { ActionAuditRecord } from '@/types/actionAudit';
-import { formatBytes } from '@/utils/format';
+import { formatBytes, formatRelativeTime } from '@/utils/format';
 
 interface APTActionPresentationFact {
   label: string;
@@ -30,6 +30,26 @@ const updateRefusals: Record<string, [outcome: string, nextStep: string]> = {
   package_index_refresh_failed: [
     'APT couldn’t refresh all of its package lists, so Pulse can’t tell what is waiting.',
     'Check that this machine can reach its package repositories, then try again.',
+  ],
+  package_index_refresh_dns_failed: [
+    'This machine couldn’t look up the address of a package server.',
+    'Check its DNS settings, then try again.',
+  ],
+  package_index_refresh_unreachable: [
+    'This machine couldn’t connect to a package server.',
+    'Check its network connection and any proxy or firewall, then try again.',
+  ],
+  package_index_refresh_rejected: [
+    'A package server refused the request or no longer has these packages.',
+    'Check the package sources set up on this machine, then try again.',
+  ],
+  package_index_refresh_untrusted: [
+    'This machine doesn’t trust the signature of a package source.',
+    'That source’s signing key may be missing or expired. Replace the key, then try again.',
+  ],
+  package_index_refresh_disk_full: [
+    'APT couldn’t refresh its package lists because the disk is full.',
+    'Free some space on this machine, then try again.',
   ],
   package_install_not_started: [
     'APT stopped before it installed anything.',
@@ -139,6 +159,34 @@ const getFactValue = (facts: APTActionPresentationFact[], label: string): string
 const isAPTAction = (audit: Pick<ActionAuditRecord, 'request'>): boolean =>
   audit.request.capabilityName === 'install_os_updates' ||
   audit.request.capabilityName === 'clean_package_cache';
+
+// As old as a backup may be before Patrol's schedules ask for a newer one.
+const RECENT_BACKUP_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** What someone could go back to if the updates break a Proxmox guest. */
+export const getGuestBackupNote = (
+  audit: ActionAuditRecord,
+  now: number,
+): { recent: boolean; text: string } | undefined => {
+  const backup = audit.resource?.guestBackup;
+  if (!backup) return undefined;
+  const madeAt = Date.parse(backup.lastAt ?? '');
+  // A date ahead of the clock says nothing about how old the backup is.
+  if (!(madeAt > 0) || madeAt > now + 5 * 60 * 1000) {
+    return {
+      recent: false,
+      text: 'Pulse hasn’t seen a backup of this guest. If an update breaks something, there may be nothing to go back to. Consider making a backup in Proxmox first.',
+    };
+  }
+  const recent = now - madeAt <= RECENT_BACKUP_MS;
+  const made = `Last backup: ${formatRelativeTime(madeAt, { now })}.`;
+  return {
+    recent,
+    text: recent
+      ? `${made} Before updating, check that you can restore this backup in Proxmox.`
+      : `${made} If an update breaks something, restoring it loses everything since then. Consider making a backup in Proxmox first.`,
+  };
+};
 
 export const getAPTActionPresentation = (
   audit: ActionAuditRecord,

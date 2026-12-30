@@ -293,6 +293,7 @@ test.describe('Real backend alert history qualification', () => {
         url.searchParams.has('alertIdentifier')
       );
     });
+    await page.getByRole('button', { name: /^More: Active Overlay Node/ }).click();
     await page.getByRole('button', { name: 'Timeline' }).click();
     const overviewTimelineResponse = await overviewTimelineResponsePromise;
     const overviewTimelineURL = new URL(overviewTimelineResponse.url());
@@ -303,16 +304,22 @@ test.describe('Real backend alert history qualification', () => {
       activeAlert!.startTime,
     );
     const overviewTimeline = (await overviewTimelineResponse.json()) as {
-      events?: Array<{ type: string }>;
+      events?: Array<{ type: string; summary: string }>;
     } | null;
     expect(overviewTimeline).not.toBeNull();
-    expect(
-      overviewTimeline?.events?.some((event) => event.type === 'alert_fired'),
-    ).toBe(true);
+    const firedSummary = overviewTimeline?.events?.find(
+      (event) => event.type === 'alert_fired',
+    )?.summary;
+    expect(firedSummary).toBeTruthy();
     await page.waitForTimeout(250);
     page.off('request', recordOverviewTimelineRequest);
     expect(overviewTimelineRequests).toHaveLength(1);
-    await expect(page.getByText(/Alert triggered: memory/)).toBeVisible();
+    // The fired event repeats the alert's own message, so the row and its
+    // timeline each show it once.
+    await expect(page.getByText(firedSummary!, { exact: true })).toHaveCount(2);
+    await expect(
+      page.getByText(firedSummary!, { exact: true }).last(),
+    ).toBeVisible();
     await expect(page.getByText('No incident timeline available.')).toHaveCount(
       0,
     );
@@ -320,8 +327,14 @@ test.describe('Real backend alert history qualification', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.getByText('Active Overlay Node').first()).toBeVisible();
+    await page.getByRole('button', { name: /^More: Active Overlay Node/ }).click();
     await page.getByRole('button', { name: 'Timeline' }).click();
-    await expect(page.getByText(/Alert triggered: memory/)).toBeVisible();
+    // The fired event repeats the alert's own message, so the row and its
+    // timeline each show it once.
+    await expect(page.getByText(firedSummary!, { exact: true })).toHaveCount(2);
+    await expect(
+      page.getByText(firedSummary!, { exact: true }).last(),
+    ).toBeVisible();
     const narrowOverflow = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -

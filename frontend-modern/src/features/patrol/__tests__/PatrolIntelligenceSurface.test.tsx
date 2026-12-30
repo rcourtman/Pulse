@@ -1,9 +1,15 @@
-import { Route, Router } from '@solidjs/router';
+import { Route, Router, useLocation } from '@solidjs/router';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal, onMount, type JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { patrolRoundsStore } from '@/stores/patrolRounds';
+import * as policy from '@/stores/sessionPresentationPolicy';
+import * as releases from '@/utils/featureReleases';
+import { setKioskMode } from '@/utils/url';
 import { PatrolIntelligenceSurface } from '../PatrolIntelligenceSurface';
+import { PatrolIntroduction } from '../PatrolIntroduction';
+import * as access from '../patrolSessionAccess';
 
 const patrolState = vi.hoisted(() => ({
   setupOnly: false,
@@ -60,7 +66,16 @@ vi.mock('../patrolSessionAccess', async (importOriginal) => ({
 }));
 
 vi.mock('../PatrolPageHeader', () => ({ PatrolPageHeader: () => <h1>Patrol</h1> }));
-vi.mock('../PatrolUpdatesPanel', () => ({ PatrolUpdatesPanel: () => <div>Updates</div> }));
+vi.mock('../PatrolUpdatesPanel', () => ({
+  PatrolUpdatesPanel: () => {
+    const location = useLocation();
+    return (
+      <button type="button" data-search={location.search}>
+        Updates
+      </button>
+    );
+  },
+}));
 vi.mock('@/components/patrol', () => ({ ApprovalBanner: () => <div>Approvals</div> }));
 vi.mock('@/components/AI/FindingsPanel', () => ({
   FindingsPanel: (props: { reviewOnly?: boolean; filterFindingIds?: string[] }) => (
@@ -80,6 +95,8 @@ vi.mock('../PatrolRoundsPanel', () => ({
       {props.review?.({ id: 'f1' })}
     </div>
   ),
+}));
+vi.mock('../PatrolChecksPanel', () => ({
   PatrolChecksPanel: () => <div>What Patrol checks</div>,
 }));
 
@@ -123,7 +140,7 @@ vi.mock('../PatrolIntelligenceWorkspace', () => ({
 }));
 
 vi.mock('../PatrolObjectivesPanel', () => ({
-  PatrolObjectivesPanel: () => <div>Objectives</div>,
+  PatrolObjectivesPanel: () => <button type="button">Objectives</button>,
 }));
 
 vi.mock('../PatrolRecentWorkPanel', () => ({
@@ -161,14 +178,12 @@ vi.mock('@/stores/patrolAttention', () => ({
   },
 }));
 
-vi.mock('@/components/shared/Button', () => ({
-  Button: (props: { onClick?: () => void; children?: JSX.Element }) => (
-    <button type="button" onClick={() => props.onClick?.()}>
+vi.mock('@/components/shared/Button', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/shared/Button')>()),
+  Button: (props: { 'aria-label'?: string; onClick?: () => void; children?: JSX.Element }) => (
+    <button type="button" aria-label={props['aria-label']} onClick={() => props.onClick?.()}>
       {props.children}
     </button>
-  ),
-  ButtonLink: (props: { href: string; children?: JSX.Element }) => (
-    <a href={props.href}>{props.children}</a>
   ),
 }));
 
@@ -186,6 +201,18 @@ const renderSurface = () =>
 const openAlertReview = () =>
   fireEvent.click(screen.getByRole('button', { name: 'Review alerts with Patrol' }));
 
+const completedRound = () =>
+  vi.spyOn(patrolRoundsStore, 'rounds').mockReturnValue({
+    enabled: true,
+    completed_at: '2026-12-27T09:00:00Z',
+    total: 1,
+    attention: 0,
+    checks: [],
+    resources: [],
+  });
+
+const introduction = () => screen.queryByRole('region', { name: 'Meet Patrol' });
+
 describe('PatrolIntelligenceSurface finding handoff', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/patrol');
@@ -193,6 +220,8 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
 
   afterEach(() => {
     cleanup();
+    setKioskMode(false);
+    localStorage.removeItem('pulse-introduced-patrolWithoutAI');
     patrolState.setupOnly = false;
     patrolState.enabled = true;
     patrolState.autonomyLevel = 'approval';
@@ -209,13 +238,187 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     vi.restoreAllMocks();
   });
 
-  it('keeps outcome guidance in the opener instead of repeating it above a concrete approval handoff', () => {
+  it('puts the one-time introduction above approvals and the finding review', () => {
+    completedRound();
+    renderSurface();
+    const review = screen.getByTestId('finding-review');
+    const intro = screen.getByRole('region', { name: 'Meet Patrol' });
+    expect(screen.getByRole('tabpanel', { name: 'Overview' })).toContainElement(intro);
+    expect(screen.getByText('Approvals')).toAppearBefore(review);
+    expect(intro).toAppearBefore(screen.getByText('Approvals'));
+    const checks = screen.getByText('What Patrol checks');
+    expect(review).toAppearBefore(checks);
+    expect(checks).toAppearBefore(screen.getByText('Done for you this week'));
+    expect(checks).toAppearBefore(screen.getByRole('region', { name: 'More Patrol can do' }));
+    expect(screen.getByRole('link', { name: 'Give Patrol an instruction' })).toHaveAttribute(
+      'href',
+      '/patrol/protection',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    expect(introduction()).toBeNull();
+    cleanup();
+    renderSurface();
+    expect(introduction()).toBeNull();
+    expect(screen.getByTestId('finding-review')).toBeInTheDocument();
+  });
+
+  it('keeps the introduction without an instruction link for a viewer', () => {
+    completedRound();
+    vi.spyOn(access, 'sessionCanManagePatrolObjectives').mockReturnValue(false);
+    renderSurface();
+    expect(introduction()).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Give Patrol an instruction' })).toBeNull();
+  });
+
+  it.each(['keyboard', 'pointer'])(
+    'opens the instructions tab once by %s and focuses it',
+    async (via) => {
+      completedRound();
+      renderSurface();
+      const link = screen.getByRole('link', { name: 'Give Patrol an instruction' });
+      const tab = screen.getByRole('tab', { name: 'Your instructions' });
+      const push = vi.spyOn(window.history, 'pushState');
+      const scrollTo = vi.spyOn(window, 'scrollTo');
+      const focus = vi.spyOn(tab, 'focus');
+      if (via === 'keyboard') {
+        link.focus();
+        // jsdom does not synthesize the link's default click on Enter.
+        if (fireEvent.keyDown(link, { key: 'Enter' })) link.click();
+      } else {
+        fireEvent.click(link, { detail: 1 });
+      }
+      await vi.waitFor(() => expect(window.location.pathname).toBe('/patrol/protection'));
+      expect(tab).toHaveFocus();
+      // The tab may be above a long list of findings. Let native focus reveal it.
+      expect(focus).toHaveBeenCalledExactlyOnceWith();
+      expect(tab).toHaveAttribute('aria-selected', 'true');
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(scrollTo).not.toHaveBeenCalled();
+      expect(introduction()).toBeNull();
+      fireEvent.keyDown(tab, { key: 'Home' });
+      await vi.waitFor(() => expect(introduction()).toBeInTheDocument());
+      expect(screen.getByRole('tab', { name: 'Overview' })).toHaveFocus();
+    },
+  );
+
+  it('ignores modified, non-primary and already handled instruction clicks', async () => {
+    completedRound();
+    renderSurface();
+    const link = screen.getByRole('link', { name: 'Give Patrol an instruction' });
+    link.focus();
+    for (const click of [
+      { ctrlKey: true },
+      { metaKey: true },
+      { shiftKey: true },
+      { altKey: true },
+      { button: 1 },
+    ]) {
+      let prevented: boolean | undefined;
+      // Observe the event after the router, then stop jsdom from following the link.
+      window.addEventListener(
+        'click',
+        (event) => {
+          prevented = event.defaultPrevented;
+          event.preventDefault();
+        },
+        { once: true },
+      );
+      fireEvent.click(link, click);
+      expect(prevented).toBe(false);
+    }
+    link.addEventListener('click', (event) => event.preventDefault(), { once: true });
+    link.click();
+    await Promise.resolve();
+    expect(link).toHaveFocus();
+    expect(window.location.pathname).toBe('/patrol');
+  });
+
+  it('keeps the standalone introduction link navigable without a workspace callback', async () => {
+    completedRound();
+    render(() => (
+      <Router>
+        <Route path="*" component={PatrolIntroduction} />
+      </Router>
+    ));
+    screen.getByRole('link', { name: 'Give Patrol an instruction' }).click();
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/patrol/protection'));
+  });
+
+  it('leaves unrelated focus alone when the route changes to Your instructions', async () => {
+    completedRound();
+    renderSurface();
+    const overview = screen.getByRole('tab', { name: 'Overview' });
+    overview.focus();
+    window.history.replaceState(null, '', '/patrol/protection?keep-updated=security_updates');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await screen.findByRole('tabpanel', { name: 'Your instructions' });
+    expect(overview).toHaveFocus();
+    expect(introduction()).toBeNull();
+  });
+
+  it.each([
+    ['kiosk', () => setKioskMode(true)],
+    ['read-only', () => vi.spyOn(policy, 'presentationPolicyIsReadOnly').mockReturnValue(true)],
+    ['unreleased', () => vi.spyOn(releases, 'isFeatureAvailable').mockReturnValue(false)],
+  ] as const)('keeps findings without the introduction when %s', (_, restrict) => {
+    completedRound();
+    restrict();
+    renderSurface();
+    expect(introduction()).toBeNull();
+    expect(screen.getByTestId('finding-review')).toBeInTheDocument();
+  });
+
+  it('keeps the introduction on Overview as the keyboard moves between tabs', async () => {
+    completedRound();
+    renderSurface();
+    const [overview, instructions, activity] = screen.getAllByRole('tab');
+    const move = async (key: string, target: HTMLElement) => {
+      fireEvent.keyDown(screen.getByRole('tab', { selected: true }), { key });
+      await vi.waitFor(() => expect(target).toHaveFocus());
+      expect(target).toHaveAttribute('aria-selected', 'true');
+      expect(target).toHaveAttribute('tabindex', '0');
+      expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', target.id);
+    };
+    overview.focus();
+    await move('ArrowRight', instructions);
+    expect(introduction()).toBeNull();
+    expect(screen.getByText('Updates')).toAppearBefore(screen.getByText('Objectives'));
+    await move('End', activity);
+    expect(introduction()).toBeNull();
+    await move('ArrowRight', overview);
+    expect(introduction()).toBeInTheDocument();
+    await move('ArrowLeft', activity);
+    await move('Home', overview);
+    expect(introduction()).toBeInTheDocument();
+  });
+
+  it('keeps updates first and preserves both controls and focus as the security handoff changes', async () => {
+    const path = '/patrol/protection';
+    window.history.replaceState(null, '', path);
+    renderSurface();
+    const updates = screen.getByText('Updates');
+    const objectives = screen.getByText('Objectives');
+    expect(updates).toAppearBefore(objectives);
+    const changeQuery = async (query: string, focused: HTMLElement) => {
+      focused.focus();
+      window.history.replaceState(null, '', path + query);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      await vi.waitFor(() => expect(updates).toHaveAttribute('data-search', query));
+      expect(screen.getByText('Updates')).toBe(updates);
+      expect(screen.getByText('Objectives')).toBe(objectives);
+      expect(updates).toAppearBefore(objectives);
+      expect(focused).toHaveFocus();
+    };
+    await changeQuery('?keep-updated=security_updates', objectives);
+    await changeQuery('', updates);
+  });
+
+  it('leaves out the general guidance above a concrete approval handoff', () => {
     const [count, setCount] = createSignal(1);
     patrolState.approvalCount = count;
     window.history.replaceState(null, '', '/patrol/activity');
     renderSurface();
     fireEvent.click(screen.getByRole('button', { name: /^Everything Patrol found/ }));
-    expect(screen.getByText(/Mark a problem as solved or expected/)).toBeInTheDocument();
     expect(screen.queryByText(/Finding options on an open problem/)).not.toBeInTheDocument();
     expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
     setCount(0);
@@ -231,7 +434,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     expect(screen.getByTestId('finding-review')).toHaveAttribute('data-only', 'true');
     // One list. The one with filters and history is in Activity.
     expect(screen.queryByTestId('patrol-workspace')).not.toBeInTheDocument();
-    expect(screen.getByText(/58 active alerts are in Alerts\./)).toBeInTheDocument();
+    expect(screen.getByText('Look into 58 active alerts')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Open scoped finding options' }),
     ).not.toBeInTheDocument();
@@ -245,13 +448,16 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
   });
 
   it('opens the alert review for a linked alert and drops the link when it closes', async () => {
+    completedRound();
     window.history.replaceState(null, '', '/patrol?attention=chosen');
     renderSurface();
 
+    expect(introduction()).toBeNull();
     expect(screen.getByRole('button', { name: 'Open scoped finding options' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back to Patrol findings' }));
     await vi.waitFor(() => expect(window.location.search).toBe(''));
     expect(screen.getByText('Needs you')).toBeInTheDocument();
+    expect(introduction()).toBeInTheDocument();
   });
 
   it('keeps setup and the alert review reachable when Patrol is off', () => {

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "403b17518cb19ef78cdbf6a35b08520455d4060c",
+  "verified_at": "2026-12-30T14:23:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/commandPaletteModel.ts",
+    "frontend-modern/src/components/shared/useMobileNavBarState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/commandPaletteModel.ts": "831e187f6a6cbfd2acd64b6f1ab446bf1330f330b8e657bacd90ecfbcb3aa312",
+    "frontend-modern/src/components/shared/useMobileNavBarState.ts": "2a0ea132bdd5cc769a23e7f5965499601b99d0210648d15018706c673fb40e1e"
+  },
+  "routes": [
+    "/kubernetes/overview",
+    "/kubernetes/workloads",
+    "/vmware/overview",
+    "/vmware/networks",
+    "/availability",
+    "/alerts/overview",
+    "/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Chromium with synthetic inventory in admin, demo read-only, monitoring-only and kiosk sessions. Desktop, tablet and dark touch phone layouts.",
+    "Saved Workloads filters and fragment, expanded deployment and network rows, empty and sparse inventories, Availability with and without checks.",
+    "Open and closed switcher, shortcut help and palette, visible selection, no matches, unavailable shortcuts and Settings after leaving kiosk."
+  ],
+  "interactions": [
+    "Searched for networks, deployments and platform aliases, used Enter and touch to reach the specific sections, and expanded both rows.",
+    "Used Ctrl+K, Meta+K and ? from the switcher. Checked focus on open, Escape, backdrop dismissal, same-platform and cross-platform navigation, Tab and Shift+Tab.",
+    "Compared typed shortcuts with key bindings and help. Tested hidden commands, a machine name collision, IP and tag search, and Exit Kiosk Mode.",
+    "Inspected screenshots and accessibility snapshots for focus, active descendants, list navigation, menu dismissal and deep links."
+  ]
+}

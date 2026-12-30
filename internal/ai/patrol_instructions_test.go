@@ -12,7 +12,11 @@ func describePatrolParts(parts []PatrolInstructionPart) string {
 			out = append(out, part.Watch.Brief())
 			continue
 		}
-		out = append(out, string(part.Kind)+": "+part.Text)
+		kind := string(part.Kind)
+		if part.Forbids {
+			kind = "forbidden"
+		}
+		out = append(out, kind+": "+part.Text)
 	}
 	return strings.Join(out, " | ")
 }
@@ -67,6 +71,54 @@ func TestReadPatrolInstruction(t *testing.T) {
 		{"Tell me if it stops and restart it", "Tell me if it stops | do: restart it"},
 		{"tell me when updates are available", "unclear: tell me when updates are available"},
 		{"  ", ""},
+
+		// A limit, time or place Patrol would otherwise drop without a word.
+		{"Tell me if CPU goes over 80% at night", "unclear: Tell me if CPU goes over 80% at night"},
+		{"Tell me if CPU stays over 80% for two hours", "unclear: Tell me if CPU stays over 80% for two hours"},
+		{"Tell me if CPU stays over 80% for ten minutes", "Tell me if CPU stays over 80% for 10 minutes"},
+		{"Tell me if CPU stays over 80% for 15mins", "Tell me if CPU stays over 80% for 15 minutes"},
+		{"Tell me if CPU is over 90% longer than 30 minutes", "Tell me if CPU stays over 90% for 30 minutes"},
+		{"Tell me if CPU is high for a while", "Tell me if CPU stays over 90% for 5 minutes"},
+		{"Tell me if the disk is over 90% for 2 hours", "unclear: Tell me if the disk is over 90% for 2 hours"},
+		{"Tell me if memory goes over 8GB", "unclear: Tell me if memory goes over 8GB"},
+		{"Tell me if swap memory goes over 50%", "unclear: Tell me if swap memory goes over 50%"},
+		{"Tell me if disk use grows by 10% in a day", "unclear: Tell me if disk use grows by 10% in a day"},
+		{"Tell me when 20% of the disk is free", "Tell me if the disk goes over 80%"},
+		{"Tell me five days before the disk fills up", "Tell me 5 days before the disk fills up"},
+		{"Tell me 12 hours before the disk is full", "unclear: Tell me 12 hours before the disk is full"},
+		{"Tell me if the 500GB drive fills up", "Tell me 7 days before the disk fills up"},
+		{"Tell me if vm101 temperature goes over 60", "Tell me if the temperature goes over 60°C"},
+		{"Tell me if the temperature on node 120 goes over 60", "Tell me if the temperature goes over 60°C"},
+		{"70 degrees is too hot", "Tell me if the temperature goes over 70°C"},
+		{"Tell me if the CPU temp goes over 80", "Tell me if the temperature goes over 80°C"},
+		{"Tell me if the GPU temp goes over 80", "unclear: Tell me if the GPU temp goes over 80"},
+		{"Shut it down if the temperature goes over 90C", "do: Shut it down if the temperature goes over 90C"},
+		{"warn if the last backup is older than 2 days", "unclear: warn if the last backup is older than 2 days"},
+
+		// Asking for quiet is not asking to be told.
+		{"No need to tell me if it stops", "unclear: No need to tell me if it stops"},
+		{"I'm not interested in CPU over 90%", "unclear: I'm not interested in CPU over 90%"},
+		{"Mute high cpu alerts", "unclear: Mute high cpu alerts"},
+		{"Turn off alerts for high memory", "unclear: Turn off alerts for high memory"},
+		{"Stop alerts about high memory", "unclear: Stop alerts about high memory"},
+		{"High memory is normal here", "unclear: High memory is normal here"},
+		{"It's okay if it stops", "unclear: It's okay if it stops"},
+		{"No me avises si la CPU supera el 80%", "unclear: No me avises si la CPU supera el 80%"},
+		{"Bitte CPU über 90% ignorieren", "unclear: Bitte CPU über 90% ignorieren"},
+
+		{"Don't restart it", "forbidden: Don't restart it"},
+		{"never touch this VM", "forbidden: never touch this VM"},
+		{"You shouldn't update this", "forbidden: You shouldn't update this"},
+		{"This must not be restarted", "forbidden: This must not be restarted"},
+		{"No restarts please", "forbidden: No restarts please"},
+		{"leave this alone", "forbidden: leave this alone"},
+		{"Ask me before restarting it", "forbidden: Ask me before restarting it"},
+		{"Don't restart it when someone is watching", "forbidden: Don't restart it when someone is watching"},
+		{"Tell me if it stops, but don't restart it", "Tell me if it stops | forbidden: don't restart it"},
+		{"Do not change anything here and tell me if it stops", "forbidden: Do not change anything here | Tell me if it stops"},
+		{"Tell me if DNS is slow. Never reboot it.", "unclear: Tell me if DNS is slow | forbidden: Never reboot it"},
+		{"tell me if it can't start", "unclear: tell me if it can't start"},
+		{"don't tell me if it restarts", "unclear: don't tell me if it restarts"},
 	} {
 		if got := describePatrolParts(ReadPatrolInstruction(tc.text, "pihole")); got != tc.want {
 			t.Errorf("%q\n got %q\nwant %q", tc.text, got, tc.want)
@@ -100,6 +152,26 @@ func TestPatrolWatchBriefReadsBackAsTheSameWatch(t *testing.T) {
 			if !ok || got != spec {
 				t.Errorf("name %q, brief %q read back as %+v, %v; want %+v", name, spec.Brief(), got, ok, spec)
 			}
+		}
+	}
+}
+
+func TestPatrolWatchForEverythingNeverWidensTheRequest(t *testing.T) {
+	for brief, want := range map[string]string{
+		"Tell me if anything stops running":        "Tell me if it stops",
+		"Let me know when something goes down":     "Tell me if it stops",
+		"Tell me if any of them goes offline":      "Tell me if it stops",
+		"Alert me about high CPU":                  "Tell me if CPU stays over 90% for 5 minutes",
+		"Warn me two weeks before a disk fills up": "Tell me 14 days before the disk fills up",
+		"Tell me if downloads stop":                "Tell me if downloads stop for 6 hours",
+		// Each names something that a watch on everything would drop.
+		"Tell me if the backup disk goes over 80%": "",
+		"Tell me if the disk on nas fills up":      "",
+		"Tell me if jellyfin stops":                "",
+	} {
+		spec, ok := patrolWatchForEverything(brief)
+		if got := map[bool]string{true: spec.Brief()}[ok]; got != want {
+			t.Errorf("%q = %q, want %q", brief, got, want)
 		}
 	}
 }

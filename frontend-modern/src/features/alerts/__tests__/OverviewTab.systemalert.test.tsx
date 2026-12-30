@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openAlertRows } from '../__fixtures__/openAlertRows';
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import type { ComponentProps } from 'solid-js';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
@@ -85,6 +86,8 @@ describe('OverviewTab system-scoped alerts', () => {
     const alert = systemAlert();
     render(() => <OverviewTab {...defaultProps({ activeAlerts: { [alert.id]: alert } })} />);
 
+    openAlertRows();
+
     // Named as Pulse itself rather than a monitored resource.
     expect(screen.getByText('Pulse')).toBeTruthy();
     // The hyphenated type is title-cased for display.
@@ -101,6 +104,7 @@ describe('OverviewTab system-scoped alerts', () => {
       <OverviewTab {...defaultProps({ activeAlerts: { [alert.id]: alert } })} />
     ));
 
+    openAlertRows();
     // Resource alerts render an "on <node>" line. A system alert has no node,
     // so that affordance must be skipped rather than rendered empty.
     expect(container.textContent).not.toMatch(/\bon\s*$/m);

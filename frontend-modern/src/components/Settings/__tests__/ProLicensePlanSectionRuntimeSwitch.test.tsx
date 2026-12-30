@@ -112,11 +112,13 @@ describe('ProLicensePlanSection in-app Pro runtime switch', () => {
   });
 
   it('renders digest-pinned Docker switch commands without exposing secret keys', () => {
+    const refresh = vi.fn();
     const digest = 'sha256:' + 'cd'.repeat(32);
     const pinnedRef = `registry.pulserelay.pro/pulse/pulse-pro@${digest}`;
     renderInRouter(() => (
       <ProLicensePlanSection
         {...baseMismatchProps()}
+        onReload={refresh}
         proRuntimeSwitchState={{
           info: {
             available: true,
@@ -145,12 +147,17 @@ describe('ProLicensePlanSection in-app Pro runtime switch', () => {
     ));
 
     expect(screen.getByText('Switch this container to Pulse Pro')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh Plans' }));
+    expect(refresh).toHaveBeenCalledOnce();
     expect(screen.getByText(`PULSE_IMAGE='${pinnedRef}' docker compose pull`)).toBeTruthy();
     expect(screen.getByText(`PULSE_IMAGE='${pinnedRef}' docker compose up -d`)).toBeTruthy();
     expect(
       screen.getByText("docker login registry.pulserelay.pro --username 'lic_123'"),
     ).toBeTruthy();
     expect(screen.queryByText(/--password-stdin/)).toBeNull();
+    const retrieve = screen.getByRole('link', { name: 'Get an activation key' });
+    expect(retrieve.getAttribute('href')).toBe('https://pulserelay.pro/retrieve-license');
+    expect(screen.getByTestId('pro-docker-switch-login').contains(retrieve)).toBe(true);
 
     // A community container has never signed in to the registry, so sign-in is
     // the first step, not a fallback after a refused pull. The image is saved

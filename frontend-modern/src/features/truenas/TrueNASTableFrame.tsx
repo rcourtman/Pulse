@@ -1,7 +1,7 @@
 import { Show, createMemo, type JSX } from 'solid-js';
 import { Button } from '@/components/shared/Button';
 import type { FilterDef } from '@/components/shared/FilterBar';
-import { InlineNotice } from '@/components/shared/InlineNotice';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import {
   PlatformResponsiveTableLabel,
@@ -129,16 +129,16 @@ export function TrueNASFreshnessNotices(props: {
     bucket: 'collection' | 'stale',
   ) => (
     <Show when={items().length > 0}>
-      <InlineNotice
+      <DisclosureNotice
         tone="warning"
         role="status"
         data-testid={`truenas-${props.kind}-${bucket}-notice`}
-      >
-        <strong>
-          {bucket === 'collection'
+        headline={
+          bucket === 'collection'
             ? `Some TrueNAS ${copy()[0]} collections failed.`
-            : `Some TrueNAS ${copy()[0]} readings are stale.`}
-        </strong>{' '}
+            : `Some TrueNAS ${copy()[0]} readings are stale.`
+        }
+      >
         {`Affected ${copy()[1]} reflect the last successful TrueNAS poll${
           bucket === 'collection'
             ? ` because Pulse could not refresh TrueNAS ${copy()[0]} data. Check the affected TrueNAS connections in Settings.`
@@ -148,7 +148,7 @@ export function TrueNASFreshnessNotices(props: {
           items={items()}
           testId={`truenas-${props.kind}-${bucket}-notice-detail`}
         />
-      </InlineNotice>
+      </DisclosureNotice>
     </Show>
   );
   return (
@@ -360,6 +360,15 @@ export function TrueNASTableFrame<TStatus extends string>(props: {
   body: JSX.Element;
 }) {
   const noun = () => props.rowNoun;
+  // The toolbar also reads these options on click. An inline JSX conditional
+  // would create a Solid memo outside the component owner on every selection.
+  const statusOptions = () =>
+    props.precounted
+      ? props.statusOptions
+      : withPlatformStatusCounts(
+          props.statusOptions,
+          props.countForStatus ?? props.tableState.countForStatus,
+        );
   const hasActiveFilters = () =>
     props.hasActiveFilters ?? props.tableState.hasActiveFilters?.() ?? false;
   const resetFilters = () => {
@@ -394,14 +403,7 @@ export function TrueNASTableFrame<TStatus extends string>(props: {
             searchSuggestions={props.tableState.searchSuggestions}
             status={props.tableState.status()}
             onStatusChange={props.tableState.setStatus}
-            statusOptions={
-              props.precounted
-                ? props.statusOptions
-                : withPlatformStatusCounts(
-                    props.statusOptions,
-                    props.countForStatus ?? props.tableState.countForStatus,
-                  )
-            }
+            statusOptions={statusOptions()}
             filters={props.filters}
             visible={props.tableState.visible()}
             total={props.tableState.total()}

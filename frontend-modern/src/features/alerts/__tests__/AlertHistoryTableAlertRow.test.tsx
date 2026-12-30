@@ -253,6 +253,13 @@ describe('AlertHistoryTableAlertRow', () => {
     expect(timeEl).toHaveAttribute('datetime', '2026-10-06T18:30:00Z');
   });
 
+  it('keeps an unknown duration accessible without repeating the status badge', () => {
+    const { container } = renderRow(historyItem({ status: 'unknown', duration: null }));
+    expect(screen.getByText('unknown')).toBeInTheDocument();
+    const duration = container.querySelector('[data-alert-history-cell="duration"]');
+    expect(duration?.querySelector('.sr-only')).toHaveTextContent('Unknown');
+  });
+
   it('ticks active row duration live while keeping resolved row duration fixed', () => {
     const activeView = renderRow(historyItem({ status: 'active', duration: '30m' }));
     const activeDuration = activeView.container.querySelector(
@@ -263,6 +270,33 @@ describe('AlertHistoryTableAlertRow', () => {
     vi.advanceTimersByTime(15 * 60 * 1000);
     expect(activeDuration).toHaveTextContent('45m');
     activeView.unmount();
+
+    const openAckView = renderRow(
+      historyItem({ status: 'acknowledged', acknowledged: true, duration: '30m' }),
+    );
+    const openAckDuration = openAckView.container.querySelector(
+      '[data-alert-history-cell="duration"]',
+    );
+    expect(openAckDuration).toHaveTextContent('45m');
+    vi.advanceTimersByTime(15 * 60 * 1000);
+    expect(openAckDuration).toHaveTextContent('1h 0m');
+    openAckView.unmount();
+
+    const closedAckView = renderRow(
+      historyItem({
+        status: 'acknowledged',
+        acknowledged: true,
+        endTime: '2026-10-06T18:50:00Z',
+        duration: '20m',
+      }),
+    );
+    const closedAckDuration = closedAckView.container.querySelector(
+      '[data-alert-history-cell="duration"]',
+    );
+    expect(closedAckDuration).toHaveTextContent('20m');
+    vi.advanceTimersByTime(15 * 60 * 1000);
+    expect(closedAckDuration).toHaveTextContent('20m');
+    closedAckView.unmount();
 
     const resolvedView = renderRow(
       historyItem({

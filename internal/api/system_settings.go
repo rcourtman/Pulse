@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -76,6 +77,7 @@ type SystemSettingsHandler struct {
 	// Reports whether an SSO provider is enabled, so the local login form is
 	// not hidden while it is the only way in.
 	ssoEnabledFunc func() bool
+	firstSystem    *firstSystemTracker
 }
 
 type SystemSettingsResponse struct {
@@ -507,6 +509,23 @@ func canonicalizeSystemSettingsRawKeys(raw map[string]interface{}) map[string]in
 	return out
 }
 
+// unknownSystemSettingsKey names a sent key that is no system setting, so a
+// misspelled one cannot report success. The keys GET adds to the settings, and
+// retired ones that older clients still send, are accepted and ignored.
+func unknownSystemSettingsKey(raw map[string]interface{}) string {
+	known := append([]string{"envOverrides", "autoUpdateCapability", "autoUpdateCheckInterval", "autoUpdateTime"}, getSystemSettingsCanonicalKeys()...)
+	var unknown []string
+	for key := range raw {
+		if !slices.ContainsFunc(known, func(name string) bool { return strings.EqualFold(name, key) }) {
+			unknown = append(unknown, key)
+		}
+	}
+	if len(unknown) == 0 {
+		return ""
+	}
+	return slices.Min(unknown)
+}
+
 func validateSystemSettings(_ *config.SystemSettings, rawRequest map[string]interface{}) error {
 	if value, present := rawRequest["allowedOrigins"]; present {
 		if _, ok := value.(string); !ok {
@@ -644,6 +663,12 @@ func validateSystemSettings(_ *config.SystemSettings, rawRequest map[string]inte
 	if val, ok := rawRequest["reduceProUpsellNoise"]; ok {
 		if _, ok := val.(bool); !ok {
 			return fmt.Errorf("reduceProUpsellNoise must be a boolean")
+		}
+	}
+
+	if val, ok := rawRequest["addedPages"]; ok {
+		if err := validateAddedPages(val); err != nil {
+			return err
 		}
 	}
 
@@ -1105,6 +1130,10 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	// JSON tags so validation, persistence, and runtime updates agree with
 	// encoding/json for every case spelling (e.g. PBSPollingInterval).
 	rawRequest = canonicalizeSystemSettingsRawKeys(rawRequest)
+	if key := unknownSystemSettingsKey(rawRequest); key != "" {
+		writeErrorResponse(w, http.StatusBadRequest, "validation_error", fmt.Sprintf("Unknown setting %q. Nothing was saved.", key), nil)
+		return
+	}
 
 	// Decode original validated JSON bytes directly into updates struct
 	var updates config.SystemSettings
@@ -1301,6 +1330,9 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	if _, ok := rawRequest["reduceProUpsellNoise"]; ok {
 		settings.ReduceProUpsellNoise = updates.ReduceProUpsellNoise
 	}
+	if _, ok := rawRequest["addedPages"]; ok {
+		settings.AddedPages = mergeAddedPages(settings.AddedPages, updates.AddedPages)
+	}
 	if telemetryFieldPresent && updates.TelemetryEnabled != nil {
 		settings.TelemetryEnabled = updates.TelemetryEnabled
 		// Note: h.config.TelemetryEnabled is updated after successful persistence below
@@ -1462,6 +1494,9 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 			}
 			if _, ok := rawRequest["reduceProUpsellNoise"]; ok {
 				latest.ReduceProUpsellNoise = updates.ReduceProUpsellNoise
+			}
+			if _, ok := rawRequest["addedPages"]; ok {
+				latest.AddedPages = mergeAddedPages(latest.AddedPages, updates.AddedPages)
 			}
 			if telemetryFieldPresent && updates.TelemetryEnabled != nil {
 				latest.TelemetryEnabled = updates.TelemetryEnabled

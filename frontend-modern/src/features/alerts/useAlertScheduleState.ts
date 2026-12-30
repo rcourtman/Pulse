@@ -1,5 +1,3 @@
-import { createMemo } from 'solid-js';
-
 import {
   createDefaultCooldown,
   createDefaultEscalation,
@@ -75,152 +73,80 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
     markUnsaved();
   };
 
-  const setQuietHoursEnabled = (enabled: boolean) => {
-    props.setQuietHours({
-      ...props.quietHours(),
-      enabled,
-    });
+  const updateQuietHours = (patch: Partial<QuietHoursConfig>) => {
+    props.setQuietHours({ ...props.quietHours(), ...patch });
+    markUnsaved();
+  };
+  const updateGrouping = (patch: Partial<GroupingConfig>) => {
+    props.setGrouping({ ...props.grouping(), ...patch });
+    markUnsaved();
+  };
+  const updateEscalation = (patch: Partial<EscalationConfig>) => {
+    props.setEscalation({ ...props.escalation(), ...patch });
     markUnsaved();
   };
 
-  const setQuietHoursStart = (start: string) => {
-    props.setQuietHours({
-      ...props.quietHours(),
-      start,
-    });
-    markUnsaved();
-  };
-
-  const setQuietHoursEnd = (end: string) => {
-    props.setQuietHours({
-      ...props.quietHours(),
-      end,
-    });
-    markUnsaved();
-  };
-
-  const setQuietHoursTimezone = (timezone: string) => {
-    props.setQuietHours({
-      ...props.quietHours(),
-      timezone,
-    });
-    markUnsaved();
-  };
+  const setQuietHoursEnabled = (enabled: boolean) => updateQuietHours({ enabled });
+  const setQuietHoursStart = (start: string) => updateQuietHours({ start });
+  const setQuietHoursEnd = (end: string) => updateQuietHours({ end });
+  const setQuietHoursTimezone = (timezone: string) => updateQuietHours({ timezone });
 
   const toggleQuietDay = (dayId: AlertScheduleDayId) => {
-    const currentQuietHours = props.quietHours();
-    props.setQuietHours({
-      ...currentQuietHours,
-      days: {
-        ...currentQuietHours.days,
-        [dayId]: !currentQuietHours.days[dayId],
-      },
-    });
-    markUnsaved();
+    const days = props.quietHours().days;
+    updateQuietHours({ days: { ...days, [dayId]: !days[dayId] } });
   };
 
-  const setQuietSuppressCategory = (key: QuietSuppressKey, enabled: boolean) => {
-    const currentQuietHours = props.quietHours();
-    props.setQuietHours({
-      ...currentQuietHours,
-      suppress: {
-        ...currentQuietHours.suppress,
-        [key]: enabled,
-      },
-    });
-    markUnsaved();
-  };
-
-  const weekdaysOnly = createMemo(() => {
-    const currentDays = props.quietHours().days;
-    return (
-      currentDays.monday &&
-      currentDays.tuesday &&
-      currentDays.wednesday &&
-      currentDays.thursday &&
-      currentDays.friday &&
-      !currentDays.saturday &&
-      !currentDays.sunday
-    );
-  });
-
-  const weekendsOnly = createMemo(() => {
-    const currentDays = props.quietHours().days;
-    return (
-      !currentDays.monday &&
-      !currentDays.tuesday &&
-      !currentDays.wednesday &&
-      !currentDays.thursday &&
-      !currentDays.friday &&
-      currentDays.saturday &&
-      currentDays.sunday
-    );
-  });
+  const setQuietSuppressCategory = (key: QuietSuppressKey, enabled: boolean) =>
+    updateQuietHours({ suppress: { ...props.quietHours().suppress, [key]: enabled } });
 
   const setCooldownEnabled = (enabled: boolean) => {
-    const currentCooldown = props.cooldown();
-    const nextCooldown: CooldownConfig = {
-      ...currentCooldown,
+    const current = props.cooldown();
+    props.setCooldown({
+      ...current,
       enabled,
-    };
-    if (enabled) {
-      nextCooldown.minutes = fallbackCooldownMinutes(currentCooldown.minutes);
-      nextCooldown.maxAlerts = fallbackMaxAlertsPerHour(currentCooldown.maxAlerts);
-    }
-    props.setCooldown(nextCooldown);
+      ...(enabled
+        ? {
+            minutes: fallbackCooldownMinutes(current.minutes),
+            maxAlerts: fallbackMaxAlertsPerHour(current.maxAlerts),
+          }
+        : {}),
+    });
     markUnsaved();
   };
 
   const setCooldownMinutes = (rawValue: string) => {
     const parsed = Number.parseInt(rawValue, 10);
-    props.setCooldown({
-      ...props.cooldown(),
-      minutes: Number.isNaN(parsed) ? props.cooldown().minutes : clampCooldownMinutes(parsed),
-    });
+    const current = props.cooldown();
+    const next = Number.isNaN(parsed) ? current.minutes : clampCooldownMinutes(parsed);
+    if (next === current.minutes) return;
+    props.setCooldown({ ...current, minutes: next });
     markUnsaved();
   };
 
   const setCooldownMaxAlerts = (rawValue: string) => {
     const parsed = Number.parseInt(rawValue, 10);
-    props.setCooldown({
-      ...props.cooldown(),
-      maxAlerts: Number.isNaN(parsed) ? props.cooldown().maxAlerts : clampMaxAlertsPerHour(parsed),
-    });
+    const current = props.cooldown();
+    const next = Number.isNaN(parsed) ? current.maxAlerts : clampMaxAlertsPerHour(parsed);
+    if (next === current.maxAlerts) return;
+    props.setCooldown({ ...current, maxAlerts: next });
     markUnsaved();
   };
 
   const setGroupingEnabled = (enabled: boolean) => {
-    props.setGrouping({
-      ...props.grouping(),
-      enabled,
-    });
-    markUnsaved();
+    const current = props.grouping();
+    const window =
+      enabled && current.window === 0 ? createDefaultGrouping().window : current.window;
+    updateGrouping({ enabled, window });
   };
 
   const setGroupingWindow = (rawValue: string) => {
     const parsed = Number.parseFloat(rawValue);
-    props.setGrouping({
-      ...props.grouping(),
-      window: Number.isNaN(parsed) ? props.grouping().window : parsed,
-    });
-    markUnsaved();
+    if (Number.isNaN(parsed) || parsed === props.grouping().window) return;
+    updateGrouping({ window: parsed });
   };
 
-  const setGroupingByNode = (enabled: boolean) => {
-    props.setGrouping({
-      ...props.grouping(),
-      byNode: enabled,
-    });
-    markUnsaved();
-  };
-
-  const setGroupingByGuest = (enabled: boolean) => {
-    props.setGrouping({
-      ...props.grouping(),
-      byGuest: enabled,
-    });
-    markUnsaved();
-  };
+  const setGroupingByNode = (byNode: boolean) => updateGrouping({ byNode });
+  const setGroupingByGuest = (byGuest: boolean) => updateGrouping({ byGuest });
 
   const setNotifyOnResolveEnabled = (enabled: boolean) => {
     props.setNotifyOnResolve(enabled);
@@ -232,40 +158,19 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
     markUnsaved();
   };
 
-  const setEscalationEnabled = (enabled: boolean) => {
-    props.setEscalation({
-      ...props.escalation(),
-      enabled,
-    });
-    markUnsaved();
-  };
+  const setEscalationEnabled = (enabled: boolean) => updateEscalation({ enabled });
 
   const setEscalationAfter = (index: number, rawValue: string) => {
+    const currentLevel = props.escalation().levels[index];
+    if (!currentLevel) return;
+    const nextAfter = clampEscalationDelayMinutes(
+      Number.parseInt(rawValue, 10),
+      currentLevel.after,
+    );
+    if (nextAfter === currentLevel.after) return;
     const nextLevels = [...props.escalation().levels];
-    const currentLevel = nextLevels[index];
-    const parsed = Number.parseInt(rawValue, 10);
-    nextLevels[index] = {
-      ...currentLevel,
-      after: clampEscalationDelayMinutes(parsed, currentLevel.after),
-    };
-    props.setEscalation({
-      ...props.escalation(),
-      levels: nextLevels,
-    });
-    markUnsaved();
-  };
-
-  const setEscalationNotify = (index: number, notify: EscalationNotifyTarget) => {
-    const nextLevels = [...props.escalation().levels];
-    nextLevels[index] = {
-      ...nextLevels[index],
-      notify,
-    };
-    props.setEscalation({
-      ...props.escalation(),
-      levels: nextLevels,
-    });
-    markUnsaved();
+    nextLevels[index] = { ...currentLevel, after: nextAfter };
+    updateEscalation({ levels: nextLevels });
   };
 
   const setEscalationDestinationIds = (index: number, destinationIds: string[]) => {
@@ -282,34 +187,28 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
       notify: fallbackNotify,
       destinationIds: [...new Set(destinationIds)],
     };
-    props.setEscalation({ ...props.escalation(), levels: nextLevels });
-    markUnsaved();
+    updateEscalation({ levels: nextLevels });
   };
 
-  const setEscalationRepeatCritical = (repeatCritical: boolean) => {
-    props.setEscalation({ ...props.escalation(), repeatCritical });
-    markUnsaved();
-  };
+  const setEscalationRepeatCritical = (repeatCritical: boolean) =>
+    updateEscalation({ repeatCritical });
 
   const setEscalationRepeatEvery = (rawValue: string) => {
-    const parsed = Number.parseInt(rawValue, 10);
-    props.setEscalation({
-      ...props.escalation(),
-      repeatEvery: clampEscalationDelayMinutes(parsed, props.escalation().repeatEvery),
-    });
-    markUnsaved();
+    const current = props.escalation();
+    const nextRepeatEvery = clampEscalationDelayMinutes(
+      Number.parseInt(rawValue, 10),
+      current.repeatEvery,
+    );
+    if (nextRepeatEvery === current.repeatEvery) return;
+    updateEscalation({ repeatEvery: nextRepeatEvery });
   };
 
-  const removeEscalationLevel = (index: number) => {
-    const nextLevels = props
-      .escalation()
-      .levels.filter((_level: EscalationLevel, currentIndex: number) => currentIndex !== index);
-    props.setEscalation({
-      ...props.escalation(),
-      levels: nextLevels,
+  const removeEscalationLevel = (index: number) =>
+    updateEscalation({
+      levels: props
+        .escalation()
+        .levels.filter((_level: EscalationLevel, currentIndex: number) => currentIndex !== index),
     });
-    markUnsaved();
-  };
 
   const addEscalationLevel = () => {
     const lastLevel = props.escalation().levels[props.escalation().levels.length - 1];
@@ -357,8 +256,6 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
   };
 
   return {
-    weekdaysOnly,
-    weekendsOnly,
     resetToDefaults,
     setQuietHoursEnabled,
     setQuietHoursStart,
@@ -377,7 +274,6 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
     setNotifyOnResolveEnabled,
     setEscalationEnabled,
     setEscalationAfter,
-    setEscalationNotify,
     setEscalationDestinationIds,
     setEscalationRepeatCritical,
     setEscalationRepeatEvery,

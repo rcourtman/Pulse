@@ -1084,6 +1084,7 @@ describe('AgentsMachinesTable', () => {
     const tipsButton = screen.getByRole('button', { name: 'Search tips' });
     await fireEvent.click(tipsButton);
     expect(screen.getByRole('dialog', { name: 'Search tips' })).toBeInTheDocument();
+    expect(screen.getByText(/Search standalone machines/)).toBeInTheDocument();
     expect(screen.getByText('arm64')).toBeInTheDocument();
     expect(
       screen.getByText('Hidden columns such as IP, RAID, Arch, and Kernel are still searchable.'),
@@ -1108,6 +1109,7 @@ describe('AgentsMachinesTable', () => {
     await fireEvent.input(search, { target: { value: 'does-not-exist' } });
 
     expect(screen.getByText('No machines match current filters')).toBeInTheDocument();
+    expect(screen.getByText(/Proxmox, TrueNAS, or another platform/)).toBeInTheDocument();
     expect(screen.queryByText('Mac Mini')).not.toBeInTheDocument();
     expect(screen.queryByText('Windows Runner')).not.toBeInTheDocument();
 
@@ -1117,6 +1119,29 @@ describe('AgentsMachinesTable', () => {
     expect(screen.queryByText('No machines match current filters')).not.toBeInTheDocument();
     expect(screen.getByText('Mac Mini')).toBeInTheDocument();
     expect(screen.getByText('Windows Runner')).toBeInTheDocument();
+  });
+
+  it('suggests changing status only when it would reveal a matching machine', () => {
+    render(() => (
+      <AgentsMachinesTable
+        resources={[resource({ id: 'tower', name: 'Tower', lastSeen: Date.now() })]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+        externalStatus={() => 'offline'}
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search machines');
+    expect(screen.getByText(/Change the status filter/)).toBeInTheDocument();
+    fireEvent.input(search, { target: { value: 'Tower' } });
+    expect(screen.getByText(/Change the status filter/)).toBeInTheDocument();
+    expect(screen.queryByText(/Proxmox/)).not.toBeInTheDocument();
+
+    fireEvent.input(search, { target: { value: 'elsewhere' } });
+    expect(screen.getByText(/Proxmox, TrueNAS, or another platform/)).toBeInTheDocument();
+    expect(screen.queryByText(/Change the status filter/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reset filters' })).toBeInTheDocument();
   });
 
   it('preserves last-seen context in the single-line machine identity when that column is hidden', async () => {
@@ -1478,6 +1503,41 @@ describe('AgentsMachinesTable', () => {
     expect(screen.getByText('360 ms')).toBeInTheDocument();
   });
 
+  it('gives each RAID operation its own line without splitting the accessible label and styles maintenance checks neutrally', async () => {
+    const raid = ['check', 'recovery'].map((operation, i) => ({
+      device: `/dev/md${i}`,
+      level: 'raid1',
+      state: 'clean',
+      totalDevices: 2,
+      activeDevices: 2,
+      workingDevices: 2,
+      failedDevices: 0,
+      spareDevices: 0,
+      operation,
+      rebuildPercent: operation === 'check' ? 68 : 20,
+    }));
+    const { container } = render(() => (
+      <AgentsMachinesTable
+        resources={[resource({ agent: { raid } })]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+    await openMachineColumnPicker();
+    await fireEvent.click(screen.getByLabelText('RAID'));
+    const trigger = container.querySelector('[data-agent-machine-raid-trigger]');
+    expect(trigger).toHaveAttribute('aria-label', 'RAID details: 1/2 rebuilding · 1/2 checking');
+    expect(trigger?.querySelector('[data-raid-reading]')?.textContent).toBe(
+      '1/2 rebuilding\n1/2 checking',
+    );
+
+    if (!trigger) return;
+    await fireEvent.mouseEnter(trigger);
+    expect(await screen.findByText('Checking')).toHaveClass('text-base-content');
+    expect(screen.getByText('Rebuilding')).toHaveClass('text-amber-600');
+  });
+
   it('shows structured agent RAID array details from the RAID value', async () => {
     const { container } = render(() => (
       <AgentsMachinesTable
@@ -1646,6 +1706,41 @@ describe('AgentsMachinesTable', () => {
         row.getAttribute('data-agents-machine-row'),
       ),
     ).toEqual(['zulu', 'alpha']);
+  });
+
+  it('names the compact memory sort and activates the whole header once per click', async () => {
+    vi.stubGlobal('innerWidth', 393);
+    const { container } = render(() => (
+      <AgentsMachinesTable
+        resources={[
+          resource({ id: 'alpha', memory: { current: 10 } }),
+          resource({ id: 'zulu', memory: { current: 80 } }),
+        ]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+
+    const button = screen.getByRole('button', { name: 'Sort by Mem (Memory)' });
+    const header = button.closest('th')!;
+    const first = () => container.querySelector('[data-agents-machine-row]');
+    expect(button).toHaveTextContent('Mem');
+    expect(button).toHaveClass('w-full', 'justify-center');
+    for (const child of button.children) expect(child).toHaveClass('pointer-events-none');
+    fireEvent.click(header);
+    expect(header).toHaveAttribute('aria-sort', 'descending');
+    expect(first()).toHaveAttribute('data-agents-machine-row', 'zulu');
+
+    button.focus();
+    fireEvent.click(button);
+    expect(header).toHaveAttribute('aria-sort', 'ascending');
+    expect(first()).toHaveAttribute('data-agents-machine-row', 'alpha');
+    vi.stubGlobal('innerWidth', 900);
+    fireEvent.resize(window);
+    await waitFor(() => expect(button).toHaveAccessibleName('Sort by Memory'));
+    expect(button).toHaveFocus();
+    expect(button).toHaveTextContent('Memory');
   });
 
   it('keeps deep identity columns available through the column picker', async () => {
@@ -1938,6 +2033,7 @@ describe('AgentsMachinesTable', () => {
     await openMachineColumnPicker();
     await fireEvent.click(screen.getByLabelText('Temp'));
     await fireEvent.click(screen.getByLabelText('Uptime'));
+    expect(screen.getByRole('button', { name: 'Sort by Up (Uptime)' })).toHaveTextContent('Up');
 
     const cells = (id: string) => {
       const row = container.querySelector(`[data-agents-machine-row="${id}"]`) as HTMLElement;

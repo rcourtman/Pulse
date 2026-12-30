@@ -2,6 +2,8 @@ import { createEffect, createMemo, createSignal, onCleanup, onMount } from 'soli
 import { useLocation, useNavigate } from '@solidjs/router';
 import { loadCommercialPosture } from '@/stores/licenseCommercial';
 import { loadRuntimeCapabilities } from '@/stores/license';
+import { STORAGE_KEYS } from '@/utils/localStorage';
+import { updateStore } from '@/stores/updates';
 import {
   licenseEntitlements,
   licenseEntitlementsLoadError,
@@ -27,6 +29,7 @@ import {
   getLicenseSubscriptionStatusPresentation,
   getLicenseTierLabel,
   hasPulseProRuntimeMismatch,
+  requiresPulseProRuntime,
   isDisplayableLicenseFeature,
 } from '@/utils/licensePresentation';
 import {
@@ -34,6 +37,11 @@ import {
   getSelfHostedBillingPlanDetail,
   getSelfHostedBillingPlanIntent,
   getSelfHostedBillingPurchaseArrival,
+  beginPlanCheckout,
+  shouldOpenPlanKeyEntry,
+  isPlanRecovery,
+  takePlanCheckoutTask,
+  rememberPlanTask,
   resolveSelfHostedBillingSection,
   resolveSelfHostedPurchaseStartDestination,
   SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_INTENT,
@@ -49,6 +57,7 @@ import {
   SELF_HOSTED_PRO_BILLING_PLAN_ROUTE,
   SELF_HOSTED_PRO_BILLING_PURCHASE_QUERY_PARAM,
   type SelfHostedBillingPlanIntent,
+  type SelfHostedBillingPurchaseArrival,
   type SelfHostedBillingSection,
 } from '@/utils/pricingHandoff';
 import {
@@ -57,7 +66,7 @@ import {
 } from '@/utils/commercialBillingModel';
 import { getSelfHostedPlanDefinitionForBillingTier } from '@/utils/selfHostedPlans';
 import { resolveUpgradeDestination, type UpgradeDestination } from '@/utils/upgradeNavigation';
-import { SELF_HOSTED_PRO_BILLING_PRESENTATION } from './selfHostedBillingPresentation';
+import { getPlanTask, SELF_HOSTED_PRO_BILLING_PRESENTATION } from './selfHostedBillingPresentation';
 
 const formatDate = (value?: string | null) => {
   if (!value) return 'Not available';
@@ -76,6 +85,9 @@ const formatUnixDate = (value?: number) => {
 export function useProLicensePanelState() {
   const location = useLocation();
   const navigate = useNavigate();
+  const purchaseResult = getSelfHostedBillingPurchaseArrival(location.search);
+  const taskName = takePlanCheckoutTask(purchaseResult);
+  const [task, setTask] = createSignal(taskName && getPlanTask(taskName));
   const [licenseKey, setLicenseKey] = createSignal('');
   const [loading, setLoading] = createSignal(false);
   const [panelDataSettled, setPanelDataSettled] = createSignal(
@@ -117,6 +129,10 @@ export function useProLicensePanelState() {
 
   const entitlements = createMemo(() => licenseEntitlements());
   const subscriptionState = createMemo(() => entitlements()?.subscription_state);
+  const canOfferPurchase = () =>
+    Boolean(entitlements()) &&
+    !licenseEntitlementsLoadError() &&
+    !requiresPulseProRuntime(entitlements());
   const trialExpiryUnix = createMemo(() => entitlements()?.trial_expires_at);
   const trialDaysRemaining = createMemo(() => entitlements()?.trial_days_remaining);
   const selfHostedPlanDefinition = createMemo(() =>
@@ -176,34 +192,68 @@ export function useProLicensePanelState() {
     await loadProRuntimeSwitch();
   };
 
-  onMount(() => {
+  const refreshPlanAccess = async () => {
+    await Promise.all([
+      loadPanelData(),
+      loadCommercialPosture(true),
+      loadRuntimeCapabilities(true),
+    ]);
+    await loadPatrolOperatorStatusIfNeeded();
+  };
+
+  const presentPurchaseArrival = (result: SelfHostedBillingPurchaseArrival) => {
+    setPurchaseActivationResult(result);
+    setPurchaseActivationIntent(getSelfHostedBillingPlanIntent(location.search));
     const params = new URLSearchParams(location.search);
-    const purchaseResult = getSelfHostedBillingPurchaseArrival(location.search) ?? '';
-    if (purchaseResult) {
-      setPurchaseActivationResult(purchaseResult);
-      setPurchaseActivationIntent(getSelfHostedBillingPlanIntent(location.search));
-      if (purchaseResult === SELF_HOSTED_PRO_BILLING_PURCHASE_ACTIVATED) {
-        setActivationSuccessSource('purchase');
-      }
-      params.delete(SELF_HOSTED_PRO_BILLING_PURCHASE_QUERY_PARAM);
-      if (purchaseResult === SELF_HOSTED_PRO_BILLING_PURCHASE_ACTIVATED) {
-        params.delete(SELF_HOSTED_PRO_BILLING_PLAN_INTENT_QUERY_PARAM);
-      }
-      if (
-        purchaseResult === SELF_HOSTED_PRO_BILLING_PURCHASE_FAILED &&
-        getSelfHostedBillingPlanDetail(location.search) !== SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL
-      ) {
-        params.set(
-          SELF_HOSTED_PRO_BILLING_PLAN_DETAILS_QUERY_PARAM,
-          SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL,
-        );
-      }
+    params.delete(SELF_HOSTED_PRO_BILLING_PURCHASE_QUERY_PARAM);
+    if (result === SELF_HOSTED_PRO_BILLING_PURCHASE_ACTIVATED) {
+      setActivationSuccessSource('purchase');
+      params.delete(SELF_HOSTED_PRO_BILLING_PLAN_INTENT_QUERY_PARAM);
+    } else if (isPlanRecovery(result)) {
+      params.set(
+        SELF_HOSTED_PRO_BILLING_PLAN_DETAILS_QUERY_PARAM,
+        SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL,
+      );
     }
-    if (purchaseResult) {
-      const nextSearch = params.toString();
-      const nextPath = `${SELF_HOSTED_PRO_BILLING_PLAN_ROUTE}${nextSearch ? `?${nextSearch}` : ''}${location.hash ?? ''}`;
-      navigate(nextPath, { replace: true, scroll: false });
-    }
+    const nextSearch = params.toString();
+    const nextPath = `${SELF_HOSTED_PRO_BILLING_PLAN_ROUTE}${nextSearch ? `?${nextSearch}` : ''}${location.hash ?? ''}`;
+    navigate(nextPath, { replace: true, scroll: false });
+  };
+
+  // A checkout that has lost its opener can still notify the original Plans
+  // view by consuming the pending task. Re-read the server before changing
+  // any access. Returning to the tab also works with browser storage disabled.
+  let refreshOnReturn = false;
+  const onCheckoutStart = () => {
+    refreshOnReturn = true;
+    beginPlanCheckout();
+  };
+  const refreshAfterCheckout = async (event: Event) => {
+    if (event instanceof StorageEvent) {
+      // A buyer may have checked this tab or reloaded it before paying.
+      // Completion in the other tab must still refresh this view.
+      if (event.key !== STORAGE_KEYS.PENDING_PLAN_CHECKOUT) return;
+      if (event.newValue !== null) {
+        if (!shouldOpenPlanKeyEntry(event.newValue) || requiresPulseProRuntime(entitlements())) {
+          return;
+        }
+        presentPurchaseArrival(SELF_HOSTED_PRO_BILLING_PURCHASE_FAILED);
+      }
+    } else if (!refreshOnReturn || document.visibilityState !== 'visible') return;
+    refreshOnReturn = false;
+    await refreshPlanAccess();
+    // Another tab might have entered an existing key. A refresh proves
+    // the current license and build, not that a new purchase completed.
+    if (requiresPulseProRuntime(entitlements())) setPurchaseActivationResult('');
+  };
+  onMount(() => {
+    document.addEventListener('visibilitychange', refreshAfterCheckout);
+    window.addEventListener('storage', refreshAfterCheckout);
+    onCleanup(() => {
+      document.removeEventListener('visibilitychange', refreshAfterCheckout);
+      window.removeEventListener('storage', refreshAfterCheckout);
+    });
+    if (purchaseResult) presentPurchaseArrival(purchaseResult);
     void loadPanelData().then(() => {
       void loadPatrolOperatorStatusIfNeeded();
     });
@@ -241,6 +291,8 @@ export function useProLicensePanelState() {
   const showPlanSelectionPrompt = createMemo(
     () =>
       activeSection() === 'plan' &&
+      canOfferPurchase() &&
+      !showRecoveryByDefault() &&
       purchaseActivationResult().trim().length === 0 &&
       getSelfHostedBillingPlanIntent(location.search) ===
         SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_INTENT,
@@ -326,7 +378,7 @@ export function useProLicensePanelState() {
   const currentRetailPlanDefinition = createMemo(() => selfHostedPlanDefinition());
 
   const purchaseActivationNotice = createMemo(() => {
-    if (purchaseActivationResult().trim().toLowerCase() === 'activated') {
+    if (!canOfferPurchase() || purchaseActivationResult().trim().toLowerCase() === 'activated') {
       return null;
     }
     return getPurchaseActivationNotice(purchaseActivationResult());
@@ -360,12 +412,14 @@ export function useProLicensePanelState() {
       displayableCapabilities: formattedFeatures(),
       patrolOperatorStatus: patrolOperatorStatus(),
       source: activationSuccessSource(),
+      task: task(),
     }),
   );
   const purchaseActivationAction = createMemo<{
     label: string;
     destination: UpgradeDestination;
   } | null>(() => {
+    if (!canOfferPurchase()) return null;
     const purchase = purchaseActivationResult().trim().toLowerCase();
     const intent = purchaseActivationIntent();
     switch (purchase) {
@@ -382,14 +436,11 @@ export function useProLicensePanelState() {
           label: SELF_HOSTED_PRO_BILLING_PRESENTATION.purchaseCancelledActionLabel,
           destination: resolveSelfHostedPurchaseStartDestination(intent),
         };
+      // Losing the return state does not tell us whether payment went through.
       case SELF_HOSTED_PRO_BILLING_PURCHASE_EXPIRED:
-        return {
-          label: SELF_HOSTED_PRO_BILLING_PRESENTATION.purchaseExpiredActionLabel,
-          destination: resolveSelfHostedPurchaseStartDestination(intent),
-        };
       case SELF_HOSTED_PRO_BILLING_PURCHASE_FAILED:
         return {
-          label: SELF_HOSTED_PRO_BILLING_PRESENTATION.purchaseFailedActionLabel,
+          label: SELF_HOSTED_PRO_BILLING_PRESENTATION.purchaseRecoveryActionLabel,
           destination: resolveUpgradeDestination(
             getSelfHostedBillingHref('plan', {
               intent,
@@ -449,13 +500,17 @@ export function useProLicensePanelState() {
   const planComparisonSummary = createMemo(() => {
     if (
       activeSection() !== 'plan' ||
+      showRecoveryByDefault() ||
       purchaseActivationResult().trim().length > 0 ||
-      !entitlements()
+      !canOfferPurchase()
     ) {
       return { cards: [], action: null };
     }
+    const version = updateStore.versionInfo();
     const comparison = getSelfHostedPlanComparisonPresentation({
       entitlements: entitlements(),
+      docker:
+        version?.deploymentType === 'docker' || (!version?.deploymentType && version?.isDocker),
     });
     const showActions =
       comparison.cards.length > 0 && purchaseActivationResult().trim().length === 0;
@@ -495,14 +550,13 @@ export function useProLicensePanelState() {
         return;
       }
       setRecoveryFeedback({ type: 'success', message: result.message || 'License activated' });
+      setPurchaseActivationResult('');
+      refreshOnReturn = false;
+      const confirmedTask = takePlanCheckoutTask('manual');
+      if (confirmedTask) setTask(getPlanTask(confirmedTask));
       setActivationSuccessSource('manual');
       setLicenseKey('');
-      await Promise.all([
-        loadPanelData(),
-        loadCommercialPosture(true),
-        loadRuntimeCapabilities(true),
-      ]);
-      await loadPatrolOperatorStatusIfNeeded();
+      await refreshPlanAccess();
     } catch (error) {
       setRecoveryFeedback({
         type: 'error',
@@ -522,6 +576,9 @@ export function useProLicensePanelState() {
     setClearing(true);
     try {
       const result = await LicenseAPI.clearLicense();
+      takePlanCheckoutTask('manual');
+      rememberPlanTask(null);
+      setTask(undefined);
       setRecoveryFeedback({ type: 'success', message: result.message || 'License cleared' });
       setActivationSuccessSource(null);
       stopProRuntimeStatusPolling();
@@ -530,12 +587,7 @@ export function useProLicensePanelState() {
       setProRuntimeSwitchError(null);
       setProRuntimeSwitch(null);
       setProRuntimeSwitchLoadError(null);
-      await Promise.all([
-        loadPanelData(),
-        loadCommercialPosture(true),
-        loadRuntimeCapabilities(true),
-      ]);
-      await loadPatrolOperatorStatusIfNeeded();
+      await refreshPlanAccess();
     } catch (error) {
       setRecoveryFeedback({
         type: 'error',
@@ -593,12 +645,7 @@ export function useProLicensePanelState() {
           await UpdatesAPI.getVersion();
           if (sawDisconnect || polls >= 4) {
             stopProRuntimeStatusPolling();
-            await Promise.all([
-              loadPanelData(),
-              loadCommercialPosture(true),
-              loadRuntimeCapabilities(true),
-            ]);
-            await loadPatrolOperatorStatusIfNeeded();
+            await refreshPlanAccess();
             setSwitchingProRuntime(false);
             return;
           }
@@ -652,6 +699,7 @@ export function useProLicensePanelState() {
     activating,
     clearing,
     activationSuccessSummary,
+    onCheckoutStart,
     planStatus,
     commercialMigrationNotice,
     commercialPlanModel,
@@ -665,7 +713,7 @@ export function useProLicensePanelState() {
     handleSwitchToProRuntime,
     hasLicenseDetails,
     licenseKey,
-    loadPanelData,
+    loadPanelData: refreshPlanAccess,
     loadProRuntimeSwitch,
     loading,
     looksLikeLegacyLicenseKey,
@@ -681,6 +729,11 @@ export function useProLicensePanelState() {
     setActiveSection,
     setLicenseKey,
     showRecoveryByDefault,
+    // Keep the payment warning in view on arrival. Opening the recovery
+    // link directly, including after a reload, focuses the key field.
+    get focusRecoveryOnOpen() {
+      return !isPlanRecovery(purchaseActivationResult());
+    },
     statusPresentation,
     switchingProRuntime,
   };

@@ -5,6 +5,7 @@ import { StatusDot } from '@/components/shared/StatusDot';
 import {
   RAID_LAST_KNOWN_DEVICE_BADGE_CLASS,
   getRaidDeviceBadgeClass,
+  getRaidOperation,
   getRaidLastKnownDeviceLabel,
   getRaidStateTextClass,
   getRaidStateVariant,
@@ -44,6 +45,7 @@ export const RaidCard: Component<RaidCardProps> = (props) => {
               const variant = () => getRaidStateVariant(array.state);
               const stateText = () => (array.state || '').trim() || 'unknown';
               const levelText = () => (array.level || '').trim() || 'unknown';
+              const operation = () => getRaidOperation(array.operation);
               const rebuildPercent = () => array.rebuildPercent ?? 0;
               const rebuilding = () =>
                 Number.isFinite(rebuildPercent()) && rebuildPercent() > 0 && rebuildPercent() < 100;
@@ -118,12 +120,12 @@ export const RaidCard: Component<RaidCardProps> = (props) => {
                           title={lastKnownTitle()}
                           data-testid="raid-card-rebuild"
                         >
-                          Rebuild was at {Math.round(rebuildPercent())}%
+                          {operation().label} was at {Math.round(rebuildPercent())}%
                         </div>
                       }
                     >
                       <div class="mt-2 text-[10px] text-muted" data-testid="raid-card-rebuild">
-                        Rebuild:{' '}
+                        {operation().label}:{' '}
                         <span class="font-medium text-base-content">
                           {Math.round(rebuildPercent())}%
                         </span>
@@ -163,5 +165,3 @@ export const RaidCard: Component<RaidCardProps> = (props) => {
     </Show>
   );
 };
-
-export default RaidCard;

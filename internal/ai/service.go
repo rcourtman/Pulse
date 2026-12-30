@@ -244,10 +244,11 @@ type PatrolStreamResponse struct {
 
 // PatrolTurnUsage holds token buckets for one provider response inside a Patrol run.
 type PatrolTurnUsage struct {
-	InputTokens              int `json:"input_tokens,omitempty"`
-	OutputTokens             int `json:"output_tokens,omitempty"`
-	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
-	CacheReadInputTokens     int `json:"cache_read_input_tokens,omitempty"`
+	ResponseModel            string `json:"response_model,omitempty"`
+	InputTokens              int    `json:"input_tokens,omitempty"`
+	OutputTokens             int    `json:"output_tokens,omitempty"`
+	CacheCreationInputTokens int    `json:"cache_creation_input_tokens,omitempty"`
+	CacheReadInputTokens     int    `json:"cache_read_input_tokens,omitempty"`
 }
 
 // Service orchestrates AI interactions
@@ -1907,8 +1908,9 @@ func (s *Service) QuickAnalysis(ctx context.Context, req QuickAnalysisRequest) (
 func (s *Service) requestSanitizerForModel(model string) func(providers.ChatRequest) providers.ChatRequest {
 	s.mu.RLock()
 	urp := s.unifiedResourceProvider
+	cfg := s.cfg
 	s.mu.RUnlock()
-	return modelboundary.RequestSanitizerForModel(model, urp)
+	return modelboundary.RequestSanitizerForModel(model, cfg, urp)
 }
 
 // GetConfig returns a copy of the current AI config

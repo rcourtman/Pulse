@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test as base, type Page } from "@playwright/test";
 
+import { pageEntry } from "./page-entry";
 import { createAuthenticatedStorageState } from "./helpers";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -25,8 +26,6 @@ const SUMMARY_STAGE = (
 // Must match FEATURE_RELEASE_TEST_BUILD_FIELD in the frontend's
 // utils/featureReleases.ts.
 const TEST_BUILD_FIELD = "featureReleaseTestBuild";
-const NAV_TAB = "summary-nav-tab";
-const HEADER_BUTTON = "summary-header-button";
 const DESKTOP_NAV_BREAKPOINT = 1024;
 
 type WorkerFixtures = { authStorageStatePath: string };
@@ -65,13 +64,7 @@ async function asDevelopmentBuild(page: Page) {
   });
 }
 
-const entry = (page: Page) =>
-  page.getByTestId(
-    (page.viewportSize()?.width ?? DESKTOP_NAV_BREAKPOINT) >=
-      DESKTOP_NAV_BREAKPOINT
-      ? NAV_TAB
-      : HEADER_BUTTON,
-  );
+const entry = (page: Page) => pageEntry(page, "summary");
 
 async function openSummary(page: Page) {
   await page.goto("/summary", { waitUntil: "domcontentloaded" });
@@ -104,7 +97,7 @@ test.describe("Summary", () => {
       (SUMMARY_STAGE === "preview" && version.featurePreview === true)
     ) {
       await openSummary(page);
-      await expect(entry(page)).toBeVisible();
+      await expect(await entry(page)).toBeVisible();
       return;
     }
 
@@ -132,8 +125,8 @@ test.describe("Summary", () => {
   }) => {
     await asDevelopmentBuild(page);
     await page.goto("/proxmox/overview", { waitUntil: "domcontentloaded" });
-    await expect(entry(page)).toBeVisible({ timeout: 60_000 });
-    await entry(page).click();
+    await expect(await entry(page)).toBeVisible({ timeout: 60_000 });
+    await (await entry(page)).click();
     await expect(page).toHaveURL(/\/summary$/);
     await expect(page).toHaveTitle(/^Summary\b/);
     await expect(
@@ -142,12 +135,13 @@ test.describe("Summary", () => {
 
     const needs = page.getByTestId("summary-needs");
     await expect(
-      page.getByRole("heading", { name: /\d+ things? needs? you/ }),
+      page.getByRole("heading", { name: /^\d+ (critical issues?|warnings?)/ }),
     ).toBeVisible({ timeout: 60_000 });
-    const upkeep = needs.getByTestId("summary-upkeep");
-    const urgent =
-      (await needs.getByRole("listitem").count()) -
-      (await upkeep.getByRole("listitem").count());
+    const urgent = await needs
+      .getByRole("list", { name: "Issues" })
+      .getByRole("listitem")
+      .count();
+    expect(urgent).toBeGreaterThan(0);
     expect(urgent).toBeLessThanOrEqual(8);
     expect(await page.getByTestId("summary-host").count()).toBeGreaterThan(3);
 
@@ -199,7 +193,7 @@ test.describe("Summary", () => {
 
     const upkeep = page.getByTestId("summary-upkeep");
     await expect(
-      upkeep.getByRole("heading", { name: "When you have time" }),
+      upkeep.getByRole("heading", { name: "Maintenance" }),
     ).toBeVisible({ timeout: 60_000 });
     // The suite's own estate can have other jobs, such as a container left off.
     const job = upkeep
@@ -237,18 +231,19 @@ test.describe("Summary", () => {
     await asDevelopmentBuild(page);
     await openSummary(page);
     await expect(page.getByTestId("infrastructure-map-nav-tab")).toHaveCount(0);
-    await expect(
-      page.getByTestId("infrastructure-map-header-button"),
-    ).toHaveCount(0);
 
     const views = page.getByRole("navigation", { name: "Show systems as" });
+    // Measure the answer itself, not the shorter line shown while alerts load.
+    await expect(page.locator("#summary-needs")).not.toHaveText(/^Reading/, {
+      timeout: 60_000,
+    });
     const answer = await page.locator("#summary-needs").boundingBox();
     await views.getByRole("link", { name: "Map", exact: true }).click();
     await expect(page).toHaveURL(/\/map$/);
     await expect(page.locator('svg[aria-label="Infrastructure map"]')).toBeVisible(
       { timeout: 60_000 },
     );
-    await expect(entry(page)).toHaveAttribute("aria-current", "page");
+    await expect(await entry(page)).toHaveAttribute("aria-current", "page");
     // Only what is below the answer changes.
     expect(await page.locator("#summary-needs").boundingBox()).toEqual(answer);
     await expect(
@@ -256,14 +251,14 @@ test.describe("Summary", () => {
     ).toHaveAttribute("aria-current", "page");
 
     await page.goto("/alerts");
-    await entry(page).click();
+    await (await entry(page)).click();
     await expect(page).toHaveURL(/\/map$/);
     await views.getByRole("link", { name: "Cards", exact: true }).click();
     await expect(page).toHaveURL(/\/summary$/);
     await expect(page.getByTestId("summary-host").first()).toBeVisible({
       timeout: 60_000,
     });
-    await expect(entry(page)).toHaveAttribute("href", "/summary");
+    await expect(await entry(page)).toHaveAttribute("href", "/summary");
   });
 
   test("a phone's header stays on one line with everything a beta adds to it", async ({
@@ -284,10 +279,9 @@ test.describe("Summary", () => {
     for (const width of [360, 385, 430]) {
       await page.setViewportSize({ width, height: 760 });
       await openSummary(page);
-      await expect(page.getByTestId(HEADER_BUTTON)).toBeVisible();
       await expect(
-        page.getByRole("link", { name: "Software updates", exact: true }),
-      ).toBeVisible();
+        page.getByTestId("header-left-slot").getByRole("link"),
+      ).toHaveCount(0);
       const header = page.locator(".header-controls").locator("..");
       await expect
         .poll(async () => (await header.boundingBox())?.height ?? Infinity)

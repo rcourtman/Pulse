@@ -133,6 +133,35 @@ describe('AlertsAPI', () => {
     });
   });
 
+  describe('previewBackupAlerts', () => {
+    it('posts backup/snapshot defaults together with draft overrides and guest exclusions', async () => {
+      vi.mocked(apiFetchJSON).mockResolvedValueOnce({ newAlerts: 3 });
+
+      const draft = {
+        backupDefaults: { enabled: false, warningDays: 7, criticalDays: 14, ignoreVMIDs: ['101'] },
+        snapshotDefaults: { enabled: false, warningDays: 30, criticalDays: 45 },
+        overrides: {
+          'pve-1:node1:100': { backup: { enabled: true, warningDays: 7, criticalDays: 14 } },
+        },
+        ignoredGuestPrefixes: ['dev-'],
+        guestTagWhitelist: ['prod'],
+        guestTagBlacklist: ['ephemeral'],
+      };
+
+      const count = await AlertsAPI.previewBackupAlerts(draft, { expectedOrgID: 'default' });
+
+      expect(apiFetchJSON).toHaveBeenCalledWith(
+        '/api/alerts/backup-preview',
+        expect.objectContaining({
+          expectedOrgID: 'default',
+          method: 'POST',
+          body: JSON.stringify(draft),
+        }),
+      );
+      expect(count).toBe(3);
+    });
+  });
+
   describe('activate', () => {
     it('activates alerts', async () => {
       vi.mocked(apiFetchJSON).mockResolvedValueOnce({ success: true, state: 'active' });
@@ -238,6 +267,43 @@ describe('AlertsAPI', () => {
 
       expect(result).toEqual([]);
     });
+
+    it('forwards expectedOrgID on incident timeline, resource incident, and note requests', async () => {
+      vi.mocked(apiFetchJSON)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce({ success: true });
+
+      await AlertsAPI.getIncidentTimeline('canonical:a1', '2026-03-01T00:00:00Z', {
+        expectedOrgID: 'org-a',
+      });
+      await AlertsAPI.getIncidentsForResource('resource-1', 10, { expectedOrgID: 'org-a' });
+      await AlertsAPI.addIncidentNote(
+        { alertIdentifier: 'canonical:a1', incidentId: 'inc-1', note: 'checked' },
+        { expectedOrgID: 'org-a' },
+      );
+
+      expect(apiFetchJSON).toHaveBeenNthCalledWith(
+        1,
+        '/api/alerts/incidents?alertIdentifier=canonical%3Aa1&started_at=2026-03-01T00%3A00%3A00Z',
+        { expectedOrgID: 'org-a' },
+      );
+      expect(apiFetchJSON).toHaveBeenNthCalledWith(
+        2,
+        '/api/alerts/incidents?resource_id=resource-1&limit=10',
+        { expectedOrgID: 'org-a' },
+      );
+      expect(apiFetchJSON).toHaveBeenNthCalledWith(3, '/api/alerts/incidents/note', {
+        expectedOrgID: 'org-a',
+        method: 'POST',
+        body: JSON.stringify({
+          alertIdentifier: 'canonical:a1',
+          incident_id: 'inc-1',
+          note: 'checked',
+          user: undefined,
+        }),
+      });
+    });
   });
 
   describe('collection normalization', () => {
@@ -270,6 +336,65 @@ describe('AlertsAPI', () => {
         method: 'POST',
         body: JSON.stringify({ alertIdentifier: 'cpu:vm/100' }),
       });
+    });
+
+    it('forwards expectedOrgID and retry options on alert reads and mutations', async () => {
+      vi.mocked(apiFetchJSON)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce({ success: true })
+        .mockResolvedValueOnce({ success: true })
+        .mockResolvedValueOnce({ success: true, snoozedUntil: '2026-08-27T14:00:00Z' })
+        .mockResolvedValueOnce({ success: true })
+        .mockResolvedValueOnce({ success: true })
+        .mockResolvedValueOnce({ results: [] });
+
+      const readOpts = { expectedOrgID: 'org-a' };
+      const writeOpts = { expectedOrgID: 'org-a', retry: false };
+      await AlertsAPI.getActive(readOpts);
+      await AlertsAPI.getHistory({ limit: 25 }, readOpts);
+      await AlertsAPI.getDeliveryDiagnoses(readOpts);
+      await AlertsAPI.acknowledge('a1', undefined, writeOpts);
+      await AlertsAPI.unacknowledge('a1', writeOpts);
+      await AlertsAPI.snooze('a1', '2026-08-27T14:00:00Z', writeOpts);
+      await AlertsAPI.unsnooze('a1', writeOpts);
+      await AlertsAPI.clearHistory(writeOpts);
+      await AlertsAPI.bulkAcknowledge(['a1'], undefined, writeOpts);
+
+      expect(apiFetchJSON).toHaveBeenNthCalledWith(1, '/api/alerts/active', readOpts);
+      expect(apiFetchJSON).toHaveBeenNthCalledWith(2, '/api/alerts/history?limit=25', readOpts);
+      expect(apiFetchJSON).toHaveBeenNthCalledWith(3, '/api/alerts/delivery-diagnosis', readOpts);
+      expect(apiFetchJSON).toHaveBeenNthCalledWith(
+        4,
+        '/api/alerts/acknowledge',
+        expect.objectContaining({ ...writeOpts, method: 'POST' }),
+      );
+      expect(apiFetchJSON).toHaveBeenNthCalledWith(
+        5,
+        '/api/alerts/unacknowledge',
+        expect.objectContaining({ ...writeOpts, method: 'POST' }),
+      );
+      expect(apiFetchJSON).toHaveBeenNthCalledWith(
+        6,
+        '/api/alerts/snooze',
+        expect.objectContaining({ ...writeOpts, method: 'POST' }),
+      );
+      expect(apiFetchJSON).toHaveBeenNthCalledWith(
+        7,
+        '/api/alerts/unsnooze',
+        expect.objectContaining({ ...writeOpts, method: 'POST' }),
+      );
+      expect(apiFetchJSON).toHaveBeenNthCalledWith(
+        8,
+        '/api/alerts/history',
+        expect.objectContaining({ ...writeOpts, method: 'DELETE' }),
+      );
+      expect(apiFetchJSON).toHaveBeenNthCalledWith(
+        9,
+        '/api/alerts/bulk/acknowledge',
+        expect.objectContaining({ ...writeOpts, method: 'POST' }),
+      );
     });
   });
 });

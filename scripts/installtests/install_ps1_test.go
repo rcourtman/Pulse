@@ -469,6 +469,12 @@ func TestInstallPS1AgentDownloadIsServerVersionAware(t *testing.T) {
 			t.Fatalf("install.ps1 missing version-aware agent download behavior: %s", needle)
 		}
 	}
+	// Others may write to the temporary folder, so nothing there is run.
+	prepared := strings.Index(script, "$PreparedBinaryPath = New-PulsePreparedBinary")
+	versionRun := strings.Index(script, "& $PreparedBinaryPath --version")
+	if strings.Contains(script, "& $TempPath") || prepared < 0 || versionRun < prepared {
+		t.Fatal("install.ps1 must ask the prepared copy for its version, not the download")
+	}
 }
 
 func TestInstallPS1AllowsOptionalAuthUninstallWithoutToken(t *testing.T) {

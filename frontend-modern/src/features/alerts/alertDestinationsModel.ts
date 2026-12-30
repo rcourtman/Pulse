@@ -1,4 +1,5 @@
 import type { AppriseConfig, EmailConfig } from '@/api/notifications';
+import { clampAppriseTimeoutSeconds } from '@/utils/alertDestinationsPresentation';
 
 import {
   formatAppriseTargets,
@@ -35,12 +36,12 @@ export function normalizeAppriseConfig(
 export function buildEmailConfigPayload(config: UIEmailConfig): EmailConfig {
   const payload: EmailConfig = {
     enabled: config.enabled,
-    provider: config.provider,
-    server: config.server,
+    provider: config.provider.trim(),
+    server: config.server.trim(),
     port: config.port,
-    username: config.username,
+    username: config.username.trim(),
     password: config.password,
-    from: config.from,
+    from: config.from.trim(),
     to: config.to.map((entry) => entry.trim()).filter((entry) => entry.length > 0),
     tls: config.tls,
     startTLS: config.startTLS,
@@ -70,12 +71,12 @@ export function buildAppriseConfigPayload(config: UIAppriseConfig): AppriseConfi
     enabled: config.enabled,
     mode: config.mode,
     targets: parseAppriseTargets(config.targetsText),
-    cliPath: config.cliPath,
-    timeoutSeconds: config.timeoutSeconds,
-    serverUrl: config.serverUrl,
-    configKey: config.configKey,
-    apiKey: config.apiKey,
-    apiKeyHeader: config.apiKeyHeader,
+    cliPath: config.cliPath?.trim() || 'apprise',
+    timeoutSeconds: clampAppriseTimeoutSeconds(config.timeoutSeconds),
+    serverUrl: (config.serverUrl || '').trim(),
+    configKey: config.configKey.trim(),
+    apiKey: (config.apiKey || '').trim(),
+    apiKeyHeader: (config.apiKeyHeader || '').trim() || 'X-API-KEY',
     skipTlsVerify: config.skipTlsVerify,
     minimumSeverity: normalizeNotificationMinimumSeverity(config.minimumSeverity),
   } as AppriseConfig;

@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
@@ -147,7 +148,7 @@ func isUnifiedKubernetesAlertType(typeKey string) bool {
 
 func isUnifiedTrueNASAlertType(typeKey string) bool {
 	switch typeKey {
-	case "truenas-system", "truenas-pool", "truenas-dataset", "truenas-disk":
+	case "truenas-system", "truenas-pool", "truenas-dataset", "truenas-disk", "truenas-app":
 		return true
 	default:
 		return false
@@ -272,7 +273,11 @@ func (m *Manager) thresholdOverrideForResourceNoLock(resourceID string) (Thresho
 // resolveGuestThresholdOverride applies the shared guest override lookup onto an existing base config.
 // Callers must hold m.mu when reading config through this helper.
 func (m *Manager) resolveGuestThresholdOverride(base ThresholdConfig, guest any, guestID string) ThresholdConfig {
-	if override, exists := lookupGuestOverride(m.config.Overrides, guest, guestID); exists {
+	return m.resolveGuestThresholdOverrideFromMap(base, m.config.Overrides, guest, guestID)
+}
+
+func (m *Manager) resolveGuestThresholdOverrideFromMap(base ThresholdConfig, overrides map[string]ThresholdConfig, guest any, guestID string) ThresholdConfig {
+	if override, exists := lookupGuestOverride(overrides, guest, guestID); exists {
 		return m.applyThresholdOverride(base, override)
 	}
 	return base
@@ -316,7 +321,7 @@ func (m *Manager) evaluateUnifiedMetrics(input *UnifiedResourceInput, thresholds
 		opts = &merged
 	}
 	candidates := buildUnifiedMetricCandidates(input, thresholds)
-	m.interruptUnobservedUnifiedMetrics(input, candidates, separatelyEvaluated)
+	m.interruptUnobservedUnifiedMetrics(input, thresholds, candidates, separatelyEvaluated)
 	for _, candidate := range candidates {
 		m.checkMetricWithCanonicalSpec(candidate.Spec, input.Name, input.Node, input.Instance, unifiedAlertType(input.Type), candidate.Value, candidate.Threshold, opts)
 	}
@@ -324,34 +329,18 @@ func (m *Manager) evaluateUnifiedMetrics(input *UnifiedResourceInput, thresholds
 
 // An omitted/rejected metric is unknown, not a pause in its sustained-for
 // clock. Build candidates stays pure; dispatch owns interruption for metrics
-// this resource supports but cannot currently observe.
-func (m *Manager) interruptUnobservedUnifiedMetrics(input *UnifiedResourceInput, candidates []unifiedMetricCandidate, separatelyEvaluated []string) {
+// this resource supports but cannot currently observe, and still clears any
+// open alert whose threshold has been switched off.
+func (m *Manager) interruptUnobservedUnifiedMetrics(input *UnifiedResourceInput, thresholds ThresholdConfig, candidates []unifiedMetricCandidate, separatelyEvaluated []string) {
 	if _, ok := unifiedMetricResourceType(input.Type); !ok {
 		return
 	}
-	metrics := [...]string{"cpu", "memory", "disk", "temperature", "diskRead", "diskWrite", "networkIn", "networkOut", "usage"}
+	var disabledToClear []string
 	m.mu.Lock()
 	intentChanged := false
-	for _, metric := range metrics {
-		separateOwner := false
-		for _, separateMetric := range separatelyEvaluated {
-			if metric == separateMetric {
-				separateOwner = true
-				break
-			}
-		}
-		if separateOwner {
+	for _, metric := range unifiedMetricsForType(input.Type) {
+		if slices.Contains(separatelyEvaluated, metric) {
 			continue
-		}
-		switch metric {
-		case "diskRead", "diskWrite", "networkIn", "networkOut":
-			if !supportsUnifiedIOMetrics(input.Type) {
-				continue
-			}
-		case "usage":
-			if !unifiedStorageUsageResourceType(input.Type) {
-				continue
-			}
 		}
 		observed := false
 		for _, candidate := range candidates {
@@ -360,13 +349,21 @@ func (m *Manager) interruptUnobservedUnifiedMetrics(input *UnifiedResourceInput,
 				break
 			}
 		}
-		if !observed {
-			if m.interruptMetricRunNoLock(input.ID, canonicalMetricSpecID(input.ID, metric), canonicalMetricStateID(input.ID, metric)) {
-				intentChanged = true
-			}
+		if observed {
+			continue
+		}
+		stateID := canonicalMetricStateID(input.ID, metric)
+		if m.interruptMetricRunNoLock(input.ID, canonicalMetricSpecID(input.ID, metric), stateID) {
+			intentChanged = true
+		}
+		if !liveHysteresisThreshold(getThresholdForMetric(thresholds, metric)) && m.hasActiveAlertNoLock(stateID) {
+			disabledToClear = append(disabledToClear, stateID)
 		}
 	}
 	m.mu.Unlock()
+	for _, stateID := range disabledToClear {
+		m.clearAlert(stateID)
+	}
 	if intentChanged {
 		m.saveActiveAlertsAsync("unified metric observation gap")
 	}
@@ -872,7 +869,7 @@ func (m *Manager) CheckUnifiedResourceWithCapacityTrend(input *UnifiedResourceIn
 		m.interruptUnifiedMetricRuns(input.ID, input.Type, "alerts disabled globally")
 		return
 	}
-	if m.unifiedPlatformAlertsDisabledNoLock(input.Type) {
+	if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock(input.Type); allDisabled {
 		m.mu.RUnlock()
 		m.clearUnifiedMetricAlerts(input.ID, input.Type)
 		m.interruptUnifiedMetricRuns(input.ID, input.Type, "unified platform alerts disabled")
@@ -916,7 +913,8 @@ func (m *Manager) CheckUnifiedResourceWithCapacityTrend(input *UnifiedResourceIn
 
 	if unifiedStorageUsageResourceType(input.Type) && input.Disk != nil {
 		m.evaluateUnifiedCapacity(input, thresholds, trend, func() bool {
-			return !m.config.Enabled || m.unifiedPlatformAlertsDisabledNoLock(input.Type) || m.resolveResourceThresholds(input.Type, input.ID).Disabled
+			allDisabled, _ := m.alertPolicyTypeSwitchesNoLock(input.Type)
+			return allDisabled || m.resolveResourceThresholds(input.Type, input.ID).Disabled
 		})
 		return
 	}

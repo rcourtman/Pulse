@@ -1493,6 +1493,13 @@ func diskMetric(total, used int64) *unifiedresources.MetricValue {
 	}
 }
 
+func inventoryByteRate(value *float64) *unifiedresources.MetricValue {
+	if value == nil {
+		return nil
+	}
+	return &unifiedresources.MetricValue{Value: *value, Unit: "bytes/s", Source: unifiedresources.SourceVMware}
+}
+
 func inventoryMetricsResourceMetrics(in *InventoryMetrics) *unifiedresources.ResourceMetrics {
 	if in == nil {
 		return nil
@@ -1510,61 +1517,24 @@ func inventoryMetricsResourceMetrics(in *InventoryMetrics) *unifiedresources.Res
 	if in.MemoryPercent != nil {
 		metrics.Memory = &unifiedresources.MetricValue{
 			Percent: *in.MemoryPercent,
+			Used:    cloneInt64Pointer(in.MemoryUsedBytes),
+			Total:   cloneInt64Pointer(in.MemoryTotalBytes),
 			Unit:    "bytes",
 			Source:  unifiedresources.SourceVMware,
 		}
-		if in.MemoryUsedBytes != nil {
-			used := *in.MemoryUsedBytes
-			metrics.Memory.Used = &used
-		}
-		if in.MemoryTotalBytes != nil {
-			total := *in.MemoryTotalBytes
-			metrics.Memory.Total = &total
-		}
 	}
-	if in.NetInBytesPerSecond != nil {
-		metrics.NetIn = &unifiedresources.MetricValue{
-			Value:  *in.NetInBytesPerSecond,
-			Unit:   "bytes/s",
-			Source: unifiedresources.SourceVMware,
-		}
-	}
-	if in.NetOutBytesPerSecond != nil {
-		metrics.NetOut = &unifiedresources.MetricValue{
-			Value:  *in.NetOutBytesPerSecond,
-			Unit:   "bytes/s",
-			Source: unifiedresources.SourceVMware,
-		}
-	}
-	if in.DiskReadBytesPerSecond != nil {
-		metrics.DiskRead = &unifiedresources.MetricValue{
-			Value:  *in.DiskReadBytesPerSecond,
-			Unit:   "bytes/s",
-			Source: unifiedresources.SourceVMware,
-		}
-	}
-	if in.DiskWriteBytesPerSecond != nil {
-		metrics.DiskWrite = &unifiedresources.MetricValue{
-			Value:  *in.DiskWriteBytesPerSecond,
-			Unit:   "bytes/s",
-			Source: unifiedresources.SourceVMware,
-		}
-	}
-	// Guest filesystem capacity / usage from /api/vcenter/vm/{vm}/guest/local-filesystem.
-	// Total/Used populate only when both are known; Percent populates from the
-	// adapter's computed value (or derived from used/total if absent).
+	metrics.NetIn = inventoryByteRate(in.NetInBytesPerSecond)
+	metrics.NetOut = inventoryByteRate(in.NetOutBytesPerSecond)
+	metrics.DiskRead = inventoryByteRate(in.DiskReadBytesPerSecond)
+	metrics.DiskWrite = inventoryByteRate(in.DiskWriteBytesPerSecond)
+
+	// Guest filesystem byte counts can be partial. Prefer the reported percentage.
 	if in.DiskTotalBytes != nil || in.DiskPercent != nil {
 		disk := &unifiedresources.MetricValue{
+			Used:   cloneInt64Pointer(in.DiskUsedBytes),
+			Total:  cloneInt64Pointer(in.DiskTotalBytes),
 			Unit:   "bytes",
 			Source: unifiedresources.SourceVMware,
-		}
-		if in.DiskUsedBytes != nil {
-			used := *in.DiskUsedBytes
-			disk.Used = &used
-		}
-		if in.DiskTotalBytes != nil {
-			total := *in.DiskTotalBytes
-			disk.Total = &total
 		}
 		switch {
 		case in.DiskPercent != nil:

@@ -70,7 +70,9 @@ describe('IncidentTimelineEventCard', () => {
     ));
     const details = container.querySelector('details');
     expect(details).not.toHaveAttribute('open');
-    expect(screen.getByText('Evidence details')).toBeInTheDocument();
+    const summary = screen.getByText('Evidence details');
+    expect(summary).toBeInTheDocument();
+    expect(summary).toHaveClass('py-3.5', 'sm:py-0');
     expect(screen.getByText('Observed')).toBeInTheDocument();
     expect(screen.getByText('Occurred')).toBeInTheDocument();
     expect(screen.getByText('canonical-record')).toBeInTheDocument();

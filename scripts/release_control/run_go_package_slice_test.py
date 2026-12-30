@@ -37,7 +37,8 @@ def job(name):
 
 
 def ordinary_fixture_orders(root):
-    names = [runner.MODULE + f"internal/{i}" for i in range(12)]
+    names = ([runner.MODULE + "internal/notifications", runner.MODULE + "pkg/metrics"] +
+             [runner.MODULE + f"internal/{i}" for i in range(12)])
     selector = root / ".github/scripts/select-go-package-shard.py"
     weights = root / ".github/scripts/go-package-test-seconds.txt"
     orders = [subprocess.run(
@@ -136,7 +137,8 @@ if args[0] == 'list':
         print(os.getcwd())
         sys.exit(0)
     print('\\n'.join('github.com/rcourtman/pulse-go-rewrite/'+n for n in
-          ['internal/api','internal/monitoring','scripts/installtests']+
+          ['internal/api','internal/monitoring','scripts/installtests',
+           'internal/notifications','pkg/metrics']+
           ['internal/'+str(i) for i in range(12)]))
     sys.exit(int(os.environ.get('INVENTORY_EXIT','0')))
 if args[0] == 'test' and '-c' in args:
@@ -695,8 +697,11 @@ class WorkflowTest(unittest.TestCase):
         # the complete pinned, read-only restore can be optional: not the job,
         # admission, source-listed task queue or its coverage upload.
         self.assertNotIn('continue-on-error', job)
-        prefix = ("backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-"
-                  "${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-")
+        toolchain_prefix = (
+            "backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-"
+            "${{ steps.go-setup.outputs.go-version }}-"
+        )
+        prefix = toolchain_prefix + "${{ hashFiles('go.mod', 'go.sum') }}-"
         optional_restore = {
             'name': 'Restore backend race build objects',
             'if': "needs.changes.outputs.code == 'true'",
@@ -704,7 +709,8 @@ class WorkflowTest(unittest.TestCase):
             'continue-on-error': True,
             'uses': 'actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9',
             'with': {'path': '${{ steps.go-build-cache.outputs.path }}',
-                     'key': prefix + '${{ github.sha }}', 'restore-keys': prefix},
+                     'key': prefix + '${{ github.sha }}',
+                     'restore-keys': f'{prefix}\n{toolchain_prefix}\n'},
         }
         optional_steps = [step for step in job['steps'] if 'continue-on-error' in step]
         self.assertLessEqual(len(optional_steps), 1)
@@ -754,6 +760,8 @@ class WorkflowTest(unittest.TestCase):
                      'scripts/release_control/run_go_rest_shard.py',
                      'scripts/release_control/monitoring-test-seconds.txt',
                      'scripts/release_control/installtests-test-seconds.txt',
+                     'scripts/release_control/notifications-test-seconds.txt',
+                     'scripts/release_control/metrics-test-seconds.txt',
                      '.github/scripts/select-internal-api-shard.sh',
                      '.github/scripts/record-internal-api-test-seconds.py',
                      '.github/scripts/select-go-package-shard.py',
@@ -820,26 +828,29 @@ class WorkflowTest(unittest.TestCase):
                     self.assertEqual([task['package'] for task in receipt['tasks']], sliced + ordinary)
                     self.assertEqual(all(task['exit']==0 for task in receipt['tasks']), not options)
 
-        # Run the actual three PR worker recipes. The last partition lives in
-        # the API matrix, so exercise its shell and propagate a failure there.
+        # Run the actual four PR worker recipes. The last two partitions live in
+        # the API matrix, so exercise their shell and propagate a failure there.
         jobs = yaml.safe_load(WORKFLOW.read_text())['jobs']
         extra = next(step for step in jobs['backend-api']['steps']
-                     if step['name'] == 'Go unit tests (shard rest-2)')
+                     if step['name'] == 'Go unit tests (extra rest shard)')
         api = next(step for step in jobs['backend-api']['steps']
                    if step['name'].startswith('Go unit tests (internal/api'))
-        self.assertEqual(extra['if'], "needs.changes.outputs.rest_shards == '3' && matrix.index == 4")
+        self.assertEqual(extra['if'], "needs.changes.outputs.rest_shards == '4' && matrix.index >= 3")
         self.assertEqual(api['if'], "needs.changes.outputs.code == 'true' && !(" + extra['if'] + ")")
         self.assertEqual(jobs['changes']['outputs']['rest_shards'],
-                         "${{ github.event_name == 'pull_request' && github.base_ref == 'main' && "
+                         "${{ ((github.event_name == 'pull_request' && github.base_ref == 'main') || "
+                         "(github.event_name == 'push' && github.ref == 'refs/heads/main')) && "
                          "steps.filter.outputs.code == 'true' && steps.component.outputs.only != 'true' "
-                         "&& '3' || '2' }}")
+                         "&& '4' || '2' }}")
         self.assertEqual(jobs['backend-api-verdict']['needs'], ['changes', 'test-compile', 'backend-api'])
         self.assertFalse(jobs['backend-api']['strategy']['fail-fast'])
         pr_jobs = [
-            (part, command.replace('${{ matrix.shard }}', f'rest-{part}') if part < 2 else extra['run'], {})
-            for part in range(3)
+            (part,
+             command.replace('${{ matrix.shard }}', f'rest-{part}') if part < 2 else extra['run'],
+             {} if part < 2 else {'MATRIX_INDEX': str(part + 1)})
+            for part in range(4)
         ] + [
-            ('failed', extra['run'], {'ORDINARY_EXIT': '9'}),
+            ('failed', extra['run'], {'MATRIX_INDEX': '4', 'ORDINARY_EXIT': '9'}),
         ]
 
         def run_pr_case(job):
@@ -848,7 +859,7 @@ class WorkflowTest(unittest.TestCase):
             calls = root / f'pr-calls-{tag}'
             env = {**os.environ, 'PATH': str(root) + ':' + os.environ['PATH'],
                    'CALLS': str(calls), 'RUNNER_TEMP': str(output),
-                   'REST_SHARDS': '3', 'COMPONENT_ONLY': 'false', **extra_env}
+                   'REST_SHARDS': '4', 'COMPONENT_ONLY': 'false', **extra_env}
             result = subprocess.run(['bash', '-eu', '-o', 'pipefail', '-c', recipe],
                                     cwd=root, env=env, capture_output=True, text=True, timeout=30)
             return tag, output, result
@@ -856,8 +867,22 @@ class WorkflowTest(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=SUBPROCESS_WORKERS) as pool:
             pr_outcomes = list(pool.map(run_pr_case, pr_jobs))
 
+        spec = importlib.util.spec_from_file_location('four_way_rest_shard', SHARD)
+        shard_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(shard_mod)
+        for package in runner.PACKAGES:
+            self.assertEqual(
+                sorted(shard_mod.slice_index(package, part, 4) for part in range(4)),
+                [0, 1, 2, 3],
+            )
+            self.assertEqual(
+                [shard_mod.slice_index(package, part, 2) for part in range(2)],
+                [0, 1],
+            )
+
         all_ordinary = []
-        selected = {package: [] for package in runner.PACKAGES}
+        selected_by_slice = {package: {} for package in runner.PACKAGES}
+        listed_by_package = {}
         for tag, output, result in pr_outcomes:
             if tag == 'failed':
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -867,15 +892,22 @@ class WorkflowTest(unittest.TestCase):
             artifacts = output / 'backend-slices'
             receipt = json.loads((artifacts / 'ordinary-packages.json').read_text())
             self.assertTrue(receipt['collection_complete'])
-            all_ordinary.extend(name for name in receipt['planned_packages'] if name not in selected)
-            for package, roots in selected.items():
+            all_ordinary.extend(name for name in receipt['planned_packages'] if name not in selected_by_slice)
+            for package, by_slice in selected_by_slice.items():
                 directory = artifacts / package.split('/')[-1]
                 observation = json.loads((directory / 'receipt.json').read_text())
-                self.assertEqual((observation['index'], observation['count']), (part, 3))
-                roots.extend((directory / 'selected.tests').read_text().splitlines())
-                if part == 2:
-                    self.assertEqual(roots, (directory / 'listed.tests').read_text().splitlines())
-        self.assertCountEqual(all_ordinary, names)
+                expected_slice = shard_mod.slice_index(package, part, 4)
+                self.assertEqual((observation['index'], observation['count']), (expected_slice, 4))
+                self.assertNotIn(expected_slice, by_slice)
+                by_slice[expected_slice] = (directory / 'selected.tests').read_text().splitlines()
+                listed_by_package[package] = (directory / 'listed.tests').read_text().splitlines()
+        for package, by_slice in selected_by_slice.items():
+            reassembled = [root for idx in range(4) for root in by_slice[idx]]
+            self.assertEqual(reassembled, listed_by_package[package])
+        self.assertCountEqual(
+            all_ordinary,
+            [n for n in names if n not in {runner.MODULE + p for p in ('internal/notifications', 'pkg/metrics')}],
+        )
 
     def test_real_process_queue_reuses_finished_slice_slots_and_drains_all_tasks(self):
         fixture = ExecutedRunnerTest()

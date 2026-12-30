@@ -75,8 +75,8 @@ const mockState = vi.hoisted(() => {
     approvalsPending: (): boolean => false,
     findingsLoading: false,
     patrolFindings,
-    patrolFindingsError: null as string | null,
-    patrolFindingsLoading: false,
+    patrolFindingsError: (): string | null => null,
+    patrolFindingsLoading: (): boolean => false,
     patrolPendingApprovals: [] as Array<{
       status: string;
       toolId: string;
@@ -144,10 +144,10 @@ vi.mock('@/stores/aiIntelligence', () => ({
       return mockState.patrolFindings;
     },
     get patrolFindingsLoading() {
-      return mockState.patrolFindingsLoading;
+      return mockState.patrolFindingsLoading();
     },
     get patrolFindingsError() {
-      return mockState.patrolFindingsError;
+      return mockState.patrolFindingsError();
     },
     get findingsNeedingAttention() {
       return [];
@@ -253,8 +253,8 @@ describe('FindingsPanel resource links', () => {
     mockState.findingsError = null;
     mockState.approvalsError = null;
     mockState.approvalsPending = () => false;
-    mockState.patrolFindingsLoading = false;
-    mockState.patrolFindingsError = null;
+    mockState.patrolFindingsLoading = () => false;
+    mockState.patrolFindingsError = () => null;
     mockState.patrolPendingApprovals = [];
 
     if (typeof window.requestAnimationFrame !== 'function') {
@@ -665,7 +665,7 @@ describe('FindingsPanel resource links', () => {
 
   it('renders Patrol findings while the unified findings request is still loading', async () => {
     mockState.findingsLoading = true;
-    mockState.patrolFindingsLoading = false;
+    mockState.patrolFindingsLoading = () => false;
 
     render(() => <FindingsPanel findingsSource="patrol" />);
 
@@ -676,7 +676,7 @@ describe('FindingsPanel resource links', () => {
   });
 
   it('keeps loaded Patrol findings visible during a Patrol refresh', async () => {
-    mockState.patrolFindingsLoading = true;
+    mockState.patrolFindingsLoading = () => true;
 
     render(() => <FindingsPanel findingsSource="patrol" />);
 
@@ -686,9 +686,22 @@ describe('FindingsPanel resource links', () => {
     expectCollapsedFinding('Provider connection issue');
   });
 
+  it('keeps the last known findings and their reviews available when a refresh fails', () => {
+    mockState.patrolFindingsError = () => 'Refresh failed';
+    render(() => <FindingsPanel findingsSource="patrol" />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Refresh failed');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Review issue for Provider connection issue' }),
+    );
+    expect(screen.getByRole('complementary')).toHaveTextContent(
+      'Pulse Patrol could not complete provider analysis.',
+    );
+  });
+
   it('renders a selected Patrol run empty snapshot while Patrol findings are loading', async () => {
     mockState.patrolFindings = [];
-    mockState.patrolFindingsLoading = true;
+    mockState.patrolFindingsLoading = () => true;
 
     render(() => (
       <FindingsPanel
@@ -733,6 +746,39 @@ describe('FindingsPanel resource links', () => {
       fireEvent.click(screen.getByRole('button', { name: `Finding options for ${providerTitle}` }));
       return view;
     };
+
+    it('leads with the conclusion inline and keeps the heading in a standalone review', async () => {
+      const verdict = 'The database stopped responding.';
+      const note = 'Check the backup window first.';
+      mockState.patrolFindings = [
+        {
+          ...providerIssue(),
+          alertIdentifier: undefined,
+          investigationRecord: { conclusion: '### Conclusion\nNEEDS_ATTENTION: ' + verdict },
+          userNote: note,
+        },
+      ];
+
+      const inline = await renderPatrol({
+        reviewOnly: true,
+        filterFindingIds: ['finding-provider-issue'],
+      });
+      expect(screen.getByText(verdict)).toBeVisible();
+      expect(screen.queryByText('What Patrol found')).toBeNull();
+      expect(screen.getByText(note)).toBeVisible();
+      const firstLook = screen.getByText('First look, before the investigation');
+      const description = screen.getByText('Pulse Patrol could not complete provider analysis.');
+      expect(description).not.toBeVisible();
+      fireEvent.click(firstLook);
+      expect(description).toBeVisible();
+      inline.unmount();
+
+      await renderPatrol();
+      expandRow();
+      const review = within(screen.getByRole('complementary'));
+      expect(review.getByText('What Patrol found')).toBeVisible();
+      expect(review.getByText(verdict)).toBeVisible();
+    });
 
     it('shows the consequence, evidence, last fix and fill-up forecast in the expanded issue', async () => {
       mockState.patrolFindings = [
@@ -1146,8 +1192,8 @@ describe('FindingsPanel future times', () => {
     mockState.loadPatrolFindings.mockClear();
     mockState.findingsLoading = false;
     mockState.findingsError = null;
-    mockState.patrolFindingsLoading = false;
-    mockState.patrolFindingsError = null;
+    mockState.patrolFindingsLoading = () => false;
+    mockState.patrolFindingsError = () => null;
     mockState.patrolPendingApprovals = [];
   });
 
@@ -1318,8 +1364,8 @@ describe('FindingsPanel resource scope', () => {
       .map((button) => button.getAttribute('aria-label') ?? button.textContent);
 
   beforeEach(() => {
-    mockState.patrolFindingsLoading = false;
-    mockState.patrolFindingsError = null;
+    mockState.patrolFindingsLoading = () => false;
+    mockState.patrolFindingsError = () => null;
     mockState.patrolPendingApprovals = [];
     mockState.patrolFindings = [
       finding('web-disk', 'Web disk is filling', web),
@@ -1497,22 +1543,37 @@ describe('FindingsPanel typed action row state', () => {
 });
 
 describe('FindingsPanel accessibility, recovery, and contrast', () => {
-  it('announces loading with role=status and exposes a Retry button inside a role=alert load error', async () => {
-    mockState.patrolFindings = [];
-    mockState.patrolFindingsLoading = true;
-    const { unmount } = render(() => <FindingsPanel findingsSource="patrol" />);
-    expect(screen.getByRole('status')).toHaveTextContent('Loading findings...');
-    unmount();
-
-    mockState.patrolFindingsLoading = false;
-    mockState.patrolFindingsError = 'Patrol findings store unavailable';
-    render(() => <FindingsPanel findingsSource="patrol" />);
-    mockState.loadPatrolFindings.mockClear();
-    const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('Patrol findings store unavailable');
-    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
-    expect(mockState.loadPatrolFindings).toHaveBeenCalledTimes(1);
-  });
+  it.each([false, true])(
+    'waits for a successful Retry before showing an all-clear (cached history: %s)',
+    (cached) => {
+      mockState.patrolFindings = cached
+        ? [{ ...mockState.initialPatrolFindings[0], status: 'resolved' }]
+        : [];
+      const [loading, setLoading] = createSignal(true);
+      const [error, setError] = createSignal<string | null>(null);
+      mockState.patrolFindingsLoading = loading;
+      mockState.patrolFindingsError = error;
+      render(() => <FindingsPanel findingsSource="patrol" />);
+      expect(screen.getByRole('status')).toHaveTextContent('Loading findings...');
+      setError('Patrol findings store unavailable');
+      setLoading(false);
+      mockState.loadPatrolFindings.mockClear();
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent('Patrol findings store unavailable');
+      expect(screen.queryByText('No current issues')).toBeNull();
+      mockState.loadPatrolFindings.mockImplementationOnce(() => {
+        setLoading(true);
+        setError(null);
+      });
+      fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+      expect(mockState.loadPatrolFindings).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByRole('status')).toHaveTextContent('Loading findings...');
+      expect(screen.queryByText('No current issues')).toBeNull();
+      setLoading(false);
+      expect(screen.getByText('No current issues')).toBeVisible();
+    },
+  );
 
   it('offers Show active findings recovery from an empty Resolved filter view', () => {
     mockState.patrolFindings = [

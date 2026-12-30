@@ -68,7 +68,15 @@ test('live repository stable specs partition exhaustively and balance across 2, 
       assert.equal(resolved.totalShards, totalShards);
       assert.ok(resolved.specCount > 0);
       loads.push(resolved.estimatedSeconds);
-      for (const arg of resolved.args) {
+      const specArgs = resolved.args.filter((arg) => !arg.startsWith('--workers='));
+      if (totalShards === 4 && (i === 2 || i === 3)) {
+        assert.equal(resolved.workers, 2);
+        assert.ok(resolved.args.includes('--workers=2'), `expected --workers=2 on read-only parallel shard ${i}/4`);
+      } else {
+        assert.equal(resolved.workers, 1);
+        assert.equal(resolved.args.some((arg) => arg.startsWith('--workers=')), false);
+      }
+      for (const arg of specArgs) {
         assert.match(arg, /^tests\/.+\.spec\.ts$/);
         const rel = arg.slice('tests/'.length);
         assert.equal(seen.has(rel), false, `duplicate spec across shards: ${rel}`);
@@ -101,6 +109,7 @@ test('8-shard runs balance when all specs fit and fall back uniformly to native 
     specs: {
       ...liveWeights.specs,
       '83-product-trust-accessibility.spec.ts': 95,
+      'backup-availability.spec.ts': 95,
     },
   };
   const seen = new Set();
@@ -141,15 +150,72 @@ test('8-shard runs balance when all specs fit and fall back uniformly to native 
     {
       weightsData: {
         ...liveWeights,
+        readOnlyParallel: undefined,
         specs: {
           ...liveWeights.specs,
-          '83-product-trust-accessibility.spec.ts': 400,
+          '83-product-trust-accessibility.spec.ts': 600,
         },
       },
     },
   );
   assert.equal(oversized.weighted, false);
   assert.deepEqual(oversized.args, ['--shard=1/4']);
+});
+
+test('readOnlyParallel isolates audited specs, respects explicit worker flags, and excludes new unlisted specs', async () => {
+  const specs = ['ro-a.spec.ts', 'ro-b.spec.ts', 'mut-1.spec.ts', 'mut-2.spec.ts', 'new-unlisted.spec.ts'];
+  const weightsData = {
+    defaultSeconds: 15,
+    readOnlyParallel: {
+      totalShards: 2,
+      shard: 1,
+      workers: 2,
+      specs: ['ro-a.spec.ts', 'ro-b.spec.ts'],
+    },
+    specs: {
+      'ro-a.spec.ts': 60,
+      'ro-b.spec.ts': 40,
+      'mut-1.spec.ts': 25,
+      'mut-2.spec.ts': 20,
+    },
+  };
+  const { buckets, loads, shardWorkers } = partitionStableSpecs(specs, weightsData, 2);
+  assert.deepEqual(buckets[0], ['ro-a.spec.ts', 'ro-b.spec.ts']);
+  assert.deepEqual(buckets[1], ['mut-1.spec.ts', 'mut-2.spec.ts', 'new-unlisted.spec.ts']);
+  assert.deepEqual(shardWorkers, [2, 1]);
+  assert.deepEqual(loads, [50, 60]);
+
+  const multiSpecs = ['ro-a.spec.ts', 'ro-b.spec.ts', 'ro-c.spec.ts', 'mut-1.spec.ts', 'mut-2.spec.ts', 'new-unlisted.spec.ts'];
+  const multiWeights = {
+    defaultSeconds: 15,
+    fixedShardSeconds: { '2': 20 },
+    readOnlyParallel: {
+      totalShards: 4,
+      shards: [2, 3],
+      workers: 2,
+      specs: ['ro-a.spec.ts', 'ro-b.spec.ts', 'ro-c.spec.ts'],
+    },
+    specs: {
+      'ro-a.spec.ts': 100,
+      'ro-b.spec.ts': 60,
+      'ro-c.spec.ts': 40,
+      'mut-1.spec.ts': 35,
+      'mut-2.spec.ts': 25,
+    },
+  };
+  const multi = partitionStableSpecs(multiSpecs, multiWeights, 4);
+  assert.deepEqual(multi.shardWorkers, [1, 2, 2, 1]);
+  assert.deepEqual([...multi.buckets[1], ...multi.buckets[2]].sort(), ['ro-a.spec.ts', 'ro-b.spec.ts', 'ro-c.spec.ts']);
+  assert.deepEqual([...multi.buckets[0], ...multi.buckets[3]].sort(), ['mut-1.spec.ts', 'mut-2.spec.ts', 'new-unlisted.spec.ts']);
+
+  const explicit = await resolveWeightedStableShardArgs(
+    ['--shard=2/4', '--workers=1'],
+    { PULSE_E2E_TIER: 'stable' },
+  );
+  assert.equal(explicit.weighted, true);
+  assert.equal(explicit.workers, 1);
+  assert.equal(explicit.args.filter((arg) => arg.startsWith('--workers=')).length, 1);
+  assert.ok(explicit.args.includes('--workers=1'));
 });
 
 test('non-stable tiers, opt-out env, and filtered invocations pass through unchanged', async () => {
@@ -235,6 +301,24 @@ test('weights file has valid positive numbers and covers all live stable specs',
     assert.ok(Number.isFinite(seconds) && seconds > 0, `invalid weight for ${spec}: ${seconds}`);
     assert.equal(liveStable.has(spec), true, `stale or non-stable spec in weights file: ${spec}`);
   }
+  if (weights.readOnlyParallel !== undefined) {
+    const cfg = weights.readOnlyParallel;
+    assert.equal(typeof cfg, 'object');
+    assert.ok(cfg !== null && !Array.isArray(cfg));
+    assert.ok(Number.isInteger(cfg.totalShards) && cfg.totalShards >= 2);
+    const configuredShards = Array.isArray(cfg.shards) ? cfg.shards : [cfg.shard];
+    assert.ok(configuredShards.length >= 1 && configuredShards.length < cfg.totalShards);
+    assert.equal(new Set(configuredShards).size, configuredShards.length);
+    for (const shard of configuredShards) {
+      assert.ok(Number.isInteger(shard) && shard >= 1 && shard <= cfg.totalShards);
+    }
+    assert.ok(Number.isInteger(cfg.workers) && cfg.workers >= 2);
+    assert.ok(Array.isArray(cfg.specs) && cfg.specs.length > 0);
+    for (const spec of cfg.specs) {
+      assert.equal(liveStable.has(spec), true, `readOnlyParallel spec is not a live stable spec: ${spec}`);
+      assert.equal(spec in weights.specs, true, `readOnlyParallel spec missing from weights.specs: ${spec}`);
+    }
+  }
 });
 
 test('run-playwright.mjs applies weighted stable sharding end-to-end and passes untiered invocations through', async (t) => {
@@ -260,16 +344,29 @@ fs.writeFileSync(${JSON.stringify(recordFile)}, JSON.stringify(process.argv.slic
     PULSE_E2E_USE_HOT_DEV: 'false',
   };
 
-  const stableRun = await execute(
+  const parallelRun = await execute(
     process.execPath,
     ['./scripts/run-playwright.mjs', '--shard=2/4'],
     { cwd: integrationRoot, env: { ...baseEnv, PULSE_E2E_TIER: 'stable' }, timeout: 10000 },
   );
-  assert.match(stableRun.stdout, /\[integration\] stable shard 2\/4: \d+ weighted specs \(est \d+\.\ds\)/);
+  assert.match(parallelRun.stdout, /\[integration\] stable shard 2\/4: \d+ weighted specs, 2 workers \(est \d+\.\ds\)/);
+  const parallelArgs = JSON.parse(await fs.readFile(recordFile, 'utf8'));
+  assert.equal(parallelArgs[0], 'playwright');
+  assert.equal(parallelArgs[1], 'test');
+  assert.equal(parallelArgs[2], '--workers=2');
+  assert.ok(parallelArgs.slice(3).every((arg) => /^tests\/.+\.spec\.ts$/.test(arg)));
+
+  const stableRun = await execute(
+    process.execPath,
+    ['./scripts/run-playwright.mjs', '--shard=1/4'],
+    { cwd: integrationRoot, env: { ...baseEnv, PULSE_E2E_TIER: 'stable' }, timeout: 10000 },
+  );
+  assert.match(stableRun.stdout, /\[integration\] stable shard 1\/4: \d+ weighted specs \(est \d+\.\ds\)/);
   const stableArgs = JSON.parse(await fs.readFile(recordFile, 'utf8'));
   assert.equal(stableArgs[0], 'playwright');
   assert.equal(stableArgs[1], 'test');
-  assert.equal(stableArgs.includes('--shard=2/4'), false);
+  assert.equal(stableArgs.includes('--shard=1/4'), false);
+  assert.equal(stableArgs.some((arg) => arg.startsWith('--workers=')), false);
   assert.ok(stableArgs.slice(2).every((arg) => /^tests\/.+\.spec\.ts$/.test(arg)));
 
   await execute(

@@ -354,6 +354,13 @@ class CompileSelectionTest(unittest.TestCase):
             + self.raw(b"frontend-modern/src/App.tsx")
             + self.raw(b"frontend-modern/browser-verification/abc.json", b"A", b"000000")
             + self.raw(b"scripts/tests/test_api_reference_routes.py")
+            + self.raw(b"install.sh")
+            + self.raw(b"scripts/install.sh")
+            + self.raw(b"scripts/install.ps1")
+            + self.raw(b"scripts/pulse-auto-update.sh")
+            + self.raw(b"scripts/installtests/agent_nas_teardown.py")
+            + self.raw(b"scripts/installtests/windows_agent_lifecycle.ps1")
+            + self.raw(b"scripts/release_control/canonical_completion_guard_test.py")
         )
         tree = (
             b"go.mod\0internal/api/alerting/notifications.go\0"
@@ -361,6 +368,11 @@ class CompileSelectionTest(unittest.TestCase):
             b"docs/API.md\0frontend-modern/src/App.tsx\0"
             b"frontend-modern/browser-verification/abc.json\0"
             b"scripts/tests/test_api_reference_routes.py\0"
+            b"install.sh\0scripts/install.sh\0scripts/install.ps1\0"
+            b"scripts/pulse-auto-update.sh\0"
+            b"scripts/installtests/agent_nas_teardown.py\0"
+            b"scripts/installtests/windows_agent_lifecycle.ps1\0"
+            b"scripts/release_control/canonical_completion_guard_test.py\0"
         )
         self.assertEqual(
             SELECTION.classify_changed_packages(raw, tree),
@@ -368,9 +380,11 @@ class CompileSelectionTest(unittest.TestCase):
         )
         # Non-narrowable control, manifest, embed, C/asm, or deleted Go files fail closed.
         for bad_path in (
-            b"go.mod", b"go.sum", b"internal/api/embed.json", b"install.sh",
+            b"go.mod", b"go.sum", b"internal/api/embed.json", b"scripts/unknown.sh",
             b"scripts/compile-go-tests.sh", b".github/workflows/build-and-test.yml",
             b"frontend-modern/src/helper.c",
+            b"scripts/release_control/canonical_completion_guard.py",
+            b"scripts/installtests/windowsupdatepacket/embed.txt",
         ):
             with self.subTest(bad_path=bad_path):
                 bad_raw = self.raw(b"internal/api/alerting/notifications.go") + self.raw(bad_path)
@@ -382,6 +396,21 @@ class CompileSelectionTest(unittest.TestCase):
         # Pure non-Go diff (no Go packages) fails closed.
         doc_raw = self.raw(b"docs/API.md")
         self.assertIsNone(SELECTION.classify_changed_packages(doc_raw, b"go.mod\0docs/API.md\0"))
+
+    def test_safe_non_go_paths_are_not_embedded_by_any_go_source(self):
+        embed_re = re.compile(r"^\s*//go:embed\s+(.+)$", re.MULTILINE)
+        for go_file in ROOT.rglob("*.go"):
+            if any(part in ("vendor", "node_modules", ".git") for part in go_file.parts):
+                continue
+            text = go_file.read_text(errors="ignore")
+            for match in embed_re.finditer(text):
+                for token in match.group(1).split():
+                    target = token.removeprefix("all:").strip('"')
+                    rel = (go_file.parent / target).relative_to(ROOT).as_posix().encode()
+                    self.assertFalse(
+                        SELECTION._is_safe_non_go_path(rel),
+                        f"{go_file.relative_to(ROOT)} embeds {rel.decode()} which is allowlisted as safe non-Go",
+                    )
 
     def test_affected_packages_from_graph_computes_exact_prod_and_test_closure(self):
         root = Path.cwd().resolve()

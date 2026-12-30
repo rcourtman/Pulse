@@ -4,6 +4,7 @@ import {
   Suspense,
   Switch,
   createEffect,
+  createMemo,
   createSignal,
   lazy,
   onCleanup,
@@ -11,6 +12,7 @@ import {
 import { useNavigate } from '@solidjs/router';
 import CheckCircleIcon from 'lucide-solid/icons/check-circle';
 import XIcon from 'lucide-solid/icons/x';
+import { requiresSettingsAccess } from '@/utils/settingsRoutes';
 import { updateStore } from '@/stores/updates';
 import { UpdatesAPI } from '@/api/updates';
 import { reserveLowPriorityNoticeSession, STORAGE_KEYS } from '@/utils/localStorage';
@@ -30,6 +32,11 @@ export const LazyWhatsNewContent = lazy(() =>
     default: WhatsNewContent,
   })),
 );
+import {
+  introductionPending,
+  markFeaturesAnnounced,
+  newFeaturesIn,
+} from '@/stores/featureIntroductions';
 import { logger } from '@/utils/logger';
 
 type WhatsNewLoadState = 'idle' | 'loading' | 'ready' | 'empty' | 'error';
@@ -57,18 +64,10 @@ const readLastSeenVersion = (): string | null => {
   }
 };
 
-const markVersionSeen = (version: string) => {
-  try {
-    localStorage.setItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN, version);
-  } catch {
-    // Private mode / storage disabled: the dialog simply won't persist state.
-  }
-};
-
 /**
  * Post-update "What's New" notice and on-demand release dialog. A compact
  * non-blocking notice appears once after the running version changes (when
- * `allowAutoNotice` is enabled) and only when that release has user-facing
+ * `hasSettingsAccess` is enabled) and only when that release has user-facing
  * notes. The detailed dialog opens only after an explicit action from the
  * notice, the footer version, or Settings -> Updates.
  *
@@ -77,7 +76,7 @@ const markVersionSeen = (version: string) => {
  * the Settings payload preview always shows the exact current contract.
  */
 export function WhatsNewCard(
-  props: { allowAutoNotice?: boolean; onNavigate?: (route: string) => void } = {},
+  props: { hasSettingsAccess?: boolean; onNavigate?: (route: string) => void } = {},
 ) {
   let routerNavigate: ((to: string) => void) | null = null;
   try {
@@ -90,8 +89,31 @@ export function WhatsNewCard(
   const [dialogVisible, setDialogVisible] = createSignal(false);
   const [version, setVersion] = createSignal('');
   const [releaseDate, setReleaseDate] = createSignal<string | undefined>();
-  const [content, setContent] = createSignal<ReleaseContent | null>(null);
+  const [notesContent, setContent] = createSignal<ReleaseContent | null>(null);
   const [loadState, setLoadState] = createSignal<WhatsNewLoadState>('idle');
+  const canOpen = (route: string) =>
+    props.hasSettingsAccess !== false || !requiresSettingsAccess(route);
+  const pagesFor = (release: string) =>
+    newFeaturesIn(release).filter(({ route }) => canOpen(route));
+  const content = createMemo(() => {
+    const notes = notesContent();
+    if (!notes || props.hasSettingsAccess !== false) return notes;
+    return {
+      ...notes,
+      visuals: notes.visuals.map((visual) =>
+        visual.route && !canOpen(visual.route) ? { ...visual, route: undefined } : visual,
+      ),
+    };
+  });
+
+  const markVersionSeen = (seenVersion: string) => {
+    markFeaturesAnnounced(seenVersion, pagesFor(seenVersion));
+    try {
+      localStorage.setItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN, seenVersion);
+    } catch {
+      // Private mode / storage disabled: the dialog simply won't persist state.
+    }
+  };
   let checked = false;
   let requestSequence = 0;
   let triggerElement: HTMLElement | null = null;
@@ -105,11 +127,7 @@ export function WhatsNewCard(
     return normalized || null;
   };
 
-  const fetchNotes = async (
-    currentVersion: string,
-    mode: 'auto' | 'manual',
-    noticeSlotReserved = false,
-  ) => {
+  const fetchNotes = async (currentVersion: string, mode: 'auto' | 'manual') => {
     const seq = ++requestSequence;
     if (mode === 'manual') {
       setLoadState('loading');
@@ -144,7 +162,7 @@ export function WhatsNewCard(
       // The compact notice is the only automatic release UI. Record the
       // version immediately so reloads cannot turn it into a recurring prompt.
       markVersionSeen(currentVersion);
-      if (mode === 'auto' && noticeSlotReserved) {
+      if (mode === 'auto') {
         setNoticeVisible(true);
       }
     } catch (error) {
@@ -192,7 +210,7 @@ export function WhatsNewCard(
   });
 
   createEffect(() => {
-    if (props.allowAutoNotice === false) return;
+    if (props.hasSettingsAccess === false) return;
     const info = updateStore.versionInfo();
     if (!info || checked) return;
     checked = true;
@@ -211,9 +229,20 @@ export function WhatsNewCard(
       return;
     }
 
-    const noticeSlotReserved = reserveLowPriorityNoticeSession('release-update');
-    void fetchNotes(currentVersion, 'auto', noticeSlotReserved);
+    // One notice per session. Where another holds it, this one waits for the
+    // next session, so the version stays unseen until its notice was shown.
+    if (!reserveLowPriorityNoticeSession('release-update')) return;
+    void fetchNotes(currentVersion, 'auto');
   });
+
+  /** New pages this browser has not been introduced to, as "A, B and C". */
+  const newPageNames = () => {
+    const names = pagesFor(version())
+      .filter((feature) => introductionPending(feature.id))
+      .map((feature) => feature.name);
+    const last = names.pop();
+    return names.length > 0 ? `${names.join(', ')} and ${last}` : last;
+  };
 
   const dismissNotice = () => {
     setNoticeVisible(false);
@@ -271,6 +300,9 @@ export function WhatsNewCard(
             class="shadow-xl"
           >
             <span class="font-semibold">Pulse updated to v{version()}</span>
+            <Show when={newPageNames()}>
+              {(names) => <span class="block text-muted">New: {names()}.</span>}
+            </Show>
           </InlineNotice>
         </aside>
       </Show>
@@ -357,6 +389,7 @@ export function WhatsNewCard(
                     <Suspense>
                       <LazyWhatsNewContent
                         content={releaseContent()}
+                        newFeatures={pagesFor(version())}
                         onNavigate={navigateToFeature}
                       />
                     </Suspense>

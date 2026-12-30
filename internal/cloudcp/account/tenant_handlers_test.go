@@ -778,7 +778,7 @@ func TestWorkspaceWritesRespectRuntimeLifecycle(t *testing.T) {
 				if method == http.MethodDelete {
 					HandleDeleteTenant(reg, nil)(res, req)
 				} else {
-					HandleUpdateTenant(reg)(res, req)
+					HandleUpdateTenantWithPolicy(reg, TenantMutationPolicy{})(res, req)
 				}
 				if res.Code != http.StatusInternalServerError || res.Body.String() != "internal error\n" {
 					t.Fatalf("lifecycle failure response = %d %q", res.Code, res.Body.String())
@@ -848,7 +848,7 @@ func TestWorkspacePatchPreservesWithdrawalDuringBodyRead(t *testing.T) {
 				}
 			}}
 			res := httptest.NewRecorder()
-			HandleUpdateTenant(reg, tenantBillingFunc(func(context.Context, *registry.Tenant, bool) error { return nil }))(res, req)
+			HandleUpdateTenantWithPolicy(reg, TenantMutationPolicy{}, tenantBillingFunc(func(context.Context, *registry.Tenant, bool) error { return nil }))(res, req)
 			if res.Code != tc.status {
 				t.Fatalf("PATCH = %d %s, want %d", res.Code, res.Body.String(), tc.status)
 			}
@@ -930,7 +930,7 @@ func TestWorkspacePatchDoesNotHoldRuntimeWhileReadingBody(t *testing.T) {
 				}
 			}}
 			res := httptest.NewRecorder()
-			HandleUpdateTenant(reg, tenantBillingFunc(func(context.Context, *registry.Tenant, bool) error { return nil }))(res, req)
+			HandleUpdateTenantWithPolicy(reg, TenantMutationPolicy{}, tenantBillingFunc(func(context.Context, *registry.Tenant, bool) error { return nil }))(res, req)
 			want := http.StatusConflict
 			if action == "move_account" {
 				want = http.StatusNotFound
@@ -972,7 +972,7 @@ func TestWorkspacePatchStateAndResumePolicy(t *testing.T) {
 				req.SetPathValue("account_id", tenant.AccountID)
 				req.SetPathValue("tenant_id", tenant.ID)
 				res := httptest.NewRecorder()
-				HandleUpdateTenant(reg, tenantBillingFunc(func(context.Context, *registry.Tenant, bool) error { return nil }))(res, req)
+				HandleUpdateTenantWithPolicy(reg, TenantMutationPolicy{}, tenantBillingFunc(func(context.Context, *registry.Tenant, bool) error { return nil }))(res, req)
 				allowed := initial == registry.TenantStateActive || initial == registry.TenantStateSuspended
 				want := http.StatusConflict
 				if allowed {
@@ -1022,7 +1022,7 @@ func TestWorkspacePatchStateAndResumePolicy(t *testing.T) {
 			req.SetPathValue("account_id", tenant.AccountID)
 			req.SetPathValue("tenant_id", tenant.ID)
 			res := httptest.NewRecorder()
-			HandleUpdateTenant(reg, tenantBillingFunc(func(context.Context, *registry.Tenant, bool) error { return nil }))(res, req)
+			HandleUpdateTenantWithPolicy(reg, TenantMutationPolicy{}, tenantBillingFunc(func(context.Context, *registry.Tenant, bool) error { return nil }))(res, req)
 			allowed := stored == "active" || stored == "trial" || stored == "past_due" || stored == "grace"
 			want := http.StatusConflict
 			if allowed {
@@ -1203,7 +1203,7 @@ func TestWorkspaceResumeFailureKeepsHoldAndDoesNotReportSuccess(t *testing.T) {
 			req.SetPathValue("account_id", tenant.AccountID)
 			req.SetPathValue("tenant_id", tenant.ID)
 			res := httptest.NewRecorder()
-			HandleUpdateTenant(reg, reconciler)(res, req)
+			HandleUpdateTenantWithPolicy(reg, TenantMutationPolicy{}, reconciler)(res, req)
 			if res.Code != http.StatusServiceUnavailable {
 				t.Fatalf("false resume success: %d %s", res.Code, res.Body.String())
 			}
@@ -1283,7 +1283,7 @@ func TestWorkspacePatchPreservesFailureAuditReasons(t *testing.T) {
 			log.Logger = zerolog.New(&output)
 			defer func() { log.Logger = old }()
 			res := httptest.NewRecorder()
-			HandleUpdateTenant(reg)(res, req)
+			HandleUpdateTenantWithPolicy(reg, TenantMutationPolicy{})(res, req)
 			if res.Code != tc.status {
 				t.Fatalf("status %d, want %d", res.Code, tc.status)
 			}

@@ -459,7 +459,7 @@ class E2EImageWorkflowTest(unittest.TestCase):
         geometry_start = consumer.index("- name: Validate native settings scroll geometry\n")
         geometry_end = consumer.index("\n      - name:", geometry_start)
         geometry = consumer[geometry_start:geometry_end]
-        self.assertIn("if: matrix.shard == 1\n", geometry)
+        self.assertIn("if: matrix.shard == 4\n", geometry)
         self.assertIn("working-directory: tests/integration\n", geometry)
         self.assertIn("run: node --test scripts/settings-scroll-audit.test.mjs\n", geometry)
         self.assertNotIn("continue-on-error", geometry)
@@ -500,7 +500,7 @@ class E2EImageWorkflowTest(unittest.TestCase):
             ("PULSE_E2E_MANIFEST_SHA256: ${{ needs.test-images.outputs.manifest-sha256 }}", "PULSE_E2E_MANIFEST_SHA256: unchecked"),
             ("      - test-images\n", ""),
             ("path: ~/.cache/pulse-browser-os-packages\n", "path: ${{ runner.temp }}/pulse-e2e-images\n"),
-            ("if: matrix.shard == 1\n", "if: matrix.shard == 2\n"),
+            ("if: matrix.shard == 4\n", "if: matrix.shard == 1\n"),
             ("run: node --test scripts/settings-scroll-audit.test.mjs\n",
              "run: node --test scripts/settings-scroll-audit.test.mjs || true\n"),
         ):

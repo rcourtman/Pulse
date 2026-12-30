@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "0ba6e40081bc7dfda5a340a13c20998e864242cc",
+  "verified_at": "2026-12-27T23:24:40Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/GeneralSettingsPanel.tsx",
+    "frontend-modern/src/components/Settings/SecurityOverviewPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/GeneralSettingsPanel.tsx": "593f116c52fac76fe19273029c3f94c85feb1016074b39a6342225415301d954",
+    "frontend-modern/src/components/Settings/SecurityOverviewPanel.tsx": "152bd142446c5b4aff0498f62365509c532d5da3ee16a16b2d1c00e8c4452c0e"
+  },
+  "routes": [
+    "/settings/system-general",
+    "/settings/system-network",
+    "/settings/system-recovery",
+    "/settings/security-overview",
+    "/settings/security-data-handling",
+    "/settings/support/diagnostics",
+    "/settings/support/logs",
+    "/settings/security-api",
+    "/settings/pulse-intelligence/provider"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Pulse built from this branch joined with main, signed in as admin with mock data",
+    "Help closed and open",
+    "General and Security Overview in the dark and light themes",
+    "No page errors and no sideways page scroll"
+  ],
+  "interactions": [
+    "Opened every question mark on each page on both widths, and checked that its window stays on the screen",
+    "Read the usage data line, with what is sent and the off switch, without opening anything",
+    "Read each check on the Security Overview list"
+  ]
+}

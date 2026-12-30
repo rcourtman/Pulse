@@ -40,9 +40,10 @@ jobs:
       help_only: ${{ (steps.help-scope.outputs.selected == 'true' || steps.docs-help.outputs.selected == 'true') && 'true' || 'false' }}
       code: ${{ steps.help-scope.outputs.selected == 'true' && 'false' || steps.filter.outputs.code }}
       component_only: ${{ steps.component.outputs.only }}
+      backend_only: ${{ steps.backend-only.outputs.only == 'true' && 'true' || 'false' }}
       # Both matrices use one allocation. An unavailable output keeps the
       # complete two-rest/five-API layout in both consumers.
-      rest_shards: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && steps.filter.outputs.code == 'true' && steps.component.outputs.only != 'true' && '3' || '2' }}
+      rest_shards: ${{ ((github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.filter.outputs.code == 'true' && steps.component.outputs.only != 'true' && '4' || '2' }}
       frontend_deps: ${{ steps.filter.outputs.frontend_deps }}
       go_compile: ${{ steps.filter.outputs.go_compile }}
       triage_helper: ${{ steps.filter.outputs.triage_helper }}
@@ -226,6 +227,16 @@ jobs:
           TESTED_SHA: ${{ github.sha }}
         run: |
           only=$(python3 scripts/ci_component_only.py --base "$BASE_SHA" --head "$TESTED_SHA")
+          echo "only=$only" >> "$GITHUB_OUTPUT"
+
+      - name: Identify backend-only pull requests
+        id: backend-only
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && steps.filter.outputs.code == 'true' && steps.filter.outputs.go_compile == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          TESTED_SHA: ${{ github.sha }}
+        run: |
+          only=$(python3 scripts/ci_backend_only.py --base "$BASE_SHA" --head "$TESTED_SHA")
           echo "only=$only" >> "$GITHUB_OUTPUT"
 
       - name: Validate backend worker contracts before compilation
@@ -612,6 +623,7 @@ jobs:
           restore-keys: |
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-
 
       - name: Verify backend with real frontend embed
         run: |
@@ -629,7 +641,12 @@ jobs:
       # #2785: confined manager doubles cannot establish native recovery.
       # Reuse this job's real embed/cache on a fresh hosted VM, not a release,
       # customer LXC, privileged worker or new maintainer dispatcher.
+      # Classified component-only main PRs have go_compile == false and zero
+      # Go or installer/script changes; real-embed go build/vet above still
+      # runs on every code change, while main, release, backend, and mixed
+      # runs keep both Go runtime checks unconditional.
       - name: Check current-source unattended recovery on native systemd
+        if: needs.changes.outputs.component_only != 'true'
         env:
           EXPECTED_SOURCE_SHA: ${{ github.sha }}
         run: |
@@ -647,7 +664,7 @@ jobs:
               --receipt "$RUNNER_TEMP/pulse-native-updater.json"
 
       - name: Retain bounded native updater receipt
-        if: always()
+        if: always() && needs.changes.outputs.component_only != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-updater-${{ github.run_id }}-${{ github.run_attempt }}
@@ -659,6 +676,7 @@ jobs:
       # lifecycle callback. This owns only disposable loopback endpoints/data:
       # saved policy must reach ordinary alerts and survive a real restart.
       - name: Check ordinary notification policy and restart
+        if: needs.changes.outputs.component_only != 'true'
         timeout-minutes: 3
         run: >-
           python3 scripts/check_notification_runtime.py
@@ -667,7 +685,7 @@ jobs:
           --receipt "$RUNNER_TEMP/pulse-notification-runtime.json"
 
       - name: Retain bounded notification runtime receipt
-        if: always()
+        if: always() && needs.changes.outputs.component_only != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notification-runtime-${{ github.run_id }}-${{ github.run_attempt }}
@@ -682,7 +700,7 @@ jobs:
     # alongside the build, so the 1,250+ file unit suite finishes before or
     # alongside the separate native proof without requesting four+ workers.
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.backend_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -841,14 +859,17 @@ jobs:
         env:
           CHANGE_RESULT: ${{ needs.changes.result }}
           CODE_CHANGED: ${{ needs.changes.outputs.code }}
+          BACKEND_ONLY: ${{ needs.changes.outputs.backend_only }}
           BUILD_RESULT: ${{ needs.frontend-build.result }}
           CHECKS_RESULT: ${{ needs.frontend-checks.result }}
           UNIT_RESULT: ${{ needs.frontend-unit.result }}
         run: |
-          case "$CHANGE_RESULT:$CODE_CHANGED:$BUILD_RESULT:$CHECKS_RESULT:$UNIT_RESULT" in
-            success:true:success:success:success)
+          case "$CHANGE_RESULT:$CODE_CHANGED:$BACKEND_ONLY:$BUILD_RESULT:$CHECKS_RESULT:$UNIT_RESULT" in
+            success:true:false:success:success:success)
               echo "Frontend build, complete audit, runtime and the unit suite passed." ;;
-            success:false:skipped:skipped:skipped)
+            success:true:true:success:success:skipped)
+              echo "Frontend build, complete audit and backend runtime passed; Vitest unit shards were skipped for this classified backend-only pull request." ;;
+            success:false:false:skipped:skipped:skipped)
               echo "Application runtime checks are not applicable to this classified change; no frontend tests ran in the runtime jobs." ;;
             *)
               echo "::error::Frontend proof is incomplete or failed. Inspect changed-area classification, build/audit/runtime and unit suite."
@@ -897,7 +918,9 @@ jobs:
         with:
           path: ${{ steps.go-build-cache.outputs.path }}
           key: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
-          restore-keys: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+          restore-keys: |
+            backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-
 
       - name: Provide frontend test embed stub
         run: bash scripts/ensure_test_assets.sh
@@ -992,7 +1015,9 @@ jobs:
         with:
           path: ${{ steps.go-build-cache.outputs.path }}
           key: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
-          restore-keys: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+          restore-keys: |
+            backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-
 
       - name: Provide frontend embed stub
         if: needs.changes.outputs.code == 'true'
@@ -1034,8 +1059,8 @@ jobs:
           # These controls travel with main's copied patch controls too; no
           # test-name allowlist or unrelated stable source is required.
           python3 scripts/release_control/run_go_package_slice_test.py
-          if [[ "${REST_SHARDS:-2}" == 3 ]]; then
-            exec python3 scripts/release_control/run_go_rest_shard.py --count 3 --from-source \
+          if [[ "${REST_SHARDS:-2}" == 4 ]]; then
+            exec python3 scripts/release_control/run_go_rest_shard.py --count 4 --from-source \
               --ordinary-command 'go test -race -timeout 50m $pkgs' \
               --index "$index" --output "$RUNNER_TEMP/backend-slices"
           fi
@@ -1067,7 +1092,7 @@ jobs:
   # time, and the `Backend tests (api)` job below keeps the required check
   # name by passing only when every shard passed.
   backend-api:
-    name: Backend tests (${{ needs.changes.outputs.rest_shards == '3' && matrix.index == 4 && 'rest-2' || format('api-{0}', matrix.index) }})
+    name: Backend tests (${{ needs.changes.outputs.rest_shards == '4' && matrix.index == 3 && 'rest-2' || needs.changes.outputs.rest_shards == '4' && matrix.index == 4 && 'rest-3' || format('api-{0}', matrix.index) }})
     needs: [changes, test-compile]
     # Run only for code-affecting changes. Non-runtime changes skip this matrix
     # and are verified directly by the required Backend tests (api) verdict job
@@ -1080,7 +1105,7 @@ jobs:
       # Leave hosted runners available for open PRs during post-merge validation.
       max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 3 || 5 }}
       matrix:
-        # Full PRs to main use four API workers and a third rest worker.
+        # Full main runs (PRs and pushes) use three API workers and two extra rest workers (4 rest total).
         # Other full runs use five API workers. Component PRs use one.
         index: ${{ fromJSON(needs.changes.outputs.component_only == 'true' && '[0]' || '[0, 1, 2, 3, 4]') }}
     env:
@@ -1134,7 +1159,9 @@ jobs:
         with:
           path: ${{ steps.go-build-cache.outputs.path }}
           key: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
-          restore-keys: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+          restore-keys: |
+            backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-
 
       - name: Provide frontend embed stub
         if: needs.changes.outputs.code == 'true'
@@ -1142,18 +1169,19 @@ jobs:
         # that forces every API shard to rebuild its heaviest package.
         run: bash scripts/ensure_test_assets.sh
 
-      - name: Go unit tests (shard rest-2)
-        if: needs.changes.outputs.rest_shards == '3' && matrix.index == 4
+      - name: Go unit tests (extra rest shard)
+        if: needs.changes.outputs.rest_shards == '4' && matrix.index >= 3
         env:
           PULSE_DATA_DIR: /tmp/pulse-test-data
           GOMAXPROCS: '2'
+          MATRIX_INDEX: ${{ matrix.index }}
         run: |
-          python3 scripts/release_control/run_go_rest_shard.py --count 3 --from-source \
+          python3 scripts/release_control/run_go_rest_shard.py --count 4 --from-source \
             --ordinary-command 'go test -race -timeout 50m $pkgs' \
-            --index 2 --output "$RUNNER_TEMP/backend-slices"
+            --index $((MATRIX_INDEX - 1)) --output "$RUNNER_TEMP/backend-slices"
 
       - name: Go unit tests (internal/api shard ${{ matrix.index }})
-        if: needs.changes.outputs.code == 'true' && !(needs.changes.outputs.rest_shards == '3' && matrix.index == 4)
+        if: needs.changes.outputs.code == 'true' && !(needs.changes.outputs.rest_shards == '4' && matrix.index >= 3)
         env:
           PULSE_DATA_DIR: /tmp/pulse-test-data
           API_SHARD_INDEX: ${{ matrix.index }}
@@ -1186,8 +1214,8 @@ jobs:
         # plain go test, and pipefail keeps a test or converter failure fatal.
         run: |
           set -euo pipefail
-          if [[ "${REST_SHARDS:-2}" == 3 ]]; then
-            API_SHARD_COUNT=4
+          if [[ "${REST_SHARDS:-2}" == 4 ]]; then
+            API_SHARD_COUNT=3
           fi
           mkdir -p "$RUNNER_TEMP"
           api_bin="$RUNNER_TEMP/internal-api-${API_SHARD_INDEX}.test"
@@ -1246,25 +1274,86 @@ jobs:
           # The non-.txt suffix keeps selection names out of timing refreshes.
           printf '%s\n' "$selected" > "$timings/api-${API_SHARD_INDEX}.selected"
           package=$(go list ./internal/api)
+          selected_count=$(printf '%s\n' "$selected" | wc -l | tr -d ' ')
           # Pipe the compiled binary into go tool test2json stdin mode rather
           # than running the binary as a child of test2json (cmd/test2json
-          # ignores SIGINT before execing a child).
-          (cd internal/api && "$api_bin" -test.paniconexit0 -test.v=test2json -test.timeout=50m "${filter[@]}") 2>&1 \
-            | go tool test2json -t -p "$package" \
-            | python3 .github/scripts/record-internal-api-test-seconds.py "$timings/api-${API_SHARD_INDEX}.txt" \
-                "$timings/api-${API_SHARD_INDEX}.selected" "$package"
+          # ignores SIGINT before execing a child). When a shard holds multiple
+          # tests, run two contiguous halves concurrently with isolated data and
+          # temp directories so a 4-vCPU runner executes the mostly-sequential
+          # internal/api suite in parallel without adding extra runners.
+          if [ "$selected_count" -lt 2 ]; then
+            (cd internal/api && "$api_bin" -test.paniconexit0 -test.v=test2json -test.timeout=50m "${filter[@]}") 2>&1 \
+              | go tool test2json -t -p "$package" \
+              | python3 .github/scripts/record-internal-api-test-seconds.py "$timings/api-${API_SHARD_INDEX}.txt" \
+                  "$timings/api-${API_SHARD_INDEX}.selected" "$package"
+          else
+            sub_dir="$RUNNER_TEMP/internal-api-sub-${API_SHARD_INDEX}"
+            rm -rf "$sub_dir"
+            mkdir -p "$sub_dir"
+            trap 'rm -f "$api_bin"; rm -rf "$sub_dir"' EXIT
+            run_sub() {
+              local sub_idx="$1"
+              local sub_selected sub_others sub_pattern sub_skip
+              local -a sub_filter
+              sub_selected=$(printf '%s\n' "$selected" | bash .github/scripts/select-internal-api-shard.sh \
+                .github/scripts/internal-api-test-seconds.txt 2 "$sub_idx")
+              if [ -z "$sub_selected" ]; then
+                echo "::error::internal/api shard ${API_SHARD_INDEX} sub-slice ${sub_idx} resolved to an empty test list"
+                return 1
+              fi
+              sub_others=$(printf '%s\n' "$tests" | grep -vxF -f <(printf '%s\n' "$sub_selected") || true)
+              sub_pattern="^($(printf '%s\n' "$sub_selected" | paste -sd '|' -))\$"
+              sub_filter=(-test.run "$sub_pattern")
+              if [ -n "$sub_others" ]; then
+                sub_skip="^($(printf '%s\n' "$sub_others" | paste -sd '|' -))\$"
+                if [ "${#sub_skip}" -lt "${#sub_pattern}" ]; then
+                  sub_pattern=$sub_skip
+                  sub_filter=(-test.skip "$sub_pattern")
+                fi
+              fi
+              if [ "${#sub_pattern}" -gt 120000 ]; then
+                echo "::error::internal/api sub-slice pattern is ${#sub_pattern} bytes"
+                return 1
+              fi
+              printf '%s\n' "$sub_selected" > "$sub_dir/sub${sub_idx}.selected"
+              mkdir -p "$sub_dir/data-${sub_idx}" "$sub_dir/tmp-${sub_idx}"
+              (cd internal/api && GOMAXPROCS=2 PULSE_DATA_DIR="$sub_dir/data-${sub_idx}" TMPDIR="$sub_dir/tmp-${sub_idx}" \
+                "$api_bin" -test.paniconexit0 -test.v=test2json -test.timeout=50m "${sub_filter[@]}") 2>&1 \
+                | go tool test2json -t -p "$package" \
+                | python3 .github/scripts/record-internal-api-test-seconds.py "$sub_dir/sub${sub_idx}.txt" \
+                    "$sub_dir/sub${sub_idx}.selected" "$package"
+            }
+            run_sub 0 > "$sub_dir/sub0.log" 2>&1 &
+            pid0=$!
+            run_sub 1 > "$sub_dir/sub1.log" 2>&1 &
+            pid1=$!
+            rc0=0
+            rc1=0
+            wait "$pid0" || rc0=$?
+            wait "$pid1" || rc1=$?
+            cat "$sub_dir/sub0.log"
+            cat "$sub_dir/sub1.log"
+            merge_rc=0
+            python3 .github/scripts/record-internal-api-test-seconds.py --merge \
+              "$timings/api-${API_SHARD_INDEX}.txt" \
+              "$timings/api-${API_SHARD_INDEX}.selected" \
+              "$sub_dir/sub0.txt" "$sub_dir/sub1.txt" || merge_rc=$?
+            if [ "$rc0" -ne 0 ] || [ "$rc1" -ne 0 ] || [ "$merge_rc" -ne 0 ]; then
+              exit 1
+            fi
+          fi
 
-      - name: Retain third rest partition coverage
-        if: always() && needs.changes.outputs.rest_shards == '3' && matrix.index == 4
+      - name: Retain extra rest partition coverage
+        if: always() && needs.changes.outputs.rest_shards == '4' && matrix.index >= 3
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: backend-slices-rest-2
+          name: backend-slices-${{ matrix.index == 3 && 'rest-2' || 'rest-3' }}
           path: ${{ runner.temp }}/backend-slices/
           if-no-files-found: warn
           retention-days: 7
 
       - name: Upload internal/api test timings
-        if: always() && needs.changes.outputs.code == 'true' && !(needs.changes.outputs.rest_shards == '3' && matrix.index == 4)
+        if: always() && needs.changes.outputs.code == 'true' && !(needs.changes.outputs.rest_shards == '4' && matrix.index >= 3)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: internal-api-test-seconds-${{ matrix.index }}
@@ -1488,6 +1577,7 @@ jobs:
           restore-keys: |
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-
 
       - name: Check idle proof guards
         run: python3 -m unittest discover -s internal/api/testdata -p test_chart_latency_proof.py -v
@@ -1595,7 +1685,10 @@ jobs:
 
   benchmarks:
     name: Benchmarks (shard ${{ matrix.shard }})
-    needs: changes
+    # Wait for the required backend test shards so three advisory benchmark
+    # runners neither compete with required shards nor spend capacity when
+    # backend compilation or tests fail.
+    needs: [changes, test-compile, backend, backend-api-verdict]
     # A change that no Go build can see has no benchmark to compare. It still
     # took three runners from the shared limit to say so.
     if: needs.changes.outputs.go_compile == 'true'
@@ -1603,9 +1696,9 @@ jobs:
     timeout-minutes: 35
     strategy:
       fail-fast: false
-      # Keep post-merge advisory work from taking three shared runners at
-      # once. Keep every shard and the full width for PR comparisons.
-      max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 1 || 3 }}
+      # A merged PR's comparisons can still compete with the next PR's tests.
+      # Keep two shards concurrent into main, one on main pushes, three elsewhere.
+      max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 1 || github.event_name == 'pull_request' && github.base_ref == 'main' && 2 || 3 }}
       matrix:
         shard: [0, 1, 2]
     env:
@@ -1615,14 +1708,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
 
       - name: Checkout pull request base for paired comparison
         if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: benchmark-base
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # The event base may predate the merge we actually benchmark.
+          [[ $(git rev-parse --verify HEAD) == "$GITHUB_SHA" ]]
+          [[ $(git rev-parse --verify HEAD^2) == "$PR_HEAD" ]]
+          git worktree add --detach benchmark-base HEAD^1
 
       - name: Set up Go
         id: go-setup
@@ -1651,6 +1748,7 @@ jobs:
           restore-keys: |
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ matrix.shard }}-
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-
 
       # Restored GOCACHE entries carry current mtimes, defeating Go's 5-day
       # trim sweep and letting the three shard caches grow past 1.6 GiB each

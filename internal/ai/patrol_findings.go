@@ -110,6 +110,9 @@ func (p *PatrolService) recordFindingWithInvestigation(f *Finding, investigate b
 		// That one can have become more serious.
 		if merged := p.findings.equivalentOpen(f); merged != nil {
 			p.noticeFinding(merged, merged)
+			if p.unifiedFindingCallback != nil {
+				p.unifiedFindingCallback(merged)
+			}
 		}
 		return false
 	}
@@ -221,10 +224,6 @@ func (p *PatrolService) RejectManualActionForRuntimeFinding(findingID string, ac
 		return patrolRuntimeFindingManualActionError(action)
 	}
 	return nil
-}
-
-func (p *PatrolService) setBlockedReason(reason string) {
-	p.setBlockedReasonWithCause(reason, "")
 }
 
 func (p *PatrolService) setBlockedReasonWithCause(reason string, cause PatrolFailureCause) {
@@ -707,6 +706,12 @@ func (a *patrolFindingCreatorAdapter) CreateFinding(input tools.PatrolFindingInp
 
 	// Record finding via PatrolService
 	isNew := a.patrol.recordFindingDuringPatrol(finding)
+	if a.patrol.findings.Get(id) == nil {
+		// Folded into an open finding: that one is what this run reported.
+		if merged := a.patrol.findings.equivalentOpen(finding); merged != nil {
+			id, finding = merged.ID, merged
+		}
+	}
 
 	// Track for run stats
 	a.trackCollectedFinding(finding)
@@ -1449,6 +1454,16 @@ func (a *patrolFindingCreatorAdapter) ResolveFinding(findingID, reason string) e
 		}
 	}
 
+	// Performance and capacity findings may clear when a reading is no longer
+	// there, but not while the current reading still shows the problem.
+	if CategorySupportsStaleAutoResolve(finding.Category) && a.patrol.hasDeterministicVerifierForKey(finding.Key) {
+		verifyCtx, verifyCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer verifyCancel()
+		if recovered, err := a.patrol.verifyFixDeterministically(verifyCtx, finding, finding.ResourceID, finding.ResourceType, finding.Key, findingID); err == nil && !recovered {
+			return fmt.Errorf("cannot resolve %s: the current reading still shows the problem. Assess it as present, or as uncertain if other evidence disagrees", findingID)
+		}
+	}
+
 	resolved := a.patrol.findings.Resolve(findingID, true)
 	if !resolved {
 		return fmt.Errorf("finding %s not found or already resolved", findingID)
@@ -1901,12 +1916,7 @@ type investigationStoreProvider interface {
 func recordedInvestigationSession(orchestrator InvestigationOrchestrator, f *Finding) (session *InvestigationSession, known bool) {
 	if provider, ok := orchestrator.(investigationStoreProvider); ok {
 		if store := provider.GetStore(); store != nil {
-			for _, recorded := range store.GetByFinding(f.ID) {
-				if recorded != nil && recorded.SessionID == f.InvestigationSessionID {
-					return recorded, true
-				}
-			}
-			return nil, true
+			return aicontracts.FindInvestigationSessionByFindingAndSessionID(store, f.ID, f.InvestigationSessionID), true
 		}
 	}
 	latest := orchestrator.GetInvestigationByFinding(f.ID)

@@ -11,7 +11,25 @@ const pending = [];
 const [errors, setErrors] = createSignal(0);
 notificationStore.error = () => setErrors(n => n + 1);
 AlertsAPI.getIncidentsForResource = () => new Promise((resolve, reject) => pending.push({resolve, reject}));
-window.finish = (i, status) => status === 'error' ? pending[i].reject(new Error('scripted read failure')) : pending[i].resolve(status === 'empty' ? [] : [{id:status, message:status, level:'warning', status:'open', openedAt:new Date().toISOString(), events:[]}]);
+window.finish = (i, status) => {
+  if (status === 'error') {
+    pending[i].reject(new Error('scripted read failure'));
+    return;
+  }
+  pending[i].resolve(status === 'empty' ? [] : [{
+    id: status,
+    alertIdentifier: 'host-cpu',
+    alertType: 'cpu',
+    resourceId: 'host',
+    resourceName: 'Host',
+    message: status,
+    level: 'warning',
+    status: 'open',
+    openedAt: new Date().toISOString(),
+    acknowledged: false,
+    events: [],
+  }]);
+};
 window.count = () => pending.length;
 function Panel() {
   const s = useAlertResourceIncidentsState();

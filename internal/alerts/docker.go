@@ -85,7 +85,7 @@ func (m *Manager) lookupDockerContainerOverrideNoLock(hostID, containerName, leg
 		}
 	}
 	if legacyResourceID != "" {
-		if override, ok := m.config.Overrides[legacyResourceID]; ok {
+		if override, ok := m.thresholdOverrideForResourceNoLock(legacyResourceID); ok {
 			return override, true
 		}
 	}
@@ -306,7 +306,7 @@ func (m *Manager) CheckDockerHost(host models.DockerHost) {
 		return
 	}
 	if disableAllDockerHosts {
-		m.forgetDockerHostContainerMetricRuns(host.ID, "all docker host alerts disabled")
+		m.resetDockerHostContainerRuns(host.ID, "all docker host alerts disabled", true)
 		return
 	}
 
@@ -469,6 +469,7 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 	m.mu.RUnlock()
 	if disableAllContainers || muted {
 		m.forgetDockerContainerMetricRuns(resourceID, "docker container alerts disabled", "cpu", "memory", "disk")
+		m.clearDockerContainerStateAlert(resourceID)
 		return
 	}
 
@@ -476,7 +477,6 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 	nodeName := strings.TrimSpace(host.Hostname)
 	instanceName := dockerInstanceName(host)
 	resourceType := "app-container"
-	containerTags := dockerLabelTags(container.Labels)
 
 	// Resolve the metric thresholds while the lock is held: the Docker defaults
 	// are fields of m.config, which UpdateConfig replaces, and the override
@@ -516,36 +516,26 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 			m.clearDockerContainerStateAlert(resourceID)
 		}
 
+		checkMetric := func(metric string, value float64, threshold *HysteresisThreshold, metadata map[string]interface{}) {
+			metadata["restartCount"] = container.RestartCount
+			metadata["metric"] = metric
+			spec, err := buildCanonicalMetricSpec(resourceID, containerName, unifiedresources.ResourceTypeAppContainer, metric, threshold)
+			if err != nil {
+				log.Warn().Err(err).Str("resourceID", resourceID).Str("container", containerName).Str("metric", metric).
+					Msg("Skipping invalid canonical docker container metric spec")
+				return
+			}
+			m.checkMetricWithCanonicalSpec(spec, containerName, nodeName, instanceName, resourceType, value, threshold, &metricOptions{Metadata: metadata})
+		}
+
 		if thresholds.CPU != nil {
 			cpuCapacityPercent := models.DockerContainerCPUCapacityPercent(container, host.CPUs)
-			cpuMetadata := map[string]interface{}{
-				"resourceType":       resourceType,
-				"hostId":             host.ID,
-				"hostName":           host.DisplayName,
-				"hostHostname":       host.Hostname,
-				"containerId":        container.ID,
-				"containerName":      containerName,
-				"image":              container.Image,
-				"state":              container.State,
-				"status":             container.Status,
-				"restartCount":       container.RestartCount,
-				"metric":             "cpu",
-				"cpuPercent":         cpuCapacityPercent,
-				"cpuCapacityPercent": cpuCapacityPercent,
-				"cpuRawPercent":      container.CPUPercent,
-				"cpuCapacityCores":   host.CPUs,
-				"tags":               containerTags,
-			}
-			spec, err := buildCanonicalMetricSpec(resourceID, containerName, unifiedresources.ResourceTypeAppContainer, "cpu", thresholds.CPU)
-			if err != nil {
-				log.Warn().
-					Err(err).
-					Str("resourceID", resourceID).
-					Str("container", containerName).
-					Msg("Skipping invalid canonical docker container CPU metric spec")
-			} else {
-				m.checkMetricWithCanonicalSpec(spec, containerName, nodeName, instanceName, resourceType, cpuCapacityPercent, thresholds.CPU, &metricOptions{Metadata: cpuMetadata})
-			}
+			cpuMetadata := dockerContainerAlertMetadata(host, container, containerName)
+			cpuMetadata["cpuPercent"] = cpuCapacityPercent
+			cpuMetadata["cpuCapacityPercent"] = cpuCapacityPercent
+			cpuMetadata["cpuRawPercent"] = container.CPUPercent
+			cpuMetadata["cpuCapacityCores"] = host.CPUs
+			checkMetric("cpu", cpuCapacityPercent, thresholds.CPU, cpuMetadata)
 		} else {
 			m.clearDockerContainerMetricAlerts(resourceID, "cpu")
 		}
@@ -556,81 +546,35 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 			// The open limit alert is about the same reading.
 			m.forgetDockerContainerMetricRuns(resourceID, "docker container memory limit alert open", "memory")
 		} else if thresholds.Memory != nil {
-			memMetadata := map[string]interface{}{
-				"resourceType":     resourceType,
-				"hostId":           host.ID,
-				"hostName":         host.DisplayName,
-				"hostHostname":     host.Hostname,
-				"containerId":      container.ID,
-				"containerName":    containerName,
-				"image":            container.Image,
-				"state":            container.State,
-				"status":           container.Status,
-				"restartCount":     container.RestartCount,
-				"metric":           "memory",
-				"memoryPercent":    container.MemoryPercent,
-				"memoryUsageBytes": container.MemoryUsage,
-				"tags":             containerTags,
-			}
+			memMetadata := dockerContainerAlertMetadata(host, container, containerName)
+			memMetadata["memoryPercent"] = container.MemoryPercent
+			memMetadata["memoryUsageBytes"] = container.MemoryUsage
 			if container.MemoryLimit > 0 {
 				memMetadata["memoryLimitBytes"] = container.MemoryLimit
 			}
-			spec, err := buildCanonicalMetricSpec(resourceID, containerName, unifiedresources.ResourceTypeAppContainer, "memory", thresholds.Memory)
-			if err != nil {
-				log.Warn().
-					Err(err).
-					Str("resourceID", resourceID).
-					Str("container", containerName).
-					Msg("Skipping invalid canonical docker container memory metric spec")
-			} else {
-				m.checkMetricWithCanonicalSpec(spec, containerName, nodeName, instanceName, resourceType, container.MemoryPercent, thresholds.Memory, &metricOptions{Metadata: memMetadata})
-			}
+			checkMetric("memory", container.MemoryPercent, thresholds.Memory, memMetadata)
 		} else {
 			m.clearDockerContainerMetricAlerts(resourceID, "memory")
 		}
 
-		if thresholds.Disk != nil {
-			totalBytes := container.RootFilesystemBytes
-			usedBytes := container.WritableLayerBytes
-			if totalBytes > 0 && usedBytes >= 0 {
-				diskPercent := (float64(usedBytes) / float64(totalBytes)) * 100
-				diskMetadata := map[string]interface{}{
-					"resourceType":        resourceType,
-					"hostId":              host.ID,
-					"hostName":            host.DisplayName,
-					"hostHostname":        host.Hostname,
-					"containerId":         container.ID,
-					"containerName":       containerName,
-					"image":               container.Image,
-					"state":               container.State,
-					"status":              container.Status,
-					"restartCount":        container.RestartCount,
-					"metric":              "disk",
-					"diskPercent":         diskPercent,
-					"writableLayerBytes":  usedBytes,
-					"rootFilesystemBytes": totalBytes,
-					"mountCount":          len(container.Mounts),
-					"tags":                containerTags,
-				}
-				if container.BlockIO != nil {
-					diskMetadata["blockIoReadBytes"] = container.BlockIO.ReadBytes
-					diskMetadata["blockIoWriteBytes"] = container.BlockIO.WriteBytes
-				}
-				spec, err := buildCanonicalMetricSpec(resourceID, containerName, unifiedresources.ResourceTypeAppContainer, "disk", thresholds.Disk)
-				if err != nil {
-					log.Warn().
-						Err(err).
-						Str("resourceID", resourceID).
-						Str("container", containerName).
-						Msg("Skipping invalid canonical docker container disk metric spec")
-				} else {
-					m.checkMetricWithCanonicalSpec(spec, containerName, nodeName, instanceName, resourceType, diskPercent, thresholds.Disk, &metricOptions{Metadata: diskMetadata})
-				}
-			} else {
-				m.clearDockerContainerMetricAlerts(resourceID, "disk")
-			}
-		} else {
+		if !liveHysteresisThreshold(thresholds.Disk) {
 			m.clearDockerContainerMetricAlerts(resourceID, "disk")
+		} else if container.RootFilesystemBytes > 0 && container.WritableLayerBytes >= 0 {
+			diskPercent := (float64(container.WritableLayerBytes) / float64(container.RootFilesystemBytes)) * 100
+			diskMetadata := dockerContainerAlertMetadata(host, container, containerName)
+			diskMetadata["diskPercent"] = diskPercent
+			diskMetadata["writableLayerBytes"] = container.WritableLayerBytes
+			diskMetadata["rootFilesystemBytes"] = container.RootFilesystemBytes
+			diskMetadata["mountCount"] = len(container.Mounts)
+			if container.BlockIO != nil {
+				diskMetadata["blockIoReadBytes"] = container.BlockIO.ReadBytes
+				diskMetadata["blockIoWriteBytes"] = container.BlockIO.WriteBytes
+			}
+			checkMetric("disk", diskPercent, thresholds.Disk, diskMetadata)
+		} else {
+			// Missing filesystem size telemetry is not recovery evidence: preserve
+			// any open disk alert while interrupting pending activation/recovery runs.
+			m.interruptMetricRunIDs(resourceID, canonicalMetricSpecID(resourceID, "disk"), canonicalMetricStateID(resourceID, "disk"))
 		}
 	}
 
@@ -647,7 +591,7 @@ func (m *Manager) evaluateDockerService(host models.DockerHost, service models.D
 	disableAllServices, _ := m.alertPolicyTypeSwitchesNoLock("docker-service")
 	warnPct := m.config.DockerDefaults.ServiceWarnGapPct
 	critPct := m.config.DockerDefaults.ServiceCritGapPct
-	overrideConfig, hasOverride := m.config.Overrides[resourceID]
+	overrideConfig, hasOverride := m.thresholdOverrideForResourceNoLock(resourceID)
 	m.mu.RUnlock()
 
 	if disableAllServices {
@@ -887,6 +831,10 @@ func (m *Manager) HandleDockerHostRemoved(host models.DockerHost) {
 // every container on one Docker host, without opening or resolving anything.
 // The first report after the gap starts a fresh run.
 func (m *Manager) interruptDockerHostContainerUsageMetricRuns(hostID string) {
+	m.resetDockerHostContainerRuns(hostID, "docker host telemetry expired", false)
+}
+
+func (m *Manager) resetDockerHostContainerRuns(hostID, saveReason string, forget bool) {
 	hostID = strings.TrimSpace(hostID)
 	if hostID == "" {
 		return
@@ -908,15 +856,25 @@ func (m *Manager) interruptDockerHostContainerUsageMetricRuns(hostID string) {
 			containers[pending.ResourceID] = struct{}{}
 		}
 	}
+	now := m.policyNow()
 	changed := false
 	for container := range containers {
 		for _, metric := range metrics {
-			changed = m.interruptMetricRunNoLock(container, canonicalMetricSpecID(container, metric), canonicalMetricStateID(container, metric)) || changed
+			specID := canonicalMetricSpecID(container, metric)
+			stateID := canonicalMetricStateID(container, metric)
+			if forget {
+				changed = m.forgetSpecNoLock(container, specID, stateID, now) || changed
+			} else {
+				changed = m.interruptMetricRunNoLock(container, specID, stateID) || changed
+			}
+		}
+		if forget {
+			changed = m.forgetSpecNoLock(container, canonicalDiscreteStateSpecID(container, "runtime-state"), canonicalDiscreteStateStateID(container, "runtime-state"), now) || changed
 		}
 	}
 	m.mu.Unlock()
 	if changed {
-		m.saveActiveAlertsAsync("docker host telemetry expired")
+		m.saveActiveAlertsAsync(saveReason)
 	}
 }
 
@@ -1076,13 +1034,42 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 }
 
 func (m *Manager) lookupDockerHostOverrideNoLock(hostID, resourceID string) (ThresholdConfig, bool) {
-	if hostID != "" {
-		if override, exists := m.config.Overrides[hostID]; exists {
+	// Prefer the Docker-host-scoped key ("docker:<hostID>") so a machine
+	// override stored under the shared bare host ID never shadows or silences
+	// the Docker runtime (#7546).
+	resourceID = strings.TrimSpace(resourceID)
+	hostID = strings.TrimSpace(hostID)
+	if strings.HasPrefix(hostID, "docker:") {
+		hostID = strings.TrimSpace(strings.TrimPrefix(hostID, "docker:"))
+	}
+	if hostID == "" && resourceID != "" {
+		if strings.HasPrefix(resourceID, "docker:") {
+			hostID = strings.TrimSpace(strings.TrimPrefix(resourceID, "docker:"))
+		} else {
+			hostID = resourceID
+		}
+	}
+	if resourceID != "" && resourceID != hostID {
+		if override, exists := m.config.Overrides[resourceID]; exists {
 			return override, true
 		}
 	}
-	override, exists := m.config.Overrides[resourceID]
-	return override, exists
+	if hostID == "" {
+		return ThresholdConfig{}, false
+	}
+	if scopedID := DockerHostResourceID(hostID); scopedID != "" && scopedID != resourceID {
+		if override, exists := m.config.Overrides[scopedID]; exists {
+			return override, true
+		}
+	}
+	// Legacy pre-scoping configs stored Docker host connectivity toggles under
+	// the bare host ID. A machine's general Disabled switch on that shared bare
+	// key belongs to the machine (Container Runtimes have no general Alerts
+	// switch), so never inherit Disabled from a bare key.
+	if override, exists := m.config.Overrides[hostID]; exists && override.DisableConnectivity {
+		return ThresholdConfig{DisableConnectivity: true}, true
+	}
+	return ThresholdConfig{}, false
 }
 
 func (m *Manager) dockerContainerDefaultThresholdsNoLock() ThresholdConfig {
@@ -1301,7 +1288,7 @@ func (m *Manager) clearDockerContainerAlerts(host models.DockerHost, container m
 }
 
 func (m *Manager) clearDockerContainerStateAlert(resourceID string) {
-	m.clearAlert(canonicalDiscreteStateStateID(resourceID, "runtime-state"))
+	m.clearDisabledSpecAlert(resourceID, canonicalDiscreteStateSpecID(resourceID, "runtime-state"), canonicalDiscreteStateStateID(resourceID, "runtime-state"), "docker container state cleared")
 }
 
 func dockerContainerAlertMetadata(host models.DockerHost, container models.DockerContainer, containerName string) map[string]interface{} {
@@ -1705,7 +1692,7 @@ func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, contai
 	if activation <= 0 {
 		activation = criticalThreshold
 	}
-	recovery := activation - 5
+	recovery := max(activation-5, 0.0)
 	spec, err := buildCanonicalSeverityThresholdSpecWithRecovery(resourceID+"-memory-limit", resourceID, containerName, unifiedresources.ResourceTypeAppContainer, "memory-limit-percent", warnThreshold, criticalThreshold, &recovery, false)
 	if err != nil {
 		log.Warn().
@@ -1724,7 +1711,7 @@ func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, contai
 	_, _ = m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
 		Spec: spec,
 		Evidence: alertspecs.AlertEvidence{
-			ObservedAt: time.Now(),
+			ObservedAt: m.policyNow(),
 			SeverityThreshold: &alertspecs.SeverityThresholdEvidence{
 				Metric:    "memory-limit-percent",
 				Direction: alertspecs.ThresholdDirectionAbove,
@@ -1744,7 +1731,7 @@ func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, contai
 		AddToHistory: true,
 	})
 
-	if limitPercent >= warnThreshold {
+	if limitPercent >= activation {
 		log.Warn().
 			Str("container", containerName).
 			Str("host", host.DisplayName).
@@ -1766,43 +1753,6 @@ func (m *Manager) forgetDockerContainerMetricRuns(resourceID, saveReason string,
 	for _, metric := range metrics {
 		if m.forgetSpecNoLock(resourceID, canonicalMetricSpecID(resourceID, metric), canonicalMetricStateID(resourceID, metric), now) {
 			intentChanged = true
-		}
-	}
-	m.mu.Unlock()
-	if intentChanged {
-		m.saveActiveAlertsAsync(saveReason)
-	}
-}
-
-func (m *Manager) forgetDockerHostContainerMetricRuns(hostID, saveReason string) {
-	hostID = strings.TrimSpace(hostID)
-	if hostID == "" {
-		return
-	}
-	prefix := DockerHostResourceID(hostID) + "/"
-	metrics := []string{"cpu", "memory", "disk"}
-	m.mu.Lock()
-	containers := make(map[string]struct{})
-	if m.core != nil {
-		m.core.CollectPendingResourceIDs(containers, func(id string) bool { return strings.HasPrefix(id, prefix) })
-	}
-	for _, alert := range m.activeAlerts {
-		if alert != nil && strings.HasPrefix(alert.ResourceID, prefix) {
-			containers[alert.ResourceID] = struct{}{}
-		}
-	}
-	for _, pending := range m.intentPending {
-		if strings.HasPrefix(pending.ResourceID, prefix) {
-			containers[pending.ResourceID] = struct{}{}
-		}
-	}
-	now := m.policyNow()
-	intentChanged := false
-	for container := range containers {
-		for _, metric := range metrics {
-			if m.forgetSpecNoLock(container, canonicalMetricSpecID(container, metric), canonicalMetricStateID(container, metric), now) {
-				intentChanged = true
-			}
 		}
 	}
 	m.mu.Unlock()
@@ -1841,31 +1791,20 @@ func dockerUpdateTrackingKeyFromAlert(alert *Alert) string {
 	if alert == nil || alert.Metadata == nil {
 		return ""
 	}
-
-	metadataString := func(key string) string {
-		value, ok := alert.Metadata[key]
-		if !ok || value == nil {
-			return ""
-		}
-		return strings.TrimSpace(fmt.Sprint(value))
-	}
-
 	host := models.DockerHost{
-		ID:          metadataString("hostId"),
-		DisplayName: metadataString("hostName"),
-		Hostname:    metadataString("hostHostname"),
+		ID:          alertMetadataString(alert, "hostId"),
+		DisplayName: alertMetadataString(alert, "hostName"),
+		Hostname:    alertMetadataString(alert, "hostHostname"),
 	}
 	container := models.DockerContainer{
-		ID:    metadataString("containerId"),
-		Name:  metadataString("containerName"),
-		Image: metadataString("image"),
+		ID:    alertMetadataString(alert, "containerId"),
+		Name:  alertMetadataString(alert, "containerName"),
+		Image: alertMetadataString(alert, "image"),
 	}
-
 	if host.ID == "" && host.DisplayName == "" && host.Hostname == "" &&
 		container.ID == "" && container.Name == "" && container.Image == "" {
 		return ""
 	}
-
 	return dockerUpdateTrackingKey(host, container)
 }
 
@@ -1904,25 +1843,18 @@ func (m *Manager) shouldResolveDockerContainerUpdateAlertLocked(alert *Alert) bo
 		return false
 	}
 
-	if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("app-container"); allDisabled || m.config.DockerDefaults.UpdateAlertDelayHours < 0 {
+	delayHours := m.config.DockerDefaults.UpdateAlertDelayHours
+	if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("app-container"); allDisabled || delayHours < 0 {
 		m.clearDockerContainerUpdateStateLocked(alert)
 		return true
 	}
 
 	containerName := strings.TrimSpace(alert.ResourceName)
-	containerID := ""
-	hostID := ""
-	if alert.Metadata != nil {
-		if value, ok := alert.Metadata["containerName"].(string); ok && containerName == "" {
-			containerName = value
-		}
-		if value, ok := alert.Metadata["containerId"].(string); ok {
-			containerID = value
-		}
-		if value, ok := alert.Metadata["hostId"].(string); ok {
-			hostID = value
-		}
+	if containerName == "" {
+		containerName = alertMetadataString(alert, "containerName")
 	}
+	containerID := alertMetadataString(alert, "containerId")
+	hostID := alertMetadataString(alert, "hostId")
 
 	if override, exists := m.lookupDockerContainerOverrideNoLock(hostID, containerName, alert.ResourceID); exists && override.Disabled {
 		m.clearDockerContainerUpdateStateLocked(alert)
@@ -1933,16 +1865,9 @@ func (m *Manager) shouldResolveDockerContainerUpdateAlertLocked(alert *Alert) bo
 		return true
 	}
 
-	return false
-}
-
-func (m *Manager) touchDockerContainerUpdateAlert(alertID string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if alert, exists := m.getActiveAlertNoLock(alertID); exists && alert != nil {
-		alert.LastSeen = time.Now()
-	}
+	// Raising UpdateAlertDelayHours above the pending update's age resolves the
+	// alert while keeping first-seen tracking intact for the longer delay.
+	return delayHours > 0 && !alert.StartTime.IsZero() && m.policyNow().Sub(alert.StartTime) < time.Duration(delayHours)*time.Hour
 }
 
 // checkDockerContainerImageUpdate checks if an image update has been pending for too long
@@ -1968,40 +1893,31 @@ func (m *Manager) checkDockerContainerImageUpdate(host models.DockerHost, contai
 		return
 	}
 
+	now := m.policyNow()
+
 	// Reports refresh tracking activity even when the registry result is cached
 	// or unavailable. Do not create a pending condition from unknown evidence.
 	m.mu.Lock()
 	if _, exists := m.dockerUpdateFirstSeen[resourceID]; exists {
-		m.dockerUpdateLastObserved[resourceID] = time.Now()
+		m.dockerUpdateLastObserved[resourceID] = now
 	}
 	if _, exists := m.dockerUpdateFirstSeenByIdentity[updateTrackingKey]; exists {
-		m.dockerUpdateLastObserved[updateTrackingKey] = time.Now()
+		m.dockerUpdateLastObserved[updateTrackingKey] = now
+	}
+	// A report without a comparison keeps the occurrence alive for cleanup.
+	// LastSeen must remain the last confirmed reading, or a restart during
+	// quiet hours can send a warning for an update that is no longer pending.
+	// An older agent can report no update without knowing the local digest
+	// after a failed image inspect (#2353). That result is unknown too.
+	status := container.UpdateStatus
+	if status == nil || status.Error != "" || (!status.UpdateAvailable && strings.TrimSpace(status.CurrentDigest) == "") {
+		if alert, exists := m.getActiveAlertNoLock(canonicalAlertID); exists && alert != nil {
+			alert.HeldAt = now
+		}
+		m.mu.Unlock()
+		return
 	}
 	m.mu.Unlock()
-
-	// Check if this container has an update status reported
-	if container.UpdateStatus == nil {
-		// Missing update status means the condition is unknown, not resolved.
-		// Preserve any active alert and first-seen tracking until we see an affirmative clear.
-		m.touchDockerContainerUpdateAlert(canonicalAlertID)
-		return
-	}
-
-	// Check for errors in update detection (don't alert on errors)
-	if container.UpdateStatus.Error != "" {
-		// A failed update check cannot confirm the pending update has been resolved.
-		m.touchDockerContainerUpdateAlert(canonicalAlertID)
-		return
-	}
-
-	// "No update" is a comparison result only when the agent knew the local
-	// digest. Agents before #2353 compared an empty digest after a failed image
-	// inspect and reported no update, which resolved a pending alert and
-	// restarted its delay. Without a current digest the result is unknown.
-	if !container.UpdateStatus.UpdateAvailable && strings.TrimSpace(container.UpdateStatus.CurrentDigest) == "" {
-		m.touchDockerContainerUpdateAlert(canonicalAlertID)
-		return
-	}
 
 	// Check if an update is available
 	if !container.UpdateStatus.UpdateAvailable {
@@ -2031,20 +1947,22 @@ func (m *Manager) checkDockerContainerImageUpdate(host models.DockerHost, contai
 		firstSeen, exists = active.StartTime, true
 	}
 	if !exists {
-		firstSeen = time.Now()
+		firstSeen = now
 	}
 	m.dockerUpdateFirstSeen[resourceID] = firstSeen
 	m.dockerUpdateFirstSeenByIdentity[updateTrackingKey] = firstSeen
 	m.dockerUpdateIdentityOwner[updateTrackingKey] = host.ID
-	m.dockerUpdateLastObserved[resourceID] = time.Now()
-	m.dockerUpdateLastObserved[updateTrackingKey] = time.Now()
+	m.dockerUpdateLastObserved[resourceID] = now
+	m.dockerUpdateLastObserved[updateTrackingKey] = now
 	m.mu.Unlock()
 
 	// Check if we've exceeded the delay threshold
-	pendingDuration := time.Since(firstSeen)
+	pendingDuration := now.Sub(firstSeen)
 	threshold := time.Duration(delayHours) * time.Hour
 	if pendingDuration < threshold {
-		// Not yet time to alert
+		// Clear any alert that predates a higher UpdateAlertDelayHours while
+		// preserving first-seen tracking so it alerts once the new delay elapses.
+		m.clearAlert(canonicalAlertID)
 		log.Debug().
 			Str("container", containerName).
 			Str("host", host.DisplayName).
@@ -2079,7 +1997,7 @@ func (m *Manager) checkDockerContainerImageUpdate(host models.DockerHost, contai
 	_, _ = m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
 		Spec: spec,
 		Evidence: alertspecs.AlertEvidence{
-			ObservedAt: time.Now(),
+			ObservedAt: now,
 			SeverityThreshold: &alertspecs.SeverityThresholdEvidence{
 				Metric:    "image-update-hours",
 				Direction: alertspecs.ThresholdDirectionAbove,
@@ -2119,10 +2037,6 @@ func pendingUpdateAge(hours int) string {
 	}
 }
 
-func (m *Manager) cleanupDockerContainerAlerts(host models.DockerHost, seen map[string]struct{}) {
-	m.cleanupDockerContainerAlertsWithTracking(host, seen, nil, nil)
-}
-
 // isLegacyDockerHostContainerAlert reports an alert that a container without
 // an ID on this host raised under the host's own reference, before such
 // containers had a reference of their own. Only the host's connectivity alert
@@ -2145,7 +2059,7 @@ func isLegacyDockerHostContainerAlert(alert *Alert, host models.DockerHost) bool
 // that host's to clear. Alerts stored without a recorded host are matched by
 // reference only.
 func dockerHostOwnsResourceAlert(alert *Alert, host models.DockerHost, prefix string) bool {
-	if alert == nil || !strings.HasPrefix(alert.ResourceID, prefix) {
+	if alert == nil || !strings.HasPrefix(alert.ResourceID, prefix) || isIndependentResourceAlert(alert) {
 		return false
 	}
 	recordedHostID := alertMetadataString(alert, "hostId")
@@ -2163,12 +2077,14 @@ func (m *Manager) dropDockerContainerRunsNoLock(prefix string, seen map[string]s
 	}
 	for _, resourceID := range m.core.PendingResourceIDs() {
 		if unseen(resourceID) {
-			m.core.DropPendingForResource(resourceID)
+			m.core.DropPendingForResourceMatching(resourceID, func(subKey string) bool {
+				return !isIndependentResourcePendingSpec(resourceID, subKey)
+			})
 		}
 	}
 	intentChanged := false
 	for key, pending := range m.intentPending {
-		if unseen(pending.ResourceID) {
+		if unseen(pending.ResourceID) && pending.Signal != string(AlertIntentSignalAvailability) {
 			intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
 		}
 	}

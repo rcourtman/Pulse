@@ -235,12 +235,16 @@ class PBSDocsTest(unittest.TestCase):
                 ["user", "generate-token", "pulse-monitor@pbs", "pulse-token"],
                 ["acl", "update", "/", "Audit", "--auth-id", "pulse-monitor@pbs"],
                 ["acl", "update", "/", "Audit", "--auth-id", "pulse-monitor@pbs!pulse-token"],
+                ["acl", "update", "/remote", "RemoteAudit", "--auth-id", "pulse-monitor@pbs"],
+                ["acl", "update", "/remote", "RemoteAudit", "--auth-id", "pulse-monitor@pbs!pulse-token"],
             ])
         # Same permission shapes as the owning implementation, not a claim of
         # running proxmox-backup-manager on a real appliance.
         source = (ROOT / "internal/api/configapi/setup_script_render.go").read_text()
         self.assertIn("proxmox-backup-manager acl update / Audit --auth-id pulse-monitor@pbs", source)
         self.assertIn('proxmox-backup-manager acl update / Audit --auth-id "$PULSE_TOKEN_ID"', source)
+        self.assertIn("proxmox-backup-manager acl update /remote RemoteAudit --auth-id pulse-monitor@pbs", source)
+        self.assertIn('proxmox-backup-manager acl update /remote RemoteAudit --auth-id "$PULSE_TOKEN_ID"', source)
 
     def test_private_preparation_preserves_existing_content(self):
         for name in ("pbs-agent-token", "pbs-header"):
@@ -648,8 +652,10 @@ class PBSDocsTest(unittest.TestCase):
         self.assertIn('data-testid="proxmox-backups-collection-banner"', backups_table)
         self.assertIn('testId="proxmox-backups-collection-banner-detail"', backups_table)
         self.assertIn("data-failed-backup-sources", backups_table)
-        self.assertIn("Protection status, job counts,", backups_table)
-        self.assertIn("and restore points show the last values received before polling stopped.", backups_table)
+        self.assertIn(
+            "Protection status, job counts, and restore points show the last values received before polling stopped.",
+            " ".join(backups_table.split()),
+        )
         self.assertIn("sourceLabel: 'backup'", backups_table)
         self.assertIn("moreNoun: ['more source', 'more sources']", backups_table)
         self.assertIn("(inventoryShown() || (props.servers?.length ?? 0) > 0)", backups_table)

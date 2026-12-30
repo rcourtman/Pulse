@@ -23,21 +23,26 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
         jobs = workflow["jobs"]
         collector = jobs["benchmarks"]
         self.assertEqual(collector["name"], "Benchmarks (shard ${{ matrix.shard }})")
-        self.assertEqual(collector["needs"], "changes")
+        self.assertEqual(
+            collector["needs"],
+            ["changes", "test-compile", "backend", "backend-api-verdict"],
+        )
         self.assertEqual(collector["if"], "needs.changes.outputs.go_compile == 'true'")
         self.assertEqual(collector["strategy"]["matrix"], {"shard": [0, 1, 2]})
         self.assertIs(collector["strategy"]["fail-fast"], False)
         self.assertEqual(
             collector["strategy"]["max-parallel"],
-            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 1 || 3 }}",
+            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 1 || "
+            "github.event_name == 'pull_request' && github.base_ref == 'main' && 2 || 3 }}",
         )
         self.assertFalse(collector.get("continue-on-error", False))
         self.assertEqual(collector["env"]["PULSE_BENCH_SHARD"], "${{ matrix.shard }}")
         steps = {step["name"]: step for step in collector["steps"]}
         base = steps["Checkout pull request base for paired comparison"]
         self.assertEqual(base["if"], "github.event_name == 'pull_request'")
-        self.assertEqual(base["with"]["ref"], "${{ github.event.pull_request.base.sha }}")
-        self.assertEqual(base["with"]["path"], "benchmark-base")
+        self.assertEqual(base["env"]["PR_HEAD"], "${{ github.event.pull_request.head.sha }}")
+        self.assertEqual(steps["Checkout repository"]["with"]["fetch-depth"],
+                         "${{ github.event_name == 'pull_request' && 2 || 1 }}")
         pair = steps["Paired base and candidate benchmarks (pull requests)"]
         single = steps["Go benchmarks (non-PR)"]
         self.assertEqual(pair["if"], "github.event_name == 'pull_request'")
@@ -76,6 +81,41 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
             self.assertNotIn("if", step)
             self.assertFalse(step.get("continue-on-error", False))
 
+    def test_pair_uses_merge_parent_not_stale_event_base(self) -> None:
+        steps = self.workflow["jobs"]["benchmarks"]["steps"]
+        command = next(s["run"] for s in steps if s["name"] == "Checkout pull request base for paired comparison")
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run(["bash", "-euc", """
+                git init -q -b main seed
+                cd seed
+                git config user.email fixture@example.invalid
+                git config user.name fixture
+                git commit -qm event --allow-empty
+                git switch -qc proposal
+                touch proposed
+                git add proposed
+                git commit -qm proposed
+                git switch -q main
+                touch intervening
+                git add intervening
+                git commit -qm intervening
+                git merge -qm merge proposal
+                git clone -q --depth=2 "file://$PWD" ../candidate
+            """], cwd=directory, check=True)
+            repo = Path(directory) / "candidate"
+            def run(head, proposal):
+                return subprocess.run(["bash", "-c", command], cwd=repo, capture_output=True,
+                                      env={**os.environ, "GITHUB_SHA": head, "PR_HEAD": proposal})
+            merge, base, head = subprocess.check_output(
+                ["git", "rev-list", "--parents", "-1", "HEAD"], cwd=repo, text=True).split()
+            self.assertNotEqual(run(merge, base).returncode, 0)
+            self.assertNotEqual(run(base, head).returncode, 0)
+            result = run(merge, head)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((repo / "benchmark-base/intervening").exists())
+            self.assertFalse((repo / "benchmark-base/proposed").exists())
+            self.assertTrue((repo / "proposed").exists())
+
     def test_prs_keep_each_complete_pair_on_one_runner(self) -> None:
         self.assert_contract(self.workflow)
         text = WORKFLOW.read_text(encoding="utf-8")
@@ -95,10 +135,11 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
         steps = {step["name"]: step for step in collector["steps"]}
         names = [step["name"] for step in collector["steps"]]
         cache_action = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-        prefix = (
+        toolchain_prefix = (
             "backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-"
-            "${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-"
+            "${{ steps.go-setup.outputs.go-version }}-"
         )
+        prefix = toolchain_prefix + "${{ hashFiles('go.mod', 'go.sum') }}-"
         setup = steps["Set up Go"]
         self.assertEqual(setup["id"], "go-setup")
         locate = steps["Locate benchmark Go build cache"]
@@ -112,7 +153,7 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
         self.assertEqual(restore["with"]["key"], prefix + "${{ matrix.shard }}-${{ github.sha }}")
         self.assertEqual(
             restore["with"]["restore-keys"].splitlines(),
-            [prefix + "${{ matrix.shard }}-", prefix],
+            [prefix + "${{ matrix.shard }}-", prefix, toolchain_prefix],
         )
         backdate = steps["Backdate benchmark Go build cache"]
         self.assertEqual(
@@ -187,10 +228,11 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
 
     def test_non_race_compile_jobs_reuse_shard_1_bench_cache_read_only(self) -> None:
         cache_action = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-        prefix = (
+        toolchain_prefix = (
             "backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-"
-            "${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-"
+            "${{ steps.go-setup.outputs.go-version }}-"
         )
+        prefix = toolchain_prefix + "${{ hashFiles('go.mod', 'go.sum') }}-"
         cases = (
             ("frontend-checks", "Set up Go for real-embed verification", "Verify backend with real frontend embed"),
             ("chart-latency-slo", "Set up Go", "Compile fixed candidate executable"),
@@ -211,7 +253,7 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
                 self.assertEqual(restore["with"]["key"], prefix + "1-${{ github.sha }}")
                 self.assertEqual(
                     restore["with"]["restore-keys"].splitlines(),
-                    [prefix + "1-", prefix],
+                    [prefix + "1-", prefix, toolchain_prefix],
                 )
                 self.assertFalse(
                     any("actions/cache/save@" in step.get("uses", "") for step in job["steps"]),
@@ -232,6 +274,8 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
 
     def test_incomplete_matrix_or_weakened_result_is_rejected(self) -> None:
         mutations = [
+            lambda w: w["jobs"]["benchmarks"].update(needs="changes"),
+            lambda w: w["jobs"]["benchmarks"].update(needs=["changes", "test-compile"]),
             lambda w: w["jobs"]["benchmarks"]["strategy"]["matrix"].update(shard=[0, 1]),
             lambda w: w["jobs"]["benchmarks"]["strategy"].update({"fail-fast": True}),
             lambda w: w["jobs"]["benchmarks"].update({"continue-on-error": True}),
@@ -247,10 +291,13 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     self.assert_contract(workflow)
 
-    def test_runner_limit_does_not_serialize_prs_or_other_refs(self) -> None:
+    def test_runner_limit_keeps_main_prs_parallel_without_full_fanout(self) -> None:
         for limit in (
             1,
+            2,
             3,
+            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 1 || 3 }}",
+            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 1 || 2 }}",
             "${{ github.event_name == 'push' && 1 || 3 }}",
             "${{ github.ref == 'refs/heads/main' && 1 || 3 }}",
         ):

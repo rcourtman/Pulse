@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertsAPI } from '@/api/alerts';
 import { eventBus } from '@/stores/events';
+import { setOrgID } from '@/utils/apiClient';
 
 import { useAlertHistoryState } from '../useAlertHistoryState';
 
@@ -71,7 +72,10 @@ vi.mock('@/utils/logger', () => ({
   },
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  setOrgID(null);
+  cleanup();
+});
 
 describe('useAlertHistoryState', () => {
   beforeEach(() => {
@@ -158,8 +162,41 @@ describe('useAlertHistoryState', () => {
     expect(result.focusedAlertMissing()).toBe(false);
   });
 
-  // Saved history holds resolved alerts; a linked alert still firing arrives
-  // with the live list, which can land after the saved read.
+  it('waits to infer recovery when a notification links to an alert that is firing again', async () => {
+    setMockLocation('?alert=live-1');
+    const firing = row('live-1');
+    const older = { ...firing, startTime: new Date(Date.now() - 3_600_000).toISOString() };
+    vi.mocked(AlertsAPI.getHistory).mockResolvedValueOnce([older, firing]);
+    const [settled, setSettled] = createSignal(false);
+    const { result } = renderHook(() =>
+      useAlertHistoryState({
+        activeAlerts: () => (settled() ? { [firing.id]: firing } : {}),
+        activeAlertsSettled: settled,
+        getResource: () => undefined,
+        allResources: () => [],
+      }),
+    );
+    await waitFor(() => expect(result.loading()).toBe(false));
+    expect(result.alertData().map((item) => item.status)).toEqual(['unknown', 'unknown']);
+    expect(result.countForSeverity('all')).toBeUndefined();
+    expect(result.focusRequest()).toBeNull();
+    expect(result.focusedAlertMissing()).toBe(false);
+
+    setSettled(true);
+    await waitFor(() => expect(result.focusRequest()?.alert.status).toBe('active'));
+    expect(result.focusRequest()?.alert.startTime).toBe(firing.startTime);
+    expect(result.countForSeverity('all')).toBe(2);
+    expect(result.alertData()).toHaveLength(2);
+    expect(result.alertData()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ startTime: firing.startTime, status: 'active' }),
+        expect.objectContaining({ startTime: older.startTime, status: 'resolved' }),
+      ]),
+    );
+    expect(AlertsAPI.getHistory).toHaveBeenCalledTimes(1);
+  });
+
+  // An alert in the live list may also be absent from the saved read.
   it('waits for the live alerts before widening or reporting a linked alert missing', async () => {
     setMockLocation('?alert=live-1');
     vi.mocked(AlertsAPI.getHistory).mockResolvedValue([row('recent')]);
@@ -202,6 +239,30 @@ describe('useAlertHistoryState', () => {
     await waitFor(() => expect(result.focusRequest()?.alert.id).toBe('long-1'));
     expect(result.timeFilter()).toBe('7d');
     expect(result.alertData().map(({ id }) => id)).toEqual(['long-1']);
+  });
+
+  it('prefers an open acknowledged alert over older closed occurrences when linked', async () => {
+    setMockLocation('?alert=ack-1');
+    const openAck = {
+      ...row('ack-1'),
+      acknowledged: true,
+      startTime: new Date(Date.now() - 20 * 60 * 1000).toISOString(),
+    };
+    const closedLater = {
+      ...row('ack-1'),
+      acknowledged: false,
+      startTime: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+    };
+    vi.mocked(AlertsAPI.getHistory).mockResolvedValueOnce([closedLater, openAck]);
+    const { result } = renderHook(() =>
+      useAlertHistoryState({
+        activeAlerts: () => ({ [openAck.id]: openAck }),
+        getResource: () => undefined,
+        allResources: () => [],
+      }),
+    );
+    await waitFor(() => expect(result.focusRequest()?.alert.startTime).toBe(openAck.startTime));
+    expect(result.focusRequest()?.alert.status).toBe('acknowledged');
   });
 
   it('leaves a later range choice to the operator', async () => {
@@ -417,7 +478,9 @@ describe('useAlertHistoryState', () => {
 
     await result.openResourceIncidentPanel('resource-1', 'db-01', 'row-1');
 
-    expect(AlertsAPI.getIncidentsForResource).toHaveBeenCalledWith('resource-1', 10);
+    expect(AlertsAPI.getIncidentsForResource).toHaveBeenCalledWith('resource-1', 10, {
+      expectedOrgID: 'default',
+    });
     expect(result.resourceIncidentPanel()).toEqual({
       resourceId: 'resource-1',
       resourceName: 'db-01',
@@ -552,8 +615,15 @@ describe('useAlertHistoryState', () => {
     result.setSeverityFilter('critical');
     expect(result.countForSeverity('warning')).toBe(2);
     result.setSearchTerm('db-01');
-    await waitFor(() => expect(result.countForSeverity('warning')).toBe(1));
+    expect(result.countForSeverity('warning')).toBe(1);
     expect(result.countForSeverity('all')).toBe(2);
+    expect(result.loading()).toBe(false);
+    expect(AlertsAPI.getHistory).toHaveBeenCalledTimes(1);
+
+    result.setTimeFilter('24h');
+    expect(result.countForSeverity('all')).toBeUndefined();
+    await waitFor(() => expect(result.countForSeverity('all')).toBe(2));
+    expect(AlertsAPI.getHistory).toHaveBeenCalledTimes(2);
   });
 
   it('restores the informational severity filter from the canonical URL', async () => {
@@ -601,5 +671,93 @@ describe('useAlertHistoryState', () => {
     expect(result.searchTerm()).toBe('');
     expect(result.timeFilter()).toBe('7d');
     expect(result.severityFilter()).toBe('all');
+  });
+
+  it('drops a picked chart bar when a search redraws the chart with other periods', async () => {
+    setMockLocation('?period=all');
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    vi.mocked(AlertsAPI.getHistory).mockResolvedValueOnce([
+      { ...row('old'), startTime: daysAgo(80) },
+      { ...row('recent'), startTime: daysAgo(2) },
+    ]);
+    const { result } = mount();
+    await waitFor(() => expect(result.loading()).toBe(false));
+    result.setSelectedBarIndex(0);
+    expect(result.alertData().map(({ id }) => id)).toEqual(['old']);
+
+    result.setSearchTerm('recent');
+    expect(result.selectedBarIndex()).toBeNull();
+    expect(result.alertData().map(({ id }) => id)).toEqual(['recent']);
+  });
+
+  it('keeps a picked chart bar when a search leaves the periods unchanged', async () => {
+    vi.mocked(AlertsAPI.getHistory).mockResolvedValueOnce([row('one'), row('two')]);
+    const { result } = mount();
+    await waitFor(() => expect(result.loading()).toBe(false));
+    result.setSelectedBarIndex(result.alertTrends().buckets.length - 1);
+    result.setSearchTerm('two');
+    expect(result.selectedBarIndex()).toBe(result.alertTrends().buckets.length - 1);
+    expect(result.alertData().map(({ id }) => id)).toEqual(['two']);
+  });
+
+  it('clears linked-alert focus state on org switch and re-evaluates in the replacement org', async () => {
+    setMockLocation('?alert=disk-1');
+    const orgAAlert = { ...row('disk-1'), resourceName: 'org-a-disk' };
+    const orgBAlert = { ...row('disk-1'), resourceName: 'org-b-disk' };
+    vi.mocked(AlertsAPI.getHistory)
+      .mockResolvedValueOnce([orgAAlert])
+      .mockResolvedValueOnce([orgBAlert]);
+
+    const { result } = mount();
+    await waitFor(() => expect(result.focusedAlert()?.resourceName).toBe('org-a-disk'));
+    expect(result.takeFocusRequest()?.alert.resourceName).toBe('org-a-disk');
+
+    switchOrg();
+    expect(result.focusedAlert()).toBeNull();
+    expect(result.focusRequest()).toBeNull();
+
+    await waitFor(() => expect(result.focusedAlert()?.resourceName).toBe('org-b-disk'));
+    expect(result.focusRequest()?.alert.resourceName).toBe('org-b-disk');
+  });
+
+  it('binds history reads and clearHistory to the active organization and clears stale bucket and timeline state', async () => {
+    setOrgID('org-alpha');
+    const historyRow = row('cleared-1');
+    vi.mocked(AlertsAPI.getHistory).mockResolvedValueOnce([historyRow]);
+    vi.mocked(AlertsAPI.getIncidentTimeline).mockResolvedValueOnce({
+      id: 'inc-1',
+      alertIdentifier: historyRow.id,
+      alertType: 'cpu',
+      level: 'warning',
+      resourceId: historyRow.resourceId,
+      resourceName: historyRow.resourceName,
+      status: 'resolved',
+      openedAt: historyRow.startTime,
+      acknowledged: false,
+      events: [],
+    } as any);
+    vi.mocked(AlertsAPI.clearHistory).mockResolvedValueOnce({ success: true });
+
+    const { result } = mount();
+    await waitFor(() => expect(result.loading()).toBe(false));
+    expect(AlertsAPI.getHistory).toHaveBeenCalledWith(expect.any(Object), {
+      expectedOrgID: 'org-alpha',
+    });
+
+    const rowKey = result.getIncidentRowKey(result.alertData()[0]);
+    result.setSelectedBarIndex(result.alertTrends().buckets.length - 1);
+    await result.toggleIncidentTimeline(rowKey, historyRow.id, historyRow.startTime);
+    expect(result.selectedBarIndex()).not.toBeNull();
+    expect(result.expandedIncidents().has(rowKey)).toBe(true);
+
+    await result.clearAlertHistory();
+    expect(AlertsAPI.clearHistory).toHaveBeenCalledWith({
+      expectedOrgID: 'org-alpha',
+      retry: false,
+    });
+    expect(result.alertHistory()).toEqual([]);
+    expect(result.selectedBarIndex()).toBeNull();
+    expect(result.expandedIncidents().size).toBe(0);
+    expect(result.focusedAlert()).toBeNull();
   });
 });
