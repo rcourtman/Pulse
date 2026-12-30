@@ -10,6 +10,11 @@
       "issue": 7847,
       "pr": 7848,
       "merge_sha": "abb58222a41006bb183b21ff71b346f5afc1d2b4"
+    },
+    {
+      "issue": 7880,
+      "pr": 7829,
+      "merge_sha": "be624da0071a417197ab4f6b0c1509a611081e09"
     }
   ],
   "release_notes": {
