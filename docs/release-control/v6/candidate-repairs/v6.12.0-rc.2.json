@@ -5,6 +5,11 @@
       "issue": 7826,
       "pr": 7826,
       "merge_sha": "b4e94c2a814fa2cf113aa8b52d1f27ea28725367"
+    },
+    {
+      "issue": 7847,
+      "pr": 7848,
+      "merge_sha": "abb58222a41006bb183b21ff71b346f5afc1d2b4"
     }
   ],
   "release_notes": {
