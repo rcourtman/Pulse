@@ -228,7 +228,7 @@ func TestUpdateConfigDisableAllAgentsIsolatesTrueNASAndVMwarePendingRuns(t *test
 	now := clock.now
 
 	cfg := m.GetConfig()
-	cfg.HostDefaults = ThresholdConfig{CPU: &HysteresisThreshold{Trigger: 80, Clear: 70}}
+	cfg.AgentDefaults = ThresholdConfig{CPU: &HysteresisThreshold{Trigger: 80, Clear: 70}}
 	cfg.TrueNASDefaults = ThresholdConfig{CPU: &HysteresisThreshold{Trigger: 80, Clear: 70}}
 	cfg.VMwareDefaults = ThresholdConfig{CPU: &HysteresisThreshold{Trigger: 80, Clear: 70}}
 	cfg.KubernetesDefaults = ThresholdConfig{Memory: &HysteresisThreshold{Trigger: 85, Clear: 75}}
