@@ -330,7 +330,10 @@ describe('machine threshold ownership', () => {
       expect(getAlertResourceMetricDisplayValue(row(), 'memory')).toBe(95);
       setOverrides([nodeSetting]);
       expect(getAlertResourceMetricDisplayValue(row(), 'memory')).toBe(79);
-      expect(buildAlertResourceEditPayload(row()).thresholds).toEqual({});
+      expect(buildAlertResourceEditPayload(row())).toMatchObject({
+        thresholds: {},
+        defaults: { memory: 79 },
+      });
       expect(row().hasOverride).toBe(false);
       setOverrides([nodeSetting, { ...nodeSetting, id: machineKey, thresholds: { memory: 86 } }]);
       expect(getAlertResourceMetricDisplayValue(row(), 'memory')).toBe(86);
@@ -347,4 +350,46 @@ describe('machine threshold ownership', () => {
       dispose();
     });
   });
+
+  it.each([
+    [{ cpu: 96 }, 96, 75, 'Memory from Proxmox', 'CPU in Machines'],
+    [{ memory: 96 }, 75, 96, 'CPU from Proxmox', 'Memory in Machines'],
+    [{ memory: 0 }, 75, 0, 'CPU from Proxmox', 'Memory in Machines'],
+    [{ cpu: 0, memory: 0 }, 0, 0, 'Linked to Proxmox', 'CPU & Memory in Machines'],
+  ] as const)(
+    'resolves linked CPU and memory separately for %o',
+    (own, cpu, memory, source, nodeSource) => {
+      createRoot((dispose) => {
+        const node = { id: linkedNode.id, thresholds: { cpu: 75, memory: 75, disk: 78 } };
+        const machine = { id: 'agent:host-node-mock-cluster-1-pve2', thresholds: own };
+        const [overrides, set] = createSignal<object[]>([node, machine]);
+        const props = {
+          agents: [linkedNode],
+          nodes: [linkedNode],
+          overrides,
+          agentDefaults: { cpu: 96, memory: 96, disk: 90 },
+          nodeDefaults: {},
+        } as unknown as ThresholdsTableProps;
+        const data = useThresholdsHostData({ props, editingId: () => null, searchTerm: () => '' });
+        const row = () => data.agentsWithOverrides()[0];
+        expect(row()).toMatchObject({ hasOverride: true, subtitle: source });
+        expect(data.nodesWithOverrides()[0].subtitle).toBe(nodeSource);
+        const draft = buildAlertResourceEditPayload(row());
+        expect(draft.defaults).toEqual({ cpu: 75, memory: 75, disk: 90 });
+        expect({ ...draft.defaults, ...draft.thresholds }).toEqual({ cpu, memory, disk: 90 });
+        set([{ ...node, disabled: true }, machine]);
+        expect(row()).toMatchObject({ disabled: false, defaults: props.agentDefaults });
+        set([node, { ...machine, disabled: true }]);
+        expect(row()).toMatchObject({ disabled: true, defaults: props.agentDefaults });
+        set([{ ...node, disabled: true }]);
+        expect(row()).toMatchObject({
+          disabled: true,
+          hasOverride: false,
+          subtitle: 'Off in Proxmox',
+          defaults: node.thresholds,
+        });
+        dispose();
+      });
+    },
+  );
 });

@@ -32,8 +32,8 @@ export function ThresholdsTableProxmoxNodesSection(props: ThresholdsTableSection
         <div ref={state.registerSection('nodes')} class="scroll-mt-24">
           <Show when={state.nodesWithOverrides().some((node) => node.subtitle)}>
             <p class="mb-2 text-sm text-muted">
-              For linked agents, set CPU, memory and disk alerts in Machines. A machine override
-              takes priority over this host’s custom limits.
+              For linked agents, each CPU or memory limit in Machines takes priority over that limit
+              here. The agent uses this host’s custom disk limit only if it has no Machine override.
             </p>
           </Show>
           <ResourceTable

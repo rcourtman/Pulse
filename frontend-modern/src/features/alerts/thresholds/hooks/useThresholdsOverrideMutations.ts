@@ -91,10 +91,15 @@ export function useThresholdsOverrideMutations({
     resource: TableResource,
     value: number | undefined,
     defaultValue: number | undefined,
+    key: string,
   ) =>
-    resource.presentationDefaults
-      ? alertResourceThresholdsEquivalent(value, defaultValue)
-      : value === defaultValue;
+    // An explicit Machine limit can coincide with the node's current
+    // limit. Keep it on unrelated edits; blank or reset still inherits.
+    resource.linkedMachine && value !== undefined && resource.thresholds?.[key] === value
+      ? false
+      : resource.presentationDefaults
+        ? alertResourceThresholdsEquivalent(value, defaultValue)
+        : value === defaultValue;
 
   const siblingsFor = (resource?: TableResource): TableResource[] =>
     resource
@@ -190,7 +195,7 @@ export function useThresholdsOverrideMutations({
       if (key === 'backup' || key === 'snapshot') return;
       const editedValue = editedThresholdMap[key];
       const defaultValue = defaultThresholds[key];
-      if (editedValue !== undefined && !matchesDefault(resource, editedValue, defaultValue)) {
+      if (editedValue !== undefined && !matchesDefault(resource, editedValue, defaultValue, key)) {
         overrideThresholds[key] = editedValue;
       }
     });
@@ -230,6 +235,7 @@ export function useThresholdsOverrideMutations({
     let hysteresisThresholds = withThresholdEntries(
       copyPreservedRawFields(previousRaw),
       overrideThresholds,
+      previousRaw,
     );
 
     if (resource.disabled) {
@@ -313,7 +319,7 @@ export function useThresholdsOverrideMutations({
         if (!alertResourceSupportsMetric(resource.type, key)) return;
         if (thresholds[key] !== undefined) {
           const value = thresholds[key];
-          if (matchesDefault(resource, value, defaultThresholds[key])) {
+          if (matchesDefault(resource, value, defaultThresholds[key], key)) {
             delete newThresholds[key];
           } else {
             newThresholds[key] = value as number;
@@ -356,8 +362,13 @@ export function useThresholdsOverrideMutations({
       }
 
       const hysteresisThresholds = copyPreservedRawFields(previousRaw, true);
+      if (resource.disabled) hysteresisThresholds.disabled = true;
       candidateIds.forEach((candidate) => delete nextRawConfig[candidate]);
-      nextRawConfig[storageId] = withThresholdEntries(hysteresisThresholds, newThresholds);
+      nextRawConfig[storageId] = withThresholdEntries(
+        hysteresisThresholds,
+        newThresholds,
+        previousRaw,
+      );
     }
 
     batch(() => {

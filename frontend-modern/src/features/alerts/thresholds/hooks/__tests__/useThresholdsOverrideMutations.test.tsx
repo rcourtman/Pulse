@@ -49,6 +49,54 @@ const buildTableProps = (overridesSignal: ReturnType<typeof createSignal<any[]>>
 };
 
 describe('useThresholdsOverrideMutations', () => {
+  it('stores a Machine default above a linked limit without pinning the sibling metric', () => {
+    const { props, rawOverridesConfig } = buildTableProps(createSignal<any[]>([]));
+    const node = { memory: { trigger: 75, clear: 69 }, cpu: { trigger: 82, clear: 77 } };
+    const original = { cpu: { trigger: 82, clear: 73 } };
+    props.setRawOverridesConfig({ node, 'agent:machine': original });
+    const machine: TableResource = {
+      id: 'machine',
+      name: 'machine',
+      type: 'agent',
+      linkedMachine: true,
+      hasOverride: true,
+      defaults: { cpu: 82, memory: 75 },
+      thresholds: { cpu: 82 },
+      overrideIdCandidates: ['agent:machine'],
+      overrideStorageId: 'agent:machine',
+    };
+    const empty = () => [];
+    const { result } = renderHook(() =>
+      useThresholdsOverrideMutations({
+        props,
+        resources: {
+          nodesWithOverrides: empty,
+          agentsWithOverrides: () => [machine],
+          agentDisksWithOverrides: empty,
+          dockerHostsWithOverrides: empty,
+          guestsFlat: empty,
+          dockerContainersFlat: empty,
+          pbsServersWithOverrides: empty,
+          pmgServersWithOverrides: empty,
+          storageWithOverrides: empty,
+        },
+        editingThresholds: () => ({ cpu: 82, memory: 96 }),
+        editingNote: () => '',
+        bulkEditIds: () => ['machine'],
+        cancelEdit: vi.fn(),
+      }),
+    );
+    result.saveEdit('machine');
+    expect(rawOverridesConfig()).toEqual({
+      node,
+      'agent:machine': { ...original, memory: { trigger: 96, clear: 91 } },
+    });
+    result.handleSaveBulkEdit({ memory: 75 });
+    expect(rawOverridesConfig()).toEqual({ node, 'agent:machine': original });
+    result.removeOverride('machine');
+    expect(rawOverridesConfig()).toEqual({ node });
+  });
+
   it('owns threshold override save persistence outside the table-state shell', () => {
     const overrideSignal = createSignal<any[]>([]);
     const { props, rawOverridesConfig, setHasUnsavedChanges } = buildTableProps(overrideSignal);
