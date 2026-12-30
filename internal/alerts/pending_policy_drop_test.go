@@ -30,12 +30,13 @@ func TestUpdateConfigDropsPendingRunsAcrossResourceFamilies(t *testing.T) {
 		cpuID := canonicalMetricStateID(nodeOnlineHot.ID, "cpu")
 
 		m.CheckNode(nodeOffline)
+		m.CheckNode(nodeOffline)
 		m.CheckNode(nodeOnlineHot)
 		assertAlertMissing(t, m, offlineID)
 		assertAlertMissing(t, m, cpuID)
 
 		// Toggle DisableAllNodesOffline off and back on between polls: drops
-		// pending offline confirmation without dropping pending CPU run.
+		// pending offline confirmation (count=2 of 3) without dropping pending CPU run.
 		cfg = m.GetConfig()
 		cfg.DisableAllNodesOffline = true
 		m.UpdateConfig(cfg)
@@ -48,7 +49,9 @@ func TestUpdateConfigDropsPendingRunsAcrossResourceFamilies(t *testing.T) {
 		m.CheckNode(nodeOnlineHot)
 		testRequireActiveAlert(t, m, cpuID)
 
-		// Second poll after re-enable completes fresh offline confirmation.
+		// Second poll after re-enable still stays pending; third completes fresh confirmation.
+		m.CheckNode(nodeOffline)
+		assertAlertMissing(t, m, offlineID)
 		m.CheckNode(nodeOffline)
 		testRequireActiveAlert(t, m, offlineID)
 
@@ -77,7 +80,10 @@ func TestUpdateConfigDropsPendingRunsAcrossResourceFamilies(t *testing.T) {
 		pbsID := canonicalConnectivityStateID(pbs.ID)
 		pmgID := canonicalConnectivityStateID(pmg.ID)
 
+		// Two offline observations each (count=2 of 3 required confirmations).
 		m.CheckPBS(pbs)
+		m.CheckPBS(pbs)
+		m.CheckPMG(pmg)
 		m.CheckPMG(pmg)
 		assertAlertMissing(t, m, pbsID)
 		assertAlertMissing(t, m, pmgID)
@@ -90,12 +96,15 @@ func TestUpdateConfigDropsPendingRunsAcrossResourceFamilies(t *testing.T) {
 		cfg.DisableAllPMGOffline = false
 		m.UpdateConfig(cfg)
 
-		// First poll after re-enable must not fire from stale count=1.
-		m.CheckPBS(pbs)
-		m.CheckPMG(pmg)
-		assertAlertMissing(t, m, pbsID)
-		assertAlertMissing(t, m, pmgID)
+		// First two polls after re-enable must not fire from stale count=2.
+		for i := 0; i < 2; i++ {
+			m.CheckPBS(pbs)
+			m.CheckPMG(pmg)
+			assertAlertMissing(t, m, pbsID)
+			assertAlertMissing(t, m, pmgID)
+		}
 
+		// Third poll completes fresh confirmation.
 		m.CheckPBS(pbs)
 		m.CheckPMG(pmg)
 		testRequireActiveAlert(t, m, pbsID)
@@ -114,10 +123,16 @@ func TestUpdateConfigDropsPendingRunsAcrossResourceFamilies(t *testing.T) {
 		cfg.MetricTimeThresholds = map[string]map[string]int{"all": {"usage": 120, "cpu": 120, "disk": 120}}
 		m.UpdateConfig(cfg)
 
-		storage := models.Storage{ID: "pve1-node1-local", Name: "local", Node: "node1", Instance: "pve1", Status: "available", Usage: 92, Active: true, Enabled: true}
+		storage := models.Storage{ID: "pve1-node1-local", Name: "local", Node: "node1", Instance: "pve1", Status: "available", Total: 1000, Used: 920, Free: 80, Usage: 92, Active: true, Enabled: true}
 		storageAlertID := canonicalMetricStateID(storage.ID, "usage")
 		m.CheckStorage(storage)
 		assertAlertMissing(t, m, storageAlertID)
+		m.mu.RLock()
+		_, storagePendingBefore := m.core.Incident(storage.ID, canonicalMetricSpecID(storage.ID, "usage"))
+		m.mu.RUnlock()
+		if !storagePendingBefore {
+			t.Fatal("expected pending storage usage run before DisableAllStorage toggle")
+		}
 
 		guest := offlinePendingGuestSample("homelab-pve1-210", "running", 95, 20, 95)
 		_, _, diskKey := guestDiskIdentity(guest.Disks[0], 0)

@@ -99,15 +99,13 @@ func TestQueuedRetryRecoveryNotifiesDeliveryHealthImmediately(t *testing.T) {
 	t.Run("retrying_recovery_clears_degraded_health_immediately", func(t *testing.T) {
 		now := time.Now()
 		q := newQuietReplayQueue(t, t.TempDir(), &now)
-		priorErr := "connection refused: temporary receiver outage"
 		n := &QueuedNotification{
 			ID:          "retry-recovery-1",
 			Type:        "webhook",
 			Status:      QueueStatusPending,
 			Config:      []byte(`{"url":"https://hooks.example.test/ops"}`),
-			Attempts:    retryingAttentionAttempts,
+			Attempts:    retryingAttentionAttempts - 1,
 			MaxAttempts: retryingAttentionAttempts + 2,
-			LastError:   &priorErr,
 			Alerts:      []*alerts.Alert{{ID: "incident-retry"}},
 			Links: []operationaltrust.NotificationLink{{
 				DestinationID:       "ops",
@@ -120,12 +118,20 @@ func TestQueuedRetryRecoveryNotifiesDeliveryHealthImmediately(t *testing.T) {
 		if err := q.Enqueue(n); err != nil {
 			t.Fatal(err)
 		}
+		// Drive the row through a real transient send failure so SQLite holds
+		// attempts == retryingAttentionAttempts with a persisted last_error and
+		// ClassifyQueueHealth reports DeliveryDegraded.
+		q.SetProcessor(func(*QueuedNotification) error {
+			return errors.New("connection refused: temporary receiver outage")
+		})
+		q.processNotification(n)
+
 		beforeStats, err := q.GetQueueStats()
 		if err != nil {
 			t.Fatal(err)
 		}
 		if before := ClassifyQueueHealth(beforeStats); before.Status != DeliveryDegraded {
-			t.Fatalf("before recovery health = %+v, want degraded", before)
+			t.Fatalf("before recovery health = %+v, want degraded (stats=%+v)", before, beforeStats)
 		}
 
 		q.SetProcessor(func(*QueuedNotification) error { return nil })
@@ -154,7 +160,7 @@ func TestQueuedRetryRecoveryNotifiesDeliveryHealthImmediately(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			if stats.Attempts != 1 || stats.Deliveries != 1 || stats.Failures != 0 {
+			if stats.Attempts != 2 || stats.Deliveries != 1 || stats.Failures != 0 {
 				t.Errorf("callback saw incomplete success audit: %+v", stats)
 			}
 		})
