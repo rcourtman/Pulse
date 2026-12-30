@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "4f704d74c62cf835d92e6b3d7b5e5d1002fdb928",
+  "verified_at": "2026-12-30T00:08:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxNodesSection.tsx",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts",
+    "frontend-modern/src/features/alerts/thresholds/tableTypes.ts",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsOverrideMutationModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxNodesSection.tsx": "6500a95a9c8c268c8955e6878773fab07387c83391eea3441c10a774d041bfdd",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts": "9cf4401ef46c2a933c741a7da10086cbd5f0fbf5380657ad67152da76cd7aa72",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts": "41d705748480c1351991c1f4d875e42ea9f61c9b847980f8970845a9ea425428",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts": "cf739144149782733d20b3daf0e87b1452466f8200f29ac93cc3735a38dd1657",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts": "547668d3ff6b84b6470b1e6474483c12196669b270385804908134df8ddf2e66",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts": "90e1f51b91b46da4e7303d19f51b6731e6e1488b646e47c06a49fd5ffa07fec5",
+    "frontend-modern/src/features/alerts/thresholds/tableTypes.ts": "1d4758934f16d6bfa5acbbe437f69eaae77b82f12ec6ebf9177082a30bd04ea8",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsOverrideMutationModel.ts": "f992e14caac7c07f029f7661b08546e490dcdeb55bab25c29ceadcce52bbbfb4"
+  },
+  "routes": [
+    "/alerts/thresholds/systems",
+    "/alerts/thresholds/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37, Playwright 1.56.1 light. Compared parent and candidate ThresholdsTable with real overrides projection, synthetic resources and deferred raw settings. Local dependency drift; no live API writes.",
+    "Machines: inherited 55% opens at 55% instead of 96%; mixed CPU-only and memory-only overrides show the other limit at 75% from Proxmox, not 96%. One active memory marker. Only the two custom machines are counted.",
+    "Virtualization Hosts identifies the metric set in Machines. A disabled linked node turns its Machine switch off unless overridden. Explicit zero displays Off."
+  ],
+  "interactions": [
+    "Expanded Machines and Virtualization Hosts before applying settings, opened and cancelled inherited and mixed CPU and memory editors, compared values and source labels in desktop rows and narrow cards.",
+    "Applied CPU alone, set memory to the Machine default above a lower node override, edited again, cleared one field, reset the row, and reloaded each local raw payload. Checked disk fallback independently.",
+    "Changed CPU over an explicit memory zero, enabled a Machine over a disabled node and reverted it. Confirmed scoped keys and identical desktop and phone settings."
+  ]
+}
