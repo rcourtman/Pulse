@@ -61,6 +61,7 @@ systemctl() {
             # A crash loop: every look finds a process, but not the same one.
             if [[ "$FAULT" == crash-loop ]]; then printf '%s\n' "$SECONDS"; else printf '0\n'; fi
             ;;
+        stop|reset-failed) : ;;
         *) echo 'Unexpected service operation' >&2; return 98 ;;
     esac
 }
@@ -95,7 +96,8 @@ main || exit "$?"
 
 
 class ServerStartAdmission(unittest.TestCase):
-    def exercise(self, fault, prior=False, body=None, flow="", query_delay="0"):
+    def exercise(self, fault, prior=False, body=None, flow="", query_delay="0",
+                 name="bash", extra_env=()):
         with tempfile.TemporaryDirectory(prefix="pulse-server-start-") as temporary:
             fixture = Path(temporary)
             install = fixture / "install with spaces"
@@ -117,9 +119,10 @@ class ServerStartAdmission(unittest.TestCase):
                        FLOW=flow, PRIOR_ACTIVE=str(prior).lower(), QUERY_DELAY=query_delay,
                        PULSE_SERVICE_NAME="pulse-start-fixture", PULSE_INSTALL_DIR=str(install),
                        PULSE_CONFIG_DIR=str(config))
+            env.update(extra_env)
             if body is None:
                 body = 'start_pulse || exit "$?"\nprintf "FLAG=%s\\n" "$PULSE_WAS_ACTIVE"\n'
-            result = subprocess.run(["bash", "-c", PRELUDE + body], cwd=fixture,
+            result = subprocess.run(["bash", "-c", PRELUDE + body, name], cwd=fixture,
                                     env=env, capture_output=True, text=True, timeout=10)
             self.assertEqual({p: p.read_bytes() for p in originals}, originals)
             self.assertTrue(all(p.stat().st_mode & 0o777 == 0o600 for p in originals))
@@ -167,6 +170,30 @@ class ServerStartAdmission(unittest.TestCase):
                 self.assertNotIn("SUCCESS:", e["result"].stdout)
                 self.assertIn("already using port 7655", e["result"].stdout)
                 self.assertIn("systemctl edit pulse-start-fixture", e["result"].stdout)
+
+    def test_failed_start_is_left_stopped_only_for_the_automatic_updater(self):
+        # Updaters up to v6.11.1 restore the previous version only once systemd
+        # reports the service inactive. Everyone else keeps systemd's retries.
+        updater = "/tmp/pulse-update-installer.aB3dE6"
+        settled = ["stop pulse-start-fixture", "reset-failed pulse-start-fixture"]
+        for prior in (False, True):
+            for fault in ("inactive", "crash-loop"):
+                for name, extra_env, stopped in (
+                        (updater, {}, True),
+                        # The manual 'update' command uses the same file name.
+                        (updater, {"PULSE_AUTO_UPDATE_DEST": "/usr/local/bin/pulse-auto-update.sh"}, False),
+                        ("install.sh", {}, False)):
+                    with self.subTest(prior=prior, fault=fault, name=name, extra_env=extra_env):
+                        e = self.exercise(fault, prior, name=name, extra_env=extra_env)
+                        self.assertEqual(e["result"].returncode, 1, e["result"])
+                        if stopped:
+                            self.assertEqual(e["calls"][-2:], settled)
+                        else:
+                            self.assertFalse(set(settled) & set(e["calls"]), e["calls"])
+            with self.subTest(prior=prior, fault="active"):
+                e = self.exercise("active", prior, name=updater)
+                self.assertEqual(e["result"].returncode, 0, e["result"])
+                self.assertFalse(set(settled) & set(e["calls"]), e["calls"])
 
     def test_retry_is_bounded_and_only_restores_prior_active_service(self):
         for prior in (False, True):
