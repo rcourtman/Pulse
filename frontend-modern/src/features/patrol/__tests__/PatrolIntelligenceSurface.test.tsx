@@ -86,7 +86,7 @@ vi.mock('@/components/AI/FindingsPanel', () => ({
 }));
 vi.mock('../PatrolLogPanel', () => ({
   PatrolLogPanel: () => <div>Patrol log</div>,
-  PatrolHandledPanel: () => <div>Done for you this week</div>,
+  PatrolHandledPanel: () => <div>Update attempts in the last 7 days</div>,
 }));
 vi.mock('../PatrolRoundsPanel', () => ({
   PatrolRoundsPanel: (props: { review?: (finding: { id: string }) => JSX.Element }) => (
@@ -248,7 +248,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     expect(intro).toAppearBefore(screen.getByText('Approvals'));
     const checks = screen.getByText('What Patrol checks');
     expect(review).toAppearBefore(checks);
-    expect(checks).toAppearBefore(screen.getByText('Done for you this week'));
+    expect(checks).toAppearBefore(screen.getByText('Update attempts in the last 7 days'));
     expect(checks).toAppearBefore(screen.getByRole('region', { name: 'More Patrol can do' }));
     expect(screen.getByRole('link', { name: 'Give Patrol an instruction' })).toHaveAttribute(
       'href',

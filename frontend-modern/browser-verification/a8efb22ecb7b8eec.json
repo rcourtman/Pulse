@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "36d5621e1da7b5d79abde8fafe3c420c68087eb4",
+  "verified_at": "2026-12-30T17:28:53Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx": "3e19a0b6dfbfabf185c1e5b9aff35158c6b31584b5ec75165739461f10d73539"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/activity",
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "First visit, return, viewer, Patrol off, pending, empty, non-update and skipped-only logs.",
+    "Successful, failed and mixed attempts on both sides of the seven-day cutoff. Four rows, a fifth failure outside the preview, longer lists and a capped log.",
+    "Initial and refresh failures, retained details, recovery, denied and unsupported reads, overlapping responses on both Patrol pages.",
+    "Light desktop and tablet, dark touch phone, narrow layouts and enlarged text up to 200%."
+  ],
+  "interactions": [
+    "Dismissed the introduction, followed See all activity, switched tabs, reloaded and returned with Back.",
+    "Switched Everything and Updates, expanded both lists past 12 rows and refreshed with no matching updates.",
+    "Used pointer, touch and keyboard to open and close details. Checked focus, accessible names, outcomes, times and the machine link through to history.",
+    "Retried failed reads, checked stale alerts and expanded rows, then verified that losing access removes previous entries and late replies cannot restore them."
+  ]
+}
