@@ -1,7 +1,10 @@
 import { batch, createEffect, createSignal, onCleanup, untrack } from 'solid-js';
 import { apiFetchJSON, getOrgID } from '@/utils/apiClient';
 import { eventBus } from '@/stores/events';
-import { DIAGNOSTICS_PANEL_COPY } from '@/utils/diagnosticsPresentation';
+import {
+  DIAGNOSTICS_PANEL_COPY,
+  formatDiagnosticsRunNotice,
+} from '@/utils/diagnosticsPresentation';
 import {
   buildDiagnosticsExportFilename,
   sanitizeDiagnosticsData,
@@ -116,7 +119,7 @@ export const useDiagnosticsPanelState = (props: DiagnosticsPanelProps = {}) => {
         throw new Error('Invalid diagnostics result');
       }
       setResult(stripInternalAnalyticsDiagnosticsFields(data));
-      setNotice(DIAGNOSTICS_PANEL_COPY.runSuccess);
+      setNotice(formatDiagnosticsRunNotice(data.errors.length));
     } catch {
       if (isCurrent()) setError(DIAGNOSTICS_PANEL_COPY.runError);
     } finally {

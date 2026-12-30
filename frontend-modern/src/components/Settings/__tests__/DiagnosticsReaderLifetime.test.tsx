@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -40,7 +40,7 @@ const data = {
     memoryMB: 128,
   },
 };
-const run = () => fireEvent.click(screen.getAllByRole('button', { name: 'Run Diagnostics' })[0]);
+const run = () => fireEvent.click(screen.getByRole('button', { name: 'Run Diagnostics' }));
 
 beforeEach(() => {
   api.read.mockReset();
@@ -49,6 +49,79 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Diagnostics reader lifetime', () => {
+  it('keeps one safety-linked Run and separates idle, pending, failure and retry', async () => {
+    let complete!: (value: unknown) => void;
+    api.read
+      .mockReturnValueOnce(new Promise((resolve) => (complete = resolve)))
+      .mockResolvedValueOnce(data);
+    render(() => (
+      <Router>
+        <Route path="/" component={() => <DiagnosticsPanel canRead={true} />} />
+      </Router>
+    ));
+
+    const action = screen.getByRole('button', { name: 'Run Diagnostics' });
+    expect(action).toHaveAccessibleDescription(
+      /backup, freeze\/thaw.*live API and guest-agent requests/,
+    );
+    expect(screen.getByRole('heading', { name: 'No results yet' })).toBeInTheDocument();
+    expect(api.read).not.toHaveBeenCalled();
+    fireEvent.click(action);
+    expect(screen.getByRole('button', { name: 'Running...' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('Running diagnostics');
+    expect(screen.queryByRole('button', { name: 'Run Diagnostics' })).not.toBeInTheDocument();
+    expect(screen.queryByText('No results yet')).not.toBeInTheDocument();
+    expect(api.read).toHaveBeenCalledOnce();
+
+    // A response without the required errors array is not a successful check.
+    complete({ ...data, errors: undefined });
+    expect(await screen.findByRole('alert')).toHaveTextContent(DIAGNOSTICS_PANEL_COPY.runError);
+    expect(screen.queryByText('No results yet')).not.toBeInTheDocument();
+    expect(screen.queryByText('private-reader-a')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(api.read).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Run Diagnostics' })).toBe(action);
+    fireEvent.click(action);
+    await screen.findByText('private-reader-a');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^Diagnostics completed$/);
+    expect(api.read).toHaveBeenCalledTimes(2);
+  });
+
+  it('leads with the returned errors and withdraws them on the next run', async () => {
+    const errors = ['PVE connection 2 check failed', 'PBS connection 1 monitor failed'];
+    api.read.mockResolvedValueOnce({ ...data, errors }).mockResolvedValueOnce(data);
+    render(() => (
+      <Router>
+        <Route path="/" component={() => <DiagnosticsPanel canRead={true} />} />
+      </Router>
+    ));
+    run();
+    await screen.findByText('private-reader-a');
+    expect(screen.getByRole('status')).toHaveTextContent('Diagnostics completed with 2 errors');
+    const list = screen.getByRole('list', { name: 'Errors Detected' });
+    expect(list).toHaveAttribute('tabindex', '0');
+    expect(
+      list.compareDocumentPosition(screen.getByText('System Runtime')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(errors.length);
+    errors.forEach((error, index) => expect(items[index]).toHaveTextContent(error));
+    for (const name of ['Full (private)', 'GitHub (review first)']) {
+      expect(screen.getByRole('button', { name })).toHaveAccessibleDescription(
+        /Nothing is uploaded.*Keep the full file private.*Review even a sanitised file.*without running diagnostics again/,
+      );
+    }
+    run();
+    expect(list).not.toBeInTheDocument();
+    expect(screen.queryByText(errors[0])).not.toBeInTheDocument();
+    await screen.findByText('private-reader-a');
+    expect(screen.getByRole('status')).toHaveTextContent(/^Diagnostics completed$/);
+    expect(screen.queryByRole('heading', { name: 'Errors Detected' })).not.toBeInTheDocument();
+    expect(api.read).toHaveBeenCalledTimes(2);
+  });
+
   it('withdraws stale cards and export controls during a denied refresh with local safe feedback', async () => {
     api.read.mockResolvedValueOnce(data).mockRejectedValueOnce(new Error('private-error-payload'));
     render(() => (
@@ -95,7 +168,7 @@ describe('Diagnostics reader lifetime', () => {
     expect(screen.queryByRole('button', { name: 'Run Diagnostics' })).not.toBeInTheDocument();
     setAllowed(true);
     await waitFor(() =>
-      expect(screen.getAllByRole('button', { name: 'Run Diagnostics' })).toHaveLength(2),
+      expect(screen.getByRole('button', { name: 'Run Diagnostics' })).toBeEnabled(),
     );
     expect(api.read).toHaveBeenCalledOnce();
     run();
@@ -131,7 +204,7 @@ describe('Diagnostics reader lifetime', () => {
     setVisible(true);
     resolve(data);
     await waitFor(() =>
-      expect(screen.getAllByRole('button', { name: 'Run Diagnostics' })).toHaveLength(2),
+      expect(screen.getByRole('button', { name: 'Run Diagnostics' })).toBeEnabled(),
     );
     expect(screen.queryByText('private-reader-a')).not.toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();

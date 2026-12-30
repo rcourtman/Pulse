@@ -1,4 +1,4 @@
-import { Component, For, Show } from 'solid-js';
+import { Component, For, Show, createUniqueId } from 'solid-js';
 import type { JSX } from 'solid-js';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -11,12 +11,11 @@ import Cpu from 'lucide-solid/icons/cpu';
 import Database from 'lucide-solid/icons/database';
 import HardDrive from 'lucide-solid/icons/hard-drive';
 import Network from 'lucide-solid/icons/network';
-import RefreshCw from 'lucide-solid/icons/refresh-cw';
 import Server from 'lucide-solid/icons/server';
 import Shield from 'lucide-solid/icons/shield';
 import Sparkles from 'lucide-solid/icons/sparkles';
 import XCircle from 'lucide-solid/icons/x-circle';
-import { Button, ButtonLink } from '@/components/shared/Button';
+import { ButtonLink } from '@/components/shared/Button';
 import { buildInfrastructureAgentDoctorPath } from './infrastructureWorkspaceModel';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { StatusIndicatorBadge } from '@/components/shared/StatusIndicatorBadge';
@@ -73,42 +72,56 @@ const MetricRow: Component<{
 
 interface DiagnosticsResultsPanelProps {
   diagnosticsData: DiagnosticsData | null;
-  loading: boolean;
-  onRunDiagnostics: () => void;
-  runDescriptionId?: string;
 }
 
 export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = (props) => {
   const now = useRelativeTimeNow();
+  const errorsTitleId = createUniqueId();
   return (
     <Show
       when={props.diagnosticsData}
       fallback={
-        <Card padding="lg">
+        <Card padding="none">
           <EmptyState
             variant="panel"
             icon={<Activity class="h-5 w-5" />}
             title={DIAGNOSTICS_EMPTY_STATE_COPY.title}
             description={DIAGNOSTICS_EMPTY_STATE_COPY.description}
-            actions={
-              <Button
-                type="button"
-                variant="primary"
-                size="settingsAction"
-                class="gap-2"
-                onClick={props.onRunDiagnostics}
-                disabled={props.loading}
-                aria-describedby={props.runDescriptionId}
-              >
-                <RefreshCw class={`h-4 w-4 ${props.loading ? 'animate-spin' : ''}`} />
-                {DIAGNOSTICS_EMPTY_STATE_COPY.actionLabel}
-              </Button>
-            }
           />
         </Card>
       }
     >
       <div class="space-y-6">
+        <Show when={props.diagnosticsData?.errors?.length}>
+          <Card
+            padding="md"
+            class="border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-900/25"
+          >
+            <div class="mb-3 flex items-center gap-3">
+              <XCircle class="h-5 w-5 text-red-600 dark:text-red-400" />
+              <h4 id={errorsTitleId} class="text-sm font-semibold text-red-900 dark:text-red-100">
+                Errors Detected
+              </h4>
+            </div>
+            <ul
+              aria-labelledby={errorsTitleId}
+              tabIndex={0}
+              class="max-h-64 space-y-2 overflow-y-auto rounded-sm text-xs text-red-700 focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-red-300"
+            >
+              <For each={props.diagnosticsData?.errors}>
+                {(error) => (
+                  <li class="flex items-start gap-2 rounded-sm bg-red-100 p-2 dark:bg-red-900/25">
+                    <span aria-hidden="true" class="text-rose-400">
+                      •
+                    </span>
+                    <span class="min-w-0 wrap-anywhere">{error}</span>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Card>
+        </Show>
+
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           <DiagnosticCard title="System Runtime" icon={Cpu} status="info">
             <MetricRow
@@ -554,28 +567,6 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
             </Card>
           </Show>
         </div>
-
-        <Show when={(props.diagnosticsData?.errors?.length || 0) > 0}>
-          <Card
-            padding="md"
-            class="border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-900/25"
-          >
-            <div class="mb-3 flex items-center gap-3">
-              <XCircle class="h-5 w-5 text-red-600 dark:text-red-400" />
-              <h4 class="text-sm font-semibold text-red-900 dark:text-red-100">Errors Detected</h4>
-            </div>
-            <ul class="space-y-2 text-xs text-red-700 dark:text-red-300">
-              <For each={props.diagnosticsData?.errors || []}>
-                {(error) => (
-                  <li class="flex items-start gap-2 rounded-sm bg-red-100 p-2 dark:bg-red-900/25">
-                    <span class="text-rose-400">•</span>
-                    <span>{error}</span>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Card>
-        </Show>
       </div>
     </Show>
   );

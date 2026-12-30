@@ -83,8 +83,10 @@ export const DiagnosticsPanel: Component<DiagnosticsPanelProps> = (props) => {
                 {error()}
               </p>
             </Show>
-            <Show when={notice()}>
-              <p role="status">{notice()}</p>
+            <Show when={loading() || notice()}>
+              <p role="status" classList={{ 'sr-only': loading() }}>
+                {loading() ? DIAGNOSTICS_PANEL_COPY.runningStatus : notice()}
+              </p>
             </Show>
             <HelpNote
               id={runSafetyId}
@@ -139,12 +141,9 @@ export const DiagnosticsPanel: Component<DiagnosticsPanelProps> = (props) => {
             </Show>
           </div>
         </OperationsPanel>
-        <DiagnosticsResultsPanel
-          diagnosticsData={diagnosticsData()}
-          loading={loading()}
-          onRunDiagnostics={runDiagnostics}
-          runDescriptionId={helpNoteDescribedBy(runSafetyId)}
-        />
+        <Show when={diagnosticsData() || (!loading() && !error())}>
+          <DiagnosticsResultsPanel diagnosticsData={diagnosticsData()} />
+        </Show>
       </div>
     </Show>
   );

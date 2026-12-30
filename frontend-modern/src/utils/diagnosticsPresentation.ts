@@ -12,6 +12,7 @@ export const DIAGNOSTICS_PANEL_COPY = {
   runActionLabel: 'Run Diagnostics',
   runShortLabel: 'Run',
   runningActionLabel: 'Running...',
+  runningStatus: 'Running diagnostics',
   runSuccess: 'Diagnostics completed',
   runError:
     'Diagnostics could not be loaded. Previous results have been cleared. Check your access and try again only when live checks are safe.',
@@ -27,10 +28,15 @@ export const DIAGNOSTICS_PANEL_COPY = {
   recommendedVersionLabel: 'Recommended version',
 } as const;
 
+export function formatDiagnosticsRunNotice(errorCount: number) {
+  return errorCount === 0
+    ? DIAGNOSTICS_PANEL_COPY.runSuccess
+    : `Diagnostics completed with ${errorCount} ${errorCount === 1 ? 'error' : 'errors'}`;
+}
+
 export const DIAGNOSTICS_EMPTY_STATE_COPY = {
-  title: 'No diagnostics data available',
-  description: 'Results appear here after you run diagnostics.',
-  actionLabel: 'Run Diagnostics',
+  title: 'No results yet',
+  description: 'Run diagnostics when live checks are safe.',
 } as const;
 
 export const DIAGNOSTICS_EMPTY_PBS_MESSAGE = 'No Proxmox Backup Server instances configured.';
