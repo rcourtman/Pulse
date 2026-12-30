@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "6187b331758ed8571c889333df40293037f60bef",
+  "verified_at": "2026-12-30T16:10:32Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/settingsNavCatalog.ts",
+    "frontend-modern/src/components/Settings/useSettingsAccess.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/settingsNavCatalog.ts": "3d9bdd365128e4fa03fe9365d176762ba3623d8e8ca53e1923900f843a628389",
+    "frontend-modern/src/components/Settings/useSettingsAccess.ts": "ae54ae10b20ace9088f7e23449c909193ae1314287111828a058bbdfe62389ef"
+  },
+  "routes": [
+    "/settings/system-network",
+    "/settings/system-general",
+    "/settings/monitoring/availability",
+    "/settings/support/diagnostics",
+    "/settings/system-recovery",
+    "/settings?tab=system-general#appearance",
+    "/settings/system-general#appearance"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Synthetic Chromium sessions on a private Vite server with light desktop and tablet layouts and dark touch on the phone.",
+    "Full, short, expanded, collapsed, restricted and read-only menus. Empty and whitespace queries, no match, one match, two matches and the current page.",
+    "Temperature unit, unit temperature and Dark theme find General. Diagnostics Health and extra spaces in Availability checks find their respective pages.",
+    "Polling interval finds General and Recovery when permitted. Custom and backup narrow the results to the corresponding controls.",
+    "Spanish control and navigation labels, English aliases and unrelated words from different pages. Hidden destinations stay hidden."
+  ],
+  "interactions": [
+    "Typed and cleared phrases, changed case, spacing and word order, and checked existing aliases and negative searches.",
+    "Used Tab, Shift+Tab, Enter, Escape, pointer selection and touch. Checked visible focus, focus return, result placement, scrolling and accessibility snapshots.",
+    "Opened General, Availability checks, Diagnostics and Recovery from results. Inspected temperature and theme options, the custom interval and backup selector without saving or running diagnostics.",
+    "Closed and reopened the menu, clicked outside search, toggled the short menu and sidebar, revisited the active page, and checked Back, Forward, reload and a deep link."
+  ]
+}

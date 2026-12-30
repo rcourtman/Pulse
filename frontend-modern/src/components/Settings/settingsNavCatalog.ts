@@ -328,6 +328,7 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
         keywords: [
           'backup',
           'backups',
+          'polling interval',
           'restore',
           'export',
           'import',
@@ -662,10 +663,21 @@ const SETTINGS_NAV_ITEM_LABEL_KEYS = {
 } as const satisfies Record<SettingsTab, I18nMessageKey>;
 
 function localizeSettingsNavItem(item: SettingsNavItem, locale?: SupportedLocale): SettingsNavItem {
-  return {
+  const localized = {
     ...item,
     label: t(SETTINGS_NAV_ITEM_LABEL_KEYS[item.id], {}, locale),
   };
+  if (item.id === 'system-general') {
+    localized.keywords = [
+      ...(item.keywords ?? []),
+      t('settings.general.theme.title', {}, locale),
+      t('settings.general.theme.option.light', {}, locale),
+      t('settings.general.theme.option.dark', {}, locale),
+      t('settings.general.temperature.title', {}, locale),
+      t('settings.general.monitoringCadence.custom.title', {}, locale),
+    ];
+  }
+  return localized;
 }
 
 export function getSettingsNavGroups(locale?: SupportedLocale): SettingsNavGroup[] {

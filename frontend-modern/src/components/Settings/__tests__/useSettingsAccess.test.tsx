@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
+import { getActiveLocale, setActiveLocale } from '@/i18n';
 import { useSettingsAccess } from '../useSettingsAccess';
 import { SettingsPageShell } from '../SettingsPageShell';
 import { useSettingsShellState } from '../useSettingsShellState';
@@ -92,6 +93,18 @@ function renderHarness(setActiveTabSpy: (tab: string) => void, initialTab = 'org
     });
     return null;
   });
+}
+
+function renderSettingsSearch() {
+  const [searchQuery, setSearchQuery] = createSignal('');
+  const { result } = renderHook(() => {
+    const [activeTab, setActiveTab] = createSignal<SettingsTab>('system-general');
+    return useSettingsAccess({ activeTab, setActiveTab, searchQuery });
+  });
+  return (query: string) => {
+    setSearchQuery(query);
+    return result.filteredTabGroups().flatMap((group) => group.items.map((item) => item.id));
+  };
 }
 
 describe('useSettingsAccess', () => {
@@ -305,6 +318,47 @@ describe('useSettingsAccess', () => {
     await waitFor(() => {
       expect(setActiveTabSpy).not.toHaveBeenCalled();
     });
+  });
+
+  it.each([
+    ['Temperature unit', ['system-general']],
+    ['unit temperature', ['system-general']],
+    ['Dark theme', ['system-general']],
+    ['Theme preference', ['system-general']],
+    ['Diagnostics Health', ['support-diagnostics']],
+    ['Availability   checks', ['monitoring-availability']],
+    ['  CHECKS\tping  ', ['monitoring-availability']],
+    ['cadence dark', ['system-general']],
+    ['polling interval', ['system-general', 'system-recovery']],
+    ['custom polling interval', ['system-general']],
+    ['backup polling interval', ['system-recovery']],
+    ['reverse proxy', ['system-network']],
+    ['temperature proxy', []],
+    ['dark theme missingword', []],
+  ])('matches all terms of %j on the same visible page', (query, expected) => {
+    expect(renderSettingsSearch()(query)).toEqual(expected);
+  });
+
+  it('cannot recover hidden pages by searching their labels or aliases', () => {
+    shouldHideSettingsNavItemMock.mockImplementation((tab) => tab === 'system-recovery');
+    const search = renderSettingsSearch();
+    expect(search('polling interval')).toEqual(['system-general']);
+    expect(search('backup polling interval')).toEqual([]);
+    expect(search('privacy redaction')).toEqual([]);
+  });
+
+  it('uses localized labels alongside existing aliases when the locale changes', () => {
+    const original = getActiveLocale();
+    const search = renderSettingsSearch();
+    try {
+      setActiveLocale('es');
+      expect(search('salud DIAGNÓSTICO')).toEqual(['support-diagnostics']);
+      expect(search('Unidad de temperatura')).toEqual(['system-general']);
+      expect(search('tema oscuro')).toEqual(['system-general']);
+      expect(search('dark theme')).toEqual(['system-general']);
+    } finally {
+      setActiveLocale(original);
+    }
   });
 
   it.each(['mcp', 'claude', 'opencode', 'connector', 'external agent'])(
