@@ -135,7 +135,7 @@ func (m *Manager) applyEscalations() []escalationDiagnostic {
 		}
 
 		escalation := m.config.Schedule.Escalation
-		if !escalation.RepeatCritical || alert.Level != AlertLevelCritical || len(escalation.Levels) == 0 || alert.LastEscalation < len(escalation.Levels) {
+		if !escalation.RepeatCritical || NormalizeAlertLevel(alert.Level) != AlertLevelCritical || len(escalation.Levels) == 0 || alert.LastEscalation < len(escalation.Levels) {
 			continue
 		}
 		repeatEvery := time.Duration(escalation.RepeatEvery) * time.Minute
@@ -200,7 +200,7 @@ func (m *Manager) PrepareEscalationNotification(snapshot *Alert, level int) (*Al
 	if !ok || active == nil || !active.StartTime.Equal(snapshot.StartTime) || m.escalationSuppressedNoLock(active, m.policyNow()) {
 		return nil, EscalationLevel{}, false
 	}
-	if snapshot.Reminder && (!escalation.RepeatCritical || escalation.RepeatEvery <= 0 || active.Level != AlertLevelCritical || level != len(escalation.Levels)) {
+	if snapshot.Reminder && (!escalation.RepeatCritical || escalation.RepeatEvery <= 0 || NormalizeAlertLevel(active.Level) != AlertLevelCritical || level != len(escalation.Levels)) {
 		return nil, EscalationLevel{}, false
 	}
 	target := escalation.Levels[level-1]

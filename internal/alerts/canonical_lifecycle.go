@@ -441,23 +441,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 	// direct injection, any unhooked path) means it was firing: adopt it,
 	// exactly as the old engine reconstructed previous state as firing
 	// whenever an active alert existed.
-	if existing != nil {
-		if _, known := m.core.Incident(params.Spec.ResourceID, params.Spec.ID); !known {
-			ackAt := time.Time{}
-			if existing.AckTime != nil {
-				ackAt = *existing.AckTime
-			}
-			m.core.SeedFiringIncident(
-				params.Spec.ResourceID,
-				params.Spec.ID,
-				reducerSeverityForLevel(existing.Level),
-				existing.StartTime,
-				existing.Acknowledged,
-				existing.AckUser,
-				ackAt,
-			)
-		}
-	}
+	m.ensureReducerIncidentSeededNoLock(params.Spec.ResourceID, params.Spec.ID, existing)
 
 	events := m.core.ApplyDiscrete(reducer.DiscreteSignal{
 		ResourceID:       params.Spec.ResourceID,
@@ -546,16 +530,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 		preservationLog = m.preserveAlertState(storageKey, alert)
 		// The reducer core is authoritative for occurrence start and
 		// acknowledgement restoration.
-		alert.StartTime = incident.StartedAt
-		alert.Acknowledged = incident.Acknowledged
-		alert.AckUser = incident.AckUser
-		if incident.Acknowledged && !incident.AckAt.IsZero() {
-			ackAt := incident.AckAt
-			alert.AckTime = &ackAt
-		} else if !incident.Acknowledged {
-			alert.AckTime = nil
-			alert.AckUser = ""
-		}
+		applyReducerIncidentAuthority(alert, incident)
 		if !m.setActiveAlertNoLock(storageKey, alert) {
 			result.State.State = alertspecs.AlertStateSuppressed
 			result.State.Reason = "operator-suppressed"
@@ -588,8 +563,8 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 		// Activation. Intent bookkeeping closes out exactly as before.
 		if intent != nil && intent.Explicit {
 			m.clearIntentPendingNoLock(storageKey)
-			m.saveActiveAlertsAsync("lifecycle intent activated")
 		}
+		m.saveActiveAlertsAsync("canonical lifecycle create")
 		result.Transition = transition(alertspecs.EvaluationTransitionActivated, alertspecs.AlertStatePending, alertspecs.AlertStateFiring)
 
 		m.recordAlertEventWithDiagnostics(activationEventType(primary), alert, storageKey, matchReason, params.Message, nil, &dispatchLogs)
@@ -623,24 +598,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 	}
 
 	result.Transition = transition(alertspecs.EvaluationTransitionRecovered, alertspecs.AlertStateFiring, alertspecs.AlertStateClear)
-	m.removeActiveAlertNoLock(storageKey)
-	recoveryEvidence, hasRecoveryEvidence := canonicalAlertEvidenceEnvelope(
-		params.Spec,
-		params.Evidence,
-		existing.Instance,
-		time.Now(),
-	)
-	var recoveryEvidenceRef *operationaltrust.EvidenceEnvelope
-	if hasRecoveryEvidence {
-		recoveryEvidenceRef = &recoveryEvidence
-	}
-	resolvedAlert := m.newResolvedAlert(
-		existing,
-		params.Evidence.ObservedAt,
-		recoveryEvidenceRef,
-	)
-	m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
-	m.safeCallResolvedAlertCallback(resolvedAlert, storageKey, true)
+	m.completeCanonicalRecoveryNoLock(params.Spec, params.Evidence, existing, storageKey, params.Evidence.ObservedAt, "canonical lifecycle resolution")
 	return result, true
 }
 
@@ -715,15 +673,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 
 	// An existing alert the core does not know about means it was firing:
 	// adopt it, as everywhere else.
-	if existing != nil {
-		if _, known := m.core.Incident(params.Spec.ResourceID, params.Spec.ID); !known {
-			ackAt := time.Time{}
-			if existing.AckTime != nil {
-				ackAt = *existing.AckTime
-			}
-			m.core.SeedFiringIncident(params.Spec.ResourceID, params.Spec.ID, reducerSeverityForLevel(existing.Level), existing.StartTime, existing.Acknowledged, existing.AckUser, ackAt)
-		}
-	}
+	m.ensureReducerIncidentSeededNoLock(params.Spec.ResourceID, params.Spec.ID, existing)
 
 	severity := reducer.SeverityWarning
 	if matchSeverity == alertspecs.AlertSeverityCritical {
@@ -838,6 +788,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		applyCanonicalIdentity(alert, params.Spec.ID, string(params.Spec.Kind))
 		applyCanonicalOperationalEvidence(alert, params.Spec, params.Evidence, time.Now())
 		preservationLog = m.preserveAlertState(storageKey, alert)
+		applyReducerIncidentAuthority(alert, incident)
 		if !m.setActiveAlertNoLock(storageKey, alert) {
 			result.State.State = alertspecs.AlertStateSuppressed
 			result.State.Reason = "operator-suppressed"
@@ -850,6 +801,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		}
 
 		if existing == nil {
+			m.saveActiveAlertsAsync("canonical stateful create")
 			m.recordAlertEventWithDiagnostics(activationEventType(primary), alert, storageKey, matchReason, message, nil, &dispatchLogs)
 			_, _, _, hadResolvedOccurrence := m.consumeRecentlyResolvedForRefireWithPrimaryLock(storageKey, time.Now())
 			if primary == reducer.EventRefired {
@@ -895,17 +847,6 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		}
 		result.Transition = transition(alertspecs.EvaluationTransitionRecovered, alertspecs.AlertStateFiring, alertspecs.AlertStateClear)
 
-		m.removeActiveAlertNoLock(storageKey)
-		recoveryEvidence, hasRecoveryEvidence := canonicalAlertEvidenceEnvelope(
-			params.Spec,
-			params.Evidence,
-			existing.Instance,
-			time.Now(),
-		)
-		var recoveryEvidenceRef *operationaltrust.EvidenceEnvelope
-		if hasRecoveryEvidence {
-			recoveryEvidenceRef = &recoveryEvidence
-		}
 		// Keep the original firing event and queued warning intact. The resolved
 		// snapshot carries the current count and the reason it cleared.
 		if params.PackageCheck != nil || params.AlertType == packageUpdateAlert {
@@ -914,15 +855,38 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 			existing.Message, existing.Summary = params.Message, params.Summary
 			existing.ResourceName = params.ResourceName
 		}
-		resolvedAlert := m.newResolvedAlert(
-			existing,
-			params.Evidence.ObservedAt,
-			recoveryEvidenceRef,
-		)
-		m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
-		m.safeCallResolvedAlertCallback(resolvedAlert, storageKey, true)
+		m.completeCanonicalRecoveryNoLock(params.Spec, params.Evidence, existing, storageKey, params.Evidence.ObservedAt, "canonical stateful resolution")
 		return result, true
 	}
+}
+
+// completeCanonicalRecoveryNoLock settles a canonical recovery consistently
+// across metric, lifecycle, and stateful evaluators: removes the active entry,
+// checkpoints the active-state snapshot, records the resolved occurrence with
+// recovery evidence, and dispatches resolution callbacks. Caller holds m.mu.
+func (m *Manager) completeCanonicalRecoveryNoLock(
+	spec alertspecs.ResourceAlertSpec,
+	evidence alertspecs.AlertEvidence,
+	resolved *Alert,
+	storageKey string,
+	observedAt time.Time,
+	saveReason string,
+) {
+	m.removeActiveAlertNoLock(storageKey)
+	m.saveActiveAlertsAsync(saveReason)
+	recoveryEvidence, hasRecoveryEvidence := canonicalAlertEvidenceEnvelope(
+		spec,
+		evidence,
+		resolved.Instance,
+		time.Now(),
+	)
+	var recoveryEvidenceRef *operationaltrust.EvidenceEnvelope
+	if hasRecoveryEvidence {
+		recoveryEvidenceRef = &recoveryEvidence
+	}
+	resolvedAlert := m.newResolvedAlert(resolved, observedAt, recoveryEvidenceRef)
+	m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
+	m.safeCallResolvedAlertCallback(resolvedAlert, storageKey, true)
 }
 
 func activationEventType(event reducer.EventType) string {

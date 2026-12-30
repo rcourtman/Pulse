@@ -394,17 +394,25 @@ func (m *Manager) GetRecentlyResolved() []models.ResolvedAlert {
 	}
 	m.resolvedMutex.RUnlock()
 
-	// Node names are owned by the primary manager lock. Take it only
-	// after releasing resolvedMutex; the rows already own their payloads.
+	// Node names and active-alert state are owned by the primary manager lock.
+	// Take it only after releasing resolvedMutex; the rows already own their
+	// payloads. Exclude alerts that are currently active so a re-fired metric
+	// alert is not shown as both active and recently resolved while preserving
+	// GetResolvedAlert for delayed ID-only recovery consumers.
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+	filtered := resolved[:0]
 	for i := range resolved {
-		row := &resolved[i]
+		row := resolved[i]
+		if len(m.activeAlerts) > 0 && m.hasActiveAlertNoLock(row.ID) {
+			continue
+		}
 		if current := m.resolveNodeDisplayName(row.Instance, row.Node); current != "" {
 			row.NodeDisplayName = current
 		}
+		filtered = append(filtered, row)
 	}
-	return resolved
+	return filtered
 }
 
 // projectRecentlyResolvedAlert reads a stored entry under resolvedMutex.

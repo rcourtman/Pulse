@@ -27,6 +27,7 @@ func ageDockerUpdateStateForTest(m *Manager, d time.Duration) {
 			alert.LastNotified = &at
 		}
 	}
+	m.seedReducerCoreNoLock()
 	for _, tracked := range []map[string]time.Time{m.dockerUpdateFirstSeen, m.dockerUpdateFirstSeenByIdentity, m.dockerUpdateLastObserved} {
 		for key, at := range tracked {
 			tracked[key] = at.Add(-d)

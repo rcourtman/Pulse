@@ -8,7 +8,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
-	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	"github.com/rs/zerolog/log"
 )
 
@@ -228,14 +227,8 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 
 	// An existing alert the core does not know about (guest migration,
 	// direct injection) means it was firing: adopt it.
-	if exists && existingAlert != nil {
-		if _, known := m.core.Incident(spec.ResourceID, spec.ID); !known {
-			ackAt := time.Time{}
-			if existingAlert.AckTime != nil {
-				ackAt = *existingAlert.AckTime
-			}
-			m.core.SeedFiringIncident(spec.ResourceID, spec.ID, reducerSeverityForLevel(existingAlert.Level), existingAlert.StartTime, existingAlert.Acknowledged, existingAlert.AckUser, ackAt)
-		}
+	if exists {
+		m.ensureReducerIncidentSeededNoLock(spec.ResourceID, spec.ID, existingAlert)
 	}
 
 	// Hold back a would-be new occurrence that says what the recent one
@@ -395,16 +388,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 			preservationLog = m.preserveAlertState(storageKey, alert)
 			// The reducer core is authoritative for occurrence start and
 			// acknowledgement restoration.
-			alert.StartTime = incident.StartedAt
-			alert.Acknowledged = incident.Acknowledged
-			alert.AckUser = incident.AckUser
-			if incident.Acknowledged && !incident.AckAt.IsZero() {
-				ackAt := incident.AckAt
-				alert.AckTime = &ackAt
-			} else if !incident.Acknowledged {
-				alert.AckTime = nil
-				alert.AckUser = ""
-			}
+			applyReducerIncidentAuthority(alert, incident)
 			if !m.setActiveAlertNoLock(storageKey, alert) {
 				return true
 			}
@@ -527,22 +511,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 		existingAlert.MetricStatus = nil
 		message, _ := metricAlertMessage(resourceType, metricType, value, opts)
 		existingAlert.Message = "Resolved: " + message
-
-		recoveryEvidence, hasRecoveryEvidence := canonicalAlertEvidenceEnvelope(
-			spec,
-			evidence,
-			existingAlert.Instance,
-			time.Now(),
-		)
-		var recoveryEvidenceRef *operationaltrust.EvidenceEnvelope
-		if hasRecoveryEvidence {
-			recoveryEvidenceRef = &recoveryEvidence
-		}
-		resolvedAlert := m.newResolvedAlert(existingAlert, observedAt, recoveryEvidenceRef)
-		m.removeActiveAlertNoLock(storageKey)
-		m.saveActiveAlertsAsync("canonical metric resolution")
-		m.addRecentlyResolvedWithPrimaryLock(resolvedAlert)
-		m.safeCallResolvedAlertCallback(resolvedAlert, storageKey, true)
+		m.completeCanonicalRecoveryNoLock(spec, evidence, existingAlert, storageKey, observedAt, "canonical metric resolution")
 	}
 	return true
 }

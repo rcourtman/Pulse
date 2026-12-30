@@ -3393,7 +3393,9 @@ func TestDockerServiceAlertPreservesLastNotifiedWhenUnchanged(t *testing.T) {
 	}
 
 	notifiedAt := time.Now().Add(-2 * time.Minute).UTC()
+	m.mu.Lock()
 	alert.LastNotified = &notifiedAt
+	m.mu.Unlock()
 
 	// Same degraded state should keep LastNotified while refreshing state.
 	m.CheckDockerHost(host)
@@ -3402,11 +3404,14 @@ func TestDockerServiceAlertPreservesLastNotifiedWhenUnchanged(t *testing.T) {
 	if !exists {
 		t.Fatalf("expected service alert %s to remain active", alertID)
 	}
-	if updated.LastNotified == nil {
+	m.mu.RLock()
+	gotNotified := updated.LastNotified
+	m.mu.RUnlock()
+	if gotNotified == nil {
 		t.Fatal("expected LastNotified to be preserved, got nil")
 	}
-	if !updated.LastNotified.Equal(notifiedAt) {
-		t.Fatalf("expected LastNotified %s, got %s", notifiedAt, updated.LastNotified)
+	if !gotNotified.Equal(notifiedAt) {
+		t.Fatalf("expected LastNotified %s, got %s", notifiedAt, gotNotified)
 	}
 }
 
