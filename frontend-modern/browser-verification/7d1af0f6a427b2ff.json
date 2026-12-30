@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "base_sha": "36d5621e1da7b5d79abde8fafe3c420c68087eb4",
+  "verified_at": "2026-12-30T17:40:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx": "a1cd258a477f8cf2cd53f2b646d463aeecaaca3ab8e90022319d61e350632c81",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "fa5406ca3e3d9c93652f16a1e758e68b333c9769bbdb1ce7c6f5b2973fcac071"
+  },
+  "routes": [
+    "/software-updates",
+    "/software-updates?kiosk=1",
+    "/docker/updates"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    },
+    {
+      "width": 320,
+      "height": 690
+    },
+    {
+      "width": 360,
+      "height": 780
+    },
+    {
+      "width": 430,
+      "height": 852
+    },
+    {
+      "width": 639,
+      "height": 852
+    },
+    {
+      "width": 640,
+      "height": 852
+    }
+  ],
+  "states": [
+    "First visit and return with three running jobs or one running, one failed and one waiting. At 393 by 852 the name and time end at y=805 above navigation at y=807, alongside the package count and security badge.",
+    "Machine and image reports, empty and excluded inventories, linked sources, repeated IDs, duplicate names, stale reports, stopped agents, incomplete searches, security and restart flags.",
+    "No progress, manual and scheduled updates, blocked and completed work, long queues, read-only and restricted sessions, kiosk mode, loading, failed read and recovery.",
+    "Dark touch phone, tablet and desktop, long names, 125%, 150% and 200% text, and embedded Docker image and progress rows."
+  ],
+  "interactions": [
+    "Compared original and revised screenshots, text, accessibility names, table headers, live totals, touch targets and wrapping. Tapped the visible system name before scrolling.",
+    "Dismissed the introduction, reloaded, checked setup and consent guidance, filtered by source, report status, security and reboot, searched for packages and cleared filters.",
+    "Opened findings by touch and keyboard. Used Tab, Enter, Space and Escape to verify visible focus on return from an owner link with and without a package preview, including at enlarged text sizes.",
+    "Expanded and shortened queues, checked failure details and record permissions, followed an open job as it moved, retried a simulated failed read and opened and closed embedded Docker rows."
+  ]
+}

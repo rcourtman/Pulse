@@ -186,7 +186,7 @@ export function UpdateGroup(props: {
   collapsed?: boolean;
   onCollapse: (collapsed: boolean) => void;
   expanded?: string;
-  restoreFocusOnClose: boolean;
+  standalone: boolean;
   onExpand: (id?: string) => void;
 }) {
   const title = () => sectionNames[props.section];
@@ -303,11 +303,13 @@ export function UpdateGroup(props: {
                 const expanded = () => props.expanded === id;
                 let summaryRow!: HTMLTableRowElement;
                 const toggle = () => {
+                  const fromDetail = summaryRow.nextElementSibling?.contains(
+                    document.activeElement,
+                  );
                   if (
-                    props.restoreFocusOnClose &&
+                    props.standalone &&
                     expanded() &&
-                    (summaryRow.contains(document.activeElement) ||
-                      summaryRow.nextElementSibling?.contains(document.activeElement))
+                    (fromDetail || summaryRow.contains(document.activeElement))
                   ) {
                     // A refresh can move the open row into an otherwise collapsed group.
                     if (props.collapsed === undefined && collapseByDefault())
@@ -317,6 +319,8 @@ export function UpdateGroup(props: {
                     summaryRow
                       .querySelector<HTMLButtonElement>('button[data-row-action]')
                       ?.focus({ preventScroll: true });
+                    // Enlarged reports can leave the focused name above the viewport.
+                    if (fromDetail && primary()) summaryRow.scrollIntoView?.({ block: 'nearest' });
                   }
                   props.onExpand(expanded() ? undefined : id);
                 };
@@ -338,7 +342,9 @@ export function UpdateGroup(props: {
                       {...getPlatformResourceDetailRowInteractionProps({
                         expanded: expanded(),
                         onToggle: toggle,
-                        class: getPlatformTableRowClass(),
+                        class:
+                          getPlatformTableRowClass() +
+                          (props.standalone && primary() ? ' max-sm:*:align-top' : ''),
                       })}
                     >
                       <TableCell class={getPlatformTableCellClassForKind('name')}>

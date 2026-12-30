@@ -445,6 +445,21 @@ describe('Updates as a section of another page', () => {
     );
   });
 
+  it('aligns phone findings with the first line of each result only on the full page', () => {
+    const urgent = machine();
+    urgent.agent!.packageUpdates!.packages = [{ name: 'openssl', security: true }];
+    setResources([urgent, { ...server(0), id: 'other', displayName: 'Backup' }]);
+    const [page, setPage] = createSignal<'standalone'>();
+    render(() => <SoftwareUpdates page={page()} />);
+    const finding = () => screen.getByRole('row', { name: /Web server/ });
+    expect(finding()).toHaveTextContent('1 security');
+    expect(finding()).toHaveTextContent('Restart required');
+    expect(finding()).toHaveClass('max-sm:*:align-top');
+    expect(screen.getByRole('row', { name: /Backup/ })).not.toHaveClass('max-sm:*:align-top');
+    setPage('standalone');
+    expect(finding()).not.toHaveClass('max-sm:*:align-top');
+  });
+
   it('offers no way out when nothing is elsewhere', () => {
     setResources([machine()]);
     render(() => <SoftwareUpdates page="standalone" />);
@@ -684,6 +699,8 @@ describe('Software updates', () => {
       render(() => <SoftwareUpdates />);
       if (query) fireEvent.input(screen.getByRole('searchbox'), { target: { value: query } });
       const trigger = button('Expand Web server');
+      const row = trigger.closest('tr')!;
+      row.scrollIntoView = vi.fn();
       trigger.focus();
       fireEvent.keyDown(trigger, { key: 'Enter' });
       expect(trigger).toHaveAttribute('aria-expanded', 'true');
@@ -693,6 +710,7 @@ describe('Software updates', () => {
       fireEvent.keyDown(owner, { key: 'Escape' });
       expect(trigger).toHaveAttribute('aria-expanded', 'false');
       expect(trigger).toHaveFocus();
+      expect(row.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
       expect(owner).not.toBeInTheDocument();
       expect(screen.getByRole('searchbox')).toHaveValue(query);
       if (query) expect(screen.getAllByText('curl')).toHaveLength(2);
