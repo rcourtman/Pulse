@@ -213,7 +213,7 @@ func TestShouldSuppressNotificationQuietHours(t *testing.T) {
 		}
 		events := queryAlertEvents(t, m, eventlog.Filter{AlertID: alert.ID, Types: []string{eventlog.TypeNotificationDeferred}})
 		if len(events) != 1 || events[0].Reason != AlertDeliveryReasonQuietHours+":non-critical" ||
-			!strings.Contains(events[0].Message, "whether the alert is still active") {
+			!strings.Contains(events[0].Message, "whether the alert is still active when quiet hours end") {
 			t.Errorf("want one quiet-hours event explaining the recheck, got %+v", events)
 		}
 		if dispatched.Metadata[MetadataQuietHoursSuppressed] != true {

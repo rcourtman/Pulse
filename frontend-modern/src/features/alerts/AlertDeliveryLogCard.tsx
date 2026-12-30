@@ -137,6 +137,21 @@ function DeliveryLogTimestamp(props: { value: string }) {
   );
 }
 
+// Quiet hours can cover different alert categories. Compare the reason
+// shown on adjacent rows, keeping each event, its time and its badge.
+function heldExplanation(event: AlertEvent, previous?: DeliveryLogRow) {
+  const message = event.message?.trim();
+  if (
+    previous?.kind === 'held' &&
+    previous.event.type === event.type &&
+    describeAlertEventReason(previous.event.reason) === describeAlertEventReason(event.reason) &&
+    previous.event.message?.trim() === message
+  ) {
+    return null;
+  }
+  return message;
+}
+
 // mergeDeliveryLogRows interleaves delivery attempts with held-notification
 // events, newest first, so the activity list tells the whole story: what was
 // sent, what failed, and what was deliberately not attempted and why.
@@ -335,9 +350,35 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
   createEffect(() => {
     if (selectedFailureClass() && !orderOnly()) setActiveFilter('problems');
   });
-  const filterLabel = (id: DeliveryLogFilter) => {
+  // The log and the held events refresh independently. Keep the selected
+  // filter, but only show a zero when its source completed a successful read.
+  const attemptsLoading = () => props.refreshing || (!props.log && !props.unavailable);
+  const attemptsReady = () => !props.unavailable && !attemptsLoading();
+  const heldReady = () => !props.heldEventsUnavailable && !props.refreshingHeldEvents;
+  const confirmedEmpty = () => attemptsReady() && heldReady();
+  const readError = () => {
+    const heldFailed = props.heldEventsUnavailable && !props.refreshingHeldEvents;
+    if (props.unavailable && !attemptsLoading()) {
+      return getAlertDestinationsDeliveryLogUnavailable(heldFailed);
+    }
+    return heldFailed ? getAlertDestinationsHeldEventsUnavailable() : null;
+  };
+  const readProgress = () => {
+    if (attemptsLoading() && entries().length === 0) {
+      return getAlertDestinationsDeliveryLogLoading(props.refreshingHeldEvents);
+    }
+    return props.refreshingHeldEvents ? getAlertDestinationsHeldEventsLoading() : null;
+  };
+  const filteredResultReady = () => (activeFilter() === 'held' ? heldReady() : attemptsReady());
+  const canCountAttempts = () => attemptsReady() || entries().length > 0;
+  const canCountHeld = () => heldReady() || categoryCounts().held > 0;
+  const counted = (label: string, count: number, known = canCountAttempts()) =>
+    known ? `${label} (${count})` : label;
+  const filterLabel = (id: DeliveryLogFilter, label = DELIVERY_LOG_FILTER_LABELS[id]) => {
     if (orderOnly()) return id === 'all' ? 'Newest first' : 'Active first';
-    return `${DELIVERY_LOG_FILTER_LABELS[id]} (${categoryCounts()[id]})`;
+    if (id === 'held') return counted(label, categoryCounts().held, canCountHeld());
+    if (id === 'all' && !canCountHeld()) return label;
+    return counted(label, categoryCounts()[id]);
   };
   const visibleFilterIds = createMemo(() => {
     const counts = categoryCounts();
@@ -489,14 +530,6 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
   });
   const refreshBusy = () => props.refreshing || Boolean(props.refreshingHealth);
   const refreshDisabled = () => refreshBusy() || Boolean(props.refreshDisabled);
-  const attemptsLoading = () => props.refreshing || (!props.log && !props.unavailable);
-  const confirmedEmpty = () =>
-    props.log !== null &&
-    !props.unavailable &&
-    !attemptsLoading() &&
-    !props.heldEventsUnavailable &&
-    !props.refreshingHeldEvents;
-
   const heldResourceLabel = (event: AlertEvent): string =>
     resourceAndTypeLabel(event.resourceName || event.alertId, event.alertType);
 
@@ -533,25 +566,19 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
           </button>
         </div>
 
-        <Show when={props.unavailable}>
-          <p class="text-sm text-red-800 dark:text-red-300" role="alert">
-            {getAlertDestinationsDeliveryLogUnavailable()}
-          </p>
+        <Show when={readError()}>
+          {(message) => (
+            <p class="text-sm text-red-800 dark:text-red-300" role="alert">
+              {message()}
+            </p>
+          )}
         </Show>
-        <Show when={props.heldEventsUnavailable}>
-          <p class="text-sm text-red-800 dark:text-red-300" role="alert">
-            {getAlertDestinationsHeldEventsUnavailable()}
-          </p>
-        </Show>
-        <Show when={attemptsLoading() && entries().length === 0}>
-          <p class="text-sm text-muted" role="status">
-            {getAlertDestinationsDeliveryLogLoading()}
-          </p>
-        </Show>
-        <Show when={props.refreshingHeldEvents}>
-          <p class="text-sm text-muted" role="status">
-            {getAlertDestinationsHeldEventsLoading()}
-          </p>
+        <Show when={readProgress()}>
+          {(message) => (
+            <p class="text-sm text-muted" role="status">
+              {message()}
+            </p>
+          )}
         </Show>
         <Show when={showFilterBar() || showCauseFilterBar() || showDestinationFilterBar()}>
           <div class="flex flex-wrap items-center gap-2">
@@ -583,7 +610,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                       }`}
                     >
                       <Show when={filterId === 'problems' && !orderOnly()}>
-                        <span class="sm:hidden">Failures ({categoryCounts().problems})</span>
+                        <span class="sm:hidden">{filterLabel('problems', 'Failures')}</span>
                       </Show>
                       <span
                         classList={{ 'hidden sm:inline': filterId === 'problems' && !orderOnly() }}
@@ -609,12 +636,12 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                   updateSelectedFailureClass(event.currentTarget.value || null);
                 }}
               >
-                <option value="">{`All causes (${categoryCounts().problems})`}</option>
+                <option value="">{counted('All causes', categoryCounts().problems)}</option>
                 <For each={failureClassOptions()}>
                   {(option) => (
-                    <option
-                      value={option.failureClass}
-                    >{`${option.label} (${option.count})`}</option>
+                    <option value={option.failureClass}>
+                      {counted(option.label, option.count)}
+                    </option>
                   )}
                 </For>
               </FormSelect>
@@ -635,10 +662,12 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                   setSelectedDestination(option ? { key: option.key, label: option.label } : null);
                 }}
               >
-                <option value="">{`All destinations (${destinationFilterSummary().total})`}</option>
+                <option value="">
+                  {counted('All destinations', destinationFilterSummary().total)}
+                </option>
                 <For each={destinationFilterSummary().options}>
                   {(option) => (
-                    <option value={option.key}>{`${option.label} (${option.count})`}</option>
+                    <option value={option.key}>{counted(option.label, option.count)}</option>
                   )}
                 </For>
               </FormSelect>
@@ -653,7 +682,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
           </Show>
         </Show>
         <Show
-          when={rows().length > 0}
+          when={rows().length > 0 && (visibleRows().length > 0 || filteredResultReady())}
           fallback={
             <Show when={confirmedEmpty()}>
               <p class="text-sm text-muted">{getAlertDestinationsDeliveryLogEmpty()}</p>
@@ -707,7 +736,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                           </span>
                           <DeliveryLogTimestamp value={row.event.occurredAt} />
                         </div>
-                        <Show when={row.event.message?.trim()}>
+                        <Show when={heldExplanation(row.event, visibleRows()[index() - 1])}>
                           {(message) => <p class="text-xs leading-5 text-muted">{message()}</p>}
                         </Show>
                       </li>

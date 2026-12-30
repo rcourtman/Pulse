@@ -944,6 +944,8 @@ filters, queue details, original settings warning and expanded system alert.
 Open the matching Overview row by keyboard. Compare its visible reason and
 deadline with the server diagnosis for quiet hours and flapping. Check
 the flapping indicator on the collapsed row as well.
+In the combined policy cases, check all four quiet hours events in the
+activity list, one shared explanation and a separate next step for flapping.
 Check the original delivery warning and its review link inside the expanded
 row while keeping the banner link available when the row is closed.
 Follow the Overview link with the queue status response held back.

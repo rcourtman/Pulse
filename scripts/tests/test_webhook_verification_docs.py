@@ -410,7 +410,7 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             ("formatAlertSeverityLabel(run().level)", delivery_rehearsal),
             ('aria-label="Send recovery and finish rehearsal"', delivery_rehearsal),
             ('label="Filter failures by cause"', delivery_log_card),
-            ("All causes (${categoryCounts().problems})", delivery_log_card),
+            ("counted('All causes', categoryCounts().problems)", delivery_log_card),
             ("isUnretriedDeliveryFailure(row.entry)", delivery_log_card),
             ("isDeliveryFailureClassNotRetried(entry.failureClass)", destinations_presentation),
             ("Pulse uses the original settings.", destinations_presentation),

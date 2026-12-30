@@ -515,6 +515,155 @@ describe('AlertDeliveryLogCard', () => {
     expect(rows.map((row) => row.kind)).toEqual(['held', 'attempt', 'held', 'attempt']);
   });
 
+  it('explains consecutive holds once and keeps each event when filtering or refreshing', () => {
+    const note = 'Pulse checks whether the alert is still active when quiet hours end.';
+    const deferred = (id: number, age: number): AlertEvent => ({
+      id,
+      occurredAt: new Date(activityTime - age * 1000).toISOString(),
+      type: 'notification_deferred',
+      alertId: 'cpu-' + id,
+      resourceName: 'machine-' + id,
+      alertType: 'cpu',
+      reason: 'quiet_hours:performance',
+      message: note,
+    });
+    const first = deferred(1, 20);
+    const second = deferred(2, 30);
+    // A delivery attempt at 60 seconds separates the third event in All.
+    const third = deferred(3, 90);
+    const [held, setHeld] = createSignal([first, second, third]);
+    render(() => (
+      <AlertDeliveryLogCard
+        log={log}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        heldEvents={held()}
+      />
+    ));
+
+    expect(screen.getAllByText(note)).toHaveLength(2);
+    expect(screen.getAllByText('Quiet hours')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Held & deferred (3)' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getAllByText('Deferred')).toHaveLength(3);
+    expect(screen.getByText(note).closest('li')).toHaveTextContent('machine-1');
+    expect(screen.getByText('machine-3 (CPU)')).toBeInTheDocument();
+
+    setHeld([second, third]);
+    expect(screen.getByText(note).closest('li')).toHaveTextContent('machine-2');
+    const different = { ...second, message: 'Check the new schedule.' };
+    setHeld([first, different, third]);
+    expect(screen.getAllByText(note)).toHaveLength(2);
+    expect(screen.getByText('Check the new schedule.')).toBeInTheDocument();
+    // Warnings and critical CPU alerts carry different quiet hours codes.
+    setHeld([first, { ...second, reason: 'quiet_hours:non-critical' }, third]);
+    expect(screen.getAllByText('Quiet hours')).toHaveLength(3);
+    expect(screen.getAllByText(note)).toHaveLength(1);
+    setHeld([first, { ...second, reason: 'operator_maintenance' }, third]);
+    expect(screen.getByText('Maintenance window')).toBeInTheDocument();
+    expect(screen.getAllByText(note)).toHaveLength(3);
+    setHeld([first, { ...second, type: 'notification_suppressed' }, third]);
+    expect(screen.getAllByText(note)).toHaveLength(3);
+    setHeld([first, second, third]);
+    fireEvent.click(screen.getByRole('button', { name: 'All (5)' }));
+    expect(screen.getAllByText(note)).toHaveLength(2);
+  });
+
+  it('keeps counts and empty results tied to the selected source during a failed read', () => {
+    const [heldError, setHeldError] = createSignal(false);
+    const [reading, setReading] = createSignal(false);
+    const [logError, setLogError] = createSignal(false);
+    const [refreshing, setRefreshing] = createSignal(false);
+    const [events, setEvents] = createSignal<AlertEvent[]>([
+      {
+        id: 12,
+        occurredAt: new Date(activityTime).toISOString(),
+        type: 'notification_deferred',
+        alertId: 'cpu-first',
+        alertType: 'cpu',
+        reason: 'quiet_hours',
+      },
+    ]);
+    render(() => (
+      <AlertDeliveryLogCard
+        log={log}
+        unavailable={logError()}
+        refreshing={refreshing()}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        heldEvents={events()}
+        heldEventsUnavailable={heldError()}
+        refreshingHeldEvents={reading()}
+      />
+    ));
+
+    const button = (name: string) => screen.getByRole('button', { name });
+    const empty = () => screen.queryByText(/No (recent )?delivery activity matches/);
+    fireEvent.click(button('Held & deferred (1)'));
+    setHeldError(true);
+    expect(screen.getByRole('alert')).toHaveTextContent(/could not read held/);
+    expect(button('Held & deferred')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('Sent (1)')).toBeInTheDocument();
+    expect(button('All')).toBeInTheDocument();
+    expect(empty()).toBeNull();
+
+    setReading(true);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading held and deferred notifications');
+    setEvents([]);
+    setHeldError(false);
+    expect(empty()).toBeNull();
+    expect(button('Held & deferred')).toBeInTheDocument();
+    setReading(false);
+    expect(button('Held & deferred (0)')).toBeInTheDocument();
+    expect(empty()).toBeInTheDocument();
+    fireEvent.click(button('Show all activity'));
+
+    setEvents([
+      {
+        id: 13,
+        occurredAt: new Date(activityTime).toISOString(),
+        type: 'notification_suppressed',
+        alertId: 'cpu-second',
+        alertType: 'cpu',
+        reason: 'flapping',
+      },
+    ]);
+    const destination = screen.getByRole('combobox', {
+      name: 'Filter delivery attempts by destination',
+    });
+    fireEvent.change(destination, { target: { value: 'webhook:wh-ops' } });
+    fireEvent.click(button('Failures & retries (1)'));
+    setLogError(true);
+    expect(screen.getByRole('alert')).toHaveTextContent(/could not read the delivery log/);
+    expect(button('Failures & retries')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('Held & deferred (1)')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Ops Discord' })).toBeInTheDocument();
+    expect(empty()).toBeNull();
+
+    setHeldError(true);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not load delivery activity. Refresh',
+    );
+    setReading(true);
+    setRefreshing(true);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading delivery activity...');
+    setHeldError(false);
+    setReading(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading delivery attempts...');
+    setRefreshing(false);
+    expect(screen.getByRole('alert')).toHaveTextContent(/could not read the delivery log/);
+    expect(screen.queryByRole('status')).toBeNull();
+    setLogError(false);
+    expect(button('Failures & retries (1)')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('option', { name: 'Ops Discord (1)' })).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  });
+
   it('shows held rows even when no delivery was attempted', () => {
     render(() => (
       <AlertDeliveryLogCard

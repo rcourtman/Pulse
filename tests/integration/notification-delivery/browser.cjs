@@ -354,7 +354,7 @@ async function main() {
     ) {
       const list = activity.locator('ul[tabindex="0"]');
       await list.focus();
-      const paused = list.getByText(/because this alert changed state several times/).first();
+      const paused = list.getByText(/Check Alerts Overview/).first();
       const held = list.getByText(/Pulse checks whether the alert is still active/).first();
       await paused.waitFor();
       await held.waitFor();
@@ -443,8 +443,12 @@ function checkReadback(stage, rows, steps, label, scenario) {
   if (stage === 'activity') {
     assert(rows.length > 0, 'empty recent activity');
     if (label === 'quiet') {
-      assert.match(text, /quiet hours/i);
       assert.match(text, /^Flapping$/m);
+      assert.match(text, /Check Alerts Overview/);
+      const deferred = rows.filter((row) => /^Deferred\n.*\nQuiet hours$/m.test(row));
+      assert.equal(deferred.length, 4, 'quiet hours must keep all four events');
+      const explanations = deferred.filter((row) => row.includes('Pulse checks whether'));
+      assert.equal(explanations.length, 1, 'explain the quiet period once');
     }
     if (['normal', 'awkward', 'group', 'quick-recovery'].includes(label)) {
       assert.match(text, /Resolved/);
