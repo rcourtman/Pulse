@@ -127,12 +127,6 @@ vi.mock('@/features/platformPage/sharedPlatformPage', async () => {
         data-tabs={props.tabs.map((tab) => tab.id).join(',')}
       />
     ),
-    PlatformTableEmptyState: (props: { title: string; actions?: JSX.Element }) => (
-      <div data-testid="platform-table-empty-state">
-        <span>{props.title}</span>
-        {props.actions}
-      </div>
-    ),
     PlatformTableLoadingState: () => <div data-testid="platform-table-loading-state" />,
   };
 });
@@ -348,6 +342,42 @@ describe('StandalonePageSurface', () => {
     expect(mocks.navigate).toHaveBeenCalledWith('/standalone/machines', { replace: true });
   });
 
+  it.each([
+    { inventory: 'no resources', resources: [] },
+    {
+      inventory: 'only a linked host',
+      resources: [
+        resource({
+          platformType: 'proxmox-pve',
+          sources: ['proxmox', 'agent'],
+          sourceType: 'hybrid',
+        }),
+      ],
+    },
+  ])('explains linked hosts and keeps onboarding available with $inventory', ({ resources }) => {
+    mocks.useUnifiedResources.mockReturnValue({
+      resources: () => resources,
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+
+    render(() => <StandalonePageSurface />);
+
+    expect(screen.queryByTestId('agents-machines-table')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'No standalone machines' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/If a host or VM is linked to Proxmox, TrueNAS, or another platform/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Install Pulse Agent/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View checks' })).toHaveAttribute(
+      'href',
+      '/availability',
+    );
+    screen.getByRole('button', { name: 'Add agent' }).click();
+    expect(mocks.navigate).toHaveBeenCalledWith('/settings/infrastructure?add=pick');
+  });
+
   it('uses an overview handoff when only agentless availability checks are present', () => {
     mocks.useUnifiedResources.mockReturnValue({
       resources: () => [
@@ -368,7 +398,8 @@ describe('StandalonePageSurface', () => {
 
     expect(screen.queryByTestId('agents-machines-table')).not.toBeInTheDocument();
     expect(screen.queryByTestId('availability-checks-table')).not.toBeInTheDocument();
-    expect(screen.getByText('No Pulse Agent machines')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'No standalone machines' })).toBeInTheDocument();
+    expect(screen.getByText(/reachability checks in Availability/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add agent' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View checks' })).toHaveAttribute(
       'href',
@@ -396,7 +427,7 @@ describe('StandalonePageSurface', () => {
     render(() => <StandalonePageSurface />);
 
     expect(screen.queryByTestId('agents-machines-table')).not.toBeInTheDocument();
-    expect(screen.getByText('No Pulse Agent machines')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'No standalone machines' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View checks' })).toHaveAttribute(
       'href',
       '/availability',
@@ -500,7 +531,7 @@ describe('StandalonePageSurface', () => {
 
     render(() => <StandalonePageSurface />);
 
-    expect(screen.getByText('No Pulse Agent machines')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'No standalone machines' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add agent' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View checks' })).toHaveAttribute(
       'href',

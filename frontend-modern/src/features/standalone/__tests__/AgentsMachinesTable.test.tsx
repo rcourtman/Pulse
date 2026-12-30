@@ -1084,6 +1084,7 @@ describe('AgentsMachinesTable', () => {
     const tipsButton = screen.getByRole('button', { name: 'Search tips' });
     await fireEvent.click(tipsButton);
     expect(screen.getByRole('dialog', { name: 'Search tips' })).toBeInTheDocument();
+    expect(screen.getByText(/Search standalone machines/)).toBeInTheDocument();
     expect(screen.getByText('arm64')).toBeInTheDocument();
     expect(
       screen.getByText('Hidden columns such as IP, RAID, Arch, and Kernel are still searchable.'),
@@ -1108,6 +1109,7 @@ describe('AgentsMachinesTable', () => {
     await fireEvent.input(search, { target: { value: 'does-not-exist' } });
 
     expect(screen.getByText('No machines match current filters')).toBeInTheDocument();
+    expect(screen.getByText(/Proxmox, TrueNAS, or another platform/)).toBeInTheDocument();
     expect(screen.queryByText('Mac Mini')).not.toBeInTheDocument();
     expect(screen.queryByText('Windows Runner')).not.toBeInTheDocument();
 
@@ -1117,6 +1119,29 @@ describe('AgentsMachinesTable', () => {
     expect(screen.queryByText('No machines match current filters')).not.toBeInTheDocument();
     expect(screen.getByText('Mac Mini')).toBeInTheDocument();
     expect(screen.getByText('Windows Runner')).toBeInTheDocument();
+  });
+
+  it('suggests changing status only when it would reveal a matching machine', () => {
+    render(() => (
+      <AgentsMachinesTable
+        resources={[resource({ id: 'tower', name: 'Tower', lastSeen: Date.now() })]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+        externalStatus={() => 'offline'}
+      />
+    ));
+
+    const search = screen.getByPlaceholderText('Search machines');
+    expect(screen.getByText(/Change the status filter/)).toBeInTheDocument();
+    fireEvent.input(search, { target: { value: 'Tower' } });
+    expect(screen.getByText(/Change the status filter/)).toBeInTheDocument();
+    expect(screen.queryByText(/Proxmox/)).not.toBeInTheDocument();
+
+    fireEvent.input(search, { target: { value: 'elsewhere' } });
+    expect(screen.getByText(/Proxmox, TrueNAS, or another platform/)).toBeInTheDocument();
+    expect(screen.queryByText(/Change the status filter/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reset filters' })).toBeInTheDocument();
   });
 
   it('preserves last-seen context in the single-line machine identity when that column is hidden', async () => {

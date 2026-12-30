@@ -1207,7 +1207,7 @@ const filterAgentMachineResources = (
 
 const AGENT_MACHINE_SEARCH_TIPS = {
   popoverId: 'machines-search-help',
-  intro: 'Filter Pulse Agent machines by identity, platform, or reported inventory.',
+  intro: 'Search standalone machines by name, IP address, or system details.',
   tips: [
     { code: 'mac-mini', description: 'Match hostnames and display names' },
     { code: '192.168.0.98', description: 'Find reported IP addresses' },
@@ -1703,7 +1703,11 @@ export const AgentsMachinesTable: Component<{
             <PlatformTableEmptyState
               icon={props.emptyIcon}
               title="No machines match current filters"
-              description="Adjust the search or status filter to see more Pulse Agent machines."
+              description={
+                tableState.status() !== 'all' && tableState.countForStatus('all') > 0
+                  ? 'Change the status filter to see matching machines.'
+                  : 'Try a hostname or IP address. For hosts and VMs linked to Proxmox, TrueNAS, or another platform, check that platform’s page even if Pulse Agent is installed.'
+              }
               actions={<PlatformTableResetFiltersButton onReset={resetFilters} />}
             />
           }
