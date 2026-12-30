@@ -525,23 +525,38 @@ func TestGetWebhookTemplates_GenericSettings(t *testing.T) {
 
 func TestGetWebhookTemplates_PayloadTemplatesHaveRequiredFields(t *testing.T) {
 	t.Parallel()
-	templates := GetWebhookTemplates()
+	nm := NewNotificationManager("")
+	t.Cleanup(nm.Stop)
 
-	// All templates should include these alert fields in their payload
-	requiredFields := []string{
-		"{{.Level}}",
-		"{{.ResourceName}}",
-		"{{.Node}}",
-		"{{.Type}}",
-	}
-
-	for _, tmpl := range templates {
+	for _, tmpl := range GetWebhookTemplates() {
 		t.Run(tmpl.Service, func(t *testing.T) {
-			for _, field := range requiredFields {
-				// Check for field or its variations (e.g., {{.Level | title}})
-				fieldBase := strings.TrimPrefix(strings.TrimSuffix(field, "}}"), "{{.")
-				if !strings.Contains(tmpl.PayloadTemplate, "."+fieldBase) {
-					t.Errorf("Template %q PayloadTemplate missing field %s", tmpl.Service, field)
+			// Check the result, including templates that hide a duplicate node.
+			data := WebhookPayloadData{
+				AlertCount: 1, ResourceName: "guest102", Node: "host709", Type: "cpu",
+				CustomFields: map[string]interface{}{"routing_key": "route", "token": "app", "user": "user"},
+			}
+			// ntfy uses the Title header for one alert and a heading in
+			// the body to identify the first alert in a group.
+			if tmpl.Service == "ntfy" {
+				data.AlertCount = 2
+			}
+			render := func(level string) string {
+				t.Helper()
+				data.Level = level
+				body, err := nm.generatePayloadFromTemplateWithService(tmpl.PayloadTemplate, data, tmpl.Service)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return strings.ToLower(string(body))
+			}
+
+			warning, critical := render("warning"), render("critical")
+			if warning == critical {
+				t.Error("changing the alert level did not change the payload")
+			}
+			for _, field := range []string{data.ResourceName, data.Node, data.Type} {
+				if !strings.Contains(warning, field) || !strings.Contains(critical, field) {
+					t.Errorf("rendered payload missing %q", field)
 				}
 			}
 		})

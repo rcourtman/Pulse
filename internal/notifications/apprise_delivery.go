@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"html"
 	"net/http"
 	"net/url"
 	"strings"
@@ -77,18 +76,22 @@ func buildApprisePayload(alertList []*alerts.Alert, publicURL string) (string, s
 	var bodyBuilder strings.Builder
 	for _, alert := range validAlerts {
 		bodyBuilder.WriteString(fmt.Sprintf("[%s] %s\n", strings.ToUpper(string(alert.Level)), labelledName(alert.ResourceName, alert)))
-		if alert.Message != "" {
-			bodyBuilder.WriteString(alert.Message + "\n")
+		if metric := metricSummaryWithThreshold(alert, false); metric != "" {
+			bodyBuilder.WriteString(metric + "\n")
+		} else {
+			if alert.Message != "" {
+				bodyBuilder.WriteString(alert.Message + "\n")
+			}
+			if alert.Type != "" {
+				bodyBuilder.WriteString("Type: " + alertTypeDisplay(alert.Type) + "\n")
+			}
+			if showsReading(alert) {
+				value, threshold := alertReading(alert)
+				bodyBuilder.WriteString(fmt.Sprintf("Value: %s (threshold %s)\n", value, threshold))
+			}
 		}
-		if alert.Type != "" {
-			bodyBuilder.WriteString("Type: " + alertTypeDisplay(alert.Type) + "\n")
-		}
-		if showsReading(alert) {
-			value, threshold := alertReading(alert)
-			bodyBuilder.WriteString(fmt.Sprintf("Value: %s (threshold %s)\n", value, threshold))
-		}
-		if alert.Node != "" {
-			bodyBuilder.WriteString(fmt.Sprintf("Node: %s\n", alertNodeDisplay(alert)))
+		if node := alertDetailNode(alert); node != "" {
+			bodyBuilder.WriteString("Node: " + node + "\n")
 		}
 		if alert.Instance != "" && alert.Instance != alert.Node {
 			bodyBuilder.WriteString(fmt.Sprintf("Instance: %s\n", alert.Instance))
@@ -106,7 +109,84 @@ func buildApprisePayload(alertList []*alerts.Alert, publicURL string) (string, s
 	return title, bodyBuilder.String(), resolveAppriseNotificationType(validAlerts)
 }
 
+// Keep the human-readable parts together. Apprise and plain-text mail use
+// the same text. Only the HTML part turns a resource name into a link.
+type resolvedNoticeItem struct {
+	Level, Resource, Type, Node, Instance string
+	Message, Summary, Started, Cleared    string
+	Value, Threshold, Link                string
+}
+
+func resolvedNoticeFor(alert *alerts.Alert, resolvedAt time.Time, publicURL string) resolvedNoticeItem {
+	item := resolvedNoticeItem{
+		Level:    strings.ToUpper(string(alert.Level)),
+		Resource: alert.ResourceName,
+		Node:     alertDetailNode(alert),
+		Link:     alertLinkURL(publicURL, alert),
+		Message:  alert.Message,
+		Summary:  resolvedAlertNotRecoveredSummary(alert),
+	}
+	if alert.Type != "" {
+		item.Type = alertTypeDisplay(alert.Type)
+	}
+	if item.Message != "" && !strings.HasPrefix(item.Message, "Resolved: ") && alert.Type != "package-updates" {
+		// A previous outage is not the current state.
+		item.Message = "Alert was: " + item.Message
+	}
+	if !alert.StartTime.IsZero() {
+		item.Started = formatAlertStartTime(alert.StartTime)
+	}
+	// The members of a group can have cleared at different times.
+	if _, known := alert.Metadata[metadataResolvedAt]; known {
+		resolvedAt = resolvedTimeFromAlerts([]*alerts.Alert{alert})
+	}
+	item.Cleared = formatAlertStartTime(resolvedAt)
+	if alert.Instance != alert.Node {
+		item.Instance = alert.Instance
+	}
+	if metric := metricSummaryWithThreshold(alert, true); metric != "" {
+		item.Type, item.Message = "", metric
+	} else if showsReading(alert) {
+		item.Value, item.Threshold = alertReading(alert)
+	}
+	return item
+}
+
+func (item resolvedNoticeItem) writeText(b *strings.Builder) {
+	fmt.Fprintf(b, "[%s] %s\n", item.Level, item.Resource)
+	if item.Type != "" {
+		b.WriteString("Type: " + item.Type + "\n")
+	}
+	if item.Message != "" {
+		b.WriteString(item.Message + "\n")
+	}
+	if item.Summary != "" {
+		b.WriteString(item.Summary + "\n")
+	}
+	if item.Started != "" {
+		b.WriteString("Started: " + item.Started + "\n")
+	}
+	b.WriteString("Cleared: " + item.Cleared + "\n")
+	if item.Node != "" {
+		b.WriteString("Node: " + item.Node + "\n")
+	}
+	if item.Instance != "" {
+		b.WriteString("Instance: " + item.Instance + "\n")
+	}
+	if item.Value != "" {
+		fmt.Fprintf(b, "Last value %s (threshold %s)\n", item.Value, item.Threshold)
+	}
+	if item.Link != "" {
+		b.WriteString("View in Pulse: " + item.Link + "\n")
+	}
+	b.WriteByte('\n')
+}
+
 func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time.Time, publicURL string) (string, string, string) {
+	return resolvedContentWithBranding(alertList, resolvedAt, publicURL, EmailBranding{})
+}
+
+func resolvedContentWithBranding(alertList []*alerts.Alert, resolvedAt time.Time, publicURL string, branding EmailBranding) (string, string, string) {
 	validAlerts := compactAlerts(worstFirst(alertList))
 	if len(validAlerts) == 0 {
 		return "", "", ""
@@ -118,9 +198,11 @@ func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time
 	}
 	resolvedLabel := formatAlertStartTime(resolvedAt)
 
-	title := fmt.Sprintf("Pulse alert %s: %s", resolvedAlertVerb(primary), primary.ResourceName)
+	verb := resolvedAlertVerb(primary)
+	title := fmt.Sprintf("Pulse alert %s: %s", verb, primary.ResourceName)
 	if len(validAlerts) > 1 {
-		title = fmt.Sprintf("Pulse alerts %s (%d)", resolvedGroupVerb(validAlerts), len(validAlerts))
+		verb = resolvedGroupVerb(validAlerts)
+		title = fmt.Sprintf("Pulse alerts %s (%d)", verb, len(validAlerts))
 	}
 
 	var bodyBuilder strings.Builder
@@ -128,67 +210,22 @@ func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time
 	bodyBuilder.WriteString(resolvedLabel)
 	bodyBuilder.WriteString("\n\n")
 
+	items := make([]resolvedNoticeItem, 0, len(validAlerts))
 	for _, alert := range validAlerts {
-		bodyBuilder.WriteString(fmt.Sprintf("[%s] %s\n", strings.ToUpper(string(alert.Level)), alert.ResourceName))
-		if alert.Type != "" {
-			bodyBuilder.WriteString("Type: " + alertTypeDisplay(alert.Type) + "\n")
-		}
-		if alert.Message != "" {
-			if !strings.HasPrefix(alert.Message, "Resolved: ") && alert.Type != "package-updates" {
-				// "Node 'pve1' is offline" is what the alert said, not the state now.
-				bodyBuilder.WriteString("Alert was: ")
-			}
-			bodyBuilder.WriteString(alert.Message)
-			bodyBuilder.WriteString("\n")
-		}
-		if summary := resolvedAlertNotRecoveredSummary(alert); summary != "" {
-			bodyBuilder.WriteString(summary)
-			bodyBuilder.WriteString("\n")
-		}
-		if !alert.StartTime.IsZero() {
-			bodyBuilder.WriteString("Started: ")
-			bodyBuilder.WriteString(formatAlertStartTime(alert.StartTime))
-			bodyBuilder.WriteString("\n")
-		}
-		// Alerts in one message can have cleared at different times.
-		clearedAt := resolvedAt
-		if _, known := alert.Metadata[metadataResolvedAt]; known {
-			clearedAt = resolvedTimeFromAlerts([]*alerts.Alert{alert})
-		}
-		bodyBuilder.WriteString("Cleared: ")
-		bodyBuilder.WriteString(formatAlertStartTime(clearedAt))
-		bodyBuilder.WriteString("\n")
-		if alert.Node != "" {
-			bodyBuilder.WriteString("Node: ")
-			bodyBuilder.WriteString(alertNodeDisplay(alert))
-			bodyBuilder.WriteString("\n")
-		}
-		if alert.Instance != "" && alert.Instance != alert.Node {
-			bodyBuilder.WriteString("Instance: ")
-			bodyBuilder.WriteString(alert.Instance)
-			bodyBuilder.WriteString("\n")
-		}
-		if showsReading(alert) {
-			value, threshold := alertReading(alert)
-			bodyBuilder.WriteString(fmt.Sprintf("Last value %s (threshold %s)\n", value, threshold))
-		}
-		if link := alertLinkURL(publicURL, alert); link != "" {
-			bodyBuilder.WriteString("View in Pulse: ")
-			bodyBuilder.WriteString(link)
-			bodyBuilder.WriteString("\n")
-		}
-		bodyBuilder.WriteString("\n")
+		item := resolvedNoticeFor(alert, resolvedAt, publicURL)
+		item.writeText(&bodyBuilder)
+		items = append(items, item)
 	}
 
 	if publicURL != "" {
-		bodyBuilder.WriteString("Dashboard: ")
-		bodyBuilder.WriteString(publicURL)
-		bodyBuilder.WriteString("\n")
+		bodyBuilder.WriteString("Dashboard: " + publicURL + "\n")
+	}
+	if branding.FooterNote != "" {
+		bodyBuilder.WriteString(branding.FooterNote + "\n")
 	}
 
 	textBody := bodyBuilder.String()
-	htmlBody := "<pre style=\"font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \\\"Liberation Mono\\\", \\\"Courier New\\\", monospace\">" +
-		html.EscapeString(textBody) + "</pre>"
+	htmlBody := resolvedEmailHTML(items, verb, branding, publicURL, textBody)
 
 	return title, htmlBody, textBody
 }

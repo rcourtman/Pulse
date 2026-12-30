@@ -7336,6 +7336,11 @@ A capacity alert reads "Node disk at 95.0%" for a machine and "Storage usage at 
 storage or a disk (`metricAlertMessage`). Before, both named only the resource. Shared
 storage is no longer said to be on "node cluster". Proof: `message_wording_test.go`.
 
+`Alert.DefaultMetricReading` matches the complete standard sentence for the
+resource, metric, reading and phase. Delivery can then avoid repeating the
+reading without stripping custom or historical context. See
+`TestDefaultMetricReadingRequiresTheWholeCurrentMessage`.
+
 ### Copies for notifications say why they go out (25 December 2026)
 
 `Alert.NotificationReason` is set only on the copies that notifications queue or send.

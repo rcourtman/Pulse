@@ -31,7 +31,8 @@ def smoke(p, flavor):
     p.destinations()
     machine = "case-" + flavor
     pretty = {
-        "awkward": machine + ' "a&b" <foo> _x [temp]* \\ Ω 🚨 @everyone <!channel> / ping?bar',
+        # The unbroken label must also fit in a narrow HTML email.
+        "awkward": machine + ' "a&b" <foo> _x [temp]* \\ Ω 🚨 @everyone <!channel> / ping?bar ' + "x" * 120,
     }.get(flavor)
     p.report(machine, 96, pretty)
     observed(p, machine)

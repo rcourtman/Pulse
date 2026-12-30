@@ -150,13 +150,20 @@ func annotateResolvedMetadata(alert *alerts.Alert, resolvedAt time.Time) {
 	alert.Metadata[metadataResolvedAt] = resolvedAt.Format(time.RFC3339Nano)
 }
 
-// alertNameOnNode names an alert's resource and the machine it runs on. A
-// machine's own alert has the same name for both.
-func alertNameOnNode(alert *alerts.Alert) string {
-	if alert.Node == "" || alert.Node == alert.ResourceName {
-		return alert.ResourceName
+// A host's own alert often carries its name as both resource and node.
+// Keep the raw fields for templates and only drop the duplicate in text.
+func distinctAlertNode(resource, node string) string {
+	if node == resource {
+		return ""
 	}
-	return alert.ResourceName + " on " + alert.Node
+	return node
+}
+
+func alertNameOnNode(alert *alerts.Alert) string {
+	if node := distinctAlertNode(alert.ResourceName, alert.Node); node != "" {
+		return alert.ResourceName + " on " + node
+	}
+	return alert.ResourceName
 }
 
 // worstFirst orders a group for its message: critical before warning before
@@ -206,15 +213,16 @@ func resolvedAlertLabel(alert *alerts.Alert) string {
 // the alert that cleared and never calls the resource healthy, because another
 // alert on it can still be open. A close that was not a recovery, such as a
 // node alert that moved to the Pulse agent now monitoring the machine, says
-// what happened instead.
-func resolvedAlertMessage(alert *alerts.Alert) string {
+// what happened instead. Only the standard recovery line is guaranteed to
+// include the resource and its host, so other messages need those details.
+func resolvedAlertMessage(alert *alerts.Alert) (message string, namesResource bool) {
 	if summary := resolvedAlertNotRecoveredSummary(alert); summary != "" {
-		return summary
+		return summary, false
 	}
 	if alert.Type == "package-updates" {
-		return alert.Message
+		return alert.Message, false
 	}
-	return resolvedAlertListEntry(alert) + " has cleared"
+	return resolvedAlertListEntry(alert) + " has cleared", true
 }
 
 // resolvedAlertNotRecoveredSummary names the alert in its resolution summary,

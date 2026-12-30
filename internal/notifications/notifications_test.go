@@ -1952,12 +1952,9 @@ func TestBuildResolvedNotificationContent(t *testing.T) {
 			t.Fatalf("expected threshold/value in body, got: %s", textBody)
 		}
 
-		// Check HTML body wraps in pre tag
-		if !strings.Contains(htmlBody, "<pre style=") {
-			t.Fatalf("expected HTML body to start with <pre> tag, got: %s", htmlBody)
-		}
-		if !strings.Contains(htmlBody, "</pre>") {
-			t.Fatalf("expected HTML body to end with </pre> tag, got: %s", htmlBody)
+		if !strings.Contains(htmlBody, "<h1>Resolved") || !strings.Contains(htmlBody, "</html>") ||
+			strings.Contains(htmlBody, "<pre") || strings.Contains(htmlBody, "href=") {
+			t.Fatalf("expected readable recovery without a link when no URL is configured: %s", htmlBody)
 		}
 	})
 
@@ -2116,8 +2113,8 @@ func TestBuildResolvedNotificationContent(t *testing.T) {
 
 		_, _, textBody := buildResolvedNotificationContent([]*alerts.Alert{alert}, time.Now(), "")
 
-		if !strings.Contains(textBody, "Node: pve1") {
-			t.Fatalf("expected node in body, got: %s", textBody)
+		if !strings.Contains(textBody, "[WARNING] pve1") || strings.Count(textBody, "pve1") != 1 {
+			t.Fatalf("expected a single machine name, got: %s", textBody)
 		}
 		// Instance line should not appear when same as node
 		if strings.Contains(textBody, "Instance: pve1") {

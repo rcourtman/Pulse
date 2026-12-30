@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -826,24 +827,12 @@ func TestPrepareEnhancedWebhookExecution_NtfyRendersBuiltinPresetTemplate(t *tes
 	t.Parallel()
 	nm := NewNotificationManager("http://pulse.local")
 
-	var preset *WebhookTemplate
-	for i := range GetWebhookTemplates() {
-		tmpl := GetWebhookTemplates()[i]
-		if tmpl.Service == "ntfy" {
-			preset = &tmpl
-			break
-		}
-	}
-	require.NotNil(t, preset, "built-in ntfy webhook template missing")
-
-	webhook := EnhancedWebhookConfig{
-		WebhookConfig: WebhookConfig{
-			Name: "ntfy Preset Test",
-			URL:  "https://example.com/topic",
-		},
-		Service:         "ntfy",
-		PayloadTemplate: preset.PayloadTemplate,
-	}
+	t.Cleanup(nm.Stop)
+	require.NoError(t, nm.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+	url, captured := newWebhookCaptureServer(t)
+	webhook := BuildEnhancedWebhookTestConfig(WebhookConfig{
+		Name: "ntfy Preset Test", URL: url + "/topic", Enabled: true,
+	}, "ntfy")
 
 	alert := &alerts.Alert{
 		ID:           "alert-123",
@@ -854,13 +843,25 @@ func TestPrepareEnhancedWebhookExecution_NtfyRendersBuiltinPresetTemplate(t *tes
 		Message:      "CPU usage above threshold",
 		Value:        92.5,
 		Threshold:    90,
+		StartTime:    time.Now(),
 	}
 
 	prepared, payload, err := nm.prepareEnhancedWebhookExecution(webhook, alert)
 	require.NoError(t, err)
-	assert.Equal(t, "https://example.com/topic", prepared.URL)
-	assert.Contains(t, string(payload), "WARNING: vm-101 on pve-01")
+	assert.Equal(t, url+"/topic", prepared.URL)
+	assert.Equal(t, "WARNING: vm-101 on pve-01", prepared.Headers["Title"])
+	assert.NotContains(t, string(payload), "WARNING:")
+	assert.Equal(t, 1, strings.Count(string(payload), alert.ResourceName))
+	assert.Equal(t, 1, strings.Count(string(payload), alert.Node))
 	assert.Contains(t, string(payload), "- Type: CPU")
+
+	require.NoError(t, nm.SendEnhancedWebhook(webhook, alert))
+	requests := captured()
+	require.Len(t, requests, 1)
+	assert.Equal(t, prepared.Headers["Title"], requests[0].headers.Get("Title"))
+	assert.Equal(t, "high", requests[0].headers.Get("Priority"))
+	assert.Equal(t, "warning,pulse,cpu", requests[0].headers.Get("Tags"))
+	assert.Contains(t, string(requests[0].body), alert.Message)
 }
 
 func TestBuildEnhancedWebhookTestConfig_UsesServiceTemplateOwnership(t *testing.T) {

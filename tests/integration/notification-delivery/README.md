@@ -51,6 +51,12 @@ to show whether another destination delayed it. Each receiver records the
 request and its acceptance separately. A request that was refused or timed out
 does not count as a delivery.
 
+In `awkward` and `group`, Chromium also opens the HTML from the local mail
+receiver. Check the alert and its recovery at five widths, down to 320
+pixels. One long resource must leave the other readings and labels
+intact. Recovery links must work with the original identifiers. The
+email cannot run scripts or make network requests.
+
 | Cases | Evidence to check |
 | --- | --- |
 | `normal`, `awkward`, `echo` | One send per event, valid Unicode and escaping, no duplicate from an echoed message. |

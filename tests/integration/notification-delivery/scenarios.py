@@ -43,6 +43,10 @@ def grouped(p, count=4, restart=None, long_names=False):
     began = time.monotonic() - p.lab.start
     for i, t in enumerate(targets):
         name = t if count == 4 else t + '-R&D_"abc" <ops> [rack]* Ω 🔧'
+        if i == 0 and count == 4 and not restart:
+            # Leave the other three names short. One long resource must
+            # not push the whole group's readings out of the email.
+            name = t + "-" + ("m" * 237) + ".node"
         if long_names:
             # The agent correctly refuses a hostname over 256 bytes. Make a
             # large real message by grouping many valid, multibyte names.

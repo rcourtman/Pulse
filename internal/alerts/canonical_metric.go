@@ -101,6 +101,30 @@ func metricAlertMessage(resourceType, metricType string, value float64, opts *me
 	}
 }
 
+// DefaultMetricReading returns the reading when the whole message is the
+// standard metric sentence. A custom message, an average or a previous
+// breach can carry more information. Never infer its contents from a prefix.
+func (a *Alert) DefaultMetricReading(resolved bool) string {
+	if a == nil || a.Type == "" || a.Resolution.Outcome() != "" {
+		return ""
+	}
+	resourceType, _ := a.Metadata["resourceType"].(string)
+	if resourceType == "" {
+		return ""
+	}
+	reading, _ := metricAlertMessage(resourceType, a.Type, a.Value, nil)
+	expected := reading
+	if resolved {
+		expected = resolvedMetricPrefix + reading
+	}
+	if a.Message != expected {
+		return ""
+	}
+	return reading
+}
+
+const resolvedMetricPrefix = "Resolved: "
+
 func hasOwnDisk(resourceType string) bool {
 	switch strings.ToLower(strings.TrimSpace(resourceType)) {
 	case "node", "agent", "pbs", "pmg":
@@ -510,7 +534,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 		// A resolved record is history; the live status describes open alerts only.
 		existingAlert.MetricStatus = nil
 		message, _ := metricAlertMessage(resourceType, metricType, value, opts)
-		existingAlert.Message = "Resolved: " + message
+		existingAlert.Message = resolvedMetricPrefix + message
 		m.completeCanonicalRecoveryNoLock(spec, evidence, existingAlert, storageKey, observedAt, "canonical metric resolution")
 	}
 	return true

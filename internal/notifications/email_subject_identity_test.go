@@ -51,8 +51,15 @@ func TestEmailSubjectIdentitySingle(t *testing.T) {
 			if subject != tc.want {
 				t.Fatalf("subject = %q, want %q", subject, tc.want)
 			}
-			if !strings.Contains(text, "- Node: "+alertNodeDisplay(a)) || !strings.Contains(html, "CPU") {
-				t.Fatal("identity repair lost the full original body")
+			if node := alertNodeDisplay(a); node != "" {
+				if !strings.Contains(text, "- Node: "+node) || !strings.Contains(html, node) {
+					t.Fatal("identity repair lost the host in the body")
+				}
+			} else if strings.Contains(text, "- Node:") || strings.Contains(html, ">Node</span>") {
+				t.Fatal("the body has an empty node row")
+			}
+			if !strings.Contains(html, "CPU") {
+				t.Fatal("identity repair lost the alert type")
 			}
 			if !reflect.DeepEqual(a, before) {
 				t.Fatal("subject construction mutated the incident")

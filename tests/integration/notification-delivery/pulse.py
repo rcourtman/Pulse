@@ -248,6 +248,7 @@ class Pulse:
                     dict(
                         enabled=True,
                         provider="custom",
+                        footerNote="Contact <Ops> & confirm" if self.name == "awkward" else "",
                         server=host,
                         port=mailport,
                         username="tester" if self.lab.mode.get("email") == 535 else "",
@@ -395,6 +396,8 @@ class Pulse:
         return result
 
     def browser(self, label, detail=False):
+        check_email = self.name == label and label in ("awkward", "group")
+        bodies = self.lab.email_bodies if check_email else None
         try:
             result = subprocess.run(
                 [
@@ -404,7 +407,7 @@ class Pulse:
                     label,
                     "detail" if detail else "sample",
                 ],
-                input=json.dumps([BASE, self.user, self.password]),
+                input=json.dumps([BASE, self.user, self.password, bodies]),
                 text=True,
                 capture_output=True,
                 check=False,
