@@ -3350,6 +3350,26 @@ and uncertain memory/network/OS/version replies across repeated polls and cold
 collectors. Existing backup, lock, transport and observation contracts remain
 required; all responses in this fixture are synthetic.
 
+### Guest agent readings can be turned off per connection (29 December 2026)
+
+`PVEInstance.DisableGuestAgentReads` (`internal/config/config.go`,
+`internal/config/pve_instances.go`, `false` by default, `Pulse#2439`) stops every
+QEMU guest agent request that Pulse makes while monitoring that connection:
+
+- `buildVMFromClusterResource` (`internal/monitoring/monitor_pve_guest_builders.go`)
+  is the only polling path that enters a guest. With the choice on it treats the
+  VM as one without an agent, including when VM status is missing and recent
+  evidence would otherwise allow a read. Diagnostics (`internal/api/diagnostics.go`)
+  skips its own guest test and says so.
+- The VM reports `guestAgentStatus` `reads-off` and `diskStatusReason`
+  `agent-reads-off`. A linked Pulse Agent still supplies its disks. An earlier
+  guest agent disk reading is not carried forward, because nothing will renew it.
+- Readings that Proxmox itself reports are unchanged. So are the lock, replication
+  and uncertain-reply pauses on connections that keep guest agent readings.
+
+Verified by `TestDisabledGuestAgentReadsSendNothingToTheGuest` and
+`TestDiagnosticsProxmoxNodeSelection`. Work already started can finish.
+
 ### Guest-agent coordination around backups — issue #2439
 
 A completed OS-info outcome keeps its suppression semantics even when
@@ -12525,23 +12545,3 @@ Proof: `node_disks_unpolled_test.go`, `TestRecoveryAlertPreviewCountsWhatASaveWo
 (`StorageMeta.ConsumerIDs`) alongside the capped five-item `TopConsumers()` summary. Monitoring polling,
 storage collection, and alert evaluation are unchanged.
 Proof: `internal/unifiedresources/views_test.go`, `internal/unifiedresources/storage_consumers_test.go`.
-
-### Guest agent readings can be turned off per connection (29 December 2026)
-
-`PVEInstance.DisableGuestAgentReads` (`internal/config/config.go`,
-`internal/config/pve_instances.go`, `false` by default, `Pulse#2439`) stops every
-QEMU guest agent request that Pulse makes while monitoring that connection:
-
-- `buildVMFromClusterResource` (`internal/monitoring/monitor_pve_guest_builders.go`)
-  is the only polling path that enters a guest. With the choice on it treats the
-  VM as one without an agent, including when VM status is missing and recent
-  evidence would otherwise allow a read. Diagnostics (`internal/api/diagnostics.go`)
-  skips its own guest test and says so.
-- The VM reports `guestAgentStatus` `reads-off` and `diskStatusReason`
-  `agent-reads-off`. A linked Pulse Agent still supplies its disks. An earlier
-  guest agent disk reading is not carried forward, because nothing will renew it.
-- Readings that Proxmox itself reports are unchanged. So are the lock, replication
-  and uncertain-reply pauses on connections that keep guest agent readings.
-
-Verified by `TestDisabledGuestAgentReadsSendNothingToTheGuest` and
-`TestDiagnosticsProxmoxNodeSelection`. Work already started can finish.
