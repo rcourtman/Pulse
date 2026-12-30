@@ -470,19 +470,25 @@ To set per-guest freshness hours in Pulse:
 4. Click **Save Changes**. Reload Workloads and hover the guest's backup shield
    to check which hours applied.
 
-If you edit `alerts.json` directly instead (in `/etc/pulse/` for systemd and LXC
-installs, `/data/` for Docker and Kubernetes), add the hours inside that guest's
-`"backup"` object under `"overrides"`, and keep `"enabled"` and the day values
-as they are. A `"backup"` object without `"enabled": true` switches that guest's
-backup-age alerts off.
+If the guest has no `backup` object under `overrides`, use the editor above.
+Creating one with just the hours turns off backup-age alerts for that guest.
 
-For a guest backed up weekly, for example:
+To edit an existing entry in `alerts.json` (`/etc/pulse/` for systemd and LXC,
+`/data/` for Docker and Kubernetes), stop Pulse and back up the file first.
+Change only these fields inside `backup`. Keep the day limits and alert
+settings intact.
 
 ```json
-"backup": { "enabled": true, "warningDays": 0, "criticalDays": 0, "freshHours": 192, "staleHours": 216 }
+"freshHours": 192,
+"staleHours": 216
 ```
 
-Later edits to that guest's row in **Alerts → Thresholds** keep these hours.
+With `"inheritEnabled": true`, the guest follows the global backup-age alert
+switch. Otherwise its saved `enabled` value wins, even after you change the
+global switch. Changing the guest's alert switch in **Alerts → Thresholds**
+sets an explicit choice and keeps the hours.
+
+After restarting Pulse, check the guest's alert switch as well as its shield.
 
 If the problem is missing backups or conflicting protection evidence rather
 than an expected longer cycle, use the [backup health checks](#backups-are-visible-but-coverage-says-unprotected)
