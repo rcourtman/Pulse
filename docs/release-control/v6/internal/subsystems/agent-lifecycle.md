@@ -13938,3 +13938,18 @@ Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.
 `New` in `internal/monitoring/monitor.go` restores what each push check last
 heard. Jobs report to push checks directly, so no agent runs one, and agent
 reports, assignment and enrolment are unchanged.
+
+### Guest agent readings choice unchanged for Pulse agents (29 December 2026)
+
+`disableGuestAgentReads` on PVE connections
+(`internal/api/configapi/config_handlers.go`,
+`internal/api/configapi/config_node_handlers.go`, `Pulse#2439`) stops requests to the
+QEMU guest agent inside VMs. It does not alter Pulse agent enrollment, identity,
+credentials, reports or command lifecycles. The guided setup command does not
+accept this field. Verified by `TestDisabledGuestAgentReadsSendNothingToTheGuest`
+including linked agent disks.
+
+The PVE editor keeps the QEMU agent opt-out out of both guided setup
+modes. Manual connection saves carry the preference without changing
+the Pulse Agent install command or its coverage. Verified by
+`useNodeModalState.guidedSetup.test.ts` and `nodeModalPresentation.test.ts`.

@@ -66,17 +66,19 @@ describe('useNodeModalState assisted setup', () => {
     expect(lastSettings()).not.toHaveProperty('fingerprint');
   });
 
-  it('keeps the saved-connection-only disk source out of the setup command', async () => {
+  it('keeps saved-connection-only choices out of the setup command', async () => {
     const state = mount('pve');
     state.updateField('host', 'https://pve1:8006');
     state.updateField('monitorPhysicalDisks', true);
     state.updateField('physicalDiskAgentOnly', true);
+    state.updateField('disableGuestAgentReads', true);
 
     await state.copyQuickSetupCommand('pve', true, 'Copied');
 
     // The setup token request rejects unknown fields.
     expect(lastSettings()).toMatchObject({ monitorPhysicalDisks: true });
     expect(lastSettings()).not.toHaveProperty('physicalDiskAgentOnly');
+    expect(lastSettings()).not.toHaveProperty('disableGuestAgentReads');
   });
 
   it('asks for a new command when a choice changes after copying', async () => {

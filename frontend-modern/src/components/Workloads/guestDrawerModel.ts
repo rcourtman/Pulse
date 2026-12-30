@@ -641,6 +641,14 @@ export const getGuestDrawerGuestReadPresentation = (
         'A backup is reported in progress. Guest-agent availability does not establish safe live checks during the backup.',
     };
   }
+  if (state === 'reads-off') {
+    return {
+      label: 'Turned off',
+      tone: 'muted',
+      precaution: false,
+      detail: getWorkloadGuestDiskStatusMessage('agent-reads-off'),
+    };
+  }
   if (state === 'deferred' || (!state && readDeferred)) {
     return {
       label: 'Deferred',

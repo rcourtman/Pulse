@@ -11398,3 +11398,10 @@ Proof: `internal/unifiedresources/storage_consumers_test.go`, `internal/unifiedr
 Frontend resource normalization (`useUnifiedResources.ts`) preserves `storage.consumerIds` alongside
 `storage.topConsumers` without altering backup coverage, verification posture, or storage summary views.
 Proof: `frontend-modern/src/hooks/__tests__/useUnifiedResources.test.ts`.
+
+### Guest agent readings choice in saved connections (29 December 2026)
+
+`disableGuestAgentReads` is an optional boolean inside `nodes.enc`
+(`internal/config/config.go`, `Pulse#2439`). Records without it load as `false`, so no
+migration is needed. Backup archives and restore paths are unchanged. Verified by
+`TestPVEInstanceDisableGuestAgentReadsCopyMergeAndPersistence`.

@@ -241,6 +241,19 @@ describe('NodesAPI', () => {
       expect(body).toMatchObject({ monitorPhysicalDisks: true, physicalDiskAgentOnly: false });
     });
 
+    it('reads turned-off guest agent readings and sends false to resume them (#2439)', async () => {
+      vi.mocked(apiFetchJSON).mockResolvedValueOnce([
+        makePveNode({ disableGuestAgentReads: true }),
+      ]);
+      const [read] = await NodesAPI.getNodes();
+      expect(read).toMatchObject({ type: 'pve', disableGuestAgentReads: true });
+
+      vi.mocked(apiFetchJSON).mockResolvedValueOnce({ success: true });
+      await NodesAPI.updateNode('pve-1', { ...read, disableGuestAgentReads: false } as NodeConfig);
+      const body = JSON.parse(vi.mocked(apiFetchJSON).mock.calls[1][1]!.body as string);
+      expect(body).toMatchObject({ disableGuestAgentReads: false });
+    });
+
     it('normalizes proxyAgentId on PVE and PBS nodes', async () => {
       const pve = makePveNode({ proxyAgentId: ' agent-pve-1 ' });
       const pbs = {
