@@ -76,3 +76,23 @@ export const describeHostRowStatus = (
   if (!alertReason) return status.label;
   return status.variant === 'success' ? alertReason : `${status.label} · ${alertReason}`;
 };
+
+/**
+ * Worst unacknowledged temperature alert on the host itself (ignoring child
+ * disk or sensor alerts), so a cooling reading holds its tone until clear.
+ */
+export const getHostOpenTemperatureAlertSeverity = (
+  host: Resource,
+  alerts: readonly Alert[],
+): 'warning' | 'critical' | null => {
+  const ownIds = getUnifiedResourceAlertResourceIds(host);
+  let severity: 'warning' | 'critical' | null = null;
+  for (const alert of alerts) {
+    if (alert.acknowledged || alert.type !== 'temperature' || !ownIds.includes(alert.resourceId)) {
+      continue;
+    }
+    if (alert.level === 'critical') return 'critical';
+    severity = 'warning';
+  }
+  return severity;
+};
