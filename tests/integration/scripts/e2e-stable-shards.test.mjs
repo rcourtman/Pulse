@@ -69,7 +69,7 @@ test('live repository stable specs partition exhaustively and balance across 2, 
       assert.ok(resolved.specCount > 0);
       loads.push(resolved.estimatedSeconds);
       const specArgs = resolved.args.filter((arg) => !arg.startsWith('--workers='));
-      if (totalShards === 4 && (i === 2 || i === 3)) {
+      if (totalShards === 4 && (i === 2 || i === 3 || i === 4)) {
         assert.equal(resolved.workers, 2);
         assert.ok(resolved.args.includes('--workers=2'), `expected --workers=2 on read-only parallel shard ${i}/4`);
       } else {

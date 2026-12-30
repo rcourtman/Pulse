@@ -9,7 +9,7 @@ type WorkerFixtures = { authStorageStatePath: string };
 const test = base.extend<{}, WorkerFixtures>({
   storageState: async ({ authStorageStatePath }, use) => use(authStorageStatePath),
   authStorageStatePath: [async ({ browser }, use, workerInfo) => {
-    const storageStatePath = path.resolve(__dirname, "..", "..", "tmp", "playwright-auth", `autopilot-ack-${workerInfo.project.name}.json`);
+    const storageStatePath = path.resolve(__dirname, "..", "..", "tmp", "playwright-auth", `autopilot-ack-${workerInfo.project.name}-w${workerInfo.parallelIndex}.json`);
     fs.mkdirSync(path.dirname(storageStatePath), { recursive: true });
     await createAuthenticatedStorageState(browser, storageStatePath);
     try { await use(storageStatePath); } finally { fs.rmSync(storageStatePath, { force: true }); }

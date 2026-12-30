@@ -1,7 +1,6 @@
 import { expect } from "@playwright/test";
 import { test } from "./native-visibility";
 import { ensureAuthenticated } from "./helpers";
-const SCREENSHOT_PATH = "/tmp/vmware-alert-history-resource-incidents.png";
 
 test.describe("VMware alert history resource incidents", () => {
   test.setTimeout(180_000);
@@ -11,7 +10,7 @@ test.describe("VMware alert history resource incidents", () => {
     isMobile,
     context,
     browserName,
-  }) => {
+  }, testInfo) => {
     // Recent timestamps keep the fixture inside the history view's default
     // period window; fixed dates silently age out of it.
     const INCIDENT_START = new Date(Date.now() - 30 * 60 * 1000).toISOString();
@@ -262,6 +261,9 @@ test.describe("VMware alert history resource incidents", () => {
         await other.close();
       }
     }
-    await page.screenshot({ path: SCREENSHOT_PATH, fullPage: true });
+    await page.screenshot({
+      path: testInfo.outputPath("vmware-alert-history-resource-incidents.png"),
+      fullPage: true,
+    });
   });
 });
