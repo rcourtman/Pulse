@@ -487,13 +487,78 @@ describe('TrueNASStorageTopologyTable', () => {
       // Before the alert configuration loads, the factory NVMe trigger judges.
       expect(health('nvme0')).toBe('healthy');
       expect(health('nvme1')).toBe('attention');
+      expect(screen.getByText('64.0°C')).toHaveClass('text-green-700');
+      expect(screen.getByText('72.0°C')).toHaveClass('text-red-700');
 
       await useAlertsActivation().refreshConfig();
       // The TrueNAS-wide 62C now judges nvme0, and nvme1's own 75C override
       // beats it, so the 72C disk that will never alert is not Attention.
       await waitFor(() => expect(health('nvme0')).toBe('attention'));
       expect(health('nvme1')).toBe('healthy');
+      expect(screen.getByText('64.0°C')).toHaveClass('text-red-700');
+      expect(screen.getByText('72.0°C')).toHaveClass('text-amber-700');
       expect(screen.getByRole('button', { name: /Attention/ })).toHaveTextContent('1');
+    } finally {
+      getConfig.mockRestore();
+      eventBus.emit('org_switched', 'default');
+    }
+  });
+  it('keeps disabled and retained disk temperatures uncolored', async () => {
+    const getConfig = vi.spyOn(AlertsAPI, 'getConfig').mockResolvedValue({
+      enabled: true,
+      activationState: 'active',
+      agentDefaults: { diskTemperature: { trigger: 0, clear: 0 } },
+      truenasDiskTemperatureByType: true,
+    } as unknown as AlertConfig);
+    try {
+      const resources = [
+        makeStorageResource({
+          id: 'sda-live',
+          type: 'physical_disk',
+          name: 'sda',
+          storage: undefined,
+          physicalDisk: {
+            devPath: '/dev/sda',
+            serial: 'serial-sda',
+            diskType: 'sata',
+            temperature: 66,
+          },
+        }),
+        makeStorageResource({
+          id: 'sdb-retained',
+          type: 'physical_disk',
+          name: 'sdb',
+          storage: undefined,
+          physicalDisk: {
+            devPath: '/dev/sdb',
+            serial: 'serial-sdb',
+            diskType: 'sata',
+            temperature: 69,
+            collection: {
+              temperature: { state: 'unavailable', source: 'agent', reason: 'agent silent' },
+            },
+          },
+        }),
+      ];
+      render(() => (
+        <TrueNASStorageTopologyTable
+          resources={resources}
+          scope={resources}
+          emptyIcon={<span />}
+          emptyTitle="No storage"
+          emptyDescription="No storage"
+        />
+      ));
+
+      // Before disabling config loads, the live 66°C SATA disk is red while retained 69°C is muted.
+      expect(screen.getByText('66.0°C')).toHaveClass('text-red-700');
+      expect(screen.getByText('69.0°C')).not.toHaveClass('text-red-700');
+      expect(screen.getByText('69.0°C')).not.toHaveClass('text-green-700');
+
+      await useAlertsActivation().refreshConfig();
+      await waitFor(() => expect(screen.getByText('66.0°C')).toHaveClass('text-base-content'));
+      expect(screen.getByText('66.0°C')).not.toHaveClass('text-red-700');
+      expect(screen.getByText('69.0°C')).not.toHaveClass('text-red-700');
     } finally {
       getConfig.mockRestore();
       eventBus.emit('org_switched', 'default');

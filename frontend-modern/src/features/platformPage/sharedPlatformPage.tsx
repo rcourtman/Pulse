@@ -51,7 +51,12 @@ import {
 } from '@/utils/searchQuery';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
-import { formatTemperature } from '@/utils/temperature';
+import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
+import {
+  formatTemperature,
+  getTemperatureTextClass,
+  type TemperatureDisplayMetric,
+} from '@/utils/temperature';
 import { formatVmwareClusterServices } from '@/utils/vmwareDisplay';
 import { getPlatformColumnAlign, type PlatformTableColumnKind } from './columnAlignment';
 import {
@@ -985,6 +990,7 @@ export function PlatformTableNumberValue(props: {
   value: number | undefined;
   emptyText?: string;
   format?: (value: number) => string | number;
+  class?: string;
 }) {
   const label = () => {
     const value = props.value;
@@ -994,7 +1000,9 @@ export function PlatformTableNumberValue(props: {
     return props.format?.(value) ?? value;
   };
 
-  return <span class="tabular-nums">{label()}</span>;
+  return (
+    <span class={props.class ? `tabular-nums ${props.class}` : 'tabular-nums'}>{label()}</span>
+  );
 }
 
 const resolvePlatformTableCountRatioParts = (
@@ -1105,17 +1113,26 @@ export function PlatformTablePercentValue(props: {
 export function PlatformTableTemperatureValue(props: {
   value: number | null | undefined;
   emptyText?: string;
+  thresholds?: MetricDisplayThresholds | null;
+  metric?: TemperatureDisplayMetric;
+  alertSeverity?: 'warning' | 'critical' | null;
 }) {
   const finitePositiveValue = () =>
     typeof props.value === 'number' && Number.isFinite(props.value) && props.value > 0
       ? props.value
       : undefined;
+  const toneClass = () => {
+    const value = finitePositiveValue();
+    if (value === undefined || props.thresholds === undefined) return undefined;
+    return getTemperatureTextClass(value, props.thresholds, props.metric, props.alertSeverity);
+  };
 
   return (
     <PlatformTableNumberValue
       value={finitePositiveValue()}
       emptyText={props.emptyText}
       format={formatOneDecimalTemperature}
+      class={toneClass()}
     />
   );
 }

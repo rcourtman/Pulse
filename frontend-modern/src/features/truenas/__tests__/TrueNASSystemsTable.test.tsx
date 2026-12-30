@@ -12,6 +12,12 @@ vi.mock('@/components/shared/responsive', () => ({
 }));
 
 const activeAlertsRef = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
+const getMetricThresholdsMock = vi.hoisted(() =>
+  vi.fn((_scope: string, _metric: string, _ids?: string | string[]) => ({
+    warning: 80,
+    critical: 85,
+  })),
+);
 
 vi.mock('@/contexts/appRuntime', () => ({
   useWebSocket: () => ({ activeAlerts: activeAlertsRef.current }),
@@ -19,7 +25,7 @@ vi.mock('@/contexts/appRuntime', () => ({
 vi.mock('@/stores/alertsActivation', () => ({
   useAlertsActivation: () => ({
     detectionEnabled: () => true,
-    getMetricThresholds: () => ({ warning: 80, critical: 85 }),
+    getMetricThresholds: getMetricThresholdsMock,
   }),
 }));
 
@@ -55,6 +61,8 @@ afterEach(() => {
   cleanup();
   temperatureStore.setUnit('celsius');
   activeAlertsRef.current = {};
+  getMetricThresholdsMock.mockReset();
+  getMetricThresholdsMock.mockImplementation(() => ({ warning: 80, critical: 85 }));
 });
 
 describe('TrueNASSystemsTable', () => {
@@ -596,5 +604,83 @@ describe('TrueNASSystemsTable', () => {
       'truenas-only',
     );
     expect(row('nas-hybrid-live-agent')?.querySelectorAll('td.opacity-50').length).toBe(5);
+  });
+
+  it('colors live system temperatures against truenas thresholds, holds own alert tone, and leaves stale readings uncolored', () => {
+    getMetricThresholdsMock.mockImplementation((_scope, metric, ids) => {
+      if (metric === 'temperature' && Array.isArray(ids) && ids.includes('nas-cool-override')) {
+        return { warning: 88, critical: 92 };
+      }
+      return { warning: 80, critical: 85 };
+    });
+    activeAlertsRef.current = {
+      'nas-cooling-temp': {
+        id: 'nas-cooling-temp',
+        type: 'temperature',
+        level: 'critical',
+        resourceId: 'nas-cooling',
+        resourceName: 'nas-cooling',
+        message: 'CPU temperature critical',
+        value: 86,
+        threshold: 85,
+        startTime: new Date().toISOString(),
+        acknowledged: false,
+      },
+      'nas-child-disk-temp': {
+        id: 'nas-child-disk-temp',
+        type: 'temperature',
+        level: 'critical',
+        resourceId: 'truenas-disk-sda',
+        resourceName: 'sda',
+        node: 'nas-child-alert',
+        instance: 'truenas',
+        message: 'Disk temperature critical',
+        value: 60,
+        threshold: 55,
+        startTime: new Date().toISOString(),
+        acknowledged: false,
+      },
+    };
+
+    const systems = [
+      makeSystem({ id: 'nas-hot', temperature: 86 }),
+      makeSystem({ id: 'nas-cool-override', temperature: 86 }),
+      makeSystem({ id: 'nas-cooling', temperature: 76 }),
+      makeSystem({ id: 'nas-child-alert', temperature: 45 }),
+      makeSystem({
+        id: 'nas-stale',
+        sources: ['truenas'],
+        temperature: 89,
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: new Date(Date.now() - 25 * 60_000).toISOString() },
+        },
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '25m' }] },
+      }),
+    ];
+
+    const { container } = render(() => (
+      <TrueNASSystemsTable
+        systems={systems}
+        scope={systems}
+        emptyIcon={<span />}
+        emptyTitle="No systems"
+        emptyDescription="No systems"
+        showToolbar={false}
+      />
+    ));
+
+    const tempSpan = (id: string, text: string) =>
+      within(container.querySelector(`[data-truenas-system-row="${id}"]`) as HTMLElement).getByText(
+        text,
+      );
+
+    expect(tempSpan('nas-hot', '86.0°C')).toHaveClass('text-red-700');
+    expect(tempSpan('nas-cool-override', '86.0°C')).toHaveClass('text-green-700');
+    expect(tempSpan('nas-cooling', '76.0°C')).toHaveClass('text-red-700');
+    // A child disk temperature alert must not color the system's CPU temp red.
+    expect(tempSpan('nas-child-alert', '45.0°C')).toHaveClass('text-green-700');
+    // Stale system readings stay uncolored rather than showing live severity.
+    expect(tempSpan('nas-stale', '89.0°C')).not.toHaveClass('text-red-700');
+    expect(tempSpan('nas-stale', '89.0°C')).not.toHaveClass('text-green-700');
   });
 });

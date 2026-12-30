@@ -829,4 +829,74 @@ describe('DockerHostsTable', () => {
     expect(within(drawer).getByText('Unavailable')).toBeInTheDocument();
     expect(within(drawer).getByText('7.81 KB')).toBeInTheDocument();
   });
+
+  it('colors live Docker host temperatures against node thresholds, holds open alert tone, and leaves stale readings uncolored', () => {
+    getMetricThresholdsMock.mockImplementation((_scope: string, metric: string, ids?: unknown) => {
+      if (metric === 'temperature' && Array.isArray(ids) && ids.includes('agent:docker-override')) {
+        return { warning: 88, critical: 92 };
+      }
+      return metric === 'memory' ? { warning: 90, critical: 95 } : { warning: 80, critical: 85 };
+    });
+    activeAlertsMock['docker-cooling-temp'] = {
+      id: 'docker-cooling-temp',
+      type: 'temperature',
+      level: 'critical',
+      resourceId: 'agent:docker-cooling',
+      resourceName: 'docker-cooling',
+      node: 'docker-cooling',
+      instance: 'docker',
+      message: 'CPU temperature critical',
+      value: 86,
+      threshold: 85,
+      startTime: new Date().toISOString(),
+      acknowledged: false,
+    };
+
+    try {
+      render(() => (
+        <DockerHostsTable
+          resources={[
+            makeDockerHost({ id: 'agent:docker-hot', name: 'docker-hot', temperature: 86 }),
+            makeDockerHost({
+              id: 'agent:docker-override',
+              name: 'docker-override',
+              temperature: 86,
+            }),
+            makeDockerHost({ id: 'agent:docker-cooling', name: 'docker-cooling', temperature: 74 }),
+            makeDockerHost({
+              id: 'agent:docker-stale',
+              name: 'docker-stale',
+              temperature: 89,
+              health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '20m' }] },
+              sourceStatus: {
+                docker: {
+                  status: 'stale',
+                  lastSeen: new Date(Date.now() - 20 * 60_000).toISOString(),
+                },
+              },
+            }),
+          ]}
+          emptyIcon={<span />}
+          emptyTitle="No Docker hosts"
+          emptyDescription="No hosts"
+          showToolbar={false}
+        />
+      ));
+
+      const rowTemp = (hostName: string, text: string) =>
+        within(screen.getByText(hostName).closest('tr')!).getByText(text);
+
+      expect(rowTemp('docker-hot', '86.0°C')).toHaveClass('text-red-700');
+      expect(rowTemp('docker-override', '86.0°C')).toHaveClass('text-green-700');
+      expect(rowTemp('docker-cooling', '74.0°C')).toHaveClass('text-red-700');
+      expect(rowTemp('docker-stale', '89.0°C')).not.toHaveClass('text-red-700');
+      expect(rowTemp('docker-stale', '89.0°C')).not.toHaveClass('text-green-700');
+    } finally {
+      delete activeAlertsMock['docker-cooling-temp'];
+      getMetricThresholdsMock.mockReset();
+      getMetricThresholdsMock.mockImplementation((_scope: string, metric: string) =>
+        metric === 'memory' ? { warning: 90, critical: 95 } : { warning: 80, critical: 85 },
+      );
+    }
+  });
 });

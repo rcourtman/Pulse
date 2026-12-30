@@ -12,6 +12,7 @@ import { getTemperatureSymbol } from '@/utils/temperature';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   describeHostRowStatus,
+  getHostOpenTemperatureAlertSeverity,
   getHostRowAlertPresentation,
 } from '@/features/platformPage/hostRowAlerts';
 import { getResourceSourceHealth } from '@/utils/resourceSourceHealth';
@@ -295,6 +296,8 @@ export const TrueNASSystemsTable: Component<{
                 alertsActivation.getMetricThresholds('truenas', 'cpu', alertResourceIds());
               const memoryThresholds = () =>
                 alertsActivation.getMetricThresholds('truenas', 'memory', alertResourceIds());
+              const temperatureThresholds = () =>
+                alertsActivation.getMetricThresholds('truenas', 'temperature', alertResourceIds());
               const cpuPercent = () => getPlatformTableFiniteMetric(system.cpu?.current);
               const memory = () => getTrueNASMemoryDisplay(system);
               const memoryCache = () =>
@@ -304,20 +307,21 @@ export const TrueNASSystemsTable: Component<{
                 getResourceSourceHealth(system, 'agent') === 'connected' &&
                 system.agent?.stale !== true &&
                 !getResourceStaleness(system);
+              const hostMetricsStale = () => Boolean(staleNotice()) && !hasLiveAgentHostMetrics();
               const truenasMetricStaleClass = () => (staleNotice() ? 'opacity-50' : '');
-              const hostMetricStaleClass = () =>
-                staleNotice() && !hasLiveAgentHostMetrics() ? 'opacity-50' : '';
+              const hostMetricStaleClass = () => (hostMetricsStale() ? 'opacity-50' : '');
               const isExpanded = () => drawer.isExpanded(system);
-              const systemAlert = createMemo(() =>
-                getHostRowAlertPresentation(
-                  system,
-                  getAlertsForResource([system.id], activeAlerts, alertsEnabled(), {
-                    node: name(),
-                    instances: TRUENAS_ALERT_INSTANCES,
-                  }),
-                  now,
-                ),
+              const systemAlerts = createMemo(() =>
+                getAlertsForResource([system.id], activeAlerts, alertsEnabled(), {
+                  node: name(),
+                  instances: TRUENAS_ALERT_INSTANCES,
+                }),
               );
+              const systemAlert = createMemo(() =>
+                getHostRowAlertPresentation(system, systemAlerts(), now),
+              );
+              const temperatureAlertSeverity = () =>
+                getHostOpenTemperatureAlertSeverity(system, systemAlerts());
               const dotLabel = () =>
                 describeHostRowStatus(
                   { variant: indicator().variant, label: displayStatus() || 'unknown' },
@@ -408,7 +412,11 @@ export const TrueNASSystemsTable: Component<{
                     <TableCell
                       class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content ${hostMetricStaleClass()}`}
                     >
-                      <PlatformTableTemperatureValue value={system.temperature} />
+                      <PlatformTableTemperatureValue
+                        value={system.temperature}
+                        thresholds={hostMetricsStale() ? undefined : temperatureThresholds()}
+                        alertSeverity={hostMetricsStale() ? null : temperatureAlertSeverity()}
+                      />
                     </TableCell>
                     <TableCell
                       class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content lg:table-cell ${truenasMetricStaleClass()}`}

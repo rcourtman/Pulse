@@ -270,6 +270,7 @@ const diskTemperatureReading = (row: TrueNASStorageTopologyRow) => {
 const DiskTemperatureCell: Component<{
   row: TrueNASStorageTopologyRow;
   staleNotice?: TrueNASStaleNotice | null;
+  thresholds?: MetricDisplayThresholds | null;
 }> = (props) => {
   const reading = () => diskTemperatureReading(props.row);
   const value = () =>
@@ -283,7 +284,14 @@ const DiskTemperatureCell: Component<{
   return (
     <Show
       when={isLastKnown()}
-      fallback={<PlatformTableTemperatureValue value={value()} emptyText="—" />}
+      fallback={
+        <PlatformTableTemperatureValue
+          value={value()}
+          emptyText="—"
+          thresholds={props.thresholds}
+          metric="diskTemperature"
+        />
+      }
     >
       <span
         class={`${PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS}${props.staleNotice ? ' opacity-50' : ''}`}
@@ -775,7 +783,15 @@ export const TrueNASStorageTopologyTable: Component<{
                         kindFilter() === 'disks' ? 'table-cell' : 'hidden lg:table-cell'
                       } text-base-content`}
                     >
-                      <DiskTemperatureCell row={row} staleNotice={staleNotice()} />
+                      <DiskTemperatureCell
+                        row={row}
+                        staleNotice={staleNotice()}
+                        thresholds={
+                          row.kind === 'disk'
+                            ? getTrueNASDiskTemperatureThresholds(resource())
+                            : undefined
+                        }
+                      />
                     </TableCell>
                     <TableCell
                       class={`${getPlatformTableCellClassForKind('text')} platform-table-phone-hidden`}

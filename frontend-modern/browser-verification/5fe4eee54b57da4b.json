@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "901ce505b61c0ecaf4b2ec08f183e8f9e098e2fb",
+  "verified_at": "2026-12-30T18:37:08Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx",
+    "frontend-modern/src/features/platformPage/hostRowAlerts.ts",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx": "4cbe64dadd62d06c0ce1032755d1292631e67e683859acc632e3a9a5dd2c4ba5",
+    "frontend-modern/src/features/platformPage/hostRowAlerts.ts": "53a1f124216de82322a5c1c03682c6a49d481421a7213b87c6cf22d4092f2955",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx": "54c79f1007d7a8a41646a47568d92f1df375bc252e37d70d5303e22889441ce0",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "90dc5a61dbe3a2d2662db2cf9d5547f4b8c3642934477e1695d32e3ae023f36b",
+    "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx": "56f35f7afff159a7230dc29af6553c6452fdf523d9447cf5fb20b135a326ba86"
+  },
+  "routes": [
+    "/truenas/overview",
+    "/truenas/storage",
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Comparable before (base 901ce505b61) and after production builds rendered in Chromium 141.0.7390.37 via pulse-worker-browser against identical local mock state and alert config.",
+    "TrueNAS Overview (/truenas/overview): live systems reflect TrueNAS temperature thresholds (80/75), per-system override (92/88 keeping 86.0C green), open own critical temperature alert floor (76.0C stays red while active), and stale system (89.0C stays uncolored muted text).",
+    "TrueNAS Storage (/truenas/storage): physical disks reflect drive-type temperature thresholds (SATA 58.0C red, NVMe 67.0C amber), per-disk override (NVMe 72.0C green under 78/74), and retained last-known disk temperature (64.0C stays uncolored muted dotted-underline text).",
+    "Docker Overview (/docker/overview): Docker hosts reflect node temperature thresholds (86.0C red, 48.0C green), per-host override (86.0C green under 92/88), and stale host (89.0C stays uncolored muted text).",
+    "All 12 comparable before/after PNG screenshots (desktop 1280x900 and narrow 390x844 across all three routes) were directly pixel-reviewed; zero console errors, zero page errors, and zero horizontal overflow."
+  ],
+  "interactions": [
+    "Navigated /truenas/overview, /truenas/storage (clicking Disks filter on desktop), and /docker/overview at 1280x900 and 390x844 with WebSocket INITIAL_STATE and /api/alerts/config loaded.",
+    "Verified live DOM temperature classes and rendered pixels match configured thresholds, per-resource overrides, open own alert severity floor, and uncolored stale/last-known retention."
+  ]
+}
