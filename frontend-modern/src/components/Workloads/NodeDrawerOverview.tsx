@@ -69,6 +69,7 @@ interface NodeDrawerOverviewProps {
   node: Node;
   lastKnown?: boolean;
   disks?: Disk[];
+  diskThresholds?: MetricDisplayThresholds | null;
   temperatureThresholds?: MetricDisplayThresholds | null;
   alerts?: Alert[];
   historyTarget?: GuestDrawerHistoryTarget | null;
@@ -421,7 +422,7 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
   const perDiskItems = () => {
     const disks = normalizeDiskArray(props.disks) ?? [];
     if (disks.length < 2) return [];
-    return buildDrawerDiskListItems(disks);
+    return buildDrawerDiskListItems(disks, props.diskThresholds);
   };
 
   const thermalRows = () =>

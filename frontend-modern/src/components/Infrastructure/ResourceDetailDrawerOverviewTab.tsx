@@ -8,9 +8,11 @@ import type {
   ResourceChangeSourceType,
 } from '@/types/resource';
 import { useWebSocket } from '@/contexts/appRuntime';
+import { hostOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
 import { useAlertsActivation } from '@/stores/alertsActivation';
+import { resolveProxmoxUsageThresholds } from '@/utils/metricThresholds';
 import { getAlertsForUnifiedResource, getOwnAlertsForUnifiedResource } from '@/utils/alerts';
 import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
 import { InlineNotice } from '@/components/shared/InlineNotice';
@@ -115,7 +117,14 @@ const HostDetailsDisclosure: Component<{
   class?: string;
   contentClass?: string;
 }> = (props) => {
+  const alertsActivation = useAlertsActivation();
   const noun = () => machineHostDetailsNoun(props.resource);
+  const diskThresholds = createMemo(() => {
+    const ids = hostOverrideIdCandidates(props.resource);
+    return props.drawer.proxmoxNode()
+      ? resolveProxmoxUsageThresholds(alertsActivation.config(), props.resource, 'disk', ids)
+      : alertsActivation.getMetricThresholds('agent', 'disk', ids);
+  });
 
   return (
     <SupportDisclosure
@@ -137,7 +146,7 @@ const HostDetailsDisclosure: Component<{
           <>
             <SystemInfoCard variant="node" node={node()} />
             <HardwareCard variant="node" node={node()} />
-            <RootDiskCard node={node()} />
+            <RootDiskCard node={node()} thresholds={diskThresholds()} />
             <Show when={!props.drawer.agentInfo()?.networkInterfaces?.length}>
               <NetworkInterfacesCard interfaces={props.drawer.proxmoxNetworkInterfaces()} />
             </Show>
@@ -152,6 +161,7 @@ const HostDetailsDisclosure: Component<{
             <NetworkInterfacesCard interfaces={agent().networkInterfaces} />
             <DisksCard
               disks={agent().disks}
+              thresholds={diskThresholds()}
               lastKnownReason={props.drawer.agentReadingsLastKnownReason()}
             />
             <RaidCard

@@ -281,6 +281,9 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
       getOwnAlertsForUnifiedResource(props.host, activeAlerts, alertsActivation.detectionEnabled()),
       (props.historyGroups ?? []).flatMap((group) => group.series.map((series) => series.metric)),
     );
+  const diskThresholds = createMemo(() =>
+    alertsActivation.getMetricThresholds('agent', 'disk', hostOverrideIdCandidates(props.host)),
+  );
   const temperatureThresholds = createMemo(() =>
     alertsActivation.getMetricThresholds(
       'node',
@@ -405,7 +408,7 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
   const perDiskItems = (): DrawerDiskListItem[] => {
     const disks = normalizeDiskArray(agent()?.disks) ?? [];
     if (disks.length < 2) return [];
-    return buildDrawerDiskListItems(disks);
+    return buildDrawerDiskListItems(disks, diskThresholds());
   };
 
   const technicalSections = () =>
