@@ -954,37 +954,83 @@ func offerRecipients(client *smtp.Client, recipients []string) (partial, err err
 	return FailWithClass(NotificationFailureRejected, &EmailRecipientsRefusedError{Recipients: refused, Err: refusal}), nil
 }
 
-// sendTLS sends email over TLS connection
-func (e *EnhancedEmailManager) sendTLS(addr string, msg []byte, addresses resolvedEmailAddresses) error {
-	tlsConfig := &tls.Config{
-		ServerName:         e.config.SMTPHost,
-		InsecureSkipVerify: e.config.SkipTLSVerify,
+func (e *EnhancedEmailManager) dialSMTPTransport(addr string, implicitTLS bool) (net.Conn, error) {
+	if implicitTLS {
+		conn, err := e.dialSMTPTLS(addr, &tls.Config{
+			ServerName:         e.config.SMTPHost,
+			InsecureSkipVerify: e.config.SkipTLSVerify,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("TLS dial failed: %w", err)
+		}
+		return conn, nil
 	}
-
-	// Use DialWithDialer with timeout
-	conn, err := e.dialSMTPTLS(addr, tlsConfig)
+	conn, err := e.dialSMTP(addr)
 	if err != nil {
-		return fmt.Errorf("TLS dial failed: %w", err)
+		return nil, fmt.Errorf("TCP dial failed: %w", err)
+	}
+	return conn, nil
+}
+
+// initSMTPClient takes ownership of conn and runs deadline, EHLO, optional
+// STARTTLS, and authentication so delivery and connection tests share one path.
+func (e *EnhancedEmailManager) initSMTPClient(conn net.Conn, startTLS bool) (*smtp.Client, error) {
+	if err := conn.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("failed to set connection deadline: %w", err)
+	}
+	client, err := smtp.NewClient(conn, e.config.SMTPHost)
+	if err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("SMTP client creation failed: %w", err)
+	}
+	if err = client.Hello(e.ehloHostname()); err != nil {
+		_ = client.Close()
+		return nil, fmt.Errorf("SMTP EHLO failed: %w", err)
+	}
+	if startTLS {
+		if err = client.StartTLS(&tls.Config{
+			ServerName:         e.config.SMTPHost,
+			InsecureSkipVerify: e.config.SkipTLSVerify,
+		}); err != nil {
+			_ = client.Close()
+			return nil, fmt.Errorf("STARTTLS failed: %w", err)
+		}
+	}
+	auth, err := e.negotiateAuth(client)
+	if err != nil {
+		_ = client.Close()
+		return nil, fmt.Errorf("SMTP auth negotiation failed: %w", err)
+	}
+	if auth != nil {
+		if err = client.Auth(auth); err != nil {
+			_ = client.Close()
+			return nil, fmt.Errorf("SMTP auth failed: %w", err)
+		}
+	}
+	return client, nil
+}
+
+func (e *EnhancedEmailManager) sendTLS(addr string, msg []byte, addresses resolvedEmailAddresses) error {
+	conn, err := e.dialSMTPTransport(addr, true)
+	if err != nil {
+		return err
 	}
 	return e.sendSMTPTransaction(conn, false, msg, addresses)
 }
 
-// sendStartTLS sends email using STARTTLS
 func (e *EnhancedEmailManager) sendStartTLS(addr string, msg []byte, addresses resolvedEmailAddresses) error {
-	// Use DialTimeout to prevent hanging on unreachable servers
-	conn, err := e.dialSMTP(addr)
+	conn, err := e.dialSMTPTransport(addr, false)
 	if err != nil {
-		return fmt.Errorf("TCP dial failed: %w", err)
+		return err
 	}
 	return e.sendSMTPTransaction(conn, true, msg, addresses)
 }
 
-// sendPlain sends email over plain SMTP connection with timeout
 func (e *EnhancedEmailManager) sendPlain(addr string, msg []byte, addresses resolvedEmailAddresses) error {
-	// Use DialTimeout to prevent hanging on unreachable servers
-	conn, err := e.dialSMTP(addr)
+	conn, err := e.dialSMTPTransport(addr, false)
 	if err != nil {
-		return fmt.Errorf("TCP dial failed: %w", err)
+		return err
 	}
 	return e.sendSMTPTransaction(conn, false, msg, addresses)
 }
@@ -992,14 +1038,9 @@ func (e *EnhancedEmailManager) sendPlain(addr string, msg []byte, addresses reso
 // sendSMTPTransaction owns conn. On all three transports the final DATA
 // reply settles the transaction, including partial recipient acceptance.
 func (e *EnhancedEmailManager) sendSMTPTransaction(conn net.Conn, startTLS bool, msg []byte, addresses resolvedEmailAddresses) error {
-	if err := conn.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
-		_ = conn.Close()
-		return fmt.Errorf("failed to set connection deadline: %w", err)
-	}
-	client, err := smtp.NewClient(conn, e.config.SMTPHost)
+	client, err := e.initSMTPClient(conn, startTLS)
 	if err != nil {
-		_ = conn.Close()
-		return fmt.Errorf("SMTP client creation failed: %w", err)
+		return err
 	}
 	accepted := false
 	defer func() {
@@ -1009,28 +1050,6 @@ func (e *EnhancedEmailManager) sendSMTPTransaction(conn net.Conn, startTLS bool,
 			_ = client.Close()
 		}
 	}()
-
-	if err = client.Hello(e.ehloHostname()); err != nil {
-		return fmt.Errorf("SMTP EHLO failed: %w", err)
-	}
-	if startTLS {
-		if err = client.StartTLS(&tls.Config{
-			ServerName:         e.config.SMTPHost,
-			InsecureSkipVerify: e.config.SkipTLSVerify,
-		}); err != nil {
-			return fmt.Errorf("STARTTLS failed: %w", err)
-		}
-	}
-
-	auth, err := e.negotiateAuth(client)
-	if err != nil {
-		return fmt.Errorf("SMTP auth negotiation failed: %w", err)
-	}
-	if auth != nil {
-		if err = client.Auth(auth); err != nil {
-			return fmt.Errorf("SMTP auth failed: %w", err)
-		}
-	}
 
 	if err = client.Mail(addresses.from.Address); err != nil {
 		return fmt.Errorf("MAIL FROM failed: %w", err)
@@ -1089,61 +1108,14 @@ func (e *EnhancedEmailManager) TestConnection() error {
 	if err != nil {
 		return err
 	}
-
-	// Try to connect
-	var conn net.Conn
-
-	if e.usesImplicitTLS() {
-		tlsConfig := &tls.Config{
-			ServerName:         e.config.SMTPHost,
-			InsecureSkipVerify: e.config.SkipTLSVerify,
-		}
-		conn, err = e.dialSMTPTLS(addr, tlsConfig)
-	} else {
-		conn, err = e.dialSMTP(addr)
-	}
-
+	conn, err := e.dialSMTPTransport(addr, e.usesImplicitTLS())
 	if err != nil {
-		return fmt.Errorf("connection failed: %w", err)
+		return err
 	}
-	defer conn.Close()
-
-	// Bound handshake/auth commands so TestConnection cannot hang indefinitely.
-	if err := conn.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
-		return fmt.Errorf("failed to set connection deadline: %w", err)
-	}
-
-	client, err := smtp.NewClient(conn, e.config.SMTPHost)
+	client, err := e.initSMTPClient(conn, e.config.StartTLS && !e.usesImplicitTLS())
 	if err != nil {
-		return fmt.Errorf("SMTP handshake failed: %w", err)
+		return err
 	}
 	defer client.Close()
-
-	if err = client.Hello(e.ehloHostname()); err != nil {
-		return fmt.Errorf("SMTP EHLO failed: %w", err)
-	}
-
-	// Test STARTTLS if configured
-	if e.config.StartTLS && !e.usesImplicitTLS() {
-		tlsConfig := &tls.Config{
-			ServerName:         e.config.SMTPHost,
-			InsecureSkipVerify: e.config.SkipTLSVerify,
-		}
-		if err = client.StartTLS(tlsConfig); err != nil {
-			return fmt.Errorf("STARTTLS failed: %w", err)
-		}
-	}
-
-	// Test authentication if configured
-	auth, authErr := e.negotiateAuth(client)
-	if authErr != nil {
-		return fmt.Errorf("auth negotiation failed: %w", authErr)
-	}
-	if auth != nil {
-		if err = client.Auth(auth); err != nil {
-			return fmt.Errorf("authentication failed: %w", err)
-		}
-	}
-
 	return client.Quit()
 }

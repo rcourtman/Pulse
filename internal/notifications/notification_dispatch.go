@@ -1240,7 +1240,10 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 				defer queue.finishDelivery(queue.beginDirectDelivery(job))
 			}
 		}
-		if !n.IsEnabled() {
+		deliveryAllowed := func() bool {
+			return n.IsEnabled() && (job.Event != eventResolved || !n.recoveryDeliveryDisabled())
+		}
+		if !deliveryAllowed() {
 			return
 		}
 		batches := [][]*alerts.Alert{job.Alerts}
@@ -1249,7 +1252,7 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 		}
 		isolationSplits := 0
 		for i := 0; i < len(batches); i++ {
-			if !n.IsEnabled() {
+			if !deliveryAllowed() {
 				return
 			}
 			batch := batches[i]

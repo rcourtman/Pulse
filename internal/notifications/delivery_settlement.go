@@ -347,7 +347,7 @@ func activationAfterRetainedResolution(activation, resolved time.Time) bool {
 	return activation.After(resolved)
 }
 
-func receiptDisposition(alert *alerts.Alert) (time.Time, bool, error) {
+func receiptDisposition(alert *alerts.Alert) (time.Time, error) {
 	var at time.Time
 	if value, exists := alert.Metadata[metadataResolvedAt]; exists {
 		switch value := value.(type) {
@@ -355,15 +355,15 @@ func receiptDisposition(alert *alerts.Alert) (time.Time, bool, error) {
 			var err error
 			at, err = time.Parse(time.RFC3339Nano, value)
 			if err != nil {
-				return at, false, err
+				return at, err
 			}
 		case time.Time:
 			at = value
 		default:
-			return at, false, fmt.Errorf("invalid retained notification resolution disposition")
+			return at, fmt.Errorf("invalid retained notification resolution disposition")
 		}
 	}
-	return at, false, nil
+	return at, nil
 }
 
 func updateAcknowledgedFirings(store notificationSettlementStore, id string, start time.Time, destination, epoch string, resolved *time.Time, recovered bool, maxOrder ...int64) error {

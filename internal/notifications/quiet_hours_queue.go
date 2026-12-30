@@ -129,10 +129,7 @@ func (nq *NotificationQueue) restoreReadingWatches() {
 	if nq.alertHold == nil || nq.quietHoursPolicy == nil {
 		return
 	}
-	now := time.Now()
-	if nq.now != nil {
-		now = nq.now()
-	}
+	now := nq.currentTime()
 	// A first-reading wait can be at most one hold interval, rounded
 	// up to whole seconds for storage. Leave longer quiet periods alone.
 	latest := queueDeadline(now.Add(alertHoldRecheck))
@@ -246,7 +243,7 @@ func (nq *NotificationQueue) recheckHeld() error {
 }
 
 func (nq *NotificationQueue) wakeHeldLocked() error {
-	now := time.Now()
+	now := nq.currentTime()
 	rows, err := nq.db.Query(`SELECT id, COALESCE(method, ''), alerts FROM notification_queue
   WHERE status = 'pending' AND next_retry_at > ? AND attempts = 0 AND COALESCE(last_error, '') = ''
      OR status = 'pending' AND next_retry_at > ? AND method = ?`, now.Unix(), now.Unix(), quietHoursReplayMethod)
@@ -306,10 +303,7 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 		nq.wake()
 		return false, nil
 	}
-	now := time.Now()
-	if nq.now != nil {
-		now = nq.now()
-	}
+	now := nq.currentTime()
 	current, err := nq.scanNotification(nq.db.QueryRow(`
   SELECT id, type, method, status, alerts, config, attempts, max_attempts,
          last_attempt, last_error, created_at, next_retry_at, completed_at,
@@ -445,7 +439,10 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 	}
 	nq.watchReadingsLocked(current.ID, deadline, readings)
 	if flight, owned := nq.processingNotifications[current.ID]; owned {
+		delete(nq.processingNotifications, current.ID)
 		nq.processingNotifications[childID] = flight
+		flight.id = childID
+		flight.alerts = ready
 	}
 	current.ID = childID
 	current.Alerts = ready
@@ -535,7 +532,7 @@ func (nq *NotificationQueue) waitingFiringsLocked(notif *QueuedNotification, rea
   WHERE type = ? AND config = ? AND receipt_epoch IS ? AND status = 'pending'
    AND attempts = 0 AND last_attempt IS NULL AND next_retry_at > ?
    AND COALESCE(last_error, '') = ?`,
-		notif.Type, string(notif.Config), notif.ReceiptEpoch, time.Now().Unix(),
+		notif.Type, string(notif.Config), notif.ReceiptEpoch, nq.currentTime().Unix(),
 		reason)
 	if err != nil {
 		return nil, fmt.Errorf("read held notifications: %w", err)
@@ -608,6 +605,9 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 		return false, fmt.Errorf("drop outdated recovery: %w", err)
 	}
 	notif.Alerts = kept
+	if flight := nq.processingNotifications[notif.ID]; flight != nil {
+		flight.alerts = kept
+	}
 	return true, nil
 }
 
