@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "d3a6435939095ff943be3d103ed1f62213358b82",
+  "verified_at": "2026-12-30T21:02:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/firstSystem/ExtrasSettingsCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/firstSystem/ExtrasSettingsCard.tsx": "1539d169510c49568c042720675a0f260477793516403a4bf227a51ba7f473e1"
+  },
+  "routes": [
+    "/settings/system-general",
+    "/settings/infrastructure",
+    "/patrol",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Simple start with neither, either or both pages shown. Older installs, missing, empty and single-page settings.",
+    "Shared navigation scope and unchanged monitoring. Patrol with open findings, with Summary present and with checks off.",
+    "Administrator, non-admin, restricted token, read-only and demo sessions. A second user before and after reload.",
+    "Cold load, pending save, rejected write, failed refresh, empty display defaults, concurrent changes and recovery."
+  ],
+  "interactions": [
+    "Used Chromium against local Vite with synthetic data. Opened General from Settings, returned and visited both hidden pages directly.",
+    "Changed each page by keyboard, pointer or dark touch. Checked Tab and Shift+Tab, focus recovery, intentional focus moves and blocked duplicate input.",
+    "Checked single-key updates and refreshed navigation in two sessions. Tried disabled controls and verified no writes.",
+    "Dismissed alerts and reloaded after a rejected write or unconfirmed save. Checked the latest value before an explicit retry.",
+    "Inspected screenshots, target bounds, keyboard focus, accessible names, descriptions and button states. Ran axe on the card."
+  ]
+}

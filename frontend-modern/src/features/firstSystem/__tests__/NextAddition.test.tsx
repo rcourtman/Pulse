@@ -45,6 +45,7 @@ vi.mock('@/utils/featureReleases', () => ({
 
 import { SettingsAPI } from '@/api/settings';
 import { updateRuntimeDisplayFromResponse } from '@/stores/systemSettings';
+import * as toast from '@/utils/toast';
 import { reloadAdditionAnswers } from '../additionOffers';
 import { ExtrasSettingsCard } from '../ExtrasSettingsCard';
 import { NextAddition } from '../NextAddition';
@@ -185,5 +186,143 @@ describe('Offering a new install one extra at a time', () => {
       'aria-pressed',
       'false',
     );
+  });
+
+  it('explains the shared navigation change before either page is switched', () => {
+    render(() => <ExtrasSettingsCard />);
+    expect(screen.getByText(/navigation for everyone on this server/i)).toBeVisible();
+    const patrol = screen.getByRole('button', { name: 'Show Patrol' });
+    const summary = screen.getByRole('button', { name: 'Show Summary' });
+    for (const button of [patrol, summary]) {
+      expect(button).toHaveAccessibleDescription(
+        /navigation for everyone.*monitoring and alerts stay the same/i,
+      );
+    }
+    expect(patrol).toHaveAccessibleDescription(/Patrol can still appear/i);
+    expect(summary).not.toHaveAccessibleDescription(/Patrol/i);
+  });
+
+  it.each(['permission', 'presentation'])(
+    'shows both choices without allowing writes under a %s restriction',
+    (reason) => {
+      mocks.canChange = reason !== 'permission';
+      setReadOnly(reason === 'presentation');
+      updateRuntimeDisplayFromResponse({ addedPages: { patrol: true, summary: false } });
+      const save = vi.spyOn(SettingsAPI, 'updateSystemSettings').mockResolvedValue();
+      render(() => <ExtrasSettingsCard />);
+      const patrol = screen.getByRole('button', { name: 'Show Patrol' });
+      const summary = screen.getByRole('button', { name: 'Show Summary' });
+      expect(patrol).toHaveAttribute('aria-pressed', 'true');
+      expect(summary).toHaveAttribute('aria-pressed', 'false');
+      for (const button of [patrol, summary]) {
+        expect(button).toBeDisabled();
+        expect(button).toHaveAccessibleDescription(/only view/i);
+        fireEvent.click(button);
+      }
+      expect(save).not.toHaveBeenCalled();
+      setReadOnly(false);
+      if (mocks.canChange) {
+        expect(patrol).toBeEnabled();
+        expect(screen.queryByText(/only view/i)).toBeNull();
+      }
+    },
+  );
+
+  it.each(['write', 'readback'])(
+    'keeps the last confirmed choice and advises a reload after a failed %s',
+    async (stage) => {
+      updateRuntimeDisplayFromResponse({ addedPages: { patrol: true, summary: false } });
+      const save = vi.spyOn(SettingsAPI, 'updateSystemSettings').mockResolvedValue();
+      if (stage === 'write') save.mockRejectedValue(new Error('Rejected'));
+      const read = vi
+        .spyOn(SettingsAPI, 'getRuntimeDisplay')
+        .mockRejectedValue(new Error('Unavailable'));
+      const error = vi.spyOn(toast, 'showError').mockReturnValue(undefined);
+      render(() => <ExtrasSettingsCard />);
+      const patrol = screen.getByRole('button', { name: 'Show Patrol' });
+      const summary = screen.getByRole('button', { name: 'Show Summary' });
+      patrol.focus();
+      fireEvent.click(patrol);
+      expect(patrol).toBeDisabled();
+      expect(summary).toBeDisabled();
+      fireEvent.click(summary);
+      await waitFor(() => expect(error).toHaveBeenCalledTimes(1));
+      expect(error).toHaveBeenCalledWith(
+        'Could not confirm the change to Patrol.',
+        'Reload to check whether it was saved.',
+      );
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(save).toHaveBeenCalledWith({ addedPages: { patrol: false } });
+      expect(read).toHaveBeenCalledTimes(stage === 'write' ? 0 : 1);
+      expect(patrol).toHaveAttribute('aria-pressed', 'true');
+      expect(patrol).toBeEnabled();
+      expect(summary).toBeEnabled();
+      expect(patrol).toHaveFocus();
+    },
+  );
+
+  it.each(['empty', 'unchanged'])(
+    'asks for a reload when the returned page settings are %s after a removal',
+    async (result) => {
+      updateRuntimeDisplayFromResponse({ addedPages: { patrol: true } });
+      const save = vi.spyOn(SettingsAPI, 'updateSystemSettings').mockResolvedValue();
+      vi.spyOn(SettingsAPI, 'getRuntimeDisplay').mockResolvedValue({
+        addedPages: result === 'empty' ? {} : { patrol: true },
+      });
+      const error = vi.spyOn(toast, 'showError').mockReturnValue(undefined);
+      render(() => <ExtrasSettingsCard />);
+      fireEvent.click(screen.getByRole('button', { name: 'Show Patrol' }));
+      await waitFor(() =>
+        expect(error).toHaveBeenCalledWith(
+          'Could not confirm the change to Patrol.',
+          'Reload to check whether it was saved.',
+        ),
+      );
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(save).toHaveBeenCalledWith({ addedPages: { patrol: false } });
+    },
+  );
+
+  it.each(['lost', 'moved'])(
+    'returns focus only if it was lost during a save (%s)',
+    async (focus) => {
+      let finish!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      vi.spyOn(SettingsAPI, 'updateSystemSettings').mockReturnValue(pending);
+      vi.spyOn(SettingsAPI, 'getRuntimeDisplay').mockResolvedValue({
+        addedPages: { patrol: true },
+      });
+      render(() => (
+        <>
+          <ExtrasSettingsCard />
+          <button type="button">Next setting</button>
+        </>
+      ));
+      const patrol = screen.getByRole('button', { name: 'Show Patrol' });
+      const next = screen.getByRole('button', { name: 'Next setting' });
+      patrol.focus();
+      fireEvent.click(patrol);
+      expect(patrol).toBeDisabled();
+      // jsdom keeps focus on disabled buttons. Reproduce the browser's blur explicitly.
+      next.focus();
+      if (focus === 'lost') next.blur();
+      expect(focus === 'lost' ? document.body : next).toHaveFocus();
+      finish();
+      await waitFor(() => expect(patrol).toHaveAttribute('aria-pressed', 'true'));
+      expect(focus === 'lost' ? patrol : next).toHaveFocus();
+    },
+  );
+
+  it('omits the card on older installs and when simple start is held back', () => {
+    mocks.simpleStart = false;
+    render(() => <ExtrasSettingsCard />);
+    expect(screen.queryByText('Extra pages')).toBeNull();
+    cleanup();
+    mocks.simpleStart = true;
+    updateRuntimeDisplayFromResponse({});
+    render(() => <ExtrasSettingsCard />);
+    expect(screen.queryByText('Extra pages')).toBeNull();
   });
 });
