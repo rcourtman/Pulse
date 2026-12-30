@@ -11,6 +11,7 @@ import {
   getActionableAgentIdFromResource,
   hasPulseAgentSourceEvidence,
 } from '@/utils/agentResources';
+import { getFilesystemByteUsagePercent } from '@/utils/filesystemByteUsage';
 import { hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
 import type {
   AlertConfig,
@@ -353,12 +354,18 @@ export const resolveMetricDisplayThresholds = (
   return resolveThreshold(value, getFallbackCritical(scope, metric), margin);
 };
 
-// CheckNode hands CPU and memory to CheckHost independently. Use the
+const hasObservedAgentSummaryDisk = (node: Resource): boolean => {
+  const disks = node.agent?.disks?.filter((d) => (toFiniteNumber(d.total) ?? 0) > 0);
+  const summary = disks?.find((d) => d.mountpoint?.trim() === '/') ?? disks?.[0];
+  return summary !== undefined && getFilesystemByteUsagePercent(summary) !== null;
+};
+
+// CheckNode hands CPU, memory and disk to CheckHost independently. Use the
 // node's own policy when the agent no longer evaluates this metric.
 export function resolveProxmoxUsageThresholds(
   config: AlertConfig | null,
   node: Resource,
-  metric: 'cpu' | 'memory',
+  metric: MetricType,
   resourceIds: string[],
 ): MetricDisplayThresholds | null {
   const agentId = hasPulseAgentSourceEvidence(node) && getActionableAgentIdFromResource(node);
@@ -376,18 +383,20 @@ export function resolveProxmoxUsageThresholds(
     hasImpairedResourceSource(node, 'agent') ||
     (metric === 'memory' &&
       observation &&
-      (observation.state !== 'current' || observation.source !== 'agent'))
+      (observation.state !== 'current' || observation.source !== 'agent')) ||
+    (metric === 'disk' && !hasObservedAgentSummaryDisk(node))
   )
     return nodeLimit();
 
   // Match hostThresholdOverrideNoLock: the scoped (or legacy bare) Machine
-  // row wins. Only an absent field inherits the linked node's override.
+  // row wins. Absent CPU/memory inherit the linked node; disk does not mix.
   const machine = findOverride(config.overrides, expandAgentOverrideIds(agentId));
   const linked = findOverride(config.overrides, nodeIds);
   if (machine?.disabled || (!machine && linked?.disabled)) return nodeLimit();
+  const inherited = linked?.disabled || (metric === 'disk' && machine) ? undefined : linked;
   const value =
     getOverrideValue(machine, metric) ??
-    getOverrideValue(linked?.disabled ? undefined : linked, metric) ??
+    getOverrideValue(inherited, metric) ??
     getBaseThresholdValue(config.agentDefaults, metric);
   return (
     resolveThreshold(
@@ -587,8 +596,6 @@ export function getMetricColorRgba(
 ): string {
   return RGBA_COLORS[getMetricSeverity(value, metric, thresholds)];
 }
-
-// -- Hex colors (sparkline canvas) --
 
 // -- Text color classes (labels, percentage text) --
 

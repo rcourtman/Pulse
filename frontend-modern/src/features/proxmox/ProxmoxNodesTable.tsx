@@ -611,15 +611,13 @@ export const ProxmoxNodesTable: Component<{
                     ? `${presentation.summary}. ${presentation.detail}`
                     : alert?.message;
                 };
-                const usageThresholds = (metric: 'cpu' | 'memory') =>
+                const usageThresholds = (metric: 'cpu' | 'memory' | 'disk') =>
                   resolveProxmoxUsageThresholds(
                     alertsActivation.config(),
                     node,
                     metric,
                     alertResourceIds(),
                   );
-                const diskThresholds = () =>
-                  alertsActivation.getMetricThresholds('node', 'disk', alertResourceIds());
                 const cpuPercent = () => getPlatformTableFiniteMetric(node.cpu?.current) ?? 0;
                 const hasCpuReading = () =>
                   getPlatformTableFiniteMetric(node.cpu?.current) !== undefined;
@@ -903,7 +901,7 @@ export const ProxmoxNodesTable: Component<{
                                   disks={normalizeDiskArray(node.agent?.disks)}
                                   aggregateDisk={aggregateDisk()}
                                   formatAggregatePercent={formatNodeBarPercent}
-                                  thresholds={diskThresholds()}
+                                  thresholds={usageThresholds('disk')}
                                 />
                               }
                             >

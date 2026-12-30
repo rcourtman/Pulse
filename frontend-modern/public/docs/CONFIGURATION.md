@@ -802,10 +802,10 @@ its **Proxmox Nodes** row and its **Machines** row:
   Machine has no override of its own. Once you save a Machine override, its
   Offline switch follows the Machine row until you reset the row or change
   Offline directly.
-- **Proxmox overview bars:** When the linked agent is reporting current CPU or
-  memory readings, the Proxmox overview bars colour against the active Machine
-  limit. They fall back to the Proxmox node's own limit when the agent is
-  disabled, stale, impaired or not providing current memory readings.
+- **Proxmox overview bars:** When the linked agent is reporting current CPU,
+  memory or disk readings, the Proxmox overview bars colour against the active
+  Machine limit. They fall back to the Proxmox node's own limit when the agent
+  is disabled, stale, impaired or not providing current readings for that metric.
 - **Resetting a Machine override:** Removing a Machine override restores the
   linked Proxmox node's limits (or agent defaults). It does not force an
   immediate repeat alert if the same metric already fired recently. Normal

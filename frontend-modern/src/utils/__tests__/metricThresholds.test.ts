@@ -107,6 +107,102 @@ describe('metricThresholds', () => {
       };
       expect(resolveProxmoxUsageThresholds(off, api, 'memory', ids)?.critical).toBe(75);
     });
+
+    it('resolves linked disk thresholds without mixing a partial Machine override with the node', () => {
+      const withDisk = {
+        ...node,
+        agent: {
+          ...node.agent,
+          disks: [{ mountpoint: '/', device: '/dev/sda2', total: 100, used: 88 }],
+        },
+      } as Resource;
+      const diskConfig: AlertConfig = {
+        ...config,
+        agentDefaults: { ...config.agentDefaults, disk: limit(85) },
+        nodeDefaults: { ...config.nodeDefaults, disk: limit(80) },
+        overrides: {
+          registry: { disk: limit(95) },
+          machine: { disk: limit(60) },
+          'agent:machine': { cpu: limit(92) },
+        },
+      };
+
+      // Partial Machine override stops disk inheritance from the node; agent default wins.
+      expect(resolveProxmoxUsageThresholds(diskConfig, withDisk, 'disk', ids)).toEqual({
+        critical: 85,
+        warning: 80,
+      });
+
+      // Explicit scoped Machine disk override beats both node override and agent default.
+      const scopedDisk = {
+        ...diskConfig,
+        overrides: {
+          ...diskConfig.overrides,
+          'agent:machine': { disk: { trigger: 94, clear: 88 } },
+        },
+      };
+      expect(resolveProxmoxUsageThresholds(scopedDisk, withDisk, 'disk', ids)).toEqual({
+        critical: 94,
+        warning: 88,
+      });
+
+      // Without any Machine override, the linked node's disk override applies; with no overrides
+      // at all, the agent default applies rather than the node default.
+      expect(
+        resolveProxmoxUsageThresholds(
+          { ...diskConfig, overrides: { registry: { disk: limit(95) } } },
+          withDisk,
+          'disk',
+          ids,
+        )?.critical,
+      ).toBe(95);
+      expect(
+        resolveProxmoxUsageThresholds({ ...diskConfig, overrides: {} }, withDisk, 'disk', ids)
+          ?.critical,
+      ).toBe(85);
+
+      // Missing disks, unmeasured root summary disk, stale/disabled agent, or Off agent disk
+      // return disk evaluation to the node without borrowing legacy bare Machine overrides.
+      const unmeasuredRoot = {
+        ...node,
+        agent: {
+          ...node.agent,
+          disks: [
+            { mountpoint: '/', device: '/dev/sda2', total: 100, used: -1 },
+            { mountpoint: '/data', device: '/dev/sdb1', total: 100, used: 50 },
+          ],
+        },
+      } as Resource;
+      for (const fallbackNode of [
+        node,
+        unmeasuredRoot,
+        { ...withDisk, agent: { ...withDisk.agent, stale: true } },
+      ]) {
+        expect(resolveProxmoxUsageThresholds(diskConfig, fallbackNode, 'disk', ids)?.critical).toBe(
+          95,
+        );
+      }
+      const diskOff = {
+        ...diskConfig,
+        overrides: {
+          registry: { disk: limit(95) },
+          'agent:machine': { disk: limit(0) },
+        },
+      };
+      expect(resolveProxmoxUsageThresholds(diskOff, withDisk, 'disk', ids)?.critical).toBe(95);
+      expect(
+        resolveProxmoxUsageThresholds(
+          {
+            ...diskConfig,
+            agentDefaults: { ...diskConfig.agentDefaults, disk: limit(0) },
+            overrides: { machine: { disk: limit(60) } },
+          },
+          { ...withDisk, agent: { ...withDisk.agent, stale: true } },
+          'disk',
+          ids,
+        )?.critical,
+      ).toBe(80);
+    });
   });
 
   describe('getMetricSeverity', () => {

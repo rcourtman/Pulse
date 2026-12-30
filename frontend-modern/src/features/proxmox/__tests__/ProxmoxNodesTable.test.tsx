@@ -61,6 +61,7 @@ vi.mock('@/components/Workloads/StackedDiskBar', () => ({
     summaryStrategy?: string;
     aggregateDisk?: { usage?: number; used?: number; total?: number };
     formatAggregatePercent?: (value: number) => string;
+    thresholds?: { warning: number; critical: number } | null;
   }) => (
     <div
       data-testid="stacked-disk-bar"
@@ -69,6 +70,8 @@ vi.mock('@/components/Workloads/StackedDiskBar', () => ({
       data-usage={props.aggregateDisk?.usage}
       data-used={props.aggregateDisk?.used}
       data-total={props.aggregateDisk?.total}
+      data-warning={props.thresholds?.warning}
+      data-critical={props.thresholds?.critical}
     >
       {props.aggregateDisk?.usage !== undefined && props.aggregateDisk.usage >= 0
         ? props.formatAggregatePercent?.(props.aggregateDisk.usage)
@@ -792,6 +795,66 @@ describe('ProxmoxNodesTable', () => {
         el.getAttribute('fill'),
       ),
     ).toEqual(['rgba(239, 68, 68, 0.6)', 'rgba(34, 197, 94, 0.6)']);
+  });
+
+  it('colours the linked disk bar against Machines when the agent reports disks and falls back otherwise', () => {
+    config.mockReturnValue({
+      agentDefaults: { disk: { trigger: 85, clear: 80 } },
+      nodeDefaults: { disk: { trigger: 80, clear: 75 } },
+      overrides: {
+        'linked-override': { disk: { trigger: 70, clear: 65 } },
+        'agent:machine-override': { disk: { trigger: 95, clear: 90 } },
+        'linked-partial': { disk: { trigger: 95, clear: 90 } },
+        'agent:machine-partial': { cpu: { trigger: 92, clear: 87 } },
+        'linked-no-disks': { disk: { trigger: 96, clear: 91 } },
+        'agent:machine-no-disks': { disk: { trigger: 65, clear: 60 } },
+      },
+    });
+    const { container } = render(() => (
+      <ProxmoxNodesTable
+        nodes={[
+          makeNodeResource({
+            id: 'linked-override',
+            name: 'pve-a',
+            agent: {
+              agentId: 'machine-override',
+              disks: [{ mountpoint: '/', device: '/dev/sda2', total: 100, used: 88 }],
+            },
+            disk: { total: 100, used: 88, free: 12, current: 88 },
+          }),
+          makeNodeResource({
+            id: 'linked-partial',
+            name: 'pve-b',
+            agent: {
+              agentId: 'machine-partial',
+              disks: [{ mountpoint: '/', device: '/dev/sda2', total: 100, used: 88 }],
+            },
+            disk: { total: 100, used: 88, free: 12, current: 88 },
+          }),
+          makeNodeResource({
+            id: 'linked-no-disks',
+            name: 'pve-c',
+            agent: { agentId: 'machine-no-disks', disks: [] },
+            disk: { total: 100, used: 88, free: 12, current: 88 },
+          }),
+          makeNodeResource({
+            id: 'api-only',
+            name: 'pve-d',
+            sourceType: 'api',
+            disk: { total: 100, used: 88, free: 12, current: 88 },
+          }),
+        ]}
+        guests={[]}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+    expect(
+      Array.from(container.querySelectorAll('[data-testid="stacked-disk-bar"]'), (el) =>
+        el.getAttribute('data-critical'),
+      ),
+    ).toEqual(['95', '85', '96', '80']);
   });
 
   it('passes alert-backed temperature thresholds into the node temperature gauge', () => {
