@@ -1708,6 +1708,41 @@ describe('AgentsMachinesTable', () => {
     ).toEqual(['zulu', 'alpha']);
   });
 
+  it('names the compact memory sort and activates the whole header once per click', async () => {
+    vi.stubGlobal('innerWidth', 393);
+    const { container } = render(() => (
+      <AgentsMachinesTable
+        resources={[
+          resource({ id: 'alpha', memory: { current: 10 } }),
+          resource({ id: 'zulu', memory: { current: 80 } }),
+        ]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+
+    const button = screen.getByRole('button', { name: 'Sort by Mem (Memory)' });
+    const header = button.closest('th')!;
+    const first = () => container.querySelector('[data-agents-machine-row]');
+    expect(button).toHaveTextContent('Mem');
+    expect(button).toHaveClass('w-full', 'justify-center');
+    for (const child of button.children) expect(child).toHaveClass('pointer-events-none');
+    fireEvent.click(header);
+    expect(header).toHaveAttribute('aria-sort', 'descending');
+    expect(first()).toHaveAttribute('data-agents-machine-row', 'zulu');
+
+    button.focus();
+    fireEvent.click(button);
+    expect(header).toHaveAttribute('aria-sort', 'ascending');
+    expect(first()).toHaveAttribute('data-agents-machine-row', 'alpha');
+    vi.stubGlobal('innerWidth', 900);
+    fireEvent.resize(window);
+    await waitFor(() => expect(button).toHaveAccessibleName('Sort by Memory'));
+    expect(button).toHaveFocus();
+    expect(button).toHaveTextContent('Memory');
+  });
+
   it('keeps deep identity columns available through the column picker', async () => {
     render(() => (
       <AgentsMachinesTable
@@ -1998,6 +2033,7 @@ describe('AgentsMachinesTable', () => {
     await openMachineColumnPicker();
     await fireEvent.click(screen.getByLabelText('Temp'));
     await fireEvent.click(screen.getByLabelText('Uptime'));
+    expect(screen.getByRole('button', { name: 'Sort by Up (Uptime)' })).toHaveTextContent('Up');
 
     const cells = (id: string) => {
       const row = container.querySelector(`[data-agents-machine-row="${id}"]`) as HTMLElement;

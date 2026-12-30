@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "403b17518cb19ef78cdbf6a35b08520455d4060c",
+  "verified_at": "2026-12-30T13:50:56Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/FilterBar/FilterBar.tsx",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/FilterBar/FilterBar.tsx": "7894d20ef92911f51d4129f0aaf8ca6308cbe48ef404bdac5440d1836bcc9888",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "ec7ef21590897a46dd6491eae4c8d9c6d628f5dc3b02105c8b1aa6d0c311ad1a"
+  },
+  "routes": [
+    "/standalone/machines",
+    "/standalone/vms",
+    "/availability",
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Light and dark Machines and VMs with four rows, mixed status, folded and expanded filters, selected status, search matches and empty results.",
+    "Phone Mem and wider Memory headings, keyboard focus, both sort directions, optional Uptime and View preferences.",
+    "Host-scoped VMs with search and status, larger lists with always-visible filters, and Availability and Storage with active filters."
+  ],
+  "interactions": [
+    "Used installed Chromium and Playwright on loopback Vite with synthetic data. Inspected screenshots, accessibility trees, axe results, contrast and horizontal fit.",
+    "Sorted by keyboard, pointer and touch at header edges and centers. Checked row order, sort state, labels across resize and focus through View and Escape.",
+    "Combined search and status, cleared filters and reset empty results. Verified URLs, counts, keyboard focus with visible or unavailable search and no text focus after taps."
+  ]
+}
