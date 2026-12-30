@@ -55,7 +55,6 @@ import {
   PHYSICAL_DISK_HEADER_TEMP_CLASS,
   PHYSICAL_DISK_HEALTH_LABEL_CLASS,
   PHYSICAL_DISK_HEALTH_WRAP_CLASS,
-  PHYSICAL_DISK_DEVICE_TEXT_CLASS,
   PHYSICAL_DISK_LIFE_CLASS,
   PHYSICAL_DISK_MUTED_PLACEHOLDER_CLASS,
   PHYSICAL_DISK_NAME_TEXT_CLASS,
@@ -93,6 +92,7 @@ import {
   type PhysicalDiskTableColumnId,
 } from '@/features/storageBackups/diskPresentation';
 import { formatStorageStaleLabel } from '@/features/storageBackups/storageStaleAge';
+import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
@@ -136,6 +136,10 @@ export const DiskList: Component<DiskListProps> = (props) => {
   const layoutMode = createMemo(() =>
     getPhysicalDiskTableLayoutModeForContainer(tableWidth.width() ?? 0),
   );
+  // On phones the Device column is hidden. Span the existing Disk and Host
+  // tracks so a hostname can use the available width alongside the device.
+  const combineHost = () => layoutMode() === 'narrow' || layoutMode() === 'compact';
+  const showDeviceColumn = () => isPhysicalDiskColumnVisible(layoutMode(), 'device');
   const columnClass = (
     baseClass: string,
     columnId: PhysicalDiskTableColumnId,
@@ -164,6 +168,21 @@ export const DiskList: Component<DiskListProps> = (props) => {
     searchTerm: () => props.searchTerm,
     selectedDiskId: () => props.selectedDiskId,
     setSelectedDiskId: props.onSelectedDiskChange,
+  });
+  // The same alias can name different nodes, and separate instances can have
+  // identically named nodes. Keep the distinction stable through filtering.
+  const hostVariants = createMemo(() => {
+    const titles = new Map<string, Set<string>>();
+    const instances = new Map<string, Set<string>>();
+    for (const disk of props.disks) {
+      const { node, instance } = model.getDiskData(disk);
+      const title = model.getDiskHostTitle(disk);
+      if (!titles.has(node)) titles.set(node, new Set());
+      if (!instances.has(title)) instances.set(title, new Set());
+      titles.get(node)!.add(title);
+      instances.get(title)!.add(instance || disk.proxmox?.instance?.trim() || '');
+    }
+    return { titles, instances };
   });
   const emptyState = () =>
     getPhysicalDiskEmptyStatePresentation({
@@ -309,8 +328,9 @@ export const DiskList: Component<DiskListProps> = (props) => {
               <TableHead
                 class={columnClass(PHYSICAL_DISK_HEADER_DISK_CLASS, 'disk', 'table-cell')}
                 data-storage-column="disk"
+                colSpan={combineHost() ? 2 : 1}
               >
-                Disk
+                {combineHost() ? 'Disk / Host' : 'Disk'}
               </TableHead>
               <TableHead
                 class={columnClass(PHYSICAL_DISK_HEADER_DEVICE_CLASS, 'device', 'table-cell')}
@@ -318,12 +338,14 @@ export const DiskList: Component<DiskListProps> = (props) => {
               >
                 Device
               </TableHead>
-              <TableHead
-                class={columnClass(PHYSICAL_DISK_HEADER_HOST_CLASS, 'host', 'table-cell')}
-                data-storage-column="host"
-              >
-                Host
-              </TableHead>
+              <Show when={!combineHost()}>
+                <TableHead
+                  class={columnClass(PHYSICAL_DISK_HEADER_HOST_CLASS, 'host', 'table-cell')}
+                  data-storage-column="host"
+                >
+                  Host
+                </TableHead>
+              </Show>
               <TableHead
                 class={columnClass(PHYSICAL_DISK_HEADER_ROLE_CLASS, 'role', 'table-cell')}
                 data-storage-column="role"
@@ -385,9 +407,39 @@ export const DiskList: Component<DiskListProps> = (props) => {
                 );
                 const showInlineStaleCue = () =>
                   isStale() && !isPhysicalDiskFreshnessVerdictLabel(status().label);
-                const hostLabel = createMemo(() => model.getDiskHostLabel(disk));
-                const hostTitle = createMemo(() => model.getDiskHostTitle(disk));
+                const host = createMemo(() => {
+                  const { node, instance } = data();
+                  const title = model.getDiskHostTitle(disk);
+                  const scope = instance || disk.proxmox?.instance?.trim();
+                  const variants = hostVariants();
+                  if (title && scope && (variants.instances.get(title)?.size ?? 0) > 1) {
+                    const qualified = `${title} (${scope})`;
+                    return { label: qualified, title: qualified };
+                  }
+                  const shared = (variants.titles.get(node)?.size ?? 0) > 1;
+                  return { label: shared ? title : node, title };
+                });
+                const deviceLabel = createMemo(() => {
+                  const { devPath, model, serial, wwn } = data();
+                  if (devPath) return devPath === model ? '' : devPath;
+                  if (serial) return `Serial ${serial}`;
+                  if (wwn) return `WWN ${wwn}`;
+                  return disk.name !== model ? disk.name : '';
+                });
+                const subjectLabel = () =>
+                  [data().model || 'disk', deviceLabel(), host().title].filter(Boolean).join(' · ');
                 const healthSummary = createMemo(() => getPhysicalDiskHealthSummary(status()));
+                const warningReason = createMemo(() => {
+                  const { label } = status();
+                  // The generated staleness label can repeat a frozen age beside the
+                  // live age in Health. Keep only a separate reported cause.
+                  if (isPhysicalDiskFreshnessVerdictLabel(label)) {
+                    const error = data().freshnessError;
+                    return error === getResourceStaleness(disk)?.label ? '' : error;
+                  }
+                  if (label === 'Unknown' || label === 'Standby') return '';
+                  return healthSummary();
+                });
                 const temperature = createMemo(() => {
                   const current = data();
                   return getPhysicalDiskTemperaturePresentation(
@@ -429,26 +481,45 @@ export const DiskList: Component<DiskListProps> = (props) => {
                       {...interactiveRowHandlers}
                     >
                       <TableCell
-                        class={columnClass(PHYSICAL_DISK_CELL_DISK_CLASS, 'disk', 'table-cell')}
+                        class={columnClass(
+                          `${PHYSICAL_DISK_CELL_DISK_CLASS} py-0!`,
+                          'disk',
+                          'table-cell',
+                        )}
                         data-storage-column="disk"
+                        colSpan={combineHost() ? 2 : 1}
                       >
                         <div class={PHYSICAL_DISK_NAME_WRAP_CLASS}>
                           <SummaryRowActionButton
                             kind="disclosure"
-                            subjectLabel={data().model || 'disk'}
+                            subjectLabel={subjectLabel()}
                             expanded={isSelected()}
                             controlsId={detailControlsId()}
                             hideWhenRowTappableOnMobile
                             onAction={() => model.toggleSelectedDisk(disk)}
                             onPreviewClear={() => props.onHoverChange?.(null)}
                           />
-                          <div class="min-w-0">
+                          <div class="min-w-0 py-0.5 leading-[1.15]">
                             <span
-                              class={PHYSICAL_DISK_NAME_TEXT_CLASS}
-                              title={data().devPath || data().model || disk.name || 'Unknown Disk'}
+                              class={
+                                deviceLabel()
+                                  ? PHYSICAL_DISK_NAME_TEXT_CLASS
+                                  : 'block wrap-anywhere font-semibold whitespace-normal text-base-content'
+                              }
+                              title={subjectLabel()}
                             >
                               {data().model || 'Unknown Disk'}
                             </span>
+                            <div class="flex flex-wrap items-baseline gap-x-1.5 wrap-anywhere text-[11px] leading-[1.15] whitespace-normal text-muted">
+                              <Show
+                                when={(!showDeviceColumn() || !data().devPath) && deviceLabel()}
+                              >
+                                <span class="font-mono">{deviceLabel()}</span>
+                              </Show>
+                              <Show when={combineHost() && host().label}>
+                                <span title={host().title}>{host().label}</span>
+                              </Show>
+                            </div>
                             <Show when={showInlineStaleCue()}>
                               <span
                                 class="block truncate text-[10px] font-medium text-amber-800 dark:text-amber-300"
@@ -461,6 +532,14 @@ export const DiskList: Component<DiskListProps> = (props) => {
                                 )}
                               </span>
                             </Show>
+                            <Show when={warningReason()}>
+                              <span
+                                class={`mt-0.5 block wrap-anywhere text-[11px] leading-tight whitespace-normal ${status().tone}`}
+                                data-disk-health-reason
+                              >
+                                {warningReason()}
+                              </span>
+                            </Show>
                           </div>
                         </div>
                       </TableCell>
@@ -470,28 +549,36 @@ export const DiskList: Component<DiskListProps> = (props) => {
                         data-storage-column="device"
                       >
                         <Show
-                          when={data().devPath}
+                          when={showDeviceColumn() && data().devPath}
                           fallback={<span class={PHYSICAL_DISK_MUTED_PLACEHOLDER_CLASS}>—</span>}
                         >
-                          <span class={PHYSICAL_DISK_DEVICE_TEXT_CLASS} title={data().devPath}>
+                          <span
+                            class="block wrap-anywhere font-mono text-[11px] leading-tight whitespace-normal text-base-content"
+                            title={data().devPath}
+                          >
                             {data().devPath}
                           </span>
                         </Show>
                       </TableCell>
 
-                      <TableCell
-                        class={columnClass(PHYSICAL_DISK_CELL_HOST_CLASS, 'host', 'table-cell')}
-                        data-storage-column="host"
-                      >
-                        <Show
-                          when={hostLabel()}
-                          fallback={<span class={PHYSICAL_DISK_MUTED_PLACEHOLDER_CLASS}>—</span>}
+                      <Show when={!combineHost()}>
+                        <TableCell
+                          class={columnClass(PHYSICAL_DISK_CELL_HOST_CLASS, 'host', 'table-cell')}
+                          data-storage-column="host"
                         >
-                          <span class={PHYSICAL_DISK_VALUE_TEXT_CLASS} title={hostTitle()}>
-                            {hostLabel()}
-                          </span>
-                        </Show>
-                      </TableCell>
+                          <Show
+                            when={host().label}
+                            fallback={<span class={PHYSICAL_DISK_MUTED_PLACEHOLDER_CLASS}>—</span>}
+                          >
+                            <span
+                              class="block wrap-anywhere text-[11px] leading-tight whitespace-normal text-base-content"
+                              title={host().title}
+                            >
+                              {host().label}
+                            </span>
+                          </Show>
+                        </TableCell>
+                      </Show>
 
                       <TableCell
                         class={columnClass(PHYSICAL_DISK_CELL_ROLE_CLASS, 'role', 'table-cell')}
@@ -532,11 +619,8 @@ export const DiskList: Component<DiskListProps> = (props) => {
                         data-storage-column="health"
                       >
                         <div class={PHYSICAL_DISK_HEALTH_WRAP_CLASS}>
-                          {/* The row shows the verdict word only; the reason is the
-                              cell's title here and is spelled out in the disk drawer.
-                              The phone projection of the table container shows the
-                              shorter word; the tone stays on each span so the rendered
-                              label is the styled element in either projection. */}
+                          {/* Keep the verdict whole. The reason wraps with the disk identity
+                              so it does not compete for space in the Health column. */}
                           <Show
                             when={
                               isStale() &&
