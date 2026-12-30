@@ -50,6 +50,9 @@ type DiscreteSignal struct {
 	RuntimeTick      time.Duration
 	RuntimeTickValid bool
 	ObservedAt       time.Time
+	// OccurrenceStart is the start published on a new firing when the
+	// detector supplies one. Pending evidence and retained starts are unchanged.
+	OccurrenceStart time.Time
 }
 
 // DiscreteRule is the resolved policy for one discrete condition.
@@ -167,17 +170,17 @@ func (s *State) recordResolved(key string, incident *Incident, resolvedAt time.T
 	s.resolved[key] = resolvedRecord{StartedAt: incident.StartedAt, ResolvedAt: resolvedAt}
 }
 
-// consumeRefire consumes a resolved occurrence still inside RefireRetention
-// and returns its start time for restoration. A record too old to
-// reactivate is dropped (the manager keeps it only for its history
-// bookkeeping, then prunes it on the same retention).
-func (s *State) consumeRefire(key string, observedAt time.Time) (time.Time, bool) {
+// consumeRefire restores the previous start during the cooldown. After it,
+// only a detector reporting the very same occurrence can reopen it. For
+// example, a pending image update keeps its age across delay changes.
+func (s *State) consumeRefire(key string, signal DiscreteSignal) (time.Time, bool) {
 	record, ok := s.resolved[key]
 	if !ok {
 		return time.Time{}, false
 	}
 	delete(s.resolved, key)
-	if !record.ResolvedAt.After(observedAt.Add(-RefireRetention)) {
+	sameStart := !signal.OccurrenceStart.IsZero() && signal.OccurrenceStart.Equal(record.StartedAt)
+	if !sameStart && !record.ResolvedAt.After(signal.ObservedAt.Add(-RefireRetention)) {
 		return time.Time{}, false
 	}
 	return record.StartedAt, true
@@ -320,9 +323,12 @@ func (s *State) ApplyDiscrete(signal DiscreteSignal, rule DiscreteRule) []Event 
 	incident.State = StateFiring
 	incident.StartedAt = incident.PendingSince
 	s.restoreAck(key, incident, signal.ObservedAt)
-	if restored, ok := s.consumeRefire(key, signal.ObservedAt); ok {
+	if restored, ok := s.consumeRefire(key, signal); ok {
 		incident.StartedAt = restored
 		return []Event{event(EventRefired, incident.Severity)}
+	}
+	if !signal.OccurrenceStart.IsZero() {
+		incident.StartedAt = signal.OccurrenceStart
 	}
 	return []Event{event(EventFired, incident.Severity)}
 }

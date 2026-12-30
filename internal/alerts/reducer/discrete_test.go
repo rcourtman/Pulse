@@ -186,6 +186,30 @@ func TestDiscreteDisabledClearsPendingAndFiring(t *testing.T) {
 	}
 }
 
+func TestDiscreteRefireKeepsThePublishedStart(t *testing.T) {
+	state := NewState()
+	rule := DiscreteRule{Confirmations: 2}
+	signal := discreteSignalAt(true, SeverityWarning, time.Minute)
+	signal.OccurrenceStart = t0.Add(-time.Hour)
+	state.ApplyDiscrete(signal, rule)
+	signal.ObservedAt = t0.Add(2 * time.Minute)
+	state.ApplyDiscrete(signal, rule)
+	incident, ok := state.Incident(signal.ResourceID, signal.Key)
+	if !ok || !incident.StartedAt.Equal(signal.OccurrenceStart) || !incident.PendingSince.Equal(t0.Add(time.Minute)) {
+		t.Fatalf("occurrence start and pending observation = %+v", incident)
+	}
+
+	state.ApplyDiscrete(discreteSignalAt(false, "", 3*time.Minute), rule)
+	state.ApplyDiscrete(discreteSignalAt(true, SeverityWarning, 4*time.Minute), rule)
+	again := discreteSignalAt(true, SeverityWarning, 5*time.Minute)
+	again.OccurrenceStart = again.ObservedAt
+	events := state.ApplyDiscrete(again, rule)
+	incident, ok = state.Incident(signal.ResourceID, signal.Key)
+	if !ok || len(events) != 1 || events[0].Type != EventRefired || !incident.StartedAt.Equal(signal.OccurrenceStart) {
+		t.Fatalf("retained incident = %+v, events = %+v", incident, events)
+	}
+}
+
 func TestDiscreteRefireRequiresFullConfirmations(t *testing.T) {
 	state := NewState()
 	rule := DiscreteRule{Confirmations: 2}
@@ -282,6 +306,22 @@ func TestDiscreteDisableBypassesRecoveryGate(t *testing.T) {
 	events := state.ApplyDiscrete(discreteSignalAt(true, SeverityWarning, time.Minute), DiscreteRule{Confirmations: 1, RecoveryConfirmations: 3, Disabled: true})
 	if len(events) != 1 || events[0].Type != EventResolved {
 		t.Fatalf("events = %+v, want immediate resolve on disable", events)
+	}
+}
+
+func TestDiscreteRestoredOccurrenceOutlivesItsAcknowledgement(t *testing.T) {
+	state := NewState()
+	next := discreteSignalAt(true, SeverityWarning, RefireRetention+time.Hour)
+	next.OccurrenceStart = t0.Add(-26 * time.Hour)
+	state.SeedFiringIncident(next.ResourceID, next.Key, next.Severity, next.OccurrenceStart, true, "operator", t0.Add(-time.Minute))
+	state.Forget(next.ResourceID, next.Key, t0)
+	events := state.ApplyDiscrete(next, DiscreteRule{})
+	if len(events) != 1 || events[0].Type != EventRefired {
+		t.Fatalf("expected the restored occurrence to reopen, got %+v", events)
+	}
+	incident, ok := state.Incident(next.ResourceID, next.Key)
+	if !ok || !incident.StartedAt.Equal(next.OccurrenceStart) || incident.Acknowledged || incident.AckUser != "" || !incident.AckAt.IsZero() {
+		t.Fatalf("expected the original start without an expired acknowledgement, got %+v", incident)
 	}
 }
 

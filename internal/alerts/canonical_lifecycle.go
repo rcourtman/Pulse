@@ -592,11 +592,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 		}
 		result.Transition = transition(alertspecs.EvaluationTransitionActivated, alertspecs.AlertStatePending, alertspecs.AlertStateFiring)
 
-		firedType := eventlog.TypeFired
-		if primary == reducer.EventRefired {
-			firedType = eventlog.TypeRefired
-		}
-		m.recordAlertEventWithDiagnostics(firedType, alert, storageKey, matchReason, params.Message, nil, &dispatchLogs)
+		m.recordAlertEventWithDiagnostics(activationEventType(primary), alert, storageKey, matchReason, params.Message, nil, &dispatchLogs)
 
 		// Consume the recently-resolved entry for map hygiene and the
 		// new-occurrence history distinction; the reducer already decided
@@ -733,12 +729,20 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 	if matchSeverity == alertspecs.AlertSeverityCritical {
 		severity = reducer.SeverityCritical
 	}
+	// A stateful occurrence begins at confirmation or a detector-supplied
+	// time, such as the first sighting of an update. Retain that same start
+	// in the reducer so a reactivation reopens the published occurrence.
+	startTime := params.Evidence.ObservedAt
+	if !params.StartTimeOverride.IsZero() {
+		startTime = params.StartTimeOverride
+	}
 	events := m.core.ApplyDiscrete(reducer.DiscreteSignal{
-		ResourceID: params.Spec.ResourceID,
-		Key:        params.Spec.ID,
-		Matched:    matched,
-		Severity:   severity,
-		ObservedAt: params.Evidence.ObservedAt,
+		ResourceID:      params.Spec.ResourceID,
+		Key:             params.Spec.ID,
+		Matched:         matched,
+		Severity:        severity,
+		ObservedAt:      params.Evidence.ObservedAt,
+		OccurrenceStart: startTime,
 	}, reducer.DiscreteRule{
 		Confirmations:         specConfirmationsRequired(params.Spec),
 		RecoveryConfirmations: params.RecoveryConfirmations,
@@ -809,13 +813,6 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 			// A built message has no matching summary; rows show it whole.
 			summary = ""
 		}
-		// The stateful family stamps occurrences at the observation (or the
-		// caller's override, e.g. a backup timestamp), not the pending run
-		// start — preserved from the pre-cutover engine.
-		startTime := params.Evidence.ObservedAt
-		if !params.StartTimeOverride.IsZero() {
-			startTime = params.StartTimeOverride
-		}
 		alert := &Alert{
 			ID:           storageKey,
 			Type:         params.AlertType,
@@ -828,7 +825,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 			Summary:      summary,
 			Value:        value,
 			Threshold:    threshold,
-			StartTime:    startTime,
+			StartTime:    incident.StartedAt,
 			LastSeen:     params.Evidence.ObservedAt,
 			Metadata:     cloneMetadata(params.Metadata),
 		}
@@ -853,20 +850,17 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		}
 
 		if existing == nil {
+			m.recordAlertEventWithDiagnostics(activationEventType(primary), alert, storageKey, matchReason, message, nil, &dispatchLogs)
 			_, _, _, hadResolvedOccurrence := m.consumeRecentlyResolvedForRefireWithPrimaryLock(storageKey, time.Now())
 			if primary == reducer.EventRefired {
-				if !incident.StartedAt.IsZero() {
-					alert.StartTime = incident.StartedAt
-				}
 				if params.AddToHistory {
 					m.historyManager.UpdateAlertLastSeenForAlert(alert, alert.LastSeen)
 				}
-				diagnostic = canonicalDiscreteDiagnostic{message: "Stateful alert re-fired within cooldown, reactivated without new history entry", alertID: storageKey}
+				diagnostic = canonicalDiscreteDiagnostic{message: "Stateful alert reopened without a new history entry", alertID: storageKey}
 				m.dispatchCanonicalAlertNoLock(trackingKey, alert, params.RateLimit, params.DispatchAsync, "", &dispatchLogs, nil)
 				return result, true
 			}
 
-			m.recordAlertEventWithDiagnostics(eventlog.TypeFired, alert, storageKey, matchReason, message, nil, &dispatchLogs)
 			if params.AddToHistory {
 				historyLog = m.historyManager.addAlertWithDeferredLog(*alert, hadResolvedOccurrence)
 			}
@@ -929,4 +923,11 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		m.safeCallResolvedAlertCallback(resolvedAlert, storageKey, true)
 		return result, true
 	}
+}
+
+func activationEventType(event reducer.EventType) string {
+	if event == reducer.EventRefired {
+		return eventlog.TypeRefired
+	}
+	return eventlog.TypeFired
 }

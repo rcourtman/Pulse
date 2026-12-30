@@ -683,7 +683,8 @@ func (m *Manager) preserveAlertState(alertID string, updated *Alert) alertStateP
 		if previous != nil &&
 			previous.OperationalRecord != nil &&
 			previous.OperationalRecord.ResolvedAt != nil &&
-			previous.OperationalRecord.ResolvedAt.After(time.Now().Add(-recentlyResolvedRetention)) {
+			(previous.OperationalRecord.ResolvedAt.After(time.Now().Add(-recentlyResolvedRetention)) ||
+				(!previous.StartTime.IsZero() && previous.StartTime.Equal(updated.StartTime))) {
 			if !previous.StartTime.IsZero() {
 				updated.StartTime = previous.StartTime
 			}

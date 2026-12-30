@@ -14,6 +14,135 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 )
 
+func TestCanonicalStatefulRefireReopensRetainedOccurrence(t *testing.T) {
+	t.Parallel()
+	m := newEventLogManager(t)
+	spec, err := buildCanonicalServiceGapSpec("svc-1", "web", unifiedresources.ResourceTypeDockerService, "web", 10, 50, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var transitions []LifecycleEvent
+	defer m.SubscribeLifecycleCallback(func(event LifecycleEvent) {
+		switch event.Type {
+		case eventlog.TypeFired, eventlog.TypeRefired, eventlog.TypeResolved:
+			transitions = append(transitions, event)
+		}
+	})()
+
+	const id = "docker-service-health-svc-1"
+	check := func(running int, start time.Time) {
+		t.Helper()
+		_, ok := m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
+			Spec: spec,
+			Evidence: alertspecs.AlertEvidence{
+				ObservedAt: time.Now(),
+				ServiceGap: &alertspecs.ServiceGapEvidence{Service: "web", Desired: 4, Running: running},
+			},
+			AlertID:           id,
+			AlertType:         "docker-service-health",
+			ResourceID:        "svc-1",
+			ResourceName:      "web",
+			Message:           fmt.Sprintf("Running %d of 4 desired tasks", running),
+			StartTimeOverride: start,
+			AddToHistory:      true,
+		})
+		if !ok {
+			t.Fatal("expected a stateful evaluation")
+		}
+	}
+
+	// An image check or overdue backup can predate the observation that
+	// opened its alert. Its retained identity must survive a new reading.
+	start := time.Now().UTC().Add(-time.Hour)
+	check(1, start)
+	check(4, time.Time{})
+	check(2, time.Time{})
+	check(2, time.Time{})
+	active := testRequireActiveAlert(t, m, id)
+	reopened := queryAlertEvents(t, m, eventlog.Filter{Types: []string{eventlog.TypeRefired}})
+	if len(reopened) != 1 {
+		t.Fatalf("expected one durable reopening, got %d", len(reopened))
+	}
+	if !active.StartTime.Equal(start) || reopened[0].Message != active.Message {
+		t.Fatalf("reopened the wrong occurrence or message: %+v", active)
+	}
+	check(4, time.Time{})
+	want := []string{eventlog.TypeFired, eventlog.TypeResolved, eventlog.TypeRefired, eventlog.TypeResolved}
+	if len(transitions) != len(want) {
+		t.Fatalf("lifecycle transitions = %d, want %d", len(transitions), len(want))
+	}
+	for i, event := range transitions {
+		if event.Type != want[i] || !event.Persisted || !event.Alert.StartTime.Equal(start) {
+			t.Fatalf("transition %d = %+v, want %s starting at %v", i, event, want[i], start)
+		}
+	}
+	if !transitions[2].OccurredAt.After(transitions[1].OccurredAt) || !transitions[3].OccurredAt.After(transitions[2].OccurredAt) {
+		t.Fatal("reopening and final recovery must follow the first resolution")
+	}
+}
+
+func TestCanonicalStatefulRefireAfterRetention(t *testing.T) {
+	t.Parallel()
+	// Changing the delay can clear a Docker update for hours. The same
+	// pending update keeps its first sighting even after the cooldown.
+	for _, same := range []bool{true, false} {
+		t.Run(fmt.Sprintf("same start %t", same), func(t *testing.T) {
+			m := newEventLogManager(t)
+			spec, err := buildCanonicalSeverityThresholdSpec("web-image-update", "web", "web", unifiedresources.ResourceTypeAppContainer, "image-update-hours", 24, 0, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			observe := func(at, start time.Time, hours float64) {
+				t.Helper()
+				_, ok := m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
+					Spec: spec,
+					Evidence: alertspecs.AlertEvidence{
+						ObservedAt: at,
+						SeverityThreshold: &alertspecs.SeverityThresholdEvidence{
+							Metric: "image-update-hours", Direction: alertspecs.ThresholdDirectionAbove, Observed: hours,
+						},
+					},
+					AlertID:           "docker-container-update-web",
+					AlertType:         "docker-container-update",
+					ResourceID:        "web",
+					ResourceName:      "web",
+					Message:           "Image update available",
+					StartTimeOverride: start,
+					AddToHistory:      true,
+				})
+				if !ok {
+					t.Fatal("expected an image evaluation")
+				}
+			}
+
+			now := time.Now().UTC()
+			original := now.Add(-72 * time.Hour)
+			observe(now.Add(-46*time.Hour), original, 26)
+			observe(now.Add(-45*time.Hour), original, 0)
+			start, rows, fires, refires := original, 1, 1, 1
+			if !same {
+				start, rows, fires, refires = now.Add(-26*time.Hour), 2, 2, 0
+			}
+			observe(now, start, now.Sub(start).Hours())
+			active := m.GetActiveAlerts()
+			if len(active) != 1 || !active[0].StartTime.Equal(start) {
+				t.Fatalf("active occurrence = %+v, want start %v", active, start)
+			}
+			for kind, want := range map[string]int{eventlog.TypeFired: fires, eventlog.TypeRefired: refires, eventlog.TypeResolved: 1} {
+				if got := len(queryAlertEvents(t, m, eventlog.Filter{Types: []string{kind}})); got != want {
+					t.Errorf("%s events after retention = %d, want %d", kind, got, want)
+				}
+			}
+			if got := len(m.historyManager.GetAllHistory(10)); got != rows {
+				t.Errorf("history rows = %d, want %d", got, rows)
+			}
+			if got := len(m.GetAlertHistory(10)); got != rows {
+				t.Errorf("event history rows = %d, want %d", got, rows)
+			}
+		})
+	}
+}
+
 func TestCanonicalLifecycleCopiesValidatedAlertCorrelation(t *testing.T) {
 	t.Parallel()
 	m := newTestManager(t)

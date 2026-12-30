@@ -29,7 +29,7 @@ func TestCanonicalDiscreteDiagnosticsDoNotHoldAlertLock(t *testing.T) {
 		{"lifecycle rate limit", "Lifecycle alert notification suppressed due to rate limit", false, zerolog.DebugLevel, rateLimit},
 		{"stateful invalid spec", "Skipping invalid canonical stateful evaluation", true, zerolog.WarnLevel, invalidSpec},
 		{"stateful invalid evidence", "Skipping invalid canonical stateful evidence", true, zerolog.WarnLevel, invalidEvidence},
-		{"stateful refire", "Stateful alert re-fired within cooldown, reactivated without new history entry", true, zerolog.DebugLevel, refire},
+		{"stateful refire", "Stateful alert reopened without a new history entry", true, zerolog.DebugLevel, refire},
 		{"stateful rate limit", "Stateful alert notification suppressed due to rate limit", true, zerolog.DebugLevel, rateLimit},
 		{"stateful escalation rate limit", "Stateful escalation notification suppressed due to rate limit", true, zerolog.DebugLevel, escalation},
 	} {
