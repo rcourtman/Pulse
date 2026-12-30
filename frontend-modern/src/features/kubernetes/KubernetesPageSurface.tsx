@@ -699,15 +699,12 @@ function KubernetesWorkloads(props: {
 
   const reviewWorkloadsHref = createMemo(() => {
     const params = new URLSearchParams();
-    const cluster = searchParams[KUBERNETES_QUERY_PARAMS.cluster];
-    const namespace = searchParams[KUBERNETES_QUERY_PARAMS.namespace];
-    if (typeof cluster === 'string' && cluster.trim()) {
-      params.set(KUBERNETES_QUERY_PARAMS.cluster, cluster.trim());
+    const { cluster, namespace, query, status } = KUBERNETES_QUERY_PARAMS;
+    for (const key of [cluster, namespace, query]) {
+      const value = asTrimmedString(searchParams[key]);
+      if (value) params.set(key, value);
     }
-    if (typeof namespace === 'string' && namespace.trim()) {
-      params.set(KUBERNETES_QUERY_PARAMS.namespace, namespace.trim());
-    }
-    params.set(KUBERNETES_QUERY_PARAMS.status, 'degraded');
+    params.set(status, 'degraded');
     return `${buildKubernetesPath('workloads')}?${params.toString()}`;
   });
 

@@ -476,6 +476,45 @@ describe('Kubernetes URL-backed shared toolbar filters', () => {
     );
   });
 
+  it.each(['worker', '-batch', 'api+db&cache=#1 -batch'])(
+    'reviews only the workloads counted for the current search %s',
+    async (query) => {
+      setResources([
+        makeResource({ id: 'cluster-1', type: 'k8s-cluster' }),
+        ...['west-worker', 'east-batch'].map((id) =>
+          makeResource({
+            id,
+            type: 'pod',
+            status: 'degraded',
+            kubernetes: {
+              clusterId: 'cluster-1',
+              namespace: 'apps',
+              podPhase: 'Pending',
+              podMessage: 'api+db&cache=#1',
+            },
+          }),
+        ),
+      ]);
+      renderSurfaceAt('/kubernetes/overview?cluster=cluster-1&namespace=apps&status=online');
+
+      fireEvent.input(screen.getByRole('textbox', { name: 'Search workload inventory' }), {
+        target: { value: query },
+      });
+      expect(await screen.findByText('1 workload needs attention')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('link', { name: 'Review' }));
+
+      await waitFor(() => expect(window.location.pathname).toBe('/kubernetes/workloads'));
+      expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({
+        cluster: 'cluster-1',
+        namespace: 'apps',
+        q: query,
+        status: 'degraded',
+      });
+      expect(screen.getByText(kubernetesName('west-worker'))).toBeInTheDocument();
+      expect(screen.queryByText(kubernetesName('east-batch'))).not.toBeInTheDocument();
+    },
+  );
+
   it('offers scope filters that become available after the page is open', () => {
     const deployment = (id: string, namespace: string) =>
       makeResource({
