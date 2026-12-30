@@ -107,5 +107,22 @@ describe('host drawer filesystem measurement admission', () => {
     const relaxed = buildDrawerDiskListItems(disks, { warning: 90, critical: 95 });
     expect(relaxed[0].textClass).toBe('text-muted');
     expect(relaxed[1].textClass).toBe('text-muted');
+
+    // Per-disk resolver colours each filesystem independently (including disabled mounts)
+    const perDisk = buildDrawerDiskListItems(
+      [
+        { device: '/dev/sda1', mountpoint: '/boot', total: 100 * GB, used: 74 * GB },
+        { device: '/dev/nvme0n1', mountpoint: '/mnt/nvme', total: 100 * GB, used: 90 * GB },
+        { device: '/dev/sdb1', mountpoint: '/srv/archive', total: 100 * GB, used: 96 * GB },
+      ],
+      (disk) => {
+        if (disk.mountpoint === '/boot') return { warning: 65, critical: 70 };
+        if (disk.mountpoint === '/mnt/nvme') return { warning: 87, critical: 92 };
+        return { warning: Number.POSITIVE_INFINITY, critical: Number.POSITIVE_INFINITY };
+      },
+    );
+    expect(perDisk[0].textClass).toContain('text-red-600');
+    expect(perDisk[1].textClass).toContain('text-yellow-600');
+    expect(perDisk[2].textClass).toBe('text-muted');
   });
 });

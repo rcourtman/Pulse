@@ -3,8 +3,12 @@ import { createMemo } from 'solid-js';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useAnomalyForMetric } from '@/hooks/useAnomalies';
 import { useAlertsActivation } from '@/stores/alertsActivation';
-import type { Container } from '@/types/api';
-import type { DisplayMetricType } from '@/utils/metricThresholds';
+import type { Container, Disk } from '@/types/api';
+import {
+  resolveGuestFilesystemDiskThresholds,
+  type DiskThresholdsResolver,
+  type DisplayMetricType,
+} from '@/utils/metricThresholds';
 import { buildMetricKey } from '@/utils/metricsKeys';
 import { getGuestHealthIndicator, isGuestRunning } from '@/utils/status';
 import { formatBytes } from '@/utils/format';
@@ -76,7 +80,21 @@ export function useGuestRowState(props: GuestRowProps) {
     );
   const cpuThresholds = metricThresholds('cpu');
   const memoryThresholds = metricThresholds('memory');
-  const diskThresholds = metricThresholds('disk');
+  const diskThresholds = createMemo<DiskThresholdsResolver>(() => {
+    const scope = alertThresholdScope();
+    if (scope === 'guest' && typeof alertsActivation.config === 'function') {
+      const config = alertsActivation.config();
+      const guest = props.guest;
+      const tags = alertPolicyTags();
+      return (disk: Disk) => resolveGuestFilesystemDiskThresholds(config, guest, disk, tags);
+    }
+    return alertsActivation.getMetricThresholds(
+      scope,
+      'disk',
+      alertResourceIdCandidates(),
+      alertPolicyTags(),
+    );
+  });
 
   const cpuAnomaly = useAnomalyForMetric(guestId, () => 'cpu');
   const memoryAnomaly = useAnomalyForMetric(guestId, () => 'memory');

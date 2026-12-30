@@ -19,7 +19,7 @@ import { AvailabilityProbeStatusCards } from '@/components/Infrastructure/Availa
 import { HOST_AGENT_STOPPED_REPORTING_REASON } from '@/components/Infrastructure/resourceDetailMappers';
 import { formatBytes } from '@/utils/format';
 import { getShippedDocUrl } from '@/utils/docsLinks';
-import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
+import type { DiskThresholdsResolver } from '@/utils/metricThresholds';
 import {
   getWorkloadGuestDiskRead,
   getWorkloadsGuestProtectionPresentation,
@@ -91,7 +91,7 @@ interface GuestDrawerOverviewProps {
   nestedWorkloadContext?: NestedWorkloadContext;
   normalizedTags: string[];
   backupPresentation: GuestDrawerBackupPresentation | null;
-  diskThresholds?: MetricDisplayThresholds | null;
+  diskThresholds?: DiskThresholdsResolver;
   workloadActionAgentTitle: string;
   parentMemoryTotal?: GuestDrawerProps['parentMemoryTotal'];
   memoryDisplayBasis?: GuestDrawerProps['memoryDisplayBasis'];

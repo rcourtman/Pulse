@@ -12,7 +12,11 @@ import { hostOverrideIdCandidates } from '@/features/alerts/alertOverridesModel'
 import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
 import { useAlertsActivation } from '@/stores/alertsActivation';
-import { resolveProxmoxUsageThresholds } from '@/utils/metricThresholds';
+import type { Disk } from '@/types/api';
+import {
+  resolveHostFilesystemDiskThresholds,
+  resolveProxmoxFilesystemDiskThresholds,
+} from '@/utils/metricThresholds';
 import { getAlertsForUnifiedResource, getOwnAlertsForUnifiedResource } from '@/utils/alerts';
 import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
 import { InlineNotice } from '@/components/shared/InlineNotice';
@@ -119,11 +123,23 @@ const HostDetailsDisclosure: Component<{
 }> = (props) => {
   const alertsActivation = useAlertsActivation();
   const noun = () => machineHostDetailsNoun(props.resource);
-  const diskThresholds = createMemo(() => {
+  const diskThresholds = (disk: Disk) => {
     const ids = hostOverrideIdCandidates(props.resource);
+    if (typeof alertsActivation.config !== 'function') {
+      return alertsActivation.getMetricThresholds(
+        props.drawer.proxmoxNode() ? 'node' : 'agent',
+        'disk',
+        ids,
+      );
+    }
     return props.drawer.proxmoxNode()
-      ? resolveProxmoxUsageThresholds(alertsActivation.config(), props.resource, 'disk', ids)
-      : alertsActivation.getMetricThresholds('agent', 'disk', ids);
+      ? resolveProxmoxFilesystemDiskThresholds(alertsActivation.config(), props.resource, ids, disk)
+      : resolveHostFilesystemDiskThresholds(alertsActivation.config(), ids, disk);
+  };
+  const rootDiskThresholds = createMemo(() => {
+    const disks = props.resource.agent?.disks?.filter((d) => (d.total ?? 0) > 0);
+    const summary = disks?.find((d) => d.mountpoint?.trim() === '/') ?? disks?.[0];
+    return diskThresholds(summary ?? { mountpoint: '/' });
   });
 
   return (
@@ -146,7 +162,7 @@ const HostDetailsDisclosure: Component<{
           <>
             <SystemInfoCard variant="node" node={node()} />
             <HardwareCard variant="node" node={node()} />
-            <RootDiskCard node={node()} thresholds={diskThresholds()} />
+            <RootDiskCard node={node()} thresholds={rootDiskThresholds()} />
             <Show when={!props.drawer.agentInfo()?.networkInterfaces?.length}>
               <NetworkInterfacesCard interfaces={props.drawer.proxmoxNetworkInterfaces()} />
             </Show>
@@ -161,7 +177,7 @@ const HostDetailsDisclosure: Component<{
             <NetworkInterfacesCard interfaces={agent().networkInterfaces} />
             <DisksCard
               disks={agent().disks}
-              thresholds={diskThresholds()}
+              thresholds={diskThresholds}
               lastKnownReason={props.drawer.agentReadingsLastKnownReason()}
             />
             <RaidCard

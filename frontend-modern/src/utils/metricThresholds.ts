@@ -6,7 +6,12 @@
  * in components — import from this module instead.
  */
 
+import type { Disk } from '@/types/api';
 import type { Resource } from '@/types/resource';
+import {
+  guestDiskOverrideIdCandidates,
+  guestOverrideIdCandidates,
+} from '@/features/alerts/guestOverrideIdentity';
 import {
   getActionableAgentIdFromResource,
   hasPulseAgentSourceEvidence,
@@ -42,6 +47,24 @@ export interface MetricDisplayThresholds {
   warning: number;
   critical: number;
 }
+
+export type DiskThresholdsResolver =
+  | MetricDisplayThresholds
+  | ((disk: Disk) => MetricDisplayThresholds | null | undefined)
+  | null
+  | undefined;
+
+/** Explicit disabled-alert sentinel: renders normal/non-alerting rather than falling back to defaults. */
+export const DISABLED_METRIC_THRESHOLDS: MetricDisplayThresholds = {
+  warning: Number.POSITIVE_INFINITY,
+  critical: Number.POSITIVE_INFINITY,
+};
+
+export const resolveDiskDisplayThresholds = (
+  thresholds: DiskThresholdsResolver,
+  disk?: Disk,
+): MetricDisplayThresholds | null | undefined =>
+  typeof thresholds === 'function' ? (disk ? thresholds(disk) : undefined) : thresholds;
 
 export const METRIC_THRESHOLDS: Record<MetricType, MetricDisplayThresholds> = {
   cpu: { warning: 80, critical: 90 },
@@ -354,10 +377,28 @@ export const resolveMetricDisplayThresholds = (
   return resolveThreshold(value, getFallbackCritical(scope, metric), margin);
 };
 
-const hasObservedAgentSummaryDisk = (node: Resource): boolean => {
+const findAgentSummaryDisk = (node: Resource): Disk | undefined => {
   const disks = node.agent?.disks?.filter((d) => (toFiniteNumber(d.total) ?? 0) > 0);
-  const summary = disks?.find((d) => d.mountpoint?.trim() === '/') ?? disks?.[0];
-  return summary !== undefined && getFilesystemByteUsagePercent(summary) !== null;
+  return disks?.find((d) => d.mountpoint?.trim() === '/') ?? disks?.[0];
+};
+
+const getActiveProxmoxLinkedAgent = (config: AlertConfig | null, node: Resource) => {
+  const agentId = hasPulseAgentSourceEvidence(node) && getActionableAgentIdFromResource(node);
+  const nodeIds = [node.proxmox?.sourceId ?? '', node.id];
+  if (
+    !agentId ||
+    !config ||
+    config.disableAllAgents ||
+    config.agentDefaults?.disabled ||
+    node.agent?.stale ||
+    hasImpairedResourceSource(node, 'agent')
+  ) {
+    return null;
+  }
+  const machine = findOverride(config.overrides, expandAgentOverrideIds(agentId));
+  const linked = findOverride(config.overrides, nodeIds);
+  if (machine?.disabled || (!machine && linked?.disabled)) return null;
+  return { agentId, nodeIds, machine, linked };
 };
 
 // CheckNode hands CPU, memory and disk to CheckHost independently. Use the
@@ -374,36 +415,174 @@ export function resolveProxmoxUsageThresholds(
   // Keep Machine aliases out of the node fallback, even when the agent is off.
   const nodeIds = [node.proxmox?.sourceId ?? '', node.id];
   const nodeLimit = () => resolveMetricDisplayThresholds(config, 'node', metric, nodeIds);
+  const active = getActiveProxmoxLinkedAgent(config, node);
   const observation = node.memory?.observation;
   if (
-    !config ||
-    config.disableAllAgents ||
-    config.agentDefaults?.disabled ||
-    node.agent?.stale ||
-    hasImpairedResourceSource(node, 'agent') ||
+    !active ||
     (metric === 'memory' &&
       observation &&
       (observation.state !== 'current' || observation.source !== 'agent')) ||
-    (metric === 'disk' && !hasObservedAgentSummaryDisk(node))
+    (metric === 'disk' &&
+      (() => {
+        const summary = findAgentSummaryDisk(node);
+        return summary === undefined || getFilesystemByteUsagePercent(summary) === null;
+      })())
   )
     return nodeLimit();
 
   // Match hostThresholdOverrideNoLock: the scoped (or legacy bare) Machine
   // row wins. Absent CPU/memory inherit the linked node; disk does not mix.
-  const machine = findOverride(config.overrides, expandAgentOverrideIds(agentId));
-  const linked = findOverride(config.overrides, nodeIds);
-  if (machine?.disabled || (!machine && linked?.disabled)) return nodeLimit();
-  const inherited = linked?.disabled || (metric === 'disk' && machine) ? undefined : linked;
+  const inherited =
+    active.linked?.disabled || (metric === 'disk' && active.machine) ? undefined : active.linked;
   const value =
-    getOverrideValue(machine, metric) ??
+    getOverrideValue(active.machine, metric) ??
     getOverrideValue(inherited, metric) ??
-    getBaseThresholdValue(config.agentDefaults, metric);
+    getBaseThresholdValue(config!.agentDefaults, metric);
   return (
     resolveThreshold(
       value,
       getFallbackCritical('agent', metric),
-      normalizeMargin(config.hysteresisMargin),
+      normalizeMargin(config!.hysteresisMargin),
     ) ?? nodeLimit()
+  );
+}
+
+/** Matches `hostDiskResourceID` in `internal/alerts/host.go`. */
+export const hostDiskOverrideResourceId = (
+  hostId: string,
+  disk: Pick<Disk, 'mountpoint' | 'device'>,
+): string => {
+  const trimmed = hostId.trim();
+  const bare = trimmed.startsWith('agent:') ? trimmed.slice('agent:'.length) : trimmed;
+  const label = (disk.mountpoint?.trim() || disk.device?.trim() || 'disk')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return `agent:${bare}/disk:${label || 'unknown'}`;
+};
+
+const resolveExplicitDiskOverride = (
+  config: AlertConfig | null,
+  overrideIds: string[],
+  margin: number,
+  disabledFallback: MetricDisplayThresholds | null,
+): MetricDisplayThresholds | null | undefined => {
+  const override = findOverride(config?.overrides, overrideIds);
+  if (override?.disabled) return disabledFallback;
+  const val = getOverrideValue(override, 'disk');
+  return val !== undefined
+    ? (resolveThreshold(val, undefined, margin) ?? disabledFallback)
+    : undefined;
+};
+
+const resolveDiskFillByType = (
+  config: AlertConfig | null,
+  device: string | undefined,
+  margin: number,
+  disabledFallback: MetricDisplayThresholds | null,
+): MetricDisplayThresholds | null | undefined => {
+  const byType = (device ?? '').toLowerCase().includes('nvme')
+    ? config?.diskFillByType?.nvme
+    : undefined;
+  return byType !== undefined
+    ? (resolveThreshold(byType, undefined, margin) ?? disabledFallback)
+    : undefined;
+};
+
+/** Mirrors `hostDiskUsageThresholdNoLock`: per-mount override, else `diskFillByType`, else host disk limit. */
+export function resolveHostFilesystemDiskThresholds(
+  config: AlertConfig | null,
+  resourceIds: string | string[],
+  disk: Pick<Disk, 'mountpoint' | 'device'>,
+): MetricDisplayThresholds | null {
+  const margin = normalizeMargin(config?.hysteresisMargin);
+  const ids = normalizeResourceIds(resourceIds);
+  const explicit = resolveExplicitDiskOverride(
+    config,
+    ids.map((id) => hostDiskOverrideResourceId(id, disk)),
+    margin,
+    DISABLED_METRIC_THRESHOLDS,
+  );
+  if (explicit !== undefined) return explicit;
+
+  const hostThresholds = resolveMetricDisplayThresholds(config, 'agent', 'disk', ids);
+  const hostOverride = findOverride(config?.overrides, expandAgentOverrideIds(ids));
+  if (hostThresholds !== null && getOverrideValue(hostOverride, 'disk') === undefined) {
+    const byType = resolveDiskFillByType(config, disk.device, margin, DISABLED_METRIC_THRESHOLDS);
+    if (byType !== undefined) return byType;
+  }
+  return hostThresholds;
+}
+
+/** Mirrors `CheckHost` + `CheckNode` summary-disk handoff for one filesystem on a Proxmox node. */
+export function resolveProxmoxFilesystemDiskThresholds(
+  config: AlertConfig | null,
+  node: Resource,
+  resourceIds: string[],
+  disk: Pick<Disk, 'mountpoint' | 'device'>,
+): MetricDisplayThresholds | null {
+  const nodeIds = [node.proxmox?.sourceId ?? '', node.id];
+  const nodeLimit = () => resolveMetricDisplayThresholds(config, 'node', 'disk', nodeIds);
+  const active = getActiveProxmoxLinkedAgent(config, node);
+  if (!active || !node.agent?.disks?.length) return nodeLimit();
+
+  const summary = findAgentSummaryDisk(node);
+  const isSummary = summary
+    ? hostDiskOverrideResourceId(active.agentId, summary) ===
+      hostDiskOverrideResourceId(active.agentId, disk)
+    : disk.mountpoint?.trim() === '/';
+  if (isSummary && (!summary || getFilesystemByteUsagePercent(summary) === null)) {
+    return nodeLimit();
+  }
+  const disabledFallback = () => (isSummary ? nodeLimit() : DISABLED_METRIC_THRESHOLDS);
+  const margin = normalizeMargin(config!.hysteresisMargin);
+
+  const explicit = resolveExplicitDiskOverride(
+    config,
+    normalizeResourceIds([active.agentId, ...resourceIds]).map((id) =>
+      hostDiskOverrideResourceId(id, disk),
+    ),
+    margin,
+    disabledFallback(),
+  );
+  if (explicit !== undefined) return explicit;
+
+  const inherited = active.linked?.disabled || active.machine ? undefined : active.linked;
+  const hostDiskOverride =
+    getOverrideValue(active.machine, 'disk') ?? getOverrideValue(inherited, 'disk');
+  const hostDiskResolved = resolveThreshold(
+    hostDiskOverride ?? getBaseThresholdValue(config!.agentDefaults, 'disk'),
+    getFallbackCritical('agent', 'disk'),
+    margin,
+  );
+  if (hostDiskResolved === null) return disabledFallback();
+  if (hostDiskOverride === undefined) {
+    const byType = resolveDiskFillByType(config, disk.device, margin, disabledFallback());
+    if (byType !== undefined) return byType;
+  }
+  return hostDiskResolved;
+}
+
+/** Mirrors `guestDiskUsageThresholdNoLock`: per-filesystem override (beating `pulse-relaxed`), else guest disk limit. */
+export function resolveGuestFilesystemDiskThresholds(
+  config: AlertConfig | null,
+  guest: Parameters<typeof guestOverrideIdCandidates>[0],
+  disk: Pick<Disk, 'mountpoint' | 'device'>,
+  guestTags?: readonly string[] | null,
+): MetricDisplayThresholds | null {
+  const explicit = resolveExplicitDiskOverride(
+    config,
+    guestDiskOverrideIdCandidates(guest, disk.mountpoint, disk.device),
+    normalizeMargin(config?.hysteresisMargin),
+    DISABLED_METRIC_THRESHOLDS,
+  );
+  if (explicit !== undefined) return explicit;
+  return resolveMetricDisplayThresholds(
+    config,
+    'guest',
+    'disk',
+    guestOverrideIdCandidates(guest),
+    guestTags,
   );
 }
 
@@ -604,6 +783,36 @@ const TEXT_CLASSES: Record<MetricSeverity, string> = {
   warning: 'text-yellow-600 dark:text-yellow-400',
   normal: 'text-muted',
 };
+
+const SEVERITY_RANK: Record<MetricSeverity, number> = { normal: 0, warning: 1, critical: 2 };
+
+/** Highest severity across measured filesystems under per-disk thresholds. */
+export function getWorstDiskSeverity(
+  disks: readonly Disk[],
+  thresholds: DiskThresholdsResolver,
+): MetricSeverity {
+  let worst: MetricSeverity = 'normal';
+  for (const disk of disks) {
+    const percent = getFilesystemByteUsagePercent(disk);
+    if (percent === null) continue;
+    const severity = getMetricSeverity(
+      percent,
+      'disk',
+      resolveDiskDisplayThresholds(thresholds, disk),
+    );
+    if (SEVERITY_RANK[severity] > SEVERITY_RANK[worst]) {
+      worst = severity;
+      if (worst === 'critical') break;
+    }
+  }
+  return worst;
+}
+
+export const getMetricSeverityColorRgba = (severity: MetricSeverity): string =>
+  RGBA_COLORS[severity];
+
+export const getMetricSeverityTextClass = (severity: MetricSeverity): string =>
+  TEXT_CLASSES[severity];
 
 export function getMetricTextColorClass(
   value: number,
