@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PatrolUpdateHold } from '@/features/patrol/patrolUpdateHold';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
@@ -28,11 +28,8 @@ vi.mock('@/stores/updateActions', () => ({
 }));
 vi.mock('@solidjs/router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@solidjs/router')>()),
-  A: (props: { href: string; children: unknown }) => (
-    <a href={props.href}>{props.children as never}</a>
-  ),
+  A: (props: JSX.AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props} />,
 }));
-vi.mock('@/features/platformPage/RecordOwnerLink', () => ({ RecordOwnerLink: () => null }));
 const { planAction, getAction } = vi.hoisted(() => ({ planAction: vi.fn(), getAction: vi.fn() }));
 vi.mock('@/api/resourceActions', () => ({ ResourceActionsAPI: { planAction, getAction } }));
 vi.mock('@/features/actions/ActionReviewDialog', () => ({
@@ -140,6 +137,16 @@ describe('Installing updates from the page', () => {
     fireEvent.click(row);
     expect(await screen.findByText(/Check the agent logs/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Install updates on/ })).toBeNull();
+
+    // A repeated agent record must not break the link to the node report.
+    setResources([...resources(), { ...resources()[0] }]);
+    expect(screen.getByTestId('updates-headline').textContent).toBe(
+      '1 machine has security updates. 1 needs a restart. 1 couldn’t be checked.',
+    );
+    expect(screen.getByRole('button', { name: 'Collapse Web server · LXC 601' })).toBeVisible();
+    expect(screen.getAllByRole('button', { name: /^(Expand|Collapse) Web server/ })).toHaveLength(
+      1,
+    );
   });
 
   it('plans one machine, asks for a confirmation and keeps its result on screen', async () => {
@@ -427,6 +434,9 @@ describe('Updates as a section of another page', () => {
     }
     // The page around it already has a title.
     expect(screen.queryByRole('heading', { name: 'Software updates' })).toBeNull();
+    expect(screen.getByTestId('updates-headline').textContent).toBe(
+      page === 'docker' ? '1 thing has updates.' : '1 thing has updates. 1 needs a restart.',
+    );
     // The introduction speaks of every update, so it stays on the full page.
     expect(screen.queryByRole('region', { name: 'Every waiting update in one place' })).toBeNull();
     expect(screen.getByRole('link', { name: 'All software updates' })).toHaveAttribute(
@@ -537,6 +547,7 @@ describe('Software updates', () => {
     setResources([off, urgent]);
     render(() => <SoftwareUpdates />);
     const row = screen.getByRole('row', { name: /Web server/ });
+    expect(screen.getByTestId('updates-headline')).toAppearBefore(introduction());
     expect(screen.getByTestId('updates-headline')).toAppearBefore(screen.getByRole('searchbox'));
     expect(setup()).toAppearBefore(row);
     expect(button('Security updates 1')).toAppearBefore(row);
@@ -625,15 +636,94 @@ describe('Software updates', () => {
     ).toISOString();
     setResources([server(2), old]);
     render(() => <SoftwareUpdates />);
-    expect(screen.getByTestId('updates-headline').textContent).toMatch(
-      /^1 thing has updates.*1 couldn’t be checked\.$/,
-    );
+    const answer = '1 machine has package updates. 2 need a restart. 1 couldn’t be checked.';
+    expect(screen.getByTestId('updates-headline').textContent).toBe(answer);
     const group = screen.getByRole('region', { name: 'Couldn’t check' });
     expect(introduction()).toAppearBefore(group);
     expect(group.textContent).toContain('Run “apt-get update” on this machine.');
     // A search narrows the list, not the answer.
     fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'curl' } });
-    expect(screen.getByTestId('updates-headline').textContent).toMatch(/^1 thing has updates/);
+    expect(screen.getByTestId('updates-headline').textContent).toBe(answer);
+  });
+
+  it('keeps the fleet answer above progress when a filter shows only excluded machines', () => {
+    const urgent = server(3);
+    urgent.agent!.packageUpdates!.packages = [{ name: 'openssl', security: true }];
+    const updateStatus = { updateAvailable: true, lastChecked: new Date().toISOString() };
+    setResources([urgent, { ...image, docker: { ...image.docker, updateStatus } }, off]);
+    planned.read = () => [
+      {
+        resource_id: 'image',
+        name: 'Worker',
+        type: 'app-container',
+        status: { installing: true },
+        plan: { progress: { started_at: new Date().toISOString() } },
+      },
+    ];
+    render(() => <SoftwareUpdates />);
+    const headline = screen.getByTestId('updates-headline');
+    const answer =
+      '1 machine has security updates. 1 container has an image update. 1 needs a restart.';
+    expect(headline.textContent).toBe(answer);
+    expect(headline).toAppearBefore(introduction());
+    expect(headline).toAppearBefore(screen.getByTestId('update-progress'));
+    fireEvent.click(button('Off or not set up, 1'));
+    expect(screen.getByRole('row', { name: /Library/ })).toBeVisible();
+    expect(screen.queryByRole('row', { name: /Web server/ })).toBeNull();
+    expect(headline.textContent).toBe(answer);
+    expect(screen.getByTestId('update-progress')).toHaveTextContent('Updating');
+  });
+
+  it.each(['', 'curl'])(
+    'returns Escape from the owner link to its row with search "%s"',
+    async (query) => {
+      setResources([
+        { ...server(1), id: 'other', displayName: 'Backup' },
+        { ...server(2), platformType: 'agent' },
+      ]);
+      render(() => <SoftwareUpdates />);
+      if (query) fireEvent.input(screen.getByRole('searchbox'), { target: { value: query } });
+      const trigger = button('Expand Web server');
+      trigger.focus();
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      const owner = await screen.findByRole('link', { name: 'Open Web server' });
+      owner.focus();
+      expect(owner).toHaveFocus();
+      fireEvent.keyDown(owner, { key: 'Escape' });
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      expect(trigger).toHaveFocus();
+      expect(owner).not.toBeInTheDocument();
+      expect(screen.getByRole('searchbox')).toHaveValue(query);
+      if (query) expect(screen.getAllByText('curl')).toHaveLength(2);
+    },
+  );
+
+  it('counts each resource ID once and keeps separate machines with the same name', () => {
+    const machine = server(3);
+    setResources([machine, server(0), { ...machine, id: 'two' }]);
+    render(() => <SoftwareUpdates />);
+    expect(screen.getByTestId('updates-headline').textContent).toBe(
+      '2 machines have package updates. 2 need a restart.',
+    );
+    expect(button('With updates, 2')).toBeVisible();
+    expect(screen.getAllByRole('row', { name: /Web server/ })).toHaveLength(2);
+  });
+
+  it('keeps the disclosure reachable after an open machine moves into a collapsed group', async () => {
+    const clear = server(0);
+    clear.agent!.packageUpdates!.rebootRequired = false;
+    const other = { ...clear, id: 'other', displayName: 'Backup' };
+    setResources([{ ...server(1), platformType: 'agent' }, other]);
+    render(() => <SoftwareUpdates />);
+    fireEvent.click(button('Expand Web server'));
+    await screen.findByRole('link', { name: 'Open Web server' });
+    setResources([{ ...clear, platformType: 'agent' }, other]);
+    const owner = await screen.findByRole('link', { name: 'Open Web server' });
+    owner.focus();
+    fireEvent.keyDown(owner, { key: 'Escape' });
+    expect(button('Expand Web server')).toHaveFocus();
+    expect(button(/No updates reported/)).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('keeps the refresh age with the count it describes', () => {
