@@ -37,7 +37,8 @@ def job(name):
 
 
 def ordinary_fixture_orders(root):
-    names = [runner.MODULE + f"internal/{i}" for i in range(12)]
+    names = ([runner.MODULE + "internal/notifications", runner.MODULE + "pkg/metrics"] +
+             [runner.MODULE + f"internal/{i}" for i in range(12)])
     selector = root / ".github/scripts/select-go-package-shard.py"
     weights = root / ".github/scripts/go-package-test-seconds.txt"
     orders = [subprocess.run(
@@ -136,7 +137,8 @@ if args[0] == 'list':
         print(os.getcwd())
         sys.exit(0)
     print('\\n'.join('github.com/rcourtman/pulse-go-rewrite/'+n for n in
-          ['internal/api','internal/monitoring','scripts/installtests']+
+          ['internal/api','internal/monitoring','scripts/installtests',
+           'internal/notifications','pkg/metrics']+
           ['internal/'+str(i) for i in range(12)]))
     sys.exit(int(os.environ.get('INVENTORY_EXIT','0')))
 if args[0] == 'test' and '-c' in args:
@@ -758,6 +760,8 @@ class WorkflowTest(unittest.TestCase):
                      'scripts/release_control/run_go_rest_shard.py',
                      'scripts/release_control/monitoring-test-seconds.txt',
                      'scripts/release_control/installtests-test-seconds.txt',
+                     'scripts/release_control/notifications-test-seconds.txt',
+                     'scripts/release_control/metrics-test-seconds.txt',
                      '.github/scripts/select-internal-api-shard.sh',
                      '.github/scripts/record-internal-api-test-seconds.py',
                      '.github/scripts/select-go-package-shard.py',
@@ -882,7 +886,10 @@ class WorkflowTest(unittest.TestCase):
                 roots.extend((directory / 'selected.tests').read_text().splitlines())
                 if part == 3:
                     self.assertEqual(roots, (directory / 'listed.tests').read_text().splitlines())
-        self.assertCountEqual(all_ordinary, names)
+        self.assertCountEqual(
+            all_ordinary,
+            [n for n in names if n not in {runner.MODULE + p for p in ('internal/notifications', 'pkg/metrics')}],
+        )
 
     def test_real_process_queue_reuses_finished_slice_slots_and_drains_all_tasks(self):
         fixture = ExecutedRunnerTest()

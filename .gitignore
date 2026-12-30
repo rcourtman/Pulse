@@ -284,6 +284,8 @@ scripts/release_control/*
 !scripts/release_control/run_parallel_checks_test.py
 !scripts/release_control/monitoring-test-seconds.txt
 !scripts/release_control/installtests-test-seconds.txt
+!scripts/release_control/notifications-test-seconds.txt
+!scripts/release_control/metrics-test-seconds.txt
 !scripts/release_control/repo_file_io.py
 !scripts/release_control/repo_file_io_test.py
 !scripts/release_control/record_rc_to_ga_rehearsal.py
