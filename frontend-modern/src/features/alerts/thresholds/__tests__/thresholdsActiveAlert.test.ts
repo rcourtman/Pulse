@@ -1,10 +1,15 @@
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 
+import {
+  buildAlertResourceEditPayload,
+  getAlertResourceMetricDisplayValue,
+} from '@/components/Alerts/alertResourceTableModel';
 import { agentSensorResourceId } from '@/features/alerts/agentSensorIdentity';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 
+import { stripRawOverrideCandidates } from '../guestThresholdOverrideMutationModel';
 import { useThresholdsGuestData } from '../hooks/useThresholdsGuestData';
 import { useThresholdsHostData } from '../hooks/useThresholdsHostData';
 import type { Resource as TableResource } from '../tableTypes';
@@ -238,4 +243,153 @@ describe('threshold row active-alert dot', () => {
     );
     expect(indexActiveMetricAlerts(undefined).byResource.size).toBe(0);
   });
+});
+
+describe('machine threshold ownership', () => {
+  it('keeps one target per reporting agent, not per discovery target or displayed name', () => {
+    createRoot((dispose) => {
+      const vault = {
+        ...machine,
+        name: 'vault.lab',
+        displayName: 'vault.lab',
+        platformType: 'agent',
+        sources: ['agent'],
+      };
+      const pbs = {
+        ...vault,
+        type: 'pbs',
+        id: 'pbs-1',
+        sources: ['proxmox-pbs'],
+        platformType: 'proxmox-pbs',
+        agent: undefined,
+        discoveryTarget: { resourceType: 'agent', agentId: 'vault', resourceId: 'vault' },
+      };
+      const nas = {
+        ...vault,
+        id: 'nas-native',
+        platformType: 'truenas',
+        sources: ['truenas'],
+        agent: { agentId: 'metric-nas' },
+      };
+      const namesake = { ...vault, id: 'second', agent: { agentId: 'second-host' } };
+      const props = {
+        agents: [
+          pbs,
+          nas,
+          { ...pbs, sources: ['proxmox-pbs', 'agent'], agent: vault.agent },
+          vault,
+          namesake,
+        ],
+        agentDefaults: { memory: 95 },
+        overrides: () => [
+          { id: 'agent:vault', type: 'agent', name: 'vault', thresholds: { memory: 72 } },
+        ],
+      } as unknown as ThresholdsTableProps;
+      const rows = useThresholdsHostData({
+        props,
+        editingId: () => null,
+        searchTerm: () => '',
+      }).agentsWithOverrides();
+      expect(rows.map((row) => row.overrideStorageId)).toEqual([
+        'agent:host-linux-1',
+        'agent:second-host',
+        undefined,
+      ]);
+      expect(rows[0].name).toBe('vault.lab');
+      expect(rows[0].qualifier).not.toBe(rows[1].qualifier);
+      expect(rows[2]).toMatchObject({
+        id: 'agent:vault',
+        subtitle: 'No matching agent',
+        thresholds: { memory: 72 },
+      });
+      dispose();
+    });
+  });
+
+  it('shows delayed node fallback without claiming it for machine edits or resets', () => {
+    createRoot((dispose) => {
+      const [overrides, setOverrides] = createSignal<ReturnType<ThresholdsTableProps['overrides']>>(
+        [],
+      );
+      const props = {
+        agents: [linkedNode],
+        nodes: [linkedNode],
+        agentDefaults: { memory: 95 },
+        nodeDefaults: { memory: 90 },
+        overrides,
+      } as unknown as ThresholdsTableProps;
+      const data = useThresholdsHostData({ props, editingId: () => null, searchTerm: () => '' });
+      const row = () => data.agentsWithOverrides()[0];
+      const nodeSetting = {
+        id: linkedNode.id,
+        name: linkedNode.name,
+        type: 'agent' as const,
+        thresholds: { memory: 79 },
+      };
+      const machineKey = 'agent:host-node-mock-cluster-1-pve2';
+      expect(getAlertResourceMetricDisplayValue(row(), 'memory')).toBe(95);
+      setOverrides([nodeSetting]);
+      expect(getAlertResourceMetricDisplayValue(row(), 'memory')).toBe(79);
+      expect(buildAlertResourceEditPayload(row())).toMatchObject({
+        thresholds: {},
+        defaults: { memory: 79 },
+      });
+      expect(row().hasOverride).toBe(false);
+      setOverrides([nodeSetting, { ...nodeSetting, id: machineKey, thresholds: { memory: 86 } }]);
+      expect(getAlertResourceMetricDisplayValue(row(), 'memory')).toBe(86);
+      expect(data.nodesWithOverrides()[0].thresholds?.memory).toBe(79);
+      expect(
+        stripRawOverrideCandidates(
+          {
+            [linkedNode.id]: { memory: { trigger: 79, clear: 73 } },
+            [machineKey]: { memory: { trigger: 86, clear: 81 } },
+          },
+          row(),
+        ),
+      ).toEqual({ [linkedNode.id]: { memory: { trigger: 79, clear: 73 } } });
+      dispose();
+    });
+  });
+
+  it.each([
+    [{ cpu: 96 }, 96, 75, 'Memory from Proxmox', 'CPU in Machines'],
+    [{ memory: 96 }, 75, 96, 'CPU from Proxmox', 'Memory in Machines'],
+    [{ memory: 0 }, 75, 0, 'CPU from Proxmox', 'Memory in Machines'],
+    [{ cpu: 0, memory: 0 }, 0, 0, 'Linked to Proxmox', 'CPU & Memory in Machines'],
+  ] as const)(
+    'resolves linked CPU and memory separately for %o',
+    (own, cpu, memory, source, nodeSource) => {
+      createRoot((dispose) => {
+        const node = { id: linkedNode.id, thresholds: { cpu: 75, memory: 75, disk: 78 } };
+        const machine = { id: 'agent:host-node-mock-cluster-1-pve2', thresholds: own };
+        const [overrides, set] = createSignal<object[]>([node, machine]);
+        const props = {
+          agents: [linkedNode],
+          nodes: [linkedNode],
+          overrides,
+          agentDefaults: { cpu: 96, memory: 96, disk: 90 },
+          nodeDefaults: {},
+        } as unknown as ThresholdsTableProps;
+        const data = useThresholdsHostData({ props, editingId: () => null, searchTerm: () => '' });
+        const row = () => data.agentsWithOverrides()[0];
+        expect(row()).toMatchObject({ hasOverride: true, subtitle: source });
+        expect(data.nodesWithOverrides()[0].subtitle).toBe(nodeSource);
+        const draft = buildAlertResourceEditPayload(row());
+        expect(draft.defaults).toEqual({ cpu: 75, memory: 75, disk: 90 });
+        expect({ ...draft.defaults, ...draft.thresholds }).toEqual({ cpu, memory, disk: 90 });
+        set([{ ...node, disabled: true }, machine]);
+        expect(row()).toMatchObject({ disabled: false, defaults: props.agentDefaults });
+        set([node, { ...machine, disabled: true }]);
+        expect(row()).toMatchObject({ disabled: true, defaults: props.agentDefaults });
+        set([{ ...node, disabled: true }]);
+        expect(row()).toMatchObject({
+          disabled: true,
+          hasOverride: false,
+          subtitle: 'Off in Proxmox',
+          defaults: node.thresholds,
+        });
+        dispose();
+      });
+    },
+  );
 });

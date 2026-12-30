@@ -102,7 +102,13 @@ class MetricAlertHelpDocsTest(unittest.TestCase):
         self.assertIn("child.startsWith('disk:') || child.startsWith('disk_temp:')", model)
         self.assertIn("row.type === 'agent' && index.byMachine", model)
         self.assertIn('alertResourceIds: uniqueIds(node.proxmox?.sourceId, node.id)', host)
-        self.assertIn('agentAlertResourceId(', host)
+        # The Machines marker follows the same scoped host key as an edit,
+        # not the linked node's ID or a discovery alias.
+        self.assertIn('const identity = machineOverrideIdentity(agentResource)', host)
+        self.assertIn('alertResourceIds: [identity.overrideStorageId]', host)
+        self.assertIn('const hostId = machineHostId(resource)', model)
+        self.assertIn('const storageId = hostScopedOverrideId(hostId)', model)
+        self.assertIn('overrideStorageId: storageId', model)
         for boundary in ('**Disk %** or **Disk Temp**', 'exact filesystem or device',
                          'does not mean every disk is affected',
                          "agent's CPU, memory and disk alerts", 'not the node',

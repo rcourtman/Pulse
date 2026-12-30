@@ -324,6 +324,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   const {
     nodesWithOverrides: rawNodesWithOverrides,
     agentsWithOverrides: rawAgentsWithOverrides,
+    agentsTotal,
     agentDisksTotal,
     agentDisksWithOverrides: rawAgentDisksWithOverrides,
     agentDisksGroupedByAgent: rawAgentDisksGroupedByAgent,
@@ -364,12 +365,15 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     vmwareVMsWithOverrides: rawVmwareVMsWithOverrides = () => [],
   } = useThresholdsData(props, editingId, searchTerm);
 
+  // Disabled can come from a linked node, not a Machine override. Count
+  // exactly the rows the Custom only filter will show.
+  const hasCustomOverride = (resource: TableResource) =>
+    Boolean(resource.hasOverride || resource.disableConnectivity || resource.poweredOffSeverity);
+
   const resourceMatchesOverrideFilter = (resource: TableResource): boolean => {
     const filter = overrideFilter();
     if (filter === 'custom') {
-      return Boolean(
-        resource.hasOverride || resource.disableConnectivity || resource.poweredOffSeverity,
-      );
+      return hasCustomOverride(resource);
     }
     if (filter === 'disabled') {
       return Boolean(resource.disabled || resource.disableConnectivity);
@@ -585,9 +589,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   };
 
   const countOverrides = (resources: TableResource[] | undefined) =>
-    resources?.filter(
-      (resource) => resource.hasOverride || resource.disabled || resource.disableConnectivity,
-    ).length ?? 0;
+    resources?.filter(hasCustomOverride).length ?? 0;
 
   const registerSection = (key: string) => (element: HTMLElement | null) => {
     setSectionElements((prev) => {
@@ -679,7 +681,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
           matched: agentsWithOverrides().length,
           overrides: countOverrides(rawAgentsWithOverrides()),
           tab: 'systems',
-          total: props.agents?.length ?? 0,
+          total: agentsTotal?.() ?? props.agents?.length ?? 0,
         },
         {
           key: 'agentDisks',

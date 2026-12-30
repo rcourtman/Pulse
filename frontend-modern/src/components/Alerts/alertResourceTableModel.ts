@@ -556,24 +556,9 @@ export function getAlertResourceMetricDisplayValue(
 ): number {
   const extract = (source: Record<string, unknown> | undefined) =>
     parseAlertMetricNumber(source?.[metric]);
-  const defaults = resource.defaults as Record<string, unknown> | undefined;
-
-  if (isEditing) {
-    const edited = extract(editingThresholds as Record<string, unknown> | undefined);
-    if (edited !== undefined) {
-      return edited;
-    }
-    const fallback = extract(defaults);
-    return fallback !== undefined ? fallback : 0;
-  }
-
-  const liveValue = extract(resource.thresholds as Record<string, unknown> | undefined);
-  if (liveValue !== undefined) {
-    return liveValue;
-  }
-
-  const fallback = extract(defaults);
-  return fallback !== undefined ? fallback : 0;
+  return (
+    extract(isEditing ? editingThresholds : resource.thresholds) ?? extract(resource.defaults) ?? 0
+  );
 }
 
 const RELAXED_TRIGGER_METRIC_LABELS: Record<MetricType, string> = {
