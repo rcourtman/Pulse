@@ -189,3 +189,7 @@ If a script has changed single thresholds before, open **Alerts → Thresholds**
 ### Alerts that may start in v6.13.0
 
 - **A worn SSD on a Proxmox node may raise an alert.** This happens where disk monitoring is switched off for that Proxmox connection and a Pulse agent runs on the node. Pulse already showed the disk as critical but sent no alert. The disk may have been worn for a long time.
+
+### Updating safely to v6.13.0
+
+- **Pulse Pro servers without GitHub access:** starting in v6.13.0, the Pulse Pro release archive for one platform carries only the agent for that platform, just as Community archives already do. If your Pulse Pro server monitors other platforms and cannot reach GitHub, update Pulse Pro as usual, then add the other agents from the complete archive `pulse-v6.13.0.tar.gz` on the public release page. Follow [these steps](https://github.com/rcourtman/Pulse/blob/main/docs/UNIFIED_AGENT.md#agents-on-a-different-platform-from-the-pulse-server), and repeat them after each server update. Do not install Pulse from that archive, because it holds the Community server.

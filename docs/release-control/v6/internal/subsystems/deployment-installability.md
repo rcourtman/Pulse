@@ -3691,10 +3691,14 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    `pulse-v<version>.tar.gz` stays complete for offline use, and
    `install.sh --archive` installs the server for the host's platform from it, after a disk space
    check that grows with the archive. `validate-release.sh` requires every bare agent file and the
-   server binaries in the complete archive. Pro archives stay
-   complete unless the Pro build sets
-   `PULSE_RELEASE_PLATFORM_ONLY_PRO_ARCHIVES=true` and gives its image build a
-   complete archive of the same agents.
+   server binaries in the complete archive. Pro archives from `v6.13.0` on
+   (including `6.13.0-alpha.1`/`beta.1` and later) also carry their own
+   platform's agent only: `pulse-enterprise` defaults
+   `PULSE_RELEASE_PLATFORM_ONLY_PRO_ARCHIVES=true` for versions `>= 6.13.0` and
+   gives its image build an unpublished complete archive of the same agents, while
+   keeping `v6.12.x` and earlier archives complete unless explicitly overridden.
+   A Pro server without GitHub access adds other agents from the public complete
+   archive, never by installing it. The v6.13.0 notes and `UNIFIED_AGENT.md` say so.
    Container qualification must consume the verified immutable candidate
    archives through `scripts/prepare-release-container-context.sh`, assemble
    the prebuilt runtime, agent, and provider control-plane targets without

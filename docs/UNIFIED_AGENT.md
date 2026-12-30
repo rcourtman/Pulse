@@ -1844,10 +1844,11 @@ run or full configuration export is required to ask for help.
 
 ### Agents on a different platform from the Pulse server
 
-A Community server installed on Linux carries the agent for its own platform. It
-fetches agents for other platforms from the matching GitHub release when they are
-needed. If it cannot reach GitHub, the installer and the agent's log say that the
-Pulse server has no usable copy of the agent.
+A Community server installed on Linux (and a Pulse Pro server from v6.13.0 on)
+carries the agent for its own platform. It fetches agents for other platforms
+from the matching GitHub release when they are needed. If it cannot reach
+GitHub, the installer and the agent's log say that the Pulse server has no
+usable copy of the agent.
 
 Either let the server reach `github.com` and
 `release-assets.githubusercontent.com`, or add the other agents from the complete
@@ -1862,10 +1863,10 @@ sudo tar -xzf pulse-vX.Y.Z.tar.gz -C /opt/pulse --no-same-owner --wildcards './b
 sudo chown -R pulse:pulse /opt/pulse/bin
 ```
 
-This adds the agents for every platform and leaves the server as it is, so it
-also works for Pulse Pro when a Pro server is missing an agent. The second command
-keeps the files writable for the `pulse` service user, which installs later server
-updates. Repeat both commands after each server update.
+This adds the agents for every platform and leaves the server as it is, so it is
+also the way to do this on Pulse Pro. The second command keeps the files writable
+for the `pulse` service user, which installs later server updates. Repeat both
+commands after each server update.
 
 A Community server can also be installed or updated from the same archive, with
 the server installer of that release. This adds the agents too. Do not use it on

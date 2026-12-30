@@ -1315,6 +1315,17 @@ class CarriedUpgradeNotesTests(unittest.TestCase):
         self.assertIn("**Only alpha and beta builds do this for now.**", body)
         self.assertIn("**An install you already use does not change.**", body)
 
+    def test_v6_13_notes_tell_pro_servers_without_github_how_to_add_agents(self) -> None:
+        unreleased = render_release_body._UNRELEASED_NOTES.read_text(encoding="utf-8")
+        if "v6.13.0" not in unreleased:
+            self.skipTest("v6.13.0 notes have been cleared")
+        notes = self.NOTES.replace("v6.12.0", "v6.13.0")
+        body = render_release_body.carry_upgrade_notes(notes, unreleased, "6.13.0-beta.1")
+        self.assertIn("**Pulse Pro servers without GitHub access:**", body)
+        self.assertIn("Do not install Pulse from that archive, because it holds the Community server.", body)
+        v6_12_body = render_release_body.carry_upgrade_notes(self.NOTES, unreleased, "6.12.0-rc.3")
+        self.assertNotIn("**Pulse Pro servers without GitHub access:**", v6_12_body)
+
     def test_current_unreleased_notes_say_each_thing_once(self) -> None:
         # Joining two branches that both add notes can keep the same one twice.
         unreleased = render_release_body._UNRELEASED_NOTES.read_text(encoding="utf-8")
