@@ -54,17 +54,16 @@ function MachineSteps() {
     <>
       <Step title="Connect each machine">
         <p>
-          For Debian, Ubuntu or Proxmox, check that the Pulse agent monitors the host. Run it inside
-          each VM you want to check. For LXC containers, the agent on their Proxmox node is enough
-          when its checks and remote commands are both on. Proxmox can report node updates
-          separately.
+          Run the Pulse agent on your Debian, Ubuntu or Proxmox host, or inside a VM or LXC
+          container to check it directly. Proxmox can report node updates separately.
         </p>
         <InstallerLink kind="machines" />
       </Step>
-      <Step title="Choose which machines report updates">
+      <Step title="Turn on package checks where needed">
         <p>
-          Package checks are optional. Turn them on or off on each machine. Remote commands can stay
-          off, unless you want to install updates from here.
+          Local APT checks read existing lists without remote commands. To refresh package lists
+          with “Check now” or install updates from Pulse, the agent needs both APT checks and remote
+          commands. A Proxmox node’s agent also needs both to check its running LXC containers.
         </p>
         <div class="pt-2">
           <AptCheckInstructions />
@@ -104,8 +103,8 @@ function ImageSteps() {
     <>
       <Step title="Connect the container host">
         <p>
-          For standalone Docker or Podman, monitor the host with the Pulse agent. Image checks don’t
-          need APT permission or an agent in each app container.
+          For standalone Docker or Podman, run the Pulse agent on the host. Image checks don’t need
+          APT permission, remote commands or an agent in each app container.
         </p>
         <InstallerLink kind="images" />
       </Step>
