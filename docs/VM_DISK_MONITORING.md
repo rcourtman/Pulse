@@ -298,7 +298,7 @@ procedure; a reboot interrupts its workloads.
 
 ### Turn off guest agent readings
 
-For an affected installation, follow the [backup safety precautions](#backup-safety).
+For an affected installation, follow the [backup safety precautions](VM_DISK_MONITORING.md#backup-safety).
 This setting does not establish that a guest has thawed.
 
 To avoid automatic guest-agent requests, edit the Proxmox VE connection in
