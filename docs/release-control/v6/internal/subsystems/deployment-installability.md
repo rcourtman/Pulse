@@ -2064,9 +2064,11 @@ restores by exact commit, then same module graph, then same Go toolchain so
 dependency bumps reuse unchanged stdlib and third-party race objects before
 pruning stale entries.
 Each rest worker runs one contiguous source-listed partition of each slow
-package through `scripts/release_control/run_go_package_slice.py`. The worker
+package through `scripts/release_control/run_go_package_slice.py` (`internal/monitoring`
+and `scripts/installtests` in 2-way/3-way partitions, plus `internal/notifications`
+and `pkg/metrics` in 4-way `--from-source` main partitions). The worker
 verifies that the partitions rebuild the original test list in order.
-`run_go_rest_shard.py` schedules both slices first and ordinary packages in the
+`run_go_rest_shard.py` schedules the sliced packages first and ordinary packages in the
 same measured order on one four-slot queue. A completed slice releases its slot
 to the ordinary package tail, rather than reserving two idle slots. Each ordinary
 command covers exactly one selected package with `-race`, unchanged vet and

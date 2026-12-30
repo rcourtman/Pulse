@@ -25,7 +25,19 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 MODULE = "github.com/rcourtman/pulse-go-rewrite/"
 SLICED = ("internal/monitoring", "scripts/installtests")
+FOUR_WAY_EXTRA_SLICED = ("internal/notifications", "pkg/metrics")
+ALL_SLICED = (*SLICED, *FOUR_WAY_EXTRA_SLICED)
 SLOTS = 4
+
+
+def sliced_packages(count: int = 2) -> tuple[str, ...]:
+    """Return the slow packages sliced across `count` rest shards.
+
+    Keep 2-way (release/patch stdin) and 3-way partitions on `SLICED` so
+    stable-patch callers and source contracts stay unchanged, while 4-way
+    `--from-source` runs also slice `internal/notifications` and `pkg/metrics`.
+    """
+    return ALL_SLICED if count == 4 else SLICED
 LEADING_SINGLE_PACKAGES = 2
 COMPILE_BATCH_SIZE = 8
 ORDINARY_COMMAND = "go test -race -timeout 50m $pkgs"
@@ -353,7 +365,8 @@ def ordinary_packages(index: int, count: int = 2) -> list[str]:
     listing = subprocess.run(["go", "list", "./..."], cwd=ROOT,
                              capture_output=True, text=True, check=True)
     packages = listing.stdout.splitlines()
-    required = {MODULE + name for name in (*SLICED, "internal/api")}
+    sliced = sliced_packages(count)
+    required = {MODULE + name for name in (*sliced, "internal/api")}
     if (not required.issubset(packages) or len(packages) != len(set(packages))
             or any(not name.startswith(MODULE) for name in packages)):
         raise ValueError("incomplete, duplicate or foreign source package inventory")
@@ -375,7 +388,7 @@ def tasks(packages: list[str], index: int, output: Path,
     sliced = [(name, [sys.executable, str(ROOT / "scripts/release_control/run_go_package_slice.py"),
                       "--package", name, "--index", str(index), "--count", str(count),
                       "--output", str(output / name.rsplit("/", 1)[-1])])
-              for name in SLICED]
+              for name in sliced_packages(count)]
     # One package per lease. -p=1 bounds its compiler as well as its binary;
     # GOMAXPROCS=2 still bounds each binary, exactly as in the previous recipe.
     # A completed slice can immediately admit another ordinary package.
@@ -389,7 +402,7 @@ def run_task(task: tuple[str, list[str]], output: Path | None = None,
     start = time.monotonic()
     try:
         env = dict(os.environ)
-        if name not in SLICED:
+        if name not in ALL_SLICED:
             env["pkgs"] = name
             # Keep the bounded compiler assignment compatible with frozen
             # source contracts when main's controls are copied to patches.
@@ -406,7 +419,7 @@ def run_task(task: tuple[str, list[str]], output: Path | None = None,
             # Build-only and dry-run modes can also return success without any
             # test execution. Keep these distinct from the compile-only gate.
             env["GOFLAGS"] += " -c=false -n=false"
-        if name not in SLICED and command == ["bash", "-euo", "pipefail", "-c", ORDINARY_COMMAND]:
+        if name not in ALL_SLICED and command == ["bash", "-euo", "pipefail", "-c", ORDINARY_COMMAND]:
             prebuilt_kwargs: dict[str, object] = {}
             if batch_compiler is not None:
                 status, binary = batch_compiler.acquire(name, env)

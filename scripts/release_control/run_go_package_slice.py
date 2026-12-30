@@ -22,7 +22,12 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULE = "github.com/rcourtman/pulse-go-rewrite/"
-PACKAGES = ("internal/monitoring", "scripts/installtests")
+PACKAGES = (
+    "internal/monitoring",
+    "scripts/installtests",
+    "internal/notifications",
+    "pkg/metrics",
+)
 RECORDER = ROOT / ".github/scripts/record-internal-api-test-seconds.py"
 SELECTOR = ROOT / ".github/scripts/select-internal-api-shard.sh"
 WEIGHTS = {

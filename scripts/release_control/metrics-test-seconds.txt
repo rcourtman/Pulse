@@ -1,0 +1,53 @@
+# Source-order scheduling estimates calibrated to hosted package wall shares.
+# Build and Test 4-way runs (30 Dec 2026): 52657990270, 52658503960, 52671285544.
+# Root elapsed times overlap and cannot be summed as binary wall time. Each
+# observed slice's per-root medians are scaled to its hosted package-seconds
+# wall share. Stale/new roots do not change coverage; source order and the
+# default still apply.
+DEFAULT_WEIGHT 0.09
+TestAvailabilityIntervals 0.48
+TestAvailabilityIntervalsRefuseTruncation 0.86
+TestAvailabilityWritePartialFailureRollsBackAndPreservesErrorState 0.93
+TestClusteredMetricsCrashRollsBackSwap 5.29
+TestClusteredMetricsPreservesObservationsAndMetadata 0.44
+TestClusteredMetricsRefreshesAnotherStoreAndCachedShapes 0.43
+TestClusteredMetricsRollupsMatchLegacyAggregation 1.70
+TestClusteredRetainedPlansUsePrimaryTable 2.73
+TestDailyAveragesCoverTheDayAWindowStartsIn 0.42
+TestDockerObservationContractSeparatesLegacyAcrossRetainedReads 1.10
+TestLoadTest500Nodes_WriteAndQueryIntegration 12.00
+TestMetricsIdentityIndexSteadyStateWrites 27.04
+TestMetricsWriteAmplificationInvariant 15.12
+TestQueryAllBatch 1.21
+TestRetainedNumberedAssemblyMatchesSingleResourceReads 4.41
+TestRetainedPackedKnownMetricsPreservesCustomAndOverflow 1.47
+TestRetainedPackedSeriesKeepsNegativeTimestampsAndOverflowFallback 0.54
+TestRetainedQueryPlansUseIndexes 0.64
+TestRetainedRawFleetSeriesNumbersBindCurrentMetrics 1.98
+TestRetainedResourceNumbersPreserveScopeAndOrderedSeries 19.78
+TestRetainedUnaggregatedQueryAvoidsMetricSort 1.20
+TestStoreConsolidatesLegacyMetricsIndexes 0.90
+TestStoreExactWindowBucketEligibilityAndBoundaries 0.67
+TestStoreIdentityMigrationBackupRestore 2.64
+TestStoreIdentityMigrationKeepsReadersAvailable 6.42
+TestStoreIdentityMigrationRecoversAfterCrash 4.87
+TestStoreLargeSummarySeedSurvivesReopen 37.57
+TestStoreRetainedConcurrentQueryBindings 1.06
+TestStoreRetainedLargeQueryBindings 0.94
+TestStoreRetentionReclaimsFreePages 8.90
+TestStoreRollupKeepsPaceWithSlowSampling 8.33
+TestStoreRollupTierUsesBoundedChunkBudget 1.04
+TestStoreStatsRemainAvailableWhenHistoryPoolIsSaturated 0.38
+TestStoreWriteBatchExtendsRetryDuringStartupMaintenance 1.18
+TestStoreWriteBatchSyncSerializesConcurrentPollers 0.51
+TestTimeBlockCachedWindows 2.37
+TestTimeBlockChartsMatchResourceLayout 105.55
+TestTimeBlockCrashRecovery 1.68
+TestTimeBlockDailyWindowBounds 0.43
+TestTimeBlockIdentityAndLegacyInserts 0.57
+TestTimeBlockResumeMirrorsWritesAndDeletes 6.20
+TestTimeBlockSparseWindowsMatchResourceLayout 1.20
+TestTimeBlockWALFrames 2.25
+TestWriteBatchBoundedReturnsWhenCommitLags 1.08
+TestWriteBatchBoundedReturnsWhenQueueSaturated 1.09
+TestWriteBatchSyncWaitsForCommitBeyondBoundedBudget 1.62
