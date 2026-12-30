@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "8056f47c28a88021f64308d730e463e9a0816416",
+  "verified_at": "2026-12-30T12:35:48Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "32efd83f2f95cbe33d04339afdebf40a046b7e7620ef5335da92a135bff9f846"
+  },
+  "routes": [
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Populated AgentsMachinesTable on /standalone/machines comparing main 403b17518cb1 (before) vs merged 8056f47c28a8 (after) at 1280x900 and 390x844: workstation-1 vertical disk micro-bars align per mount (/boot 74% with 70/65 agent-disk override green -> red, /mnt/nvme 90% with NVMe diskFillByType 92/87 red -> amber, /mnt/archive 96% with disabled override red -> green).",
+    "Search miss empty state on /standalone/machines comparing before vs after at 1280x900 and 390x844: preserves #7893 platform ownership guidance ('Try a hostname or IP address. For hosts and VMs linked to Proxmox, TrueNAS, or another platform, check that platform’s page even if Pulse Agent is installed.') and Reset filters action.",
+    "Status filter empty state ('Offline' selected with 1 online machine) on /standalone/machines at 1280x900 and 390x844: preserves #7893 status-change guidance ('Change the status filter to see matching machines.')."
+  ],
+  "interactions": [
+    "Opened and dismissed the machines-search-help popover via button click and Escape at 1280x900 and 390x844, confirming #7893 search tips intro copy.",
+    "Entered unmatched search query 'pve-node-1', verified platform guidance empty state, and clicked Reset filters to restore workstation-1.",
+    "Selected Offline status filter (directly on desktop and via the Filters disclosure on 390x844), verified status-conflict empty state, and clicked Reset filters back to All with zero page errors, zero console errors, and zero horizontal overflow (1280/1280, 390/390)."
+  ]
+}
