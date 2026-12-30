@@ -75,6 +75,7 @@ const emptyFleetMember = vi.hoisted(
       fleetHighlights: [],
     }) as Pick<InfrastructureSystemMemberRow, 'fleetSignals' | 'fleetHighlights'>,
 );
+const locationMock = vi.hoisted(() => vi.fn(() => ({ ...routeState })));
 const navigateSpy = vi.hoisted(() => vi.fn());
 const setEnableCommandsSpy = vi.hoisted(() => vi.fn());
 const presentationPolicyIsReadOnlyMock = vi.hoisted(() => vi.fn(() => false));
@@ -131,7 +132,7 @@ vi.mock('@solidjs/router', async () => {
   const actual = await vi.importActual<typeof import('@solidjs/router')>('@solidjs/router');
   return {
     ...actual,
-    useLocation: () => ({ ...routeState }),
+    useLocation: locationMock,
     useNavigate: () => navigateSpy,
   };
 });
@@ -1236,6 +1237,54 @@ describe('InfrastructureWorkspace', () => {
     expect(navigateSpy).toHaveBeenCalledWith('/settings/infrastructure?add=detect', {
       scroll: false,
     });
+  });
+
+  it('keeps the search address on the current detect step only and probes the edited value', async () => {
+    const [search, setSearch] = createSignal('?add=pick');
+    locationMock.mockImplementationOnce(() => ({
+      ...routeState,
+      get search() {
+        return search();
+      },
+    }));
+    navigateSpy.mockImplementation((path: string) =>
+      setSearch(new URL(path, 'https://pulse.example.test').search),
+    );
+    const probe = vi
+      .spyOn(ConnectionsAPI, 'probe')
+      .mockResolvedValue({ candidates: [], probedMs: 12 });
+    renderWorkspace();
+    const handoff = async () => {
+      const input = await screen.findByRole('textbox', { name: 'Search infrastructure type' });
+      fireEvent.input(input, { target: { value: 'nas.example.test:443' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Use as API address' }));
+      const endpoint = await screen.findByLabelText('API endpoint');
+      expect(endpoint).toHaveValue('nas.example.test:443');
+      expect(endpoint).toHaveFocus();
+      expect(probe).not.toHaveBeenCalled();
+      return endpoint;
+    };
+    await handoff();
+    expect(navigateSpy).toHaveBeenCalledWith('/settings/infrastructure?add=detect', {
+      scroll: false,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Close add infrastructure dialog' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    setSearch('?add=detect');
+    expect(screen.getByLabelText('API endpoint')).toHaveValue('');
+    expect(probe).not.toHaveBeenCalled();
+
+    setSearch('?add=pick');
+    const endpoint = await handoff();
+    fireEvent.input(endpoint, { target: { value: 'other.example.test' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Probe API endpoint' }));
+    expect(probe.mock.calls).toEqual([['other.example.test']]);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Choose a source type instead/i }));
+    expect(screen.getByRole('textbox', { name: 'Search infrastructure type' })).toHaveValue('');
+    setSearch('?add=detect');
+    expect(screen.getByLabelText('API endpoint')).toHaveValue('');
+    expect(probe).toHaveBeenCalledTimes(1);
   });
 
   it('routes the picker source cards into direct type-specific dialogs', async () => {

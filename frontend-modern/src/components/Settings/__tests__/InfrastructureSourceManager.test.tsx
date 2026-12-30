@@ -348,6 +348,20 @@ describe('InfrastructureSourceManager setup summary', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it.each([1440, 393])('gives a read-only empty list a usable next step at %ipx', async (width) => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+    vi.spyOn(ConnectionsAPI, 'list').mockResolvedValue({ connections: [], systems: [] });
+    renderReadState(true);
+    expect(await screen.findByText('0 systems connected')).toBeVisible();
+    expect(screen.getByText(/ask an administrator to add/i)).toBeVisible();
+    expect(screen.queryByText('Start monitoring infrastructure')).toBeNull();
+    expect(screen.queryByText(/Enable discovery to scan/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add infrastructure' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Discover Proxmox systems' })).toHaveTextContent(
+      'Off',
+    );
+  });
+
   it('renders the canonical first-report label through the real connection ledger', async () => {
     resetCreateNonSuspendingQueryCacheForTest();
     vi.spyOn(ConnectionsAPI, 'list').mockResolvedValue({

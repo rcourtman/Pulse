@@ -209,6 +209,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
   const [showDiscoverySettings, setShowDiscoverySettings] = createSignal(false);
   const [selectedDiscoveredSource, setSelectedDiscoveredSource] =
     createSignal<DiscoveredServer | null>(null);
+  const [probeAddress, setProbeAddress] = createSignal<string>();
   const [selectedProbeCandidate, setSelectedProbeCandidate] = createSignal<ProbeCandidate | null>(
     null,
   );
@@ -222,6 +223,10 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
   const routeStep = createMemo<InfrastructurePanelStep | null>(() => {
     if (readOnly()) return null;
     return deriveAddStepFromLocation(location.pathname, location.search ?? '');
+  });
+  // Keep a picker handoff out of the URL and retire it on Back, close or a route change.
+  createEffect(() => {
+    if (routeStep() !== 'detect') setProbeAddress(undefined);
   });
   const showAgentDoctor = createMemo(
     () =>
@@ -1549,13 +1554,17 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
                   <Match when={routeStep() === 'pick'}>
                     <InfrastructureSourcePicker
                       onSelectStep={(step) => openAddFlow(step as ManagedAddTypeStep)}
-                      onDetectApiPlatform={() => openAddFlow('detect')}
+                      onDetectApiPlatform={(address) => {
+                        setProbeAddress(address);
+                        openAddFlow('detect');
+                      }}
                     />
                   </Match>
 
                   <Match when={routeStep() === 'detect'}>
                     <ConnectionEditor
                       mode="add"
+                      initialAddress={probeAddress()}
                       onBackToCatalog={() => openAddFlow('pick')}
                       onSelectAgentRoute={() => openAddFlow('linux-host')}
                       onSelectCandidate={openAddFlowFromProbe}

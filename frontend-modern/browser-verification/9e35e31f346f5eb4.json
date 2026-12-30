@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "403b17518cb19ef78cdbf6a35b08520455d4060c",
+  "verified_at": "2026-12-30T13:23:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/ConnectionEditor/AddressProbeStep.tsx",
+    "frontend-modern/src/components/Settings/ConnectionEditor/ConnectionEditor.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureSourcePicker.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/ConnectionEditor/AddressProbeStep.tsx": "701cff97970faf51aeb4dd2eb8c4da652b0f1a912b86a264fbdb1195d44c7a88",
+    "frontend-modern/src/components/Settings/ConnectionEditor/ConnectionEditor.tsx": "8ede58df64f658e373ab4e8598af904dadb08fe179e00c9d20531209b2c5d5c4",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx": "7ea8a8798a8817540e3e8080e8f5ca717fc45d840f8488f830c752e1845e9232",
+    "frontend-modern/src/components/Settings/InfrastructureSourcePicker.tsx": "f65ca64dda6a758ce030af504e1cd94ee056371c9855dcd5cc4180457c1a3f3f",
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx": "b65dcd897193c83bf59413046a8ac93c55bc6e2618f9c833b54364985ac5eb0a"
+  },
+  "routes": [
+    "/start",
+    "/settings/infrastructure",
+    "/settings/infrastructure?add=pick",
+    "/settings/infrastructure?add=detect",
+    "/settings/infrastructure?add=truenas",
+    "/settings/infrastructure?add=linux-host",
+    "/settings/system-general"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "First system, empty Infrastructure, loading, one saved system, stale system, list failure and recovery",
+    "Read-only empty and populated lists, blocked add link and limited user redirect",
+    "Short and expanded picker, matching alias, multiword miss and address miss",
+    "Blank, prefilled and edited API endpoint, pending probe, long error, unreachable or unsupported address, detected system and host setup",
+    "Dark desktop, tablet and touch phone, plus light desktop address handoff with synthetic responses"
+  ],
+  "interactions": [
+    "Opened a source directly from Start and through Settings. Expanded and searched the picker, cleared a miss, managed a stale system and retried a failed list.",
+    "Used keyboard, mouse and touch to pass an address only on request. Checked input focus, edited submission and no automatic probe or address in the URL, history state, browser storage or console.",
+    "Retried after errors, used each recovery action without resubmitting, and opened the detected source for review without saving.",
+    "Checked Back, Escape, close, backdrop, restored focus, reopen and browser history. Inspected screenshots, accessible names, alert wrapping and 44 px phone recovery buttons."
+  ]
+}
