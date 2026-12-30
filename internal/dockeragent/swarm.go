@@ -1,6 +1,7 @@
 package dockeragent
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"sort"
@@ -348,25 +349,10 @@ func (a *Agent) collectSwarmDataFromManager(ctx context.Context, info systemtype
 			// list, so a node-scoped view reports this node's task counts rather
 			// than the cluster-wide ServiceStatus, and drops services that have no
 			// tasks on this node instead of keeping them all.
-			countsByService := make(map[string]agentsdocker.Service, len(services))
-			for _, task := range tasks {
-				if task.ServiceID == "" {
-					continue
-				}
-
-				counts := countsByService[task.ServiceID]
-				counts.ID = task.ServiceID
-				if task.ServiceName != "" {
-					counts.Name = task.ServiceName
-				}
-				counts.DesiredTasks++
-				if strings.EqualFold(task.CurrentState, "running") {
-					counts.RunningTasks++
-				}
-				if isTaskCompletedState(task.CurrentState) {
-					counts.CompletedTasks++
-				}
-				countsByService[task.ServiceID] = counts
+			countsByService := make(map[string]*agentsdocker.Service, len(services))
+			for i := range tasks {
+				task := &tasks[i]
+				countSwarmTask(countsByService, task.ServiceID, task)
 			}
 
 			filtered := services[:0]
@@ -748,100 +734,62 @@ func deriveSwarmTasksFromContainers(containers []agentsdocker.Container, info sy
 	return tasks
 }
 
+// Managers require a service ID. Locally inferred tasks can use the service name.
+func countSwarmTask(services map[string]*agentsdocker.Service, key string, task *agentsdocker.Task) {
+	if key == "" {
+		return
+	}
+	service := services[key]
+	if service == nil {
+		service = &agentsdocker.Service{ID: key}
+		services[key] = service
+	}
+	if task.ServiceName != "" {
+		service.Name = task.ServiceName
+	}
+	service.DesiredTasks++
+	if strings.EqualFold(task.CurrentState, "running") {
+		service.RunningTasks++
+	}
+	if isTaskCompletedState(task.CurrentState) {
+		service.CompletedTasks++
+	}
+}
+
 func deriveSwarmServicesFromData(tasks []agentsdocker.Task, containers []agentsdocker.Container) []agentsdocker.Service {
-	if len(tasks) == 0 {
-		return nil
+	byService := make(map[string]*agentsdocker.Service)
+	for i := range tasks {
+		task := &tasks[i]
+		countSwarmTask(byService, cmp.Or(task.ServiceID, task.ServiceName), task)
 	}
-
-	type aggregate struct {
-		service   agentsdocker.Service
-		total     int
-		running   int
-		completed int
-	}
-
-	aggregates := make(map[string]*aggregate)
-	for _, task := range tasks {
-		key := task.ServiceID
-		if key == "" {
-			key = task.ServiceName
-		}
-		if key == "" {
-			continue
-		}
-
-		agg, ok := aggregates[key]
-		if !ok {
-			serviceID := task.ServiceID
-			if serviceID == "" {
-				serviceID = key
-			}
-			agg = &aggregate{
-				service: agentsdocker.Service{
-					ID:   serviceID,
-					Name: task.ServiceName,
-				},
-			}
-			aggregates[key] = agg
-		}
-
-		if task.ServiceName != "" {
-			agg.service.Name = task.ServiceName
-		}
-
-		agg.total++
-		if strings.EqualFold(task.CurrentState, "running") {
-			agg.running++
-		}
-		if isTaskCompletedState(task.CurrentState) {
-			agg.completed++
-		}
-	}
-
-	if len(aggregates) == 0 {
+	if len(byService) == 0 {
 		return nil
 	}
 
 	for _, container := range containers {
-		if len(container.Labels) == 0 {
+		key := cmp.Or(container.Labels["com.docker.swarm.service.id"], container.Labels["com.docker.swarm.service.name"])
+		service := byService[key]
+		if service == nil {
 			continue
 		}
-		key := container.Labels["com.docker.swarm.service.id"]
-		if key == "" {
-			key = container.Labels["com.docker.swarm.service.name"]
-		}
-		if key == "" {
-			continue
-		}
-		agg, ok := aggregates[key]
-		if !ok {
-			continue
-		}
-		if agg.service.Image == "" {
-			agg.service.Image = container.Image
+		if service.Image == "" {
+			service.Image = container.Image
 		}
 		if stack := container.Labels["com.docker.stack.namespace"]; stack != "" {
-			if agg.service.Stack == "" {
-				agg.service.Stack = stack
+			if service.Stack == "" {
+				service.Stack = stack
 			}
-			if agg.service.Labels == nil {
-				agg.service.Labels = map[string]string{}
+			if service.Labels == nil {
+				service.Labels = map[string]string{}
 			}
-			agg.service.Labels["com.docker.stack.namespace"] = stack
+			service.Labels["com.docker.stack.namespace"] = stack
 		}
 	}
 
-	services := make([]agentsdocker.Service, 0, len(aggregates))
-	for _, agg := range aggregates {
-		agg.service.DesiredTasks = agg.total
-		agg.service.RunningTasks = agg.running
-		agg.service.CompletedTasks = agg.completed
-		if len(agg.service.Labels) == 0 {
-			agg.service.Labels = nil
-		}
-		services = append(services, agg.service)
+	services := make([]agentsdocker.Service, 0, len(byService))
+	for _, service := range byService {
+		services = append(services, *service)
 	}
-
 	return services
 }
 

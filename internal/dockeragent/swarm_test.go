@@ -1,10 +1,12 @@
 package dockeragent
 
 import (
+	"context"
 	"reflect"
 	"testing"
 
 	swarmtypes "github.com/moby/moby/api/types/swarm"
+	systemtypes "github.com/moby/moby/api/types/system"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
 
@@ -385,6 +387,40 @@ func TestCopyStringMapIsDeepCopy(t *testing.T) {
 	// Source should be unchanged (well, it was already modified, but check consistency)
 	if source["key2"] != "value2" {
 		t.Error("modifying copy changed the source")
+	}
+}
+
+func TestSwarmTaskCountsRespectServiceIdentity(t *testing.T) {
+	t.Parallel()
+	// A name-only task can join the local service but cannot identify a manager service.
+	spec := swarmtypes.ServiceSpec{Annotations: swarmtypes.Annotations{Name: "web"}}
+	agent := &Agent{docker: &fakeDockerClient{
+		serviceListFn: func(context.Context, dockerServiceListOptions) ([]swarmtypes.Service, error) {
+			return []swarmtypes.Service{
+				{ID: "web", Spec: spec, ServiceStatus: &swarmtypes.ServiceStatus{DesiredTasks: 9}},
+				{Spec: spec},
+			}, nil
+		},
+		taskListFn: func(context.Context, dockerTaskListOptions) ([]swarmtypes.Task, error) {
+			return []swarmtypes.Task{
+				{ServiceID: "web", DesiredState: swarmtypes.TaskStateRunning, Status: swarmtypes.TaskStatus{State: swarmtypes.TaskStateRunning}},
+				{ServiceID: "web", DesiredState: swarmtypes.TaskStateRunning, Status: swarmtypes.TaskStatus{State: swarmtypes.TaskStateFailed}},
+				{DesiredState: swarmtypes.TaskStateRunning},
+			}, nil
+		},
+	}}
+
+	services, tasks, err := agent.collectSwarmDataFromManager(t.Context(), systemtypes.Info{}, swarmScopeNode, nil, true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []agentsdocker.Service{{ID: "web", Name: "web", DesiredTasks: 2, RunningTasks: 1, CompletedTasks: 1}}
+	if !reflect.DeepEqual(services, want) {
+		t.Fatalf("manager services = %+v, want %+v", services, want)
+	}
+	want[0].DesiredTasks = 3
+	if local := deriveSwarmServicesFromData(tasks, nil); !reflect.DeepEqual(local, want) {
+		t.Fatalf("inferred services = %+v, want %+v", local, want)
 	}
 }
 
