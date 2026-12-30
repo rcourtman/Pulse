@@ -52,11 +52,14 @@ function linkedPolicy(node?: Override, machine?: Override) {
     ? Object.fromEntries(limits.map((key) => [key, node?.thresholds[key]]))
     : node?.thresholds;
   const metrics = limits.filter((key) => machine?.thresholds[key] === undefined);
+  const sources = [usageLabel(metrics), !machine && node?.disableConnectivity && 'Offline']
+    .filter(Boolean)
+    .join(' & ');
   const subtitle =
     !machine && node?.thresholds.disk !== undefined
       ? 'From Proxmox'
-      : metrics.length
-        ? usageLabel(metrics) + ' from Proxmox'
+      : sources
+        ? sources + ' from Proxmox'
         : 'Linked to Proxmox';
   return { subtitle, inherited };
 }
@@ -186,6 +189,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         subtitle: policy?.subtitle,
         linkedMachine: linked,
         linkedNodeDisabled: node?.disabled,
+        linkedNodeOfflineDisabled: node?.disableConnectivity,
         name: displayName,
         displayName,
         rawName: agentResource.identity?.hostname ?? agentResource.name,

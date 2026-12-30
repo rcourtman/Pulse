@@ -1,3 +1,4 @@
+import { isRowOfflineDisabled } from '@/components/Alerts/alertResourceTableModel';
 import { batch, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { useLocation, useNavigate } from '@solidjs/router';
 import { ALERT_THRESHOLDS_QUERY_PARAMS } from '@/routing/resourceLinks';
@@ -376,7 +377,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
       return hasCustomOverride(resource);
     }
     if (filter === 'disabled') {
-      return Boolean(resource.disabled || resource.disableConnectivity);
+      return Boolean(resource.disabled || isRowOfflineDisabled(resource));
     }
     return true;
   };

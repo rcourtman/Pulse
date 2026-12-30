@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildAlertResourceEditPayload,
   getAlertResourceMetricDisplayValue,
+  isRowOfflineDisabled,
 } from '@/components/Alerts/alertResourceTableModel';
 import { agentSensorResourceId } from '@/features/alerts/agentSensorIdentity';
 import type { Alert } from '@/types/api';
@@ -325,6 +326,7 @@ describe('machine threshold ownership', () => {
         name: linkedNode.name,
         type: 'agent' as const,
         thresholds: { memory: 79 },
+        disableConnectivity: true,
       };
       const machineKey = 'agent:host-node-mock-cluster-1-pve2';
       expect(getAlertResourceMetricDisplayValue(row(), 'memory')).toBe(95);
@@ -335,7 +337,14 @@ describe('machine threshold ownership', () => {
         defaults: { memory: 79 },
       });
       expect(row().hasOverride).toBe(false);
-      setOverrides([nodeSetting, { ...nodeSetting, id: machineKey, thresholds: { memory: 86 } }]);
+      expect(row().subtitle).toBe('Memory & Offline from Proxmox');
+      expect(isRowOfflineDisabled(row())).toBe(true);
+      expect(row().disableConnectivity).toBe(false);
+      setOverrides([
+        nodeSetting,
+        { ...nodeSetting, id: machineKey, disableConnectivity: false, thresholds: { memory: 86 } },
+      ]);
+      expect(isRowOfflineDisabled(row())).toBe(false);
       expect(getAlertResourceMetricDisplayValue(row(), 'memory')).toBe(86);
       expect(data.nodesWithOverrides()[0].thresholds?.memory).toBe(79);
       expect(

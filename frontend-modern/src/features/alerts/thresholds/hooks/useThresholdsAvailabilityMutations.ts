@@ -1,3 +1,4 @@
+import { isRowOfflineDisabled } from '@/components/Alerts/alertResourceTableModel';
 import { matchesAlertIdentifier } from '@/features/alerts/identity';
 
 import type {
@@ -238,8 +239,10 @@ export function useThresholdsAvailabilityMutations({
       return;
     }
 
-    const newDisableConnectivity = forceState ?? !resource.disableConnectivity;
-    applyAvailability(resource, { disableConnectivity: newDisableConnectivity || undefined });
+    const mute = forceState ?? !isRowOfflineDisabled(resource);
+    applyAvailability(resource, {
+      disableConnectivity: mute || (resource.linkedNodeOfflineDisabled ? false : undefined),
+    });
 
     if (resource.type === 'dockerHost') {
       clearDockerHostConnectivityAlerts(resourceId);

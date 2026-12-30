@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "19637b7a3448dc9395f8e35305a044359b37a32f",
+  "verified_at": "2026-12-30T01:18:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableControls.tsx",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts",
+    "frontend-modern/src/features/alerts/thresholds/tableTypes.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableControls.tsx": "d2b5fb314279d15946003eb74db532f868966d1f4b4ff48c928a4eb780da040a",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts": "c4d8db44ebbfd7bcf6361a1502d0479487f18f460ea3d7f87c6ec7a68f19aa88",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsAvailabilityMutations.ts": "7fe03f2d0e9473fb5eba78c4d256970952e9db75015f2d7f5644c735e46dda45",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts": "984c94cd142394fb25ee26c0e494acfd68579596363ccdd901459b0c343b92f1",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsOverrideMutations.ts": "d2d5b007732b346d6ca17ed418a1edcfc49463ca8130cc810e3369f04d305f6b",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts": "5d41223ba1d335641bef5bf81aef7a3e3199bb4ed67e6de305ce67bca70dcb86",
+    "frontend-modern/src/features/alerts/thresholds/tableTypes.ts": "9e2b27fd5e870cbfe81c4c87e607cf8d45be0047501e95a2fa5e8acdfd0518b4"
+  },
+  "routes": [
+    "/alerts/thresholds/systems",
+    "/alerts/thresholds/proxmox",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 with Playwright 1.56.1, light. Real ThresholdsTable and override projection, synthetic inventory and deferred settings, local dependencies differ from lock. Compared parent and candidate plus main.",
+    "West inherits 75% memory and Offline disabled from Proxmox with no Custom badge. East retains a 95% Machine CPU limit and 75% inherited memory. One vault.lab row for two sources.",
+    "With an explicit Machine policy Offline is enabled; reset returns to disabled. Virtualization Hosts retains both node settings. Map inspector distinguishes high load at 83% from an alert."
+  ],
+  "interactions": [
+    "Expanded rows before loading overrides on desktop and phone. Edited West CPU to 92% with Enter and then separately applied 92% to both machines using the bulk slider. Reloaded local payloads and reset West in both cases; checked the scoped keys and unchanged node memory and mute.",
+    "Clicked inherited Offline to enable, reloaded with the empty policy emitted when false is omitted, then reverted. Compared node rows and focused and hovered the Map tile. No live API writes."
+  ]
+}

@@ -131,6 +131,14 @@ export function useThresholdsOverrideMutations({
     return next;
   };
 
+  // The server omits false switches on reload. An empty Machine policy
+  // still explicitly enables alerts over a muted node until the row is reset.
+  const keepEnabledMachine = (resource: TableResource, existing?: Override) =>
+    (resource.linkedNodeDisabled || resource.linkedNodeOfflineDisabled) &&
+    existing &&
+    !existing.note &&
+    !Object.keys(existing.thresholds).length;
+
   const buildUpdatedOverride = (
     resource: TableResource,
     storageId: string,
@@ -203,6 +211,7 @@ export function useThresholdsOverrideMutations({
     const { storageId } = getOverridePersistenceIdentity(resource);
     const existingOverride = findOverrideForResource(isolated.overrides, resource);
     const hasStateOnlyOverride = Boolean(
+      keepEnabledMachine(resource, existingOverride) ||
       resource.disabled ||
       resource.disableConnectivity ||
       resource.poweredOffSeverity !== undefined ||
@@ -328,6 +337,7 @@ export function useThresholdsOverrideMutations({
       });
 
       const hasStateOnlyOverride = Boolean(
+        keepEnabledMachine(resource, existingOverride) ||
         resource.disabled ||
         resource.disableConnectivity ||
         resource.poweredOffSeverity !== undefined ||

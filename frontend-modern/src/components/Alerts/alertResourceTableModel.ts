@@ -656,6 +656,18 @@ export function resolveAlertResourceGlobalOfflineState(
   return defaultSeverity === 'critical' ? 'critical' : 'warning';
 }
 
+// A linked node supplies Offline only until the Machine has a policy of
+// its own. Keep that fallback out of Custom badges and saved thresholds.
+export function isRowOfflineDisabled(resource: {
+  disableConnectivity?: boolean;
+  linkedNodeOfflineDisabled?: boolean;
+  hasOverride?: boolean;
+}) {
+  return Boolean(
+    resource.disableConnectivity || (!resource.hasOverride && resource.linkedNodeOfflineDisabled),
+  );
+}
+
 export function resolveAlertResourceRowOfflineState(
   resource: {
     disableConnectivity?: boolean;
