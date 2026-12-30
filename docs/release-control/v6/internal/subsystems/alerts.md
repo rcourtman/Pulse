@@ -299,6 +299,10 @@ Recent delivery activity groups connection failures together for filtering.
 When the sender knows the cause, the row names it and suggests a first
 check. Keep general guidance for older attempts that lack a specific
 cause. The delivery card and destination presentation tests cover both.
+Keep the attempt count visible on a successful retry. On restart that
+row can be the only visible evidence of the earlier attempt. A first
+send and a recovery each keep their own count. See
+`AlertDeliveryLogCard.test.tsx` and the receiver restart cases.
 Notifications reads delivery health independently when destination settings cannot
 be loaded. The same health card supplies configuration-hold recovery guidance;
 saved destination details, editors and tests remain hidden until settings are readable.

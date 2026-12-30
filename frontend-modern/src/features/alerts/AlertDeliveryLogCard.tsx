@@ -826,7 +826,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                             {alertSummary(row.entry)}
                           </button>
                         </Show>
-                        <Show when={!row.entry.success && row.entry.attempts > 1}>
+                        <Show when={row.entry.attempts > 1}>
                           <span class="shrink-0 text-xs tabular-nums text-muted">
                             {row.entry.attempts} attempts
                           </span>

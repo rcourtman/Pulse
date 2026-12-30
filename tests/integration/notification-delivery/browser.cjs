@@ -252,6 +252,44 @@ async function main() {
     [375, 812],
     [320, 740],
   ];
+  async function checkRestartAttempts() {
+    const filter = activity.getByRole('combobox', {
+      name: 'Filter delivery attempts by destination',
+    });
+    const list = activity.locator('ul[tabindex="0"]');
+    const rows = list.locator('li');
+    const first = rows.filter({ hasText: 'restart-target', hasNotText: 'Resolved' });
+    const slack = first.filter({ hasText: 'Local slack' });
+    const check = async (filtered) =>
+      checkRestartRows(await rows.allInnerTexts(), scenario, filtered);
+    for (const [width, height] of overviewSizes) {
+      await page.setViewportSize({ width, height });
+      await list.focus();
+      await record('attempts', slack);
+      await check(false);
+      await filter.hover();
+      await filter.focus();
+      await filter.press('Escape');
+      await filter.selectOption({ label: 'Local slack (3)' });
+      await record('attempts-filtered', slack);
+      await check(true);
+      const refresh = activity.getByRole('button', { name: 'Refresh delivery status' });
+      const reply = page.waitForResponse(
+        (res) => new URL(res.url()).pathname === '/api/notifications/delivery-log' && res.ok(),
+      );
+      await refresh.press('Enter');
+      await reply;
+      await activity.locator('[aria-label="Refresh delivery status"][aria-busy=false]').waitFor();
+      await check(true);
+      await filter.selectOption('');
+      await check(false);
+    }
+    await page.reload();
+    await slack.waitFor();
+    await check(false);
+    await record('attempts-reloaded', slack);
+    await page.setViewportSize({ width: 1366, height: 900 });
+  }
   async function mixedWarning(stage, checks) {
     await health.waitFor();
     const lead = health.getByText(/1 delivery failed/);
@@ -285,6 +323,7 @@ async function main() {
     assert(result.ok(), 'login ' + result.status());
     await page.waitForURL((u) => !u.pathname.includes('login'));
     await open();
+    if (label === 'restarted') await checkRestartAttempts();
     const full = mode === 'detail';
     const checks = require('./operator.cjs')({ page, activity, record, label, url, open });
     if (label === 'try-saved') {
@@ -650,7 +689,30 @@ function checkReadback(stage, rows, steps, label, scenario) {
     }
   }
 }
-module.exports = { checkHold, checkReadback };
+// A restart can leave only one saved response for two attempts. The
+// control, next incident and recovery must still show first-try success.
+function checkRestartRows(rows, scenario, filtered) {
+  const count = filtered ? 1 : 10;
+  assert.equal(rows.length, count * 3);
+  const targets = new Set();
+  for (const row of rows) {
+    assert.match(row, /^Sent\n/);
+    assert.doesNotMatch(row, /Open settings/);
+    const destination = row.split('\n')[1];
+    if (filtered) assert.equal(destination, 'Local slack');
+    const firing = row.includes('restart-target') && !row.includes('Resolved');
+    if (firing) targets.add(destination);
+    if (firing && scenario !== 'graceful' && destination !== 'Local control') {
+      assert.match(row, /\b2 attempts\b/);
+    } else {
+      assert.doesNotMatch(row, /\battempts?\b/);
+    }
+  }
+  assert.equal(targets.size, count);
+  if (!filtered) assert(targets.has('Local control'));
+}
+
+module.exports = { checkHold, checkReadback, checkRestartRows };
 if (require.main === module) {
   main().catch((err) => {
     console.error(err);

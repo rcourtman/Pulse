@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "1e430b5bf4eaa9cb764a52bd08bf351efdff55e1",
+  "verified_at": "2026-12-30T22:42:32Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "09591e001b1bd16dd9c1f81fe55fdebf8ff1dbbb0d86d3e2ba20b02490ed4147"
+  },
+  "routes": [
+    "/alerts/notifications#notification-delivery-activity"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Graceful shutdown and restart during an unconfirmed send before and after local acceptance",
+    "Successful retry, first attempt, healthy comparison destination, next alert and recovery in the same list"
+  ],
+  "interactions": [
+    "Focused the delivery list and inspected the retry count on the interrupted alert. Checked every row for missing or extra counts.",
+    "Hovered and focused the destination selector, pressed Escape, chose Slack, refreshed with Enter and checked the filter. Cleared it and checked the whole list again after reload."
+  ]
+}

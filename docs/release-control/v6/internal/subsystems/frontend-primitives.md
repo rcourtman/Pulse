@@ -10430,6 +10430,10 @@ The first relevant attempt shows its instruction. An identical instruction on
 the next row moves into its native diagnostic disclosure. Filtering makes
 the first visible correction readable again. Keep the sent and test-message
 caveats in the log summary and the retention windows inside the disclosure.
+Keep the attempt count visible after a successful retry. An interruption
+can leave that success as the only saved response. The count describes
+attempts, never the number of copies that reached a recipient. A first
+try needs no count. The restart cases in the delivery suite check both.
 One compact `FormSelect` presents the destinations and their counts. Its
 accessible label stays constant as options change. The overview and
 notifications headers omit generic instructions in every locale.
