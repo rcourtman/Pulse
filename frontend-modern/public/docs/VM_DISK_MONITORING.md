@@ -25,18 +25,6 @@ importing disks from one can also freeze it without a lock, and Pulse can't
 detect those. A read already running when a freeze starts can still cause the
 error above.
 
-To avoid automatic guest-agent requests, edit the Proxmox VE connection in
-**Settings → Infrastructure**. Under **Collection scope**, select **Turn off
-guest agent readings** and save. Do this well before any backup. After the
-configuration reloads, monitoring and Diagnostics skip the QEMU guest agent
-for every VM on that connection. It does not cancel work in progress, block
-manual commands or affect other connections to the same VM.
-
-Proxmox state and linked Pulse Agent readings continue. Without a linked
-agent, filesystem usage, IP addresses and OS details may be unavailable, and
-memory usage may include cache. Clear the checkbox and save to resume reads.
-This setting is off by default and does not establish that a guest has thawed.
-
 If your installation is affected, stop the Pulse service before the backup
 and keep it stopped until the backup has ended and independent checks confirm
 **thaw, fresh successful writes to every filesystem covered by the backup, and
@@ -307,6 +295,23 @@ procedure; a reboot interrupts its workloads.
    time. Check the guest-agent service from inside the guest, not by repeatedly
    sending `qm agent` commands from the hypervisor. A configured agent is not
    proof it responded, and a retained disk value is not proof of a fresh poll.
+
+### Turn off guest agent readings
+
+For an affected installation, follow the [backup safety precautions](#backup-safety).
+This setting does not establish that a guest has thawed.
+
+To avoid automatic guest-agent requests, edit the Proxmox VE connection in
+**Settings → Infrastructure**. Under **Collection scope**, select **Turn off
+guest agent readings** and save. Do this well before any backup. After the
+configuration reloads, monitoring and Diagnostics skip the QEMU guest agent
+for every VM on that connection. It does not cancel work in progress, block
+manual commands or affect other connections to the same VM.
+
+Proxmox state and linked Pulse Agent readings continue. Without a linked
+agent, filesystem usage, IP addresses and OS details may be unavailable, and
+memory usage may include cache. Clear the checkbox and save to resume reads.
+Pulse reads guests by default.
 
 ### Check QEMU guest-agent versions in Workloads
 
