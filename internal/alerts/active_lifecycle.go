@@ -787,14 +787,8 @@ func (m *Manager) resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID str
 	// An existing alert the core does not know about means it was firing:
 	// adopt it before the healthy observation, exactly as the old engine
 	// treated any active alert as previously firing.
-	if adopted, adoptedExists := m.getActiveAlertNoLock(alertID); adoptedExists && adopted != nil {
-		if _, known := m.core.Incident(resourceID, specKey); !known {
-			ackAt := time.Time{}
-			if adopted.AckTime != nil {
-				ackAt = *adopted.AckTime
-			}
-			m.core.SeedFiringIncident(resourceID, specKey, reducerSeverityForLevel(adopted.Level), adopted.StartTime, adopted.Acknowledged, adopted.AckUser, ackAt)
-		}
+	if adopted, adoptedExists := m.getActiveAlertNoLock(alertID); adoptedExists {
+		m.ensureReducerIncidentSeededNoLock(resourceID, specKey, adopted)
 	}
 
 	events := m.core.ApplyDiscrete(reducer.DiscreteSignal{

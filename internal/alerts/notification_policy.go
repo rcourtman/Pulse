@@ -614,7 +614,7 @@ func (m *Manager) HoldNotification(alert *Alert, resolved bool) NotificationHold
 		if _, snoozed := alertSnoozeUntil(active, now); snoozed || active.Acknowledged {
 			return NotificationHold{Held: true}
 		}
-		if suppressed, _ := m.operatorSuppressionForAlertNoLock(active, now); suppressed {
+		if suppressed, _ := m.operatorSuppressionForAlertNoLock(active, now.UTC()); suppressed {
 			return NotificationHold{Held: true}
 		}
 		if _, waited := alert.Metadata[MetadataQuietHoursReplayAt]; waited && active.LastSeen.Before(m.unifiedIncidentTrackingSince) {
@@ -630,7 +630,7 @@ func (m *Manager) HoldNotification(alert *Alert, resolved bool) NotificationHold
 		return NotificationHold{}
 	}
 	key := alert.ID + "\x00" + alert.StartTime.UTC().Format(time.RFC3339Nano)
-	suppressed, _ := m.operatorSuppressionForAlertNoLock(alert, now)
+	suppressed, _ := m.operatorSuppressionForAlertNoLock(alert, now.UTC())
 	if open || suppressed || m.resourceOfflineNoLock(alert.ResourceID) {
 		// Time spent in maintenance or without a working check cannot
 		// confirm a recovery. Start over at the first eligible check.

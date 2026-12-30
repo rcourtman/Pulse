@@ -160,11 +160,19 @@ func (m *Manager) checkExternalProbe(snapshot ExternalProbeSnapshot) {
 	_, _ = m.evaluateCanonicalLifecycleAlert(canonicalLifecycleAlertParams{
 		Spec: spec,
 		Evidence: alertspecs.AlertEvidence{
-			ObservedAt: m.now(),
+			ObservedAt: m.policyNow(),
 			DiscreteState: &alertspecs.DiscreteStateEvidence{
 				StateKey: externalProbeUnavailableStateKey,
 				Observed: string(ExternalProbeStateUnavailable),
 			},
+		},
+		PolicyDisabledNoLock: func() bool {
+			allOff, offlineOff := m.alertPolicyTypeSwitchesNoLock("agent")
+			if allOff || offlineOff {
+				return true
+			}
+			t := m.resolveHostThresholdsNoLock(snapshot.AgentID, "", "", "")
+			return t.Disabled || t.DisableConnectivity
 		},
 		AlertID:      alertID,
 		AlertType:    ExternalProbeUnavailableAlertType,
