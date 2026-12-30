@@ -10,7 +10,7 @@
  * InvestigationSection and ApprovalSection components.
  */
 
-import { Component, createSignal, createEffect, Show, For, createMemo } from 'solid-js';
+import { Component, createSignal, createEffect, Show, For, createMemo, onCleanup } from 'solid-js';
 import { useLocation } from '@solidjs/router';
 import { Card } from '@/components/shared/Card';
 import { Button, ButtonLink } from '@/components/shared/Button';
@@ -195,6 +195,8 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
   const [sortBy, setSortBy] = createSignal<'severity' | 'time'>('severity');
   const [expandedId, setExpandedId] = createSignal<string | null>(null);
   let panelRoot: HTMLDivElement | undefined;
+  let reviewPanel: HTMLElement | undefined;
+  let reviewBody: HTMLDivElement | undefined;
   const closeReviewPanel = () => {
     const findingId = expandedId();
     setExpandedId(null);
@@ -221,6 +223,10 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
   const [dismissNote, setDismissNote] = createSignal('');
 
   const isPatrolFindingsSource = createMemo(() => props.findingsSource === 'patrol');
+  const hasActionToReview = (finding: UnifiedFinding) =>
+    isPatrolFindingsSource() &&
+    !!finding.investigationRecord?.action &&
+    getFindingPatrolWorkflowPresentation(finding)?.stage === 'approval';
   const canTriageFindings = createMemo(() => sessionCanTriagePatrolFindings());
   const canWriteFindingNotes = createMemo(() => sessionCanWritePatrolFindingNotes());
   const canCreateSuppressionRules = createMemo(() => sessionCanManagePatrolSuppressionRules());
@@ -659,10 +665,6 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
   const [actionReviewDetail, setActionReviewDetail] = createSignal<ActionDetailResponse | null>(
     null,
   );
-  // A failed read is thrown to the section that asked, which says so in place.
-  const openActionReview = async (actionId: string) => {
-    setActionReviewDetail(await ResourceActionsAPI.getAction(actionId));
-  };
   const actionReviewChanged = async (next: ActionDetailResponse) => {
     setActionReviewDetail(next);
     // The finding that proposed the action moves with it.
@@ -997,6 +999,15 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
       } else {
         setExpandedId(finding.id);
         setManageOpenId(null);
+        // Activity can place the review below the entire list. Follow an
+        // explicit selection, never a background refresh or a delayed read.
+        if (hasActionToReview(finding)) {
+          queueMicrotask(() => {
+            if (expandedId() !== finding.id) return;
+            if (reviewBody) reviewBody.scrollTop = 0;
+            reviewPanel?.focus();
+          });
+        }
       }
       props.onFindingClick?.(finding);
     };
@@ -1506,6 +1517,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
       manualControls.dismiss;
 
     const verdict = getPatrolInvestigationVerdict(finding.investigationRecord?.conclusion);
+    const showActionWithProblem = verdict || hasActionToReview(finding);
     const firstLook = () => (
       <>
         <p class="text-sm text-muted">{finding.description}</p>
@@ -1553,6 +1565,16 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
         </Show>
       </>
     );
+    // A pending read belongs to this review. Once open, the shared dialog
+    // belongs to the panel so it survives approval and finding refreshes.
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    const openActionReview = async (actionId: string) => {
+      const detail = await ResourceActionsAPI.getAction(actionId);
+      if (current) setActionReviewDetail(detail);
+    };
     const approvalSection = () => (
       <Show
         when={
@@ -1590,30 +1612,28 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
         </Show>
         <Show when={verdict} fallback={firstLook()}>
           {(found) => (
-            <>
-              {/* The investigation's answer leads. The first look was written
-                  before any evidence was read and can disagree with it, so it
-                  waits behind an expansion once there is a conclusion. */}
-              <div data-testid="patrol-finding-verdict">
-                <Show when={!props.reviewOnly}>
-                  <p class="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                    What Patrol found
-                  </p>
-                </Show>
-                <p class="text-sm leading-6 text-base-content">{found().text}</p>
-              </div>
-              {approvalSection()}
-              <details
-                class="mt-3 rounded-sm border border-border-subtle"
-                data-testid="patrol-finding-first-look"
-              >
-                <summary class="flex min-h-11 cursor-pointer items-center rounded-sm px-2 py-1.5 text-xs font-medium text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 sm:min-h-0">
-                  First look, before the investigation
-                </summary>
-                <div class="border-t border-border-subtle px-2 py-2">{firstLook()}</div>
-              </details>
-            </>
+            <div data-testid="patrol-finding-verdict">
+              <Show when={!props.reviewOnly}>
+                <p class="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  What Patrol found
+                </p>
+              </Show>
+              <p class="text-sm leading-6 text-base-content">{found().text}</p>
+            </div>
           )}
+        </Show>
+        <Show when={showActionWithProblem}>{approvalSection()}</Show>
+        {/* The first look predates the evidence and can disagree with the conclusion. */}
+        <Show when={verdict}>
+          <details
+            class="mt-3 rounded-sm border border-border-subtle"
+            data-testid="patrol-finding-first-look"
+          >
+            <summary class="flex min-h-11 cursor-pointer items-center rounded-sm px-2 py-1.5 text-xs font-medium text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 sm:min-h-0">
+              First look, before the investigation
+            </summary>
+            <div class="border-t border-border-subtle px-2 py-2">{firstLook()}</div>
+          </details>
         </Show>
         <Show when={finding.previousResolvedFixSummary}>
           <p class="text-sm text-base-content mt-2 px-2 py-1 rounded-sm border border-emerald-200 bg-emerald-50/40 dark:border-emerald-800 dark:bg-emerald-950/30">
@@ -2158,8 +2178,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
           />
         </Show>
 
-        {/* With a conclusion the action sits under it, at the top. */}
-        <Show when={!verdict}>{approvalSection()}</Show>
+        <Show when={!showActionWithProblem}>{approvalSection()}</Show>
       </div>
     );
   };
@@ -2383,6 +2402,8 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 const severity = () => getFindingSeverityPresentation(finding());
                 return (
                   <aside
+                    ref={reviewPanel}
+                    tabIndex={-1}
                     id={`finding-${finding().id}-details`}
                     aria-label={`Review ${title().label}`}
                     class="overflow-hidden rounded-md border border-border bg-surface shadow-xs xl:sticky xl:top-4"
@@ -2416,7 +2437,10 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                         <XIcon class="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
-                    <div class="max-h-[calc(100vh-12rem)] overflow-y-auto px-4 pb-4">
+                    <div
+                      ref={reviewBody}
+                      class="max-h-[calc(100vh-12rem)] overflow-y-auto px-4 pb-4"
+                    >
                       {renderExpandedContent(finding(), {
                         // A getter, so the review is redrawn only when its own
                         // finding changes, not when a related one does.
