@@ -9,6 +9,9 @@ import type { AlertResourceGlobalDefaultFallback } from './alertResourceTableMod
 import { getAlertThresholdsDefaultsSummary } from '@/utils/alertThresholdsSectionPresentation';
 
 type ThresholdsPlatformResourceTypeKey =
+  | 'node'
+  | 'pbs'
+  | 'agent'
   | 'truenas-system'
   | 'truenas-pool'
   | 'truenas-dataset'
@@ -31,8 +34,14 @@ interface ThresholdsTableResourceSectionProps extends ThresholdsTableSectionProp
   icon: JSX.Element;
   typeKey: ThresholdsPlatformResourceTypeKey;
   emptyMessage: string;
+  sectionEmptyMessage?: string;
+  containerId?: string;
   globalDisableFlag: () => boolean;
   onToggleGlobalDisable: () => void;
+  showOfflineAlertsColumn?: boolean;
+  globalDisableOfflineFlag?: () => boolean;
+  onToggleGlobalDisableOffline?: () => void;
+  onToggleNodeConnectivity?: (id: string) => void;
   defaults?: Record<string, number | undefined>;
   factoryDefaults?: Record<string, number | undefined>;
   setGlobalDefaults?: (
@@ -44,6 +53,8 @@ interface ThresholdsTableResourceSectionProps extends ThresholdsTableSectionProp
   globalDefaultFallbacks?: Record<string, AlertResourceGlobalDefaultFallback>;
   columnTooltips?: Record<string, string>;
   note?: string;
+  beforeTable?: JSX.Element;
+  afterTable?: JSX.Element;
 }
 
 export function ThresholdsTableResourceSection(props: ThresholdsTableResourceSectionProps) {
@@ -62,13 +73,14 @@ export function ThresholdsTableResourceSection(props: ThresholdsTableResourceSec
         onToggle={() => state.toggleSection(props.id)}
         icon={props.icon}
         isGloballyDisabled={props.globalDisableFlag()}
-        emptyMessage={props.emptyMessage}
+        emptyMessage={props.sectionEmptyMessage ?? props.emptyMessage}
         onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
-        <div ref={state.registerSection(props.id)} class="scroll-mt-24">
+        <div id={props.containerId} ref={state.registerSection(props.id)} class="scroll-mt-24">
           <Show when={props.note}>
             <p class="mb-3 text-xs text-muted">{props.note}</p>
           </Show>
+          {props.beforeTable}
           <ResourceTable
             title=""
             readOnly={tableProps.canWritePolicy?.() === false}
@@ -82,7 +94,8 @@ export function ThresholdsTableResourceSection(props: ThresholdsTableResourceSec
             onCancelEdit={state.cancelEdit}
             onRemoveOverride={state.removeOverride}
             onToggleDisabled={state.toggleDisabled}
-            showOfflineAlertsColumn={false}
+            onToggleNodeConnectivity={props.onToggleNodeConnectivity}
+            showOfflineAlertsColumn={props.showOfflineAlertsColumn ?? false}
             editingId={state.editingId}
             editingThresholds={state.editingThresholds}
             setEditingThresholds={state.setEditingThresholds}
@@ -102,6 +115,8 @@ export function ThresholdsTableResourceSection(props: ThresholdsTableResourceSec
             setHasUnsavedChanges={tableProps.setHasUnsavedChanges}
             globalDisableFlag={props.globalDisableFlag}
             onToggleGlobalDisable={props.onToggleGlobalDisable}
+            globalDisableOfflineFlag={props.globalDisableOfflineFlag}
+            onToggleGlobalDisableOffline={props.onToggleGlobalDisableOffline}
             showDelayColumn={props.columns.length > 0}
             globalDelaySeconds={tableProps.timeThresholds()[props.typeKey]}
             metricDelaySeconds={tableProps.metricTimeThresholds()[props.typeKey] ?? {}}
@@ -110,6 +125,7 @@ export function ThresholdsTableResourceSection(props: ThresholdsTableResourceSec
             }
             factoryDefaults={props.factoryDefaults}
           />
+          {props.afterTable}
         </div>
       </CollapsibleSection>
     </Show>

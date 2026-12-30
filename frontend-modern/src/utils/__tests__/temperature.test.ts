@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   celsiusToFahrenheit,
+  fahrenheitToCelsius,
   formatTemperature,
   getTemperatureSymbol,
   getTemperatureTextClass,
@@ -19,6 +20,16 @@ describe('temperature', () => {
       expect(celsiusToFahrenheit(100)).toBe(212);
       expect(celsiusToFahrenheit(-40)).toBe(-40);
       expect(celsiusToFahrenheit(37)).toBeCloseTo(98.6);
+    });
+  });
+
+  describe('fahrenheitToCelsius', () => {
+    it('converts correctly', () => {
+      expect(fahrenheitToCelsius(32)).toBe(0);
+      expect(fahrenheitToCelsius(212)).toBe(100);
+      expect(fahrenheitToCelsius(-40)).toBe(-40);
+      expect(fahrenheitToCelsius(176)).toBe(80);
+      expect(fahrenheitToCelsius(131)).toBe(55);
     });
   });
 

@@ -5,6 +5,7 @@ import {
   type AlertResourceTableOfflineState,
 } from '@/utils/alertResourceTablePresentation';
 import {
+  formatAlertResourceColumnLabel,
   isRowOfflineDisabled,
   nextAlertResourceOfflineState,
   parseAlertResourceDelayInput,
@@ -194,7 +195,7 @@ export function AlertResourceDelayInput(props: {
       min="0"
       step="1"
       disabled={props.readOnly}
-      aria-label={`${props.column} alert delay in seconds`}
+      aria-label={`${formatAlertResourceColumnLabel(props.column)} alert delay in seconds`}
       aria-invalid={invalid() ? 'true' : undefined}
       title={invalid() ? 'Enter 0 or more seconds' : undefined}
       value={shownValue()}

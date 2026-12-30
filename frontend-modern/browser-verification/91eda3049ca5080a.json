@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "base_sha": "1197f12c0ff1f088c9049ab2f08225bd9336fe42",
+  "verified_at": "2026-12-30T22:51:34Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableControls.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx",
+    "frontend-modern/src/components/Alerts/BulkEditDialog.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsResourcesSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxNodesSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPBSSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts",
+    "frontend-modern/src/components/Workloads/ThresholdSlider.tsx",
+    "frontend-modern/src/features/alerts/thresholds/helpers.ts",
+    "frontend-modern/src/features/alerts/thresholds/trueNASDiskTemperature.ts",
+    "frontend-modern/src/utils/temperature.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx": "96d727dbc6122059b17b0e03144d388f11e196e6184f5812a88179341b659764",
+    "frontend-modern/src/components/Alerts/AlertResourceTableControls.tsx": "628485276a323b69824e8079b4b079724e03a999fb8fd974986e2bbeabc4a0b4",
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx": "cbb2092a2f2762f82a2c543d7d34f9ecdc6f0caec13ce7d92adfac09c3b22bd5",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "63cbfc96005b22679860e80a9ad91d4e63c44ae60cf71e084dd9e7d6625d7bca",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx": "c71a7e267271f9231ac931fedcd2be0a76588cf7c2e4880c747dc11eb0e938ff",
+    "frontend-modern/src/components/Alerts/BulkEditDialog.tsx": "c420dea7e255d903bd30bf20ac8effecd4a7e1a5c85ae05126900ee294c4627a",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsResourcesSection.tsx": "94b32eea3699c7ef4f59ff225e667957a638144e051517119ffd0ca078335ab8",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxNodesSection.tsx": "ff74a6955252a07f0ba197baa04d5e6656287f334020b945811f49432474aef0",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPBSSection.tsx": "ea736e86e6d63f0f47f6de894bf368fa9ab2dfa1f9b9845b384b4b647a0fed39",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx": "2cdcfe81bfda118c90eb02c9e861ccd67ceded44620e265e15f98d62f54e851c",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts": "d8227ebb778cae899135a0c276160498526edef56c802aa07a198034a0af6ecc",
+    "frontend-modern/src/components/Workloads/ThresholdSlider.tsx": "39695583a87d3fef202c056184056de597080898fc97d72c1d5e0092c81d3471",
+    "frontend-modern/src/features/alerts/thresholds/helpers.ts": "b5b8ef5d5ca786da39a9379cbae6393d4e553d2db808f3e43b5e257be497f419",
+    "frontend-modern/src/features/alerts/thresholds/trueNASDiskTemperature.ts": "a0bcaa37030756b13380c23cb606dc1c7f2be92688f4b5be558ce02b8d2e2727",
+    "frontend-modern/src/utils/temperature.ts": "b6545d7d2fdb8820f7a260d0d95110c34b718ace826b98c54c55277e4f97defa"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/systems"
+  ],
+  "viewports": [
+    {
+      "width": 1500,
+      "height": 900
+    },
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Comparable before (base 1197f12c0ff) and after production builds rendered in Chromium 141.0.7390.37 via pulse-worker-browser against identical Proxmox Nodes and Machines alert threshold fixtures in light theme.",
+    "Proxmox Virtualization Hosts inline row edit in Fahrenheit (1500x900): header switches from Temp C to Temp F, Global Defaults and inline row inputs show 176 (min 34, max 302) beside the 176F slider thumb (aria-valuetext 176F) instead of raw 80; typing 160 commits 71C (160F) instead of clamping to 150C (302F).",
+    "Machines Agents table and Disk temperature by type card in Fahrenheit (1500x900 and 390x844): header shows Disk Temp F with Global Default 131 beside nas-01 131F; card copy switches to trigger in F and 9F warning band with NVMe F 158, SAS F 140, SATA F 131 instead of raw Celsius 70/60/55; entering 150F saves 66C and settles to 151F on blur instead of clamping to 100C.",
+    "Bulk Edit Settings dialog in Fahrenheit (1280x900): temperature row heading shows Temp F beside the 176F slider thumb instead of Temp C.",
+    "Phone Proxmox inline row edit in Fahrenheit (390x844): Global Defaults card shows Temp F 176 and inline edit tiles show metric units (CPU %, Memory %, Disk %, Temp F) with 176 instead of unitless TEMP with raw 80.",
+    "Celsius regression control on Proxmox Nodes (1500x900): Temp C header, Global Default 80, slider 80C, and input 80 (min 1, max 150) remain pixel-identical before and after (127,006 bytes). All 12 PNG captures were directly pixel-reviewed with zero console or page errors."
+  ],
+  "interactions": [
+    "Expanded Virtualization Hosts on /alerts/thresholds/proxmox in Fahrenheit, inspected Global Defaults and inline row editing for pve-alpha, typed 160 and pressed Enter to commit, opened Bulk Edit Settings for both nodes, switched to Machines tab (/alerts/thresholds/systems), inspected Disk temperature by type, typed 150 into NVMe F and blurred, repeated Proxmox inline and Machines flows at 390x844 phone viewport, and verified Celsius parity at 1500x900."
+  ]
+}

@@ -8,6 +8,12 @@ import {
 } from '@/utils/alertResourceTablePresentation';
 import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
 import { getPulseRelaxedGuestTrigger, type MetricType } from '@/utils/metricThresholds';
+import {
+  celsiusToFahrenheit,
+  fahrenheitToCelsius,
+  getTemperatureSymbol,
+  temperatureStore,
+} from '@/utils/temperature';
 
 const COLUMN_TOOLTIP_LOOKUP: Record<string, string> = {
   'cpu %': 'Percent CPU utilization allowed before an alert fires.',
@@ -179,6 +185,7 @@ export function normalizeAlertResourceMetricKey(column: string): string {
     ['warning size (gib)', 'warningSizeGiB'],
     ['critical size (gib)', 'criticalSizeGiB'],
     ['disk temp °c', 'diskTemperature'],
+    ['disk temp', 'diskTemperature'],
     ['backup', 'backup'],
     ['snapshot', 'snapshot'],
   ]).get(key);
@@ -197,8 +204,46 @@ export function normalizeAlertResourceMetricKey(column: string): string {
     .replace('net out', 'networkOut');
 }
 
+export function isAlertResourceTemperatureMetric(metric: string): boolean {
+  return metric === 'temperature' || metric === 'diskTemperature';
+}
+
+export function formatAlertResourceColumnLabel(column: string): string {
+  const symbol = getTemperatureSymbol();
+  return symbol === '°C' ? column : column.replace(/°C/g, symbol);
+}
+
+export function toTemperatureDisplayValue(celsius: number): number {
+  return temperatureStore.unit() === 'fahrenheit'
+    ? Math.round(celsiusToFahrenheit(celsius))
+    : celsius;
+}
+
+export function getTemperatureDisplayBounds(bounds: { min: number; max: number }): {
+  min: number;
+  max: number;
+} {
+  return temperatureStore.unit() === 'fahrenheit'
+    ? {
+        min: Math.round(celsiusToFahrenheit(bounds.min)),
+        max: Math.round(celsiusToFahrenheit(bounds.max)),
+      }
+    : bounds;
+}
+
+export function fromTemperatureDisplayValue(
+  displayValue: number,
+  celsiusBounds: { min: number; max: number },
+): number {
+  const celsius =
+    temperatureStore.unit() === 'fahrenheit'
+      ? Math.round(fahrenheitToCelsius(displayValue))
+      : displayValue;
+  return Math.max(celsiusBounds.min, Math.min(celsiusBounds.max, celsius));
+}
+
 export function getAlertResourceMetricBounds(metric: string): { min: number; max: number } {
-  if (metric === 'temperature' || metric === 'diskTemperature') {
+  if (isAlertResourceTemperatureMetric(metric)) {
     return { min: 1, max: 150 };
   }
   if (['diskRead', 'diskWrite', 'networkIn', 'networkOut'].includes(metric)) {

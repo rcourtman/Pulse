@@ -5,6 +5,7 @@ import { createSignal } from 'solid-js';
 import { AlertResourceMetricEditor } from '../AlertResourceMetricEditor';
 import { ThresholdsTable } from '../ThresholdsTable';
 import { normalizeDockerIgnoredInput } from '@/features/alerts/thresholds/helpers';
+import { temperatureStore } from '@/utils/temperature';
 import type { PMGThresholdDefaults, SnapshotAlertConfig, BackupAlertConfig } from '@/types/alerts';
 import type { Agent, Alert } from '@/types/api';
 
@@ -2036,5 +2037,118 @@ describe('AlertResourceMetricEditor range entry', () => {
     setCpuDefault(80);
     expect(cpuInput).not.toHaveAttribute('aria-invalid');
     expect(cpuInput.value).toBe('80');
+  });
+
+  it('edits AlertResourceMetricEditor temperatures in Fahrenheit while saving Celsius without false clamping', () => {
+    temperatureStore.setUnit('fahrenheit');
+    try {
+      const [temperature, setTemperature] = createSignal<number | undefined>(80);
+
+      render(() => (
+        <AlertResourceMetricEditor
+          metric="temperature"
+          column="Temp °C"
+          scope="default"
+          layout="table"
+          value={temperature()}
+          onChange={setTemperature}
+        />
+      ));
+
+      const input = screen.getByLabelText('Temp °F default') as HTMLInputElement;
+      expect(input.min).toBe('34');
+      expect(input.max).toBe('302');
+      expect(input.value).toBe('176');
+
+      // Typing 160°F passes through 1 and 16 (< 34°F) without overwriting 80°C, then saves 71°C (not 150°C).
+      for (const typed of ['1', '16']) {
+        input.value = typed;
+        fireEvent.input(input);
+        expect(temperature()).toBe(80);
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+        expect(input.title).toBe('Enter 34 to 302');
+      }
+      input.value = '160';
+      fireEvent.input(input);
+      expect(temperature()).toBe(71);
+      expect(input).not.toHaveAttribute('aria-invalid');
+      expect(input.value).toBe('160');
+
+      // Typing 170°F (rounds to 77°C = 171°F) does not jump mid-typing and settles to 171 on blur.
+      input.value = '170';
+      fireEvent.input(input);
+      expect(temperature()).toBe(77);
+      expect(input.value).toBe('170');
+      fireEvent.blur(input);
+      expect(input.value).toBe('171');
+
+      // Above 302°F clamps to 302°F (150°C).
+      input.value = '350';
+      fireEvent.input(input);
+      expect(temperature()).toBe(150);
+      expect(input.value).toBe('302');
+
+      // Switching back to Celsius updates label, bounds, and displayed value reactively.
+      temperatureStore.setUnit('celsius');
+      expect(screen.getByLabelText('Temp °C default')).toBe(input);
+      expect(input.min).toBe('1');
+      expect(input.max).toBe('150');
+      expect(input.value).toBe('150');
+    } finally {
+      temperatureStore.setUnit('celsius');
+    }
+  });
+
+  it('shows and edits Disk temperature by type in Fahrenheit while persisting Celsius triggers', async () => {
+    temperatureStore.setUnit('fahrenheit');
+    try {
+      setPathname('/alerts/thresholds/systems');
+      const host: Agent = {
+        id: 'legacy-h1',
+        hostname: 'legacy-host',
+        displayName: 'Legacy Host',
+        status: 'online',
+        lastSeen: 123,
+        memory: { total: 100, used: 50, free: 50, usage: 50 },
+      };
+      const props = baseProps();
+      const [diskTempByType, setDiskTempByType] = createSignal<Record<string, number>>({
+        nvme: 70,
+        sas: 60,
+        sata: 55,
+      });
+
+      render(() => (
+        <ThresholdsTable
+          {...(props as any)}
+          agents={[host]}
+          diskTempByType={diskTempByType()}
+          setDiskTempByType={setDiskTempByType}
+        />
+      ));
+
+      const heading = await screen.findByText('Disk temperature by type');
+      expect(heading.parentElement?.textContent).toContain('Alert trigger in °F');
+      expect(heading.parentElement?.textContent).toContain('Warning colors start 9°F below');
+
+      const nvme = screen.getByLabelText('NVMe °F') as HTMLInputElement;
+      expect(nvme.min).toBe('34');
+      expect(nvme.max).toBe('212');
+      expect(nvme.value).toBe('158');
+
+      // Typing 150°F saves 66°C and settles to 151°F on blur.
+      fireEvent.input(nvme, { target: { value: '150' } });
+      expect(diskTempByType().nvme).toBe(66);
+      expect(nvme.value).toBe('150');
+      fireEvent.blur(nvme);
+      expect(nvme.value).toBe('151');
+
+      // Typing above 212°F clamps to 212°F (100°C).
+      fireEvent.input(nvme, { target: { value: '250' } });
+      expect(diskTempByType().nvme).toBe(100);
+      expect(nvme.value).toBe('212');
+    } finally {
+      temperatureStore.setUnit('celsius');
+    }
   });
 });
