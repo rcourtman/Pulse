@@ -481,7 +481,7 @@ jobs:
         run: npm ci
 
       - name: Validate native settings scroll geometry
-        if: matrix.shard == 2
+        if: matrix.shard == 4
         working-directory: tests/integration
         run: node --test scripts/settings-scroll-audit.test.mjs
 
