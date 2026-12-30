@@ -220,7 +220,7 @@ func TestCanonicalLifecycleAndStatefulSaveActiveAlertsAcrossRestart(t *testing.T
 	connSpec, err := buildCanonicalConnectivitySpec(
 		"node-restart-1",
 		"node-restart-1",
-		unifiedresources.ResourceTypeNode,
+		unifiedresources.ResourceType("node"),
 		AlertLevelCritical,
 		1,
 		false,
