@@ -398,7 +398,7 @@ func (nq *NotificationQueue) enqueueHeldFiring(notif *QueuedNotification) error 
 				// Quiet hours may have been shortened since this row was held.
 				if notif.NextRetryAt != nil {
 					if _, err := nq.db.Exec(`UPDATE notification_queue SET next_retry_at = MIN(next_retry_at, ?)
-  WHERE id = ? AND COALESCE(method, '') != ?`, queueDeadline(*notif.NextRetryAt).Unix(), id, firingGroupMethod); err != nil {
+  WHERE id = ? AND COALESCE(method, '') != ?`, notif.NextRetryAt.Unix(), id, firingGroupMethod); err != nil {
 						return fmt.Errorf("bring held notification forward: %w", err)
 					}
 				}

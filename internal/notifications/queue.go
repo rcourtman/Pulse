@@ -846,7 +846,7 @@ func (nq *NotificationQueue) enqueueLocked(notif *QueuedNotification) (func(), e
 
 	var nextRetryAt *int64
 	if notif.NextRetryAt != nil {
-		ts := queueDeadline(*notif.NextRetryAt).Unix()
+		ts := notif.NextRetryAt.Unix()
 		nextRetryAt = &ts
 	}
 

@@ -215,9 +215,10 @@ type NotificationManager struct {
 	configurationError    error // Sticky bootstrap hold; restore files and reconstruct the owner.
 	cooldown              time.Duration
 	deliveryCooldown      map[string]notificationRecord
-	initialTarget         notificationDeliveryTarget
-	notifyOnResolve       bool
-	lastNotified          map[string]notificationRecord
+	initialTarget           notificationDeliveryTarget
+	notifyOnResolve         bool
+	notifyOnResolveDisabled bool // Set only by SetNotifyOnResolve(false) so raw test literals keep default queued recovery delivery.
+	lastNotified            map[string]notificationRecord
 	deliveryReceipts      map[string]struct{}
 	deliveryReceiptLevels map[string]alerts.AlertLevel
 	unsavedReceipts       map[string]unsavedReceipt
@@ -649,6 +650,7 @@ func (n *NotificationManager) SetNotifyOnResolve(enabled bool) {
 	n.mu.Lock()
 	was := n.notifyOnResolve
 	n.notifyOnResolve = enabled
+	n.notifyOnResolveDisabled = !enabled
 	var queue *NotificationQueue
 	if !enabled {
 		n.takePendingResolvedLocked()
@@ -698,6 +700,12 @@ func (n *NotificationManager) GetNotifyOnResolve() bool {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
 	return n.notifyOnResolve
+}
+
+func (n *NotificationManager) recoveryDeliveryDisabled() bool {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	return n.notifyOnResolveDisabled
 }
 
 // SetGroupingWindow updates the grouping window duration
@@ -1281,7 +1289,7 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 		if !n.IsEnabled() {
 			return errNotificationDeliveryPaused
 		}
-		if event == eventResolved && !n.GetNotifyOnResolve() {
+		if event == eventResolved && n.recoveryDeliveryDisabled() {
 			return ErrNotificationDeliverySkipped
 		}
 	}

@@ -258,7 +258,7 @@ func TestQueuedAndDirectRecoveryRespectNotifyOnResolveDisabled(t *testing.T) {
 	})
 }
 
-func TestEnqueueAndHeldFiringRoundSubSecondDeadlinesUpAndRespectClock(t *testing.T) {
+func TestHeldFiringAndQuietHoursRespectQueueClock(t *testing.T) {
 	t.Parallel()
 	now := time.Unix(1700000000, 0).UTC()
 	q := newQuietReplayQueue(t, t.TempDir(), &now)
@@ -267,36 +267,32 @@ func TestEnqueueAndHeldFiringRoundSubSecondDeadlinesUpAndRespectClock(t *testing
 	cfg, err := json.Marshal(hook)
 	require.NoError(t, err)
 
-	alert := quietReplayAlert("subsec-alert", alerts.AlertLevelWarning, now.Add(-time.Minute))
+	alert := quietReplayAlert("clock-alert", alerts.AlertLevelWarning, now.Add(-time.Minute))
 	alert.LastSeen = now
-	subsecDeadline := now.Add(250 * time.Millisecond)
+	holdUntil := now.Add(5 * time.Minute)
 
 	first := &QueuedNotification{
-		ID:            "subsec-first",
+		ID:            "clock-first",
 		Type:          "webhook",
 		DestinationID: "webhook:ops",
 		Alerts:        []*alerts.Alert{alert},
 		Config:        cfg,
-		NextRetryAt:   &subsecDeadline,
+		NextRetryAt:   &holdUntil,
 	}
 	require.NoError(t, q.enqueueHeldFiring(first))
 
-	var storedRetry int64
-	require.NoError(t, q.db.QueryRow(`SELECT next_retry_at FROM notification_queue WHERE id = ?`, first.ID).Scan(&storedRetry))
-	require.Equal(t, now.Unix()+1, storedRetry, "sub-second NextRetryAt must round up to the next whole second")
-
-	// A follow-up held firing while q.now is still before storedRetry must refresh
-	// the existing row in place instead of enqueuing a duplicate row.
-	updatedAlert := quietReplayAlert("subsec-alert", alerts.AlertLevelCritical, now.Add(-time.Minute))
-	updatedAlert.LastSeen = now.Add(50 * time.Millisecond)
-	earlierSubsec := now.Add(100 * time.Millisecond)
+	// A follow-up held firing while q.now is still before holdUntil (even though
+	// wall time is years ahead of 1700000000) must refresh the row in place.
+	updatedAlert := quietReplayAlert("clock-alert", alerts.AlertLevelCritical, now.Add(-time.Minute))
+	updatedAlert.LastSeen = now.Add(30 * time.Second)
+	shorterHold := now.Add(2 * time.Minute)
 	second := &QueuedNotification{
-		ID:            "subsec-second",
+		ID:            "clock-second",
 		Type:          "webhook",
 		DestinationID: "webhook:ops",
 		Alerts:        []*alerts.Alert{updatedAlert},
 		Config:        cfg,
-		NextRetryAt:   &earlierSubsec,
+		NextRetryAt:   &shorterHold,
 	}
 	require.NoError(t, q.enqueueHeldFiring(second))
 
@@ -307,5 +303,24 @@ func TestEnqueueAndHeldFiringRoundSubSecondDeadlinesUpAndRespectClock(t *testing
 	require.Len(t, refreshed.Alerts, 1)
 	require.Equal(t, alerts.AlertLevelCritical, refreshed.Alerts[0].Level)
 	require.NotNil(t, refreshed.NextRetryAt)
-	require.Equal(t, now.Unix()+1, refreshed.NextRetryAt.Unix())
+	require.Equal(t, shorterHold.Unix(), refreshed.NextRetryAt.Unix())
+
+	// wakeHeldLocked must also use q.now rather than wall time.
+	require.NoError(t, q.recheckHeld())
+	woken := loadQuietReplay(t, q, first.ID)
+	require.NotNil(t, woken.NextRetryAt)
+	require.Equal(t, now.Unix(), woken.NextRetryAt.Unix())
+
+	// Sub-second policy deadlines in prepareQuietHoursDelivery round up via queueDeadline.
+	subsecPolicyEnd := now.Add(250 * time.Millisecond)
+	ready, err := q.prepareQuietHoursDelivery(woken, quietHoursSnapshot{
+		revision: q.quietHoursRevision,
+		policy: func(*alerts.Alert, time.Time) *time.Time {
+			return &subsecPolicyEnd
+		},
+	})
+	require.NoError(t, err)
+	require.False(t, ready)
+	require.NotNil(t, woken.NextRetryAt)
+	require.Equal(t, now.Unix()+1, woken.NextRetryAt.Unix())
 }

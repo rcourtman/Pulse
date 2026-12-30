@@ -1241,7 +1241,7 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 			}
 		}
 		deliveryAllowed := func() bool {
-			return n.IsEnabled() && (job.Event != eventResolved || n.GetNotifyOnResolve())
+			return n.IsEnabled() && (job.Event != eventResolved || !n.recoveryDeliveryDisabled())
 		}
 		if !deliveryAllowed() {
 			return
