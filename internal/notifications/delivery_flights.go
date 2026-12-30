@@ -238,7 +238,7 @@ func (nq *NotificationQueue) startDeliveries() *sync.WaitGroup {
 			for _, notif := range recoveriesFirst(rows) {
 				// With a slow receiver this list is soon out of date. Start
 				// over, so that a new alert goes ahead of the repeats in it.
-				if nq.stopping() || (time.Since(began) > time.Second && nq.moreWaiting(key)) {
+				if nq.stopping() || nq.paused.Load() || (time.Since(began) > time.Second && nq.moreWaiting(key)) {
 					return
 				}
 				// An earlier send can take long enough for this row to have

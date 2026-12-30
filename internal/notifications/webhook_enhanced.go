@@ -499,16 +499,10 @@ func isRetryableWebhookError(err error) bool {
 	// a 403 mentioning "timeout" is not a transport timeout. Errors without
 	// a recognised status (including network failures) remain retryable below.
 	if statusCode, ok := webhookErrorStatusCode(err); ok {
-		switch statusCode {
-		case http.StatusRequestTimeout, http.StatusMisdirectedRequest, http.StatusLocked, http.StatusTooEarly, http.StatusTooManyRequests:
-			return true
-		}
-		if statusCode >= 500 && statusCode <= 599 {
-			return true
-		}
-		if statusCode >= 400 && statusCode <= 499 {
-			return false
-		}
+		return ClassFromHTTPStatus(statusCode).Retryable()
+	}
+	if isCertificateOrRecordTLSError(err) {
+		return false
 	}
 
 	// Default to retryable for unknown errors

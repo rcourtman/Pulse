@@ -666,10 +666,6 @@ func (q *NotificationQueue) recoveryPinsLocked() (notificationRecoveryPins, []fu
 	return pins, diagnostics, rows.Err()
 }
 
-func (q *NotificationQueue) retireDeliveryDestination(destination string) error {
-	return q.retireDeliveryDestinations([]string{destination})
-}
-
 func (q *NotificationQueue) retireDeliveryDestinations(destinations []string) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -1000,8 +996,8 @@ func (n *NotificationManager) reconcileDeliveryDestinations() error {
 	if err != nil {
 		return err
 	}
-	for _, key := range retired {
-		if err = q.retireDeliveryDestination(key); err != nil {
+	if len(retired) > 0 {
+		if err = q.retireDeliveryDestinations(retired); err != nil {
 			return err
 		}
 	}
@@ -1015,13 +1011,7 @@ func (n *NotificationManager) reconcileDeliveryDestinations() error {
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	for cacheKey := range n.deliveryCooldown {
-		for _, key := range retired {
-			if strings.HasSuffix(cacheKey, "\x00"+key) {
-				delete(n.deliveryCooldown, cacheKey)
-			}
-		}
-	}
+	n.retireMemoryDestinationsLocked(retired)
 	return nil
 }
 
