@@ -12525,3 +12525,10 @@ Proof: `node_disks_unpolled_test.go`, `TestRecoveryAlertPreviewCountsWhatASaveWo
 (`StorageMeta.ConsumerIDs`) alongside the capped five-item `TopConsumers()` summary. Monitoring polling,
 storage collection, and alert evaluation are unchanged.
 Proof: `internal/unifiedresources/views_test.go`, `internal/unifiedresources/storage_consumers_test.go`.
+
+### Each Proxmox guest switch applies on its own (30 December 2026)
+
+With only VMs or only containers monitored, the cluster poll publishes and checks just that
+kind and drops earlier guests of the other. All rows still say which nodes answered and which
+guests are templates.
+Proof: `TestClusterPollHonoursEachGuestSwitch`.

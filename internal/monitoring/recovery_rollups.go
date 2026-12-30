@@ -117,9 +117,7 @@ func (m *Monitor) checkBackupAlerts(ctx context.Context) {
 	// Rollups and the guest lookup come from the fixture graph in mock mode;
 	// an evaluation that read them must not land after a mode change.
 	scope := m.mockModeFence.begin()
-	cfg := m.alertManager.GetConfig()
-	if !cfg.Enabled || !cfg.BackupAlertsEnabled() ||
-		(cfg.BackupDefaults.WarningDays <= 0 && cfg.BackupDefaults.CriticalDays <= 0) {
+	if !m.alertManager.EvaluatesBackupAge() {
 		// Disabling evaluation is a deliberate policy change, not a read failure.
 		m.alertManager.CheckBackupsWithInventory(nil, nil, nil, nil)
 		m.alertManager.ClearSystemAlert(alerts.BackupEvaluationAlertType)

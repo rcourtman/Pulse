@@ -838,6 +838,15 @@ func (m *Manager) CheckBackups(
 	m.CheckBackupsWithInventory(rollups, guestsByKey, guestsByVMID, nil)
 }
 
+// EvaluatesBackupAge reports whether any guest has a backup age to check,
+// from the defaults or from its own override.
+func (m *Manager) EvaluatesBackupAge() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.config.Enabled && m.config.BackupAlertsEnabled() &&
+		hasEffectiveBackupThresholds(m.config.BackupDefaults, m.config.Overrides)
+}
+
 // CheckBackupsWithInventory evaluates backup rollups with optional monitoring
 // inventory readiness for orphan detection.
 func (m *Manager) CheckBackupsWithInventory(

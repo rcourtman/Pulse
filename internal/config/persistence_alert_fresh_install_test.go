@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -82,4 +84,33 @@ func TestLoadAlertConfigKeepsStoredDockerDefaultsOff(t *testing.T) {
 	require.Equal(t, alerts.HysteresisThreshold{}, docker.CPU)
 	require.Equal(t, alerts.HysteresisThreshold{}, docker.Memory)
 	require.Equal(t, alerts.HysteresisThreshold{}, docker.Disk)
+}
+
+// A file from before activation existed belongs to an install that was already
+// sending alerts. The manager's own pending default must not silence it.
+func TestLoadAlertConfigWithoutActivationStateStaysActive(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "alerts.json"), []byte(`{"enabled":true,"guestDefaults":{"cpu":{"trigger":85,"clear":80}}}`), 0o600))
+
+	loaded, err := NewConfigPersistence(dir).LoadAlertConfig()
+	require.NoError(t, err)
+	manager := alerts.NewManagerWithDataDir(t.TempDir())
+	defer manager.Stop()
+	manager.UpdateConfig(*loaded)
+	require.Equal(t, alerts.ActivationActive, manager.GetConfig().ActivationState)
+}
+
+func TestLoadAlertConfigKeepsChosenGuestIOThresholds(t *testing.T) {
+	t.Parallel()
+	persistence := NewConfigPersistence(t.TempDir())
+	chosen := alerts.DefaultAlertConfig()
+	chosen.GuestDefaults.DiskRead = &alerts.HysteresisThreshold{Trigger: 150, Clear: 120}
+	chosen.GuestDefaults.NetworkOut = &alerts.HysteresisThreshold{Trigger: 200, Clear: 160}
+	require.NoError(t, persistence.SaveAlertConfig(chosen))
+
+	loaded, err := persistence.LoadAlertConfig()
+	require.NoError(t, err)
+	require.Equal(t, 150.0, loaded.GuestDefaults.DiskRead.Trigger)
+	require.Equal(t, 200.0, loaded.GuestDefaults.NetworkOut.Trigger)
 }

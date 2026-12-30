@@ -817,11 +817,7 @@ func (m *Manager) checkPMGQuarantineBacklog(pmg models.PMGInstance, defaults PMG
 			validSnapshots = append(validSnapshots, snap)
 		}
 	}
-	// Limit to max 48 samples to prevent unbounded growth
-	const maxQuarantineSnapshots = 48
-	if len(validSnapshots) > maxQuarantineSnapshots {
-		validSnapshots = validSnapshots[len(validSnapshots)-maxQuarantineSnapshots:]
-	}
+	validSnapshots = thinPMGQuarantineSnapshots(validSnapshots)
 	m.pmgQuarantineHistory[pmg.ID] = validSnapshots
 	m.mu.Unlock()
 
@@ -1185,4 +1181,23 @@ func (m *Manager) checkAnomalyMetric(pmg models.PMGInstance, historicalSamples [
 			Str("level", string(level)).
 			Msg("PMG anomaly alert triggered")
 	}
+}
+
+// pmgQuarantineSnapshotSpacing keeps the three-hour history small however often
+// a gateway is polled. Capping the number of readings instead kept only the
+// newest 47 minutes at the default interval, so growth over two hours was never
+// measured.
+const pmgQuarantineSnapshotSpacing = 4 * time.Minute
+
+// thinPMGQuarantineSnapshots drops readings that follow the last kept one too
+// closely. The newest reading always stays.
+func thinPMGQuarantineSnapshots(snapshots []pmgQuarantineSnapshot) []pmgQuarantineSnapshot {
+	kept := snapshots[:0]
+	for i, snap := range snapshots {
+		if i == len(snapshots)-1 || len(kept) == 0 ||
+			snap.Timestamp.Sub(kept[len(kept)-1].Timestamp) >= pmgQuarantineSnapshotSpacing {
+			kept = append(kept, snap)
+		}
+	}
+	return kept
 }
