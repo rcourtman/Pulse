@@ -42,6 +42,7 @@ import {
   formatAgentVersionDisplay,
   hostAgentVersion,
 } from '@/features/platformPage/agentVersion';
+import { getPlatformColumnAlign } from '@/features/platformPage/columnAlignment';
 import {
   PlatformResourceDetailToggleButton,
   PlatformResourceDetailTableRow,
@@ -70,6 +71,7 @@ import {
   withPlatformStatusCounts,
 } from '@/features/platformPage/sharedPlatformPage';
 import { PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS } from '@/features/storageBackups/diskTemperaturePresentation';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useColumnVisibility } from '@/hooks/useColumnVisibility';
 import type { Disk } from '@/types/api';
 import type { Resource } from '@/types/resource';
@@ -1269,19 +1271,17 @@ const getSortIndicator = (
 const LAST_SEEN_HELP =
   'When Pulse last heard from this machine. After an outage, an agent can still be sending readings it collected earlier.';
 
-const getCompactColumnLabel = (column: AgentMachineColumn): string => {
-  switch (column.id) {
-    case 'uptime':
-      return 'Up';
-    case 'lastSeen':
-      return 'Seen';
-    default:
-      return column.label;
-  }
+const getColumnLabels = ({ id, label }: AgentMachineColumn, compact: boolean) => {
+  const abbreviation = id === 'uptime' ? 'Up' : id === 'memory' && compact ? 'Mem' : undefined;
+  return {
+    visible: abbreviation ?? (id === 'lastSeen' ? 'Seen' : label),
+    sort: abbreviation ? `Sort by ${abbreviation} (${label})` : `Sort by ${label}`,
+  };
 };
 
 const AgentMachineSortableHead: Component<{
   column: AgentMachineColumn;
+  compact: boolean;
   activeSort: AgentMachineSortKey;
   direction: 'asc' | 'desc';
   onSort: (key: AgentMachineSortKey) => void;
@@ -1289,10 +1289,22 @@ const AgentMachineSortableHead: Component<{
   const sortIndicator = () =>
     getSortIndicator(props.activeSort, props.direction, props.column.sortKey);
   const kind = (): NonNullable<AgentMachineColumn['kind']> => props.column.kind ?? 'text';
+  const align = () => getPlatformColumnAlign(kind());
+  const labels = createMemo(() => getColumnLabels(props.column, props.compact));
+  // Enter and Space on the native button bubble here once, just like a tap on the cell.
+  const handleClick = () => {
+    if (props.column.sortKey) props.onSort(props.column.sortKey);
+  };
 
   return (
     <TableHead
-      class={`${getPlatformTableHeadClassForKind(kind())} ${machineColumnWidthClass(props.column.id)}`}
+      scope="col"
+      class={`${getPlatformTableHeadClassForKind(kind())} ${machineColumnWidthClass(props.column.id)} ${
+        props.column.sortKey
+          ? 'cursor-pointer select-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-blue-500'
+          : ''
+      }`}
+      onClick={handleClick}
       aria-sort={
         props.column.sortKey && props.activeSort === props.column.sortKey
           ? props.direction === 'asc'
@@ -1309,28 +1321,18 @@ const AgentMachineSortableHead: Component<{
           </span>
         }
       >
-        {(sortKey) => (
-          <button
-            type="button"
-            class="-my-3 inline-flex min-h-11 max-w-full items-center gap-1 truncate py-3 uppercase tracking-wider hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 sm:my-0 sm:min-h-0 sm:py-0"
-            onClick={() => props.onSort(sortKey())}
-            aria-label={`Sort by ${props.column.label}`}
-            title={props.column.id === 'lastSeen' ? LAST_SEEN_HELP : undefined}
-          >
-            <span class="truncate">
-              <Show
-                when={props.column.id === 'memory'}
-                fallback={getCompactColumnLabel(props.column)}
-              >
-                <span class="md:hidden">Mem</span>
-                <span class="hidden md:inline">Memory</span>
-              </Show>
-            </span>
-            <span class="w-2 shrink-0 text-[9px]" aria-hidden="true">
-              {sortIndicator()}
-            </span>
-          </button>
-        )}
+        <button
+          type="button"
+          class="-my-3 inline-flex min-h-11 max-w-full items-center w-full gap-1 truncate py-3 uppercase tracking-wider hover:text-base-content focus:outline-hidden sm:my-0 sm:min-h-6 sm:py-0"
+          classList={{ 'justify-center': align() === 'center', 'justify-end': align() === 'right' }}
+          aria-label={labels().sort}
+          title={props.column.id === 'lastSeen' ? LAST_SEEN_HELP : undefined}
+        >
+          <span class="pointer-events-none truncate">{labels().visible}</span>
+          <span class="pointer-events-none w-2 shrink-0 text-[9px]" aria-hidden="true">
+            {sortIndicator()}
+          </span>
+        </button>
       </Show>
     </TableHead>
   );
@@ -1354,6 +1356,7 @@ export const AgentsMachinesTable: Component<{
   // A machine that stops reporting keeps the same last-seen time, which is
   // exactly when its age must keep moving, so row ages read the shared clock.
   const now = useRelativeTimeNow();
+  const { isMobile } = useBreakpoint();
   const [locallyRemovedResourceIds, setLocallyRemovedResourceIds] = createSignal<
     Record<string, boolean>
   >({});
@@ -1721,6 +1724,7 @@ export const AgentsMachinesTable: Component<{
                   {(column) => (
                     <AgentMachineSortableHead
                       column={column}
+                      compact={isMobile()}
                       activeSort={sortKey()}
                       direction={sortDirection()}
                       onSort={handleSort}

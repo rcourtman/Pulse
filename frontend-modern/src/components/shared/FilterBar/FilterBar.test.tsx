@@ -164,8 +164,77 @@ describe('FilterBar', () => {
       />
     ));
 
-    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+    const toggle = screen.getByRole('button', { name: /^Filters/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getAllByRole('button', { name: 'Clear filters' })).toHaveLength(1);
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['visible', true],
+    ['hidden', true],
+    ['absent', true],
+    ['hidden', false],
+    ['absent', false],
+  ] as const)(
+    'recovers keyboard focus after clear when search is %s and mobile is %s',
+    async (state, mobile) => {
+      const [query, setQuery] = createSignal('atlas');
+      render(() => (
+        <FilterBar
+          search={{ ...search, value: query, setValue: setQuery }}
+          filters={[inlineTypeFilter()]}
+          isMobile={() => mobile}
+        />
+      ));
+      const toggle = screen.queryByRole('button', { name: /^Filters/ });
+      if (toggle) fireEvent.click(toggle);
+      const input = screen.getByRole('textbox');
+      if (state === 'hidden') input.hidden = true;
+      if (state === 'absent') input.remove();
+      const clear = screen.getByRole('button', { name: 'Clear filters' });
+      clear.focus();
+      await fireEvent.click(clear, { detail: 0 });
+      expect(query()).toBe('');
+      expect(clear).not.toBeInTheDocument();
+      const fallback = toggle ?? screen.getByRole('button', { name: 'All' });
+      expect(state === 'visible' ? input : fallback).toHaveFocus();
+    },
+  );
+
+  it('does not open search on a tap or steal focus chosen by the consumer', async () => {
+    const [query, setQuery] = createSignal('atlas');
+    const onClearAll = vi.fn(() => setQuery(''));
+    render(() => (
+      <>
+        <button type="button">Results</button>
+        <FilterBar
+          search={{ ...search, value: query, setValue: setQuery }}
+          filters={[]}
+          isMobile={() => false}
+          onClearAll={onClearAll}
+        />
+      </>
+    ));
+    const input = screen.getByRole('textbox');
+    const clear = () => screen.getByRole('button', { name: 'Clear filters' });
+    clear().focus();
+    await fireEvent.click(clear(), { detail: 1 });
+    expect(input).not.toHaveFocus();
+    const results = screen.getByRole('button', { name: 'Results' });
+    setQuery('atlas');
+    onClearAll.mockImplementationOnce(() => {
+      results.focus();
+      return setQuery('');
+    });
+    clear().focus();
+    await fireEvent.click(clear(), { detail: 0 });
+    expect(results).toHaveFocus();
+    expect(onClearAll).toHaveBeenCalledTimes(2);
   });
 
   it('keeps clear filters and View together in the mobile action rail', () => {

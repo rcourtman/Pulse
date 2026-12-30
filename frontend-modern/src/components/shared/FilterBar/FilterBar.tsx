@@ -25,13 +25,8 @@ import {
   type FilterSearchTerm,
 } from './filterCatalog';
 
-const FilterBarClearAllButton: Component<{ onClick: () => void }> = (props) => (
-  <FilterActionButton
-    onClick={props.onClick}
-    aria-label="Clear filters"
-    title="Clear filters"
-    class="text-blue-600 dark:text-blue-400"
-  >
+const FilterBarClearAllButton: Component<{ onClick: (event: MouseEvent) => void }> = (props) => (
+  <FilterActionButton onClick={props.onClick} aria-label="Clear filters" title="Clear filters">
     <RotateCcwIcon class="h-3 w-3" />
     Clear filters
   </FilterActionButton>
@@ -87,6 +82,9 @@ const FilterBarToolbar: Component<FilterBarProps> = (props) => {
   const [searchDraft, setSearchDraft] = createSignal('');
   const [searchTerms, setSearchTerms] = createSignal<FilterSearchTerm[]>([]);
   const viewOptionsDisclosure = createViewOptionsDisclosureState();
+  let toolbar!: HTMLDivElement;
+  let searchInput: HTMLInputElement | undefined;
+  let filterToggle: HTMLButtonElement | undefined;
   let lastAppliedSearch: string | undefined;
 
   const inlineFilters = createMemo<FilterDef[]>(() =>
@@ -167,16 +165,30 @@ const FilterBarToolbar: Component<FilterBarProps> = (props) => {
     if (externalSearch || suggestions.length > 0) lastAppliedSearch = externalSearch;
   });
 
-  const clearAll = () => {
+  const focusAfterClear = () => {
+    if (document.activeElement !== document.body) return;
+    if (searchInput?.isConnected && !searchInput.closest('[hidden], [inert]')) {
+      searchInput.focus();
+    }
+    if (document.activeElement !== document.body) return;
+    const fallback = filterToggle?.isConnected
+      ? filterToggle
+      : toolbar.querySelector<HTMLElement>('button[aria-pressed="true"]:enabled, select:enabled');
+    fallback?.focus();
+  };
+  const clearAll = (event: MouseEvent) => {
+    const restoreFocus = event.detail === 0 && document.activeElement === event.currentTarget;
     setSearchTerms([]);
     setSearchDraft('');
     lastAppliedSearch = '';
     if (props.onClearAll) {
       props.onClearAll();
-      return;
+    } else {
+      for (const filter of props.filters) clearFilter(filter);
+      props.search.setValue('');
     }
-    for (const filter of props.filters) clearFilter(filter);
-    props.search.setValue('');
+    // Clear disappears. Recover lost keyboard focus without opening a touch keyboard.
+    if (restoreFocus) queueMicrotask(focusAfterClear);
   };
 
   const hasClearableState = () => {
@@ -235,10 +247,11 @@ const FilterBarToolbar: Component<FilterBarProps> = (props) => {
       role={props.role as JSX.AriaAttributes['role']}
       aria-label={props.ariaLabel}
     >
-      <div class="flex flex-col gap-2">
+      <div ref={toolbar} class="flex flex-col gap-2">
         <div class="flex w-full items-center gap-2">
           <div class="min-w-0 flex-1">
             <SearchInput
+              inputRef={(el) => (searchInput = el)}
               value={searchDraft}
               onChange={(value) => {
                 setSearchDraft(value);
@@ -259,10 +272,16 @@ const FilterBarToolbar: Component<FilterBarProps> = (props) => {
           </div>
           {props.searchTrailing}
           <Show when={props.isMobile()}>
-            <FilterMobileToggleButton onClick={toggleMobileExpanded} count={activeCount()} />
+            <FilterMobileToggleButton
+              ref={filterToggle}
+              aria-expanded={mobileExpanded()}
+              onClick={toggleMobileExpanded}
+              count={activeCount()}
+            />
           </Show>
           <Show when={foldsOnDesktop()}>
             <FilterMobileToggleButton
+              ref={filterToggle}
               aria-expanded={unfolded()}
               onClick={() => {
                 if (unfolded()) viewOptionsDisclosure.close();
