@@ -478,7 +478,7 @@ func TestClearAlertWithResolutionAndClearActiveAlertsConcurrency(t *testing.T) {
 		<-start
 		for i := 0; i < 100; i++ {
 			id := canonicalPoweredStateStateID(fmt.Sprintf("pve1:node1:%d", 700+i%10))
-			_, _ = m.GetResolvedAlert(id)
+			_ = m.GetResolvedAlert(id)
 			_ = m.GetRecentlyResolved()
 		}
 	}()
