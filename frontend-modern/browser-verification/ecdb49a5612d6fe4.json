@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "fa9d7f0a1826b522c384eb301a86a04eb3d2c1e1",
+  "verified_at": "2026-12-30T14:38:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "3686c33f4422bf4bde4a28c0ec664cd505f6e876e581f1dc1baf0e14c4a097d7"
+  },
+  "routes": [
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Populated AgentsMachinesTable on /standalone/machines comparing main 3eefd410a5dd (before) vs merged fa9d7f0a1826 (after) at 1280x900 and 390x844: workstation-1 vertical disk micro-bars align per mount (/boot 74% with 70/65 agent-disk override green -> red, /mnt/nvme 90% with NVMe diskFillByType 92/87 red -> amber, /mnt/archive 96% with disabled override red -> green) while db-node-2 remains normal and #7904 compact headings render Memory on desktop and Mem on 390x844.",
+    "Search miss empty state on /standalone/machines comparing before vs after at 1280x900 and 390x844: preserves #7893 platform ownership guidance ('Try a hostname or IP address. For hosts and VMs linked to Proxmox, TrueNAS, or another platform, check that platform’s page even if Pulse Agent is installed.') and Reset filters action.",
+    "Status filter empty state ('Offline' selected with 2 online machines) on /standalone/machines at 1280x900 and 390x844: preserves #7893 status-change guidance ('Change the status filter to see matching machines.')."
+  ],
+  "interactions": [
+    "Verified #7904 compact sort headers (Sort by Memory on 1280x900, Sort by Mem (Memory) on 390x844): clicked the th header cell to sort descending (db-node-2 first, aria-sort=descending) and clicked the sort button to toggle ascending (workstation-1 first, aria-sort=ascending), then restored Machine sort.",
+    "Opened and dismissed the machines-search-help popover via button click and Escape at 1280x900 and 390x844, confirming #7893 search tips intro copy.",
+    "Entered unmatched search query 'pve-node-1', verified platform guidance empty state, clicked Reset filters to restore both machines, then selected Offline status filter (directly on desktop and via Filters disclosure on 390x844), verified status-conflict empty state, and clicked Reset filters back to All with zero page errors, zero console errors, and zero horizontal overflow (1280/1280, 390/390)."
+  ]
+}
