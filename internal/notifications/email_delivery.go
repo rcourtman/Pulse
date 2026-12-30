@@ -36,7 +36,6 @@ func (n *NotificationManager) sendAlertEmail(job notificationDeliveryJob) error 
 	if job.EmailConfig == nil {
 		return FailfWithClass(NotificationFailureConfiguration, "missing email config")
 	}
-	job.Alerts = compactAlerts(job.Alerts)
 	if len(job.Alerts) == 0 {
 		return FailfWithClass(NotificationFailureConfiguration, "no alerts to send")
 	}
@@ -48,6 +47,7 @@ func (n *NotificationManager) sendAlertEmail(job notificationDeliveryJob) error 
 		if subject == "" && textBody == "" {
 			return FailfWithClass(NotificationFailureConfiguration, "failed to build resolved email content")
 		}
+		job.Alerts = compactAlerts(job.Alerts)
 		if branding.FooterNote != "" {
 			if !strings.HasSuffix(textBody, "\n") {
 				textBody += "\n"
@@ -58,6 +58,10 @@ func (n *NotificationManager) sendAlertEmail(job notificationDeliveryJob) error 
 		}
 		subject = resolvedEmailSubjectWithBranding(job.Alerts, branding)
 	} else {
+		job.Alerts = compactAlerts(job.Alerts)
+		if len(job.Alerts) == 0 {
+			return FailfWithClass(NotificationFailureConfiguration, "no alerts to send")
+		}
 		subject, htmlBody, textBody = EmailTemplateWithBranding(job.Alerts, len(job.Alerts) == 1, publicURL, branding)
 	}
 	return deliveredToSomeRecipients(n.sendHTMLEmailForJob(job, subject, htmlBody, textBody))

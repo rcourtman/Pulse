@@ -545,14 +545,21 @@ func (n webhookDelivery) sendResolvedWebhook(webhook WebhookConfig, alertList []
 	if resolvedAt.IsZero() {
 		resolvedAt = time.Now()
 	}
-	alertList = compactAlerts(alertList)
-	if len(alertList) == 0 {
-		return FailfWithClass(NotificationFailureConfiguration, "all alerts in resolved list are nil")
-	}
 	if !firstAlertNamesIncident(webhook) {
 		alertList = worstFirst(alertList)
 	}
-	alert := alertList[0]
+
+	// Use the first non-nil alert for template data (most common case is single-alert recovery)
+	var alert *alerts.Alert
+	for _, a := range alertList {
+		if a != nil {
+			alert = a
+			break
+		}
+	}
+	if alert == nil {
+		return FailfWithClass(NotificationFailureConfiguration, "all alerts in resolved list are nil")
+	}
 
 	// Prepare template data using the same pipeline as the firing path
 	customFields := convertWebhookCustomFields(webhook.CustomFields)
@@ -678,9 +685,6 @@ func (n webhookDelivery) sendResolvedWebhookNtfy(webhook WebhookConfig, alertLis
 	tags := "white_check_mark,pulse,resolved"
 	if resolvedAlertsIncludeNotRecovered(alertList) {
 		tags = "arrow_right,pulse,resolved"
-	}
-	if compacted := compactAlerts(alertList); len(compacted) > 0 {
-		alertList = compacted
 	}
 	if len(alertList) == 1 && alertList[0] != nil {
 		a := alertList[0]
