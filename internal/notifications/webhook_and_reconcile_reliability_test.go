@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -283,9 +282,13 @@ func TestReconcileDeliveryDestinationsClearsInMemoryReceipts(t *testing.T) {
 
 	nm := NewNotificationManager("https://pulse.example.test")
 	defer nm.Stop()
-	if err := nm.InitQueue(filepath.Join(t.TempDir(), "queue.db")); err != nil {
-		t.Fatalf("InitQueue: %v", err)
+	q, err := NewNotificationQueue(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewNotificationQueue: %v", err)
 	}
+	nm.mu.Lock()
+	nm.queue = q
+	nm.mu.Unlock()
 
 	hook := WebhookConfig{
 		ID:      "hook-retired",
@@ -297,19 +300,29 @@ func TestReconcileDeliveryDestinationsClearsInMemoryReceipts(t *testing.T) {
 	job := notificationDeliveryJob{Type: "webhook", WebhookConfig: &hook}
 	destKey := notificationDeliveryDestinationKey(job)
 	fp := notificationDeliveryConfigurationFingerprint(job)
-	if _, err := nm.queue.activateDeliveryDestination(destKey, fp); err != nil {
+	epoch, err := nm.queue.activateDeliveryDestination(destKey, fp)
+	if err != nil {
 		t.Fatalf("activateDeliveryDestination: %v", err)
 	}
 
 	alert := &alerts.Alert{ID: "alert-1", Level: alerts.AlertLevelCritical, StartTime: time.Now().UTC().Truncate(time.Second)}
 	receiptKey := notificationDeliveryReceiptKey(alert, destKey)
 	nm.mu.Lock()
+	if nm.deliveryCooldown == nil {
+		nm.deliveryCooldown = make(map[string]notificationRecord)
+	}
+	if nm.deliveryReceipts == nil {
+		nm.deliveryReceipts = make(map[string]struct{})
+	}
+	if nm.deliveryReceiptLevels == nil {
+		nm.deliveryReceiptLevels = make(map[string]alerts.AlertLevel)
+	}
 	nm.deliveryCooldown[receiptKey] = notificationRecord{lastSent: time.Now(), alertStart: alert.StartTime, level: alert.Level}
-	nm.deliveryReceipts[receiptKey] = time.Now()
+	nm.deliveryReceipts[receiptKey] = struct{}{}
 	nm.deliveryReceiptLevels[receiptKey] = alert.Level
-	nm.noteUnsavedReceiptLocked(destKey, alert)
 	nm.webhooks = nil
 	nm.mu.Unlock()
+	nm.keepUnsavedReceipt(alert, destKey, epoch, time.Now())
 
 	if err := nm.reconcileDeliveryDestinations(); err != nil {
 		t.Fatalf("reconcileDeliveryDestinations: %v", err)
@@ -331,11 +344,11 @@ func TestReconcileDeliveryDestinationsClearsInMemoryReceipts(t *testing.T) {
 func TestDestinationWorkerStopsImmediatelyWhenPausedMidBatch(t *testing.T) {
 	t.Parallel()
 
-	q, err := NewNotificationQueue(filepath.Join(t.TempDir(), "queue.db"))
+	q, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewNotificationQueue: %v", err)
 	}
-	defer q.Close()
+	defer q.Stop()
 
 	var processed atomic.Int32
 	q.SetProcessor(func(notif *QueuedNotification) error {
