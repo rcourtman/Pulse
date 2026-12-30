@@ -534,23 +534,20 @@ test.describe("Diagnostics safe collection and local exports", () => {
     await expect(
       page.getByRole("button", { name: "Full (private)", exact: true }),
     ).toHaveCount(0);
-    // Both the toolbar and empty-state run actions need the same warning.
-    const actions = page.getByRole("button", {
+    const run = page.getByRole("button", {
       name: "Run Diagnostics",
       exact: true,
     });
-    await expect(actions).toHaveCount(2);
-    for (const button of await actions.all()) {
-      expect(await describedBy(button)).toMatch(
-        /Do not run it during a backup, freeze\/thaw/,
-      );
-    }
+    await expect(run).toHaveCount(1);
+    expect(await describedBy(run)).toMatch(
+      /Do not run it during a backup, freeze\/thaw/,
+    );
     await expect(
       page.getByRole("link", { name: "Safe diagnostics and sharing" }),
     ).toHaveAttribute("href", /#collect-diagnostics-safely$/);
-    await actions.first().focus();
-    await expect(actions.first()).toBeFocused();
-    await actions.first().press("Enter");
+    await run.focus();
+    await expect(run).toBeFocused();
+    await run.press("Enter");
     await expect(
       page.getByText("Metrics Store", { exact: false }).first(),
     ).toBeVisible();
@@ -587,7 +584,6 @@ test.describe("Diagnostics safe collection and local exports", () => {
     await openDiagnostics(page);
     await page
       .getByRole("button", { name: "Run Diagnostics", exact: true })
-      .first()
       .click();
     await expect(
       page.getByText("Metrics Store", { exact: false }).first(),
@@ -722,9 +718,10 @@ test.describe("Diagnostics safe collection and local exports", () => {
       });
     });
     await openDiagnostics(page);
-    const run = page
-      .getByRole("button", { name: "Run Diagnostics", exact: true })
-      .first();
+    const run = page.getByRole("button", {
+      name: "Run Diagnostics",
+      exact: true,
+    });
     await run.click();
     const full = page.getByRole("button", {
       name: "Full (private)",

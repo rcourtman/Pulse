@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, render, screen } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DiagnosticsResultsPanel } from '@/components/Settings/DiagnosticsResultsPanel';
@@ -39,13 +39,7 @@ describe('DiagnosticsResultsPanel', () => {
       <Router>
         <Route
           path="/"
-          component={() => (
-            <DiagnosticsResultsPanel
-              diagnosticsData={diagnosticsData}
-              loading={false}
-              onRunDiagnostics={() => {}}
-            />
-          )}
+          component={() => <DiagnosticsResultsPanel diagnosticsData={diagnosticsData} />}
         />
       </Router>
     ));
@@ -56,24 +50,11 @@ describe('DiagnosticsResultsPanel', () => {
     expect(lastScan()).toHaveTextContent('2h ago');
   });
 
-  it('keeps the empty-state action linked to its live-check safety explanation', () => {
-    const run = vi.fn();
-    render(() => (
-      <>
-        <p id="run-safety">Do not run during a backup or freeze/thaw.</p>
-        <DiagnosticsResultsPanel
-          diagnosticsData={null}
-          loading={false}
-          onRunDiagnostics={run}
-          runDescriptionId="run-safety"
-        />
-      </>
-    ));
-    const action = screen.getByRole('button', { name: 'Run Diagnostics' });
-    expect(action).toHaveAccessibleDescription('Do not run during a backup or freeze/thaw.');
-    expect(run).not.toHaveBeenCalled();
-    fireEvent.click(action);
-    expect(run).toHaveBeenCalledOnce();
+  it('leaves the safety-linked Run action to the panel header', () => {
+    render(() => <DiagnosticsResultsPanel diagnosticsData={null} />);
+    expect(screen.getByText('No results yet')).toBeInTheDocument();
+    expect(screen.getByText('Run diagnostics when live checks are safe.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run Diagnostics' })).not.toBeInTheDocument();
   });
 
   it('distinguishes live heap, retained runtime memory, and process RSS', () => {
@@ -104,13 +85,7 @@ describe('DiagnosticsResultsPanel', () => {
       <Router>
         <Route
           path="/"
-          component={() => (
-            <DiagnosticsResultsPanel
-              diagnosticsData={diagnosticsData}
-              loading={false}
-              onRunDiagnostics={() => {}}
-            />
-          )}
+          component={() => <DiagnosticsResultsPanel diagnosticsData={diagnosticsData} />}
         />
       </Router>
     ));
@@ -157,13 +132,7 @@ describe('DiagnosticsResultsPanel', () => {
       <Router>
         <Route
           path="/"
-          component={() => (
-            <DiagnosticsResultsPanel
-              diagnosticsData={diagnosticsData}
-              loading={false}
-              onRunDiagnostics={() => {}}
-            />
-          )}
+          component={() => <DiagnosticsResultsPanel diagnosticsData={diagnosticsData} />}
         />
       </Router>
     ));
@@ -197,13 +166,7 @@ describe('DiagnosticsResultsPanel', () => {
       <Router>
         <Route
           path="/"
-          component={() => (
-            <DiagnosticsResultsPanel
-              diagnosticsData={diagnosticsData}
-              loading={false}
-              onRunDiagnostics={() => {}}
-            />
-          )}
+          component={() => <DiagnosticsResultsPanel diagnosticsData={diagnosticsData} />}
         />
       </Router>
     ));
@@ -372,13 +335,7 @@ describe('DiagnosticsResultsPanel', () => {
       <Router>
         <Route
           path="/"
-          component={() => (
-            <DiagnosticsResultsPanel
-              diagnosticsData={diagnosticsData}
-              loading={false}
-              onRunDiagnostics={() => {}}
-            />
-          )}
+          component={() => <DiagnosticsResultsPanel diagnosticsData={diagnosticsData} />}
         />
       </Router>
     ));
@@ -437,13 +394,7 @@ describe('DiagnosticsResultsPanel', () => {
       <Router>
         <Route
           path="/"
-          component={() => (
-            <DiagnosticsResultsPanel
-              diagnosticsData={diagnosticsData}
-              loading={false}
-              onRunDiagnostics={() => {}}
-            />
-          )}
+          component={() => <DiagnosticsResultsPanel diagnosticsData={diagnosticsData} />}
         />
       </Router>
     ));
@@ -485,13 +436,7 @@ describe('DiagnosticsResultsPanel', () => {
       <Router>
         <Route
           path="/"
-          component={() => (
-            <DiagnosticsResultsPanel
-              diagnosticsData={diagnosticsData}
-              loading={false}
-              onRunDiagnostics={() => {}}
-            />
-          )}
+          component={() => <DiagnosticsResultsPanel diagnosticsData={diagnosticsData} />}
         />
       </Router>
     ));

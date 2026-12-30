@@ -153,7 +153,7 @@ describe('useDiagnosticsPanelState', () => {
       expectedOrgID: 'diagnostics-a',
       retry: false,
     });
-    expect(result.notice()).toBe('Diagnostics completed');
+    expect(result.notice()).toBe('Diagnostics completed with 1 error');
     expect(result.diagnosticsData()).not.toHaveProperty('commercialFunnel');
     expect(result.diagnosticsData()).not.toHaveProperty('infrastructureOnboarding');
 
@@ -347,7 +347,7 @@ describe('useDiagnosticsPanelState', () => {
     expect(result.loading()).toBe(true);
     fresh.resolve(createDiagnosticsData());
     await newRequest;
-    expect(result.notice()).toBe(DIAGNOSTICS_PANEL_COPY.runSuccess);
+    expect(result.notice()).toBe('Diagnostics completed with 1 error');
   });
 
   it.each(['resolve', 'reject'] as const)(

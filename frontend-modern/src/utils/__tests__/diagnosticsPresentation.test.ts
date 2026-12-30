@@ -3,9 +3,16 @@ import {
   DIAGNOSTICS_EMPTY_PBS_MESSAGE,
   DIAGNOSTICS_EMPTY_STATE_COPY,
   DIAGNOSTICS_PANEL_COPY,
+  formatDiagnosticsRunNotice,
 } from '@/utils/diagnosticsPresentation';
 
 describe('diagnosticsPresentation', () => {
+  it('counts only reported errors without claiming that monitoring recovered', () => {
+    expect(formatDiagnosticsRunNotice(0)).toBe('Diagnostics completed');
+    expect(formatDiagnosticsRunNotice(1)).toBe('Diagnostics completed with 1 error');
+    expect(formatDiagnosticsRunNotice(12)).toBe('Diagnostics completed with 12 errors');
+  });
+
   it('exports canonical diagnostics panel framing copy', () => {
     expect(DIAGNOSTICS_PANEL_COPY).toMatchObject({
       title: 'System Diagnostics',
@@ -31,9 +38,8 @@ describe('diagnosticsPresentation', () => {
 
   it('exports canonical diagnostics empty-state copy', () => {
     expect(DIAGNOSTICS_EMPTY_STATE_COPY).toEqual({
-      title: 'No diagnostics data available',
-      description: 'Results appear here after you run diagnostics.',
-      actionLabel: 'Run Diagnostics',
+      title: 'No results yet',
+      description: 'Run diagnostics when live checks are safe.',
     });
     expect(DIAGNOSTICS_EMPTY_PBS_MESSAGE).toBe('No Proxmox Backup Server instances configured.');
   });

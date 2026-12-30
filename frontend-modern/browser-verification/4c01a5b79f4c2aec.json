@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "6187b331758ed8571c889333df40293037f60bef",
+  "verified_at": "2026-12-30T15:56:24Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/DiagnosticsPanel.tsx",
+    "frontend-modern/src/components/Settings/DiagnosticsResultsPanel.tsx",
+    "frontend-modern/src/components/Settings/useDiagnosticsPanelState.ts",
+    "frontend-modern/src/utils/diagnosticsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/DiagnosticsPanel.tsx": "04d3e9d90680bca6d46906ab4334a247fc86588a95f9b0a9922d55fe1d4f1802",
+    "frontend-modern/src/components/Settings/DiagnosticsResultsPanel.tsx": "3b41db963455c10d06a4f6fe4985c9915cb615fd298f06518d19443649fa22c1",
+    "frontend-modern/src/components/Settings/useDiagnosticsPanelState.ts": "11b9a110fed1d4744f8cda210877b4885ac254e80aa4f0104661846b651f5020",
+    "frontend-modern/src/utils/diagnosticsPresentation.ts": "2230ba79dea3eb63bdb109ce04a8949f1f05517f1d3d520bed687e1d8dbe6663"
+  },
+  "routes": [
+    "/settings/support/diagnostics",
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Local Chromium against Vite with synthetic readers and responses only. Desktop and tablet in light mode, phone in dark mode with touch.",
+    "Idle with one safety-linked Run, in progress, first request failure, failed refresh with old data cleared, incomplete response, missing errors array, retry and completion.",
+    "Empty inventory, zero reported errors, one error, three errors and sixteen errors including a long unbroken string. Offline nodes and inconsistent PBS monitor and live results remain distinct.",
+    "Runtime, discovery, healthy, buffering and unavailable metrics history, token status, container agent attention, alert configuration and runtime service details.",
+    "Reader denied access redirected to Infrastructure with no diagnostics request. A different reader started empty on reload. A failed local download preserved the report."
+  ],
+  "interactions": [
+    "Inspected screenshots and accessibility trees. Activated Run by keyboard, click and touch. Checked busy and completed status, visible failures, retry, request counts and the first original error with its guidance before the detail cards.",
+    "Tabbed through Run, both help controls, the safe collection guide, downloads and the named error list. Opened help, checked focus, closed with Escape, Close help or outside interaction and verified return focus for Escape and Close help.",
+    "Checked ArrowDown, ArrowUp, Home, End, the wheel and touch scrolling on a long list. Reached the last message, checked wrapping and horizontal fit, tabbed out to Agent Doctor, used Shift+Tab to return and reran to clear the list.",
+    "Exercised the two diagnostics integration specs with a synthetic session. Compared full private, sanitised and repeat full JSON downloads. Checked no new diagnostics read during export, no upload or write, fresh data after retry and no promotion."
+  ]
+}

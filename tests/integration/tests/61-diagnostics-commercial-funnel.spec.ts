@@ -209,11 +209,12 @@ test("keeps internal commercial-funnel analytics out of the diagnostics page", a
   // support group.
   await page.goto("/settings/support/diagnostics", { waitUntil: "domcontentloaded" });
 
-  const runDiagnosticsButton = page
-    .locator("button")
-    .filter({ hasText: /^Run Diagnostics$/ })
-    .first();
+  const runDiagnosticsButton = page.getByRole("button", {
+    name: "Run Diagnostics",
+    exact: true,
+  });
 
+  await expect(runDiagnosticsButton).toHaveCount(1, { timeout: 30_000 });
   await expect(runDiagnosticsButton).toBeVisible({ timeout: 30_000 });
   await runDiagnosticsButton.click();
 
