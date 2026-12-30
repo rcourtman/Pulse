@@ -3696,7 +3696,8 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    sets `PULSE_RELEASE_PLATFORM_ONLY_PRO_ARCHIVES=true` and gives its image build a
    complete archive of the same agents. Without that setting they stay complete.
    A Pro server without GitHub access adds other agents from the public complete
-   archive, never by installing it. The v6.13.0 notes and `UNIFIED_AGENT.md` say so.
+   archive, never by installing it. The v6.13.0 notes and `UNIFIED_AGENT.md`
+   say so. The notes link to the guide of a published version, not to main.
    Container qualification must consume the verified immutable candidate
    archives through `scripts/prepare-release-container-context.sh`, assemble
    the prebuilt runtime, agent, and provider control-plane targets without

@@ -185,7 +185,7 @@ If a script has changed single thresholds before, open **Alerts → Thresholds**
 This applies to Pulse Pro on Linux and in Proxmox containers. Docker images still include every agent.
 
 - **The Pulse Pro download is about a fifth of its earlier size.** It now carries only the agent for the server's own platform, as the Community download has since v6.12.0. An update started inside Pulse should now finish in a container with about 1 GB of memory. Pulse gets agents for other platforms from GitHub when they are needed.
-- **Servers that can't reach GitHub need one more step.** If you monitor other platforms, update Pulse Pro as usual, then add the other agents from the complete archive `pulse-v6.13.0.tar.gz` on the public release page. Follow [these steps](https://github.com/rcourtman/Pulse/blob/main/docs/UNIFIED_AGENT.md#agents-on-a-different-platform-from-the-pulse-server), and repeat them after each server update. Do not install Pulse from that archive, because it holds the Community server.
+- **Servers that can't reach GitHub need one more step.** If you monitor other platforms, update Pulse Pro as usual, then add the other agents from the complete archive `pulse-v6.13.0.tar.gz` on the public release page. Follow [these steps](https://github.com/rcourtman/Pulse/blob/v6.12.0/docs/UNIFIED_AGENT.md#agents-on-a-different-platform-from-the-pulse-server), and repeat them after each server update. Do not install Pulse from that archive, because it holds the Community server.
 
 ### Connections and agents in v6.13.0
 

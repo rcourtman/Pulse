@@ -1312,6 +1312,7 @@ class CarriedUpgradeNotesTests(unittest.TestCase):
             self.skipTest("v6.13.0 notes have been cleared")
         notes = self.NOTES.replace("v6.12.0", "v6.13.0")
         body = render_release_body.carry_upgrade_notes(notes, unreleased, "6.13.0-beta.1")
+        self.assertIn("/blob/v6.12.0/docs/UNIFIED_AGENT.md#agents-on-a-different-platform", body)
         self.assertIn("**Servers that can't reach GitHub need one more step.**", body)
         self.assertIn("Do not install Pulse from that archive, because it holds the Community server.", body)
 
