@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "fc0feb56195f04c99f15aad730360f14fb0065ea",
+  "verified_at": "2026-12-30T01:38:31Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AI/FindingsPanel.tsx",
+    "frontend-modern/src/components/patrol/ApprovalSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AI/FindingsPanel.tsx": "9e9ae6387ea658ccea09e24384c0897b47669be0370fdcd4eea235ddc71d5b64",
+    "frontend-modern/src/components/patrol/ApprovalSection.tsx": "0f4fefa5cc1d32f3c80e8ab1482d298993f0d8421a11fcbcf0fee340014c3b7e"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol#finding-disk-lab",
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Synthetic Patrol inbox with active findings, a completed investigation and a saved note, plus quiet, loading, failed and read-only views.",
+    "Activity list and standalone review with grouped findings, resolved history, a retained open review and recorded, empty or unavailable run snapshots.",
+    "Proposed and approved actions, long and unresolved target names, missing plans, legacy records, expired and failed actions, verified and inconclusive outcomes.",
+    "Desktop, touch tablet and dark touch phone with a delayed or failed review read and an open action dialog."
+  ],
+  "interactions": [
+    "Expanded and collapsed findings by keyboard, click and tap. Checked the heading, conclusion, target, recommendation, badges, action link and accessible names in screenshots and accessibility snapshots.",
+    "Opened First look, investigation evidence and thread. Edited and cancelled note, dismissal and rule drafts, checked warnings and returned focus from the review panel.",
+    "Inspected safety, rollback and policy evidence. Tested Tab, Shift+Tab, Escape and both close buttons. Repeated activation during a held read opened one review. After failure or close, focus stayed on the trigger or the link chosen while waiting.",
+    "Switched filters and historical runs. Retried failed reads through another failure and recovery. Checked that visible rows survived, pending reads did not show an all-clear and a successful empty result did.",
+    "Checked the 393 pixel layout after a short scroll, long target wrapping, read-only controls and refreshed data without submitting any changes."
+  ]
+}
