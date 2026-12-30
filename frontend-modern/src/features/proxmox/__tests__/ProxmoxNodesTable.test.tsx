@@ -9,6 +9,7 @@ import { ProxmoxNodesTable } from '../ProxmoxNodesTable';
 
 const nodeDrawerMock = vi.hoisted(() => vi.fn());
 const activeAlertsMock = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
+const config = vi.hoisted(() => vi.fn());
 const getMetricThresholdsMock = vi.hoisted(() => vi.fn());
 const temperatureGaugeMock = vi.hoisted(() => vi.fn());
 const metricHistoryMock = vi.hoisted(() => vi.fn());
@@ -44,6 +45,7 @@ vi.mock('@/contexts/appRuntime', () => ({
 
 vi.mock('@/stores/alertsActivation', () => ({
   useAlertsActivation: () => ({
+    config,
     detectionEnabled: () => true,
     getMetricThresholds: getMetricThresholdsMock,
   }),
@@ -173,6 +175,7 @@ beforeEach(() => {
     },
   );
   nodeMetricSeriesMock.mockImplementation(() => []);
+  config.mockReturnValue(null);
   getMetricThresholdsMock.mockReturnValue({ warning: 80, critical: 85 });
   activeAlertsMock.value = {};
 });
@@ -753,6 +756,42 @@ describe('ProxmoxNodesTable', () => {
         },
       ]),
     ).toEqual(['pmx1', 'Hetzner pmx1']);
+  });
+
+  it('colours the linked memory reading against Machines and leaves the API-only row alone', () => {
+    config.mockReturnValue({
+      nodeDefaults: { memory: { trigger: 95, clear: 90 } },
+      overrides: {
+        registry: { memory: { trigger: 97, clear: 92 } },
+        'agent:machine': { memory: { trigger: 55, clear: 50 } },
+      },
+    });
+    const { container } = render(() => (
+      <ProxmoxNodesTable
+        nodes={[
+          makeNodeResource({
+            id: 'registry',
+            agent: { agentId: 'machine' },
+            memory: { current: 60, used: 60, total: 100 },
+          }),
+          makeNodeResource({
+            id: 'control',
+            name: 'second',
+            sourceType: 'api',
+            memory: { current: 60, used: 60, total: 100 },
+          }),
+        ]}
+        guests={[]}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+    expect(
+      Array.from(container.querySelectorAll('[data-stacked-memory-segment]'), (el) =>
+        el.getAttribute('fill'),
+      ),
+    ).toEqual(['rgba(239, 68, 68, 0.6)', 'rgba(34, 197, 94, 0.6)']);
   });
 
   it('passes alert-backed temperature thresholds into the node temperature gauge', () => {
