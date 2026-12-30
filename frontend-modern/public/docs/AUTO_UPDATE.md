@@ -716,7 +716,7 @@ version can still use `/tmp`.
 Community archives from v6.12.0 on, and Pulse Pro archives from v6.13.0 on,
 carry the agent for the server's own platform only, making the download much
 smaller than earlier multi-platform archives. That makes this stall much less
-likely on Community, also when an older version starts the update; if a
+likely on Community, also when an older version starts the update. If a
 low-memory container still stalls, follow the steps below.
 
 1. **Check running state first.** After stopping the stalled attempt and
