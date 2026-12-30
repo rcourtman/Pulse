@@ -1,4 +1,5 @@
 import { For, Show, createMemo, createSignal, createUniqueId, type Component } from 'solid-js';
+import CheckIcon from 'lucide-solid/icons/check';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import type { PatrolRoundReason } from '@/api/patrol';
 import { HelpIcon } from '@/components/shared/HelpIcon';
@@ -68,7 +69,7 @@ const shortResults = (check: Check): { text: string; class: string }[] => {
   }
   // What was not checked is said beside whatever else there is to say.
   if (check.unknown > 0) results.push(unseen);
-  return results.length > 0 ? results : [{ text: 'All fine', class: 'text-muted' }];
+  return results;
 };
 
 const Reason: Component<{ summary: string; ids: string[]; Name: NameComponent }> = (props) => {
@@ -204,6 +205,8 @@ export const PatrolChecksPanel: Component = () => {
 
   const CheckRow: Component<{ check: Check }> = (props) => {
     const id = () => props.check.id;
+    const results = createMemo(() => shortResults(props.check));
+    const fine = () => props.check.ok > 0 && results().length === 0;
     const found = createMemo(() => patrolCheckFound(rounds(), activePatrolFindings(), id()));
     const hasDetail = () =>
       (props.check.attention > 0 && found().length > 0) ||
@@ -212,8 +215,11 @@ export const PatrolChecksPanel: Component = () => {
     const open = () => hasDetail() && openIds().has(id());
     const label = () => (
       <>
-        <StatusDot variant={checkVariant(props.check)} />
-        <span class="min-w-0 font-medium leading-tight whitespace-normal text-base-content">
+        <StatusDot
+          variant={checkVariant(props.check)}
+          class={fine() ? '@max-2xl:invisible' : undefined}
+        />
+        <span class="min-w-0 font-medium leading-tight whitespace-normal wrap-anywhere text-base-content">
           {patrolRoundCheckLabel(id())}
         </span>
       </>
@@ -245,9 +251,18 @@ export const PatrolChecksPanel: Component = () => {
               </button>
             </Show>
           </TableCell>
-          <TableCell class="py-0 pl-2 pr-3 text-right text-xs tabular-nums @2xl:hidden">
-            <For each={shortResults(props.check)}>
-              {(result) => <span class={`block ${result.class}`}>{result.text}</span>}
+          <TableCell class="py-0 pl-1 pr-3 text-right text-xs tabular-nums @2xl:hidden">
+            <Show when={fine()}>
+              <CheckIcon
+                class="ml-auto h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+              <span class="sr-only">All fine</span>
+            </Show>
+            <For each={results()}>
+              {(result) => (
+                <span class={`block whitespace-normal ${result.class}`}>{result.text}</span>
+              )}
             </For>
           </TableCell>
           <Count value={toFix(props.check)} class={TO_FIX} />
@@ -318,8 +333,10 @@ export const PatrolChecksPanel: Component = () => {
           <TableHeader>
             <tr>
               <TableHead class="pl-3 pr-2 text-muted sm:pl-4">Check</TableHead>
-              <TableHead class="w-32 pl-2 pr-3 text-right text-muted @2xl:hidden">Result</TableHead>
-              <TableHead class="w-24 text-right text-muted @max-2xl:hidden @4xl:w-[14%]">
+              <TableHead class="w-1/3 pl-2 pr-3 text-right text-muted @xs:w-32 @2xl:hidden">
+                Result
+              </TableHead>
+              <TableHead class="w-24 pl-1 text-right text-muted @max-2xl:hidden @4xl:w-[14%]">
                 {summaryListsNeeds() ? 'To fix' : 'Needs you'}
               </TableHead>
               <Show when={summaryListsNeeds()}>
@@ -356,7 +373,9 @@ export const PatrolChecksPanel: Component = () => {
                     }}
                   >
                     <Chevron open={openIds().has(ACCEPTED)} />
-                    <span class="min-w-0 truncate text-muted">You said it's fine</span>
+                    <span class="min-w-0 leading-tight whitespace-normal text-muted">
+                      You said it's fine
+                    </span>
                   </button>
                 </TableCell>
                 <TableCell class="py-0 pl-2 pr-3 text-right text-xs tabular-nums text-muted @2xl:hidden">

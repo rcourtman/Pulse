@@ -645,6 +645,32 @@ describe('what Patrol checks', () => {
     expect(within(checkRow('running')).queryByRole('button')).toBeNull();
   });
 
+  it('keeps a spoken result for a compact checkmark and spells out every exception', async () => {
+    const running = { id: 'running', ok: 4, notes: 0, attention: 0, unknown: 0 };
+    const update = async (counts: Partial<typeof running>) => {
+      api.getPatrolRounds.mockResolvedValue(round({ checks: [{ ...running, ...counts }] }));
+      await patrolRoundsStore.refresh();
+    };
+    await show(PatrolChecksPanel, round({ checks: [{ ...running }] }));
+    const result = within(checkRow('running')).getByRole('cell', { name: 'All fine' });
+    expect(within(result).getByText('All fine')).toHaveClass('sr-only');
+    expect(result.querySelector('svg[aria-hidden="true"]')).toBeInTheDocument();
+
+    // Both a note and a small gap can still have a green status dot.
+    await update({ ok: 3, notes: 1 });
+    expect(result).toHaveAccessibleName('1 to know');
+    expect(result.querySelector('svg')).toBeNull();
+    await update({ ok: 3, unknown: 1 });
+    expect(result).toHaveAccessibleName('1 not checked');
+    expect(result.querySelector('svg')).toBeNull();
+    await update({ ok: 2, attention: 1, unknown: 1 });
+    expect(result).toHaveTextContent('1 needs you1 not checked');
+    expect(result.querySelector('svg')).toBeNull();
+    await update({});
+    expect(result).toHaveAccessibleName('All fine');
+    expect(result.querySelector('svg')).toBeInTheDocument();
+  });
+
   it('leads with what it cannot see where that is most of it', async () => {
     const blind = { id: 'security_updates', ok: 3, notes: 1, attention: 0, unknown: 60 };
     await show(PatrolChecksPanel, round({ checks: [blind] }));
@@ -911,6 +937,49 @@ describe('the Patrol page header', () => {
     build.preview = false;
     build.shown = true;
     aiAvailabilityStore.clear();
+  });
+
+  it('distinguishes unavailable checks from an empty round for a viewer', async () => {
+    access.canManage = false;
+    api.getPatrolRounds.mockRejectedValue({ status: 503 });
+    render(() => (
+      <Router>
+        <Route path="*" component={PatrolPageHeader} />
+      </Router>
+    ));
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Pulse could not load the latest Patrol checks.',
+      ),
+    );
+    expect(screen.queryByText(/last known|nothing to look after|Patrol checked/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Look now' })).toBeNull();
+    api.getPatrolRounds.mockResolvedValue(
+      round({ total: 0, attention: 0, resources: [], checks: [] }),
+    );
+    await patrolRoundsStore.refresh();
+    expect(screen.getByRole('status')).toHaveTextContent('Patrol has nothing to look after yet.');
+    expect(screen.queryByText(/could not load/)).toBeNull();
+  });
+
+  it('marks the last known checks until a refresh succeeds without closing their evidence', async () => {
+    await show(() => (
+      <>
+        <PatrolPageHeader />
+        <PatrolChecksPanel />
+      </>
+    ));
+    const button = screen.getByRole('button', { name: 'Security updates' });
+    fireEvent.click(button);
+    api.getPatrolRounds.mockRejectedValueOnce({ status: 503 });
+    await patrolRoundsStore.refresh();
+    expect(screen.getByText(/Showing the last known/)).toBeVisible();
+    expect(screen.getByTestId('patrol-status')).toHaveTextContent('Last look');
+    expect(screen.getByText('Update checks are off.')).toBeVisible();
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    await patrolRoundsStore.refresh();
+    expect(screen.queryByText(/Showing the last known/)).toBeNull();
+    expect(button).toHaveAttribute('aria-expanded', 'true');
   });
 
   it.each([

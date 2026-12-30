@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "6187b331758ed8571c889333df40293037f60bef",
+  "verified_at": "2026-12-30T15:50:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolChecksPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolPageHeader.tsx",
+    "frontend-modern/src/stores/patrolRounds.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolChecksPanel.tsx": "611eddbc9539894ffd13cf5faac45cafca27406bc8a259b903b4ef983cac8074",
+    "frontend-modern/src/features/patrol/PatrolPageHeader.tsx": "96c8794944317faf0e08fc7a91831574030eda947a62980a11ae722a0c371c41",
+    "frontend-modern/src/stores/patrolRounds.ts": "7425b6f6dbd5496701335fb9ecad2a1711a9f088734a90d4b5ff97e44000fbbe"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/patrol/activity",
+    "/summary",
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "First visit, return, setup, disabled checks, first round and empty inventory with Summary on and off.",
+    "Healthy and mixed rows with disk, security, restart and backup evidence, accepted issues, findings, approvals and gaps. Operator, viewer and restricted access.",
+    "Pending reads, cold and refresh 503s, last known results, recovery, 403 and 404. Delayed and failed findings and approvals.",
+    "Local Vite with synthetic data in Chromium. Light desktop and tablet, dark touch phone and adjacent widths from 320 to 1366 at 100%, 125% and 150% text size."
+  ],
+  "interactions": [
+    "Compared screenshots, accessible row names and geometry. Verified one checkmark per fully healthy compact row and a complete Needs you heading at 900 pixels.",
+    "Dismissed the introduction, opened setup, expanded rows and names by keyboard and touch, followed Ember to Machines and returned. Checked help and Escape focus.",
+    "Switched tabs with arrow keys, Home and End. Visited Summary, followed security update guidance, selected a target and cancelled.",
+    "Triggered visibility refreshes with details open. Checked stale status, names, focus and recovery, retried approvals and verified viewer restrictions."
+  ]
+}

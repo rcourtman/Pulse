@@ -6,11 +6,15 @@ import {
   type PatrolRoundResource,
   type PatrolRounds,
 } from '@/api/patrol';
+import { apiErrorStatus } from '@/api/responseUtils';
 import { patrolIsOffered } from './patrolAvailability';
 
 const REFRESH_MS = 60_000;
 
-const [state, setState] = createStore<{ rounds: PatrolRounds | null }>({ rounds: null });
+const [state, setState] = createStore<{ rounds: PatrolRounds | null; unavailable: boolean }>({
+  rounds: null,
+  unavailable: false,
+});
 
 /**
  * The last round, where Patrol may be shown. It also shows where somebody has an
@@ -36,15 +40,26 @@ let latestRequest = 0;
 let users = 0;
 let timer: number | undefined;
 
-async function apply(load: () => Promise<PatrolRounds>): Promise<void> {
-  const request = ++latestRequest;
-  const next = await load();
+function apply(request: number, next: PatrolRounds): void {
   if (request !== latestRequest || !Array.isArray(next?.resources)) return;
   setState('rounds', reconcile(next, { key: 'resource_id' }));
+  setState('unavailable', false);
 }
 
-// Without permission to read it, or on an older server, nothing is shown.
-const refresh = () => apply(getPatrolRounds).catch(() => undefined);
+async function refresh(): Promise<void> {
+  const request = ++latestRequest;
+  try {
+    apply(request, await getPatrolRounds());
+  } catch (error) {
+    if (request !== latestRequest) return;
+    // Without permission to read it, or on an older server, nothing is shown.
+    if ([401, 402, 403, 404, 405].includes(apiErrorStatus(error) ?? 0)) {
+      setState({ rounds: null, unavailable: false });
+      return;
+    }
+    setState('unavailable', true);
+  }
+}
 
 const refreshIfVisible = () => {
   if (document.visibilityState === 'visible') void refresh();
@@ -56,6 +71,7 @@ const refreshIfVisible = () => {
  */
 export const patrolRoundsStore = {
   rounds: shownRounds,
+  unavailable: () => state.unavailable && (patrolIsOffered() || hasSchedules(state.rounds)),
   /** True once Patrol is known to make rounds here, and may be shown. */
   on: (): boolean => shownRounds()?.enabled === true,
   /** True where somebody gave Patrol an instruction or an update schedule. */
@@ -63,12 +79,14 @@ export const patrolRoundsStore = {
   forResource: (resourceId: string): PatrolRoundResource | undefined =>
     byResource().get(resourceId),
   refresh,
-  change: (change: Parameters<typeof changePatrolRounds>[0]) =>
-    apply(() => changePatrolRounds(change)),
+  async change(change: Parameters<typeof changePatrolRounds>[0]) {
+    const request = ++latestRequest;
+    apply(request, await changePatrolRounds(change));
+  },
   /** Forgets another organization's round. */
   clear() {
     latestRequest += 1;
-    setState('rounds', null);
+    setState({ rounds: null, unavailable: false });
   },
 
   /** Keeps the store fresh until the calling component is removed. */
