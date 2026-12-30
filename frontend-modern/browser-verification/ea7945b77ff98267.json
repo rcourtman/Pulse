@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "base_sha": "36d5621e1da7b5d79abde8fafe3c420c68087eb4",
+  "verified_at": "2026-12-30T18:10:52Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx": "f4434505b9c324bbb4b6e647392e26bb04ce753e5503ef34da3bb4d874a5d535"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/proxmox/backups/coverage?reason=stale",
+    "/proxmox/backups/coverage?reason=history-partial",
+    "/proxmox/backups/date",
+    "/proxmox/overview?resource=east-pve-east-106"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 497,
+      "height": 852
+    },
+    {
+      "width": 496,
+      "height": 852
+    },
+    {
+      "width": 495,
+      "height": 852
+    },
+    {
+      "width": 393,
+      "height": 852
+    },
+    {
+      "width": 320,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Local Chromium with synthetic responses in light desktop, touch tablet and dark touch phone layouts. Inspected screenshots and accessibility snapshots.",
+    "Protected, overdue, failed latest job with a usable older backup, no successful point, snapshots only, overdue verification, unknown age or order, partial and unreadable history, stale source, excluded and hidden job column.",
+    "Future backup and verification dates show distinct explanations. Namesakes include equal VM IDs on different connections and long names with nine-digit IDs. The full identity is available in the disclosure and details.",
+    "Read-only inspection, empty and filtered results, pending protection, failed protection and unavailable inventories with retry and recovery."
+  ],
+  "interactions": [
+    "Measured collapsed and expanded rows from 320 to 1366 px. Checked adjacent widths around the 480, 720, 880 and 1120 px table transitions. Protection, age, task and restore point verification text remained readable.",
+    "Opened and closed rows by keyboard, pointer and touch. Checked Tab, Shift+Tab, Escape and focus return. Changed rows during a delayed comparison download and retained focus when a refresh reordered the open row.",
+    "Inspected separate task, success and verification times, opened point metadata, checked Verified, Verify failed and Unverified labels and advanced the preview from 8 to all 44 points.",
+    "Searched, sorted, changed protection and location filters, cleared filters, reloaded a reason filter, visited By date, opened a workload and returned. Verified that Main and main stayed separate after a reload. Checked that viewers could inspect evidence without exclusion controls."
+  ]
+}

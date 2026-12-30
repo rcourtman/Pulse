@@ -2,7 +2,7 @@ import { revealCoverageDetail } from '../__fixtures__/coverageDetail';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createSignal, Show, type Accessor, type JSX } from 'solid-js';
+import { createSignal, Show, Suspense, type Accessor, type JSX } from 'solid-js';
 
 import { ProxmoxCoverageTable } from '../ProxmoxCoverageTable';
 import { ProxmoxRecoverableTable } from '../ProxmoxRecoverableTable';
@@ -182,6 +182,53 @@ describe('collapsed coverage reasons', () => {
     expect(screen.queryByTestId('proxmox-coverage-detail')).not.toBeInTheDocument();
   });
 
+  it.each([479, 480, 481])('keeps the affected date and identity readable at %ipx', (width) => {
+    const name = 'checkout-database-production-replica';
+    const cases = [
+      ['east', '106', 'backup-future-dated', 'Backup dated in the future'],
+      ['west', '114', 'verification-future-dated', 'Verification dated in the future'],
+    ] as const;
+    renderCollapsed(
+      cases.map(([instance, vmid, reason, explanation]) => ({
+        ...row,
+        key: vmid,
+        workload: {
+          ...row.workload,
+          key: vmid,
+          instance,
+          vmid,
+          name,
+          label: `${name} (VM ${vmid})`,
+        },
+        posture: 'attention',
+        protectionPosture: { ...protectionPosture(vmid), state: 'attention', reason, explanation },
+        ageUnknown: { backup: true, pbs: true, archive: false, snapshot: false },
+        latestTask: { id: vmid, status: 'unknown', label: 'Unknown', startedAt: '' },
+      })),
+      width,
+    );
+
+    for (const [instance, vmid, , explanation] of cases) {
+      const disclosure = screen.getByRole('button', {
+        name: `Expand details for ${name} (VM ${vmid}) · PVE connection: ${instance}`,
+      });
+      const cells = within(disclosure.closest('tr')!);
+      expect(cells.getByLabelText(/^Unknown age\./)).toHaveTextContent('Unknown');
+      const task = cells.getAllByRole('cell').at(-1)!;
+      if (width < 480) {
+        expect(cells.getByText('Bad date')).toBeVisible();
+        expect(task).toHaveAccessibleName('Latest task: Unknown');
+      } else {
+        expect(cells.getByText('Needs attention')).not.toHaveClass('truncate');
+        expect(within(task).getByText('Unknown')).not.toHaveClass('truncate');
+      }
+      expect(cells.getByText(explanation)).toBeVisible();
+      expect(cells.getByText(name)).toHaveAttribute('title', `${name} (VM ${vmid})`);
+      expect(cells.getByText(`VM ${vmid}`)).toBeVisible();
+      expect(cells.getByText(instance)).toHaveAttribute('title', `PVE connection: ${instance}`);
+    }
+  });
+
   it.each([undefined, 'future-reason'])(
     'keeps only the state for an unnamed reason %s',
     (reason) => {
@@ -276,6 +323,37 @@ describe('ProxmoxCoverageTable column visibility', () => {
     // still counts, so the visible one keeps its id.
     expect(nameCell(/Expand details for DB \(VM 200\)/)).toHaveTextContent('VM 200');
     expect(nameCell(/Expand details for web \(VM 300\)/)).toHaveTextContent(/^web$/);
+  });
+
+  it('keeps the focused disclosure and failed job visible while comparison loads', async () => {
+    const [expanded, setExpanded] = createSignal<string | null>(null);
+    const latestTask = { id: 'job', label: 'Failed', status: 'ERROR', startedAt: '' };
+    renderInRouter(() => (
+      <Suspense>
+        <ProxmoxCoverageTable
+          rows={[{ ...row, latestTask }]}
+          hasAnyRows
+          emptyIcon={<span />}
+          emptyTitle=""
+          emptyDescription=""
+          sortKey={() => 'posture'}
+          sortDirection={() => 'asc'}
+          onSort={() => {}}
+          expandedKey={expanded()}
+          onToggleExpand={setExpanded}
+          layoutWidth={() => 480}
+          showTaskColumn
+        />
+      </Suspense>
+    ));
+    const disclosure = screen.getByRole('button', { name: /Expand details for web/ });
+    disclosure.focus();
+    fireEvent.keyDown(disclosure, { key: 'Enter' });
+    expect(disclosure).toHaveFocus();
+    expect(screen.getByText(/Last backup job failed/)).toBeVisible();
+    await vi.dynamicImportSettled();
+    expect(screen.getByRole('button', { name: 'Compare availability' })).toBeVisible();
+    expect(disclosure).toHaveFocus();
   });
 
   it('keeps a visible native phone disclosure through row activation and refresh [visible-coverage-disclosure]', () => {
