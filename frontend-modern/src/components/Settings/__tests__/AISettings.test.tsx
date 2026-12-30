@@ -219,6 +219,11 @@ describe('AISettings model loading error states', () => {
     expect(await screen.findByText('Provider Configuration')).toBeInTheDocument();
     expect(screen.getByText('30-day Budget')).toBeInTheDocument();
     expect(screen.getByText('30-day Budget').parentElement).toHaveClass('flex-wrap');
+    expect(screen.getByLabelText('30-day Budget')).toHaveAccessibleDescription(
+      /Pauses AI calls when Pulse’s 30-day estimate reaches this limit\. Set your provider’s cap too\./,
+    );
+    expect(screen.getByText('No cap')).toBeInTheDocument();
+    expect(screen.queryByText(/usage alerts/i)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Enable Pulse Intelligence' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Test Connection/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save provider settings/i })).toBeInTheDocument();
