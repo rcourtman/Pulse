@@ -44,7 +44,17 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
   const [search, setSearch] = createSignal('');
   const [expanded, setExpanded] = createSignal<string>();
   const [collapsed, setCollapsed] = createSignal(new Map<Section, boolean>());
-  const allRows = createMemo(() => softwareUpdateRows(resources(), now()));
+  const inventory = createMemo(() => {
+    if (props.page) return resources();
+    // Match the unified resource loader's first record per ID before linking agents to guests.
+    const seen = new Set<string>();
+    return resources().filter(({ id }) => {
+      if (!id || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+  });
+  const allRows = createMemo(() => softwareUpdateRows(inventory(), now()));
   const rows = createMemo(() =>
     props.page ? allRows().filter((row) => updatesPageFor(row) === props.page) : allRows(),
   );
@@ -94,6 +104,7 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
       collapsed={collapsed().get(section)}
       onCollapse={(value) => setCollapsed((prev) => new Map(prev).set(section, value))}
       expanded={expanded()}
+      restoreFocusOnClose={!props.page}
       onExpand={setExpanded}
     />
   );
@@ -132,13 +143,12 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
         </Match>
         <Match when={rows().length}>
           <UpdateReviewProvider>
-            {/* It is about all of them, so only the full page shows it. */}
-            <Show when={!props.page}>
-              <SoftwareUpdatesIntroduction rows={rows()} />
-            </Show>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p class="text-base" data-testid="updates-headline">
-                {updatesHeadline(rows())}
+              <p
+                class={props.page ? 'text-base' : 'text-sm font-medium sm:text-base'}
+                data-testid="updates-headline"
+              >
+                {updatesHeadline(rows(), props.page)}
               </p>
               <Show when={props.page}>
                 <FeaturePreviewTag feature="softwareUpdates" />
@@ -152,6 +162,9 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
                 </A>
               </Show>
             </div>
+            <Show when={!props.page}>
+              <SoftwareUpdatesIntroduction rows={rows()} />
+            </Show>
             <UpdateProgress
               now={now()}
               query={query()}

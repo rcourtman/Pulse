@@ -186,21 +186,19 @@ export function UpdateGroup(props: {
   collapsed?: boolean;
   onCollapse: (collapsed: boolean) => void;
   expanded?: string;
+  restoreFocusOnClose: boolean;
   onExpand: (id?: string) => void;
 }) {
   const title = () => sectionNames[props.section];
   const primary = () => primarySections.includes(props.section);
-  const open = () =>
-    !(
-      props.collapsed ??
-      (!primary() &&
-        !props.filtered &&
-        props.rows.length > 1 &&
-        !props.rows.some(
-          (row) =>
-            row.id === props.expanded || row.reboot || (row.state === 'reported' && problems(row)),
-        ))
+  const collapseByDefault = (expanded?: string) =>
+    !primary() &&
+    !props.filtered &&
+    props.rows.length > 1 &&
+    !props.rows.some(
+      (row) => row.id === expanded || row.reboot || (row.state === 'reported' && problems(row)),
     );
+  const open = () => !(props.collapsed ?? collapseByDefault(props.expanded));
   const commonProblem = createMemo(() => {
     const rows = props.rows;
     if (props.section !== 'verify' || rows.length < 2 || rows.some((row) => row.sources)) return;
@@ -303,7 +301,25 @@ export function UpdateGroup(props: {
               {(id) => {
                 const row = () => props.byId.get(id)!;
                 const expanded = () => props.expanded === id;
-                const toggle = () => props.onExpand(expanded() ? undefined : id);
+                let summaryRow!: HTMLTableRowElement;
+                const toggle = () => {
+                  if (
+                    props.restoreFocusOnClose &&
+                    expanded() &&
+                    (summaryRow.contains(document.activeElement) ||
+                      summaryRow.nextElementSibling?.contains(document.activeElement))
+                  ) {
+                    // A refresh can move the open row into an otherwise collapsed group.
+                    if (props.collapsed === undefined && collapseByDefault())
+                      props.onCollapse(false);
+                    // Return focus before the owner link disappears, even when a
+                    // matching package preview stays mounted.
+                    summaryRow
+                      .querySelector<HTMLButtonElement>('button[data-row-action]')
+                      ?.focus({ preventScroll: true });
+                  }
+                  props.onExpand(expanded() ? undefined : id);
+                };
                 const matches = createMemo(() => matchingPackages(row(), props.query));
                 const context = () => [row().guest, row().parent].filter(Boolean).join(' · ');
                 const source = () =>
@@ -318,6 +334,7 @@ export function UpdateGroup(props: {
                 return (
                   <>
                     <TableRow
+                      ref={summaryRow}
                       {...getPlatformResourceDetailRowInteractionProps({
                         expanded: expanded(),
                         onToggle: toggle,

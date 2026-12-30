@@ -572,26 +572,38 @@ export function updatesPageFor({ kind, resource }: UpdateRow): UpdatesPage | und
   return resource.docker ? 'docker' : undefined;
 }
 
-/** The answer in a sentence or two, before any of the numbers. */
-export function updatesHeadline(rows: readonly UpdateRow[]): string {
-  const count = (matches: (row: UpdateRow) => boolean) => rows.filter(matches).length;
-  const pending = count((row) => row.state === 'pending');
-  const reported = count((row) => row.state === 'reported');
-  const security = count((row) => row.security > 0);
-  const reboot = count((row) => row.reboot);
-  const unchecked = count(needsChecking);
-  const sentences = [
-    pending
-      ? `${pending} ${pending === 1 ? 'thing has' : 'things have'} updates${
-          security ? `, ${security} with security fixes` : ''
-        }.`
-      : reported
+/** Count affected machines and containers, even when several share an image. */
+export function updatesHeadline(rows: readonly UpdateRow[], page?: UpdatesPage): string {
+  const { machines, images, security, reboot, linked } = updateCoverage(rows);
+  const pending = machines.pending + images.pending;
+  const unchecked = machines.unknown + images.unknown + linked.unknown;
+  const fixes = security ? `, ${security} with security fixes` : '';
+  const sentences = [];
+  if (!pending) {
+    sentences.push(
+      machines.reported || images.reported
         ? 'No updates found in what Pulse could check.'
         : 'Pulse has no current update results.',
-    reboot && `${reboot} ${reboot === 1 ? 'needs' : 'need'} a restart.`,
-    unchecked && `${unchecked} couldn’t be checked.`,
-  ];
-  return sentences.filter(Boolean).join(' ');
+    );
+  } else if (page) {
+    sentences.push(`${pending} ${pending === 1 ? 'thing has' : 'things have'} updates${fixes}.`);
+  } else {
+    if (machines.pending) {
+      const who = machines.pending === 1 ? '1 machine has' : `${machines.pending} machines have`;
+      const what = security === machines.pending ? 'security updates' : `package updates${fixes}`;
+      sentences.push(`${who} ${what}.`);
+    }
+    if (images.pending) {
+      sentences.push(
+        images.pending === 1
+          ? '1 container has an image update.'
+          : `${images.pending} containers have image updates.`,
+      );
+    }
+  }
+  if (reboot) sentences.push(`${reboot} ${reboot === 1 ? 'needs' : 'need'} a restart.`);
+  if (unchecked) sentences.push(`${unchecked} couldn’t be checked.`);
+  return sentences.join(' ');
 }
 
 export const primarySections: Section[] = ['packages', 'images', 'verify'];

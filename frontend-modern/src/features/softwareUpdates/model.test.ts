@@ -73,7 +73,8 @@ describe('Software update evidence', () => {
       reboot: 0,
       security: 0,
     });
-    expect(updatesHeadline(items)).toBe('1 thing has updates. 1 couldn’t be checked.');
+    expect(updatesHeadline(items)).toBe('1 machine has package updates. 1 couldn’t be checked.');
+    expect(updatesHeadline([off, missing, local])).toBe('Pulse has no current update results.');
     const failed = row({
       type: 'app-container',
       docker: {
@@ -221,6 +222,37 @@ describe('Software update evidence', () => {
       ],
     });
   });
+  it('counts machines and containers, even when several containers use the same image', () => {
+    const container = (id: string) =>
+      machine({
+        id,
+        type: 'app-container',
+        docker: {
+          image: 'web:stable',
+          updateStatus: { updateAvailable: true, lastChecked: checkedAt },
+        },
+      });
+    const containers = [container('blue'), container('green')];
+    expect(updatesHeadline(softwareUpdateRows(containers, now))).toBe(
+      '2 containers have image updates.',
+    );
+    const rows = softwareUpdateRows(
+      [
+        ...containers,
+        machine({ id: 'app', agent: apt({ pendingCount: 7 }) }),
+        machine({
+          id: 'db',
+          agent: apt({ pendingCount: 2, packages: [{ name: 'curl', security: true }] }),
+        }),
+        machine({ id: 'old', agent: apt({ pendingCount: 3, checkedAt: '2026-12-01T08:00:00Z' }) }),
+      ],
+      now,
+    );
+    expect(updatesHeadline(rows)).toBe(
+      '2 machines have package updates, 1 with security fixes. 2 containers have image updates. 1 couldn’t be checked.',
+    );
+  });
+
   it('keeps a specific list problem ahead of the stale flag', () => {
     const agent = apt({
       staleLists: true,
@@ -444,6 +476,10 @@ describe('Machines on the page', () => {
         });
         if (linked.state === 'unknown') {
           const bucket = bucketFor(linked);
+          expect(updatesHeadline(rows)).toBe(
+            '1 machine has security updates.' +
+              (bucket === 'unknown' ? ' 1 couldn’t be checked.' : ''),
+          );
           expect(matchesCoverage(rows[0], { kind: 'machines', bucket })).toBe(true);
           expect(updateCoverage(rows).linked[bucket]).toBe(1);
           if (bucket === 'unknown')

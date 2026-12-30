@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "base_sha": "403b17518cb19ef78cdbf6a35b08520455d4060c",
+  "verified_at": "2026-12-30T13:31:42Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx": "d1fb10c838465f76ff41a8e0e29c9030011a636b93566fbbd53b1afffe35adc8",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "2156255b988ea6423ea850016ea756c4ea76d8e87fbcff5e90dd31bf7e21cbc5",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "e4c45e742cb83f8729aa943f69d62511b7080e09cc8e4f445d39d2691a5f0863"
+  },
+  "routes": [
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    },
+    {
+      "width": 320,
+      "height": 690
+    },
+    {
+      "width": 360,
+      "height": 690
+    },
+    {
+      "width": 375,
+      "height": 852
+    },
+    {
+      "width": 412,
+      "height": 852
+    },
+    {
+      "width": 430,
+      "height": 852
+    },
+    {
+      "width": 640,
+      "height": 852
+    },
+    {
+      "width": 768,
+      "height": 852
+    },
+    {
+      "width": 900,
+      "height": 852
+    },
+    {
+      "width": 1024,
+      "height": 852
+    },
+    {
+      "width": 1280,
+      "height": 852
+    },
+    {
+      "width": 1366,
+      "height": 852
+    }
+  ],
+  "states": [
+    "First visit, dismissed introduction after reload, kiosk, empty inventory, read-only and limited settings access",
+    "Machine and container counts, shared images, repeated IDs, same names, linked agent and Proxmox checks, partial package lists and long names",
+    "Checked zero, all excluded, failed or stale checks, missing and future times, offline agents, readiness refusal and failed inventory refresh",
+    "Security and restart findings, failed, running, waiting and completed updates, long queue, review and denied plan"
+  ],
+  "interactions": [
+    "Inspected screenshots, accessibility snapshots, summary order and overflow in Chromium with synthetic data, including dark touch at 393 by 852.",
+    "Dismissed the introduction, reloaded, toggled kiosk mode and explored both setup guides with keyboard and touch. Checked links by permission and focus on close.",
+    "Filtered reports and searched packages, cleared filters and checked that the fleet answer stayed stable. Expanded linked checks and progress, then showed and collapsed the queue.",
+    "Used Tab, Shift+Tab, Enter, Space and Escape on disclosures and owner links. Checked focus after a search and a live change of group, and retried a failed inventory read.",
+    "Opened and cancelled a simulated installation review. Checked denial and read-only behavior without confirming an action."
+  ]
+}
