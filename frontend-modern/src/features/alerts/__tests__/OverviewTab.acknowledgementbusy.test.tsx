@@ -109,6 +109,18 @@ describe('OverviewTab cards during a global acknowledgement', () => {
     setActiveLocale(DEFAULT_LOCALE);
   });
 
+  it('uses the row action alone when one alert needs acknowledgement', async () => {
+    const activeAlerts = { a1: makeAlert('a1') };
+    render(() => <OverviewTab {...defaultProps({ activeAlerts })} />);
+    expect(
+      screen.queryByRole('button', { name: getAlertOverviewBulkAcknowledgeLabel(1, false) }),
+    ).toBeNull();
+    const single = screen.getByRole('button', { name: acknowledgeLabel() });
+    fireEvent.click(single);
+    await waitFor(() => expect(acknowledge).toHaveBeenCalledTimes(1));
+    expect(bulkAcknowledge).not.toHaveBeenCalled();
+  });
+
   it('shows the cards it carries as processing until it settles', async () => {
     const response = deferred<BulkAcknowledgeResult>();
     bulkAcknowledge.mockReturnValueOnce(response.promise);
@@ -148,16 +160,17 @@ describe('OverviewTab cards during a global acknowledgement', () => {
   it('shows a global acknowledgement from before a remount as still in progress', async () => {
     const response = deferred<BulkAcknowledgeResult>();
     bulkAcknowledge.mockReturnValueOnce(response.promise);
-    const props = defaultProps({ activeAlerts: { a1: makeAlert('a1') } });
+    const a1 = makeAlert('a1');
+    const props = defaultProps({ activeAlerts: { a1, a2: makeAlert('a2') } });
 
     render(() => <OverviewTab {...props} />);
     fireEvent.click(
-      screen.getByRole('button', { name: getAlertOverviewBulkAcknowledgeLabel(1, false) }),
+      screen.getByRole('button', { name: getAlertOverviewBulkAcknowledgeLabel(2, false) }),
     );
     cleanup();
 
-    // The overview mounts again over the same app-wide request owner.
-    render(() => <OverviewTab {...props} />);
+    // Only one alert remains when the overview mounts over the same request.
+    render(() => <OverviewTab {...props} activeAlerts={{ a1 }} />);
     const busyCard = screen.getByRole('button', { name: processingLabel() });
     expect((busyCard as HTMLButtonElement).disabled).toBe(true);
     const globalButton = screen.getByRole('button', {
@@ -165,11 +178,19 @@ describe('OverviewTab cards during a global acknowledgement', () => {
     }) as HTMLButtonElement;
     expect(globalButton.disabled).toBe(true);
 
-    response.resolve({ results: [{ alertIdentifier: 'a1', success: false }] });
+    response.resolve({
+      results: [
+        { alertIdentifier: 'a1', success: false },
+        { alertIdentifier: 'a2', success: false },
+      ],
+    });
     await waitFor(
       () => expect(screen.getByRole('button', { name: acknowledgeLabel() })).toBeTruthy(),
       { timeout: 500 },
     );
+    expect(
+      screen.queryByRole('button', { name: getAlertOverviewBulkAcknowledgeLabel(1, false) }),
+    ).toBeNull();
     expect(bulkAcknowledge).toHaveBeenCalledTimes(1);
   });
 

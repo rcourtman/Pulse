@@ -946,8 +946,11 @@ deadline with the server diagnosis for quiet hours and flapping. Check
 the flapping indicator on the collapsed row as well.
 In the combined policy cases, check all four quiet hours events in the
 activity list, one shared explanation and a separate next step for flapping.
-Check the original delivery warning and its review link inside the expanded
-row while keeping the banner link available when the row is closed.
+In `warning` and `actions`, check the review link inside the expanded row.
+When the banner already gives the current counts, open Warning details
+for the original message and its own dispatch status. Check both touch
+targets and keyboard focus after closing the details. Keep the banner
+link available when the row is closed.
 Follow the Overview link with the queue status response held back.
 Check the focus target while waiting and again after status arrives.
 Verify the first instruction is visible without scrolling the page in

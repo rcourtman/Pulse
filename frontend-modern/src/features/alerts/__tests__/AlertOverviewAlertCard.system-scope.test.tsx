@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createOpenAlertRows, type AlertOverviewState } from '../useAlertOverviewState';
 import type { AlertIncidentTimelineState } from '../useAlertIncidentTimelineState';
@@ -97,6 +98,60 @@ describe('Pulse system-alert overview scope', () => {
       expect(screen.queryByText(/Notification queued/)).toBeNull();
     },
   );
+
+  it('puts the saved warning behind the action when the banner explains it', () => {
+    const alert = makeSystemAlert('notification-delivery', {
+      message: 'Pulse stopped trying to send 1 notification. Check Recent delivery activity.',
+      metadata: { systemAlert: true, deliveryStatus: 'degraded' },
+    });
+    const deliveryState = {
+      ...state,
+      deliveryDiagnoses: () => ({
+        [alert.id]: { status: 'would_send', lastNotified: new Date().toISOString() },
+      }),
+    } as unknown as AlertOverviewState;
+    const [visible, setVisible] = createSignal(true);
+    render(() => (
+      <AlertOverviewAlertCard
+        alert={alert}
+        state={deliveryState}
+        timelineState={timelineState}
+        deliveryWarningVisible={visible()}
+      />
+    ));
+
+    openAlertRows();
+    expect(screen.getByRole('link', { name: 'Review delivery activity' })).toBeVisible();
+    const toggle = screen.getByText('Warning details');
+    expect(screen.getByText(alert.message)).not.toBeVisible();
+    expect(screen.getByText(/Notification queued/)).not.toBeVisible();
+    fireEvent.click(toggle);
+    expect(screen.getByText(alert.message)).toBeVisible();
+    expect(screen.getByText(/Notification queued/)).toBeVisible();
+    fireEvent.click(toggle);
+    setVisible(false);
+    expect(screen.queryByText('Warning details')).toBeNull();
+    expect(screen.getByText(alert.message)).toBeVisible();
+    expect(screen.getByText(/Notification queued/)).toBeVisible();
+  });
+
+  it('keeps storage instructions visible while the delivery banner catches up', () => {
+    const alert = makeSystemAlert('notification-delivery', {
+      message: 'Check server storage and logs, then restart Pulse.',
+      metadata: { systemAlert: true, deliveryStatus: 'unavailable' },
+    });
+    render(() => (
+      <AlertOverviewAlertCard
+        alert={alert}
+        state={state}
+        timelineState={timelineState}
+        deliveryWarningVisible
+      />
+    ));
+    openAlertRows();
+    expect(screen.getByText(alert.message)).toBeVisible();
+    expect(screen.queryByText('Warning details')).toBeNull();
+  });
 
   it('ignores conflicting metric and resource hints on a marked system alert', () => {
     const alert = makeSystemAlert('future-system-condition', {
@@ -322,8 +377,10 @@ describe('Pulse system-alert overview scope', () => {
     render(() => (
       <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
     ));
+    expect(screen.getByText('Disk Write 240 MB/s')).toHaveClass('@3xs/reading:hidden');
     openAlertRows();
     expect(screen.getByText('Disk Write 240 MB/s, above the 200 MB/s alert level')).toBeVisible();
+    expect(screen.queryByText('Disk Write')).toBeNull();
     expect(screen.queryByText('Alert level 200 MB/s')).toBeNull();
     // Clearing at the trigger itself needs no second level.
     expect(screen.queryByText(/Clear level/)).toBeNull();
@@ -672,6 +729,70 @@ describe('Pulse system-alert overview scope', () => {
       'data-platform-type',
       example.platformType,
     );
+  });
+
+  it('shows the full reason in place of the short condition when opened', () => {
+    const summary = 'Image update available for 26 hours';
+    const alert = makeSystemAlert('docker-container-update', {
+      id: 'image-update',
+      resourceId: 'container-web',
+      resourceName: 'web',
+      node: 'image-host',
+      summary,
+      message: "Docker container 'web' has an image update available for 26 hours",
+      metadata: { resourceType: 'docker-container' },
+    });
+    render(() => (
+      <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
+    ));
+
+    const toggle = screen.getByRole('button', { name: /^More: web, Update Available$/ });
+    expect(screen.getByText(summary)).toBeVisible();
+    expect(screen.queryByText(alert.message)).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByText(alert.message)).toBeVisible();
+    expect(screen.queryByText(summary)).toBeNull();
+    expect(screen.queryByText('Update Available')).toBeNull();
+    expect(screen.getByText('web')).toBeVisible();
+    expect(screen.getByText(/image-host/)).toBeVisible();
+    expect(toggle).toHaveAccessibleName('Less: web, Update Available');
+    expect(screen.getByRole('button', { name: 'Timeline' })).toBeVisible();
+
+    fireEvent.click(toggle);
+    expect(screen.getByText(summary)).toBeVisible();
+    expect(screen.queryByText(alert.message)).toBeNull();
+  });
+
+  it('keeps the type and message when the alert has no separate condition', () => {
+    const alert = makeSystemAlert('docker-container-update', {
+      id: 'older-update',
+      resourceId: 'container-web',
+      resourceName: 'web',
+      summary: '  ',
+      message: 'A newer image is ready',
+      metadata: { resourceType: 'docker-container' },
+    });
+    render(() => (
+      <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
+    ));
+
+    expect(screen.getByText(alert.message)).toBeVisible();
+    openAlertRows();
+    expect(screen.getByText(alert.message)).toBeVisible();
+    expect(screen.getByText('Update Available')).toBeVisible();
+  });
+
+  it('keeps the acknowledgement readable when the phone row has a restore action', () => {
+    const alert = makeSystemAlert('cpu', { acknowledged: true });
+    render(() => (
+      <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
+    ));
+    const status = screen.getByText('Acknowledged');
+    expect(status).toHaveClass('max-sm:sr-only');
+    expect(screen.getByRole('button', { name: 'Unacknowledge' })).toBeVisible();
+
+    openAlertRows();
+    expect(status).not.toHaveClass('max-sm:sr-only');
   });
 
   it('closes the open timeline when the disclosure is collapsed', () => {

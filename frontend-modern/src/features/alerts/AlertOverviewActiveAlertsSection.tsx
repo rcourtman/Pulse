@@ -74,6 +74,9 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
   const { isMobile } = useBreakpoint();
   const canWriteMonitoring = () =>
     !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
+  const showBulkAcknowledge = () =>
+    canWriteMonitoring() &&
+    (props.state.alertStats().active > 1 || props.state.bulkAckProcessing());
   const buildFilters = (): FilterDef[] => [
     {
       id: 'active-alert-severity',
@@ -126,8 +129,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
         <Show
           when={
             Object.keys(props.activeAlerts).length > 0 &&
-            (props.state.alertStats().acknowledged > 0 ||
-              (canWriteMonitoring() && props.state.alertStats().active > 0))
+            (props.state.alertStats().acknowledged > 0 || showBulkAcknowledge())
           }
         >
           <div class="flex flex-wrap items-center gap-2">
@@ -140,7 +142,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                 {getAlertOverviewAcknowledgedToggleLabel(props.showAcknowledged)}
               </button>
             </Show>
-            <Show when={canWriteMonitoring() && props.state.alertStats().active > 0}>
+            <Show when={showBulkAcknowledge()}>
               <button
                 type="button"
                 class="inline-flex min-h-11 items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200 dark:hover:bg-blue-900/25"

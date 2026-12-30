@@ -1,4 +1,4 @@
-import { Show, onCleanup } from 'solid-js';
+import { Show, createMemo, onCleanup } from 'solid-js';
 import { A } from '@solidjs/router';
 import BellOffIcon from 'lucide-solid/icons/bell-off';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
@@ -250,16 +250,8 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
 
   const snoozed = () => isAlertSnoozed(props.alert, now());
   const deliveryDiagnosis = () => props.state.deliveryDiagnoses()[alertKey()];
-  const deliveryStatusLine = () => {
+  const deliveryLine = () => {
     const diagnosis = deliveryDiagnosis();
-    // This dispatch belongs to the warning itself, not the failed message.
-    if (
-      deliveryAlreadyExplained() &&
-      (diagnosis?.status === 'would_send' ||
-        (diagnosis?.lastNotified && diagnosis.reason?.split(':')[0] === 'cooldown'))
-    ) {
-      return null;
-    }
     if (
       props.deliveryPausedGlobally &&
       GLOBAL_DELIVERY_HOLD_REASONS.has((diagnosis?.reason || '').split(':')[0])
@@ -270,19 +262,29 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
   };
   const moreOpen = () => props.state.openAlerts().has(alertKey());
   const setMoreOpen = (open: boolean) => props.state.setAlertOpen(alertKey(), open);
-  // The page's own delivery warning already covers this alert, so its row leaves
-  // out that this warning was sent. The one-line reason stays: it is all the row says.
-  const deliveryAlreadyExplained = () =>
+  // Only the degraded warning repeats the live counts and the path to
+  // delivery activity. A storage or configuration failure has its own fix.
+  const warningInBanner = () =>
     systemAlertType() === 'notification-delivery' &&
+    props.alert.metadata?.deliveryStatus === 'degraded' &&
     props.deliveryWarningVisible &&
-    canOpenAlertConfig() &&
-    !moreOpen() &&
-    !timelineOpen();
+    canOpenAlertConfig();
+  const warningDispatch = () => {
+    const diagnosis = deliveryDiagnosis();
+    return (
+      warningInBanner() &&
+      (diagnosis?.status === 'would_send' ||
+        (!!diagnosis?.lastNotified && diagnosis.reason?.split(':')[0] === 'cooldown'))
+    );
+  };
+  // This dispatch belongs to the warning itself, not to the failed delivery.
+  const deliveryStatusLine = () => (warningDispatch() ? null : deliveryLine());
   const nodeLabel = () => props.alert.nodeDisplayName || props.alert.node;
   // A threshold alert can stay open below its trigger, so the card leads with
   // the reading Pulse is evaluating now; the message keeps the last breach.
-  const metricPresentation = () =>
-    isPulseSystemAlert(props.alert) ? null : getMetricAlertPresentation(props.alert, now());
+  const metricPresentation = createMemo(() =>
+    isPulseSystemAlert(props.alert) ? null : getMetricAlertPresentation(props.alert, now()),
+  );
   const extraAlertLevel = () => {
     const presentation = metricPresentation();
     if (presentation) {
@@ -517,19 +519,23 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
       );
     }
   };
-  /**
-   * A few words for the row, which names the resource already. An alert about
-   * Pulse itself gives its kind, because its message is a full explanation.
-   */
+  // A state alert's summary is its condition without the subject. Expand
+  // that same line into the full sentence. Live readings and Pulse's own
+  // warnings have a separate explanation in the panel.
+  const condition = () => props.alert.summary?.trim() || '';
+  const showFullMessage = () => isOpen() && !systemAlertType() && !metricPresentation();
+  const compactReading = () => !isOpen() && metricPresentation()?.breachReading;
   const reason = () => {
     if (systemAlertType()) return alertTypeDisplayLabel(props.alert.type);
-    return metricPresentation()?.summary ?? (props.alert.summary?.trim() || props.alert.message);
+    const reading = metricPresentation();
+    if (reading) return reading.summary;
+    return (!isOpen() && condition()) || props.alert.message || condition();
   };
 
   return (
     <div id={`alert-${alertKey()}`} class={alertCardPresentation().cardClassName}>
       <div
-        class="relative flex items-center gap-2 px-2 py-1.5 hover:bg-surface-hover sm:gap-3 sm:px-3"
+        class="relative flex items-center gap-x-1 gap-y-2 px-2 py-1.5 hover:bg-surface-hover sm:gap-3 sm:px-3"
         classList={{ 'max-sm:flex-wrap': isOpen() }}
       >
         {/* The arrow's target is the whole row; the name and the action sit above it. */}
@@ -546,7 +552,12 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
             aria-hidden="true"
           />
         </button>
-        <div class="grid min-w-0 flex-1 items-center gap-x-3 gap-y-0.5 sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <div
+          class="grid min-w-0 flex-1 items-center gap-x-3 gap-y-0.5"
+          classList={{
+            'sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]': !showFullMessage(),
+          }}
+        >
           <div class="flex min-w-0 items-center">
             <div class={alertCardPresentation().iconClassName}>
               {props.alert.acknowledged ? (
@@ -608,7 +619,10 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                 {(scope) => <span class="text-xs text-muted">{scope()}</span>}
               </Show>
               <Show when={props.alert.acknowledged}>
-                <span class="px-2 py-0.5 text-xs bg-yellow-200 dark:bg-yellow-800 text-yellow-800 dark:text-yellow-200 rounded-sm">
+                <span
+                  class="px-2 py-0.5 text-xs bg-yellow-200 dark:bg-yellow-800 text-yellow-800 dark:text-yellow-200 rounded-sm"
+                  classList={{ 'max-sm:sr-only': canWriteMonitoring() && !isOpen() }}
+                >
                   {t('alerts.overview.acknowledgedBadge')}
                 </span>
               </Show>
@@ -628,9 +642,17 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
             </Show>
             <span
               class={`min-w-0 text-sm text-base-content ${isOpen() ? 'wrap-break-word' : 'line-clamp-1 max-sm:text-[13px]'}`}
+              classList={{ '@container/reading flex-1': !!compactReading() }}
               title={reason()}
             >
-              {reason()}
+              <Show when={compactReading()} fallback={reason()}>
+                {(reading) => (
+                  <>
+                    <span class="@3xs/reading:hidden">{reading()}</span>
+                    <span class="hidden @3xs/reading:inline">{reason()}</span>
+                  </>
+                )}
+              </Show>
             </span>
             <Show when={deliveryStatusLine()?.tone === 'attention' && deliveryStatusLine()}>
               {(line) => (
@@ -697,13 +719,13 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
       <Show when={isOpen()}>
         <div id={detailsId()} class="border-t border-border bg-surface-alt px-3 py-3 sm:pl-12">
           {/* The open row shows its reason in full, so only what that leaves out is here. */}
-          <Show when={!systemAlertType()}>
+          <Show when={!systemAlertType() && !condition() && !metricPresentation()}>
             <p class="text-xs text-muted">{alertTypeDisplayLabel(props.alert.type)}</p>
           </Show>
           <Show
             when={metricPresentation()}
             fallback={
-              <Show when={props.alert.message !== reason()}>
+              <Show when={!warningInBanner() && props.alert.message !== reason()}>
                 <p class="text-sm text-base-content wrap-break-word">{props.alert.message}</p>
               </Show>
             }
@@ -734,11 +756,25 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
             </p>
           </Show>
           <Show when={systemAlertType() === 'notification-delivery' && canOpenAlertConfig()}>
-            <p class="mt-1 text-xs text-muted">
-              <A href={DELIVERY_ACTIVITY_URL} class={RECOVERY_LINK_CLASS}>
+            <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-muted">
+              <A
+                href={DELIVERY_ACTIVITY_URL}
+                class={`${RECOVERY_LINK_CLASS} inline-flex min-h-11 items-center sm:min-h-0`}
+              >
                 Review delivery activity
               </A>
-            </p>
+              <Show when={warningInBanner()}>
+                <details class="min-w-0 open:w-full">
+                  <summary class="w-fit cursor-pointer rounded-xs py-3.5 focus-visible:ring-2 focus-visible:ring-blue-500 sm:py-1">
+                    Warning details
+                  </summary>
+                  <p class="text-sm text-base-content wrap-break-word">{props.alert.message}</p>
+                  <Show when={warningDispatch() && deliveryLine()}>
+                    {(line) => <p title={deliveryDiagnosis()?.message}>{line().label}</p>}
+                  </Show>
+                </details>
+              </Show>
+            </div>
           </Show>
           <Show when={systemAlertType() === 'deadman-delivery' && canOpenAlertConfig()}>
             <p class="mt-1 text-xs text-muted">

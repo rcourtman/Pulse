@@ -16,6 +16,8 @@ interface MetricAlertPresentation {
   stale: boolean;
   /** Leads with the reading Pulse is evaluating now and where it stands. */
   summary: string;
+  /** A shorter version only when the reading still meets the trigger. */
+  breachReading?: string;
   /** What clears the alert from here. */
   detail: string;
   /** Short state for compact cells and badges. */
@@ -213,6 +215,7 @@ export function getMetricAlertPresentation(
     phase: status.phase,
     stale,
     summary,
+    breachReading: !stale && status.phase === 'breaching' ? reading : undefined,
     detail,
     phaseLabel,
     lastBreach,
