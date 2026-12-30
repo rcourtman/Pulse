@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "base_sha": "6187b331758ed8571c889333df40293037f60bef",
+  "verified_at": "2026-12-30T16:06:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/firstSystem/additionOffers.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/firstSystem/additionOffers.ts": "a32af1d85671cc1ae0c23c55a577aa3603360465633e2323da1219a5d0158bcf"
+  },
+  "routes": [
+    "/",
+    "/preview/setup-complete",
+    "/start",
+    "/settings/infrastructure?add=pve",
+    "/settings/pulse-intelligence/agents#ai-setup",
+    "/proxmox/overview",
+    "/proxmox/overview?agent=node%7Cpve-1%7Cpve-1",
+    "/proxmox/overview?kiosk=1",
+    "/patrol",
+    "/settings/system-general"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "First run, completion preview, source picker, Proxmox dialog and voluntary setup consent",
+    "One and three Proxmox nodes with optional pages pending, added or absent on an existing install",
+    "Zero, one and two Patrol findings with one alert and three pending approvals",
+    "Active, pending, snoozed and disabled notification delivery",
+    "Writable and read-only administrators, viewer, manager, demo, voluntary kiosk and monitoring-only kiosk"
+  ],
+  "interactions": [
+    "Inspect Chromium screenshots and accessibility trees with synthetic data at all three sizes, including dark touch on the phone.",
+    "Choose Proxmox, close the dialog, inspect voluntary setup without making a key and return.",
+    "Expand a node, follow Open Patrol to a finding and go back without adding a page.",
+    "Poll through new and cleared findings. Check focus, counts and notification priority. Confirm the paused offer saves no answer and does not advance to Summary.",
+    "Dismiss each offer, reload, simulate expiry of the quiet period and find the optional pages in Settings.",
+    "Retry a simulated failed addition, verify only Patrol is added and return to monitoring.",
+    "Reload after role and read-only changes. Check keyboard navigation, kiosk entry, permitted exit, touch and restricted Escape."
+  ]
+}
