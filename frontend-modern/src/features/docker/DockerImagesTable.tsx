@@ -34,6 +34,7 @@ import {
   useDockerResourceFilter,
 } from './DockerNativeTableShared';
 import { dockerHostSortValue, useDockerHostIdentities } from './dockerHostIdentity';
+import { DockerSplitText } from './DockerSplitText';
 import { applyDockerSourceFreshness, getDockerStaleNotice } from './dockerPageModel';
 
 type DockerImageFilter = 'all' | 'updates' | 'in-use' | 'unused';
@@ -73,6 +74,14 @@ const updateToneClass: Record<DockerImageUpdateTone, string> = {
 };
 
 const DOCKER_IMAGE_SORT_KEYS = ['image', 'host', 'usedBy', 'size', 'update'] as const;
+
+// The Host column follows the table width, while the name cell stacks by
+// viewport. Leave room for the image and freshness cue in a narrow pane.
+const IMAGE_HOST_LAYOUT = [
+  '[&_:has(>.platform-table-phone-only-inline)]:flex-wrap',
+  '[&_:has(>.platform-table-phone-only-inline)]:gap-y-0.5',
+  '[&_[data-docker-stale]]:whitespace-normal',
+].join(' ');
 
 type DockerImageSortKey = (typeof DOCKER_IMAGE_SORT_KEYS)[number];
 
@@ -141,6 +150,30 @@ export const DockerImagesTable: Component<
     }
   };
   const sortedRows = createMemo(() => sort.sortRows(tableState.filtered(), getImageSortValue));
+  // Compare all filtered copies, even outside the rendered window. For names
+  // on different hosts, only their common prefix can safely give way first.
+  const sharedHostPrefixes = createMemo(() => {
+    const firstHost = new Map<string, string>();
+    const prefixes = new Map<string, string>();
+    const identities = hostIdentities();
+    for (const image of tableState.filtered()) {
+      const name = dockerResourceName(image);
+      const host = identities.labelFor(image);
+      const first = firstHost.get(name);
+      if (first === undefined) {
+        firstHost.set(name, host);
+      } else if (first !== host) {
+        const prefix = prefixes.get(name) ?? first;
+        let end = 0;
+        for (const char of prefix) {
+          if (!host.startsWith(char, end)) break;
+          end += char.length;
+        }
+        prefixes.set(name, prefix.slice(0, end));
+      }
+    }
+    return prefixes;
+  });
 
   return (
     <Show
@@ -290,10 +323,22 @@ export const DockerImagesTable: Component<
                     };
                     const detailRowId = () => drawer.detailRowId(resource);
                     const isExpanded = () => drawer.isExpanded(resource);
+                    const hostLabel = () => hostIdentities().labelFor(resource);
+                    const hostPrefix = () => sharedHostPrefixes().get(dockerResourceName(resource));
+                    const hostHint = createMemo(() =>
+                      hostPrefix() !== undefined
+                        ? dockerHostSortValue(resource, hostIdentities())
+                        : null,
+                    );
+                    const actionLabel = () => {
+                      const name = dockerResourceName(resource);
+                      const host = hostHint();
+                      return host ? `${name} on ${host}` : name;
+                    };
                     return (
                       <>
                         <TableRow
-                          class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs`}
+                          class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs ${hostHint() ? IMAGE_HOST_LAYOUT : ''}`}
                           data-docker-image-row={resource.id}
                           onClick={() => drawer.toggle(resource)}
                         >
@@ -301,23 +346,44 @@ export const DockerImagesTable: Component<
                             resource={resource}
                             indicator={indicator()}
                             imageReference
-                            detail={<DockerStaleDataCue notice={staleNotice()} scope="image" />}
-                            stackDetailOnMobile={Boolean(staleNotice())}
+                            detail={
+                              <>
+                                <Show when={hostHint()}>
+                                  {(host) => (
+                                    <span class="platform-table-phone-only-inline max-w-full text-[10px] leading-tight whitespace-normal text-muted wrap-anywhere">
+                                      {host()}
+                                    </span>
+                                  )}
+                                </Show>
+                                <DockerStaleDataCue notice={staleNotice()} scope="image" />
+                              </>
+                            }
+                            stackDetailOnMobile={Boolean(hostHint() || staleNotice())}
                             detailToggle={
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}
-                                resourceLabel={dockerResourceName(resource)}
+                                resourceLabel={actionLabel()}
                                 controlsId={detailRowId()}
                                 onToggle={() => drawer.toggle(resource)}
                               />
                             }
                           />
-                          {/* Host and consumers fit the row expansion on a phone; the
-                              row keeps the image, its size and the update verdict. */}
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('text')} text-base-content platform-table-phone-hidden`}
+                            aria-label={hostHint() ?? undefined}
                           >
-                            {hostIdentities().labelFor(resource)}
+                            <Show when={hostPrefix()} fallback={hostLabel()}>
+                              {(prefix) => (
+                                <DockerSplitText
+                                  class="[&>span]:whitespace-pre"
+                                  text={hostLabel()}
+                                  parts={{
+                                    head: prefix(),
+                                    tail: hostLabel().slice(prefix().length),
+                                  }}
+                                />
+                              )}
+                            </Show>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('text')} text-base-content platform-table-phone-hidden`}
@@ -354,7 +420,7 @@ export const DockerImagesTable: Component<
                               when={operational().updateTone === 'danger'}
                               fallback={
                                 <span
-                                  class={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${updateToneClass[updateBadgeTone()]}${staleNotice() ? ' opacity-50' : ''}`}
+                                  class={`inline-flex min-h-5 max-w-full items-center rounded-full px-2 py-0.5 text-[10px] leading-tight font-medium text-balance whitespace-normal ${updateToneClass[updateBadgeTone()]}${staleNotice() ? ' opacity-50' : ''}`}
                                   title={updateBadgeTitle()}
                                   data-docker-image-update-tone={updateBadgeTone()}
                                   data-update-reading={staleNotice() ? 'last-known' : 'current'}
@@ -369,7 +435,7 @@ export const DockerImagesTable: Component<
                               <button
                                 type="button"
                                 class={`inline-flex min-h-9 max-w-full items-center rounded-full px-2 py-0.5 text-[10px] font-medium underline decoration-dotted underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-400/70 sm:min-h-0 ${updateToneClass[operational().updateTone]}`}
-                                aria-label={`Check failed for ${dockerResourceName(resource)}. Details`}
+                                aria-label={`Check failed for ${actionLabel()}. Details`}
                                 aria-expanded={isExpanded()}
                                 aria-controls={detailRowId()}
                                 title={updateBadgeTitle()}
