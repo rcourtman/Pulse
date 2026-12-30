@@ -1837,10 +1837,14 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "frontend-modern/src/features/alerts/AlertEscalationSection.tsx": (
                 "ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL",
                 "ALERT_CONFIG_ESCALATION_REMOVE_UNAVAILABLE_LABEL",
-                "ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL",
+                "AlertNotificationsLink",
                 "ALERT_CONFIG_ESCALATION_DESTINATIONS_LOADING_HELP",
                 "ALERT_CONFIG_ESCALATION_DESTINATIONS_LOAD_ERROR_HELP",
                 "getAlertEscalationLevelDestinationIssue",
+            ),
+            "frontend-modern/src/features/alerts/AlertDeliveryRoutingSection.tsx": (
+                "export function AlertNotificationsLink",
+                "ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL",
             ),
             "frontend-modern/src/utils/alertConfigPresentation.ts": (
                 "export const ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL = 'Use enabled destinations';",

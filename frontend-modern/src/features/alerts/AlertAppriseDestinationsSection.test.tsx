@@ -510,5 +510,18 @@ describe('AlertAppriseDestinationsSection', () => {
     expect(screen.queryByRole('combobox', { name: 'Delivery mode' })).not.toBeInTheDocument();
     setRevealRequest(1);
     expect(screen.getByRole('combobox', { name: 'Delivery mode' })).toBeInTheDocument();
+
+    cleanup();
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({ enabled: false })}
+        updateApprise={vi.fn()}
+        setHasUnsavedChanges={vi.fn()}
+        onTest={vi.fn()}
+        testing={false}
+        revealRequest={1}
+      />
+    ));
+    expect(screen.getByRole('combobox', { name: 'Delivery mode' })).toBeInTheDocument();
   });
 });

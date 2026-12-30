@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "641ef83effe4ac112e5d9a389c190b01ca4a406d",
+  "verified_at": "2026-12-30T04:58:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryRoutingSection.tsx",
+    "frontend-modern/src/features/alerts/AlertEmailDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx": "285ad57d0479fe0e1c6e2ae687cba3a2031642da5fb218de99f6750cd8540a56",
+    "frontend-modern/src/features/alerts/AlertDeliveryRoutingSection.tsx": "3561c24aa4f969fc87c627f117f384a614888a2331b0246b0fcb3df6ce8bd499",
+    "frontend-modern/src/features/alerts/AlertEmailDestinationsSection.tsx": "0a865c9eb9c2460238cfdd254b9f9c68b89719a8c2e2ff795c6554f986baf599",
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx": "69dbecdfc859dd320e76c3125b6242c8ab3a102659d3fb9701b6feca71fe5fd3",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx": "84ab7490f13946ccd4a035fe6f30406ee59016313a527efd15e6239beef6752f"
+  },
+  "routes": [
+    "/alerts/schedule",
+    "/alerts/notifications#email-notifications",
+    "/alerts/notifications#apprise-notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Alerts Schedule with Initial delivery switched to disabled Email and unsaved changes bar active, before and after clicking Open Notifications.",
+    "Alerts Schedule with Escalation Level 1 targeting disabled Apprise and delay edited to 20 min, before and after clicking Open Notifications.",
+    "Round-trip from Schedule to Email notifications, enabling Email, and returning to Schedule with draft preserved and disabled-channel warning cleared."
+  ],
+  "interactions": [
+    "Selected Email in Send initial alerts to on /alerts/schedule and clicked Open Notifications; verified in-app navigation to /alerts/notifications#email-notifications, preserved unsaved-changes bar, auto-expanded disabled Email panel at top 96px, and focus on #email-notifications at 1280x900 and 390x844.",
+    "Edited Alert escalation Level 1 delay from 15 to 20 min and clicked Open Notifications; verified in-app navigation to /alerts/notifications#apprise-notifications, preserved unsaved-changes bar, auto-expanded disabled Apprise panel at top 96px while Email stays collapsed, and focus on #apprise-notifications at 1280x900 and 390x844.",
+    "Enabled Email after jumping from Schedule and switched back to Schedule; verified Initial delivery stayed Email, unsaved-changes bar remained active, and the disabled-Email warning cleared with zero page errors and zero horizontal overflow."
+  ]
+}
