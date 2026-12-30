@@ -10,28 +10,6 @@ type WorkerFixtures = {
   authStorageStatePath: string;
 };
 
-const VMWARE_SCREENSHOT_PATH = path.resolve(
-  __dirname,
-  "..",
-  "..",
-  "tmp",
-  "vmware-tls-warning-banner.png",
-);
-const TRUENAS_SCREENSHOT_PATH = path.resolve(
-  __dirname,
-  "..",
-  "..",
-  "tmp",
-  "truenas-tls-warning-banner.png",
-);
-const APPRISE_SCREENSHOT_PATH = path.resolve(
-  __dirname,
-  "..",
-  "..",
-  "tmp",
-  "apprise-tls-warning-banner.png",
-);
-
 const buildSafeTrueNASAdmissionPreview = () => ({
   current_count: 1,
   projected_count: 1,
@@ -70,7 +48,7 @@ const test = base.extend<{}, WorkerFixtures>({
         "..",
         "tmp",
         "playwright-auth",
-        `tls-warning-banners-${workerInfo.project.name}.json`,
+        `tls-warning-banners-${workerInfo.project.name}-w${workerInfo.parallelIndex}.json`,
       );
       fs.mkdirSync(path.dirname(storageStatePath), { recursive: true });
       await createAuthenticatedStorageState(browser, storageStatePath);
@@ -217,7 +195,7 @@ test.describe("TLS verification warning banners", () => {
 
   test("keeps a persistent warning visible while editing a VMware connection", async ({
     page,
-  }) => {
+  }, testInfo) => {
     await mockVMwareConnections(page);
 
     // The add dialog\'s per-platform buttons were replaced by a
@@ -240,13 +218,15 @@ test.describe("TLS verification warning banners", () => {
       "Install a trusted certificate for vCenter before using this in production.",
     );
 
-    fs.mkdirSync(path.dirname(VMWARE_SCREENSHOT_PATH), { recursive: true });
-    await page.screenshot({ path: VMWARE_SCREENSHOT_PATH, fullPage: true });
+    await page.screenshot({
+      path: testInfo.outputPath("vmware-tls-warning-banner.png"),
+      fullPage: true,
+    });
   });
 
   test("keeps a persistent warning visible while editing a TrueNAS connection", async ({
     page,
-  }) => {
+  }, testInfo) => {
     await mockTrueNASConnections(page);
 
     await page.goto("/settings/infrastructure?add=truenas", {
@@ -266,13 +246,15 @@ test.describe("TLS verification warning banners", () => {
       "Install a trusted certificate or configure the TLS fingerprint before using this in production.",
     );
 
-    fs.mkdirSync(path.dirname(TRUENAS_SCREENSHOT_PATH), { recursive: true });
-    await page.screenshot({ path: TRUENAS_SCREENSHOT_PATH, fullPage: true });
+    await page.screenshot({
+      path: testInfo.outputPath("truenas-tls-warning-banner.png"),
+      fullPage: true,
+    });
   });
 
   test("keeps a persistent warning visible while enabling Apprise self-signed certificates", async ({
     page,
-  }) => {
+  }, testInfo) => {
     await mockAlertDestinations(page);
 
     await page.goto("/alerts/destinations", {
@@ -294,7 +276,9 @@ test.describe("TLS verification warning banners", () => {
       "Install a trusted certificate on the Apprise server before using this in production.",
     );
 
-    fs.mkdirSync(path.dirname(APPRISE_SCREENSHOT_PATH), { recursive: true });
-    await page.screenshot({ path: APPRISE_SCREENSHOT_PATH, fullPage: true });
+    await page.screenshot({
+      path: testInfo.outputPath("apprise-tls-warning-banner.png"),
+      fullPage: true,
+    });
   });
 });

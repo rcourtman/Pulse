@@ -10,8 +10,6 @@ type WorkerFixtures = {
   authStorageStatePath: string;
 };
 
-const SCREENSHOT_PATH = "/tmp/truenas-alert-thresholds.png";
-
 const test = base.extend<{}, WorkerFixtures>({
   storageState: async ({ authStorageStatePath }, use) => {
     await use(authStorageStatePath);
@@ -24,7 +22,7 @@ const test = base.extend<{}, WorkerFixtures>({
         "..",
         "tmp",
         "playwright-auth",
-        `truenas-alert-thresholds-${workerInfo.project.name}.json`,
+        `truenas-alert-thresholds-${workerInfo.project.name}-w${workerInfo.parallelIndex}.json`,
       );
       fs.mkdirSync(path.dirname(storageStatePath), { recursive: true });
       await createAuthenticatedStorageState(browser, storageStatePath);
@@ -50,7 +48,7 @@ test.describe("TrueNAS alert thresholds", () => {
 
   test("surfaces TrueNAS systems, pools, datasets, and disks under the TrueNAS thresholds scope", async ({
     page,
-  }) => {
+  }, testInfo) => {
     // Fresh test backends boot with alerts deactivated, which gates the
     // thresholds route behind the Alerts Overview activation screen. The
     // config endpoint is REST-fed and stubable (same pattern as the Ceph
@@ -92,6 +90,9 @@ test.describe("TrueNAS alert thresholds", () => {
     ).toBeVisible();
     await expect(page.getByText("tank", { exact: true }).first()).toBeVisible();
 
-    await page.screenshot({ path: SCREENSHOT_PATH, fullPage: true });
+    await page.screenshot({
+      path: testInfo.outputPath("truenas-alert-thresholds.png"),
+      fullPage: true,
+    });
   });
 });
