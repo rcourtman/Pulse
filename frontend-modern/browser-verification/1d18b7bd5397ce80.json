@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "403b17518cb19ef78cdbf6a35b08520455d4060c",
+  "verified_at": "2026-12-30T13:18:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "04daa5ec5dd2fd98e3853ac1800e672e87189cce8d39ef32a44c71c8cd99cebd"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/patrol/activity",
+    "/summary",
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Local Vite with synthetic data, light desktop and tablet, dark touch phone. Summary on and off, first visit, healthy return, no completed round, empty inventory and disabled checks.",
+    "Pending security updates, unknown coverage, partial backup data, failed backup, accepted issue, urgent findings, disk and restart warnings, approval risk and expiry.",
+    "Operator, viewer and monitoring-only access. Delayed and failed rounds, findings and approvals, then recovery."
+  ],
+  "interactions": [
+    "Compared screenshots and accessibility trees. Dismissed the introduction, reloaded, visited Summary and used arrow keys, End and Home between Patrol tabs.",
+    "Used keyboard, pointer and touch to open help and safety details, checked Escape and focus return, expanded checks and findings, revealed more names, opened a machine and went back.",
+    "Followed coverage guidance and the update link, checked the selection and cancelled. Inspected the approval link, retried failed reads and refreshed expanded rows without executing changes."
+  ]
+}
