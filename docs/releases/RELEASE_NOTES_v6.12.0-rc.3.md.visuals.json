@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "decision": "Selected 6 focused single-state captures covering v6.12.0 visible UI improvements: ChatGPT Plus and Pro sign-in, Proxmox VM cached-memory alert controls, Actions inside Alerts, chip-grouped hardware sensors in machine drawers, Proxmox cluster node filters and per-guest backup freshness overrides.",
+  "captures": [
+    {
+      "id": "patrol-overview",
+      "title": "Patrol shows what needs you",
+      "description": "Once AI is on, Patrol looks over everything Pulse monitors every five minutes and lists what needs you. These checks use no AI tokens and change nothing. Under Your instructions, ask it to watch something for you.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "image_url": "https://raw.githubusercontent.com/rcourtman/Pulse/c380bf95d03b8f18c0cde04dc695dd07e54921a5/docs/images/patrol-overview.png",
+        "pull_request_url": "https://github.com/rcourtman/Pulse/pull/7730"
+      },
+      "section": "Pulse Pro, AI and hosted"
+    },
+    {
+      "id": "chatgpt-plan-sign-in",
+      "title": "Sign in with a ChatGPT Plus or Pro plan",
+      "description": "Connect an existing ChatGPT Plus or Pro plan in Settings under Pulse Intelligence without an API key.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/settings/pulse-intelligence/provider",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "ChatGPT plan (preview)",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "role",
+          "role": "button",
+          "name": "Continue with ChatGPT",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Pulse Pro, AI and hosted"
+    },
+    {
+      "id": "proxmox-vm-cached-memory-alerts",
+      "title": "Proxmox VM cached-memory alerts",
+      "description": "Proxmox thresholds list VMs with cache-only memory readings and offer an opt-in alert switch.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/alerts/thresholds/proxmox",
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "text",
+              "value": "Alert on Proxmox's reading",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Dismiss tips",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "text",
+          "value": "Alert on Proxmox's reading",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Proxmox, PBS and backups"
+    },
+    {
+      "id": "actions-in-alerts",
+      "title": "Actions inside Alerts",
+      "description": "Review pending approvals and action history from the Actions tab inside Alerts.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/actions",
+        "steps": [],
+        "ready": {
+          "kind": "testid",
+          "value": "actions-queue",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "chip-grouped-hardware-sensors",
+      "title": "Hardware sensors grouped by chip",
+      "description": "Machine drawers group native temperature and fan readings by hardware chip.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/standalone?q=Meridian-731",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand details for Meridian-731",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Show details",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "thermals-native-sensors",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "thermals-native-sensors",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "proxmox-cluster-node-filters",
+      "title": "Proxmox cluster node filters",
+      "description": "Include or exclude specific Proxmox cluster nodes in Settings under Infrastructure.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/settings/infrastructure?add=pve",
+        "steps": [],
+        "ready": {
+          "kind": "label",
+          "value": "Included cluster nodes (optional)",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "region",
+          "name": "Collection scope",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Proxmox, PBS and backups"
+    }
+  ]
+}
