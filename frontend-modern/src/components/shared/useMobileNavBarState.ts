@@ -168,9 +168,10 @@ export function useMobileNavBarState(props: MobileNavBarProps) {
       closeNavigationMenus(true);
       return;
     }
-    if (event.key === 'Tab') {
-      // Move back to the trigger first. Removing the focused item would restart
-      // the browser's Tab order at the top of the page.
+    const opensPalette = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k';
+    const opensHelp = event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey;
+    if (event.key === 'Tab' || opensPalette || opensHelp) {
+      // Give Tab and either dialog a focus target that survives menu dismissal.
       activeTriggerRef()?.focus({ preventScroll: true });
       closeNavigationMenus();
       return;

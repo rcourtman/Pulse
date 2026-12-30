@@ -331,6 +331,39 @@ describe('MobileNavBar', () => {
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
   });
 
+  it.each([
+    { key: 'k', ctrlKey: true },
+    { key: 'K', metaKey: true },
+    { key: '?', shiftKey: true },
+  ])(
+    'hands focus to the trigger before the palette or shortcut help opens with %o',
+    async (shortcut) => {
+      render(() => (
+        <MobileNavBar
+          activeTab={() => 'kubernetes'}
+          primaryTabs={() => [
+            makePrimary('kubernetes', 'Kubernetes'),
+            makePrimary('vmware', 'vSphere'),
+          ]}
+          utilityTabs={() => []}
+          onPrimaryClick={vi.fn()}
+          onUtilityClick={vi.fn()}
+        />
+      ));
+      const trigger = screen.getByRole('button', { name: 'Switch platform, current Kubernetes' });
+      fireEvent.click(trigger);
+      const item = screen.getByRole('menuitem', { name: 'Kubernetes' });
+      await waitFor(() => expect(item).toHaveFocus());
+      fireEvent.keyDown(item, { key: 'k' });
+      fireEvent.keyDown(item, { key: '?', altKey: true });
+      expect(item).toHaveFocus();
+      expect(fireEvent.keyDown(item, shortcut)).toBe(true);
+      expect(trigger).toHaveFocus();
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('menu')).toBeNull();
+    },
+  );
+
   it('lists Summary before the platforms in the page switcher', async () => {
     render(() => (
       <MobileNavBar
