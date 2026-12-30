@@ -776,6 +776,19 @@ def flap_restart(p):
     require(not early, f"sent before the original flapping pause ended: {early}")
 
 
+def check_maintenance_recovery(p, settle, deadline):
+    for channel_id in p.channels:
+        times = [
+            row["wall"]
+            for row in p.lab.records
+            if row["accepted"] and row["channel"] == channel_id and "second-live" in row["text"]
+        ]
+        require(
+            len(times) == 2 and times[0] < settle.timestamp() <= times[1] < deadline.timestamp(),
+            f"{channel_id} expected one recovery between {settle} and {deadline}, got {times}",
+        )
+
+
 def policy(p, timed=False):
     p.destinations()
     p.configure(
@@ -858,9 +871,9 @@ def policy(p, timed=False):
     if timed:
         # A maintenance window can close an alert without a healthy reading.
         # Pulse gives it five minutes to come back, beginning at the first
-        # post-window check. The queue checks held deliveries once a minute.
+        # post-window check. Allow several delivery ticks for both deadlines.
         settle = maintenance_end + dt.timedelta(minutes=5)
-        deadline = settle + dt.timedelta(seconds=135)
+        deadline = settle + dt.timedelta(seconds=30)
         while now() < deadline:
             if now() < settle:
                 exact(p, "second-live", 1)
@@ -873,16 +886,7 @@ def policy(p, timed=False):
             p.report("first-live", 10)
             time.sleep(10)
         observed(p, "second-live", 2, timeout=2)
-        for channel_id in p.channels:
-            times = [
-                row["wall"]
-                for row in p.lab.records
-                if row["accepted"] and row["channel"] == channel_id and "second-live" in row["text"]
-            ]
-            require(
-                len(times) == 2 and times[1] >= settle.timestamp(),
-                f"{channel_id} expected one recovery after {settle}, got {times}",
-            )
+        check_maintenance_recovery(p, settle, deadline)
     quiet(p)
     p.browser("released")
     for t in ("first-live", "second-live", "held-ongoing"):

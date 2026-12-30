@@ -213,7 +213,7 @@ type NotificationQueue struct {
 	quietHoursPolicy        func() func(*alerts.Alert, time.Time) *time.Time
 	quietHoursRevision      uint64 // Changes when a schedule edit wakes held notifications.
 	alertHold               func(alert *alerts.Alert, resolved bool) alerts.NotificationHold
-	readingWatches          map[string]readingWatch
+	holdWatches             map[string]holdWatch
 	paused                  atomic.Bool      // Delivery is turned off: rows wait, nothing is claimed.
 	now                     func() time.Time // Queue scheduling clock; nil uses wall time.
 	occurrenceLifecycle     func(string, time.Time) alerts.NotificationOccurrenceLifecycle
@@ -2257,7 +2257,7 @@ func (nq *NotificationQueue) processQueue() {
 		case <-nq.stopChan:
 			return
 		case <-nq.processorTicker.C:
-			nq.recheckReadings(time.Now())
+			nq.recheckChangedHolds(time.Now())
 			nq.startDeliveries()
 		case <-nq.notifyChan:
 			// Process immediately when notified

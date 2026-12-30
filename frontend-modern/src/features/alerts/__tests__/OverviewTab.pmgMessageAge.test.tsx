@@ -87,7 +87,8 @@ describe('OverviewTab PMG message age', () => {
     ).toBeTruthy();
     expect(within(secondaryCard).getByText(companionLabel)).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Acknowledge' })).toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: 'Acknowledge all (2)' })).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Acknowledge all (2)' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Acknowledge group (2)' })).toBeNull();
     expect(screen.queryByRole('button', { name: '+1 related' })).not.toBeInTheDocument();
   }
 

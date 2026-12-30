@@ -401,7 +401,7 @@ func (n *NotificationManager) startQueueProcessing(complete bool) error {
 	queue := n.queue
 	n.mu.RUnlock()
 	if queue != nil {
-		queue.restoreReadingWatches()
+		queue.restoreHoldWatches()
 		queue.SetProcessor(n.ProcessQueuedNotification)
 	}
 	n.restorePendingFiring()

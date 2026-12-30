@@ -71,6 +71,36 @@ describe('useAlertSnoozeState', () => {
     });
   });
 
+  it('only posts a notice if the row can no longer report the result', async () => {
+    const [alerts] = createSignal([makeAlert()]);
+    const { result } = renderHook(() => useAlertSnoozeState({ alerts, updateAlert: vi.fn() }));
+    const present = vi.fn().mockReturnValue(true);
+    const until = new Date('2026-08-27T14:00:00Z');
+    vi.mocked(AlertsAPI.snooze).mockRejectedValueOnce(new Error('offline'));
+    await expect(result.handleSnooze(alerts()[0], until, present)).rejects.toThrow('offline');
+    expect(present).toHaveBeenCalledWith({ kind: 'error', message: 'Snooze failed. Try again.' });
+    expect(notificationStore.error).not.toHaveBeenCalled();
+
+    vi.mocked(AlertsAPI.snooze).mockResolvedValueOnce({
+      success: true,
+      snoozedUntil: until.toISOString(),
+    });
+    await result.handleSnooze(alerts()[0], until, present);
+    expect(present).toHaveBeenLastCalledWith({
+      kind: 'success',
+      message: expect.stringMatching(/^Alert snoozed until /),
+    });
+    expect(notificationStore.success).not.toHaveBeenCalled();
+
+    present.mockReturnValue(false);
+    vi.mocked(AlertsAPI.unsnooze).mockRejectedValueOnce(new Error('offline'));
+    await expect(result.handleUnsnooze(result.effectiveAlerts()[0], present)).rejects.toThrow(
+      'offline',
+    );
+    expect(notificationStore.error).toHaveBeenCalledOnce();
+    expect(notificationStore.error).toHaveBeenCalledWith('Resume failed. Try again.');
+  });
+
   it('restores the prior record when snooze persistence fails', async () => {
     const [alerts] = createSignal([makeAlert()]);
     const updateAlert = vi.fn();
@@ -81,7 +111,7 @@ describe('useAlertSnoozeState', () => {
       result.handleSnooze(alerts()[0], new Date('2026-08-27T14:00:00Z')),
     ).rejects.toThrow('offline');
     expect(result.effectiveAlerts()[0].operationalRecord).toBeUndefined();
-    expect(notificationStore.error).toHaveBeenCalledWith('Failed to snooze alert');
+    expect(notificationStore.error).toHaveBeenCalledWith('Snooze failed. Try again.');
   });
 
   it.each([false, true])(
@@ -123,7 +153,7 @@ describe('useAlertSnoozeState', () => {
       expect(alerts()[0].operationalRecord).toEqual(suppressedRecord);
       expect(isAlertSnoozed(result.effectiveAlerts()[0])).toBe(true);
       expect(notificationStore.success).not.toHaveBeenCalled();
-      expect(notificationStore.error).toHaveBeenCalledWith('Failed to resume alert notifications');
+      expect(notificationStore.error).toHaveBeenCalledWith('Resume failed. Try again.');
 
       vi.mocked(AlertsAPI.unsnooze).mockResolvedValueOnce({ success: true });
       await result.handleUnsnooze(result.effectiveAlerts()[0]);

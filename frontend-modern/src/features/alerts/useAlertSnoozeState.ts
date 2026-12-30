@@ -53,6 +53,9 @@ function withDiagnosedSnooze(alert: Alert, diagnosis: AlertDeliveryDiagnosis | u
   };
 }
 
+export type SnoozeResult = { kind: 'success' | 'error'; message: string };
+type ReportInPlace = (result: SnoozeResult) => boolean;
+
 export function useAlertSnoozeState(props: {
   alerts: Accessor<Alert[]>;
   deliveryDiagnoses?: Accessor<Record<string, AlertDeliveryDiagnosis>>;
@@ -115,7 +118,12 @@ export function useAlertSnoozeState(props: {
     });
   };
 
-  const applyTransition = async (alert: Alert, until?: Date) => {
+  const applyTransition = async (alert: Alert, until?: Date, reportInPlace?: ReportInPlace) => {
+    // A row can collapse or leave the visible window during a save.
+    // Use the global notice only when the caller can no longer show it.
+    const report = (kind: SnoozeResult['kind'], message: string) => {
+      if (!reportInPlace?.({ kind, message })) notificationStore[kind](message);
+    };
     if (disposed) return;
     const id = getCanonicalAlertId(alert);
     const org = getOrgID() || 'default';
@@ -158,7 +166,8 @@ export function useAlertSnoozeState(props: {
       if (!isCurrentScope()) return;
       await props.refreshDeliveryDiagnoses?.();
       if (!isCurrentScope()) return;
-      notificationStore.success(
+      report(
+        'success',
         until
           ? t('alerts.overview.notification.snoozed', { until: until.toLocaleString() })
           : t('alerts.overview.notification.resumed'),
@@ -174,7 +183,7 @@ export function useAlertSnoozeState(props: {
       if (current() === written && JSON.stringify(written) === snapshot) {
         props.updateAlert(id, { operationalRecord: restore });
       }
-      notificationStore.error(getAlertOverviewSnoozeFailureNotification(!until));
+      report('error', getAlertOverviewSnoozeFailureNotification(!until));
       throw error;
     } finally {
       if (isCurrentScope()) setProcessingAlert(id, false);
@@ -184,7 +193,9 @@ export function useAlertSnoozeState(props: {
   return {
     effectiveAlerts,
     processing,
-    handleSnooze: (alert: Alert, until: Date) => applyTransition(alert, until),
-    handleUnsnooze: (alert: Alert) => applyTransition(alert),
+    handleSnooze: (alert: Alert, until: Date, reportInPlace?: ReportInPlace) =>
+      applyTransition(alert, until, reportInPlace),
+    handleUnsnooze: (alert: Alert, reportInPlace?: ReportInPlace) =>
+      applyTransition(alert, undefined, reportInPlace),
   };
 }

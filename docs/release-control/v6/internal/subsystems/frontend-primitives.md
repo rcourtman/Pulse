@@ -10610,6 +10610,16 @@ listener of its own. Snooze never moves, so its dialog state survives a
 breakpoint crossing. The More button keeps its existing catalog labels and
 sets `aria-controls` only while its region is rendered.
 
+Alert cards use the incident row key from History. A new snapshot of the
+same occurrence keeps its row controls and any open Snooze dialog. A new
+start time resets them. A pending Snooze or Resume keeps the active button
+focusable with `aria-disabled` and rejects repeated activation. Other presets
+remain disabled. The same focus rule applies to acknowledgement actions
+on one alert, a group or all alerts. Use a live region for confirmation
+and report errors in place so notices cannot cover the next control.
+See `AlertSnoozeAction.test.tsx` and
+`OverviewTab.acknowledgementbusy.test.tsx`.
+
 ### Alert cards deep-link guests through the workloads route search
 
 `AlertOverviewAlertCard` builds a guest alert's link with
@@ -10651,12 +10661,27 @@ route-owned search prompts on every keystroke (`shouldConfirmAlertsLeave`).
 ### Alert groups use the shared localization boundary
 
 Alert group disclosure and group acknowledgement copy routes through
-`alertOverviewPresentation` and the shared English, German, and Spanish
+`alertOverviewPresentation` and the shared English, German, Spanish and French
 catalogs. The presentation distinguishes a backend-declared shared-system
 relationship (`linked signal(s)`) from multiple detectors on the exact same
 resource (`related`) while keeping expansion and acknowledgement controls in
 the existing alert surface. Components must not hardcode this vocabulary or
 render the backend correlation reason or key as operator copy.
+
+Acknowledge and undo keep the reading and any error at full contrast.
+Use the row background and check mark to indicate acknowledgement.
+Keep both counts of a partial result in one message.
+Keep the outcome beside the action. Show a group failure with the
+group even if only one member still needs attention. Reserve the
+message above the list for Acknowledge all.
+
+One button covers each set of alerts. A row handles one. Acknowledge all
+includes every unacknowledged alert, including those hidden by filters.
+Only offer Acknowledge group when it covers at least two alerts and
+leaves other alerts alone. The mail gateway pair keeps both row actions
+and one shared action when it is the only group.
+See `OverviewTab.pmgMessageAge.test.tsx` and
+`OverviewTab.acknowledgementbusy.test.tsx`.
 
 The labels retain singular/plural behavior, use the existing responsive button
 primitives, and introduce no parallel group component. Localization and

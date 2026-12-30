@@ -24,8 +24,11 @@ name. It keeps the alert type on the disclosure. A row without a summary
 keeps its type in the panel. A live reading already names its metric, so
 the clear rule follows directly. A narrow closed row shows the reading
 alone while it still meets the trigger. Show the trigger as well when
-space allows or the row is open. A stale or recovering reading keeps
-its status. Pulse warnings keep their next step.
+space allows, using the short phase label beside the reading. Opening
+the row shows the full explanation. Put the time and action below the
+reading when a narrow row would squeeze it, including a related alert
+inside a group. A stale or recovering reading keeps its status.
+Pulse warnings keep their next step.
 `AlertOverviewAlertCard.system-scope.test.tsx` covers all four cases.
 When just one alert needs acknowledgement, leave the action on that row.
 On a phone the check mark and Unacknowledge action identify acknowledged
@@ -5264,6 +5267,22 @@ count from the later of it and the start, so they come one after another.
 Before, all overdue levels were sent within seconds
 (`internal/alerts/escalation_wait_test.go`). The alerts overview exposes preset bounded holds,
 the exact local expiry, and an explicit Resume action over this API-owned state.
+Updating the record keeps the same alert controls mounted. The dialog
+continues to identify this occurrence if a live reading or a sibling changes.
+A new start time cannot inherit the last occurrence's open chooser.
+A refused change reports one error in the chooser or on the row. Retry
+clears it. A saved change uses the row state and a live announcement.
+Fall back to a notice if the row closed during the request. See
+`useAlertSnoozeState.test.tsx` and `AlertSnoozeAction.test.tsx`.
+
+On Overview, acknowledgement and undo use the same rule. The row and
+counts show what changed. Report a failure on its row and both counts
+of a partial group or bulk result together above the list. Retrying a
+failed action clears that result. An error belongs to the occurrence
+and acknowledgement state that started the request. A request that
+outlives the view still reports through the app in the same organisation.
+See `useAlertAcknowledgementState.test.tsx`, `useAlertOverviewState.test.tsx`
+and `OverviewTab.acknowledgementbusy.test.tsx`.
 
 ### Canonical threshold-override succession
 
@@ -5519,6 +5538,16 @@ alert that a maintenance window closed is held on its own terms (see
 `TestRecoveryFromMaintenanceWaitsForTheWindow` checks that a queue poll during
 maintenance cannot start the five minutes allowed for the alert to return.
 Only an eligible check starts that wait. Another hold resets it.
+The same policy decision that holds an alert gives the queue a time to
+check again. Snooze and maintenance use the current end time. A healthy
+recovery uses the end of its confirmation period. Recheck the current
+state at that time in case the hold changed. See
+`TestQueuedFiringWaitsForAcknowledgeAndSnooze` and
+`TestRecoveryFromMaintenanceWaitsForTheWindow`.
+When a user changes or ends a pause early, wake the copies for this
+occurrence just as a fresh reading wakes a restored firing. A routine
+reading during a snooze leaves its deadline alone. See
+`TestQueuedFiringWakesWhenThePauseChanges`.
 The internal alert
 dispatch path applies this terminal decision even for an already-active alert
 between a policy save and its reconciliation: it neither invokes a delivery

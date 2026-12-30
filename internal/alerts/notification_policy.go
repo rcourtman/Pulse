@@ -538,46 +538,74 @@ const (
 	quietFiringRestoreGrace = 5 * time.Minute
 )
 
-// NotificationHold tells the delivery queue when a message needs another
-// check. A restored firing can become eligible on its first fresh reading
-// or at the end of the startup grace period, whichever comes first.
+// NotificationHold tells the queue when to check the alert again.
+// Neither the deadline nor a change of state authorizes a send.
 type NotificationHold struct {
-	Held      bool
-	CheckBy   time.Time
-	Confirmed <-chan struct{}
+	Held    bool
+	CheckBy time.Time
+	Changed <-chan struct{}
 }
 
-type restoredReading struct {
-	start time.Time
-	seen  chan struct{}
+type firingWait struct {
+	start   time.Time
+	paused  bool
+	until   time.Time
+	changed chan struct{}
 }
 
-// The queue holds one copy per destination. They all wait for the same
-// observation. Closing the channel never calls a queue worker under m.mu.
-func (m *Manager) waitForReadingNoLock(active *Alert, until time.Time) NotificationHold {
-	key := canonicalTrackingKeyForAlert(active)
-	reading, ok := m.restoredReadings[key]
-	if !ok || !reading.start.Equal(active.StartTime) {
-		if m.restoredReadings == nil {
-			m.restoredReadings = make(map[string]restoredReading)
-		}
-		reading = restoredReading{start: active.StartTime, seen: make(chan struct{})}
-		m.restoredReadings[key] = reading
+func firingPause(active *Alert, now time.Time) (time.Time, bool) {
+	if active.Acknowledged {
+		return time.Time{}, true
 	}
-	return NotificationHold{Held: true, CheckBy: until, Confirmed: reading.seen}
+	until, paused := alertSnoozeUntil(active, now)
+	if !paused || until == nil {
+		return time.Time{}, paused
+	}
+	return *until, true
 }
 
-func (m *Manager) confirmReadingNoLock(active *Alert) {
-	if len(m.restoredReadings) == 0 || active.LastSeen.Before(m.unifiedIncidentTrackingSince) {
+// A pause and the first reading after restart can both end early.
+// Every destination shares the same signal for this occurrence.
+func (m *Manager) waitForFiringNoLock(active *Alert, until time.Time, paused bool) NotificationHold {
+	key := canonicalTrackingKeyForAlert(active)
+	wait, ok := m.firingWaits[key]
+	if !ok || !wait.start.Equal(active.StartTime) || wait.paused != paused || !wait.until.Equal(until) {
+		if ok && wait.start.Equal(active.StartTime) {
+			close(wait.changed)
+		}
+		if m.firingWaits == nil {
+			m.firingWaits = make(map[string]firingWait)
+		}
+		wait = firingWait{start: active.StartTime, paused: paused, until: until, changed: make(chan struct{})}
+		m.firingWaits[key] = wait
+	}
+	return NotificationHold{Held: true, CheckBy: until, Changed: wait.changed}
+}
+
+// Active alerts can be updated in place. Compare against the state the
+// queue saw. A routine reading during a snooze must leave the timer alone.
+func (m *Manager) recheckFiringWaitNoLock(active *Alert) {
+	if len(m.firingWaits) == 0 {
 		return
 	}
 	key := canonicalTrackingKeyForAlert(active)
-	if reading, ok := m.restoredReadings[key]; ok {
-		delete(m.restoredReadings, key)
-		if reading.start.Equal(active.StartTime) {
-			close(reading.seen)
-		}
+	wait, ok := m.firingWaits[key]
+	if !ok {
+		return
 	}
+	if !wait.start.Equal(active.StartTime) {
+		delete(m.firingWaits, key)
+		return
+	}
+	if wait.paused {
+		if until, paused := firingPause(active, m.policyNow()); paused && until.Equal(wait.until) {
+			return
+		}
+	} else if active.LastSeen.Before(m.unifiedIncidentTrackingSince) {
+		return
+	}
+	delete(m.firingWaits, key)
+	close(wait.changed)
 }
 
 // HoldNotification reports whether a queued message about an alert has to wait
@@ -611,18 +639,20 @@ func (m *Manager) HoldNotification(alert *Alert, resolved bool) NotificationHold
 		if !open || !active.StartTime.Equal(alert.StartTime) {
 			return NotificationHold{}
 		}
-		if _, snoozed := alertSnoozeUntil(active, now); snoozed || active.Acknowledged {
-			return NotificationHold{Held: true}
+		if until, paused := firingPause(active, now); paused {
+			return m.waitForFiringNoLock(active, until, true)
 		}
-		if suppressed, _ := m.operatorSuppressionForAlertNoLock(active, now.UTC()); suppressed {
-			return NotificationHold{Held: true}
+		// A snooze can reach its deadline without an active alert update.
+		m.recheckFiringWaitNoLock(active)
+		if policy := m.operatorDecisionForAlertNoLock(active, now.UTC()); policy.Suppressed {
+			return NotificationHold{Held: true, CheckBy: policy.EligibleAt}
 		}
 		if _, waited := alert.Metadata[MetadataQuietHoursReplayAt]; waited && active.LastSeen.Before(m.unifiedIncidentTrackingSince) {
 			until := m.unifiedIncidentTrackingSince.Add(quietFiringRestoreGrace)
 			if now.Before(until) {
-				return m.waitForReadingNoLock(active, until)
+				return m.waitForFiringNoLock(active, until, false)
 			}
-			delete(m.restoredReadings, canonicalTrackingKeyForAlert(active))
+			delete(m.firingWaits, canonicalTrackingKeyForAlert(active))
 		}
 		return NotificationHold{Held: active.NotificationHeld && active.Level == AlertLevelCritical && alert.Level != AlertLevelCritical}
 	}
@@ -630,23 +660,26 @@ func (m *Manager) HoldNotification(alert *Alert, resolved bool) NotificationHold
 		return NotificationHold{}
 	}
 	key := alert.ID + "\x00" + alert.StartTime.UTC().Format(time.RFC3339Nano)
-	suppressed, _ := m.operatorSuppressionForAlertNoLock(alert, now.UTC())
-	if open || suppressed || m.resourceOfflineNoLock(alert.ResourceID) {
+	policy := m.operatorDecisionForAlertNoLock(alert, now.UTC())
+	if open || policy.Suppressed || m.resourceOfflineNoLock(alert.ResourceID) {
 		// Time spent in maintenance or without a working check cannot
 		// confirm a recovery. Start over at the first eligible check.
 		delete(m.maintenanceRecoveries, key)
-		return NotificationHold{Held: true}
+		return NotificationHold{Held: true, CheckBy: policy.EligibleAt}
 	}
 	since, waiting := m.maintenanceRecoveries[key]
 	if !waiting {
 		if m.maintenanceRecoveries == nil {
 			m.maintenanceRecoveries = make(map[string]time.Time)
 		}
-		m.maintenanceRecoveries[key] = now
-		return NotificationHold{Held: true}
+		since = now
+		m.maintenanceRecoveries[key] = since
 	}
 	// The entry stays: every destination has its own copy of the recovery.
-	return NotificationHold{Held: now.Sub(since) < maintenanceRecoverySettle}
+	if until := since.Add(maintenanceRecoverySettle); now.Before(until) {
+		return NotificationHold{Held: true, CheckBy: until}
+	}
+	return NotificationHold{}
 }
 
 // resourceOfflineNoLock reports an open offline alert on the resource or on the

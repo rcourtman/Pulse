@@ -169,6 +169,85 @@ describe('useAlertOverviewState', () => {
     expect(AlertsAPI.getDeliveryDiagnoses).toHaveBeenCalledOnce();
   });
 
+  it('retires both counts of a partial result if a successful alert is restored', async () => {
+    const a1 = makeAlert('a1', new Date().toISOString());
+    const a2 = makeAlert('a2', a1.startTime);
+    const [active, setActive] = createStore<Record<string, Alert>>({ a1, a2 });
+    const { result } = renderHook(() =>
+      useAlertOverviewState({
+        activeAlerts: () => active,
+        overrides: () => [],
+        showAcknowledged: () => true,
+        updateAlert: (id, fields) => setActive(id, fields),
+        acknowledgementRequests: createAlertAcknowledgementRequests(),
+      }),
+    );
+    vi.mocked(AlertsAPI.bulkAcknowledge).mockResolvedValueOnce({
+      results: [
+        { alertIdentifier: 'a1', success: true },
+        { alertIdentifier: 'a2', success: false },
+      ],
+    });
+    await result.handleGroupAcknowledge([a1, a2]);
+    expect(result.bulkAcknowledgementErrors().map((item) => item.message)).toEqual([
+      '1 acknowledged, 1 failed.',
+    ]);
+    expect(active.a1.acknowledged).toBe(true);
+    setActive('a1', { acknowledged: false });
+    expect(result.bulkAcknowledgementErrors()).toEqual([]);
+    expect(notificationStore.error).not.toHaveBeenCalled();
+    expect(notificationStore.success).not.toHaveBeenCalled();
+  });
+
+  it('keeps separate failures for active occurrences and drops a late failure on a new occurrence', async () => {
+    const a1 = makeAlert('a1', new Date(Date.now() - 60_000).toISOString());
+    const a2 = makeAlert('a2', a1.startTime);
+    const [activeAlerts, setActiveAlerts] = createSignal<Record<string, Alert>>({ a1, a2 });
+    const { result } = renderHook(() =>
+      useAlertOverviewState({
+        activeAlerts,
+        overrides: () => [],
+        showAcknowledged: () => true,
+        updateAlert: vi.fn(),
+        acknowledgementRequests: createAlertAcknowledgementRequests(),
+      }),
+    );
+    vi.mocked(AlertsAPI.acknowledge).mockRejectedValue(new Error('refused'));
+    await result.handleAlertAcknowledgement(a1);
+    await result.handleAlertAcknowledgement(a2);
+    expect(result.acknowledgementError(a1)).toBeTruthy();
+    expect(result.acknowledgementError(a2)).toBeTruthy();
+    setActiveAlerts({ a1 });
+    expect(result.acknowledgementError(a2)).toBeUndefined();
+    expect(result.acknowledgementError(a1)).toBeTruthy();
+    vi.advanceTimersByTime(1500);
+    const pending = result.handleAlertAcknowledgement(a1);
+    const replacement = makeAlert('a1', new Date().toISOString());
+    setActiveAlerts({ a1: replacement });
+    await pending;
+    expect(result.acknowledgementError(replacement)).toBeUndefined();
+    expect(notificationStore.error).not.toHaveBeenCalled();
+  });
+
+  it('announces a request that finishes after leaving Overview', async () => {
+    const a1 = makeAlert('a1', new Date().toISOString());
+    const { result, cleanup } = renderHook(() =>
+      useAlertOverviewState({
+        activeAlerts: () => ({ a1 }),
+        overrides: () => [],
+        showAcknowledged: () => true,
+        updateAlert: vi.fn(),
+        acknowledgementRequests: createAlertAcknowledgementRequests(),
+      }),
+    );
+    vi.mocked(AlertsAPI.acknowledge).mockRejectedValueOnce(new Error('refused'));
+    const request = result.handleAlertAcknowledgement(a1);
+    cleanup();
+    await request;
+    expect(notificationStore.error).toHaveBeenCalledOnce();
+    expect(notificationStore.error).toHaveBeenCalledWith('Failed to acknowledge alert');
+  });
+
   it('owns overview stats, filtering, and acknowledge flows outside the tab shell', async () => {
     const now = Date.now();
     const warning = () => makeAlert('warning', new Date(now - 60_000).toISOString(), false);
@@ -188,10 +267,7 @@ describe('useAlertOverviewState', () => {
     vi.mocked(AlertsAPI.acknowledge).mockResolvedValue(undefined as any);
     vi.mocked(AlertsAPI.unacknowledge).mockResolvedValue(undefined as any);
     vi.mocked(AlertsAPI.bulkAcknowledge).mockResolvedValue({
-      results: [
-        { alertIdentifier: 'warning', success: true },
-        { alertIdentifier: 'old', success: false },
-      ],
+      results: [{ alertIdentifier: 'old', success: false }],
     } as any);
 
     const { result } = renderHook(() =>
@@ -223,7 +299,8 @@ describe('useAlertOverviewState', () => {
       'warning',
       expect.objectContaining({ acknowledged: true }),
     );
-    expect(notificationStore.success).toHaveBeenCalledWith('Alert acknowledged');
+    expect(result.acknowledgementStatus()).toBe('Alert acknowledged');
+    expect(notificationStore.success).not.toHaveBeenCalled();
     expect(result.processingAlerts().has('warning')).toBe(true);
     // Hiding/counting acknowledgement is not deletion or measured recovery.
     expect(result.alertStats()).toMatchObject({ active: 1, acknowledged: 2 });
@@ -259,7 +336,10 @@ describe('useAlertOverviewState', () => {
       'warning',
       expect.objectContaining({ acknowledged: true }),
     );
-    expect(notificationStore.error).toHaveBeenCalledWith('Failed to acknowledge 1 alert.');
+    expect(result.bulkAcknowledgementErrors().map((item) => item.message)).toEqual([
+      'Failed to acknowledge 1 alert.',
+    ]);
+    expect(notificationStore.error).not.toHaveBeenCalled();
   });
 
   it('keeps a stable id order for alerts sharing a startTime (#1218)', () => {

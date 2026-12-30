@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "base_sha": "086dc084015abaacd01a50352b708d48ae62d773",
+  "verified_at": "2026-12-30T20:14:53Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx",
+    "frontend-modern/src/features/alerts/alertHistoryModel.ts",
+    "frontend-modern/src/features/alerts/useAlertAcknowledgementState.ts",
+    "frontend-modern/src/features/alerts/useAlertOverviewState.ts",
+    "frontend-modern/src/features/alerts/useAlertSnoozeState.ts",
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx": "7fba271aa5447dc1b699966309f8d30ad37a709aa069bcbf125dbcfc6051bd81",
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx": "65f05845ec950dc51d679ab95ddf6849c0243339840551f03752e3e6df4a7c36",
+    "frontend-modern/src/features/alerts/useAlertOverviewState.ts": "94af18d18139907c6866b433d9bd7d4f5b4494fde29538e43b6a010aa7c4bee6",
+    "frontend-modern/src/features/alerts/alertHistoryModel.ts": "754ef3475aab567d654b5ace7ea2e4cada3b4a25a3da7590a258d1f020e8c6b9",
+    "frontend-modern/src/i18n/messages.ts": "0e13549c0e2f5f669ee4766f30269df637a2f2478aff57d94faacd5fb027a5e1",
+    "frontend-modern/src/i18n/messages.es.ts": "de53074ed9a4d0dbab4a9c082a9c7f041151da3ecfd500fb545b0be6093ad3c7",
+    "frontend-modern/src/i18n/messages.de.ts": "e1017d09e70c7f797e3c7c61416927b2ca2f87d34d15cba548fe68e217e4705f",
+    "frontend-modern/src/i18n/messages.fr.ts": "c53db78b2f0ec30b91b3730990714ac34b1a060e3c116cac2b101f4d6e840388",
+    "frontend-modern/src/features/alerts/useAlertSnoozeState.ts": "3bd6aecf78997dbb56143f4c00df202b6283e55e968eefe7cd3fedff43bd2af9",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "c0d17594fe28ae720ab7a0eb2d236d62b86165f3ec67693203a3f166c0b08042",
+    "frontend-modern/src/features/alerts/useAlertAcknowledgementState.ts": "a7f57f2544b40194cfc7690081c8b136eeaa3871387ecadf756e96656cd3d21e",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts": "cd82cd462dce0f41376f27fe487f0fb892d57157161a4d8ab38e743e0f40eefb"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/notifications#notification-delivery-activity"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Two live alerts in quiet hours, Snooze pending, rejected, retried, saved and reloaded, all five expiry options in English, German, Spanish and French",
+    "Resume blocked, retried and saved, short and extended snoozes, an alert clearing during a pause and maintenance recovery after restart",
+    "One alert and two alerts, individual and bulk acknowledgement pending, acknowledged and undone, filtered and read only",
+    "Single and bulk refusals, undo refused, one change saved and one refused, successful retries, reload and two successive undos",
+    "Two alerts on one machine, alone and with an unselected machine. Group closed, open, saving, refused, retried and reloaded.",
+    "Group action, partial result and undo at 320 pixels in English, German, Spanish and French.",
+    "Group and related alert with CPU and memory readings, short trigger on a wide row, full explanation and clear rule on expansion.",
+    "Group at the bottom of 22 alerts, open and folded, full refusal and partial change."
+  ],
+  "interactions": [
+    "Used Enter, Tab and Shift+Tab, Escape, outside click and Cancel. Resized the chooser and checked focus on the selected choice, the returning button and the next control.",
+    "Held a save open while repeating the key and click. Refused it with and without the dialog still open. Checked the single inline error and its removal on retry. Moved to Timeline before a reply.",
+    "Reloaded after Snooze, Resume and acknowledgement. Checked the source row, adjacent resource, persisted state, delivery activity and receipt times at the local destinations.",
+    "Checked pending keyboard focus, inline failure, one partial result, live confirmation, saved states and access to both row buttons after each change.",
+    "Expanded and collapsed the group with the keyboard. Repeated Enter during the request, retried with Space and undid each change. Checked the identifiers and the other machine.",
+    "Verified the error and reading stay at full contrast. Checked that restoring the successful alert also clears the old partial result.",
+    "Verified the result was on screen beside the last group before scrolling. Undid the saved change and checked all other machines."
+  ]
+}

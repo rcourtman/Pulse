@@ -203,7 +203,13 @@ export function getAlertOverviewBulkAcknowledgedNotification(count: number): str
     : t('alerts.overview.notification.bulkSuccess.plural', { count });
 }
 
-export function getAlertOverviewBulkAcknowledgeFailureNotification(count: number): string {
+export function getAlertOverviewBulkAcknowledgeFailureNotification(
+  count: number,
+  acknowledged = 0,
+): string {
+  if (acknowledged > 0) {
+    return t('alerts.overview.notification.bulkPartial', { acknowledged, failed: count });
+  }
   return count === 1
     ? t('alerts.overview.notification.bulkFailure.singular', { count })
     : t('alerts.overview.notification.bulkFailure.plural', { count });
@@ -318,17 +324,17 @@ export function getAlertBucketCountLabel(count: number) {
 export function getAlertOverviewCardPresentation({
   level,
   acknowledged,
-  processing,
   expanded,
 }: {
   level: string;
   acknowledged: boolean;
-  processing: boolean;
   expanded: boolean;
 }): AlertOverviewCardPresentation {
   const isCritical = level === 'critical';
   const isInformational = level === 'info';
-  const opacityClass = processing ? 'opacity-50' : acknowledged ? 'opacity-60' : '';
+  // Keep the reading, available controls and any retry error legible.
+  // The button owns its busy state. Acknowledged rows use a quiet
+  // background and a check mark.
   // Severity rides on a left edge, the icon and the badge rather than a fully
   // tinted row, so a page of warnings stays scannable instead of one block
   // of colour.
@@ -351,9 +357,7 @@ export function getAlertOverviewCardPresentation({
     : 'text-sm font-semibold truncate text-base-content';
 
   return {
-    cardClassName: ['border-l-4 transition-all', opacityClass, stateClass]
-      .filter(Boolean)
-      .join(' '),
+    cardClassName: 'border-l-4 transition-all ' + stateClass,
     iconClassName,
     resourceClassName,
   };

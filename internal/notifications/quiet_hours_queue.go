@@ -50,37 +50,37 @@ func (nq *NotificationQueue) withAlertHold(notif *QueuedNotification, snapshot *
 	}
 }
 
-// The ordinary processor tick can notice a confirmed reading before a
-// hold's next scheduled check. Only rows waiting for their first reading
-// need a watch. No watcher owns a goroutine or acquires an alert lock.
-type readingWatch struct {
+// A fresh reading, Resume or a change of deadline can rearm a held
+// row before the timer runs out. The processor checks on its usual
+// tick without starting goroutines or acquiring alert locks.
+type holdWatch struct {
 	deadline int64
-	seen     []<-chan struct{}
+	signals  []<-chan struct{}
 }
 
-func (nq *NotificationQueue) watchReadingsLocked(id string, deadline time.Time, seen []<-chan struct{}) {
-	if len(seen) == 0 {
-		delete(nq.readingWatches, id)
+func (nq *NotificationQueue) watchHoldsLocked(id string, deadline time.Time, signals []<-chan struct{}) {
+	if len(signals) == 0 {
+		delete(nq.holdWatches, id)
 		return
 	}
-	if nq.readingWatches == nil {
-		nq.readingWatches = make(map[string]readingWatch)
+	if nq.holdWatches == nil {
+		nq.holdWatches = make(map[string]holdWatch)
 	}
-	nq.readingWatches[id] = readingWatch{deadline: deadline.Unix(), seen: seen}
+	nq.holdWatches[id] = holdWatch{deadline: deadline.Unix(), signals: signals}
 }
 
-func (nq *NotificationQueue) recheckReadings(now time.Time) {
+func (nq *NotificationQueue) recheckChangedHolds(now time.Time) {
 	nq.mu.Lock()
 	defer nq.mu.Unlock()
 	var ready []string
-	for id, watch := range nq.readingWatches {
+	for id, watch := range nq.holdWatches {
 		if watch.deadline <= now.Unix() {
-			delete(nq.readingWatches, id)
+			delete(nq.holdWatches, id)
 			continue
 		}
-		for _, seen := range watch.seen {
+		for _, changed := range watch.signals {
 			select {
-			case <-seen:
+			case <-changed:
 				ready = append(ready, id)
 			default:
 				continue
@@ -91,11 +91,11 @@ func (nq *NotificationQueue) recheckReadings(now time.Time) {
 	if len(ready) == 0 {
 		return
 	}
-	// A single reading can release a whole group across many destinations.
+	// One change can affect a whole group across many destinations.
 	// Save the changes together, keeping failed rows for the next tick.
 	tx, err := nq.db.Begin()
 	if err != nil {
-		log.Error().Err(err).Msg("Could not start rechecking restored notifications")
+		log.Error().Err(err).Msg("Could not start rechecking held notifications")
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
@@ -105,32 +105,32 @@ func (nq *NotificationQueue) recheckReadings(now time.Time) {
 		// Making it due only requests another full policy check.
 		if _, err := tx.Exec(`UPDATE notification_queue SET next_retry_at = ?
   WHERE id = ? AND status = 'pending' AND method = ? AND next_retry_at = ?`,
-			now.Unix(), id, quietHoursReplayMethod, nq.readingWatches[id].deadline); err != nil {
-			log.Error().Err(err).Msg("Failed to recheck a restored notification")
+			now.Unix(), id, quietHoursReplayMethod, nq.holdWatches[id].deadline); err != nil {
+			log.Error().Err(err).Msg("Failed to recheck a held notification")
 			continue
 		}
 		saved = append(saved, id)
 	}
 	if err := tx.Commit(); err != nil {
-		log.Error().Err(err).Msg("Could not save restored notification checks")
+		log.Error().Err(err).Msg("Could not save held notification checks")
 		return
 	}
 	for _, id := range saved {
-		delete(nq.readingWatches, id)
+		delete(nq.holdWatches, id)
 	}
 }
 
 // A second restart drops any in-memory watches while their timer is
 // still pending. Recheck untouched quiet firings once the owner and the
 // live schedule are both present. Retries and grouping keep their clocks.
-func (nq *NotificationQueue) restoreReadingWatches() {
+func (nq *NotificationQueue) restoreHoldWatches() {
 	nq.mu.Lock()
 	defer nq.mu.Unlock()
 	if nq.alertHold == nil || nq.quietHoursPolicy == nil {
 		return
 	}
 	now := nq.currentTime()
-	// A first-reading wait can be at most one hold interval, rounded
+	// A watch can wait for at most one hold interval, rounded
 	// up to whole seconds for storage. Leave longer quiet periods alone.
 	latest := queueDeadline(now.Add(alertHoldRecheck))
 	if _, err := nq.db.Exec(`UPDATE notification_queue SET next_retry_at = ?
@@ -138,7 +138,7 @@ func (nq *NotificationQueue) restoreReadingWatches() {
     AND attempts = 0
     AND last_attempt IS NULL AND COALESCE(last_error, '') = '' AND type NOT LIKE '%' || ?`,
 		now.Unix(), quietHoursReplayMethod, now.Unix(), latest.Unix(), queueTypeSuffixResolved); err != nil {
-		log.Error().Err(err).Msg("Could not restore first-reading checks for held notifications")
+		log.Error().Err(err).Msg("Could not restore held notification checks")
 	}
 }
 
@@ -328,10 +328,10 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 	if current.NextRetryAt != nil && current.NextRetryAt.After(now) {
 		return false, nil
 	}
-	delete(nq.readingWatches, current.ID)
+	delete(nq.holdWatches, current.ID)
 	var ready, held []*alerts.Alert
 	var replayAt *time.Time
-	var readings []<-chan struct{}
+	var changes []<-chan struct{}
 	for _, alert := range current.Alerts {
 		var at *time.Time
 		key, known := pendingFiringKey(alert)
@@ -345,8 +345,8 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 				}
 				recheck = hold.CheckBy
 			}
-			if hold.Confirmed != nil {
-				readings = append(readings, hold.Confirmed)
+			if hold.Changed != nil {
+				changes = append(changes, hold.Changed)
 			}
 			at = &recheck
 		} else if snapshot.policy != nil {
@@ -377,7 +377,7 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 		if err != nil {
 			return false, fmt.Errorf("postpone quiet-hours notification: %w", err)
 		}
-		nq.watchReadingsLocked(current.ID, deadline, readings)
+		nq.watchHoldsLocked(current.ID, deadline, changes)
 		current.NextRetryAt = &deadline
 		current.Method = method
 		*notif = *current
@@ -437,7 +437,7 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("commit quiet-hours partition: %w", err)
 	}
-	nq.watchReadingsLocked(current.ID, deadline, readings)
+	nq.watchHoldsLocked(current.ID, deadline, changes)
 	if flight, owned := nq.processingNotifications[current.ID]; owned {
 		delete(nq.processingNotifications, current.ID)
 		nq.processingNotifications[childID] = flight

@@ -23,28 +23,36 @@ func alertIntentSignalForRecord(alert *Alert) string {
 }
 
 func (m *Manager) operatorSuppressionForAlertNoLock(alert *Alert, now time.Time) (bool, string) {
+	decision := m.operatorDecisionForAlertNoLock(alert, now)
+	return decision.Suppressed, decision.Reason
+}
+
+// Resolve the operator policy once so a delivery check uses the end of
+// the same maintenance window that suppressed the alert.
+func (m *Manager) operatorDecisionForAlertNoLock(alert *Alert, now time.Time) intentDecision {
 	if m == nil || alert == nil {
-		return false, ""
+		return intentDecision{}
 	}
 	if m.dockerContainerResourceMutedNoLock(alert.ResourceID) ||
 		(alert.Resolution != nil && alert.Resolution.Reason == AlertResolutionContainerRuntimeMuted) {
-		return true, "docker_runtime_container_mute"
+		return intentDecision{Suppressed: true, Reason: "docker_runtime_container_mute"}
 	}
 	if m.operatorIntentResolver == nil {
-		return false, ""
+		return intentDecision{}
 	}
 	resourceID := strings.TrimSpace(alert.ResourceID)
 	if resourceID == "" {
-		return false, ""
+		return intentDecision{}
 	}
 	operator, found := m.operatorIntentResolver(resourceID, now.UTC())
 	if !found {
-		return false, ""
+		return intentDecision{}
 	}
 	if operator.MaintenanceActiveAt(now) {
-		return true, "operator_maintenance"
+		return intentDecision{Suppressed: true, Reason: "operator_maintenance", EligibleAt: *operator.MaintenanceEndAt}
 	}
-	return operator.suppressionForSignal(alertIntentSignalForRecord(alert))
+	suppressed, reason := operator.suppressionForSignal(alertIntentSignalForRecord(alert))
+	return intentDecision{Suppressed: suppressed, Reason: reason}
 }
 
 // ReconcileResourceOperatorState immediately resolves active alerts that the

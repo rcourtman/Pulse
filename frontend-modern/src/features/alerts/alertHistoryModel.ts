@@ -555,7 +555,7 @@ export function formatAlertHistoryGroupLabel(
   return absoluteDate;
 }
 
-export function getIncidentRowKey(alert: HistoryItem) {
+export function getIncidentRowKey(alert: Pick<HistoryItem, 'id' | 'startTime'>) {
   return `${alert.id}::${alert.startTime}`;
 }
 

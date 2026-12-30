@@ -1,4 +1,4 @@
-import { For, Show } from 'solid-js';
+import { For, Show, createMemo, type Accessor } from 'solid-js';
 
 import { FilterBar, filterChipStatusDot, type FilterDef } from '@/components/shared/FilterBar';
 import { SectionHeader } from '@/components/shared/SectionHeader';
@@ -18,7 +18,9 @@ import {
 
 import { AlertOverviewAlertCard } from './AlertOverviewAlertCard';
 import { AlertOverviewStatsCards } from './AlertOverviewStatsCards';
+import { getIncidentRowKey } from './alertHistoryModel';
 import { getCanonicalAlertId } from './identity';
+import { createAcknowledgementButtonState } from './useAlertAcknowledgementState';
 import { useAlertGroupExpansion } from './useAlertGroupExpansion';
 import { AlertIncidentSynthesisSummary } from './AlertIncidentSynthesisSummary';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
@@ -58,6 +60,19 @@ function pmgMessageAgeCompanion(group: AlertGroup) {
 const pmgScopeLabel = (scope: 'gateway' | 'node') =>
   t(scope === 'gateway' ? 'alerts.overview.group.pmgGateway' : 'alerts.overview.group.pmgNode');
 
+// Both the windowed list and For retain children by identity. API
+// snapshots and optimistic actions can replace the object for an open
+// alert. Keep its controls mounted only for that occurrence.
+function rowsByOccurrence<T>(items: Accessor<readonly T[]>, alertFor: (row: T) => Alert) {
+  const byKey = createMemo(
+    () => new Map(items().map((row) => [getIncidentRowKey(alertFor(row)), row] as const)),
+  );
+  return {
+    keys: createMemo(() => [...byKey().keys()]),
+    get: (key: string) => byKey().get(key),
+  };
+}
+
 interface AlertOverviewActiveAlertsSectionProps {
   state: AlertOverviewState;
   timelineState: AlertIncidentTimelineState;
@@ -77,6 +92,139 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
   const showBulkAcknowledge = () =>
     canWriteMonitoring() &&
     (props.state.alertStats().active > 1 || props.state.bulkAckProcessing());
+  const bulkAction = createAcknowledgementButtonState(() => props.state.bulkAckProcessing());
+  const groups = rowsByOccurrence(props.state.groupedAlerts, (group) => group.primary);
+  const renderAcknowledgementErrors = (group?: Accessor<AlertGroup>) => (
+    <For
+      each={props.state
+        .bulkAcknowledgementErrors?.()
+        .filter((item) => item.groupKey === group?.().key)}
+    >
+      {(result) => (
+        <p
+          role="alert"
+          class="mb-2 text-sm text-red-700 dark:text-red-300"
+          classList={{ 'px-3': !!group }}
+        >
+          {result.message}
+        </p>
+      )}
+    </For>
+  );
+  const renderGroup = (group: Accessor<AlertGroup>) => {
+    const companion = createMemo(() => pmgMessageAgeCompanion(group()));
+    const primaryScope = () => {
+      const peer = companion();
+      return peer && pmgScopeLabel(peer.scope);
+    };
+    const folded = rowsByOccurrence(
+      () => group().related.filter((alert) => alert !== companion()?.alert),
+      (alert) => alert,
+    );
+    const unacknowledged = () =>
+      [group().primary, ...group().related].filter((alert) => !alert.acknowledged);
+    // The row already handles one alert. Acknowledge all covers the
+    // whole list, including alerts a search or filter has hidden.
+    const canAcknowledgeGroup = () => {
+      const count = unacknowledged().length;
+      return canWriteMonitoring() && count > 1 && count < props.state.alertStats().active;
+    };
+    const acknowledgingGroup = () =>
+      props.state.bulkAckProcessing() ||
+      unacknowledged().some((alert) => {
+        const id = getCanonicalAlertId(alert);
+        return (
+          props.state.processingAlerts().has(id) || props.state.snoozeProcessingAlerts().has(id)
+        );
+      });
+    const groupAction = createAcknowledgementButtonState(acknowledgingGroup);
+    return (
+      <div>
+        <AlertIncidentSynthesisSummary alert={group().primary} />
+        <AlertOverviewAlertCard
+          alert={group().primary}
+          scopeLabel={primaryScope()}
+          state={props.state}
+          timelineState={props.timelineState}
+          deliveryPausedGlobally={props.deliveryPausedGlobally}
+          deliveryWarningVisible={props.deliveryWarningVisible}
+        />
+        {renderAcknowledgementErrors(group)}
+        <Show when={group().related.length > 0}>
+          <div class="divide-y divide-border border-t border-border pl-4 sm:pl-6">
+            <Show when={folded.keys().length > 0 || canAcknowledgeGroup()}>
+              <div class="flex flex-wrap items-center gap-3 px-3 py-1.5">
+                <Show when={folded.keys().length > 0}>
+                  <button
+                    type="button"
+                    class="inline-flex min-h-11 items-center rounded-sm px-1 text-xs text-muted hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors sm:min-h-0"
+                    aria-expanded={isGroupExpanded(group().key)}
+                    onClick={() => toggleGroup(group().key)}
+                  >
+                    {getAlertOverviewGroupDisclosureLabel({
+                      count: folded.keys().length,
+                      correlated: group().correlated,
+                      expanded: isGroupExpanded(group().key),
+                    })}
+                  </button>
+                </Show>
+                <Show when={canAcknowledgeGroup()}>
+                  <button
+                    type="button"
+                    class="inline-flex min-h-11 items-center rounded-sm px-1 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
+                    {...groupAction}
+                    onClick={() => {
+                      if (acknowledgingGroup()) return;
+                      void props.state.handleGroupAcknowledge([
+                        group().primary,
+                        ...group().related,
+                      ]);
+                    }}
+                  >
+                    {getAlertOverviewGroupAcknowledgeLabel(unacknowledged().length)}
+                  </button>
+                </Show>
+              </div>
+            </Show>
+            <Show when={companion()}>
+              {(row) => (
+                <Show keyed when={getIncidentRowKey(row().alert)}>
+                  <AlertOverviewAlertCard
+                    alert={row().alert}
+                    scopeLabel={pmgScopeLabel(row().companionScope)}
+                    state={props.state}
+                    timelineState={props.timelineState}
+                    deliveryPausedGlobally={props.deliveryPausedGlobally}
+                    deliveryWarningVisible={props.deliveryWarningVisible}
+                  />
+                </Show>
+              )}
+            </Show>
+            <Show when={folded.keys().length > 0 && isGroupExpanded(group().key)}>
+              <div class="divide-y divide-border">
+                <For each={folded.keys()}>
+                  {(key) => (
+                    <Show when={folded.get(key)}>
+                      {(alert) => (
+                        <AlertOverviewAlertCard
+                          alert={alert()}
+                          state={props.state}
+                          timelineState={props.timelineState}
+                          deliveryPausedGlobally={props.deliveryPausedGlobally}
+                          deliveryWarningVisible={props.deliveryWarningVisible}
+                        />
+                      )}
+                    </Show>
+                  )}
+                </For>
+              </div>
+            </Show>
+          </div>
+        </Show>
+      </div>
+    );
+  };
+
   const buildFilters = (): FilterDef[] => [
     {
       id: 'active-alert-severity',
@@ -121,6 +269,9 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
   ];
   return (
     <div>
+      <span role="status" class="sr-only" aria-atomic="true">
+        {props.state.acknowledgementStatus?.()}
+      </span>
       <div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <SectionHeader title={t('alerts.overview.section.activeAlerts')} size="md" />
@@ -146,9 +297,9 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
               <button
                 type="button"
                 class="inline-flex min-h-11 items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200 dark:hover:bg-blue-900/25"
-                disabled={props.state.bulkAckProcessing()}
-                aria-busy={props.state.bulkAckProcessing()}
+                {...bulkAction}
                 onClick={() => {
+                  if (props.state.bulkAckProcessing()) return;
                   void props.state.handleBulkAcknowledge();
                 }}
               >
@@ -161,6 +312,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
           </div>
         </Show>
       </div>
+      {renderAcknowledgementErrors()}
       <Show
         when={Object.keys(props.activeAlerts).length > 0}
         fallback={
@@ -247,107 +399,12 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
             </div>
           </Show>
           <PlatformWindowedList
-            items={props.state.groupedAlerts}
+            items={groups.keys}
             estimatedItemHeight={isMobile() ? 66 : 42}
             enableThreshold={24}
             windowSize={32}
           >
-            {(group) => {
-              const companion = pmgMessageAgeCompanion(group);
-              const folded = companion
-                ? group.related.filter((alert) => alert !== companion.alert)
-                : group.related;
-              const unacknowledged = () =>
-                [group.primary, ...group.related].filter((alert) => !alert.acknowledged);
-              const canAcknowledgeGroup = () => canWriteMonitoring() && unacknowledged().length > 0;
-              const acknowledgingGroup = () =>
-                props.state.bulkAckProcessing() ||
-                unacknowledged().some((alert) => {
-                  const id = getCanonicalAlertId(alert);
-                  return (
-                    props.state.processingAlerts().has(id) ||
-                    props.state.snoozeProcessingAlerts().has(id)
-                  );
-                });
-              return (
-                <div>
-                  <AlertIncidentSynthesisSummary alert={group.primary} />
-                  <AlertOverviewAlertCard
-                    alert={group.primary}
-                    scopeLabel={companion && pmgScopeLabel(companion.scope)}
-                    state={props.state}
-                    timelineState={props.timelineState}
-                    deliveryPausedGlobally={props.deliveryPausedGlobally}
-                    deliveryWarningVisible={props.deliveryWarningVisible}
-                  />
-                  <Show when={group.related.length > 0}>
-                    <div class="divide-y divide-border border-t border-border pl-4 sm:pl-6">
-                      <Show when={folded.length > 0 || canAcknowledgeGroup()}>
-                        <div class="flex flex-wrap items-center gap-3 px-3 py-1.5">
-                          <Show when={folded.length > 0}>
-                            <button
-                              type="button"
-                              class="inline-flex min-h-11 items-center rounded-sm px-1 text-xs text-muted hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors sm:min-h-0"
-                              aria-expanded={isGroupExpanded(group.key)}
-                              onClick={() => toggleGroup(group.key)}
-                            >
-                              {getAlertOverviewGroupDisclosureLabel({
-                                count: folded.length,
-                                correlated: group.correlated,
-                                expanded: isGroupExpanded(group.key),
-                              })}
-                            </button>
-                          </Show>
-                          <Show when={canAcknowledgeGroup()}>
-                            <button
-                              type="button"
-                              class="inline-flex min-h-11 items-center rounded-sm px-1 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
-                              disabled={acknowledgingGroup()}
-                              aria-busy={acknowledgingGroup()}
-                              onClick={() => {
-                                void props.state.handleGroupAcknowledge([
-                                  group.primary,
-                                  ...group.related,
-                                ]);
-                              }}
-                            >
-                              {getAlertOverviewGroupAcknowledgeLabel(unacknowledged().length)}
-                            </button>
-                          </Show>
-                        </div>
-                      </Show>
-                      <Show when={companion}>
-                        {(row) => (
-                          <AlertOverviewAlertCard
-                            alert={row().alert}
-                            scopeLabel={pmgScopeLabel(row().companionScope)}
-                            state={props.state}
-                            timelineState={props.timelineState}
-                            deliveryPausedGlobally={props.deliveryPausedGlobally}
-                            deliveryWarningVisible={props.deliveryWarningVisible}
-                          />
-                        )}
-                      </Show>
-                      <Show when={folded.length > 0 && isGroupExpanded(group.key)}>
-                        <div class="divide-y divide-border">
-                          <For each={folded}>
-                            {(alert) => (
-                              <AlertOverviewAlertCard
-                                alert={alert}
-                                state={props.state}
-                                timelineState={props.timelineState}
-                                deliveryPausedGlobally={props.deliveryPausedGlobally}
-                                deliveryWarningVisible={props.deliveryWarningVisible}
-                              />
-                            )}
-                          </For>
-                        </div>
-                      </Show>
-                    </div>
-                  </Show>
-                </div>
-              );
-            }}
+            {(key) => <Show when={groups.get(key)}>{renderGroup}</Show>}
           </PlatformWindowedList>
         </div>
       </Show>

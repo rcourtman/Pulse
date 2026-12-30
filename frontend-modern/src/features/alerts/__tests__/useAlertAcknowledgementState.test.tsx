@@ -151,6 +151,43 @@ describe('useAlertAcknowledgementState', () => {
   const unacknowledgedIds = (result: ReturnType<typeof renderWithAlertStore>['result']) =>
     result.unacknowledgedAlerts().map((alert) => alert.id);
 
+  it('reports a partial group together and falls back once if the view closed', async () => {
+    const alerts = [makeAlert('a'), makeAlert('b')];
+    const inPlace = vi.fn().mockReturnValue(true);
+    const beginFeedback = vi.fn(() => inPlace);
+    const { result } = renderHook(() =>
+      useAlertAcknowledgementState({
+        alerts: () => alerts,
+        updateAlert: vi.fn(),
+        acknowledgementRequests: createAlertAcknowledgementRequests(),
+        beginFeedback,
+      }),
+    );
+    vi.mocked(AlertsAPI.bulkAcknowledge).mockResolvedValueOnce({
+      results: [
+        { alertIdentifier: 'a', success: true },
+        { alertIdentifier: 'b', success: false },
+      ],
+    });
+    await result.handleGroupAcknowledge(alerts);
+    expect(beginFeedback).toHaveBeenCalledWith({ kind: 'group', alertIdentifiers: ['a', 'b'] });
+    expect(inPlace).toHaveBeenCalledOnce();
+    expect(inPlace).toHaveBeenCalledWith({
+      error: '1 acknowledged, 1 failed.',
+      failed: ['b'],
+    });
+    expect(notificationStore.success).not.toHaveBeenCalled();
+    expect(notificationStore.error).not.toHaveBeenCalled();
+
+    inPlace.mockReturnValue(false);
+    vi.mocked(AlertsAPI.bulkAcknowledge).mockRejectedValueOnce(new Error('refused'));
+    await result.handleGroupAcknowledge([alerts[1]]);
+    expect(notificationStore.error).toHaveBeenCalledOnce();
+    expect(notificationStore.error).toHaveBeenCalledWith(
+      t('alerts.overview.notification.bulkFailureGeneric'),
+    );
+  });
+
   it('shows an unacknowledge from another session after a local acknowledge', async () => {
     const { result } = renderWithAlertStore([makeAlert('alert-1'), makeAlert('alert-2')]);
     expect(unacknowledgedIds(result)).toEqual(['alert-1', 'alert-2']);
@@ -242,8 +279,8 @@ describe('useAlertAcknowledgementState', () => {
       undefined,
       defaultWriteOptions,
     );
-    expect(notificationStore.success).toHaveBeenCalledWith('Acknowledged 1 alert.');
-    expect(notificationStore.error).toHaveBeenCalledWith('Failed to acknowledge 1 alert.');
+    expect(notificationStore.success).toHaveBeenCalledTimes(2);
+    expect(notificationStore.error).toHaveBeenCalledWith('1 acknowledged, 1 failed.');
     expect(unacknowledgedIds(result)).toEqual(['alert-3']);
   });
 
@@ -277,11 +314,9 @@ describe('useAlertAcknowledgementState', () => {
       });
       await settled;
 
-      // The partial success keeps its count, and the failures are said beside it.
-      expect(notificationStore.success).toHaveBeenCalledWith('Acknowledged 1 alert.');
-      expect(notificationStore.error).toHaveBeenCalledWith(
-        getAlertOverviewBulkAcknowledgeFailureNotification(2),
-      );
+      expect(notificationStore.success).not.toHaveBeenCalled();
+      expect(notificationStore.error).toHaveBeenCalledOnce();
+      expect(notificationStore.error).toHaveBeenCalledWith('1 acknowledged, 2 failed.');
       expect(result.updateAlert).toHaveBeenCalledTimes(1);
       expect(unacknowledgedIds(result)).toEqual(['alert-2', 'alert-3']);
 
@@ -473,12 +508,9 @@ describe('useAlertAcknowledgementState', () => {
       });
       await groupAck;
 
-      expect(vi.mocked(notificationStore.success).mock.calls).toEqual([
-        ['Acknowledged 1 alert.'],
-        ['Acknowledged 1 alert.'],
-      ]);
+      expect(vi.mocked(notificationStore.success).mock.calls).toEqual([['Acknowledged 1 alert.']]);
       expect(vi.mocked(notificationStore.error).mock.calls).toEqual([
-        ['Failed to acknowledge 1 alert.'],
+        ['1 acknowledged, 1 failed.'],
       ]);
       expect(unacknowledgedIds(result)).toEqual(['alert-2']);
     });
@@ -508,10 +540,8 @@ describe('useAlertAcknowledgementState', () => {
       // resolved alert does not come back as an acknowledged card.
       expect(result.alerts().map((alert) => alert.id)).toEqual(['alert-2']);
       expect(result.alerts()[0].acknowledged).toBe(true);
-      expect(notificationStore.success).toHaveBeenCalledWith(
-        getAlertOverviewBulkAcknowledgedNotification(2),
-      );
-      expect(notificationStore.error).toHaveBeenCalledWith('Failed to acknowledge 1 alert.');
+      expect(notificationStore.success).not.toHaveBeenCalled();
+      expect(notificationStore.error).toHaveBeenCalledWith('2 acknowledged, 1 failed.');
     });
 
     it('reports a rejected group request once and releases its cards', async () => {
@@ -581,9 +611,9 @@ describe('useAlertAcknowledgementState', () => {
       });
       await globalAck;
 
-      expect(vi.mocked(notificationStore.success).mock.calls).toEqual([['Acknowledged 1 alert.']]);
+      expect(notificationStore.success).not.toHaveBeenCalled();
       expect(vi.mocked(notificationStore.error).mock.calls).toEqual([
-        ['Failed to acknowledge 1 alert.'],
+        ['1 acknowledged, 1 failed.'],
       ]);
       expect(result.bulkAckProcessing()).toBe(false);
       // A settled global request holds nothing, so the failed alert is ready at once.
@@ -724,12 +754,9 @@ describe('useAlertAcknowledgementState', () => {
         'alert-1',
         expect.objectContaining({ acknowledged: true }),
       );
-      expect(vi.mocked(notificationStore.success).mock.calls).toEqual([
-        ['Acknowledged 1 alert.'],
-        ['Acknowledged 1 alert.'],
-      ]);
+      expect(vi.mocked(notificationStore.success).mock.calls).toEqual([['Acknowledged 1 alert.']]);
       expect(vi.mocked(notificationStore.error).mock.calls).toEqual([
-        ['Failed to acknowledge 1 alert.'],
+        ['1 acknowledged, 1 failed.'],
       ]);
       expect(unacknowledgedIds(second.result)).toEqual(['alert-2']);
       expect(second.result.processingAlerts().has('alert-2')).toBe(true);

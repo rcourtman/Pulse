@@ -1,5 +1,6 @@
 """Offline checks for the delivery proof's isolation and acceptance criteria."""
 
+import datetime as dt
 import json
 import socket
 import sys
@@ -17,6 +18,7 @@ from apprise_receiver import parse_args
 from checks import channel, check_batch_visibility, check_delivery_records
 from pulse import Pulse, require_loopback
 from receivers import SMTP, URLS, WebServer, checked_text
+from scenarios import check_maintenance_recovery
 
 JSON = {"Content-Type": "application/json"}
 
@@ -136,6 +138,28 @@ class ReceiverChecks(unittest.TestCase):
             Pulse.set_receiver_resolution(pulse, True)
             self.assertEqual(hosts.read_text(), initial)
             pulse.note.assert_called_with("lookup", host="receiver.test", address="127.0.0.1")
+
+    def test_maintenance_recovery_requires_one_on_time_receipt_per_receiver(self):
+        settle = dt.datetime(2026, 12, 30, tzinfo=dt.timezone.utc)
+        deadline = settle + dt.timedelta(seconds=30)
+        pulse = Mock(channels=["email", "ntfy"])
+
+        def received(channel, offset):
+            return dict(
+                channel=channel, text="second-live", accepted=True, wall=settle.timestamp() + offset
+            )
+
+        original = [received("email", -400), received("ntfy", -400), received("email", 0)]
+        pulse.lab.records = original + [
+            dict(received("ntfy", -1), accepted=False),
+            dict(received("ntfy", 8), text="outside-window"),
+            received("ntfy", 29.9),
+        ]
+        check_maintenance_recovery(pulse, settle, deadline)
+        for offsets in ([], [-0.1], [30], [5, 10]):
+            with self.subTest(offsets=offsets), self.assertRaisesRegex(AssertionError, "ntfy"):
+                pulse.lab.records = original + [received("ntfy", t) for t in offsets]
+                check_maintenance_recovery(pulse, settle, deadline)
 
     def test_grouped_recovery_uses_the_original_receiver(self):
         self.assertEqual(channel({"type": "email_resolved"}), "email")

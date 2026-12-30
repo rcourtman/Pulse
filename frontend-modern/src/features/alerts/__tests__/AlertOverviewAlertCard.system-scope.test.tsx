@@ -378,6 +378,9 @@ describe('Pulse system-alert overview scope', () => {
       <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
     ));
     expect(screen.getByText('Disk Write 240 MB/s')).toHaveClass('@3xs/reading:hidden');
+    expect(screen.getByText('Disk Write 240 MB/s · Above 200 MB/s')).toHaveClass(
+      '@3xs/reading:inline',
+    );
     openAlertRows();
     expect(screen.getByText('Disk Write 240 MB/s, above the 200 MB/s alert level')).toBeVisible();
     expect(screen.queryByText('Disk Write')).toBeNull();
