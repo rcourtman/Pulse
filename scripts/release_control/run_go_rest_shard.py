@@ -27,6 +27,16 @@ MODULE = "github.com/rcourtman/pulse-go-rewrite/"
 SLICED = ("internal/monitoring", "scripts/installtests")
 FOUR_WAY_EXTRA_SLICED = ("internal/notifications", "pkg/metrics")
 ALL_SLICED = (*SLICED, *FOUR_WAY_EXTRA_SLICED)
+# Cross-pair 4-way package slices across rest-0..3 so the heavy pkg/metrics
+# tail (TestTimeBlockChartsMatchResourceLayout in slice 3/4) and heavy
+# scripts/installtests slices do not stack onto rest-3 alongside monitoring 3/4.
+# Every tuple is a bijection of (0, 1, 2, 3), preserving exact 1x coverage.
+FOUR_WAY_SLICE_INDEX = {
+    "internal/monitoring": (0, 1, 2, 3),
+    "scripts/installtests": (3, 2, 1, 0),
+    "internal/notifications": (0, 1, 2, 3),
+    "pkg/metrics": (3, 0, 1, 2),
+}
 SLOTS = 4
 
 
@@ -38,6 +48,13 @@ def sliced_packages(count: int = 2) -> tuple[str, ...]:
     `--from-source` runs also slice `internal/notifications` and `pkg/metrics`.
     """
     return ALL_SLICED if count == 4 else SLICED
+
+
+def slice_index(package: str, index: int, count: int) -> int:
+    """Map a rest shard index to its per-package slice index."""
+    if count == 4 and package in FOUR_WAY_SLICE_INDEX:
+        return FOUR_WAY_SLICE_INDEX[package][index]
+    return index
 LEADING_SINGLE_PACKAGES = 2
 COMPILE_BATCH_SIZE = 8
 ORDINARY_COMMAND = "go test -race -timeout 50m $pkgs"
@@ -386,8 +403,8 @@ def ordinary_packages(index: int, count: int = 2) -> list[str]:
 def tasks(packages: list[str], index: int, output: Path,
           ordinary_command: str, count: int = 2) -> list[tuple[str, list[str]]]:
     sliced = [(name, [sys.executable, str(ROOT / "scripts/release_control/run_go_package_slice.py"),
-                      "--package", name, "--index", str(index), "--count", str(count),
-                      "--output", str(output / name.rsplit("/", 1)[-1])])
+                      "--package", name, "--index", str(slice_index(name, index, count)),
+                      "--count", str(count), "--output", str(output / name.rsplit("/", 1)[-1])])
               for name in sliced_packages(count)]
     # One package per lease. -p=1 bounds its compiler as well as its binary;
     # GOMAXPROCS=2 still bounds each binary, exactly as in the previous recipe.
