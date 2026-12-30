@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render as solidRender, waitFor, within } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 
 import type { Resource } from '@/types/resource';
 import {
@@ -139,6 +140,54 @@ describe('ResourceDetailDrawer runtime and identity cards', () => {
 
     expect(queryByRole('button', { name: 'Ask Pulse Assistant about Home Assistant' })).toBeNull();
     expect(queryByRole('button', { name: 'Copy Pulse context for Home Assistant' })).toBeNull();
+  });
+
+  it('states the primary machine address once and keeps other addresses and failed coverage on refresh', () => {
+    const ipv6 = '2001:db8:abcd:abcd:abcd:abcd:abcd:1234';
+    const ipv4 = '192.0.2.19';
+    const machine = baseResource({ sourceType: 'agent', platformData: { sources: ['agent'] } });
+    const [current, setCurrent] = createSignal({ ...machine, identity: { ips: [ipv6, ipv4] } });
+    const view = render(() => <ResourceDetailDrawer resource={current()} />);
+    const facts = () => view.getByTestId('resource-drawer-facts');
+    const identity = () => view.getByTestId('resource-identity-section');
+    expect(facts()).toHaveTextContent(`Primary IP ${ipv6}`);
+    expect(view.getAllByText(ipv6)).toHaveLength(1);
+    expect(within(identity()).getByText('Other IP addresses')).toBeVisible();
+    expect(within(identity()).getByText(ipv4)).toBeVisible();
+    expect(view.queryByText('Operator context')).toBeNull();
+
+    // An unchanged address must remain selectable while fresh readings arrive.
+    const address = within(facts()).getByText(ipv6);
+    setCurrent({ ...current(), memory: { current: 25, total: 4096, used: 1024 } });
+    expect(within(facts()).getByText(ipv6)).toBe(address);
+    expect(facts()).toHaveTextContent('RAM');
+
+    setCurrent({
+      ...machine,
+      identity: { ips: [ipv4, '  '] },
+      sourceStatus: { agent: { status: 'error', error: 'Collection failed' } },
+    });
+    expect(facts()).toHaveTextContent(`Primary IP ${ipv4}`);
+    expect(view.getAllByText(ipv4)).toHaveLength(1);
+    expect(view.queryByText(ipv6)).toBeNull();
+    expect(view.queryByText('Other IP addresses')).toBeNull();
+    expect(view.getByText('Pulse coverage')).toBeVisible();
+
+    setCurrent({ ...machine, identity: { ips: ['', ipv6] } });
+    expect(view.queryByText('Primary IP')).toBeNull();
+    expect(within(identity()).getByText(ipv6)).toBeVisible();
+    setCurrent({ ...machine, identity: { ips: [] } });
+    expect(view.queryByText(ipv6)).toBeNull();
+    expect(view.queryByText('IP Addresses')).toBeNull();
+  });
+
+  it('keeps address rows under Details for provider guests', () => {
+    const ip = '192.0.2.32';
+    const view = render(() => (
+      <ResourceDetailDrawer resource={baseResource({ type: 'vm', identity: { ips: [ip] } })} />
+    ));
+    expect(view.getByTestId('resource-current-state-section')).toHaveTextContent(ip);
+    expect(view.getByTestId('resource-identity-section')).toHaveTextContent(ip);
   });
 
   it('omits empty operator context without repeating healthy source status', () => {

@@ -1,4 +1,4 @@
-import { For, Show, Suspense, createMemo, lazy } from 'solid-js';
+import { For, Index, Show, Suspense, createMemo, lazy } from 'solid-js';
 import type { Component } from 'solid-js';
 import ExternalLinkIcon from 'lucide-solid/icons/external-link';
 import type {
@@ -390,6 +390,7 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
       return relatedResources();
     },
     content: 'all',
+    showsIdentityFacts: true,
   });
   const platformSections = () => [
     ...drawer.trueNASDetailSections(),
@@ -418,10 +419,6 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
     detailSections()
       .map((section) => section.label.toLowerCase())
       .join(', ');
-  const facts = () => [
-    ...getResourceDrawerFacts(resource(), drawer.identityIpValues()[0], relatedResources()),
-    ...(availabilityHealthy() ? ['Availability checks passing'] : []),
-  ];
   const hasPlatformDetails = () =>
     drawer.hasServiceDetails() || drawer.hasHostDetails() || drawer.hasInvestigationContext();
   const showAgentPhysicalDisks = () =>
@@ -447,6 +444,14 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
     !isAvailabilityResource() &&
     availabilityChecks().length > 0 &&
     availabilityChecks().every((check) => isDrawerAvailabilityHealthy(check, now()));
+  // Keep the text nodes in place while other readings refresh so a selected
+  // address or image reference stays selected.
+  const facts = createMemo(() =>
+    [
+      ...getResourceDrawerFacts(resource(), drawer.identityIpValues()[0], relatedResources()),
+      ...(availabilityHealthy() ? ['Availability checks passing'] : []),
+    ].map((fact) => (typeof fact === 'string' ? { label: '', value: fact } : fact)),
+  );
 
   return (
     <div class="space-y-2.5">
@@ -544,7 +549,18 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
           data-testid="resource-drawer-facts"
           class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted"
         >
-          <For each={facts()}>{(fact) => <span class="wrap-break-word">{fact}</span>}</For>
+          <Index each={facts()}>
+            {(fact) => (
+              <Show
+                when={fact().label}
+                fallback={<span class="wrap-break-word">{fact().value}</span>}
+              >
+                <span class="min-w-0 max-w-full wrap-anywhere select-text">
+                  {fact().label} <span class="font-medium text-base-content">{fact().value}</span>
+                </span>
+              </Show>
+            )}
+          </Index>
         </div>
       </Show>
 
