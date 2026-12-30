@@ -1,6 +1,8 @@
 import { createSignal } from 'solid-js';
 import { canSetUpNotifications } from '@/features/alerts/notificationSetup/notificationSetupModel';
+import { countPatrolNeedsYou } from '@/features/patrol/patrolPresence';
 import { useAlertsActivation } from '@/stores/alertsActivation';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { sessionCanApplySystemUpdates } from '@/stores/sessionSettingsCapabilities';
 import { isFeatureAvailable } from '@/utils/featureReleases';
 import { optionalPagesHere, pageWaitsToBeAdded, type OptionalPage } from './optionalPages';
@@ -53,7 +55,13 @@ export const answerAddition = (addition: Addition, now: number = Date.now()): vo
 
 /** The one extra to offer now, on an install that started simple. */
 export const nextAddition = (now: number): Addition | undefined => {
-  if (!isFeatureAvailable('simpleStart') || !sessionCanApplySystemUpdates()) return undefined;
+  if (
+    !isFeatureAvailable('simpleStart') ||
+    presentationPolicyIsReadOnly() ||
+    !sessionCanApplySystemUpdates()
+  ) {
+    return undefined;
+  }
   const pages = optionalPagesHere();
   if (pages.length === 0 || now < answers().quietUntil) return undefined;
   const { activationState, notificationDeliveryEnabled } = useAlertsActivation();
@@ -63,5 +71,8 @@ export const nextAddition = (now: number): Addition | undefined => {
       : []),
     ...pages.filter(pageWaitsToBeAdded),
   ];
-  return waiting.find((addition) => !answers().putOff.includes(addition));
+  const next = waiting.find((addition) => !answers().putOff.includes(addition));
+  // An open finding already leads to Patrol. Pause this offer without advancing to Summary.
+  if (next === 'patrol' && countPatrolNeedsYou() > 0) return undefined;
+  return next;
 };

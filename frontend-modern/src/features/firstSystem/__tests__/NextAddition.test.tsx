@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const DAY = 24 * 60 * 60 * 1000;
+const [patrolCount, setPatrolCount] = createSignal(0);
+const [readOnly, setReadOnly] = createSignal(false);
 const mocks = vi.hoisted(() => ({
   now: 1_800_000_000_000,
   delivering: false,
@@ -30,6 +33,12 @@ vi.mock('@/features/alerts/notificationSetup/notificationSetupModel', () => ({
 vi.mock('@/stores/sessionSettingsCapabilities', () => ({
   sessionCanApplySystemUpdates: () => mocks.canChange,
 }));
+vi.mock('@/stores/sessionPresentationPolicy', () => ({
+  presentationPolicyIsReadOnly: () => readOnly(),
+}));
+vi.mock('@/features/patrol/patrolPresence', () => ({
+  countPatrolNeedsYou: () => patrolCount(),
+}));
 vi.mock('@/utils/featureReleases', () => ({
   isFeatureAvailable: (feature: string) => feature !== 'simpleStart' || mocks.simpleStart,
 }));
@@ -50,6 +59,8 @@ describe('Offering a new install one extra at a time', () => {
   beforeEach(() => {
     localStorage.clear();
     reloadAdditionAnswers();
+    setPatrolCount(0);
+    setReadOnly(false);
     Object.assign(mocks, {
       now: 1_800_000_000_000,
       delivering: false,
@@ -91,6 +102,48 @@ describe('Offering a new install one extra at a time', () => {
   it('does not offer messages to somebody who cannot set them up', () => {
     mocks.canSetUpNotifications = false;
     expect(show()).toContain('Patrol');
+  });
+
+  it('pauses the Patrol offer for actionable findings without advancing or answering it', () => {
+    mocks.delivering = true;
+    expect(show()).toContain('Patrol');
+    setPatrolCount(1);
+    expect(screen.queryByTestId('next-addition')).toBeNull();
+    setPatrolCount(2);
+    expect(screen.queryByTestId('next-addition')).toBeNull();
+    expect(localStorage.getItem('pulse-next-addition')).toBeNull();
+    setPatrolCount(0);
+    expect(screen.getByRole('button', { name: 'Add Patrol' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Not now: Patrol' }));
+    setPatrolCount(1);
+    setPatrolCount(0);
+    expect(screen.queryByTestId('next-addition')).toBeNull();
+    mocks.now += DAY;
+    expect(show()).toContain('Summary');
+  });
+
+  it('keeps notification setup available while Patrol has a finding', () => {
+    setPatrolCount(1);
+    expect(show()).toContain('Get told when something breaks');
+    expect(screen.getByRole('link', { name: 'Set up' })).toHaveAttribute(
+      'href',
+      '/alerts/overview?setup=notifications',
+    );
+  });
+
+  it('honors read-only presentation even when the account can add pages', () => {
+    mocks.delivering = true;
+    setReadOnly(true);
+    expect(show()).toBe('');
+    setReadOnly(false);
+    expect(screen.getByRole('button', { name: 'Add Patrol' })).toBeVisible();
+    setReadOnly(true);
+    expect(screen.queryByTestId('next-addition')).toBeNull();
+    updateRuntimeDisplayFromResponse({ addedPages: { patrol: true, summary: false } });
+    expect(screen.queryByTestId('next-addition')).toBeNull();
+    setReadOnly(false);
+    expect(screen.getByRole('button', { name: 'Add Summary' })).toBeVisible();
+    expect(localStorage.getItem('pulse-next-addition')).toBeNull();
   });
 
   it('adds the page and opens it, and says nothing more that day', async () => {
