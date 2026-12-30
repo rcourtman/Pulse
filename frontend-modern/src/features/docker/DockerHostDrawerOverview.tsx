@@ -31,7 +31,7 @@ import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy
 import { sessionCanManageDocker } from '@/stores/sessionSettingsCapabilities';
 import type { Disk } from '@/types/api';
 import type { Resource } from '@/types/resource';
-import { resolveHostFilesystemDiskThresholds } from '@/utils/metricThresholds';
+import { resolveHostFilesystemDiskThresholds } from '@/utils/resourceThresholds';
 import { getAlertsForUnifiedResource, getOwnAlertsForUnifiedResource } from '@/utils/alerts';
 import {
   formatBytes,

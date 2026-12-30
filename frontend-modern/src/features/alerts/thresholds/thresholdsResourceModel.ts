@@ -8,7 +8,7 @@ import {
   isPulseAgentPlatformResource,
 } from '@/utils/agentResources';
 import { getAgentDiscoveryResourceId } from '@/utils/discoveryTarget';
-import { hostDiskOverrideResourceId } from '@/utils/metricThresholds';
+import { hostDiskOverrideResourceId } from '@/utils/resourceThresholds';
 import { getAlertResourceDisplayLabel } from '@/features/alerts/helpers';
 import { hostScopedOverrideId } from '../alertOverridesModel';
 import {

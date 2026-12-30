@@ -16,7 +16,7 @@ import type { Disk } from '@/types/api';
 import {
   resolveHostFilesystemDiskThresholds,
   resolveProxmoxFilesystemDiskThresholds,
-} from '@/utils/metricThresholds';
+} from '@/utils/resourceThresholds';
 import { getAlertsForUnifiedResource, getOwnAlertsForUnifiedResource } from '@/utils/alerts';
 import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
 import { InlineNotice } from '@/components/shared/InlineNotice';

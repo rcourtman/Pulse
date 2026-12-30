@@ -4,11 +4,8 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { useAnomalyForMetric } from '@/hooks/useAnomalies';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import type { Container, Disk } from '@/types/api';
-import {
-  resolveGuestFilesystemDiskThresholds,
-  type DiskThresholdsResolver,
-  type DisplayMetricType,
-} from '@/utils/metricThresholds';
+import type { DiskThresholdsResolver, DisplayMetricType } from '@/utils/metricThresholds';
+import { resolveGuestFilesystemDiskThresholds } from '@/utils/resourceThresholds';
 import { buildMetricKey } from '@/utils/metricsKeys';
 import { getGuestHealthIndicator, isGuestRunning } from '@/utils/status';
 import { formatBytes } from '@/utils/format';

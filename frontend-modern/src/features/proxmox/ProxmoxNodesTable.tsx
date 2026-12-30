@@ -39,7 +39,7 @@ import type { StatusIndicator } from '@/utils/status';
 import {
   resolveProxmoxFilesystemDiskThresholds,
   resolveProxmoxUsageThresholds,
-} from '@/utils/metricThresholds';
+} from '@/utils/resourceThresholds';
 import { getResourceSourceHealth } from '@/utils/resourceSourceHealth';
 import { buildProxmoxNodeLabel, getProxmoxVeReadingIssue } from './proxmoxVeStaleSummary';
 import { getNodeExternalUrl } from '@/utils/nodes';

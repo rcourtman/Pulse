@@ -24,7 +24,7 @@ import {
 } from '@/features/platformPage/hostRowAlerts';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { useAlertsActivation } from '@/stores/alertsActivation';
-import { resolveHostFilesystemDiskThresholds } from '@/utils/metricThresholds';
+import { resolveHostFilesystemDiskThresholds } from '@/utils/resourceThresholds';
 import { hostOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getFullestDiskPercent } from '@/utils/filesystemByteUsage';

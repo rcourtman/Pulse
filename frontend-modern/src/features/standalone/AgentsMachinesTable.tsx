@@ -73,10 +73,8 @@ import { PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS } from '@/features/storageBa
 import { useColumnVisibility } from '@/hooks/useColumnVisibility';
 import type { Disk } from '@/types/api';
 import type { Resource } from '@/types/resource';
-import {
-  resolveHostFilesystemDiskThresholds,
-  type MetricDisplayThresholds,
-} from '@/utils/metricThresholds';
+import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
+import { resolveHostFilesystemDiskThresholds } from '@/utils/resourceThresholds';
 import { getAgentFirstReportStatusIndicator } from '@/utils/agentResources';
 import { getAlertsForUnifiedResource } from '@/utils/alerts';
 import { formatAlertSeverityLabel } from '@/utils/alertSeverityPresentation';

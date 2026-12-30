@@ -14,11 +14,8 @@ import { PatrolTabLabel } from '@/features/patrol/PatrolTabLabel';
 import { ResourcePatrolSection } from '@/features/patrol/ResourcePatrolSection';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import type { Alert, Disk, Node } from '@/types/api';
-import {
-  resolveHostFilesystemDiskThresholds,
-  type DiskThresholdsResolver,
-  type MetricDisplayThresholds,
-} from '@/utils/metricThresholds';
+import type { DiskThresholdsResolver, MetricDisplayThresholds } from '@/utils/metricThresholds';
+import { resolveHostFilesystemDiskThresholds } from '@/utils/resourceThresholds';
 import { getNodeDisplayName } from '@/utils/nodes';
 import { getSimpleStatusIndicator, type StatusIndicator } from '@/utils/status';
 

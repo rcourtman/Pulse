@@ -5,22 +5,24 @@ import {
   getMetricColorClass,
   getMetricColorRgba,
   getMetricTextColorClass,
-  getWorstDiskSeverity,
   getDefaultDisplayMetricThresholds,
   getPulseRelaxedGuestTrigger,
   hasPulseRelaxedGuestTag,
-  hostDiskOverrideResourceId,
   resolveBackupDisplayThresholds,
   resolveDiskTemperatureDisplayThresholds,
-  resolveGuestFilesystemDiskThresholds,
-  resolveHostFilesystemDiskThresholds,
   resolveMetricDisplayThresholds,
-  resolveProxmoxFilesystemDiskThresholds,
-  resolveProxmoxUsageThresholds,
   resolveTrueNASDiskTemperatureDisplayThresholds,
   METRIC_THRESHOLDS,
   type MetricType,
 } from '@/utils/metricThresholds';
+import { getWorstDiskSeverity } from '@/components/Workloads/stackedDiskBarModel';
+import {
+  hostDiskOverrideResourceId,
+  resolveGuestFilesystemDiskThresholds,
+  resolveHostFilesystemDiskThresholds,
+  resolveProxmoxFilesystemDiskThresholds,
+  resolveProxmoxUsageThresholds,
+} from '@/utils/resourceThresholds';
 import {
   FACTORY_AGENT_DEFAULTS,
   FACTORY_KUBERNETES_DEFAULTS,

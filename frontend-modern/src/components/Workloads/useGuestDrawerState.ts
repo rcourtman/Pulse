@@ -3,10 +3,8 @@ import { createMemo, createSignal } from 'solid-js';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import type { HistoryTimeRange } from '@/api/charts';
 import type { Disk } from '@/types/api';
-import {
-  resolveGuestFilesystemDiskThresholds,
-  type DiskThresholdsResolver,
-} from '@/utils/metricThresholds';
+import type { DiskThresholdsResolver } from '@/utils/metricThresholds';
+import { resolveGuestFilesystemDiskThresholds } from '@/utils/resourceThresholds';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   getCanonicalWorkloadId,

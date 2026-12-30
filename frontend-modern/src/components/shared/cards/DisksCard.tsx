@@ -6,12 +6,12 @@ import {
   getMetricColorRgba,
   getMetricSeverityTextClass,
   getMetricTextColorClass,
-  getWorstDiskSeverity,
   resolveDiskDisplayThresholds,
   type DiskThresholdsResolver,
 } from '@/utils/metricThresholds';
 import { InfoCardFrame, InfoCardKeyValueRow } from '@/components/shared/InfoCardFrame';
 import { StackedDiskBar } from '@/components/Workloads/StackedDiskBar';
+import { getWorstDiskSeverity } from '@/components/Workloads/stackedDiskBarModel';
 
 interface DisksCardProps {
   disks?: Disk[];

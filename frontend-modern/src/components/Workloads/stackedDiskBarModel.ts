@@ -12,12 +12,37 @@ import {
 } from '@/utils/format';
 import {
   getMetricColorRgba,
+  getMetricSeverity,
   getMetricSeverityColorRgba,
-  getWorstDiskSeverity,
   resolveDiskDisplayThresholds,
   type DiskThresholdsResolver,
   type MetricDisplayThresholds,
+  type MetricSeverity,
 } from '@/utils/metricThresholds';
+
+const SEVERITY_RANK: Record<MetricSeverity, number> = { normal: 0, warning: 1, critical: 2 };
+
+/** Highest severity across measured filesystems under per-disk thresholds. */
+export function getWorstDiskSeverity(
+  disks: readonly Disk[],
+  thresholds: DiskThresholdsResolver,
+): MetricSeverity {
+  let worst: MetricSeverity = 'normal';
+  for (const disk of disks) {
+    const percent = getFilesystemByteUsagePercent(disk);
+    if (percent === null) continue;
+    const severity = getMetricSeverity(
+      percent,
+      'disk',
+      resolveDiskDisplayThresholds(thresholds, disk),
+    );
+    if (SEVERITY_RANK[severity] > SEVERITY_RANK[worst]) {
+      worst = severity;
+      if (worst === 'critical') break;
+    }
+  }
+  return worst;
+}
 
 export interface StackedDiskBarProps {
   disks?: Disk[];
