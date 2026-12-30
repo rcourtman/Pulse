@@ -5,14 +5,20 @@ import {
   getAlertResourceTableMetricInputTitle,
   getAlertResourceTableMetricPlaceholder,
 } from '@/utils/alertResourceTablePresentation';
+import { temperatureStore } from '@/utils/temperature';
 import {
   ALERT_RESOURCE_METRIC_OFF_VALUE,
   alertResourceMetricCanBeOff,
+  formatAlertResourceColumnLabel,
+  fromTemperatureDisplayValue,
   getAlertResourceMetricBounds,
   getAlertResourceMetricStep,
+  getTemperatureDisplayBounds,
   isAlertResourceMetricOff,
+  isAlertResourceTemperatureMetric,
   resolveAlertResourceGlobalDefaultCell,
   resolveAlertResourceMetricEnableValue,
+  toTemperatureDisplayValue,
   type AlertResourceGlobalDefaultFallback,
 } from './alertResourceTableModel';
 
@@ -36,7 +42,9 @@ interface AlertResourceMetricEditorProps {
 
 /** Numeric threshold editing owns one Off/inherit contract across both layouts. */
 export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps) {
-  const bounds = () => getAlertResourceMetricBounds(props.metric);
+  const isTemp = () => isAlertResourceTemperatureMetric(props.metric);
+  const celsiusBounds = () => getAlertResourceMetricBounds(props.metric);
+  const bounds = () => (isTemp() ? getTemperatureDisplayBounds(celsiusBounds()) : celsiusBounds());
   const defaultCell = () =>
     resolveAlertResourceGlobalDefaultCell(props.metric, props.value, props.fallback);
   const isDefault = () => props.scope === 'default';
@@ -45,14 +53,15 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
       ? defaultCell().isOff
       : isAlertResourceMetricOff(props.value, props.inheritedDefault);
   const follows = () => isDefault() && defaultCell().follows;
+  const columnLabel = () => formatAlertResourceColumnLabel(props.column);
   // A thresholds page holds dozens of alike inputs and On/Off badges. Each
   // names its metric, and an override its resource, so assistive tech and
   // voice control can tell them apart; the column header alone is not read
   // when moving between form controls.
   const controlName = () =>
     isDefault()
-      ? `${props.column} default`
-      : `${props.column} for ${props.resourceName?.trim() || 'this resource'}`;
+      ? `${columnLabel()} default`
+      : `${columnLabel()} for ${props.resourceName?.trim() || 'this resource'}`;
   const enableValue = () =>
     isDefault()
       ? defaultCell().enableValue
@@ -63,15 +72,21 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
   // shows its maximum at once. Below it nothing is saved, so the field is
   // marked invalid until it loses focus, then shows the threshold it keeps.
   const [outOfRange, setOutOfRange] = createSignal(false);
+  const [editingRaw, setEditingRaw] = createSignal<string | null>(null);
+  let applyingLocalInput = false;
   let inputRef: HTMLInputElement | undefined;
-  const shownValue = () => (isOff() || follows() ? '' : (props.value ?? ''));
+  const shownValue = () => {
+    if (isOff() || follows() || props.value === undefined) return '';
+    return isTemp() ? toTemperatureDisplayValue(props.value) : props.value;
+  };
 
-  // Clear invalid state on Off/On toggle (whose wrapper prevents blur) or external reset.
+  // Clear local draft and invalid state on Off/On toggle, slider drag, unit change, or external reset.
   createEffect(
     on(
-      () => [props.value, isOff()] as const,
+      () => [props.value, isOff(), isTemp() ? temperatureStore.unit() : ''] as const,
       () => {
-        if (!outOfRange()) return;
+        if (applyingLocalInput) return;
+        setEditingRaw(null);
         setOutOfRange(false);
         if (inputRef) inputRef.value = String(shownValue());
       },
@@ -88,6 +103,7 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
   });
   const toggleOff = () => {
     setOutOfRange(false);
+    setEditingRaw(null);
     props.onChange(isOff() ? (valueBeforeOff ?? enableValue()) : ALERT_RESOURCE_METRIC_OFF_VALUE);
   };
 
@@ -132,7 +148,7 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
           min={bounds().min}
           max={bounds().max}
           step={getAlertResourceMetricStep(props.metric)}
-          value={shownValue()}
+          value={editingRaw() ?? shownValue()}
           placeholder={
             follows() && !isOff()
               ? props.fallback?.label
@@ -154,16 +170,39 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
             // and shows the threshold it keeps once it loses focus.
             if (raw === '') {
               setOutOfRange(false);
-              if (!isDefault()) props.onChange(undefined);
+              setEditingRaw('');
+              if (!isDefault()) {
+                applyingLocalInput = true;
+                try {
+                  props.onChange(undefined);
+                } finally {
+                  applyingLocalInput = false;
+                }
+              }
               return;
             }
             const value = parseFloat(raw);
             if (!Number.isFinite(value)) return;
             const { min, max } = bounds();
             setOutOfRange(value < min);
-            if (value < min) return;
-            if (value > max) event.currentTarget.value = String(max);
-            props.onChange(Math.min(value, max));
+            if (value < min) {
+              setEditingRaw(raw);
+              return;
+            }
+            const clamped = Math.min(value, max);
+            if (value > max) {
+              event.currentTarget.value = String(max);
+              setEditingRaw(null);
+            } else {
+              setEditingRaw(raw);
+            }
+            const next = isTemp() ? fromTemperatureDisplayValue(clamped, celsiusBounds()) : clamped;
+            applyingLocalInput = true;
+            try {
+              props.onChange(next);
+            } finally {
+              applyingLocalInput = false;
+            }
           }}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || !props.onConfirm || outOfRange()) return;
@@ -171,8 +210,15 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
             props.onConfirm();
           }}
           onBlur={(event) => {
-            if (!outOfRange() && !(isDefault() && event.currentTarget.value === '')) return;
+            if (
+              !outOfRange() &&
+              editingRaw() === null &&
+              !(isDefault() && event.currentTarget.value === '')
+            ) {
+              return;
+            }
             setOutOfRange(false);
+            setEditingRaw(null);
             event.currentTarget.value = String(shownValue());
           }}
         />
@@ -182,7 +228,7 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
             class="absolute inset-0 w-full rounded-sm cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400"
             onClick={toggleOff}
             title={getAlertResourceTableMetricInputTitle(true)}
-            aria-label={`Enable ${props.column} default`}
+            aria-label={`Enable ${columnLabel()} default`}
           />
         </Show>
       </div>

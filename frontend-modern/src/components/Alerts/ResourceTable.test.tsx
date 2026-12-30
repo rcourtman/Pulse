@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createSignal } from 'solid-js';
 import { waitFor, cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { ALERT_BULK_EDIT_CLEAR_LABEL } from '@/utils/alertBulkEditPresentation';
+import { temperatureStore } from '@/utils/temperature';
 import { AlertResourceMetricEditor } from '@/components/Alerts/AlertResourceMetricEditor';
 import {
   alertResourceSupportsMetric,
@@ -2990,5 +2991,78 @@ describe('ResourceTable', () => {
 
       expect(screen.queryByTestId('threshold-slider')).not.toBeInTheDocument();
     });
+
+    it('seats a disabled legacy-zero metric slider at its enabled default instead of 1', () => {
+      const props = makeProps({
+        resources: [
+          makeResource({
+            id: 'node-1',
+            name: 'pve-alpha',
+            type: 'node',
+            thresholds: { temperature: 0 },
+            defaults: { temperature: 80 },
+          }),
+        ],
+        editingId: () => 'node-1',
+        editingThresholds: () => ({ temperature: 0 }),
+        columns: ['Temp °C'],
+      });
+      render(() => <ResourceTable {...props} />);
+
+      const slider = screen.getByTestId('threshold-slider') as HTMLInputElement;
+      expect(slider).toBeDisabled();
+      expect(slider.value).toBe('80');
+    });
+
+    it.each([
+      ['desktop', false],
+      ['mobile', true],
+    ])(
+      'shows Fahrenheit column labels and converts %s inline temperature edits to Celsius',
+      (_layout, mobile) => {
+        temperatureStore.setUnit('fahrenheit');
+        try {
+          mockIsMobile.mockReturnValue(mobile);
+          const setEditingThresholds = vi.fn();
+          const props = makeProps({
+            resources: [
+              makeResource({
+                id: 'node-1',
+                name: 'pve-alpha',
+                type: 'node',
+                thresholds: { temperature: 80 },
+                defaults: { temperature: 80 },
+              }),
+            ],
+            editingId: () => 'node-1',
+            editingThresholds: () => ({ temperature: 80 }),
+            setEditingThresholds,
+            columns: ['Temp °C'],
+            globalDefaults: { temperature: 80 },
+            setGlobalDefaults: vi.fn(),
+            setHasUnsavedChanges: vi.fn(),
+          });
+          render(() => <ResourceTable {...props} />);
+
+          if (mobile) {
+            expect(screen.getAllByText('Temp °F').length).toBeGreaterThanOrEqual(2);
+          } else {
+            expect(screen.getByText('Temp °F', { selector: 'th' })).toBeInTheDocument();
+          }
+          const defaultInput = screen.getByLabelText('Temp °F default') as HTMLInputElement;
+          expect(defaultInput.value).toBe('176');
+
+          const rowInput = screen.getByLabelText('Temp °F for pve-alpha') as HTMLInputElement;
+          expect(rowInput.value).toBe('176');
+          expect(rowInput.min).toBe('34');
+          expect(rowInput.max).toBe('302');
+
+          fireEvent.input(rowInput, { target: { value: '160' } });
+          expect(setEditingThresholds).toHaveBeenCalledWith({ temperature: 71 });
+        } finally {
+          temperatureStore.setUnit('celsius');
+        }
+      },
+    );
   });
 });

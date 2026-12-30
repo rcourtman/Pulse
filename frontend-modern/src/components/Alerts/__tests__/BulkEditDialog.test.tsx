@@ -291,8 +291,12 @@ describe('BulkEditDialog', () => {
     expect(screen.getByText('300s')).toBeInTheDocument();
     expect(screen.queryByText('Unchanged')).not.toBeInTheDocument();
 
-    // Respects Fahrenheit display preference on staged temperature readouts
+    // Respects Fahrenheit display preference on column headings, accessible names, and staged values
     temperatureStore.setUnit('fahrenheit');
+    expect(screen.getByText('Temp °F')).toBeInTheDocument();
+    expect(screen.queryByText('Temp °C')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Temp °F alerts: On' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear Temp °F change' })).toBeInTheDocument();
     expect(screen.getByText('158°F')).toBeInTheDocument();
   });
 

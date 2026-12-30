@@ -1,23 +1,13 @@
+import { normalizeAlertResourceMetricKey } from '@/components/Alerts/alertResourceTableModel';
 import { formatTemperature } from '@/utils/temperature';
 import type { PMGThresholdDefaults } from '@/types/alerts';
 
-export const normalizeThresholdLabel = (label: string): string =>
-  label
-    .trim()
-    .toLowerCase()
-    .replace(' %', '')
-    .replace(' °c', '')
-    .replace(' mb/s', '')
-    .replace('disk r', 'diskRead')
-    .replace('disk w', 'diskWrite')
-    .replace('net in', 'networkIn')
-    .replace('net out', 'networkOut')
-    .replace('disk temp', 'diskTemperature');
+export { normalizeAlertResourceMetricKey as normalizeThresholdLabel };
 
 export const pmgColumn = (key: keyof PMGThresholdDefaults, label: string) => ({
   key,
   label,
-  normalized: normalizeThresholdLabel(label),
+  normalized: normalizeAlertResourceMetricKey(label),
 });
 
 interface ThresholdPairQuickFix {

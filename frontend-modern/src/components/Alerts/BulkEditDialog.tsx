@@ -9,6 +9,7 @@ import {
 import {
   ALERT_RESOURCE_METRIC_OFF_VALUE,
   ALERT_RESOURCE_TABLE_SLIDER_METRICS,
+  formatAlertResourceColumnLabel,
   getAlertResourceEnabledDefault,
   getAlertResourceMetricBounds,
   getAlertResourceMetricStep,
@@ -91,12 +92,13 @@ export function BulkEditDialog(props: BulkEditDialogProps) {
             const val = () => thresholds()[metric];
             const isOff = () => isAlertResourceMetricOff(val());
             const invalidMessage = () => invalidMetrics()[metric];
+            const columnLabel = () => formatAlertResourceColumnLabel(column);
             const errorId = `bulk-edit-dialog-${dialogId}-${metric}-error`;
 
             return (
               <div class="space-y-2 pb-4 border-b border-border-subtle last:border-0">
                 <div class="flex items-center justify-between mb-2">
-                  <span class="text-sm font-medium text-base-content">{column}</span>
+                  <span class="text-sm font-medium text-base-content">{columnLabel()}</span>
                   <div class="flex items-center gap-2">
                     <span class="text-xs text-muted font-mono">
                       {isOff()
@@ -120,7 +122,7 @@ export function BulkEditDialog(props: BulkEditDialogProps) {
                         }));
                       }}
                       {...ALERT_RESOURCE_TABLE_METRIC_OFF_TOGGLE_PROPS}
-                      ariaLabel={`${column} alerts`}
+                      ariaLabel={`${columnLabel()} alerts`}
                     />
                   </div>
                 </div>
@@ -129,7 +131,7 @@ export function BulkEditDialog(props: BulkEditDialogProps) {
                     {ALERT_RESOURCE_TABLE_SLIDER_METRICS.has(metric) ? (
                       <div class={`py-1.5 px-1 ${val() === undefined ? 'opacity-65' : ''}`}>
                         <ThresholdSlider
-                          ariaLabel={`${column} threshold`}
+                          ariaLabel={`${columnLabel()} threshold`}
                           type={
                             metric === 'diskTemperature'
                               ? 'temperature'
@@ -149,7 +151,7 @@ export function BulkEditDialog(props: BulkEditDialogProps) {
                     ) : (
                       <input
                         type="number"
-                        aria-label={`${column} threshold`}
+                        aria-label={`${columnLabel()} threshold`}
                         aria-invalid={invalidMessage() ? 'true' : undefined}
                         aria-describedby={invalidMessage() ? errorId : undefined}
                         class={`w-full h-9 rounded-md border bg-surface px-3 py-1 text-sm shadow-xs transition-colors focus:outline-hidden focus:ring-2 ${
@@ -196,7 +198,7 @@ export function BulkEditDialog(props: BulkEditDialogProps) {
                     <Show when={val() !== undefined || Boolean(invalidMessage())}>
                       <button
                         type="button"
-                        aria-label={`Clear ${column} change`}
+                        aria-label={`Clear ${columnLabel()} change`}
                         class="min-h-11 rounded-sm px-1.5 text-xs text-muted hover:text-red-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 transition-colors sm:min-h-0 dark:hover:text-red-400"
                         onClick={() => {
                           clearMetricDraftState(metric);

@@ -8,7 +8,7 @@ import { FACTORY_AGENT_DEFAULTS } from '@/utils/alertThresholdDefaults';
 // every type when it is off. It reads the unsaved editor state, so a row shows
 // what saving would apply.
 
-const DISK_TEMPERATURE_TYPE_FIELDS: readonly { key: string; label: string }[] = [
+export const DISK_TEMPERATURE_TYPE_FIELDS: readonly { key: string; label: string }[] = [
   { key: 'nvme', label: 'NVMe' },
   { key: 'sas', label: 'SAS' },
   { key: 'sata', label: 'SATA' },

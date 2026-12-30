@@ -23,8 +23,10 @@ import {
   ALERT_RESOURCE_TABLE_SLIDER_METRICS,
   alertResourceSupportsMetric,
   buildAlertResourceEditPayload,
+  formatAlertResourceColumnLabel,
   formatAlertResourceMetricValueText,
   getAlertResourceColumnKind,
+  getAlertResourceEnabledDefault,
   getAlertResourceLabel,
   getAlertResourceName,
   getAlertResourceInitialEditMetric,
@@ -36,6 +38,7 @@ import {
   getAlertResourceRelaxedTriggerSummary,
   isAlertResourceMetricOff,
   isAlertResourceMetricOverridden,
+  isAlertResourceTemperatureMetric,
   normalizeAlertResourceMetricKey,
   type AlertResourceThresholdMap,
 } from './alertResourceTableModel';
@@ -406,7 +409,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                         }}
                         class="cursor-pointer hover:bg-surface-hover rounded-sm px-1 py-0.5 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400"
                         title={ALERT_RESOURCE_TABLE_EDIT_METRIC_TITLE}
-                        aria-label={`Edit ${column} threshold for ${resourceLabel()}: ${metricValueText(metric, displayValue(metric))}`}
+                        aria-label={`Edit ${formatAlertResourceColumnLabel(column)} threshold for ${resourceLabel()}: ${metricValueText(metric, displayValue(metric))}`}
                       >
                         <AlertResourceMetricValue
                           value={displayValue(metric)}
@@ -420,54 +423,30 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                 >
                   <div class="flex w-full flex-col items-center justify-center gap-1.5">
                     <Show when={ALERT_RESOURCE_TABLE_SLIDER_METRICS.has(metric)}>
-                      {(() => {
-                        const isTemperatureMetric =
-                          metric === 'temperature' || metric === 'diskTemperature';
-                        const sliderMin = Math.max(0, bounds.min);
-                        const sliderMax = isTemperatureMetric
-                          ? Math.max(sliderMin, bounds.max > 0 ? bounds.max : 120)
-                          : bounds.max;
-                        const defaultSliderValue = () => {
-                          if (metric === 'disk') return 90;
-                          if (metric === 'memory') return 85;
-                          if (metric === 'temperature') return 80;
-                          if (metric === 'diskTemperature') return 55;
-                          return 80;
-                        };
-                        const currentSliderValue = () => {
-                          const editingVal = props.editingThresholds()?.[metric];
-                          if (typeof editingVal === 'number' && editingVal >= 0) {
-                            return Math.round(editingVal);
+                      <div class="w-full min-w-24 max-w-36">
+                        <ThresholdSlider
+                          value={Math.max(
+                            bounds.min,
+                            Math.min(
+                              bounds.max,
+                              Math.round(
+                                displayValue(metric) > 0
+                                  ? displayValue(metric)
+                                  : getAlertResourceEnabledDefault(metric),
+                              ),
+                            ),
+                          )}
+                          onChange={(val) => updateEditingThreshold(metric, val)}
+                          type={
+                            isAlertResourceTemperatureMetric(metric)
+                              ? 'temperature'
+                              : (metric as 'cpu' | 'memory' | 'disk')
                           }
-                          const currentDisplayValue = displayValue(metric);
-                          if (typeof currentDisplayValue === 'number' && currentDisplayValue >= 0) {
-                            return Math.round(currentDisplayValue);
-                          }
-                          return defaultSliderValue();
-                        };
-
-                        return (
-                          <div class="w-full min-w-24 max-w-36">
-                            <ThresholdSlider
-                              value={Math.max(sliderMin, Math.min(sliderMax, currentSliderValue()))}
-                              onChange={(val) => {
-                                props.setEditingThresholds({
-                                  ...props.editingThresholds(),
-                                  [metric]: val,
-                                });
-                              }}
-                              type={
-                                isTemperatureMetric
-                                  ? 'temperature'
-                                  : (metric as 'cpu' | 'memory' | 'disk')
-                              }
-                              min={sliderMin}
-                              max={sliderMax}
-                              disabled={isDisabled()}
-                            />
-                          </div>
-                        );
-                      })()}
+                          min={bounds.min}
+                          max={bounds.max}
+                          disabled={isDisabled()}
+                        />
+                      </div>
                     </Show>
                     <AlertResourceMetricEditor
                       metric={metric}

@@ -36,6 +36,13 @@ export const celsiusToFahrenheit = (celsius: number): number => {
 };
 
 /**
+ * Convert Fahrenheit to Celsius
+ */
+export const fahrenheitToCelsius = (fahrenheit: number): number => {
+  return ((fahrenheit - 32) * 5) / 9;
+};
+
+/**
  * Format a temperature value with the appropriate unit symbol.
  * Uses the global temperature unit preference.
  * @param celsius - Temperature in Celsius

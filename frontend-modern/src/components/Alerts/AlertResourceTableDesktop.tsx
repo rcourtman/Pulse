@@ -39,6 +39,7 @@ import {
   getAlertResourceTableNoResultsState,
 } from '@/utils/alertResourceTablePresentation';
 import {
+  formatAlertResourceColumnLabel,
   getAlertResourceColumnKind,
   getAlertResourceColumnHeaderTooltip,
   getAlertResourceMetricDefaultDelay,
@@ -180,7 +181,7 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
                     getAlertResourceColumnHeaderTooltip(column)
                   }
                 >
-                  {column}
+                  {formatAlertResourceColumnLabel(column)}
                 </TableHead>
               )}
             </For>

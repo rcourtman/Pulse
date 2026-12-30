@@ -28,14 +28,16 @@ describe('ThresholdSlider', () => {
     render(() => <ThresholdSlider value={80} onChange={onChange} type="temperature" />);
 
     expect(screen.getByText('80°C')).toBeInTheDocument();
-    expect(screen.getByTitle('Temperature: 80°C')).toBeInTheDocument();
+    const input = screen.getByTitle('Temperature: 80°C');
+    expect(input).toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-valuetext', '80°C');
 
     temperatureStore.setUnit('fahrenheit');
     const thumbLabel = screen.getByText('176°F');
     expect(thumbLabel).toBeInTheDocument();
     expect(thumbLabel.className).toContain('whitespace-nowrap');
     expect(thumbLabel.parentElement?.className).toContain('min-w-9');
-    expect(screen.getByTitle('Temperature: 176°F')).toBeInTheDocument();
+    expect(screen.getByTitle('Temperature: 176°F')).toHaveAttribute('aria-valuetext', '176°F');
   });
 
   it('triggers onChange when input changes', () => {
