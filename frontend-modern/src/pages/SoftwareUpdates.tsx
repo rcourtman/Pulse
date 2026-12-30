@@ -104,7 +104,7 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
       collapsed={collapsed().get(section)}
       onCollapse={(value) => setCollapsed((prev) => new Map(prev).set(section, value))}
       expanded={expanded()}
-      restoreFocusOnClose={!props.page}
+      standalone={!props.page}
       onExpand={setExpanded}
     />
   );
