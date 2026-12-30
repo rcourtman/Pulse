@@ -979,6 +979,10 @@ acted before the same disconnect. An incomplete reply or a process exit
 before durable acknowledgement can also leave the first copy invisible
 to Pulse. The full run reports a failure for every extra copy, including
 these cases. An audit entry alone cannot prove exactly-once delivery.
+In `kill` and `kill-accepted`, confirm the successful retry still shows
+two attempts in Recent delivery activity. Filter to a single destination
+and reload. The control and recovery must show no retry count. Compare
+the results to `graceful`, where the receiver confirms the first send.
 
 ## Current State
 

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { checkHold, checkReadback } = require('../browser.cjs');
+const { checkHold, checkReadback, checkRestartRows } = require('../browser.cjs');
 const { checkSavedTestFeedback } = require('../operator.cjs');
 
 const login = 'Check the login, token and permissions for this destination.';
@@ -13,6 +13,20 @@ function verify(...attempts) {
   const steps = attempts.map(([, text, insideDetails]) => ({ text, insideDetails }));
   checkReadback('problems', rows, steps, 'causes', 'actions');
 }
+
+test('a restart shows the retry count on the interrupted send alone', () => {
+  const first = 'Sent\nLocal slack\nrestart-target (CPU)';
+  const next = 'Sent\nLocal slack\nnext-target (CPU)';
+  const recovery = 'Sent\nLocal slack\nResolved\nrestart-target (CPU)';
+  const retry = first + '\n2 attempts';
+  checkRestartRows([recovery, next, retry], 'kill', true);
+  checkRestartRows([recovery, next, retry], 'kill-accepted', true);
+  checkRestartRows([recovery, next, first], 'graceful', true);
+  assert.throws(() => checkRestartRows([recovery, next, first], 'kill', true));
+  assert.throws(() => checkRestartRows([recovery, next, retry], 'graceful', true));
+  assert.throws(() => checkRestartRows([recovery + '\n2 attempts', next, first], 'kill', true));
+  assert.throws(() => checkRestartRows([recovery, next + '\n2 attempts', retry], 'kill', true));
+});
 
 test('the open alert must show the reason and deadline recorded by Pulse', () => {
   const quiet = { reason: 'quiet_hours:performance', quietHoursReplayAt: '2026-05-15T08:00:00Z' };

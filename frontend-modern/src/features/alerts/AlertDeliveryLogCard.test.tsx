@@ -57,6 +57,33 @@ const log: NotificationDeliveryLog = {
 describe('AlertDeliveryLogCard', () => {
   afterEach(() => cleanup());
 
+  it('keeps the retry count when the only recorded response was successful', () => {
+    const sent = log.entries[1];
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{
+          ...log,
+          entries: [
+            { ...sent, attempts: 2 },
+            { ...sent, notificationId: 'first', attempts: 1 },
+          ],
+        }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+      />
+    ));
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('Sent');
+    expect(rows[0]).toHaveTextContent('2 attempts');
+    expect(rows[1]).toHaveTextContent('Sent');
+    expect(rows[1]).not.toHaveTextContent(/attempt/);
+    expect(screen.queryByText('Technical details')).toBeNull();
+  });
+
   it('names the machine and reading, and says when a message was an all-clear', () => {
     const base = log.entries[1];
     render(() => (
