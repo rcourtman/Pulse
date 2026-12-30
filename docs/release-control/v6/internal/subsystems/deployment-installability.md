@@ -2186,10 +2186,11 @@ deployment branch policy admits only `main` and `release-dispatch/*`;
 and published artifacts bind to that head, not a later merge or branch tip.
 The source workflow must implement the snapshot input and provenance contract
 before the release train spends an exact qualification run on it. Later
-changes belong to the next candidate. The train replaces a candidate only with
-a fresh cut from `main`: after its `release-blocker` issues are closed, on an
-early-cut request during its soak, or after a failed attempt. Existing maturity, soak, failed-check
-and publication-authority boundaries still apply.
+changes wait for the next cycle. For a confirmed blocker, the train applies
+only the repairs selected on `main` for that frozen RC. For early publication,
+`resolve_release_promotion.py` reconstructs the selection from the previous
+published tag and compares it with the prepared tree before release metadata.
+Existing qualification and publication authority still apply.
 `scripts/release_control/release_snapshot.py` owns snapshot identity validation.
 Its executable identity cases are in `release_snapshot_test.py`, and the staged
 workflow contract is verified in `release_promotion_policy_test.py`.
@@ -2356,7 +2357,9 @@ packet proof keeps the customer-facing summary and detailed changelog aligned.
 
 A published alpha, beta, or RC is a cohort checkpoint rather than a delivery
 vehicle for each individual fix. Public checkpoints at the same maturity stage
-on one version line are separated by at least 24 hours of observation.
+on one version line are separated by at least 24 hours of observation,
+except for a reviewed replacement of a blocked RC. Publish it as soon as
+it qualifies and start its full 24-hour soak from that publication.
 Compatible fixes and packet evidence may accumulate during that window, while
 draft creation and Release Dry Run remain available. Narrow reporter validation
 uses immutable issue-and-commit test images and does not force or bypass a new

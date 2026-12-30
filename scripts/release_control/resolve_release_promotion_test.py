@@ -134,6 +134,77 @@ class ResolveReleasePromotionTest(unittest.TestCase):
                 now_unix_fn=lambda: 200 + (23 * 3600) + 3599,
             )
 
+    def test_only_the_reviewed_repair_of_the_latest_rc_can_publish_early(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.object(resolver, "REPO_ROOT", Path(directory)):
+            root = Path(directory)
+
+            def git(*args: str) -> str:
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                     "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
+                     "-c", "tag.gpgsign=false", *args], cwd=root, env=resolver.git_env(root), text=True,
+                ).strip()
+
+            def change(path: str, value: str) -> str:
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text(value)
+                git("add", "--", path)
+                git("commit", "-q", "-m", path)
+                return git("rev-parse", "HEAD")
+
+            def publish(stage="rc", number=2):
+                return resolver.resolve_metadata(
+                    version=f"6.12.0-{stage}.{number}", promoted_from_tag_input="",
+                    rollback_version_input="6.11.1", ga_date_input="", v5_eos_date_input="",
+                    hotfix_exception=False, hotfix_reason_input="", release_notes_input="",
+                    enforce_prerelease_observation_window=True, tag_exists_fn=lambda _: True,
+                    list_published_prereleases_fn=lambda: [(f"v6.12.0-{stage}.1", 100)],
+                    now_unix_fn=lambda: 160,
+                )
+
+            git("init", "-q", "-b", "main")
+            source = change("product", "blocked")
+            git("tag", "v6.12.0-rc.1")
+            change("unrelated", "later work")
+            first = change("product", "fixed")
+            git("checkout", "-qb", "second")
+            chosen = change("second", "selected")
+            change("extra", "unselected")
+            git("checkout", "-q", "main")
+            git("merge", "--no-ff", "-qm", "second fix", "second")
+            second = git("rev-parse", "HEAD")
+            plan = {"source": source, "fixes": [
+                {"issue": 1, "pr": 2, "merge_sha": first},
+                {"issue": 3, "pr": 4, "merge_sha": second, "commits": [chosen]},
+            ]}
+            path = "docs/release-control/v6/candidate-repairs/v6.12.0-rc.1.json"
+            approved = change(path, json.dumps(plan))
+            stale = change(path, json.dumps({**plan, "source": first}))
+            git("checkout", "-q", "--detach", source)
+            change("product", "fixed")
+            change("second", "selected")
+            prepared = change("VERSION", "6.12.0-rc.2")
+            for main in (second, stale):
+                git("update-ref", "refs/remotes/origin/main", main)
+                with self.assertRaisesRegex(ValueError, "require 24 hours"):
+                    publish()
+            git("update-ref", "refs/remotes/origin/main", approved)
+            metadata = publish()
+            self.assertEqual(metadata["previous_prerelease_tag"], "v6.12.0-rc.1")
+            self.assertEqual(metadata["prerelease_observation_hours"], "0")
+            for stage in ("alpha", "beta"):
+                with self.assertRaisesRegex(ValueError, "require 24 hours"):
+                    publish(stage)
+            change("extra", "unselected")
+            with self.assertRaisesRegex(ValueError, "require 24 hours"):
+                publish()
+            change("VERSION", "6.12.0-rc.3")
+            with self.assertRaisesRegex(ValueError, "require 24 hours"):
+                publish(number=3)
+            git("checkout", "-q", "--detach", prepared)
+            git("tag", "v6.12.0-rc.2")
+            self.assertFalse(resolver.reviewed_rc_replacement("v6.12.0-rc.2", "6.12.0-rc.3"))
+
     def test_same_version_rc_is_allowed_after_observation_window(self) -> None:
         metadata = resolver.resolve_metadata(
             version="6.4.0-rc.13",

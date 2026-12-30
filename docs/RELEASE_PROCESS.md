@@ -106,8 +106,10 @@ Releases follow a fixed schedule rather than individual judgment.
   can block promotion. A delivery failure is retried with the same source.
   If a source change is necessary, the replacement starts from the published
   RC and includes only reviewed fixes for those blockers.
-- Successive candidates for the same version are published at least **24 hours**
-  apart. Time spent on a beta does not count towards an RC's soak.
+- If a confirmed blocker rules out an RC, you may see its replacement on
+  Preview less than a day later. Pulse publishes it as soon as it passes
+  the required checks. Its own **24 hours** of testing start at publication.
+  Time spent testing a beta or the previous RC does not count.
 - A defect that the current stable release already has is fixed on `main` and ships
   in a containing minor release, or an eligible [stable patch](#limited-stable-patches)
   once that path is available.
@@ -115,8 +117,6 @@ Releases follow a fixed schedule rather than individual judgment.
 Work merged during a candidate's soak waits for the next cycle's betas and
 candidate. Only a `release-blocker` requires a fresh candidate, and an important fix
 alone does not replace a soaking candidate or bring stable publication forward.
-Every replacement goes through the same required checks and a new full
-24-hour soak.
 
 ### Limited stable patches
 
