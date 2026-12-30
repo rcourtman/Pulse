@@ -18,8 +18,23 @@
 ### Overview alert rows keep the reason and Acknowledge in view (27 December 2026)
 
 `AlertOverviewAlertCard.tsx` shows the short reason and Acknowledge on the row,
-and the full name, message and other actions when it is opened. The full
-resource name distinguishes alerts whose names start the same way. On a
+and the full name, message and other actions when it is opened. A state alert
+with a summary replaces it with the original sentence below the resource
+name. It keeps the alert type on the disclosure. A row without a summary
+keeps its type in the panel. A live reading already names its metric, so
+the clear rule follows directly. A narrow closed row shows the reading
+alone while it still meets the trigger. Show the trigger as well when
+space allows or the row is open. A stale or recovering reading keeps
+its status. Pulse warnings keep their next step.
+`AlertOverviewAlertCard.system-scope.test.tsx` covers all four cases.
+When just one alert needs acknowledgement, leave the action on that row.
+On a phone the check mark and Unacknowledge action identify acknowledged
+alerts. The label stays available to screen readers. Show it in full when
+the row opens or there is no action.
+Show the global action for multiple alerts and preserve it until a bulk
+request ends, even when the count drops during a refresh. See
+`OverviewTab.acknowledgementbusy.test.tsx`.
+The full resource name distinguishes alerts whose names start the same way. On a
 phone the severity word is read out. Critical and warning have different
 icon shapes, so severity never rests on color alone.
 
@@ -5625,9 +5640,11 @@ redacted, matching the troubleshooting guide's credential-masking boundary.
 Overview, History and Notifications omit introductory page descriptions. Status,
 cause and the next action come first. When a readable degraded queue banner
 already describes a delivery incident, its active alert links to delivery
-activity. More shows the original message and the warning's own dispatch
-status. If either the banner or the controls are unavailable,
-the row keeps the message in view. The alert, its timeline and its actions
+activity. On a degraded delivery alert, Warning details keeps the
+original message and the warning's own dispatch status together.
+If either the banner or the controls are unavailable, the open row
+shows the message directly. A storage or configuration warning always
+keeps its instructions in view. The alert, its timeline and its actions
 remain independent of queue management.
 
 When notification delivery is gated off,

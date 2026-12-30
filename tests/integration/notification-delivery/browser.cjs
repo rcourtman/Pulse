@@ -19,9 +19,10 @@ async function main() {
     timezoneId: 'UTC',
   });
   const page = await context.newPage();
-  await context.route('**/*', (route) =>
-    new URL(route.request().url()).origin === url ? route.continue() : route.abort(),
-  );
+  // Only intercept requests that must be blocked. Page handlers own local
+  // requests and can hold a response while we check the pending state.
+  const offServer = (target) => target.origin !== url;
+  await context.route(offServer, (route) => route.abort());
   const activity = page.locator('#notification-delivery-activity');
   const health = page
     .getByRole('alert')
@@ -396,7 +397,21 @@ async function main() {
         assert.equal(await alert.row.getByRole('link', review).count(), 0);
         await record('compact-overview', health);
         await alert.expand();
-        await alert.panel.getByRole('link', review).waitFor();
+        const reviewLink = alert.panel.getByRole('link', review);
+        await reviewLink.waitFor();
+        const details = alert.panel.locator('summary').filter({ hasText: 'Warning details' });
+        await details.waitFor();
+        if (width < 640) {
+          for (const target of [reviewLink, details]) {
+            assert((await target.boundingBox()).height >= 44);
+          }
+        }
+        assert.equal(await warning.isVisible(), false);
+        assert.doesNotMatch(await alert.panel.innerText(), /Notification queued/);
+        await reviewLink.focus();
+        await record('warning-action', reviewLink);
+        await details.hover();
+        await details.press('Enter');
         await warning.waitFor();
         assert.equal(await alert.panel.getByText(/Pulse stopped trying to send/).count(), 1);
         if (label === 'warning') await mixedWarning('overview-warning', checks);
@@ -406,6 +421,11 @@ async function main() {
           assert.match(message, /1 notification\. It is retrying 1 other notification\./);
         }
         await record('standing-warning', warning);
+        await details.press('Space');
+        assert.equal(await warning.isVisible(), false);
+        assert(await details.evaluate((el) => el === document.activeElement));
+        await details.click();
+        await warning.waitFor();
         await alert.collapse();
         await warning.waitFor({ state: 'detached' });
       }

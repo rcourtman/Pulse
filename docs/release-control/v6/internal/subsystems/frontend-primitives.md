@@ -11687,8 +11687,10 @@ away, never in the row or beside every setting.
   a line between them. `SettingsPanel` takes `hideTitle` where the page heading
   already says the same words.
 - An alert row shows the name, severity, a short reason, the time and its main
-  action. Opening the row shows the full message, history and other actions, and
-  does not repeat the reason. Rows stay open across data refreshes.
+  action. Opening the row replaces a short condition with the full message
+  below the resource name. Leave room for delivery status, history and other
+  actions below it. Rows stay open across data refreshes. The header offers
+  a bulk action when multiple alerts need acknowledgement.
 
 ### Configuration transfers retain their confirmed workspace
 
