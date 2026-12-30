@@ -39,9 +39,13 @@ func classifyGuestAgentDiskStatusError(err error) string {
 	}
 }
 
+// guestAgentReadsOffReason marks a VM whose connection has guest agent reads
+// turned off by the user.
+const guestAgentReadsOffReason = "agent-reads-off"
+
 func shouldCarryForwardQEMUDisk(reason string) bool {
 	switch reason {
-	case "", "vm-stopped", "agent-disabled", "no-agent":
+	case "", "vm-stopped", "agent-disabled", "no-agent", guestAgentReadsOffReason:
 		return false
 	default:
 		return true

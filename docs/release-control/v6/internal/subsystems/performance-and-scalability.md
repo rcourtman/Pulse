@@ -454,6 +454,16 @@ unchanged numeric selection, source isolation and no-extra-History-read
 behaviour. Browser comparisons are source/render acceptance, not native CPU,
 RSS, backup safety or installed relief measurements.
 
+### Turned-off guest agent readings do less work (29 December 2026)
+
+With `disableGuestAgentReads` on (`Pulse#2439`) a poll makes no guest agent request
+and no substitute call. Poll cadence and request counts are unchanged
+while the choice is off. Proof: `TestDisabledGuestAgentReadsSendNothingToTheGuest`.
+
+The guest drawer and backup shield explain the opt-out using the status in
+the current VM row. Neither starts diagnostics nor reads the connection list.
+See `GuestDrawerOverview.agent-state.test.tsx`.
+
 ### Guest read-state display does not start another read
 
 The existing workload drawer's guest-read state and backup precaution derive

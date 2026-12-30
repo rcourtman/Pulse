@@ -1284,6 +1284,7 @@ func TestDiagnosticsProxmoxNodeSelection(t *testing.T) {
 		"include":      {config.PVEInstance{IncludeNodes: []string{" A "}}, 1},
 		"exclude wins": {config.PVEInstance{IncludeNodes: []string{"a", "c"}, ExcludeNodes: []string{"C"}}, 1},
 		"no match":     {config.PVEInstance{IncludeNodes: []string{"other"}}, 0},
+		"reads off":    {config.PVEInstance{IncludeNodes: []string{"a"}, DisableGuestAgentReads: true}, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			// An opaque transport permits status reads but deliberately
@@ -1299,6 +1300,9 @@ func TestDiagnosticsProxmoxNodeSelection(t *testing.T) {
 				case "/nodes/a/disks/list":
 					data = `[]`
 				case "/nodes/a/qemu":
+					if tc.instance.DisableGuestAgentReads {
+						t.Error("VM disk diagnostics started despite guest agent opt-out")
+					}
 					data = `[{"vmid":103,"node":"c","status":"running"},{"vmid":101,"node":"a","status":"running"}]`
 				case "/nodes/a/qemu/101/status/current":
 					statusReads++
@@ -1320,6 +1324,12 @@ func TestDiagnosticsProxmoxNodeSelection(t *testing.T) {
 			var diag NodeDiagnostic
 			(&Router{}).checkPVENodes(t.Context(), client, tc.instance, nodes, &diag)
 			vm := diag.VMDiskCheck
+			if tc.instance.DisableGuestAgentReads {
+				if statusReads != 0 || !strings.Contains(vm.TestResult, "turned off") || diag.PhysicalDisks.NodesChecked != tc.want {
+					t.Fatalf("status reads=%d disks=%+v vm=%+v", statusReads, diag.PhysicalDisks, vm)
+				}
+				return
+			}
 			if diag.ClusterInfo.Nodes != tc.want || diag.PhysicalDisks.NodesChecked != tc.want || vm.VMsFound != tc.want || vm.VMsWithAgent != tc.want || vm.VMsWithDiskData != 0 || statusReads != 2*tc.want {
 				t.Fatalf("wrong selection: status reads=%d cluster=%+v disks=%+v vm=%+v", statusReads, diag.ClusterInfo, diag.PhysicalDisks, vm)
 			}

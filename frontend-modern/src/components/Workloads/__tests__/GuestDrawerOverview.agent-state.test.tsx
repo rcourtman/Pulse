@@ -115,6 +115,27 @@ describe('guest agent coverage requires current state, not cached metadata', () 
     expect(within(readRow()).queryByText(availableDetail)).not.toBeInTheDocument();
   });
 
+  it('says guest agent readings are turned off, and keeps the backup warning', () => {
+    const off = { guestAgentStatus: 'reads-off', diskStatusReason: 'agent-reads-off' };
+    const [value, setValue] = createSignal(guest(off));
+    render(() => <GuestDrawerOverview {...overviewProps(value())} />);
+    expect(within(readRow()).getByText('Turned off')).toBeVisible();
+    expect(
+      within(readRow()).getByText(
+        'Guest agent readings are turned off for this Proxmox connection in Settings.',
+      ),
+    ).toBeVisible();
+    expect(getGuestDrawerGuestReadPrecaution(value())).toBeNull();
+
+    // A backup lock still warns against live diagnostics from outside Pulse.
+    setValue({ ...value(), lock: 'backup' });
+    expect(within(readRow()).getByText('Deferred')).toBeVisible();
+    expect(getGuestDrawerGuestReadPrecaution(value())).toBeTruthy();
+    setValue({ ...value(), lock: '', backupInProgress: true });
+    expect(within(readRow()).getByText('Backup in progress')).toBeVisible();
+    expect(getGuestDrawerGuestReadPrecaution(value())).toContain('backup');
+  });
+
   it.each([
     ['deferred', 'Deferred'],
     ['expected-unreachable', 'Unreachable'],

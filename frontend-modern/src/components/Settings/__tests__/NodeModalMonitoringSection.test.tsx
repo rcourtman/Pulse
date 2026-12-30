@@ -299,6 +299,39 @@ describe('NodeModalMonitoringSection collection safety', () => {
     });
   });
 
+  it('does not resume guest reads when saving an unrelated change from an older form', () => {
+    const { onSave } = renderMonitoring();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Virtual machines' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save fixture' }));
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('disableGuestAgentReads');
+  });
+
+  it('saves turned-off guest agent readings and says what is lost (#2439)', () => {
+    const { onSave, fetch } = renderMonitoring();
+    const off = screen.getByRole('checkbox', { name: 'Turn off guest agent readings' });
+    expect(off).not.toBeChecked();
+    expect(off).toHaveAccessibleDescription(
+      'Stops QEMU guest agent requests from monitoring and Diagnostics for every VM on this connection after reload. Work in progress can finish. Without a Pulse Agent, disk usage, IP addresses and OS details may be unavailable and memory may include cache.',
+    );
+    fireEvent.click(off);
+    fireEvent.click(screen.getByRole('button', { name: 'Save fixture' }));
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      monitorVMs: true,
+      disableGuestAgentReads: true,
+    });
+
+    // Diagnostics can run independently of VM collection.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Virtual machines' }));
+    expect(off).toBeVisible();
+    expect(off).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Save fixture' }));
+    expect(onSave.mock.calls[1][0]).toMatchObject({
+      monitorVMs: false,
+      disableGuestAgentReads: true,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('retains the chosen interval when disk monitoring is disabled and re-enabled', () => {
     const { onSave } = renderMonitoring('pve', {}, { enabled: true, minutes: 1440 });
     fireEvent.click(screen.getByRole('button', { name: 'Disable physical disk monitoring' }));

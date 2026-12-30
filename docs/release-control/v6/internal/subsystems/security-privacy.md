@@ -1724,6 +1724,15 @@ and real filesystem read failures without replacing saved state.
 `TestLoadConfigKnownImplicitTokenStates` retain source precedence, token-optional
 startup, enrolled restart, identity, TLS verification and command ceilings.
 
+### Turning off guest agent readings (29 December 2026)
+
+`PVEInstance.DisableGuestAgentReads` (`internal/config/config.go`,
+`internal/config/pve_instances.go`, `Pulse#2439`) is a plain boolean preference with no
+credential or network target. It only removes outbound guest agent requests. It does
+not alter authentication, authorization, TLS pinning or SSRF boundaries, and it is not
+a permission control: a command a user runs or approves is governed separately.
+Verified by `TestPVEInstanceDisableGuestAgentReadsCopyMergeAndPersistence`.
+
 ### Infrastructure credentials remain within the configured HTTP origin
 
 The shared `tlsutil.CreateHTTPClientWithTimeout` transport permits redirects
