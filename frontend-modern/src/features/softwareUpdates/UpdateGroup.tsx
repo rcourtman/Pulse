@@ -88,13 +88,13 @@ function ReportResult(props: ReportProps) {
         </span>
         <Show when={row().security}>
           {(count) => (
-            <span class="rounded border border-amber-300 bg-amber-50 px-1.5 text-xs font-medium text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+            <span class="rounded border border-amber-300 bg-amber-50 px-1.5 text-xs font-medium text-amber-900 @max-2xs:px-0.5 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
               {count()} security
             </span>
           )}
         </Show>
         <Show when={row().reboot}>
-          <span class="rounded border border-border px-1.5 text-xs font-medium">
+          <span class="rounded border border-border px-1.5 text-xs font-medium @max-2xs:px-0.5">
             Restart required
           </span>
         </Show>
@@ -163,6 +163,7 @@ function Report(props: ReportProps) {
         <Show when={primaryCheck(local()).checkedAt}>
           {(stamp) => (
             <time
+              class="@max-2xs:whitespace-normal @max-2xs:wrap-anywhere"
               dateTime={new Date(stamp()).toISOString()}
               title={new Date(stamp()).toLocaleString()}
             >
@@ -271,9 +272,14 @@ export function UpdateGroup(props: {
             </div>
           )}
         </Show>
-        <PlatformDetailTable aria-label={title()} class="table-fixed text-xs">
+        <PlatformDetailTable
+          aria-label={title()}
+          class="table-fixed text-xs @max-2xs:[&_td:not([colspan])]:px-0.5"
+        >
           <PlatformDetailTableHeader>
-            <TableHead class={getPlatformTableHeadClassForKind('name') + ' w-[27%]'}>
+            <TableHead
+              class={getPlatformTableHeadClassForKind('name') + ' w-[27%] @max-2xs:w-1/3!'}
+            >
               {props.section === 'images' ? 'Container' : 'Resource'}
             </TableHead>
             <TableHead
@@ -284,7 +290,11 @@ export function UpdateGroup(props: {
               {hasImages() ? 'Image / source' : 'Source'}
             </TableHead>
             <TableHead class={getPlatformTableHeadClassForKind('text')}>Result</TableHead>
-            <TableHead class={getPlatformTableHeadClassForKind('numeric-value') + ' w-20 sm:w-24'}>
+            <TableHead
+              class={
+                getPlatformTableHeadClassForKind('numeric-value') + ' w-20 sm:w-24 @max-2xs:w-1/4'
+              }
+            >
               Checked
             </TableHead>
           </PlatformDetailTableHeader>
@@ -315,7 +325,7 @@ export function UpdateGroup(props: {
                       })}
                     >
                       <TableCell class={getPlatformTableCellClassForKind('name')}>
-                        <div class="flex min-w-0 items-center gap-1">
+                        <div class="flex min-w-0 items-center gap-1 @max-2xs:focus-within:flex-wrap">
                           <SummaryRowActionButton
                             kind="disclosure"
                             expanded={expanded()}
@@ -366,6 +376,7 @@ export function UpdateGroup(props: {
                         cellId={detailId}
                         data-inline-detail-for={id}
                         colSpan={4}
+                        class="@max-2xs:[&_.grid.flex-1]:basis-full"
                       >
                         <Suspense
                           fallback={

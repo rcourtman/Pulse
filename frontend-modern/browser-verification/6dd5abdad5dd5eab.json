@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "base_sha": "fc0feb56195f04c99f15aad730360f14fb0065ea",
+  "verified_at": "2026-12-30T01:40:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx": "13d8484e6c4b8869e0d00925c4a7694cfef9b02063ea57a734b7e5a8e3c2613e",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx": "92e7718a1e823494d35edfedc206c709696a216bea86be6b95b0ea0843678269",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "5a5151da74049289f46ccea0de4e55d4f986a522c822bf6ebee5d3ba2970fbff"
+  },
+  "routes": [
+    "/software-updates",
+    "/software-updates?kiosk=1",
+    "/standalone/updates",
+    "/docker/updates",
+    "/standalone/machines?q=Atlas",
+    "/docker/overview?q=edge-api"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    },
+    {
+      "width": 320,
+      "height": 720
+    },
+    {
+      "width": 320,
+      "height": 852
+    },
+    {
+      "width": 360,
+      "height": 800
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 430,
+      "height": 932
+    }
+  ],
+  "states": [
+    "Local Vite with synthetic reports in Chromium. Light and dark layouts, including dark touch at 393x852, narrow phones and text up to 200%.",
+    "First visit and return, mixed coverage, packages and images alone, opt-in, disabled and excluded checks, security, restart, stale and unknown results.",
+    "Linked sources, read-only access, loading, failed read, empty inventory, no matches, long labels and three-digit counts."
+  ],
+  "interactions": [
+    "Inspected screenshots and accessibility trees. Checked title wrapping, touch targets, keyboard order, focus rings and aligned report columns.",
+    "Dismissed the introduction and reloaded. Opened the first machine without scrolling at 393x852. Expanded package and image reports, checked versions and digests, used Escape and followed owner links.",
+    "Searched, filtered and cleared results. Checked focus through count changes, retried a failed read and navigated scoped tabs.",
+    "Opened Setup guide, switched topics, checked opt-in instructions, tabbed through the dialog and closed it with focus restored."
+  ]
+}
