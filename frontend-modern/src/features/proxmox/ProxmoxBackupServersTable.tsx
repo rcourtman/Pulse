@@ -59,10 +59,12 @@ import {
   type StatusIndicatorVariant,
 } from '@/utils/status';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
+import { useAlertsActivation } from '@/stores/alertsActivation';
 import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { getMetricSeverity, type MetricDisplayThresholds } from '@/utils/metricThresholds';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 import {
@@ -382,9 +384,14 @@ function datastoreCapacity(
   return { state: 'available' as const, percent };
 }
 
-// >=90% is the silent-backup-failure danger zone; >=75% is the early warning.
-function usagePressure(pct?: number): 'danger' | 'warning' | undefined {
-  if (pct !== undefined) return pct >= 90 ? 'danger' : pct >= 75 ? 'warning' : undefined;
+// Match storage alert thresholds (CheckStorage + Storage tab) rather than fixed cutoffs.
+function usagePressure(
+  pct?: number,
+  thresholds?: MetricDisplayThresholds | null,
+): 'danger' | 'warning' | undefined {
+  if (pct === undefined) return undefined;
+  const severity = getMetricSeverity(pct, 'disk', thresholds);
+  return severity === 'critical' ? 'danger' : severity === 'warning' ? 'warning' : undefined;
 }
 
 const PRESSURE_TEXT = {
@@ -432,6 +439,7 @@ function BackupServerDetailRow(props: {
   historyIncomplete: boolean;
   collectionOff?: PBSBackupCollectionOffPresentation | null;
   forecast?: DatastoreFillForecast | null;
+  usagePressure?: 'danger' | 'warning';
   onClose: () => void;
 }) {
   const id = createUniqueId();
@@ -503,7 +511,7 @@ function BackupServerDetailRow(props: {
   const capacityTone = (): DetailValueTone | undefined => {
     const reading = capacity();
     if (reading.state === 'unavailable' || reading.state === 'unknown') return 'warning';
-    return usagePressure(reading.percent);
+    return props.usagePressure;
   };
 
   const datastoreContext = (
@@ -1098,6 +1106,7 @@ export function ProxmoxBackupServersTable(props: {
   // store; without it the table shows no fill forecast.
   datastoreAlerts?: (resourceIds: string[]) => Alert[];
 }) {
+  const alertsActivation = useAlertsActivation();
   const retention = createPbsCorrelationRetention();
   const rows = createMemo(() =>
     buildBackupServerRows(props.servers, props.backups ?? [], retention),
@@ -1330,7 +1339,17 @@ export function ProxmoxBackupServersTable(props: {
                   const capacityEvidence = () =>
                     datastoreCapacity(row.datastore, row.connectionVariant, row.connectionStale);
                   const pct = () => capacityEvidence().percent;
-                  const pressure = () => usagePressure(pct());
+                  const pressure = () =>
+                    usagePressure(
+                      pct(),
+                      row.datastore
+                        ? alertsActivation.getMetricThresholds(
+                            'storage',
+                            'disk',
+                            backupServerDatastoreAlertIds(row.resource, row.datastore.name),
+                          )
+                        : undefined,
+                    );
                   const availableDatastore = () =>
                     capacityEvidence().state === 'available' ? row.datastore : undefined;
                   // Only a readable store can be forecast; Unavailable stays the answer.
@@ -1640,6 +1659,7 @@ export function ProxmoxBackupServersTable(props: {
                           historyIncomplete={rowHistoryIncomplete()}
                           collectionOff={rowCollectionOff()}
                           forecast={forecast()}
+                          usagePressure={pressure()}
                           onClose={() => detail.close(rowIdentity)}
                         />
                       </Show>

@@ -894,6 +894,30 @@ describe('ProxmoxNodesTable', () => {
     );
   });
 
+  it('resolves node CPU temperature thresholds from node IDs without linked Machine aliases', () => {
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={[
+          makeNodeResource({
+            id: 'registry-pve-1',
+            temperature: 84,
+            proxmox: { sourceId: 'cluster-pve-1' },
+            agent: { agentId: 'machine-1' },
+          }),
+        ]}
+        guests={[]}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+
+    expect(getMetricThresholdsMock).toHaveBeenCalledWith('node', 'temperature', [
+      'cluster-pve-1',
+      'registry-pve-1',
+    ]);
+  });
+
   it('keeps an open temperature alert visible on a reading that dipped under its trigger', () => {
     // minipc on 2026-10-06: the row warned "80.0°C" while the cell read a green 72°C.
     activeAlertsMock.value = {

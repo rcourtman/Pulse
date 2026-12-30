@@ -94,7 +94,7 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
       : alertsActivation.getMetricThresholds(
           'node',
           'temperature',
-          nodeOverrideIdCandidates(props.node),
+          nodeOverrideIdCandidates({ ...props.node, linkedAgentId: undefined }),
         ),
   );
 
