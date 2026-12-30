@@ -1,4 +1,4 @@
-import { formatTemperature, getTemperatureSymbol } from '@/utils/temperature';
+import { formatTemperature } from '@/utils/temperature';
 import type { ThresholdSliderMetricType } from '@/utils/thresholdSliderPresentation';
 
 export interface ThresholdSliderProps {
@@ -55,5 +55,5 @@ export function getThresholdSliderTitle(type: ThresholdSliderMetricType, value: 
 }
 
 export function getThresholdSliderLabel(type: ThresholdSliderMetricType, value: number): string {
-  return type === 'temperature' ? `${value}${getTemperatureSymbol()}` : `${value}%`;
+  return type === 'temperature' ? formatTemperature(value) : `${value}%`;
 }

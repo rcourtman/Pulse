@@ -1,15 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@solidjs/testing-library';
+import { temperatureStore } from '@/utils/temperature';
 import { ThresholdSlider } from './ThresholdSlider';
-
-// Mock Utils
-vi.mock('@/utils/temperature', () => ({
-  formatTemperature: (val: number) => `${val}°C`,
-  getTemperatureSymbol: () => '°C',
-}));
 
 describe('ThresholdSlider', () => {
   afterEach(() => {
+    temperatureStore.setUnit('celsius');
     cleanup();
   });
 
@@ -27,13 +23,19 @@ describe('ThresholdSlider', () => {
     expect(input).toHaveValue('50');
   });
 
-  it('renders with correct value for temperature', () => {
+  it('renders with correct value for temperature in Celsius and Fahrenheit', () => {
     const onChange = vi.fn();
-    render(() => <ThresholdSlider value={45} onChange={onChange} type="temperature" />);
+    render(() => <ThresholdSlider value={80} onChange={onChange} type="temperature" />);
 
-    expect(screen.getByText('45°C')).toBeInTheDocument();
-    const input = screen.getByTitle('Temperature: 45°C');
-    expect(input).toBeInTheDocument();
+    expect(screen.getByText('80°C')).toBeInTheDocument();
+    expect(screen.getByTitle('Temperature: 80°C')).toBeInTheDocument();
+
+    temperatureStore.setUnit('fahrenheit');
+    const thumbLabel = screen.getByText('176°F');
+    expect(thumbLabel).toBeInTheDocument();
+    expect(thumbLabel.className).toContain('whitespace-nowrap');
+    expect(thumbLabel.parentElement?.className).toContain('min-w-9');
+    expect(screen.getByTitle('Temperature: 176°F')).toBeInTheDocument();
   });
 
   it('triggers onChange when input changes', () => {

@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 
-import { BulkEditDialog, normalizeMetricKey } from '../BulkEditDialog';
+import { temperatureStore } from '@/utils/temperature';
+import { BulkEditDialog } from '../BulkEditDialog';
 
 // Mock ThresholdSlider — renders a range input that calls onChange on input events
 vi.mock('../../Workloads/ThresholdSlider', () => ({
@@ -27,58 +28,8 @@ vi.mock('../../Workloads/ThresholdSlider', () => ({
 }));
 
 afterEach(() => {
+  temperatureStore.setUnit('celsius');
   cleanup();
-});
-
-// ---------------------------------------------------------------------------
-// normalizeMetricKey (pure function)
-// ---------------------------------------------------------------------------
-describe('normalizeMetricKey', () => {
-  it('maps known column headers to metric keys', () => {
-    const cases: [string, string][] = [
-      ['CPU %', 'cpu'],
-      ['Memory %', 'memory'],
-      ['Disk %', 'disk'],
-      ['Disk R MB/s', 'diskRead'],
-      ['Disk W MB/s', 'diskWrite'],
-      ['Net In MB/s', 'networkIn'],
-      ['Net Out MB/s', 'networkOut'],
-      ['Usage %', 'usage'],
-      ['Temp °C', 'temperature'],
-      ['Temperature °C', 'temperature'],
-      ['Temperature', 'temperature'],
-      ['Restart Count', 'restartCount'],
-      ['Restart Window', 'restartWindow'],
-      ['Restart Window (s)', 'restartWindow'],
-      ['Memory Warn %', 'memoryWarnPct'],
-      ['Memory Critical %', 'memoryCriticalPct'],
-      ['Warning Size (GiB)', 'warningSizeGiB'],
-      ['Critical Size (GiB)', 'criticalSizeGiB'],
-      ['Disk Temp °C', 'diskTemperature'],
-      ['Backup', 'backup'],
-      ['Snapshot', 'snapshot'],
-    ];
-
-    for (const [input, expected] of cases) {
-      expect(normalizeMetricKey(input)).toBe(expected);
-    }
-  });
-
-  it('is case-insensitive and trims whitespace', () => {
-    expect(normalizeMetricKey('  cpu %  ')).toBe('cpu');
-    expect(normalizeMetricKey('CPU %')).toBe('cpu');
-    expect(normalizeMetricKey('cPu %')).toBe('cpu');
-  });
-
-  it('strips non-alphanumeric chars for unknown columns', () => {
-    expect(normalizeMetricKey('Custom Metric!')).toBe('custommetric');
-    expect(normalizeMetricKey('foo-bar_baz')).toBe('foobarbaz');
-  });
-
-  it('returns empty string for empty input', () => {
-    expect(normalizeMetricKey('')).toBe('');
-    expect(normalizeMetricKey('   ')).toBe('');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -310,21 +261,39 @@ describe('BulkEditDialog', () => {
     expect(props.onSave).toHaveBeenCalledWith({ restartCount: 7 });
   });
 
-  it('displays Unchanged when threshold is not set, value when it is', () => {
+  it('displays Unchanged when threshold is not set, and unit-formatted values when staged', () => {
     const props = defaultProps();
-    props.columns = ['Restart Count'];
+    props.columns = ['CPU %', 'Temp °C', 'Net In MB/s', 'Restart Count', 'Restart Window (s)'];
     render(() => <BulkEditDialog {...props} />);
 
-    // Initially shows Unchanged
-    expect(screen.getByText('Unchanged')).toBeInTheDocument();
+    // Initially shows Unchanged for every metric and seats sliders at enabled defaults
+    expect(screen.getAllByText('Unchanged')).toHaveLength(5);
+    expect((screen.getByTestId('slider-cpu') as HTMLInputElement).value).toBe('80');
+    expect((screen.getByTestId('slider-temperature') as HTMLInputElement).value).toBe('80');
 
-    // Set a value
-    const input = screen.getByRole('spinbutton');
-    fireEvent.input(input, { target: { value: '99' } });
+    // Stage values across units
+    fireEvent.input(screen.getByTestId('slider-cpu'), { target: { value: '85' } });
+    fireEvent.input(screen.getByTestId('slider-temperature'), { target: { value: '70' } });
+    fireEvent.input(screen.getByRole('spinbutton', { name: 'Net In MB/s threshold' }), {
+      target: { value: '500' },
+    });
+    fireEvent.input(screen.getByRole('spinbutton', { name: 'Restart Count threshold' }), {
+      target: { value: '12' },
+    });
+    fireEvent.input(screen.getByRole('spinbutton', { name: 'Restart Window (s) threshold' }), {
+      target: { value: '300' },
+    });
 
-    // Should show the value
-    expect(screen.getByText('99')).toBeInTheDocument();
+    expect(screen.getByText('85%')).toBeInTheDocument();
+    expect(screen.getByText('70°C')).toBeInTheDocument();
+    expect(screen.getByText('500 MB/s')).toBeInTheDocument();
+    expect(screen.getByText('12')).toBeInTheDocument();
+    expect(screen.getByText('300s')).toBeInTheDocument();
     expect(screen.queryByText('Unchanged')).not.toBeInTheDocument();
+
+    // Respects Fahrenheit display preference on staged temperature readouts
+    temperatureStore.setUnit('fahrenheit');
+    expect(screen.getByText('158°F')).toBeInTheDocument();
   });
 
   it('resets thresholds when the dialog is reopened', () => {
@@ -398,35 +367,68 @@ describe('BulkEditDialog', () => {
     expect(slider.max).toBe('100');
   });
 
-  it('passes correct bounds for temperature metrics (20-120)', () => {
+  it('passes canonical bounds for temperature metrics (1-150) matching inline editing', () => {
     const props = defaultProps();
     props.columns = ['Temp °C'];
     render(() => <BulkEditDialog {...props} />);
 
     const slider = screen.getByTestId('slider-temperature') as HTMLInputElement;
-    expect(slider.min).toBe('20');
-    expect(slider.max).toBe('120');
+    expect(slider.min).toBe('1');
+    expect(slider.max).toBe('150');
+    expect(slider.value).toBe('80');
   });
 
-  it('passes positive bounds for restartWindow (1-3600 step 60)', () => {
+  it('passes canonical bounds for restart metrics (restartCount 1-50, restartWindow 1-86400 step 1)', () => {
     const props = defaultProps();
-    props.columns = ['Restart Window (s)'];
+    props.columns = ['Restart Count', 'Restart Window (s)'];
     render(() => <BulkEditDialog {...props} />);
 
-    const input = screen.getByRole('spinbutton') as HTMLInputElement;
-    expect(input.min).toBe('1');
-    expect(input.max).toBe('3600');
-    expect(input.step).toBe('60');
+    const countInput = screen.getByRole('spinbutton', {
+      name: 'Restart Count threshold',
+    }) as HTMLInputElement;
+    expect(countInput.min).toBe('1');
+    expect(countInput.max).toBe('50');
+    expect(countInput.step).toBe('1');
+
+    const windowInput = screen.getByRole('spinbutton', {
+      name: 'Restart Window (s) threshold',
+    }) as HTMLInputElement;
+    expect(windowInput.min).toBe('1');
+    expect(windowInput.max).toBe('86400');
+    expect(windowInput.step).toBe('1');
+
+    fireEvent.input(windowInput, { target: { value: '7200' } });
+    expect(screen.getByText('7200s')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to 3 items' }));
+    expect(props.onSave).toHaveBeenCalledWith({ restartWindow: 7200 });
   });
 
-  it('passes positive default bounds for unknown metrics (1-1000 step 1)', () => {
+  it('passes canonical bounds for snapshot size metrics (0.01-100000 step any) and formats GiB', () => {
+    const props = defaultProps();
+    props.columns = ['Warning Size (GiB)', 'Critical Size (GiB)'];
+    render(() => <BulkEditDialog {...props} />);
+
+    const warnInput = screen.getByRole('spinbutton', {
+      name: 'Warning Size (GiB) threshold',
+    }) as HTMLInputElement;
+    expect(warnInput.min).toBe('0.01');
+    expect(warnInput.max).toBe('100000');
+    expect(warnInput.step).toBe('any');
+
+    fireEvent.input(warnInput, { target: { value: '0.5' } });
+    expect(screen.getByText('0.5 GiB')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to 3 items' }));
+    expect(props.onSave).toHaveBeenCalledWith({ warningSizeGiB: 0.5 });
+  });
+
+  it('passes canonical fallback bounds for unknown metrics (1-10000 step 1)', () => {
     const props = defaultProps();
     props.columns = ['Custom Widget'];
     render(() => <BulkEditDialog {...props} />);
 
     const input = screen.getByRole('spinbutton') as HTMLInputElement;
     expect(input.min).toBe('1');
-    expect(input.max).toBe('1000');
+    expect(input.max).toBe('10000');
     expect(input.step).toBe('1');
   });
 
@@ -473,16 +475,18 @@ describe('BulkEditDialog', () => {
     expect(slider.disabled).toBe(false);
   });
 
-  it('renders ThresholdSlider for Disk Temp °C and saves diskTemperature', () => {
+  it('renders ThresholdSlider for Disk Temp °C at 55°C default with canonical 1-150 bounds', () => {
     const props = defaultProps();
     props.columns = ['Disk Temp °C'];
     render(() => <BulkEditDialog {...props} />);
 
     const slider = screen.getByTestId('slider-temperature') as HTMLInputElement;
-    expect(slider.min).toBe('20');
-    expect(slider.max).toBe('120');
+    expect(slider.min).toBe('1');
+    expect(slider.max).toBe('150');
+    expect(slider.value).toBe('55');
 
     fireEvent.input(slider, { target: { value: '64' } });
+    expect(screen.getByText('64°C')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Apply to 3 items' }));
     expect(props.onSave).toHaveBeenCalledWith({ diskTemperature: 64 });
   });

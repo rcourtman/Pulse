@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "d3a6435939095ff943be3d103ed1f62213358b82",
+  "verified_at": "2026-12-30T20:35:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/BulkEditDialog.tsx",
+    "frontend-modern/src/components/Workloads/ThresholdSlider.tsx",
+    "frontend-modern/src/components/Workloads/thresholdSliderModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/BulkEditDialog.tsx": "d36ef668bdaf361708d3394122001c7beea676e35e5a860ad7aeb2781551f348",
+    "frontend-modern/src/components/Workloads/ThresholdSlider.tsx": "fe8aa0af568f646fac2a78bb03aaa630c89c65f714e3d250aa08d697fcba9253",
+    "frontend-modern/src/components/Workloads/thresholdSliderModel.ts": "47a6320fdccb9a897e13fccb7f2238c599cc2163cd6f1ab749a3545176e85082"
+  },
+  "routes": [
+    "/alerts/thresholds"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 1500,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Comparable before (base d3a64359390) and after production builds rendered in Chromium 141.0.7390.37 via pulse-worker-browser against identical Proxmox Nodes threshold state in light theme.",
+    "Bulk Edit Settings opened in Celsius (1280x900 and 390x844): untouched sliders sit at enabled defaults (80%, 80%, 80%, 80C) with canonical 1-150 temperature bounds instead of slammed-left 1% / 20C (20-120); staged CPU (85) and Temp (70) readouts format with units (85%, 70C) instead of bare numbers.",
+    "Bulk Edit Settings opened in Fahrenheit (1280x900 and 390x844): staging Temp 85C renders 185F in both the slider thumb pill (unclipped via min-w-9 px-1) and header readout, matching the Temperature: 185F tooltip instead of the broken before state (85F thumb + bare 85 header).",
+    "Inline Proxmox node threshold row edit in Fahrenheit (1500x900): ThresholdSlider renders 176F unclipped on the thumb pill matching the Defaults summary and peer rows, instead of the broken before state (80F).",
+    "All 12 comparable before/after PNG captures were directly pixel-reviewed; zero console errors, zero page errors, zero thumb text clipping, and zero horizontal overflow across all viewports."
+  ],
+  "interactions": [
+    "Navigated /alerts/thresholds, expanded Virtualization Hosts (section-content-nodes), selected pve-alpha and pve-beta, opened Bulk Edit Settings, staged CPU and Temp slider values, cancelled, and opened inline Temp threshold editing in Fahrenheit mode.",
+    "Verified live DOM bounds, formatted headers, thumb labels, bounding-box clipping, and rendered pixels across before and after builds."
+  ]
+}

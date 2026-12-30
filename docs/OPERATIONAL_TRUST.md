@@ -327,7 +327,7 @@ thresholds:
 - **Many at once:** select rows in a Thresholds table and open **Bulk Edit
   Settings**. A metric that a resource doesn't have is left out, and untouched
   fields stay **Unchanged**. Percentages accept `1`–`100`, temperatures such as
-  `Disk Temp °C` `20`–`120`, and MB/s limits `0.01`–`10000`. A value outside
+  `Disk Temp °C` `1`–`150`, and MB/s limits `0.01`–`10000`. A value outside
   the range shows `Enter a value between <min> and <max>.` Save the page
   afterwards to keep the changes.
 - **Nothing in the list:** a filter that matches nothing hides every row.
