@@ -1458,13 +1458,16 @@ func (nq *NotificationQueue) scheduleRetryAt(id string, attempt int, nextRetry t
 			delete(nq.destinationRateLimits, rateKey)
 		}
 	} else {
+		// The retry now owns this deadline. A later schedule edit may
+		// release a quiet hold, but cannot shorten a provider's wait.
 		result, execErr := nq.db.Exec(`
 			UPDATE notification_queue
 			SET status = 'pending', next_retry_at = ?, last_attempt = ?,
+			    method = CASE WHEN method = ? THEN '' ELSE method END,
 			    operational_links = ?, completed_at = NULL, last_error = NULLIF(?, '')
 			WHERE id = ? AND status IN ('pending', 'sending', 'failed', 'dlq')
 			  AND NOT EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id = notification_queue.id AND a.success = 1)
-		`, nextRetry.Unix(), now.Unix(), string(linksJSON), errorMsg, id)
+		`, nextRetry.Unix(), now.Unix(), quietHoursReplayMethod, string(linksJSON), errorMsg, id)
 		if execErr != nil {
 			nq.mu.Unlock()
 			return fmt.Errorf("failed to schedule retry: %w", execErr)

@@ -1140,6 +1140,11 @@ the pause for a fresh replacement (`resumedMethod`) stay in force. A firing
 that enters the queue after a schedule edit uses the current rule for the
 whole batch. If a save overlaps admission, the writer rechecks held messages.
 A worker with an outdated snapshot leaves the row due for a fresh check.
+After a failed attempt, `scheduleRetryAt` removes the quiet hours marker.
+Saving the schedule cannot shorten the wait requested by a destination.
+When a retry comes due it can enter quiet hours again. It then has the
+marker and a schedule edit can release it, even after an earlier failure.
+`TestQuietHoursScheduleEditsKeepProviderRetryDeadline` checks both waits.
 See `waiting_recovery_test.go`, `quiet_hours_reminder_test.go`,
 `quiet_hours_queue_test.go` and `firing_group_checkpoint_test.go`.
 `TestGuestRecoveryAfterQuietHoursReachesEveryDestinationType` there checks email,
