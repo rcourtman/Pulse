@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { StorageRecord } from '@/features/storageBackups/models';
 import {
   asStorageAlertRecord,
+  expandCephPoolStorageAlertIds,
   getAlertStorageId,
   getStorageRecordAlertResourceIds,
 } from '@/features/storageBackups/storageAlertState';
@@ -56,6 +57,39 @@ describe('storageAlertState', () => {
         }),
       ),
     ).toEqual(['storage-1', 'legacy-storage-id', 'cluster-a-pve1-tank']);
+  });
+
+  it('includes canonical metricsTarget, PBS legacy dash key, backend aliasIds, and Ceph agent twins', () => {
+    expect(
+      getStorageRecordAlertResourceIds(
+        makeRecord({
+          id: 'pbs-main/offsite',
+          name: 'offsite',
+          source: {
+            platform: 'pbs',
+            family: 'onprem',
+            origin: 'resource',
+            adapterId: 'resource-storage',
+          },
+          metricsTarget: { resourceType: 'storage', resourceId: 'pbs-main/offsite' },
+        }),
+      ),
+    ).toEqual(['pbs-main/offsite', 'pbs-main-offsite']);
+
+    expect(
+      getStorageRecordAlertResourceIds(
+        makeRecord({
+          id: 'homelab-ceph-pool-bulk',
+          name: 'bulk',
+          details: { aliasIds: ['custom-alias'] },
+        }),
+      ),
+    ).toEqual(['homelab-ceph-pool-bulk', 'agent:homelab-ceph-pool-bulk', 'custom-alias']);
+
+    expect(expandCephPoolStorageAlertIds(['homelab', 'agent:homelab'], 'bulk')).toEqual([
+      'homelab-ceph-pool-bulk',
+      'agent:homelab-ceph-pool-bulk',
+    ]);
   });
 });
 

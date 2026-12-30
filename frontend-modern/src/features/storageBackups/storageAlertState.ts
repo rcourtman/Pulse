@@ -57,6 +57,43 @@ export const storageAlertSeverityWeight = (
 export const getAlertStorageId = (alert: Alert): string =>
   alert.resourceId?.split('/zfs-pool:')[0] ?? '';
 
+const cephPoolStorageAliasId = (id: string): string | null => {
+  const idx = id.indexOf('-ceph-pool-');
+  const instance = idx > 0 ? id.slice(0, idx).trim() : '';
+  if (!instance) return null;
+  const suffix = id.slice(idx);
+  if (instance.startsWith('agent:')) {
+    const unprefixed = instance.slice('agent:'.length).trim();
+    return unprefixed ? `${unprefixed}${suffix}` : null;
+  }
+  return `agent:${instance}${suffix}`;
+};
+
+const uniqueStrings = (values: readonly (string | null | undefined)[]): string[] =>
+  Array.from(
+    new Set(
+      values
+        .map((value) => (typeof value === 'string' ? value.trim() : ''))
+        .filter((value) => value.length > 0),
+    ),
+  );
+
+export const expandCephPoolStorageAlertIds = (
+  instances: readonly (string | undefined)[],
+  poolName: string,
+): string[] => {
+  const name = poolName.trim();
+  if (!name) return [];
+  return uniqueStrings(
+    instances.flatMap((instance) => {
+      const trimmed = instance?.trim();
+      if (!trimmed) return [];
+      const id = `${trimmed}-ceph-pool-${name}`;
+      return [id, cephPoolStorageAliasId(id)];
+    }),
+  );
+};
+
 export const getStorageRecordAlertResourceIds = (record: StorageRecord): string[] => {
   const refs = record.refs || {};
   const details = (record.details || {}) as Record<string, unknown>;
@@ -67,13 +104,27 @@ export const getStorageRecordAlertResourceIds = (record: StorageRecord): string[
     detailInstance && detailNode && record.name
       ? `${detailInstance}-${detailNode}-${record.name}`
       : '';
+  const canonicalMetricId =
+    record.metricsTarget?.resourceType === 'storage' ? record.metricsTarget.resourceId : undefined;
+  const aliasIds = Array.isArray(details.aliasIds)
+    ? details.aliasIds.filter((value): value is string => typeof value === 'string')
+    : [];
+  const isPbs = record.source.platform === 'pbs' || details.platform === 'pbs';
 
-  return Array.from(
-    new Set(
-      [record.id, refs.resourceId, derivedLegacyId, ...(record.absorbedAlertResourceIds ?? [])]
-        .filter((value): value is string => typeof value === 'string')
-        .map((value) => value.trim())
-        .filter((value) => value.length > 0),
-    ),
+  return uniqueStrings(
+    [
+      canonicalMetricId,
+      record.id,
+      refs.resourceId,
+      derivedLegacyId,
+      ...aliasIds,
+      ...(record.absorbedAlertResourceIds ?? []),
+    ].flatMap((candidate) => {
+      const trimmed = typeof candidate === 'string' ? candidate.trim() : '';
+      if (!trimmed) return [];
+      const slash = isPbs ? trimmed.lastIndexOf('/') : -1;
+      const pbsLegacy = slash > 0 ? `${trimmed.slice(0, slash)}-${trimmed.slice(slash + 1)}` : null;
+      return [trimmed, pbsLegacy, cephPoolStorageAliasId(trimmed)];
+    }),
   );
 };

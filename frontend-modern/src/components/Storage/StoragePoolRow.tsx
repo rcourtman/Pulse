@@ -28,6 +28,7 @@ import {
   STORAGE_POOL_ROW_USAGE_WRAP_CLASS,
 } from '@/features/storageBackups/storagePoolRowPresentation';
 import type { StorageCapacityDeltaPresentation } from '@/features/storageBackups/storageCapacityDeltaPresentation';
+import { getStorageRecordAlertResourceIds } from '@/features/storageBackups/storageAlertState';
 import type { PhysicalDiskAlertResourceIdResolver } from '@/features/storageBackups/diskPresentation';
 import type { Resource } from '@/types/resource';
 import {
@@ -94,6 +95,7 @@ export const StoragePoolRow: Component<StoragePoolRowProps> = (props) => {
   const row = createMemo(() =>
     buildStoragePoolRowModel(props.record, props.growthDelta ?? null, staleClock()?.()),
   );
+  const alertResourceIds = createMemo(() => getStorageRecordAlertResourceIds(props.record));
   const detailControlsId = createMemo(() =>
     buildSummaryDisclosureControlsId(props.summarySeriesId),
   );
@@ -266,6 +268,7 @@ export const StoragePoolRow: Component<StoragePoolRowProps> = (props) => {
                   zfsPool={row().zfsPool || undefined}
                   reading={isStale() ? 'last-known' : 'current'}
                   staleDetail={row().staleDetail || undefined}
+                  alertResourceIds={alertResourceIds()}
                 />
               </div>
             </div>

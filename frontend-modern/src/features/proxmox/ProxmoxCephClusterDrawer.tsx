@@ -30,7 +30,7 @@ import {
 import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
 import { useAlertsActivation } from '@/stores/alertsActivation';
-import type { Resource } from '@/types/resource';
+import type { Resource, ResourceCephPoolMeta } from '@/types/resource';
 import { getAlertsForUnifiedResource, getOwnAlertsForUnifiedResource } from '@/utils/alerts';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicator } from '@/utils/status';
@@ -41,6 +41,7 @@ import {
   getCephClusterExceptionRows,
   getCephClusterFacts,
   getCephClusterStaleNotice,
+  getCephPoolAlertResourceIds,
 } from './proxmoxCephClusterDrawerModel';
 
 // The inline drawer under a Ceph cluster row, in the shape of every object
@@ -90,14 +91,23 @@ const CephClusterOverview: Component<{
     if (!base?.lastReadingMs) return base;
     return getCephClusterStaleNotice(props.cluster, now());
   });
+  const getPoolThresholds = (pool: ResourceCephPoolMeta) =>
+    alertsActivation.getMetricThresholds?.(
+      'storage',
+      'disk',
+      getCephPoolAlertResourceIds(props.cluster, pool),
+    );
   const exceptionRows = createMemo(() =>
     getCephClusterExceptionRows(
       props.cluster,
       alerts().map((alert) => alert.message ?? ''),
       baseStaleNotice()?.lastReadingMs ? now() : undefined,
+      getPoolThresholds,
     ),
   );
-  const contentSections = createMemo(() => buildCephClusterContentSections(props.cluster));
+  const contentSections = createMemo(() =>
+    buildCephClusterContentSections(props.cluster, getPoolThresholds),
+  );
   const hasPools = () => (props.cluster.ceph?.pools ?? []).length > 0;
   const hasServices = () => (props.cluster.ceph?.services ?? []).length > 0;
   const facts = createMemo(() => getCephClusterFacts(props.cluster));

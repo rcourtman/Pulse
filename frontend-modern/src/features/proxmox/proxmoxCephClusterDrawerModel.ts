@@ -20,9 +20,14 @@ import {
   getSourceLastReadingMs,
   resolveStaleSourceAge,
 } from '@/features/platformPage/staleSourceSummary';
+import { expandCephPoolStorageAlertIds } from '@/features/storageBackups/storageAlertState';
 import type { Resource, ResourceCephPoolMeta, ResourceCephServiceMeta } from '@/types/resource';
 import { formatBytes } from '@/utils/format';
-import { getMetricColorClass, getMetricSeverity } from '@/utils/metricThresholds';
+import {
+  getMetricColorClass,
+  getMetricSeverity,
+  type MetricDisplayThresholds,
+} from '@/utils/metricThresholds';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 
@@ -132,8 +137,29 @@ const healthTone = (value: string | undefined): DetailValueTone =>
 
 const poolLabel = (pool: ResourceCephPoolMeta): string => asTrimmedString(pool.name) || 'Pool';
 
-const poolUsedTone = (pool: ResourceCephPoolMeta): DetailValueTone | undefined => {
-  const severity = getMetricSeverity(pool.percentUsed, 'disk');
+export type CephPoolThresholdResolver = (
+  pool: ResourceCephPoolMeta,
+) => MetricDisplayThresholds | null | undefined;
+
+export const getCephPoolAlertResourceIds = (
+  resource: Resource,
+  pool: ResourceCephPoolMeta,
+): string[] =>
+  expandCephPoolStorageAlertIds(
+    [
+      resource.proxmox?.instance,
+      resource.platformId,
+      ...(resource.identity?.hostnames ?? []),
+      resource.name,
+    ],
+    asTrimmedString(pool.name) ?? '',
+  );
+
+const poolUsedTone = (
+  pool: ResourceCephPoolMeta,
+  thresholds?: MetricDisplayThresholds | null,
+): DetailValueTone | undefined => {
+  const severity = getMetricSeverity(pool.percentUsed, 'disk', thresholds);
   if (severity === 'critical') return 'danger';
   if (severity === 'warning') return 'warning';
   return undefined;
@@ -176,6 +202,7 @@ export const getCephClusterExceptionRows = (
   resource: Resource,
   statedMessages: readonly string[] = [],
   nowMs?: number,
+  getPoolThresholds?: CephPoolThresholdResolver,
 ): DetailRow[] => {
   const staleNotice = getCephClusterStaleNotice(resource, nowMs);
   const readingsRow = staleNotice
@@ -230,7 +257,7 @@ export const getCephClusterExceptionRows = (
     );
 
   const poolRows = (ceph.pools ?? []).map((pool) => {
-    const tone = poolUsedTone(pool);
+    const tone = poolUsedTone(pool, getPoolThresholds?.(pool));
     return tone
       ? makeDetailRow(
           `Pool ${poolLabel(pool)}`,
@@ -250,7 +277,10 @@ export const getCephClusterExceptionRows = (
 };
 
 /** The pools and daemons that stay in view: the cluster's own content. */
-export const buildCephClusterContentSections = (resource: Resource): DetailSection[] => {
+export const buildCephClusterContentSections = (
+  resource: Resource,
+  getPoolThresholds?: CephPoolThresholdResolver,
+): DetailSection[] => {
   const isStale = Boolean(getCephClusterStaleNotice(resource));
   const pools = resource.ceph?.pools ?? [];
   const services = resource.ceph?.services ?? [];
@@ -260,13 +290,14 @@ export const buildCephClusterContentSections = (resource: Resource): DetailSecti
       testId: 'ceph-cluster-pools',
       rows: pools.map((pool) => {
         const percent = Math.max(0, Math.min(100, pool.percentUsed));
+        const thresholds = getPoolThresholds?.(pool);
         return {
           // Pool names are compared and copied, so they sit above their
           // figures and wrap rather than truncate.
           label: poolLabel(pool),
           layout: 'stacked' as const,
           wrap: true,
-          tone: poolUsedTone(pool),
+          tone: poolUsedTone(pool, thresholds),
           value: [
             `${formatPlatformTablePercentValue(pool.percentUsed)} used`,
             `${formatBytes(pool.storedBytes)} stored`,
@@ -280,7 +311,7 @@ export const buildCephClusterContentSections = (resource: Resource): DetailSecti
             .join(' · '),
           progress: {
             value: percent,
-            fillClass: getMetricColorClass(percent, 'disk'),
+            fillClass: getMetricColorClass(percent, 'disk', thresholds),
             ariaLabel: `${poolLabel(pool)} used`,
           },
         };
