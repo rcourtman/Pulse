@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "3bd17b0060e3c10cda1f700e26ead6848b8d7d05",
+  "verified_at": "2026-12-30T10:08:42Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/SettingsPageShell.tsx",
+    "frontend-modern/src/components/Settings/useSettingsShellState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/SettingsPageShell.tsx": "427ea0180a6df58b704db7276e8bd73d738ef537b7fd29b678849d3acc22f8fa",
+    "frontend-modern/src/components/Settings/useSettingsShellState.ts": "bcf83ae16a9afd7ccb834a7002f98083652b2df544e82e48c500e0d4ef0ef0eb"
+  },
+  "routes": [
+    "/settings",
+    "/settings/infrastructure",
+    "/settings/system-general",
+    "/settings/system-network",
+    "/settings/monitoring/availability",
+    "/settings?tab=system-general#appearance",
+    "/settings/system-general#appearance",
+    "/settings/system-network#public-url"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Synthetic Settings sessions in Chromium on local Vite, with light desktop and tablet layouts and dark touch on the phone",
+    "Compact chooser open and closed, visible and hidden search, empty results, single and multiple matches, and active page",
+    "Expanded and collapsed desktop navigation with matching and unmatched queries, including a long unbroken miss",
+    "Standard, short, expanded, limited and read-only menus with their permitted pages"
+  ],
+  "interactions": [
+    "Opened Settings from the app navigation and inspected screenshots, accessible names, focus and reachable controls.",
+    "Opened with Enter and Space, used Tab and Shift+Tab, selected a result by keyboard and returned focus to Settings. Escape cleared before dismissing.",
+    "Used Back and Forward with the chooser open, including Back within Network. Checked reload, deep links and same-page selection.",
+    "Resized in both directions and verified that typing, Backspace and Escape left hidden search unchanged.",
+    "Collapsed and expanded with keyboard and pointer. Checked named icons, restored queries and no overlap with content.",
+    "Tapped to open without focusing the field, then searched, corrected a miss, cleared results, scrolled to the last item and selected a page.",
+    "Compared search results and permission boundaries with the pinned baseline, including a restricted direct link and the short menu after reload."
+  ]
+}

@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PulseLogoIcon } from '@/components/icons/PulseLogoIcon';
 import { SettingsPageShell } from '../SettingsPageShell';
@@ -18,7 +18,7 @@ describe('SettingsPageShell mobile navigation', () => {
     vi.restoreAllMocks();
   });
 
-  it('updates the compact active-page label after client-side navigation', async () => {
+  function renderNavigation() {
     const [activeTab, setActiveTab] = createSignal<SettingsTab>('infrastructure-systems');
     const [mobileMenuOpen, setMobileMenuOpen] = createSignal(false);
     const [sidebarCollapsed, setSidebarCollapsed] = createSignal(false);
@@ -47,6 +47,96 @@ describe('SettingsPageShell mobile navigation', () => {
       </SettingsPageShell>
     ));
 
+    return {
+      setActiveTab,
+      mobileMenuOpen,
+      searchQuery,
+      trigger: screen.getByRole('button', { name: 'Settings' }),
+      search: screen.getByRole('textbox', { name: 'Search settings...' }),
+    };
+  }
+
+  it('opens at search by keyboard, clears before dismissing, and returns to the trigger', () => {
+    const { trigger, search, mobileMenuOpen, searchQuery } = renderNavigation();
+    trigger.focus();
+    fireEvent.click(trigger, { detail: 0 });
+    expect(search).toHaveFocus();
+
+    fireEvent.input(search, { target: { value: 'api' } });
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(searchQuery()).toBe('');
+    expect(mobileMenuOpen()).toBe(true);
+    expect(search).toHaveFocus();
+
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(mobileMenuOpen()).toBe(false);
+    expect(trigger).toHaveFocus();
+  });
+
+  it('returns focus after keyboard selection, close, and a route change with the menu open', async () => {
+    const { trigger, search, mobileMenuOpen, setActiveTab } = renderNavigation();
+    for (const name of ['API Access', 'Close settings navigation']) {
+      fireEvent.click(trigger, { detail: 0 });
+      const action = screen.getByRole('button', { name });
+      action.focus();
+      fireEvent.click(action, { detail: 0 });
+      expect(mobileMenuOpen()).toBe(false);
+      expect(trigger).toHaveFocus();
+    }
+
+    fireEvent.click(trigger, { detail: 0 });
+    search.focus();
+    const hiddenAtFocus: boolean[] = [];
+    trigger.addEventListener('focus', () => hiddenAtFocus.push(!!trigger.closest('.hidden')));
+    setActiveTab('infrastructure-systems');
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(mobileMenuOpen()).toBe(false);
+    expect(hiddenAtFocus).toEqual([false]);
+  });
+
+  it('reveals the destination on Back even when the route uses the same Settings tab', async () => {
+    const { trigger, mobileMenuOpen } = renderNavigation();
+    fireEvent.click(trigger, { detail: 0 });
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await waitFor(() => expect(mobileMenuOpen()).toBe(false));
+    expect(trigger).toHaveFocus();
+  });
+
+  it('does not focus search when the compact menu is tapped', () => {
+    const { trigger, search, mobileMenuOpen } = renderNavigation();
+    fireEvent.click(trigger, { detail: 1 });
+    expect(mobileMenuOpen()).toBe(true);
+    expect(search).not.toHaveFocus();
+  });
+
+  it('only captures typing, Backspace and Escape while search is visible', async () => {
+    const { search, searchQuery } = renderNavigation();
+    const width = vi.spyOn(search, 'offsetWidth', 'get').mockReturnValue(0);
+    fireEvent.input(search, { target: { value: 'ap' } });
+    for (const key of ['i', 'Backspace', 'Escape']) {
+      expect(fireEvent.keyDown(document.body, { key })).toBe(true);
+      await Promise.resolve();
+      expect(searchQuery()).toBe('ap');
+    }
+    width.mockReturnValue(240);
+    fireEvent.keyDown(document.body, { key: 'i' });
+    await waitFor(() => expect(searchQuery()).toBe('api'));
+    expect(search).toHaveFocus();
+  });
+
+  it('keeps keyboard focus on the visible desktop toggle through collapse and expansion', () => {
+    renderNavigation();
+    const collapse = screen.getByRole('button', { name: 'Collapse settings navigation' });
+    collapse.focus();
+    fireEvent.click(collapse, { detail: 0 });
+    const expand = screen.getByRole('button', { name: 'Expand settings navigation' });
+    expect(expand).toHaveFocus();
+    fireEvent.click(expand, { detail: 0 });
+    expect(screen.getByRole('button', { name: 'Collapse settings navigation' })).toHaveFocus();
+  });
+
+  it('updates the compact active-page label after client-side navigation', async () => {
+    const { setActiveTab } = renderNavigation();
     expect(screen.getAllByText('Infrastructure')).toHaveLength(2);
     expect(screen.getAllByText('API Access')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Settings' })).toHaveClass('min-h-11');
