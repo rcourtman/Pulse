@@ -354,7 +354,7 @@ func TestEmailSubjectIdentityNormalSend(t *testing.T) {
 		}
 	}
 	for _, a := range batch {
-		if err := manager.sendSingleEmailWithError(a, config); err != nil {
+		if err := manager.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventAlert, EmailConfig: &config, Alerts: []*alerts.Alert{a}}); err != nil {
 			t.Fatal(err)
 		}
 		check(fmt.Sprintf("[Pulse Alert] %s: CPU on nginx (%s)", titleCase(string(a.Level)), a.Node), alertThreadMessageID(a.ID, a.StartTime))
@@ -383,7 +383,7 @@ func TestEmailSubjectIdentityNormalSend(t *testing.T) {
 	check("Pulse alert moved: pve1", alertThreadMessageID(moved.ID, moved.StartTime))
 	next := batch[0].Clone()
 	next.StartTime = next.StartTime.Add(time.Nanosecond)
-	if err := manager.sendSingleEmailWithError(next, config); err != nil {
+	if err := manager.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventAlert, EmailConfig: &config, Alerts: []*alerts.Alert{next}}); err != nil {
 		t.Fatal(err)
 	}
 	nextThread := alertThreadMessageID(next.ID, next.StartTime)

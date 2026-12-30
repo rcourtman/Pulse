@@ -1966,6 +1966,13 @@ direct sends intact. `TestQueuedSMTPAttemptsMatchDeliveryLog` checks both
 events against a real SMTP server that accepts each second attempt, then
 checks a direct send on the same manager.
 
+For a manual email test, the user decides when to try again. Return the
+first SMTP result, including a temporary refusal or a refused recipient.
+Use the same sender and private envelope for saved and edited settings.
+Do not change the shared rate window, queue schedule or report retries.
+`TestManualEmailReturnsFirstSMTPVerdict` exercises each path against a
+local server that refuses the first attempt and accepts the next.
+
 The SMTP transport's inner retry loop must apply that same classifier after
 an unsuccessful send, before sleeping or attempting another connection.
 Permanent authentication, configuration, and rejection failures return on that
@@ -2879,8 +2886,8 @@ optional structured plain-text fields — `SubjectPrefix` (max 64 runes),
 `NormalizeEmailBranding` inside `normalizeEmailConfig` to strip control
 characters and line breaks, collapse whitespace, and enforce length bounds
 before persistence or rendering. All email send paths in
-`internal/notifications/email_delivery.go` (`sendSingleEmailWithError`,
-`sendGroupedEmail`, `sendResolvedEmail`, and test-email delivery) apply these
+`internal/notifications/email_delivery.go` (`sendAlertEmail` and
+`sendTestEmail`) apply these
 overrides inside the compiled-in template (`EmailTemplateWithBranding`,
 `resolvedEmailSubjectWithBranding`) with HTML escaping; raw HTML and custom
 template files remain intentionally unsupported.

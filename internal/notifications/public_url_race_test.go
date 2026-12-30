@@ -82,7 +82,7 @@ func TestPublicURLReadsStaySynchronizedWithSetPublicURL(t *testing.T) {
 				EmailConfig: &emailCfg,
 				ResolvedAt:  now,
 			})
-			_ = nm.sendSingleEmailWithError(alert, emailCfg)
+			_ = nm.sendTestEmail(alert, emailCfg)
 		}
 	}()
 	go func() {

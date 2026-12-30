@@ -54,13 +54,22 @@ func (n *NotificationManager) sendAlertEmail(job notificationDeliveryJob) error 
 		}
 		subject, htmlBody, textBody = EmailTemplateWithBranding(job.Alerts, len(job.Alerts) == 1, publicURL, branding)
 	}
-	return deliveredToSomeRecipients(n.sendHTMLEmailForJob(job, subject, htmlBody, textBody))
+	err := n.sendHTMLEmailForJob(job, subject, htmlBody, textBody)
+	if job.manualTest {
+		// A test must report even one refused recipient.
+		return err
+	}
+	return deliveredToSomeRecipients(err)
 }
 
-func (n *NotificationManager) sendSingleEmailWithError(alert *alerts.Alert, config EmailConfig) error {
-	job := notificationDeliveryJob{Type: "email", Event: eventAlert, Alerts: []*alerts.Alert{alert}, EmailConfig: &config}
-	subject, htmlBody, textBody := EmailTemplateWithBranding(job.Alerts, true, n.GetPublicURL(), config.Branding())
-	return n.sendHTMLEmailForJob(job, subject, htmlBody, textBody)
+func (n *NotificationManager) sendTestEmail(alert *alerts.Alert, config EmailConfig) error {
+	return n.sendAlertEmail(notificationDeliveryJob{
+		Type:        "email",
+		Event:       eventAlert,
+		Alerts:      []*alerts.Alert{alert},
+		EmailConfig: &config,
+		manualTest:  true,
+	})
 }
 
 func effectiveEmailRecipients(config EmailConfig) []string {
@@ -151,13 +160,12 @@ func (n *NotificationManager) sendHTMLEmailForJob(job notificationDeliveryJob, s
 	}
 
 	manager, recipients := n.emailDeliveryManager(config)
-	// One worker serves this destination. Sleeping through transport retries
-	// holds every other alert and hides the failed attempts from the queue.
-	// Only this send's private configuration changes. The rate window stays
-	// shared and direct sends retain their own retry policy.
-	if job.QueueID != "" {
+	// The queue schedules retries for live alerts. A manual test returns
+	// the first verdict and waits for the user to try again. Neither can
+	// change the retry policy or rate window of another send.
+	manager.queued = job.QueueID != ""
+	if manager.queued || job.manualTest {
 		manager.config.MaxRetries = 0
-		manager.queued = true
 	}
 
 	log.Info().
