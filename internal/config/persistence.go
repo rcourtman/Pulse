@@ -1663,11 +1663,10 @@ func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
 
 	// A saved file without an activation state predates activation, when alerts
 	// were always delivered. The running manager starts in pending review and
-	// would lend this config that state, silencing an existing install.
+	// would lend this config that state, silencing an existing install. When it
+	// was activated is unknown, so the time stays empty.
 	if config.ActivationState == "" && string(data) != "{}" {
-		now := time.Now()
 		config.ActivationState = alerts.ActivationActive
-		config.ActivationTime = &now
 	}
 
 	log.Info().

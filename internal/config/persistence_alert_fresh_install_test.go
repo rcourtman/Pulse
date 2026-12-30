@@ -99,6 +99,7 @@ func TestLoadAlertConfigWithoutActivationStateStaysActive(t *testing.T) {
 	defer manager.Stop()
 	manager.UpdateConfig(*loaded)
 	require.Equal(t, alerts.ActivationActive, manager.GetConfig().ActivationState)
+	require.Nil(t, loaded.ActivationTime, "reading the same file twice must give the same settings")
 }
 
 func TestLoadAlertConfigKeepsChosenGuestIOThresholds(t *testing.T) {

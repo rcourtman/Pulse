@@ -2196,7 +2196,16 @@ func TestStartupMaintenanceSummarisesBeforeDeleting(t *testing.T) {
 	}
 	at := time.Now().Add(-cfg.RetentionRaw - time.Hour)
 	store.WriteBatchSync([]WriteMetric{{ResourceType: "vm", ResourceID: "vm-1", MetricType: "cpu", Value: 42, Timestamp: at, Tier: TierRaw}})
-	store.runStartupMaintenance()
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if store, err = NewStore(cfg); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.WaitForMaintenance(10 * time.Second); err != nil {
+		t.Fatal(err)
+	}
 
 	var raw, minute int
 	if err := store.db.QueryRow(`SELECT COALESCE(SUM(tier = 'raw'), 0), COALESCE(SUM(tier = 'minute'), 0) FROM metrics`).Scan(&raw, &minute); err != nil {

@@ -5212,6 +5212,7 @@ Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
 
 ### Startup summarises metrics before deleting them (30 December 2026)
 
-`runStartupMaintenance` runs the normal chunked rollup before retention. After a stop longer
+When the database opens with raw readings past their retention, `runStartupMaintenance` runs
+the normal chunked rollup before retention. After a stop longer
 than raw retention, the last readings reach the minute tier instead of being deleted.
 Proof: `TestStartupMaintenanceSummarisesBeforeDeleting`.
