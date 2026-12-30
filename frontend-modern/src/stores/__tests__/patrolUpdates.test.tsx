@@ -60,6 +60,25 @@ describe('what Patrol decided about an update', () => {
     expect(patrolUpdateHold(view, false)).toMatchObject({ label, held });
   });
 
+  it('keeps the reported gap separate from its explanation', () => {
+    const gap = 'The agent needs systemd.';
+    expect(patrolUpdateHold(subject({}, { gap }), false)).toMatchObject({
+      reason: gap,
+      detail: `Patrol installs nothing here. ${gap}`,
+    });
+  });
+
+  it('does not promise scheduled updates after the license ends', () => {
+    const view = subject({}, { needs_pro: true, due: true });
+    expect(patrolUpdateHold(view, false)).toMatchObject({
+      label: 'Patrol can’t update',
+      detail: 'Installing updates on a schedule needs Pulse Pro.',
+      held: false,
+    });
+    expect(patrolUpdateHold(view, true)?.label).toBe('Patrol stopped');
+    expect(patrolUpdateHold({ ...view, plan: undefined }, false)).toBeUndefined();
+  });
+
   it('keeps an uncertain result on hold without calling it a failed install', () => {
     const summary = "Pulse can't tell whether the updates finished.";
     const view = subject({ stopped: true, last_run: { at: '', state: 'failed', summary } });
@@ -98,9 +117,11 @@ describe('the update marks', () => {
       getPatrolUpdateSubjects.mockResolvedValue(view({ installing: true }));
       render(() => <Page />);
       await waitFor(() => expect(patrolUpdatesStore.subjects()).toHaveLength(1));
+      expect(patrolUpdatesStore.forResource('web')?.installing).toBe(true);
       getPatrolUpdateSubjects.mockResolvedValue(view({ due: true }));
       await vi.advanceTimersByTimeAsync(5_000);
       expect(getPatrolUpdateSubjects).toHaveBeenCalledTimes(2);
+      expect(patrolUpdatesStore.forResource('web')?.installing).toBeFalsy();
       getPatrolUpdateSubjects.mockResolvedValue(view({}));
       await vi.advanceTimersByTimeAsync(15_000);
       expect(getPatrolUpdateSubjects).toHaveBeenCalledTimes(3);
