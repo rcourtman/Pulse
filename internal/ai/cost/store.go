@@ -69,6 +69,27 @@ type Store struct {
 	lastSaveError error
 	lastSaveTime  time.Time
 	onSaveError   func(err error)
+
+	// Optional clock override for deterministic tests; defaults to time.Now.
+	now func() time.Time
+}
+
+func (s *Store) currentTime() time.Time {
+	s.mu.RLock()
+	fn := s.now
+	s.mu.RUnlock()
+	if fn != nil {
+		return fn()
+	}
+	return time.Now()
+}
+
+// SetNowFunc overrides the wall clock used for retention and summary windows.
+// Passing nil restores time.Now.
+func (s *Store) SetNowFunc(fn func() time.Time) {
+	s.mu.Lock()
+	s.now = fn
+	s.mu.Unlock()
 }
 
 func normalizeUsageEvents(events []UsageEvent) []UsageEvent {
@@ -125,22 +146,24 @@ func (s *Store) SetPersistence(p Persistence) error {
 		return err
 	}
 
+	now := s.currentTime()
 	s.mu.Lock()
 	s.events = normalizeUsageEvents(events)
-	s.trimLocked(time.Now())
+	s.trimLocked(now)
 	s.mu.Unlock()
 	return nil
 }
 
 // Record appends a usage event and schedules persistence.
 func (s *Store) Record(event UsageEvent) {
+	now := s.currentTime()
 	if event.Timestamp.IsZero() {
-		event.Timestamp = time.Now()
+		event.Timestamp = now
 	}
 
 	s.mu.Lock()
 	s.events = append(s.events, event)
-	s.trimLocked(time.Now())
+	s.trimLocked(now)
 	s.scheduleSaveLocked()
 	s.mu.Unlock()
 }
@@ -165,7 +188,7 @@ func (s *Store) SessionCostUSD(sessionID string) (usd float64, known bool) {
 		}
 		matched = true
 		provider, model := ResolveProviderAndModel(e.Provider, e.RequestModel, e.ResponseModel)
-		eventUSD, eventKnown, _ := EstimateUsageUSD(provider, model, e.TokenUsage())
+		eventUSD, eventKnown, _ := EstimateUsageUSDAt(provider, model, e.TokenUsage(), e.Timestamp)
 		if !eventKnown {
 			return 0, false
 		}
@@ -179,9 +202,10 @@ func (s *Store) SessionCostUSD(sessionID string) (usd float64, known bool) {
 
 // Clear removes all retained usage events and persists the empty history.
 func (s *Store) Clear() error {
+	now := s.currentTime()
 	s.mu.Lock()
 	s.events = s.events[:0]
-	s.trimLocked(time.Now())
+	s.trimLocked(now)
 	s.scheduleSaveLocked()
 	s.mu.Unlock()
 	return s.Flush()
@@ -192,7 +216,7 @@ func (s *Store) ListEvents(days int) []UsageEvent {
 	if days <= 0 {
 		days = 30
 	}
-	now := time.Now()
+	now := s.currentTime()
 	effectiveDays := days
 	if s.maxDays > 0 && effectiveDays > s.maxDays {
 		effectiveDays = s.maxDays
@@ -217,7 +241,7 @@ func (s *Store) GetSummary(days int) Summary {
 		days = 30
 	}
 
-	now := time.Now()
+	now := s.currentTime()
 	retentionDays := s.maxDays
 	effectiveDays := days
 	truncated := false
@@ -266,7 +290,7 @@ func (s *Store) GetSummary(days int) Summary {
 		totalCacheCreation += int64(e.CacheCreationInputTokens)
 		totalCacheRead += int64(e.CacheReadInputTokens)
 
-		usd, known, _ := EstimateUsageUSD(provider, model, e.TokenUsage())
+		usd, known, _ := EstimateUsageUSDAt(provider, model, e.TokenUsage(), e.Timestamp)
 		if known {
 			pm.EstimatedUSD += usd
 			pm.PricingKnown = true
@@ -538,7 +562,7 @@ func summarizeUseCases(events []UsageEvent) []UseCaseSummary {
 
 		provider, model := ResolveProviderAndModel(e.Provider, e.RequestModel, e.ResponseModel)
 
-		usd, known, _ := EstimateUsageUSD(provider, model, e.TokenUsage())
+		usd, known, _ := EstimateUsageUSDAt(provider, model, e.TokenUsage(), e.Timestamp)
 		if known {
 			t.usd += usd
 			t.known = true
@@ -613,7 +637,7 @@ func summarizeTargets(events []UsageEvent) []TargetSummary {
 		t.cacheRead += int64(e.CacheReadInputTokens)
 
 		provider, model := ResolveProviderAndModel(e.Provider, e.RequestModel, e.ResponseModel)
-		usd, known, _ := EstimateUsageUSD(provider, model, e.TokenUsage())
+		usd, known, _ := EstimateUsageUSDAt(provider, model, e.TokenUsage(), e.Timestamp)
 		if known {
 			t.usd += usd
 			t.known = true

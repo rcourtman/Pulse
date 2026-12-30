@@ -141,6 +141,7 @@ type geminiResponse struct {
 	Candidates     []geminiCandidate     `json:"candidates"`
 	UsageMetadata  *geminiUsageMetadata  `json:"usageMetadata"`
 	PromptFeedback *geminiPromptFeedback `json:"promptFeedback,omitempty"`
+	ModelVersion   string                `json:"modelVersion,omitempty"`
 }
 
 type geminiCandidate struct {
@@ -173,9 +174,29 @@ type geminiUsageMetadata struct {
 
 // buckets returns the usage the way Pulse records it: ordinary input without
 // the cached part, output with thinking, and cache reads on their own.
+// Gemini's generateContent usageMetadata does not expose a separate
+// cache-write token count, so uncached prompt tokens stay in ordinary input
+// rather than guessing which misses triggered an implicit cache write.
 func (u geminiUsageMetadata) buckets() (input, output, cacheRead int) {
 	input, cacheRead = splitCachedPromptTokens(u.PromptTokenCount, u.CachedContentTokenCount)
 	return input, max(u.CandidatesTokenCount, 0) + max(u.ThoughtsTokenCount, 0), cacheRead
+}
+
+func normalizeGeminiModelVersion(version, fallback string) string {
+	trimmed := strings.TrimSpace(version)
+	if trimmed == "" {
+		return fallback
+	}
+	if len(trimmed) >= len("gemini:") && strings.EqualFold(trimmed[:len("gemini:")], "gemini:") {
+		trimmed = strings.TrimSpace(trimmed[len("gemini:"):])
+	}
+	if len(trimmed) >= len("models/") && strings.EqualFold(trimmed[:len("models/")], "models/") {
+		trimmed = strings.TrimSpace(trimmed[len("models/"):])
+	}
+	if trimmed == "" {
+		return fallback
+	}
+	return trimmed
 }
 
 type geminiError struct {
@@ -754,7 +775,7 @@ func (c *GeminiClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 
 	return &ChatResponse{
 		Content:      textContent,
-		Model:        model,
+		Model:        normalizeGeminiModelVersion(geminiResp.ModelVersion, model),
 		StopReason:   stopReason,
 		ToolCalls:    toolCalls,
 		InputTokens:  inputTokens,
@@ -783,6 +804,7 @@ type geminiStreamEvent struct {
 	Candidates     []geminiCandidate     `json:"candidates,omitempty"`
 	UsageMetadata  *geminiUsageMetadata  `json:"usageMetadata,omitempty"`
 	PromptFeedback *geminiPromptFeedback `json:"promptFeedback,omitempty"`
+	ModelVersion   string                `json:"modelVersion,omitempty"`
 	Error          *geminiErrorDetail    `json:"error,omitempty"`
 }
 
@@ -964,6 +986,7 @@ func (c *GeminiClient) ChatStream(ctx context.Context, req ChatRequest, callback
 	var toolCalls []ToolCall
 	var inputTokens, outputTokens, cacheReadTokens int
 	var finishReason string
+	responseModel := model
 
 	for {
 		n, err := reader.Read(buf)
@@ -1000,6 +1023,10 @@ func (c *GeminiClient) ChatStream(ctx context.Context, req ChatRequest, callback
 				}
 				if event.PromptFeedback != nil && event.PromptFeedback.BlockReason != "" {
 					return fmt.Errorf("prompt blocked by Gemini (%s): %w", event.PromptFeedback.BlockReason, ErrProviderRequestRefused)
+				}
+
+				if event.ModelVersion != "" {
+					responseModel = normalizeGeminiModelVersion(event.ModelVersion, responseModel)
 				}
 
 				if event.UsageMetadata != nil {
@@ -1065,7 +1092,7 @@ func (c *GeminiClient) ChatStream(ctx context.Context, req ChatRequest, callback
 	if len(toolCalls) == 0 {
 		if err := geminiStoppedReplyError(finishReason); err != nil {
 			if inputTokens > 0 || outputTokens > 0 || cacheReadTokens > 0 {
-				callback(StreamEvent{Type: "usage", Data: UsageEvent{InputTokens: inputTokens, OutputTokens: outputTokens, CacheReadInputTokens: cacheReadTokens}})
+				callback(StreamEvent{Type: "usage", Data: UsageEvent{Model: responseModel, InputTokens: inputTokens, OutputTokens: outputTokens, CacheReadInputTokens: cacheReadTokens}})
 			}
 			return err
 		}
@@ -1082,6 +1109,7 @@ func (c *GeminiClient) ChatStream(ctx context.Context, req ChatRequest, callback
 	callback(StreamEvent{
 		Type: "done",
 		Data: DoneEvent{
+			Model:        responseModel,
 			StopReason:   stopReason,
 			ToolCalls:    toolCalls,
 			InputTokens:  inputTokens,

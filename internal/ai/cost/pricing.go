@@ -1,6 +1,9 @@
 package cost
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // TokenPrice represents a price per million tokens for a model.
 // Prices are estimates intended for cross-provider budgeting, not billing reconciliation.
@@ -47,13 +50,27 @@ func EstimateUSD(provider, model string, inputTokens, outputTokens int64) (usd f
 	return EstimateUsageUSD(provider, model, TokenUsage{InputTokens: inputTokens, OutputTokens: outputTokens})
 }
 
+// EstimateUSDAt returns an estimated USD cost using the tariff in effect at the given time.
+// A zero timestamp uses the current wall-clock time.
+func EstimateUSDAt(provider, model string, inputTokens, outputTokens int64, at time.Time) (usd float64, ok bool, price TokenPrice) {
+	return EstimateUsageUSDAt(provider, model, TokenUsage{InputTokens: inputTokens, OutputTokens: outputTokens}, at)
+}
+
 // EstimateUsageUSD prices every bucket of a call's usage: ordinary input and
 // output at the model's rates, and prompt-cache writes and reads at the
 // provider's cache rates when the table knows them, otherwise at the input
 // rate. Tier selection uses the whole prompt, cached or not, because that is
 // the context size providers tier on.
 func EstimateUsageUSD(provider, model string, usage TokenUsage) (usd float64, ok bool, price TokenPrice) {
-	price, ok = lookupPrice(provider, model, usage.PromptTokens())
+	return EstimateUsageUSDAt(provider, model, usage, time.Now())
+}
+
+// EstimateUsageUSDAt prices a call's token buckets using the tariff in effect
+// at the given timestamp (or time.Now() when at is zero) so historical events
+// retain the rates that applied when they ran and scheduled tariff transitions
+// take effect on their exact UTC date without applying future rates early.
+func EstimateUsageUSDAt(provider, model string, usage TokenUsage, at time.Time) (usd float64, ok bool, price TokenPrice) {
+	price, ok = lookupPriceAt(provider, model, usage.PromptTokens(), at)
 	if !ok {
 		return 0, false, TokenPrice{}
 	}
@@ -72,10 +89,17 @@ func EstimateUsageUSD(provider, model string, usage TokenUsage) (usd float64, ok
 	return usd, true, price
 }
 
+type priceSchedule struct {
+	EffectiveFrom time.Time
+	Tiers         []priceTier
+	AsOf          string
+}
+
 type modelPrice struct {
-	Pattern string
-	Tiers   []priceTier
-	AsOf    string
+	Pattern   string
+	Tiers     []priceTier
+	AsOf      string
+	Scheduled []priceSchedule
 }
 
 type priceTier struct {
@@ -163,22 +187,42 @@ var providerPrices = map[string][]modelPrice{
 		flatPriceAsOf("nvidia/nemotron-3-ultra-550b-a55b:free", 0, 0, "2026-08-15"),
 	},
 	"gemini": {
-		// Gemini 4 standard paid-tier pricing, verified 2026-12-28 from
-		// https://ai.google.dev/gemini-api/docs/pricing (95% implicit cache-read
-		// discount; recheck cache-write 1.25x surcharge taking effect 2027-01-12).
-		withCacheRead(flatPriceAsOf("gemini-4-hydrogen*", 1.50, 7.50, "2026-12-28"), 0.075),
-		withCacheRead(flatPriceAsOf("gemini-helium*", 1.50, 7.50, "2026-12-28"), 0.075),
-		withCacheRead(flatPriceAsOf("gemini-4-neon*", 3.00, 15.00, "2026-12-28"), 0.15),
-		withCacheRead(flatPriceAsOf("gemini-4-carbon*", 4.00, 20.00, "2026-12-28"), 0.20),
-		// Standard introductory rates, verified 2026-09-06. Recheck 2027-01-01.
-		withCacheRead(flatPriceAsOf("gemini-3.8-flash", 0.75, 3.75, "2026-09-06"), 0.075),
+		// Gemini 4 standard paid-tier pricing, verified 2026-12-28 and 2026-12-30
+		// from https://ai.google.dev/gemini-api/docs/pricing, deprecations, and
+		// caching (flat 1M context, 95% implicit cache-read discount; implicit
+		// cache writes become 1.25x base input starting 2027-01-12 UTC, while
+		// generateContent usageMetadata reports reads only and no write count).
+		gemini4Price("gemini-4-hydrogen*", 1.50, 7.50, 0.075, "2026-12-28"),
+		gemini4Price("gemini-helium*", 1.50, 7.50, 0.075, "2026-12-28"),
+		gemini4Price("gemini-4-neon*", 3.00, 15.00, 0.15, "2026-12-28"),
+		gemini4Price("gemini-4-carbon*", 4.00, 20.00, 0.20, "2026-12-28"),
+		// Deprecated 2026-12-15; auto-routes to gemini-4-carbon at Carbon rates.
+		gemini4Price("gemini-4-argon*", 4.00, 20.00, 0.20, "2026-12-30"),
+		// Standard introductory rates ($0.75/$3.75, cache read $0.075) through
+		// 2026-12-31 UTC, transitioning to standard rates ($1.50/$7.50, cache
+		// read $0.15) on 2027-01-01 UTC (verified 2026-12-30 from
+		// https://ai.google.dev/gemini-api/docs/pricing and deprecations).
+		// gemini-3.7-flash deprecated 2026-10-08; auto-routes to gemini-3.8-flash.
+		geminiFlashIntroToStandard("gemini-3.8-flash*", "2026-09-06"),
+		geminiFlashIntroToStandard("gemini-3.7-flash*", "2026-12-30"),
+		geminiFlashIntroToStandard("gemini-3.6-flash*", "2026-12-30"),
+		// Keep gemini-3.5-flash-lite* before gemini-3.5-flash* so Flash-Lite is
+		// not mispriced at Flash rates. Verified 2026-12-30 from
+		// https://ai.google.dev/gemini-api/docs/pricing ($0.30/$2.50, cache read $0.03).
+		withCacheRead(flatPriceAsOf("gemini-3.5-flash-lite*", 0.30, 2.50, "2026-12-30"), 0.03),
+		// Deprecated 2026-10-08; auto-routes to gemini-3.6-flash (intro through
+		// 2026-12-31 UTC, then $1.50/$7.50/$0.15 starting 2027-01-01 UTC).
+		withSchedule(
+			withCacheRead(flatPrice("gemini-3.5-flash*", 1.50, 9.00), 0.15),
+			geminiFlashIntroSchedule(utcDate(2026, time.October, 8), "2026-12-30"),
+			geminiFlashJan2027Schedule,
+		),
 		// Gemini Developer API standard paid-tier pricing, checked from
 		// https://ai.google.dev/gemini-api/docs/pricing on 2026-06-04.
 		// Cache-read rates (text) read 2026-12-25: 3.5 Flash, 2.5 Pro and 2.5
 		// Flash from https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing,
 		// whose input and output rates equal these; the rest from the Gemini
 		// API page. Rows without one had no published rate.
-		withCacheRead(flatPrice("gemini-3.5-flash*", 1.50, 9.00), 0.15),
 		withCacheRead(tieredPrice("gemini-3.1-pro-preview*", priceTier{MaxInputTokens: 200_000, InputUSDPerMTok: 2.00, OutputUSDPerMTok: 12.00}, priceTier{InputUSDPerMTok: 4.00, OutputUSDPerMTok: 18.00}), 0.20, 0.40),
 		tieredPrice("gemini-3.1-pro*", priceTier{MaxInputTokens: 200_000, InputUSDPerMTok: 2.00, OutputUSDPerMTok: 12.00}, priceTier{InputUSDPerMTok: 4.00, OutputUSDPerMTok: 18.00}),
 		flatPrice("gemini-3.1-flash-live-preview*", 0.75, 4.50),
@@ -189,9 +233,16 @@ var providerPrices = map[string][]modelPrice{
 		tieredPrice("gemini-3-pro*", priceTier{MaxInputTokens: 200_000, InputUSDPerMTok: 2.00, OutputUSDPerMTok: 12.00}, priceTier{InputUSDPerMTok: 4.00, OutputUSDPerMTok: 18.00}),
 		withCacheRead(flatPrice("gemini-3-flash-preview*", 0.50, 3.00), 0.05),
 		flatPrice("gemini-3-flash*", 0.50, 3.00),
-		withCacheRead(tieredPrice("gemini-2.5-pro*", priceTier{MaxInputTokens: 200_000, InputUSDPerMTok: 1.25, OutputUSDPerMTok: 10.00}, priceTier{InputUSDPerMTok: 2.50, OutputUSDPerMTok: 15.00}), 0.125, 0.25),
+		// Deprecated 2026-12-01; auto-routes to gemini-3.8-flash (flat intro rate
+		// through 2026-12-31 UTC, then $1.50/$7.50/$0.15 starting 2027-01-01 UTC).
+		withSchedule(
+			withCacheRead(tieredPrice("gemini-2.5-pro*", priceTier{MaxInputTokens: 200_000, InputUSDPerMTok: 1.25, OutputUSDPerMTok: 10.00}, priceTier{InputUSDPerMTok: 2.50, OutputUSDPerMTok: 15.00}), 0.125, 0.25),
+			geminiFlashIntroSchedule(utcDate(2026, time.December, 1), "2026-12-30"),
+			geminiFlashJan2027Schedule,
+		),
 		flatPrice("gemini-2.5-flash-lite-preview*", 0.10, 0.40),
 		withCacheRead(flatPrice("gemini-2.5-flash-lite*", 0.10, 0.40), 0.01),
+		// Deprecated 2026-12-01; auto-routes to gemini-3.5-flash-lite at identical $0.30/$2.50/$0.03 rates.
 		withCacheRead(flatPrice("gemini-2.5-flash*", 0.30, 2.50), 0.03),
 		flatPrice("gemini-2.0-flash-lite*", 0.075, 0.30),
 		flatPrice("gemini-2.0-flash*", 0.10, 0.40),
@@ -201,6 +252,60 @@ var providerPrices = map[string][]modelPrice{
 	"ollama": {
 		flatPrice("*", 0, 0),
 	},
+}
+
+func utcDate(year int, month time.Month, day int) time.Time {
+	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+}
+
+func withSchedule(price modelPrice, entries ...priceSchedule) modelPrice {
+	price.Scheduled = append(price.Scheduled, entries...)
+	return price
+}
+
+func gemini4Price(pattern string, inputUSDPerMTok, outputUSDPerMTok, cacheReadUSDPerMTok float64, asOf string) modelPrice {
+	return withSchedule(
+		withCacheRead(flatPriceAsOf(pattern, inputUSDPerMTok, outputUSDPerMTok, asOf), cacheReadUSDPerMTok),
+		priceSchedule{
+			EffectiveFrom: utcDate(2027, time.January, 12),
+			AsOf:          "2027-01-12",
+			Tiers: []priceTier{{
+				InputUSDPerMTok:      inputUSDPerMTok,
+				OutputUSDPerMTok:     outputUSDPerMTok,
+				CacheWriteUSDPerMTok: inputUSDPerMTok * 1.25,
+				CacheReadUSDPerMTok:  cacheReadUSDPerMTok,
+			}},
+		},
+	)
+}
+
+func geminiFlashIntroSchedule(effectiveFrom time.Time, asOf string) priceSchedule {
+	return priceSchedule{
+		EffectiveFrom: effectiveFrom,
+		AsOf:          asOf,
+		Tiers: []priceTier{{
+			InputUSDPerMTok:     0.75,
+			OutputUSDPerMTok:    3.75,
+			CacheReadUSDPerMTok: 0.075,
+		}},
+	}
+}
+
+var geminiFlashJan2027Schedule = priceSchedule{
+	EffectiveFrom: utcDate(2027, time.January, 1),
+	AsOf:          "2027-01-01",
+	Tiers: []priceTier{{
+		InputUSDPerMTok:     1.50,
+		OutputUSDPerMTok:    7.50,
+		CacheReadUSDPerMTok: 0.15,
+	}},
+}
+
+func geminiFlashIntroToStandard(pattern, asOf string) modelPrice {
+	return withSchedule(
+		withCacheRead(flatPriceAsOf(pattern, 0.75, 3.75, asOf), 0.075),
+		geminiFlashJan2027Schedule,
+	)
 }
 
 func flatPrice(pattern string, inputUSDPerMTok, outputUSDPerMTok float64) modelPrice {
@@ -256,11 +361,19 @@ func anthropicTieredPriceAsOf(pattern, asOf string, tiers ...priceTier) modelPri
 }
 
 func lookupPrice(provider, model string, inputTokens int64) (TokenPrice, bool) {
+	return lookupPriceAt(provider, model, inputTokens, time.Now())
+}
+
+func lookupPriceAt(provider, model string, inputTokens int64, at time.Time) (TokenPrice, bool) {
 	provider = strings.ToLower(strings.TrimSpace(provider))
 	model = strings.ToLower(strings.TrimSpace(model))
 	if provider == "" || model == "" {
 		return TokenPrice{}, false
 	}
+	if at.IsZero() {
+		at = time.Now()
+	}
+	at = at.UTC()
 
 	prices, ok := providerPrices[provider]
 	if !ok {
@@ -269,11 +382,11 @@ func lookupPrice(provider, model string, inputTokens int64) (TokenPrice, bool) {
 
 	for _, p := range prices {
 		if matchPattern(model, strings.ToLower(p.Pattern)) {
-			tier, ok := selectPriceTier(p.Tiers, inputTokens)
+			tiers, asOf := selectPriceSchedule(p, at)
+			tier, ok := selectPriceTier(tiers, inputTokens)
 			if !ok {
 				return TokenPrice{}, false
 			}
-			asOf := p.AsOf
 			if asOf == "" {
 				asOf = pricingAsOf
 			}
@@ -296,6 +409,20 @@ func lookupPrice(provider, model string, inputTokens int64) (TokenPrice, bool) {
 		}
 	}
 	return TokenPrice{}, false
+}
+
+func selectPriceSchedule(p modelPrice, at time.Time) ([]priceTier, string) {
+	tiers := p.Tiers
+	asOf := p.AsOf
+	for _, sched := range p.Scheduled {
+		if sched.EffectiveFrom.IsZero() || !at.Before(sched.EffectiveFrom) {
+			tiers = sched.Tiers
+			if sched.AsOf != "" {
+				asOf = sched.AsOf
+			}
+		}
+	}
+	return tiers, asOf
 }
 
 func selectPriceTier(tiers []priceTier, inputTokens int64) (priceTier, bool) {

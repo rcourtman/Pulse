@@ -7473,7 +7473,7 @@ func (h *AISettingsHandler) HandleExportAICostHistory(w http.ResponseWriter, r *
 		exported := make([]exportEvent, 0, len(events))
 		for _, e := range events {
 			provider, model := cost.ResolveProviderAndModel(e.Provider, e.RequestModel, e.ResponseModel)
-			usd, ok, _ := cost.EstimateUsageUSD(provider, model, e.TokenUsage())
+			usd, ok, _ := cost.EstimateUsageUSDAt(provider, model, e.TokenUsage(), e.Timestamp)
 			exported = append(exported, exportEvent{
 				UsageEvent:   e,
 				EstimatedUSD: usd,
@@ -7510,7 +7510,7 @@ func (h *AISettingsHandler) HandleExportAICostHistory(w http.ResponseWriter, r *
 	})
 	for _, e := range events {
 		provider, model := cost.ResolveProviderAndModel(e.Provider, e.RequestModel, e.ResponseModel)
-		usd, ok, _ := cost.EstimateUsageUSD(provider, model, e.TokenUsage())
+		usd, ok, _ := cost.EstimateUsageUSDAt(provider, model, e.TokenUsage(), e.Timestamp)
 
 		_ = cw.Write([]string{
 			e.Timestamp.UTC().Format(time.RFC3339Nano),

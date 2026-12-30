@@ -13947,3 +13947,12 @@ those agents rolled back every healthy update. With the host module on, it alone
 Buffered reports and observers never count.
 Proof: `TestOnlyPrimaryDockerAcceptanceIsReported`,
 `TestOnlyPrimaryKubernetesAcceptanceIsReported`.
+
+### Event-timestamp AI cost export and patrol ResponseModel adapter (30 December 2026 — #7711)
+
+`HandleExportAICostHistory` in `internal/api/ai_handlers.go` prices exported AI cost events at each
+event's own UTC timestamp via `cost.EstimateUsageUSDAt`, and `adaptPatrolTurnUsages` in
+`internal/api/chat_service_adapter.go` preserves `ResponseModel` on adapted Patrol turn usages.
+Agent enrolment, reporting, heartbeat, update, and command dispatch contracts are unchanged.
+Proof: `TestHandleExportAICostHistoryPricesEventsAtEventTimestamp`,
+`TestAdaptPatrolTurnUsagesPreservesResponseModel`.

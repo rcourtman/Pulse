@@ -81,20 +81,34 @@ func TestLookupPriceAndPatterns(t *testing.T) {
 }
 
 func TestLookupPriceUsesTieredGeminiPricing(t *testing.T) {
-	under200k, ok := lookupPrice("gemini", "gemini-2.5-pro", 150_000)
+	beforeDec2026 := time.Date(2026, time.November, 15, 12, 0, 0, 0, time.UTC)
+	dec2026 := time.Date(2026, time.December, 30, 12, 0, 0, 0, time.UTC)
+	jan2027 := time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+	under200k, ok := lookupPriceAt("gemini", "gemini-2.5-pro", 150_000, beforeDec2026)
 	if !ok {
-		t.Fatal("expected Gemini 2.5 Pro pricing to resolve")
+		t.Fatal("expected legacy Gemini 2.5 Pro pricing to resolve")
 	}
 	if under200k.InputUSDPerMTok != 1.25 || under200k.OutputUSDPerMTok != 10.00 {
-		t.Fatalf("unexpected <=200k tier: %+v", under200k)
+		t.Fatalf("unexpected legacy <=200k tier: %+v", under200k)
 	}
 
-	over200k, ok := lookupPrice("gemini", "gemini-2.5-pro", 250_000)
+	over200k, ok := lookupPriceAt("gemini", "gemini-2.5-pro", 250_000, beforeDec2026)
 	if !ok {
-		t.Fatal("expected Gemini 2.5 Pro high-tier pricing to resolve")
+		t.Fatal("expected legacy Gemini 2.5 Pro high-tier pricing to resolve")
 	}
 	if over200k.InputUSDPerMTok != 2.50 || over200k.OutputUSDPerMTok != 15.00 {
-		t.Fatalf("unexpected >200k tier: %+v", over200k)
+		t.Fatalf("unexpected legacy >200k tier: %+v", over200k)
+	}
+
+	// Effective 2026-12-01, gemini-2.5-pro auto-routes to flat gemini-3.8-flash rates.
+	routedIntro, ok := lookupPriceAt("gemini", "gemini-2.5-pro", 250_000, dec2026)
+	if !ok || routedIntro.InputUSDPerMTok != 0.75 || routedIntro.OutputUSDPerMTok != 3.75 || routedIntro.CacheReadUSDPerMTok != 0.075 {
+		t.Fatalf("unexpected Dec 2026 auto-routed gemini-2.5-pro pricing: ok=%v %+v", ok, routedIntro)
+	}
+	routedStd, ok := lookupPriceAt("gemini", "gemini-2.5-pro", 250_000, jan2027)
+	if !ok || routedStd.InputUSDPerMTok != 1.50 || routedStd.OutputUSDPerMTok != 7.50 || routedStd.CacheReadUSDPerMTok != 0.15 {
+		t.Fatalf("unexpected Jan 2027 auto-routed gemini-2.5-pro pricing: ok=%v %+v", ok, routedStd)
 	}
 
 	pro31, ok := lookupPrice("gemini", "gemini-3.1-pro-preview", 150_000)
@@ -105,12 +119,14 @@ func TestLookupPriceUsesTieredGeminiPricing(t *testing.T) {
 		t.Fatalf("unexpected Gemini 3.1 Pro Preview pricing: %+v", pro31)
 	}
 
-	flash35, ok := lookupPrice("gemini", "gemini-3.5-flash", 50_000)
-	if !ok {
-		t.Fatal("expected Gemini 3.5 Flash pricing to resolve")
+	beforeOct2026 := time.Date(2026, time.October, 1, 12, 0, 0, 0, time.UTC)
+	flash35Legacy, ok := lookupPriceAt("gemini", "gemini-3.5-flash", 50_000, beforeOct2026)
+	if !ok || flash35Legacy.InputUSDPerMTok != 1.50 || flash35Legacy.OutputUSDPerMTok != 9.00 {
+		t.Fatalf("unexpected legacy Gemini 3.5 Flash pricing: ok=%v %+v", ok, flash35Legacy)
 	}
-	if flash35.InputUSDPerMTok != 1.50 || flash35.OutputUSDPerMTok != 9.00 {
-		t.Fatalf("unexpected Gemini 3.5 Flash pricing: %+v", flash35)
+	flash35Routed, ok := lookupPriceAt("gemini", "gemini-3.5-flash", 50_000, dec2026)
+	if !ok || flash35Routed.InputUSDPerMTok != 0.75 || flash35Routed.OutputUSDPerMTok != 3.75 {
+		t.Fatalf("unexpected Dec 2026 auto-routed Gemini 3.5 Flash pricing: ok=%v %+v", ok, flash35Routed)
 	}
 
 	flash25, ok := lookupPrice("gemini", "gemini-2.5-flash", 50_000)

@@ -876,7 +876,8 @@ func (p *PatrolService) runAIAnalysisState(ctx context.Context, snap patrolRunti
 		if !att.response.UsageRecorded {
 			if len(att.response.TurnUsages) > 0 {
 				for _, turn := range att.response.TurnUsages {
-					p.recordPatrolUsage(
+					p.recordPatrolUsageWithResponseModel(
+						turn.ResponseModel,
 						turn.InputTokens,
 						turn.OutputTokens,
 						turn.CacheCreationInputTokens,
@@ -990,6 +991,10 @@ func patrolHasTokenUsage(inputTokens, outputTokens, cacheCreationTokens, cacheRe
 }
 
 func (p *PatrolService) recordPatrolUsage(inputTokens, outputTokens, cacheCreationTokens, cacheReadTokens int) {
+	p.recordPatrolUsageWithResponseModel("", inputTokens, outputTokens, cacheCreationTokens, cacheReadTokens)
+}
+
+func (p *PatrolService) recordPatrolUsageWithResponseModel(responseModel string, inputTokens, outputTokens, cacheCreationTokens, cacheReadTokens int) {
 	if p == nil || p.aiService == nil || !patrolHasTokenUsage(inputTokens, outputTokens, cacheCreationTokens, cacheReadTokens) {
 		return
 	}
@@ -1027,6 +1032,7 @@ func (p *PatrolService) recordPatrolUsage(inputTokens, outputTokens, cacheCreati
 		Timestamp:                time.Now(),
 		Provider:                 providerName,
 		RequestModel:             model,
+		ResponseModel:            strings.TrimSpace(responseModel),
 		UseCase:                  "patrol",
 		InputTokens:              inputTokens,
 		OutputTokens:             outputTokens,

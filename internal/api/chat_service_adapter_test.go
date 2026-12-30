@@ -177,3 +177,18 @@ func TestChatServiceAdapter_GetExecutor(t *testing.T) {
 	// actually NewService initializes executor.
 	assert.NotNil(t, exec)
 }
+
+func TestAdaptPatrolTurnUsagesPreservesResponseModel(t *testing.T) {
+	adapted := adaptPatrolTurnUsages([]chat.TurnUsage{{
+		ResponseModel:            "gemini-4-carbon",
+		InputTokens:              250_000,
+		OutputTokens:             25_000,
+		CacheCreationInputTokens: 0,
+		CacheReadInputTokens:     250_000,
+	}})
+	require.Len(t, adapted, 1)
+	assert.Equal(t, "gemini-4-carbon", adapted[0].ResponseModel)
+	assert.Equal(t, 250_000, adapted[0].InputTokens)
+	assert.Equal(t, 25_000, adapted[0].OutputTokens)
+	assert.Equal(t, 250_000, adapted[0].CacheReadInputTokens)
+}

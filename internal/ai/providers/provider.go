@@ -281,14 +281,16 @@ type ErrorEvent struct {
 // emitting a terminal DoneEvent. Consumers must record this usage without
 // treating the response as completed.
 type UsageEvent struct {
-	InputTokens              int `json:"input_tokens,omitempty"`
-	OutputTokens             int `json:"output_tokens,omitempty"`
-	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
-	CacheReadInputTokens     int `json:"cache_read_input_tokens,omitempty"`
+	Model                    string `json:"model,omitempty"`
+	InputTokens              int    `json:"input_tokens,omitempty"`
+	OutputTokens             int    `json:"output_tokens,omitempty"`
+	CacheCreationInputTokens int    `json:"cache_creation_input_tokens,omitempty"`
+	CacheReadInputTokens     int    `json:"cache_read_input_tokens,omitempty"`
 }
 
 // DoneEvent is the data for "done" stream events
 type DoneEvent struct {
+	Model        string     `json:"model,omitempty"`
 	StopReason   string     `json:"stop_reason,omitempty"`
 	ToolCalls    []ToolCall `json:"tool_calls"`
 	InputTokens  int        `json:"input_tokens,omitempty"`
