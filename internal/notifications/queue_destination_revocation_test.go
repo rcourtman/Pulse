@@ -86,7 +86,7 @@ func TestQueuedWebhookDeletionDoesNotTransferWorkToSameURL(t *testing.T) {
 					q := newQuietReplayQueue(t, dir, &now)
 					m := &NotificationManager{enabled: true, queue: q, webhooks: copyWebhookConfigs(hooks),
 						webhookClient: server.Client(), webhookRateLimits: make(map[string]*webhookRateLimit),
-						lastNotified: make(map[string]notificationRecord), deliveryReceipts: make(map[string]struct{})}
+						lastNotified: make(map[string]notificationRecord), deliveryReceipts: make(map[string]notificationRecord)}
 					if err := m.UpdateAllowedPrivateCIDRs("127.0.0.1/32"); err != nil {
 						t.Fatal(err)
 					}

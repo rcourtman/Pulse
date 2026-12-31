@@ -495,16 +495,26 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
     }
     return visible.concat(history);
   });
-  // Collapse repeated advice only within a run of matching, visible failures.
-  // A filter, a held row or destination-specific advice starts a new run.
-  const nextStep = (row: DeliveryLogRow | undefined) => {
-    if (!row || row.kind !== 'attempt' || !isCurrentFailure(row.entry)) return null;
+  const nextStep = (row: DeliveryLogRow) => {
+    if (row.kind !== 'attempt' || !isCurrentFailure(row.entry)) return null;
     const { failureClass, errorMessage } = row.entry;
     if (!failureClass && !errorMessage) return null;
     return resolveDestination(row.entry).status === 'removed'
       ? 'This webhook was removed. A retry would use the old address.'
       : getAlertDeliveryLogDiagnosis(row.entry).step;
   };
+  // A successful recovery between two partial sends needs no instruction
+  // of its own. Show each distinct correction on its first visible row.
+  const instructions = createMemo(() => {
+    const seen = new Set<string>();
+    return visibleRows().map((row) => {
+      const text = nextStep(row);
+      if (!text) return null;
+      const repeated = seen.has(text);
+      seen.add(text);
+      return { text, repeated };
+    });
+  });
   const causeNeedingAttention = createMemo(() => {
     const cause = selectedFailureClass();
     // The unconfirmed help points users to this log. Each destination here
@@ -769,10 +779,8 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                           ? 'cancelled'
                           : outcome;
                   const destination = () => resolveDestination(row.entry);
-                  const step = createMemo(() => nextStep(row));
-                  const repeated = createMemo(() =>
-                    Boolean(step() && nextStep(visibleRows()[index() - 1]) === step()),
-                  );
+                  const step = () => instructions()[index()]?.text;
+                  const repeated = () => instructions()[index()]?.repeated;
                   const jumpTarget = () =>
                     activeFailure && props.onJumpToDestination ? destination().target : null;
                   return (

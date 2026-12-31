@@ -10429,9 +10429,9 @@ calls out possible delivery to some targets.
 For mixed mail acceptance use one amber Sent to some badge with a
 single next step. Keep the original attempt count and recovery label.
 Reserve green Sent for a transaction with no recorded refusal.
-The first relevant attempt shows its instruction. An identical instruction on
-the next row moves into its native diagnostic disclosure. Filtering makes
-the first visible correction readable again. Keep the sent and test-message
+Show each distinct instruction on its first visible attempt. Later rows
+keep it in Technical details even when a success or a different problem
+intervenes. Recompute the first visible step after filtering. Keep the sent and test-message
 caveats in the log summary and the retention windows inside the disclosure.
 Keep the attempt count visible after a successful retry. An interruption
 can leave that success as the only saved response. The count describes

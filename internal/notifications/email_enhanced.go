@@ -189,6 +189,11 @@ func (e *EnhancedEmailManager) resolveEmailAddresses() (resolvedEmailAddresses, 
 		return resolvedEmailAddresses{}, err
 	}
 
+	to, err = e.recoveryRecipients.selectRecipients(to)
+	if err != nil {
+		return resolvedEmailAddresses{}, err
+	}
+
 	var replyTo *mail.Address
 	if strings.TrimSpace(e.config.ReplyTo) != "" {
 		replyTo, err = resolveEmailAddress("reply-to", e.config.ReplyTo)
@@ -623,10 +628,11 @@ func resolveProviderUsername(config EmailProviderConfig) string {
 
 // EnhancedEmailManager extends email functionality with provider support
 type EnhancedEmailManager struct {
-	config        EmailProviderConfig
-	rateLimit     *RateLimiter
-	localHostname func() (string, error)
-	queued        bool
+	config             EmailProviderConfig
+	rateLimit          *RateLimiter
+	localHostname      func() (string, error)
+	queued             bool
+	recoveryRecipients emailRecipientSet
 }
 
 func (e *EnhancedEmailManager) ehloHostname() string {
@@ -920,6 +926,7 @@ func (e *EnhancedEmailManager) sendViaProviderWithAddresses(msg []byte, addresse
 type EmailRecipientsRefusedError struct {
 	Recipients []string
 	Err        error
+	accepted   emailRecipientSet
 }
 
 func (e *EmailRecipientsRefusedError) Error() string {
@@ -964,7 +971,11 @@ func offerRecipients(client *smtp.Client, recipients []string) (partial, err err
 	if len(refused) == len(recipients) {
 		return nil, refusal
 	}
-	return FailWithClass(NotificationFailureRejected, &EmailRecipientsRefusedError{Recipients: refused, Err: refusal}), nil
+	return FailWithClass(NotificationFailureRejected, &EmailRecipientsRefusedError{
+		Recipients: refused,
+		Err:        refusal,
+		accepted:   acceptedMailboxes(recipients, refused),
+	}), nil
 }
 
 func (e *EnhancedEmailManager) dialSMTPTransport(addr string, implicitTLS bool) (net.Conn, error) {
@@ -1089,6 +1100,9 @@ func (e *EnhancedEmailManager) sendSMTPTransaction(conn net.Conn, startTLS bool,
 	}
 
 	accepted = true
+	if partial == nil {
+		log.Info().Int("recipientCount", len(addresses.to)).Msg("email notification sent successfully")
+	}
 	return partial
 }
 

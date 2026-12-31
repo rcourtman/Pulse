@@ -192,7 +192,8 @@ type QueuedNotification struct {
 	CompletedAt        *time.Time                          `json:"completedAt,omitempty"`
 	PayloadBytes       *int                                `json:"payloadBytes,omitempty"`
 
-	someRecipientsRefused bool // Only for the audit of this accepted SMTP transaction.
+	recoveryRecipients emailRecipientSet // Admitted with a recovery, retained through retries.
+	acceptedRecipients emailRecipientSet // Offered recipients accepted by this SMTP transaction.
 }
 
 // NotificationQueue manages persistent notification delivery with retries and DLQ
@@ -511,7 +512,9 @@ func (nq *NotificationQueue) initSchema() error {
 	return nq.migrateRehearsals()
 }
 
-func (nq *NotificationQueue) recordDeliveryReceipt(alertID string, alertStart time.Time, destinationKey string, deliveredAt time.Time, severity int, epoch string, queueIDs ...string) error {
+func (nq *NotificationQueue) saveDeliveryReceipt(alertID string, alertStart time.Time, destinationKey string,
+	deliveredAt time.Time, severity int, epoch, queueID string, recipients emailRecipientSet,
+) error {
 	if nq == nil || strings.TrimSpace(alertID) == "" || strings.TrimSpace(destinationKey) == "" || alertStart.IsZero() {
 		return fmt.Errorf("alert occurrence and destination are required for a delivery receipt")
 	}
@@ -521,10 +524,6 @@ func (nq *NotificationQueue) recordDeliveryReceipt(alertID string, alertStart ti
 	}
 	nq.mu.Lock()
 	defer nq.mu.Unlock()
-	queueID := ""
-	if len(queueIDs) > 0 {
-		queueID = queueIDs[0]
-	}
 	order, err := nq.receiptSuccessOrderLocked(queueID)
 	if err != nil {
 		return err
@@ -551,20 +550,33 @@ func (nq *NotificationQueue) recordDeliveryReceipt(alertID string, alertStart ti
 			retired = time.Now().Unix()
 		}
 	}
+	// Only partial acceptance needs the previous set. A full delivery
+	// already covers every address. Serialize the union with other saves.
+	if recipients != "" {
+		var previous emailRecipientSet
+		err := nq.db.QueryRow(`SELECT email_recipients FROM notification_delivery_receipts
+			WHERE alert_id=? AND alert_start_nanos=? AND destination_key=? AND delivery_epoch=?`,
+			alertID, alertStart.UnixNano(), destinationKey, epoch).Scan(&previous)
+		if err != nil && err != sql.ErrNoRows {
+			return err
+		}
+		recipients = recipients.including(previous, err == nil)
+	}
 	_, err = nq.db.Exec(`
 		INSERT INTO notification_delivery_receipts
-			(alert_id, alert_start_nanos, destination_key, delivery_epoch, delivered_at, delivered_nanos, severity, retired_at,resolved_at,success_order,resolution_order)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			(alert_id, alert_start_nanos, destination_key, delivery_epoch, delivered_at, delivered_nanos, severity, retired_at,resolved_at,success_order,resolution_order,email_recipients)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(alert_id, alert_start_nanos, destination_key, delivery_epoch) DO UPDATE SET
 		 delivered_at = MAX(delivered_at, excluded.delivered_at),
 		 delivered_nanos = MAX(delivered_nanos, delivered_at*1000000000, excluded.delivered_nanos),
 		 severity = MAX(severity, excluded.severity),
+		 email_recipients = excluded.email_recipients,
  resolved_at=CASE WHEN excluded.success_order>=success_order THEN excluded.resolved_at ELSE resolved_at END,
  resolution_order=CASE WHEN excluded.success_order>=success_order THEN excluded.resolution_order ELSE resolution_order END,
  success_order=MAX(success_order,excluded.success_order),
 		 retired_at = MAX(retired_at, excluded.retired_at),
 		 lifecycle_revision = lifecycle_revision + 1
-	`, alertID, alertStart.UnixNano(), destinationKey, epoch, deliveredAt.Unix(), deliveredAt.UnixNano(), severity, retired, resolvedAt, order, resolutionOrder)
+	`, alertID, alertStart.UnixNano(), destinationKey, epoch, deliveredAt.Unix(), deliveredAt.UnixNano(), severity, retired, resolvedAt, order, resolutionOrder, recipients)
 	if err != nil {
 		return fmt.Errorf("record notification delivery receipt: %w", err)
 	}
@@ -851,8 +863,8 @@ func (nq *NotificationQueue) enqueueLocked(notif *QueuedNotification) (func(), e
 	}
 	query := `
 		INSERT INTO notification_queue
-		(id, type, method, status, alerts, operational_links, config, attempts, max_attempts, created_at, next_retry_at, receipt_epoch)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(id, type, method, status, alerts, operational_links, config, attempts, max_attempts, created_at, next_retry_at, receipt_epoch, email_recipients)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
 	var nextRetryAt *int64
@@ -874,6 +886,7 @@ func (nq *NotificationQueue) enqueueLocked(notif *QueuedNotification) (func(), e
 		notif.CreatedAt.Unix(),
 		nextRetryAt,
 		notif.ReceiptEpoch,
+		notif.recoveryRecipients,
 	)
 
 	if err != nil {
@@ -1236,7 +1249,7 @@ const pendingNotificationColumns = `
 		       CASE WHEN EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1) THEN '[]' ELSE alerts END,
 		       config, attempts, max_attempts,
 		       last_attempt, last_error, created_at, next_retry_at, completed_at, payload_bytes,
-		       CASE WHEN NOT json_valid(operational_links) AND EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1) THEN '[]' ELSE operational_links END, receipt_epoch`
+		       CASE WHEN NOT json_valid(operational_links) AND EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1) THEN '[]' ELSE operational_links END, receipt_epoch, email_recipients`
 
 // GetPending returns notifications ready for processing: new ones first and then
 // retries, each oldest first, so a new alert does not wait behind repeats.
@@ -1329,6 +1342,7 @@ func (nq *NotificationQueue) scanNotification(rows interface{ Scan(...any) error
 		&notif.PayloadBytes,
 		&linksJSON,
 		&notif.ReceiptEpoch,
+		&notif.recoveryRecipients,
 	)
 	if err != nil {
 		return nil, err
@@ -1541,7 +1555,7 @@ func (nq *NotificationQueue) GetDLQ(limit int) ([]*QueuedNotification, error) {
 	query := `
 		SELECT id, type, method, status, alerts, config, attempts, max_attempts,
 		       last_attempt, last_error, created_at, next_retry_at, completed_at, payload_bytes,
-		       operational_links, receipt_epoch
+		       operational_links, receipt_epoch, email_recipients
 		FROM notification_queue
 		WHERE status = 'dlq'
 		ORDER BY completed_at DESC
@@ -2077,7 +2091,7 @@ func (nq *NotificationQueue) recordAuditWithExecutor(executor notificationAuditE
 		return fmt.Errorf("failed to marshal notification links for audit: %w", err)
 	}
 
-	if success && notif.someRecipientsRefused {
+	if success && notif.acceptedRecipients != "" {
 		// Preserve the successful receipt without retaining recipient addresses
 		// or the mail server's response in the shared delivery log.
 		failure = notificationAuditFailure{

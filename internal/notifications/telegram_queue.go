@@ -36,7 +36,7 @@ func (q *NotificationQueue) prepareTelegramBatchLocked(row *QueuedNotification, 
 	current, err := q.scanNotification(q.db.QueryRow(`
 		SELECT id, type, method, status, alerts, config, attempts, max_attempts,
 		       last_attempt, last_error, created_at, next_retry_at, completed_at,
-		       payload_bytes, operational_links, receipt_epoch
+		       payload_bytes, operational_links, receipt_epoch, email_recipients
 		FROM notification_queue WHERE id = ? AND status = 'pending'`, row.ID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
@@ -102,10 +102,10 @@ func (q *NotificationQueue) persistTelegramBatchesLocked(row *QueuedNotification
 			_, err = tx.Exec(`INSERT INTO notification_queue
 				(id, type, method, status, alerts, operational_links, config, attempts,
 				 max_attempts, last_attempt, last_error, created_at, next_retry_at,
-				 completed_at, payload_bytes, receipt_epoch)
+				 completed_at, payload_bytes, receipt_epoch, email_recipients)
 				SELECT ?, type, method, status, ?, ?, config, attempts,
 				       max_attempts, last_attempt, last_error, created_at, next_retry_at,
-				       completed_at, payload_bytes, receipt_epoch
+				       completed_at, payload_bytes, receipt_epoch, email_recipients
 				FROM notification_queue WHERE id = ?`, ids[i], string(body), string(linkBody), row.ID)
 		}
 		if err != nil {

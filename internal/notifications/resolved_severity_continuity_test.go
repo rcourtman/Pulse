@@ -233,11 +233,10 @@ func TestFilterResolvedJobsAlignsSeverityPerDestinationAndHandlesLegacyAndMemory
 
 	t.Run("queue-less-in-memory-preserves-notified-level", func(t *testing.T) {
 		nm := &NotificationManager{
-			enabled:               true,
-			notifyOnResolve:       true,
-			lastNotified:          make(map[string]notificationRecord),
-			deliveryReceipts:      make(map[string]struct{}),
-			deliveryReceiptLevels: make(map[string]alerts.AlertLevel),
+			enabled:          true,
+			notifyOnResolve:  true,
+			lastNotified:     make(map[string]notificationRecord),
+			deliveryReceipts: make(map[string]notificationRecord),
 		}
 		hook := WebhookConfig{ID: "mem-hook", URL: "https://example.invalid/mem", Enabled: true}
 		start := time.Now().Add(-5 * time.Minute)

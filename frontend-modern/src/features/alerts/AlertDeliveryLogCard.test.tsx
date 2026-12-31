@@ -100,6 +100,39 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.queryByText('Sent to some')).toBeNull();
   });
 
+  it('keeps a successful recovery between partial sends without repeating the address check', () => {
+    const sent = log.entries[1];
+    const partial = {
+      ...sent,
+      failureClass: 'rejected' as const,
+      errorMessage: 'The mail server refused some recipients.',
+    };
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{
+          ...log,
+          entries: [
+            { ...partial, notificationId: 'recent' },
+            { ...sent, notificationId: 'recovery', type: 'email_resolved' },
+            { ...partial, notificationId: 'earlier' },
+          ],
+        }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+      />
+    ));
+    expect(screen.getByText('Resolved')).toBeVisible();
+    const [first, second] = screen.getAllByText(
+      'Send a test email to check for refused addresses.',
+    );
+    expect(first).toBeVisible();
+    expect(second).not.toBeVisible();
+    fireEvent.click(second.closest('details')!.querySelector('summary')!);
+    expect(second).toBeVisible();
+  });
+
   it('keeps the retry count when the only recorded response was successful', () => {
     const sent = log.entries[1];
     render(() => (
@@ -1338,7 +1371,7 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.queryByText(/Check the login/)).toBeNull();
   });
 
-  it('shows advice once per run and promotes the first matching row when filtered', () => {
+  it('shows each instruction once and promotes the first matching row when filtered', () => {
     const failed = log.entries[0];
     const email = {
       ...failed,
@@ -1372,7 +1405,7 @@ describe('AlertDeliveryLogCard', () => {
     expect(steps()).toHaveLength(3);
     expect(steps()[0]).toBeVisible();
     expect(steps()[1]).not.toBeVisible();
-    expect(steps()[2]).toBeVisible();
+    expect(steps()[2]).not.toBeVisible();
     const summary = steps()[1].closest('details')!.querySelector('summary')!;
     fireEvent.click(summary);
     expect(steps()[1]).toBeVisible();
@@ -1385,6 +1418,7 @@ describe('AlertDeliveryLogCard', () => {
     )!.value;
     fireEvent.change(destination, { target: { value: emailValue } });
     expect(steps()[0]).toBeVisible();
+    expect(steps()[1]).not.toBeVisible();
     expect(steps()[0]).toHaveTextContent('Check the login');
     expect(steps()[0].closest('li')).toHaveTextContent('Email');
   });

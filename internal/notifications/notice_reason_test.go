@@ -197,6 +197,6 @@ func TestReminderIsKnownWhileTheReceiptCannotBeSaved(t *testing.T) {
 	n.AddWebhook(hook)
 	alert := reasonAlert("cpu", "web1", "", alerts.AlertLevelWarning)
 	job := notificationDeliveryJob{Type: "webhook", WebhookConfig: &hook, Alerts: []*alerts.Alert{alert}}
-	n.keepUnsavedReceipt(alert, notificationDeliveryDestinationKey(job), "", time.Now())
+	n.keepUnsavedReceipt(alert, notificationDeliveryDestinationKey(job), "", time.Now(), "")
 	require.Equal(t, reasonReminder, n.alertsWithReason(job)[0].NotificationReason)
 }

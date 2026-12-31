@@ -130,6 +130,12 @@ func TestAlertEmailReachesValidRecipientsWhenOneIsRefused(t *testing.T) {
 			require.True(t, entry.Success)
 			require.Equal(t, DeliveryOutcomeSent, entry.Outcome)
 			require.Equal(t, 1, entry.Attempts)
+			if kind == "email_resolved" {
+				// Offering the refused address again would leave another partial result.
+				require.Empty(t, entry.FailureClass)
+				require.Empty(t, entry.ErrorMessage)
+				continue
+			}
 			require.Equal(t, "rejected", entry.FailureClass)
 			require.Contains(t, entry.ErrorMessage, "refused")
 			require.NotContains(t, entry.ErrorMessage, "@")

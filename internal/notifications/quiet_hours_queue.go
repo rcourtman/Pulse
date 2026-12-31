@@ -307,7 +307,7 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 	current, err := nq.scanNotification(nq.db.QueryRow(`
   SELECT id, type, method, status, alerts, config, attempts, max_attempts,
          last_attempt, last_error, created_at, next_retry_at, completed_at,
-         payload_bytes, operational_links, receipt_epoch
+         payload_bytes, operational_links, receipt_epoch, email_recipients
   FROM notification_queue WHERE id = ? AND status = 'pending'`, notif.ID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
@@ -421,9 +421,9 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 	_, err = tx.Exec(`INSERT INTO notification_queue
   (id, type, method, status, alerts, operational_links, config, attempts,
    max_attempts, last_attempt, last_error, created_at, next_retry_at,
-	   completed_at, payload_bytes, receipt_epoch)
+	   completed_at, payload_bytes, receipt_epoch, email_recipients)
   SELECT ?, type, method, status, ?, ?, config, attempts, max_attempts,
-	       last_attempt, last_error, created_at, NULL, completed_at, payload_bytes, receipt_epoch
+	       last_attempt, last_error, created_at, NULL, completed_at, payload_bytes, receipt_epoch, email_recipients
   FROM notification_queue WHERE id = ? AND status = 'pending'`, childID, string(readyJSON), string(readyLinksJSON), current.ID)
 	if err != nil {
 		return false, fmt.Errorf("persist ready quiet-hours partition: %w", err)

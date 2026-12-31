@@ -73,3 +73,11 @@ func sendFixtureResolvedNotificationsDirect(n *NotificationManager, email EmailC
 	n.SetEnabled(true)
 	n.dispatchNotificationJobsAsync(n.bindDeliveryEpochs(buildNotificationDeliveryJobs(email, hooks, apprise, list, eventResolved, at)))
 }
+
+func (q *NotificationQueue) recordDeliveryReceipt(id string, start time.Time, destination string, at time.Time, rank int, epoch string, queueIDs ...string) error {
+	var queueID string
+	if len(queueIDs) > 0 {
+		queueID = queueIDs[0]
+	}
+	return q.saveDeliveryReceipt(id, start, destination, at, rank, epoch, queueID, "")
+}

@@ -16,9 +16,10 @@ type unsavedReceipt struct {
 	destination string
 	epoch       string
 	deliveredAt time.Time
+	recipients  emailRecipientSet
 }
 
-func (n *NotificationManager) keepUnsavedReceipt(alert *alerts.Alert, destination, epoch string, deliveredAt time.Time) {
+func (n *NotificationManager) keepUnsavedReceipt(alert *alerts.Alert, destination, epoch string, deliveredAt time.Time, recipients emailRecipientSet) {
 	key := notificationDeliveryReceiptKey(alert, destination)
 	if key == "" {
 		return
@@ -28,10 +29,14 @@ func (n *NotificationManager) keepUnsavedReceipt(alert *alerts.Alert, destinatio
 	if n.unsavedReceipts == nil {
 		n.unsavedReceipts = make(map[string]unsavedReceipt)
 	}
-	if known, found := n.unsavedReceipts[key]; found && notificationSeverityRank(known.alert.Level) > notificationSeverityRank(alert.Level) {
-		alert = known.alert
+	known, found := n.unsavedReceipts[key]
+	if found && known.epoch == epoch {
+		recipients = recipients.including(known.recipients, true)
+		if notificationSeverityRank(known.alert.Level) > notificationSeverityRank(alert.Level) {
+			alert = known.alert
+		}
 	}
-	n.unsavedReceipts[key] = unsavedReceipt{alert, destination, epoch, deliveredAt}
+	n.unsavedReceipts[key] = unsavedReceipt{alert, destination, epoch, deliveredAt, recipients}
 }
 
 func (n *NotificationManager) unsavedReceiptFor(alert *alerts.Alert, destination string) (unsavedReceipt, bool) {
@@ -57,12 +62,25 @@ func (n *NotificationManager) saveUnsavedReceipts(queue *NotificationQueue) {
 	}
 	n.mu.RUnlock()
 	for _, receipt := range waiting {
-		if err := queue.recordDeliveryReceipt(receipt.alert.ID, receipt.alert.StartTime, receipt.destination, receipt.deliveredAt,
-			notificationSeverityRank(receipt.alert.Level), receipt.epoch); err != nil {
+		if err := n.saveUnsavedReceipt(queue, receipt); err != nil {
 			return
 		}
-		n.forgetUnsavedReceipt(receipt.alert, receipt.destination)
 	}
+}
+
+func (n *NotificationManager) saveUnsavedReceipt(queue *NotificationQueue, receipt unsavedReceipt) error {
+	if err := queue.saveDeliveryReceipt(receipt.alert.ID, receipt.alert.StartTime, receipt.destination, receipt.deliveredAt,
+		notificationSeverityRank(receipt.alert.Level), receipt.epoch, "", receipt.recipients); err != nil {
+		return err
+	}
+	// A reminder may have reached more people while the write was in progress.
+	key := notificationDeliveryReceiptKey(receipt.alert, receipt.destination)
+	n.mu.Lock()
+	if n.unsavedReceipts[key] == receipt {
+		delete(n.unsavedReceipts, key)
+	}
+	n.mu.Unlock()
+	return nil
 }
 
 func (n *NotificationManager) retireUnsavedReceiptsLocked(destination string) {

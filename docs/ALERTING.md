@@ -409,6 +409,8 @@ takes you to the affected destinations in **Alerts → Notifications**.
   **Sent to some** means the mail server refused at least one address.
   Pulse won’t resend the message. Under **Email**, send a test and open
   **Technical details** if the server still refuses an address.
+  Pulse sends recoveries only to addresses the server accepted for
+  the alert or a reminder.
 
   If you edit a destination, save it, send one **Test**, and check that it
   arrives at the intended destination. The test uses your current settings.
@@ -611,8 +613,8 @@ Apprise settings.
    - For **Failed**, read the cause next to the destination.
      A refused retry can follow a lost reply.
      Check for the message before trying again.
-   - **Sent to some** counts as a partial send. Pulse can still send
-     the recovery.
+   - **Sent to some** counts as a partial send. Pulse skips refused
+     addresses when it sends the recovery.
    - **Not retried** means a permanent error stopped delivery on the first attempt.
    - **Suppressed** means a rule blocked delivery or the rehearsal ended
      before a retry. Open **Delivery details** for the cause.

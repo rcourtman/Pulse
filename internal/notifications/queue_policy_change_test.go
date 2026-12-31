@@ -26,7 +26,7 @@ func TestQueuedEmailRoutingChangeAndResolution(t *testing.T) {
 			defer q.Stop()
 			n := &NotificationManager{enabled: true, queue: q, initialTarget: notificationDeliveryTargetEmail,
 				emailConfig:  EmailConfig{Enabled: true, SMTPHost: "smtp.example.com", SMTPPort: 25, From: "pulse@example.test", To: []string{"ops@example.test"}},
-				lastNotified: make(map[string]notificationRecord), deliveryReceipts: make(map[string]struct{}),
+				lastNotified: make(map[string]notificationRecord), deliveryReceipts: make(map[string]notificationRecord),
 			}
 			alert := &alerts.Alert{ID: "routing-change", ResourceName: "test-node", Level: alerts.AlertLevelWarning, StartTime: time.Now().Add(-time.Minute)}
 			n.SendAlert(alert)

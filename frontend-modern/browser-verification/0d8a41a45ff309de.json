@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "56d390a9a55e201a10d31646a59b84f04c972bd8",
+  "verified_at": "2026-12-31T06:10:01Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "784ac9d2dd7a1926529da11e1c0f5566d6ab5d035bd65df8e8899ecc3ebff962"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/notifications#notification-delivery-activity",
+    "/alerts/overview",
+    "/alerts/overview?setup=notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "The relay refused one address, accepted the others and later accepted recovery for the original recipients. Checked a successful recovery between partial alerts, a temporary refusal, a reminder after quiet hours, grouped recoveries and restart.",
+    "Checked mixed and healthy destinations, empty and unavailable activity, a pending refresh, retries, failed tests, a finished rehearsal, settings and a read-only session."
+  ],
+  "interactions": [
+    "Compared Email activity with accepted envelopes and the To headers. Changed status and destination filters and reloaded. Checked the first visible instruction and separate instructions for different problems.",
+    "Opened Technical details on the other affected row by keyboard. Checked Escape, outside click, dismissal, focus and Open settings. Ran a direct test and opened its refusal details.",
+    "Followed the Overview link, expanded grouped alerts and exercised saved tests, retry, dismissal and recovery. Checked keyboard focus, clipping and placement at all four widths."
+  ]
+}

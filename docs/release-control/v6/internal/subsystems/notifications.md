@@ -943,8 +943,9 @@ or refusing a message. The long outage uses elapsed time and checks both
 an open incident and one that clears before delivery.
 
 The receiver browser checks compare each current failure with its action.
-Require a visible first check and allow the same check on consecutive rows
-inside the row's own details. Exercise the destination select, combined
+Require one visible instruction for each distinct next step in the filtered
+list. Keep repeats in each row's details even across successful recoveries.
+Exercise the destination select, combined
 filters, queue details, original settings warning and expanded system alert.
 Open the matching Overview row by keyboard. Compare its visible reason and
 deadline with the server diagnosis for quiet hours and flapping. Check
@@ -1476,6 +1477,12 @@ This is still one accepted send for receipts, retries and queue totals.
 An earlier attempt is retried, never marked fully sent by a partial one.
 The mail tests cover both address orders, acknowledgement write failure,
 restart and the resulting rehearsal recovery.
+Retain which mailboxes accepted each firing or reminder. Apply their
+union to both the recovery envelope and its To header. Never group
+recoveries with different accepted recipients. The destination key and
+admitted configuration still describe the whole saved list.
+See `TestEmailReceiptCombinesRemindersWithinOneOccurrence` and
+`TestEmailReceiptKeepsGroupedRecoveriesSeparateAfterRestart`.
 That same SMTP boundary also owns MIME-safe body construction. Text and HTML
 payloads must be emitted through canonical multipart writers with encoded body
 parts instead of being concatenated directly into handcrafted message bodies.
