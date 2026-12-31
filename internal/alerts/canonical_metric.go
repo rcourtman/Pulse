@@ -154,7 +154,7 @@ func (m *Manager) releaseCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec,
 			Key:        spec.ID,
 			Metric:     spec.MetricThreshold.Metric,
 			Value:      value,
-			ObservedAt: time.Now(),
+			ObservedAt: m.policyNow(),
 		}, reducer.MetricRule{})
 	}
 	intentChanged := m.clearIntentPendingNoLock(storageKey)
@@ -242,7 +242,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 	// seeing breaches and recoveries so the held-notification worker cannot
 	// announce a problem that cleared during the pause. Other suppression
 	// windows still gate evaluation.
-	if suppressUntil, suppressed := m.suppressedUntil[trackingKey]; suppressed && !m.flappingActive[trackingKey] && time.Now().Before(suppressUntil) {
+	if suppressUntil, suppressed := m.suppressedUntil[trackingKey]; suppressed && !m.flappingActive[trackingKey] && observedAt.Before(suppressUntil) {
 		cooldownDeadline = suppressUntil
 		return true
 	}
@@ -261,10 +261,11 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 	coreIncidentBefore, hadCoreIncident := m.core.Incident(spec.ResourceID, spec.ID)
 	wouldBeNew := !hadCoreIncident || coreIncidentBefore.State != reducer.StateFiring
 	if wouldBeNew && triggered {
-		turnedCritical := spec.MetricThreshold.Critical != nil && value >= *spec.MetricThreshold.Critical
+		turnedCritical := spec.MetricThreshold.Critical != nil &&
+			alertspecsMetricTriggered(&alertspecs.MetricThresholdSpec{Direction: spec.MetricThreshold.Direction, Trigger: *spec.MetricThreshold.Critical}, value)
 		if recent, hasRecent := m.recentAlerts[trackingKey]; hasRecent &&
 			m.config.MinimumDelta > 0 &&
-			time.Since(recent.StartTime) < time.Duration(m.config.SuppressionWindow)*time.Minute &&
+			observedAt.Sub(recent.StartTime) < time.Duration(m.config.SuppressionWindow)*time.Minute &&
 			abs(recent.Value-value) < m.config.MinimumDelta &&
 			(!turnedCritical || recent.Level == AlertLevelCritical) {
 			return true

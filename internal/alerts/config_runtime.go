@@ -244,9 +244,12 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() []string {
 	_, pmgOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("pmg")
 	_, agentsOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("agent")
 	_, guestsOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("vm")
-	_, dockerHostsOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("docker-host")
+	dockerHostsDisabled, dockerHostsOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("docker-host")
+	dockerHostsOfflineDisabled = dockerHostsOfflineDisabled || dockerHostsDisabled
 	containersDisabled, _ := m.alertPolicyTypeSwitchesNoLock("app-container")
+	containersDisabled = containersDisabled || dockerHostsDisabled
 	servicesDisabled, _ := m.alertPolicyTypeSwitchesNoLock("docker-service")
+	servicesDisabled = servicesDisabled || dockerHostsDisabled
 	kubernetesDisabled, _ := m.alertPolicyTypeSwitchesNoLock("k8s-node")
 	truenasDisabled, _ := m.alertPolicyTypeSwitchesNoLock("truenas-system")
 	vmwareDisabled, _ := m.alertPolicyTypeSwitchesNoLock("vmware-host")
@@ -327,7 +330,8 @@ func isOfflinePendingSpec(resourceID, subKey string) bool {
 	return subKey == canonicalConnectivitySpecID(resourceID) ||
 		subKey == canonicalPoweredStateSpecID(resourceID) ||
 		subKey == canonicalDiscreteStateSpecID(resourceID, connectionDegradedStateKey) ||
-		subKey == canonicalDiscreteStateSpecID(resourceID, externalProbeUnavailableStateKey)
+		subKey == canonicalDiscreteStateSpecID(resourceID, externalProbeUnavailableStateKey) ||
+		subKey == canonicalDiscreteStateSpecID(resourceID, "runtime-state")
 }
 
 func pendingAlertTypeKey(incident reducer.Incident) string {
@@ -363,14 +367,19 @@ var canonicalPendingMetricNames = map[string]string{
 	"usage": "usage",
 }
 
-func (m *Manager) anyOverrideEnablesMetricNoLock(metric, prefix string) bool {
+func (m *Manager) anyOverrideMatchingNoLock(prefix string, match func(ThresholdConfig) bool) bool {
 	for id, override := range m.config.Overrides {
-		if (prefix == "" || strings.HasPrefix(id, prefix)) &&
-			!override.Disabled && liveHysteresisThreshold(getThresholdForMetric(override, metric)) {
+		if (prefix == "" || strings.HasPrefix(id, prefix)) && !override.Disabled && match(override) {
 			return true
 		}
 	}
 	return false
+}
+
+func (m *Manager) anyOverrideEnablesMetricNoLock(metric, prefix string) bool {
+	return m.anyOverrideMatchingNoLock(prefix, func(override ThresholdConfig) bool {
+		return liveHysteresisThreshold(getThresholdForMetric(override, metric))
+	})
 }
 
 func (m *Manager) pendingPolicyDisabledNoLock(resourceID, typeKey, metric string, isOffline bool) bool {
@@ -420,18 +429,37 @@ func (m *Manager) pendingPolicyDisabledNoLock(resourceID, typeKey, metric string
 				return true
 			}
 		case "app-container":
-			override, ok := m.thresholdOverrideForResourceNoLock(resourceID)
+			if m.config.DisableAllDockerHosts {
+				return true
+			}
+			hostID, child, found := dockerAlertResourcePath(&Alert{ResourceID: resourceID})
+			containerName, containerID := "", child
+			if name, isNameRef := strings.CutPrefix(child, dockerNameReferencePrefix); isNameRef {
+				containerName, containerID = name, ""
+			}
+			if found && child != "" && matchesDockerIgnoredPrefix(containerName, containerID, m.config.DockerIgnoredContainerPrefixes) {
+				return true
+			}
+			override, ok := m.lookupDockerContainerOverrideNoLock(hostID, containerName, resourceID)
 			if ok && override.Disabled {
 				return true
+			}
+			hostPrefix := ""
+			if found && hostID != "" {
+				hostPrefix = "docker:" + hostID + "/"
+			}
+			if isOffline {
+				if disableState, _ := m.dockerContainerStatePolicyNoLock(override, ok); disableState &&
+					(ok || !m.anyOverrideMatchingNoLock(hostPrefix, func(ov ThresholdConfig) bool {
+						return !ov.DisableConnectivity && ov.PoweredOffSeverity != ""
+					})) {
+					return true
+				}
 			}
 			if metric != "" {
 				thresholds := m.dockerContainerDefaultThresholdsNoLock()
 				if ok {
 					thresholds = m.applyThresholdOverride(thresholds, override)
-				}
-				hostPrefix := ""
-				if hostID, _, found := dockerAlertResourcePath(&Alert{ResourceID: resourceID}); found && hostID != "" {
-					hostPrefix = "docker:" + hostID + "/"
 				}
 				if !liveHysteresisThreshold(getThresholdForMetric(thresholds, metric)) && (ok || !m.anyOverrideEnablesMetricNoLock(metric, hostPrefix)) {
 					return true
@@ -441,7 +469,11 @@ func (m *Manager) pendingPolicyDisabledNoLock(resourceID, typeKey, metric string
 			if metric == "diskTemperature" && !liveHysteresisThreshold(m.proxmoxDiskTemperatureThresholdNoLock("", true)) {
 				return true
 			}
-		case "pmg", "docker-service":
+		case "docker-service":
+			if m.config.DisableAllDockerHosts {
+				return true
+			}
+		case "pmg":
 		default:
 			thresholds := m.effectiveAlertPolicyNoLock(alertPolicyQuery{
 				TypeKey: typeKey, ResourceID: resourceID, DiskTypeUnknown: typeKey == "truenas-disk",
@@ -909,14 +941,14 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 			allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("docker-service")
 			override, hasOverride := m.thresholdOverrideForResourceNoLock(resourceID)
 			isUpdateState := alert.CanonicalSpecID == canonicalDiscreteStateSpecID(resourceID, "update-state")
-			if allDisabled || (hasOverride && override.Disabled) ||
+			if allDisabled || m.config.DisableAllDockerHosts || (hasOverride && override.Disabled) ||
 				(!isUpdateState && dockerSeverityThresholdResolved(alert, m.config.DockerDefaults.ServiceWarnGapPct, m.config.DockerDefaults.ServiceCritGapPct, "percentMissing")) {
 				resolve(storageKey)
 			}
 			continue
 
 		case resourceTypeMeta == "app-container" || isDockerContainerAlert(alert) || isDockerContainerSpecialAlertType(alert.Type):
-			if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("app-container"); allDisabled {
+			if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("app-container"); allDisabled || m.config.DisableAllDockerHosts {
 				resolve(storageKey)
 				continue
 			}
