@@ -102,6 +102,7 @@ describe('useStoragePoolDetailModel', () => {
         devPath: '/dev/sda',
         model: 'Disk A',
         diskType: '',
+        isTrueNAS: true,
         alertResourceIds: [],
         temperature: 44,
         hasIssue: false,
