@@ -150,10 +150,13 @@ test.describe("runtime-home onboarding contract", () => {
       await authentication?.catch(() => {});
       await bootstrapPage.unroute("**/api/state/summary", holdState);
       await bootstrapPage.close();
+      // WebKit can drop the shared context's cookies when this page closes, so
+      // the token revokes itself instead of relying on the browser session.
       const revoked = await apiRequest(page, `/api/security/tokens/${encodeURIComponent(record.id)}`, {
         method: "DELETE",
+        headers: { "X-API-Token": token },
       });
-      expect(revoked.ok(), "the test-owned bootstrap token must be revoked").toBeTruthy();
+      expect(revoked.status(), "the test-owned bootstrap token must be revoked").toBe(204);
     }
   });
 
