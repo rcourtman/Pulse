@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -276,7 +277,14 @@ func TestDockerContainerClearAndDisablePathsForgetAllStatefulPendingRuns(t *test
 
 	t.Run("individual container checks forget pending runs on recovery/disable and honor policyNow", func(t *testing.T) {
 		t.Parallel()
-		m, clock := newMetricStatusTestManager(t)
+		m := newTestManager(t)
+		var clockUnixNano atomic.Int64
+		start := time.Date(2026, 12, 31, 15, 0, 0, 0, time.UTC)
+		clockUnixNano.Store(start.UnixNano())
+		m.mu.Lock()
+		m.now = func() time.Time { return time.Unix(0, clockUnixNano.Load()).UTC() }
+		m.mu.Unlock()
+
 		cfg := m.GetConfig()
 		cfg.Enabled = true
 		cfg.DockerDefaults.RestartCount = 3
@@ -288,10 +296,9 @@ func TestDockerContainerClearAndDisablePathsForgetAllStatefulPendingRuns(t *test
 
 		hostID := "dh-cont-indiv"
 		resID := DockerContainerResourceID(hostID, "cid-2", "app")
-		now := clock.now()
 
 		for _, suffix := range []string{"-health", "-restart-loop", "-oom-kill", "-memory-limit", "-image-update"} {
-			seedPendingDiscreteRun(m, resID, "app-container", resID+suffix, now)
+			seedPendingDiscreteRun(m, resID, "app-container", resID+suffix, start)
 		}
 
 		host := models.DockerHost{
@@ -325,7 +332,7 @@ func TestDockerContainerClearAndDisablePathsForgetAllStatefulPendingRuns(t *test
 		// Advance injected policy clock past RestartWindow (600s) with 0 restarts:
 		// sawWholeWindow becomes true deterministically via m.policyNow() and clears
 		// the pending -restart-loop run without any wall-clock sleep.
-		clock.advance(601 * time.Second)
+		clockUnixNano.Store(start.Add(601 * time.Second).UnixNano())
 		m.CheckDockerHost(host)
 
 		if hasReducerIncident(m, resID, resID+"-restart-loop") {
