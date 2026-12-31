@@ -504,6 +504,13 @@ describe('AlertResourceTable usability and semantic tokens', () => {
     fireEvent.click(alertsSwitch);
     expect(alertsSwitch).toHaveFocus();
     expect(alertsSwitch).toHaveAttribute('aria-pressed', 'false');
+    expect(
+      screen.getByRole('button', { name: 'Offline alerts for web-edge-01: Off' }),
+    ).toBeDisabled();
+
+    fireEvent.click(alertsSwitch);
+    expect(alertsSwitch).toHaveFocus();
+    expect(alertsSwitch).toHaveAttribute('aria-pressed', 'true');
 
     const globalOffline = screen.getByRole('button', { name: 'Offline alerts default: Warn' });
     globalOffline.focus();
