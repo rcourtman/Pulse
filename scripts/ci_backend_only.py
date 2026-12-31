@@ -74,6 +74,14 @@ SUBSYSTEM_CONTRACT_DOC = re.compile(
 )
 EXCLUDED_SUBSYSTEM_CONTRACT_SLUGS = frozenset({b"unified-resources.md"})
 
+# Companion static documentation tests under scripts/tests/ updated alongside
+# backend Go changes. script-smoke still runs every scripts/tests/ suite on
+# backend-only PRs, and test_ci_backend_only.py enforces repo-wide that no
+# frontend-modern test reads these files.
+COMPANION_DOC_TEST = re.compile(
+    rb"scripts/tests/test_[A-Za-z0-9_]+_docs\.py"
+)
+
 # Include both sides of every change. A symlink, submodule, executable or
 # type change at a backend-looking path is outside this contract.
 REGULAR_CHANGE = re.compile(
@@ -92,6 +100,10 @@ def is_admitted_backend_go_file(path):
 def is_admitted_companion_subsystem_doc(path):
     match = SUBSYSTEM_CONTRACT_DOC.fullmatch(path)
     return bool(match and match.group(1) not in EXCLUDED_SUBSYSTEM_CONTRACT_SLUGS)
+
+
+def is_admitted_companion_doc_test(path):
+    return bool(COMPANION_DOC_TEST.fullmatch(path))
 
 
 def backend_only_diff(base, head):
@@ -119,7 +131,10 @@ def backend_only_diff(base, head):
             return False
         if is_admitted_backend_go_file(path):
             has_backend_go = True
-        elif not is_admitted_companion_subsystem_doc(path):
+        elif not (
+            is_admitted_companion_subsystem_doc(path)
+            or is_admitted_companion_doc_test(path)
+        ):
             return False
     return has_backend_go
 

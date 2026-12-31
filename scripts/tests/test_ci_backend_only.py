@@ -110,6 +110,13 @@ class BackendOnlyAdmissionTest(unittest.TestCase):
                     "tests/qualification/alert-lifecycle/lifecycle_test.go",
                 ],
             ),
+            (
+                "backend Go with companion static doc test",
+                [
+                    "internal/ai/chat/agentic.go",
+                    "scripts/tests/test_authentication_diagnostic_docs.py",
+                ],
+            ),
         )
         for label, paths in admitted_sets:
             with self.subTest(label=label):
@@ -126,6 +133,8 @@ class BackendOnlyAdmissionTest(unittest.TestCase):
             ("excluded Go file + normal Go file", ["internal/notifications/email_delivery.go", "internal/api/router.go"]),
             ("excluded subsystem doc", ["internal/notifications/email_delivery.go", "docs/release-control/v6/internal/subsystems/unified-resources.md"]),
             ("subsystem doc alone without Go", ["docs/release-control/v6/internal/subsystems/notifications.md"]),
+            ("companion doc test alone without Go", ["scripts/tests/test_authentication_diagnostic_docs.py"]),
+            ("non-doc script test + Go", ["internal/notifications/email_delivery.go", "scripts/tests/test_ci_backend_only.py"]),
             ("frontend source + Go", ["internal/notifications/email_delivery.go", "frontend-modern/src/App.tsx"]),
             ("shipped doc + Go", ["internal/notifications/email_delivery.go", "docs/ALERTING.md"]),
             ("go.mod + Go", ["internal/notifications/email_delivery.go", "go.mod"]),
@@ -191,13 +200,15 @@ class BackendOnlyAdmissionTest(unittest.TestCase):
         frontend_root = ROOT / "frontend-modern"
         go_pat = re.compile(r"(?:internal|cmd|pkg|tests)/[A-Za-z0-9_./-]+\.go")
         sub_pat = re.compile(r"docs/release-control/v6/internal/subsystems/[a-z0-9-]+\.md")
+        doc_test_pat = re.compile(r"scripts/tests/test_[A-Za-z0-9_]+_docs\.py")
         join_pat = re.compile(
-            r"""(?:join|resolve)\s*\(([^)]*(?:['"](?:internal|cmd|pkg|tests|subsystems)['"])[^)]*)\)""",
+            r"""(?:join|resolve)\s*\(([^)]*(?:['"](?:internal|cmd|pkg|tests|subsystems|scripts)['"])[^)]*)\)""",
             re.S,
         )
         str_lit = re.compile(r"""['"]([A-Za-z0-9_./-]+)['"]""")
         unprotected_go = []
         unprotected_sub = []
+        unprotected_doc_tests = []
         for dirpath, dirnames, filenames in os.walk(frontend_root):
             dirnames[:] = [d for d in dirnames if d not in ("node_modules", "dist")]
             for fn in filenames:
@@ -210,19 +221,25 @@ class BackendOnlyAdmissionTest(unittest.TestCase):
                 text = path.read_text(errors="ignore")
                 candidates = list(go_pat.findall(text))
                 sub_candidates = list(sub_pat.findall(text))
+                doc_test_candidates = list(doc_test_pat.findall(text))
                 for call_args in join_pat.findall(text):
                     parts = str_lit.findall(call_args)
                     joined = "/".join(parts)
                     candidates.extend(go_pat.findall(joined))
                     sub_candidates.extend(sub_pat.findall(joined))
+                    doc_test_candidates.extend(doc_test_pat.findall(joined))
                 for match in sorted(set(candidates)):
                     if ci_backend_only.is_admitted_backend_go_file(match.encode("utf-8")):
                         unprotected_go.append(f"{rel} references {match}")
                 for match in sorted(set(sub_candidates)):
                     if ci_backend_only.is_admitted_companion_subsystem_doc(match.encode("utf-8")):
                         unprotected_sub.append(f"{rel} references {match}")
+                for match in sorted(set(doc_test_candidates)):
+                    if ci_backend_only.is_admitted_companion_doc_test(match.encode("utf-8")):
+                        unprotected_doc_tests.append(f"{rel} references {match}")
         self.assertEqual(unprotected_go, [], "Add Go files referenced by frontend tests to EXCLUDED_GO_FILES")
         self.assertEqual(unprotected_sub, [], "Add subsystem docs referenced by frontend tests to EXCLUDED_SUBSYSTEM_CONTRACT_SLUGS")
+        self.assertEqual(unprotected_doc_tests, [], "Frontend tests must not reference admitted companion doc tests")
 
 
 if __name__ == "__main__":

@@ -273,6 +273,14 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
                     RECEIPT,
                 ],
             ),
+            (
+                "component with companion bundle size baseline",
+                [
+                    "frontend-modern/src/components/shared/HistoryChartHeader.tsx",
+                    "frontend-modern/.bundlesize.json",
+                    RECEIPT,
+                ],
+            ),
         )
         for label, files in admitted_sets:
             with self.subTest(label=label):
@@ -334,6 +342,9 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             ],
             [
                 "docs/releases/RELEASE_NOTES_UNRELEASED.md",
+            ],
+            [
+                "frontend-modern/.bundlesize.json",
             ],
             [
                 "frontend-modern/src/i18n/__tests__/i18n.test.ts",
@@ -633,6 +644,35 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             [],
             "Go files skipped by component-only CI reference admitted companion E2E files: "
             + ", ".join(e2e_violations),
+        )
+
+    def test_no_skipped_go_source_references_bundlesize_and_frontend_build_still_checks_it(self):
+        self.assertTrue(
+            (ROOT / "frontend-modern/.bundlesize.json").is_file(),
+            "companion frontend-modern/.bundlesize.json missing",
+        )
+        jobs = yaml.safe_load(BUILD.read_text(encoding="utf-8"))["jobs"]
+        frontend_build = jobs["frontend-build"]
+        self.assertNotIn("component_only", str(frontend_build.get("if", "")))
+        self.assertIn("npm run check:bundlesize", str(frontend_build["steps"]))
+
+        always_run_go_prefixes = (
+            "internal/unifiedresources/",
+            "internal/telemetry/",
+        )
+        violations = []
+        for go_file in sorted(ROOT.rglob("*.go")):
+            rel = go_file.relative_to(ROOT).as_posix()
+            if rel.startswith(always_run_go_prefixes):
+                continue
+            text = go_file.read_text(encoding="utf-8", errors="ignore")
+            if ".bundlesize.json" in text:
+                violations.append(rel)
+        self.assertEqual(
+            violations,
+            [],
+            "Go files skipped by component-only CI reference frontend-modern/.bundlesize.json: "
+            + ", ".join(violations),
         )
 
 
