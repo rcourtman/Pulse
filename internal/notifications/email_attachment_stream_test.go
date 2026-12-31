@@ -173,7 +173,7 @@ func TestMultipartLargeAttachmentContentIsUnchanged(t *testing.T) {
 	t.Parallel()
 	addresses, attachments := largeEmailAttachmentFixture()
 	raw, err := buildMultipartEmailMessageWithAttachments(addresses, "Scheduled report", "<p>Attached</p>", "Attached", attachments,
-		"<synthetic-thread@example.test>", time.Unix(1700000000, 0).UTC())
+		emailMessageIdentity{threadID: "<synthetic-thread@example.test>"}, time.Unix(1700000000, 0).UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func BenchmarkMultipartEmailAttachment(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, err := buildMultipartEmailMessageWithAttachments(addresses, "Report", "<p>Attached</p>", "Attached", []EmailAttachment{attachment}, "", time.Unix(1700000000, 0)); err != nil {
+		if _, err := buildMultipartEmailMessageWithAttachments(addresses, "Report", "<p>Attached</p>", "Attached", []EmailAttachment{attachment}, emailMessageIdentity{}, time.Unix(1700000000, 0)); err != nil {
 			b.Fatal(err)
 		}
 	}

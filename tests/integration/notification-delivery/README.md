@@ -102,5 +102,11 @@ The `all` run includes them, finishes the remaining cases and exits with
 status 1 if any case failed. Compare `close-before-accept` to see what a
 retry protects when the receiver did nothing before disconnecting.
 
+In both disconnect tests and both abrupt restarts, compare the two
+`messageId` values for the original email. The retry must keep the first
+ID, even if the receiver did nothing. A new alert and a recovery need
+their own IDs. An inbox can use this to recognise a retransmission.
+Matching IDs alone do not prove that only one copy arrived.
+
 These checks cannot prove inbox receipt, the behavior of a hosted provider,
 or exactly-once delivery across two independent systems.

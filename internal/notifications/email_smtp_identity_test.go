@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/stretchr/testify/require"
 )
 
@@ -150,9 +151,9 @@ func TestBuildEmailMessageIDUsesFQDNAndStaysUnique(t *testing.T) {
 				}}
 			}
 
-			firstRaw, err := buildMultipartEmailMessageWithAttachments(addresses, "Alert", "<p>body</p>", "body", attachments, threadID, now)
+			firstRaw, err := buildMultipartEmailMessageWithAttachments(addresses, "Alert", "<p>body</p>", "body", attachments, emailMessageIdentity{threadID: threadID}, now)
 			require.NoError(t, err)
-			secondRaw, err := buildMultipartEmailMessageWithAttachments(addresses, "Alert", "<p>body</p>", "body", attachments, threadID, now)
+			secondRaw, err := buildMultipartEmailMessageWithAttachments(addresses, "Alert", "<p>body</p>", "body", attachments, emailMessageIdentity{threadID: threadID}, now)
 			require.NoError(t, err)
 
 			firstMsg, err := mail.ReadMessage(bytes.NewReader(firstRaw))
@@ -176,7 +177,7 @@ func TestBuildEmailMessageIDUsesFQDNAndStaysUnique(t *testing.T) {
 		t.Parallel()
 		localFrom, err := mail.ParseAddress("root@localhost")
 		require.NoError(t, err)
-		msgID := buildEmailMessageID(localFrom, now)
+		msgID := (emailMessageIdentity{}).messageID(localFrom, now)
 		require.True(t, strings.HasPrefix(msgID, "<") && strings.HasSuffix(msgID, ">"), "got %q", msgID)
 		inner := strings.TrimSuffix(strings.TrimPrefix(msgID, "<"), ">")
 		_, domain, ok := strings.Cut(inner, "@")
@@ -185,6 +186,59 @@ func TestBuildEmailMessageIDUsesFQDNAndStaysUnique(t *testing.T) {
 		require.True(t, valid, "expected valid FQDN domain in %q", msgID)
 		require.NotEqual(t, "pulse-monitoring", domain)
 	})
+}
+
+func TestQueuedEmailMessageIDFollowsTheDeliveryAcrossAttempts(t *testing.T) {
+	t.Parallel()
+	cfg, trace := strictSMTPReceiver(t, "plain", "", 0)
+	at := time.Now().UTC().Add(-time.Hour)
+	first := &alerts.Alert{ID: "database", StartTime: at, Level: alerts.AlertLevelWarning, ResourceName: "db"}
+	second := &alerts.Alert{ID: "cache", StartTime: at, Level: alerts.AlertLevelWarning, ResourceName: "cache"}
+	send := func(queueID string, event notificationEvent, members ...*alerts.Alert) mail.Header {
+		t.Helper()
+		// Do not share any manager state across attempts.
+		manager := &NotificationManager{}
+		job := notificationDeliveryJob{
+			Type: "email", Event: event, QueueID: queueID, EmailConfig: &cfg.EmailConfig,
+			Alerts: members, ResolvedAt: at.Add(time.Minute),
+		}
+		require.NoError(t, manager.sendAlertEmail(job))
+		_, _, messages, _ := trace.snapshot()
+		require.NotEmpty(t, messages)
+		msg, err := mail.ReadMessage(bytes.NewReader(messages[len(messages)-1]))
+		require.NoError(t, err)
+		return msg.Header
+	}
+
+	firing := send("original", eventAlert, first)
+	id := firing.Get("Message-ID")
+	require.True(t, strings.HasSuffix(id, "@ops.example.test>"))
+	require.NotContains(t, id, "original")
+	require.NotContains(t, id, first.ID)
+	require.Equal(t, id, send("original", eventAlert, first).Get("Message-ID"))
+	thread := alertThreadMessageID(first.ID, at)
+	require.Equal(t, thread, firing.Get("References"))
+	require.NotEqual(t, id, thread)
+	reminder := send("reminder", eventAlert, first)
+	recovery := send("recovery", eventResolved, first)
+	require.Equal(t, thread, reminder.Get("In-Reply-To"))
+	require.Equal(t, thread, recovery.Get("In-Reply-To"))
+	require.NotEqual(t, id, reminder.Get("Message-ID"))
+	require.NotEqual(t, id, recovery.Get("Message-ID"))
+	require.NotEqual(t, reminder.Get("Message-ID"), recovery.Get("Message-ID"))
+	require.Equal(t, recovery.Get("Message-ID"), send("recovery", eventResolved, first).Get("Message-ID"))
+
+	group := send("batch", eventAlert, first, second)
+	require.Empty(t, group.Get("References"))
+	require.Equal(t, group.Get("Message-ID"), send("batch", eventAlert, second, first).Get("Message-ID"))
+	require.NotEqual(t, group.Get("Message-ID"), send("batch", eventAlert, first).Get("Message-ID"))
+	later := *first
+	later.StartTime = at.Add(time.Nanosecond)
+	require.NotEqual(t, id, send("original", eventAlert, &later).Get("Message-ID"))
+	higher := *first
+	higher.Level = alerts.AlertLevelCritical
+	require.NotEqual(t, id, send("original", eventAlert, &higher).Get("Message-ID"))
+	require.NotEqual(t, send("", eventAlert, first).Get("Message-ID"), send("", eventAlert, first).Get("Message-ID"))
 }
 
 type strictSMTPTrace struct {

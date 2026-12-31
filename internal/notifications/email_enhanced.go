@@ -369,8 +369,21 @@ func resolveSMTPEHLOHostname(localHost, fromRaw string) string {
 	return fallbackSMTPDomain
 }
 
-func buildEmailMessageID(from *mail.Address, now time.Time) string {
+type emailMessageIdentity struct {
+	threadID  string
+	queuedKey string
+}
+
+func (id emailMessageIdentity) messageID(from *mail.Address, now time.Time) string {
 	domain := emailAddressDomain(from)
+	// A retry retransmits the same message. The incident thread also
+	// includes independent reminders and the recovery.
+	if id.queuedKey != "" {
+		if domain == "" {
+			domain = fallbackSMTPDomain
+		}
+		return fmt.Sprintf("<%s@%s>", id.queuedKey, domain)
+	}
 	if domain == "" {
 		host, _ := os.Hostname()
 		domain = resolveSMTPEHLOHostname(host, "")
@@ -385,7 +398,7 @@ func buildEmailMessageID(from *mail.Address, now time.Time) string {
 	return fmt.Sprintf("<%d.%s@%s>", now.UnixNano(), token, domain)
 }
 
-func writeEmailMessageHeaders(message *bytes.Buffer, addresses resolvedEmailAddresses, subject, contentType, threadID string, now time.Time) error {
+func writeEmailMessageHeaders(message *bytes.Buffer, addresses resolvedEmailAddresses, subject, contentType string, id emailMessageIdentity, now time.Time) error {
 	if _, err := fmt.Fprintf(message, "From: %s\r\n", addresses.from.String()); err != nil {
 		return fmt.Errorf("write from header: %w", err)
 	}
@@ -403,10 +416,10 @@ func writeEmailMessageHeaders(message *bytes.Buffer, addresses resolvedEmailAddr
 	if _, err := fmt.Fprintf(message, "Date: %s\r\n", now.Format(time.RFC1123Z)); err != nil {
 		return fmt.Errorf("write date header: %w", err)
 	}
-	if _, err := fmt.Fprintf(message, "Message-ID: %s\r\n", buildEmailMessageID(addresses.from, now)); err != nil {
+	if _, err := fmt.Fprintf(message, "Message-ID: %s\r\n", id.messageID(addresses.from, now)); err != nil {
 		return fmt.Errorf("write message-id header: %w", err)
 	}
-	if err := writeEmailThreadingHeaders(message, threadID); err != nil {
+	if err := writeEmailThreadingHeaders(message, id.threadID); err != nil {
 		return err
 	}
 	if _, err := message.WriteString("MIME-Version: 1.0\r\n"); err != nil {
@@ -436,13 +449,13 @@ func buildAlternativeBody(textBody, htmlBody string) (string, []byte, error) {
 	return writer.Boundary(), body.Bytes(), nil
 }
 
-func buildMultipartEmailMessage(addresses resolvedEmailAddresses, subject, htmlBody, textBody, threadID string, now time.Time) ([]byte, error) {
+func buildMultipartEmailMessage(addresses resolvedEmailAddresses, subject, htmlBody, textBody string, id emailMessageIdentity, now time.Time) ([]byte, error) {
 	boundary, body, err := buildAlternativeBody(textBody, htmlBody)
 	if err != nil {
 		return nil, err
 	}
 	var message bytes.Buffer
-	if err := writeEmailMessageHeaders(&message, addresses, subject, fmt.Sprintf("multipart/alternative; boundary=%q", boundary), threadID, now); err != nil {
+	if err := writeEmailMessageHeaders(&message, addresses, subject, fmt.Sprintf("multipart/alternative; boundary=%q", boundary), id, now); err != nil {
 		return nil, err
 	}
 	if _, err := message.Write(body); err != nil {
@@ -451,15 +464,15 @@ func buildMultipartEmailMessage(addresses resolvedEmailAddresses, subject, htmlB
 	return message.Bytes(), nil
 }
 
-func buildMultipartEmailMessageWithAttachments(addresses resolvedEmailAddresses, subject, htmlBody, textBody string, attachments []EmailAttachment, threadID string, now time.Time) ([]byte, error) {
+func buildMultipartEmailMessageWithAttachments(addresses resolvedEmailAddresses, subject, htmlBody, textBody string, attachments []EmailAttachment, id emailMessageIdentity, now time.Time) ([]byte, error) {
 	if len(attachments) == 0 {
-		return buildMultipartEmailMessage(addresses, subject, htmlBody, textBody, threadID, now)
+		return buildMultipartEmailMessage(addresses, subject, htmlBody, textBody, id, now)
 	}
 
 	var message bytes.Buffer
 	var body bytes.Buffer
 	mixedWriter := multipart.NewWriter(&body)
-	if err := writeEmailMessageHeaders(&message, addresses, subject, fmt.Sprintf("multipart/mixed; boundary=%q", mixedWriter.Boundary()), threadID, now); err != nil {
+	if err := writeEmailMessageHeaders(&message, addresses, subject, fmt.Sprintf("multipart/mixed; boundary=%q", mixedWriter.Boundary()), id, now); err != nil {
 		return nil, err
 	}
 
@@ -633,8 +646,12 @@ type EnhancedEmailManager struct {
 	config             EmailProviderConfig
 	rateLimit          *RateLimiter
 	localHostname      func() (string, error)
-	queued             bool
+	queuedMessageKey   string
 	recoveryRecipients emailRecipientSet
+}
+
+func (e *EnhancedEmailManager) queued() bool {
+	return e.queuedMessageKey != ""
 }
 
 func (e *EnhancedEmailManager) ehloHostname() string {
@@ -823,7 +840,7 @@ func (e *EnhancedEmailManager) sendEmailWithOptions(subject, htmlBody, textBody 
 
 		// Check rate limit
 		if err := e.checkRateLimit(); err != nil {
-			if e.queued {
+			if e.queued() {
 				return err
 			}
 			// Direct sends have no queue row to hold; return immediately rather
@@ -869,7 +886,7 @@ func (e *EnhancedEmailManager) sendEmailWithOptions(subject, htmlBody, textBody 
 // Direct callers need the local retry count. A single queued transaction
 // has no way to tell whether this is the first attempt or the eighth.
 func (e *EnhancedEmailManager) attemptError(attempts int, err error) error {
-	if e.queued {
+	if e.queued() {
 		return err
 	}
 	if attempts == 1 {
@@ -896,7 +913,7 @@ func (e *EnhancedEmailManager) checkRateLimit() error {
 
 	if e.rateLimit.sentCount >= e.config.RateLimit {
 		reset := e.rateLimit.lastSent.Add(time.Minute)
-		if e.queued {
+		if e.queued() {
 			return &webhookRateHold{retryAt: reset}
 		}
 		wait := reset.Truncate(time.Second).Add(time.Second).Sub(now)
@@ -914,7 +931,8 @@ func (e *EnhancedEmailManager) sendEmailOnceWithOptions(subject, htmlBody, textB
 		return err
 	}
 
-	msg, err := buildMultipartEmailMessageWithAttachments(addresses, subject, htmlBody, textBody, attachments, threadID, time.Now())
+	id := emailMessageIdentity{threadID: threadID, queuedKey: e.queuedMessageKey}
+	msg, err := buildMultipartEmailMessageWithAttachments(addresses, subject, htmlBody, textBody, attachments, id, time.Now())
 	if err != nil {
 		return err
 	}
@@ -1029,7 +1047,7 @@ func (e *EnhancedEmailManager) beforeEmailBody(recipients []string, refused smtp
 	if refused.first == nil || ClassifyNotificationFailureError(err) != NotificationFailureConnectivity {
 		return err
 	}
-	if !e.queued && e.config.MaxRetries == 0 {
+	if !e.queued() && e.config.MaxRetries == 0 {
 		// A manual test reports the refused address without a second connection.
 		return emailRefusalAt("recipient", refused.first)
 	}

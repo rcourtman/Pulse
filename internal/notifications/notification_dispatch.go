@@ -1407,6 +1407,24 @@ func (n *NotificationManager) prepareDirectFiringJob(queue *NotificationQueue, j
 	}
 }
 
+// queuedMessageKey names one logical message across attempts, including a
+// restart. A later reminder gets its own queue row. The same row can lose
+// resolved members while waiting, so its ID alone cannot identify a group.
+func (job notificationDeliveryJob) queuedMessageKey() string {
+	if job.QueueID == "" {
+		return ""
+	}
+	members := make([]string, 0, len(job.Alerts))
+	for _, a := range job.Alerts {
+		if a != nil {
+			members = append(members, fmt.Sprintf("%q/%d/%q", a.ID, a.StartTime.UnixNano(), a.Level))
+		}
+	}
+	sort.Strings(members)
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%q/%q/%q/%q", job.QueueID, job.Type, job.Event, members)))
+	return "pulse-" + hex.EncodeToString(sum[:16])
+}
+
 func (n *NotificationManager) deliverNotificationJob(job notificationDeliveryJob) error {
 	if job.Event != eventResolved {
 		job.Alerts = n.alertsWithReason(job)

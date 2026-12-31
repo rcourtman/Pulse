@@ -1548,13 +1548,21 @@ That same SMTP boundary also owns email threading identity. An email that
 covers exactly one alert occurrence must carry In-Reply-To and References
 headers set to a deterministic incident thread ID derived from the alert ID
 plus firing start time, so mail clients thread the firing, re-notification,
-and resolved messages of one incident together. The per-send Message-ID must
-stay unique: re-notified incidents emit multiple emails, and providers that
-de-duplicate on Message-ID would silently drop repeats, so incident identity
-may ride only in the threading headers. Grouped emails covering multiple
-alerts must not carry a group-level thread identity, because firing and
-resolved batches are not guaranteed to contain the same alert set and a
-group-level reference would attach messages to the wrong thread.
+and resolved messages of one incident together. Each of those messages
+needs its own Message-ID, separate from the incident thread. Retransmitting
+one queued email after a lost reply or restart must preserve its Message-ID.
+Use the queue identity, event and current group members, including occurrence
+and severity. A changed group must not lose a message to duplicate filtering.
+Direct sends, tests and reports keep independent IDs.
+
+A receiving system can use the ID to recognise another copy. Never count
+a repeated ID as proof of delivery or suppress an unconfirmed retry on
+that basis. `TestQueuedEmailMessageIDFollowsTheDeliveryAcrossAttempts`
+and the disconnect and restart receiver cases check both sides of this rule.
+
+Do not assign one thread to a grouped email. A recovery can cover a
+different set of alerts, so a shared reference could attach messages to
+the wrong thread.
 Scheduled report delivery uses that same enhanced email boundary. Report
 attachments must be emitted as MIME attachment parts by
 `internal/notifications/email_enhanced.go`. The scheduler owns report-size
