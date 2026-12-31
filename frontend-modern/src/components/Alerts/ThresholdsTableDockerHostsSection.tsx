@@ -7,6 +7,10 @@ import { ResourceTable } from './ResourceTable';
 import { CollapsibleSection } from './Thresholds/sections/CollapsibleSection';
 import { formatMetricValue } from '@/features/alerts/thresholds/helpers';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
+import {
+  ALERT_THRESHOLDS_DOCKER_HOSTS_DISABLED_NOTICE,
+  ALERT_THRESHOLDS_DOCKER_REENABLE_LABEL,
+} from '@/utils/alertThresholdsPresentation';
 
 export function ThresholdsTableDockerHostsSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
@@ -45,10 +49,36 @@ export function ThresholdsTableDockerHostsSection(props: ThresholdsTableSectionP
         onToggle={() => state.toggleSection('dockerHosts')}
         icon={<Server class="h-5 w-5" />}
         isGloballyDisabled={tableProps.disableAllDockerHosts()}
-        emptyMessage={state.CONTAINER_RUNTIMES_FILTER_EMPTY_STATE}
+        emptyMessage={
+          tableProps.disableAllDockerHosts()
+            ? undefined
+            : state.CONTAINER_RUNTIMES_FILTER_EMPTY_STATE
+        }
         onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('dockerHosts')} class="scroll-mt-24">
+          <Show when={tableProps.disableAllDockerHosts()}>
+            <div
+              role="status"
+              class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+            >
+              <span>{ALERT_THRESHOLDS_DOCKER_HOSTS_DISABLED_NOTICE}</span>
+              <Show
+                when={!isReadOnly() && typeof tableProps.setDisableAllDockerHosts === 'function'}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    tableProps.setDisableAllDockerHosts(false);
+                    tableProps.setHasUnsavedChanges(true);
+                  }}
+                  class="inline-flex min-h-11 items-center rounded-md border border-amber-400 bg-surface px-2.5 py-1 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:border-amber-700 dark:text-amber-100 dark:hover:bg-amber-900/40 dark:focus-visible:ring-offset-surface"
+                >
+                  {ALERT_THRESHOLDS_DOCKER_REENABLE_LABEL}
+                </button>
+              </Show>
+            </div>
+          </Show>
           <HelpNote
             class="mb-3 text-xs text-muted"
             title="Container runtimes"
