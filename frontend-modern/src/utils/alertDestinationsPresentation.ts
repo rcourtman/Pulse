@@ -1,5 +1,9 @@
 import { t } from '@/i18n';
 import type { NotificationDeliveryLogEntry } from '@/api/notifications';
+import {
+  notificationConnectionIssue,
+  type NotificationConnectionIssue,
+} from '@/utils/notificationConnectionIssue';
 import type { NotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
 export const ALERT_DESTINATIONS_CONFIG_LOAD_ERROR =
   'Unable to load notification settings. Your existing configuration could not be retrieved.';
@@ -938,7 +942,11 @@ export function getAlertDeliveryLogOutcomeLabel(
 
 // The filter still describes the whole class. Each attempt can narrow
 // that down using the connection problem recorded by the sender.
-export function getAlertDeliveryLogDiagnosis(entry: NotificationDeliveryLogEntry) {
+export function getAlertDeliveryLogDiagnosis(
+  entry: Pick<NotificationDeliveryLogEntry, 'failureClass' | 'connectionIssue' | 'followUp'> & {
+    type?: string;
+  },
+) {
   const { failureClass, followUp, connectionIssue, type } = entry;
   if (failureClass === 'connectivity') {
     switch (connectionIssue) {
@@ -969,7 +977,9 @@ export function getAlertDeliveryLogDiagnosis(entry: NotificationDeliveryLogEntry
   }
   return {
     label: getAlertDeliveryLogFailureClassLabel(failureClass ?? 'unknown', followUp),
-    step: getAlertDeliveryLogNextStep(failureClass ?? 'unknown', type),
+    step: type
+      ? getAlertDeliveryLogNextStep(failureClass ?? 'unknown', type)
+      : getAlertDeliveryLogFailureClassGuidance(failureClass ?? 'unknown'),
   };
 }
 
@@ -1042,6 +1052,7 @@ export type AlertDestinationTestFailureClass =
 export type AlertDestinationTestResult = {
   detail?: string;
   failureClass?: AlertDestinationTestFailureClass | null;
+  connectionIssue?: NotificationConnectionIssue;
   staleAfterEdit?: boolean;
 } & ({ status: 'success' | 'paused'; message?: string } | { status: 'error'; message: string });
 
@@ -1080,15 +1091,17 @@ export function beginAlertDestinationTest(
       return createAlertDestinationTestSentResult(type, changed ? !enabled : paused);
     },
     failed(error: unknown, fallback: string) {
-      const { message, detail, failureClass } = (error ?? {}) as {
+      const { message, detail, failureClass, connectionIssue } = (error ?? {}) as {
         message?: string;
         detail?: string;
         failureClass?: string;
+        connectionIssue?: unknown;
       };
       const result = createAlertDestinationTestErrorResult(
         message || fallback,
         detail,
         failureClass,
+        connectionIssue,
       );
       return edited ? markAlertDestinationTestResultEdited(result) : result;
     },
@@ -1165,7 +1178,9 @@ export function createAlertDestinationTestErrorResult(
   message: string,
   detail?: string,
   failureClass?: unknown,
+  connectionIssue?: unknown,
 ): AlertDestinationTestResult {
+  const normalized = normalizeAlertDestinationTestFailureClass(failureClass);
   const trimmedMessage = message.trim() || 'Test notification failed.';
   const trimmedDetail = detail?.trim() || '';
   const distinctDetail =
@@ -1174,7 +1189,8 @@ export function createAlertDestinationTestErrorResult(
     status: 'error',
     message: trimmedMessage,
     detail: distinctDetail,
-    failureClass: normalizeAlertDestinationTestFailureClass(failureClass),
+    failureClass: normalized,
+    connectionIssue: notificationConnectionIssue(normalized, connectionIssue),
   };
 }
 

@@ -641,6 +641,27 @@ describe('alert destinations delivery log copy', () => {
     }
   });
 
+  it('keeps a recorded connection issue with the original test after an edit', () => {
+    const test = beginAlertDestinationTest('email');
+    const error = {
+      message: 'The request failed.',
+      failureClass: 'connectivity',
+      connectionIssue: 'refused',
+    };
+    test.edit();
+    expect(test.failed(error, 'Failed')).toMatchObject({
+      status: 'error',
+      staleAfterEdit: true,
+      connectionIssue: 'refused',
+    });
+    expect(
+      test.failed({ ...error, connectionIssue: 2 }, 'Failed')?.connectionIssue,
+    ).toBeUndefined();
+    expect(
+      test.failed({ ...error, failureClass: 'rejected' }, 'Failed')?.connectionIssue,
+    ).toBeUndefined();
+  });
+
   it('applies a confirmed change during a test and preserves a pause reported during loading', () => {
     let enabled: boolean | null = null;
     const loading = beginAlertDestinationTest('webhook', () => enabled);

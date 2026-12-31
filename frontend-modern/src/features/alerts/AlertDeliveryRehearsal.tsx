@@ -27,9 +27,7 @@ import { FormSelect } from '@/components/shared/FormSelect';
 import { formControl, formField, formLabel } from '@/components/shared/Form';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import {
-  getAlertDeliveryLogFailureClassGuidance,
-  getAlertDeliveryLogFailureClassLabel,
-  getAlertDeliveryLogNextStep,
+  getAlertDeliveryLogDiagnosis,
   isUnretriedDeliveryFailure,
 } from '@/utils/alertDestinationsPresentation';
 import {
@@ -179,6 +177,11 @@ function wasNotRetried(outcome?: RehearsalOutcome) {
   return outcome?.status === 'failed' && isUnretriedDeliveryFailure(outcome);
 }
 
+function rehearsalDiagnosis(outcome?: RehearsalOutcome, type?: string) {
+  if (!outcome?.failureClass) return undefined;
+  return getAlertDeliveryLogDiagnosis({ ...outcome, type });
+}
+
 function OutcomeDetails(props: {
   title: string;
   outcome: RehearsalOutcome;
@@ -209,13 +212,11 @@ function OutcomeDetails(props: {
             </div>
           )}
         </Show>
-        <Show when={!props.hideFailureClass ? props.outcome.failureClass : undefined}>
-          {(failureClass) => (
+        <Show when={!props.hideFailureClass && rehearsalDiagnosis(props.outcome)}>
+          {(diagnosis) => (
             <div class="flex flex-wrap items-center gap-1.5">
               <dt class="inline">Failure category:</dt>
-              <dd class="inline font-medium text-base-content">
-                {getAlertDeliveryLogFailureClassLabel(failureClass())}
-              </dd>
+              <dd class="inline font-medium text-base-content">{diagnosis().label}</dd>
               <Show when={wasNotRetried(props.outcome)}>
                 <span
                   class="inline-flex items-center rounded-sm border border-border px-1.5 py-0.5 text-[11px] font-medium leading-none text-base-content"
@@ -245,125 +246,157 @@ function OutcomeDetails(props: {
   );
 }
 
+type RehearsalDestination = DeliveryRehearsal['destinations'][number];
+
+function destinationNote({ firing, recovery }: RehearsalDestination, policy: RehearsalOutcome) {
+  if (
+    firing.status !== 'passed' &&
+    firing.status !== 'not_started' &&
+    firing.message !== policy.message
+  )
+    return { phase: 'firing' as const, label: 'Alert', outcome: firing };
+  if (
+    recovery.status !== 'passed' &&
+    recovery.status !== 'not_started' &&
+    recovery.message !== policy.message
+  )
+    return { phase: 'recovery' as const, label: 'Recovery', outcome: recovery };
+  return undefined;
+}
+
+// A refusal on a later attempt does not rule out an earlier copy.
+// Show the check for that refusal in the details, below the warning.
+function immediateFix(outcome?: RehearsalOutcome, type?: string) {
+  return outcome?.reason === 'delivery_failed' && wasNotRetried(outcome)
+    ? rehearsalDiagnosis(outcome, type)?.step
+    : undefined;
+}
+
 function DestinationResult(props: {
-  destination: DeliveryRehearsal['destinations'][number];
+  destination: RehearsalDestination;
+  previous?: RehearsalDestination;
   policy: RehearsalOutcome;
+  summarized: (phase: 'firing' | 'recovery', status: RehearsalStatus) => boolean;
   id: string;
   resolved: ResolvedRehearsalDestination;
   onJumpToDestination?: (target: DeliveryLogDestinationTarget) => void;
 }) {
-  const note = () => {
-    const { firing, recovery } = props.destination;
-    if (
-      firing.status !== 'passed' &&
-      firing.status !== 'not_started' &&
-      firing.message !== props.policy.message
-    )
-      return { phase: 'firing' as const, label: 'Alert', outcome: firing };
-    if (
-      recovery.status !== 'passed' &&
-      recovery.status !== 'not_started' &&
-      recovery.message !== props.policy.message
-    )
-      return { phase: 'recovery' as const, label: 'Recovery', outcome: recovery };
-    return undefined;
-  };
+  const note = () => destinationNote(props.destination, props.policy);
   const needsAttention = () =>
     isAttentionOutcome(props.destination.firing.status) ||
     isAttentionOutcome(props.destination.recovery.status) ||
     props.resolved.status === 'disabled';
   const jumpTarget = () =>
     needsAttention() && props.onJumpToDestination ? props.resolved.target : null;
-  const noteFailureClass = () => note()?.outcome.failureClass;
-  const guidance = (outcome: RehearsalOutcome) => {
-    if (!outcome.failureClass) return undefined;
-    return props.resolved.type
-      ? getAlertDeliveryLogNextStep(outcome.failureClass, props.resolved.type)
-      : getAlertDeliveryLogFailureClassGuidance(outcome.failureClass);
+  const inlineNote = () => {
+    const current = note();
+    if (!current) return;
+    const { phase, outcome } = current;
+    if (props.summarized(phase, outcome.status)) return;
+    // Pending already covers the first attempt. Keep the exact queue
+    // state in details and leave holds and retry advice visible.
+    if (
+      outcome.status === 'pending' &&
+      !outcome.failureClass &&
+      (outcome.reason === 'queue' || outcome.reason === 'sending')
+    ) {
+      return;
+    }
+    return current;
   };
-  // After a retry the first copy may have arrived. Keep that warning visible
-  // and put the fix for the last attempt in the disclosure.
-  const inlineFix = () => {
-    const outcome = note()?.outcome;
-    return outcome?.reason === 'delivery_failed' && wasNotRetried(outcome)
-      ? guidance(outcome)
-      : undefined;
-  };
+  const noteDiagnosis = () => rehearsalDiagnosis(note()?.outcome, props.resolved.type);
+  const guidance = (outcome: RehearsalOutcome) =>
+    rehearsalDiagnosis(outcome, props.resolved.type)?.step;
+  const inlineFix = () => immediateFix(note()?.outcome, props.resolved.type);
+  // As in delivery activity, keep the first instruction in a run of
+  // matching rows. Each destination still has its own cause and details.
+  const repeated = createMemo(() => {
+    const previous = props.previous;
+    const fix = inlineFix();
+    if (!previous || !fix) return false;
+    const prior = destinationNote(previous, props.policy);
+    return (
+      prior?.phase === note()?.phase &&
+      immediateFix(prior?.outcome, rehearsalDestinationType(previous)) === fix
+    );
+  });
   const detailGuidance = (phase: 'firing' | 'recovery') =>
-    note()?.phase === phase && inlineFix() ? undefined : guidance(props.destination[phase]);
+    note()?.phase === phase && inlineFix() && !repeated()
+      ? undefined
+      : guidance(props.destination[phase]);
 
   return (
     <li class="min-w-0 py-4" aria-labelledby={props.id}>
       <div class="grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-2 md:grid-cols-[minmax(0,1fr)_7rem_7rem]">
         <div class="col-span-2 min-w-0 md:col-span-1">
-          <div class="flex flex-wrap items-center gap-2">
-            <h4 id={props.id} class="break-words text-sm font-medium text-base-content">
-              {props.destination.name}
-            </h4>
-            <Show
-              when={props.resolved.status === 'disabled' || props.resolved.status === 'removed'}
-            >
-              <span
-                data-testid="rehearsal-destination-state"
-                title={
-                  props.resolved.status === 'removed'
-                    ? 'This webhook is no longer configured.'
-                    : 'This destination is currently turned off.'
-                }
-                class="inline-flex shrink-0 items-center rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted"
-              >
-                {props.resolved.status === 'removed' ? 'Removed' : 'Disabled'}
-              </span>
-            </Show>
-          </div>
-          <Show when={noteFailureClass()}>
-            {(failureClass) => (
-              <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-                <Show when={wasNotRetried(note()?.outcome)}>
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h4 id={props.id} class="min-w-0 break-words text-sm font-medium text-base-content">
+                  {props.destination.name}
+                </h4>
+                <Show
+                  when={props.resolved.status === 'disabled' || props.resolved.status === 'removed'}
+                >
                   <span
-                    class="inline-flex items-center rounded-sm border border-border px-1.5 py-0.5 text-[11px] font-medium leading-none text-base-content"
-                    data-testid="rehearsal-not-retried"
+                    data-testid="rehearsal-destination-state"
+                    title={
+                      props.resolved.status === 'removed'
+                        ? 'This webhook is no longer configured.'
+                        : 'This destination is currently turned off.'
+                    }
+                    class="inline-flex shrink-0 items-center rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted"
                   >
-                    Not retried
+                    {props.resolved.status === 'removed' ? 'Removed' : 'Disabled'}
                   </span>
                 </Show>
-                <span class="font-medium text-red-700 dark:text-red-300">
-                  {getAlertDeliveryLogFailureClassLabel(failureClass())}
-                </span>
               </div>
-            )}
-          </Show>
-          <Show when={note() || jumpTarget()}>
-            <div class="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <Show when={note()}>
-                {(reason) => (
-                  <p class="min-w-0 flex-1 break-words text-xs leading-relaxed text-muted">
-                    <span class="font-medium">{reason().label}: </span>
-                    {inlineFix() ?? reason().outcome.message}
-                  </p>
-                )}
-              </Show>
-              <Show when={jumpTarget()}>
-                {(target) => (
-                  <button
-                    type="button"
-                    data-testid="rehearsal-jump-destination"
-                    aria-label={`Open settings for ${props.destination.name}`}
-                    onClick={() => props.onJumpToDestination?.(target())}
-                    class="inline-flex min-h-11 shrink-0 items-center rounded-xs text-xs font-medium text-blue-700 underline decoration-blue-700/40 underline-offset-2 transition hover:text-blue-800 hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:text-blue-300 dark:decoration-blue-300/40 dark:hover:text-blue-200 dark:focus-visible:ring-offset-surface"
-                  >
-                    Open settings
-                  </button>
+              <Show when={noteDiagnosis()}>
+                {(diagnosis) => (
+                  <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                    <Show when={!repeated() && wasNotRetried(note()?.outcome)}>
+                      <span
+                        class="inline-flex items-center rounded-sm border border-border px-1.5 py-0.5 text-[11px] font-medium leading-none text-base-content"
+                        data-testid="rehearsal-not-retried"
+                      >
+                        Not retried
+                      </span>
+                    </Show>
+                    <span class="font-medium text-red-700 dark:text-red-300">
+                      {diagnosis().label}
+                    </span>
+                  </div>
                 )}
               </Show>
             </div>
+            <Show when={jumpTarget()}>
+              {(target) => (
+                <button
+                  type="button"
+                  data-testid="rehearsal-jump-destination"
+                  aria-label={`Open settings for ${props.destination.name}`}
+                  onClick={() => props.onJumpToDestination?.(target())}
+                  class="inline-flex min-h-11 shrink-0 items-center rounded-xs text-xs font-medium text-blue-700 underline decoration-blue-700/40 underline-offset-2 transition hover:text-blue-800 hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:text-blue-300 dark:decoration-blue-300/40 dark:hover:text-blue-200 dark:focus-visible:ring-offset-surface"
+                >
+                  Open settings
+                </button>
+              )}
+            </Show>
+          </div>
+          <Show when={repeated() ? undefined : inlineNote()}>
+            {(reason) => (
+              <p class="mt-1 break-words text-xs leading-relaxed text-muted">
+                <span class="font-medium">{reason().label}: </span>
+                {inlineFix() ?? reason().outcome.message}
+              </p>
+            )}
           </Show>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex min-w-0 flex-col items-start gap-1">
           <span class="text-xs text-muted md:sr-only">Alert</span>
           <OutcomeBadge outcome={props.destination.firing} />
         </div>
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex min-w-0 flex-col items-start gap-1">
           <span class="text-xs text-muted md:sr-only">Recovery</span>
           <OutcomeBadge outcome={props.destination.recovery} />
         </div>
@@ -380,32 +413,76 @@ function DestinationResult(props: {
           title="Firing notification"
           outcome={props.destination.firing}
           guidance={detailGuidance('firing')}
-          hideMessage={note()?.phase === 'firing'}
-          hideFailureClass={Boolean(noteFailureClass()) && note()?.phase === 'firing'}
+          hideMessage={inlineNote()?.phase === 'firing'}
+          hideFailureClass={Boolean(noteDiagnosis()) && !repeated() && note()?.phase === 'firing'}
         />
         <OutcomeDetails
           title="Recovery notification"
           outcome={props.destination.recovery}
           guidance={detailGuidance('recovery')}
-          hideMessage={note()?.phase === 'recovery'}
-          hideFailureClass={Boolean(noteFailureClass()) && note()?.phase === 'recovery'}
+          hideMessage={inlineNote()?.phase === 'recovery'}
+          hideFailureClass={Boolean(noteDiagnosis()) && !repeated() && note()?.phase === 'recovery'}
         />
       </TechnicalDetailsDisclosure>
     </li>
   );
 }
 
-function outcomeSummary(run: DeliveryRehearsal, phase: 'firing' | 'recovery') {
-  return (
-    ['passed', 'failed', 'pending', 'deferred', 'suppressed', 'unavailable', 'not_started'] as const
-  )
-    .map((status) => ({
-      status,
-      count: run.destinations.filter((destination) => destination[phase].status === status).length,
-    }))
-    .filter(({ count }) => count > 0)
-    .map(({ status, count }) => `${count} ${outcomeLabels[status].toLowerCase()}`)
-    .join(' · ');
+function retryDescription(outcome: RehearsalOutcome) {
+  if (!outcome.failureClass || outcome.attempts < 1) return;
+  const { status, reason } = outcome;
+  if (status === 'suppressed' && reason === 'cancelled') return 'retries cancelled';
+  if (
+    (status === 'deferred' && reason === 'scheduled') ||
+    (status === 'pending' && reason === 'retry')
+  ) {
+    return 'retrying automatically';
+  }
+}
+
+function outcomeSummary(run: DeliveryRehearsal | null, phase: 'firing' | 'recovery') {
+  const outcomes = run?.destinations.map((destination) => destination[phase]) ?? [];
+  const shared = new Set<RehearsalStatus>();
+  const totals: string[] = [];
+  const order: RehearsalStatus[] = [
+    'passed',
+    'failed',
+    'pending',
+    'deferred',
+    'suppressed',
+    'unavailable',
+    'not_started',
+  ];
+  for (const status of order) {
+    const group = outcomes.filter((outcome) => outcome.status === status);
+    if (!group.length) continue;
+    // A deferred destination might be waiting for quiet hours or grouping.
+    // Move a retry notice to the total only when it applies to the entire group.
+    const retry = group.length > 1 && retryDescription(group[0]);
+    if (
+      retry &&
+      group.every((o) => retryDescription(o) === retry && o.message === group[0].message)
+    ) {
+      shared.add(status);
+      totals.push(`${group.length} ${retry}`);
+    } else {
+      totals.push(`${group.length} ${outcomeLabels[status].toLowerCase()}`);
+    }
+  }
+  return { text: totals.join(' · '), shared };
+}
+
+function finishAdvice(run: DeliveryRehearsal): string {
+  if (
+    run.destinations.some(
+      ({ firing }) => firing.status === 'pending' || firing.status === 'deferred',
+    )
+  ) {
+    return 'Finishing cancels pending alerts.';
+  }
+  return run.destinations.some(({ firing }) => firing.status === 'passed')
+    ? 'Check your inbox or service before sending recovery.'
+    : 'Only destinations that accepted the alert can receive recovery.';
 }
 
 export function AlertDeliveryRehearsal(props: {
@@ -432,6 +509,10 @@ export function AlertDeliveryRehearsal(props: {
   const setHistory = (rows: DeliveryRehearsal[]) => setHistoryRows(reconcile(rows));
   const [selection, setSelection] = createStore<{ run: DeliveryRehearsal | null }>({ run: null });
   const selected = () => selection.run;
+  const summary = createMemo(() => ({
+    firing: outcomeSummary(selected(), 'firing'),
+    recovery: outcomeSummary(selected(), 'recovery'),
+  }));
   const setSelected = (run: DeliveryRehearsal | null) => {
     // A selected report must not mutate a history row when its identity changes.
     // Reconcile only within one run so its native disclosures survive polling.
@@ -672,7 +753,7 @@ export function AlertDeliveryRehearsal(props: {
   return (
     <SettingsPanel
       title="Delivery rehearsal"
-      description="Check a sample alert and recovery through your saved destinations."
+      description="Sends real messages to saved destinations."
       bodyClass="space-y-4"
       action={
         <Button
@@ -872,29 +953,46 @@ export function AlertDeliveryRehearsal(props: {
                       <span class={getAlertSeverityBadgeClass(run().level)}>
                         {formatAlertSeverityLabel(run().level)}
                       </span>
-                      <span class="break-words">
-                        {run().tags.length ? run().tags.join(', ') : 'No routing tags'}
-                      </span>
+                      <Show when={run().tags.length > 0}>
+                        <span class="break-words">{run().tags.join(', ')}</span>
+                      </Show>
                     </div>
                   </div>
                   <Show
                     when={!run().recoveredAt}
-                    fallback={<span class="text-xs text-muted">Recovery requested</span>}
+                    fallback={
+                      <div class="space-y-1 text-xs text-muted">
+                        <span>Recovery requested</span>
+                        <Show when={formatRehearsalTimestamp(run().recoveredAt)}>
+                          {(formatted) => (
+                            <time class="block" dateTime={run().recoveredAt}>
+                              {formatted()}
+                            </time>
+                          )}
+                        </Show>
+                      </div>
+                    }
                   >
                     <Show
                       when={canWriteRehearsals()}
                       fallback={<span class="text-xs text-muted">In progress</span>}
                     >
-                      <Button
-                        variant="primary"
-                        aria-label="Send recovery and finish rehearsal"
-                        aria-busy={busy()}
-                        isLoading={busy()}
-                        disabled={busy() || unavailable() || !!props.hasUnsavedChanges?.()}
-                        onClick={() => void recover()}
-                      >
-                        Send recovery and finish
-                      </Button>
+                      <div class="min-w-0 max-w-xs space-y-1">
+                        <Button
+                          variant="primary"
+                          aria-label="Send recovery and finish rehearsal"
+                          aria-describedby={`${inputID}-finish`}
+                          aria-busy={busy()}
+                          isLoading={busy()}
+                          disabled={busy() || unavailable() || !!props.hasUnsavedChanges?.()}
+                          onClick={() => void recover()}
+                        >
+                          Send recovery and finish
+                        </Button>
+                        <p id={`${inputID}-finish`} class="text-xs text-muted">
+                          {finishAdvice(run())}
+                        </p>
+                      </div>
                     </Show>
                   </Show>
                 </div>
@@ -927,7 +1025,7 @@ export function AlertDeliveryRehearsal(props: {
                   <div class="space-y-1 text-sm text-base-content">
                     <p>
                       <span class="text-muted">Alert delivery: </span>
-                      {outcomeSummary(run(), 'firing')}
+                      {summary().firing.text}
                     </p>
                     <Show
                       when={
@@ -939,7 +1037,7 @@ export function AlertDeliveryRehearsal(props: {
                     >
                       <p data-testid="rehearsal-recovery-summary">
                         <span class="text-muted">Recovery delivery: </span>
-                        {outcomeSummary(run(), 'recovery')}
+                        {summary().recovery.text}
                       </p>
                     </Show>
                   </div>
@@ -954,10 +1052,12 @@ export function AlertDeliveryRehearsal(props: {
                     </div>
                     <ul class="divide-y divide-border" aria-label="Destination delivery results">
                       <For each={run().destinations}>
-                        {(destination) => (
+                        {(destination, index) => (
                           <DestinationResult
                             destination={destination}
+                            previous={run().destinations[index() - 1]}
                             policy={run().policy}
+                            summarized={(phase, status) => summary()[phase].shared.has(status)}
                             id={`${inputID}-${encodeURIComponent(destination.id)}`}
                             resolved={resolveRehearsalDestination(destination, {
                               destinationsAvailable: props.destinationsAvailable,
@@ -972,36 +1072,6 @@ export function AlertDeliveryRehearsal(props: {
                     </ul>
                   </div>
                 </Show>
-                <div class="space-y-1 text-xs leading-relaxed text-muted">
-                  <p>
-                    A passed delivery means the destination accepted it. Confirm receipt in your
-                    inbox or service.
-                  </p>
-                  <Show
-                    when={!run().recoveredAt}
-                    fallback={
-                      <p>
-                        <Show
-                          when={formatRehearsalTimestamp(run().recoveredAt)}
-                          fallback="Recovery requested. Pending deliveries continue under your saved policies."
-                        >
-                          {(formatted) => (
-                            <>
-                              Recovery requested{' '}
-                              <time dateTime={run().recoveredAt}>{formatted()}</time>. Pending
-                              deliveries continue under your saved policies.
-                            </>
-                          )}
-                        </Show>
-                      </p>
-                    }
-                  >
-                    <p>
-                      Finishing cancels pending alert sends. Only destinations that accepted the
-                      alert can receive recovery.
-                    </p>
-                  </Show>
-                </div>
               </div>
             )}
           </Show>

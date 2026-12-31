@@ -576,9 +576,13 @@ stays beside the destination until you dismiss it or test again.
 - **Test sent, delivery paused** means only tests can go out. Select **Turn on
   delivery** at the top of the page or ask an administrator. The warning
   clears when delivery resumes.
-- **Test failed** shows what to check. **Not retried** marks a cause you need
-  to fix first. Open **Technical details** to copy the server response. If
-  Pulse cannot identify the cause, it shows the error directly.
+- **Test failed** shows what to check. Open **Technical details** to copy
+  the server response. There, **Not retried** marks a cause you need to fix
+  first. If Pulse cannot identify the cause, it shows the error directly.
+  For **Name lookup failed**, check the hostname and DNS from Pulse.
+  For **Connection refused**, check the service and port. If Pulse got
+  **No complete reply**, look for the message before testing again.
+  For **Delivery unconfirmed**, check your inbox first.
 
 Editing a setting clears a successful result. A failure stays visible with
 **Settings changed since this test. Send another test to verify.** Select
@@ -589,33 +593,32 @@ saved routing, retries and recovery.
 
 ### Rehearse the saved delivery path
 
-In **Alerts → Notifications**, expand **Delivery rehearsal**. Save or discard
-settings edits first: the rehearsal uses saved email, webhook and Apprise
-destinations, never an unsaved destination draft.
+In **Alerts → Notifications**, save or discard your edits, then expand
+**Rehearse alert delivery**. Pulse uses your saved email, webhook and
+Apprise settings.
 
 1. Choose a severity and optional comma-separated routing tags, then select
    **Send rehearsal alert**. The message is clearly labelled as a rehearsal.
-2. Check **Notification admission** and each destination.
+2. Check each destination under **Delivery results**.
 
    - **Passed** means the destination accepted the alert.
    - **Failed** means Pulse stopped without confirmation. Read the cause
      next to the destination. A refused retry can follow a lost reply.
      Check for the message before trying again.
    - **Not retried** means a permanent error stopped delivery on the first attempt.
-   - **Suppressed** means a rule blocked delivery. **Pending** and **Deferred**
-     include grouping, quiet hours and retries. **Unavailable** means the
-     result is unknown.
+   - **Suppressed** means a rule blocked delivery or the rehearsal ended
+     before a retry. Open **Delivery details** for the cause.
+   - **Pending** and **Deferred** include grouping, quiet hours and retries.
+     **Unavailable** means the result is unknown.
 
    When Pulse can read your settings, it marks destinations that are
    **Disabled** or **Removed**. Use **Open settings** to fix a destination
    that still exists.
 
-3. Confirm receipt in the intended inbox or service. When ready, select
-   **Send recovery and finish rehearsal**. This cancels pending firing messages
-   and sends recovery only to destinations with a successful firing receipt for
-   that rehearsal occurrence, subject to the saved recovery policy. Once
-   recovery is requested or started, the rehearsal report adds a **Recovery
-   delivery** summary line.
+3. Check your inbox or service, then select **Send recovery and finish**.
+   Pulse cancels pending alerts. Only destinations that accepted this alert
+   can receive a recovery, subject to your recovery settings. The report
+   adds a **Recovery delivery** summary line.
 
 Rehearsals use the ordinary routing, grouping, persistent queue, transports,
 retry budgets and recovery receipts. They create no infrastructure incident and

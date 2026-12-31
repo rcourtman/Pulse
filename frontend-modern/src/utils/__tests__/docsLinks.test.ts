@@ -180,6 +180,15 @@ describe('docsLinks', () => {
         expect(shipped).toContain(
           "Delivery failures return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.",
         );
+        for (const heading of [
+          'Send Test Notification',
+          'Email, Apprise, and Webhooks',
+          'Delivery Rehearsals',
+        ]) {
+          const section = shipped.split(`### ${heading}\n`)[1]?.split('\n### ')[0];
+          expect(section).toContain('`connectionIssue`');
+        }
+        expect(shipped).toContain('Stops pending alerts and sends recovery only');
         // An agent must be able to tell "DNS is slow" from "not registered".
         expect(shipped.replace(/\s+/g, ' ')).toContain(
           'do not resolve within 10 seconds, the answer is HTTP `503` and nothing changes',

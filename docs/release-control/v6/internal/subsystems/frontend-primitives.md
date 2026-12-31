@@ -12608,6 +12608,11 @@ A test has one persistent status or alert beside its button. A second
 announcement in the notification popup would cover the next control on a
 phone and could outlast a corrected test. The heading alone confirms a
 successful webhook or Apprise test. Email adds a prompt to check the inbox.
+Keep Dismiss beside the outcome at phone widths. The error banner and
+rehearsal use `getAlertDeliveryLogDiagnosis` for the same cause and next
+step as the activity row. The banner keeps the response in Technical
+details along with the retry policy. Count shared retries once in the
+rehearsal and preserve each explanation in Delivery details.
 Keep the corrective action on a paused or failed test and let people expand
 any technical detail. Restore focus after the busy state and on Dismiss.
 A late response must leave another focused control or a different scroll

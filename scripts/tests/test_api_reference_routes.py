@@ -510,7 +510,11 @@ class APIReferenceRoutesTest(unittest.TestCase):
             "h.refuseAppriseCLI(w, r, config, manager)",
             'const maskedWebhookSecret = "***REDACTED***"',
             "!notifications.WebhookURLKeepsOrigin(saved.URL, incoming.URL)",
-            '"failureClass": string(notifications.ClassifyNotificationFailureError(err))',
+            "failureClass := notifications.ClassifyNotificationFailureError(err)",
+            '"failureClass": string(failureClass)',
+            'resp["connectionIssue"] = issue',
+            'result["failureClass"] = string(failureClass)',
+            'result["connectionIssue"] = issue',
             'result["failureClass"] = string(notifications.ClassFromHTTPStatus(status))',
         ):
             self.assertIn(token, notif_src)
@@ -536,7 +540,10 @@ class APIReferenceRoutesTest(unittest.TestCase):
             "Masks stored `headers`, `customFields`, and `signingSecret` values as `***REDACTED***` in list, create, and update responses.",
             "Sending `***REDACTED***` keeps a saved header, custom field, or signing secret value. Keeping saved `headers` or `customFields` requires the webhook URL to keep the same HTTP origin (`400` otherwise). `signingSecret` only signs the payload and never leaves the server.",
             "Delivery failures return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.",
+            "For a connection problem, the test may also return `connectionIssue` with `failureClass` set to `connectivity`.",
             "Delivery errors and non-2xx webhook responses return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.",
+            "Webhook tests use the same optional `connectionIssue` as a saved destination test.",
+            "A failed attempt can include `connectionIssue` even after a retry is cancelled.",
         ):
             self.assertIn(phrase, prose)
         self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)

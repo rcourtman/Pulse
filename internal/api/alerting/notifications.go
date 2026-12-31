@@ -964,6 +964,12 @@ func (h *NotificationHandlers) DeleteWebhook(w http.ResponseWriter, r *http.Requ
 // classifyNotificationError maps raw Go errors to user-friendly summaries.
 // Returns a user-facing message and the original error string as detail.
 func classifyNotificationError(err error) (summary, detail string) {
+	// A missing verdict after SMTP DATA is not a rejection. The mailbox
+	// may already have the message, even when the transport timed out.
+	var unconfirmed *notifications.EmailAcceptanceUnconfirmedError
+	if errors.As(err, &unconfirmed) {
+		return "Delivery unconfirmed. Check your inbox before testing again.", err.Error()
+	}
 	raw := err.Error()
 	detail = raw
 	lower := strings.ToLower(raw)
@@ -995,9 +1001,13 @@ func classifyNotificationError(err error) (summary, detail string) {
 // writeTestNotificationError writes a JSON error response for test notification failures.
 func writeTestNotificationError(w http.ResponseWriter, err error, statusCode int) {
 	summary, detail := classifyNotificationError(err)
+	failureClass := notifications.ClassifyNotificationFailureError(err)
 	resp := map[string]string{
 		"error":        summary,
-		"failureClass": string(notifications.ClassifyNotificationFailureError(err)),
+		"failureClass": string(failureClass),
+	}
+	if issue := failureClass.ConnectionIssue(err); issue != "" {
+		resp["connectionIssue"] = issue
 	}
 	if detail != "" {
 		resp["detail"] = detail
@@ -1306,6 +1316,9 @@ func (h *NotificationHandlers) TestWebhook(w http.ResponseWriter, r *http.Reques
 		}
 		result["error"] = summary
 		result["failureClass"] = string(failureClass)
+		if issue := failureClass.ConnectionIssue(err); issue != "" {
+			result["connectionIssue"] = issue
+		}
 		if detail != "" {
 			result["detail"] = detail
 		}

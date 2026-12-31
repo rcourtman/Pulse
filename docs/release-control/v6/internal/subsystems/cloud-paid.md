@@ -4721,6 +4721,8 @@ errors so alert destination test banners read the server's authoritative
 notification failure class. Commercial entitlement checks, upgrade links, and
 billing flows are unchanged. Verified by `apiClient.error.test.ts`.
 
+The client accepts `connectionIssue` only for `failureClass` equal to `connectivity` and only for `dns`, `refused`, `timeout` or `interrupted`. An unknown value is discarded independently of `code`, `feature`, `requiredScope` and `upgrade_url`. No connection diagnosis can authorize access or select an upgrade.
+
 ### Catch-all trusted proxy ranges are ignored (24 December 2026)
 
 The control plane drops a trusted proxy range that covers every address, such as

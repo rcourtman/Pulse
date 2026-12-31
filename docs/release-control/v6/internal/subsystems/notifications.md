@@ -3020,6 +3020,15 @@ guessing. Verified by `TestWriteTestNotificationError` and
 `TestTestWebhookReturnsAuthoritativeFailureClass` in
 `internal/api/alerting/notifications_test.go`.
 
+The test endpoints and queue use `NotificationFailureClass.ConnectionIssue`
+to distinguish name lookup, refusal, timeout and an interrupted response
+before redaction. A rehearsal reads the same issue from the failed attempt
+even after recovery cancels a pending retry. Never infer a delivery from a
+lost reply. A manual email test that loses the completed-message verdict
+retains the unknown class. Ask the user to check their inbox before
+testing again and leave the original error in the details.
+See `TestRehearsalKeepsTheInterruptedReplyAfterRecovery`.
+
 ### Isolating a rejected message in a group
 
 When a receiver refuses a group of alerts, Pulse can send the healthy members

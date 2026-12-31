@@ -94,7 +94,7 @@ describe('AlertDestinationTestResultBanner', () => {
     expect(screen.queryByText(ALERT_DESTINATION_TEST_PASSED_LABEL)).toBeNull();
   });
 
-  it('renders classified failure guidance, Not retried badge, stale edit note, and technical details', () => {
+  it('keeps the cause and action visible and the retry policy with the server response', () => {
     render(() => (
       <AlertDestinationTestResultBanner
         destinationType="email"
@@ -113,7 +113,7 @@ describe('AlertDestinationTestResultBanner', () => {
     expect(banner.getAttribute('data-test-status')).toBe('error');
     expect(screen.getByText(ALERT_DESTINATION_TEST_FAILED_LABEL)).toBeTruthy();
     expect(screen.getByText('Authentication failure')).toBeTruthy();
-    expect(screen.getByText('Not retried')).toBeTruthy();
+    expect(screen.getByText('Not retried')).not.toBeVisible();
     expect(screen.getByText(/Check the login, token and permissions/)).toBeTruthy();
     expect(screen.getByText(ALERT_DESTINATION_TEST_STALE_NOTE)).toBeTruthy();
     expect(screen.getByText(ALERT_DESTINATION_TEST_DETAILS_LABEL)).toBeTruthy();
@@ -121,6 +121,8 @@ describe('AlertDestinationTestResultBanner', () => {
     expect(detail.open).toBe(false);
     expect(detail).toHaveTextContent('535 5.7.8 Error: authentication failed');
     expect(detail).toHaveTextContent('Authentication failed: check username and password');
+    detail.open = true;
+    expect(screen.getByText('Not retried')).toBeVisible();
   });
 
   it('gives a refused email one mail-specific action and keeps the SMTP error in details', () => {
@@ -142,6 +144,27 @@ describe('AlertDestinationTestResultBanner', () => {
     expect(banner).not.toHaveTextContent(/URL|HTTP|template/);
     expect(banner.querySelector('details pre')).toHaveTextContent('SMTP 552');
     expect(banner.querySelectorAll('p')).toHaveLength(1);
+  });
+
+  it('gives one concrete check when the mail service refused the connection', () => {
+    render(() => (
+      <AlertDestinationTestResultBanner
+        destinationType="email"
+        result={{
+          status: 'error',
+          message: 'Cannot connect.',
+          failureClass: 'connectivity',
+          connectionIssue: 'refused',
+        }}
+      />
+    ));
+    expect(screen.getByText('Connection refused')).toBeVisible();
+    expect(
+      screen.getByText('Check that the service is running on the configured port.'),
+    ).toBeVisible();
+    expect(screen.queryByText(/look for the message/i)).toBeNull();
+    expect(screen.queryByText('Connectivity failure')).toBeNull();
+    expect(screen.getByText('Cannot connect.')).not.toBeVisible();
   });
 
   it('omits Not retried for retryable failure classes and omits guidance for unclassified failures', () => {

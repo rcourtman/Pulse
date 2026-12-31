@@ -86,6 +86,21 @@ describe('apiClient structured error extraction', () => {
     });
   });
 
+  it('ignores invalid or unrelated connection diagnostics', async () => {
+    for (const row of [
+      { failureClass: 'connectivity', connectionIssue: ['dns'] },
+      { failureClass: 'connectivity', connectionIssue: 'receiver text' },
+      { failureClass: 'authentication', connectionIssue: 'refused' },
+      { connectionIssue: 'timeout' },
+    ]) {
+      const error = await apiErrorFromResponse(
+        new Response(JSON.stringify({ error: 'Failed', ...row }), { status: 400 }),
+        'Fallback message',
+      );
+      expect(error).not.toHaveProperty('connectionIssue');
+    }
+  });
+
   it('preserves authoritative failureClass and detail from notification test error responses', async () => {
     const error = await apiErrorFromResponse(
       new Response(
@@ -94,6 +109,7 @@ describe('apiClient structured error extraction', () => {
             'The server closed the connection unexpectedly: check if TLS/StartTLS settings are correct',
           detail: 'read smtp response: EOF',
           failureClass: 'connectivity',
+          connectionIssue: 'interrupted',
         }),
         {
           status: 400,
@@ -108,6 +124,7 @@ describe('apiClient structured error extraction', () => {
         'The server closed the connection unexpectedly: check if TLS/StartTLS settings are correct',
       detail: 'read smtp response: EOF',
       failureClass: 'connectivity',
+      connectionIssue: 'interrupted',
       status: 400,
     });
   });

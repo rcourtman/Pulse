@@ -1814,6 +1814,9 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "**Not retried** means a permanent error stopped delivery on the first attempt.",
             "When Pulse can read your settings, it marks destinations that are **Disabled** or **Removed**.",
             "Use **Open settings** to fix a destination that still exists.",
+            "Check each destination under **Delivery results**.",
+            "then select **Send recovery and finish**.",
+            "Only destinations that accepted this alert can receive a recovery",
             "adds a **Recovery delivery** summary line",
             "collapsed **Rehearse alert delivery** header shows the failure count",
             "Expand **Delivery details** for `Attempts`, `Next eligible check`, redacted transport diagnostics, failure categories, and recovery guidance.",
@@ -1831,7 +1834,8 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
                 "Open settings",
                 "Recovery delivery:",
                 "Last rehearsal:",
-                "getAlertDeliveryLogFailureClassGuidance",
+                "getAlertDeliveryLogDiagnosis",
+                "diagnosis().label",
                 "isUnretriedDeliveryFailure(outcome)",
             ),
             "frontend-modern/src/features/alerts/AlertEscalationSection.tsx": (
@@ -1879,6 +1883,10 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "**Not retried** marks a cause you need to fix first.",
             "Open **Technical details** to copy the server response.",
             "If Pulse cannot identify the cause, it shows the error directly.",
+            "For **Name lookup failed**, check the hostname and DNS from Pulse.",
+            "For **Connection refused**, check the service and port.",
+            "**No complete reply**, look for the message before testing again.",
+            "For **Delivery unconfirmed**, check your inbox first.",
             "**Settings changed since this test. Send another test to verify.**",
             "**Dismiss** to close it.",
         ):
@@ -1902,8 +1910,9 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             ),
             "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx": (
                 "Not retried",
-                "getAlertDeliveryLogFailureClassLabel",
-                "getAlertDeliveryLogNextStep(cls(), props.destinationType)",
+                "getAlertDeliveryLogDiagnosis",
+                "props.guidance ?? diagnosis().step",
+                "connectionIssue: props.result.connectionIssue",
                 "getAlertDestinationTestPausedGuidance",
                 "sessionCanWriteAlertPolicy()",
                 "isDeliveryFailureClassNotRetried",
@@ -1916,6 +1925,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
                 "ClassifyNotificationFailureError",
                 "ClassFromHTTPStatus",
                 '"failureClass"',
+                '"connectionIssue"',
             ),
         }
         for rel_path, markers in runtime_checks.items():
