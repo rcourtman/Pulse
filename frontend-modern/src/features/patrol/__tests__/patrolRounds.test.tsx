@@ -1134,7 +1134,7 @@ describe('more Patrol can do', () => {
     await show(more(true, 1));
     const panel = within(screen.getByTestId('patrol-more'));
     expect(panel.getAllByRole('listitem')).toHaveLength(3);
-    expect(panel.getByRole('link', { name: 'Choose what' })).toHaveAttribute(
+    expect(panel.getByRole('link', { name: 'Schedule updates' })).toHaveAttribute(
       'href',
       '/patrol/protection',
     );
@@ -1142,6 +1142,28 @@ describe('more Patrol can do', () => {
     expect(screen.queryByText(/recent backup/)).toBeNull();
     fireEvent.click(panel.getByRole('button', { name: 'Help: Install updates for you' }));
     expect(await screen.findByText(/recent backup/)).toBeInTheDocument();
+  });
+
+  it('makes AI visibly optional and keeps the connection choices in help', async () => {
+    await show(more(true));
+    const panel = within(screen.getByTestId('patrol-more'));
+    expect(panel.getByText('AI explanations (optional)')).toBeVisible();
+    expect(panel.getByRole('button', { name: 'Connect AI' })).toBeVisible();
+    expect(screen.queryByText(/ChatGPT/)).toBeNull();
+    fireEvent.click(panel.getByRole('button', { name: 'Help: AI explanations (optional)' }));
+    const help = await screen.findByRole('dialog', { name: 'AI explanations (optional)' });
+    expect(help).toHaveTextContent(
+      /API key.*model on your own hardware.*ChatGPT plan if available/,
+    );
+  });
+
+  it('keeps updates and alert review available without a connection offer', async () => {
+    await show(more(false, 2));
+    const panel = within(screen.getByTestId('patrol-more'));
+    expect(panel.queryByRole('button', { name: 'Connect AI' })).toBeNull();
+    expect(panel.getByRole('link', { name: 'Schedule updates' })).toBeVisible();
+    expect(panel.getByText('Look into 2 active alerts')).toBeVisible();
+    expect(panel.getByRole('button', { name: 'Review alerts with Patrol' })).toBeVisible();
   });
 
   it('offers nothing to someone who may not hand Patrol anything', async () => {

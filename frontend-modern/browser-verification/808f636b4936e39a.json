@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "1f3301270ed5612e0cdba5ae7b76f8198b1ccae8",
+  "verified_at": "2026-12-31T01:13:36Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolIntroduction.tsx",
+    "frontend-modern/src/features/patrol/PatrolMorePanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolIntroduction.tsx": "0db8b1c65ad0367e9aae482327552164f08187cd180c11c2afe3f6db9106f9d6",
+    "frontend-modern/src/features/patrol/PatrolMorePanel.tsx": "005ffdb01a62aa50322141b216462220755d96c6e2e91894a67bd0336b73fe2d"
+  },
+  "routes": [
+    "/standalone/machines",
+    "/patrol",
+    "/patrol/protection",
+    "/patrol#connect-ai",
+    "/patrol?attention=alert-db",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Synthetic Vite sessions in Chromium at 1366x850 and 900x900 in light mode and 393x852 with dark mode and touch. Inspected screenshots, accessibility trees, focus and request logs.",
+    "Discovery with Patrol absent. First completed round with and without Summary, everyday checks without AI, one visible instruction link where permitted, dismissal and return.",
+    "First round pending, empty inventory, checks off, incomplete checks, a failed read retaining the last known status, and recovery. Limited and read-only sessions.",
+    "No model, configured model, incompatible model, direct setup and registries with and without ChatGPT sign-in. One or two alerts, plus a configured session with none.",
+    "New and existing update schedules, recent backup help, restart warning and stop on failure. No credentials, saves or provider calls.",
+    "AI help says a ChatGPT plan is an option if available. The plan card appears only when setup offers sign-in. API key and local model options remain available in both configurations."
+  ],
+  "interactions": [
+    "Dismissed the Machines offer with Not now and reloaded. Opened an affected system on Overview without Summary, then verified the Summary link where available.",
+    "Used keyboard, mouse and touch. Opened Your instructions with its tab focused, opened and canceled the editor, went back, chose Got it and reloaded.",
+    "Opened both help dialogs and checked focus return on close. Followed Schedule updates to Your instructions, opened new and existing schedule editors and canceled.",
+    "Compared the help and setup with and without ChatGPT in the provider list. Checked the local model and disabled submission. Selected the plan only where offered, then returned without signing in.",
+    "Reproduced the existing shell focus behavior after Connect AI. The next Tab reaches navigation or the footer. Both help dialogs return focus to their triggers.",
+    "Opened alert review, inspected the related disk issue and next step, and returned to Patrol. Verified that setup and review offers were absent when inapplicable."
+  ]
+}

@@ -1,5 +1,5 @@
 import { Route, Router } from '@solidjs/router';
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PatrolIntroduction } from '../PatrolIntroduction';
 
@@ -35,15 +35,31 @@ describe('PatrolIntroduction', () => {
   it('says what Patrol does and offers a first instruction', () => {
     open();
     const panel = screen.getByRole('region', { name: 'Meet Patrol' });
-    expect(panel).toHaveTextContent('Its everyday checks use no AI and change nothing.');
+    expect(panel).toHaveTextContent(
+      "Patrol's everyday checks look for problems without AI and change nothing.",
+    );
     expect(screen.getByRole('link', { name: 'Give Patrol an instruction' })).toHaveAttribute(
       'href',
       '/patrol/protection',
     );
   });
 
+  it('stays dismissed when the user returns to Patrol', () => {
+    const view = open();
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    expect(screen.queryByRole('region', { name: 'Meet Patrol' })).toBeNull();
+    view.unmount();
+    open();
+    expect(screen.queryByRole('region', { name: 'Meet Patrol' })).toBeNull();
+  });
+
   it('waits until Patrol has looked at something', () => {
-    for (const rounds of [null, { ...looked, completed_at: undefined }, { ...looked, total: 0 }]) {
+    for (const rounds of [
+      null,
+      { ...looked, completed_at: undefined },
+      { ...looked, total: 0 },
+      { ...looked, enabled: false },
+    ]) {
       mocks.rounds = rounds;
       open();
       expect(screen.queryByRole('region')).toBeNull();
