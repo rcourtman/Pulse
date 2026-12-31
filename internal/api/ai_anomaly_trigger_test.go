@@ -197,7 +197,7 @@ func TestCheckBaselineAnomalies_TriggersScopedPatrolOnceAndReTriggersAfterClear(
 	}
 
 	// Verify Patrol's canonical scope resolver maps the SourceID-triggered scope to the container.
-	ps := ai.NewPatrolService(nil, nil)
+	ps := ai.NewPatrolService(nil, snapshotStateProvider{state: state.GetSnapshot()})
 	ps.SetReadState(rs)
 	_, resolution := ps.ResolvePatrolScope(firstScope)
 	if len(resolution.UnmatchedResourceIDs) != 0 {
