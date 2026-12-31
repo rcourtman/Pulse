@@ -568,15 +568,27 @@ func firingPause(active *Alert, now time.Time) (time.Time, bool) {
 	return *until, true
 }
 
+func (m *Manager) closeFiringWaitNoLock(key string) {
+	if wait, ok := m.firingWaits[key]; ok {
+		delete(m.firingWaits, key)
+		close(wait.changed)
+	}
+}
+
+func (m *Manager) closeAllFiringWaitsNoLock() {
+	for _, wait := range m.firingWaits {
+		close(wait.changed)
+	}
+	m.firingWaits = nil
+}
+
 // A pause and the first reading after restart can both end early.
 // Every destination shares the same signal for this occurrence.
 func (m *Manager) waitForFiringNoLock(active *Alert, until time.Time, paused bool) NotificationHold {
 	key := canonicalTrackingKeyForAlert(active)
 	wait, ok := m.firingWaits[key]
 	if !ok || !wait.start.Equal(active.StartTime) || wait.paused != paused || !wait.until.Equal(until) {
-		if ok && wait.start.Equal(active.StartTime) {
-			close(wait.changed)
-		}
+		m.closeFiringWaitNoLock(key)
 		if m.firingWaits == nil {
 			m.firingWaits = make(map[string]firingWait)
 		}
@@ -597,19 +609,16 @@ func (m *Manager) recheckFiringWaitNoLock(active *Alert) {
 	if !ok {
 		return
 	}
-	if !wait.start.Equal(active.StartTime) {
-		delete(m.firingWaits, key)
-		return
-	}
-	if wait.paused {
-		if until, paused := firingPause(active, m.policyNow()); paused && until.Equal(wait.until) {
+	if wait.start.Equal(active.StartTime) {
+		if wait.paused {
+			if until, paused := firingPause(active, m.policyNow()); paused && until.Equal(wait.until) {
+				return
+			}
+		} else if active.LastSeen.Before(m.unifiedIncidentTrackingSince) {
 			return
 		}
-	} else if active.LastSeen.Before(m.unifiedIncidentTrackingSince) {
-		return
 	}
-	delete(m.firingWaits, key)
-	close(wait.changed)
+	m.closeFiringWaitNoLock(key)
 }
 
 // HoldNotification reports whether a queued message about an alert has to wait
@@ -656,7 +665,7 @@ func (m *Manager) HoldNotification(alert *Alert, resolved bool) NotificationHold
 			if now.Before(until) {
 				return m.waitForFiringNoLock(active, until, false)
 			}
-			delete(m.firingWaits, canonicalTrackingKeyForAlert(active))
+			m.closeFiringWaitNoLock(canonicalTrackingKeyForAlert(active))
 		}
 		return NotificationHold{Held: active.NotificationHeld && NormalizeAlertLevel(active.Level) == AlertLevelCritical && NormalizeAlertLevel(alert.Level) != AlertLevelCritical}
 	}

@@ -725,7 +725,7 @@ func (m *Manager) ClearActiveAlerts() {
 	m.resetActiveRecoveryState()
 	clear(m.activeAlerts)
 	m.restoredBackupNotifications = nil
-	m.firingWaits = nil
+	m.closeAllFiringWaitsNoLock()
 	clear(m.activeAlertAlias)
 	if m.core != nil {
 		m.core.Reset()
