@@ -112,6 +112,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 	}()
 	enabled := m.config.Enabled
 	eligibleConditions := make(map[string]struct{}, len(candidates))
+	var pendingMetaByKey map[string]unifiedIncidentPendingMeta
 	if enabled {
 		for _, c := range candidates {
 			observedConditions[c.storageKey] = struct{}{}
@@ -138,6 +139,17 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 			}
 			eligibleConditions[c.storageKey] = struct{}{}
 			desired[c.storageKey] = c.alert
+			if alertMetadataInt(c.alert, "confirmationsRequired") > 1 {
+				if pendingMetaByKey == nil {
+					pendingMetaByKey = make(map[string]unifiedIncidentPendingMeta)
+				}
+				typeKey, _ := unifiedIncidentPolicyTypeKey(c.resource)
+				pendingMetaByKey[c.storageKey] = unifiedIncidentPendingMeta{
+					resourceID:     c.resource.ID,
+					typeKey:        typeKey,
+					isAvailability: c.incident.Provider == string(unifiedresources.SourceAvailability),
+				}
+			}
 		}
 	}
 	clearIncident := func(storageKey string) {
@@ -195,8 +207,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 
 	for storageKey, alert := range desired {
 		if existing, exists := m.getActiveAlertNoLock(storageKey); exists && existing != nil {
-			delete(m.unifiedIncidentConfirmations, storageKey)
-			delete(m.unifiedIncidentFirstSeen, storageKey)
+			m.clearUnifiedIncidentPendingNoLock(storageKey)
 			delete(m.unifiedIncidentRecoveries, storageKey)
 			continue
 		}
@@ -207,6 +218,12 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 		if _, ok := m.unifiedIncidentFirstSeen[storageKey]; !ok {
 			m.unifiedIncidentFirstSeen[storageKey] = alert.StartTime
 		}
+		if meta, ok := pendingMetaByKey[storageKey]; ok {
+			if m.unifiedIncidentPendingMeta == nil {
+				m.unifiedIncidentPendingMeta = make(map[string]unifiedIncidentPendingMeta)
+			}
+			m.unifiedIncidentPendingMeta[storageKey] = meta
+		}
 		m.unifiedIncidentConfirmations[storageKey]++
 		if m.unifiedIncidentConfirmations[storageKey] < required {
 			delete(desired, storageKey)
@@ -215,15 +232,13 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 		if firstSeen := m.unifiedIncidentFirstSeen[storageKey]; !firstSeen.IsZero() {
 			alert.StartTime = firstSeen
 		}
-		delete(m.unifiedIncidentConfirmations, storageKey)
-		delete(m.unifiedIncidentFirstSeen, storageKey)
+		m.clearUnifiedIncidentPendingNoLock(storageKey)
 	}
 	for storageKey := range m.unifiedIncidentConfirmations {
 		if _, eligible := eligibleConditions[storageKey]; eligible {
 			continue
 		}
-		delete(m.unifiedIncidentConfirmations, storageKey)
-		delete(m.unifiedIncidentFirstSeen, storageKey)
+		m.clearUnifiedIncidentPendingNoLock(storageKey)
 	}
 
 	m.dropRepeatedPBSDatastoreErrorsNoLock(desired)
@@ -364,37 +379,42 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 	}
 }
 
+func (m *Manager) clearUnifiedIncidentPendingNoLock(storageKey string) {
+	delete(m.unifiedIncidentConfirmations, storageKey)
+	delete(m.unifiedIncidentFirstSeen, storageKey)
+	delete(m.unifiedIncidentPendingMeta, storageKey)
+}
+
+func unifiedIncidentPolicyTypeKey(resource unifiedresources.Resource) (string, bool) {
+	if alertType, hasUnifiedType := unifiedAlertResourceType(resource); hasUnifiedType {
+		return alertType, true
+	}
+	switch resource.Type {
+	case unifiedresources.ResourceTypeStorage, unifiedresources.ResourceTypePhysicalDisk, unifiedresources.ResourceTypeCeph:
+		return "storage", false
+	case unifiedresources.ResourceTypePBS:
+		return "pbs", false
+	case unifiedresources.ResourceTypeVM, unifiedresources.ResourceTypeSystemContainer:
+		return "vm", false
+	case unifiedresources.ResourceTypeAgent:
+		return "agent", false
+	case unifiedresources.ResourceTypeAppContainer:
+		return "app-container", false
+	default:
+		return "", false
+	}
+}
+
 func (m *Manager) unifiedIncidentDisabledByPolicyNoLock(resource unifiedresources.Resource, incident unifiedresources.ResourceIncident, alert *Alert) bool {
 	resourceID := resource.ID
 	if override, ok := m.thresholdOverrideForResourceNoLock(resourceID); ok && override.Disabled {
 		return true
 	}
 	isAvailability := incident.Provider == string(unifiedresources.SourceAvailability)
-	alertType, hasUnifiedType := unifiedAlertResourceType(resource)
-	if !isAvailability {
-		if hasUnifiedType {
-			if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock(alertType); allDisabled {
-				return true
-			}
-		} else {
-			nativeType := ""
-			switch resource.Type {
-			case unifiedresources.ResourceTypeStorage, unifiedresources.ResourceTypePhysicalDisk, unifiedresources.ResourceTypeCeph:
-				nativeType = "storage"
-			case unifiedresources.ResourceTypePBS:
-				nativeType = "pbs"
-			case unifiedresources.ResourceTypeVM, unifiedresources.ResourceTypeSystemContainer:
-				nativeType = "vm"
-			case unifiedresources.ResourceTypeAgent:
-				nativeType = "agent"
-			case unifiedresources.ResourceTypeAppContainer:
-				nativeType = "app-container"
-			}
-			if nativeType != "" {
-				if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock(nativeType); allDisabled {
-					return true
-				}
-			}
+	typeKey, hasUnifiedType := unifiedIncidentPolicyTypeKey(resource)
+	if !isAvailability && typeKey != "" {
+		if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock(typeKey); allDisabled {
+			return true
 		}
 	}
 	if hasUnifiedType {
