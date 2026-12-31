@@ -42,6 +42,7 @@ func (m *Manager) interruptAllRunsNoLock() bool {
 	clear(m.hostNativeSensorPendingCtx)
 	clear(m.unifiedIncidentConfirmations)
 	clear(m.unifiedIncidentFirstSeen)
+	clear(m.unifiedIncidentPendingMeta)
 	clear(m.unifiedIncidentRecoveries)
 	if len(m.intentPending) == 0 {
 		return false

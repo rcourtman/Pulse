@@ -492,6 +492,31 @@ func (m *Manager) pendingPolicyDisabledNoLock(resourceID, typeKey, metric string
 	return ok && (override.Disabled || (isOffline && override.DisableConnectivity))
 }
 
+// availabilityResourceDisabledNoLock reports whether a resource's own policy
+// switches alerts off for availability checks, ignoring family-wide switches.
+func (m *Manager) availabilityResourceDisabledNoLock(resourceID, resourceType string) bool {
+	if override, ok := m.thresholdOverrideForResourceNoLock(resourceID); ok && override.Disabled {
+		return true
+	}
+	switch typeKey := alertPolicyFamilySwitchKey(resourceType); typeKey {
+	case "vm", "system-container":
+		return m.effectiveAlertPolicyNoLock(alertPolicyQuery{TypeKey: typeKey, ResourceID: resourceID}).Thresholds.Disabled
+	case "agent":
+		bareHostID, _, _ := strings.Cut(stripHostResourcePrefix(resourceID), "/")
+		linkedNodeID := m.hostAgentNodeLinks[bareHostID].nodeID
+		return m.resolveHostThresholdsNoLock(bareHostID, linkedNodeID, "", "").Disabled
+	case "app-container":
+		hostID, child, _ := dockerAlertResourcePath(&Alert{ResourceID: resourceID})
+		containerName := ""
+		if name, isNameRef := strings.CutPrefix(child, dockerNameReferencePrefix); isNameRef {
+			containerName = name
+		}
+		override, ok := m.lookupDockerContainerOverrideNoLock(hostID, containerName, resourceID)
+		return ok && override.Disabled
+	}
+	return false
+}
+
 // dropDisabledPendingRunsNoLock discards pending reducer confirmations and
 // intent grace belonging to disabled resource, metric, or offline policies so
 // toggling a switch off and back on between polls never reuses stale runs.
@@ -500,6 +525,9 @@ func (m *Manager) dropDisabledPendingRunsNoLock() bool {
 	intentChanged := false
 	for key, pending := range m.intentPending {
 		if pending.Signal == string(AlertIntentSignalAvailability) {
+			if m.availabilityResourceDisabledNoLock(pending.ResourceID, pending.ResourceType) {
+				intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
+			}
 			continue
 		}
 		isOffline := pending.Signal == string(AlertIntentSignalOffline)
@@ -515,6 +543,24 @@ func (m *Manager) dropDisabledPendingRunsNoLock() bool {
 		}
 		if disabled {
 			intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
+		}
+	}
+	for storageKey := range m.unifiedIncidentConfirmations {
+		meta, hasMeta := m.unifiedIncidentPendingMeta[storageKey]
+		resourceID := meta.resourceID
+		if resourceID == "" {
+			resourceID, _, _ = strings.Cut(storageKey, canonicalStateSeparator)
+		}
+		disabled := false
+		if hasMeta && meta.isAvailability {
+			disabled = m.availabilityResourceDisabledNoLock(resourceID, meta.typeKey)
+		} else if meta.typeKey == "app-container" && m.dockerContainerResourceMutedNoLock(resourceID) {
+			disabled = true
+		} else {
+			disabled = m.pendingPolicyDisabledNoLock(resourceID, meta.typeKey, "", false)
+		}
+		if disabled {
+			m.clearUnifiedIncidentPendingNoLock(storageKey)
 		}
 	}
 	if m.core == nil {
@@ -665,10 +711,26 @@ func isDockerServiceAlert(alert *Alert) bool {
 
 func alertPrimaryResourceType(alert *Alert) string {
 	keys := CanonicalResourceTypeKeys(alertMetadataString(alert, "resourceType"))
-	if len(keys) == 0 {
-		return ""
+	primary := ""
+	if len(keys) > 0 {
+		primary = keys[0]
 	}
-	return keys[0]
+	if isUnifiedModernPlatformAlertType(primary) || alert == nil {
+		return primary
+	}
+	switch strings.ToLower(alertMetadataString(alert, "incidentProvider")) {
+	case string(ConnectionTypeTrueNAS):
+		return "truenas-system"
+	case string(ConnectionTypeVMware):
+		return "vmware-host"
+	}
+	switch platformAlertOwner(alert).Platform {
+	case ConnectionTypeTrueNAS:
+		return "truenas-system"
+	case ConnectionTypeVMware:
+		return "vmware-host"
+	}
+	return primary
 }
 
 func isConnectivityAlert(alert *Alert) bool {
@@ -832,10 +894,7 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 
 		resourceTypeMeta := alertconfig.CanonicalAlertResourceType(alertMetadataString(alert, "resourceType"))
 		resourceTypeKeys := CanonicalResourceTypeKeys(resourceTypeMeta)
-		primaryResourceType := ""
-		if len(resourceTypeKeys) > 0 {
-			primaryResourceType = resourceTypeKeys[0]
-		}
+		primaryResourceType := alertPrimaryResourceType(alert)
 
 		if connectionType, ok := connectionTypeFromAlert(alert); ok {
 			if m.connectionDegradedPolicyDisabledNoLock(resourceID, metadataStringValue(alert.Metadata, "policyResourceID"), connectionType) {
@@ -845,9 +904,9 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 		}
 
 		if availabilityCheckOfAlert(alert) != "" {
-			override, ok := m.thresholdOverrideForResourceNoLock(resourceID)
-			if (ok && override.Disabled) ||
-				(slices.Contains(resourceTypeKeys, "guest") && m.resolveGuestAlertThresholdsNoLock(alert, resourceID).Disabled) {
+			if m.availabilityResourceDisabledNoLock(resourceID, resourceTypeMeta) ||
+				(slices.Contains(resourceTypeKeys, "guest") && m.resolveGuestAlertThresholdsNoLock(alert, resourceID).Disabled) ||
+				(slices.Contains(resourceTypeKeys, "agent") && m.resolveHostAlertThresholdsNoLock(alert, resourceID).Disabled) {
 				resolve(storageKey)
 			}
 			continue

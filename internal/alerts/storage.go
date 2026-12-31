@@ -348,6 +348,7 @@ func (m *Manager) clearStorageAliasAlerts(storage models.Storage) {
 		}
 		m.clearAlert(canonicalMetricStateID(resourceID, "usage"))
 		m.clearAlert(canonicalConnectivityStateID(resourceID))
+		m.forgetMetricsAndConnectivity(resourceID, []string{"usage"}, "storage alias cleared")
 	}
 }
 
@@ -602,7 +603,7 @@ func (m *Manager) checkStorageOffline(storage models.Storage) {
 	}
 	_, _ = m.evaluateCanonicalLifecycleAlert(canonicalLifecycleAlertParams{
 		Spec:         spec,
-		Evidence:     alertspecs.AlertEvidence{ObservedAt: time.Now(), Connectivity: &alertspecs.ConnectivityEvidence{Signal: "status", Connected: false}},
+		Evidence:     alertspecs.AlertEvidence{ObservedAt: m.policyNow(), Connectivity: &alertspecs.ConnectivityEvidence{Signal: "status", Connected: false}},
 		AlertID:      alertID,
 		AlertType:    "offline",
 		ResourceID:   storage.ID,

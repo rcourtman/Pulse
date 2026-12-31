@@ -706,8 +706,10 @@ func (m *Manager) removeActiveAlertNoLock(alertID string) {
 	}
 	if exists {
 		delete(m.activeAlerts, key)
+		delete(m.unifiedIncidentRecoveries, key)
 		if currentAlert != nil {
 			trackingKey := canonicalTrackingKeyForAlert(currentAlert)
+			delete(m.unifiedIncidentRecoveries, trackingKey)
 			delete(m.restoredBackupNotifications, trackingKey)
 			m.closeFiringWaitNoLock(trackingKey)
 		}

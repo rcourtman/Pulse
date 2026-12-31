@@ -1594,26 +1594,63 @@ func (m *Manager) clearGuestMetricAlerts(guestID string, metrics ...string) int 
 	return cleared
 }
 
+func (m *Manager) forgetUnseenDiskMetricPendingNoLock(seen map[string]struct{}, match func(string) bool) bool {
+	pendingResources := make(map[string]struct{})
+	if m.core != nil {
+		m.core.CollectPendingResourceIDs(pendingResources, match)
+	}
+	diskSignal := MetricAlertIntentSignal("disk")
+	for _, pending := range m.intentPending {
+		if pending.Signal == diskSignal && match(pending.ResourceID) {
+			pendingResources[pending.ResourceID] = struct{}{}
+		}
+	}
+	if len(pendingResources) == 0 {
+		return false
+	}
+	now := m.policyNow()
+	intentChanged := false
+	for resourceID := range pendingResources {
+		if seen != nil {
+			if _, exists := seen[resourceID]; exists {
+				continue
+			}
+		}
+		if m.forgetSpecNoLock(resourceID, canonicalMetricSpecID(resourceID, "disk"), canonicalMetricStateID(resourceID, "disk"), now) {
+			intentChanged = true
+		}
+	}
+	return intentChanged
+}
+
 func (m *Manager) cleanupGuestDiskAlerts(guestID string, seen map[string]struct{}) int {
 	if guestID == "" {
 		return 0
 	}
 
 	prefix := fmt.Sprintf("%s-disk-", guestID)
+	matchesGuestDisk := func(resourceID string) bool {
+		return strings.HasPrefix(resourceID, prefix) || guestDiskAlertBelongsToGuest(resourceID, guestID)
+	}
 
 	var clears alertClearDiagnostics
+	cleared := 0
+	intentChanged := false
 	m.mu.Lock()
 	defer func() {
 		m.mu.Unlock()
+		if intentChanged && cleared == 0 {
+			m.saveActiveAlertsAsync("guest-disk-pending-cleared")
+		}
 		clears.emit()
 	}()
 
-	cleared := 0
+	intentChanged = m.forgetUnseenDiskMetricPendingNoLock(seen, matchesGuestDisk)
 	for storageKey, alert := range m.activeAlerts {
 		if alert == nil || isIndependentResourceAlert(alert) {
 			continue
 		}
-		if !strings.HasPrefix(alert.ResourceID, prefix) && !guestDiskAlertBelongsToGuest(alert.ResourceID, guestID) {
+		if !matchesGuestDisk(alert.ResourceID) {
 			continue
 		}
 		if seen != nil {
@@ -1647,12 +1684,19 @@ func (m *Manager) cleanupHostDiskAlerts(host models.Host, seen map[string]struct
 	prefix := fmt.Sprintf("%s/disk:", hostResourceID(host.ID))
 
 	var clears alertClearDiagnostics
+	intentChanged := false
 	m.mu.Lock()
 	defer func() {
 		m.mu.Unlock()
+		if intentChanged {
+			m.saveActiveAlertsAsync("host-disk-pending-cleared")
+		}
 		clears.emit()
 	}()
 
+	intentChanged = m.forgetUnseenDiskMetricPendingNoLock(seen, func(resourceID string) bool {
+		return strings.HasPrefix(resourceID, prefix)
+	})
 	for storageKey, alert := range m.activeAlerts {
 		if alert == nil || isIndependentResourceAlert(alert) || !strings.HasPrefix(alert.ResourceID, prefix) {
 			continue
