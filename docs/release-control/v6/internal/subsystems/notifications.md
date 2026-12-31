@@ -3258,6 +3258,15 @@ alerts. ntfy leaves out `View in Pulse` when there is no public URL. A PagerDuty
 in the same request and reports a failure if PagerDuty refuses it. A custom
 template is sent once. Proof: `internal/notifications/group_wording_test.go`.
 
+A **Test** carries the configured mention, as alerts and recoveries do, in both
+built-in and custom templates. Leaving it out made a working mention look broken.
+Proof: `internal/notifications/webhook_test_mention_test.go`.
+
+The Discord, Slack, Teams, Mattermost, Gotify, PagerDuty and Pushover fitters read
+and write JSON through `decodeWebhookJSONBody` and `encodeWebhookJSONBody`. All of
+these except Gotify shorten a grouped firing list with `fitGroupedAlertLines`. Add
+a JSON provider by calling these helpers, not by copying them.
+
 ### SMTP delivery keeps the saved outbound policy (27 December 2026)
 
 - `EnhancedEmailManager` connects through the policy saved with the SMTP server

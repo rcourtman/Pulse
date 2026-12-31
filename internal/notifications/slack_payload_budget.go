@@ -1,8 +1,6 @@
 package notifications
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -41,33 +39,30 @@ func slackTextSize(text string) int { return utf8.RuneCountInString(slackText(te
 // it returns the ordinary multi-line format unchanged; otherwise it keeps as
 // many whole alert lines as fit and states how many were left out.
 func slackGroupedMessage(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, slackSectionTextLimit, slackGroupedOmissionBuffer, slackTruncationMarker, "\n", slackTextSize)
+	return fitGroupedAlertLines(primary, total, others, slackSectionTextLimit, slackGroupedOmissionBuffer, slackTruncationMarker, "\n\n", "\n", "\n", slackTextSize)
 }
 
-// fitGroupedAlertLines builds a multi-line grouped firing alert summary within
-// limit Unicode code points, keeping whole alert lines and stating how many
-// were omitted when the full list exceeds limit. separator goes between lines:
-// Slack and Mattermost show a line break, Markdown needs a blank line. size measures text as the
-// service will receive it, after the template has escaped it.
-func fitGroupedAlertLines(primary string, total int, others []string, limit, omissionBuffer int, marker, separator string, size func(string) int) string {
-	head := fmt.Sprintf("%s\n\n%s:%s", primary, moreAlerts(total-1), separator)
-	full := head + strings.Join(others, separator)
+// fitGroupedAlertLines builds a grouped firing alert summary within limit
+// Unicode code points, keeping whole alert lines and stating how many were
+// omitted when the full list exceeds limit. headerSep joins the primary alert
+// to the count, colonSuffix follows the colon before the first entry, itemSep
+// joins entries, and size measures text as the service will receive it.
+func fitGroupedAlertLines(primary string, total int, others []string, limit, omissionBuffer int, marker, headerSep, colonSuffix, itemSep string, size func(string) int) string {
+	omissionHead := fmt.Sprintf("%s%s:%s", headerSep, moreAlerts(total-1), colonSuffix)
+	head := primary + omissionHead
+	full := head + strings.Join(others, itemSep)
 	if size(full) <= limit {
 		return full
 	}
 
-	omissionHead := fmt.Sprintf("\n\n%s:%s", moreAlerts(total-1), separator)
-	maxPrimary := limit - size(omissionHead) - omissionBuffer
-	if maxPrimary < 0 {
-		maxPrimary = 0
-	}
+	maxPrimary := max(limit-size(omissionHead)-omissionBuffer, 0)
 	if size(primary) > maxPrimary {
 		full := primary
 		for keep := maxPrimary; size(primary) > maxPrimary; {
 			primary, _ = truncateWebhookText(full, keep, marker)
 			keep = keep * maxPrimary / max(size(primary), maxPrimary+1)
 		}
-		head = fmt.Sprintf("%s\n\n%s:%s", primary, moreAlerts(total-1), separator)
+		head = primary + omissionHead
 	}
 
 	used := size(head) + omissionBuffer
@@ -77,20 +72,20 @@ func fitGroupedAlertLines(primary string, total int, others []string, limit, omi
 	for _, line := range others {
 		cost := size(line)
 		if shown > 0 {
-			cost += len(separator)
+			cost += len(itemSep)
 		}
 		if used+cost > limit {
 			break
 		}
 		if shown > 0 {
-			b.WriteString(separator)
+			b.WriteString(itemSep)
 		}
 		b.WriteString(line)
 		used += cost
 		shown++
 	}
 	if shown > 0 {
-		b.WriteString(separator)
+		b.WriteString(itemSep)
 	}
 	fmt.Fprintf(&b, "… and %d more not shown", len(others)-shown)
 	return b.String()
@@ -148,10 +143,8 @@ func fitGroupedResolvedEntries(verb string, total int, entries []string, limit, 
 // A JSON body that already satisfies Slack's limits, or a non-object body, is
 // returned unchanged byte for byte so valid custom templates stay intact.
 func fitSlackPayload(payload []byte) []byte {
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.UseNumber()
-	var body map[string]any
-	if err := decoder.Decode(&body); err != nil || body == nil {
+	body, ok := decodeWebhookJSONBody(payload)
+	if !ok {
 		return payload
 	}
 
@@ -214,14 +207,10 @@ func fitSlackPayload(payload []byte) []byte {
 	if !changed {
 		return payload
 	}
-
-	var buf bytes.Buffer
-	encoder := json.NewEncoder(&buf)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(body); err != nil {
-		return payload
+	if encoded, ok := encodeWebhookJSONBody(body); ok {
+		return encoded
 	}
-	return bytes.TrimRight(buf.Bytes(), "\n")
+	return payload
 }
 
 func fitSlackBlocks(blocks []any) ([]any, bool) {

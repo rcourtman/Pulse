@@ -30,7 +30,7 @@ const (
 // teamsGroupedMessage builds a grouped firing alert summary sized to leave
 // comfortable headroom inside Microsoft Teams' 28 KB webhook payload limit.
 func teamsGroupedMessage(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, teamsGroupedMessageLimit, teamsGroupedOmissionBuffer, webhookBudgetTruncationMarker, "\n\n", chatTextSize)
+	return fitGroupedAlertLines(primary, total, others, teamsGroupedMessageLimit, teamsGroupedOmissionBuffer, webhookBudgetTruncationMarker, "\n\n", "\n\n", "\n\n", chatTextSize)
 }
 
 // teamsGroupedResolvedMessage builds a grouped resolved summary for Teams
@@ -43,7 +43,7 @@ func teamsGroupedResolvedMessage(verb string, total int, entries []string) strin
 // room for the built-in Markdown table and header inside Mattermost's
 // 16,383-rune post limit.
 func mattermostGroupedMessage(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, mattermostGroupedMessageLimit, mattermostGroupedOmissionSpare, webhookBudgetTruncationMarker, "\n", chatTextSize)
+	return fitGroupedAlertLines(primary, total, others, mattermostGroupedMessageLimit, mattermostGroupedOmissionSpare, webhookBudgetTruncationMarker, "\n\n", "\n", "\n", chatTextSize)
 }
 
 // mattermostGroupedResolvedMessage builds a grouped resolved summary for
@@ -66,10 +66,8 @@ func mattermostGroupedResolvedMessage(verb string, total int, entries []string) 
 // A JSON body that already satisfies these rules, or a non-object body, is
 // returned unchanged byte for byte.
 func fitTeamsPayload(payload []byte) []byte {
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.UseNumber()
-	var body map[string]any
-	if err := decoder.Decode(&body); err != nil || body == nil {
+	body, ok := decodeWebhookJSONBody(payload)
+	if !ok {
 		return payload
 	}
 
@@ -255,10 +253,8 @@ func shrinkTeamsMessageCardToByteLimit(body map[string]any, limit int) {
 // A JSON body that already satisfies these rules, or a non-object body, is
 // returned unchanged byte for byte.
 func fitTeamsAdaptivePayload(payload []byte) []byte {
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.UseNumber()
-	var body map[string]any
-	if err := decoder.Decode(&body); err != nil || body == nil {
+	body, ok := decodeWebhookJSONBody(payload)
+	if !ok {
 		return payload
 	}
 
@@ -512,10 +508,8 @@ func shrinkWebhookBodyStringsToByteLimit(body map[string]any, fields []webhookSt
 // and with non-empty text when no attachments are present. A JSON body that
 // already qualifies, or a non-object body, is returned unchanged byte for byte.
 func fitMattermostPayload(payload []byte) []byte {
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.UseNumber()
-	var body map[string]any
-	if err := decoder.Decode(&body); err != nil || body == nil {
+	body, ok := decodeWebhookJSONBody(payload)
+	if !ok {
 		return payload
 	}
 
@@ -573,10 +567,8 @@ func fitMattermostPayload(payload []byte) []byte {
 // carries a non-empty message, or a non-object body, is returned unchanged byte
 // for byte.
 func fitGotifyPayload(payload []byte) []byte {
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.UseNumber()
-	var body map[string]any
-	if err := decoder.Decode(&body); err != nil || body == nil {
+	body, ok := decodeWebhookJSONBody(payload)
+	if !ok {
 		return payload
 	}
 
@@ -596,6 +588,16 @@ func fitGotifyPayload(payload []byte) []byte {
 		return payload
 	}
 	return encoded
+}
+
+func decodeWebhookJSONBody(payload []byte) (map[string]any, bool) {
+	decoder := json.NewDecoder(bytes.NewReader(payload))
+	decoder.UseNumber()
+	var body map[string]any
+	if err := decoder.Decode(&body); err != nil || body == nil {
+		return nil, false
+	}
+	return body, true
 }
 
 func encodeWebhookJSONBody(body map[string]any) ([]byte, bool) {
