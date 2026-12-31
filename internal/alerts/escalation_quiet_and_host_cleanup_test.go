@@ -262,7 +262,8 @@ func TestDisabledSilentHostClearsAllEvaluationAlertsAndLegacyRAIDAndK8sReset(t *
 	m := newTestManager(t)
 	cfg := m.GetConfig()
 	cfg.Enabled = true
-	cfg.TimeThresholds = map[string]int{}
+	cfg.TimeThresholds = map[string]int{"all": 0, "agent": 0, "agent-disk": 0}
+	cfg.MetricEvaluationWindows = map[string]map[string]int{"all": {"cpu": 0}}
 	m.UpdateConfig(cfg)
 
 	host := models.Host{
