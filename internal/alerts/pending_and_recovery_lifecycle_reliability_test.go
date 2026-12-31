@@ -305,10 +305,20 @@ func TestUnifiedIncidentRecoveryCountClearsOnManualClearAndConfigDisable(t *test
 		},
 		{
 			name: "UpdateConfig_disable_and_reenable_resets_recovery_counter",
-			clear: func(_ *testing.T, m *Manager, _ string) {
+			clear: func(t *testing.T, m *Manager, alertID string) {
+				t.Helper()
+				// Proxmox DisableAllStorage must NOT resolve a TrueNAS pool incident on UpdateConfig.
 				cfg := m.GetConfig()
+				cfg.DisableAllStorage = true
+				m.UpdateConfig(cfg)
+				assertAlertPresent(t, m, alertID)
+
+				// DisableAllTrueNAS MUST resolve the TrueNAS pool incident immediately on UpdateConfig.
+				cfg.DisableAllStorage = false
 				cfg.DisableAllTrueNAS = true
 				m.UpdateConfig(cfg)
+				assertAlertMissing(t, m, alertID)
+
 				cfg.DisableAllTrueNAS = false
 				m.UpdateConfig(cfg)
 			},
@@ -515,17 +525,25 @@ func TestDropDisabledPendingRunsHandlesUnifiedIncidentConfirmationsAndAvailabili
 		standaloneID := unifiedIncidentAlertID(standalone, standalone.Incidents[0])
 		agentID := unifiedIncidentAlertID(agent, agent.Incidents[0])
 
+		hasAvailabilityIntent := func(resourceID string) bool {
+			m.mu.RLock()
+			defer m.mu.RUnlock()
+			for _, pending := range m.intentPending {
+				if pending.Signal == string(AlertIntentSignalAvailability) && pending.ResourceID == resourceID {
+					return true
+				}
+			}
+			return false
+		}
+
 		// Poll 1: both enter pending availability intent grace.
 		m.SyncUnifiedResourceIncidents([]unifiedresources.Resource{standalone, agent})
 		assertAlertMissing(t, m, standaloneID)
 		assertAlertMissing(t, m, agentID)
 
-		m.mu.RLock()
-		_, standalonePending := m.intentPending[standaloneID]
-		_, agentPending := m.intentPending[agentID]
-		m.mu.RUnlock()
-		if !standalonePending || !agentPending {
-			t.Fatalf("expected both availability checks in intentPending (standalone=%v, agent=%v)", standalonePending, agentPending)
+		if !hasAvailabilityIntent(standalone.ID) || !hasAvailabilityIntent(agent.ID) {
+			t.Fatalf("expected both availability checks in intentPending (standalone=%v, agent=%v)",
+				hasAvailabilityIntent(standalone.ID), hasAvailabilityIntent(agent.ID))
 		}
 
 		// Family-wide DisableAllAgents must NOT drop availability intent.
@@ -533,12 +551,9 @@ func TestDropDisabledPendingRunsHandlesUnifiedIncidentConfirmationsAndAvailabili
 		cfg.DisableAllAgents = true
 		m.UpdateConfig(cfg)
 
-		m.mu.RLock()
-		_, standalonePending = m.intentPending[standaloneID]
-		_, agentPending = m.intentPending[agentID]
-		m.mu.RUnlock()
-		if !standalonePending || !agentPending {
-			t.Fatalf("expected family switch DisableAllAgents to preserve availability intent (standalone=%v, agent=%v)", standalonePending, agentPending)
+		if !hasAvailabilityIntent(standalone.ID) || !hasAvailabilityIntent(agent.ID) {
+			t.Fatalf("expected family switch DisableAllAgents to preserve availability intent (standalone=%v, agent=%v)",
+				hasAvailabilityIntent(standalone.ID), hasAvailabilityIntent(agent.ID))
 		}
 
 		// Per-resource override Disabled MUST drop pending availability intent immediately.
@@ -547,12 +562,9 @@ func TestDropDisabledPendingRunsHandlesUnifiedIncidentConfirmationsAndAvailabili
 		cfg.Overrides[agent.ID] = ThresholdConfig{Disabled: true}
 		m.UpdateConfig(cfg)
 
-		m.mu.RLock()
-		_, standalonePending = m.intentPending[standaloneID]
-		_, agentPending = m.intentPending[agentID]
-		m.mu.RUnlock()
-		if standalonePending || agentPending {
-			t.Fatalf("expected per-resource Disabled overrides to drop pending availability intent (standalone=%v, agent=%v)", standalonePending, agentPending)
+		if hasAvailabilityIntent(standalone.ID) || hasAvailabilityIntent(agent.ID) {
+			t.Fatalf("expected per-resource Disabled overrides to drop pending availability intent (standalone=%v, agent=%v)",
+				hasAvailabilityIntent(standalone.ID), hasAvailabilityIntent(agent.ID))
 		}
 
 		// Re-enable both without grace and verify an active availability alert on an agent

@@ -711,10 +711,26 @@ func isDockerServiceAlert(alert *Alert) bool {
 
 func alertPrimaryResourceType(alert *Alert) string {
 	keys := CanonicalResourceTypeKeys(alertMetadataString(alert, "resourceType"))
-	if len(keys) == 0 {
-		return ""
+	primary := ""
+	if len(keys) > 0 {
+		primary = keys[0]
 	}
-	return keys[0]
+	if isUnifiedModernPlatformAlertType(primary) || alert == nil {
+		return primary
+	}
+	switch strings.ToLower(alertMetadataString(alert, "incidentProvider")) {
+	case string(ConnectionTypeTrueNAS):
+		return "truenas-system"
+	case string(ConnectionTypeVMware):
+		return "vmware-host"
+	}
+	switch platformAlertOwner(alert).Platform {
+	case ConnectionTypeTrueNAS:
+		return "truenas-system"
+	case ConnectionTypeVMware:
+		return "vmware-host"
+	}
+	return primary
 }
 
 func isConnectivityAlert(alert *Alert) bool {
@@ -878,10 +894,7 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 
 		resourceTypeMeta := alertconfig.CanonicalAlertResourceType(alertMetadataString(alert, "resourceType"))
 		resourceTypeKeys := CanonicalResourceTypeKeys(resourceTypeMeta)
-		primaryResourceType := ""
-		if len(resourceTypeKeys) > 0 {
-			primaryResourceType = resourceTypeKeys[0]
-		}
+		primaryResourceType := alertPrimaryResourceType(alert)
 
 		if connectionType, ok := connectionTypeFromAlert(alert); ok {
 			if m.connectionDegradedPolicyDisabledNoLock(resourceID, metadataStringValue(alert.Metadata, "policyResourceID"), connectionType) {
