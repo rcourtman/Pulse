@@ -327,3 +327,116 @@ func TestUpdateConfigDisableAllAgentsIsolatesTrueNASAndVMwarePendingRuns(t *test
 			truenasPending, vmwarePending, k8sPending)
 	}
 }
+
+func TestUpdateConfigDropsDisabledConnectionDegradedPendingRuns(t *testing.T) {
+	t.Parallel()
+	m := newTestManager(t)
+	cfg := m.GetConfig()
+	cfg.Enabled = true
+	cfg.ActivationState = ActivationActive
+	m.UpdateConfig(cfg)
+
+	pve := ConnectionSnapshot{
+		ID:      "pve:lab-1",
+		Name:    "lab-1",
+		Type:    ConnectionTypePVE,
+		State:   ConnectionStateUnreachable,
+		Enabled: true,
+	}
+	pbs := ConnectionSnapshot{
+		ID:               "pbs:backup-main",
+		PolicyResourceID: "pbs-backup-main",
+		Name:             "backup-main",
+		Type:             ConnectionTypePBS,
+		State:            ConnectionStateUnreachable,
+		Enabled:          true,
+	}
+	truenas := ConnectionSnapshot{
+		ID:      "truenas:nas-1",
+		Name:    "nas-1",
+		Type:    ConnectionTypeTrueNAS,
+		State:   ConnectionStateUnreachable,
+		Enabled: true,
+	}
+	kept := ConnectionSnapshot{
+		ID:      "vmware:vc-1",
+		Name:    "vc-1",
+		Type:    ConnectionTypeVMware,
+		State:   ConnectionStateUnreachable,
+		Enabled: true,
+	}
+
+	// Two observations each (2 of 3 required confirmations).
+	for range 2 {
+		m.CheckConnection(pve)
+		m.CheckConnection(pbs)
+		m.CheckConnection(truenas)
+		m.CheckConnection(kept)
+	}
+
+	pveKey := canonicalDiscreteStateStateID(pve.ID, connectionDegradedStateKey)
+	pbsKey := canonicalDiscreteStateStateID(pbs.ID, connectionDegradedStateKey)
+	truenasKey := canonicalDiscreteStateStateID(truenas.ID, connectionDegradedStateKey)
+	keptKey := canonicalDiscreteStateStateID(kept.ID, connectionDegradedStateKey)
+
+	// Seed an explicit offline intent pending entry for the PVE connection too.
+	m.mu.Lock()
+	m.intentPending[pveKey] = IntentPendingState{
+		ResourceID:     pve.ID,
+		ResourceType:   "connection",
+		Signal:         string(AlertIntentSignalOffline),
+		FirstMatchedAt: time.Now().Add(-time.Minute),
+		LastObservedAt: time.Now(),
+	}
+	m.mu.Unlock()
+
+	// Disable PVE offline, PBS via its PolicyResourceID override, and TrueNAS globally,
+	// then re-enable before the next poll.
+	cfg = m.GetConfig()
+	cfg.DisableAllNodesOffline = true
+	cfg.DisableAllTrueNAS = true
+	if cfg.Overrides == nil {
+		cfg.Overrides = make(map[string]ThresholdConfig)
+	}
+	cfg.Overrides[pbs.PolicyResourceID] = ThresholdConfig{DisableConnectivity: true}
+	m.UpdateConfig(cfg)
+
+	cfg.DisableAllNodesOffline = false
+	cfg.DisableAllTrueNAS = false
+	delete(cfg.Overrides, pbs.PolicyResourceID)
+	m.UpdateConfig(cfg)
+
+	m.mu.RLock()
+	_, pveIntentStillPending := m.intentPending[pveKey]
+	m.mu.RUnlock()
+	if pveIntentStillPending {
+		t.Fatal("expected DisableAllNodesOffline toggle to drop pending connection-degraded intent grace")
+	}
+
+	// On the next poll, kept (vmware) fires on its 3rd observation, while the
+	// three disabled-then-reenabled connections start fresh at count 1 of 3.
+	m.CheckConnection(pve)
+	m.CheckConnection(pbs)
+	m.CheckConnection(truenas)
+	m.CheckConnection(kept)
+
+	testRequireActiveAlert(t, m, keptKey)
+	assertAlertMissing(t, m, pveKey)
+	assertAlertMissing(t, m, pbsKey)
+	assertAlertMissing(t, m, truenasKey)
+
+	// Two more polls complete fresh 3-poll confirmation for the three reset connections.
+	m.CheckConnection(pve)
+	m.CheckConnection(pbs)
+	m.CheckConnection(truenas)
+	assertAlertMissing(t, m, pveKey)
+	assertAlertMissing(t, m, pbsKey)
+	assertAlertMissing(t, m, truenasKey)
+
+	m.CheckConnection(pve)
+	m.CheckConnection(pbs)
+	m.CheckConnection(truenas)
+	testRequireActiveAlert(t, m, pveKey)
+	testRequireActiveAlert(t, m, pbsKey)
+	testRequireActiveAlert(t, m, truenasKey)
+}
