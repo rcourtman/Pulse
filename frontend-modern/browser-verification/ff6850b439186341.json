@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "e9ac6c2944492d37f28e32b9a746084af7d2f18b",
+  "verified_at": "2026-12-31T02:15:56Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolIntelligenceWorkspace.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolIntelligenceWorkspace.tsx": "b6cf696464a62c461e7421e0e2b1f59b6b24d9b6430789ed765298ab0a3022ce"
+  },
+  "routes": [
+    "/patrol/activity",
+    "/patrol",
+    "/patrol?attention=attention-lab"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Chromium on local Vite with synthetic reads, desktop, tablet touch and dark phone touch. Inspected screenshots, accessibility trees, focus and hit targets.",
+    "Admin and viewer, configured AI, AI off with and without prior runs, empty history, delayed reads, background refresh and reload.",
+    "Recent and older runs, selected and expanded rows, failed check, partial coverage, unavailable finding record, empty snapshot and scoped approval with an out-of-scope warning.",
+    "First visit with one problem and a linked finding opened in Activity."
+  ],
+  "interactions": [
+    "Tab from page entry through Jump to, Everything Patrol found and History. Reveal six older runs and use Shift+Tab, Enter and Space to open the oldest check. Verify visible focus on Check details, then Tab to History and Show open work.",
+    "Return to What Patrol found, reopen History and clear the selection with Show all runs. Check that a surviving row keeps keyboard focus and an unfocused collapse does not move it.",
+    "Keep focus through a delayed history response and refresh while reading a check. Reopen the changed list and return to the original snapshot. Verify no focus transfer on load or reload.",
+    "Use pointer and touch to review warnings, safety checks, rollback and role-specific controls. Close review, switch filters, preserve resource scope and navigate back to the linked finding.",
+    "Swipe and Tab to the phone controls below the fold, including optional AI help and Connect AI. Check all targets above the bottom navigation."
+  ]
+}

@@ -68,6 +68,7 @@ export function PatrolIntelligenceWorkspace(props: {
   setupOnly?: boolean;
 }) {
   const state = props.state;
+  let workspaceHeading: HTMLHeadingElement | undefined;
   const findingHandoffs = patrolFindingHandoffs(state);
   const canManagePatrol = createMemo(() => sessionCanManagePatrolSettings());
   const canOpenSettings = createMemo(() => sessionCanOpenPatrolSettingsLinks());
@@ -183,9 +184,14 @@ export function PatrolIntelligenceWorkspace(props: {
     state.setActiveTab('findings');
   };
   const selectHistoryRun = (run: ReturnType<typeof state.selectedRun>) => {
+    const focused = document.activeElement;
     state.setSelectedRun(run);
     if (run) {
       state.setActiveTab('findings');
+    }
+    // Selecting or clearing a run can remove its button. A row collapsed in place keeps focus.
+    if (focused && !focused.isConnected && document.activeElement === document.body) {
+      workspaceHeading?.focus();
     }
   };
   const selectedRunStatus = () => {
@@ -230,7 +236,13 @@ export function PatrolIntelligenceWorkspace(props: {
       <div class="border-b border-border pb-3">
         <div class="flex items-center justify-between gap-3">
           <div class="min-w-0">
-            <h2 class="text-sm font-semibold text-base-content">{workspaceTitle()}</h2>
+            <h2
+              ref={workspaceHeading}
+              tabIndex={-1}
+              class="text-sm font-semibold text-base-content"
+            >
+              {workspaceTitle()}
+            </h2>
           </div>
           <Show when={!isSetupOnly() || (state.patrolRunHistory.value()?.length ?? 0) > 0}>
             <div class="flex flex-wrap items-center gap-2">
@@ -320,7 +332,7 @@ export function PatrolIntelligenceWorkspace(props: {
               </div>
               <button
                 type="button"
-                onClick={() => state.setSelectedRun(null)}
+                onClick={() => selectHistoryRun(null)}
                 class="inline-flex min-h-11 w-fit shrink-0 items-center rounded-xs text-xs font-medium text-blue-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
               >
                 Show open work

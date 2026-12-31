@@ -62,17 +62,8 @@ vi.mock('@solidjs/router', () => ({
   useLocation: () => ({ hash: '' }),
 }));
 
-vi.mock('@/components/patrol', async () => {
-  const { ApprovalBanner } = await vi.importActual<
-    typeof import('@/components/patrol/ApprovalBanner')
-  >('@/components/patrol/ApprovalBanner');
-  return {
-    ApprovalBanner,
-    ApprovalSection: () => null,
-    InvestigationSection: () => null,
-    RunHistoryPanel: () => null,
-  };
-});
+vi.mock('@/components/patrol/ApprovalSection', () => ({ ApprovalSection: () => null }));
+vi.mock('@/components/patrol/InvestigationSection', () => ({ InvestigationSection: () => null }));
 
 vi.mock('@/stores/notifications', () => ({
   notificationStore: { success: vi.fn(), error: vi.fn() },
@@ -208,6 +199,60 @@ describe('PatrolIntelligenceWorkspace resource scope', () => {
     fixture.read = () => fixture.findings;
     fixture.approvalsError = () => null;
     fixture.approvalsPending = () => false;
+  });
+
+  it('hands focus to the new heading only when the activated history control disappears', () => {
+    const runs = Array.from({ length: 10 }, (_, index) => ({
+      id: `run-${index}`,
+      started_at: `2026-10-20T0${9 - index}:00:00Z`,
+      status: 'healthy',
+      resources_checked: index + 1,
+      finding_ids: [],
+    }));
+    const [activeTab, setActiveTab] = createSignal('findings');
+    const [selectedRun, setSelectedRun] = createSignal<(typeof runs)[number] | null>(null);
+    const state = makeState({
+      activeTab,
+      setActiveTab,
+      selectedRun,
+      setSelectedRun,
+      selectedRunFindingIds: () => selectedRun()?.finding_ids,
+      displayRunHistory: () => runs,
+    });
+    render(() => <PatrolIntelligenceWorkspace state={state} />);
+    const activate = (name: string | RegExp) => {
+      const button = screen.getByRole('button', { name });
+      button.focus();
+      button.click();
+      return button;
+    };
+    const heading = (name: string) => screen.getByRole('heading', { name });
+
+    expect(activate('History')).toHaveFocus();
+    activate('Show 2 older runs');
+    activate(/Checked 10 resources/);
+    expect(selectedRun()).toBe(runs[9]);
+    expect(heading('Check details')).toHaveFocus();
+    expect(heading('Check details')).toHaveAttribute('tabindex', '-1');
+    activate('Show open work');
+    expect(heading('What Patrol found')).toHaveFocus();
+    expect(selectedRun()).toBeNull();
+
+    const history = activate('History');
+    // A selection updated outside the click handler must leave focus alone.
+    setSelectedRun(runs[0]);
+    expect(history).toHaveFocus();
+    const first = activate(/Checked 1 resource\b/);
+    expect(first).toHaveFocus();
+    // Some pointer activations leave focus on the body before the click.
+    first.blur();
+    setSelectedRun(runs[0]);
+    first.click();
+    expect(heading('Patrol history')).not.toHaveFocus();
+    activate(/Checked 2 resources/);
+    activate('History');
+    activate('Show all runs');
+    expect(heading('Patrol history')).toHaveFocus();
   });
 
   it('qualifies the saved queued summary through failed reads and recovery, retaining its scoped count', () => {
