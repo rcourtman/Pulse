@@ -55,6 +55,9 @@ export function InfoCardFrame(props: InfoCardFrameProps): JSX.Element {
   return <div {...rest} class={getInfoCardFrameClass({ class: local.class })} />;
 }
 
+const VALUE_HAS_TEXT_COLOR =
+  /\btext-(?:red|amber|yellow|green|emerald|blue|sky|cyan|rose|muted|slate|gray|zinc|neutral|stone|white|black)\b/;
+
 export function InfoCardKeyValueRow(props: InfoCardKeyValueRowProps): JSX.Element {
   const [local, rest] = splitProps(props, [
     'class',
@@ -67,6 +70,8 @@ export function InfoCardKeyValueRow(props: InfoCardKeyValueRowProps): JSX.Elemen
     'valueTitle',
   ]);
   const desktopAt = local.desktopAt ?? 'lg';
+  const valueToneClass = () =>
+    local.valueClass && VALUE_HAS_TEXT_COLOR.test(local.valueClass) ? '' : 'text-base-content';
 
   return (
     <div {...rest} class={getInfoCardKeyValueRowClass(local)}>
@@ -77,7 +82,7 @@ export function InfoCardKeyValueRow(props: InfoCardKeyValueRowProps): JSX.Elemen
         {local.label}
       </span>
       <span
-        class={`min-w-0 text-right font-medium text-base-content ${
+        class={`min-w-0 text-right font-medium ${valueToneClass()} ${
           INFO_CARD_KEY_VALUE_VALUE_DESKTOP_CLASS[desktopAt]
         } ${local.valueClass ?? ''}`}
         title={local.valueTitle}

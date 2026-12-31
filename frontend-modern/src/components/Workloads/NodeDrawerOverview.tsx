@@ -22,8 +22,10 @@ import {
   buildCustomSensorRows,
   buildNativeSensorChipGroups,
   buildPowerRows,
+  getAgentSensorTemperatureTone,
   HOST_AGENT_STOPPED_REPORTING_REASON,
 } from '@/components/Infrastructure/resourceDetailMappers';
+import { useAlertsActivation } from '@/stores/alertsActivation';
 import { InfoCardFrame } from '@/components/shared/InfoCardFrame';
 import { NativeSensorChipRows } from '@/components/shared/cards/TemperaturesCard';
 import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
@@ -447,11 +449,25 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
       },
     ]);
 
-  const nativeSensorGroups = createMemo(() =>
-    buildNativeSensorChipGroups(props.node.sensors, {
+  const alertsActivation = useAlertsActivation();
+  const nativeSensorGroups = createMemo(() => {
+    const config = typeof alertsActivation.config === 'function' ? alertsActivation.config() : null;
+    const enabled =
+      typeof alertsActivation.detectionEnabled === 'function'
+        ? alertsActivation.detectionEnabled()
+        : true;
+    return buildNativeSensorChipGroups(props.node.sensors, {
       lastKnownReason: props.node.sensorsStale ? HOST_AGENT_STOPPED_REPORTING_REASON : undefined,
-    }),
-  );
+      resolveNativeSensorTone: (sensorId, celsius) =>
+        getAgentSensorTemperatureTone(
+          config,
+          linkedAgentId(),
+          enabled ? (props.alerts ?? []) : [],
+          sensorId,
+          celsius,
+        ),
+    });
+  });
 
   const customMetricSections = () =>
     compactDetailSections([

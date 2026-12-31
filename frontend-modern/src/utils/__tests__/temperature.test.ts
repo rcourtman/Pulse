@@ -3,6 +3,7 @@ import {
   celsiusToFahrenheit,
   fahrenheitToCelsius,
   formatTemperature,
+  getTemperatureAlertTone,
   getTemperatureSymbol,
   getTemperatureTextClass,
   temperatureStore,
@@ -121,6 +122,24 @@ describe('temperature', () => {
       expect(getTemperatureTextClass(49, undefined, 'diskTemperature')).toContain('text-green-700');
       expect(getTemperatureTextClass(50, undefined, 'diskTemperature')).toContain('text-amber-700');
       expect(getTemperatureTextClass(55, undefined, 'diskTemperature')).toContain('text-red-700');
+      // Open alert still holds tone even when disk thresholds are null.
+      expect(getTemperatureTextClass(45, null, 'diskTemperature', 'critical')).toContain(
+        'text-red-700',
+      );
+    });
+  });
+
+  describe('getTemperatureAlertTone', () => {
+    it('returns danger, warning, or neutral null from thresholds and open alerts', () => {
+      const thresholds = { warning: 65, critical: 70 };
+      expect(getTemperatureAlertTone(72, thresholds)).toBe('danger');
+      expect(getTemperatureAlertTone(67, thresholds)).toBe('warning');
+      expect(getTemperatureAlertTone(60, thresholds)).toBeNull();
+      expect(getTemperatureAlertTone(60, thresholds, 'warning')).toBe('warning');
+      expect(getTemperatureAlertTone(60, thresholds, 'critical')).toBe('danger');
+      expect(getTemperatureAlertTone(85, null)).toBeNull();
+      expect(getTemperatureAlertTone(45, null, 'critical')).toBe('danger');
+      expect(getTemperatureAlertTone(null, thresholds)).toBeNull();
     });
   });
 

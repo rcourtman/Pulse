@@ -713,6 +713,14 @@ describe('truenasPageModel', () => {
       },
     });
     expect(mapTrueNASStorageStatus(retained, resolveFactory)).toBe('healthy');
+    // Stale TrueNAS source keeps attention for the poll error, never live disk heat.
+    const staleSourceHotDisk = makeResource({
+      ...hotDisk,
+      sourceStatus: { truenas: { status: 'error', error: 'API timeout' } },
+    });
+    const staleIssue = getTrueNASStorageIssue(staleSourceHotDisk, resolveFactory);
+    expect(staleIssue?.status).toBe('attention');
+    expect(staleIssue?.reasons.some((r) => /alert threshold/i.test(r))).toBe(false);
   });
 
   it('judges disk heat by the override and TrueNAS-wide value its alert uses', () => {

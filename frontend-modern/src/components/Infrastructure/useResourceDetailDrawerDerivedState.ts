@@ -1,7 +1,7 @@
 import { createMemo, type Accessor } from 'solid-js';
 import { showsPatrolFor } from '@/features/patrol/patrolPresence';
 import type { Resource, ResourceAvailabilityMeta, ResourceRelationship } from '@/types/resource';
-import type { HostNetworkInterface } from '@/types/api';
+import type { Alert, HostNetworkInterface } from '@/types/api';
 import { requiresGovernedResourceDisplay } from '@/types/resource';
 import type { ResourceVMwareMeta } from '@/types/resource';
 import { formatAbsoluteTime, formatRelativeTime } from '@/utils/format';
@@ -32,6 +32,12 @@ import {
 } from '@/utils/resourceIdentity';
 import { areSystemSettingsLoaded, shouldHideDockerUpdateActions } from '@/stores/systemSettings';
 import { useAlertsActivation } from '@/stores/alertsActivation';
+import { getAlertsForUnifiedResource } from '@/utils/alerts';
+import { getTemperatureAlertTone } from '@/utils/temperature';
+import { getHostOpenTemperatureAlertSeverity } from '@/features/platformPage/hostRowAlerts';
+import { getPhysicalDiskOpenTemperatureAlertSeverity } from '@/features/storageBackups/diskTemperaturePresentation';
+import { hostOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
+import { getAgentDiskTempAlertKeys } from '@/components/Storage/physicalDiskAlertOwner';
 import {
   getResourcePolicyBadges,
   getResourcePolicyGovernedSummary,
@@ -45,6 +51,7 @@ import {
   buildCustomSensorRows,
   buildNativeSensorChipGroups,
   buildTemperatureRows,
+  getAgentSensorTemperatureTone,
   toAgentFromResource,
   toNodeFromProxmox,
   type AgentPlatformData,
@@ -119,6 +126,7 @@ type DrawerTab = 'overview' | 'patrol' | 'manage' | 'mail' | 'namespaces' | 'deb
 interface UseResourceDetailDrawerDerivedStateOptions {
   resource: Resource;
   parentHost?: Resource;
+  activeAlerts?: Record<string, Alert>;
   resolveResourceLabel?: (resourceId: string) => string | null | undefined;
   debugEnabled: Accessor<boolean>;
   resourceIntelligence: Accessor<ResourceIntelligence | null>;
@@ -163,21 +171,19 @@ export const useResourceDetailDrawerDerivedState = (
     if (base.variant === 'danger' || base.variant === 'warning') {
       return base;
     }
+    const warn = (label: string | null | undefined) =>
+      label ? { variant: 'warning' as const, label } : null;
     if (isTrueNASScopedResource(current)) {
-      const truenasFreshness = getTrueNASStaleNotice(current);
-      if (truenasFreshness) {
-        return { variant: 'warning' as const, label: truenasFreshness.badge };
-      }
+      const hit = warn(getTrueNASStaleNotice(current)?.badge);
+      if (hit) return hit;
     }
     if (
       current.type.startsWith('k8s-') ||
       current.type === 'pod' ||
       current.platformType === 'kubernetes'
     ) {
-      const k8sFreshness = getKubernetesSourceFreshnessNotice(current);
-      if (k8sFreshness) {
-        return { variant: 'warning' as const, label: k8sFreshness.label };
-      }
+      const hit = warn(getKubernetesSourceFreshnessNotice(current)?.label);
+      if (hit) return hit;
     }
     if (
       current.platformType === 'vmware-vsphere' ||
@@ -185,12 +191,11 @@ export const useResourceDetailDrawerDerivedState = (
       Boolean(current.vmware)
     ) {
       const vmwareFreshness = getVmwareStaleNotice(current);
-      if (vmwareFreshness) {
-        return {
-          variant: 'warning' as const,
-          label: vmwareFreshness.kind === 'error' ? 'Collection error' : vmwareFreshness.badge,
-        };
-      }
+      const hit = warn(
+        vmwareFreshness &&
+          (vmwareFreshness.kind === 'error' ? 'Collection error' : vmwareFreshness.badge),
+      );
+      if (hit) return hit;
     }
     const proxmoxFreshness =
       current.type === 'pbs' || current.platformType === 'proxmox-pbs'
@@ -200,9 +205,7 @@ export const useResourceDetailDrawerDerivedState = (
           : current.type === 'ceph'
             ? getCephClusterStaleNotice(current)?.badge
             : null;
-    if (proxmoxFreshness) {
-      return { variant: 'warning' as const, label: proxmoxFreshness };
-    }
+    if (proxmoxFreshness) return { variant: 'warning' as const, label: proxmoxFreshness };
     if (
       current.type === 'agent' &&
       current.platformType !== 'vmware-vsphere' &&
@@ -212,17 +215,17 @@ export const useResourceDetailDrawerDerivedState = (
       const machineFreshness = getStandaloneMachineStaleness(current, getServerNow(), {
         includeClockStale: false,
       });
-      if (machineFreshness) {
-        return {
-          variant: 'warning' as const,
-          label: machineFreshness.kind === 'collection-error' ? 'Collection error' : 'Stale',
-        };
-      }
+      const hit = warn(
+        machineFreshness &&
+          (machineFreshness.kind === 'collection-error' ? 'Collection error' : 'Stale'),
+      );
+      if (hit) return hit;
     }
-    if (isStandaloneAgentVM(current)) {
-      if (getStandaloneVMStaleness(current, parentHost(), getServerNow())) {
-        return { variant: 'warning' as const, label: 'Stale' };
-      }
+    if (
+      isStandaloneAgentVM(current) &&
+      getStandaloneVMStaleness(current, parentHost(), getServerNow())
+    ) {
+      return { variant: 'warning' as const, label: 'Stale' };
     }
     if (current.type === 'network-endpoint' || current.platformType === 'availability') {
       const availability =
@@ -359,19 +362,67 @@ export const useResourceDetailDrawerDerivedState = (
       ?.networkInterfaces ??
     [];
   const agentInfo = createMemo(() => toAgentFromResource(resource(), agentMeta()));
+  const alertsActivation = useAlertsActivation();
+  const activeAlerts = () => options.activeAlerts ?? {};
+  const alertsEnabled = () =>
+    typeof alertsActivation.detectionEnabled === 'function'
+      ? alertsActivation.detectionEnabled()
+      : true;
+  const alertConfig = () =>
+    typeof alertsActivation.config === 'function' ? alertsActivation.config() : null;
   // A silent or failing agent's sensors, custom metrics, disks, and RAID arrays
   // are its last report, even on a row another source keeps online.
   const agentReadingsLastKnownReason = () => getAgentReadingsLastKnownReason(resource());
-  const temperatureRows = createMemo(() =>
-    buildTemperatureRows(agentInfo()?.sensors, {
+  const temperatureRows = createMemo(() => {
+    const current = resource();
+    const agent = agentInfo();
+    const allAlerts = alertsEnabled() ? Object.values(activeAlerts()) : [];
+    const hostAlerts = alertsEnabled()
+      ? getAlertsForUnifiedResource(current, activeAlerts(), true)
+      : [];
+    const overrideIds = hostOverrideIdCandidates(current);
+    const hostTempScope = proxmoxNode()
+      ? 'node'
+      : isTrueNASSystemResource(current)
+        ? 'truenas'
+        : null;
+    const hostTempThresholds =
+      hostTempScope && typeof alertsActivation.getMetricThresholds === 'function'
+        ? alertsActivation.getMetricThresholds(hostTempScope, 'temperature', overrideIds)
+        : null;
+    const hostTempAlertSeverity = getHostOpenTemperatureAlertSeverity(
+      current,
+      hostAlerts,
+      'temperature',
+    );
+    return buildTemperatureRows(agent?.sensors, {
       lastKnownReason: agentReadingsLastKnownReason(),
-    }),
-  );
-  const nativeSensorGroups = createMemo(() =>
-    buildNativeSensorChipGroups(agentInfo()?.sensors, {
+      resolveTemperatureTone: (celsius) =>
+        getTemperatureAlertTone(celsius, hostTempThresholds, hostTempAlertSeverity),
+      resolveDiskTemperatureTone: (disk) => {
+        const thresholds =
+          typeof alertsActivation.getDiskTemperatureThresholds === 'function'
+            ? alertsActivation.getDiskTemperatureThresholds(disk.type, overrideIds)
+            : null;
+        const diskKeys = new Set(getAgentDiskTempAlertKeys(agent?.id ?? '', disk.device));
+        const diskAlerts = allAlerts.filter((alert) => diskKeys.has(alert.resourceId));
+        return getTemperatureAlertTone(
+          disk.temperature,
+          thresholds,
+          getPhysicalDiskOpenTemperatureAlertSeverity(diskAlerts),
+        );
+      },
+    });
+  });
+  const nativeSensorGroups = createMemo(() => {
+    const agent = agentInfo();
+    const allAlerts = alertsEnabled() ? Object.values(activeAlerts()) : [];
+    return buildNativeSensorChipGroups(agent?.sensors, {
       lastKnownReason: agentReadingsLastKnownReason(),
-    }),
-  );
+      resolveNativeSensorTone: (sensorId, celsius) =>
+        getAgentSensorTemperatureTone(alertConfig(), agent?.id, allAlerts, sensorId, celsius),
+    });
+  });
   const nativeSensorRowCount = () =>
     nativeSensorGroups().reduce((total, group) => total + group.rows.length, 0);
   const customSensorRows = createMemo(() =>
@@ -513,17 +564,24 @@ export const useResourceDetailDrawerDerivedState = (
       hasLiveVmwareStaleAge() ? now() : undefined,
     ),
   );
-  const { getTrueNASDiskTemperatureThresholds } = useAlertsActivation();
   const hasLiveTrueNASStaleAge = createMemo(
     () => typeof getTrueNASStaleNotice(resource())?.lastReadingMs === 'number',
   );
-  const trueNASDetailSections = createMemo(() =>
-    buildTrueNASDetailSections(
-      resource(),
-      getTrueNASDiskTemperatureThresholds,
+  const trueNASDetailSections = createMemo(() => {
+    const current = resource();
+    const openTempAlertSeverity =
+      current.type === 'physical_disk' && alertsEnabled()
+        ? getPhysicalDiskOpenTemperatureAlertSeverity(
+            getAlertsForUnifiedResource(current, activeAlerts(), true),
+          )
+        : null;
+    return buildTrueNASDetailSections(
+      current,
+      alertsActivation.getTrueNASDiskTemperatureThresholds,
       hasLiveTrueNASStaleAge() ? now() : undefined,
-    ),
-  );
+      openTempAlertSeverity,
+    );
+  });
   const kubernetesDetailSections = createMemo(() => buildKubernetesDetailSections(resource()));
   const metricsHistoryTarget = createMemo(() => getResourceMetricsHistoryTarget(resource()));
   const metricsHistoryCurrentMetrics = createMemo(() =>

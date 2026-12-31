@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal } from 'solid-js';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import type { Resource } from '@/types/resource';
+import type { Alert } from '@/types/api';
 import type { HistoryTimeRange } from '@/api/charts';
 import { GUEST_DRAWER_HISTORY_DEFAULT_RANGE } from '@/components/Workloads/guestDrawerModel';
 import { createLocalStorageBooleanSignal, STORAGE_KEYS } from '@/utils/localStorage';
@@ -15,6 +16,7 @@ type DrawerTab = 'overview' | 'patrol' | 'manage' | 'mail' | 'namespaces' | 'deb
 interface UseResourceDetailDrawerStateOptions {
   resource: Resource;
   parentHost?: Resource;
+  activeAlerts?: Record<string, Alert>;
   resolveResourceLabel?: (resourceId: string) => string | null | undefined;
   presentation?: ResourceDetailDrawerPresentation;
   initialShowAccessContext?: boolean;
@@ -72,6 +74,9 @@ export const useResourceDetailDrawerState = (options: UseResourceDetailDrawerSta
     },
     get parentHost() {
       return options.parentHost;
+    },
+    get activeAlerts() {
+      return options.activeAlerts;
     },
     resolveResourceLabel: resolveResourceLabelInput,
     debugEnabled,

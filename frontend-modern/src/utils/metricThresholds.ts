@@ -6,6 +6,7 @@
  * in components — import from this module instead.
  */
 
+import { agentSensorResourceId } from '@/features/alerts/agentSensorIdentity';
 import type { Disk } from '@/types/api';
 import type {
   AlertConfig,
@@ -545,6 +546,25 @@ export const resolveTrueNASDiskTemperatureDisplayThresholds = (
   }
 
   return resolveDiskTemperatureTypePolicy(config, (diskType ?? '').trim().toLowerCase(), margin);
+};
+
+// A native host sensor alerts only on its own override ("agent:<host>/sensor:<hex>"),
+// matching `hostNativeSensorThresholdNoLock` in `internal/alerts/host_native_sensor.go`.
+export const resolveAgentSensorTemperatureThresholds = (
+  config: AlertConfig | null,
+  hostId: string | null | undefined,
+  sensorId: string | null | undefined,
+): MetricDisplayThresholds | null => {
+  const host = (hostId ?? '').trim().replace(/^agent:/, '');
+  const sensor = (sensorId ?? '').trim();
+  if (!host || !sensor) return null;
+  const override = config?.overrides?.[agentSensorResourceId(host, sensor)];
+  if (!override || override.disabled) return null;
+  return resolveThresholdValue(
+    getOverrideMetricValue(override, 'temperature'),
+    undefined,
+    normalizeThresholdMargin(config?.hysteresisMargin),
+  );
 };
 
 const getFallbackSeverityThresholds = (metric: DisplayMetricType): MetricDisplayThresholds => {

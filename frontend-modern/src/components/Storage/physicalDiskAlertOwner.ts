@@ -93,6 +93,22 @@ const sanitizeHostAlertComponent = (value: string): string => {
 
 const ALERT_LEVEL_RANK: Record<Alert['level'], number> = { critical: 0, warning: 1, info: 2 };
 
+export const getAgentDiskTempAlertKeys = (agentId: string, devPath: string): string[] => {
+  const trimmedAgent = agentId.trim();
+  const trimmedDev = devPath.trim();
+  if (!trimmedAgent || !trimmedDev) return [];
+  const prefix = `${trimmedAgent.startsWith('agent:') ? trimmedAgent : `agent:${trimmedAgent}`}/disk_temp:`;
+  // The agent names a disk by its block device ("sda"); accept the full
+  // path too so either spelling reaches the same disk.
+  return [
+    ...new Set(
+      [trimmedDev, trimmedDev.replace(/^\/dev\//, '')].map(
+        (device) => prefix + sanitizeHostAlertComponent(device),
+      ),
+    ),
+  ];
+};
+
 /**
  * The alert keys a physical disk answers to beyond its unified resource keys:
  * the path-shaped key Proxmox disk health alerts keep ("<instance>:<node>:
@@ -117,14 +133,7 @@ const getPhysicalDiskExtraAlertKeys = (
   const agentId =
     reportingAgentId?.trim() || (machine ? getExplicitAgentIdFromResource(machine)?.trim() : '');
   const devPath = disk.physicalDisk?.devPath?.trim() ?? '';
-  if (agentId && devPath) {
-    const prefix = `${agentId.startsWith('agent:') ? agentId : `agent:${agentId}`}/disk_temp:`;
-    // The agent names a disk by its block device ("sda"); accept the full
-    // path too so either spelling reaches the same disk.
-    for (const device of [devPath, devPath.replace(/^\/dev\//, '')]) {
-      keys.add(prefix + sanitizeHostAlertComponent(device));
-    }
-  }
+  for (const key of getAgentDiskTempAlertKeys(agentId ?? '', devPath)) keys.add(key);
   return [...keys];
 };
 

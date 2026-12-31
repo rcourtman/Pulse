@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "base_sha": "e255167bf15cc3b55de0dcfe68a78a48383fab2f",
+  "verified_at": "2026-12-31T11:10:21Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerTrueNASModel.ts",
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerState.ts",
+    "frontend-modern/src/components/Storage/physicalDiskAlertOwner.ts",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx",
+    "frontend-modern/src/components/Workloads/drawerOverviewModel.ts",
+    "frontend-modern/src/components/shared/InfoCardFrame.tsx",
+    "frontend-modern/src/components/shared/cards/TemperaturesCard.tsx",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts",
+    "frontend-modern/src/utils/metricThresholds.ts",
+    "frontend-modern/src/utils/temperature.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawer.tsx": "206b715f08d34baa58f10a0fe2b542a0d962658272836c32f74c6bbbcc66373c",
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerTrueNASModel.ts": "40afcaeec103e47f6987cdbc6ac35553ab44ffce1d5424d145d8d7038e5b75fe",
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts": "b7f1b386e564b13b5ee64a4161134ac55c92b06ff7654496c16f6f4df2120a1b",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "ed7b64fe98fa31927c871eb3db8629ad304a1bd1ed70e821db6e8cc39d4f593f",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerState.ts": "70435ed695d1e6a3a76f063f67edb87d3953edea5eb327eaf6b2b98fd5165ad0",
+    "frontend-modern/src/components/Storage/physicalDiskAlertOwner.ts": "b81ccbb788249fd1ed21e150063c94c96f92c0b17f7aa074234e76ba77fd9406",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx": "63e50c3d17219da7072bbd39d73b2e12297eab8350019badab9d7a113652fc93",
+    "frontend-modern/src/components/Workloads/drawerOverviewModel.ts": "49dee2c24694cef6fd7e444d19a948c120e6228943dac7c0142169152ad24a14",
+    "frontend-modern/src/components/shared/InfoCardFrame.tsx": "dd9223e9c09ac91e0ef809521928f8af925871f83d0f2c8dc5895c4b79ae16c9",
+    "frontend-modern/src/components/shared/cards/TemperaturesCard.tsx": "a26d9faa8b3a8445c20ab24c136629b6644bae639249a612b6abb0246fa6558f",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "d184b80eb7fe76373826d30f7dc0014d3fc4edd85f54a068911fabd55295d1eb",
+    "frontend-modern/src/utils/metricThresholds.ts": "82d545c8eeac69c41a47a2559811b6c0d1490cee7dfa692020553d9427303ae4",
+    "frontend-modern/src/utils/temperature.ts": "e3633bd736a9de85245176466947edccda43b5b6130d16eae5eb8b380ff13d21"
+  },
+  "routes": [
+    "/truenas/storage?kind=disks",
+    "/standalone"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium via pulse-worker-browser against rebuilt production frontend-modern/dist with synthetic WebSocket and REST state at desktop (1440x900) and phone (390x844) in light theme, compared against unmodified base e255167bf15 dist with zero console/page errors and zero horizontal overflow.",
+    "TrueNAS Storage Physical Disks drawer (Samsung 990 PRO at 72 C vs 70 C NVMe trigger): drawer Temperature row and Worth checking strip now render critical red matching the table Temp cell instead of amber.",
+    "TrueNAS Storage Physical Disks drawer (WD Black SN850X Cooling at 60 C with open unacknowledged critical diskTemperature alert): Health card Temperature row now renders critical red matching the table and alert banner, and open temperature alerts suppress the duplicate Worth checking strip.",
+    "TrueNAS Storage Physical Disks stale disk (IronWolf Stale at 61 C with errored truenas source): stale disk omits live threshold heat reason in Health column and renders last-known muted temperature in its drawer.",
+    "Machines drawer Thermals & Custom Metrics (lab-box): native lm-sensors rows color red for breaching per-sensor override (Package id 0 at 84.0 C vs 80 C), amber for cooling sensor with open warning alert (Core 0 at 71.0 C), and neutral for unconfigured sensors (Core 1 at 46.0 C); SMART rows color red for breaching (Disk nvme0n1 at 73 C) and open critical alert (Disk sda at 48 C); Custom Metrics \u00b0C sensor (Exhaust Air 42 C) renders 108\u00b0F in Fahrenheit mode."
+  ],
+  "interactions": [
+    "Navigated to /truenas/storage?kind=disks at desktop and phone viewports, clicked Samsung 990 PRO, WD Black SN850X Cooling, and IronWolf Stale to inspect inline drawers and table heat reasons.",
+    "Navigated to /standalone at desktop and phone viewports, clicked lab-box, expanded Details and Machine disclosures, scrolled to Thermals and Custom Metrics, and verified sensor colors in Celsius and Exhaust Air conversion in Fahrenheit."
+  ]
+}

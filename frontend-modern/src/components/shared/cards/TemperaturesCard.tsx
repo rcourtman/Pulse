@@ -1,11 +1,13 @@
 import { Component, For, Show } from 'solid-js';
 import { InfoCardFrame, InfoCardKeyValueRow } from '@/components/shared/InfoCardFrame';
 import type { NativeSensorChipGroup } from '@/components/Infrastructure/resourceDetailMappers';
+import { TEMPERATURE_ALERT_TONE_CLASSES, type TemperatureAlertTone } from '@/utils/temperature';
 
 interface TemperatureRow {
   label: string;
   value: string;
   valueTitle?: string;
+  tone?: TemperatureAlertTone;
 }
 
 interface TemperaturesCardProps {
@@ -46,7 +48,11 @@ export const NativeSensorChipRows: Component<{ group: NativeSensorChipGroup }> =
             </span>
             <span
               class={`shrink-0 text-right font-medium tabular-nums ${
-                row.status === 'invalid' || row.unavailable ? 'text-muted' : 'text-base-content'
+                row.status === 'invalid' || row.unavailable
+                  ? 'text-muted'
+                  : row.tone
+                    ? TEMPERATURE_ALERT_TONE_CLASSES[row.tone]
+                    : 'text-base-content'
               }`}
               title={row.valueTitle}
             >
@@ -76,7 +82,9 @@ export const TemperaturesCard: Component<TemperaturesCardProps> = (props) => {
                 <InfoCardKeyValueRow
                   label={row.label}
                   value={row.value}
-                  valueClass="truncate"
+                  valueClass={
+                    row.tone ? `truncate ${TEMPERATURE_ALERT_TONE_CLASSES[row.tone]}` : 'truncate'
+                  }
                   valueTitle={row.valueTitle || row.value}
                 />
               )}
