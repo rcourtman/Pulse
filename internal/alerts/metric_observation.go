@@ -88,7 +88,11 @@ func (m *Manager) forgetSpecNoLock(resourceID, specID, trackingKey string, now t
 // confirmation or sustained-for run (plus pending intent) for a spec whose
 // alerting policy is disabled.
 func (m *Manager) clearDisabledSpecAlert(resourceID, specID, stateID, saveReason string) {
-	m.clearAlert(stateID)
+	m.clearDisabledSpecAlertWithResolution(resourceID, specID, stateID, nil, saveReason)
+}
+
+func (m *Manager) clearDisabledSpecAlertWithResolution(resourceID, specID, stateID string, resolution *AlertResolution, saveReason string) {
+	m.clearAlertWithResolution(stateID, resolution)
 	m.mu.Lock()
 	now := m.policyNow()
 	intentChanged := m.forgetSpecNoLock(resourceID, specID, stateID, now)

@@ -533,14 +533,20 @@ func (m *Manager) dropDisabledPendingRunsNoLock() bool {
 		case strings.Contains(incident.Key, "/snapshot:"):
 			return !m.config.SnapshotAlertsEnabled()
 		case incident.Key == incident.ResourceID+"-restart-loop" && (m.config.DockerDefaults.RestartCount <= 0 || m.config.DockerDefaults.RestartWindow <= 0),
-			incident.Key == incident.ResourceID+"-memory-limit" && m.config.DockerDefaults.MemoryWarnPct <= 0 && m.config.DockerDefaults.MemoryCriticalPct <= 0:
+			incident.Key == incident.ResourceID+"-memory-limit" && m.config.DockerDefaults.MemoryWarnPct <= 0 && m.config.DockerDefaults.MemoryCriticalPct <= 0,
+			incident.Key == canonicalServiceGapSpecID(incident.ResourceID) && m.config.DockerDefaults.ServiceWarnGapPct <= 0 && m.config.DockerDefaults.ServiceCritGapPct <= 0,
+			incident.Key == incident.ResourceID+"-image-update" && m.config.DockerDefaults.UpdateAlertDelayHours < 0:
+			return true
+		}
+		typeKey := pendingAlertTypeKey(incident)
+		if typeKey == "pmg" && pmgSpecDisabledByDefaults(incident.Key, m.config.PMGDefaults) {
 			return true
 		}
 		metric := ""
 		if raw, ok := strings.CutPrefix(incident.Key, "metric-threshold:"); ok {
 			metric = canonicalPendingMetricNames[strings.ToLower(strings.TrimSpace(raw))]
 		}
-		return m.pendingPolicyDisabledNoLock(incident.ResourceID, pendingAlertTypeKey(incident), metric, isOfflinePendingSpec(incident.ResourceID, incident.Key))
+		return m.pendingPolicyDisabledNoLock(incident.ResourceID, typeKey, metric, isOfflinePendingSpec(incident.ResourceID, incident.Key))
 	})
 	return intentChanged
 }
