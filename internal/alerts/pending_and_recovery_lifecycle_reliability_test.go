@@ -288,19 +288,24 @@ func TestUnifiedIncidentRecoveryCountClearsOnManualClearAndConfigDisable(t *test
 
 	cases := []struct {
 		name  string
-		clear func(*Manager, string)
+		clear func(*testing.T, *Manager, string)
 	}{
 		{
 			name: "manual_ClearAlert_resets_recovery_counter",
-			clear: func(m *Manager, alertID string) {
-				if !m.ClearAlert(alertID) {
-					t.Fatalf("ClearAlert(%q) returned false", alertID)
+			clear: func(t *testing.T, m *Manager, _ string) {
+				t.Helper()
+				active := m.GetActiveAlerts()
+				if len(active) != 1 {
+					t.Fatalf("expected 1 active alert before ClearAlert, got %d", len(active))
+				}
+				if !m.ClearAlert(active[0].ID) {
+					t.Fatalf("ClearAlert(%q) returned false", active[0].ID)
 				}
 			},
 		},
 		{
 			name: "UpdateConfig_disable_and_reenable_resets_recovery_counter",
-			clear: func(m *Manager, _ string) {
+			clear: func(_ *testing.T, m *Manager, _ string) {
 				cfg := m.GetConfig()
 				cfg.DisableAllTrueNAS = true
 				m.UpdateConfig(cfg)
@@ -333,7 +338,7 @@ func TestUnifiedIncidentRecoveryCountClearsOnManualClearAndConfigDisable(t *test
 			assertAlertPresent(t, m, alertID)
 
 			// Clear alert via manual clear or config disable/re-enable.
-			tc.clear(m, alertID)
+			tc.clear(t, m, alertID)
 			assertAlertMissing(t, m, alertID)
 
 			m.mu.RLock()
