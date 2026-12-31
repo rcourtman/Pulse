@@ -166,11 +166,17 @@ func TestResolveRemovedConnectionAlertsForgetsPendingAndPMGTrackers(t *testing.T
 	}
 
 	// Seed pending connection-degraded runs (1 of 3 confirmations).
-	m.CheckConnection(ConnectionSnapshot{ID: "pve:old", Type: ConnectionTypePVE, Name: "old", State: ConnectionStateDegraded, StateReason: "timeout"})
-	m.CheckConnection(ConnectionSnapshot{ID: "pbs:old", Type: ConnectionTypePBS, Name: "old", State: ConnectionStateDegraded, StateReason: "timeout"})
-	m.CheckConnection(ConnectionSnapshot{ID: "pmg:old", Type: ConnectionTypePMG, Name: "old", State: ConnectionStateDegraded, StateReason: "timeout"})
-	m.CheckConnection(ConnectionSnapshot{ID: "pve:kept", Type: ConnectionTypePVE, Name: "kept", State: ConnectionStateDegraded, StateReason: "timeout"})
-	m.CheckConnection(ConnectionSnapshot{ID: "truenas:nas1", Type: ConnectionTypeTrueNAS, Name: "nas1", State: ConnectionStateDegraded, StateReason: "timeout"})
+	m.CheckConnection(ConnectionSnapshot{ID: "pve:old", Type: ConnectionTypePVE, Name: "old", Enabled: true, State: ConnectionStateDegraded, StateReason: "timeout"})
+	m.CheckConnection(ConnectionSnapshot{ID: "pbs:old", Type: ConnectionTypePBS, Name: "old", Enabled: true, State: ConnectionStateDegraded, StateReason: "timeout"})
+	m.CheckConnection(ConnectionSnapshot{ID: "pmg:old", Type: ConnectionTypePMG, Name: "old", Enabled: true, State: ConnectionStateDegraded, StateReason: "timeout"})
+	m.CheckConnection(ConnectionSnapshot{ID: "pve:kept", Type: ConnectionTypePVE, Name: "kept", Enabled: true, State: ConnectionStateDegraded, StateReason: "timeout"})
+	m.CheckConnection(ConnectionSnapshot{ID: "truenas:nas1", Type: ConnectionTypeTrueNAS, Name: "nas1", Enabled: true, State: ConnectionStateDegraded, StateReason: "timeout"})
+
+	for _, id := range []string{"pve:old", "pbs:old", "pmg:old", "pve:kept", "truenas:nas1"} {
+		if !hasReducerIncident(m, id, canonicalDiscreteStateSpecID(id, connectionDegradedStateKey)) {
+			t.Fatalf("expected %s connection-degraded run to be pending before removal", id)
+		}
+	}
 
 	// Seed pending PBS/PMG offline runs and PMG tracker maps.
 	m.CheckPBS(models.PBSInstance{ID: "pbs-old", Name: "old", Status: "offline"})
@@ -306,7 +312,7 @@ func TestPlatformAlertOwnersAndResolveRemovedPlatformAlertsCleanPendingRuns(t *t
 
 	// Pending TrueNAS connection degraded + pending TrueNAS pool usage.
 	m.CheckConnection(ConnectionSnapshot{
-		ID: "truenas:nas1", Type: ConnectionTypeTrueNAS, Name: "nas1",
+		ID: "truenas:nas1", Type: ConnectionTypeTrueNAS, Name: "nas1", Enabled: true,
 		State: ConnectionStateDegraded, StateReason: "timeout",
 	})
 	m.CheckUnifiedResource(&UnifiedResourceInput{
@@ -319,7 +325,7 @@ func TestPlatformAlertOwnersAndResolveRemovedPlatformAlertsCleanPendingRuns(t *t
 	})
 	// Unrelated pending VMware connection run that must survive.
 	m.CheckConnection(ConnectionSnapshot{
-		ID: "vmware:vc1", Type: ConnectionTypeVMware, Name: "vc1",
+		ID: "vmware:vc1", Type: ConnectionTypeVMware, Name: "vc1", Enabled: true,
 		State: ConnectionStateDegraded, StateReason: "timeout",
 	})
 

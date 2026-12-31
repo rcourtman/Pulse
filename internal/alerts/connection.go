@@ -318,7 +318,7 @@ func (m *Manager) CheckConnection(snap ConnectionSnapshot) {
 	_, _ = m.evaluateCanonicalLifecycleAlert(canonicalLifecycleAlertParams{
 		Spec: spec,
 		Evidence: alertspecs.AlertEvidence{
-			ObservedAt: time.Now(),
+			ObservedAt: m.policyNow(),
 			DiscreteState: &alertspecs.DiscreteStateEvidence{
 				StateKey: connectionDegradedStateKey,
 				Observed: string(snap.State),
