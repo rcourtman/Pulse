@@ -519,7 +519,7 @@ func (m *Manager) owedRiseNoLock(alert *Alert, trackingKey string, notifyCritica
 	if alert == nil {
 		return
 	}
-	if alert.Level == AlertLevelCritical {
+	if NormalizeAlertLevel(alert.Level) == AlertLevelCritical {
 		if notifyCritical {
 			m.holdNotificationNoLock(trackingKey)
 		}
@@ -658,7 +658,7 @@ func (m *Manager) HoldNotification(alert *Alert, resolved bool) NotificationHold
 			}
 			delete(m.firingWaits, canonicalTrackingKeyForAlert(active))
 		}
-		return NotificationHold{Held: active.NotificationHeld && active.Level == AlertLevelCritical && alert.Level != AlertLevelCritical}
+		return NotificationHold{Held: active.NotificationHeld && NormalizeAlertLevel(active.Level) == AlertLevelCritical && NormalizeAlertLevel(alert.Level) != AlertLevelCritical}
 	}
 	if held, _ := alert.Metadata[maintenanceRecoveryMetadata].(bool); !held {
 		return NotificationHold{}
@@ -710,7 +710,7 @@ func (m *Manager) NotifyOpenAlerts(waiting func(alertID string, start time.Time)
 		if alert == nil || alert.Acknowledged {
 			continue
 		}
-		if alert.LastNotified == nil || alert.Level == AlertLevelCritical ||
+		if alert.LastNotified == nil || NormalizeAlertLevel(alert.Level) == AlertLevelCritical ||
 			(waiting != nil && waiting(exportedAlertID(alert, alert.ID), alert.StartTime)) {
 			alert.NotificationHeld = true
 		}
@@ -902,7 +902,12 @@ func quietHoursCategoryForAlert(alert *Alert) string {
 func (m *Manager) shouldSuppressNotificationWithDiagnostics(alert *Alert, diagnostics *notificationPolicyDiagnostics) (bool, string) {
 	// Only quiet-hours matches are replayable. Operator policy is checked by
 	// each caller before this helper, because it must drop rather than defer.
-	if !m.isInQuietHoursWithDiagnostics(diagnostics) {
+	return m.shouldSuppressForQuietHoursAtNoLock(alert, m.policyNow(), diagnostics)
+}
+
+func (m *Manager) shouldSuppressForQuietHoursAtNoLock(alert *Alert, now time.Time, diagnostics *notificationPolicyDiagnostics) (bool, string) {
+	clock, valid := m.quietHoursClock(diagnostics)
+	if !valid || !clock.contains(now) {
 		return false, ""
 	}
 	return quietHoursSuppressionForAlert(alert, m.config.Schedule.QuietHours.Suppress)
@@ -913,7 +918,7 @@ func quietHoursSuppressionForAlert(alert *Alert, suppress QuietHoursSuppression)
 		return false, ""
 	}
 
-	if alert.Level != AlertLevelCritical {
+	if NormalizeAlertLevel(alert.Level) != AlertLevelCritical {
 		return true, "non-critical"
 	}
 
