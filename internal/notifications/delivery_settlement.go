@@ -619,6 +619,14 @@ func (n *NotificationManager) deliverQueuedNotificationJob(row *QueuedNotificati
 		// Retain the refusal on the acknowledgement, including its fallback.
 		row.acceptedRecipients = accepted
 	}
+	if job.Event == eventResolved {
+		// Queued settlement consumes the database receipt. The firing may
+		// instead have been sent directly while the database was unwritable.
+		destination := notificationDeliveryDestinationKey(job)
+		for _, alert := range job.Alerts {
+			n.forgetUnsavedReceipt(alert, destination, job.ReceiptEpoch)
+		}
+	}
 	if q := n.GetQueue(); q != nil {
 		return q.acknowledgeProvider(row, time.Now())
 	}

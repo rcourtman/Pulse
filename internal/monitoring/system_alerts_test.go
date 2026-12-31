@@ -67,7 +67,7 @@ func TestNotificationDeliveryAlertMessageNamesTheOutcome(t *testing.T) {
 		{
 			name:   "unsettled storage with terminal failures",
 			health: notifications.DeliveryHealth{Status: notifications.DeliveryUnavailable, Failed: 2, DeadLetter: 3, ReasonCodes: []string{"notification_storage_unsettled"}},
-			want:   []string{"waiting to save notification delivery records", "5 failed deliveries", "retry or dismissal"},
+			want:   []string{"Pulse cannot save delivery records", "Check server disk space and write permissions", "5 failed deliveries", "retry or dismissal"},
 		},
 	}
 
@@ -88,6 +88,21 @@ func TestNotificationDeliveryAlertMessageNamesTheOutcome(t *testing.T) {
 				t.Errorf("message %q does not point at the destinations surface", message)
 			}
 		})
+	}
+}
+
+func TestNotificationDeliveryAlertMessageCombinesPausedChecks(t *testing.T) {
+	t.Parallel()
+	health := notifications.ClassifyQueueHealth(map[string]int{
+		"occurrence_pending": 1,
+		"settlement_pending": 2,
+		"failed":             2,
+	})
+	message := notificationDeliveryAlertMessage(health)
+	if !strings.Contains(message, "Pulse cannot verify active alerts or save delivery records.") ||
+		!strings.Contains(message, "Check server logs, disk space and write permissions") ||
+		!strings.Contains(message, "2 failed deliveries") || strings.Count(message, "refresh") != 1 {
+		t.Fatalf("expected both causes and one next step, got %q", message)
 	}
 }
 
@@ -285,7 +300,11 @@ func TestProjectNotificationDeliveryHealthLifecycle(t *testing.T) {
 		{"a new incident stops on the first attempt", givenUp, true},
 	} {
 		if !t.Run(step.name, func(t *testing.T) {
-			m.projectNotificationDeliveryHealth(manager, func() notifications.DeliveryHealth { return step.health })
+			changed := m.projectNotificationDeliveryHealth(manager, func() notifications.DeliveryHealth { return step.health })
+			wantUpdate := step.notify || (step.health.Healthy && previous != nil)
+			if changed != wantUpdate {
+				t.Fatalf("request an immediate state update = %v, want %v", changed, wantUpdate)
+			}
 			active := manager.GetActiveAlerts()
 			if step.health.Healthy {
 				if len(active) != 0 {

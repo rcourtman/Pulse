@@ -1017,26 +1017,40 @@ func buildNotificationTestAlert() *alerts.Alert {
 	}
 }
 
-// GetQueueStats returns statistics about the notification queue
+// GetQueueStats returns queue counts and reconciles the active warning
+// when a status refresh restores storage before the next monitoring tick.
 func (n *NotificationManager) GetQueueStats() (map[string]int, error) {
+	return n.queueStats((*NotificationQueue).notifyDeliveryHealthChanged)
+}
+
+func (n *NotificationManager) queueStats(onRestored func(*NotificationQueue)) (map[string]int, error) {
 	if err := n.ConfigurationError(); err != nil {
 		return nil, err
 	}
 	n.mu.RLock()
 	queue := n.queue
+	hadUnsaved := len(n.unsavedReceipts) != 0
 	n.mu.RUnlock()
 
 	if queue == nil {
 		return nil, fmt.Errorf("notification queue not initialized")
 	}
-	if queue.canSave() {
-		n.saveUnsavedReceipts(queue)
-		return queue.GetQueueStats()
+	hadFailure := hadUnsaved || queue.saveFailed.Load()
+	// A general write probe can succeed while saving the actual receipt
+	// still fails. A restart would lose the right to send the recovery.
+	saved := queue.canSave()
+	if saved {
+		hadRecoveries, recovered := queue.saveUnsavedRecoveries()
+		hadFailure = hadFailure || hadRecoveries
+		saved = n.saveUnsavedReceipts(queue) && recovered
 	}
 	stats, err := queue.GetQueueStats()
 	if err == nil {
-		// Alerts still go out directly, but nothing about them can be saved.
-		stats["settlement_pending"]++
+		if !saved {
+			stats["settlement_pending"]++
+		} else if hadFailure && onRestored != nil {
+			onRestored(queue)
+		}
 	}
 	return stats, err
 }

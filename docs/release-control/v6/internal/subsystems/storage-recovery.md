@@ -10782,6 +10782,10 @@ For a partially accepted email, the existing successful audit and its fallback r
 
 For partial email delivery, `email_recipients` stores accepted positions in the sorted list of distinct mailboxes in `notification_delivery_facts`, `notification_delivery_receipts` and pending recoveries in `notification_queue`. The empty default keeps older rows valid. Store no mailbox strings in this field. Preserve it when splitting a queued group. See `TestEmailReceiptRestoresAcceptedAddressesBeforeSettlement` and `TestEmailReceiptUpgradesWithoutChangingEarlierDelivery`.
 
+A health check may snapshot a direct receipt before the queue sends its recovery. Check that the receipt is still current before writing it and serialize that write with retirement. A late health check cannot restore a consumed receipt. See `TestEmailReceiptClosesOnceAfterDirectDelivery` and `TestAlertSentWhileNothingCanBeSavedStillGetsItsRecovery`.
+
+A direct recovery has no queue row to finish its writes after a failure. Keep the receipt identity and success order in memory until removal succeeds. The limit prevents an old removal from consuming a newer firing. A restart while storage remains unwritable loses this record. See `TestDirectRecoveryPreservesLaterSuccessOnStorageRepair`.
+
 ### Proxmox Backups disabled collection truthfulness (20 December 2026)
 
 `ProxmoxBackupsTable.tsx`, `ProxmoxBackupsCoverageStrip.tsx`,

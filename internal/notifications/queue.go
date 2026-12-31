@@ -228,6 +228,9 @@ type NotificationQueue struct {
 	rehearsalErrors         map[string]struct{}        // Evidence failures fence this producer until restart; guarded by mu.
 	rehearsalOwner          string                     // This queue incarnation owns new rehearsal admissions.
 	lastAutoReplay          map[string]time.Time       // Per-destination recovery replay cooldown; guarded by mu.
+
+	// Successful direct recoveries whose receipt removal needs another write.
+	unsavedRecoveries map[notificationReceiptPin]int64
 }
 
 func queueSQLiteDSN(path string) string {

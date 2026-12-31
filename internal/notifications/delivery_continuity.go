@@ -160,6 +160,13 @@ func (q *NotificationQueue) deliveryReceiptWithEpoch(alert *alerts.Alert, destin
 			}
 		}
 	}
+	if found {
+		key := notificationReceiptPin{alert.ID, alert.StartTime.UnixNano(), destination, epoch}
+		if through, ok := q.unsavedRecoveries[key]; ok && record.successOrder <= through {
+			found = false
+			record = notificationRecord{}
+		}
+	}
 	q.mu.RUnlock()
 	if err != nil {
 		return notificationRecord{}, "", false, err
@@ -1329,19 +1336,39 @@ func (q *NotificationQueue) deleteDeliveryReceiptEpoch(id string, start time.Tim
 	if len(queueIDs) > 0 {
 		queueID = queueIDs[0]
 	}
+	key := notificationReceiptPin{id, start.UnixNano(), destination, epoch}
 	order, err := q.receiptSuccessOrderLocked(queueID)
-	if err != nil {
-		return err
+	if err == nil {
+		err = q.deleteReceiptThroughLocked(key, order)
 	}
+	if err != nil && queueID == "" {
+		// A direct send has no queue row that can retry local settlement.
+		// Even the sequence reservation can fail on a read-only store.
+		// Bound the removal now, under the same lock as provider success,
+		// so a later repair cannot remove a newer firing.
+		if order == 0 {
+			if readErr := q.db.QueryRow(`SELECT COALESCE(MAX(seq),0) FROM sqlite_sequence WHERE name='notification_audit'`).Scan(&order); readErr != nil {
+				return errors.Join(err, readErr)
+			}
+		}
+		if q.unsavedRecoveries == nil {
+			q.unsavedRecoveries = make(map[notificationReceiptPin]int64)
+		}
+		q.unsavedRecoveries[key] = order
+	}
+	return err
+}
+
+func (q *NotificationQueue) deleteReceiptThroughLocked(key notificationReceiptPin, order int64) error {
 	tx, err := q.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err := updateAcknowledgedFirings(tx, id, start, destination, epoch, nil, true, order); err != nil {
+	if err := updateAcknowledgedFirings(tx, key.id, time.Unix(0, key.start), key.dest, key.epoch, nil, true, order); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM notification_delivery_receipts WHERE alert_id=? AND alert_start_nanos=? AND destination_key=? AND delivery_epoch=? AND success_order<=?`, id, start.UnixNano(), destination, epoch, order); err != nil {
+	if _, err := tx.Exec(`DELETE FROM notification_delivery_receipts WHERE alert_id=? AND alert_start_nanos=? AND destination_key=? AND delivery_epoch=? AND success_order<=?`, key.id, key.start, key.dest, key.epoch, order); err != nil {
 		return err
 	}
 	return tx.Commit()

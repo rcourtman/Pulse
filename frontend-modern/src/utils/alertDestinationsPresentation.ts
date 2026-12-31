@@ -556,22 +556,38 @@ export function getAlertDestinationsAppriseValidationError(
 
 export const getAlertDestinationsEmailTestFailure = () => ALERT_DESTINATIONS_EMAIL_TEST_FAILURE;
 export const getAlertDestinationsAppriseTestFailure = () => ALERT_DESTINATIONS_APPRISE_TEST_FAILURE;
-export const getAlertDestinationsDeliveryHealthTitle = (status: 'degraded' | 'unavailable') =>
-  status === 'degraded'
-    ? ALERT_DESTINATIONS_DELIVERY_DEGRADED_TITLE
-    : ALERT_DESTINATIONS_DELIVERY_UNAVAILABLE_TITLE;
 
-type AlertDestinationsDeliveryHealthInput = {
+type DeliveryHealthStatus = {
   status: 'degraded' | 'unavailable';
+  storageUnsettled?: boolean;
+  configurationUnavailable?: boolean;
+  storageBootstrapUnavailable?: boolean;
+  occurrenceUnavailable?: boolean;
+};
+
+const storageWarning = 'Pulse cannot save delivery records';
+
+function storageIsOnlyCause(input: DeliveryHealthStatus) {
+  return (
+    input.storageUnsettled &&
+    !input.configurationUnavailable &&
+    !input.storageBootstrapUnavailable &&
+    !input.occurrenceUnavailable
+  );
+}
+
+export function getAlertDestinationsDeliveryHealthTitle(input: DeliveryHealthStatus) {
+  if (input.status === 'degraded') return ALERT_DESTINATIONS_DELIVERY_DEGRADED_TITLE;
+  if (input.occurrenceUnavailable && input.storageUnsettled) return 'Delivery paused';
+  return storageIsOnlyCause(input) ? storageWarning : ALERT_DESTINATIONS_DELIVERY_UNAVAILABLE_TITLE;
+}
+
+type AlertDestinationsDeliveryHealthInput = DeliveryHealthStatus & {
   failed: number;
   deadLetter: number;
   retrying?: number;
   completedRetentionDays: number;
   deadLetterRetentionDays: number;
-  storageUnsettled?: boolean;
-  configurationUnavailable?: boolean;
-  storageBootstrapUnavailable?: boolean;
-  occurrenceUnavailable?: boolean;
   canReviewDeliveryActivity?: boolean;
   canManageQueue?: boolean;
 };
@@ -791,14 +807,23 @@ function getUnavailableDeliveryDescription(
   if (input.storageBootstrapUnavailable || input.configurationUnavailable) {
     causes.push('Existing queued notifications are paused. New notifications are not queued.');
   }
-  if (input.occurrenceUnavailable) {
+  if (input.occurrenceUnavailable && input.storageUnsettled) {
+    causes.push(
+      'Pulse cannot verify active alerts or save delivery records.',
+      input.canManageQueue === false
+        ? 'Ask an administrator to check server logs, disk space and write permissions.'
+        : 'Check server logs, disk space and write permissions, then refresh.',
+    );
+  } else if (input.occurrenceUnavailable) {
     causes.push(
       'Delivery is paused until Pulse can verify active alerts. Check the alerts and server logs, then refresh.',
     );
-  }
-  if (input.storageUnsettled) {
+  } else if (input.storageUnsettled) {
+    if (!storageIsOnlyCause(input)) causes.push(storageWarning + '.');
     causes.push(
-      'Pulse is waiting to save notification delivery records. Check server storage and logs, then refresh.',
+      input.canManageQueue === false
+        ? 'Ask an administrator to check server disk space and write permissions.'
+        : 'Check server disk space and write permissions, then refresh.',
     );
   }
   if (causes.length === 0) {
@@ -812,9 +837,9 @@ function getUnavailableDeliveryDescription(
   }
   if (input.failed + input.deadLetter > 0) {
     causes.push(
-      input.canManageQueue === false
+      input.canManageQueue === false && !input.storageUnsettled
         ? retainedFailuresForViewer(input)
-        : `${getRetainedDeliveryOutcomes(input)}. You can retry or dismiss these failures.`,
+        : `${getRetainedDeliveryOutcomes(input)}.`,
     );
   }
   return causes.join(' ');

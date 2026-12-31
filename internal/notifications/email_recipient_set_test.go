@@ -219,7 +219,7 @@ func TestEmailReceiptSurvivesDirectFallback(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, m.saveUnsavedReceipt(q, snapshot))
 	check("")
-	m.saveUnsavedReceipts(q)
+	require.True(t, m.saveUnsavedReceipts(q))
 	_, found = m.unsavedReceiptFor(a, key)
 	require.False(t, found)
 	check("")

@@ -12585,6 +12585,15 @@ it. Reveal both using the scroll padding reserved by the Save bar.
 
 ### Alert delivery activity destination triage and 44px phone filter touch targets (20 December 2026)
 
+When Pulse cannot save delivery records, name that problem once. Use
+the heading for a single storage problem. Keep a separate cause inline
+when several checks fail. Point an administrator to disk space and write
+permissions. A viewer can ask an administrator. Show Retry and Dismiss
+only for known stopped deliveries with the existing permissions. When
+live counts are unavailable, omit a details panel that would repeat
+only the failure count. Keep the distinction for stopped retries.
+See `AlertDeliveryHealthCard.test.tsx` and `alertDestinationsPresentation.test.ts`.
+
 The cause filter and active row use `Delivery unconfirmed` for `unknown`.
 After a successful retry, the original row pairs `Sent later` with
 `Earlier attempt unconfirmed`. Keep the inbox check on active email

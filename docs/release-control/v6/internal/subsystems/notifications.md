@@ -853,9 +853,11 @@ or displayed a notification.
    not be mistaken for successful delivery. The same holds when a message could
    not be queued, for example on a full disk: alerts then go out directly, and
    the verdict stays `unavailable` with `notification_storage_unsettled` until
-   `canSave` proves a write. `unsaved_receipts.go` keeps the receipts of those
-   direct sends in memory, uses them to admit their recoveries, and stores them
-   once writes work. A Pulse restart before that loses them.
+   `canSave` proves a general write and saving the outstanding direct
+   receipts succeeds. A failed receipt must not block the other writes.
+   `unsaved_receipts.go` keeps those receipts in memory. An accepted recovery
+   consumes its receipt even if the queue handled only the recovery. Otherwise
+   Pulse stores the receipt once writes work. An earlier restart loses it.
    `internal/api/alerting/notifications.go`
    delegates to this rule rather than reimplementing it, and `monitoring`
    consumes it to raise the notification-delivery system alert. The queue also
@@ -1483,6 +1485,20 @@ recoveries with different accepted recipients. The destination key and
 admitted configuration still describe the whole saved list.
 See `TestEmailReceiptCombinesRemindersWithinOneOccurrence` and
 `TestEmailReceiptKeepsGroupedRecoveriesSeparateAfterRestart`.
+
+Retire a direct firing's unsaved receipt when its recovery is accepted,
+including a recovery sent from the queue. Match the incident, destination
+and admitted generation. Failed sends must leave the firing eligible.
+See `TestEmailReceiptClosesOnceAfterDirectDelivery` and
+`TestDirectRecoveryLeavesOtherReceiptsAlone`. Check independent writes in
+`TestDirectRecoveryPersistsOtherReceiptsWhenOneWriteFails`.
+
+The reverse is possible too. A direct recovery can reach the destination
+while the store refuses to delete an earlier firing receipt. Stop using
+that receipt immediately. Retry the local removal when writes resume,
+without sending the recovery again. Keep newer firings. See
+`TestDirectRecoveryRemembersAcceptanceUntilWritesResume` and
+`TestDirectRecoveryPreservesLaterSuccessOnStorageRepair`.
 That same SMTP boundary also owns MIME-safe body construction. Text and HTML
 payloads must be emitted through canonical multipart writers with encoded body
 parts instead of being concatenated directly into handcrafted message bodies.

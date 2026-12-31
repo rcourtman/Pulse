@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "3aba2d8d9c5971a6e6ea83ce387c90c69aa4bdf2",
+  "verified_at": "2026-12-31T07:47:01Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "af3843d6e8f77d80b4c1cc59161cab2bf3626415406ee471c88ed7e766952545",
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx": "b8c312186751fb40d5d7f08c6f9c8fafc0f6ab9944d1b0a0fa062b8a4d6e8f15"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/overview",
+    "/alerts/notifications#notification-delivery-activity",
+    "/alerts/overview?setup=notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "One alert sent by email when the queue could not write. The other destinations worked. Storage failed, recovered and stayed healthy after restart.",
+    "Compared the real fault with browser responses for a restricted session and mixed causes with two stopped deliveries.",
+    "Repeated with the warning itself sent directly, first alongside nine working destinations and then with only email configured.",
+    "Reversed the write failure. The original email entered the queue, then the relay accepted the recovery directly while Pulse could not remove the old receipt."
+  ],
+  "interactions": [
+    "Read the warning in Overview, followed Review delivery activity using the keyboard and checked its focus after navigation. Reloaded, refreshed and checked the busy and settled states.",
+    "Checked the earlier delivery and recovery with the Email filter. Verified the transient storage problem alone never offers Retry or Dismiss.",
+    "Opened each confirmation for the added failures and cancelled with Escape or Cancel. Checked focus return, hover, scrolling and clipping, and the administrator guidance for a restricted session.",
+    "Restored storage while the warning was on screen and pressed Refresh. Verified the row, badge and warning cleared before the next report with the scheduled update interval set to two minutes.",
+    "Checked storage status, Email activity and a second firing after restoring writes and restarting. Verified that the recovery stayed single.",
+    "Checked that storage and verification failures share one next step and a failed count, without a redundant disclosure. Added a stopped retry and verified both retention periods. Opened Delivery details with Space, closed with Enter and checked focus with both roles."
+  ]
+}
