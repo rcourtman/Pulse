@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
@@ -62,40 +61,40 @@ func withoutFirings(batch []*alerts.Alert, links []operationaltrust.Notification
 	return kept, links
 }
 
-// An automatic replay follows a new success at this exact destination.
-// A snapshot of the queue's earlier trouble is obsolete at that point.
+// A new delivery to this exact destination makes a stopped warning about
+// the queue's earlier trouble obsolete, even when automatic replay is off.
 // The standing alert in Pulse still describes any remaining failures.
 func isDeliveryWarning(alert *alerts.Alert) bool {
 	return alert.ID == alerts.SystemAlertID(alerts.NotificationDeliveryAlertType) && alert.Type == alerts.NotificationDeliveryAlertType
 }
 
-// dropAnnouncedRepeatsNoLock removes alerts from firings that failed at this
-// destination when another message already speaks for them. During an outage
-// every reminder fails on its own, and without this the receiver would get all
-// of them when it returns. Work that was never tried is left alone. Call with
-// nq.mu held. It returns how many messages were dropped entirely.
-func (nq *NotificationQueue) dropAnnouncedRepeatsNoLock(baseType, rawConfig string, announced map[firingOccurrence]announcedFiring) (int, error) {
-	if len(announced) == 0 {
-		return 0, nil
-	}
-	rows, err := nq.db.Query(`SELECT id, alerts, operational_links FROM notification_queue
+// retireObsoleteFiringsNoLock removes failed firings that a new message
+// covers. A stopped delivery warning can also keep itself open after a
+// real delivery, hiding the next outage. Retire it before applying replay
+// limits. Preserve untried work, active retries of that warning, and any
+// recovery owed. Call with nq.mu held. Count only rows dropped entirely.
+func (nq *NotificationQueue) retireObsoleteFiringsNoLock(baseType, rawConfig string, announced map[firingOccurrence]announcedFiring) (int, error) {
+	rows, err := nq.db.Query(`SELECT id, status, alerts, operational_links FROM notification_queue
   WHERE type = ? AND config = ? AND status IN ('failed', 'dlq', 'pending')
    AND (attempts > 0 OR EXISTS (SELECT 1 FROM notification_audit a WHERE a.notification_id = notification_queue.id))
-   AND NOT EXISTS (SELECT 1 FROM notification_audit a WHERE a.notification_id = notification_queue.id AND a.success = 1)`,
+   AND NOT EXISTS (SELECT 1 FROM notification_audit a WHERE a.notification_id = notification_queue.id AND a.success = 1)
+   AND NOT EXISTS (SELECT 1 FROM notification_rehearsal_jobs j WHERE j.notification_id = notification_queue.id)`,
 		baseType, rawConfig)
 	if err != nil {
 		return 0, fmt.Errorf("read failed notifications: %w", err)
 	}
 	type repeat struct {
-		id    string
-		kept  []*alerts.Alert
-		links []operationaltrust.NotificationLink
+		id     string
+		reason string
+		kept   []*alerts.Alert
+		links  []operationaltrust.NotificationLink
 	}
 	var repeats []repeat
 	for rows.Next() {
 		var id string
+		var status NotificationQueueStatus
 		var raw, rawLinks []byte
-		if err := rows.Scan(&id, &raw, &rawLinks); err != nil {
+		if err := rows.Scan(&id, &status, &raw, &rawLinks); err != nil {
 			_ = rows.Close()
 			return 0, fmt.Errorf("scan failed notification: %w", err)
 		}
@@ -104,12 +103,17 @@ func (nq *NotificationQueue) dropAnnouncedRepeatsNoLock(baseType, rawConfig stri
 		if json.Unmarshal(raw, &batch) != nil || json.Unmarshal(rawLinks, &links) != nil || nq.processingNotifications[id] != nil {
 			continue
 		}
+		reason := "A newer message about this alert was sent"
 		kept, links := withoutFirings(batch, links, func(alert *alerts.Alert) bool {
+			if status != QueueStatusPending && isDeliveryWarning(alert) {
+				reason = "Delivery to this destination resumed"
+				return true
+			}
 			key, ok := occurrenceOf(alert)
 			return ok && announced[key].covers(id, alert)
 		})
 		if len(kept) < len(batch) {
-			repeats = append(repeats, repeat{id, kept, links})
+			repeats = append(repeats, repeat{id, reason, kept, links})
 		}
 	}
 	_ = rows.Close()
@@ -121,11 +125,13 @@ func (nq *NotificationQueue) dropAnnouncedRepeatsNoLock(baseType, rawConfig stri
 		if len(row.kept) > 0 {
 			err = nq.rewriteAlertsLocked(row.id, row.kept, row.links)
 		} else {
-			err = nq.updateNotificationStatusNoLock(row.id, QueueStatusCancelled, "A newer message about this alert was sent", time.Now())
-			dropped++
+			err = nq.updateNotificationStatusNoLock(row.id, QueueStatusCancelled, row.reason, nq.currentTime())
+			if err == nil {
+				dropped++
+			}
 		}
 		if err != nil {
-			return dropped, fmt.Errorf("drop repeated notification %s: %w", row.id, err)
+			return dropped, fmt.Errorf("retire obsolete notification %s: %w", row.id, err)
 		}
 	}
 	return dropped, nil

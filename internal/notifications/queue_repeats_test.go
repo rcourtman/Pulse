@@ -101,7 +101,7 @@ func TestDeliveredAlertDropsItsWaitingRetries(t *testing.T) {
 
 // When live traffic resumes the queue must not send its old warning about
 // its own delivery and immediately follow it with an all-clear. Keep other
-// members, recoveries already owed, and failures outside automatic replay.
+// members, recoveries already owed and refused user alerts.
 func TestReceiverRecoveryRetiresOnlyItsFailedDeliveryWarning(t *testing.T) {
 	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -126,7 +126,7 @@ func TestReceiverRecoveryRetiresOnlyItsFailedDeliveryWarning(t *testing.T) {
 	down := true
 	var sent []string
 	q.processor = func(n *QueuedNotification) error {
-		if n.ID == "rejected" {
+		if strings.HasPrefix(n.ID, "rejected") {
 			return errors.New("webhook returned status 400 bad request")
 		}
 		if down {
@@ -148,6 +148,8 @@ func TestReceiverRecoveryRetiresOnlyItsFailedDeliveryWarning(t *testing.T) {
 	add("recovery", "webhook_resolved", receiver, warning(3*time.Hour))
 	add("elsewhere", "webhook", other, warning(time.Hour))
 	add("rejected", "webhook", receiver, warning(4*time.Hour))
+	add("rejected-mixed", "webhook", receiver, mixedWarning, quietReplayAlert("disk", alerts.AlertLevelCritical, now))
+	add("rejected-alert", "webhook", receiver, quietReplayAlert("network", alerts.AlertLevelCritical, now))
 	q.processBatch()
 	require.Empty(t, sent)
 	waitForNotificationStatus(t, q, "warning", QueueStatusDLQ, 1)
@@ -166,5 +168,74 @@ func TestReceiverRecoveryRetiresOnlyItsFailedDeliveryWarning(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"transition-cpu"}, notificationTransitionIDs(links))
 	waitForNotificationStatus(t, q, "elsewhere", QueueStatusDLQ, 1)
-	waitForNotificationStatus(t, q, "rejected", QueueStatusDLQ, 1)
+	waitForNotificationStatus(t, q, "rejected-alert", QueueStatusDLQ, 1)
+	waitForNotificationStatus(t, q, "rejected-mixed", QueueStatusDLQ, 1)
+	links, err = q.getNotificationLinks("rejected-mixed")
+	require.NoError(t, err)
+	require.Equal(t, []string{"transition-disk"}, notificationTransitionIDs(links))
+	var members string
+	require.NoError(t, q.db.QueryRow("SELECT alerts FROM notification_queue WHERE id = 'rejected-mixed'").Scan(&members))
+	require.Contains(t, members, "disk")
+	require.NotContains(t, members, mixedWarning.ID)
+	waitForNotificationStatus(t, q, "rejected", QueueStatusCancelled, 1)
+}
+
+func TestDeliveryWarningRetiresOutsideReplayLimits(t *testing.T) {
+	t.Parallel()
+	for _, scenario := range []string{"cooldown", "expired"} {
+		t.Run(scenario, func(t *testing.T) {
+			now := time.Now().UTC().Truncate(time.Second)
+			q := newQuietReplayQueue(t, t.TempDir(), &now)
+			config := []byte(`{"id":"hook","url":"https://one.example.test"}`)
+			warning := &alerts.Alert{
+				ID: alerts.SystemAlertID(alerts.NotificationDeliveryAlertType), Type: alerts.NotificationDeliveryAlertType,
+				StartTime: now, Level: alerts.AlertLevelWarning,
+			}
+			q.processor = func(*QueuedNotification) error { return errors.New("webhook returned status 503") }
+			add := func(id string, limit int, alert *alerts.Alert) {
+				t.Helper()
+				require.NoError(t, q.Enqueue(&QueuedNotification{ID: id, Type: "webhook", Config: config,
+					CreatedAt: now, MaxAttempts: limit, Alerts: []*alerts.Alert{alert}}))
+			}
+			add("stopped", 1, warning)
+			add("waiting", 3, warning)
+			add("user", 1, quietReplayAlert("unseen", alerts.AlertLevelCritical, now))
+			q.processBatch()
+			waitForNotificationStatus(t, q, "stopped", QueueStatusDLQ, 1)
+			waitForNotificationStatus(t, q, "waiting", QueueStatusPending, 1)
+			if scenario == "cooldown" {
+				q.lastAutoReplay = map[string]time.Time{"webhook\x00" + string(config): now}
+			} else {
+				now = now.Add(autoReplayDLQWindow + time.Hour)
+			}
+
+			// Neither a rehearsal nor a send to an edited receiver establishes recovery.
+			const id = "71b619ac-edad-4af8-a382-5bd138139782"
+			test := &alerts.Alert{ID: "delivery-rehearsal:" + id, Metadata: map[string]any{rehearsalMetadataKey: id}}
+			changed, err := q.replayRecoverableDeadLettersForDestination(&QueuedNotification{
+				ID: "trial", Type: "webhook", Config: config, Alerts: []*alerts.Alert{test},
+			})
+			require.NoError(t, err)
+			require.Zero(t, changed)
+			live := &QueuedNotification{ID: "live", Type: "webhook_resolved",
+				Config: []byte(`{"id":"hook","url":"https://two.example.test"}`),
+				Alerts: []*alerts.Alert{quietReplayAlert("other", alerts.AlertLevelWarning, now)}}
+			changed, err = q.replayRecoverableDeadLettersForDestination(live)
+			require.NoError(t, err)
+			require.Zero(t, changed)
+			live.Config = config
+			changed, err = q.replayRecoverableDeadLettersForDestination(live)
+			require.NoError(t, err)
+			require.Equal(t, 1, changed)
+			waitForNotificationStatus(t, q, "stopped", QueueStatusCancelled, 1)
+			waitForNotificationStatus(t, q, "waiting", QueueStatusPending, 1)
+			waitForNotificationStatus(t, q, "user", QueueStatusDLQ, 1)
+			var reason string
+			require.NoError(t, q.db.QueryRow("SELECT last_error FROM notification_queue WHERE id = 'stopped'").Scan(&reason))
+			require.Equal(t, "Delivery to this destination resumed", reason)
+			changed, err = q.replayRecoverableDeadLettersForDestination(live)
+			require.NoError(t, err)
+			require.Zero(t, changed)
+		})
+	}
 }

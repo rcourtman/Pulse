@@ -10784,6 +10784,8 @@ For partial email delivery, `email_recipients` stores accepted positions in the 
 
 Store the rejected SMTP step per attempt in `notification_audit.email_refusal`. The default empty string preserves existing rows without inferring a command from error text. See `TestGetDeliveryLogUpgradesWithoutGuessingAtOldErrors` and `TestGetDeliveryLogKeepsTheEmailRefusalAfterRestart`.
 
+On a confirmed delivery to the same destination, remove a stopped delivery warning from its failed group or cancel the empty row. Keep the other members, their operational links and the original audit history. This retirement uses existing queue states. See `TestReceiverRecoveryRetiresOnlyItsFailedDeliveryWarning`.
+
 A health check may snapshot a direct receipt before the queue sends its recovery. Check that the receipt is still current before writing it and serialize that write with retirement. A late health check cannot restore a consumed receipt. See `TestEmailReceiptClosesOnceAfterDirectDelivery` and `TestAlertSentWhileNothingCanBeSavedStillGetsItsRecovery`.
 
 After a refusal closes the connection before the message body, update
