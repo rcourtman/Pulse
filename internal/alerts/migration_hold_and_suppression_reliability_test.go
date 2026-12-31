@@ -13,14 +13,22 @@ import (
 func TestMigratedGuestAlertForgetsOldNodeReducerIncidentOnReturn(t *testing.T) {
 	t.Parallel()
 
-	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	start := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	var nowNanos atomic.Int64
+	nowNanos.Store(start.UnixNano())
+	advance := func(d time.Duration) {
+		nowNanos.Add(int64(d))
+	}
+
 	m := NewManager()
 	defer m.Stop()
-	m.now = func() time.Time { return now }
+	m.now = func() time.Time { return time.Unix(0, nowNanos.Load()).UTC() }
+	m.intentClock = func() time.Duration { return time.Duration(nowNanos.Load() - start.UnixNano()) }
 
 	cfg := DefaultAlertConfig()
 	cfg.Enabled = true
 	cfg.ActivationState = ActivationActive
+	cfg.MinimumDelta = 0
 	cfg.GuestDefaults.CPU = &HysteresisThreshold{Trigger: 80, Clear: 70}
 	cfg.TimeThresholds = map[string]int{"all": 60, "guest": 60}
 	cfg.MetricTimeThresholds = map[string]map[string]int{"guest": {"cpu": 60}}
@@ -46,7 +54,7 @@ func TestMigratedGuestAlertForgetsOldNodeReducerIncidentOnReturn(t *testing.T) {
 
 	// Fire CPU alert on node1 after the 60s sustained-for window and acknowledge it.
 	m.CheckGuest(vmOnNode("node1", 0.90), "pve1")
-	now = now.Add(61 * time.Second)
+	advance(61 * time.Second)
 	m.CheckGuest(vmOnNode("node1", 0.90), "pve1")
 
 	original, exists := testActiveAlertSnapshot(m, node1State)
@@ -60,7 +68,7 @@ func TestMigratedGuestAlertForgetsOldNodeReducerIncidentOnReturn(t *testing.T) {
 
 	// Live-migrate to node2 while still hot: alert moves to node2 and preserves
 	// start/ack, while node1's reducer incident must be forgotten.
-	now = now.Add(10 * time.Second)
+	advance(10 * time.Second)
 	m.CheckGuest(vmOnNode("node2", 0.91), "pve1")
 
 	migrated, exists := testActiveAlertSnapshot(m, node2State)
@@ -78,9 +86,9 @@ func TestMigratedGuestAlertForgetsOldNodeReducerIncidentOnReturn(t *testing.T) {
 	}
 
 	// Recover on node2 across the 60s CPU stability window.
-	now = now.Add(10 * time.Second)
+	advance(10 * time.Second)
 	m.CheckGuest(vmOnNode("node2", 0.20), "pve1")
-	now = now.Add(61 * time.Second)
+	advance(61 * time.Second)
 	m.CheckGuest(vmOnNode("node2", 0.20), "pve1")
 	if _, exists := testActiveAlertSnapshot(m, node2State); exists {
 		t.Fatalf("expected CPU alert on node2 to recover")
@@ -89,14 +97,14 @@ func TestMigratedGuestAlertForgetsOldNodeReducerIncidentOnReturn(t *testing.T) {
 	// Return to node1 later and experience a single brief CPU spike.
 	// Without forgetting the old node1 reducer incident, this single sample
 	// would bypass the 60s sustained-for delay and resurrect yesterday's ack/start.
-	now = now.Add(2 * time.Hour)
+	advance(2 * time.Hour)
 	m.CheckGuest(vmOnNode("node1", 0.92), "pve1")
 	if got, exists := testActiveAlertSnapshot(m, node1State); exists {
 		t.Fatalf("single spike after returning to node1 bypassed 60s delay and reopened alert: %+v", got)
 	}
 
 	// Sustaining for the full 60s opens a genuinely new, unacknowledged incident.
-	now = now.Add(61 * time.Second)
+	advance(61 * time.Second)
 	m.CheckGuest(vmOnNode("node1", 0.92), "pve1")
 	fresh, exists := testActiveAlertSnapshot(m, node1State)
 	if !exists {
