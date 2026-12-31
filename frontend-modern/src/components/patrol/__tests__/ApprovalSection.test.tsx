@@ -4,11 +4,13 @@ import { Suspense } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InvestigationSession } from '@/api/ai';
 import { resetCreateNonSuspendingQueryCacheForTest } from '@/hooks/createNonSuspendingQuery';
+import * as presentation from '@/stores/sessionPresentationPolicy';
 import type { PatrolActionReference } from '@/types/actionAudit';
 import ApprovalSection from '../ApprovalSection';
 
 const getInvestigationMock = vi.hoisted(() => vi.fn());
 const getResourceMock = vi.hoisted(() => vi.fn());
+const pendingMessage = "Nothing has changed. Approval alone won't run this action.";
 
 vi.mock('@/api/ai', () => ({ AIAPI: { getInvestigation: getInvestigationMock } }));
 vi.mock('@/api/resources', () => ({ ResourceAPI: { getResource: getResourceMock } }));
@@ -182,10 +184,41 @@ describe('ApprovalSection typed action handoff', () => {
 
     renderSection('fix_queued', false, { onReviewAction });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Review and approve' }));
+    const trigger = await screen.findByRole('button', { name: 'Review and approve' });
+    expect(screen.getByText(pendingMessage)).toBeVisible();
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(trigger).toHaveAccessibleDescription(
+      "Opening this dialog won't approve or run anything.",
+    );
+    expect(onReviewAction).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    expect(onReviewAction).toHaveBeenCalledTimes(1);
     expect(onReviewAction).toHaveBeenCalledWith('act-1');
-    // The link to the Actions page stays beside it.
-    expect(screen.getByRole('link', { name: /review in actions/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open in Actions' })).toHaveAttribute(
+      'href',
+      '/actions?action=act-1',
+    );
+  });
+
+  it('keeps the view-only dialog distinct from navigation without prompting a decision', async () => {
+    getInvestigationMock.mockResolvedValue(investigation(actionReference('pending_approval')));
+    const readOnly = vi.spyOn(presentation, 'presentationPolicyIsReadOnly').mockReturnValue(true);
+    try {
+      renderSection('fix_queued', false, { onReviewAction: vi.fn() });
+
+      const trigger = await screen.findByRole('button', { name: 'View action' });
+      expect(screen.getByText(pendingMessage)).toBeVisible();
+      expect(screen.queryByText(/you approve/i)).not.toBeInTheDocument();
+      expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+      expect(trigger).not.toHaveAttribute('aria-describedby');
+      expect(screen.queryByText(/opening this dialog/i)).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Open in Actions' })).toHaveAttribute(
+        'href',
+        '/actions?action=act-1',
+      );
+    } finally {
+      readOnly.mockRestore();
+    }
   });
 
   it('keeps review beside the intended change and ahead of expandable evidence', async () => {
@@ -238,8 +271,11 @@ describe('ApprovalSection typed action handoff', () => {
 
     renderSection('fix_queued', false, { onReviewAction: vi.fn() });
 
-    expect(await screen.findByRole('button', { name: 'Review and run' })).toBeInTheDocument();
+    const trigger = await screen.findByRole('button', { name: 'Review and run' });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(trigger).toHaveAccessibleDescription(/won't approve or run anything/i);
     expect(screen.getByText('Nothing has changed yet. It is ready to run.')).toBeInTheDocument();
+    expect(screen.queryByText(pendingMessage)).not.toBeInTheDocument();
   });
 
   it('only links to Actions when no host can open the review', async () => {
@@ -249,6 +285,7 @@ describe('ApprovalSection typed action handoff', () => {
 
     await screen.findByRole('link', { name: /review in actions/i });
     expect(screen.queryByRole('button', { name: 'Review and approve' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/opening this dialog/i)).not.toBeInTheDocument();
   });
 
   it('reports a failed read without pulling focus back from the Actions link', async () => {
@@ -258,7 +295,7 @@ describe('ApprovalSection typed action handoff', () => {
     renderSection('fix_queued', false, { onReviewAction });
 
     const trigger = await screen.findByRole('button', { name: 'Review and approve' });
-    const link = screen.getByRole('link', { name: /review in actions/i });
+    const link = screen.getByRole('link', { name: 'Open in Actions' });
     trigger.focus();
     fireEvent.click(trigger);
     link.focus();
@@ -291,9 +328,7 @@ describe('ApprovalSection typed action handoff', () => {
     expect(screen.getByText('Rollback available')).toBeVisible();
     fireEvent.click(screen.getByText('Safety and verification'));
     expect(screen.getByText('Confirm the workload is healthy')).toBeVisible();
-    expect(
-      screen.getByText('Nothing has changed yet. It runs only after you approve it.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText(pendingMessage)).toBeInTheDocument();
   });
 
   it("falls back to the finding's name only when the action is on the same resource", async () => {
@@ -337,9 +372,11 @@ describe('ApprovalSection typed action handoff', () => {
     delete action.plan.planHash;
     getInvestigationMock.mockResolvedValue(investigation(action));
 
-    renderSection('fix_queued');
+    renderSection('fix_queued', false, { onReviewAction: vi.fn() });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('no reviewed plan identity');
+    expect(screen.queryByRole('button', { name: 'Review and approve' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/opening this dialog/i)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /review in actions/i })).toHaveAttribute(
       'href',
       '/actions?action=act-1',
