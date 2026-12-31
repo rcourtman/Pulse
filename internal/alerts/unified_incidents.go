@@ -412,7 +412,7 @@ func (m *Manager) unifiedIncidentDisabledByPolicyNoLock(resource unifiedresource
 			containerID = strings.TrimSpace(resource.Docker.ContainerID)
 		}
 		containerName := unifiedIncidentResourceName(resource)
-		if !isAvailability && (m.dockerContainerResourceMutedNoLock(resourceID) ||
+		if !isAvailability && (m.config.DisableAllDockerHosts || m.dockerContainerResourceMutedNoLock(resourceID) ||
 			(hostID != "" && m.config.DockerMutedContainerHosts[hostID]) ||
 			matchesDockerIgnoredPrefix(containerName, containerID, m.config.DockerIgnoredContainerPrefixes)) {
 			return true

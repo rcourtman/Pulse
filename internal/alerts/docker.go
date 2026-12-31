@@ -306,7 +306,7 @@ func (m *Manager) CheckDockerHost(host models.DockerHost) {
 		return
 	}
 	if disableAllDockerHosts {
-		m.resetDockerHostContainerRuns(host.ID, "all docker host alerts disabled", true)
+		m.cleanupDockerContainerAlertsWithTracking(host, nil, map[string]struct{}{}, nil)
 		return
 	}
 
@@ -821,10 +821,6 @@ func (m *Manager) HandleDockerHostRemoved(host models.DockerHost) {
 // every container on one Docker host, without opening or resolving anything.
 // The first report after the gap starts a fresh run.
 func (m *Manager) interruptDockerHostContainerUsageMetricRuns(hostID string) {
-	m.resetDockerHostContainerRuns(hostID, "docker host telemetry expired", false)
-}
-
-func (m *Manager) resetDockerHostContainerRuns(hostID, saveReason string, forget bool) {
 	hostID = strings.TrimSpace(hostID)
 	if hostID == "" {
 		return
@@ -846,25 +842,15 @@ func (m *Manager) resetDockerHostContainerRuns(hostID, saveReason string, forget
 			containers[pending.ResourceID] = struct{}{}
 		}
 	}
-	now := m.policyNow()
 	changed := false
 	for container := range containers {
 		for _, metric := range metrics {
-			specID := canonicalMetricSpecID(container, metric)
-			stateID := canonicalMetricStateID(container, metric)
-			if forget {
-				changed = m.forgetSpecNoLock(container, specID, stateID, now) || changed
-			} else {
-				changed = m.interruptMetricRunNoLock(container, specID, stateID) || changed
-			}
-		}
-		if forget {
-			changed = m.forgetSpecNoLock(container, canonicalDiscreteStateSpecID(container, "runtime-state"), canonicalDiscreteStateStateID(container, "runtime-state"), now) || changed
+			changed = m.interruptMetricRunNoLock(container, canonicalMetricSpecID(container, metric), canonicalMetricStateID(container, metric)) || changed
 		}
 	}
 	m.mu.Unlock()
 	if changed {
-		m.saveActiveAlertsAsync(saveReason)
+		m.saveActiveAlertsAsync("docker host telemetry expired")
 	}
 }
 
@@ -1855,7 +1841,7 @@ func (m *Manager) shouldResolveDockerContainerUpdateAlertLocked(alert *Alert) bo
 	}
 
 	delayHours := m.config.DockerDefaults.UpdateAlertDelayHours
-	if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("app-container"); allDisabled || delayHours < 0 {
+	if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock("app-container"); allDisabled || m.config.DisableAllDockerHosts || delayHours < 0 {
 		m.clearDockerContainerUpdateStateLocked(alert)
 		return true
 	}
