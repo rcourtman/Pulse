@@ -86,6 +86,20 @@ describe('apiClient structured error extraction', () => {
     });
   });
 
+  it('keeps only known mail refusals on a rejection', async () => {
+    const response = (emailRefusal: unknown, failureClass = 'rejected') =>
+      apiErrorFromResponse(
+        new Response(JSON.stringify({ failureClass, emailRefusal, error: 'Test' }), {
+          status: 400,
+        }),
+        'Fallback message',
+      );
+    expect(await response('sender')).toHaveProperty('emailRefusal', 'sender');
+    expect(await response('sender', 'server_error')).not.toHaveProperty('emailRefusal');
+    expect(await response('server text')).not.toHaveProperty('emailRefusal');
+    expect(await response(['message'])).not.toHaveProperty('emailRefusal');
+  });
+
   it('ignores invalid or unrelated connection diagnostics', async () => {
     for (const row of [
       { failureClass: 'connectivity', connectionIssue: ['dns'] },

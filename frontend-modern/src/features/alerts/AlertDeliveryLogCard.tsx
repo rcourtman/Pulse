@@ -198,8 +198,11 @@ const outcomeBadgeClasses: Record<NotificationDeliveryLogEntry['outcome'], strin
   cancelled: 'bg-surface-alt text-muted',
 };
 
-const resourceAndTypeLabel = (resource: string, alertType?: string): string =>
-  alertType ? `${resource} (${alertTypeDisplayLabel(alertType)})` : resource;
+const resourceAndTypeLabel = (resource: string, alertType?: string): string => {
+  // The rehearsal has no real resource. Its type already identifies the sample.
+  if (alertType === 'notification-rehearsal') return 'Delivery rehearsal';
+  return alertType ? `${resource} (${alertTypeDisplayLabel(alertType)})` : resource;
+};
 
 export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
   const titleId = createUniqueId();
@@ -525,6 +528,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
         row.kind === 'attempt' &&
         isCurrentFailure(row.entry) &&
         !row.entry.connectionIssue &&
+        !row.entry.emailRefusal &&
         !isPartialEmailDelivery(row.entry) &&
         resolveDestination(row.entry).status !== 'removed',
     )

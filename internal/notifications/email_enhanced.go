@@ -751,6 +751,34 @@ func (e *EmailAcceptanceUnconfirmedError) Error() string {
 }
 func (e *EmailAcceptanceUnconfirmedError) Unwrap() error { return e.Err }
 
+// emailRefusalError describes the step the relay rejected. The reply text
+// alone cannot establish whether the relay had seen any recipients or data.
+type emailRefusalError struct {
+	step  string
+	cause error
+}
+
+func (e *emailRefusalError) Error() string { return e.cause.Error() }
+func (e *emailRefusalError) Unwrap() error { return e.cause }
+
+func emailRefusalAt(step string, err error) error {
+	var reply *textproto.Error
+	if errors.As(err, &reply) && ClassFromSMTPCode(reply.Code) == NotificationFailureRejected {
+		return &emailRefusalError{step: step, cause: err}
+	}
+	return err
+}
+
+// EmailRefusal reports the rejected step and its diagnostic for a direct
+// test. The audit needs only the step. Partial acceptance is a separate result.
+func (class NotificationFailureClass) EmailRefusal(err error) (step, detail string) {
+	var refusal *emailRefusalError
+	if class == NotificationFailureRejected && errors.As(err, &refusal) {
+		return refusal.step, refusal.Error()
+	}
+	return "", ""
+}
+
 // A negative reply after the terminating dot rejects this message. The same
 // code during MAIL or RCPT says nothing about the contents of the batch.
 type emailDataReplyError struct{ reply *textproto.Error }
@@ -763,7 +791,7 @@ func (e *emailDataReplyError) Unwrap() error { return e.reply }
 func completedEmailError(err error) error {
 	var reply *textproto.Error
 	if errors.As(err, &reply) {
-		return &emailDataReplyError{reply: reply}
+		return emailRefusalAt("message", &emailDataReplyError{reply: reply})
 	}
 	return &EmailAcceptanceUnconfirmedError{Err: err}
 }
@@ -1076,17 +1104,17 @@ func (e *EnhancedEmailManager) sendSMTPTransaction(conn net.Conn, startTLS bool,
 	}()
 
 	if err = client.Mail(addresses.from.Address); err != nil {
-		return fmt.Errorf("MAIL FROM failed: %w", err)
+		return emailRefusalAt("sender", fmt.Errorf("MAIL FROM failed: %w", err))
 	}
 
 	partial, err := offerRecipients(client, envelopeRecipients(addresses.to))
 	if err != nil {
-		return err
+		return emailRefusalAt("recipient", err)
 	}
 
 	w, err := client.Data()
 	if err != nil {
-		return fmt.Errorf("DATA command failed: %w", err)
+		return emailRefusalAt("message", fmt.Errorf("DATA command failed: %w", err))
 	}
 
 	_, err = w.Write(msg)

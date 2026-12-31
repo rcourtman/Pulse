@@ -1387,6 +1387,7 @@ Sends one test notification through a single channel per request, not all config
 For a connection problem, the test may also return `connectionIssue`
 with `failureClass` set to `connectivity`. See
 [delivery activity](#queue-and-dead-letter-tools) for the values.
+For a refused email test, `emailRefusal` identifies which step failed.
 When only some email addresses are accepted, the test returns `400`
 with `code` set to `some_recipients_refused`. Check `detail` for the addresses.
 
@@ -1550,6 +1551,9 @@ Common reporting error codes:
   - For a failed attempt with `failureClass` set to `connectivity`, the optional
     `connectionIssue` identifies a name lookup (`dns`), refused connection
     (`refused`), timeout (`timeout`) or interrupted connection (`interrupted`).
+  - For a failed email with `failureClass: rejected`, the optional
+    `emailRefusal` is `sender`, `recipient` or `message`. Older attempts
+    may lack this field. The reply text alone cannot identify the step.
   - For `email` and `email_resolved`, `success: true` and `outcome: sent`
     with `failureClass: rejected` mean that only some recipients were
     accepted. Pulse keeps the delivery receipt and won’t retry that message.
@@ -1584,6 +1588,7 @@ Common reporting error codes:
 - `GET /api/notifications/rehearsals/{id}` (org manager or admin, `settings:read` or `settings:write`)
   - Returns one delivery rehearsal and its per-destination outcomes.
     A failed attempt can include `connectionIssue` even after a retry is cancelled.
+    A rejected email can include the same `emailRefusal` as the delivery log.
     An email check that fails with `reason` set to `some_recipients_refused`
     still allows recovery for the accepted delivery.
 - `POST /api/notifications/rehearsals/{id}/recover` (org manager or admin, `settings:write`)

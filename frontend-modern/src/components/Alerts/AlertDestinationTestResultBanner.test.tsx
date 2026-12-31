@@ -125,6 +125,26 @@ describe('AlertDestinationTestResultBanner', () => {
     expect(screen.getByText('Not retried')).toBeVisible();
   });
 
+  it('shows the refused sender as the single test heading', () => {
+    render(() => (
+      <AlertDestinationTestResultBanner
+        destinationType="email"
+        result={{
+          status: 'error',
+          message: '550 Check the recipient address',
+          failureClass: 'rejected',
+          emailRefusal: 'sender',
+        }}
+      />
+    ));
+    const banner = screen.getByRole('alert');
+    expect(screen.getByText('Sender refused')).toBeVisible();
+    expect(screen.getByText('Use a From address this mail server allows.')).toBeVisible();
+    expect(banner).not.toHaveTextContent(/Test failed|Rejected by destination|size limit/);
+    expect(screen.getByText(/550 Check the recipient/)).not.toBeVisible();
+    expect(banner.querySelectorAll('p')).toHaveLength(1);
+  });
+
   it('gives a refused email one mail-specific action and keeps the SMTP error in details', () => {
     render(() => (
       <AlertDestinationTestResultBanner
@@ -138,9 +158,7 @@ describe('AlertDestinationTestResultBanner', () => {
     ));
 
     const banner = screen.getByRole('alert');
-    expect(banner).toHaveTextContent(
-      'Check the recipient address and the mail server’s message size limit.',
-    );
+    expect(banner).toHaveTextContent('Check the sender, recipients and message size limit.');
     expect(banner).not.toHaveTextContent(/URL|HTTP|template/);
     expect(banner.querySelector('details pre')).toHaveTextContent('SMTP 552');
     expect(banner.querySelectorAll('p')).toHaveLength(1);

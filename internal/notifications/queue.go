@@ -45,6 +45,7 @@ const (
 	notificationOperationalLinksColumn            = "operational_links"
 	notificationFailureClassColumn                = "failure_class"
 	notificationConnectionIssueColumn             = "connection_issue"
+	notificationEmailRefusalColumn                = "email_refusal"
 	notificationAuditDestinationColumn            = "destination_id"
 	notificationQueueDirName                      = "notifications"
 	notificationQueueFileName                     = "notification_queue.db"
@@ -436,6 +437,7 @@ func (nq *NotificationQueue) initSchema() error {
 		error_message TEXT,
 		failure_class TEXT NOT NULL DEFAULT '',
 		connection_issue TEXT NOT NULL DEFAULT '',
+		email_refusal TEXT NOT NULL DEFAULT '',
 		destination_id TEXT NOT NULL DEFAULT '',
 		payload_size INTEGER,
 		timestamp INTEGER NOT NULL,
@@ -502,6 +504,9 @@ func (nq *NotificationQueue) initSchema() error {
 		"notification_audit",
 		notificationConnectionIssueColumn,
 	); err != nil {
+		return err
+	}
+	if err := nq.ensureTextColumn("notification_audit", notificationEmailRefusalColumn); err != nil {
 		return err
 	}
 	if err := nq.ensureTextColumn(
@@ -2031,6 +2036,7 @@ type notificationAuditFailure struct {
 	message         string
 	class           NotificationFailureClass
 	connectionIssue string
+	emailRefusal    string
 }
 
 // RecordAudit records a notification delivery attempt in the audit log,
@@ -2056,6 +2062,12 @@ func (nq *NotificationQueue) RecordAuditError(notif *QueuedNotification, success
 		}
 		failure.class = ClassifyNotificationFailureError(sendErr)
 		failure.connectionIssue = failure.class.ConnectionIssue(sendErr)
+		if step, diagnostic := failure.class.EmailRefusal(sendErr); step != "" {
+			// Keep the command and reply. The queue already records the
+			// delivery ID and the actual number of attempts.
+			failure.emailRefusal = step
+			failure.message = diagnostic
+		}
 	}
 	return nq.recordAudit(notif, success, failure)
 }
@@ -2106,8 +2118,8 @@ func (nq *NotificationQueue) recordAuditWithExecutor(executor notificationAuditE
 
 	query := `
 		INSERT INTO notification_audit
-		(notification_id, type, method, status, alert_identifiers, alert_count, operational_links, attempts, success, error_message, failure_class, connection_issue, destination_id, payload_size, timestamp)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(notification_id, type, method, status, alert_identifiers, alert_count, operational_links, attempts, success, error_message, failure_class, connection_issue, email_refusal, destination_id, payload_size, timestamp)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
 	at := time.Now()
@@ -2124,6 +2136,7 @@ func (nq *NotificationQueue) recordAuditWithExecutor(executor notificationAuditE
 		failure.message,
 		string(failure.class),
 		failure.connectionIssue,
+		failure.emailRefusal,
 		strings.TrimSpace(notif.DestinationID),
 		notif.PayloadBytes,
 		at.Unix(),

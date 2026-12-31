@@ -469,6 +469,42 @@ describe('AlertDeliveryRehearsal', () => {
     expect(screen.getAllByText('Name lookup failed')).toHaveLength(1);
   });
 
+  it('keeps the sender refusal attached to its phase after finishing', async () => {
+    const run = fixture();
+    run.recoveredAt = '2026-11-16T12:05:00Z';
+    run.destinations = [
+      {
+        id: 'mail',
+        name: 'Email',
+        firing: {
+          status: 'failed',
+          reason: 'delivery_failed',
+          message: 'Check delivery activity.',
+          attempts: 1,
+          failureClass: 'rejected',
+          emailRefusal: 'sender',
+          diagnostic: 'SMTP 550',
+        },
+        recovery: {
+          status: 'suppressed',
+          reason: 'firing_not_delivered',
+          attempts: 0,
+          message: 'No recovery sent.',
+        },
+      },
+    ];
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+    const mail = await screen.findByRole('listitem', { name: 'Email' });
+    expect(within(mail).getByText('Sender refused')).toBeVisible();
+    expect(within(mail).getByText(/Use a From address/)).toBeVisible();
+    fireEvent.click(within(mail).getByText('Delivery details'));
+    expect(within(mail).getAllByText(/Use a From address/)).toHaveLength(1);
+    expect(within(mail).getByText('SMTP 550')).toBeVisible();
+    expect(mail).not.toHaveTextContent('size limit');
+  });
+
   it('shows the fix once per run of matching refusals and keeps it in each row', async () => {
     const run = fixture();
     const refusal = {
@@ -499,7 +535,7 @@ describe('AlertDeliveryRehearsal', () => {
       expect(row(name).getByText(step)).toBeVisible();
       expect(row(name).getByText('Not retried')).toBeVisible();
     }
-    expect(row('Email').getByText(/Check the recipient address/)).toBeVisible();
+    expect(row('Email').getByText(/Check the sender, recipients/)).toBeVisible();
     expect(row('Retry').getByText(/Check for the message before retrying/)).toBeVisible();
     const second = row('Second');
     expect(second.getByText('Rejected by destination', { selector: 'span' })).toBeVisible();
@@ -841,9 +877,7 @@ describe('AlertDeliveryRehearsal', () => {
     expect(webhook).toHaveTextContent('Check the destination URL, message format and size limit.');
     fireEvent.click(within(email).getByText('Delivery details'));
     fireEvent.click(within(webhook).getByText('Delivery details'));
-    expect(email).toHaveTextContent(
-      'Check the recipient address and the mail server’s message size limit.',
-    );
+    expect(email).toHaveTextContent('Check the sender, recipients and message size limit.');
     expect(email).not.toHaveTextContent('URL');
     expect(email).toHaveTextContent('SMTP 550');
     expect(webhook).toHaveTextContent('HTTP 400');

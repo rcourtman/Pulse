@@ -197,6 +197,7 @@ function rehearsalDiagnosis(outcome?: RehearsalOutcome, type?: string) {
 
 function OutcomeDetails(props: {
   title: string;
+  type?: string;
   outcome: RehearsalOutcome;
   hideMessage?: boolean;
   hideFailureClass?: boolean;
@@ -226,7 +227,11 @@ function OutcomeDetails(props: {
             </div>
           )}
         </Show>
-        <Show when={!partial() && !props.hideFailureClass && rehearsalDiagnosis(props.outcome)}>
+        <Show
+          when={
+            !partial() && !props.hideFailureClass && rehearsalDiagnosis(props.outcome, props.type)
+          }
+        >
           {(diagnosis) => (
             <div class="flex flex-wrap items-center gap-1.5">
               <dt class="inline">Failure category:</dt>
@@ -433,6 +438,7 @@ function DestinationResult(props: {
         keepMounted
       >
         <OutcomeDetails
+          type={props.resolved.type}
           title="Firing notification"
           outcome={props.destination.firing}
           guidance={detailGuidance('firing')}
@@ -440,6 +446,7 @@ function DestinationResult(props: {
           hideFailureClass={Boolean(noteDiagnosis()) && !repeated() && note()?.phase === 'firing'}
         />
         <OutcomeDetails
+          type={props.resolved.type}
           title="Recovery notification"
           outcome={props.destination.recovery}
           guidance={detailGuidance('recovery')}

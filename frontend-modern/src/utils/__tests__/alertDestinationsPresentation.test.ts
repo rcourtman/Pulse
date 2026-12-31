@@ -659,6 +659,32 @@ describe('alert destinations delivery log copy', () => {
     }
   });
 
+  it('uses only a structured refusal from the submitted email test', () => {
+    const error = {
+      failureClass: 'rejected',
+      message: 'MAIL FROM failed',
+      emailRefusal: 'recipient',
+    };
+    const test = beginAlertDestinationTest('email');
+    test.edit();
+    expect(test.failed(error, 'Failed')).toMatchObject({
+      emailRefusal: 'recipient',
+      staleAfterEdit: true,
+    });
+    const partial = test.failed({ ...error, code: 'some_recipients_refused' }, 'Failed');
+    expect(partial?.someRecipientsRefused).toBe(true);
+    expect(partial?.emailRefusal).toBeUndefined();
+    const hook = beginAlertDestinationTest('webhook');
+    expect(hook.failed(error, 'Failed')?.emailRefusal).toBeUndefined();
+    expect(
+      getAlertDeliveryLogDiagnosis({
+        type: 'webhook',
+        failureClass: 'rejected',
+        emailRefusal: 'recipient',
+      }).step,
+    ).toContain('URL');
+  });
+
   it('ignores recipient claims in the response text', () => {
     const test = beginAlertDestinationTest('email');
     const error = {

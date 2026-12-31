@@ -15924,6 +15924,12 @@ the first spelling. This leaves the stored settings and the destination
 used to match a later recovery unchanged. See
 `TestEmailRecipientIdentityUsesTheParsedAddress`.
 
+On a rejected email with no acceptance, the test response, log entry
+and rehearsal outcome may carry `emailRefusal`. The only values are
+`sender`, `recipient` and `message`. Neither a partial delivery nor a
+network failure carries this field. See `TestWriteTestNotificationError`
+and `TestGetDeliveryLogKeepsTheEmailRefusalAfterRestart`.
+
 ### Plain-text refusals keep their reason (24 December 2026)
 
 `createAPIErrorFromResponse` keeps a plain-text error body of under 400

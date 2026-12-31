@@ -311,6 +311,9 @@ Send recovery email only to addresses that accepted the alert or a
 reminder for it. A refusal on the alert and a successful recovery for
 the other addresses are separate outcomes. Verify both after restart in
 `TestRehearsalReportsRefusedAddressesAndKeepsRecoveryAfterRestart`.
+Use the recorded SMTP refusal for the next step on that attempt.
+Finishing a rehearsal retains the refused step on the failed phase.
+See `TestRehearsalKeepsTheRefusedSenderAfterFinish`.
 Notifications reads delivery health independently when destination settings cannot
 be loaded. The same health card supplies configuration-hold recovery guidance;
 saved destination details, editors and tests remain hidden until settings are readable.

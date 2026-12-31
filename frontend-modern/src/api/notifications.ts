@@ -3,6 +3,10 @@ import {
   type NotificationConnectionIssue,
 } from '@/utils/notificationConnectionIssue';
 import {
+  notificationEmailRefusal,
+  type NotificationEmailRefusal,
+} from '@/utils/notificationEmailRefusal';
+import {
   toNotificationMinimumSeverity,
   type NotificationMinimumSeverity,
 } from '@/utils/notificationMinimumSeverity';
@@ -184,6 +188,7 @@ export interface NotificationDeliveryLogEntry {
   errorMessage?: string;
   failureClass?: NotificationFailureClass;
   connectionIssue?: NotificationConnectionIssue;
+  emailRefusal?: NotificationEmailRefusal;
   timestamp: string;
 }
 
@@ -282,6 +287,9 @@ function normalizeDeliveryLogEntry(value: unknown): NotificationDeliveryLogEntry
   }
   if (!entry.success) {
     entry.connectionIssue = notificationConnectionIssue(entry.failureClass, record.connectionIssue);
+    if (entry.type === 'email' || entry.type === 'email_resolved') {
+      entry.emailRefusal = notificationEmailRefusal(entry.failureClass, record.emailRefusal);
+    }
   }
   return entry;
 }
@@ -307,6 +315,7 @@ export interface RehearsalOutcome {
   nextAt?: string;
   failureClass?: NotificationFailureClass;
   connectionIssue?: NotificationConnectionIssue;
+  emailRefusal?: NotificationEmailRefusal;
   diagnostic?: string;
 }
 export interface DeliveryRehearsal {
@@ -362,6 +371,9 @@ function normalizeRehearsalOutcome(value: unknown): RehearsalOutcome {
         result.failureClass,
         row.connectionIssue,
       );
+      if (reason === 'delivery_failed') {
+        result.emailRefusal = notificationEmailRefusal(result.failureClass, row.emailRefusal);
+      }
     }
   }
   return result;
