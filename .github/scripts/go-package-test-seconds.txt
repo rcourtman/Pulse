@@ -1,108 +1,138 @@
 # Ordinary package estimates use the median hosted binary seconds across
-# two complete post-#7869 4-shard Build and Test runs on 30 Dec 2026 (52680559079, 52683720111).
+# five complete post-#7885 4-shard Build and Test runs on 31 Dec 2026 (52936131909, 52939244851, 52940500024, 52942632024, 52944245635).
 # Preserve whole monitoring, installtests, notifications, and metrics hints
 # for 2-way/3-way and one-worker release queues. Fixed offsets are relative
 # to the lightest sliced lane in each calibrated layout (4-way includes
 # monitoring, installtests, notifications, and metrics).
-# Fixed offsets updated 30 Dec 2026 (4-way cross-paired from post-#7877 runs
-# 52696484707 & 52702075442: 617.95/572.90/595.45/534.30s,
-# offsets 83.650/38.600/61.150/0.000; 3-way: 590.96/593.94/615.94s,
-# offsets 0.000/2.980/24.979; 2-way: 890.77/910.06s,
-# offsets 0.000/19.287).
+# Fixed offsets updated 31 Dec 2026 (4-way cross-paired: 584.20/596.82/478.09/457.40s,
+# offsets 126.800/139.420/20.690/0.000; 3-way: 474.35/497.01/504.85s,
+# offsets 0.000/22.660/30.500; 2-way: 724.87/751.34s,
+# offsets 0.000/26.470).
 # The source list still defines coverage; unmeasured packages use the default.
-DEFAULT_WEIGHT 1.082
-REST_SHARD_FIXED_SECONDS 0.000 19.287
-REST_SHARD_FIXED_SECONDS_3 0.000 2.980 24.979
-REST_SHARD_FIXED_SECONDS_4 83.650 38.600 61.150 0.000
-github.com/rcourtman/pulse-go-rewrite/cmd/hashpw 37.702
-github.com/rcourtman/pulse-go-rewrite/cmd/pulse 7.947
-github.com/rcourtman/pulse-go-rewrite/cmd/pulse-agent 66.410
-github.com/rcourtman/pulse-go-rewrite/cmd/pulse-agent-runner 3.179
-github.com/rcourtman/pulse-go-rewrite/cmd/pulse-control-plane 10.740
-github.com/rcourtman/pulse-go-rewrite/cmd/pulse-mcp 2.845
-github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle 5.452
-github.com/rcourtman/pulse-go-rewrite/internal/agentexec 7.824
-github.com/rcourtman/pulse-go-rewrite/internal/agenthelper 3.928
-github.com/rcourtman/pulse-go-rewrite/internal/agentidentity 15.831
-github.com/rcourtman/pulse-go-rewrite/internal/agentstate 5.165
-github.com/rcourtman/pulse-go-rewrite/internal/agenttarget 2.186
-github.com/rcourtman/pulse-go-rewrite/internal/agentupdate 32.525
-github.com/rcourtman/pulse-go-rewrite/internal/ai 157.271
-github.com/rcourtman/pulse-go-rewrite/internal/ai/approval 3.276
-github.com/rcourtman/pulse-go-rewrite/internal/ai/chat 68.465
-github.com/rcourtman/pulse-go-rewrite/internal/ai/correlation 4.513
-github.com/rcourtman/pulse-go-rewrite/internal/ai/eval 5.697
-github.com/rcourtman/pulse-go-rewrite/internal/ai/memory 3.748
-github.com/rcourtman/pulse-go-rewrite/internal/ai/patterns 2.308
-github.com/rcourtman/pulse-go-rewrite/internal/ai/providers 9.306
-github.com/rcourtman/pulse-go-rewrite/internal/ai/qualification 7.811
-github.com/rcourtman/pulse-go-rewrite/internal/ai/tools 8.181
-github.com/rcourtman/pulse-go-rewrite/internal/ai/unified 5.481
-github.com/rcourtman/pulse-go-rewrite/internal/alerts 129.466
-github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog 46.178
-github.com/rcourtman/pulse-go-rewrite/internal/api/alerting 21.492
-github.com/rcourtman/pulse-go-rewrite/internal/api/chartapi 33.492
-github.com/rcourtman/pulse-go-rewrite/internal/api/configapi 132.120
-github.com/rcourtman/pulse-go-rewrite/internal/api/resourceapi 13.071
-github.com/rcourtman/pulse-go-rewrite/internal/availabilityprobe 4.677
-github.com/rcourtman/pulse-go-rewrite/internal/cloudcp 19.577
-github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/account 14.860
-github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/auth 2.284
-github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/email 1.052
-github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/entitlements 4.348
-github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/handoff 3.772
-github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/lifecycle 6.104
-github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/portal 2.956
-github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/registry 10.971
-github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/stripe 25.064
-github.com/rcourtman/pulse-go-rewrite/internal/collectorlifecycle 1.378
-github.com/rcourtman/pulse-go-rewrite/internal/config 49.151
-github.com/rcourtman/pulse-go-rewrite/internal/crypto 1.134
-github.com/rcourtman/pulse-go-rewrite/internal/deploy 4.146
-github.com/rcourtman/pulse-go-rewrite/internal/dockeragent 115.339
-github.com/rcourtman/pulse-go-rewrite/internal/filesystemprobe 1.076
-github.com/rcourtman/pulse-go-rewrite/internal/gluetunprobe 1.171
-github.com/rcourtman/pulse-go-rewrite/internal/hostagent 34.186
-github.com/rcourtman/pulse-go-rewrite/internal/hostmetrics 6.607
-github.com/rcourtman/pulse-go-rewrite/internal/kubernetesagent 2.893
-github.com/rcourtman/pulse-go-rewrite/internal/logging 9.692
-github.com/rcourtman/pulse-go-rewrite/internal/maintenancesentinel 1.117
-github.com/rcourtman/pulse-go-rewrite/internal/memlimit 1.088
-github.com/rcourtman/pulse-go-rewrite/internal/mock 71.168
-github.com/rcourtman/pulse-go-rewrite/internal/monitoring 1012.613
-github.com/rcourtman/pulse-go-rewrite/internal/notifications 363.915
-github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust 1.069
-github.com/rcourtman/pulse-go-rewrite/internal/operationreceipt 4.294
-github.com/rcourtman/pulse-go-rewrite/internal/recovery 1.165
-github.com/rcourtman/pulse-go-rewrite/internal/recovery/manager 1.307
-github.com/rcourtman/pulse-go-rewrite/internal/recovery/mapper/proxmox 1.126
-github.com/rcourtman/pulse-go-rewrite/internal/recovery/mapper/truenas 1.091
-github.com/rcourtman/pulse-go-rewrite/internal/recovery/store 45.837
-github.com/rcourtman/pulse-go-rewrite/internal/relay 47.453
-github.com/rcourtman/pulse-go-rewrite/internal/remoteconfig 11.670
-github.com/rcourtman/pulse-go-rewrite/internal/repoctl 2.649
-github.com/rcourtman/pulse-go-rewrite/internal/securityutil 2.115
-github.com/rcourtman/pulse-go-rewrite/internal/sensors 3.250
-github.com/rcourtman/pulse-go-rewrite/internal/ssh/knownhosts 1.082
-github.com/rcourtman/pulse-go-rewrite/internal/storagehealth 1.058
-github.com/rcourtman/pulse-go-rewrite/internal/telemetry 6.838
-github.com/rcourtman/pulse-go-rewrite/internal/testutil/lockreentry 7.317
-github.com/rcourtman/pulse-go-rewrite/internal/truenas 7.732
-github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources 114.521
-github.com/rcourtman/pulse-go-rewrite/internal/updates 89.891
-github.com/rcourtman/pulse-go-rewrite/internal/vmware 6.606
-github.com/rcourtman/pulse-go-rewrite/internal/websocket 9.793
-github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker 2.857
-github.com/rcourtman/pulse-go-rewrite/pkg/audit 17.610
-github.com/rcourtman/pulse-go-rewrite/pkg/auth 19.044
-github.com/rcourtman/pulse-go-rewrite/pkg/db 40.530
-github.com/rcourtman/pulse-go-rewrite/pkg/metrics 299.075
-github.com/rcourtman/pulse-go-rewrite/pkg/pbs 7.640
-github.com/rcourtman/pulse-go-rewrite/pkg/proxmox 54.751
-github.com/rcourtman/pulse-go-rewrite/pkg/pulsecli 52.537
-github.com/rcourtman/pulse-go-rewrite/pkg/reporting 5.216
-github.com/rcourtman/pulse-go-rewrite/pkg/securityutil 4.764
-github.com/rcourtman/pulse-go-rewrite/pkg/server 136.909
-github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil 5.283
-github.com/rcourtman/pulse-go-rewrite/scripts/installtests 827.602
-github.com/rcourtman/pulse-go-rewrite/tests/migration 4.982
+DEFAULT_WEIGHT 0.970
+REST_SHARD_FIXED_SECONDS 0.000 26.470
+REST_SHARD_FIXED_SECONDS_3 0.000 22.660 30.500
+REST_SHARD_FIXED_SECONDS_4 126.800 139.420 20.690 0.000
+github.com/rcourtman/pulse-go-rewrite/cmd/hashpw 22.520
+github.com/rcourtman/pulse-go-rewrite/cmd/patrol-qualify 1.030
+github.com/rcourtman/pulse-go-rewrite/cmd/pulse 9.190
+github.com/rcourtman/pulse-go-rewrite/cmd/pulse-agent 17.430
+github.com/rcourtman/pulse-go-rewrite/cmd/pulse-agent-helper 1.210
+github.com/rcourtman/pulse-go-rewrite/cmd/pulse-agent-runner 2.980
+github.com/rcourtman/pulse-go-rewrite/cmd/pulse-control-plane 7.100
+github.com/rcourtman/pulse-go-rewrite/cmd/pulse-gluetun-admin 1.000
+github.com/rcourtman/pulse-go-rewrite/cmd/pulse-mcp 2.760
+github.com/rcourtman/pulse-go-rewrite/cmd/verify-agent-release 1.330
+github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle 6.200
+github.com/rcourtman/pulse-go-rewrite/internal/actionplanner 1.000
+github.com/rcourtman/pulse-go-rewrite/internal/actionrunner 1.060
+github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities 1.470
+github.com/rcourtman/pulse-go-rewrite/internal/agentcontext 1.120
+github.com/rcourtman/pulse-go-rewrite/internal/agentexec 7.590
+github.com/rcourtman/pulse-go-rewrite/internal/agenthelper 3.470
+github.com/rcourtman/pulse-go-rewrite/internal/agentidentity 25.400
+github.com/rcourtman/pulse-go-rewrite/internal/agentstate 5.050
+github.com/rcourtman/pulse-go-rewrite/internal/agenttarget 2.150
+github.com/rcourtman/pulse-go-rewrite/internal/agenttls 1.020
+github.com/rcourtman/pulse-go-rewrite/internal/agentupdate 28.060
+github.com/rcourtman/pulse-go-rewrite/internal/ai 123.660
+github.com/rcourtman/pulse-go-rewrite/internal/ai/adapters 1.010
+github.com/rcourtman/pulse-go-rewrite/internal/ai/approval 2.460
+github.com/rcourtman/pulse-go-rewrite/internal/ai/chat 22.230
+github.com/rcourtman/pulse-go-rewrite/internal/ai/chatgptaccount 1.820
+github.com/rcourtman/pulse-go-rewrite/internal/ai/circuit 1.000
+github.com/rcourtman/pulse-go-rewrite/internal/ai/correlation 6.240
+github.com/rcourtman/pulse-go-rewrite/internal/ai/cost 1.020
+github.com/rcourtman/pulse-go-rewrite/internal/ai/eval 5.450
+github.com/rcourtman/pulse-go-rewrite/internal/ai/knowledge 1.270
+github.com/rcourtman/pulse-go-rewrite/internal/ai/learning 1.180
+github.com/rcourtman/pulse-go-rewrite/internal/ai/memory 4.500
+github.com/rcourtman/pulse-go-rewrite/internal/ai/modelboundary 1.020
+github.com/rcourtman/pulse-go-rewrite/internal/ai/patterns 2.420
+github.com/rcourtman/pulse-go-rewrite/internal/ai/providers 10.590
+github.com/rcourtman/pulse-go-rewrite/internal/ai/qualification 9.180
+github.com/rcourtman/pulse-go-rewrite/internal/ai/safety 1.010
+github.com/rcourtman/pulse-go-rewrite/internal/ai/tools 7.680
+github.com/rcourtman/pulse-go-rewrite/internal/ai/unified 5.410
+github.com/rcourtman/pulse-go-rewrite/internal/alerts 165.040
+github.com/rcourtman/pulse-go-rewrite/internal/alerts/config 1.040
+github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog 28.340
+github.com/rcourtman/pulse-go-rewrite/internal/api/agentbinding 1.000
+github.com/rcourtman/pulse-go-rewrite/internal/api/agenttokens 1.170
+github.com/rcourtman/pulse-go-rewrite/internal/api/alerting 19.190
+github.com/rcourtman/pulse-go-rewrite/internal/api/chartapi 18.200
+github.com/rcourtman/pulse-go-rewrite/internal/api/configapi 135.510
+github.com/rcourtman/pulse-go-rewrite/internal/api/resourceapi 23.460
+github.com/rcourtman/pulse-go-rewrite/internal/availabilityprobe 4.540
+github.com/rcourtman/pulse-go-rewrite/internal/bootstrap 1.010
+github.com/rcourtman/pulse-go-rewrite/internal/boundedexec 1.120
+github.com/rcourtman/pulse-go-rewrite/internal/cloudcp 10.120
+github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/account 8.020
+github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/admin 1.310
+github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/auth 2.500
+github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/docker 1.040
+github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/entitlements 4.910
+github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/handoff 3.780
+github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/lifecycle 6.040
+github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/portal 2.620
+github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/registry 11.940
+github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/stripe 16.140
+github.com/rcourtman/pulse-go-rewrite/internal/collectorlifecycle 1.140
+github.com/rcourtman/pulse-go-rewrite/internal/config 66.310
+github.com/rcourtman/pulse-go-rewrite/internal/crypto 1.030
+github.com/rcourtman/pulse-go-rewrite/internal/deploy 2.830
+github.com/rcourtman/pulse-go-rewrite/internal/discovery 1.560
+github.com/rcourtman/pulse-go-rewrite/internal/dockeragent 76.640
+github.com/rcourtman/pulse-go-rewrite/internal/fleethealth 1.000
+github.com/rcourtman/pulse-go-rewrite/internal/hostagent 26.960
+github.com/rcourtman/pulse-go-rewrite/internal/hosted 1.020
+github.com/rcourtman/pulse-go-rewrite/internal/hostmetrics 6.090
+github.com/rcourtman/pulse-go-rewrite/internal/kubernetesagent 2.630
+github.com/rcourtman/pulse-go-rewrite/internal/license 1.070
+github.com/rcourtman/pulse-go-rewrite/internal/logging 9.660
+github.com/rcourtman/pulse-go-rewrite/internal/mock 52.120
+github.com/rcourtman/pulse-go-rewrite/internal/models 1.690
+github.com/rcourtman/pulse-go-rewrite/internal/monitoring 815.800
+github.com/rcourtman/pulse-go-rewrite/internal/notifications 336.980
+github.com/rcourtman/pulse-go-rewrite/internal/operationreceipt 4.430
+github.com/rcourtman/pulse-go-rewrite/internal/recovery/manager 1.150
+github.com/rcourtman/pulse-go-rewrite/internal/recovery/mapper/proxmox 1.000
+github.com/rcourtman/pulse-go-rewrite/internal/recovery/store 32.890
+github.com/rcourtman/pulse-go-rewrite/internal/relay 37.740
+github.com/rcourtman/pulse-go-rewrite/internal/remoteconfig 11.250
+github.com/rcourtman/pulse-go-rewrite/internal/repoctl 2.610
+github.com/rcourtman/pulse-go-rewrite/internal/securityutil 2.040
+github.com/rcourtman/pulse-go-rewrite/internal/sensors 3.150
+github.com/rcourtman/pulse-go-rewrite/internal/telemetry 8.820
+github.com/rcourtman/pulse-go-rewrite/internal/testutil 1.040
+github.com/rcourtman/pulse-go-rewrite/internal/testutil/lockreentry 5.650
+github.com/rcourtman/pulse-go-rewrite/internal/truenas 8.220
+github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources 74.160
+github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources/softwareupdates 1.380
+github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources/softwareupdates/replay 1.930
+github.com/rcourtman/pulse-go-rewrite/internal/updates 31.280
+github.com/rcourtman/pulse-go-rewrite/internal/updatesignature 1.000
+github.com/rcourtman/pulse-go-rewrite/internal/utils 1.010
+github.com/rcourtman/pulse-go-rewrite/internal/vmware 8.880
+github.com/rcourtman/pulse-go-rewrite/internal/websocket 12.140
+github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker 3.050
+github.com/rcourtman/pulse-go-rewrite/pkg/audit 12.640
+github.com/rcourtman/pulse-go-rewrite/pkg/auth 16.020
+github.com/rcourtman/pulse-go-rewrite/pkg/db 19.670
+github.com/rcourtman/pulse-go-rewrite/pkg/discovery 1.190
+github.com/rcourtman/pulse-go-rewrite/pkg/fsfilters 1.100
+github.com/rcourtman/pulse-go-rewrite/pkg/licensing 1.380
+github.com/rcourtman/pulse-go-rewrite/pkg/metrics 303.320
+github.com/rcourtman/pulse-go-rewrite/pkg/pbs 8.700
+github.com/rcourtman/pulse-go-rewrite/pkg/pmg 1.590
+github.com/rcourtman/pulse-go-rewrite/pkg/proxmox 36.920
+github.com/rcourtman/pulse-go-rewrite/pkg/pulsecli 33.910
+github.com/rcourtman/pulse-go-rewrite/pkg/reporting 5.450
+github.com/rcourtman/pulse-go-rewrite/pkg/securityutil 4.620
+github.com/rcourtman/pulse-go-rewrite/pkg/server 49.470
+github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil 5.190
+github.com/rcourtman/pulse-go-rewrite/scripts/installtests 660.410
+github.com/rcourtman/pulse-go-rewrite/scripts/installtests/windowsupdatepacket 1.200
+github.com/rcourtman/pulse-go-rewrite/tests/migration 3.110
+github.com/rcourtman/pulse-go-rewrite/tests/qualification/alert-lifecycle 1.050
+github.com/rcourtman/pulse-go-rewrite/tests/qualification/guest-agent-backup/guest-writer 1.490
