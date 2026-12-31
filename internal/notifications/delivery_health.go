@@ -27,6 +27,7 @@ const (
 	NotificationReasonConfigurationUnavailable     = "notification_configuration_unavailable"
 	NotificationReasonStorageBootstrapUnavailable  = "notification_storage_bootstrap_unavailable"
 	NotificationReasonOccurrenceUnavailable        = "occurrence_lifecycle_unavailable"
+	NotificationReasonStorageUnsettled             = "notification_storage_unsettled"
 	reasonRetainedFailedDeliveries                 = "retained_failed_deliveries"
 	NotificationReasonRetainedDeadLetterDeliveries = "retained_dead_letter_deliveries"
 	NotificationReasonDeliveriesRetrying           = "deliveries_retrying"
@@ -97,7 +98,7 @@ func ClassifyQueueHealth(stats map[string]int) DeliveryHealth {
 		reasonCodes = append(reasonCodes, NotificationReasonDeliveriesRetrying)
 	}
 	if unsettled > 0 {
-		reasonCodes = append(reasonCodes, "notification_storage_unsettled")
+		reasonCodes = append(reasonCodes, NotificationReasonStorageUnsettled)
 	}
 
 	if occurrencePending > 0 {
@@ -143,7 +144,9 @@ func (n *NotificationManager) DeliveryHealth() DeliveryHealth {
 		health.ReasonCodes = []string{ConfigurationHoldReason(n.ConfigurationError())}
 		return health
 	}
-	stats, err := n.GetQueueStats()
+	// The monitor already owns this projection. It cannot re-enter the
+	// delivery health callback while holding its projection lock.
+	stats, err := n.queueStats(nil)
 	if err != nil || stats == nil {
 		return UnavailableDeliveryHealth()
 	}

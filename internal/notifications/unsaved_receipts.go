@@ -46,29 +46,50 @@ func (n *NotificationManager) unsavedReceiptFor(alert *alerts.Alert, destination
 	return receipt, found
 }
 
-func (n *NotificationManager) forgetUnsavedReceipt(alert *alerts.Alert, destination string) {
+func (n *NotificationManager) forgetUnsavedReceipt(alert *alerts.Alert, destination, epoch string) {
+	if _, found := n.unsavedReceiptFor(alert, destination); !found {
+		return
+	}
+	// A health check already writing this receipt must finish before the
+	// recovery removes it from storage. Leave a replacement destination alone.
+	n.destinationMu.Lock()
+	defer n.destinationMu.Unlock()
+	key := notificationDeliveryReceiptKey(alert, destination)
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	delete(n.unsavedReceipts, notificationDeliveryReceiptKey(alert, destination))
+	if receipt, found := n.unsavedReceipts[key]; found && receipt.epoch == epoch {
+		delete(n.unsavedReceipts, key)
+	}
 }
 
 // saveUnsavedReceipts writes them once the database accepts writes again, so
 // that a restart does not lose them.
-func (n *NotificationManager) saveUnsavedReceipts(queue *NotificationQueue) {
+func (n *NotificationManager) saveUnsavedReceipts(queue *NotificationQueue) bool {
 	n.mu.RLock()
 	waiting := make([]unsavedReceipt, 0, len(n.unsavedReceipts))
 	for _, receipt := range n.unsavedReceipts {
 		waiting = append(waiting, receipt)
 	}
 	n.mu.RUnlock()
+	// A failure for one incident must not cost the others their recoveries on restart.
+	saved := true
 	for _, receipt := range waiting {
 		if err := n.saveUnsavedReceipt(queue, receipt); err != nil {
-			return
+			saved = false
 		}
 	}
+	return saved
 }
 
 func (n *NotificationManager) saveUnsavedReceipt(queue *NotificationQueue, receipt unsavedReceipt) error {
+	// The snapshot may predate a recovery, a reminder or a settings change.
+	// Serialize the check and write with retirement, without holding n.mu
+	// over database I/O.
+	n.destinationMu.Lock()
+	defer n.destinationMu.Unlock()
+	if current, found := n.unsavedReceiptFor(receipt.alert, receipt.destination); !found || current != receipt {
+		return nil
+	}
 	if err := queue.saveDeliveryReceipt(receipt.alert.ID, receipt.alert.StartTime, receipt.destination, receipt.deliveredAt,
 		notificationSeverityRank(receipt.alert.Level), receipt.epoch, "", receipt.recipients); err != nil {
 		return err
@@ -89,6 +110,20 @@ func (n *NotificationManager) retireUnsavedReceiptsLocked(destination string) {
 			delete(n.unsavedReceipts, key)
 		}
 	}
+}
+
+// saveUnsavedRecoveries finishes local writes without contacting a receiver.
+// The saved success order protects a later firing even for the same alert.
+func (q *NotificationQueue) saveUnsavedRecoveries() (hadRecoveries, saved bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	hadRecoveries = len(q.unsavedRecoveries) != 0
+	for key, order := range q.unsavedRecoveries {
+		if q.deleteReceiptThroughLocked(key, order) == nil {
+			delete(q.unsavedRecoveries, key)
+		}
+	}
+	return hadRecoveries, len(q.unsavedRecoveries) == 0
 }
 
 // canSave reports whether the database takes writes again after a message could

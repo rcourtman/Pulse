@@ -157,24 +157,28 @@ func (m *Monitor) evaluateNotificationDeliveryAt(now time.Time, force bool) {
 		return
 	}
 
-	m.projectNotificationDeliveryHealth(alertManager, notificationMgr.DeliveryHealth)
+	if m.projectNotificationDeliveryHealth(alertManager, notificationMgr.DeliveryHealth) {
+		// The alert list and badge use state snapshots. On a transition,
+		// request the current tenant state after releasing the projection
+		// lock. Unchanged checks and moving counts can wait for polling.
+		m.broadcastStateUpdate()
+	}
 }
 
 // projectNotificationDeliveryHealth serializes the entire read/apply operation.
 // Locking only the alert mutation lets a paused, older health read overwrite a
 // newer reconciliation (either resurrecting a dismissed warning or hiding a
 // new failure). Queue callbacks enter here after releasing the queue lock.
-func (m *Monitor) projectNotificationDeliveryHealth(alertManager *alerts.Manager, readHealth func() notifications.DeliveryHealth) {
+func (m *Monitor) projectNotificationDeliveryHealth(alertManager *alerts.Manager, readHealth func() notifications.DeliveryHealth) bool {
 	m.deliveryHealthProjectionMu.Lock()
 	defer m.deliveryHealthProjectionMu.Unlock()
 
 	health := readHealth()
 	if health.Healthy {
-		alertManager.ClearSystemAlert(alerts.NotificationDeliveryAlertType)
-		return
+		return alertManager.ClearSystemAlert(alerts.NotificationDeliveryAlertType)
 	}
 
-	alertManager.RaiseSystemAlert(alerts.SystemAlertInput{
+	return alertManager.RaiseSystemAlert(alerts.SystemAlertInput{
 		Type:    alerts.NotificationDeliveryAlertType,
 		Level:   alerts.AlertLevelWarning,
 		Message: notificationDeliveryAlertMessage(health),
@@ -224,6 +228,7 @@ func deliveryHealthFingerprint(health notifications.DeliveryHealth) string {
 func notificationDeliveryAlertMessage(health notifications.DeliveryHealth) string {
 	if health.Status == notifications.DeliveryUnavailable {
 		var messages []string
+		var occurrenceUnavailable, storageUnsettled bool
 		for _, reason := range health.ReasonCodes {
 			switch reason {
 			case notifications.NotificationReasonStorageBootstrapUnavailable:
@@ -231,10 +236,18 @@ func notificationDeliveryAlertMessage(health notifications.DeliveryHealth) strin
 			case notifications.NotificationReasonConfigurationUnavailable:
 				messages = append(messages, "Pulse could not load saved notification settings. Restore a configuration backup and restart Pulse. Existing queued notifications are paused. New notifications are not queued.")
 			case notifications.NotificationReasonOccurrenceUnavailable:
-				messages = append(messages, "Pulse is waiting for a trustworthy current alert state before replaying retained notifications. Check alert state and server logs, then refresh delivery status.")
-			case "notification_storage_unsettled":
-				messages = append(messages, "Pulse is waiting to save notification delivery records. Check server storage and the Pulse logs, then refresh delivery status.")
+				occurrenceUnavailable = true
+			case notifications.NotificationReasonStorageUnsettled:
+				storageUnsettled = true
 			}
+		}
+		switch {
+		case occurrenceUnavailable && storageUnsettled:
+			messages = append(messages, "Pulse cannot verify active alerts or save delivery records. Check server logs, disk space and write permissions, then refresh delivery status.")
+		case occurrenceUnavailable:
+			messages = append(messages, "Delivery is paused until Pulse can verify active alerts. Check the alerts and server logs, then refresh delivery status.")
+		case storageUnsettled:
+			messages = append(messages, "Pulse cannot save delivery records. Check server disk space and write permissions, then refresh delivery status.")
 		}
 		if len(messages) == 0 {
 			return "Pulse cannot read the notification queue, so alert delivery cannot be confirmed. Check the Pulse logs and the notification settings."

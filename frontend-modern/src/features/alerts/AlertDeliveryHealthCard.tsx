@@ -172,7 +172,9 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
     const health = props.health;
     if (!health) return [];
     if (status() === 'unavailable') {
-      return knownTerminalFailures()
+      // The warning already gives the failed count. Only a stopped retry
+      // adds information when we cannot show live queue activity.
+      return knownTerminalFailures() && health.deadLetter > 0
         ? getAlertDestinationsDeliveryQueueMetrics(health, { terminalOnly: true })
         : [];
     }
@@ -192,7 +194,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
               class="text-sm font-semibold text-base-content"
               classList={{ 'sr-only sm:not-sr-only': !isSummary() && status() === 'degraded' }}
             >
-              {getAlertDestinationsDeliveryHealthTitle(status())}
+              {getAlertDestinationsDeliveryHealthTitle(healthInput())}
             </h3>
             <p
               class="text-sm leading-5 text-red-900 dark:text-red-200 sm:mt-1"

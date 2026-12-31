@@ -6519,6 +6519,14 @@ notification APIs:
   before retrying. When a later attempt succeeds, mark the earlier attempt
   as unconfirmed and remove its retry advice. A confirmed retry cannot
   establish whether the first message arrived.
+- **Delivery storage.** When a direct send succeeds but Pulse cannot save its delivery record,
+  show one storage warning. Explain what to check without marking that
+  message as rejected. Keep the count of failed deliveries visible and
+  offer details when retries have stopped. On refresh, clear the warning,
+  alert row and badge together once Pulse can save the outstanding records.
+  Preserve unrelated alerts. Verify with `AlertDeliveryHealthCard.test.tsx`,
+  `alertDestinationsPresentation.test.ts` and
+  `TestDirectRecoveryRefreshUpdatesMonitoring`.
 - **Phone touch targets:** Cause buttons in `AlertDeliveryHealthCard` and the
   cause and destination selects in `AlertDeliveryLogCard` use
   `min-h-11 sm:min-h-0` for 44px mobile touch targets.

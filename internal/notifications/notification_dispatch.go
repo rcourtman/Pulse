@@ -438,7 +438,7 @@ func (n *NotificationManager) recordSuccessfulDelivery(job notificationDeliveryJ
 		if queue != nil {
 			var err error
 			if job.Event == eventResolved {
-				n.forgetUnsavedReceipt(alert, destinationKey)
+				n.forgetUnsavedReceipt(alert, destinationKey, job.ReceiptEpoch)
 				err = queue.deleteDeliveryReceiptEpoch(alert.ID, alert.StartTime, destinationKey, job.ReceiptEpoch, job.QueueID)
 			} else {
 				if !job.ReceiptEpochBound {
@@ -1239,6 +1239,10 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 			return
 		}
 		if queue != nil {
+			// This direct send replaced a failed enqueue. There may be no
+			// other destination to signal the change in storage health.
+			// Release the flight before monitoring reads the queue.
+			defer queue.notifyDeliveryHealthChanged()
 			if job.Event == eventAlert {
 				prepared, release, ok := n.prepareDirectFiringJob(queue, job)
 				if !ok {

@@ -212,19 +212,44 @@ describe('AlertDeliveryHealthCard', () => {
         onDismissFailures={vi.fn()}
       />
     ));
+    expect(screen.getByRole('heading')).toHaveTextContent('Pulse cannot save delivery records');
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'waiting to save notification delivery records',
+      'Check server disk space and write permissions, then refresh.',
     );
     expect(screen.getByRole('alert')).not.toHaveTextContent(
       'send a test before relying on delivery',
     );
+    expect(screen.queryByTestId('delivery-health-details')).toBeNull();
     if (failed > 0) {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '3 failed deliveries retained for 7 days',
+      );
       expect(screen.getByRole('button', { name: 'Retry retained deliveries' })).toBeEnabled();
       expect(screen.getByRole('button', { name: 'Dismiss retained failures' })).toBeEnabled();
     } else {
       expect(screen.queryByRole('button', { name: 'Retry retained deliveries' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Dismiss retained failures' })).toBeNull();
     }
+  });
+
+  it('keeps the breakdown when a stopped retry adds information to the warning', () => {
+    render(() => (
+      <AlertDeliveryHealthCard
+        health={{
+          ...degradedHealth,
+          status: 'unavailable',
+          reasonCodes: ['notification_storage_unsettled'],
+        }}
+        unavailable
+        refreshing={false}
+        onRefresh={vi.fn()}
+      />
+    ));
+    fireEvent.click(screen.getByText('Delivery details'));
+    const details = screen.getByTestId('delivery-health-queue-metrics');
+    expect(details).toHaveTextContent('Failed1');
+    expect(details).toHaveTextContent('Retries stopped2');
+    expect(details).not.toHaveTextContent('Queued');
   });
 
   it('allows unavailable summary health to be rechecked without a queue mutation', () => {

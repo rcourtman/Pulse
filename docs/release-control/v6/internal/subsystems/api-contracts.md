@@ -15912,6 +15912,12 @@ address accepted the recovery. An address refused on every firing is
 ineligible. No recipient list is added to the activity or rehearsal API.
 See `TestRehearsalReportsRefusedAddressesAndKeepsRecoveryAfterRestart`.
 
+A failed write of a direct receipt keeps delivery status `unavailable`
+with `notification_storage_unsettled`, even if a general storage probe
+succeeds. This uses the existing settlement count. It does not classify
+the provider as having refused a message.
+See `TestEmailReceiptClosesOnceAfterDirectDelivery`.
+
 For email tests and live delivery, one parsed address produces one
 recipient even if several entries give it different names. Preserve
 the first spelling. This leaves the stored settings and the destination

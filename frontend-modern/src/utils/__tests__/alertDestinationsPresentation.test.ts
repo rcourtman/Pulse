@@ -165,11 +165,42 @@ describe('alertDestinationsPresentation', () => {
     expect(ALERT_DESTINATIONS_PUSH_SETUP_LINK_LABEL).toBe('Open Pulse Mobile settings');
   });
 
+  it('names a storage problem once and gives the next step for this session', () => {
+    const input = {
+      status: 'unavailable' as const,
+      storageUnsettled: true,
+      failed: 0,
+      deadLetter: 0,
+      completedRetentionDays: 7,
+      deadLetterRetentionDays: 30,
+    };
+    expect(getAlertDestinationsDeliveryHealthTitle(input)).toBe(
+      'Pulse cannot save delivery records',
+    );
+    const paused = { ...input, occurrenceUnavailable: true, failed: 2 };
+    expect(getAlertDestinationsDeliveryHealthTitle(paused)).toBe('Delivery paused');
+    for (const describe of [
+      getAlertDestinationsDeliveryHealthDescription,
+      getAlertDestinationsDeliveryHealthSummary,
+    ]) {
+      expect(describe(input)).toBe('Check server disk space and write permissions, then refresh.');
+      expect(describe(paused)).toBe(
+        'Pulse cannot verify active alerts or save delivery records. Check server logs, disk space and write permissions, then refresh. 2 failed deliveries retained for 7 days.',
+      );
+      expect(describe({ ...paused, failed: 0, canManageQueue: false })).toContain(
+        'Ask an administrator to check server logs, disk space and write permissions.',
+      );
+      expect(describe({ ...input, canManageQueue: false })).toBe(
+        'Ask an administrator to check server disk space and write permissions.',
+      );
+    }
+  });
+
   it('distinguishes retained terminal failures from recoverable retry attempts', () => {
-    expect(getAlertDestinationsDeliveryHealthTitle('degraded')).toBe(
+    expect(getAlertDestinationsDeliveryHealthTitle({ status: 'degraded' })).toBe(
       'Notification delivery needs attention',
     );
-    expect(getAlertDestinationsDeliveryHealthTitle('unavailable')).toBe(
+    expect(getAlertDestinationsDeliveryHealthTitle({ status: 'unavailable' })).toBe(
       'Notification delivery status is unavailable',
     );
     expect(
@@ -198,7 +229,8 @@ describe('alertDestinationsPresentation', () => {
       completedRetentionDays: 7,
       deadLetterRetentionDays: 30,
     });
-    expect(unsettled).toContain('waiting to save notification delivery records');
+    expect(unsettled).toContain('Check server disk space and write permissions, then refresh.');
+    expect(unsettled).not.toContain('Pulse cannot save delivery records');
     expect(unsettled).toContain('1 failed delivery');
     expect(unsettled).toContain('2 failed deliveries');
     expect(unsettled).not.toContain('send a test before relying on delivery');
@@ -217,8 +249,8 @@ describe('alertDestinationsPresentation', () => {
         deadLetterRetentionDays: 30,
       });
       expect(mixed).toContain('Restore a configuration backup and restart Pulse');
-      expect(mixed).toContain('until Pulse can verify active alerts');
-      expect(mixed).toContain('waiting to save notification delivery records');
+      expect(mixed).toContain('Pulse cannot verify active alerts or save delivery records.');
+      expect(mixed).toContain('Check server logs, disk space and write permissions');
       expect(mixed).toContain('2 failed deliveries');
     }
     expect(getAlertDestinationsDeliveryRefreshLabel()).toBe('Refresh delivery status');

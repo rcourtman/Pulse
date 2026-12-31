@@ -729,6 +729,28 @@ fallback to the remaining apply and clearing on return.
 
 ### Notification delivery health does not hold the monitoring tick
 
+For `notification_storage_unsettled`, describe the failed record write
+and ask the operator to check server disk space and write permissions.
+Do not infer a delivery failure from an unsaved receipt. Count known
+stopped deliveries separately. If alert verification is also unavailable,
+name both causes and give one set of checks. See
+`TestNotificationDeliveryAlertMessageNamesTheOutcome` and
+`TestNotificationDeliveryAlertMessageCombinesPausedChecks`.
+
+A new, changed or cleared delivery warning requests the current tenant
+state after the projection lock is released. This keeps the list and
+badge in sync with a manual refresh. The regular poll covers count
+changes within the same condition. See
+`TestProjectNotificationDeliveryHealthLifecycle`.
+
+Reconcile the active warning when a status refresh unblocks storage.
+Use the queue callback after releasing storage locks. A monitoring read
+already owns the projection and must not re-enter it. Cover both paths
+in `TestDirectRecoveryRefreshUpdatesMonitoring`.
+When every destination uses direct sends, the queue has no completed
+jobs to signal the failure. Notify monitoring after a direct fallback.
+See `TestDirectRecoverySignalsFailedWriteWithoutOtherDestinations`.
+
 Periodic notification-health evaluation still starts from the poll tick and
 uses the existing five-minute throttle. Each monitor signals one worker with
 at most one pending wake. A health check waiting to read or project its result
