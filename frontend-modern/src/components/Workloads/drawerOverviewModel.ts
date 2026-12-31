@@ -190,6 +190,9 @@ const ALERT_STATED_ROW_LABELS: Record<string, string> = {
   offline: 'Observed state',
   'disk-health': 'Health',
   'disk-wearout': 'Health',
+  temperature: 'Temperature',
+  diskTemperature: 'Temperature',
+  disk_temperature: 'Temperature',
 };
 
 export const getAlertStatedRowLabels = (alerts: readonly { type: string }[]): Set<string> =>

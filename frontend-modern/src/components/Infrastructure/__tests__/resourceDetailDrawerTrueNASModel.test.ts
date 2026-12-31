@@ -385,8 +385,48 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       title: 'Last known reading, not current: host agent stopped reporting',
     });
 
-    expect(temperatureRow(disk('available'))).toMatchObject({ value: '61°C', tone: 'warning' });
+    expect(temperatureRow(disk('available'))).toMatchObject({ value: '61°C', tone: 'danger' });
     expect(temperatureRow(disk('available'))?.title).toBeUndefined();
+  });
+
+  it('aligns TrueNAS disk temperature tone with critical/warning thresholds, open alerts, and stale polls', () => {
+    const thresholds = () => ({ warning: 65, critical: 70 });
+    const makeDisk = (temperature: number, extra: Partial<Resource> = {}) =>
+      baseResource({
+        type: 'physical_disk',
+        displayName: 'nvme0n1',
+        platformScopes: ['truenas'],
+        physicalDisk: {
+          devPath: '/dev/nvme0n1',
+          diskType: 'nvme',
+          health: 'PASSED',
+          temperature,
+        },
+        ...extra,
+      });
+    const tempRow = (
+      resource: Resource,
+      openAlert?: 'warning' | 'critical' | null,
+      nowMs?: number,
+    ) =>
+      buildTrueNASDetailSections(resource, thresholds, nowMs, openAlert)
+        .find((section) => section.label === 'Health')
+        ?.rows.find((row) => row.label === 'Temperature');
+
+    expect(tempRow(makeDisk(72))).toMatchObject({ value: '72°C', tone: 'danger' });
+    expect(tempRow(makeDisk(67))).toMatchObject({ value: '67°C', tone: 'warning' });
+    expect(tempRow(makeDisk(60))).toMatchObject({ value: '60°C', tone: 'default' });
+    // Cooling disk holds open unacknowledged temperature alert severity.
+    expect(tempRow(makeDisk(60), 'critical')).toMatchObject({ value: '60°C', tone: 'danger' });
+    expect(tempRow(makeDisk(60), 'warning')).toMatchObject({ value: '60°C', tone: 'warning' });
+    // Stale TrueNAS disk treats retained temperature as last known with no heat tone.
+    const staleDisk = makeDisk(72, {
+      sourceStatus: { truenas: { status: 'error', error: 'API timeout' } },
+    });
+    expect(tempRow(staleDisk, 'critical')).toMatchObject({
+      value: '72°C (last known)',
+      tone: 'muted',
+    });
   });
 
   it('shows the vdev layout as the storage kind while topology stays the pool discriminator', () => {

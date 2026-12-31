@@ -1,4 +1,5 @@
 import type {
+  Alert,
   Disk,
   Agent,
   HostNetworkInterface,
@@ -14,9 +15,19 @@ import type {
   PBSSyncJob,
   PBSVerifyJob,
 } from '@/types/api';
+import type { AlertConfig } from '@/types/alerts';
 import type { Resource, ResourceMetric, ResourceVMwareMeta } from '@/types/resource';
-import { formatTemperature } from '@/utils/temperature';
-import { getPhysicalDiskTemperaturePresentation } from '@/features/storageBackups/diskTemperaturePresentation';
+import { agentSensorResourceId } from '@/features/alerts/agentSensorIdentity';
+import { resolveAgentSensorTemperatureThresholds } from '@/utils/metricThresholds';
+import {
+  formatTemperature,
+  getTemperatureAlertTone,
+  type TemperatureAlertTone,
+} from '@/utils/temperature';
+import {
+  getPhysicalDiskOpenTemperatureAlertSeverity,
+  getPhysicalDiskTemperaturePresentation,
+} from '@/features/storageBackups/diskTemperaturePresentation';
 import { formatBytes } from '@/utils/format';
 import { getServerNow } from '@/utils/relativeTimeClock';
 import { getActionableAgentIdFromResource } from '@/utils/agentResources';
@@ -428,6 +439,13 @@ type TemperatureRowsOptions = {
    * collection state instead.
    */
   lastKnownReason?: string;
+  resolveTemperatureTone?: (celsius: number) => TemperatureAlertTone | null;
+  resolveDiskTemperatureTone?: (disk: {
+    device: string;
+    type?: string;
+    temperature: number;
+  }) => TemperatureAlertTone | null;
+  resolveNativeSensorTone?: (sensorId: string, celsius: number) => TemperatureAlertTone | null;
 };
 
 export interface NativeSensorRow {
@@ -437,6 +455,7 @@ export interface NativeSensorRow {
   valueTitle: string;
   status: 'ok' | 'invalid';
   unavailable?: boolean;
+  tone?: TemperatureAlertTone;
 }
 
 export interface NativeSensorChipGroup {
@@ -521,28 +540,44 @@ export const buildNativeSensorChipGroups = (
             : formatTemperature(item.value as number, { decimals: 1 })
           : '';
 
+        const lastKnown = lastKnownReason ? ' (last known)' : '';
+        const lastKnownSuffix = lastKnownReason
+          ? ` · Last known reading, not current: ${lastKnownReason}`
+          : '';
         if (status === 'invalid') {
           const rawDetail = measured ? ` (${measured})` : '';
-          const value = lastKnownReason ? 'Invalid (last known)' : 'Invalid';
-          const valueTitle = lastKnownReason
-            ? `${item.id} · Invalid reading${rawDetail} · Last known reading, not current: ${lastKnownReason}`
-            : `${item.id} · Invalid reading${rawDetail}`;
-          return { id: item.id, label, value, valueTitle, status };
+          return {
+            id: item.id,
+            label,
+            value: `Invalid${lastKnown}`,
+            valueTitle: `${item.id} · Invalid reading${rawDetail}${lastKnownSuffix}`,
+            status,
+          };
         }
-
         if (!hasFiniteValue) {
-          const value = lastKnownReason ? 'Unavailable (last known)' : 'Unavailable';
-          const valueTitle = lastKnownReason
-            ? `${item.id} · Unavailable · Last known reading, not current: ${lastKnownReason}`
-            : `${item.id} · Unavailable`;
-          return { id: item.id, label, value, valueTitle, status, unavailable: true };
+          return {
+            id: item.id,
+            label,
+            value: `Unavailable${lastKnown}`,
+            valueTitle: `${item.id} · Unavailable${lastKnownSuffix}`,
+            status,
+            unavailable: true,
+          };
         }
-
-        const value = lastKnownReason ? `${measured} (last known)` : measured;
-        const valueTitle = lastKnownReason
-          ? `${item.id} · Last known reading, not current: ${lastKnownReason}`
-          : `${item.id} · ${measured} · OK`;
-        return { id: item.id, label, value, valueTitle, status };
+        const tone =
+          !lastKnownReason && !isFan
+            ? (options.resolveNativeSensorTone?.(item.id, item.value as number) ?? undefined)
+            : undefined;
+        return {
+          id: item.id,
+          label,
+          value: `${measured}${lastKnown}`,
+          valueTitle: lastKnownReason
+            ? `${item.id}${lastKnownSuffix}`
+            : `${item.id} · ${measured} · OK`,
+          status,
+          ...(tone ? { tone } : {}),
+        };
       });
 
       return {
@@ -553,21 +588,55 @@ export const buildNativeSensorChipGroups = (
     });
 };
 
+/**
+ * Alert tone for one native lm-sensors temperature reading on a host agent,
+ * combining its per-sensor override and any open unacknowledged alert.
+ */
+export const getAgentSensorTemperatureTone = (
+  config: AlertConfig | null,
+  hostId: string | null | undefined,
+  alerts: readonly Alert[],
+  sensorId: string,
+  celsius: number,
+): TemperatureAlertTone | null => {
+  const normalizedHost = (hostId ?? '').trim().replace(/^agent:/, '');
+  if (!normalizedHost) return null;
+  const resourceId = agentSensorResourceId(normalizedHost, sensorId);
+  const sensorAlerts = alerts.filter((alert) => alert.resourceId === resourceId);
+  return getTemperatureAlertTone(
+    celsius,
+    resolveAgentSensorTemperatureThresholds(config, normalizedHost, sensorId),
+    getPhysicalDiskOpenTemperatureAlertSeverity(sensorAlerts),
+  );
+};
+
 export const buildTemperatureRows = (
   sensors?: HostSensorSummary,
   options: TemperatureRowsOptions = {},
 ) => {
-  const rows: { label: string; value: string; valueTitle?: string }[] = [];
+  const rows: { label: string; value: string; valueTitle?: string; tone?: TemperatureAlertTone }[] =
+    [];
+  const lastKnownReason = options.lastKnownReason?.trim();
+  const pushTempRow = (label: string, temp: number) => {
+    const tone = lastKnownReason
+      ? undefined
+      : (options.resolveTemperatureTone?.(temp) ?? undefined);
+    rows.push({
+      label,
+      value: formatTemperature(temp),
+      valueTitle: formatTemperature(temp, { decimals: 1 }),
+      ...(tone ? { tone } : {}),
+    });
+  };
   const thermalState = sensors?.thermalState;
   const typedGPUTemperatureKeys = buildTypedGPUTemperatureKeys(sensors?.gpu);
   const hasNativeSensors = collectUniqueNativeSensors(sensors).length > 0;
   if (thermalState?.pressure) {
+    const value = titleCaseDelimitedLabel(thermalState.pressure);
     rows.push({
       label: 'Thermal pressure',
-      value: titleCaseDelimitedLabel(thermalState.pressure),
-      valueTitle: thermalState.source
-        ? `${titleCaseDelimitedLabel(thermalState.pressure)} via ${thermalState.source}`
-        : titleCaseDelimitedLabel(thermalState.pressure),
+      value,
+      valueTitle: thermalState.source ? `${value} via ${thermalState.source}` : value,
     });
   }
   for (const [name, value] of sortedFiniteEntries(thermalState?.limitsPercent)) {
@@ -586,19 +655,11 @@ export const buildTemperatureRows = (
     // fallback GPU readings here to avoid duplicating every sensor flat.
     if (typedGPUTemperatureKeys.has(name)) continue;
     if (hasNativeSensors && !name.startsWith('gpu_nvidia_')) continue;
-    rows.push({
-      label: formatSensorName(name),
-      value: formatTemperature(temp),
-      valueTitle: formatTemperature(temp, { decimals: 1 }),
-    });
+    pushTempRow(formatSensorName(name), temp);
   }
   if (!hasNativeSensors) {
     for (const [name, value] of sortedFiniteEntries(sensors?.additional)) {
-      rows.push({
-        label: formatSensorHardwareName(name),
-        value: formatTemperature(value),
-        valueTitle: formatTemperature(value, { decimals: 1 }),
-      });
+      pushTempRow(formatSensorHardwareName(name), value);
     }
     for (const [name, raw] of sortedFiniteEntries(sensors?.fanRpm)) {
       const label = formatFanSensorLabel(name);
@@ -611,7 +672,6 @@ export const buildTemperatureRows = (
 
   // This card has no other cue that a value is not current, so a retained
   // sensor reading says so in its value, as a retained disk reading does.
-  const lastKnownReason = options.lastKnownReason?.trim();
   if (lastKnownReason) {
     const title = `Last known reading, not current: ${lastKnownReason}`;
     for (const row of rows) {
@@ -628,12 +688,16 @@ export const buildTemperatureRows = (
       .forEach((disk) => {
         const temperature = getPhysicalDiskTemperaturePresentation(disk);
         if (!temperature) return;
+        const tone = temperature.current
+          ? (options.resolveDiskTemperatureTone?.(disk) ?? undefined)
+          : undefined;
         // A retained reading, such as a silent agent's, says so in the value
         // because this card has no other cue that it is not current.
         rows.push({
           label: `Disk ${disk.device}`,
           value: temperature.current ? temperature.label : `${temperature.label} (last known)`,
           valueTitle: temperature.title ?? formatTemperature(disk.temperature, { decimals: 1 }),
+          ...(tone ? { tone } : {}),
         });
       });
   }
@@ -642,10 +706,13 @@ export const buildTemperatureRows = (
 };
 
 const formatCustomSensorValue = (value: number, unit?: string): string => {
+  const normalizedUnit = (unit || '').trim();
+  if (normalizedUnit === '°C') {
+    return formatTemperature(value, { decimals: Number.isInteger(value) ? 0 : 1 });
+  }
   const formatted = new Intl.NumberFormat(undefined, {
     maximumFractionDigits: 3,
   }).format(value);
-  const normalizedUnit = (unit || '').trim();
   if (!normalizedUnit) return formatted;
   if (normalizedUnit === '%' || normalizedUnit.startsWith('°'))
     return `${formatted}${normalizedUnit}`;

@@ -898,7 +898,14 @@ function getTrueNASDiskHeatSummary(
   resolveDiskTemperatureThresholds?: TrueNASDiskTemperatureThresholdResolver,
 ): string | null {
   const disk = resource.physicalDisk;
-  if (!resolveDiskTemperatureThresholds || resource.type !== 'physical_disk' || !disk) return null;
+  if (
+    !resolveDiskTemperatureThresholds ||
+    resource.type !== 'physical_disk' ||
+    !disk ||
+    isTrueNASSourceImpaired(resource)
+  ) {
+    return null;
+  }
   const temperature = disk.temperature ?? 0;
   const thresholds = resolveDiskTemperatureThresholds(resource);
   return isPhysicalDiskRunningHot({ temperature, collection: disk.collection }, thresholds)

@@ -3,6 +3,7 @@ import {
   buildCustomSensorRows,
   buildNativeSensorChipGroups,
   buildTemperatureRows,
+  getAgentSensorTemperatureTone,
   HOST_AGENT_STOPPED_REPORTING_REASON,
   formatInteger,
   formatSensorName,
@@ -10,6 +11,9 @@ import {
   toAgentFromResource,
   toNodeFromProxmox,
 } from '@/components/Infrastructure/resourceDetailMappers';
+import { agentSensorResourceId } from '@/features/alerts/agentSensorIdentity';
+import type { AlertConfig } from '@/types/alerts';
+import type { Alert } from '@/types/api';
 import type { PhysicalDiskCollectionStatus, Resource } from '@/types/resource';
 import { temperatureStore } from '@/utils/temperature';
 
@@ -665,9 +669,138 @@ describe('resourceDetailMappers', () => {
         },
       ]);
     });
+
+    it('applies per-sensor override and open-alert tones on live temperature sensors only', () => {
+      const pkgId = 'coretemp-isa-0000/temp1';
+      const coreId = 'coretemp-isa-0000/temp2';
+      const fanId = 'nct6775-isa-0290/fan1';
+      const config = {
+        hysteresisMargin: 5,
+        overrides: {
+          [agentSensorResourceId('lab-box', pkgId)]: { temperature: { trigger: 80, clear: 75 } },
+          [agentSensorResourceId('lab-box', coreId)]: { temperature: { trigger: 80, clear: 75 } },
+        },
+      } as unknown as AlertConfig;
+      const alerts: Alert[] = [
+        {
+          id: 'alert-core',
+          type: 'temperature',
+          level: 'warning',
+          resourceId: agentSensorResourceId('lab-box', coreId),
+          resourceName: 'lab-box (Core 0)',
+          node: 'lab-box',
+          instance: 'agent',
+          message: 'Core 0 high',
+          value: 81,
+          threshold: 80,
+          startTime: '2026-12-31T10:00:00Z',
+          acknowledged: false,
+        },
+      ];
+      const groups = buildNativeSensorChipGroups(
+        {
+          native: [
+            {
+              id: pkgId,
+              chip: 'coretemp-isa-0000',
+              channel: 'temp1',
+              label: 'Package id 0',
+              kind: 'temperature',
+              unit: 'celsius',
+              value: 84,
+              status: 'ok',
+            },
+            {
+              id: coreId,
+              chip: 'coretemp-isa-0000',
+              channel: 'temp2',
+              label: 'Core 0',
+              kind: 'temperature',
+              unit: 'celsius',
+              value: 71,
+              status: 'ok',
+            },
+            {
+              id: 'coretemp-isa-0000/temp3',
+              chip: 'coretemp-isa-0000',
+              channel: 'temp3',
+              label: 'Core 1',
+              kind: 'temperature',
+              unit: 'celsius',
+              value: 85,
+              status: 'ok',
+            },
+            {
+              id: fanId,
+              chip: 'coretemp-isa-0000',
+              channel: 'fan1',
+              label: 'CPU Fan',
+              kind: 'fan',
+              unit: 'rpm',
+              value: 1400,
+              status: 'ok',
+            },
+          ],
+        },
+        {
+          resolveNativeSensorTone: (sensorId, celsius) =>
+            getAgentSensorTemperatureTone(config, 'agent:lab-box', alerts, sensorId, celsius),
+        },
+      );
+      expect(groups[0]?.rows.map((r) => ({ id: r.id, tone: r.tone }))).toEqual([
+        { id: pkgId, tone: 'danger' },
+        { id: coreId, tone: 'warning' },
+        { id: 'coretemp-isa-0000/temp3', tone: undefined },
+        { id: fanId, tone: undefined },
+      ]);
+      // Retained/stale readings withhold live alert tone.
+      const staleGroups = buildNativeSensorChipGroups(
+        {
+          native: [
+            {
+              id: pkgId,
+              chip: 'coretemp-isa-0000',
+              channel: 'temp1',
+              label: 'Package id 0',
+              kind: 'temperature',
+              unit: 'celsius',
+              value: 84,
+              status: 'ok',
+            },
+          ],
+        },
+        {
+          lastKnownReason: HOST_AGENT_STOPPED_REPORTING_REASON,
+          resolveNativeSensorTone: (sensorId, celsius) =>
+            getAgentSensorTemperatureTone(config, 'agent:lab-box', alerts, sensorId, celsius),
+        },
+      );
+      expect(staleGroups[0]?.rows[0]?.tone).toBeUndefined();
+    });
   });
 
   describe('buildCustomSensorRows', () => {
+    it('converts °C custom sensors to Fahrenheit when Fahrenheit is active', () => {
+      temperatureStore.setUnit('fahrenheit');
+      try {
+        const rows = buildCustomSensorRows({
+          custom: [
+            {
+              id: 'exhaust_temp',
+              name: 'Exhaust Air',
+              unit: '°C',
+              value: 42,
+              status: 'ok',
+              observedAt: '2026-12-31T10:00:00Z',
+            },
+          ],
+        });
+        expect(rows[0]).toMatchObject({ label: 'Exhaust Air', value: '108°F' });
+      } finally {
+        temperatureStore.setUnit('celsius');
+      }
+    });
+
     it('formats units, status, and stale last-good values without treating them as temperatures', () => {
       expect(
         buildCustomSensorRows({

@@ -20,13 +20,12 @@ import {
   type DetailSection,
   type DetailValueTone,
 } from '@/components/shared/detailSectionModel';
-import {
-  getPhysicalDiskTemperaturePresentation,
-  isPhysicalDiskRunningHot,
-} from '@/features/storageBackups/diskTemperaturePresentation';
+import { getPhysicalDiskTemperaturePresentation } from '@/features/storageBackups/diskTemperaturePresentation';
 import type { TrueNASDiskTemperatureThresholdResolver } from '@/features/truenas/truenasPageModel';
 import { asTrimmedString } from '@/utils/stringUtils';
+import { getTemperatureAlertTone } from '@/utils/temperature';
 import { getTrueNASStaleNotice, isTrueNASSourceImpaired } from '@/utils/truenasDatasetState';
+import { isTrueNASScopedResource } from './resourceDetailDrawerMetricsHistoryModel';
 import { drawerContentCardTestId } from './resourceDetailDrawerOverviewModel';
 
 export type ResourceDetailDrawerTrueNASRowTone = DetailValueTone;
@@ -82,24 +81,17 @@ const summarizeList = (
   return `${head.join(', ')}${suffix}`;
 };
 
-const booleanValue = (value?: boolean): string | null => {
-  if (value === undefined) return null;
-  return value ? 'Enabled' : 'Disabled';
-};
+const booleanValue = (value?: boolean): string | null =>
+  value === undefined ? null : value ? 'Enabled' : 'Disabled';
 
-const yesNoValue = (value?: boolean): string | null => {
-  if (value === undefined) return null;
-  return value ? 'Yes' : 'No';
-};
+const yesNoValue = (value?: boolean): string | null =>
+  value === undefined ? null : value ? 'Yes' : 'No';
 
 const row = makeDetailRow;
 const compactRows = compactDetailRows;
 const compactSections = compactDetailSections;
 
-// Identifiers and paths an operator copies (hostnames, serials, dataset
-// paths, addresses) and the sentences TrueNAS reports (risk, posture,
-// protection, rebuild and scan summaries) wrap in full instead of ending in an
-// ellipsis that a phone cannot hover to read.
+// Identifiers, paths, and sentences wrap in full instead of ending in an ellipsis.
 const wrapRow = (
   label: string,
   value?: string | null,
@@ -119,7 +111,6 @@ const withoutRepeatedValues = (
 ): ResourceDetailDrawerTrueNASRow[] => {
   const seen = new Set<string>();
   return compactRows(rows).filter((detailRow) => {
-    // Short values ("Yes", "2 services") legitimately repeat; sentences do not.
     if (!/\s/.test(detailRow.value) || detailRow.value.length < 16) return true;
     const key = detailRow.value.trim().toLowerCase();
     if (seen.has(key)) return false;
@@ -127,13 +118,6 @@ const withoutRepeatedValues = (
     return true;
   });
 };
-
-const isTrueNASScopedResource = (resource: Resource): boolean =>
-  resource.platformType === 'truenas' ||
-  resource.platformScopes?.includes('truenas') === true ||
-  resource.sources?.includes('truenas') === true ||
-  resource.storage?.platform === 'truenas' ||
-  resource.tags?.includes('truenas') === true;
 
 type TrueNASServiceStatus = 'running' | 'attention' | 'stopped' | 'disabled';
 
@@ -147,17 +131,17 @@ const truenasServiceStatus = (service: ResourceTrueNASServiceMeta): TrueNASServi
   return service.enabled === false ? 'disabled' : 'attention';
 };
 
-const serviceStatusLabel = (status: TrueNASServiceStatus): string => {
-  if (status === 'running') return 'Running';
-  if (status === 'attention') return 'Attention';
-  if (status === 'stopped') return 'Stopped';
-  return 'Disabled';
+const SERVICE_STATUS_LABEL: Record<TrueNASServiceStatus, string> = {
+  running: 'Running',
+  attention: 'Attention',
+  stopped: 'Stopped',
+  disabled: 'Disabled',
 };
-
-const serviceStatusTone = (status: TrueNASServiceStatus): ResourceDetailDrawerTrueNASRowTone => {
-  if (status === 'running') return 'success';
-  if (status === 'attention' || status === 'stopped') return 'warning';
-  return 'default';
+const SERVICE_STATUS_TONE: Record<TrueNASServiceStatus, ResourceDetailDrawerTrueNASRowTone> = {
+  running: 'success',
+  attention: 'warning',
+  stopped: 'warning',
+  disabled: 'default',
 };
 
 const serviceNameLabel = (service: ResourceTrueNASServiceMeta): string | null => {
@@ -231,11 +215,9 @@ const buildTrueNASSystemSections = (
     ),
     ...(['running', 'attention', 'stopped', 'disabled'] as TrueNASServiceStatus[]).map((status) =>
       row(
-        serviceStatusLabel(status),
+        SERVICE_STATUS_LABEL[status],
         serviceCounts[status] > 0 ? formatDetailCountValue(serviceCounts[status], 'service') : null,
-        {
-          tone: serviceStatusTone(status),
-        },
+        { tone: SERVICE_STATUS_TONE[status] },
       ),
     ),
     row('PIDs', pids.length > 0 ? summarizeList(pids.map(String), 4) : null, {
@@ -251,24 +233,18 @@ const buildTrueNASSystemSections = (
   ]);
 };
 
-const storageKindLabel = (storage: ResourceStorageMeta): string | null => {
-  const layout = asString(storage.vdevLayout);
-  if (layout) return normalizeDelimitedLabel(layout);
-  const topology = asString(storage.topology);
-  if (topology) return normalizeDelimitedLabel(topology);
-  return normalizeDelimitedLabel(storage.type);
-};
+const storageKindLabel = (storage: ResourceStorageMeta): string | null =>
+  normalizeDelimitedLabel(
+    asString(storage.vdevLayout) ?? asString(storage.topology) ?? storage.type,
+  );
 
 const storageStateLabel = (resource: Resource, storage: ResourceStorageMeta): string | null =>
   asString(storage.zfsPoolState) ??
   normalizeDelimitedLabel(storage.arrayState) ??
   normalizeDelimitedLabel(resource.status);
 
-const storageStateTone = (
-  resource: Resource,
-  storage: ResourceStorageMeta,
-): ResourceDetailDrawerTrueNASRowTone => {
-  const state = (storage.zfsPoolState ?? storage.arrayState ?? resource.status).toLowerCase();
+const storageStateTone = (stateValue?: string): ResourceDetailDrawerTrueNASRowTone => {
+  const state = (stateValue ?? '').toLowerCase();
   if (state === 'online' || state === 'healthy' || state === 'mounted') return 'success';
   if (state === 'degraded' || state === 'warning' || state === 'offline') return 'warning';
   if (['faulted', 'unavail', 'removed', 'suspended'].includes(state)) return 'danger';
@@ -278,16 +254,16 @@ const storageStateTone = (
 const storageUsageLabel = (resource: Resource): string | null => {
   const used = formatDetailBytesValue(resource.disk?.used);
   const total = formatDetailBytesValue(resource.disk?.total);
-  if (used && total) return `${used} / ${total}`;
-  return formatPercent(resource.disk?.current);
+  return used && total ? `${used} / ${total}` : formatPercent(resource.disk?.current);
 };
 
 const storageProtectionLabel = (value?: string): string | null => {
   const protection = asString(value);
   if (!protection) return null;
   const normalized = protection.toLowerCase();
-  if (normalized === 'zfs' || normalized.startsWith('raidz')) return normalized.toUpperCase();
-  return normalizeDelimitedLabel(protection);
+  return normalized === 'zfs' || normalized.startsWith('raidz')
+    ? normalized.toUpperCase()
+    : normalizeDelimitedLabel(protection);
 };
 
 const zfsScanLabel = (storage: ResourceStorageMeta): string | null => {
@@ -346,13 +322,6 @@ const isTrueNASPool = (storage: ResourceStorageMeta): boolean =>
   asString(storage.topology)?.toLowerCase() === 'pool' ||
   asString(storage.type)?.toLowerCase().includes('pool') === true;
 
-const canonicalPoolStateTone = (state?: string): ResourceDetailDrawerTrueNASRowTone => {
-  if (state === 'ONLINE') return 'success';
-  if (state === 'DEGRADED' || state === 'OFFLINE') return 'warning';
-  if (state === 'FAULTED' || state === 'UNAVAIL') return 'danger';
-  return 'default';
-};
-
 const buildTrueNASStorageSections = (
   resource: Resource,
   storage: ResourceStorageMeta,
@@ -361,7 +330,9 @@ const buildTrueNASStorageSections = (
   const riskReasons = (storage.risk?.reasons ?? []).map((reason) => reason.summary ?? '');
   const zfsDeviceEvidence = zfsDeviceEvidenceLabels(storage);
   const stateLabel = storageStateLabel(resource, storage);
-  const stateRow = row('State', stateLabel, { tone: storageStateTone(resource, storage) });
+  const stateRow = row('State', stateLabel, {
+    tone: storageStateTone(storage.zfsPoolState ?? storage.arrayState ?? resource.status),
+  });
   const canonicalState = asString(storage.poolHealth?.canonicalState);
   const pool = isTrueNASPool(storage);
   const storageRows = compactRows([
@@ -395,7 +366,7 @@ const buildTrueNASStorageSections = (
       canonicalState && canonicalState.toLowerCase() !== stateLabel?.toLowerCase()
         ? canonicalState
         : null,
-      { tone: canonicalPoolStateTone(canonicalState ?? undefined) },
+      { tone: storageStateTone(canonicalState ?? undefined) },
     ),
     row('Risk', normalizeDelimitedLabel(storage.risk?.level), {
       tone: warnTone(storage.risk?.level?.toLowerCase() === 'warning'),
@@ -469,31 +440,31 @@ const diskTemperature = (disk: ResourcePhysicalDiskMeta) =>
     collection: disk.collection,
   });
 
-// A retained reading, such as a silent host agent's on a merged disk row, is
+// A retained reading, such as a silent host agent's or stale TrueNAS poll, is
 // not current: it takes no heat tone and its title says why. A current reading
-// is hot from the trigger the disk's temperature alert fires at (its own
-// override, the TrueNAS-wide value, then its type's policy), the threshold the
-// TrueNAS storage table judges it by too. Without a resolver, heat is not
-// judged.
+// follows the same alert trigger, warning band, and open-alert floor as the
+// TrueNAS storage table row above it.
 const diskTemperatureRow = (
   resource: Resource,
   disk: ResourcePhysicalDiskMeta,
   resolveDiskTemperatureThresholds?: TrueNASDiskTemperatureThresholdResolver,
+  nowMs?: number,
+  openTemperatureAlertSeverity?: 'warning' | 'critical' | null,
 ): ResourceDetailDrawerTrueNASRow | null => {
   const reading = diskTemperature(disk);
   if (!reading) return null;
-  if (!reading.current) {
+  const staleNotice = reading.current ? getTrueNASStaleNotice(resource, nowMs) : null;
+  if (!reading.current || staleNotice) {
     return row('Temperature', `${reading.label} (last known)`, {
-      title: reading.title,
+      title: reading.current ? staleNotice!.detail : reading.title,
       tone: 'muted',
     });
   }
   const thresholds = resolveDiskTemperatureThresholds?.(resource) ?? null;
-  const hot = isPhysicalDiskRunningHot(
-    { temperature: disk.temperature ?? 0, collection: disk.collection },
-    thresholds,
-  );
-  return row('Temperature', reading.label, { tone: hot ? 'warning' : 'default' });
+  const tone =
+    getTemperatureAlertTone(disk.temperature, thresholds, openTemperatureAlertSeverity) ??
+    'default';
+  return row('Temperature', reading.label, { tone });
 };
 
 const buildTrueNASDiskSections = (
@@ -501,6 +472,7 @@ const buildTrueNASDiskSections = (
   disk: ResourcePhysicalDiskMeta,
   resolveDiskTemperatureThresholds?: TrueNASDiskTemperatureThresholdResolver,
   nowMs?: number,
+  openTemperatureAlertSeverity?: 'warning' | 'critical' | null,
 ): ResourceDetailDrawerTrueNASSection[] => {
   const riskReasons = (disk.risk?.reasons ?? []).map((reason) => reason.summary ?? '');
   const identityRows = compactRows([
@@ -515,7 +487,13 @@ const buildTrueNASDiskSections = (
 
   const healthRows = compactRows([
     row('Health', normalizeDelimitedLabel(disk.health), { tone: diskStateTone(disk) }),
-    diskTemperatureRow(resource, disk, resolveDiskTemperatureThresholds),
+    diskTemperatureRow(
+      resource,
+      disk,
+      resolveDiskTemperatureThresholds,
+      nowMs,
+      openTemperatureAlertSeverity,
+    ),
     row(
       'Wearout',
       disk.wearout === undefined || disk.wearout < 0 ? null : formatPercent(disk.wearout),
@@ -749,34 +727,10 @@ const buildTrueNASVMSections = (
   ]);
 };
 
-const shareProtocolLabel = (share: ResourceTrueNASShareMeta): string | null =>
-  asString(share.protocol)?.toUpperCase() ?? null;
-
-const shareStateLabel = (share: ResourceTrueNASShareMeta): string => {
-  if (share.enabled === false) return 'Disabled';
-  if (share.locked) return 'Locked';
-  return 'Enabled';
-};
-
-// A disabled share is a choice; a locked one (its encrypted dataset is
-// locked) cannot serve clients until someone unlocks it.
-const shareStateTone = (share: ResourceTrueNASShareMeta): ResourceDetailDrawerTrueNASRowTone => {
-  if (share.enabled === false) return 'default';
-  if (share.locked) return 'warning';
-  return 'success';
-};
-
-const shareModeLabel = (share: ResourceTrueNASShareMeta): string | null => {
-  if (share.readOnly === true) return 'Read-only';
-  if (share.readOnly === false) return 'Read/write';
-  return null;
-};
-
 const shareUserGroupLabel = (user?: string, group?: string): string | null => {
   const userLabel = asString(user);
   const groupLabel = asString(group);
-  if (userLabel && groupLabel) return `${userLabel}:${groupLabel}`;
-  return userLabel ?? groupLabel;
+  return userLabel && groupLabel ? `${userLabel}:${groupLabel}` : (userLabel ?? groupLabel);
 };
 
 const buildTrueNASShareSections = (
@@ -787,8 +741,11 @@ const buildTrueNASShareSections = (
   const security = (share.security ?? []).map((value) => value.trim()).filter(Boolean);
   const shareRows = compactRows([
     staleReadingsRow(resource, nowMs),
-    row('State', shareStateLabel(share), { tone: shareStateTone(share) }),
-    row('Protocol', shareProtocolLabel(share)),
+    // A disabled share is a choice; a locked one cannot serve clients until unlocked.
+    row('State', share.enabled === false ? 'Disabled' : share.locked ? 'Locked' : 'Enabled', {
+      tone: share.enabled === false ? 'default' : share.locked ? 'warning' : 'success',
+    }),
+    row('Protocol', asString(share.protocol)?.toUpperCase() ?? null),
     wrapRow('Dataset', asString(share.dataset)),
     wrapRow('Path', asString(share.path)),
     wrapRow('Relative path', asString(share.relativePath)),
@@ -796,7 +753,10 @@ const buildTrueNASShareSections = (
   ]);
 
   const accessRows = compactRows([
-    row('Mode', shareModeLabel(share)),
+    row(
+      'Mode',
+      share.readOnly === true ? 'Read-only' : share.readOnly === false ? 'Read/write' : null,
+    ),
     row('Browsable', yesNoValue(share.browsable)),
     row('Locked', yesNoValue(share.locked)),
     row('Access enumeration', booleanValue(share.accessBasedEnumeration)),
@@ -825,62 +785,43 @@ const buildTrueNASShareSections = (
 const withoutStaleSuccessTones = (
   sections: ResourceDetailDrawerTrueNASSection[],
   stale: boolean,
-): ResourceDetailDrawerTrueNASSection[] => {
-  if (!stale) return sections;
-  return sections.map((section) => ({
-    ...section,
-    rows: section.rows.map((detailRow) =>
-      detailRow.tone === 'success' ? { ...detailRow, tone: 'default' } : detailRow,
-    ),
-  }));
-};
+): ResourceDetailDrawerTrueNASSection[] =>
+  stale
+    ? sections.map((section) => ({
+        ...section,
+        rows: section.rows.map((detailRow) =>
+          detailRow.tone === 'success' ? { ...detailRow, tone: 'default' } : detailRow,
+        ),
+      }))
+    : sections;
 
 export const buildTrueNASDetailSections = (
   resource: Resource,
   resolveDiskTemperatureThresholds?: TrueNASDiskTemperatureThresholdResolver,
   nowMs?: number,
+  openTemperatureAlertSeverity?: 'warning' | 'critical' | null,
 ): ResourceDetailDrawerTrueNASSection[] => {
-  const stale = isTrueNASSourceImpaired(resource);
-  if (resource.truenas?.share) {
-    return withoutStaleSuccessTones(
-      buildTrueNASShareSections(resource, resource.truenas.share, nowMs),
-      stale,
-    );
-  }
-  if (resource.truenas?.vm) {
-    return withoutStaleSuccessTones(
-      buildTrueNASVMSections(resource, resource.truenas.vm, nowMs),
-      stale,
-    );
-  }
-  if (resource.truenas?.app) {
-    return withoutStaleSuccessTones(
-      buildTrueNASAppSections(resource, resource.truenas.app, nowMs),
-      stale,
-    );
-  }
-  if (isTrueNASScopedResource(resource) && resource.storage) {
-    return withoutStaleSuccessTones(
-      buildTrueNASStorageSections(resource, resource.storage, nowMs),
-      stale,
-    );
-  }
-  if (isTrueNASScopedResource(resource) && resource.physicalDisk) {
-    return withoutStaleSuccessTones(
-      buildTrueNASDiskSections(
-        resource,
-        resource.physicalDisk,
-        resolveDiskTemperatureThresholds,
-        nowMs,
-      ),
-      stale,
-    );
-  }
-  if (isTrueNASScopedResource(resource) && resource.truenas) {
-    return withoutStaleSuccessTones(
-      buildTrueNASSystemSections(resource, resource.truenas, nowMs),
-      stale,
-    );
-  }
-  return [];
+  const scoped = isTrueNASScopedResource(resource) || resource.tags?.includes('truenas') === true;
+  const sections = resource.truenas?.share
+    ? buildTrueNASShareSections(resource, resource.truenas.share, nowMs)
+    : resource.truenas?.vm
+      ? buildTrueNASVMSections(resource, resource.truenas.vm, nowMs)
+      : resource.truenas?.app
+        ? buildTrueNASAppSections(resource, resource.truenas.app, nowMs)
+        : !scoped
+          ? []
+          : resource.storage
+            ? buildTrueNASStorageSections(resource, resource.storage, nowMs)
+            : resource.physicalDisk
+              ? buildTrueNASDiskSections(
+                  resource,
+                  resource.physicalDisk,
+                  resolveDiskTemperatureThresholds,
+                  nowMs,
+                  openTemperatureAlertSeverity,
+                )
+              : resource.truenas
+                ? buildTrueNASSystemSections(resource, resource.truenas, nowMs)
+                : [];
+  return withoutStaleSuccessTones(sections, isTrueNASSourceImpaired(resource));
 };

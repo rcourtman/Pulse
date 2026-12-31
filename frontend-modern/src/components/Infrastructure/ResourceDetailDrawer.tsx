@@ -37,6 +37,7 @@ import {
   GuestDrawerHistoryRangeSelect,
 } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
 import { useResolvedResource } from '@/features/platformNavigation/useResolvedResource';
+import { useWebSocket } from '@/contexts/appRuntime';
 import { getShippedDocUrl } from '@/utils/docsLinks';
 
 interface ResourceDetailDrawerProps {
@@ -78,6 +79,7 @@ export const getSpecializedTabAvailabilityMessage = (tab: SpecializedDrawerTab):
 };
 
 const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
+  const { activeAlerts } = useWebSocket();
   const presentation = () => props.presentation ?? DEFAULT_RESOURCE_DETAIL_DRAWER_PRESENTATION;
   const resolvedParentHost = useResolvedResource(() =>
     props.parentHost ||
@@ -92,6 +94,9 @@ const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
     },
     get parentHost() {
       return parentHost();
+    },
+    get activeAlerts() {
+      return activeAlerts;
     },
     presentation: presentation(),
     resolveResourceLabel: props.resolveResourceLabel,

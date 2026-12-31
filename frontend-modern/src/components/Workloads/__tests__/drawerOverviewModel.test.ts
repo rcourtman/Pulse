@@ -161,6 +161,10 @@ describe('drawer exception rows', () => {
       'Health check',
       'Restarts',
     ]);
+    // Open temperature / diskTemperature alerts already state the Temperature row.
+    expect([...getAlertStatedRowLabels([{ type: 'temperature' }])]).toEqual(['Temperature']);
+    expect([...getAlertStatedRowLabels([{ type: 'diskTemperature' }])]).toEqual(['Temperature']);
+    expect([...getAlertStatedRowLabels([{ type: 'disk_temperature' }])]).toEqual(['Temperature']);
   });
 
   it('moves lifted rows out of Details and drops sections they emptied', () => {

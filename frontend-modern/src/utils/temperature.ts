@@ -1,7 +1,6 @@
 import { createSignal, createRoot } from 'solid-js';
 import {
   getDefaultDisplayMetricThresholds,
-  getMetricSeverity,
   type DisplayMetricType,
   type MetricDisplayThresholds,
 } from './metricThresholds';
@@ -81,6 +80,32 @@ const TEMPERATURE_TEXT_CLASSES = {
   normal: 'text-green-700 dark:text-green-300',
 } as const;
 
+export type TemperatureAlertTone = 'danger' | 'warning';
+
+export const TEMPERATURE_ALERT_TONE_CLASSES: Record<TemperatureAlertTone, string> = {
+  danger: TEMPERATURE_TEXT_CLASSES.critical,
+  warning: TEMPERATURE_TEXT_CLASSES.warning,
+};
+
+/**
+ * Alert tone for a temperature reading inside key-value detail drawers where
+ * normal readings stay neutral. Returns null when neither an active threshold
+ * nor an open unacknowledged alert marks the reading as warning or critical.
+ */
+export const getTemperatureAlertTone = (
+  celsius: number | null | undefined,
+  thresholds?: MetricDisplayThresholds | null,
+  openAlertSeverity?: 'warning' | 'critical' | null,
+): TemperatureAlertTone | null => {
+  if (celsius === null || celsius === undefined || !Number.isFinite(celsius)) return null;
+  if (openAlertSeverity === 'critical') return 'danger';
+  if (thresholds && thresholds.critical > 0) {
+    if (celsius >= thresholds.critical) return 'danger';
+    if (celsius >= thresholds.warning) return 'warning';
+  }
+  return openAlertSeverity === 'warning' ? 'warning' : null;
+};
+
 export type TemperatureDisplayMetric = Extract<
   DisplayMetricType,
   'temperature' | 'diskTemperature'
@@ -97,21 +122,16 @@ export const getTemperatureTextClass = (
   metric: TemperatureDisplayMetric = 'temperature',
   openAlertSeverity?: 'warning' | 'critical' | null,
 ): string => {
-  if (celsius === null || celsius === undefined || !Number.isFinite(celsius)) {
-    return 'text-muted';
-  }
-  // Null disk thresholds mean disk temperature alerting is off for that disk,
-  // so no reading of it is warm or hot.
-  if (metric === 'diskTemperature' && thresholds === null) {
+  if (celsius === null || celsius === undefined || !Number.isFinite(celsius)) return 'text-muted';
+  // Null disk thresholds mean disk temperature alerting is off for that disk.
+  if (metric === 'diskTemperature' && thresholds === null && !openAlertSeverity) {
     return 'text-base-content';
   }
-  const readingSeverity = getMetricSeverity(
-    celsius,
-    metric,
-    thresholds ?? getDefaultDisplayMetricThresholds(metric),
-  );
-  // Below critical, an open alert's severity is never lower than the reading's.
-  return TEMPERATURE_TEXT_CLASSES[
-    readingSeverity === 'critical' || !openAlertSeverity ? readingSeverity : openAlertSeverity
-  ];
+  const effective =
+    thresholds ??
+    (metric === 'diskTemperature' && thresholds === null
+      ? null
+      : getDefaultDisplayMetricThresholds(metric));
+  const tone = getTemperatureAlertTone(celsius, effective, openAlertSeverity);
+  return tone ? TEMPERATURE_ALERT_TONE_CLASSES[tone] : TEMPERATURE_TEXT_CLASSES.normal;
 };
