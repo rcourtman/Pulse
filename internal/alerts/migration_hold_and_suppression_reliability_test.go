@@ -477,7 +477,7 @@ func TestSuppressMigratedGuestClearsPendingReducerAndIntentState(t *testing.T) {
 		TrackingKey:    node1CPUState,
 		ResourceID:     node1ID,
 		Signal:         MetricAlertIntentSignal("cpu"),
-		FirstSeenAt:    start,
+		FirstMatchedAt: start,
 		LastObservedAt: start,
 	}
 	_, pendingBefore := m.core.Incident(node1ID, node1CPUSpec)
@@ -576,7 +576,7 @@ func TestMigratedGuestRecoveryAndOnBootOffClearOldNodePendingPoweredOff(t *testi
 				TrackingKey:    node1State,
 				ResourceID:     node1ID,
 				Signal:         string(AlertIntentSignalOffline),
-				FirstSeenAt:    start,
+				FirstMatchedAt: start,
 				LastObservedAt: start,
 			}
 			_, pendingBefore := m.core.Incident(node1ID, node1Spec)
