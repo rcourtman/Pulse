@@ -27,7 +27,6 @@ func TestRemovedGuestAndHostFilesystemsForgetPendingDiskRuns(t *testing.T) {
 		cfg := m.GetConfig()
 		cfg.Enabled = true
 		cfg.ActivationState = ActivationActive
-		cfg.TimeThreshold = 60
 		cfg.GuestDefaults.Disk = &HysteresisThreshold{Trigger: 80, Clear: 75}
 		m.UpdateConfig(cfg)
 
@@ -122,7 +121,6 @@ func TestRemovedGuestAndHostFilesystemsForgetPendingDiskRuns(t *testing.T) {
 		cfg := m.GetConfig()
 		cfg.Enabled = true
 		cfg.ActivationState = ActivationActive
-		cfg.TimeThreshold = 60
 		cfg.AgentDefaults.Disk = &HysteresisThreshold{Trigger: 80, Clear: 75}
 		m.UpdateConfig(cfg)
 
@@ -483,9 +481,10 @@ func TestDropDisabledPendingRunsHandlesUnifiedIncidentConfirmationsAndAvailabili
 		}
 
 		standalone := unifiedresources.Resource{
-			ID:   "availability:https-api",
-			Type: unifiedresources.ResourceTypeService,
-			Name: "Public API",
+			ID:      "network-endpoint:https-api",
+			Type:    unifiedresources.ResourceTypeNetworkEndpoint,
+			Name:    "Public API",
+			Sources: []unifiedresources.DataSource{unifiedresources.SourceAvailability},
 			Incidents: []unifiedresources.ResourceIncident{{
 				Provider:  string(unifiedresources.SourceAvailability),
 				NativeID:  "check-api",
