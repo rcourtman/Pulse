@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "1f3301270ed5612e0cdba5ae7b76f8198b1ccae8",
+  "verified_at": "2026-12-31T01:21:22Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolRecentWorkPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolRecentWorkPanel.tsx": "478905d62141454dd44b57eaadb7d3d56182ffd3aa6e47bc66f0a519d7186cf4"
+  },
+  "routes": [
+    "/patrol/activity",
+    "/patrol/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Local Chromium with synthetic reads on Vite. Light desktop, light touch tablet and dark touch phone. Inspected screenshots, accessibility trees, focus and hit targets.",
+    "Initial wait, failed first read, repeated failure, disabled retry, successful empty result and six verified records in server order.",
+    "Cached results on a delayed or failed refresh, missing receipt list, access denial, out-of-order replies and slow retry across a polling interval.",
+    "Admin and viewer, AI configured and off, a partial weekly summary, an update failure, previous checks, rules and a saved instruction."
+  ],
+  "interactions": [
+    "Failed the first receipt read. Checked the alert, detail and Retry without an empty verdict. Used Tab, Enter, Space, mouse and touch. Retried to success, another failure and a genuine empty list.",
+    "Held Retry beyond 31 seconds. Checked the polite loading status and disabled controls, confirmed no extra poll, then released the response and checked Refresh and the six records.",
+    "Refreshed via visibility changes and the Refresh button. Inspected action, evidence, age and resource details. Confirmed cached rows stayed through temporary errors, missing data and retry.",
+    "Completed older empty, failed and successful reads after newer replies. Confirmed they could not replace current results or restore records after a denial.",
+    "Filtered the Activity log, opened the failed update, refreshed the weekly summary and checked the approval links. Opened findings, History and rules. Inspected viewer restrictions without changing data.",
+    "Left a pending read for Your instructions, checked focus on late completion, revisited Activity and reloaded. Checked AI-off retry without a digest request."
+  ]
+}
