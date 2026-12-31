@@ -20,10 +20,11 @@ func TestMigratedGuestAlertForgetsOldNodeReducerIncidentOnReturn(t *testing.T) {
 		nowNanos.Add(int64(d))
 	}
 
-	m := NewManager()
-	defer m.Stop()
+	m := newTestManager(t)
+	m.mu.Lock()
 	m.now = func() time.Time { return time.Unix(0, nowNanos.Load()).UTC() }
 	m.intentClock = func() time.Duration { return time.Duration(nowNanos.Load() - start.UnixNano()) }
+	m.mu.Unlock()
 
 	cfg := DefaultAlertConfig()
 	cfg.Enabled = true
@@ -122,9 +123,10 @@ func TestOnBootFalseOnMigratedStoppedGuestSuppressesWithoutFalseRecovery(t *test
 	t.Parallel()
 
 	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
-	m := NewManager()
-	defer m.Stop()
+	m := newTestManager(t)
+	m.mu.Lock()
 	m.now = func() time.Time { return now }
+	m.mu.Unlock()
 
 	cfg := DefaultAlertConfig()
 	cfg.Enabled = true
@@ -190,10 +192,17 @@ func TestOnBootFalseOnMigratedStoppedGuestSuppressesWithoutFalseRecovery(t *test
 func TestResolveMigratedGuestPoweredOffAlertForgetsReducerState(t *testing.T) {
 	t.Parallel()
 
-	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
-	m := NewManager()
-	defer m.Stop()
-	m.now = func() time.Time { return now }
+	start := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	var nowNanos atomic.Int64
+	nowNanos.Store(start.UnixNano())
+	advance := func(d time.Duration) {
+		nowNanos.Add(int64(d))
+	}
+
+	m := newTestManager(t)
+	m.mu.Lock()
+	m.now = func() time.Time { return time.Unix(0, nowNanos.Load()).UTC() }
+	m.mu.Unlock()
 
 	cfg := DefaultAlertConfig()
 	cfg.Enabled = true
@@ -220,7 +229,7 @@ func TestResolveMigratedGuestPoweredOffAlertForgetsReducerState(t *testing.T) {
 	m.CheckGuest(stoppedNode1, "pve1")
 	m.CheckGuest(stoppedNode1, "pve1")
 
-	now = now.Add(5 * time.Minute)
+	advance(5 * time.Minute)
 	runningNode2 := models.VM{
 		ID:       node2ID,
 		VMID:     203,
@@ -248,7 +257,7 @@ func TestResolveMigratedGuestPoweredOffAlertForgetsReducerState(t *testing.T) {
 		t.Fatalf("expected reducer incidents forgotten after migrated recovery, got node1=%v node2=%v", hasNode1Core, hasNode2Core)
 	}
 	// Stopping once back on node1 later must require the full 2 confirmations.
-	now = now.Add(10 * time.Minute)
+	advance(10 * time.Minute)
 	m.CheckGuest(stoppedNode1, "pve1")
 	if _, exists := testActiveAlertSnapshot(m, canonicalPoweredStateStateID(node1ID)); exists {
 		t.Fatalf("expected first stopped observation back on node1 to stay pending")
@@ -258,10 +267,15 @@ func TestResolveMigratedGuestPoweredOffAlertForgetsReducerState(t *testing.T) {
 func TestFiringWaitChannelsCloseOnAlertRemovalAndReset(t *testing.T) {
 	t.Parallel()
 
-	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
-	m := NewManager()
-	defer m.Stop()
-	m.now = func() time.Time { return now }
+	start := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	var nowNanos atomic.Int64
+	nowNanos.Store(start.UnixNano())
+	currentNow := func() time.Time { return time.Unix(0, nowNanos.Load()).UTC() }
+
+	m := newTestManager(t)
+	m.mu.Lock()
+	m.now = currentNow
+	m.mu.Unlock()
 
 	assertClosed := func(t *testing.T, ch <-chan struct{}, label string) {
 		t.Helper()
@@ -276,6 +290,7 @@ func TestFiringWaitChannelsCloseOnAlertRemovalAndReset(t *testing.T) {
 	}
 
 	seedSnoozed := func(id string) (*Alert, <-chan struct{}) {
+		now := currentNow()
 		alert := &Alert{
 			ID:           id,
 			Type:         "cpu",
@@ -329,6 +344,7 @@ func TestFiringWaitChannelsCloseOnAlertRemovalAndReset(t *testing.T) {
 	})
 
 	t.Run("quiet-hours restore grace expiry closes hold channel", func(t *testing.T) {
+		now := currentNow()
 		m.mu.Lock()
 		m.unifiedIncidentTrackingSince = now
 		m.mu.Unlock()
@@ -352,7 +368,7 @@ func TestFiringWaitChannelsCloseOnAlertRemovalAndReset(t *testing.T) {
 		if !hold.Held || hold.Changed == nil {
 			t.Fatalf("expected post-restart quiet alert to wait for first reading")
 		}
-		now = now.Add(quietFiringRestoreGrace + time.Second)
+		nowNanos.Add(int64(quietFiringRestoreGrace + time.Second))
 		after := m.HoldNotification(alert, false)
 		if after.Held {
 			t.Fatalf("expected restore grace hold to expire")
@@ -364,8 +380,7 @@ func TestFiringWaitChannelsCloseOnAlertRemovalAndReset(t *testing.T) {
 func TestSuppressConnectionDegradedAlertForgetsReducerFiringState(t *testing.T) {
 	t.Parallel()
 
-	m := NewManager()
-	defer m.Stop()
+	m := newTestManager(t)
 
 	cfg := DefaultAlertConfig()
 	cfg.Enabled = true
@@ -413,6 +428,193 @@ func TestSuppressConnectionDegradedAlertForgetsReducerFiringState(t *testing.T) 
 	m.CheckConnection(snap)
 	if _, exists := testActiveAlertSnapshot(m, alertID); exists {
 		t.Fatalf("expected unpaused connection to require 3 fresh confirmations, fired on 1")
+	}
+}
+
+func TestSuppressMigratedGuestClearsPendingReducerAndIntentState(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	var nowNanos atomic.Int64
+	nowNanos.Store(start.UnixNano())
+	advance := func(d time.Duration) {
+		nowNanos.Add(int64(d))
+	}
+
+	m := newTestManager(t)
+	m.mu.Lock()
+	m.now = func() time.Time { return time.Unix(0, nowNanos.Load()).UTC() }
+	m.intentClock = func() time.Duration { return time.Duration(nowNanos.Load() - start.UnixNano()) }
+	m.mu.Unlock()
+
+	cfg := DefaultAlertConfig()
+	cfg.Enabled = true
+	cfg.ActivationState = ActivationActive
+	cfg.MinimumDelta = 0
+	cfg.GuestDefaults.CPU = &HysteresisThreshold{Trigger: 80, Clear: 70}
+	cfg.TimeThresholds = map[string]int{"all": 60, "guest": 60}
+	cfg.MetricTimeThresholds = map[string]map[string]int{"guest": {"cpu": 60}}
+	cfg.MetricEvaluationWindows = map[string]map[string]int{"all": {"cpu": 0}}
+	m.UpdateConfig(cfg)
+
+	node1ID := BuildGuestKey("pve1", "node1", 204)
+	node2ID := BuildGuestKey("pve1", "node2", 204)
+	node1CPUState := canonicalMetricStateID(node1ID, "cpu")
+	node1CPUSpec := canonicalMetricSpecID(node1ID, "cpu")
+
+	// Start a pending CPU sustained-for run and pending intent on node1.
+	m.CheckGuest(models.VM{
+		ID:       node1ID,
+		VMID:     204,
+		Name:     "migrating-app",
+		Node:     "node1",
+		Instance: "pve1",
+		Status:   "running",
+		CPU:      0.92,
+	}, "pve1")
+	m.mu.Lock()
+	m.intentPending[node1CPUState] = IntentPendingState{
+		TrackingKey:    node1CPUState,
+		ResourceID:     node1ID,
+		Signal:         MetricAlertIntentSignal("cpu"),
+		FirstMatchedAt: start,
+		LastObservedAt: start,
+	}
+	_, pendingBefore := m.core.Incident(node1ID, node1CPUSpec)
+	m.mu.Unlock()
+	if !pendingBefore {
+		t.Fatalf("expected pending CPU reducer incident on node1 before migration")
+	}
+
+	// Guest migrates to node2 and is suppressed via pulse-no-alerts.
+	advance(10 * time.Second)
+	m.CheckGuest(models.VM{
+		ID:       node2ID,
+		VMID:     204,
+		Name:     "migrating-app",
+		Node:     "node2",
+		Instance: "pve1",
+		Status:   "running",
+		CPU:      0.95,
+		Tags:     []string{"pulse-no-alerts"},
+	}, "pve1")
+
+	m.mu.RLock()
+	_, pendingAfter := m.core.Incident(node1ID, node1CPUSpec)
+	_, intentAfter := m.intentPending[node1CPUState]
+	m.mu.RUnlock()
+	if pendingAfter {
+		t.Fatalf("expected pending CPU reducer incident on node1 to be dropped when suppressed on node2")
+	}
+	if intentAfter {
+		t.Fatalf("expected pending CPU intent on node1 to be cleared when suppressed on node2")
+	}
+
+	// Returning to node1 without pulse-no-alerts after 60s must require a fresh delay.
+	advance(61 * time.Second)
+	m.CheckGuest(models.VM{
+		ID:       node1ID,
+		VMID:     204,
+		Name:     "migrating-app",
+		Node:     "node1",
+		Instance: "pve1",
+		Status:   "running",
+		CPU:      0.95,
+	}, "pve1")
+	if got, exists := testActiveAlertSnapshot(m, node1CPUState); exists {
+		t.Fatalf("stale pre-suppression pending run bypassed sustained-for delay on node1: %+v", got)
+	}
+}
+
+func TestMigratedGuestRecoveryAndOnBootOffClearOldNodePendingPoweredOff(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name      string
+		nextState string
+		onBoot    bool
+	}{
+		{name: "running on node2", nextState: "running", onBoot: true},
+		{name: "stopped onboot=false on node2", nextState: "stopped", onBoot: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			start := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+			var nowNanos atomic.Int64
+			nowNanos.Store(start.UnixNano())
+
+			m := newTestManager(t)
+			m.mu.Lock()
+			m.now = func() time.Time { return time.Unix(0, nowNanos.Load()).UTC() }
+			m.mu.Unlock()
+
+			cfg := DefaultAlertConfig()
+			cfg.Enabled = true
+			cfg.ActivationState = ActivationActive
+			m.UpdateConfig(cfg)
+
+			on := true
+			node1ID := BuildGuestKey("pve1", "node1", 205)
+			node2ID := BuildGuestKey("pve1", "node2", 205)
+			node1State := canonicalPoweredStateStateID(node1ID)
+			node1Spec := canonicalPoweredStateSpecID(node1ID)
+
+			stoppedNode1 := models.VM{
+				ID:       node1ID,
+				VMID:     205,
+				Name:     "ha-pending",
+				Node:     "node1",
+				Instance: "pve1",
+				Status:   "stopped",
+				OnBoot:   &on,
+			}
+			// Single stopped observation creates a pending (not firing) powered-off incident.
+			m.CheckGuest(stoppedNode1, "pve1")
+			m.mu.Lock()
+			m.intentPending[node1State] = IntentPendingState{
+				TrackingKey:    node1State,
+				ResourceID:     node1ID,
+				Signal:         string(AlertIntentSignalOffline),
+				FirstMatchedAt: start,
+				LastObservedAt: start,
+			}
+			_, pendingBefore := m.core.Incident(node1ID, node1Spec)
+			m.mu.Unlock()
+			if !pendingBefore {
+				t.Fatalf("expected pending powered-off incident on node1 after first stopped check")
+			}
+
+			nextOnBoot := tc.onBoot
+			nowNanos.Add(int64(time.Minute))
+			m.CheckGuest(models.VM{
+				ID:       node2ID,
+				VMID:     205,
+				Name:     "ha-pending",
+				Node:     "node2",
+				Instance: "pve1",
+				Status:   tc.nextState,
+				OnBoot:   &nextOnBoot,
+			}, "pve1")
+
+			m.mu.RLock()
+			_, pendingAfter := m.core.Incident(node1ID, node1Spec)
+			_, intentAfter := m.intentPending[node1State]
+			m.mu.RUnlock()
+			if pendingAfter {
+				t.Fatalf("expected node1 pending powered-off incident cleared after %s", tc.name)
+			}
+			if intentAfter {
+				t.Fatalf("expected node1 pending offline intent cleared after %s", tc.name)
+			}
+
+			// A single later stopped observation back on node1 must stay pending.
+			nowNanos.Add(int64(time.Minute))
+			m.CheckGuest(stoppedNode1, "pve1")
+			if _, exists := testActiveAlertSnapshot(m, node1State); exists {
+				t.Fatalf("expected first stopped observation back on node1 to stay pending")
+			}
+		})
 	}
 }
 

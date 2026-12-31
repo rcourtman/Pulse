@@ -527,6 +527,7 @@ func normalizeAlertForMirrorDigest(alert *Alert) Alert {
 	normalized := *alert
 	normalized.LastSeen = time.Time{}
 	normalized.HeldAt = time.Time{}
+	normalized.EscalationFrom = time.Time{}
 	if normalized.OperationalRecord != nil {
 		record := *normalized.OperationalRecord
 		record.LastObservedAt = time.Time{}

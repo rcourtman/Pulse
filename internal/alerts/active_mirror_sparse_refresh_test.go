@@ -106,13 +106,18 @@ func TestSteadyOutageRefreshSkipsMirrorRewriteAndPreservesSafety(t *testing.T) {
 	walBefore := walSize()
 	syncsBefore := syncCalls.Load()
 
-	// Refresh one of the 128 open outages 10 times.
+	// Refresh one of the 128 open outages 10 times and advance disabled-escalation
+	// EscalationFrom ticks; SQLite records the volatile timestamps sparsely without
+	// rewriting active-alerts.json or re-syncing the alerts directory.
 	const refreshes = 10
 	refreshedID := canonicalConnectivityStateID(pbsInstances[0].ID)
 	var latestObserved time.Time
 	for i := range refreshes {
 		time.Sleep(2 * time.Millisecond)
 		m.checkPBSOffline(pbsInstances[0])
+		if i == refreshes/2 {
+			m.applyEscalations()
+		}
 		if err := m.SaveActiveAlerts(); err != nil {
 			t.Fatalf("steady refresh SaveActiveAlerts #%d: %v", i+1, err)
 		}
@@ -124,6 +129,7 @@ func TestSteadyOutageRefreshSkipsMirrorRewriteAndPreservesSafety(t *testing.T) {
 		t.Fatalf("refreshed alert %s missing", refreshedID)
 	}
 	latestObserved = liveRefreshed.LastSeen
+	latestEscalationFrom := liveRefreshed.EscalationFrom
 	m.mu.RUnlock()
 
 	mirrorAfter, err := os.Stat(mirrorPath)
@@ -147,9 +153,25 @@ func TestSteadyOutageRefreshSkipsMirrorRewriteAndPreservesSafety(t *testing.T) {
 	t.Logf("128 outages x %d refreshes: mirror_size=%d mirror_rewrites=0 dir_syncs=0 wal_delta=%d bytes",
 		refreshes, mirrorBefore.Size(), walAfter-walBefore)
 
-	// Simulate crash restart (close SQLite without Stop flushing the mirror):
-	// SQLite must restore all 128 outages with the latest LastSeen/Evidence and acknowledgement.
-	m.SetEventLog(nil)
+	// Simulate crash restart (halt background workers and close SQLite without
+	// Stop flushing the mirror): SQLite must restore all 128 outages with the
+	// latest LastSeen/EscalationFrom/Evidence and acknowledgement.
+	m.stopOnce.Do(func() {
+		m.stopMu.Lock()
+		m.stopping = true
+		closeSignalChannel(m.escalationStop)
+		closeSignalChannel(m.cleanupStop)
+		m.stopMu.Unlock()
+		m.workerWG.Wait()
+		m.stopMu.Lock()
+		m.callbacksClosed = true
+		m.stopMu.Unlock()
+		m.callbackWG.Wait()
+		if m.historyManager != nil {
+			m.historyManager.Stop()
+		}
+		m.SetEventLog(nil)
+	})
 	crashRestarted := NewManagerWithDataDir(dataDir, WithDurableAlertStore())
 	t.Cleanup(crashRestarted.Stop)
 	if !crashRestarted.activeStateAuthoritative.Load() {
@@ -163,8 +185,9 @@ func TestSteadyOutageRefreshSkipsMirrorRewriteAndPreservesSafety(t *testing.T) {
 	restored0, ok0 := testLookupActiveAlert(t, crashRestarted, refreshedID)
 	restoredAck, okAck := testLookupActiveAlert(t, crashRestarted, ackTargetID)
 	crashRestarted.mu.RUnlock()
-	if !ok0 || !restored0.LastSeen.Equal(latestObserved) {
-		t.Fatalf("crash restart lost latest observation on %s: ok=%v got=%v want=%v", refreshedID, ok0, restored0.LastSeen, latestObserved)
+	if !ok0 || !restored0.LastSeen.Equal(latestObserved) || !restored0.EscalationFrom.Equal(latestEscalationFrom) {
+		t.Fatalf("crash restart lost latest observation on %s: ok=%v lastSeen=%v (want %v) escalationFrom=%v (want %v)",
+			refreshedID, ok0, restored0.LastSeen, latestObserved, restored0.EscalationFrom, latestEscalationFrom)
 	}
 	if !okAck || !restoredAck.Acknowledged || restoredAck.AckUser != "operator" {
 		t.Fatalf("crash restart lost acknowledgement on %s: %+v", ackTargetID, restoredAck)

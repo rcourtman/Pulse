@@ -180,6 +180,7 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 				}
 				migrationLog := m.rehomeStrandedGuestAlert(canonicalPoweredStateStateID(guestID), canonicalPoweredStateSpecID(guestID), string(alertspecs.AlertSpecKindPoweredState), guestID, name, node, instanceName, "guest")
 				m.clearDisabledSpecAlert(guestID, canonicalPoweredStateSpecID(guestID), canonicalPoweredStateStateID(guestID), reason)
+				m.clearMigratedGuestPoweredOffPending(guestID, reason)
 				migrationLog.emit()
 			} else {
 				m.mu.RLock()
@@ -632,30 +633,14 @@ func (m *Manager) checkGuestPoweredOffWithThresholdsAndIntentAndTags(guestID, na
 
 // clearGuestPoweredOffAlert removes powered-off alert when guest starts running.
 func (m *Manager) clearGuestPoweredOffAlert(guestID, name string) {
-	downtime, resolved := m.resolveGuestPoweredOffAlert(guestID, name)
-	if resolved {
-		// A slow log sink must not hold up unrelated alert evaluation or reads.
-		log.Info().
-			Str("guest", name).
-			Dur("downtime", downtime).
-			Msg("Guest is now running")
-	}
-}
-
-func (m *Manager) resolveGuestPoweredOffAlert(guestID, name string) (time.Duration, bool) {
 	alertID := canonicalPoweredStateStateID(guestID)
+	var downtime time.Duration
+	var resolved bool
+	var migrationLog guestAlertMigrationDiagnostic
 
 	m.mu.Lock()
-	var migrationLog guestAlertMigrationDiagnostic
-	defer func() {
-		m.mu.Unlock()
-		migrationLog.emit()
-	}()
-
-	// Reset confirmation count when guest comes back online
-	if decision := m.evaluateIntentNoLock(guestID, "", string(AlertIntentSignalOffline), alertID, m.policyNow().UTC(), false, BackupIntentContext{}); decision.StateChanged {
-		m.saveActiveAlertsAsync("guest offline intent cleared")
-	}
+	intentChanged := m.evaluateIntentNoLock(guestID, "", string(AlertIntentSignalOffline), alertID, m.policyNow().UTC(), false, BackupIntentContext{}).StateChanged
+	intentChanged = m.clearMigratedGuestPoweredOffPendingNoLock(guestID) || intentChanged
 	// A running guest is a healthy observation for the core's powered-state
 	// run: pending clears, and a firing incident resolves immediately (the
 	// powered-off family has no recovery gate).
@@ -666,20 +651,57 @@ func (m *Manager) resolveGuestPoweredOffAlert(guestID, name string) (time.Durati
 		ObservedAt: m.policyNow(),
 	}, reducer.DiscreteRule{})
 
-	// Check if powered-off alert exists. A guest that moved nodes may still
-	// hold the alert under its old node-scoped identity; re-home it so it
-	// resolves instead of stranding.
+	// A guest that moved nodes may still hold the alert under its old
+	// node-scoped identity; re-home it so it resolves instead of stranding.
 	alert, exists := m.getActiveAlertNoLock(alertID)
 	if !exists {
 		alert = m.migrateGuestAlertNoLock(alertID, canonicalPoweredStateSpecID(guestID), string(alertspecs.AlertSpecKindPoweredState), guestID, name, "", "", "guest", &migrationLog)
-		if alert == nil {
-			return 0, false
+	}
+	if alert != nil {
+		downtime = m.policyNow().Sub(alert.StartTime)
+		m.resolveActiveAlertNoLock(alertID)
+		resolved = true
+	}
+	m.mu.Unlock()
+	if intentChanged && !resolved {
+		m.saveActiveAlertsAsync("guest offline intent cleared")
+	}
+	migrationLog.emit()
+	if resolved {
+		// A slow log sink must not hold up unrelated alert evaluation or reads.
+		log.Info().
+			Str("guest", name).
+			Dur("downtime", downtime).
+			Msg("Guest is now running")
+	}
+}
+
+func (m *Manager) clearMigratedGuestPoweredOffPending(guestID, saveReason string) {
+	m.mu.Lock()
+	intentChanged := m.clearMigratedGuestPoweredOffPendingNoLock(guestID)
+	m.mu.Unlock()
+	if intentChanged {
+		m.saveActiveAlertsAsync(saveReason)
+	}
+}
+
+func (m *Manager) clearMigratedGuestPoweredOffPendingNoLock(guestID string) bool {
+	if m.core != nil {
+		m.core.DropPendingMatching(func(incident reducer.Incident) bool {
+			return incident.ResourceID != guestID &&
+				incident.Key == canonicalPoweredStateSpecID(incident.ResourceID) &&
+				guestAlertBelongsToGuest(incident.ResourceID, guestID)
+		})
+	}
+	changed := false
+	for key, pending := range m.intentPending {
+		if pending.ResourceID != guestID &&
+			pending.Signal == string(AlertIntentSignalOffline) &&
+			guestAlertBelongsToGuest(pending.ResourceID, guestID) {
+			changed = m.clearIntentPendingNoLock(key) || changed
 		}
 	}
-
-	downtime := m.policyNow().Sub(alert.StartTime)
-	m.resolveActiveAlertNoLock(alertID)
-	return downtime, true
+	return changed
 }
 
 type pulseTagSettings struct {
@@ -875,7 +897,7 @@ func (m *Manager) suppressGuestAlertsWithOptions(guestID string, includeRecovery
 	if m.core != nil {
 		m.core.DropPendingMatching(func(incident reducer.Incident) bool {
 			rid := incident.ResourceID
-			if rid != guestID && !strings.HasPrefix(rid, guestID+"-disk-") && !guestDiskAlertBelongsToGuest(rid, guestID) &&
+			if rid != guestID && !strings.HasPrefix(rid, guestID+"-disk-") && !guestAlertBelongsToGuest(rid, guestID) &&
 				(!includeRecovery || !strings.HasPrefix(rid, guestID+"/snapshot:")) {
 				return false
 			}
@@ -896,7 +918,7 @@ func (m *Manager) suppressGuestAlertsWithOptions(guestID string, includeRecovery
 		if pending.ResourceID == guestID ||
 			strings.HasPrefix(pending.ResourceID, guestID+"/") ||
 			strings.HasPrefix(pending.ResourceID, guestID+"-disk-") ||
-			guestDiskAlertBelongsToGuest(pending.ResourceID, guestID) {
+			guestAlertBelongsToGuest(pending.ResourceID, guestID) {
 			if m.clearIntentPendingNoLock(key) {
 				cleared = true
 			}
