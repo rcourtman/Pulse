@@ -14,12 +14,12 @@ and check its release notes. Skip drafts, source tags and Helm-chart assets.
 Keep the existing runtime edition. Private Pro installations need the matching
 private build.
 
-For the current v6 release candidate packet, see:
-
-- `docs/releases/RELEASE_NOTES_v6.12.0-rc.3.md`
-- `docs/releases/V6_CHANGELOG_v6.12.0-rc.3.md`
-
 For the current stable v6 packet, see:
+
+- `docs/releases/RELEASE_NOTES_v6.12.0.md`
+- `docs/releases/V6_CHANGELOG_v6.12.0.md`
+
+For the preceding stable v6 packet, see:
 
 - `docs/releases/RELEASE_NOTES_v6.11.1.md`
 - `docs/releases/V6_CHANGELOG_v6.11.1.md`

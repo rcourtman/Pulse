@@ -1,6 +1,6 @@
 services:
   pulse:
-    image: ${PULSE_IMAGE:-rcourtman/pulse:6.12.0-rc.3}
+    image: ${PULSE_IMAGE:-rcourtman/pulse:6.12.0}
     container_name: pulse
     restart: unless-stopped
     logging:
