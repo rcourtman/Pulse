@@ -345,7 +345,7 @@ describe('what needs you', () => {
     );
     expect(screen.getByRole('link', { name: 'See what each one needs' })).toHaveAttribute(
       'href',
-      '/patrol/protection',
+      '/patrol/protection#update-gaps',
     );
   });
 

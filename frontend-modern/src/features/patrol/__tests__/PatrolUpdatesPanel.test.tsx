@@ -546,6 +546,137 @@ describe('PatrolUpdatesPanel', () => {
     await waitFor(() => expect(api.stopPatrolUpdates).toHaveBeenCalledWith('a'));
   });
 
+  it('opens the missing systems from Overview without choosing anything to install', async () => {
+    const hosts = Array.from({ length: 8 }, (_, i) =>
+      subject(`web-${i + 1}`, 'agent', { gap: 'Checks are off.', fix: 'update_checks' }),
+    );
+    const panel = await show(
+      [subject('db', 'agent', { waiting: 2 }), ...hosts],
+      '/patrol/protection#update-gaps',
+    );
+    const summary = within(panel).getByText("8 things Patrol can't update yet");
+    expect(summary.closest('details')).toHaveAttribute('open');
+    expect(summary).toHaveFocus();
+    expect(screen.getByText(hosts.map((host) => host.name).join(', '))).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Turn on update checks' })).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('returns to the instructions tab if the missing coverage has cleared', async () => {
+    const tab = document.body.appendChild(document.createElement('button'));
+    tab.id = 'patrol-protection-tab';
+    try {
+      await show([subject('db', 'agent')], '/patrol/protection#update-gaps');
+      expect(tab).toHaveFocus();
+      expect(screen.queryByText(/Patrol can't update yet/)).toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      tab.remove();
+    }
+  });
+
+  it('does not move focus or scroll after someone moves on during a slow read', async () => {
+    const original = HTMLElement.prototype.scrollIntoView;
+    const scroll = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scroll;
+    const other = document.body.appendChild(document.createElement('button'));
+    try {
+      let finish!: () => void;
+      const pending = new Promise<void>((resolve) => (finish = resolve));
+      api.getPatrolUpdateSubjects.mockImplementationOnce(async () => {
+        await pending;
+        return { subjects: [subject('db', 'agent'), subject('web', 'vm', { gap: 'Offline.' })] };
+      });
+      const loaded = show([], '/patrol/protection#update-gaps');
+      await waitFor(() => expect(api.getPatrolUpdateSubjects).toHaveBeenCalledOnce());
+      fireEvent.pointerDown(other);
+      other.focus();
+      finish();
+      await loaded;
+      expect(screen.getByText('web')).toBeVisible();
+      expect(other).toHaveFocus();
+      expect(scroll).not.toHaveBeenCalled();
+    } finally {
+      other.remove();
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
+  it('keeps a normal visit compact and puts every name under the right reason', async () => {
+    const hosts = Array.from({ length: 8 }, (_, i) =>
+      subject(`web-${i + 1}`, 'vm', { gap: 'No agent.', fix: 'agent' }),
+    );
+    await show([...hosts, subject('db', 'agent'), subject('nas', 'agent', { gap: 'Offline.' })]);
+    const summary = screen.getByText("9 things Patrol can't update yet");
+    expect(summary.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(summary);
+    const more = screen.getByText(/web-1, .*web-6 and 2 more/);
+    fireEvent.click(more);
+    const group = more.closest('li')!;
+    expect(within(group).getByText('web-7, web-8')).toBeVisible();
+    expect(group).toHaveTextContent('No agent.');
+    expect(group).not.toHaveTextContent('nas');
+    expect(screen.getByText('nas').closest('li')).toHaveTextContent('Offline.');
+  });
+
+  it('does not offer one host’s command setup for a different host with the same reason', async () => {
+    const guest = (name: string, host?: string) =>
+      subject(name, 'system-container', {
+        gap: 'Commands are off.',
+        fix: 'commands',
+        fix_host_id: host,
+      });
+    await show([guest('one', 'a'), guest('two', 'b'), guest('three', 'a'), guest('four')]);
+    expect(screen.getByText("4 things Patrol can't update yet").closest('details')).toHaveAttribute(
+      'open',
+    );
+    expect(screen.getAllByText('Commands are off.')).toHaveLength(3);
+    expect(screen.getByText('one, three')).toBeVisible();
+    expect(screen.getByText('two')).toBeVisible();
+    expect(screen.getByText('four')).toBeVisible();
+  });
+
+  it('lands on the scheduled reason when there is no separate list', async () => {
+    await show(
+      [
+        subject('nas', 'agent', {}, plan()),
+        subject('web', 'agent', { gap: 'No agent.', fix: 'agent' }, plan()),
+      ],
+      '/patrol/protection#update-gaps',
+    );
+    expect(screen.getByText('No agent.').closest('p')).toHaveFocus();
+    expect(screen.queryByText(/Patrol can't update yet/)).toBeNull();
+    expect(screen.getAllByRole('link', { name: 'Install the agent' })).toHaveLength(1);
+  });
+
+  it('keeps a closed group closed and leaves focus alone when schedules refresh', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const subjects = [
+        subject('db', 'agent', {}, plan()),
+        subject('spare', 'agent'),
+        subject('web', 'vm', { gap: 'Offline.' }),
+      ];
+      await show(subjects, '/patrol/protection#update-gaps');
+      const summary = screen.getByText("1 thing Patrol can't update yet");
+      expect(summary.closest('details')).toHaveAttribute('open');
+      fireEvent.click(summary);
+      const add = screen.getByRole('button', { name: 'Keep more updated' });
+      add.focus();
+      api.getPatrolUpdateSubjects.mockResolvedValue({
+        subjects: [...subjects, subject('nas', 'vm', { gap: 'No agent.' })],
+        stopped: false,
+      });
+      vi.advanceTimersByTime(PATROL_UPDATES_REFRESH_MS);
+      await screen.findByText("2 things Patrol can't update yet");
+      expect(summary.closest('details')).not.toHaveAttribute('open');
+      expect(add).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('comes from waiting security updates with those chosen', async () => {
     mocks.rounds = {
       checks: [],

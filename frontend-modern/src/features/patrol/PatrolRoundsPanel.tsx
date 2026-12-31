@@ -42,6 +42,7 @@ import {
   buildPatrolWorkspacePath,
   KEEP_UPDATED_QUERY,
   KEEP_UPDATED_SECURITY,
+  UPDATE_GAPS_ID,
 } from './patrolWorkspaceRouting';
 
 const LINK_CLASS = 'text-blue-600 underline-offset-2 hover:underline dark:text-blue-400';
@@ -340,7 +341,7 @@ export const PatrolRoundsPanel: Component<{
               {gap().total === 1 ? 'system' : 'systems'}.{' '}
               <Show when={sessionCanManagePatrolObjectives()}>
                 <A
-                  href={buildPatrolWorkspacePath('protection')}
+                  href={`${buildPatrolWorkspacePath('protection')}#${UPDATE_GAPS_ID}`}
                   class={`flex w-fit items-center sm:inline-flex ${LINK_CLASS} ${TOUCH}`}
                 >
                   See what each one needs
