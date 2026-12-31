@@ -8,6 +8,7 @@ import {
   type ThresholdPairIssue,
 } from '@/features/alerts/thresholds/helpers';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
+import { getAlertThresholdsSectionDisabledLabel } from '@/utils/alertThresholdsSectionPresentation';
 
 interface SmartNumericRule {
   readonly key: string;
@@ -112,6 +113,7 @@ const SMART_PERCENT_PAIRS: readonly SmartPercentPair[] = [
 
 export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionProps) {
   const isReadOnly = () => props.tableProps.canWritePolicy?.() === false;
+  const agentsDisabled = () => props.tableProps.disableAllAgents?.() ?? false;
   const [clampNotices, setClampNotices] = createSignal<Record<string, string>>({});
   let applyingLocalInputKey: string | null = null;
 
@@ -223,7 +225,7 @@ export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionPr
   return (
     <section
       ref={props.state.registerSection?.('smart')}
-      class="scroll-mt-24 rounded-lg border border-border bg-surface p-4"
+      class={`scroll-mt-24 rounded-lg border border-border p-4 transition-all duration-200 ${agentsDisabled() ? 'bg-surface-alt/60 opacity-75' : 'bg-surface'}`}
       aria-labelledby="smart-alert-defaults-title"
     >
       <div class="flex items-start gap-3">
@@ -232,14 +234,31 @@ export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionPr
           aria-hidden="true"
         />
         <div>
-          <h3 id="smart-alert-defaults-title" class="font-semibold text-base-content">
-            SMART alert rules
-          </h3>
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 id="smart-alert-defaults-title" class="font-semibold text-base-content">
+              SMART alert rules
+            </h3>
+            <Show when={agentsDisabled()}>
+              <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border border-amber-300 bg-amber-100 text-amber-950 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100">
+                {getAlertThresholdsSectionDisabledLabel()}
+              </span>
+            </Show>
+          </div>
           <p class="mt-1 text-sm text-muted">
             Defaults for agent-reported disks. Set a numeric rule to 0 to disable it.
           </p>
         </div>
       </div>
+
+      <Show when={agentsDisabled()}>
+        <p
+          role="status"
+          class="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+        >
+          SMART alert rules are paused while all machine alerts are disabled. Re-enable machine
+          alerts above to resume SMART alerting.
+        </p>
+      </Show>
 
       <div class={`mt-4 flex min-h-11 items-center justify-between gap-4 ${SMART_RULE_CARD_CLASS}`}>
         <div>

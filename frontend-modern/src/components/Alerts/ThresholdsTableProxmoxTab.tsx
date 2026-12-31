@@ -1,6 +1,6 @@
+import { ThresholdsTableDisksSection } from './ThresholdsTableDisksSection';
 import { ThresholdsTableProxmoxBackupsSection } from './ThresholdsTableProxmoxBackupsSection';
 import { ThresholdsTableProxmoxGuestFilteringSection } from './ThresholdsTableProxmoxGuestFilteringSection';
-import { ThresholdsTableProxmoxGuestDisksSection } from './ThresholdsTableProxmoxGuestDisksSection';
 import { ThresholdsTableProxmoxGuestsSection } from './ThresholdsTableProxmoxGuestsSection';
 import { ThresholdsTableProxmoxNodesSection } from './ThresholdsTableProxmoxNodesSection';
 import { ThresholdsTableProxmoxPBSSection } from './ThresholdsTableProxmoxPBSSection';
@@ -16,7 +16,18 @@ export function ThresholdsTableProxmoxTab(props: ThresholdsTableSectionProps) {
       <ThresholdsTableProxmoxNodesSection {...props} />
       <ThresholdsTableProxmoxVMMemorySection {...props} />
       <ThresholdsTableProxmoxGuestsSection {...props} />
-      <ThresholdsTableProxmoxGuestDisksSection {...props} />
+      <ThresholdsTableDisksSection
+        {...props}
+        id="guestDisks"
+        title={props.state.sectionTitles.guestDisks}
+        resourceCount={() => props.state.guestDisksWithOverrides().length}
+        groupedResources={props.state.guestDisksGroupedByGuest}
+        globalDisableFlag={props.tableProps.disableAllGuests}
+        diskDefault={() => props.tableProps.guestDefaults.disk}
+        setDiskDefault={(disk) => props.tableProps.setGuestDefaults((prev) => ({ ...prev, disk }))}
+        emptyMessage={props.state.GUEST_DISKS_EMPTY_STATE}
+        filterEmptyMessage={props.state.GUEST_DISKS_FILTER_EMPTY_STATE}
+      />
       <ThresholdsTableProxmoxGuestFilteringSection {...props} />
       <ThresholdsTableProxmoxBackupsSection {...props} />
       <ThresholdsTableProxmoxSnapshotsSection {...props} />

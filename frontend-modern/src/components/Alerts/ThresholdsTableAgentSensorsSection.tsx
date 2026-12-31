@@ -53,6 +53,7 @@ export function ThresholdsTableAgentSensorsSection(props: ThresholdsTableSection
             onRemoveOverride={state.removeOverride}
             showAlertsColumn={false}
             showOfflineAlertsColumn={false}
+            globalDisableFlag={tableProps.disableAllAgents}
             editingId={state.editingId}
             editingThresholds={state.editingThresholds}
             setEditingThresholds={state.setEditingThresholds}

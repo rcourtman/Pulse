@@ -425,6 +425,39 @@ describe('metricThresholds', () => {
           ['pulse-relaxed'],
         ),
       ).toEqual({ warning: 85, critical: 95 });
+
+      // Global, family-default, or guest-level disablement disables all guest filesystems,
+      // beating per-filesystem overrides just as CheckGuest exits early.
+      const bootDisk = { mountpoint: '/boot', device: '/dev/vda1' };
+      const allDisabled = resolveGuestFilesystemDiskThresholds(
+        { ...config, disableAllGuests: true },
+        guest,
+        bootDisk,
+      );
+      expect(allDisabled).toEqual(DISABLED_METRIC_THRESHOLDS);
+      expect(getMetricSeverity(99, 'disk', allDisabled)).toBe('normal');
+
+      expect(
+        resolveGuestFilesystemDiskThresholds(
+          { ...config, guestDefaults: { ...config.guestDefaults, disabled: true } },
+          guest,
+          bootDisk,
+        ),
+      ).toEqual(DISABLED_METRIC_THRESHOLDS);
+
+      expect(
+        resolveGuestFilesystemDiskThresholds(
+          {
+            ...config,
+            overrides: {
+              ...config.overrides,
+              'guest:pve1:108': { disabled: true },
+            },
+          },
+          guest,
+          bootDisk,
+        ),
+      ).toEqual(DISABLED_METRIC_THRESHOLDS);
     });
 
     it('picks worst severity across measured disks under per-disk thresholds', () => {
