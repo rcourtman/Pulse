@@ -10,11 +10,10 @@ import {
 } from '@/features/actions/actionPresentation';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { isPatrolReadUnavailable } from './patrolReadAccess';
 
 const RECEIPT_LIMIT = 6;
-
-const formatRecentWorkError = (error: unknown): string =>
-  error instanceof Error ? error.message : 'Verified work could not be loaded.';
+const READ_ERROR = 'Verified work could not be loaded.';
 
 export function PatrolRecentWorkPanel(props: { onInitialLoad?: () => void } = {}) {
   const now = useRelativeTimeNow();
@@ -23,35 +22,47 @@ export function PatrolRecentWorkPanel(props: { onInitialLoad?: () => void } = {}
   const [error, setError] = createSignal('');
   const receipts = createMemo(() => items().slice(0, RECEIPT_LIMIT));
 
+  // A newer refresh supersedes a slow read, but polling must let it finish.
+  let pending: symbol | undefined;
+  let initial = true;
   const load = async (quiet = false) => {
+    const request = Symbol();
+    pending = request;
     if (!quiet) setLoading(true);
     try {
       const response = await getPatrolWorkReceipts(RECEIPT_LIMIT);
-      // Keep this secondary panel from taking down the primary workbench if an
-      // older server or a partially available endpoint omits its receipts.
-      setItems(Array.isArray(response.data) ? response.data : []);
+      if (request !== pending) return;
+      // Only an explicit empty list can clear previous receipts on a successful read.
+      if (!Array.isArray(response?.data)) throw new Error(READ_ERROR);
+      setItems(response.data);
       setError('');
     } catch (cause) {
-      setError(formatRecentWorkError(cause));
+      if (request !== pending) return;
+      setError(cause instanceof Error && cause.message.trim() ? cause.message : READ_ERROR);
+      if (isPatrolReadUnavailable(cause)) setItems([]);
     } finally {
-      if (!quiet) setLoading(false);
+      if (request === pending) {
+        pending = undefined;
+        setLoading(false);
+        if (initial) {
+          initial = false;
+          props.onInitialLoad?.();
+        }
+      }
     }
   };
 
   onMount(() => {
-    let disposed = false;
-    onCleanup(() => {
-      disposed = true;
-    });
-    void load().then(() => {
-      if (!disposed) props.onInitialLoad?.();
-    });
+    void load();
     const refresh = () => {
       if (document.visibilityState === 'visible') void load(true);
     };
-    const timer = window.setInterval(refresh, 30_000);
+    const timer = window.setInterval(() => {
+      if (!pending) refresh();
+    }, 30_000);
     document.addEventListener('visibilitychange', refresh);
     onCleanup(() => {
+      pending = undefined;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     });
@@ -120,23 +131,7 @@ export function PatrolRecentWorkPanel(props: { onInitialLoad?: () => void } = {}
               </p>
             }
           >
-            <Show
-              when={receipts().length > 0}
-              fallback={
-                <div class="flex min-h-24 items-start gap-3 px-4 py-4 sm:px-5">
-                  <CheckCircleIcon class="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
-                  <div>
-                    <h3 class="text-sm font-semibold text-base-content">
-                      No verified outcomes yet
-                    </h3>
-                    <p class="mt-1 text-xs leading-5 text-muted">
-                      Patrol records a receipt after an issue is resolved and the expected result is
-                      confirmed.
-                    </p>
-                  </div>
-                </div>
-              }
-            >
+            <Show when={receipts().length > 0}>
               <ol class="divide-y divide-border" aria-label="Verified Patrol receipts">
                 <For each={receipts()}>
                   {(item) => {
