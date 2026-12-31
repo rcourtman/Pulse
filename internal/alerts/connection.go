@@ -154,7 +154,7 @@ func (m *Manager) connectionDegradedPendingDisabledNoLock(resourceID, typeKey st
 				m.connectionDegradedPolicyDisabledNoLock(resourceID, prefix+"-"+rest, connType)
 		}
 	}
-	return m.pendingPolicyDisabledNoLock(resourceID, typeKey, true)
+	return m.pendingPolicyDisabledNoLock(resourceID, typeKey, "", true)
 }
 
 func connectionTypeFromAlert(alert *Alert) (ConnectionType, bool) {

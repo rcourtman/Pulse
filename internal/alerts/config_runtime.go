@@ -355,26 +355,105 @@ func pendingAlertTypeKey(incident reducer.Incident) string {
 	return ""
 }
 
-func (m *Manager) pendingPolicyDisabledNoLock(resourceID, typeKey string, isOffline bool) bool {
-	if typeKey != "" {
-		allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock(typeKey)
-		if allDisabled || (offlineDisabled && isOffline) {
+var canonicalPendingMetricNames = map[string]string{
+	"cpu": "cpu", "memory": "memory", "disk": "disk",
+	"diskread": "diskRead", "diskwrite": "diskWrite",
+	"networkin": "networkIn", "networkout": "networkOut",
+	"temperature": "temperature", "disktemperature": "diskTemperature", "disk_temperature": "diskTemperature",
+	"usage": "usage",
+}
+
+func (m *Manager) anyOverrideEnablesMetricNoLock(metric, prefix string) bool {
+	for id, override := range m.config.Overrides {
+		if (prefix == "" || strings.HasPrefix(id, prefix)) &&
+			!override.Disabled && liveHysteresisThreshold(getThresholdForMetric(override, metric)) {
 			return true
 		}
-		var override ThresholdConfig
-		var ok bool
+	}
+	return false
+}
+
+func (m *Manager) pendingPolicyDisabledNoLock(resourceID, typeKey, metric string, isOffline bool) bool {
+	if typeKey != "" {
+		if allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock(typeKey); allDisabled || (offlineDisabled && isOffline) {
+			return true
+		}
 		switch typeKey {
 		case "agent":
-			hostID, _, _ := strings.Cut(resourceID, "/")
-			override, ok = m.machineOverrideNoLock(hostID)
+			bareHostID, _, _ := strings.Cut(stripHostResourcePrefix(resourceID), "/")
+			linkedNodeID := m.hostAgentNodeLinks[bareHostID].nodeID
+			thresholds := m.resolveHostThresholdsNoLock(bareHostID, linkedNodeID, "", "")
+			if thresholds.Disabled || (isOffline && thresholds.DisableConnectivity) {
+				return true
+			}
+			if metric != "" && metric != "diskTemperature" && !isHostNativeSensorResourceID(resourceID) {
+				if metric == "disk" && isHostFilesystemResourceID(resourceID) {
+					return !m.hostDiskUsageEnabledNoLock(resourceID, thresholds)
+				}
+				if !liveHysteresisThreshold(getThresholdForMetric(thresholds, metric)) {
+					_, hasMachine := m.machineOverrideNoLock(bareHostID)
+					return hasMachine || linkedNodeID != "" || !m.anyOverrideEnablesMetricNoLock(metric, "")
+				}
+			}
 		case "vm", "system-container":
-			guestID, _, _ := strings.Cut(resourceID, "-disk-")
-			override, ok = lookupGuestOverride(m.config.Overrides, nil, guestID)
+			guestID, diskKey, isFilesystem := strings.Cut(resourceID, "-disk-")
+			thresholds := m.effectiveAlertPolicyNoLock(alertPolicyQuery{TypeKey: typeKey, ResourceID: guestID}).Thresholds
+			if thresholds.Disabled || (isOffline && thresholds.DisableConnectivity) {
+				return true
+			}
+			if metric != "" {
+				if isFilesystem && metric == "disk" {
+					th, disabled := m.guestDiskUsageThresholdNoLock(nil, guestID, diskKey, thresholds.Disk)
+					if disabled {
+						return true
+					}
+					thresholds.Disk = th
+				}
+				if !liveHysteresisThreshold(getThresholdForMetric(thresholds, metric)) && !slices.ContainsFunc(m.config.CustomRules, func(r CustomAlertRule) bool {
+					return r.Enabled && !r.Thresholds.Disabled && liveHysteresisThreshold(getThresholdForMetric(r.Thresholds, metric))
+				}) {
+					return true
+				}
+			}
 		case "docker-host":
-			override, ok = m.lookupDockerHostOverrideNoLock("", resourceID)
-		}
-		if ok && (override.Disabled || (isOffline && override.DisableConnectivity)) {
-			return true
+			if override, ok := m.lookupDockerHostOverrideNoLock("", resourceID); ok && (override.Disabled || (isOffline && override.DisableConnectivity)) {
+				return true
+			}
+		case "app-container":
+			override, ok := m.thresholdOverrideForResourceNoLock(resourceID)
+			if ok && override.Disabled {
+				return true
+			}
+			if metric != "" {
+				thresholds := m.dockerContainerDefaultThresholdsNoLock()
+				if ok {
+					thresholds = m.applyThresholdOverride(thresholds, override)
+				}
+				hostPrefix := ""
+				if hostID, _, found := dockerAlertResourcePath(&Alert{ResourceID: resourceID}); found && hostID != "" {
+					hostPrefix = "docker:" + hostID + "/"
+				}
+				if !liveHysteresisThreshold(getThresholdForMetric(thresholds, metric)) && (ok || !m.anyOverrideEnablesMetricNoLock(metric, hostPrefix)) {
+					return true
+				}
+			}
+		case "proxmox-disk":
+			if metric == "diskTemperature" && !liveHysteresisThreshold(m.proxmoxDiskTemperatureThresholdNoLock("", true)) {
+				return true
+			}
+		case "pmg", "docker-service":
+		default:
+			thresholds := m.effectiveAlertPolicyNoLock(alertPolicyQuery{
+				TypeKey: typeKey, ResourceID: resourceID, DiskTypeUnknown: typeKey == "truenas-disk",
+			}).Thresholds
+			if thresholds.Disabled || (isOffline && thresholds.DisableConnectivity) {
+				return true
+			}
+			if metric != "" && !liveHysteresisThreshold(getThresholdForMetric(thresholds, metric)) {
+				if _, ok := m.thresholdOverrideForResourceNoLock(resourceID); typeKey != "storage" || ok || !m.anyOverrideEnablesMetricNoLock(metric, "") {
+					return true
+				}
+			}
 		}
 	}
 	override, ok := m.thresholdOverrideForResourceNoLock(resourceID)
@@ -382,8 +461,8 @@ func (m *Manager) pendingPolicyDisabledNoLock(resourceID, typeKey string, isOffl
 }
 
 // dropDisabledPendingRunsNoLock discards pending reducer confirmations and
-// intent grace belonging to disabled resource or offline policies so toggling
-// a switch off and back on between polls never reuses stale runs.
+// intent grace belonging to disabled resource, metric, or offline policies so
+// toggling a switch off and back on between polls never reuses stale runs.
 // Caller must hold m.mu.
 func (m *Manager) dropDisabledPendingRunsNoLock() bool {
 	intentChanged := false
@@ -392,17 +471,19 @@ func (m *Manager) dropDisabledPendingRunsNoLock() bool {
 			continue
 		}
 		isOffline := pending.Signal == string(AlertIntentSignalOffline)
-		typeKey := alertPolicyFamilySwitchKey(pending.ResourceType)
+		metric := ""
+		if raw, ok := strings.CutPrefix(pending.Signal, "metric."); ok {
+			metric = canonicalPendingMetricNames[strings.ToLower(strings.TrimSpace(raw))]
+		}
 		disabled := false
 		if strings.EqualFold(strings.TrimSpace(pending.ResourceType), "connection") {
 			disabled = m.connectionDegradedPendingDisabledNoLock(pending.ResourceID, "")
 		} else {
-			disabled = m.pendingPolicyDisabledNoLock(pending.ResourceID, typeKey, isOffline)
+			disabled = m.pendingPolicyDisabledNoLock(pending.ResourceID, alertPolicyFamilySwitchKey(pending.ResourceType), metric, isOffline)
 		}
-		if !disabled {
-			continue
+		if disabled {
+			intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
 		}
-		intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
 	}
 	if m.core == nil {
 		return intentChanged
@@ -414,13 +495,20 @@ func (m *Manager) dropDisabledPendingRunsNoLock() bool {
 		if isIndependentResourcePendingSpec(incident.ResourceID, incident.Key) {
 			return false
 		}
-		if strings.HasSuffix(incident.Key, "-backup-age") {
-			return !m.config.BackupAlertsEnabled()
-		}
-		if strings.Contains(incident.Key, "/snapshot:") {
+		switch {
+		case strings.HasSuffix(incident.Key, "-backup-age"):
+			return !m.config.BackupAlertsEnabled() || !hasEffectiveBackupThresholds(m.config.BackupDefaults, m.config.Overrides)
+		case strings.Contains(incident.Key, "/snapshot:"):
 			return !m.config.SnapshotAlertsEnabled()
+		case incident.Key == incident.ResourceID+"-restart-loop" && (m.config.DockerDefaults.RestartCount <= 0 || m.config.DockerDefaults.RestartWindow <= 0),
+			incident.Key == incident.ResourceID+"-memory-limit" && m.config.DockerDefaults.MemoryWarnPct <= 0 && m.config.DockerDefaults.MemoryCriticalPct <= 0:
+			return true
 		}
-		return m.pendingPolicyDisabledNoLock(incident.ResourceID, pendingAlertTypeKey(incident), isOfflinePendingSpec(incident.ResourceID, incident.Key))
+		metric := ""
+		if raw, ok := strings.CutPrefix(incident.Key, "metric-threshold:"); ok {
+			metric = canonicalPendingMetricNames[strings.ToLower(strings.TrimSpace(raw))]
+		}
+		return m.pendingPolicyDisabledNoLock(incident.ResourceID, pendingAlertTypeKey(incident), metric, isOfflinePendingSpec(incident.ResourceID, incident.Key))
 	})
 	return intentChanged
 }
@@ -596,6 +684,25 @@ func isDockerContainerSpecialAlertType(alertType string) bool {
 	return false
 }
 
+func (m *Manager) guestAlertSuppressedByPolicyNoLock(alert *Alert, resourceID string, requireExplicitTagsForWhitelist bool) bool {
+	if alert == nil || (alert.Type == "backup-age" && metadataBoolValue(alert.Metadata, "orphaned")) {
+		return false
+	}
+	guestID := strings.TrimSpace(resourceID)
+	if identity, ok := parseGuestAlertIdentity(guestID); ok && strings.HasPrefix(identity.resourceSuffix, "-disk-") {
+		guestID = strings.TrimSuffix(guestID, identity.resourceSuffix)
+	}
+	policy := m.resolveGuestAlertPolicyNoLock(guestSnapshotFromAlert(alert, guestID))
+	if policy.SuppressionReason == "" {
+		return false
+	}
+	if requireExplicitTagsForWhitelist && policy.SuppressionReason == "tag-whitelist" {
+		_, hasTags := alert.Metadata["tags"]
+		return hasTags
+	}
+	return true
+}
+
 func (m *Manager) reevaluateResourcePolicyNoLock(typeKey string, thresholds ThresholdConfig, alert *Alert, metricType string) (*HysteresisThreshold, bool, bool) {
 	allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock(typeKey)
 	if allDisabled || thresholds.Disabled {
@@ -714,6 +821,7 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 			// (BackupDefaults / SnapshotDefaults), independent of DisableAllGuests.
 			guestThresholds := m.resolveGuestAlertThresholdsNoLock(alert, resourceID)
 			if guestThresholds.Disabled ||
+				m.guestAlertSuppressedByPolicyNoLock(alert, resourceID, true) ||
 				(alert.Type == "snapshot-age" && !snapshotAlertStillTriggered(alert, m.resolvedSnapshotAlertConfigNoLock(guestThresholds))) ||
 				(alert.Type == "backup-age" && !backupAlertStillTriggered(alert, m.resolvedBackupAlertConfigNoLock(guestThresholds))) {
 				resolve(storageKey)
@@ -880,7 +988,7 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 		case primaryResourceType == "" || slices.Contains(resourceTypeKeys, "guest"):
 			allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock("vm")
 			guestThresholds := m.resolveGuestAlertThresholdsNoLock(alert, resourceID)
-			if allDisabled || guestThresholds.Disabled {
+			if allDisabled || guestThresholds.Disabled || m.guestAlertSuppressedByPolicyNoLock(alert, resourceID, false) {
 				resolve(storageKey)
 				continue
 			}

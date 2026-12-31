@@ -279,9 +279,13 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 	}
 	// Resource monitoring policy is a terminal suppression, unlike quiet hours.
 	// An alert already active when the policy changes must not be queued for
-	// replay or reach a callback before reconciliation clears it.
+	// replay or reach a callback before reconciliation clears it. Maintenance is
+	// temporary, so keep NotificationHeld for sendHeldNotifications once it ends.
 	if suppressed, reason := m.operatorSuppressionForAlertNoLock(alert, m.policyNow().UTC()); suppressed {
 		clearQuietHoursNotificationReplay(alert)
+		if reason == "operator_maintenance" {
+			m.holdNotificationNoLock(canonicalTrackingKeyForAlert(alert))
+		}
 		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationSuppressed, alert, "", reason,
 			"Notification suppressed by resource monitoring policy.", nil, diagnostics)
 		return false
@@ -864,7 +868,7 @@ func quietHoursCategoryForAlert(alert *Alert) string {
 	case "cpu", "memory", "disk", "diskRead", "diskWrite", "networkIn", "networkOut", "temperature", "notification-rehearsal",
 		RequestedDiskAlertType, RequestedDiskForecastAlertType, RequestedCPUAlertType, RequestedMemoryAlertType, RequestedTemperatureAlertType:
 		return "performance"
-	case "queue-depth", "queue-deferred", "queue-hold", "message-age",
+	case "queue-depth", "queue-total", "queue-deferred", "queue-hold", "message-age",
 		"docker-container-health", "docker-container-restart-loop",
 		"docker-container-oom-kill", "docker-container-memory-limit",
 		"diskTemperature", "disk_temperature", "custom-sensor":
@@ -886,6 +890,9 @@ func quietHoursCategoryForAlert(alert *Alert) string {
 		if alert.Type == "docker-container-state" {
 			return "offline"
 		}
+		return "performance"
+	}
+	if strings.HasPrefix(alert.Type, "quarantine-") || strings.HasPrefix(alert.Type, "anomaly-") {
 		return "performance"
 	}
 

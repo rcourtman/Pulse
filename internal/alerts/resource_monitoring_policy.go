@@ -65,7 +65,7 @@ func (m *Manager) ReconcileResourceOperatorState(resourceID string) int {
 		return 0
 	}
 
-	now := time.Now().UTC()
+	now := m.policyNow().UTC()
 	m.mu.Lock()
 	alertIDs := make([]string, 0)
 	for storageKey, alert := range m.activeAlerts {
@@ -108,7 +108,7 @@ func (m *Manager) ReconcileOperatorIntentState() int {
 	if m == nil {
 		return 0
 	}
-	now := time.Now().UTC()
+	now := m.policyNow().UTC()
 	m.mu.Lock()
 	alertIDs := make([]string, 0)
 	for storageKey, alert := range m.activeAlerts {
