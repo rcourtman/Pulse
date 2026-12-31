@@ -221,6 +221,9 @@ func TestCheckBaselineAnomalies_TriggersScopedPatrolOnceAndReTriggersAfterClear(
 		t.Fatalf("expected steady anomaly not to re-trigger, got %+v", dup)
 	case <-time.After(150 * time.Millisecond):
 	}
+	if status := tm.GetStatus(); status.PendingTriggers != 0 || status.RecentEvents != 1 {
+		t.Fatalf("expected steady anomaly to stay quiet, got pending=%d recent_events=%d", status.PendingTriggers, status.RecentEvents)
+	}
 
 	// Pass 3: memory returns to normal 14% -> clears latch.
 	state.Containers[0].Memory.Usage = 14
@@ -230,17 +233,21 @@ func TestCheckBaselineAnomalies_TriggersScopedPatrolOnceAndReTriggersAfterClear(
 		t.Fatalf("expected active anomaly latch to clear when memory returned to normal, got %+v", active)
 	}
 
-	// Pass 4: memory spikes to 68% again -> triggers a fresh anomaly patrol.
+	// Pass 4: memory spikes to 68% again -> queues a fresh anomaly patrol trigger
+	// (TriggerManager's adaptive global interval has a 10s execution floor, so check the queue directly).
 	state.Containers[0].Memory.Usage = 68
 	syncTestResourceStore(t, monitor, state)
 	router.checkBaselineAnomalies(store, monitor, tm, active)
-	select {
-	case secondScope := <-triggeredCh:
-		if secondScope.Reason != ai.TriggerReasonAnomalyDetected {
-			t.Fatalf("second trigger reason = %q, want %q", secondScope.Reason, ai.TriggerReasonAnomalyDetected)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		status := tm.GetStatus()
+		if status.PendingTriggers == 1 && status.RecentEvents == 2 {
+			break
 		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("timed out waiting for re-triggered anomaly patrol after recovery")
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for re-triggered anomaly trigger in queue, got pending=%d recent_events=%d", status.PendingTriggers, status.RecentEvents)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
