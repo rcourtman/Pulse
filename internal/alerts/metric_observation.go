@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 )
 
@@ -83,6 +84,41 @@ func (m *Manager) forgetSpecNoLock(resourceID, specID, trackingKey string, now t
 		m.core.Forget(resourceID, specID, now)
 	}
 	return m.clearIntentPendingNoLock(trackingKey)
+}
+
+// dropPendingRunsNoLock removes pending reducer incidents and persisted intent
+// grace entries matching the supplied predicates. Callers hold m.mu.
+func (m *Manager) dropPendingRunsNoLock(
+	matchIncident func(reducer.Incident) bool,
+	matchIntent func(string, IntentPendingState) bool,
+) (droppedCore int, intentChanged bool) {
+	if m.core != nil && matchIncident != nil {
+		droppedCore = m.core.DropPendingMatching(matchIncident)
+	}
+	if matchIntent != nil {
+		for key, pending := range m.intentPending {
+			if matchIntent(key, pending) && m.clearIntentPendingNoLock(key) {
+				intentChanged = true
+			}
+		}
+	}
+	return droppedCore, intentChanged
+}
+
+// dropOperationalPendingRunsNoLock drops non-independent pending reducer
+// incidents and non-availability intent grace entries for resources matched by
+// matchResource. Callers hold m.mu.
+func (m *Manager) dropOperationalPendingRunsNoLock(matchResource func(resourceID, resourceType string) bool) (int, bool) {
+	return m.dropPendingRunsNoLock(
+		func(incident reducer.Incident) bool {
+			return !isIndependentResourcePendingSpec(incident.ResourceID, incident.Key) &&
+				matchResource(incident.ResourceID, incident.ResourceType)
+		},
+		func(_ string, pending IntentPendingState) bool {
+			return pending.Signal != string(AlertIntentSignalAvailability) &&
+				matchResource(pending.ResourceID, pending.ResourceType)
+		},
+	)
 }
 
 // clearDisabledSpecAlert resolves any active alert and forgets any pending

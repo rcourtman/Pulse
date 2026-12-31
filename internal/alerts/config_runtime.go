@@ -662,17 +662,10 @@ func (m *Manager) reconcileMutedDockerContainersNoLock() []string {
 			changed = true
 		}
 	}
-	if m.core != nil && m.core.DropPendingMatching(func(incident reducer.Incident) bool {
-		return m.dockerContainerResourceMutedNoLock(incident.ResourceID) && !isIndependentResourcePendingSpec(incident.ResourceID, incident.Key)
-	}) > 0 {
+	if droppedCore, intentChanged := m.dropOperationalPendingRunsNoLock(func(resourceID, _ string) bool {
+		return m.dockerContainerResourceMutedNoLock(resourceID)
+	}); droppedCore > 0 || intentChanged {
 		changed = true
-	}
-	for key, pending := range m.intentPending {
-		if m.dockerContainerResourceMutedNoLock(pending.ResourceID) && pending.Signal != string(AlertIntentSignalAvailability) {
-			if m.clearIntentPendingNoLock(key) {
-				changed = true
-			}
-		}
 	}
 	for id := range m.dockerRestartTracking {
 		if m.dockerContainerResourceMutedNoLock(id) {

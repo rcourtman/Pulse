@@ -696,6 +696,19 @@ func (s *State) DropPendingMatching(match func(Incident) bool) int {
 	return dropped
 }
 
+// VisitPending invokes fn for each pending (not firing) incident without
+// mutating state. The caller serializes access, and fn must not mutate s.
+func (s *State) VisitPending(fn func(Incident)) {
+	if fn == nil {
+		return
+	}
+	for _, incident := range s.incidents {
+		if incident.State == StatePending {
+			fn(*incident)
+		}
+	}
+}
+
 // DropPendingForResourceMatching clears pending (not firing) incidents for one
 // resource whose sub-key satisfies match (nil matches every sub-key).
 func (s *State) DropPendingForResourceMatching(resourceID string, match func(subKey string) bool) int {

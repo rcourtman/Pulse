@@ -278,9 +278,14 @@ func (m *Manager) SyncStorageAlertsForInstance(instanceName string, storages []m
 
 	// Log completed resolutions after releasing the shared alert lock.
 	var clearedIDs []string
+	var removedResources map[string]struct{}
+	intentChanged := false
 	m.mu.Lock()
 	defer func() {
 		m.mu.Unlock()
+		if intentChanged && len(clearedIDs) == 0 {
+			m.saveActiveAlertsAsync("storage inventory sync")
+		}
 		for _, publicID := range clearedIDs {
 			logClearedAlert(publicID)
 		}
@@ -319,7 +324,23 @@ func (m *Manager) SyncStorageAlertsForInstance(instanceName string, storages []m
 		}
 		if publicID, cleared := m.resolveActiveAlertNoLock(alertID); cleared {
 			clearedIDs = append(clearedIDs, publicID)
+			if removedResources == nil {
+				removedResources = make(map[string]struct{})
+			}
+			removedResources[resourceID] = struct{}{}
+			delete(m.storageActivity, resourceID)
+			if baseID, _, hasSub := strings.Cut(resourceID, "/"); hasSub {
+				if _, exists := validResourceIDs[baseID]; !exists {
+					delete(m.storageActivity, baseID)
+				}
+			}
 		}
+	}
+	if len(removedResources) > 0 {
+		_, intentChanged = m.dropOperationalPendingRunsNoLock(func(resourceID, _ string) bool {
+			_, gone := removedResources[resourceID]
+			return gone
+		})
 	}
 }
 

@@ -1193,6 +1193,8 @@ func (m *Manager) clearHostDiskAlerts(hostID string) {
 		metric := "diskTemperature"
 		if strings.HasPrefix(resourceID, diskPrefix) {
 			metric = "disk"
+		} else {
+			delete(m.hostDiskTempPendingContexts, resourceID)
 		}
 		if m.forgetSpecNoLock(resourceID, canonicalMetricSpecID(resourceID, metric), canonicalMetricStateID(resourceID, metric), now) {
 			intentChanged = true

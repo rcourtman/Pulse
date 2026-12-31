@@ -49,12 +49,31 @@ func (m *Manager) ReevaluateGuestAlert(guest any, guestID string) {
 
 	// Get the correct thresholds for this guest (includes custom rules evaluation)
 	thresholds := m.getGuestThresholds(guest, guestID)
+	now := m.policyNow()
+	if thresholds.Disabled || thresholds.DisableConnectivity {
+		if m.forgetSpecNoLock(guestID, canonicalPoweredStateSpecID(guestID), canonicalPoweredStateStateID(guestID), now) {
+			clearedAny = true
+		}
+	}
+	if thresholds.Disabled {
+		prefix := guestID + "-disk-"
+		if m.forgetUnseenDiskMetricPendingNoLock(nil, func(resourceID string) bool {
+			return strings.HasPrefix(resourceID, prefix) || guestDiskAlertBelongsToGuest(resourceID, guestID)
+		}) {
+			clearedAny = true
+		}
+	}
 
-	// Check all metric types for this guest
-	metricTypes := []string{"cpu", "memory", "disk", "diskRead", "diskWrite", "networkIn", "networkOut"}
-
-	for _, metricType := range metricTypes {
+	for _, metricType := range guestUsageMetrics {
 		alertID := canonicalMetricStateID(guestID, metricType)
+		threshold := getThresholdForMetric(thresholds, metricType)
+		metricDisabled := thresholds.Disabled || threshold == nil || threshold.Trigger <= 0
+		if metricDisabled {
+			if m.forgetSpecNoLock(guestID, canonicalMetricSpecID(guestID, metricType), alertID, now) {
+				clearedAny = true
+			}
+		}
+
 		alert, exists := m.getActiveAlertNoLock(alertID)
 		if !exists {
 			alert, exists = m.getActiveAlertNoLock(fmt.Sprintf("%s-%s", guestID, metricType))
@@ -67,10 +86,8 @@ func (m *Manager) ReevaluateGuestAlert(guest any, guestID string) {
 			trackingKey = alertID
 		}
 
-		threshold := getThresholdForMetric(thresholds, metricType)
-
 		// If guest alerts or this metric threshold are disabled, clear the alert.
-		if thresholds.Disabled || threshold == nil || threshold.Trigger <= 0 {
+		if metricDisabled {
 			publicID, cleared := m.resolveActiveAlertNoLock(trackingKey)
 			clearedAny = clearedAny || cleared
 			diagnostics = append(diagnostics, diagnostic{
@@ -686,21 +703,18 @@ func (m *Manager) clearMigratedGuestPoweredOffPending(guestID, saveReason string
 }
 
 func (m *Manager) clearMigratedGuestPoweredOffPendingNoLock(guestID string) bool {
-	if m.core != nil {
-		m.core.DropPendingMatching(func(incident reducer.Incident) bool {
+	_, changed := m.dropPendingRunsNoLock(
+		func(incident reducer.Incident) bool {
 			return incident.ResourceID != guestID &&
 				incident.Key == canonicalPoweredStateSpecID(incident.ResourceID) &&
 				guestAlertBelongsToGuest(incident.ResourceID, guestID)
-		})
-	}
-	changed := false
-	for key, pending := range m.intentPending {
-		if pending.ResourceID != guestID &&
-			pending.Signal == string(AlertIntentSignalOffline) &&
-			guestAlertBelongsToGuest(pending.ResourceID, guestID) {
-			changed = m.clearIntentPendingNoLock(key) || changed
-		}
-	}
+		},
+		func(_ string, pending IntentPendingState) bool {
+			return pending.ResourceID != guestID &&
+				pending.Signal == string(AlertIntentSignalOffline) &&
+				guestAlertBelongsToGuest(pending.ResourceID, guestID)
+		},
+	)
 	return changed
 }
 
@@ -894,8 +908,8 @@ func (m *Manager) suppressGuestAlertsWithOptions(guestID string, includeRecovery
 		}
 	}
 
-	if m.core != nil {
-		m.core.DropPendingMatching(func(incident reducer.Incident) bool {
+	_, intentCleared := m.dropPendingRunsNoLock(
+		func(incident reducer.Incident) bool {
 			rid := incident.ResourceID
 			if rid != guestID && !strings.HasPrefix(rid, guestID+"-disk-") && !guestAlertBelongsToGuest(rid, guestID) &&
 				(!includeRecovery || !strings.HasPrefix(rid, guestID+"/snapshot:")) {
@@ -905,25 +919,19 @@ func (m *Manager) suppressGuestAlertsWithOptions(guestID string, includeRecovery
 				return false
 			}
 			return includeRecovery || (incident.Key != rid+"-backup-age" && !strings.Contains(incident.Key, "/snapshot:"))
-		})
-	}
+		},
+		func(_ string, pending IntentPendingState) bool {
+			return pending.Signal != string(AlertIntentSignalAvailability) &&
+				(pending.ResourceID == guestID ||
+					strings.HasPrefix(pending.ResourceID, guestID+"/") ||
+					strings.HasPrefix(pending.ResourceID, guestID+"-disk-") ||
+					guestAlertBelongsToGuest(pending.ResourceID, guestID))
+		},
+	)
+	cleared = cleared || intentCleared
 	deleteGuestTrackingKeys(m.recentAlerts, guestID, includeRecovery)
 	deleteGuestTrackingKeys(m.suppressedUntil, guestID, includeRecovery)
 	deleteGuestTrackingKeys(m.alertRateLimit, guestID, includeRecovery)
-
-	for key, pending := range m.intentPending {
-		if pending.Signal == string(AlertIntentSignalAvailability) {
-			continue
-		}
-		if pending.ResourceID == guestID ||
-			strings.HasPrefix(pending.ResourceID, guestID+"/") ||
-			strings.HasPrefix(pending.ResourceID, guestID+"-disk-") ||
-			guestAlertBelongsToGuest(pending.ResourceID, guestID) {
-			if m.clearIntentPendingNoLock(key) {
-				cleared = true
-			}
-		}
-	}
 
 	return cleared
 }

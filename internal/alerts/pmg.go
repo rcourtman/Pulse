@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -204,26 +205,18 @@ func (m *Manager) dropPendingPMGMetricRuns(pmgID string, keepConnectivity bool, 
 	connSpecID := canonicalConnectivitySpecID(pmgID)
 	connStateID := canonicalConnectivityStateID(pmgID)
 	m.mu.Lock()
-	if m.core != nil {
-		m.core.DropPendingForResourceMatching(pmgID, func(subKey string) bool {
-			if keepConnectivity && subKey == connSpecID {
-				return false
-			}
-			return !isIndependentResourcePendingSpec(pmgID, subKey)
-		})
-	}
-	intentChanged := false
-	for key, pending := range m.intentPending {
-		if pending.ResourceID != pmgID || pending.Signal == string(AlertIntentSignalAvailability) {
-			continue
-		}
-		if keepConnectivity && key == connStateID {
-			continue
-		}
-		if m.clearIntentPendingNoLock(key) {
-			intentChanged = true
-		}
-	}
+	_, intentChanged := m.dropPendingRunsNoLock(
+		func(incident reducer.Incident) bool {
+			return incident.ResourceID == pmgID &&
+				!(keepConnectivity && incident.Key == connSpecID) &&
+				!isIndependentResourcePendingSpec(pmgID, incident.Key)
+		},
+		func(key string, pending IntentPendingState) bool {
+			return pending.ResourceID == pmgID &&
+				pending.Signal != string(AlertIntentSignalAvailability) &&
+				!(keepConnectivity && key == connStateID)
+		},
+	)
 	m.mu.Unlock()
 	if intentChanged {
 		m.saveActiveAlertsAsync(saveReason)
