@@ -355,9 +355,6 @@ func (m *Manager) unsuppressOperationalAlert(alertID, reason, actor string) erro
 	alert.OperationalRecord.State = to
 	alert.OperationalRecord.StateChangedAt = now
 	alert.OperationalRecord.Suppression = nil
-	if !alert.Acknowledged && alert.LastNotified == nil {
-		alert.NotificationHeld = true
-	}
 	appendExplicitOperationalTransition(alert, from, to, now,
 		operationaltrust.TransitionSuppressionExpired, reason, alert.OperationalRecord.EvidenceIDs)
 	m.setActiveAlertNoLock(key, alert)
