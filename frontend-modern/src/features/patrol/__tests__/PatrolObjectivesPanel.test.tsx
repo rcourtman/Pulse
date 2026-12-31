@@ -18,7 +18,15 @@ vi.mock('@/api/patrol', () => ({
 }));
 
 vi.mock('@/hooks/useResources', () => ({
-  useResources: () => ({ resources: () => [] }),
+  useResources: () => ({
+    resources: () =>
+      ['a', 'b', 'c', 'd', 'e'].map((id) => ({
+        id,
+        name: `Camera ${id}`,
+        displayName: `Camera ${id}`,
+        type: 'network-endpoint',
+      })),
+  }),
 }));
 
 vi.mock('@/components/Settings/ResourcePicker', () => ({
@@ -94,6 +102,38 @@ describe('PatrolObjectivesPanel', () => {
     expect(screen.getByLabelText('What should Patrol look after?')).toHaveValue(
       'Tell me 7 days before the disk fills up',
     );
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAccessibleDescription(/Watching does not authorize changes/);
+    expect(dialog).toHaveAccessibleDescription(/without AI/);
+    expect(dialog).toHaveAccessibleDescription(/Other checks may need a model/);
+    expect(screen.getByLabelText('Useful context (optional)')).toHaveAccessibleDescription(
+      'Adding context requires an AI model.',
+    );
+    expect(screen.getByRole('button', { name: /Where.*Everything/ })).toBeVisible();
+    expect(dialog).toHaveTextContent('No selection means everything.');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps the full scope of a long watch available without editing', async () => {
+    api.get.mockResolvedValue([
+      { ...objective, scope: { resource_ids: ['a', 'b', 'c', 'd', 'e', 'f'] } },
+    ]);
+    renderPanel();
+    const summary = await screen.findByText('2 more resources', { selector: 'summary' });
+    const details = summary.closest('details')!;
+    expect(details.open).toBe(false);
+    expect(screen.getByRole('link', { name: 'Camera d' })).toBeVisible();
+    expect(screen.getByText('Camera e')).not.toBeVisible();
+    fireEvent.click(summary);
+    expect(details.open).toBe(true);
+    expect(screen.getByRole('link', { name: 'Camera e' })).toBeVisible();
+    expect(details).toHaveTextContent('Something Pulse no longer sees');
+    expect(details).not.toHaveTextContent('Camera d');
+    fireEvent.click(summary);
+    expect(details.open).toBe(false);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.update).not.toHaveBeenCalled();
   });
 
   it('shows truthful coverage and supports pause, edit, and inline delete confirmation controls', async () => {

@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "1f3301270ed5612e0cdba5ae7b76f8198b1ccae8",
+  "verified_at": "2026-12-31T00:58:18Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx": "33ea88885882e7f1ca137a033c1e3d225b3cb12aca1faff82ed134ca2c79f8f4",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx": "3910d0bfdd079d01a6b054c25f562f685200d17a08d53ccbc6a6ce657a6f7788",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "104eeebc04fd65575201ccec18d5b8e1e51723d86c36a37d9b37d2038b7e9a8e"
+  },
+  "routes": [
+    "/docker/overview",
+    "/patrol",
+    "/patrol/activity",
+    "/patrol/protection",
+    "/patrol/protection?keep-updated=security_updates",
+    "/proxmox/overview",
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Headless Chromium with synthetic data on local Vite. Desktop light, tablet touch and dark phone touch. Checked screenshots and accessibility snapshots for all 88 final scenarios.",
+    "Everyday checks with AI off, watch only, configured AI, fresh setup, active and paused watches, needs attention, missing model, partial coverage and stale readings.",
+    "Grouped automatic updates, first VM, guest backups, identical overnight hours in different zones, missing zone, long resource names, unscheduled updates, kept-back packages, stale and undated lists.",
+    "Stopped after failure, replacement guest, temporary and persistent global stops, update installing, verification in progress, restart required, setup gap and unlicensed schedules.",
+    "Editable and read-only accounts, non-admin, limited token, no settings access, suppressed upgrades, loading, denied read, failed initial read and stale refresh with recovery.",
+    "Individual Proxmox node, guest, standalone machine and Docker container Patrol editors with existing, new and missing-zone schedules."
+  ],
+  "interactions": [
+    "Switch Overview, Your instructions and Activity by touch and keyboard. Check tab focus, Back, Forward, reload, the restricted account redirect and a delayed security-update handoff.",
+    "Review times and scope without editing. Open Choose and Change, select and clear resources, change days, backup and first VM, test short windows, then cancel and verify focus restoration.",
+    "Review the scheduled install permission, stop and restart warnings. Open and dismiss batch update, turn-off, global stop and setup confirmations without executing a command.",
+    "Check active and paused watches, expand the full resource scope as a viewer by keyboard and touch, retain expansion on refresh, then collapse it.",
+    "Choose a no-AI starter, check the empty brief guard and Everything scope, narrow and clear it, edit and cancel, dismiss with Escape and outside click, and cancel deletion.",
+    "Save an edited watch and a new schedule to in-memory fixtures only. Check payloads, guarded dismissal during saving and persistence across reload. Retry failed reads.",
+    "Open the Patrol tab from each resource drawer, verify existing values, time zone, warnings and validation, then cancel. Compare controls against all 251 baseline captures."
+  ]
+}

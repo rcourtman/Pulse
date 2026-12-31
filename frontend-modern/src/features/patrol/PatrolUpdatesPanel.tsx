@@ -59,6 +59,7 @@ import {
 import { KEEP_UPDATED_QUERY, KEEP_UPDATED_SECURITY } from './patrolWorkspaceRouting';
 
 const TOUCH = 'min-h-11 sm:min-h-0';
+const CHOOSE_ID = 'patrol-choose-updates';
 
 const KINDS = [
   ['system-container', 'LXC containers'],
@@ -69,6 +70,7 @@ const KINDS = [
 
 interface Draft {
   schedule: Schedule;
+  triggerId: string;
   chosen: ReadonlySet<string>;
   /** What gets the same updates before the others, if someone chose that. */
   first: string;
@@ -84,6 +86,9 @@ const nameOf = (subject: PatrolUpdateSubject) => subject.name || 'Something Puls
 
 const goesFirst = (subjects: readonly PatrolUpdateSubject[]) =>
   subjects.length > 1 ? subjects.find((subject) => subject.plan?.first) : undefined;
+
+const scheduleLabel = (schedule: Schedule) =>
+  `${describePatrolUpdateSchedule(schedule)} (${schedule.timezone?.trim() || 'time zone unavailable'})`;
 
 const scheduleKey = (schedule: Schedule) =>
   [
@@ -201,6 +206,7 @@ export const PatrolUpdatesPanel: Component = () => {
     setErrors([]);
     setDraft({
       schedule: suggestedPatrolUpdateSchedule(true),
+      triggerId: CHOOSE_ID,
       chosen: new Set(ids),
       first: '',
       changing: false,
@@ -292,8 +298,8 @@ export const PatrolUpdatesPanel: Component = () => {
         (plan().last_run?.state === 'skipped' && !waits() && !plan().held?.by_other),
       );
     return (
-      <li class="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-        <div class="flex min-w-0 items-start gap-2 text-sm">
+      <li class="flex flex-wrap items-center justify-between gap-1 py-1 sm:gap-3 sm:py-2">
+        <div class="flex min-w-0 grow basis-40 items-start gap-2 text-sm">
           <StatusDot
             variant={trouble() ? 'warning' : 'success'}
             class="mt-1.5"
@@ -339,7 +345,7 @@ export const PatrolUpdatesPanel: Component = () => {
           </p>
         </div>
         <Show when={canChange()}>
-          <div class="flex shrink-0 gap-1">
+          <div class="flex shrink-0 gap-1 max-sm:[&>button]:px-2">
             <Show
               when={stopping() === props.subject.resource_id}
               fallback={
@@ -447,7 +453,7 @@ export const PatrolUpdatesPanel: Component = () => {
                   ? ' Pulse could not save this, so it ends when Pulse restarts. Check that its disk is not full.'
                   : ''}
               </p>
-              <Show when={sessionCanManagePatrolSettings()}>
+              <Show when={!draft() && sessionCanManagePatrolSettings()}>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -564,6 +570,13 @@ export const PatrolUpdatesPanel: Component = () => {
     <form
       class="space-y-4"
       aria-label="Keep these updated"
+      tabIndex={-1}
+      ref={(form) =>
+        queueMicrotask(() => {
+          // A delayed security-update handoff must not interrupt another control.
+          if (document.activeElement === document.body) form.focus();
+        })
+      }
       onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -608,7 +621,9 @@ export const PatrolUpdatesPanel: Component = () => {
                               choose([subject.resource_id], event.currentTarget.checked)
                             }
                           />
-                          <span class="min-w-0 truncate text-base-content">{nameOf(subject)}</span>
+                          <span class="min-w-0 wrap-anywhere text-base-content">
+                            {nameOf(subject)}
+                          </span>
                           <Show when={subject.status.waiting > 0}>
                             <span class="shrink-0 text-xs text-muted">
                               {updates(subject.status.waiting)}
@@ -641,6 +656,14 @@ export const PatrolUpdatesPanel: Component = () => {
           onChange={(first) => setDraft((current) => current && { ...current, first })}
         />
       </Show>
+      <p class="text-sm text-base-content">
+        Saving lets Patrol install updates on this schedule without asking again.
+        <Show when={stopped()}> Saving does not lift the stop.</Show>
+        <Show when={chosen().some((subject) => subject.plan?.stopped || subject.status.changed)}>
+          {' '}
+          Stopped updates still require Carry on.
+        </Show>
+      </p>
       <div class="flex flex-wrap items-center gap-2">
         <Button
           type="submit"
@@ -661,7 +684,11 @@ export const PatrolUpdatesPanel: Component = () => {
           size="sm"
           class={TOUCH}
           disabled={Boolean(progress())}
-          onClick={() => setDraft(null)}
+          onClick={() => {
+            const { triggerId } = props.draft;
+            setDraft(null);
+            queueMicrotask(() => document.getElementById(triggerId)?.focus());
+          }}
         >
           Cancel
         </Button>
@@ -688,14 +715,14 @@ export const PatrolUpdatesPanel: Component = () => {
       <Show when={all().length > 0 || stopped()}>
         <PatrolCard
           id="patrol-updates-title"
-          title="What Patrol keeps updated"
+          title="Automatic updates"
           testId="patrol-updates"
           help={
             <HelpIcon
               size="xs"
               class="-my-2"
               inline={{
-                title: 'What Patrol keeps updated',
+                title: 'Automatic updates',
                 description:
                   'Choose what Patrol may update by itself, and when. It updates one thing at a time, checks that what worked before still works, and stops if something broke.',
               }}
@@ -722,6 +749,7 @@ export const PatrolUpdatesPanel: Component = () => {
                 }
               >
                 <Button
+                  id={CHOOSE_ID}
                   variant={schedules().length > 0 ? 'secondary' : 'primary'}
                   size="sm"
                   class={`shrink-0 ${TOUCH}`}
@@ -733,7 +761,7 @@ export const PatrolUpdatesPanel: Component = () => {
             </Show>
           }
         >
-          <div class="space-y-3 px-3 py-3 sm:px-4">
+          <div class="space-y-2 px-3 py-2 sm:space-y-3 sm:px-4 sm:py-3">
             <Show when={errors().length > 0}>
               <InlineNotice tone="danger" role="alert">
                 <p>Some of that could not be saved.</p>
@@ -741,6 +769,9 @@ export const PatrolUpdatesPanel: Component = () => {
                   <For each={errors()}>{(message) => <li>{message}</li>}</For>
                 </ul>
               </InlineNotice>
+            </Show>
+            <Show when={stopped()}>
+              <EverythingStops />
             </Show>
             <Show
               when={draft()}
@@ -752,15 +783,11 @@ export const PatrolUpdatesPanel: Component = () => {
                       schedules are kept.
                     </p>
                   </Show>
-                  <Show when={stopped()}>
-                    <EverythingStops />
-                  </Show>
                   <Show when={waiting().length > 0}>
                     <p class="text-sm text-base-content">
                       {updates(waiting().reduce((sum, subject) => sum + subject.status.waiting, 0))}{' '}
-                      {waiting().length === 1 && waiting()[0].status.waiting === 1 ? 'is' : 'are'}{' '}
-                      waiting on {count(waiting().length, 'thing', 'things')} that nobody keeps
-                      updated.
+                      waiting on{' '}
+                      {count(waiting().length, 'unscheduled resource', 'unscheduled resources')}.
                     </p>
                   </Show>
                   <Show when={keptBack() > 0}>
@@ -775,13 +802,11 @@ export const PatrolUpdatesPanel: Component = () => {
                   </Show>
                   <For each={schedules()}>
                     {(group) => (
-                      <section
-                        aria-label={`Updated ${describePatrolUpdateSchedule(group.schedule)}`}
-                      >
+                      <section aria-label={`Updated ${scheduleLabel(group.schedule)}`}>
                         <div class="flex flex-wrap items-center justify-between gap-x-3">
-                          <h3 class="text-sm font-medium text-base-content">
+                          <h3 class="min-w-0 wrap-anywhere text-sm font-medium text-base-content">
                             {count(group.subjects.length, 'thing', 'things')},{' '}
-                            {describePatrolUpdateSchedule(group.schedule)}
+                            {scheduleLabel(group.schedule)}
                             {group.schedule.backup_days > 0
                               ? `, with a backup from ${patrolBackupAge(group.schedule.backup_days)}`
                               : ''}
@@ -795,11 +820,13 @@ export const PatrolUpdatesPanel: Component = () => {
                               variant="ghost"
                               size="sm"
                               class={TOUCH}
-                              aria-label={`Change ${describePatrolUpdateSchedule(group.schedule)}`}
-                              onClick={() => {
+                              id={`patrol-change-updates-${group.subjects[0].resource_id}`}
+                              aria-label={`Change ${scheduleLabel(group.schedule)}`}
+                              onClick={(event) => {
                                 setErrors([]);
                                 setDraft({
                                   schedule: group.schedule,
+                                  triggerId: event.currentTarget.id,
                                   chosen: new Set(
                                     group.subjects
                                       .filter((subject) => !subject.status.gap)

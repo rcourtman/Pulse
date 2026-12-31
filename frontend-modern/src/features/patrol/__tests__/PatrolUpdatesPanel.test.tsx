@@ -79,6 +79,106 @@ describe('PatrolUpdatesPanel', () => {
   });
   afterEach(cleanup);
 
+  it('distinguishes identical hours in different time zones without opening an editor', async () => {
+    const night = { start_minute: 1380, end_minute: 120 };
+    await show([
+      subject('ledger', 'vm', {}, plan({ ...night, timezone: 'America/New_York' })),
+      subject('reports', 'vm', {}, plan({ ...night, timezone: 'Asia/Kolkata' })),
+    ]);
+    for (const zone of ['America/New_York', 'Asia/Kolkata']) {
+      const hours = `every Sunday between 23:00 and 02:00 (${zone})`;
+      const group = screen.getByRole('region', { name: `Updated ${hours}` });
+      expect(within(group).getByRole('heading')).toHaveTextContent(hours);
+      expect(within(group).getByRole('button', { name: `Change ${hours}` })).toBeVisible();
+    }
+    const change = () => screen.getByRole('button', { name: /^Change .*Kolkata/ });
+    fireEvent.click(change());
+    const form = screen.getByRole('form', { name: 'Keep these updated' });
+    await waitFor(() => expect(form).toHaveFocus());
+    expect(form).toHaveTextContent('For reports');
+    expect(form).toHaveTextContent(/without asking again/);
+    fireEvent.click(screen.getByRole('button', { name: 'Saturday' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(change()).toHaveFocus());
+    expect(api.savePatrolUpdates).not.toHaveBeenCalled();
+  });
+
+  it('shows a missing time zone to a viewer without assuming their local zone', async () => {
+    access.canAct = false;
+    const panel = await show([subject('db', 'vm', {}, plan({ timezone: '' }))]);
+    expect(panel).toHaveTextContent('every Sunday between 03:00 and 05:00 (time zone unavailable)');
+    expect(screen.queryByRole('button', { name: /^Change / })).toBeNull();
+  });
+
+  it('keeps the warning and the draft when a missing time zone is rejected', async () => {
+    api.savePatrolUpdates.mockRejectedValueOnce(new Error("Pulse doesn't know that time zone."));
+    await show([subject('db', 'vm', {}, plan({ timezone: '' }))]);
+    fireEvent.click(screen.getByRole('button', { name: /^Change every Sunday/ }));
+    const form = screen.getByRole('form', { name: 'Keep these updated' });
+    expect(form).toHaveTextContent(
+      'Time zone unavailable. Services can restart briefly while an update installs. If one fails, Patrol stops and tells you.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Saturday' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(api.savePatrolUpdates).toHaveBeenCalledWith(
+        'db',
+        expect.objectContaining({ timezone: '', days: ['sat', 'sun'] }),
+        2,
+      ),
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "db: Pulse doesn't know that time zone.",
+    );
+    expect(form).toHaveTextContent('Time zone unavailable.');
+    expect(within(form).getByRole('button', { name: 'Saturday' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it.each([
+    { reason: 'failure', changed: false, stopped: true },
+    { reason: 'replacement', changed: true, stopped: false },
+  ])(
+    'keeps explicit consent after a $reason separate from saving a schedule',
+    async ({ changed, stopped }) => {
+      await show([subject('db', 'vm', { changed }, plan({ stopped }))]);
+      fireEvent.click(screen.getByRole('button', { name: /^Change every Sunday/ }));
+      expect(screen.getByRole('form', { name: 'Keep these updated' })).toHaveTextContent(
+        'Stopped updates still require Carry on.',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('button', { name: 'Carry on updating db' })).toBeVisible();
+      expect(api.savePatrolUpdates).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps a temporary stop visible while choosing automatic updates', async () => {
+    const subjects = [subject('db', 'vm', { guest: true })];
+    api.getPatrolUpdateSubjects.mockResolvedValueOnce({
+      subjects,
+      stopped: true,
+      untilRestart: true,
+    });
+    const panel = await show(subjects);
+    expect(within(panel).getByRole('heading', { name: 'Automatic updates' })).toBeVisible();
+    const choose = () => screen.getByRole('button', { name: 'Choose what to keep updated' });
+    fireEvent.click(choose());
+    expect(panel).toHaveTextContent('All changes are stopped.');
+    expect(panel).toHaveTextContent('it ends when Pulse restarts.');
+    expect(panel).toHaveTextContent('Saving does not lift the stop.');
+    expect(screen.queryByRole('button', { name: 'Allow changes again' })).toBeNull();
+    expect(choose()).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'db' }));
+    expect(screen.getByRole('combobox', { name: 'Only with a backup from' })).toHaveValue('7');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(choose()).toHaveFocus());
+    expect(screen.getByRole('button', { name: 'Allow changes again' })).toBeVisible();
+    expect(api.setPatrolStopped).not.toHaveBeenCalled();
+    expect(api.savePatrolUpdates).not.toHaveBeenCalled();
+  });
+
   it('counts updates APT kept back on machines without schedules', async () => {
     const panel = await show([
       subject('nas', 'agent', { kept_back: 1 }),
@@ -278,7 +378,7 @@ describe('PatrolUpdatesPanel', () => {
       subject('traefik', 'app-container'),
       subject('windows', 'vm', { gap: 'Install the Pulse agent inside it.', guest: true }),
     ]);
-    expect(panel).toHaveTextContent('4 updates are waiting on 2 things that nobody keeps updated.');
+    expect(panel).toHaveTextContent('4 updates waiting on 2 unscheduled resources.');
     expect(panel).toHaveTextContent('Install the Pulse agent inside it.windows');
 
     fireEvent.click(screen.getByRole('button', { name: 'Choose what to keep updated' }));
@@ -454,12 +554,19 @@ describe('PatrolUpdatesPanel', () => {
         { resource_id: 'plex', issues: [{ id: 'backup' }] },
       ],
     };
-    await show(
-      [subject('pihole', 'system-container'), subject('plex', 'system-container')],
-      '/patrol/protection?keep-updated=security_updates',
-    );
-    expect(await screen.findByRole('checkbox', { name: 'pihole' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'plex' })).not.toBeChecked();
+    const otherControl = document.body.appendChild(document.createElement('button'));
+    try {
+      otherControl.focus();
+      await show(
+        [subject('pihole', 'system-container'), subject('plex', 'system-container')],
+        '/patrol/protection?keep-updated=security_updates',
+      );
+      expect(await screen.findByRole('checkbox', { name: 'pihole' })).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'plex' })).not.toBeChecked();
+      expect(otherControl).toHaveFocus();
+    } finally {
+      otherControl.remove();
+    }
   });
 
   it('says what waits and leads to Pro without it', async () => {
