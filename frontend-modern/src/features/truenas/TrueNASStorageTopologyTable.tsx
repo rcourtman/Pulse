@@ -1,9 +1,11 @@
-import { Show, createMemo, createSignal, type Component, type JSX } from 'solid-js';
+import { Show, createMemo, createSignal, useContext, type Component, type JSX } from 'solid-js';
 import type { FilterDef } from '@/components/shared/FilterBar';
 import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { ResponsiveMetricCell } from '@/components/shared/responsive';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
+import { WebSocketContext } from '@/contexts/appRuntime';
+import { getAlertsForUnifiedResource } from '@/utils/alerts';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
@@ -44,6 +46,7 @@ import {
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS,
+  getPhysicalDiskOpenTemperatureAlertSeverity,
   getPhysicalDiskTemperaturePresentation,
 } from '@/features/storageBackups/diskTemperaturePresentation';
 import { unifiedPlatformOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
@@ -271,6 +274,7 @@ const DiskTemperatureCell: Component<{
   row: TrueNASStorageTopologyRow;
   staleNotice?: TrueNASStaleNotice | null;
   thresholds?: MetricDisplayThresholds | null;
+  alertSeverity?: 'warning' | 'critical' | null;
 }> = (props) => {
   const reading = () => diskTemperatureReading(props.row);
   const value = () =>
@@ -290,6 +294,7 @@ const DiskTemperatureCell: Component<{
           emptyText="—"
           thresholds={props.thresholds}
           metric="diskTemperature"
+          alertSeverity={props.alertSeverity}
         />
       }
     >
@@ -455,7 +460,9 @@ export const TrueNASStorageTopologyTable: Component<{
 }> = (props) => {
   // Disk heat follows the thresholds each disk's temperature alert fires at:
   // its own override, the TrueNAS-wide value, then its type's policy.
-  const { getMetricThresholds, getTrueNASDiskTemperatureThresholds } = useAlertsActivation();
+  const ws = useContext(WebSocketContext);
+  const { detectionEnabled, getMetricThresholds, getTrueNASDiskTemperatureThresholds } =
+    useAlertsActivation();
   const rows = createMemo(() =>
     buildTrueNASStorageTopologyRows(props.resources, getTrueNASDiskTemperatureThresholds),
   );
@@ -790,6 +797,13 @@ export const TrueNASStorageTopologyTable: Component<{
                           row.kind === 'disk'
                             ? getTrueNASDiskTemperatureThresholds(resource())
                             : undefined
+                        }
+                        alertSeverity={
+                          row.kind === 'disk' && ws && detectionEnabled()
+                            ? getPhysicalDiskOpenTemperatureAlertSeverity(
+                                getAlertsForUnifiedResource(resource(), ws.activeAlerts, true),
+                              )
+                            : null
                         }
                       />
                     </TableCell>

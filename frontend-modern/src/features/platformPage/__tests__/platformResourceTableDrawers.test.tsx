@@ -43,7 +43,8 @@ vi.mock('@/components/Workloads/StackedDiskBar', () => ({
   StackedDiskBar: () => <div data-testid="stacked-disk-bar" />,
 }));
 
-vi.mock('@/contexts/appRuntime', () => ({
+vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/appRuntime')>()),
   useWebSocket: () => ({ activeAlerts: {} as Record<string, never> }),
 }));
 vi.mock('@/stores/alertsActivation', () => ({
@@ -51,6 +52,7 @@ vi.mock('@/stores/alertsActivation', () => ({
     activationState: () => 'active',
     detectionEnabled: () => true,
     getMetricThresholds: () => ({}),
+    getTrueNASDiskTemperatureThresholds: () => null,
   }),
 }));
 

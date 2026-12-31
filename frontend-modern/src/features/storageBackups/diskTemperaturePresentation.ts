@@ -1,3 +1,4 @@
+import type { Alert } from '@/types/api';
 import type { PhysicalDiskCollectionStatus, PhysicalDiskFieldStatus } from '@/types/resource';
 import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
 import { formatTemperature } from '@/utils/temperature';
@@ -93,4 +94,21 @@ export function getPhysicalDiskHeatSummary(
   return thresholds && thresholds.critical > 0
     ? `Disk temperature is ${reading}, at or above its ${formatTemperature(thresholds.critical)} alert threshold.`
     : `Disk temperature is ${reading}.`;
+}
+
+/** Worst unacknowledged temperature alert on a physical disk (`temperature` or `diskTemperature`). */
+export function getPhysicalDiskOpenTemperatureAlertSeverity(
+  alerts?: readonly Alert[],
+): 'warning' | 'critical' | null {
+  let severity: 'warning' | 'critical' | null = null;
+  for (const alert of alerts ?? []) {
+    if (alert.acknowledged || alert.level === 'info') continue;
+    const type = alert.type.trim().toLowerCase();
+    if (type !== 'temperature' && type !== 'disktemperature' && type !== 'disk_temperature') {
+      continue;
+    }
+    if (alert.level === 'critical') return 'critical';
+    severity = 'warning';
+  }
+  return severity;
 }

@@ -9,6 +9,8 @@ import {
   type AlertThresholdScope,
   type BackupDisplayThresholds,
   type DisplayMetricType,
+  type TrueNASPhysicalDiskCandidate,
+  isTrueNASPhysicalDiskResource,
   resolveBackupDisplayThresholds,
   resolveDiskTemperatureDisplayThresholds,
   resolveMetricDisplayThresholds,
@@ -165,13 +167,20 @@ const getMetricThresholds = (
   return resolveMetricDisplayThresholds(config(), scope, metric, resourceIds, guestTags);
 };
 
-// Per-type disk SMART temperature thresholds (for display coloring).
+// Per-type disk SMART temperature thresholds (for display coloring), routing
+// TrueNAS disks through the TrueNAS disk tiers when the disk resource is given.
 const getDiskTemperatureThresholds = (
   diskType: string | null | undefined,
   resourceIds?: string | string[],
-) => {
-  return resolveDiskTemperatureDisplayThresholds(config(), diskType, resourceIds);
-};
+  disk?: TrueNASPhysicalDiskCandidate,
+) =>
+  disk && isTrueNASPhysicalDiskResource(disk)
+    ? resolveTrueNASDiskTemperatureDisplayThresholds(
+        config(),
+        diskType ?? disk.physicalDisk?.diskType,
+        disk.id,
+      )
+    : resolveDiskTemperatureDisplayThresholds(config(), diskType, resourceIds);
 
 // A TrueNAS disk's temperature thresholds, resolved by the tiers its
 // temperature alert uses: its own override, the TrueNAS-wide value, then the
