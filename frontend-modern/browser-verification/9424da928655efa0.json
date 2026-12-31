@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "1f3301270ed5612e0cdba5ae7b76f8198b1ccae8",
+  "verified_at": "2026-12-31T01:08:54Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/shared/HistoryChartHeader.tsx",
+    "frontend-modern/src/components/shared/historyChartModel.ts",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/standalone/agentMachineTableModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts": "889e6a171a5778b2925b39f3e110e9e13588e82cb6d099fce42edc933eb32424",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "e7b4ae50a761cb6c35ad0979a55acc477a7191c605d41ef012cd133a183a7274",
+    "frontend-modern/src/components/shared/HistoryChartHeader.tsx": "a360c64dd58bc40640a5f450b4ec5d49db3a9dcaa80b245d0ad1f1964733dacd",
+    "frontend-modern/src/components/shared/historyChartModel.ts": "e1faa2fa943604e4b5546fa71d2271160b43ef528725d6a2bff31a3ae2cd502e",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "45c30e79d238e191ec2f8fe57923719c362f40ec366d4003e811579da427ea55",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "fa0ccba4bfa268bfefe4749d889b712f1387a9a6a32bad222e618fcecb110a9e",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "4722867abda1c2135ef7196afcc12851e558afbd0386ef4bc8150d257f47d662",
+    "frontend-modern/src/features/standalone/agentMachineTableModel.ts": "b992c6f9268fefc1406d874ff57b7c8ce417eda2d9e66f495b253c8925bfab78"
+  },
+  "routes": [
+    "/standalone",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Comparable before (base 1f3301270ed) and after production builds rendered in Chromium 141.0.7390.37 via pulse-worker-browser against identical Machines and Infrastructure Map fixtures in light theme with zero console or page errors.",
+    "Machines table temperature popover and GPU tooltip in Fahrenheit (1440x900): Temp cell shows 162F while hover popover switches from 72C / 45C / 56C to cpu_package 162F, Disk /dev/nvme0n1 Samsung 990 PRO 113F, vrm_temp 133F, and GPU title switches from 63 C to 145F.",
+    "Machines Resource Detail Drawer Thermals and GPU Thermal history charts in Fahrenheit (1440x900 and 390x844): Thermals legend and Y-axis switch from CPU 72C (82C / 70C / 58C) to CPU 162F (179F / 158F / 137F) and GPU Thermal switches from GPU 63C (68C / 60C / 51C) to GPU 145F (154F / 139F / 124F) with clean axis fit on desktop and phone.",
+    "Infrastructure Map host cards and hover inspector in Fahrenheit (1440x900): pve-alpha pills and disk strip switch from GPU 65C, 82C, max 48C to GPU 149F, 180F, max 118F with resized pills and zero overlap; nas-01 switches from 72C to 162F; hover inspector switches from Temperature 82C / 65C / max 48C to Temperature 180F / 149F / max 118F.",
+    "Infrastructure Map host drawer on phone in Fahrenheit (390x844): pve-alpha subtitle switches from PVE 8.3 82C GPU RTX 4070 0% 65C to 180F and 149F cleanly without clipping.",
+    "Infrastructure Map Celsius regression control (1440x900): pve-alpha GPU 65C, 82C, max 48C, nas-01 72C, and inspector Temperature 82C remain unchanged before and after. All 12 PNG captures were directly pixel-reviewed."
+  ],
+  "interactions": [
+    "Enabled the Temp column via View preferences on /standalone in Fahrenheit, hovered nas-01 temperature cell to inspect breakdown popover and GPU title, expanded nas-01 detail drawer and inspected Thermals and GPU Thermal history charts at 1440x900 and 390x844 (expanding PhoneChartsToggle on phone), navigated to /map at 1440x900 in Fahrenheit and Celsius to hover pve-alpha and verify host pills, disk strip, and inspector bar, and opened the pve-alpha host drawer at 390x844."
+  ]
+}

@@ -28,6 +28,7 @@ import { parseBackupTimestampMs } from '@/utils/backupTimestamp';
 import { formatRelativeTime, formatSpeed } from '@/utils/format';
 import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
+import { formatTemperature } from '@/utils/temperature';
 import { MAP_DOCKED_QUERY } from './useMapNavigation';
 import { mapTileType, type MapInspectTarget } from './infrastructureMapLayout';
 import {
@@ -236,7 +237,7 @@ const formatDrawerGpu = (tile: DiagramTile): string => {
   return [
     `GPU ${tile.gpuSummary}`,
     tile.gpuUtilPercent !== undefined ? `${Math.round(tile.gpuUtilPercent)}%` : '',
-    tile.gpuTempC !== undefined ? `${Math.round(tile.gpuTempC)}°C` : '',
+    tile.gpuTempC !== undefined ? formatTemperature(tile.gpuTempC) : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -249,7 +250,7 @@ const tileMetrics = (tile: DiagramTile, nowMs?: number): string =>
     tile.vdevLayout ?? '',
     tile.cpu !== undefined ? `CPU ${Math.round(tile.cpu)}%` : '',
     formatMapMemory('Mem', tile),
-    tile.temperatureC !== undefined ? `${Math.round(tile.temperatureC)}°C` : '',
+    tile.temperatureC !== undefined ? formatTemperature(tile.temperatureC) : '',
     formatDrawerGpu(tile),
     formatDrawerNet(tile),
     formatDrawerDisk(tile),
@@ -908,7 +909,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
         const hostParts = [
           hostFrame.host.versionLabel || hostFrame.host.typeLabel,
           hostFrame.host.temperatureC !== undefined
-            ? `${Math.round(hostFrame.host.temperatureC)}°C`
+            ? formatTemperature(hostFrame.host.temperatureC)
             : '',
           hostFrame.host.cpu !== undefined ? `CPU ${Math.round(hostFrame.host.cpu)}%` : '',
           hostFrame.host.memory !== undefined ? `Mem ${Math.round(hostFrame.host.memory)}%` : '',

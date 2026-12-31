@@ -5,6 +5,7 @@ import { ChartsAPI, type AllMetricsHistoryResponse, type HistoryTimeRange } from
 import { HOST_METRICS_HISTORY_GROUPS } from '@/components/shared/hostMetricsHistoryModel';
 import { formatHistoryChartTimeLabel } from '@/components/shared/historyChartModel';
 import { resetCreateNonSuspendingQueryCacheForTest } from '@/hooks/createNonSuspendingQuery';
+import { temperatureStore } from '@/utils/temperature';
 import { GuestDrawerHistory } from '../GuestDrawerHistory';
 import type { GuestDrawerHistoryTarget } from '../guestDrawerModel';
 
@@ -202,5 +203,13 @@ describe('GuestDrawerHistory common-time pointer inspection', () => {
     const thermals = groups.find((group) => group.dataset.historyGroup === 'thermals')!;
     hover(thermals, 0);
     expect(thermals).toHaveTextContent('CPU42°C');
+
+    temperatureStore.setUnit('fahrenheit');
+    try {
+      expect(thermals).toHaveTextContent('CPU108°F');
+      expect(thermals.textContent).not.toContain('°C');
+    } finally {
+      temperatureStore.setUnit('celsius');
+    }
   });
 });

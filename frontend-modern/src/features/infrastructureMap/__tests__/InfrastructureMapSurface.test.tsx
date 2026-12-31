@@ -19,6 +19,7 @@ import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { InfrastructureMap } from '@/pages/InfrastructureMap';
 import { observeServerDateHeader, resetServerClockOffset } from '@/utils/relativeTimeClock';
+import { temperatureStore } from '@/utils/temperature';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatBackupAge } from '../InfrastructureMapDrawer';
 import { EstateViewTabs } from '../EstateViewTabs';
@@ -2900,6 +2901,15 @@ describe('InfrastructureMapSurface spotlight, thermal/disk telemetry, and traffi
       inspector.textContent!.indexOf('Disks: 2× NVMe'),
     );
 
+    temperatureStore.setUnit('fahrenheit');
+    try {
+      expect(inspector).toHaveTextContent('118°F');
+      expect(inspector).toHaveTextContent('Disks: 2× NVMe · 4× HDD · max 111°F');
+      expect(screen.getByRole('group', { name: 'Infrastructure map' })).toHaveTextContent('118°F');
+    } finally {
+      temperatureStore.setUnit('celsius');
+    }
+
     // Open the network drawer to verify thermal and physical disk info in drawer rows.
     const networkPill = container.querySelector(
       '[data-map-inspect][aria-label^="Inspect network "]',
@@ -2910,6 +2920,14 @@ describe('InfrastructureMapSurface spotlight, thermal/disk telemetry, and traffi
     expect(drawerList).toHaveTextContent('48°C');
     expect(drawerList).toHaveTextContent('Disks: 2× NVMe · 4× HDD');
     expect(drawerList).toHaveTextContent('1 disk unhealthy');
+
+    temperatureStore.setUnit('fahrenheit');
+    try {
+      expect(drawerList).toHaveTextContent('118°F');
+      expect(drawerList.textContent).not.toContain('48°C');
+    } finally {
+      temperatureStore.setUnit('celsius');
+    }
   });
 
   it('renders proportional traffic bars in the Live traffic drawer scaled relative to the top talker', () => {

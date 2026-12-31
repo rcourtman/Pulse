@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSignal } from 'solid-js';
 import { ChartsAPI } from '@/api/charts';
 import { eventBus } from '@/stores/events';
+import { temperatureStore } from '@/utils/temperature';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { HistoryChartHeader } from '@/components/shared/HistoryChartHeader';
 import type { HistoryChartState } from '@/components/shared/useHistoryChartState';
@@ -917,5 +918,33 @@ describe('History window controls', () => {
     expect(screen.queryByRole('group')).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(screen.getByText('Disk I/O')).toBeInTheDocument();
+  });
+
+  it('formats temperature chart headers, tooltips, and Y-axis ticks in Fahrenheit when selected', () => {
+    const { chart } = makeChart();
+    temperatureStore.setUnit('fahrenheit');
+    try {
+      expect(formatHistoryChartTooltipValue(72, 'C')).toBe('162°F');
+      expect(
+        getHistoryChartYAxisLabels(
+          { minValue: 0, maxValue: 100, isPercentLike: false, isByteLike: false },
+          'C',
+        ).map((tick) => tick.label),
+      ).toEqual(['32°F', '122°F', '212°F']);
+
+      render(() => <HistoryChartHeader chart={chart} label="Temperature" unit="C" hideSelector />);
+      expect(screen.getByText('(°F)')).toBeInTheDocument();
+
+      temperatureStore.setUnit('celsius');
+      expect(screen.getByText('(°C)')).toBeInTheDocument();
+      expect(
+        getHistoryChartYAxisLabels(
+          { minValue: 0, maxValue: 100, isPercentLike: false, isByteLike: false },
+          'C',
+        ).map((tick) => tick.label),
+      ).toEqual(['0°C', '50°C', '100°C']);
+    } finally {
+      temperatureStore.setUnit('celsius');
+    }
   });
 });

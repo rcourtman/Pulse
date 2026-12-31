@@ -589,7 +589,7 @@ export const buildTemperatureRows = (
     rows.push({
       label: formatSensorName(name),
       value: formatTemperature(temp),
-      valueTitle: `${temp.toFixed(1)}°C`,
+      valueTitle: formatTemperature(temp, { decimals: 1 }),
     });
   }
   if (!hasNativeSensors) {
@@ -597,7 +597,7 @@ export const buildTemperatureRows = (
       rows.push({
         label: formatSensorHardwareName(name),
         value: formatTemperature(value),
-        valueTitle: `${value.toFixed(1)}°C`,
+        valueTitle: formatTemperature(value, { decimals: 1 }),
       });
     }
     for (const [name, raw] of sortedFiniteEntries(sensors?.fanRpm)) {
@@ -633,7 +633,7 @@ export const buildTemperatureRows = (
         rows.push({
           label: `Disk ${disk.device}`,
           value: temperature.current ? temperature.label : `${temperature.label} (last known)`,
-          valueTitle: temperature.title ?? `${disk.temperature.toFixed(1)}°C`,
+          valueTitle: temperature.title ?? formatTemperature(disk.temperature, { decimals: 1 }),
         });
       });
   }
