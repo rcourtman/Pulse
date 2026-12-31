@@ -116,3 +116,91 @@ func TestRestoredMemoryAlertWaitsForAReading(t *testing.T) {
 		}
 	})
 }
+
+func TestRestoredCriticalAlertRespectsGlobalDisableAndEasedSeverity(t *testing.T) {
+	t.Parallel()
+
+	t.Run("global_disabled_holds_until_reenabled", func(t *testing.T) {
+		dir := t.TempDir()
+		synctest.Test(t, func(t *testing.T) {
+			now := time.Now()
+			a := &Alert{
+				ID:           canonicalConnectivityStateID("pve-paused"),
+				Type:         "connectivity",
+				Level:        AlertLevelCritical,
+				ResourceID:   "pve-paused",
+				ResourceName: "pve-paused",
+				StartTime:    now.Add(-time.Hour),
+				LastSeen:     now,
+			}
+			applyCanonicalIdentity(a, canonicalConnectivitySpecID("pve-paused"), "connectivity")
+			writeActiveRecoveryFixture(t, dir, []*Alert{a})
+
+			m := NewManagerWithDataDir(dir)
+			defer m.Stop()
+			cfg := m.GetConfig()
+			cfg.Enabled = false
+			cfg.ActivationState = ActivationActive
+			m.UpdateConfig(cfg)
+
+			sent := 0
+			m.SetAlertCallback(func(*Alert) { sent++ })
+
+			time.Sleep(15 * time.Second)
+			synctest.Wait()
+			if sent != 0 {
+				t.Fatalf("dispatches while global alerts disabled = %d, want 0", sent)
+			}
+
+			// Re-enabling global alerts allows sendHeldNotifications to deliver the held critical alert.
+			cfg.Enabled = true
+			m.UpdateConfig(cfg)
+			m.sendHeldNotifications()
+			synctest.Wait()
+			if sent != 1 {
+				t.Fatalf("dispatches after re-enabling alerts = %d, want 1", sent)
+			}
+		})
+	})
+
+	t.Run("eased_to_warning_before_startup_timer_skips_dispatch", func(t *testing.T) {
+		dir := t.TempDir()
+		synctest.Test(t, func(t *testing.T) {
+			now := time.Now()
+			a := &Alert{
+				ID:           canonicalConnectivityStateID("pve-eased"),
+				Type:         "connectivity",
+				Level:        AlertLevelCritical,
+				ResourceID:   "pve-eased",
+				ResourceName: "pve-eased",
+				StartTime:    now.Add(-time.Hour),
+				LastSeen:     now,
+			}
+			applyCanonicalIdentity(a, canonicalConnectivitySpecID("pve-eased"), "connectivity")
+			writeActiveRecoveryFixture(t, dir, []*Alert{a})
+
+			m := NewManagerWithDataDir(dir)
+			defer m.Stop()
+			cfg := m.GetConfig()
+			cfg.Enabled = true
+			cfg.ActivationState = ActivationActive
+			m.UpdateConfig(cfg)
+
+			sent := 0
+			m.SetAlertCallback(func(*Alert) { sent++ })
+
+			// Alert eases to warning before the 10-second restored-critical timer elapses.
+			m.mu.Lock()
+			if active, ok := m.getActiveAlertNoLock(a.ID); ok {
+				active.Level = AlertLevelWarning
+			}
+			m.mu.Unlock()
+
+			time.Sleep(15 * time.Second)
+			synctest.Wait()
+			if sent != 0 {
+				t.Fatalf("dispatches after easing to warning = %d, want 0", sent)
+			}
+		})
+	})
+}

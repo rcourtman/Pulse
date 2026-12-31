@@ -984,8 +984,12 @@ func (m *Manager) scheduleRestoredCriticalAlert(alert *Alert, epoch uint64) {
 			var dispatchLogs notificationPolicyDiagnostics
 			m.mu.Lock()
 			if active, ok := m.getActiveAlertNoLock(a.ID); ok && active.StartTime.Equal(a.StartTime) {
-				if active.LastNotified == nil && !awaitsMetricReading(active) {
-					m.dispatchAlertLocked(active, false, &dispatchLogs)
+				if active.Level == AlertLevelCritical && active.LastNotified == nil && !awaitsMetricReading(active) {
+					if m.config.Enabled {
+						m.dispatchAlertLocked(active, false, &dispatchLogs)
+					} else {
+						active.NotificationHeld = true
+					}
 				}
 			}
 			m.mu.Unlock()

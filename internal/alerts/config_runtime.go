@@ -314,6 +314,9 @@ func alertPolicyFamilySwitchKey(resourceType string) string {
 }
 
 func signalPolicyResourceType(metadata map[string]interface{}, specType string) string {
+	if connType := ConnectionType(strings.TrimSpace(metadataStringValue(metadata, "connectionType"))); isPlatformConnectionType(connType) {
+		return connectionPolicyThresholdType(connType)
+	}
 	if typeKey := alertPolicyFamilySwitchKey(metadataStringValue(metadata, "resourceType")); typeKey != "" {
 		return typeKey
 	}
@@ -323,6 +326,7 @@ func signalPolicyResourceType(metadata map[string]interface{}, specType string) 
 func isOfflinePendingSpec(resourceID, subKey string) bool {
 	return subKey == canonicalConnectivitySpecID(resourceID) ||
 		subKey == canonicalPoweredStateSpecID(resourceID) ||
+		subKey == canonicalDiscreteStateSpecID(resourceID, connectionDegradedStateKey) ||
 		subKey == canonicalDiscreteStateSpecID(resourceID, externalProbeUnavailableStateKey)
 }
 
@@ -389,14 +393,14 @@ func (m *Manager) dropDisabledPendingRunsNoLock() bool {
 		}
 		isOffline := pending.Signal == string(AlertIntentSignalOffline)
 		typeKey := alertPolicyFamilySwitchKey(pending.ResourceType)
-		if !m.pendingPolicyDisabledNoLock(pending.ResourceID, typeKey, isOffline) {
-			continue
+		disabled := false
+		if strings.EqualFold(strings.TrimSpace(pending.ResourceType), "connection") {
+			disabled = m.connectionDegradedPendingDisabledNoLock(pending.ResourceID, "")
+		} else {
+			disabled = m.pendingPolicyDisabledNoLock(pending.ResourceID, typeKey, isOffline)
 		}
-		if m.core != nil {
-			allDisabled := m.pendingPolicyDisabledNoLock(pending.ResourceID, typeKey, false)
-			m.core.DropPendingForResourceMatching(pending.ResourceID, func(subKey string) bool {
-				return !isIndependentResourcePendingSpec(pending.ResourceID, subKey) && (allDisabled || isOfflinePendingSpec(pending.ResourceID, subKey))
-			})
+		if !disabled {
+			continue
 		}
 		intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
 	}
@@ -404,6 +408,9 @@ func (m *Manager) dropDisabledPendingRunsNoLock() bool {
 		return intentChanged
 	}
 	m.core.DropPendingMatching(func(incident reducer.Incident) bool {
+		if incident.Key == canonicalDiscreteStateSpecID(incident.ResourceID, connectionDegradedStateKey) {
+			return m.connectionDegradedPendingDisabledNoLock(incident.ResourceID, incident.ResourceType)
+		}
 		if isIndependentResourcePendingSpec(incident.ResourceID, incident.Key) {
 			return false
 		}

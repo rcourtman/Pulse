@@ -104,6 +104,23 @@ func isPlatformConnectionType(t ConnectionType) bool {
 	}
 }
 
+func connectionPolicyThresholdType(connectionType ConnectionType) string {
+	switch connectionType {
+	case ConnectionTypePVE:
+		return "node"
+	case ConnectionTypePBS:
+		return "pbs"
+	case ConnectionTypePMG:
+		return "pmg"
+	case ConnectionTypeVMware:
+		return "vmware-host"
+	case ConnectionTypeTrueNAS:
+		return "truenas-system"
+	default:
+		return ""
+	}
+}
+
 // connectionDegradedPolicyDisabledNoLock applies the alert policy owned by
 // the platform resource to its canonical connection-degraded lifecycle. A
 // platform connection is another observation of that resource's
@@ -111,19 +128,8 @@ func isPlatformConnectionType(t ConnectionType) bool {
 // (Enabled=false) is handled separately so pausing alerts never falsely
 // resolves an active outage. Callers must hold at least m.mu.RLock.
 func (m *Manager) connectionDegradedPolicyDisabledNoLock(resourceID, policyResourceID string, connectionType ConnectionType) bool {
-	thresholdType := ""
-	switch connectionType {
-	case ConnectionTypePVE:
-		thresholdType = "node"
-	case ConnectionTypePBS:
-		thresholdType = "pbs"
-	case ConnectionTypePMG:
-		thresholdType = "pmg"
-	case ConnectionTypeVMware:
-		thresholdType = "vmware-host"
-	case ConnectionTypeTrueNAS:
-		thresholdType = "truenas-system"
-	default:
+	thresholdType := connectionPolicyThresholdType(connectionType)
+	if thresholdType == "" {
 		return true
 	}
 	if allDisabled, offlineDisabled := m.alertPolicyTypeSwitchesNoLock(thresholdType); allDisabled || offlineDisabled {
@@ -136,6 +142,19 @@ func (m *Manager) connectionDegradedPolicyDisabledNoLock(resourceID, policyResou
 	}
 	thresholds := m.resolveResourceThresholds(thresholdType, policyResourceID)
 	return thresholds.Disabled || thresholds.DisableConnectivity
+}
+
+func (m *Manager) connectionDegradedPendingDisabledNoLock(resourceID, typeKey string) bool {
+	if prefix, rest, ok := strings.Cut(strings.TrimSpace(resourceID), ":"); ok {
+		if connType := ConnectionType(prefix); isPlatformConnectionType(connType) {
+			if m.connectionDegradedPolicyDisabledNoLock(resourceID, "", connType) {
+				return true
+			}
+			return (connType == ConnectionTypePBS || connType == ConnectionTypePMG) && rest != "" &&
+				m.connectionDegradedPolicyDisabledNoLock(resourceID, prefix+"-"+rest, connType)
+		}
+	}
+	return m.pendingPolicyDisabledNoLock(resourceID, typeKey, true)
 }
 
 func connectionTypeFromAlert(alert *Alert) (ConnectionType, bool) {

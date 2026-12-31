@@ -331,13 +331,20 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 			newlyIndependent := previouslySupported[storageKey] &&
 				!isSupportedInfrastructureSymptom(existing) && existing.LastNotified == nil
 			becameCritical := oldLevel != existing.Level && existing.Level == AlertLevelCritical
+			if oldLevel != existing.Level {
+				m.owedRiseNoLock(existing, storageKey, true)
+				m.saveActiveAlertsAsync("unified incident severity changed")
+			}
+			if newlyIndependent {
+				m.holdNotificationNoLock(storageKey)
+			}
 			notificationReason := "critical-escalation"
 			if newlyIndependent {
 				notificationReason = "supported-primary-ended"
 			}
 			if (newlyIndependent || becameCritical) && !existing.Acknowledged &&
 				m.allowNotificationByRateLimit(storageKey, existing, notificationReason, &dispatchLogs) {
-				m.dispatchAlertLocked(existing, false, &dispatchLogs)
+				m.dispatchRateLimitedWithAsyncNoLock(storageKey, existing, false, &dispatchLogs)
 			}
 			continue
 		}
@@ -351,6 +358,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 		}
 		m.recentAlerts[canonicalTrackingKeyForAlert(alert)] = alert
 		historyLogs = append(historyLogs, m.historyManager.addAlertWithDeferredLog(*alert, false))
+		m.saveActiveAlertsAsync("unified incident create")
 		m.recordAlertEventWithDiagnostics(eventlog.TypeFired, alert, storageKey, "unified-incident", alert.Message, nil, &dispatchLogs)
 		m.dispatchAlertLocked(alert, false, &dispatchLogs)
 	}
@@ -368,29 +376,24 @@ func (m *Manager) unifiedIncidentDisabledByPolicyNoLock(resource unifiedresource
 			if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock(alertType); allDisabled {
 				return true
 			}
-		}
-		nativeType := ""
-		switch resource.Type {
-		case unifiedresources.ResourceTypeStorage, unifiedresources.ResourceTypePhysicalDisk, unifiedresources.ResourceTypeCeph:
-			nativeType = "storage"
-		case unifiedresources.ResourceTypePBS:
-			nativeType = "pbs"
-		case unifiedresources.ResourceTypeVM, unifiedresources.ResourceTypeSystemContainer:
-			if !hasUnifiedType {
+		} else {
+			nativeType := ""
+			switch resource.Type {
+			case unifiedresources.ResourceTypeStorage, unifiedresources.ResourceTypePhysicalDisk, unifiedresources.ResourceTypeCeph:
+				nativeType = "storage"
+			case unifiedresources.ResourceTypePBS:
+				nativeType = "pbs"
+			case unifiedresources.ResourceTypeVM, unifiedresources.ResourceTypeSystemContainer:
 				nativeType = "vm"
-			}
-		case unifiedresources.ResourceTypeAgent:
-			if !hasUnifiedType {
+			case unifiedresources.ResourceTypeAgent:
 				nativeType = "agent"
-			}
-		case unifiedresources.ResourceTypeAppContainer:
-			if !hasUnifiedType {
+			case unifiedresources.ResourceTypeAppContainer:
 				nativeType = "app-container"
 			}
-		}
-		if nativeType != "" {
-			if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock(nativeType); allDisabled {
-				return true
+			if nativeType != "" {
+				if allDisabled, _ := m.alertPolicyTypeSwitchesNoLock(nativeType); allDisabled {
+					return true
+				}
 			}
 		}
 	}
