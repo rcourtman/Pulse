@@ -240,22 +240,17 @@ func TestReconcileDeliveryDestinationsClearsInMemoryReceipts(t *testing.T) {
 func TestDestinationWorkerStopsImmediatelyWhenPausedMidBatch(t *testing.T) {
 	t.Parallel()
 
-	q, err := NewNotificationQueue(t.TempDir())
-	if err != nil {
-		t.Fatalf("NewNotificationQueue: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := q.Stop(); err != nil {
-			t.Errorf("q.Stop: %v", err)
-		}
-	})
+	// Drive deliveries solely via processBatch so buffered Enqueue wakeups do
+	// not let a background processQueue worker claim the destination first.
+	now := time.Now().UTC().Truncate(time.Second)
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
 
 	cfg, _ := json.Marshal(WebhookConfig{ID: "hook-1", Name: "hook-1", URL: "https://hooks.example.test/p", Enabled: true})
 	for i := 0; i < 3; i++ {
 		if err := q.Enqueue(&QueuedNotification{
 			ID:          fmt.Sprintf("pause-row-%d", i),
 			Type:        "webhook",
-			Alerts:      []*alerts.Alert{{ID: fmt.Sprintf("a-%d", i), StartTime: time.Now().UTC().Truncate(time.Second)}},
+			Alerts:      []*alerts.Alert{{ID: fmt.Sprintf("a-%d", i), StartTime: now}},
 			Config:      cfg,
 			MaxAttempts: 3,
 		}); err != nil {
