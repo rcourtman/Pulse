@@ -175,8 +175,9 @@ func TestSyncUnifiedResourceIncidentsEscalationHoldRateLimitAndPersistence(t *te
 		m.SyncUnifiedResourceIncidents([]unifiedresources.Resource{critPool})
 
 		m.mu.RLock()
-		usedSlots := m.rateLimitCountLocked(alertID, m.policyNow())
 		active, ok := m.getActiveAlertNoLock(alertID)
+		trackingKey := canonicalTrackingKeyForAlert(active)
+		usedSlots := m.rateLimitCountLocked(trackingKey, m.policyNow())
 		held := ok && active.NotificationHeld
 		m.mu.RUnlock()
 		if usedSlots != 0 {

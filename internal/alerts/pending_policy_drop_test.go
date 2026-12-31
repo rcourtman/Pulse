@@ -381,7 +381,7 @@ func TestUpdateConfigDropsDisabledConnectionDegradedPendingRuns(t *testing.T) {
 
 	// Seed an explicit offline intent pending entry for the PVE connection too.
 	m.mu.Lock()
-	m.intentPending[pveKey] = intentPendingState{
+	m.intentPending[pveKey] = IntentPendingState{
 		ResourceID:     pve.ID,
 		ResourceType:   "connection",
 		Signal:         string(AlertIntentSignalOffline),
