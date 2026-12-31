@@ -121,5 +121,23 @@ describe('getHostRowAlertPresentation', () => {
         'diskTemperature',
       ),
     ).toBe('critical');
+    expect(
+      getHostOpenTemperatureAlertSeverity(host, [
+        alert({ type: 'requested-temperature', level: 'critical', resourceId: 'docker:docker-01' }),
+      ]),
+    ).toBe('critical');
+    expect(
+      getHostOpenTemperatureAlertSeverity(
+        host,
+        [
+          alert({
+            type: 'disk_temperature',
+            level: 'warning',
+            resourceId: 'agent:docker-01/disk_temp:dev-sdb',
+          }),
+        ],
+        'diskTemperature',
+      ),
+    ).toBe('warning');
   });
 });

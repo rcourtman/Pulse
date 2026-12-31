@@ -76,11 +76,14 @@ const describeClearRule = (status: MetricAlertStatus, lead: string): string => {
     : `${lead} ${recovery} or lower.`;
 };
 
+const isDiskUsageAlertType = (type: string): boolean =>
+  type === 'disk' || type === 'disk-usage' || type === 'requested-disk';
+
 // A guest raises one disk alert per disk, all named after the guest, so the
 // reading names the disk the way the alert message does ("VM disk (/var)").
 const readingLabel = (alert: Pick<Alert, 'type' | 'metadata'>): string => {
   const label = alertTypeDisplayLabel(alert.type);
-  const disk = alert.type === 'disk' ? alert.metadata?.label : undefined;
+  const disk = isDiskUsageAlertType(alert.type) ? alert.metadata?.label : undefined;
   return typeof disk === 'string' && disk.trim() ? `${label} (${disk.trim()})` : label;
 };
 
@@ -99,7 +102,7 @@ export function getCompactAlertReason(
   alert: Pick<Alert, 'type' | 'level' | 'metadata' | 'metricStatus' | 'message'>,
   now: () => number,
 ): string {
-  const isDisk = alert.type === 'disk' || alert.type === 'disk-usage';
+  const isDisk = isDiskUsageAlertType(alert.type);
   const mount = isDisk ? alert.metadata?.mountpoint || alert.metadata?.label : undefined;
   const subject =
     mount === '/'

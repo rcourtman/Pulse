@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "3db64e6b68f2ea5aa920ec99d320ce4fae80f04a",
+  "verified_at": "2026-12-31T12:14:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx",
+    "frontend-modern/src/components/Workloads/drawerOverviewModel.ts",
+    "frontend-modern/src/components/Workloads/enhancedCpuBarModel.ts",
+    "frontend-modern/src/components/Workloads/stackedDiskBarModel.ts",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/metricAlertPresentation.ts",
+    "frontend-modern/src/features/platformPage/hostRowAlerts.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/features/storageBackups/diskTemperaturePresentation.ts",
+    "frontend-modern/src/features/summary/summaryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx": "757fd8d11bdbbfc5ccd73de9bf4bdaf54fc3c6b72b9fae01b1857012bbd0d669",
+    "frontend-modern/src/components/Workloads/drawerOverviewModel.ts": "af1653d1728401f2eddcb5e47eafa0cb8dbef7eaf9e8cb11f161c45b888919ed",
+    "frontend-modern/src/components/Workloads/enhancedCpuBarModel.ts": "ae979bb1a66fe8c172f62db45ed1303539323e40f7d4adddcf9f123aa2348b19",
+    "frontend-modern/src/components/Workloads/stackedDiskBarModel.ts": "4b552e617fce3748f276bfce3a8c02bfaca6d542fb1589f9ea1f281833104263",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "2b9d847cac837bbf435670965908f9d99f482d8f851974f979e701ef85a46c95",
+    "frontend-modern/src/features/alerts/metricAlertPresentation.ts": "62fa05de1eee1f41770c21b7833e966ce72cc3b44fce8c45e9ea4450e4146ad5",
+    "frontend-modern/src/features/platformPage/hostRowAlerts.ts": "c5a714f2ecc847e264ec4e3602bccd7b528164e29c4919d83cf254320bbc353c",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "33739a672dbc1b903079a80041a51a5e3decf18c291e777f2b691987324f4c80",
+    "frontend-modern/src/features/storageBackups/diskTemperaturePresentation.ts": "2dd1ec3d86ced6ac4f4af5b0f93d78d75a6de347898dea14c0e357fece70d2ac",
+    "frontend-modern/src/features/summary/summaryModel.ts": "380d03d69007fdb1418700cf16791cb87be15d790bd6f3d070c7d74860c7b9c5"
+  },
+  "routes": [
+    "/summary",
+    "/docker",
+    "/alerts"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium via pulse-worker-browser against rebuilt production frontend-modern/dist with synthetic WebSocket and REST fixtures at desktop (1440x900) and phone (390x844) in light theme, compared against unmodified base 3db64e6b68f dist with zero console errors, zero page errors, and zero horizontal overflow.",
+    "Summary (/summary): active docker-container-memory-limit critical alert on redis-cache (94% memory), requested-cpu warning alert on worker-01 (91% CPU), requested-temperature critical alert on pve1 (72 C latched under 80 C), and requested-disk warning alert on pve1 root disk (88%) now color the corresponding readings, bars, and Root disk row to match Needs attention instead of showing neutral/healthy.",
+    "Docker container drawer (/docker -> redis-cache): Utilization chart now renders Memory 94.0% alert at 85.0% in critical red with a dashed red 85% threshold line matching the open docker-container-memory-limit critical alert.",
+    "Alerts Overview (/alerts -> redis-cache): expanding the docker-container-memory-limit alert card without metricStatus now displays Alert level 85% above the action controls."
+  ],
+  "interactions": [
+    "Navigated to /summary at desktop and phone viewports, expanded the docker-01 host card to inspect redis-cache and worker-01 meters alongside pve1 temperature and Root disk storage row.",
+    "Navigated to /docker at desktop and phone viewports, clicked redis-cache to open its inline Overview drawer, and verified the Utilization history chart threshold line and critical alert readout.",
+    "Navigated to /alerts at desktop and phone viewports, clicked the expand toggle on redis-cache docker-container-memory-limit alert, and verified Alert level 85% renders cleanly without overflow."
+  ]
+}

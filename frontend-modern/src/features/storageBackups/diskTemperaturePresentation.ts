@@ -104,7 +104,13 @@ export function getPhysicalDiskOpenTemperatureAlertSeverity(
   for (const alert of alerts ?? []) {
     if (alert.acknowledged || alert.level === 'info') continue;
     const type = alert.type.trim().toLowerCase();
-    if (type !== 'temperature' && type !== 'disktemperature' && type !== 'disk_temperature') {
+    if (
+      type !== 'temperature' &&
+      type !== 'disktemperature' &&
+      type !== 'disk_temperature' &&
+      type !== 'disk-temperature' &&
+      type !== 'requested-temperature'
+    ) {
       continue;
     }
     if (alert.level === 'critical') return 'critical';

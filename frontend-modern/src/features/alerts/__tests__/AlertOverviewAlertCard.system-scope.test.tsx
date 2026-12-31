@@ -1107,5 +1107,22 @@ describe('Pulse system-alert overview scope', () => {
       expect(loadIncidentTimeline).not.toHaveBeenCalled();
       setOrgID('default');
     });
+
+    it('shows the fallback Alert level for docker-container-memory-limit and disk-temperature alerts without metricStatus', () => {
+      const memoryLimit = makeSystemAlert('docker-container-memory-limit', {
+        id: 'docker-mem-limit-1',
+        resourceId: 'docker:host-1/redis',
+        resourceName: 'redis',
+        threshold: 85,
+        value: 94,
+        message: 'Container redis memory usage reached 94% of limit',
+        metadata: { resourceType: 'app-container', platformType: 'docker' },
+      });
+      render(() => (
+        <AlertOverviewAlertCard alert={memoryLimit} state={state} timelineState={timelineState} />
+      ));
+      openAlertRows();
+      expect(screen.getByText('Alert level 85%')).toBeVisible();
+    });
   });
 });

@@ -93,6 +93,46 @@ describe('getDrawerChartAlerts', () => {
     expect(
       getDrawerChartAlerts([alert({ type: 'temperature', threshold: 60 })], ['smart_temp']),
     ).toEqual({ smart_temp: { severity: 'warning', value: 60 } });
+    // Legacy/underscore/hyphenated disk temperature, container memory limit, disk-usage, and requested-* alerts map too.
+    expect(
+      getDrawerChartAlerts(
+        [
+          alert({ type: 'disk_temperature', level: 'critical', threshold: 65 }),
+          alert({ type: 'docker-container-memory-limit', level: 'critical', threshold: 85 }),
+          alert({ type: 'requested-cpu', level: 'warning', threshold: 80 }),
+          alert({ type: 'requested-disk', level: 'warning', threshold: 88 }),
+        ],
+        ['smart_temp', 'memory', 'cpu', 'disk', 'usage'],
+      ),
+    ).toEqual({
+      smart_temp: { severity: 'critical', value: 65 },
+      memory: { severity: 'critical', value: 85 },
+      cpu: { severity: 'warning', value: 80 },
+      disk: { severity: 'warning', value: 88 },
+      usage: { severity: 'warning', value: 88 },
+    });
+  });
+
+  it('never downgrades a critical chart alert when another matching alert type is a warning', () => {
+    expect(
+      getDrawerChartAlerts(
+        [
+          alert({ id: 'crit', type: 'temperature', level: 'critical', threshold: 70 }),
+          alert({ id: 'warn', type: 'diskTemperature', level: 'warning', threshold: 55 }),
+          alert({ id: 'mcrit', type: 'memory', level: 'critical', threshold: 90 }),
+          alert({
+            id: 'mwarn',
+            type: 'docker-container-memory-limit',
+            level: 'warning',
+            threshold: 85,
+          }),
+        ],
+        ['smart_temp', 'memory'],
+      ),
+    ).toEqual({
+      smart_temp: { severity: 'critical', value: 70 },
+      memory: { severity: 'critical', value: 90 },
+    });
   });
 
   it('ignores alerts on metrics the drawer does not chart', () => {
@@ -165,6 +205,10 @@ describe('drawer exception rows', () => {
     expect([...getAlertStatedRowLabels([{ type: 'temperature' }])]).toEqual(['Temperature']);
     expect([...getAlertStatedRowLabels([{ type: 'diskTemperature' }])]).toEqual(['Temperature']);
     expect([...getAlertStatedRowLabels([{ type: 'disk_temperature' }])]).toEqual(['Temperature']);
+    expect([...getAlertStatedRowLabels([{ type: 'disk-temperature' }])]).toEqual(['Temperature']);
+    expect([...getAlertStatedRowLabels([{ type: 'requested-temperature' }])]).toEqual([
+      'Temperature',
+    ]);
   });
 
   it('moves lifted rows out of Details and drops sections they emptied', () => {
