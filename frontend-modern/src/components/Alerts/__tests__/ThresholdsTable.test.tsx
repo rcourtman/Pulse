@@ -39,6 +39,8 @@ vi.mock('../ResourceTable', () => ({
     onSetGlobalOfflineState?: (state: 'off' | 'warning' | 'critical') => void;
     onBulkEdit?: (ids: string[]) => void;
     globalDisableFlag?: () => boolean;
+    globalDisableOfflineFlag?: () => boolean;
+    hardGlobalDisableOfflineFlag?: () => boolean;
   }) => {
     const offlineStates = ['off', 'warning', 'critical'] as const;
     const resources =
@@ -91,6 +93,8 @@ vi.mock('../ResourceTable', () => ({
       <div
         data-testid={`resource-table-${title}`}
         data-global-disable={String(Boolean(props.globalDisableFlag?.()))}
+        data-global-disable-offline={String(Boolean(props.globalDisableOfflineFlag?.()))}
+        data-hard-global-disable-offline={String(Boolean(props.hardGlobalDisableOfflineFlag?.()))}
       >
         <div data-testid={`resource-count-${title}`}>{resources.length}</div>
         {props.onBulkEdit ? (
@@ -2221,5 +2225,62 @@ describe('AlertResourceMetricEditor range entry', () => {
     expect(
       within(screen.getByTestId('section-Guest Filesystems')).getByTestId('resource-table-'),
     ).toHaveAttribute('data-global-disable', 'true');
+  });
+
+  it('wires disableAllGuestsOffline to Proxmox guests and clears it when re-enabling global offline alerts', () => {
+    setPathname('/alerts/thresholds/proxmox');
+    const setDisableAllGuestsOffline = vi.fn();
+    const setGuestDisableConnectivity = vi.fn();
+    const setGuestPoweredOffSeverity = vi.fn();
+    const setHasUnsavedChanges = vi.fn();
+    const props = {
+      ...baseProps(),
+      disableAllGuestsOffline: () => true,
+      setDisableAllGuestsOffline,
+      guestDisableConnectivity: () => false,
+      setGuestDisableConnectivity,
+      setGuestPoweredOffSeverity,
+      setHasUnsavedChanges,
+      allGuests: () => [
+        {
+          id: 'pve1:pve1:101',
+          name: 'web-prod-01',
+          type: 'vm',
+          status: 'running',
+          proxmox: { instance: 'pve1', node: 'pve1', vmid: 101, runtimeStatus: 'running' },
+        },
+      ],
+    };
+    render(() => <ThresholdsTable {...(props as any)} />);
+    const guestsSection = screen.getByTestId('section-VMs & Containers');
+    const guestsTable = within(guestsSection).getByTestId('resource-table-');
+    expect(guestsTable).toHaveAttribute('data-global-disable-offline', 'true');
+    expect(guestsTable).toHaveAttribute('data-hard-global-disable-offline', 'true');
+
+    fireEvent.click(within(guestsSection).getByTestId('set-default-offline-warning'));
+    expect(setDisableAllGuestsOffline).toHaveBeenCalledWith(false);
+    expect(setGuestDisableConnectivity).toHaveBeenCalledWith(false);
+    expect(setGuestPoweredOffSeverity).toHaveBeenCalledWith('warning');
+    expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
+  });
+
+  it('shows Orphaned Backups paused state when global Backup alerts are disabled', () => {
+    setPathname('/alerts/thresholds/proxmox');
+    render(() => (
+      <ThresholdsTable
+        {...(baseProps() as any)}
+        backupDefaults={() => ({
+          enabled: false,
+          freshHours: 24,
+          staleHours: 72,
+          warningDays: 7,
+          criticalDays: 14,
+          alertOrphaned: true,
+        })}
+      />
+    ));
+    expect(
+      screen.getByText(/Orphaned backup alerts are paused while Backup alerts are disabled\./i),
+    ).toBeInTheDocument();
   });
 });

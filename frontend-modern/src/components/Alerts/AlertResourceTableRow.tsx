@@ -7,7 +7,6 @@ import X from 'lucide-solid/icons/x';
 import { ActionIconButton } from '@/components/shared/Button';
 import { FormTextarea } from '@/components/shared/FormTextarea';
 import { TogglePrimitive } from '@/components/shared/Toggle';
-import { StatusBadge } from '@/components/shared/StatusBadge';
 import { ThresholdSlider } from '@/components/Workloads/ThresholdSlider';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfaceLink';
@@ -48,6 +47,7 @@ import type { Resource } from '@/features/alerts/thresholds/tableTypes';
 import { AlertResourceMetricEditor } from './AlertResourceMetricEditor';
 import {
   AlertResourceMetricValue,
+  AlertResourcePostureControl,
   AlertResourceRowOfflineControl,
 } from './AlertResourceTableControls';
 import { AlertResourceRelaxedTriggers } from './AlertResourceRelaxedTriggers';
@@ -87,6 +87,7 @@ interface AlertResourceTableRowProps {
   ) => void;
   globalDisableFlag?: () => boolean;
   globalDisableOfflineFlag?: () => boolean;
+  hardGlobalDisableOfflineFlag?: () => boolean;
   editingNote: () => string;
   setEditingNote: (value: string) => void;
   activeMetricInput: () => { resourceId: string; metric: string } | null;
@@ -335,7 +336,6 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
 
           if (metric === 'backup' || metric === 'snapshot') {
             const onToggle = metric === 'backup' ? props.onToggleBackup : props.onToggleSnapshot;
-            const titlePrefix = metric === 'backup' ? 'Backup' : 'Snapshot';
 
             return (
               <TableCell class={`${getPlatformTableCellClassForKind('badge')} align-middle`}>
@@ -348,16 +348,13 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                   }
                 >
                   <div class="flex items-center justify-center">
-                    <StatusBadge
-                      isEnabled={props.resource[metric]?.enabled ?? true}
-                      disabled={isReadOnly()}
-                      onToggle={() => {
-                        if (isReadOnly()) return;
-                        onToggle?.(props.resource.id);
-                      }}
-                      titleEnabled={`${titlePrefix} alerts enabled. Click to disable for this resource.`}
-                      titleDisabled={`${titlePrefix} alerts disabled. Click to enable for this resource.`}
-                      ariaLabel={`${titlePrefix} alerts for ${resourceLabel()}`}
+                    <AlertResourcePostureControl
+                      metric={metric}
+                      enabled={props.resource[metric]?.enabled ?? true}
+                      resourceDisabled={Boolean(props.resource.disabled)}
+                      readOnly={isReadOnly()}
+                      resourceLabel={resourceLabel()}
+                      onToggle={() => onToggle?.(props.resource.id)}
                     />
                   </div>
                 </Show>
@@ -483,6 +480,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
             readOnly={isReadOnly()}
             globalDisableFlag={props.globalDisableFlag?.() ?? false}
             globalDisableOfflineFlag={props.globalDisableOfflineFlag?.() ?? false}
+            hardGlobalDisableOffline={props.hardGlobalDisableOfflineFlag?.() ?? false}
             globalOfflineSeverity={props.globalOfflineSeverity}
             onSetOfflineState={props.onSetOfflineState}
             onToggleNodeConnectivity={props.onToggleNodeConnectivity}

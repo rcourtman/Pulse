@@ -126,6 +126,7 @@ export function AlertResourceTableDesktop(props: AlertResourceTableDesktopProps)
       onConfigureResourceIntent={props.table.onConfigureResourceIntent}
       globalDisableFlag={props.table.globalDisableFlag}
       globalDisableOfflineFlag={props.table.globalDisableOfflineFlag}
+      hardGlobalDisableOfflineFlag={props.table.hardGlobalDisableOfflineFlag}
       editingNote={props.table.editingNote}
       setEditingNote={props.table.setEditingNote}
       activeMetricInput={props.activeMetricInput}

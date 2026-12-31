@@ -12,12 +12,12 @@ import { Card } from '@/components/shared/Card';
 import { FormTextarea } from '@/components/shared/FormTextarea';
 import { HelpIcon } from '@/components/shared/HelpIcon';
 import { TogglePrimitive } from '@/components/shared/Toggle';
-import { StatusBadge } from '@/components/shared/StatusBadge';
 import { AlertResourceMetricEditor } from './AlertResourceMetricEditor';
 import {
   AlertResourceDelayInput,
   AlertResourceGlobalOfflineControl,
   AlertResourceMetricValue,
+  AlertResourcePostureControl,
   AlertResourceRowOfflineControl,
 } from './AlertResourceTableControls';
 import { AlertResourceGroupHeader } from './AlertResourceGroupHeader';
@@ -612,23 +612,19 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                             ? props.table.onToggleBackup
                             : props.table.onToggleSnapshot;
                         if (!onToggle) return null;
-                        const titlePrefix = metric === 'backup' ? 'Backup' : 'Snapshot';
 
                         return (
                           <div class="flex justify-between items-center p-1.5 bg-surface-alt rounded-sm">
                             <span class="text-[10px] uppercase font-bold tracking-wider">
                               {column}
                             </span>
-                            <StatusBadge
-                              isEnabled={resource[metric]?.enabled ?? true}
-                              disabled={isReadOnly()}
-                              onToggle={() => {
-                                if (isReadOnly()) return;
-                                onToggle(resource.id);
-                              }}
-                              titleEnabled={`${titlePrefix} alerts enabled. Click to disable for this resource.`}
-                              titleDisabled={`${titlePrefix} alerts disabled. Click to enable for this resource.`}
-                              ariaLabel={`${titlePrefix} alerts for ${getAlertResourceLabel(resource)}`}
+                            <AlertResourcePostureControl
+                              metric={metric}
+                              enabled={resource[metric]?.enabled ?? true}
+                              resourceDisabled={Boolean(resource.disabled)}
+                              readOnly={isReadOnly()}
+                              resourceLabel={getAlertResourceLabel(resource)}
+                              onToggle={() => onToggle(resource.id)}
                             />
                           </div>
                         );
@@ -712,6 +708,9 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                         readOnly={isReadOnly()}
                         globalDisableFlag={props.table.globalDisableFlag?.() ?? false}
                         globalDisableOfflineFlag={props.table.globalDisableOfflineFlag?.() ?? false}
+                        hardGlobalDisableOffline={
+                          props.table.hardGlobalDisableOfflineFlag?.() ?? false
+                        }
                         globalOfflineSeverity={props.table.globalOfflineSeverity}
                         onSetOfflineState={props.table.onSetOfflineState}
                         onToggleNodeConnectivity={props.table.onToggleNodeConnectivity}
