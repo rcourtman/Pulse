@@ -1,13 +1,13 @@
 package alerts
 
 import (
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -87,11 +87,11 @@ func TestDisableAllDockerHostsClearsContainerServiceAndUnifiedAlerts(t *testing.
 
 		// Also open a unified provider incident on the Docker container.
 		containerResource := unifiedresources.Resource{
-			ID:           containerResID,
-			Type:         unifiedresources.ResourceTypeAppContainer,
-			Name:         "web",
-			PlatformType: unifiedresources.SourceDocker,
-			Docker: &unifiedresources.DockerMeta{
+			ID:      containerResID,
+			Type:    unifiedresources.ResourceTypeAppContainer,
+			Name:    "web",
+			Sources: []unifiedresources.DataSource{unifiedresources.SourceDocker},
+			Docker: &unifiedresources.DockerData{
 				HostSourceID: hostID,
 				ContainerID:  "cid-1",
 			},
@@ -99,9 +99,8 @@ func TestDisableAllDockerHostsClearsContainerServiceAndUnifiedAlerts(t *testing.
 				{
 					Provider: "docker",
 					Code:     "container_issue",
-					Title:    "Container issue",
-					Message:  "Container reported a provider issue",
-					Severity: unifiedresources.RiskWarning,
+					Summary:  "Container reported a provider issue",
+					Severity: storagehealth.RiskWarning,
 					NativeID: "docker-native-1",
 				},
 			},
@@ -320,7 +319,7 @@ func TestCanonicalMetricSuppressionUsesPolicyNow(t *testing.T) {
 		t.Parallel()
 		m, clock := newMetricStatusTestManager(t)
 		base := time.Now().Add(48 * time.Hour).UTC()
-		clock.set(base)
+		clock.now = base
 
 		cfg := m.GetConfig()
 		cfg.Enabled = true
@@ -353,7 +352,7 @@ func TestCanonicalMetricSuppressionUsesPolicyNow(t *testing.T) {
 		t.Parallel()
 		m, clock := newMetricStatusTestManager(t)
 		base := time.Now().Add(48 * time.Hour).UTC()
-		clock.set(base)
+		clock.now = base
 
 		cfg := m.GetConfig()
 		cfg.Enabled = true
@@ -397,15 +396,15 @@ func TestUnsnoozeNeverNotifiedAlertDispatchesViaSendHeldNotifications(t *testing
 
 	m, clock := newMetricStatusTestManager(t)
 	base := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
-	clock.set(base)
+	clock.now = base
 
 	cfg := m.GetConfig()
 	cfg.Enabled = true
 	cfg.ActivationState = ActivationActive
 	m.UpdateConfig(cfg)
 
-	var sent atomic.Int32
-	m.SetAlertCallback(func(*Alert) { sent.Add(1) })
+	delivered := make(chan string, 4)
+	m.SetAlertCallback(func(a *Alert) { delivered <- a.ID })
 
 	unacked := &Alert{
 		ID:           "snooze-never-notified",
@@ -441,10 +440,19 @@ func TestUnsnoozeNeverNotifiedAlertDispatchesViaSendHeldNotifications(t *testing
 	// Expire snoozes via checkEscalations: unacknowledged alert must dispatch once, acknowledged stays silent.
 	clock.advance(11 * time.Minute)
 	m.checkEscalations()
-	m.waitForCallbacks()
 
-	if got := sent.Load(); got != 1 {
-		t.Fatalf("dispatched callbacks = %d, want 1", got)
+	select {
+	case gotID := <-delivered:
+		if gotID != unacked.ID {
+			t.Fatalf("delivered alert ID = %q, want %q", gotID, unacked.ID)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for unsnoozed alert callback")
+	}
+	select {
+	case extraID := <-delivered:
+		t.Fatalf("unexpected second alert callback for %q", extraID)
+	case <-time.After(50 * time.Millisecond):
 	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
