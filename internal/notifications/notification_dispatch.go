@@ -716,11 +716,48 @@ func (n *NotificationManager) dispatchResolvedAlerts(alertList []*alerts.Alert) 
 		}
 		waiting.Go(func() {
 			queue.waitForFirings(job)
-			n.enqueueNotificationJobs(queue, n.filterResolvedJobsByDeliveryReceipt([]notificationDeliveryJob{job}))
+			n.enqueueRecoveries(queue, []notificationDeliveryJob{job})
 		})
 	}
-	n.enqueueNotificationJobs(queue, n.filterResolvedJobsByDeliveryReceipt(ready))
+	n.enqueueRecoveries(queue, ready)
 	waiting.Wait()
+}
+
+// A second clear must see either the new delivery or its settled receipt.
+// Hold this lock only through admission, never while waiting for a receiver.
+func (n *NotificationManager) enqueueRecoveries(queue *NotificationQueue, jobs []notificationDeliveryJob) {
+	if len(jobs) == 0 {
+		return
+	}
+	// Consult the alert owner outside notification locks.
+	schedule := queue.quietHoursSnapshot()
+	defer queue.recheckIfScheduleChanged(schedule.revision)
+	queue.recoveryAdmissionMu.Lock()
+	defer queue.recoveryAdmissionMu.Unlock()
+
+	// Read ownership before the receipts. The original receipt is still
+	// valid while its recovery is sending, including after an upgrade.
+	recovering, err := queue.recoveriesInProgress(jobs)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to check for pending recoveries")
+	}
+	eligible := n.filterResolvedJobsByDeliveryReceipt(jobs)
+	ready := eligible[:0]
+	for _, job := range eligible {
+		key := notificationDeliveryDestinationKey(job)
+		job.Alerts = slices.DeleteFunc(job.Alerts, func(a *alerts.Alert) bool {
+			pin := notificationReceiptPin{a.ID, a.StartTime.UnixNano(), key, job.ReceiptEpoch}
+			if recovering[pin] {
+				return true
+			}
+			recovering[pin] = true
+			return false
+		})
+		if len(job.Alerts) > 0 {
+			ready = append(ready, job)
+		}
+	}
+	n.enqueueWithSchedule(queue, ready, schedule)
 }
 
 // CancelAlert removes pending notifications for a resolved alert. It reports
@@ -1117,15 +1154,18 @@ func (n *NotificationManager) enqueueNotificationJobs(queue *NotificationQueue, 
 	if queue == nil {
 		return false
 	}
+	schedule := queue.quietHoursSnapshot()
+	defer queue.recheckIfScheduleChanged(schedule.revision)
+	return n.enqueueWithSchedule(queue, jobs, schedule)
+}
 
+func (n *NotificationManager) enqueueWithSchedule(queue *NotificationQueue, jobs []notificationDeliveryJob, schedule quietHoursSnapshot) bool {
 	n.mu.RLock()
 	groupWindow := n.groupWindow
 	if !n.groupingEnabled {
 		groupWindow = 0
 	}
 	n.mu.RUnlock()
-	schedule := queue.quietHoursSnapshot()
-	defer queue.recheckIfScheduleChanged(schedule.revision)
 	anyFailed := false
 	for _, job := range jobs {
 		if !job.ReceiptEpochBound {
@@ -1227,8 +1267,22 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 	queue := n.queue
 	lookup := n.occurrenceLifecycle
 	n.mu.RUnlock()
+	// Register a direct recovery before releasing admission to the next
+	// clear. Starting the goroutine first would leave the receipt unowned.
+	var recovery *deliveryFlight
+	if queue != nil && job.Event == eventResolved {
+		recovery = queue.beginDirectDelivery(job)
+	}
 	spawnAsync(func() {
 		defer n.lifecycle.release()
+		if queue != nil {
+			// A failed enqueue may have no other destination to signal the
+			// storage change. Release the flight before monitoring reads it.
+			defer queue.notifyDeliveryHealthChanged()
+		}
+		if recovery != nil {
+			defer queue.finishDelivery(recovery)
+		}
 		// Check eligibility before starting the delivery. Drop only retired
 		// members of a mixed group, including on direct delivery fallback.
 		job.Alerts = slices.DeleteFunc(slices.Clone(job.Alerts), func(a *alerts.Alert) bool {
@@ -1238,21 +1292,13 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 		if len(job.Alerts) == 0 {
 			return
 		}
-		if queue != nil {
-			// This direct send replaced a failed enqueue. There may be no
-			// other destination to signal the change in storage health.
-			// Release the flight before monitoring reads the queue.
-			defer queue.notifyDeliveryHealthChanged()
-			if job.Event == eventAlert {
-				prepared, release, ok := n.prepareDirectFiringJob(queue, job)
-				if !ok {
-					return
-				}
-				job = prepared
-				defer release()
-			} else {
-				defer queue.finishDelivery(queue.beginDirectDelivery(job))
+		if queue != nil && job.Event == eventAlert {
+			prepared, release, ok := n.prepareDirectFiringJob(queue, job)
+			if !ok {
+				return
 			}
+			job = prepared
+			defer release()
 		}
 		deliveryAllowed := func() bool {
 			return n.IsEnabled() && (job.Event != eventResolved || !n.recoveryDeliveryDisabled())

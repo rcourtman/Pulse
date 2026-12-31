@@ -566,11 +566,20 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 	}
 	nq.mu.Lock()
 	defer nq.mu.Unlock()
+	destination := flightDestination(notif.Type, notif.Config)
 	reason := "The same alert fired again before this recovery was sent"
 	kept := make([]*alerts.Alert, 0, len(notif.Alerts))
 	for _, alert := range notif.Alerts {
 		if alert != nil && !alert.StartTime.IsZero() {
-			repeated, err := nq.laterRecoveryWaitsLocked(notif, alert)
+			accepted, err := nq.recoveryAcceptedLocked(alert, destination, *notif.ReceiptEpoch)
+			if err != nil {
+				return false, fmt.Errorf("check accepted recovery: %w", err)
+			}
+			if accepted {
+				reason = "The destination already accepted this recovery"
+				continue
+			}
+			repeated, err := nq.laterRecoveryWaitsLocked(notif, alert, destination)
 			if err != nil {
 				return false, fmt.Errorf("read later recoveries: %w", err)
 			}
@@ -611,23 +620,55 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 	return true, nil
 }
 
+// Two clears can pass the receipt check before either begins delivery.
+// Trust only an accepted event for this occurrence and destination. A later
+// firing opens it again, including a direct delivery with no audit row.
+// Both forms of delivery use the same durable success order.
+func (nq *NotificationQueue) recoveryAcceptedLocked(alert *alerts.Alert, destination, epoch string) (bool, error) {
+	var event string
+	var consumed bool
+	err := nq.db.QueryRow(`SELECT f.event, f.consumed FROM notification_delivery_facts f
+ WHERE f.destination_key = ? AND f.delivery_epoch = ? AND f.alert_id = ? AND f.alert_start_nanos = ?
+ AND NOT EXISTS (SELECT 1 FROM notification_delivery_receipts r
+   WHERE r.destination_key = f.destination_key AND r.delivery_epoch = f.delivery_epoch
+     AND r.alert_id = f.alert_id AND r.alert_start_nanos = f.alert_start_nanos
+     AND r.success_order > f.audit_id)
+ ORDER BY f.audit_id DESC LIMIT 1`, destination, epoch, alert.ID, alert.StartTime.UnixNano()).Scan(&event, &consumed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return event == string(eventResolved) || consumed, err
+}
+
 // laterRecoveryWaitsLocked reports whether a later message for the same
 // destination will also say that this occurrence is resolved.
-func (nq *NotificationQueue) laterRecoveryWaitsLocked(notif *QueuedNotification, alert *alerts.Alert) (bool, error) {
-	rows, err := nq.db.Query(`SELECT alerts FROM notification_queue
-  WHERE type = ? AND config = ? AND receipt_epoch = ? AND status = 'pending'
-    AND rowid > (SELECT rowid FROM notification_queue WHERE id = ?)`, notif.Type, string(notif.Config), *notif.ReceiptEpoch, notif.ID)
+func (nq *NotificationQueue) laterRecoveryWaitsLocked(notif *QueuedNotification, alert *alerts.Alert, destination string) (bool, error) {
+	// Use the same encoding as enqueue to skip unrelated groups before
+	// decoding. The exact occurrence and receiver checks below decide.
+	id, err := json.Marshal(alert.ID)
+	if err != nil {
+		return false, err
+	}
+	rows, err := nq.db.Query(`SELECT alerts, config FROM notification_queue
+  WHERE type = ? AND receipt_epoch = ? AND status = 'pending'
+    AND rowid > (SELECT rowid FROM notification_queue WHERE id = ?)
+    AND instr(alerts, ?) > 0`, notif.Type, *notif.ReceiptEpoch, notif.ID, string(id))
 	if err != nil {
 		return false, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
+		var raw, config []byte
+		if err := rows.Scan(&raw, &config); err != nil {
 			return false, err
 		}
+		// Current and retained settings can encode defaults differently.
+		// Compare the same destination the receipt belongs to.
+		if flightDestination(notif.Type, config) != destination {
+			continue
+		}
 		var batch []*alerts.Alert
-		if json.Unmarshal([]byte(raw), &batch) != nil {
+		if json.Unmarshal(raw, &batch) != nil {
 			continue
 		}
 		for _, later := range batch {

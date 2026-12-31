@@ -492,6 +492,26 @@ keeps its message. `SendResolvedAlert` waits only for the destination that is
 still being sent the firing, because the receipt that decides whether a recovery
 is owed does not exist earlier.
 
+Check for a recovery already queued or sending before admitting another
+clear for the same destination generation, alert ID and start time. A
+scheduled retry owns the next attempt. Reserve direct sends before
+returning from admission. Never hold admission open over a network call.
+
+On restart, a waiting group may overlap an earlier accepted recovery.
+Check the latest successful event for each member. Keep a newer firing,
+even one sent directly, and keep other occurrences in the group.
+See `TestRecoveryRepeatedWhileWaitingForReply` and
+`TestRecoveryAcceptedBeforeAnotherGroupIsClaimed`. Keep receipt eligibility
+separate from admission. Verify upgraded addresses and mixed groups with
+`TestEmailReceiptUpgradesWithoutChangingEarlierDelivery` and
+`TestRepeatedRecoveryInTheSameBatchKeepsItsNeighbors`.
+
+When two resolutions are already waiting, prefer the one admitted later.
+Use the delivery destination and generation for both checks. The stored
+settings can omit a default such as the minimum severity, and the wall
+clock can move backwards. See `TestPendingRecoveryKeepsNewestResolutionAcrossDefaults`
+and `TestNotificationReopenCannotCancelANewerResolution`.
+
 Proof: `internal/notifications/delivery_flights_test.go` and
 `TestCancelByAlertIdentifiersDoesNotWaitForInFlightDelivery`.
 
