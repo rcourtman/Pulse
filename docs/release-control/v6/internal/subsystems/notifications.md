@@ -430,9 +430,11 @@ still report their parsed bounded duration. Reaching the read cap does not
 claim the body exceeded it.
 
 HTTP status still owns rejection classification and retry decisions, Retry-After
-and actual attempt/final-status accounting survive, and incomplete 2xx replies
-remain failures. Body-read errors retain their original cause for errors.Is/As
-and classification, without formatting its possibly private prose. Requests,
+and actual attempt/final-status accounting survive. Incomplete 2xx replies
+remain failures unless the configured service has confirmed the post as
+described under interrupted HTTP response bodies. A failed read retains
+its cause for errors.Is/As and classification without exposing private
+prose. Requests,
 credentials, payload/occurrence identity, TLS/SSRF, destination scope, queue
 policy/persistence and existing operator retry authority are unchanged. Existing
 historical diagnostics are not rewritten or claimed to be scrubbed.
@@ -622,8 +624,9 @@ The ntfy plain-text recovery path, like the shared firing sender, retains the
 HTTP rejection class when reading the diagnostic response body fails. It
 preserves the wrapped read error, existing retry budgets and bounded body read;
 401/403/422 remain permanent failures, while transient HTTP verdicts remain
-retryable. Incomplete 2xx responses retain the existing failure behaviour.
-Historical audit rows are not rewritten and operator retry stays explicit.
+retryable. An interrupted HTTP 200 needs a complete ntfy message receipt
+to count as a send. Historical audit rows are not rewritten and operator
+retry stays explicit.
 
 ntfy recovery checks its rendered URL, not the saved template, with the shared
 webhook URL validation, then builds the request through the same validated
@@ -1006,8 +1009,11 @@ Keep the receiver's copy count independent of the queue's success count.
 `close-before-accept` needs a retry to arrive. In `lost-ack` the receiver
 acted before the same disconnect. An incomplete reply or a process exit
 before durable acknowledgement can also leave the first copy invisible
-to Pulse. The full run reports a failure for every extra copy, including
-these cases. An audit entry alone cannot prove exactly-once delivery.
+to Pulse. In `truncated`, require one request and one first-attempt
+success for each of the five services that returned a complete receipt.
+Only the three unconfirmed posts should appear under Failures & retries.
+The full run reports a failure for every extra copy, including those
+three. An audit entry alone cannot prove exactly-once delivery.
 In `kill` and `kill-accepted`, confirm the successful retry still shows
 two attempts in Recent delivery activity. Filter to a single destination
 and reload. The control and recovery must show no retry count. Compare
@@ -2286,13 +2292,26 @@ When response headers establish a non-2xx status, a subsequent body
 read failure retains that HTTP status in the error and its authoritative
 notification failure class. Terminal rejections must not become connectivity
 retries merely because the diagnostic body is truncated. Response headers,
-including Retry-After, and the underlying read error remain available; partial
-body text is not added to the error. A 2xx response whose bounded body read
-fails remains a failure, not proof of recipient receipt. HTTP Apprise firing,
-recovery and Test must not suppress that error or mark the queued attempt sent.
-Only a successful bounded response verdict can create or consume a delivery
-receipt. Reaching the cap retains the reader's existing limit semantics. The
-response-byte cap, payloads, TLS/SSRF policy and retry budgets remain.
+including Retry-After, and the read error remain available without the
+body text. A failed 2xx body read normally leaves delivery unconfirmed.
+HTTP Apprise firing, recovery and Test must retain that failure.
+
+An HTTP 200 can contain a complete application receipt even when the
+connection ends before Content-Length. Accept only an unexpected EOF
+on an uncompressed response when all bytes read fit in the 4 KiB verdict
+buffer. Require the configured service's success reply. Slack returns
+`ok`. Pushover returns status 1. Telegram requires `ok` and a positive
+message ID in the result. ntfy returns a message event and ID. Gotify
+returns a positive ID. Reject partial or conflicting JSON and error
+fields. Keep the incomplete read flag and byte count without retaining
+the reply. A confirmed post is not proof that the user saw it.
+
+`TestWebhookRetryKeepsCompleteServiceReceipt` checks actual HTTP calls
+and history. `TestWebhookShortResponseNeedsACompleteServiceReceipt`
+and `TestWebhookReceiptKeepsStatusAndReadMetadata` cover invalid bodies,
+rejections, retries, confidentiality and the read limit. Reaching the
+response cap retains the existing limit semantics. The payload, TLS
+policy, network restrictions and retry budgets remain unchanged.
 
 Transport-only `TestWebhookTruncatedResponseClassification` covers 200, 401,
 403, 422, 429 and 503 with interrupted bodies. `TestWebhookRetryTruncatedResponse`

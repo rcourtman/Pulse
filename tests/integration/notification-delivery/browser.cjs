@@ -648,7 +648,15 @@ function checkReadback(stage, rows, steps, label, scenario) {
   }
   if (['truncated', 'close-before-accept', 'lost-ack'].includes(scenario)) {
     const http = rows.filter((row) => !row.includes('\nEmail\n'));
-    assert.equal(http.length, 8);
+    if (scenario === 'truncated') {
+      assert.deepEqual(
+        http.map((row) => row.split('\n')[1]).sort(),
+        ['Apprise', 'Local discord', 'Local generic'],
+        'only destinations without a complete receipt need attention',
+      );
+    } else {
+      assert.equal(http.length, 8);
+    }
     for (const row of http) assert.match(row, /No complete reply/);
   }
   const shown = new Set();

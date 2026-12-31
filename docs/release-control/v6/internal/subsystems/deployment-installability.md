@@ -96,6 +96,15 @@ age-based executable cache. The fake-compiler development case in
 unreachable-host refusal before service or deployment effects, checking ARMv6
 target and release stamp coherence. This is source recipe evidence only.
 
+### Webhook receipt decoding in server builds
+
+The server imports `sigs.k8s.io/json` directly to reject duplicate fields
+in webhook confirmations. Keep the existing module version and checksums.
+A build with `-mod=readonly` must resolve the decoder without relying on a
+transitive dependency of the Kubernetes client. The notification test
+`TestWebhookShortResponseNeedsACompleteServiceReceipt` checks that a
+conflicting reply cannot stop a retry.
+
 ### Bounded public Go patch graph (3 November 2026)
 
 The managed public graph advances go-jose to 4.1.7, Prometheus common to

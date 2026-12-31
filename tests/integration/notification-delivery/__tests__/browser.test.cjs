@@ -155,16 +155,17 @@ test('a lost mail reply leaves the first attempt unconfirmed even after success'
   }
 });
 
-test('a partial HTTP reply needs a check for the message before retrying', () => {
+test('a partial HTTP reply needs a check only when the receipt is missing', () => {
   const advice = 'Check for the message before retrying.';
-  const check = (cause, text) => {
-    const rows = Array.from({ length: 8 }, (_, i) =>
-      ['Retrying', 'Local receiver' + i, cause, i === 0 ? text : '', 'Open settings'].join('\n'),
+  const check = (cause, text, third = 'Local discord') => {
+    const rows = ['Local generic', 'Apprise', third].map((name, i) =>
+      ['Retrying', name, cause, i === 0 ? text : '', 'Open settings'].join('\n'),
     );
     const steps = rows.map((_, i) => ({ text, insideDetails: i > 0 }));
     checkReadback('problems', rows, steps, 'unconfirmed', 'truncated');
   };
   check('No complete reply', advice);
+  assert.throws(() => check('No complete reply', advice, 'Local ntfy'), /without a complete receipt/);
   assert.throws(() => check('Connection refused', advice));
   assert.throws(() => check('No complete reply', login), /advice does not address the cause/);
 });

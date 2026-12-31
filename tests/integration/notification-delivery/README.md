@@ -102,6 +102,12 @@ The `all` run includes them, finishes the remaining cases and exits with
 status 1 if any case failed. Compare `close-before-accept` to see what a
 retry protects when the receiver did nothing before disconnecting.
 
+In `truncated`, the HTTP connection ends before the advertised length.
+Pushover, Telegram, ntfy, Gotify and Slack have already sent a complete
+success reply. Require one request and no failure in Recent delivery
+activity for each. Discord, the generic webhook and Apprise have not
+returned a recognisable receipt. Count their copies too.
+
 In both disconnect tests and both abrupt restarts, compare the two
 `messageId` values for the original email. The retry must keep the first
 ID, even if the receiver did nothing. A new alert and a recovery need

@@ -359,14 +359,28 @@ def uncertain(p, mode="lost-ack"):
     p.snapshot("before-retry")
     p.report("still-works")
     observed(p, "still-works", timeout=12)
-    p.browser("unconfirmed")
+    p.browser("unconfirmed", detail=mode == "incomplete")
     observed(p, "reply-lost")
     quiet(p)
     p.snapshot("unconfirmed")
-    p.browser("uncertain")
+    p.browser("uncertain", detail=mode == "incomplete")
     exact(p, "still-works")
     require(confirmed(p, "reply-lost"), "missing recorded send after a lost reply")
-    if mode != "incomplete":
+    if mode == "incomplete":
+        # The HTTP body ended early but these services returned a complete receipt.
+        entries = p.audit()
+        for c in ("ntfy", "gotify", "pushover", "telegram", "slack"):
+            require(p.lab.count(c, "reply-lost", False) == 1, f"{c} retried a confirmed post")
+            sends = [
+                e
+                for e in entries
+                if channel(e) == c and "agent:reply-lost::metric-threshold:cpu" in e["alertIds"]
+            ]
+            require(
+                len(sends) == 1 and sends[0]["success"] and sends[0]["attempts"] == 1,
+                f"{c} missed a complete receipt",
+            )
+    else:
         check_email_retry(p.lab.records, "reply-lost", "still-works")
     exact(p, "reply-lost")
 
