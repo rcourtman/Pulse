@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "1f3301270ed5612e0cdba5ae7b76f8198b1ccae8",
+  "verified_at": "2026-12-31T01:02:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolChecksPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolChecksPanel.tsx": "fc2a893c17584bbaa68dc06fb1986db462e55c52fefaeefa9fd86ee8a6497211"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/activity",
+    "/patrol/protection",
+    "/standalone/machines?q=Ember",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "First and return visits with and without Summary, for operators and read-only viewers. Everyday checks with AI off, setup and watch-only views.",
+    "Healthy and mixed rounds with zero, one or multiple routine categories. Notes, missing coverage, failed backups, restart, accepted issues and urgent findings stay separate.",
+    "Pending and failed reads, last-known results, recovery, access denied, missing endpoint, disabled checks, first round and empty inventory.",
+    "Light desktop and tablet, dark touch phone and reflow from 320 to 1366 px with text up to 200%."
+  ],
+  "interactions": [
+    "Compared first actions before and after grouping. Opened and closed routine results with pointer, touch, Enter and Space. Checked names, numbers, tab order, focus and the controlled table in accessibility snapshots.",
+    "Expanded exceptions, showed more and fewer affected names, followed Ember to machine history and returned. Inspected accepted issues and approval links without making changes.",
+    "Refreshed with open details and tracked focus through a timed finding, resolution, unavailable reads and recovery. Verified no grouping on a stale round or a failed findings read.",
+    "Opened Help and dismissed it with Escape, outside click and Close. Followed Summary and instruction links, moved between tabs by keyboard and inspected Activity."
+  ]
+}
