@@ -12569,7 +12569,16 @@ name from visible content, and stack their buttons below the text under `sm`.
 
 ### Email destination inline validation and saved-password re-entry controls (20 December 2026)
 
-`frontend-modern/src/components/Alerts/EmailProviderSelect.tsx` and the alerts destination hooks (`helpers.ts`, `types.ts`, `useAlertDestinationsState.ts`, `useAlertDestinationsTabState.ts`, `useAlertsConfigurationState.ts`) reuse existing `FormSelect`, `FormTextarea`, `TagInput`, and form control primitives while presenting inline red `role="alert"` validation beneath `SMTP server`, `SMTP port`, `From address`, `Password / API key`, and `Recipients (one per line)` with `aria-invalid`, `aria-describedby`, and `min-h-11 sm:min-h-0` quick-fix buttons, plus explicit saved vs unset password placeholders. Shared primitives are unchanged; verified by `EmailProviderSelect.test.tsx`, `alertEmailPresentation.test.ts`, `SharedPrimitives.guardrails.test.ts`, and desktop/mobile browser captures on `/alerts/notifications`.
+`frontend-modern/src/components/Alerts/EmailProviderSelect.tsx` and the
+destination hooks reuse `FormSelect`, `FormTextarea`, `TagInput` and form
+controls. Keep `role="alert"`, `aria-invalid`, `aria-describedby` and
+`min-h-11 sm:min-h-0` quick fixes on the server, port, sender, password
+and recipients. Describe an empty password or API key once. Remove the
+saved value hint when it no longer applies. In `NotificationSetupDialog`,
+focus the reason on each blocked test, skip, read, save or activation.
+The form scrolls independently of the action buttons. Keep the Apprise
+certificate warning after its checkbox and describe the checkbox with
+it. Reveal both using the scroll padding reserved by the Save bar.
 
 ### Alert delivery activity destination triage and 44px phone filter touch targets (20 December 2026)
 

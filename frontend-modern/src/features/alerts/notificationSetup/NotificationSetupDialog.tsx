@@ -45,7 +45,7 @@ const LINK_CLASS = 'font-medium text-blue-700 hover:underline dark:text-blue-300
 const CHOICE_CLASS =
   'flex min-h-11 items-center rounded-md border border-border bg-surface px-3 py-2.5 text-left text-sm font-medium text-base-content hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500';
 const UNCONFIRMED =
-  'Pulse could not confirm that this was saved. Check the Notifications tab before trying again, so that you don’t add it twice.';
+  'Pulse could not confirm the save. Check Notifications to avoid adding it twice.';
 
 /** Picks where alerts go, proves it with a test, then turns them on. Nothing is saved before that. */
 export function NotificationSetupDialog(props: { openAlerts: number; onClose: () => void }) {
@@ -64,6 +64,7 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
   let pendingTest: ReturnType<typeof beginAlertDestinationTest> | undefined;
   const [problem, setProblem] = createSignal<string>();
   let heading: HTMLHeadingElement | undefined;
+  let problemMessage: HTMLParagraphElement | undefined;
 
   const org = getOrgID() || 'default';
   const requestOptions = { expectedOrgID: org, retry: false } as const;
@@ -120,6 +121,12 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
     goTo('connect');
   };
 
+  const showProblem = (message: string) => {
+    setProblem(message);
+    // The form scrolls separately from its buttons. Reveal the error on every attempt.
+    queueMicrotask(() => problemMessage?.focus());
+  };
+
   const chooseEmail = async () => {
     if (busy()) return;
     if (place() === 'email' && email()) return goTo('connect');
@@ -140,7 +147,7 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
       setTestResult(undefined);
       goTo('connect');
     } catch {
-      if (current()) setProblem('Pulse could not load the email settings. Try again.');
+      if (current()) showProblem('Pulse could not load the email settings. Try again.');
     } finally {
       if (current()) setBusy(false);
     }
@@ -151,6 +158,12 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
     if (chosen) return webhookSetupIssue(chosen, values());
     const config = email();
     return config ? getAlertEmailBlockingIssue(config) : null;
+  };
+  const validateConnection = () => {
+    const blocked = issue();
+    if (!blocked) return true;
+    showProblem(blocked);
+    return false;
   };
   const emailUsesManualServer = () =>
     !providers().find((item) => item.name === email()?.provider)?.smtpHost;
@@ -163,8 +176,7 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
 
   const sendTest = async () => {
     if (busy()) return;
-    const blocked = issue();
-    if (blocked) return setProblem(blocked);
+    if (!validateConnection()) return;
     setBusy(true);
     setProblem(undefined);
     setTestResult(undefined);
@@ -199,8 +211,7 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
   };
 
   const continueToTurnOn = () => {
-    const blocked = issue();
-    if (blocked) return setProblem(blocked);
+    if (!validateConnection()) return;
     goTo('turn-on');
   };
 
@@ -233,7 +244,7 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
       }
       if (!activation.notificationDeliveryEnabled() && !(await activation.activate())) {
         if (current()) {
-          setProblem('That is saved, but Pulse could not turn alerts on. Try again.');
+          showProblem('That is saved, but Pulse could not turn alerts on. Try again.');
         }
         return;
       }
@@ -242,7 +253,7 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
       if (!current()) return;
       logger.error('Failed to save the alert destination');
       const reason = getAPIWriteRefusalReason(error);
-      setProblem(reason ? `Not saved. ${reason}` : UNCONFIRMED);
+      showProblem(reason ? `Not saved. ${reason}` : UNCONFIRMED);
     } finally {
       if (current()) setBusy(false);
     }
@@ -263,7 +274,12 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
 
   const Problem = () => (
     <Show when={problem()}>
-      <p role="alert" class="text-sm text-red-700 dark:text-red-300">
+      <p
+        ref={problemMessage}
+        role="alert"
+        tabindex="-1"
+        class="scroll-my-2 rounded-sm border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900 focus:outline-2 focus:outline-offset-2 focus:outline-red-600 dark:border-red-800 dark:bg-red-950/30 dark:text-red-100 dark:focus:outline-red-400"
+      >
         {problem()}
       </p>
     </Show>

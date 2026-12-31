@@ -15,12 +15,7 @@ export const ALERT_EMAIL_USERNAME_LABEL = 'Username';
 export const ALERT_EMAIL_USERNAME_PLACEHOLDER = 'username@example.com';
 export const ALERT_EMAIL_SENDGRID_USERNAME_PLACEHOLDER = 'apikey';
 export const ALERT_EMAIL_PASSWORD_LABEL = 'Password / API key';
-export const ALERT_EMAIL_PASSWORD_PLACEHOLDER = 'Enter password or API key';
-export const ALERT_EMAIL_PASSWORD_SAVED_PLACEHOLDER = 'Leave blank to keep saved password';
-export const ALERT_EMAIL_PASSWORD_HELP =
-  'Leave blank to keep a saved password for the same SMTP server and port. Changing the server, port, or turning off encryption requires entering it again.';
-export const ALERT_EMAIL_PASSWORD_REENTRY_ERROR =
-  'Changing the SMTP server, port, or turning off encryption requires entering the password again.';
+export const ALERT_EMAIL_PASSWORD_REENTRY_ERROR = 'SMTP server changed. Enter the password again.';
 export const ALERT_EMAIL_USERNAME_REQUIRED_ERROR =
   'Enter an SMTP username when using a password, or clear the password for an unauthenticated relay.';
 export const ALERT_EMAIL_PASSWORD_REQUIRED_ERROR =
@@ -475,13 +470,15 @@ function smtpTransportEncrypted(tls: boolean, startTLS: boolean, port: number): 
  * Mirrors backend EmailConfigKeepsSMTPServer in
  * internal/notifications/saved_credential_destination.go.
  */
-export function emailConfigKeepsSavedSmtpServer(config: AlertEmailSavedDestinationState): boolean {
+function savedEmailPasswordIssue(config: AlertEmailSavedDestinationState): string | null {
   const savedHost = (config.savedServer ?? '').trim();
   const requestedHost = config.server.trim();
-  if (!savedHost || savedHost.toLowerCase() !== requestedHost.toLowerCase()) return false;
+  if (!savedHost || savedHost.toLowerCase() !== requestedHost.toLowerCase()) {
+    return ALERT_EMAIL_PASSWORD_REENTRY_ERROR;
+  }
   const savedPort = effectiveSMTPPort(config.savedPort);
   const requestedPort = effectiveSMTPPort(config.port);
-  if (savedPort !== requestedPort) return false;
+  if (savedPort !== requestedPort) return 'SMTP port changed. Enter the password again.';
   const savedEncrypted = smtpTransportEncrypted(
     Boolean(config.savedTls),
     Boolean(config.savedStartTLS),
@@ -492,7 +489,13 @@ export function emailConfigKeepsSavedSmtpServer(config: AlertEmailSavedDestinati
     Boolean(config.startTLS),
     requestedPort,
   );
-  return !savedEncrypted || requestedEncrypted;
+  return savedEncrypted && !requestedEncrypted
+    ? 'Turn encryption back on to keep the saved password.'
+    : null;
+}
+
+export function emailConfigKeepsSavedSmtpServer(config: AlertEmailSavedDestinationState): boolean {
+  return savedEmailPasswordIssue(config) === null;
 }
 
 function hasEffectiveEmailPassword(config: AlertEmailSavedDestinationState): boolean {
@@ -535,10 +538,9 @@ export function getAlertEmailPasswordIssue(
     config.hasPassword &&
     !config.password &&
     config.server.trim() &&
-    (config.savedServer ?? '').trim() &&
-    !emailConfigKeepsSavedSmtpServer(config)
+    config.savedServer?.trim()
   ) {
-    return ALERT_EMAIL_PASSWORD_REENTRY_ERROR;
+    return savedEmailPasswordIssue(config);
   }
   if (!options.required || hasEffectiveEmailPassword(config)) return null;
 
@@ -550,8 +552,10 @@ export function getAlertEmailPasswordIssue(
   return trimmedUsername ? ALERT_EMAIL_PASSWORD_REQUIRED_ERROR : null;
 }
 
-export function getAlertEmailPasswordPlaceholder(hasPassword?: boolean): string {
-  return hasPassword ? ALERT_EMAIL_PASSWORD_SAVED_PLACEHOLDER : ALERT_EMAIL_PASSWORD_PLACEHOLDER;
+export function getAlertEmailPasswordHint(config: AlertEmailSavedDestinationState): string | null {
+  return !config.password && hasEffectiveEmailPassword(config)
+    ? 'Leave blank to keep the saved password.'
+    : null;
 }
 
 export function getAlertEmailBlockingIssue(

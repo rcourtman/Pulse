@@ -157,6 +157,32 @@ describe('NotificationSetupDialog', () => {
     expect(result.querySelectorAll('p')).toHaveLength(1);
   });
 
+  it('brings read and save errors into focus and keeps the draft', async () => {
+    activation.delivering = true;
+    api.getEmailConfig.mockRejectedValueOnce(new Error('Unavailable'));
+    api.getEmailProviders.mockResolvedValue([]);
+    api.createWebhook
+      .mockRejectedValueOnce(Object.assign(new Error('Check the topic.'), { status: 400 }))
+      .mockRejectedValueOnce(new Error('No response'));
+    open();
+    press('Email');
+    const read = await screen.findByText(/could not load the email settings/);
+    await waitFor(() => expect(read).toHaveFocus());
+    press('ntfy');
+    type('Topic', 'my-topic');
+    press('Skip the test');
+    press('Save');
+    const refused = await screen.findByText('Not saved. Check the topic.');
+    await waitFor(() => expect(refused).toHaveFocus());
+    press('Back');
+    expect(screen.getByLabelText('Topic')).toHaveValue('my-topic');
+    press('Skip the test');
+    press('Save');
+    const uncertain = await screen.findByText(/Check Notifications to avoid adding it twice/);
+    await waitFor(() => expect(uncertain).toHaveFocus());
+    expect(api.createWebhook).toHaveBeenCalledTimes(2);
+  });
+
   it('does not add the place twice when only turning on failed', async () => {
     activation.activate.mockResolvedValueOnce(false);
     open();
@@ -165,7 +191,8 @@ describe('NotificationSetupDialog', () => {
     type('Application token', 'abc');
     press('Skip the test');
     press('Turn alerts on');
-    await screen.findByText(/That is saved/);
+    const saved = await screen.findByText(/That is saved/);
+    await waitFor(() => expect(saved).toHaveFocus());
     press('Turn alerts on');
     await screen.findByText('Alerts are on');
     expect(api.createWebhook).toHaveBeenCalledTimes(1);
@@ -285,6 +312,43 @@ describe('NotificationSetupDialog', () => {
       'This mail server does not accept STARTTLS. Choose Another mail server above and set Security to TLS/SSL if the server offers it.',
     );
     expect(presetBanner).not.toHaveTextContent('Show advanced options');
+  });
+
+  it('keeps the saved password hint and the setup error mutually exclusive', async () => {
+    api.getEmailProviders.mockResolvedValue([]);
+    api.getEmailConfig.mockResolvedValue({
+      enabled: true,
+      provider: '',
+      server: 'smtp.example.com',
+      port: 587,
+      username: 'me',
+      hasPassword: true,
+      from: 'pulse@example.com',
+      to: ['ops@example.com'],
+      tls: false,
+      startTLS: true,
+    });
+    open();
+    press('Email');
+    const input = await screen.findByLabelText('Password / API key');
+    const hint = 'Leave blank to keep the saved password.';
+    expect(input).toHaveAccessibleDescription(hint);
+    type('SMTP port', '25');
+    expect(input).not.toHaveAttribute('aria-describedby');
+    expect(input).not.toHaveAttribute('placeholder');
+    expect(screen.queryByText(hint)).toBeNull();
+
+    for (const action of ['Send a test', 'Skip the test']) {
+      screen.getByRole('button', { name: action }).focus();
+      press(action);
+      const warning = await screen.findByRole('alert');
+      expect(warning).toHaveTextContent('SMTP port changed. Enter the password again.');
+      await waitFor(() => expect(warning).toHaveFocus());
+    }
+    expect(api.testNotification).not.toHaveBeenCalled();
+    type('SMTP port', '587');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(input).toHaveAccessibleDescription(hint);
   });
 
   it('invalidates an in-flight email test immediately when Send to is edited', async () => {

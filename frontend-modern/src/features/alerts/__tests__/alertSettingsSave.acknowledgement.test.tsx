@@ -505,8 +505,7 @@ describe('alert settings save acknowledgement', () => {
     await result.saveAlertConfiguration();
     expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
     expect(result.blockedThresholdValidationIssue()).toEqual({
-      message:
-        'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
+      message: 'Apprise server changed. Enter the API key again.',
       locationLabel: 'Notifications → Apprise',
       path: '/alerts/notifications#apprise-notifications',
     });

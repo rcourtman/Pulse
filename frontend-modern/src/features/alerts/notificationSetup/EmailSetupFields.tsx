@@ -15,7 +15,7 @@ import {
   ALERT_EMAIL_SMTP_SERVER_LABEL,
   ALERT_EMAIL_SMTP_SERVER_PLACEHOLDER,
   ALERT_EMAIL_USERNAME_LABEL,
-  getAlertEmailPasswordPlaceholder,
+  getAlertEmailPasswordHint,
   getAlertEmailUsernamePlaceholder,
   parseAlertEmailRecipients,
   resolveAlertEmailProviderChangeUsername,
@@ -60,6 +60,7 @@ export function EmailSetupFields(props: {
   };
   // Known providers bring their own server, so only the others have to type one.
   const needsServer = () => !provider()?.smtpHost;
+  const passwordHint = () => getAlertEmailPasswordHint(props.config);
 
   return (
     <>
@@ -156,10 +157,15 @@ export function EmailSetupFields(props: {
           type="password"
           autocomplete="new-password"
           class={controlClass()}
-          placeholder={getAlertEmailPasswordPlaceholder(props.config.hasPassword)}
+          aria-describedby={passwordHint() ? 'alert-setup-email-password-hint' : undefined}
           value={props.config.password}
           onInput={(event) => change({ password: event.currentTarget.value })}
         />
+        <Show when={passwordHint()}>
+          <p id="alert-setup-email-password-hint" class={formHelpText}>
+            {passwordHint()}
+          </p>
+        </Show>
       </div>
       <div class={formField}>
         <label for="alert-setup-email-from" class={labelClass()}>

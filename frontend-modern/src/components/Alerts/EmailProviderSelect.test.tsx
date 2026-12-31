@@ -1099,7 +1099,7 @@ describe('EmailProviderSelect', () => {
     expect(recipientsInput).toHaveAttribute('aria-invalid', 'false');
   });
 
-  it('describes saved password retention on the password input and offers retry when provider loading fails', async () => {
+  it('omits saved password help on a new relay and offers retry when provider loading fails', async () => {
     getEmailProvidersMock
       .mockRejectedValueOnce(new Error('timeout'))
       .mockResolvedValueOnce(mockProviders);
@@ -1109,11 +1109,9 @@ describe('EmailProviderSelect', () => {
     ));
 
     const passwordInput = screen.getByLabelText('Password / API key');
-    const describedBy = passwordInput.getAttribute('aria-describedby');
-    expect(describedBy).toBeTruthy();
-    expect(document.getElementById(describedBy!)?.textContent).toContain(
-      'Leave blank to keep a saved password for the same SMTP server and port.',
-    );
+    expect(passwordInput).not.toHaveAttribute('aria-describedby');
+    expect(passwordInput).not.toHaveAttribute('placeholder');
+    expect(screen.queryByText(/leave blank to keep/i)).toBeNull();
 
     await waitFor(() => {
       expect(
@@ -1185,19 +1183,25 @@ describe('EmailProviderSelect', () => {
     const serverInput = screen.getByLabelText('SMTP server');
     const testButton = screen.getByRole('button', { name: 'Send test email' });
 
-    expect(passwordInput).toHaveAttribute('placeholder', 'Leave blank to keep saved password');
+    const hint = 'Leave blank to keep the saved password.';
+    expect(passwordInput).toHaveAccessibleDescription(hint);
+    expect(passwordInput).not.toHaveAttribute('placeholder');
     expect(passwordInput).toHaveAttribute('aria-invalid', 'false');
     expect(testButton).not.toBeDisabled();
 
     fireEvent.input(serverInput, { target: { value: 'smtp.new-relay.example' } });
     expect(passwordInput).toHaveAttribute('aria-invalid', 'true');
+    expect(passwordInput).not.toHaveAttribute('placeholder');
+    expect(passwordInput).toHaveAccessibleDescription(screen.getByRole('alert').textContent!);
+    expect(screen.queryByText(hint)).toBeNull();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Changing the SMTP server, port, or turning off encryption requires entering the password again.',
+      'SMTP server changed. Enter the password again.',
     );
     expect(testButton).toBeDisabled();
 
     fireEvent.input(passwordInput, { target: { value: 'fresh-secret' } });
     expect(passwordInput).toHaveAttribute('aria-invalid', 'false');
+    expect(passwordInput).not.toHaveAttribute('aria-describedby');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(testButton).not.toBeDisabled();
   });

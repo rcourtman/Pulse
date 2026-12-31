@@ -7163,6 +7163,10 @@ the webhook and Apprise destination validation contracts:
   `savedStartTLS`): changing the SMTP server, port, or turning off encryption
   while a password is saved renders an inline `role="alert"` beneath
   `Password / API key` until the operator re-enters the password or reverts.
+  Email setup and Notifications share `getAlertEmailPasswordHint`. Only
+  offer to keep an empty field if Pulse can use that saved password.
+  Apply the same rule to a saved Apprise key. Keep the single correction
+  visible if the address, port or encryption change blocks a test.
   After a clean `PUT /api/notifications/email`, `useAlertDestinationsState`
   clears the plaintext draft password and advances the saved destination
   baseline.
