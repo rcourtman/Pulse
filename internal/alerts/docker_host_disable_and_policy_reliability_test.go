@@ -146,6 +146,9 @@ func TestDisableAllDockerHostsClearsContainerServiceAndUnifiedAlerts(t *testing.
 	t.Run("CheckDockerHost clears open container and service alerts and pending runs when DisableAllDockerHosts is set directly", func(t *testing.T) {
 		t.Parallel()
 		m := newTestManager(t)
+		cfg := m.GetConfig()
+		cfg.Enabled = true
+		m.UpdateConfig(cfg)
 		hostID := "dh-direct"
 		containerResID := DockerContainerResourceID(hostID, "cid-2", "worker")
 		serviceResID := DockerServiceResourceID(hostID, "svc-2", "jobs")
@@ -173,6 +176,13 @@ func TestDisableAllDockerHostsClearsContainerServiceAndUnifiedAlerts(t *testing.
 		serviceID := canonicalServiceGapStateID(serviceResID)
 		testRequireActiveAlert(t, m, healthID)
 		testRequireActiveAlert(t, m, serviceID)
+		m.mu.RLock()
+		_, hadPendingState := m.core.Incident(stoppedResID, canonicalDiscreteStateSpecID(stoppedResID, "runtime-state"))
+		hadRestarts := len(m.dockerRestartTracking)
+		m.mu.RUnlock()
+		if !hadPendingState || hadRestarts == 0 {
+			t.Fatalf("expected seeded pending runtime-state (%v) and restart tracking (%d) before DisableAllDockerHosts", hadPendingState, hadRestarts)
+		}
 
 		m.mu.Lock()
 		m.config.DisableAllDockerHosts = true
