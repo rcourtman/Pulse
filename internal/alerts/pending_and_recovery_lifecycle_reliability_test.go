@@ -21,24 +21,23 @@ func TestRemovedGuestAndHostFilesystemsForgetPendingDiskRuns(t *testing.T) {
 		var clock atomic.Int64
 		t0 := time.Date(2026, 12, 31, 17, 0, 0, 0, time.UTC)
 		clock.Store(t0.UnixNano())
-		m.policyClock = func() time.Time { return time.Unix(0, clock.Load()).UTC() }
-		m.nowFunc = m.policyClock
-		m.intentClock = m.policyClock
+		m.now = func() time.Time { return time.Unix(0, clock.Load()).UTC() }
+		m.intentClock = func() time.Duration { return time.Duration(clock.Load() - t0.UnixNano()) }
 
 		cfg := m.GetConfig()
 		cfg.Enabled = true
 		cfg.ActivationState = ActivationActive
 		cfg.TimeThreshold = 60
 		cfg.GuestDefaults.Disk = &HysteresisThreshold{Trigger: 80, Clear: 75}
-		cfg.IntentPolicies = []AlertIntentPolicy{{
-			ID:           "guest-disk-grace",
-			Name:         "Guest disk grace",
-			Enabled:      true,
-			ResourceType: "vm",
-			Signal:       MetricAlertIntentSignal("disk"),
-			GraceSeconds: 60,
-		}}
 		m.UpdateConfig(cfg)
+
+		doc := NewAlertIntentPolicyDocument()
+		doc.Defaults[MetricAlertIntentSignal("disk")] = AlertIntentRule{
+			GraceSeconds: intPointer(60),
+		}
+		if err := m.LoadIntentPolicies(doc); err != nil {
+			t.Fatalf("LoadIntentPolicies() error = %v", err)
+		}
 
 		guestID := "pve1:node1:101"
 		vm := models.VM{
@@ -70,6 +69,12 @@ func TestRemovedGuestAndHostFilesystemsForgetPendingDiskRuns(t *testing.T) {
 		}
 		if !hasReducerIncident(m, varRes, varSpec) {
 			t.Fatal("expected /var disk run to be pending after first high-usage poll")
+		}
+		m.mu.RLock()
+		_, dataIntentBefore := m.intentPending[dataState]
+		m.mu.RUnlock()
+		if !dataIntentBefore {
+			t.Fatal("expected /data disk intent to be pending after first high-usage poll")
 		}
 
 		// Poll 2 at +20s: /data is unmounted while /var stays mounted and high.
@@ -111,24 +116,23 @@ func TestRemovedGuestAndHostFilesystemsForgetPendingDiskRuns(t *testing.T) {
 		var clock atomic.Int64
 		t0 := time.Date(2026, 12, 31, 17, 0, 0, 0, time.UTC)
 		clock.Store(t0.UnixNano())
-		m.policyClock = func() time.Time { return time.Unix(0, clock.Load()).UTC() }
-		m.nowFunc = m.policyClock
-		m.intentClock = m.policyClock
+		m.now = func() time.Time { return time.Unix(0, clock.Load()).UTC() }
+		m.intentClock = func() time.Duration { return time.Duration(clock.Load() - t0.UnixNano()) }
 
 		cfg := m.GetConfig()
 		cfg.Enabled = true
 		cfg.ActivationState = ActivationActive
 		cfg.TimeThreshold = 60
 		cfg.AgentDefaults.Disk = &HysteresisThreshold{Trigger: 80, Clear: 75}
-		cfg.IntentPolicies = []AlertIntentPolicy{{
-			ID:           "host-disk-grace",
-			Name:         "Host disk grace",
-			Enabled:      true,
-			ResourceType: "agent",
-			Signal:       MetricAlertIntentSignal("disk"),
-			GraceSeconds: 60,
-		}}
 		m.UpdateConfig(cfg)
+
+		doc := NewAlertIntentPolicyDocument()
+		doc.Defaults[MetricAlertIntentSignal("disk")] = AlertIntentRule{
+			GraceSeconds: intPointer(60),
+		}
+		if err := m.LoadIntentPolicies(doc); err != nil {
+			t.Fatalf("LoadIntentPolicies() error = %v", err)
+		}
 
 		host := models.Host{
 			ID:       "host-fs-pend",
@@ -155,6 +159,12 @@ func TestRemovedGuestAndHostFilesystemsForgetPendingDiskRuns(t *testing.T) {
 		}
 		if !hasReducerIncident(m, bRes, bSpec) {
 			t.Fatal("expected /mnt/b pending reducer run after first poll")
+		}
+		m.mu.RLock()
+		_, aIntentBefore := m.intentPending[aState]
+		m.mu.RUnlock()
+		if !aIntentBefore {
+			t.Fatal("expected /mnt/a pending intent after first poll")
 		}
 
 		// Poll 2 at +20s: /mnt/a is unmounted while /mnt/b remains.
@@ -194,7 +204,7 @@ func TestClearStorageAliasAlertsForgetsPendingUsageAndConnectivityRuns(t *testin
 
 	m := newTestManager(t)
 	now := time.Date(2026, 12, 31, 17, 0, 0, 0, time.UTC)
-	m.policyClock = func() time.Time { return now }
+	m.now = func() time.Time { return now }
 
 	aliasID := "pve1:node1:shared-nfs"
 	usageSpec := canonicalMetricSpecID(aliasID, "usage")
@@ -458,19 +468,19 @@ func TestDropDisabledPendingRunsHandlesUnifiedIncidentConfirmationsAndAvailabili
 		var clock atomic.Int64
 		t0 := time.Date(2026, 12, 31, 17, 0, 0, 0, time.UTC)
 		clock.Store(t0.UnixNano())
-		m.policyClock = func() time.Time { return time.Unix(0, clock.Load()).UTC() }
-		m.nowFunc = m.policyClock
-		m.intentClock = m.policyClock
+		m.now = func() time.Time { return time.Unix(0, clock.Load()).UTC() }
+		m.intentClock = func() time.Duration { return time.Duration(clock.Load() - t0.UnixNano()) }
 
 		cfg := unifiedEvalBaseConfig()
-		cfg.IntentPolicies = []AlertIntentPolicy{{
-			ID:           "avail-grace",
-			Name:         "Availability grace",
-			Enabled:      true,
-			Signal:       string(AlertIntentSignalAvailability),
-			GraceSeconds: 60,
-		}}
 		configureUnifiedEvalManager(t, m, cfg)
+
+		doc := NewAlertIntentPolicyDocument()
+		doc.Defaults[string(AlertIntentSignalAvailability)] = AlertIntentRule{
+			GraceSeconds: intPointer(60),
+		}
+		if err := m.LoadIntentPolicies(doc); err != nil {
+			t.Fatalf("LoadIntentPolicies() error = %v", err)
+		}
 
 		standalone := unifiedresources.Resource{
 			ID:   "availability:https-api",
@@ -541,14 +551,15 @@ func TestDropDisabledPendingRunsHandlesUnifiedIncidentConfirmationsAndAvailabili
 			t.Fatalf("expected per-resource Disabled overrides to drop pending availability intent (standalone=%v, agent=%v)", standalonePending, agentPending)
 		}
 
-		// Re-enable both and verify an active availability alert on an agent also
-		// resolves on UpdateConfig when the agent's override is disabled (even if
-		// DisableAllAgents is true beforehand).
+		// Re-enable both without grace and verify an active availability alert on an agent
+		// also resolves on UpdateConfig when a bare-host override disables it.
 		cfg = m.GetConfig()
 		delete(cfg.Overrides, standalone.ID)
 		delete(cfg.Overrides, agent.ID)
-		cfg.IntentPolicies = nil
 		m.UpdateConfig(cfg)
+		if err := m.LoadIntentPolicies(NewAlertIntentPolicyDocument()); err != nil {
+			t.Fatalf("LoadIntentPolicies(empty) error = %v", err)
+		}
 
 		m.SyncUnifiedResourceIncidents([]unifiedresources.Resource{agent})
 		assertAlertPresent(t, m, agentID)
