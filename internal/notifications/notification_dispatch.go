@@ -1257,7 +1257,7 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 			}
 			batch := batches[i]
 			job.Alerts = batch
-			if err := n.deliverNotificationJob(job); err != nil {
+			if err := n.deliverNotificationJob(job); err != nil && !someEmailRecipientsRefused(err) {
 				if isolationSplits < maxGroupIsolationSplits && isGroupedPayloadRejection(job.Type, err) {
 					compacted := compactAlerts(batch)
 					if len(compacted) > 1 && !hasRehearsalAlert(compacted) {

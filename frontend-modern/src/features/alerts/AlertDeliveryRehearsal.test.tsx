@@ -359,6 +359,95 @@ describe('AlertDeliveryRehearsal', () => {
     expect(times.some((el) => el.getAttribute('datetime') === '2026-11-16T12:05:00Z')).toBe(true);
   });
 
+  it('shows that the mail server accepted only some addresses', async () => {
+    const run = fixture();
+    run.destinations[0].name = 'Email';
+    run.destinations[0].firing = {
+      status: 'failed',
+      reason: 'some_recipients_refused',
+      failureClass: 'rejected',
+      message: 'The mail server refused one address.',
+      attempts: 1,
+    };
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+    const jump = vi.fn();
+    render(() => (
+      <AlertDeliveryRehearsal destinationsAvailable emailEnabled onJumpToDestination={jump} />
+    ));
+    open();
+    expect(await screen.findByText('Sent to some')).toBeVisible();
+    expect(screen.getByText(/Send a test email to check for refused addresses/)).toBeVisible();
+    expect(screen.queryByText(/size limit/)).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Send recovery and finish rehearsal' }),
+    ).toHaveAccessibleDescription('Check your inbox or service before sending recovery.');
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings for Email' }));
+    expect(jump).toHaveBeenCalledWith({ type: 'email', sectionId: 'email-notifications' });
+  });
+
+  it('labels each partially accepted phase and gives the advice once', async () => {
+    const run = fixture();
+    run.recoveredAt = '2026-11-16T12:05:00Z';
+    const step = 'Send a test email to check for refused addresses.';
+    const email = run.destinations[0];
+    email.name = 'Email';
+    email.firing = {
+      status: 'failed',
+      reason: 'some_recipients_refused',
+      failureClass: 'rejected',
+      message: 'Sent to some recipients. ' + step,
+      attempts: 1,
+    };
+    email.recovery = { ...email.firing };
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+    render(() => <AlertDeliveryRehearsal />);
+    expect(await screen.findByTestId('rehearsal-summary-failure')).toHaveTextContent(
+      'Last rehearsal: 1 partial',
+    );
+    open();
+    expect(screen.getByTestId('rehearsal-recovery-summary')).toHaveTextContent('1 partial');
+    const row = within(screen.getByRole('listitem', { name: 'Email' }));
+    fireEvent.click(row.getByText('Delivery details'));
+    expect(row.getAllByText('Sent to some')).toHaveLength(2);
+    expect(row.queryByText('Failed')).toBeNull();
+    expect(row.queryByText('Not retried')).toBeNull();
+    expect(row.getAllByText(step, { exact: false })).toHaveLength(1);
+    expect(row.getAllByText('Attempts')).toHaveLength(2);
+  });
+
+  it('counts a full failure and partial acceptance on one destination once', async () => {
+    const run = fixture();
+    run.recoveredAt = '2026-11-16T12:05:00Z';
+    const email = run.destinations[0];
+    email.name = 'Email';
+    email.firing = {
+      status: 'failed',
+      reason: 'some_recipients_refused',
+      failureClass: 'rejected',
+      message: 'Only some addresses were accepted.',
+      attempts: 1,
+    };
+    email.recovery = {
+      status: 'failed',
+      reason: 'delivery_failed',
+      failureClass: 'rejected',
+      message: 'All addresses refused.',
+      attempts: 1,
+    };
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+    render(() => <AlertDeliveryRehearsal />);
+    expect(await screen.findByTestId('rehearsal-summary-failure')).toHaveTextContent(
+      /^Last rehearsal: 1 failed$/,
+    );
+    open();
+    expect(screen.getByTestId('rehearsal-recovery-summary')).toHaveTextContent('1 failed');
+    const row = within(screen.getByRole('listitem', { name: 'Email' }));
+    expect(row.getByText('Sent to some')).toBeVisible();
+    expect(row.getByText('Failed')).toBeVisible();
+    fireEvent.click(row.getByText('Delivery details'));
+    expect(row.getByText('All addresses refused.')).toBeVisible();
+  });
+
   it('keeps the recorded name lookup failure after a rehearsal stops retrying', async () => {
     const run = fixture();
     run.recoveredAt = '2026-11-16T12:05:00Z';

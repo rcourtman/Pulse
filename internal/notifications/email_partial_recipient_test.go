@@ -50,8 +50,9 @@ func partialSMTPReceiver(t *testing.T) (EmailConfig, <-chan []string) {
 				if _, err := conn.ReadDotBytes(); err != nil {
 					return
 				}
-				_ = conn.PrintfLine("250 Accepted")
+				// A completed send must already be observable by the test.
 				accepted <- recipients
+				_ = conn.PrintfLine("250 Accepted")
 			case "QUIT":
 				_ = conn.PrintfLine("221 Bye")
 				return
@@ -118,7 +119,85 @@ func TestAlertEmailReachesValidRecipientsWhenOneIsRefused(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Fatal("recovery was not sent to the recipient that got the alert")
 		}
+		awaitQueueIdle(t, manager.queue)
+		require.Empty(t, accepted)
+		entries, err := manager.GetDeliveryLog(time.Time{}, 10)
+		require.NoError(t, err)
+		require.Len(t, entries, 2)
+		for i, kind := range []string{"email_resolved", "email"} {
+			entry := entries[i]
+			require.Equal(t, kind, entry.Type)
+			require.True(t, entry.Success)
+			require.Equal(t, DeliveryOutcomeSent, entry.Outcome)
+			require.Equal(t, 1, entry.Attempts)
+			require.Equal(t, "rejected", entry.FailureClass)
+			require.Contains(t, entry.ErrorMessage, "refused")
+			require.NotContains(t, entry.ErrorMessage, "@")
+			require.NotContains(t, entry.ErrorMessage, "No such user")
+		}
+		stats, err := manager.queue.GetTelemetryStats(time.Time{})
+		require.NoError(t, err)
+		require.Equal(t, TelemetryStats{Attempts: 2, Deliveries: 2}, stats)
 	}
+}
+
+func TestPartialEmailRetainsRefusalWhenAcknowledgementNeedsASecondWrite(t *testing.T) {
+	t.Parallel()
+	cfg, accepted := partialSMTPReceiver(t)
+	cfg.To = []string{"ops@example.test", "gone@example.test"}
+	m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
+	t.Cleanup(m.Stop)
+	require.NoError(t, m.SetEmailConfig(cfg))
+	m.SetGroupingConfig(false, 0, false, false)
+	q := m.GetQueue()
+	// The initial receipt is recorded while sending. The fallback writes
+	// the same acknowledgement after scheduling local settlement.
+	_, err := q.db.Exec(`CREATE TRIGGER reject_initial_ack BEFORE INSERT ON notification_audit
+		WHEN NEW.success=1 AND (SELECT status FROM notification_queue WHERE id=NEW.notification_id)='sending'
+		BEGIN SELECT RAISE(ABORT,'first write unavailable'); END`)
+	require.NoError(t, err)
+	m.SendAlert(isolationLinkedAlert("mail", "Disk full", time.Now()))
+	require.NoError(t, m.StartQueueProcessing())
+	require.Eventually(t, func() bool {
+		rows, err := q.GetDeliveryLog(time.Time{}, 10)
+		return err == nil && len(rows) == 1 && continuityQueueIdle(q)
+	}, 10*time.Second, 5*time.Millisecond)
+	retryContinuitySettlementNow(t, q)
+	awaitQueueIdle(t, q)
+	require.Len(t, accepted, 1)
+	rows, err := q.GetDeliveryLog(time.Time{}, 10)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.True(t, rows[0].Success)
+	require.Equal(t, "rejected", rows[0].FailureClass)
+	require.NotContains(t, rows[0].ErrorMessage, "@")
+}
+
+func TestPartialEmailDoesNotMarkAnEarlierAttemptAsFullySent(t *testing.T) {
+	t.Parallel()
+	cfg, accepted := partialSMTPReceiver(t)
+	cfg.To = []string{"gone@example.test", "ops@example.test"}
+	m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
+	t.Cleanup(m.Stop)
+	require.NoError(t, m.SetEmailConfig(cfg))
+	m.SetGroupingConfig(false, 0, false, false)
+	m.SendAlert(isolationLinkedAlert("mail-retry", "Disk full", time.Now()))
+	q := m.GetQueue()
+	q.SetProcessor(func(row *QueuedNotification) error {
+		if row.Attempts == 1 {
+			return FailfWithClass(NotificationFailureServerError, "temporary refusal")
+		}
+		return m.ProcessQueuedNotification(row)
+	})
+	awaitQueueIdle(t, q)
+	require.Len(t, accepted, 1)
+	rows, err := q.GetDeliveryLog(time.Time{}, 10)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	require.Equal(t, "retried", rows[1].FollowUp)
+	require.Equal(t, "rejected", rows[0].FailureClass)
+	require.Equal(t, 2, rows[0].Attempts)
+	require.True(t, rows[0].Success)
 }
 
 func TestEmailTestReportsRefusedRecipient(t *testing.T) {
@@ -129,6 +208,7 @@ func TestEmailTestReportsRefusedRecipient(t *testing.T) {
 	t.Cleanup(manager.Stop)
 	err := manager.SendTestNotificationWithConfig("email", &cfg, nil)
 	require.ErrorContains(t, err, "gone@example.test")
+	require.NotContains(t, err.Error(), "email failed after")
 	require.Equal(t, NotificationFailureRejected, ClassifyNotificationFailureError(err))
 }
 

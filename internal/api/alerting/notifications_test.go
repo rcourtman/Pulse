@@ -1417,6 +1417,22 @@ func TestWriteTestNotificationError(t *testing.T) {
 		assert.Equal(t, "unknown", resp["failureClass"])
 		assert.NotContains(t, resp, "connectionIssue")
 	})
+	t.Run("refused recipient after acceptance includes the address only in details", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		reply := &textproto.Error{Code: 550, Msg: "no such mailbox"}
+		refusal := &notifications.EmailRecipientsRefusedError{
+			Recipients: []string{"gone@example.test"},
+			Err:        fmt.Errorf("RCPT TO failed for gone@example.test: %w", reply),
+		}
+		err := notifications.FailWithClass(notifications.NotificationFailureRejected, refusal)
+		writeTestNotificationError(w, fmt.Errorf("email test: %w", err), http.StatusBadRequest)
+		var resp map[string]string
+		assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Equal(t, "some_recipients_refused", resp["code"])
+		assert.Equal(t, "rejected", resp["failureClass"])
+		assert.NotContains(t, resp["error"], "@")
+		assert.Equal(t, "gone@example.test\n"+reply.Error(), resp["detail"])
+	})
 	t.Run("classified error returns JSON with detail and failureClass", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		err := fmt.Errorf("dial tcp smtp.gmail.com:587: connect: connection refused")

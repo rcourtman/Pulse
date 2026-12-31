@@ -597,7 +597,12 @@ func (n *NotificationManager) deliverQueuedNotificationJob(row *QueuedNotificati
 		return nil
 	}
 	if err := n.deliverNotificationJob(job); err != nil {
-		return err
+		if !someEmailRecipientsRefused(err) {
+			return err
+		}
+		// Replaying the envelope would duplicate mail for accepted addresses.
+		// Retain the refusal on the acknowledgement, including its fallback.
+		row.someRecipientsRefused = true
 	}
 	if q := n.GetQueue(); q != nil {
 		return q.acknowledgeProvider(row, time.Now())

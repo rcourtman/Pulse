@@ -15899,6 +15899,14 @@ that ignore `failureClass` are unaffected. Verified by
 `TestTestWebhookReturnsAuthoritativeFailureClass`, `apiClient.error.test.ts`,
 `docsLinks.test.ts`, and `scripts/tests/test_api_reference_routes.py`.
 
+For email only, a successful `sent` audit with `failureClass` set to
+`rejected` records acceptance for some recipients and a permanent
+refusal for others. The successful transaction prevents a duplicate retry.
+No mailbox or server reply belongs in that audit. The optional test
+error `code` and failed rehearsal `reason` are `some_recipients_refused`.
+The test exposes the rejected addresses in `detail`. See
+`TestWriteTestNotificationError` and `email_partial_recipient_test.go`.
+
 ### Plain-text refusals keep their reason (24 December 2026)
 
 `createAPIErrorFromResponse` keeps a plain-text error body of under 400

@@ -19,15 +19,15 @@ func alertListThreadID(alertList []*alerts.Alert) string {
 	return alertThreadMessageID(alertList[0].ID, alertList[0].StartTime)
 }
 
-// deliveredToSomeRecipients settles an alert email that reached at least one
-// recipient as delivered, so it is not sent twice and its recovery follows.
-// The refusal is already logged, and a test email still reports it.
-func deliveredToSomeRecipients(err error) error {
+// EmailRecipientsRefusedCode distinguishes partial acceptance from a
+// rejected message in destination tests and delivery rehearsals.
+const EmailRecipientsRefusedCode = "some_recipients_refused"
+
+// someEmailRecipientsRefused requires acceptance of the completed message.
+// A refused address alone does not establish delivery to anyone.
+func someEmailRecipientsRefused(err error) bool {
 	var refused *EmailRecipientsRefusedError
-	if errors.As(err, &refused) {
-		return nil
-	}
-	return err
+	return errors.As(err, &refused)
 }
 
 func (n *NotificationManager) sendAlertEmail(job notificationDeliveryJob) error {
@@ -54,12 +54,7 @@ func (n *NotificationManager) sendAlertEmail(job notificationDeliveryJob) error 
 		}
 		subject, htmlBody, textBody = EmailTemplateWithBranding(job.Alerts, len(job.Alerts) == 1, publicURL, branding)
 	}
-	err := n.sendHTMLEmailForJob(job, subject, htmlBody, textBody)
-	if job.manualTest {
-		// A test must report even one refused recipient.
-		return err
-	}
-	return deliveredToSomeRecipients(err)
+	return n.sendHTMLEmailForJob(job, subject, htmlBody, textBody)
 }
 
 func (n *NotificationManager) sendTestEmail(alert *alerts.Alert, config EmailConfig) error {
@@ -179,6 +174,10 @@ func (n *NotificationManager) sendHTMLEmailForJob(job notificationDeliveryJob, s
 	err := manager.SendEmailThreaded(subject, htmlBody, textBody, alertListThreadID(job.Alerts))
 
 	if err != nil {
+		if someEmailRecipientsRefused(err) {
+			log.Warn().Msg("mail server accepted the message for only some recipients")
+			return err
+		}
 		if errors.As(err, new(*webhookRateHold)) {
 			return err
 		}

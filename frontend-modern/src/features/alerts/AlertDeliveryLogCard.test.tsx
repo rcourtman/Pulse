@@ -57,6 +57,49 @@ const log: NotificationDeliveryLog = {
 describe('AlertDeliveryLogCard', () => {
   afterEach(() => cleanup());
 
+  it('keeps partial mail with failures and shows the address check once', () => {
+    const sent = log.entries[1];
+    const partial = {
+      ...sent,
+      failureClass: 'rejected' as const,
+      errorMessage: 'The mail server refused some recipients.',
+    };
+    const jump = vi.fn();
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{
+          ...log,
+          entries: [
+            { ...partial, type: 'email_resolved', notificationId: 'recovery' },
+            { ...partial, notificationId: 'alert' },
+            sent,
+          ],
+        }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        destinationsAvailable
+        emailEnabled
+        onJumpToDestination={jump}
+      />
+    ));
+    expect(screen.getAllByText('Sent to some')).toHaveLength(2);
+    const step = 'Send a test email to check for refused addresses.';
+    const advice = screen.getAllByText(step);
+    expect(advice[0]).toBeVisible();
+    expect(advice[1]).not.toBeVisible();
+    expect(screen.queryByText(/size limit/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Failures & retries (2)' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getByText('Resolved')).toBeVisible();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Open settings for Email' })[0]);
+    expect(jump).toHaveBeenCalledWith({ type: 'email', sectionId: 'email-notifications' });
+    fireEvent.click(screen.getByRole('button', { name: 'Sent (1)' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.queryByText('Sent to some')).toBeNull();
+  });
+
   it('keeps the retry count when the only recorded response was successful', () => {
     const sent = log.entries[1];
     render(() => (

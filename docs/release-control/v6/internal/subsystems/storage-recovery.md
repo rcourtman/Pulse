@@ -10778,6 +10778,8 @@ files, notification queue storage, backup archives, or recovery restore paths.
 
 Test sends derive the optional `connectionIssue` from the transport error. Saved rehearsals read it from the latest attempt in `notification_audit` only when that attempt failed with `connectivity`. Cancelling a pending retry preserves the evidence. `TestRehearsalKeepsTheInterruptedReplyAfterRecovery` covers this read of the existing column. No restore or migration is required.
 
+For a partially accepted email, the existing successful audit and its fallback retain `rejected` without the recipient list or mail server reply. This acknowledgement still prevents a second send after restart. `TestPartialEmailRetainsRefusalWhenAcknowledgementNeedsASecondWrite` covers the fallback and `TestRehearsalReportsRefusedAddressesAndKeepsRecoveryAfterRestart` checks the saved result.
+
 ### Proxmox Backups disabled collection truthfulness (20 December 2026)
 
 `ProxmoxBackupsTable.tsx`, `ProxmoxBackupsCoverageStrip.tsx`,

@@ -337,6 +337,41 @@ func TestRehearsalKeepsTheInterruptedReplyAfterRecovery(t *testing.T) {
 	require.Equal(t, "No recovery sent. Pulse couldn't confirm the alert arrived.", run.Destinations[0].Recovery.Message)
 }
 
+func TestRehearsalReportsRefusedAddressesAndKeepsRecoveryAfterRestart(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cfg, accepted := partialSMTPReceiver(t)
+	cfg.To = []string{"ops@example.test", "gone@example.test"}
+	m := openRehearsalManager(t, dir, "")
+	require.NoError(t, m.SetEmailConfig(cfg))
+	input := RehearsalRequest{ID: uuid.NewString(), Level: alerts.AlertLevelWarning}
+	_, err := m.StartDeliveryRehearsal(input)
+	require.NoError(t, err)
+	awaitQueueIdle(t, m.GetQueue())
+	require.Len(t, accepted, 1)
+	m.Stop()
+
+	m = openRehearsalManager(t, dir, "")
+	require.NoError(t, m.SetEmailConfig(cfg))
+	_, err = m.RecoverDeliveryRehearsal(input.ID)
+	require.NoError(t, err)
+	awaitQueueIdle(t, m.GetQueue())
+	require.Len(t, accepted, 2)
+	run, err := m.GetDeliveryRehearsal(input.ID)
+	require.NoError(t, err)
+	require.Len(t, run.Destinations, 1)
+	for _, outcome := range []RehearsalOutcome{run.Destinations[0].Firing, run.Destinations[0].Recovery} {
+		require.Equal(t, "failed", outcome.Status)
+		require.Equal(t, "some_recipients_refused", outcome.Reason)
+		require.Contains(t, outcome.Message, "Sent to some")
+		require.Equal(t, "rejected", outcome.FailureClass)
+		require.Equal(t, 1, outcome.Attempts)
+	}
+	report, err := json.Marshal(run)
+	require.NoError(t, err)
+	require.NotContains(t, string(report), "@example.test")
+}
+
 func TestDeliveryRehearsalFinishCancelsOnlyThePendingRetry(t *testing.T) {
 	t.Parallel()
 	var requests atomic.Int32
