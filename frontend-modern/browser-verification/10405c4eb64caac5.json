@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "1f3301270ed5612e0cdba5ae7b76f8198b1ccae8",
+  "verified_at": "2026-12-31T00:47:23Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "5d9472a55c9eca8eaf24af0b4bab0d60df49ca19b4777acdca6e1f69692b1c73"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol#finding-west",
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Overview with identical urgent titles on different resources, shared names, missing or long names, runtime findings and matching or distinct checks.",
+    "Healthy, loading, unknown, incomplete and last known rounds with Summary present or absent, including checks without a model.",
+    "Pending, read-only, denied, rejected, failed, expired and unapproved actions. Missing plan identity, policy evidence, readiness or investigation details.",
+    "Activity with related findings. Overview with an action targeting a different resource from the finding."
+  ],
+  "interactions": [
+    "Used keyboard, pointer and dark phone touch in Chromium with synthetic data. Compared visible labels, disclosure names, badges and counts before opening each review.",
+    "Checked the linked action ID, evidence, dry run, safety checks and policy. Closed without deciding and verified focus returned to the trigger.",
+    "Opened a finding by link, refreshed its name, expanded the full list and returned from Activity. Checked a failed detail read and retry.",
+    "Refreshed healthy rounds through a 503 and recovery. Verified the warning and cached checks remained and the all-clear waited for a successful refresh."
+  ]
+}

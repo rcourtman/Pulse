@@ -18,6 +18,7 @@ import { aiIntelligenceStore, type UnifiedFinding } from '@/stores/aiIntelligenc
 import { summaryListsNeeds } from '@/stores/patrolAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import {
+  getFindingSubjectPresentation,
   getFindingTitlePresentation,
   getPatrolFindingActionableState,
   isPatrolRuntimeFinding,
@@ -104,6 +105,7 @@ export const PatrolRoundsPanel: Component<{
     const round = listedPatrolRound();
     return (
       round &&
+      !patrolRoundsStore.unavailable() &&
       round.attention === 0 &&
       round.checks.every((check) => !check.unknown && !check.notes && !check.attention) &&
       !props.showsSetup &&
@@ -181,6 +183,28 @@ export const PatrolRoundsPanel: Component<{
       requestAnimationFrame(() => element?.scrollIntoView?.({ block: 'start' }));
     });
     const title = () => getFindingTitlePresentation(row.finding).label;
+    const subject = createMemo(() => {
+      const finding = row.finding;
+      const label = getFindingSubjectPresentation(finding).label;
+      if (isPatrolRuntimeFinding(finding)) return label;
+      const id = finding.resourceId?.trim();
+      const name = finding.resourceName?.trim() || id;
+      if (!name) return '';
+      // Two different resources can have the same display name.
+      if (
+        id &&
+        id !== name &&
+        needs().some(
+          (need) =>
+            need.kind === 'finding' &&
+            need.finding.resourceName?.trim() === name &&
+            need.finding.resourceId !== id,
+        )
+      ) {
+        return `${name} (${id})`;
+      }
+      return title() === name || title().endsWith(` on ${name}`) ? '' : label;
+    });
     const state = () =>
       getPatrolFindingActionableState(
         row.finding,
@@ -194,7 +218,14 @@ export const PatrolRoundsPanel: Component<{
           variant={row.finding.severity === 'critical' ? 'danger' : 'warning'}
           open={open()}
           onToggle={setOpen}
-          title={<span class="font-medium text-base-content">{title()}</span>}
+          title={
+            <span class="flex flex-wrap items-baseline gap-x-2">
+              <Show when={subject()}>
+                {(name) => <span class="min-w-0 text-xs text-muted">{name()}</span>}
+              </Show>
+              <span class="min-w-0 font-medium text-base-content">{title()}</span>
+            </span>
+          }
           aside={
             <>
               <Show when={row.finding.severity === 'critical'}>
