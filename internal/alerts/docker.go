@@ -329,7 +329,7 @@ func (m *Manager) CheckDockerHost(host models.DockerHost) {
 				Str("container", containerName).
 				Str("host", host.DisplayName).
 				Msg("Skipping Docker container alert evaluation due to ignored prefix")
-			m.clearDockerContainerAlerts(host, container, resourceID, updateTrackingKey)
+			m.clearDockerContainerAlerts(resourceID, updateTrackingKey, nil)
 			continue
 		}
 
@@ -468,8 +468,11 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 	muted := m.config.DockerMutedContainerHosts[host.ID]
 	m.mu.RUnlock()
 	if disableAllContainers || muted {
-		m.forgetDockerContainerMetricRuns(resourceID, "docker container alerts disabled", "cpu", "memory", "disk")
-		m.clearDockerContainerStateAlert(resourceID)
+		var resolution *AlertResolution
+		if muted {
+			resolution = &AlertResolution{Reason: AlertResolutionContainerRuntimeMuted}
+		}
+		m.clearDockerContainerAlerts(resourceID, dockerUpdateTrackingKey(host, container), resolution)
 		return
 	}
 
@@ -490,7 +493,7 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 	m.mu.RUnlock()
 	if hasOverride && overrideConfig.Disabled {
 		// Alerts disabled via override; clear any existing alerts and skip evaluation.
-		m.clearDockerContainerAlerts(host, container, resourceID, dockerUpdateTrackingKey(host, container))
+		m.clearDockerContainerAlerts(resourceID, dockerUpdateTrackingKey(host, container), nil)
 		return
 	}
 
@@ -796,20 +799,7 @@ func (m *Manager) HandleDockerHostOnline(host models.DockerHost) {
 	if host.ID == "" {
 		return
 	}
-
-	resourceID := DockerHostResourceID(host.ID)
-	alertID := canonicalConnectivityStateID(resourceID)
-
-	m.mu.Lock()
-	exists := m.hasActiveAlertNoLock(alertID)
-	// The host was observed online: a healthy observation ends any
-	// in-flight offline confirmation run in the core.
-	m.core.ApplyDiscrete(reducer.DiscreteSignal{ResourceID: resourceID, Key: canonicalConnectivitySpecID(resourceID), Matched: false, ObservedAt: m.policyNow()}, reducer.DiscreteRule{})
-	m.mu.Unlock()
-
-	if exists {
-		m.clearAlert(alertID)
-	}
+	m.clearOnlineConnectivityAlert(DockerHostResourceID(host.ID), "docker host offline intent cleared")
 }
 
 // HandleDockerHostRemoved clears all alerts and tracking when a Docker host is
@@ -1265,11 +1255,15 @@ func DockerRestartedMomentsAgo(restartCount int, startedAt *time.Time, uptimeSec
 		time.Duration(uptimeSeconds)*time.Second < dockerCrashLoopMinUptime
 }
 
-func (m *Manager) clearDockerContainerAlerts(host models.DockerHost, container models.DockerContainer, resourceID, updateTrackingKey string) {
-	m.clearDockerContainerStateAlert(resourceID)
-	m.clearDockerContainerHealthAlert(resourceID)
-	m.clearDockerContainerMetricAlerts(resourceID)
+func (m *Manager) clearDockerContainerAlerts(resourceID, updateTrackingKey string, resolution *AlertResolution) {
+	for _, metric := range []string{"cpu", "memory", "disk"} {
+		m.clearAlertWithResolution(canonicalMetricStateID(resourceID, metric), resolution)
+	}
+	m.forgetDockerContainerMetricRuns(resourceID, "docker container metrics cleared")
+	stateID := canonicalDiscreteStateStateID(resourceID, "runtime-state")
 	for _, alertID := range []string{
+		stateID,
+		buildCanonicalStateID(resourceID, resourceID+"-health"),
 		fmt.Sprintf("docker-container-restart-loop-%s", resourceID),
 		buildCanonicalStateID(resourceID, resourceID+"-restart-loop"),
 		fmt.Sprintf("docker-container-oom-%s", resourceID),
@@ -1279,12 +1273,20 @@ func (m *Manager) clearDockerContainerAlerts(host models.DockerHost, container m
 		fmt.Sprintf("docker-container-update-%s", resourceID),
 		buildCanonicalStateID(resourceID, resourceID+"-image-update"),
 	} {
-		m.clearAlert(alertID)
+		m.clearAlertWithResolution(alertID, resolution)
 	}
 	m.mu.Lock()
+	intentChanged := m.forgetSpecNoLock(resourceID, canonicalDiscreteStateSpecID(resourceID, "runtime-state"), stateID, m.policyNow())
 	delete(m.dockerRestartTracking, resourceID)
+	delete(m.dockerUpdateFirstSeen, resourceID)
+	delete(m.dockerUpdateLastObserved, resourceID)
+	if updateTrackingKey != "" {
+		m.forgetDockerUpdateIdentityNoLock(updateTrackingKey)
+	}
 	m.mu.Unlock()
-	m.clearDockerContainerUpdateTracking(resourceID, updateTrackingKey)
+	if intentChanged {
+		m.saveActiveAlertsAsync("docker container alerts cleared")
+	}
 }
 
 func (m *Manager) clearDockerContainerStateAlert(resourceID string) {
@@ -1564,6 +1566,8 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 			Instance:     instanceName,
 			Message:      fmt.Sprintf("Docker container '%s' has restarted %d times in the last %d minutes (%s)", containerName, recentCount, timeWindow/60, cause),
 			Summary:      fmt.Sprintf("Restarted %d times in the last %d minutes (%s)", recentCount, timeWindow/60, cause),
+			Value:        float64(recentCount),
+			Threshold:    float64(restartThreshold),
 			Metadata:     metadata,
 			AddToRecent:  true,
 			AddToHistory: true,
@@ -1708,6 +1712,11 @@ func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, contai
 	metadata["memoryLimitBytes"] = container.MemoryLimit
 	metadata["limitPercent"] = limitPercent
 
+	thresholdValue := activation
+	if criticalThreshold > 0 && limitPercent >= criticalThreshold {
+		thresholdValue = criticalThreshold
+	}
+
 	_, _ = m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
 		Spec: spec,
 		Evidence: alertspecs.AlertEvidence{
@@ -1726,6 +1735,8 @@ func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, contai
 		Instance:     instanceName,
 		Message:      fmt.Sprintf("Docker container '%s' is using %.1f%% of its memory limit (%d MB / %d MB)", containerName, limitPercent, container.MemoryUsage/(1024*1024), container.MemoryLimit/(1024*1024)),
 		Summary:      fmt.Sprintf("Using %.1f%% of its memory limit (%d MB / %d MB)", limitPercent, container.MemoryUsage/(1024*1024), container.MemoryLimit/(1024*1024)),
+		Value:        limitPercent,
+		Threshold:    thresholdValue,
 		Metadata:     metadata,
 		AddToRecent:  true,
 		AddToHistory: true,
