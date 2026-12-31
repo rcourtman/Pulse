@@ -9,6 +9,7 @@ import {
   getPulseRelaxedGuestTrigger,
   hasPulseRelaxedGuestTag,
   resolveBackupDisplayThresholds,
+  resolveAgentSensorTemperatureThresholds,
   resolveDiskTemperatureDisplayThresholds,
   resolveMetricDisplayThresholds,
   resolveTrueNASDiskTemperatureDisplayThresholds,
@@ -300,6 +301,23 @@ describe('metricThresholds', () => {
           device: '/dev/nvme0n1p2',
         }),
       ).toEqual({ warning: 75, critical: 80 });
+
+      // Disabling the host or all Machines alerts suppresses per-mount overrides too (#7984 parity).
+      for (const disabledConfig of [
+        { ...baseConfig, disableAllAgents: true },
+        { ...baseConfig, agentDefaults: { ...baseConfig.agentDefaults, disabled: true } },
+        {
+          ...baseConfig,
+          overrides: { ...baseConfig.overrides, 'agent:host-1': { disabled: true } },
+        },
+      ] as AlertConfig[]) {
+        expect(
+          resolveHostFilesystemDiskThresholds(disabledConfig, ['host-1'], {
+            mountpoint: '/boot',
+            device: '/dev/nvme0n1p1',
+          }),
+        ).toEqual(DISABLED_METRIC_THRESHOLDS);
+      }
     });
 
     it('resolves linked Proxmox node filesystems and hands disabled summary disk back to node policy', () => {
@@ -972,14 +990,15 @@ describe('metricThresholds', () => {
       // A host whose alerts are switched off raises no disk temperature alert,
       // so none of its disks is judged hot.
       expect(resolveDiskTemperatureDisplayThresholds(config, 'nvme', ['host-off'])).toBeNull();
-      // An agent default that switches every host's alerts off does the same.
-      const agentsOff = {
-        ...config,
-        agentDefaults: { ...config.agentDefaults, disabled: true },
-      } as AlertConfig;
-      expect(
-        resolveDiskTemperatureDisplayThresholds(agentsOff, 'nvme', ['host-raised']),
-      ).toBeNull();
+      // An agent default or global Machines switch that turns off all host alerts does the same.
+      for (const agentsOff of [
+        { ...config, agentDefaults: { ...config.agentDefaults, disabled: true } },
+        { ...config, disableAllAgents: true },
+      ] as AlertConfig[]) {
+        expect(
+          resolveDiskTemperatureDisplayThresholds(agentsOff, 'nvme', ['host-raised']),
+        ).toBeNull();
+      }
     });
 
     it('resolves scoped agent:<id> overrides ahead of legacy bare keys for Machine display thresholds (#7546)', () => {
@@ -1090,14 +1109,67 @@ describe('metricThresholds', () => {
       // An empty TrueNAS Disks entry is unset: the type's policy applies.
       const trueNASUnset = { ...config, truenasDiskDefaults: {} } as AlertConfig;
       expect(resolve(trueNASUnset, 'nvme', 'disk-plain')).toEqual({ warning: 65, critical: 70 });
-      // TrueNAS Disks defaults that switch alerts off skip every disk's
-      // evaluation, its own override included.
-      const trueNASMuted = {
-        ...config,
-        truenasDiskDefaults: { disabled: true, temperature: { trigger: 62, clear: 57 } },
+      // TrueNAS Disks defaults or global TrueNAS disablement skip every disk, overrides included.
+      for (const trueNASMuted of [
+        {
+          ...config,
+          truenasDiskDefaults: { disabled: true, temperature: { trigger: 62, clear: 57 } },
+        },
+        { ...config, disableAllTrueNAS: true },
+      ] as AlertConfig[]) {
+        expect(resolve(trueNASMuted, 'nvme', 'disk-plain')).toBeNull();
+        expect(resolve(trueNASMuted, 'nvme', 'disk-raised')).toBeNull();
+      }
+    });
+
+    it('suppresses native host sensor temperature thresholds when host or Machines alerts are off', () => {
+      const sensorId = 'coretemp-isa-0000/Package id 0';
+      const sensorHex = Array.from(new TextEncoder().encode(sensorId))
+        .map((byte) => byte.toString(16).padStart(2, '0'))
+        .join('');
+      const config = {
+        enabled: true,
+        guestDefaults: {},
+        nodeDefaults: {},
+        agentDefaults: {},
+        storageDefault: { trigger: 85, clear: 80 },
+        overrides: {
+          [`agent:host-1/sensor:${sensorHex}`]: { temperature: { trigger: 80, clear: 75 } },
+        },
       } as AlertConfig;
-      expect(resolve(trueNASMuted, 'nvme', 'disk-plain')).toBeNull();
-      expect(resolve(trueNASMuted, 'nvme', 'disk-raised')).toBeNull();
+
+      expect(resolveAgentSensorTemperatureThresholds(config, 'host-1', sensorId)).toEqual({
+        warning: 75,
+        critical: 80,
+      });
+      expect(
+        resolveAgentSensorTemperatureThresholds(
+          { ...config, disableAllAgents: true },
+          'host-1',
+          sensorId,
+        ),
+      ).toBeNull();
+      expect(
+        resolveAgentSensorTemperatureThresholds(
+          { ...config, agentDefaults: { disabled: true } },
+          'host-1',
+          sensorId,
+        ),
+      ).toBeNull();
+      expect(
+        resolveAgentSensorTemperatureThresholds(
+          { ...config, overrides: { ...config.overrides, 'agent:host-1': { disabled: true } } },
+          'host-1',
+          sensorId,
+        ),
+      ).toBeNull();
+      expect(
+        resolveAgentSensorTemperatureThresholds(
+          { ...config, overrides: { ...config.overrides, 'host-1': { disabled: true } } },
+          'agent:host-1',
+          sensorId,
+        ),
+      ).toBeNull();
     });
 
     it('reaches a TrueNAS disk only through the agent Disk Temp value', () => {

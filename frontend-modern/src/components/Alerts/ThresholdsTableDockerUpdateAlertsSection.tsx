@@ -8,6 +8,14 @@ import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/t
 export function ThresholdsTableDockerUpdateAlertsSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
   const isReadOnly = () => tableProps.canWritePolicy?.() === false;
+  const hostsDisabled = () => tableProps.disableAllDockerHosts?.() ?? false;
+  const containersDisabled = () => tableProps.disableAllDockerContainers?.() ?? false;
+  const pausedNotice = () =>
+    hostsDisabled()
+      ? state.dockerUpdatePresentation.pausedByHostsNotice
+      : containersDisabled()
+        ? state.dockerUpdatePresentation.pausedByContainersNotice
+        : null;
 
   const updateAlertsEnabled = () => tableProps.dockerDefaults.updateAlertDelayHours > 0;
   // Remember the last positive delay so toggling off and back on restores it.
@@ -71,6 +79,17 @@ export function ThresholdsTableDockerUpdateAlertsSection(props: ThresholdsTableS
           size="sm"
         />
       </div>
+
+      <Show when={updateAlertsEnabled() ? pausedNotice() : null}>
+        {(notice) => (
+          <p
+            role="status"
+            class="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+          >
+            {notice()}
+          </p>
+        )}
+      </Show>
 
       <Show when={updateAlertsEnabled()}>
         <div class="mt-4 grid gap-4 sm:grid-cols-2">

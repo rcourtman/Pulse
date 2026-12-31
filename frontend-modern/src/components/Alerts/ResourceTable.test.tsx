@@ -33,6 +33,7 @@ vi.mock('@/components/shared/StatusBadge', () => ({
   StatusBadge: (props: any) => (
     <button
       data-testid="status-badge"
+      disabled={props.disabled}
       aria-label={
         props.ariaLabel
           ? `${props.ariaLabel}: ${props.isEnabled ? (props.labelEnabled ?? 'On') : (props.labelDisabled ?? 'Off')}`
@@ -1192,6 +1193,34 @@ describe('ResourceTable', () => {
         expect(
           screen.getByRole('button', { name: /^Offline alerts for pve-a: / }),
         ).toBeInTheDocument();
+      },
+    );
+
+    it.each([false, true])(
+      'disables and marks the binary Offline alerts default Off while group alerts are disabled (mobile=%s)',
+      (mobile) => {
+        mockIsMobile.mockReturnValue(mobile);
+        const onToggleGlobalDisableOffline = vi.fn();
+        const props = makeProps({
+          columns: ['CPU %'],
+          resources: [makeResource({ id: 'node-a', name: 'pve-a', type: 'node' })],
+          globalDefaults: { cpu: 80 },
+          setGlobalDefaults: vi.fn(),
+          setHasUnsavedChanges: vi.fn(),
+          showOfflineAlertsColumn: true,
+          globalDisableFlag: () => true,
+          globalDisableOfflineFlag: () => false,
+          onToggleGlobalDisableOffline,
+          onToggleNodeConnectivity: vi.fn(),
+        });
+        render(() => <ResourceTable {...props} />);
+
+        const offlineDefault = screen.getByRole('button', {
+          name: /^Offline alerts default: Off$/,
+        });
+        expect(offlineDefault).toBeDisabled();
+        fireEvent.click(offlineDefault);
+        expect(onToggleGlobalDisableOffline).not.toHaveBeenCalled();
       },
     );
 

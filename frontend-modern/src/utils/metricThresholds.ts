@@ -460,11 +460,14 @@ export const resolveDiskTemperatureDisplayThresholds = (
   diskType: string | null | undefined,
   resourceIds?: string | string[],
 ): MetricDisplayThresholds | null => {
+  if (config?.disableAllAgents === true || config?.agentDefaults?.disabled === true) {
+    return null;
+  }
   const margin = normalizeThresholdMargin(config?.hysteresisMargin);
   const normalizedType = (diskType ?? '').trim().toLowerCase();
 
   const override = findMetricOverride(config?.overrides, expandAgentOverrideIds(resourceIds));
-  if (override?.disabled || config?.agentDefaults?.disabled === true) {
+  if (override?.disabled) {
     return null;
   }
   const overrideValue = getOverrideMetricValue(override, 'diskTemperature');
@@ -529,10 +532,13 @@ export const resolveTrueNASDiskTemperatureDisplayThresholds = (
   diskType: string | null | undefined,
   resourceId: string | null | undefined,
 ): MetricDisplayThresholds | null => {
+  if (config?.disableAllTrueNAS === true || config?.truenasDiskDefaults?.disabled === true) {
+    return null;
+  }
   const margin = normalizeThresholdMargin(config?.hysteresisMargin);
 
   const override = findMetricOverride(config?.overrides, resourceId ?? undefined);
-  if (override?.disabled || config?.truenasDiskDefaults?.disabled === true) {
+  if (override?.disabled) {
     return null;
   }
   const overrideValue = getOverrideMetricValue(override, 'temperature');
@@ -548,8 +554,8 @@ export const resolveTrueNASDiskTemperatureDisplayThresholds = (
   return resolveDiskTemperatureTypePolicy(config, (diskType ?? '').trim().toLowerCase(), margin);
 };
 
-// A native host sensor alerts only on its own override ("agent:<host>/sensor:<hex>"),
-// matching `hostNativeSensorThresholdNoLock` in `internal/alerts/host_native_sensor.go`.
+// A native host sensor alerts only on its own override ("agent:<host>/sensor:<hex>")
+// while the host itself is evaluated, matching `CheckHost` + `hostNativeSensorThresholdNoLock`.
 export const resolveAgentSensorTemperatureThresholds = (
   config: AlertConfig | null,
   hostId: string | null | undefined,
@@ -557,7 +563,15 @@ export const resolveAgentSensorTemperatureThresholds = (
 ): MetricDisplayThresholds | null => {
   const host = (hostId ?? '').trim().replace(/^agent:/, '');
   const sensor = (sensorId ?? '').trim();
-  if (!host || !sensor) return null;
+  if (
+    !host ||
+    !sensor ||
+    config?.disableAllAgents === true ||
+    config?.agentDefaults?.disabled === true ||
+    findMetricOverride(config?.overrides, expandAgentOverrideIds(host))?.disabled
+  ) {
+    return null;
+  }
   const override = config?.overrides?.[agentSensorResourceId(host, sensor)];
   if (!override || override.disabled) return null;
   return resolveThresholdValue(

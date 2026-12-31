@@ -19,6 +19,8 @@ const SERVICE_GAP_INPUT_INVALID_CLASS =
 export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
   const isReadOnly = () => tableProps.canWritePolicy?.() === false;
+  const hostsDisabled = () => tableProps.disableAllDockerHosts?.() ?? false;
+  const servicesEnabled = () => !tableProps.disableAllDockerServices() && !hostsDisabled();
   const [notices, setNotices] = createSignal<Partial<Record<ServiceGapFieldKey, string>>>({});
   let applyingLocalField: ServiceGapFieldKey | null = null;
 
@@ -126,17 +128,17 @@ export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSec
 
   return (
     <div ref={state.registerSection?.('dockerServiceGap')} class="scroll-mt-24">
-      <Card padding="md" tone="card" class="mb-6">
+      <Card padding="md" tone="card" class={`mb-6 ${hostsDisabled() ? 'opacity-75' : ''}`.trim()}>
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 class="text-sm font-semibold text-base-content">{p.title}</h3>
             <p class="mt-1 text-xs text-muted">{p.description}</p>
           </div>
           <Toggle
-            checked={!tableProps.disableAllDockerServices()}
-            disabled={isReadOnly()}
+            checked={servicesEnabled()}
+            disabled={isReadOnly() || hostsDisabled()}
             onToggle={() => {
-              if (isReadOnly()) return;
+              if (isReadOnly() || hostsDisabled()) return;
               tableProps.setDisableAllDockerServices(!tableProps.disableAllDockerServices());
               tableProps.setHasUnsavedChanges(true);
             }}
@@ -145,6 +147,14 @@ export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSec
             size="sm"
           />
         </div>
+        <Show when={hostsDisabled()}>
+          <p
+            role="status"
+            class="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+          >
+            {p.disabledByHostsNotice}
+          </p>
+        </Show>
 
         <div class="mt-4 grid gap-4 sm:grid-cols-2">
           <For each={gapFields}>

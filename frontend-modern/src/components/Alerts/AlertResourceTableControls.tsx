@@ -63,11 +63,11 @@ export function AlertResourceGlobalOfflineControl(props: {
           }
         >
           <StatusBadge
-            isEnabled={!props.globalDisableOfflineFlag}
-            disabled={props.readOnly}
+            isEnabled={!props.globalDisableFlag && !props.globalDisableOfflineFlag}
+            disabled={props.globalDisableFlag || props.readOnly}
             size={props.mobileTouchTarget ? undefined : 'md'}
             onToggle={() => {
-              if (props.readOnly) return;
+              if (props.globalDisableFlag || props.readOnly) return;
               props.onToggleGlobalDisableOffline?.();
               props.onChanged?.();
             }}
@@ -75,6 +75,11 @@ export function AlertResourceGlobalOfflineControl(props: {
             labelDisabled="Off"
             titleEnabled="Offline alerts currently enabled by default. Click to disable."
             titleDisabled="Offline alerts currently disabled by default. Click to enable."
+            titleWhenDisabled={
+              props.globalDisableFlag
+                ? 'Offline alerts are off while alerts for this group are disabled.'
+                : undefined
+            }
             ariaLabel="Offline alerts default"
           />
         </Show>
