@@ -19,7 +19,10 @@ import {
   type ThresholdPairIssue,
 } from '@/features/alerts/thresholds/helpers';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
-import { getAlertThresholdsDefaultsSummary } from '@/utils/alertThresholdsSectionPresentation';
+import {
+  ALERT_THRESHOLDS_SECTION_DISABLED_LABEL,
+  getAlertThresholdsDefaultsSummary,
+} from '@/utils/alertThresholdsSectionPresentation';
 
 const BACKUP_THRESHOLD_COLUMNS = ['Fresh Hours', 'Stale Hours', 'Warning Days', 'Critical Days'];
 // Fresh and stale hours only colour the dashboard; the alert fires on days.
@@ -183,12 +186,23 @@ export function ThresholdsTableProxmoxBackupsSection(props: ThresholdsTableSecti
             }}
           </Show>
 
-          <Card padding="md" tone="card" class="mt-6">
+          <Card
+            padding="md"
+            tone="card"
+            class={`mt-6 transition-opacity ${!tableProps.backupDefaults().enabled ? 'bg-surface-alt/60 opacity-75' : ''}`.trim()}
+          >
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h3 class="text-sm font-semibold text-base-content">
-                  {state.backupOrphanedPresentation.title}
-                </h3>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-sm font-semibold text-base-content">
+                    {state.backupOrphanedPresentation.title}
+                  </h3>
+                  <Show when={!tableProps.backupDefaults().enabled}>
+                    <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                      {ALERT_THRESHOLDS_SECTION_DISABLED_LABEL}
+                    </span>
+                  </Show>
+                </div>
                 <p class="mt-1 text-xs text-muted">
                   {state.backupOrphanedPresentation.description}
                 </p>
@@ -216,6 +230,14 @@ export function ThresholdsTableProxmoxBackupsSection(props: ThresholdsTableSecti
                 size="sm"
               />
             </div>
+            <Show when={!tableProps.backupDefaults().enabled}>
+              <p
+                role="status"
+                class="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+              >
+                Orphaned backup alerts are paused while Backup alerts are disabled.
+              </p>
+            </Show>
             <div class="mt-4">
               <span class="text-xs font-medium uppercase tracking-wide text-muted">
                 {state.backupOrphanedPresentation.ignoreVmidsLabel}

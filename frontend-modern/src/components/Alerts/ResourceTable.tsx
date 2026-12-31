@@ -72,6 +72,7 @@ export interface ResourceTableProps {
   globalDisableFlag?: () => boolean;
   onToggleGlobalDisable?: () => void;
   globalDisableOfflineFlag?: () => boolean;
+  hardGlobalDisableOfflineFlag?: () => boolean;
   onToggleGlobalDisableOffline?: () => void;
   metricDelaySeconds?: Record<string, number>;
   onMetricDelayChange?: (metricKey: string, value: number | null) => void;

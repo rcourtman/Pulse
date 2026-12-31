@@ -19,6 +19,7 @@ export function AlertResourceOfflineStateButton(props: {
   onSelect: (next: AlertResourceTableOfflineState) => void;
   /** What the button sets; its visible state word ends the accessible name. */
   name: string;
+  titleOverride?: string;
   mobileTouchTarget?: boolean;
 }) {
   const config = () => getAlertResourceTableOfflineStatePresentation(props.state);
@@ -32,13 +33,18 @@ export function AlertResourceOfflineStateButton(props: {
         if (props.disabled) return;
         props.onSelect(nextAlertResourceOfflineState(props.state));
       }}
-      title={config().title}
+      title={props.titleOverride ?? config().title}
       aria-label={`${props.name}: ${config().label}`}
     >
       {config().label}
     </button>
   );
 }
+
+const GROUP_OFFLINE_DISABLED_TITLE =
+  'Offline alerts are off while alerts for this group are disabled.';
+const RESOURCE_OFFLINE_DISABLED_TITLE =
+  'Offline alerts are off while alerts for this resource are disabled.';
 
 export function AlertResourceGlobalOfflineControl(props: {
   readOnly: boolean;
@@ -75,24 +81,25 @@ export function AlertResourceGlobalOfflineControl(props: {
             labelDisabled="Off"
             titleEnabled="Offline alerts currently enabled by default. Click to disable."
             titleDisabled="Offline alerts currently disabled by default. Click to enable."
-            titleWhenDisabled={
-              props.globalDisableFlag
-                ? 'Offline alerts are off while alerts for this group are disabled.'
-                : undefined
-            }
+            titleWhenDisabled={props.globalDisableFlag ? GROUP_OFFLINE_DISABLED_TITLE : undefined}
             ariaLabel="Offline alerts default"
           />
         </Show>
       }
     >
       <AlertResourceOfflineStateButton
-        state={resolveAlertResourceGlobalOfflineState(
-          props.globalDisableOfflineFlag,
-          props.globalOfflineSeverity,
-        )}
+        state={
+          props.globalDisableFlag
+            ? 'off'
+            : resolveAlertResourceGlobalOfflineState(
+                props.globalDisableOfflineFlag,
+                props.globalOfflineSeverity,
+              )
+        }
         disabled={props.globalDisableFlag || props.readOnly}
         onSelect={(next) => props.onSetGlobalOfflineState?.(next)}
         name="Offline alerts default"
+        titleOverride={props.globalDisableFlag ? GROUP_OFFLINE_DISABLED_TITLE : undefined}
         mobileTouchTarget={props.mobileTouchTarget}
       />
     </Show>
@@ -103,6 +110,7 @@ export function AlertResourceRowOfflineControl(props: {
   resource: {
     id: string;
     type?: string;
+    disabled?: boolean;
     disableConnectivity?: boolean;
     linkedNodeOfflineDisabled?: boolean;
     hasOverride?: boolean;
@@ -112,6 +120,7 @@ export function AlertResourceRowOfflineControl(props: {
   readOnly: boolean;
   globalDisableFlag: boolean;
   globalDisableOfflineFlag: boolean;
+  hardGlobalDisableOffline?: boolean;
   globalOfflineSeverity?: 'warning' | 'critical';
   onSetOfflineState?: (resourceId: string, state: AlertResourceTableOfflineState) => void;
   onToggleNodeConnectivity?: (nodeId: string) => void;
@@ -121,6 +130,14 @@ export function AlertResourceRowOfflineControl(props: {
   const supportsTriState = () =>
     typeof props.onSetOfflineState === 'function' &&
     (props.resource.type === 'guest' || props.resource.type === 'dockerContainer');
+  const alertsDisabled = () => props.globalDisableFlag || Boolean(props.resource.disabled);
+  const hardOfflineDisabled = () => Boolean(props.hardGlobalDisableOffline);
+  const disabledTitle = () =>
+    props.globalDisableFlag
+      ? GROUP_OFFLINE_DISABLED_TITLE
+      : props.resource.disabled
+        ? RESOURCE_OFFLINE_DISABLED_TITLE
+        : 'Offline alerts controlled globally';
 
   return (
     <Show
@@ -137,33 +154,70 @@ export function AlertResourceRowOfflineControl(props: {
           }
         >
           <StatusBadge
-            isEnabled={!props.globalDisableOfflineFlag && !isRowOfflineDisabled(props.resource)}
-            disabled={props.globalDisableFlag || props.globalDisableOfflineFlag || props.readOnly}
+            isEnabled={
+              !alertsDisabled() &&
+              !props.globalDisableOfflineFlag &&
+              !isRowOfflineDisabled(props.resource)
+            }
+            disabled={alertsDisabled() || props.globalDisableOfflineFlag || props.readOnly}
             onToggle={() => {
-              if (props.globalDisableFlag || props.globalDisableOfflineFlag || props.readOnly)
-                return;
+              if (alertsDisabled() || props.globalDisableOfflineFlag || props.readOnly) return;
               props.onToggleNodeConnectivity?.(props.resource.id);
             }}
             titleEnabled="Offline alerts enabled. Click to disable for this resource."
             titleDisabled="Offline alerts disabled. Click to enable for this resource."
-            titleWhenDisabled="Offline alerts controlled globally"
+            titleWhenDisabled={disabledTitle()}
             ariaLabel={`Offline alerts for ${props.resourceLabel}`}
           />
         </Show>
       }
     >
       <AlertResourceOfflineStateButton
-        state={resolveAlertResourceRowOfflineState(
-          props.resource,
-          props.globalDisableOfflineFlag,
-          props.globalOfflineSeverity,
-        )}
-        disabled={props.globalDisableFlag || props.readOnly}
+        state={
+          alertsDisabled() || hardOfflineDisabled()
+            ? 'off'
+            : resolveAlertResourceRowOfflineState(
+                props.resource,
+                props.globalDisableOfflineFlag,
+                props.globalOfflineSeverity,
+              )
+        }
+        disabled={alertsDisabled() || hardOfflineDisabled() || props.readOnly}
         onSelect={(next) => props.onSetOfflineState?.(props.resource.id, next)}
         name={`Offline alerts for ${props.resourceLabel}`}
+        titleOverride={alertsDisabled() || hardOfflineDisabled() ? disabledTitle() : undefined}
         mobileTouchTarget={props.mobileTouchTarget}
       />
     </Show>
+  );
+}
+
+export function AlertResourcePostureControl(props: {
+  metric: 'backup' | 'snapshot';
+  enabled: boolean;
+  resourceDisabled: boolean;
+  readOnly: boolean;
+  resourceLabel: string;
+  onToggle: () => void;
+}) {
+  const titlePrefix = () => (props.metric === 'backup' ? 'Backup' : 'Snapshot');
+  return (
+    <StatusBadge
+      isEnabled={!props.resourceDisabled && props.enabled}
+      disabled={props.resourceDisabled || props.readOnly}
+      onToggle={() => {
+        if (props.resourceDisabled || props.readOnly) return;
+        props.onToggle();
+      }}
+      titleEnabled={`${titlePrefix()} alerts enabled. Click to disable for this resource.`}
+      titleDisabled={`${titlePrefix()} alerts disabled. Click to enable for this resource.`}
+      titleWhenDisabled={
+        props.resourceDisabled
+          ? `${titlePrefix()} alerts are off while alerts for this resource are disabled.`
+          : undefined
+      }
+      ariaLabel={`${titlePrefix()} alerts for ${props.resourceLabel}`}
+    />
   );
 }
 

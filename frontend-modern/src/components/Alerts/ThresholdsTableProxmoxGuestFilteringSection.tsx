@@ -1,3 +1,4 @@
+import { For } from 'solid-js';
 import Monitor from 'lucide-solid/icons/monitor';
 
 import { Card } from '@/components/shared/Card';
@@ -8,6 +9,23 @@ import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/t
 export function ThresholdsTableProxmoxGuestFilteringSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
   const isReadOnly = () => tableProps.canWritePolicy?.() === false;
+  const filterCards = [
+    {
+      copy: state.guestFilterPresentation.ignoredPrefixes,
+      tags: tableProps.ignoredGuestPrefixes,
+      setTags: tableProps.setIgnoredGuestPrefixes,
+    },
+    {
+      copy: state.guestFilterPresentation.tagWhitelist,
+      tags: tableProps.guestTagWhitelist,
+      setTags: tableProps.setGuestTagWhitelist,
+    },
+    {
+      copy: state.guestFilterPresentation.tagBlacklist,
+      tags: tableProps.guestTagBlacklist,
+      setTags: tableProps.setGuestTagBlacklist,
+    },
+  ];
 
   return (
     <CollapsibleSection
@@ -19,71 +37,27 @@ export function ThresholdsTableProxmoxGuestFilteringSection(props: ThresholdsTab
       emptyMessage={state.GUEST_FILTERING_EMPTY_STATE}
     >
       <div class="grid grid-cols-1 gap-6 p-4 xl:grid-cols-3">
-        <Card padding="md" tone="card">
-          <div class="mb-2">
-            <h3 class="text-sm font-semibold text-base-content">
-              {state.guestFilterPresentation.ignoredPrefixes.title}
-            </h3>
-            <p class="text-xs text-muted">
-              {state.guestFilterPresentation.ignoredPrefixes.description}
-            </p>
-          </div>
-          <TagInput
-            tags={tableProps.ignoredGuestPrefixes()}
-            label={state.guestFilterPresentation.ignoredPrefixes.title}
-            disabled={isReadOnly()}
-            onChange={(tags) => {
-              if (isReadOnly()) return;
-              tableProps.setIgnoredGuestPrefixes(tags);
-              tableProps.setHasUnsavedChanges(true);
-            }}
-            placeholder={state.guestFilterPresentation.ignoredPrefixes.placeholder}
-          />
-        </Card>
-
-        <Card padding="md" tone="card">
-          <div class="mb-2">
-            <h3 class="text-sm font-semibold text-base-content">
-              {state.guestFilterPresentation.tagWhitelist.title}
-            </h3>
-            <p class="text-xs text-muted">
-              {state.guestFilterPresentation.tagWhitelist.description}
-            </p>
-          </div>
-          <TagInput
-            tags={tableProps.guestTagWhitelist()}
-            label={state.guestFilterPresentation.tagWhitelist.title}
-            disabled={isReadOnly()}
-            onChange={(tags) => {
-              if (isReadOnly()) return;
-              tableProps.setGuestTagWhitelist(tags);
-              tableProps.setHasUnsavedChanges(true);
-            }}
-            placeholder={state.guestFilterPresentation.tagWhitelist.placeholder}
-          />
-        </Card>
-
-        <Card padding="md" tone="card">
-          <div class="mb-2">
-            <h3 class="text-sm font-semibold text-base-content">
-              {state.guestFilterPresentation.tagBlacklist.title}
-            </h3>
-            <p class="text-xs text-muted">
-              {state.guestFilterPresentation.tagBlacklist.description}
-            </p>
-          </div>
-          <TagInput
-            tags={tableProps.guestTagBlacklist()}
-            label={state.guestFilterPresentation.tagBlacklist.title}
-            disabled={isReadOnly()}
-            onChange={(tags) => {
-              if (isReadOnly()) return;
-              tableProps.setGuestTagBlacklist(tags);
-              tableProps.setHasUnsavedChanges(true);
-            }}
-            placeholder={state.guestFilterPresentation.tagBlacklist.placeholder}
-          />
-        </Card>
+        <For each={filterCards}>
+          {(card) => (
+            <Card padding="md" tone="card">
+              <div class="mb-2">
+                <h3 class="text-sm font-semibold text-base-content">{card.copy.title}</h3>
+                <p class="text-xs text-muted">{card.copy.description}</p>
+              </div>
+              <TagInput
+                tags={card.tags()}
+                label={card.copy.title}
+                disabled={isReadOnly()}
+                onChange={(tags) => {
+                  if (isReadOnly()) return;
+                  card.setTags(tags);
+                  tableProps.setHasUnsavedChanges(true);
+                }}
+                placeholder={card.copy.placeholder}
+              />
+            </Card>
+          )}
+        </For>
       </div>
     </CollapsibleSection>
   );
