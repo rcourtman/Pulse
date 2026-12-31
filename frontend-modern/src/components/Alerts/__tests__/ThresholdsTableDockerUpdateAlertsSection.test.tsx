@@ -12,11 +12,20 @@ type DockerDefaultsShape = typeof FACTORY_DOCKER_DEFAULTS;
 // The card owns the only UI lever for updateAlertDelayHours (#1545): the
 // toggle must write -1 (off) — never 0, which the backend resets to 24 —
 // and restore the previous positive delay when re-enabled.
-function renderSection(initialDelayHours: number) {
+function renderSection(
+  initialDelayHours: number,
+  overrides: { hostsDisabled?: boolean; containersDisabled?: boolean } = {},
+) {
   const [dockerDefaults, setDockerDefaultsSignal] = createSignal<DockerDefaultsShape>({
     ...FACTORY_DOCKER_DEFAULTS,
     updateAlertDelayHours: initialDelayHours,
   });
+  const [disableAllDockerHosts, setDisableAllDockerHosts] = createSignal(
+    overrides.hostsDisabled ?? false,
+  );
+  const [disableAllDockerContainers, setDisableAllDockerContainers] = createSignal(
+    overrides.containersDisabled ?? false,
+  );
   const setHasUnsavedChanges = vi.fn();
   const setDockerDefaults = vi.fn((update: (prev: DockerDefaultsShape) => DockerDefaultsShape) => {
     setDockerDefaultsSignal((prev) => update(prev));
@@ -31,13 +40,22 @@ function renderSection(initialDelayHours: number) {
       get dockerDefaults() {
         return dockerDefaults();
       },
+      disableAllDockerHosts,
+      disableAllDockerContainers,
       setDockerDefaults,
       setHasUnsavedChanges,
     },
   } as unknown as ThresholdsTableSectionProps;
 
   const utils = render(() => <ThresholdsTableDockerUpdateAlertsSection {...props} />);
-  return { ...utils, dockerDefaults, setDockerDefaultsSignal, setHasUnsavedChanges };
+  return {
+    ...utils,
+    dockerDefaults,
+    setDockerDefaultsSignal,
+    setDisableAllDockerHosts,
+    setDisableAllDockerContainers,
+    setHasUnsavedChanges,
+  };
 }
 
 afterEach(cleanup);
@@ -133,5 +151,24 @@ describe('ThresholdsTableDockerUpdateAlertsSection', () => {
     expect(dockerDefaults().updateAlertDelayHours).toBe(-1);
     fireEvent.click(toggle);
     expect(dockerDefaults().updateAlertDelayHours).toBe(72);
+  });
+
+  it('notes when update alerts are paused by disabled Docker host or container alerts (#7984 parity)', () => {
+    const { setDisableAllDockerHosts, setDisableAllDockerContainers } = renderSection(24, {
+      hostsDisabled: true,
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Container update alerts are paused while all Docker alerts are disabled under Container Runtimes.',
+    );
+
+    setDisableAllDockerHosts(false);
+    setDisableAllDockerContainers(true);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Container update alerts are paused while container alerts are disabled.',
+    );
+
+    setDisableAllDockerContainers(false);
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });

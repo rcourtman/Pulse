@@ -4,7 +4,10 @@ import {
   AGENT_DISKS_FILTER_EMPTY_STATE,
   AGENT_THRESHOLDS_FILTER_EMPTY_STATE,
   ALERT_THRESHOLDS_BACKUP_ORPHANED_PRESENTATION,
+  ALERT_THRESHOLDS_DOCKER_CONTAINERS_DISABLED_BY_HOSTS_NOTICE,
+  ALERT_THRESHOLDS_DOCKER_HOSTS_DISABLED_NOTICE,
   ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_PRESENTATION,
+  ALERT_THRESHOLDS_DOCKER_REENABLE_LABEL,
   ALERT_THRESHOLDS_DOCKER_SERVICE_PRESENTATION,
   ALERT_THRESHOLDS_DOCKER_UPDATE_PRESENTATION,
   ALERT_THRESHOLDS_GUEST_FILTER_PRESENTATION,
@@ -118,6 +121,13 @@ describe('alertThresholdsPresentation', () => {
       resetLabel: 'Reset',
       placeholder: 'runner-',
     });
+    expect(ALERT_THRESHOLDS_DOCKER_HOSTS_DISABLED_NOTICE).toBe(
+      'All Docker alerts (runtimes, containers, update alerts, and Swarm services) are disabled.',
+    );
+    expect(ALERT_THRESHOLDS_DOCKER_REENABLE_LABEL).toBe('Re-enable Docker alerts');
+    expect(ALERT_THRESHOLDS_DOCKER_CONTAINERS_DISABLED_BY_HOSTS_NOTICE).toBe(
+      'Container alerts are off while all Docker alerts are disabled under Container Runtimes.',
+    );
     expect(ALERT_THRESHOLDS_DOCKER_SERVICE_PRESENTATION).toEqual({
       title: 'Swarm service alerts',
       description:
@@ -132,6 +142,8 @@ describe('alertThresholdsPresentation', () => {
         'Raise a critical alert when the missing replica gap meets or exceeds this value.',
       gapValidationMessage:
         'Critical gap must be greater than or equal to the warning gap when enabled.',
+      disabledByHostsNotice:
+        'Swarm service alerts are off while all Docker alerts are disabled under Container Runtimes.',
     });
     expect(ALERT_THRESHOLDS_DOCKER_UPDATE_PRESENTATION).toEqual({
       title: 'Container update alerts',
@@ -141,6 +153,10 @@ describe('alertThresholdsPresentation', () => {
       toggleDescription: 'Toggle container image update alerts',
       delayLabel: 'Delay (hours)',
       delayDescription: 'Wait this many hours after an update is first seen before alerting.',
+      pausedByHostsNotice:
+        'Container update alerts are paused while all Docker alerts are disabled under Container Runtimes.',
+      pausedByContainersNotice:
+        'Container update alerts are paused while container alerts are disabled.',
     });
     expect(ALERT_THRESHOLDS_SECTION_TITLE_BACKUPS).toBe('Recovery');
     expect(ALERT_THRESHOLDS_SECTION_TITLES).toEqual({

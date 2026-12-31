@@ -495,4 +495,63 @@ describe('Threshold pair character-by-character editing and inline quick fixes',
     expect(pmgThresholds().queueTotalCritical).toBe(1500);
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('marks Docker Containers disabled and explains why when all Docker alerts are disabled (#7984 parity)', () => {
+    const [hostsDisabled, setHostsDisabled] = createSignal(true);
+    const setDisableAllDockerContainers = vi.fn();
+    const container = {
+      id: 'docker:host-1/nginx',
+      name: 'nginx',
+      type: 'dockerContainer',
+      disabled: false,
+      hasOverride: false,
+      thresholds: {},
+      defaults: { cpu: 80, memory: 85 },
+    };
+
+    render(() => (
+      <ThresholdsTableDockerContainersSection
+        state={
+          {
+            ...sharedTableActions,
+            dockerContainersFlat: () => [container],
+            dockerContainersGroupedByHost: () => ({ 'docker-01': [container] }),
+            dockerHostGroupMeta: () => ({}),
+            CONTAINERS_FILTER_EMPTY_STATE: 'No containers',
+            handleBulkEdit: vi.fn(),
+            updateMetricDelay: vi.fn(),
+            setOfflineState: vi.fn(),
+          } as unknown as ThresholdsTableSectionProps['state']
+        }
+        tableProps={
+          {
+            dockerDefaults: FACTORY_DOCKER_DEFAULTS,
+            setDockerDefaults: vi.fn(),
+            setHasUnsavedChanges: vi.fn(),
+            disableAllDockerHosts: hostsDisabled,
+            disableAllDockerContainers: () => false,
+            setDisableAllDockerContainers,
+            dockerDisableConnectivity: () => false,
+            setDockerDisableConnectivity: vi.fn(),
+            dockerPoweredOffSeverity: () => 'warning',
+            setDockerPoweredOffSeverity: vi.fn(),
+            timeThresholds: () => ({ guest: 5 }),
+            metricTimeThresholds: () => ({}),
+            factoryDockerDefaults: FACTORY_DOCKER_DEFAULTS,
+            activeAlerts: {},
+          } as unknown as ThresholdsTableSectionProps['tableProps']
+        }
+      />
+    ));
+
+    expect(screen.getByTestId('section-dockerContainers').className).toContain('opacity-60');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Container alerts are off while all Docker alerts are disabled under Container Runtimes.',
+    );
+    expect(screen.queryByRole('switch', { name: 'Global alerts toggle' })).toBeNull();
+
+    setHostsDisabled(false);
+    expect(screen.getByTestId('section-dockerContainers').className).not.toContain('opacity-60');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
 });

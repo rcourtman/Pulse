@@ -87,6 +87,12 @@ export const ALERT_THRESHOLDS_DOCKER_IGNORED_PREFIXES_PRESENTATION = {
   placeholder: 'runner-',
 } as const;
 
+export const ALERT_THRESHOLDS_DOCKER_HOSTS_DISABLED_NOTICE =
+  'All Docker alerts (runtimes, containers, update alerts, and Swarm services) are disabled.';
+export const ALERT_THRESHOLDS_DOCKER_REENABLE_LABEL = 'Re-enable Docker alerts';
+export const ALERT_THRESHOLDS_DOCKER_CONTAINERS_DISABLED_BY_HOSTS_NOTICE =
+  'Container alerts are off while all Docker alerts are disabled under Container Runtimes.';
+
 export const ALERT_THRESHOLDS_DOCKER_SERVICE_PRESENTATION = {
   title: 'Swarm service alerts',
   description:
@@ -101,6 +107,8 @@ export const ALERT_THRESHOLDS_DOCKER_SERVICE_PRESENTATION = {
     'Raise a critical alert when the missing replica gap meets or exceeds this value.',
   gapValidationMessage:
     'Critical gap must be greater than or equal to the warning gap when enabled.',
+  disabledByHostsNotice:
+    'Swarm service alerts are off while all Docker alerts are disabled under Container Runtimes.',
 } as const;
 
 export const ALERT_THRESHOLDS_DOCKER_UPDATE_PRESENTATION = {
@@ -111,6 +119,10 @@ export const ALERT_THRESHOLDS_DOCKER_UPDATE_PRESENTATION = {
   toggleDescription: 'Toggle container image update alerts',
   delayLabel: 'Delay (hours)',
   delayDescription: 'Wait this many hours after an update is first seen before alerting.',
+  pausedByHostsNotice:
+    'Container update alerts are paused while all Docker alerts are disabled under Container Runtimes.',
+  pausedByContainersNotice:
+    'Container update alerts are paused while container alerts are disabled.',
 } as const;
 
 export const ALERT_THRESHOLDS_SECTION_TITLES = {

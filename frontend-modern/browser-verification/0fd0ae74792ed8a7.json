@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "c19b00aec941c3f3fca60e37664d9b4e71ad252c",
+  "verified_at": "2026-12-31T15:37:46Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableControls.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerContainersSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerHostsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerServiceGapSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerUpdateAlertsSection.tsx",
+    "frontend-modern/src/utils/alertThresholdsPresentation.ts",
+    "frontend-modern/src/utils/metricThresholds.ts",
+    "frontend-modern/src/utils/resourceThresholds.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableControls.tsx": "c9cf42deb3f40a3688f5f870b3364a39d0fca7d755dacadb3a0193bcb6e02eca",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerContainersSection.tsx": "c6cd754e6a7cca53fb90b2b2419b1f01c5c3df8d4f772b35c316f629faed346e",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerHostsSection.tsx": "afb5dbc3240d9cd96cddb8a274252ee070928085fbbd633c24104f7c9c4c57d4",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerServiceGapSection.tsx": "26bff0708d466909041a8dd915d797ce452a020de7b9df8d60695a73294a03c7",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerUpdateAlertsSection.tsx": "c10357f2de1e8ebbf8c52e13454ca32b3d4ee19c8d780a9de78f979c2116eb56",
+    "frontend-modern/src/utils/alertThresholdsPresentation.ts": "d071c5bc4a10d22397a1a977f9b982458884887a45d8b2a9124f90e6ed7c0b28",
+    "frontend-modern/src/utils/metricThresholds.ts": "cfa9724c715e068f14935ac9864d2344e62924f1f71d46805ab4a7922b6cbdf4",
+    "frontend-modern/src/utils/resourceThresholds.ts": "4028ef2f50c08aa52f1d32b82775e83db231dcb0f295cd785bbeb6b271fe05f0"
+  },
+  "routes": [
+    "/alerts/thresholds",
+    "/truenas",
+    "/standalone"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 (Playwright 1.56.1) via pulse-worker-browser against rebuilt production frontend-modern/dist compared to unmodified base c19b00aec94 dist at desktop (1440x900) and phone (390x844) in light theme, with 0 console errors, 0 page errors, and 0 horizontal overflow.",
+    "Alerts -> Thresholds -> Docker (/alerts/thresholds): with disableAllDockerHosts enabled, Container Runtimes now shows a status notice explaining all Docker alerts are disabled with a Re-enable Docker alerts button, Offline alerts default switches from active On to disabled Off, Containers marks Disabled and hides active defaults with an explanation, Container update alerts shows a pause notice, and Swarm service alerts switches off and disables its toggle with an explanation.",
+    "TrueNAS Storage (/truenas -> Storage): with disableAllTrueNAS enabled, physical disk ada0 at 61.0 C changes from bright red Attention with an over-55 C alert threshold message to neutral text-base-content with no false heat alert.",
+    "Machines (/standalone -> nas-agent-01): with disableAllAgents enabled, the /boot disk bar at 82% (over its 70% mount override) changes from critical red rgba(239, 68, 68, 0.6) to normal green rgba(34, 197, 94, 0.6)."
+  ],
+  "interactions": [
+    "Navigated to /alerts/thresholds, selected the Docker tab, expanded Container Runtimes and Containers, verified disabled controls and notices at desktop and phone viewports, then clicked Re-enable Docker alerts and confirmed Offline alerts default, Containers, and Swarm service alerts re-enabled cleanly.",
+    "Navigated to /truenas, opened the Storage tab at desktop and phone viewports, and inspected physical disk ada0 temperature and health status under disableAllTrueNAS.",
+    "Navigated to /standalone, inspected nas-agent-01 disk bars, opened its inline drawer and Details -> MACHINE Show details at desktop and phone viewports under disableAllAgents."
+  ]
+}

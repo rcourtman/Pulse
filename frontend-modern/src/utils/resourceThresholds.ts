@@ -147,14 +147,18 @@ const resolveDiskFillByType = (
     : undefined;
 };
 
-/** Mirrors `hostDiskUsageThresholdNoLock`: per-mount override, else `diskFillByType`, else host disk limit. */
+/** Mirrors `CheckHost` + `hostDiskUsageThresholdNoLock`: host disablement, else per-mount override, else `diskFillByType`, else host disk limit. */
 export function resolveHostFilesystemDiskThresholds(
   config: AlertConfig | null,
   resourceIds: string | string[],
   disk: Pick<Disk, 'mountpoint' | 'device'>,
 ): MetricDisplayThresholds | null {
-  const margin = normalizeThresholdMargin(config?.hysteresisMargin);
   const ids = normalizeResourceIds(resourceIds);
+  const hostOverride = findMetricOverride(config?.overrides, expandAgentOverrideIds(ids));
+  if (config?.disableAllAgents || config?.agentDefaults?.disabled || hostOverride?.disabled) {
+    return DISABLED_METRIC_THRESHOLDS;
+  }
+  const margin = normalizeThresholdMargin(config?.hysteresisMargin);
   const explicit = resolveExplicitDiskOverride(
     config,
     ids.map((id) => hostDiskOverrideResourceId(id, disk)),
@@ -164,7 +168,6 @@ export function resolveHostFilesystemDiskThresholds(
   if (explicit !== undefined) return explicit;
 
   const hostThresholds = resolveMetricDisplayThresholds(config, 'agent', 'disk', ids);
-  const hostOverride = findMetricOverride(config?.overrides, expandAgentOverrideIds(ids));
   if (hostThresholds !== null && getOverrideMetricValue(hostOverride, 'disk') === undefined) {
     const byType = resolveDiskFillByType(config, disk.device, margin, DISABLED_METRIC_THRESHOLDS);
     if (byType !== undefined) return byType;

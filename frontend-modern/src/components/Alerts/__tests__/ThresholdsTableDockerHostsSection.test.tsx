@@ -12,9 +12,12 @@ import { ThresholdsTableDockerHostsSection } from '../ThresholdsTableDockerHosts
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
 
 function makeSectionProps(overrides: {
+  disableAllDockerHosts?: () => boolean;
+  setDisableAllDockerHosts?: (value: boolean) => void;
   disableAllDockerHostsOffline: () => boolean;
   setDisableAllDockerHostsOffline: (value: boolean) => void;
   setHasUnsavedChanges: (value: boolean) => void;
+  canWritePolicy?: () => boolean;
 }): ThresholdsTableSectionProps {
   return {
     state: {
@@ -52,7 +55,9 @@ function makeSectionProps(overrides: {
     tableProps: {
       containerRuntimes: [],
       activeAlerts: {},
-      disableAllDockerHosts: () => false,
+      canWritePolicy: overrides.canWritePolicy,
+      disableAllDockerHosts: overrides.disableAllDockerHosts ?? (() => false),
+      setDisableAllDockerHosts: overrides.setDisableAllDockerHosts ?? vi.fn(),
       disableAllDockerHostsOffline: overrides.disableAllDockerHostsOffline,
       setDisableAllDockerHostsOffline: overrides.setDisableAllDockerHostsOffline,
       setHasUnsavedChanges: overrides.setHasUnsavedChanges,
@@ -99,4 +104,52 @@ describe('ThresholdsTableDockerHostsSection', () => {
       ).toBe('Off');
     },
   );
+
+  it('shows a re-enable control and disables Offline alerts default when all Docker alerts are disabled', () => {
+    const [hostsDisabled, setHostsDisabled] = createSignal(true);
+    const setDisableAllDockerHosts = vi.fn((next: boolean) => setHostsDisabled(next));
+    const setHasUnsavedChanges = vi.fn();
+
+    render(() => (
+      <ThresholdsTableDockerHostsSection
+        {...makeSectionProps({
+          disableAllDockerHosts: hostsDisabled,
+          setDisableAllDockerHosts,
+          disableAllDockerHostsOffline: () => false,
+          setDisableAllDockerHostsOffline: vi.fn(),
+          setHasUnsavedChanges,
+        })}
+      />
+    ));
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /All Docker alerts \(runtimes, containers, update alerts, and Swarm services\) are disabled\./,
+    );
+    const offlineToggle = screen.getByRole('button', { name: /Offline alerts default/i });
+    expect(offlineToggle).toBeDisabled();
+    expect(offlineToggle.textContent?.trim()).toBe('Off');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Re-enable Docker alerts' }));
+    expect(setDisableAllDockerHosts).toHaveBeenCalledWith(false);
+    expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
+    expect(screen.queryByRole('button', { name: 'Re-enable Docker alerts' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Offline alerts default/i })).not.toBeDisabled();
+  });
+
+  it('hides the re-enable action in read-only mode', () => {
+    render(() => (
+      <ThresholdsTableDockerHostsSection
+        {...makeSectionProps({
+          disableAllDockerHosts: () => true,
+          disableAllDockerHostsOffline: () => false,
+          setDisableAllDockerHostsOffline: vi.fn(),
+          setHasUnsavedChanges: vi.fn(),
+          canWritePolicy: () => false,
+        })}
+      />
+    ));
+
+    expect(screen.getByRole('status')).toHaveTextContent(/All Docker alerts/);
+    expect(screen.queryByRole('button', { name: 'Re-enable Docker alerts' })).toBeNull();
+  });
 });

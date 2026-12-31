@@ -14,6 +14,7 @@ import {
   getAlertThresholdsDefaultsSummary,
   getDockerContainerRuleSummaryItems,
 } from '@/utils/alertThresholdsSectionPresentation';
+import { ALERT_THRESHOLDS_DOCKER_CONTAINERS_DISABLED_BY_HOSTS_NOTICE } from '@/utils/alertThresholdsPresentation';
 
 const DOCKER_CONTAINER_THRESHOLD_COLUMNS = [
   'CPU %',
@@ -32,6 +33,8 @@ const DOCKER_CONTAINER_BULK_EDIT_COLUMNS = ['CPU %', 'Memory %'];
 
 export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
+  const hostsDisabled = () => tableProps.disableAllDockerHosts?.() ?? false;
+  const effectivelyDisabled = () => tableProps.disableAllDockerContainers() || hostsDisabled();
   const containerDefaults = () => ({
     cpu: tableProps.dockerDefaults.cpu,
     memory: tableProps.dockerDefaults.memory,
@@ -85,13 +88,23 @@ export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSec
         collapsed={state.isCollapsed('dockerContainers')}
         onToggle={() => state.toggleSection('dockerContainers')}
         icon={<Boxes class="h-5 w-5" />}
-        isGloballyDisabled={tableProps.disableAllDockerContainers()}
+        isGloballyDisabled={effectivelyDisabled()}
         emptyMessage={
-          memoryPairIssues().length > 0 ? undefined : state.CONTAINERS_FILTER_EMPTY_STATE
+          memoryPairIssues().length > 0 || hostsDisabled()
+            ? undefined
+            : state.CONTAINERS_FILTER_EMPTY_STATE
         }
         onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('dockerContainers')} class="scroll-mt-24">
+          <Show when={hostsDisabled()}>
+            <p
+              role="status"
+              class="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+            >
+              {ALERT_THRESHOLDS_DOCKER_CONTAINERS_DISABLED_BY_HOSTS_NOTICE}
+            </p>
+          </Show>
           <ThresholdPairValidationBanner
             issues={memoryPairIssues()}
             class="mb-3"
@@ -145,9 +158,14 @@ export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSec
               }));
             }}
             setHasUnsavedChanges={tableProps.setHasUnsavedChanges}
-            globalDisableFlag={tableProps.disableAllDockerContainers}
-            onToggleGlobalDisable={() =>
-              tableProps.setDisableAllDockerContainers(!tableProps.disableAllDockerContainers())
+            globalDisableFlag={effectivelyDisabled}
+            onToggleGlobalDisable={
+              hostsDisabled()
+                ? undefined
+                : () =>
+                    tableProps.setDisableAllDockerContainers(
+                      !tableProps.disableAllDockerContainers(),
+                    )
             }
             globalDisableOfflineFlag={() => tableProps.dockerDisableConnectivity()}
             onToggleGlobalDisableOffline={() =>
