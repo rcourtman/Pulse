@@ -1887,6 +1887,92 @@ describe('AgentsMachinesTable', () => {
     expect(within(trigger).getByText('61°C')).toHaveClass('text-red-700', 'dark:text-red-300');
   });
 
+  it('holds open temperature and diskTemperature alert tone on cooling machine readings', async () => {
+    setActiveAlerts({
+      cpuTemp: agentAlert('cpuTemp', 'agent:cooling-cpu', {
+        type: 'temperature',
+        level: 'warning',
+        message: 'CPU temperature is 72°C (recovering)',
+        value: 72,
+        threshold: 80,
+      }),
+      diskTemp: agentAlert('diskTemp', 'agent:cooling-disk/disk_temp:dev-sda', {
+        type: 'diskTemperature',
+        level: 'critical',
+        resourceName: '/dev/sda',
+        message: 'Disk /dev/sda temperature is 48°C (recovering)',
+        value: 48,
+        threshold: 55,
+      }),
+      ackedTemp: agentAlert('ackedTemp', 'agent:acked-cpu', {
+        type: 'temperature',
+        level: 'critical',
+        message: 'CPU temperature is 72°C',
+        value: 72,
+        threshold: 80,
+        acknowledged: true,
+      }),
+    });
+    const { container } = render(() => (
+      <AgentsMachinesTable
+        resources={[
+          resource({
+            id: 'agent:cooling-cpu',
+            name: 'Cooling CPU',
+            agent: {
+              agentId: 'cooling-cpu',
+              sensors: { temperatureCelsius: { 'cpu.package': 72 } },
+            },
+          }),
+          resource({
+            id: 'agent:cooling-disk',
+            name: 'Cooling Disk',
+            agent: {
+              agentId: 'cooling-disk',
+              sensors: {
+                smart: [{ device: '/dev/sda', model: 'Archive HDD', temperature: 48 }],
+              },
+            },
+          }),
+          resource({
+            id: 'agent:acked-cpu',
+            name: 'Acked CPU',
+            agent: {
+              agentId: 'acked-cpu',
+              sensors: { temperatureCelsius: { 'cpu.package': 72 } },
+            },
+          }),
+        ]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+
+    await openMachineColumnPicker();
+    await fireEvent.click(screen.getByLabelText('Temp'));
+
+    const cpuTrigger = container.querySelector(
+      '[data-agents-machine-row="agent:cooling-cpu"] [data-agent-machine-temperature-trigger="true"]',
+    ) as HTMLElement;
+    const diskTrigger = container.querySelector(
+      '[data-agents-machine-row="agent:cooling-disk"] [data-agent-machine-temperature-trigger="true"]',
+    ) as HTMLElement;
+    const ackedTrigger = container.querySelector(
+      '[data-agents-machine-row="agent:acked-cpu"] [data-agent-machine-temperature-trigger="true"]',
+    ) as HTMLElement;
+
+    expect(within(cpuTrigger).getByText('72°C')).toHaveClass(
+      'text-amber-700',
+      'dark:text-amber-300',
+    );
+    expect(within(diskTrigger).getByText('48°C')).toHaveClass('text-red-700', 'dark:text-red-300');
+    expect(within(ackedTrigger).getByText('72°C')).toHaveClass(
+      'text-green-700',
+      'dark:text-green-300',
+    );
+  });
+
   it('shows a retained disk temperature as last known, never as a current reading', async () => {
     // A reporting agent whose SMART probe returned no temperature keeps the
     // last reading with a non-available collection state. (A host agent past

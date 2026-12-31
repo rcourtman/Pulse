@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
-import { describeHostRowStatus, getHostRowAlertPresentation } from '../hostRowAlerts';
+import {
+  describeHostRowStatus,
+  getHostOpenTemperatureAlertSeverity,
+  getHostRowAlertPresentation,
+} from '../hostRowAlerts';
 
 const now = () => Date.parse('2026-12-22T12:00:00Z');
 const host = {
@@ -81,5 +85,41 @@ describe('getHostRowAlertPresentation', () => {
     expect(describeHostRowStatus({ variant: 'success', label: 'Online' }, undefined)).toBe(
       'Online',
     );
+  });
+
+  it('resolves open host temperature and diskTemperature alert severity without leaking child or acknowledged alerts', () => {
+    const childDiskTemp = alert({
+      type: 'temperature',
+      level: 'critical',
+      resourceId: 'agent:docker-01/disk_temp:dev-sda',
+    });
+    const hostTempWarn = alert({
+      type: 'temperature',
+      level: 'warning',
+      resourceId: 'docker:docker-01',
+    });
+    const hostDiskTempCrit = alert({
+      type: 'diskTemperature',
+      level: 'critical',
+      resourceId: 'agent:docker-01/disk_temp:dev-sda',
+    });
+    expect(getHostOpenTemperatureAlertSeverity(host, [childDiskTemp])).toBeNull();
+    expect(
+      getHostOpenTemperatureAlertSeverity(host, [
+        childDiskTemp,
+        { ...hostTempWarn, acknowledged: true },
+        { ...hostTempWarn, level: 'info' },
+      ]),
+    ).toBeNull();
+    expect(getHostOpenTemperatureAlertSeverity(host, [childDiskTemp, hostTempWarn])).toBe(
+      'warning',
+    );
+    expect(
+      getHostOpenTemperatureAlertSeverity(
+        host,
+        [hostTempWarn, hostDiskTempCrit],
+        'diskTemperature',
+      ),
+    ).toBe('critical');
   });
 });

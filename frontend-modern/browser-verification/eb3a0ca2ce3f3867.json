@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "da5979427326619ec5a7af710b11a88ed6aef7ad",
+  "verified_at": "2026-12-31T05:20:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx",
+    "frontend-modern/src/components/Workloads/drawerOverviewModel.ts",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx",
+    "frontend-modern/src/features/platformPage/hostRowAlerts.ts",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx": "d8534273cd8c3c986ba596c6760cb99654be05170e9fc8db542848661104f9c1",
+    "frontend-modern/src/components/Workloads/drawerOverviewModel.ts": "a65d76aa7b625a82b20cff91d3ea23ceec9537f6c619ea35d80162f09d44b472",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx": "e3a5b1389f9f5e12c325241d322e0465a9c37427232e65d46fc8a5a7c208201f",
+    "frontend-modern/src/features/platformPage/hostRowAlerts.ts": "91670373c00b916276ab5253bdc8f9f91644cb426180ced2a9c8c50e5919e9b3",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "b229379cc8e9f32fc3c51ce6307ba03d6f1d5180d01404321c489e8620deb4e2"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker",
+    "/standalone"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium via pulse-worker-browser against rebuilt production frontend-modern/dist with synthetic WebSocket and REST state at desktop (1440x900) and phone (390x844) in light theme, compared against unmodified dist-before captures with zero console or page errors and zero horizontal overflow.",
+    "Proxmox NodeDrawerOverview warning-band CPU temperature (77 C vs 75/80 thresholds): lifted into Worth checking in amber instead of silently dropped.",
+    "Proxmox NodeDrawerOverview cooling CPU temperature (72 C) with open unacknowledged warning temperature alert: lifted into Worth checking in amber matching the table row and Thermals chart.",
+    "Proxmox NodeDrawerOverview offline node with retained hot CPU temperature (86 C) and CPU record (88 C): both withheld from Worth checking while showing offline history-only notice.",
+    "Docker DockerHostDrawerOverview cooling CPU temperature (72 C) with open unacknowledged warning temperature alert: lifted into Worth checking in amber instead of rendering green inside Details.",
+    "Machines AgentsMachinesTable cooling CPU temperature (72 C) and cooling SMART disk temperature (48 C) with open unacknowledged temperature and diskTemperature alerts: Temp cells hold warning amber matching row alert tint."
+  ],
+  "interactions": [
+    "Opened Proxmox node drawers via row details toggles for pve-warn, pve-cooling, and pve-offline at desktop and phone viewports and verified Worth checking and offline history-only banners.",
+    "Opened Docker host drawer for docker-cooling at desktop and phone viewports and verified CPU temp lifts into Worth checking with amber warning tone.",
+    "Toggled Machines View -> Columns -> Temp on desktop and verified CPU and SMART disk cooling temperatures hold amber warning tone alongside open alert row tints."
+  ]
+}

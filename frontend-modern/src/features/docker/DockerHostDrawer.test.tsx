@@ -445,6 +445,49 @@ describe('DockerHostDrawer inventory', () => {
     expect(
       within(screen.getByTestId('docker-host-drawer-exceptions')).getByText(/^55\s*°C$/),
     ).toHaveClass('text-rose-700');
+    cleanup();
+
+    // A cooling reading holds the tone of an open unacknowledged host
+    // temperature alert instead of showing green beside the alert banner.
+    temperatureThresholds.value = { warning: 75, critical: 80 };
+    wsActiveAlerts.temp = {
+      ...openAlert(
+        'temp',
+        'docker:docker-source-1',
+        'CPU temperature is 72°C (recovering)',
+        'warning',
+      ),
+      type: 'temperature',
+      value: 72,
+      threshold: 80,
+    };
+    render(() => (
+      <DockerHostDrawer
+        host={inventoryHost({
+          temperature: 72,
+          docker: { ...inventoryHost().docker, updatesAvailableCount: 0 },
+        })}
+      />
+    ));
+    expect(
+      within(screen.getByTestId('docker-host-drawer-exceptions')).getByText(/^72\s*°C$/),
+    ).toHaveClass('text-amber-700');
+    cleanup();
+
+    // Once acknowledged, the cooling reading drops back to normal inside Details.
+    wsActiveAlerts.temp = {
+      ...(wsActiveAlerts.temp as Record<string, unknown>),
+      acknowledged: true,
+    };
+    render(() => (
+      <DockerHostDrawer
+        host={inventoryHost({
+          temperature: 72,
+          docker: { ...inventoryHost().docker, updatesAvailableCount: 0 },
+        })}
+      />
+    ));
+    expect(screen.queryByTestId('docker-host-drawer-exceptions')).toBeNull();
   });
 
   it('lifts an offline host and states sizes, not used amounts that would read as live', () => {

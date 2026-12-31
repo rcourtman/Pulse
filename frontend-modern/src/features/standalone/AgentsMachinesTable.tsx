@@ -98,7 +98,10 @@ import {
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getPreferredResourceIP } from '@/utils/resourceIdentity';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
-import { getHostRowAlertPresentation } from '@/features/platformPage/hostRowAlerts';
+import {
+  getHostOpenTemperatureAlertSeverity,
+  getHostRowAlertPresentation,
+} from '@/features/platformPage/hostRowAlerts';
 import { formatTemperature } from '@/utils/temperature';
 import { getWorkloadsGuestNetworkEmptyState } from '@/utils/workloadGuestPresentation';
 import {
@@ -271,6 +274,7 @@ const AgentMachineTemperatureCell: Component<{
   /** The value is a retained reading, not a current one. */
   lastKnown?: boolean;
   metric: AgentMachineTemperatureMetric;
+  alertSeverity?: 'warning' | 'critical' | null;
   sections: AgentMachineTemperatureDetailSection[];
   thresholds?: MetricDisplayThresholds | null;
   title: string;
@@ -327,6 +331,7 @@ const AgentMachineTemperatureCell: Component<{
                 value={value()}
                 metric={props.metric}
                 thresholds={props.thresholds}
+                alertSeverity={props.alertSeverity}
               />
             </Show>
           )}
@@ -1862,24 +1867,25 @@ export const AgentsMachinesTable: Component<{
                     const detailRowId = () => drawer.detailRowId(machine);
                     // Tint the row for the open alerts its drawer lists, so a
                     // machine over a threshold stands out without opening it.
-                    const machineAlert = createMemo(() =>
-                      getHostRowAlertPresentation(
-                        machine,
-                        getAlertsForUnifiedResource(
-                          machine,
-                          activeAlerts,
-                          alertsActivation.detectionEnabled(),
-                        ),
-                        now,
-                      ),
-                    );
-                    const statusDotLabel = createMemo(() => {
-                      const baseLabel = indicator().label;
-                      const topAlert = getAlertsForUnifiedResource(
+                    const machineAlerts = createMemo(() =>
+                      getAlertsForUnifiedResource(
                         machine,
                         activeAlerts,
                         alertsActivation.detectionEnabled(),
-                      ).find((alert) => !alert.acknowledged);
+                      ),
+                    );
+                    const machineAlert = createMemo(() =>
+                      getHostRowAlertPresentation(machine, machineAlerts(), now),
+                    );
+                    const temperatureAlertSeverity = () =>
+                      getHostOpenTemperatureAlertSeverity(
+                        machine,
+                        machineAlerts(),
+                        temperatureMetric(),
+                      );
+                    const statusDotLabel = createMemo(() => {
+                      const baseLabel = indicator().label;
+                      const topAlert = machineAlerts().find((alert) => !alert.acknowledged);
                       const alertMessage = topAlert?.message?.trim();
                       if (topAlert && alertMessage) {
                         const severityLabel = formatAlertSeverityLabel(topAlert.level, baseLabel);
@@ -2181,6 +2187,7 @@ export const AgentsMachinesTable: Component<{
                                       hasExplicitBackendAgentStaleness(machine))
                                   }
                                   metric={temperatureMetric()}
+                                  alertSeverity={temperatureAlertSeverity()}
                                   sections={temperatureSections()}
                                   thresholds={temperatureThresholds()}
                                   title={temperatureTitle()}

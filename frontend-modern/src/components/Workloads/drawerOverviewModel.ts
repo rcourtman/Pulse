@@ -1,11 +1,71 @@
 import {
+  compactDetailRows,
   compactDetailSections,
+  makeDetailRow,
   type DetailRow,
   type DetailSection,
+  type DetailValueTone,
 } from '@/components/shared/detailSectionModel';
-import type { Alert } from '@/types/api';
+import { buildDrawerDiskListItems } from './DrawerDiskListCard';
+import type { Alert, Disk } from '@/types/api';
 import type { ResourceAvailabilityMeta } from '@/types/resource';
 import { getAvailabilityProbePresentation } from '@/utils/availabilityProbePresentation';
+import { normalizeDiskArray } from '@/utils/format';
+import type { DiskThresholdsResolver } from '@/utils/metricThresholds';
+
+export interface DrawerOverviewRow {
+  label: string;
+  value: string;
+  valueClass?: string;
+  title?: string;
+}
+
+export const cleanDrawerText = (value: string | null | undefined): string => {
+  const trimmed = (value || '').trim();
+  return trimmed && trimmed.toLowerCase() !== 'unknown' ? trimmed : '';
+};
+
+export const stripAgentPrefix = (value: string): string =>
+  value.startsWith('agent:') ? value.slice('agent:'.length) : value;
+
+export const getDetailTone = (valueClass: string | undefined): DetailValueTone => {
+  if (valueClass?.includes('red') || valueClass?.includes('rose')) return 'danger';
+  if (valueClass?.includes('yellow') || valueClass?.includes('amber')) return 'warning';
+  if (valueClass?.includes('green') || valueClass?.includes('emerald')) return 'success';
+  if (valueClass?.includes('blue') || valueClass?.includes('cyan')) return 'accent';
+  return 'default';
+};
+
+export const toWrappedDetailRows = (rows: readonly DrawerOverviewRow[]): DetailRow[] =>
+  compactDetailRows(
+    rows.map((row) =>
+      // Details is where a reader goes for the full value; wrap rather than
+      // cut it off behind an ellipsis and a hover-only title.
+      makeDetailRow(row.label, row.value, {
+        title: row.title,
+        tone: getDetailTone(row.valueClass),
+        wrap: true,
+      }),
+    ),
+  );
+
+export const toStorageDetailRows = (
+  disks: readonly Disk[] | null | undefined,
+  thresholds: DiskThresholdsResolver | undefined,
+  fallbackRows: readonly DrawerOverviewRow[],
+): DetailRow[] => {
+  const normalized = normalizeDiskArray(disks as Disk[] | undefined) ?? [];
+  if (normalized.length < 2) return toWrappedDetailRows(fallbackRows);
+  return compactDetailRows(
+    buildDrawerDiskListItems(normalized, thresholds).map((disk) =>
+      makeDetailRow(disk.label, disk.usageText, {
+        title: disk.device ? `${disk.label} · ${disk.device}` : disk.label,
+        tone: disk.percent === null ? 'muted' : getDetailTone(disk.textClass),
+        wrap: true,
+      }),
+    ),
+  );
+};
 
 interface DrawerMetricAlert {
   severity: 'warning' | 'critical';
@@ -17,10 +77,17 @@ interface DrawerMetricAlert {
 export const getDrawerMetricAlert = (
   alerts: readonly Alert[] | undefined,
   metric: string,
+  options?: { unacknowledgedOnly?: boolean },
 ): DrawerMetricAlert | undefined => {
   let result: DrawerMetricAlert | undefined;
   for (const alert of alerts ?? []) {
-    if (alert.type.trim().toLowerCase() !== metric || alert.level === 'info') continue;
+    if (
+      (options?.unacknowledgedOnly && alert.acknowledged) ||
+      alert.type.trim().toLowerCase() !== metric ||
+      alert.level === 'info'
+    ) {
+      continue;
+    }
     const severity = alert.level === 'critical' ? 'critical' : 'warning';
     if (result?.severity === 'critical' && severity === 'warning') continue;
     result = {

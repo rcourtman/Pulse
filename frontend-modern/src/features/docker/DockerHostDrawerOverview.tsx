@@ -1,9 +1,5 @@
 import { For, Show, Suspense, createMemo, lazy } from 'solid-js';
 
-import {
-  buildDrawerDiskListItems,
-  type DrawerDiskListItem,
-} from '@/components/Workloads/DrawerDiskListCard';
 import { AvailabilityProbeStatusCards } from '@/components/Infrastructure/AvailabilityProbeStatusCard';
 import { Button } from '@/components/shared/Button';
 import { InfoCardFrame, InfoCardKeyValueRow } from '@/components/shared/InfoCardFrame';
@@ -16,11 +12,10 @@ import {
   compactDetailRows,
   compactDetailSections,
   makeDetailRow,
-  type DetailRow,
-  type DetailValueTone,
 } from '@/components/shared/DetailSectionTable';
 import { useResourceDetailDrawerDockerActionsState } from '@/components/Infrastructure/useResourceDetailDrawerDockerActionsState';
 import { useWebSocket } from '@/contexts/appRuntime';
+import { getHostOpenTemperatureAlertSeverity } from '@/features/platformPage/hostRowAlerts';
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import { hostOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
@@ -33,21 +28,21 @@ import type { Disk } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { resolveHostFilesystemDiskThresholds } from '@/utils/resourceThresholds';
 import { getAlertsForUnifiedResource, getOwnAlertsForUnifiedResource } from '@/utils/alerts';
-import {
-  formatBytes,
-  formatRelativeTime,
-  formatObservedSpeed,
-  normalizeDiskArray,
-} from '@/utils/format';
+import { formatBytes, formatRelativeTime, formatObservedSpeed } from '@/utils/format';
 import { formatTemperature, getTemperatureTextClass } from '@/utils/temperature';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import type { HistoryTimeRange } from '@/api/charts';
 import {
+  cleanDrawerText as cleanText,
   getAlertStatedRowLabels,
   getDrawerChartAlerts,
   isDrawerAvailabilityHealthy,
   partitionDrawerExceptionRows,
+  stripAgentPrefix,
+  toStorageDetailRows,
+  toWrappedDetailRows as toDetailRows,
+  type DrawerOverviewRow as DockerOverviewRow,
 } from '@/components/Workloads/drawerOverviewModel';
 import {
   GUEST_DRAWER_HISTORY_DEFAULT_RANGE,
@@ -78,13 +73,6 @@ interface DockerHostDrawerOverviewProps {
   historyEnabled?: boolean;
 }
 
-interface DockerOverviewRow {
-  label: string;
-  value: string;
-  valueClass?: string;
-  title?: string;
-}
-
 type DockerHostCommandMeta = {
   type?: string;
   status?: string;
@@ -92,37 +80,8 @@ type DockerHostCommandMeta = {
   failureReason?: string;
 };
 
-const cleanText = (value: string | null | undefined): string => {
-  const trimmed = (value || '').trim();
-  return trimmed && trimmed.toLowerCase() !== 'unknown' ? trimmed : '';
-};
-
-const stripAgentPrefix = (value: string): string =>
-  value.startsWith('agent:') ? value.slice('agent:'.length) : value;
-
 const titleCase = (value: string): string =>
   value.length === 0 ? value : value.charAt(0).toUpperCase() + value.slice(1);
-
-const getDetailTone = (valueClass: string | undefined): DetailValueTone => {
-  if (valueClass?.includes('red') || valueClass?.includes('rose')) return 'danger';
-  if (valueClass?.includes('yellow') || valueClass?.includes('amber')) return 'warning';
-  if (valueClass?.includes('green') || valueClass?.includes('emerald')) return 'success';
-  if (valueClass?.includes('blue') || valueClass?.includes('cyan')) return 'accent';
-  return 'default';
-};
-
-const toDetailRows = (rows: DockerOverviewRow[]): DetailRow[] =>
-  compactDetailRows(
-    rows.map((row) =>
-      // Details is where a reader goes for the full value; wrap rather than
-      // cut it off behind an ellipsis and a hover-only title.
-      makeDetailRow(row.label, row.value, {
-        title: row.title,
-        tone: getDetailTone(row.valueClass),
-        wrap: true,
-      }),
-    ),
-  );
 
 /**
  * The host's container update controls for Manage, built like the other
@@ -276,11 +235,14 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
   const summaryOnly = () => cleanText(docker()?.collectionMode) === 'typed-helper-summary';
   const hostAlerts = () =>
     getAlertsForUnifiedResource(props.host, activeAlerts, alertsActivation.detectionEnabled());
+  const ownAlerts = createMemo(() =>
+    getOwnAlertsForUnifiedResource(props.host, activeAlerts, alertsActivation.detectionEnabled()),
+  );
   // Needs attention lists the host's containers and services too; the charts
   // describe the host itself, so only its own alerts draw a trigger.
   const chartAlerts = () =>
     getDrawerChartAlerts(
-      getOwnAlertsForUnifiedResource(props.host, activeAlerts, alertsActivation.detectionEnabled()),
+      ownAlerts(),
       (props.historyGroups ?? []).flatMap((group) => group.series.map((series) => series.metric)),
     );
   const diskThresholds = (disk: Disk) =>
@@ -387,7 +349,12 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
         value: formatTemperature(temperature),
         valueClass: withheldReason
           ? undefined
-          : getTemperatureTextClass(temperature, temperatureThresholds()),
+          : getTemperatureTextClass(
+              temperature,
+              temperatureThresholds(),
+              'temperature',
+              getHostOpenTemperatureAlertSeverity(props.host, ownAlerts()),
+            ),
         title: withheldReason ? (staleNotice()?.detail ?? withheldReason) : undefined,
       });
     }
@@ -412,30 +379,13 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
     return rows;
   };
 
-  const perDiskItems = (): DrawerDiskListItem[] => {
-    const disks = normalizeDiskArray(agent()?.disks) ?? [];
-    if (disks.length < 2) return [];
-    return buildDrawerDiskListItems(disks, diskThresholds);
-  };
-
   const technicalSections = () =>
     compactDetailSections([
       { label: 'Runtime', rows: toDetailRows(runtimeRows()) },
       { label: 'Memory', rows: toDetailRows(memoryRows()) },
       {
         label: 'Storage',
-        rows:
-          perDiskItems().length > 0
-            ? compactDetailRows(
-                perDiskItems().map((disk) =>
-                  makeDetailRow(disk.label, disk.usageText, {
-                    title: disk.device ? `${disk.label} · ${disk.device}` : disk.label,
-                    tone: disk.percent === null ? 'muted' : getDetailTone(disk.textClass),
-                    wrap: true,
-                  }),
-                ),
-              )
-            : toDetailRows(storageRows()),
+        rows: toStorageDetailRows(agent()?.disks, diskThresholds, storageRows()),
       },
       { label: 'Telemetry', rows: toDetailRows(telemetryRows()) },
     ]);
@@ -484,16 +434,7 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
   // closed Details section rather than as five equal-weight cards.
   const inventorySections = () => [...overviewSections(), ...technicalSections()];
   const inventory = () =>
-    partitionDrawerExceptionRows(
-      inventorySections(),
-      getAlertStatedRowLabels(
-        getOwnAlertsForUnifiedResource(
-          props.host,
-          activeAlerts,
-          alertsActivation.detectionEnabled(),
-        ),
-      ),
-    );
+    partitionDrawerExceptionRows(inventorySections(), getAlertStatedRowLabels(ownAlerts()));
   const exceptionRows = () => inventory().lifted;
   const detailSections = () => inventory().details;
   // The table withholds readings from an offline host and dims a stale one;
