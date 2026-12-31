@@ -1224,7 +1224,13 @@ jobs:
           # tracking. Reuse compiled objects, never a previous passing verdict;
           # append after ambient flags so even -count=0 cannot omit execution.
           export GOFLAGS="${GOFLAGS:+$GOFLAGS }-count=1"
-          go test -race -json=false -c -o "$api_bin" ./internal/api
+          # Unlike plain go test, -c links DWARF for a debugger. Keep symbols
+          # and any explicit linker settings without passing -w to nested builds.
+          api_ldflags=()
+          if [[ "${GOFLAGS:-}" != *"-ldflags"* ]]; then
+            api_ldflags=(-ldflags=-w)
+          fi
+          go test -race -json=false -c "${api_ldflags[@]}" -o "$api_bin" ./internal/api
           listing=$(cd internal/api && GORACE="${GORACE:+$GORACE }atexit_sleep_ms=0" "$api_bin" -test.list=.)
           tests=$(printf '%s\n' "$listing" | grep -E '^(Test|Fuzz|Example)[^[:space:]]*$' || true)
           if [ -z "$tests" ]; then

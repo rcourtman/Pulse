@@ -127,8 +127,12 @@ def main() -> int:
     # (go tool test2json). This avoids linking the full -race binary twice.
     with tempfile.TemporaryDirectory(prefix="go-slice-bin-") as bin_dir:
         binary = Path(bin_dir) / (args.package.rsplit("/", 1)[-1] + ".test")
+        # Unlike plain go test, -c links DWARF for a debugger. These binaries
+        # live only for discovery and execution. Keep symbols and any explicit
+        # linker settings, and don't pass our linker option on to nested builds.
+        linker_flags = [] if "-ldflags" in environment.get("GOFLAGS", "") else ["-ldflags=-w"]
         compiled = subprocess.run(
-            ["go", "test", "-race", "-json=false", "-c", "-o", str(binary), package],
+            ["go", "test", "-race", "-json=false", "-c", *linker_flags, "-o", str(binary), package],
             cwd=ROOT, env=environment, capture_output=True, text=True,
         )
         if compiled.returncode:
