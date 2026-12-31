@@ -560,8 +560,7 @@ func TestUpdateConfigDropsPendingRunsWhenMetricOrDockerThresholdsDisabled(t *tes
 		cfg.DockerDefaults.RestartCount = 0
 		cfg.DockerDefaults.MemoryWarnPct = 0
 		cfg.DockerDefaults.MemoryCriticalPct = 0
-		cfg.DockerDefaults.ServiceWarnGapPct = 0
-		cfg.DockerDefaults.ServiceCritGapPct = 0
+		cfg.DisableAllDockerServices = true
 		cfg.BackupDefaults = BackupAlertConfig{Enabled: true, WarningDays: 0, CriticalDays: 0}
 		m.UpdateConfig(cfg)
 
