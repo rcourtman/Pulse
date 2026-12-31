@@ -6534,6 +6534,19 @@ triage contracts:
   (`getAlertDeliveryLogNextStep`). Show it once beside a first refusal.
   For a refused retry, keep the message check visible and the cause-specific
   step in `Delivery details` with the attempt count and original error.
+- Use the recorded connection issue for the same diagnosis as a direct
+  test or activity row. Count repeated pending or cancelled retries
+  once when they share a status and message. Keep each cause on its
+  destination and its message in details. Never merge a quiet-hours
+  hold with a retry or collapse a warning about a possible earlier copy.
+  The Pending badge covers a first attempt. Keep its queue status in
+  Delivery details without a second sentence on every destination.
+- Explain cancellation beside the finish button while alerts are
+  pending. Keep the recovery request time with the result. Never tell
+  someone a cancelled alert will continue after the rehearsal ends.
+- For consecutive first-attempt refusals with the same next step and
+  phase, show that step on the first row. Keep it under Delivery details
+  on the following rows. Never hide a warning about an earlier attempt.
 - `rehearsalDestinationType` recognises a `webhook:<id>` even when named
   `Email` or `Apprise`. This keeps the instructions accurate without settings
   access. `resolveRehearsalDestination` only resolves settings links and
@@ -7202,6 +7215,9 @@ otherwise trigger immediate non-retryable HTTP 400/404 `rejected` failures:
 it says and which moves keep a draft are unchanged.
 
 ### Persistent inline alert destination test diagnostics with server-authoritative failure classes (20 December 2026)
+
+Keep the retry policy in Technical details with the reply. Show the
+cause and one specific check next to the Test button.
 
 - `AlertDestinationTestResultBanner` owns the result of a direct test on `/alerts/notifications`. Saved webhooks, the webhook editor, email and Apprise share `createAlertDestinationTestSentResult`. The heading gives the outcome once. Email adds an inbox check. The test actions in `useAlertDestinationsTabState` and `useAlertWebhookDestinationsState` leave the result beside the control until it is dismissed or superseded. A separate popup must not repeat it.
 - Failure classification comes solely from the server's authoritative `failureClass` field (`notifications.ClassifyNotificationFailureError` and `notifications.ClassFromHTTPStatus`), normalized by `normalizeAlertDestinationTestFailureClass` in `alertDestinationsPresentation.ts` with zero browser-side regex inference. For actionable classes, show the plain-language cause and one destination-specific check from `getAlertDeliveryLogNextStep`. Preserve a specific email security correction where available. Keep the server response in Technical details. `Not retried` applies only when `isDeliveryFailureClassNotRetried` is true. Show unclassified messages directly.

@@ -353,10 +353,13 @@ func ClassifyNotificationFailureError(err error) NotificationFailureClass {
 	return ClassifyNotificationFailure(err.Error())
 }
 
-// Connection failures share one retry policy. The attempt log can give
-// a more specific first check while the underlying error is available.
-// Never infer one from receiver text or a redacted error string.
-func notificationConnectionIssue(err error) string {
+// ConnectionIssue identifies the first check for a connection failure.
+// Direct tests and the attempt log must use the underlying error, never
+// receiver text or a redacted error string.
+func (class NotificationFailureClass) ConnectionIssue(err error) string {
+	if class != NotificationFailureConnectivity {
+		return ""
+	}
 	// HTTP 408 and 421 are connection failures too. A truncated error
 	// body does not override a rejection that the server already sent.
 	if status, ok := HTTPStatusFromError(err); ok && (status < 200 || status >= 300) {

@@ -56,6 +56,44 @@ describe('NotificationsAPI', () => {
     );
   });
 
+  it('keeps only a recorded connection issue on the affected rehearsal attempt', async () => {
+    const outcome = {
+      status: 'deferred',
+      reason: 'retry',
+      message: 'Waiting',
+      attempts: 1,
+      failureClass: 'connectivity',
+      connectionIssue: 'dns',
+    };
+    apiFetchJSONMock.mockResolvedValueOnce({
+      id: 'run',
+      createdAt: '2026-11-16T12:00:00Z',
+      level: 'warning',
+      tags: [],
+      policy: { ...outcome, status: 'passed' },
+      destinations: [
+        {
+          id: 'ops',
+          name: 'Ops',
+          firing: outcome,
+          recovery: { ...outcome, connectionIssue: 'unrecognized' },
+        },
+        {
+          id: 'mail',
+          name: 'Email',
+          firing: { ...outcome, failureClass: 'authentication' },
+          recovery: { ...outcome, attempts: 0 },
+        },
+      ],
+    });
+    const run = await NotificationsAPI.getRehearsal('run');
+    expect(run.policy.connectionIssue).toBeUndefined();
+    expect(run.destinations[0].firing.connectionIssue).toBe('dns');
+    expect(run.destinations[0].recovery.connectionIssue).toBeUndefined();
+    expect(run.destinations[1].firing.connectionIssue).toBeUndefined();
+    expect(run.destinations[1].recovery.connectionIssue).toBeUndefined();
+  });
+
   it('refuses malformed rehearsal evidence instead of hiding a failed destination', async () => {
     const outcome = {
       status: 'failed',

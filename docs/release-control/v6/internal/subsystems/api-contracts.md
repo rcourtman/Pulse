@@ -15884,6 +15884,13 @@ Additive string field `failureClass` on `400` JSON error responses from
 `internal/api/alerting/notifications.go`, populated from
 `notifications.ClassifyNotificationFailureError(err)` (with
 `notifications.ClassFromHTTPStatus(status)` for non-2xx webhook responses).
+
+On a connectivity failure either test can also return the optional
+`connectionIssue` from the delivery log contract. The same field on a
+rehearsal outcome describes its last failed attempt, including a retry
+cancelled after that attempt. Ignore unrecognized values and values on
+other classes. Never derive one from the human-readable error.
+See the handler tests and `apiClient.error.test.ts`.
 `frontend-modern/src/utils/apiClient.ts` (`createAPIErrorFromResponse`)
 preserves bounded `failureClass` on thrown API errors, and `docs/API.md` plus
 `frontend-modern/public/docs/API.md` document the contract. Existing clients

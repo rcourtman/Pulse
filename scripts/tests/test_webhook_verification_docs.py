@@ -294,7 +294,8 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             ("<For each={row.entry.alertIds}", delivery_log_card),
             ("{row.entry.attempts} attempts", delivery_log_card),
             ("describeAlertEventReason(row.event.reason)", delivery_log_card),
-            ("getAlertDeliveryLogFailureClassLabel(failureClass())", delivery_rehearsal),
+            ("getAlertDeliveryLogDiagnosis", delivery_rehearsal),
+            ("diagnosis().label", delivery_rehearsal),
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)

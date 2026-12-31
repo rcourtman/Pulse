@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "base_sha": "39a0e1b5838f84e1ab0a572dd7f7a97990d50774",
+  "verified_at": "2026-12-31T01:33:22Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/notifications.ts",
+    "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts",
+    "frontend-modern/src/utils/apiClient.ts",
+    "frontend-modern/src/utils/notificationConnectionIssue.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/notifications.ts": "b48f753e8c4b0be62869322d0c4bb09c5689db5d8c81c842e1c0ae62f5050c94",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "d38fe2086406c74a08306b90afa1230db4780f9657e7c2aa0f0f06a162eef3c7",
+    "frontend-modern/src/utils/apiClient.ts": "13a1ef35679313aa2180e02fd0cef3ebe33e61aed6a88eb1d272a534f29611d2",
+    "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx": "20aff4ec49e1bd4a59c3d1c1ca56b5071e9b68e3cfa6861a2db4f3e09d054c1e",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx": "5141b7addd822d7f55e964943609e46ec3d57027afb3f045058a21ed93bf4a48",
+    "frontend-modern/src/utils/notificationConnectionIssue.ts": "323620ab165016b331dcf27ed12aa6f216e03f869f677b706fc48f7de419d92f"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/overview?setup=notifications",
+    "/docs/ALERTING#read-inline-destination-test-results",
+    "/docs/API#send-test-notification",
+    "/docs/API#email-apprise-and-webhooks",
+    "/docs/API#delivery-rehearsals",
+    "/docs/ALERTING#rehearse-the-saved-delivery-path"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Saved and edited webhook, email and Apprise. Refused port, name lookup, rejected recipient, interrupted reply, timeout, incomplete HTTP 200, rate limit, success, paused delivery and settings changes.",
+    "Saved rehearsal with active retries, cancellation, an accepted recovery, a refused retry and per-destination evidence. Read-only, loading and unavailable settings.",
+    "Compared the pending totals and badges immediately after Finish with the results after recovery. Checked that queue explanations stayed out of the collapsed rows."
+  ],
+  "interactions": [
+    "Used Enter to send a test. Tried again while busy, dismissed the result, edited the settings and checked keyboard focus and the status after reload. Confirmed that outside click and Escape kept the result.",
+    "Compared the test results with the receiver and API. Opened and closed Technical details with the keyboard. Checked that the server response and retry policy stayed inside.",
+    "Expanded the saved report, checked the pending and cancelled retry totals and opened Delivery details for two affected destinations. Checked that alert and recovery badges lined up at each width and that settings stayed beside the name. Verified the healthy destination and its recovery. Read the test and recovery instructions in the shipped guides.",
+    "Used Enter to finish four rehearsals with a pending alert and two more with all alerts accepted or refused. Checked the warning beside the button, tried a second click while busy and verified focus, delivery totals, timestamps and the saved result after reload.",
+    "Compared repeated webhook refusals with a distinct email refusal. Opened Delivery details with the keyboard and verified the advice, response and retry status."
+  ]
+}

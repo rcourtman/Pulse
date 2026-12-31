@@ -309,6 +309,34 @@ func TestDeliveryRehearsalRefusedRetryDoesNotRuleOutFirstDelivery(t *testing.T) 
 	require.Equal(t, int32(2), requests.Load())
 }
 
+func TestRehearsalKeepsTheInterruptedReplyAfterRecovery(t *testing.T) {
+	t.Parallel()
+	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		panic(http.ErrAbortHandler)
+	}))
+	defer server.Close()
+	m := openRehearsalManager(t, t.TempDir(), server.URL)
+	input := RehearsalRequest{ID: uuid.NewString(), Level: alerts.AlertLevelWarning}
+	_, err := m.StartDeliveryRehearsal(input)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		run, err := m.GetDeliveryRehearsal(input.ID)
+		return err == nil && run.Destinations[0].Firing.Status == "deferred" &&
+			run.Destinations[0].Firing.FailureClass == "connectivity"
+	}, 10*time.Second, 10*time.Millisecond)
+	before, err := m.GetDeliveryRehearsal(input.ID)
+	require.NoError(t, err)
+	require.Equal(t, "Check the alert before sending recovery.", before.Destinations[0].Recovery.Message)
+	run, err := m.RecoverDeliveryRehearsal(input.ID)
+	require.NoError(t, err)
+	require.Equal(t, "suppressed", run.Destinations[0].Firing.Status)
+	require.Equal(t, "interrupted", run.Destinations[0].Firing.ConnectionIssue)
+	require.Empty(t, run.Destinations[0].Recovery.ConnectionIssue)
+	require.Equal(t, "firing_not_delivered", run.Destinations[0].Recovery.Reason)
+	require.Equal(t, "No recovery sent. Pulse couldn't confirm the alert arrived.", run.Destinations[0].Recovery.Message)
+}
+
 func TestDeliveryRehearsalFinishCancelsOnlyThePendingRetry(t *testing.T) {
 	t.Parallel()
 	var requests atomic.Int32

@@ -1384,6 +1384,10 @@ Returns scheduled ZFS replication jobs between Proxmox VE nodes from the current
 `POST /api/notifications/test` (admin, `settings:write`)
 Sends one test notification through a single channel per request, not all configured channels. The JSON body `method` (or `type`) selects `email`, `webhook`, or `apprise` and uses the saved configuration. `webhookId` targets one specific saved webhook. `config` tests unsaved email or Apprise settings. If alert delivery is paused, the response includes `deliveryPaused: true`. Delivery failures return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.
 
+For a connection problem, the test may also return `connectionIssue`
+with `failureClass` set to `connectivity`. See
+[delivery activity](#queue-and-dead-letter-tools) for the values.
+
 ### Email, Apprise, and Webhooks
 - `GET /api/notifications/email` (admin, `settings:read`; `settings:write` also accepted)
   - Returns the saved SMTP configuration with `password` blanked (`""`) and
@@ -1429,6 +1433,7 @@ Sends one test notification through a single channel per request, not all config
     `{"method":"webhook","webhookId":"<id>"}` to `POST /api/notifications/test`.
     Delivery errors and non-2xx webhook responses return `400` with JSON
     `error`, optional `detail`, and the queue classifier's `failureClass`.
+    Webhook tests use the same optional `connectionIssue` as a saved destination test.
 - `GET /api/notifications/webhook-templates` (admin, `settings:read`; `settings:write` also accepted)
 - `GET /api/notifications/webhook-history` (admin, `settings:read` or `settings:write`). A token without `settings:write` sees only the scheme and host of each address.
 - `GET /api/notifications/email-providers` (admin, `settings:read`; `settings:write` also accepted)
@@ -1573,8 +1578,9 @@ Common reporting error codes:
   - Strict JSON body up to 4 KiB: `id` (36-byte unique identifier), `level` (`info`, `warning`, or `critical`), and optional `tags` (up to 32 entries of at most 64 bytes each).
 - `GET /api/notifications/rehearsals/{id}` (org manager or admin, `settings:read` or `settings:write`)
   - Returns one delivery rehearsal and its per-destination outcomes.
+    A failed attempt can include `connectionIssue` even after a retry is cancelled.
 - `POST /api/notifications/rehearsals/{id}/recover` (org manager or admin, `settings:write`)
-  - Re-queues recoverable failed deliveries from that rehearsal.
+  - Stops pending alerts and sends recovery only to destinations that accepted the alert.
 
 ---
 

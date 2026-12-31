@@ -1,4 +1,8 @@
 import {
+  notificationConnectionIssue,
+  type NotificationConnectionIssue,
+} from '@/utils/notificationConnectionIssue';
+import {
   toNotificationMinimumSeverity,
   type NotificationMinimumSeverity,
 } from '@/utils/notificationMinimumSeverity';
@@ -163,8 +167,6 @@ type NotificationDeliveryOutcome = 'sent' | 'retry' | 'failed' | 'dead_letter' |
 
 const notificationDeliveryFollowUps = ['sent', 'cancelled', 'retried', 'requeued'] as const;
 
-const connectionIssues = ['dns', 'refused', 'timeout', 'interrupted'] as const;
-
 export interface NotificationDeliveryLogEntry {
   notificationId: string;
   type: string;
@@ -181,7 +183,7 @@ export interface NotificationDeliveryLogEntry {
   success: boolean;
   errorMessage?: string;
   failureClass?: NotificationFailureClass;
-  connectionIssue?: (typeof connectionIssues)[number];
+  connectionIssue?: NotificationConnectionIssue;
   timestamp: string;
 }
 
@@ -278,8 +280,8 @@ function normalizeDeliveryLogEntry(value: unknown): NotificationDeliveryLogEntry
   if (notificationFailureClasses.includes(failureClass as NotificationFailureClass)) {
     entry.failureClass = failureClass as NotificationFailureClass;
   }
-  if (entry.failureClass === 'connectivity' && !entry.success) {
-    entry.connectionIssue = connectionIssues.find((issue) => issue === record.connectionIssue);
+  if (!entry.success) {
+    entry.connectionIssue = notificationConnectionIssue(entry.failureClass, record.connectionIssue);
   }
   return entry;
 }
@@ -304,6 +306,7 @@ export interface RehearsalOutcome {
   attempts: number;
   nextAt?: string;
   failureClass?: NotificationFailureClass;
+  connectionIssue?: NotificationConnectionIssue;
   diagnostic?: string;
 }
 export interface DeliveryRehearsal {
@@ -354,6 +357,12 @@ function normalizeRehearsalOutcome(value: unknown): RehearsalOutcome {
     if (!notificationFailureClasses.includes(row.failureClass as NotificationFailureClass))
       throw new Error('Delivery rehearsal evidence is invalid.');
     result.failureClass = row.failureClass as NotificationFailureClass;
+    if (status !== 'passed' && attempts > 0) {
+      result.connectionIssue = notificationConnectionIssue(
+        result.failureClass,
+        row.connectionIssue,
+      );
+    }
   }
   return result;
 }

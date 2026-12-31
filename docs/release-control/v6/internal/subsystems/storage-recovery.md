@@ -10776,6 +10776,8 @@ choices, stored recovery data and saved connections do not change.
 ephemeral test-send error responses without changing persisted configuration
 files, notification queue storage, backup archives, or recovery restore paths.
 
+Test sends derive the optional `connectionIssue` from the transport error. Saved rehearsals read it from the latest attempt in `notification_audit` only when that attempt failed with `connectivity`. Cancelling a pending retry preserves the evidence. `TestRehearsalKeepsTheInterruptedReplyAfterRecovery` covers this read of the existing column. No restore or migration is required.
+
 ### Proxmox Backups disabled collection truthfulness (20 December 2026)
 
 `ProxmoxBackupsTable.tsx`, `ProxmoxBackupsCoverageStrip.tsx`,

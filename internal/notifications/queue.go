@@ -2035,9 +2035,7 @@ func (nq *NotificationQueue) RecordAuditError(notif *QueuedNotification, success
 			failure.message = sendErr.Error()
 		}
 		failure.class = ClassifyNotificationFailureError(sendErr)
-		if failure.class == NotificationFailureConnectivity {
-			failure.connectionIssue = notificationConnectionIssue(sendErr)
-		}
+		failure.connectionIssue = failure.class.ConnectionIssue(sendErr)
 	}
 	return nq.recordAudit(notif, success, failure)
 }

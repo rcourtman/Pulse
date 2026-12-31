@@ -139,6 +139,12 @@ describe('AlertDeliveryRehearsal', () => {
     render(() => <AlertDeliveryRehearsal />);
     open();
     expect(await screen.findByText('Recovery requested', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText(/Pending deliveries continue/)).toBeNull();
+    expect(screen.queryByText(/Finishing cancels/)).toBeNull();
+    const times = screen.getByTestId('rehearsal-report').querySelectorAll('time');
+    expect(Array.from(times, (time) => time.dateTime)).toEqual(
+      expect.arrayContaining([run.createdAt, run.recoveredAt]),
+    );
     expect(screen.getByText('Deferred', { exact: true })).toBeVisible();
     expect(screen.getByText('Quiet hours are holding recovery.')).toBeVisible();
     expect(screen.queryByText('Finished', { exact: true })).not.toBeInTheDocument();
@@ -251,10 +257,11 @@ describe('AlertDeliveryRehearsal', () => {
     expect(await screen.findByText('Fresh admission evidence.')).toBeInTheDocument();
     expect(screen.getByText('Delivery details', { exact: true })).toBe(detailsSummary);
     expect(screen.getByText('Provider HTTP 400, response body withheld.')).toBeVisible();
-    expect(
-      screen.getByText(/A passed delivery means the destination accepted it/),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Send recovery and finish rehearsal' }));
+    const finish = screen.getByRole('button', { name: 'Send recovery and finish rehearsal' });
+    expect(finish).toHaveAccessibleDescription(
+      'Only destinations that accepted the alert can receive recovery.',
+    );
+    fireEvent.click(finish);
     expect(await screen.findByText('Suppressed')).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: /Rehearsal started/ })).toHaveFocus(),
@@ -350,6 +357,225 @@ describe('AlertDeliveryRehearsal', () => {
     const times = Array.from(container.querySelectorAll('time'));
     expect(times.some((el) => el.getAttribute('datetime') === '2026-11-16T12:00:00Z')).toBe(true);
     expect(times.some((el) => el.getAttribute('datetime') === '2026-11-16T12:05:00Z')).toBe(true);
+  });
+
+  it('keeps the recorded name lookup failure after a rehearsal stops retrying', async () => {
+    const run = fixture();
+    run.recoveredAt = '2026-11-16T12:05:00Z';
+    run.destinations[0].firing = {
+      status: 'suppressed',
+      reason: 'cancelled',
+      attempts: 1,
+      message: 'The rehearsal ended before the next retry.',
+      failureClass: 'connectivity',
+      connectionIssue: 'dns',
+    };
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+    expect(await screen.findByText('Name lookup failed')).toBeVisible();
+    expect(screen.getByText('The rehearsal ended before the next retry.')).toBeVisible();
+    fireEvent.click(screen.getByText('Delivery details', { exact: true }));
+    expect(screen.getByText('Check the hostname and DNS on the Pulse server.')).toBeVisible();
+    expect(screen.getAllByText('Name lookup failed')).toHaveLength(1);
+  });
+
+  it('shows the fix once per run of matching refusals and keeps it in each row', async () => {
+    const run = fixture();
+    const refusal = {
+      status: 'failed',
+      reason: 'delivery_failed',
+      message: 'Check the error in Recent delivery activity.',
+      attempts: 1,
+      failureClass: 'rejected',
+      diagnostic: 'HTTP 400',
+    } as const;
+    run.destinations = ['First', 'Second', 'Email', 'Third', 'Retry', 'Last'].map((name) => ({
+      ...run.destinations[0],
+      id: name === 'Email' ? 'mail' : 'webhook:' + name,
+      name,
+      firing:
+        name === 'Retry'
+          ? { ...refusal, attempts: 2, message: 'Check for the message before retrying.' }
+          : { ...refusal },
+    }));
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+
+    await screen.findByText('Second');
+    const step = /Check the destination URL, message format and size limit/;
+    const row = (name: string) => within(screen.getByRole('listitem', { name }));
+    for (const name of ['First', 'Third', 'Last']) {
+      expect(row(name).getByText(step)).toBeVisible();
+      expect(row(name).getByText('Not retried')).toBeVisible();
+    }
+    expect(row('Email').getByText(/Check the recipient address/)).toBeVisible();
+    expect(row('Retry').getByText(/Check for the message before retrying/)).toBeVisible();
+    const second = row('Second');
+    expect(second.getByText('Rejected by destination', { selector: 'span' })).toBeVisible();
+    expect(second.getByText(step)).not.toBeVisible();
+    expect(second.getByText('Not retried')).not.toBeVisible();
+    fireEvent.click(second.getByText('Delivery details'));
+    expect(second.getByText(step)).toBeVisible();
+    expect(second.getByText('Not retried')).toBeVisible();
+    expect(second.getByText('HTTP 400')).toBeVisible();
+  });
+
+  it('summarizes cancelled retries and keeps each cause and unrelated warning', async () => {
+    const run = fixture();
+    run.recoveredAt = '2026-11-16T12:05:00Z';
+    const original = run.destinations[0];
+    const message = 'The rehearsal ended before the next retry.';
+    for (const name of ['Mail', 'Chat']) {
+      run.destinations.push({
+        ...original,
+        id: name,
+        name,
+        firing: {
+          status: 'suppressed',
+          reason: 'cancelled',
+          attempts: 1,
+          message,
+          failureClass: 'connectivity',
+          connectionIssue: 'refused',
+        },
+      });
+    }
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+    expect(await screen.findByText(/1 failed · 2 retries cancelled/)).toBeVisible();
+    expect(screen.getByText(/Receiver rejected the message/)).toBeVisible();
+    for (const name of ['Mail', 'Chat']) {
+      const row = within(screen.getByRole('listitem', { name }));
+      expect(row.getByText('Connection refused')).toBeVisible();
+      expect(row.getByText(message)).not.toBeVisible();
+      fireEvent.click(row.getByText('Delivery details'));
+      expect(row.getByText(message)).toBeVisible();
+      expect(row.getByTestId('rehearsal-failure-guidance')).toHaveTextContent(
+        'Check that the service is running on the configured port.',
+      );
+    }
+  });
+
+  it.each([
+    ['firing', 'queue', 'Waiting for queue processing.'],
+    ['recovery', 'queue', 'Waiting for queue processing.'],
+    ['recovery', 'sending', 'A delivery attempt is in progress.'],
+  ] as const)(
+    'keeps the initial queue message in details for %s in %s',
+    async (phase, reason, message) => {
+      const run = fixture();
+      const destination = run.destinations[0];
+      if (phase === 'recovery') {
+        run.recoveredAt = '2026-11-16T12:05:00Z';
+        destination.firing = {
+          status: 'passed',
+          reason: 'accepted',
+          message: 'Alert accepted.',
+          attempts: 1,
+        };
+      }
+      destination[phase] = {
+        status: 'pending',
+        reason,
+        message,
+        attempts: reason === 'sending' ? 1 : 0,
+      };
+      vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+      render(() => <AlertDeliveryRehearsal />);
+      open();
+
+      const row = within(await screen.findByRole('listitem', { name: 'Ops' }));
+      expect(row.getByText('Pending')).toBeVisible();
+      expect(row.getByText(message)).not.toBeVisible();
+      fireEvent.click(row.getByText('Delivery details'));
+      expect(row.getByText(message)).toBeVisible();
+    },
+  );
+
+  it('updates the finish warning when the last pending destination accepts the alert', async () => {
+    const run = fixture();
+    run.destinations[0].firing = {
+      status: 'pending',
+      reason: 'queue',
+      message: 'Waiting for delivery.',
+      attempts: 0,
+    };
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+    const finish = await screen.findByRole('button', {
+      name: 'Send recovery and finish rehearsal',
+    });
+    expect(finish).toHaveAccessibleDescription('Finishing cancels pending alerts.');
+    expect(screen.queryByText('No routing tags')).toBeNull();
+
+    const accepted = structuredClone(run);
+    accepted.destinations[0].firing = {
+      status: 'passed',
+      reason: 'accepted',
+      message: 'Alert accepted.',
+      attempts: 1,
+    };
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([accepted]);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh rehearsal' }));
+    await waitFor(() =>
+      expect(finish).toHaveAccessibleDescription(
+        'Check your inbox or service before sending recovery.',
+      ),
+    );
+    expect(screen.queryByText(/Finishing cancels/)).toBeNull();
+  });
+
+  it('keeps scheduled retries distinct from grouping and quiet hours', async () => {
+    const run = fixture();
+    const original = run.destinations[0];
+    const firing = {
+      status: 'deferred',
+      reason: 'scheduled',
+      message: 'Pulse will retry automatically.',
+      attempts: 1,
+      failureClass: 'connectivity',
+      connectionIssue: 'refused',
+    } as const;
+    run.destinations = [
+      { ...original, firing },
+      { ...original, id: 'chat', name: 'Chat', firing: { ...firing } },
+      {
+        ...original,
+        id: 'held',
+        name: 'Held',
+        firing: {
+          ...firing,
+          reason: 'quiet_hours',
+          message: 'Quiet hours are holding this delivery.',
+        },
+      },
+      {
+        ...original,
+        id: 'group',
+        name: 'Group',
+        firing: {
+          status: 'deferred',
+          reason: 'scheduled',
+          message: 'Waiting for the group.',
+          attempts: 0,
+        },
+      },
+    ];
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+    expect(await screen.findByText(/4 deferred/)).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Send recovery and finish rehearsal' }),
+    ).toHaveAccessibleDescription('Finishing cancels pending alerts.');
+    expect(screen.queryByText(/4 retrying automatically/)).toBeNull();
+    expect(screen.getByText(/Quiet hours are holding/)).toBeVisible();
+    expect(screen.getByText(/Waiting for the group/)).toBeVisible();
+    expect(screen.getAllByText(/Pulse will retry automatically/)).toHaveLength(2);
   });
 
   it('marks manual Refresh busy while in flight and re-enables once settled', async () => {
