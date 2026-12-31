@@ -165,9 +165,9 @@ func TestSyncUnifiedResourceIncidentsEscalationHoldRateLimitAndPersistence(t *te
 
 		now := time.Now()
 		warnPool := makePool(storagehealth.RiskWarning, now)
-		alertID := unifiedIncidentAlertID(warnPool, warnPool.Incidents[0])
 		m.SyncUnifiedResourceIncidents([]unifiedresources.Resource{warnPool})
 		waitDelivery(t, delivered, AlertLevelWarning)
+		alertID := testRequireActiveAlert(t, m, unifiedIncidentAlertID(warnPool, warnPool.Incidents[0])).ID
 
 		// Snooze the warning alert, then escalate to critical.
 		if err := m.SnoozeAlert(alertID, "operator", now.Add(time.Hour)); err != nil {
@@ -217,9 +217,9 @@ func TestSyncUnifiedResourceIncidentsEscalationHoldRateLimitAndPersistence(t *te
 
 		now := time.Now()
 		warnPool := makePool(storagehealth.RiskWarning, now)
-		alertID := unifiedIncidentAlertID(warnPool, warnPool.Incidents[0])
 		m.SyncUnifiedResourceIncidents([]unifiedresources.Resource{warnPool})
 		waitDelivery(t, delivered, AlertLevelWarning)
+		alertID := testRequireActiveAlert(t, m, unifiedIncidentAlertID(warnPool, warnPool.Incidents[0])).ID
 
 		if err := m.AcknowledgeAlert(alertID, "operator"); err != nil {
 			t.Fatalf("AcknowledgeAlert: %v", err)
