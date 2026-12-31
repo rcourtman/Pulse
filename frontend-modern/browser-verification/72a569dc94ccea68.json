@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "base_sha": "3aba2d8d9c5971a6e6ea83ce387c90c69aa4bdf2",
+  "verified_at": "2026-12-31T07:13:42Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/DiskList.tsx",
+    "frontend-modern/src/components/Storage/StoragePoolDetail.tsx",
+    "frontend-modern/src/components/Storage/useDiskListModel.ts",
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts",
+    "frontend-modern/src/components/Workloads/GuestPhysicalDisks.tsx",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts",
+    "frontend-modern/src/features/storageBackups/diskTemperaturePresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+    "frontend-modern/src/stores/alertsActivation.ts",
+    "frontend-modern/src/utils/metricThresholds.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/DiskList.tsx": "ce5ef641808fe5d105e55e809fd54824e6dbd2d32a258127bcb96c0511742231",
+    "frontend-modern/src/components/Storage/StoragePoolDetail.tsx": "e8e30ed0bb2a18043fb41523c2f21cc47750d6a46b2ff16d9f2062adee472419",
+    "frontend-modern/src/components/Storage/useDiskListModel.ts": "daeb54df8dcd46daa12e9cb7c91625c83fb51d485a8dd5fdbfea117c01a9f5d1",
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts": "07f2f0646f5e605a3ad221824a543d7bec9d8c6913f359a01a012c0aa1cbec48",
+    "frontend-modern/src/components/Workloads/GuestPhysicalDisks.tsx": "59ac5a98464317841531f506621dfc2f6cb03af4061f35bcbc221c35c2c46425",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts": "dbc258105fd1fc44034b552290d9b568037d625be9b9f7385a0ae96bfd460906",
+    "frontend-modern/src/features/storageBackups/diskTemperaturePresentation.ts": "b6e45c28c48b499877577f81450dfb1a14f338e2ec3af7be039664b3d489eb42",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts": "bfc9d92574ea52361663fb56a40206df83dba2f20dc82dd0fae826cff6be24a0",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "707824fca433e4227c4c0de95f0144ee51a59b80e8c5814fcf7c7f10e33a44c9",
+    "frontend-modern/src/stores/alertsActivation.ts": "506808d918031042b94f1bd94abbd74a1b8a5d74acbddb4463efad1b823d9afe",
+    "frontend-modern/src/utils/metricThresholds.ts": "78fe35339e577d497d557a276115c73795ea85e12fa60cb27ec186fdf7fb1350"
+  },
+  "routes": [
+    "/proxmox/storage?tab=disks",
+    "/truenas/storage?kind=disks",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium via pulse-worker-browser against rebuilt production frontend-modern/dist with synthetic WebSocket (array activeAlerts) and REST state at desktop (1440x900) and phone (390x844) in light theme, compared against unmodified base 3aba2d8d9c5 dist with zero console/page errors and zero horizontal overflow.",
+    "Proxmox Storage Physical Disks (DiskList): cooling SATA disk (48 C vs 55/50 thresholds) with open unacknowledged warning diskTemperature alert holds amber tone instead of green; hot SATA disk (58 C) stays red Running Hot; healthy SSD (36 C) stays green.",
+    "TrueNAS Storage Physical Disks (TrueNASStorageTopologyTable): cooling disk (54 C vs 62/57 TrueNAS-wide thresholds) with open unacknowledged warning temperature alert holds amber tone instead of green; hot NVMe (64 C) stays red; per-disk 75 C override NVMe (72 C) stays amber.",
+    "Proxmox VM Guest Drawer -> Physical Disks & SMART (GuestPhysicalDisks): live disk temperatures now color red for Running Hot (58 C), amber for cooling with open warning diskTemperature alert (48 C), and green for cool (38 C) instead of flat gray text-muted."
+  ],
+  "interactions": [
+    "Navigated to /proxmox/storage?tab=disks at desktop and phone viewports and inspected hot, cooling-with-open-alert, and healthy physical disk temperature rows.",
+    "Navigated to /truenas/storage?kind=disks at desktop and phone viewports and inspected TrueNAS-wide hot, cooling-with-open-alert, and per-disk-override physical disk rows.",
+    "Navigated to /proxmox/overview, clicked storage-vm to open the guest drawer, scrolled to Physical Disks & SMART at desktop and phone viewports, and inspected live temperature severity and open-alert tones."
+  ]
+}

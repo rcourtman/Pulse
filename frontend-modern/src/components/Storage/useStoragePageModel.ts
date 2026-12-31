@@ -10,7 +10,7 @@ import {
   extractPhysicalDiskFreshness,
   extractPhysicalDiskPresentationData,
   filterAndSortPhysicalDisks,
-  getPhysicalDiskHostLabel,
+  resolvePhysicalDiskHostLabel,
 } from '@/features/storageBackups/diskPresentation';
 import { getStorageRecordHostLabel } from '@/features/storageBackups/recordPresentation';
 import type { StorageFreshnessWarningKind } from '@/features/storageBackups/models';
@@ -25,7 +25,7 @@ import {
 } from '@/features/storageBackups/storageMetricsIdentity';
 import { useKioskMode } from '@/hooks/useKioskMode';
 import { useSummaryPageInteractionState } from '@/components/shared/summaryTableFocus';
-import { getProxmoxData } from '@/utils/resourcePlatformData';
+import { useAlertsActivation } from '@/stores/alertsActivation';
 import { matchesPhysicalDiskNode } from './diskResourceUtils';
 import { useStorageExpansionState } from './useStorageExpansionState';
 import { useStorageFilterState } from './useStorageFilterState';
@@ -379,19 +379,14 @@ export const useStoragePageModel = (options: UseStoragePageModelOptions = {}) =>
     },
   });
 
+  const { getDiskTemperatureThresholds } = useAlertsActivation();
   const resolveDiskPresentation = (disk: ReturnType<typeof physicalDisks>[number]) => {
-    const raw = extractPhysicalDiskPresentationData(disk, undefined, getDiskAlertResourceIds(disk));
-    const parentNode = disk.parentId
-      ? nodes().find((node) => node.id === disk.parentId)
-      : undefined;
-    const hostLabel =
-      disk.proxmox?.nodeDisplayName?.trim() ||
-      parentNode?.proxmox?.nodeDisplayName?.trim() ||
-      parentNode?.displayName?.trim() ||
-      parentNode?.name?.trim() ||
-      getProxmoxData(disk)?.nodeName?.trim() ||
-      disk.parentName?.trim() ||
-      getPhysicalDiskHostLabel(raw, disk);
+    const raw = extractPhysicalDiskPresentationData(
+      disk,
+      getDiskTemperatureThresholds,
+      getDiskAlertResourceIds(disk),
+    );
+    const hostLabel = resolvePhysicalDiskHostLabel(disk, raw, nodes());
     return hostLabel && hostLabel !== raw.node ? { ...raw, node: hostLabel } : raw;
   };
 

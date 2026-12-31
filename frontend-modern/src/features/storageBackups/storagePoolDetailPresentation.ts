@@ -5,6 +5,7 @@ import {
   getPhysicalDiskTemperaturePresentation,
   type PhysicalDiskAlertResourceIdResolver,
 } from '@/features/storageBackups/diskPresentation';
+import { isTrueNASPhysicalDiskResource } from '@/utils/metricThresholds';
 import type { StorageRecord } from '@/features/storageBackups/models';
 import {
   getStorageRecordContent,
@@ -33,6 +34,8 @@ export type StoragePoolDetailLinkedDisk = {
   state: string;
   sizeLabel: string;
   diskType: string;
+  /** True when the disk is a TrueNAS physical disk judged under TrueNAS tiers. */
+  isTrueNAS?: boolean;
   /** Alert override keys of the machine whose agent reports the disk. */
   alertResourceIds?: string[];
   temperature: number;
@@ -318,97 +321,10 @@ const readPhysicalDisk = (disk: Resource): NonNullable<Resource['physicalDisk']>
   return (disk.physicalDisk || platformDisk || {}) as NonNullable<Resource['physicalDisk']>;
 };
 
-const readDiskDevPath = (disk: Resource): string => {
-  const physicalDisk = readPhysicalDisk(disk);
-  return typeof physicalDisk.devPath === 'string' ? physicalDisk.devPath : '';
-};
+const readTrimmed = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
-const readDiskModel = (disk: Resource): string => {
-  const physicalDisk = readPhysicalDisk(disk);
-  return typeof physicalDisk.model === 'string' && physicalDisk.model.trim()
-    ? physicalDisk.model
-    : 'Unknown';
-};
-
-const readDiskTemperature = (disk: Resource): number => {
-  const physicalDisk = readPhysicalDisk(disk);
-  return typeof physicalDisk.temperature === 'number' ? physicalDisk.temperature : 0;
-};
-
-const readDiskTemperatureLastKnownTitle = (disk: Resource, nowMs?: number): string | undefined => {
-  const freshness = extractPhysicalDiskFreshness(disk);
-  return getPhysicalDiskTemperaturePresentation({
-    temperature: readDiskTemperature(disk),
-    collection: readPhysicalDisk(disk).collection,
-    freshness: freshness.freshness,
-    freshnessReason:
-      freshness.freshness === 'stale' ? getPhysicalDiskStaleDetail(freshness, nowMs) : undefined,
-  })?.title;
-};
-
-const readDiskStaleDetail = (disk: Resource, nowMs?: number): string | undefined => {
-  const freshness = extractPhysicalDiskFreshness(disk);
-  return freshness.freshness === 'stale' ? getPhysicalDiskStaleDetail(freshness, nowMs) : undefined;
-};
-
-const readDiskType = (disk: Resource): string => {
-  const physicalDisk = readPhysicalDisk(disk);
-  return typeof physicalDisk.diskType === 'string' ? physicalDisk.diskType.trim() : '';
-};
-
-const readDiskSmartFailed = (disk: Resource): boolean => {
-  const health = readPhysicalDisk(disk).health;
-  return typeof health === 'string' && health.trim().toUpperCase() === 'FAILED';
-};
-
-const readDiskHasIssue = (disk: Resource): boolean => {
-  const physicalDisk = readPhysicalDisk(disk);
-  const smart = physicalDisk.smart as Record<string, unknown> | undefined;
-  const reallocated = smart?.reallocatedSectors;
-  const errorCount = typeof physicalDisk.errorCount === 'number' ? physicalDisk.errorCount : 0;
-  return (
-    readDiskSmartFailed(disk) ||
-    errorCount > 0 ||
-    (typeof reallocated === 'number' && reallocated > 0)
-  );
-};
-
-const readDiskStorageGroup = (disk: Resource): string => {
-  const physicalDisk = readPhysicalDisk(disk);
-  return typeof physicalDisk.storageGroup === 'string' ? physicalDisk.storageGroup.trim() : '';
-};
-
-const readDiskRole = (disk: Resource): string => {
-  const physicalDisk = readPhysicalDisk(disk);
-  return typeof physicalDisk.storageRole === 'string' ? physicalDisk.storageRole.trim() : '';
-};
-
-const readDiskState = (disk: Resource): string => {
-  const physicalDisk = readPhysicalDisk(disk);
-  return typeof physicalDisk.storageState === 'string' ? physicalDisk.storageState.trim() : '';
-};
-
-const readDiskSizeLabel = (disk: Resource): string => {
-  const physicalDisk = readPhysicalDisk(disk);
-  return typeof physicalDisk.sizeBytes === 'number' && physicalDisk.sizeBytes > 0
-    ? formatBytes(physicalDisk.sizeBytes)
-    : '';
-};
-
-const readDiskSpunDown = (disk: Resource): boolean => readPhysicalDisk(disk).spunDown === true;
-
-const readDiskErrorCount = (disk: Resource): number => {
-  const count = readPhysicalDisk(disk).errorCount;
-  return typeof count === 'number' && Number.isFinite(count) ? count : 0;
-};
-
-const readDiskIOLabel = (disk: Resource): string => {
-  const physicalDisk = readPhysicalDisk(disk);
-  const readCount = typeof physicalDisk.readCount === 'number' ? physicalDisk.readCount : 0;
-  const writeCount = typeof physicalDisk.writeCount === 'number' ? physicalDisk.writeCount : 0;
-  if (readCount <= 0 && writeCount <= 0) return '';
-  return `R ${readCount.toLocaleString()} / W ${writeCount.toLocaleString()}`;
-};
+const readFiniteNumber = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) ? value : 0;
 
 const diskRoleRank = (role: string): number => {
   switch (role.toLowerCase()) {
@@ -459,8 +375,9 @@ export function getStoragePoolLinkedDisks(
 
   return physicalDisks
     .filter((disk) => {
-      const devPath = readDiskDevPath(disk);
-      const group = readDiskStorageGroup(disk).toLowerCase();
+      const pd = readPhysicalDisk(disk);
+      const devPath = typeof pd.devPath === 'string' ? pd.devPath : '';
+      const group = readTrimmed(pd.storageGroup).toLowerCase();
       if (directParentIds.has(disk.parentId?.trim() || '')) return true;
       if (!diskBelongsToStorageHost(record, disk)) return false;
       if (pool?.devices?.length && devPath) {
@@ -472,24 +389,48 @@ export function getStoragePoolLinkedDisks(
       }
       return Boolean(unraidStorageGroup && group === unraidStorageGroup);
     })
-    .map((disk) => ({
-      id: disk.id,
-      devPath: readDiskDevPath(disk) || disk.name,
-      model: readDiskModel(disk),
-      role: readDiskRole(disk),
-      state: readDiskState(disk),
-      sizeLabel: readDiskSizeLabel(disk),
-      diskType: readDiskType(disk),
-      alertResourceIds: getAlertResourceIds?.(disk) ?? [],
-      temperature: readDiskTemperature(disk),
-      temperatureLastKnownTitle: readDiskTemperatureLastKnownTitle(disk, nowMs),
-      staleDetail: readDiskStaleDetail(disk, nowMs),
-      hasIssue: readDiskHasIssue(disk),
-      smartFailed: readDiskSmartFailed(disk) || undefined,
-      spunDown: readDiskSpunDown(disk),
-      errorCount: readDiskErrorCount(disk),
-      ioLabel: readDiskIOLabel(disk),
-    }))
+    .map((disk) => {
+      const pd = readPhysicalDisk(disk);
+      const freshness = extractPhysicalDiskFreshness(disk);
+      const staleDetail =
+        freshness.freshness === 'stale' ? getPhysicalDiskStaleDetail(freshness, nowMs) : undefined;
+      const temperature = typeof pd.temperature === 'number' ? pd.temperature : 0;
+      const smartFailed = readTrimmed(pd.health).toUpperCase() === 'FAILED';
+      const errorCount = readFiniteNumber(pd.errorCount);
+      const reallocated = (pd.smart as Record<string, unknown> | undefined)?.reallocatedSectors;
+      const readCount = typeof pd.readCount === 'number' ? pd.readCount : 0;
+      const writeCount = typeof pd.writeCount === 'number' ? pd.writeCount : 0;
+      const sizeBytes = typeof pd.sizeBytes === 'number' && pd.sizeBytes > 0 ? pd.sizeBytes : 0;
+      const devPath = typeof pd.devPath === 'string' ? pd.devPath : '';
+      return {
+        id: disk.id,
+        devPath: devPath || disk.name,
+        model: readTrimmed(pd.model) || 'Unknown',
+        role: readTrimmed(pd.storageRole),
+        state: readTrimmed(pd.storageState),
+        sizeLabel: sizeBytes > 0 ? formatBytes(sizeBytes) : '',
+        diskType: readTrimmed(pd.diskType),
+        isTrueNAS: isTrueNASPhysicalDiskResource(disk) || undefined,
+        alertResourceIds: getAlertResourceIds?.(disk) ?? [],
+        temperature,
+        temperatureLastKnownTitle: getPhysicalDiskTemperaturePresentation({
+          temperature,
+          collection: pd.collection,
+          freshness: freshness.freshness,
+          freshnessReason: staleDetail,
+        })?.title,
+        staleDetail,
+        hasIssue:
+          smartFailed || errorCount > 0 || (typeof reallocated === 'number' && reallocated > 0),
+        smartFailed: smartFailed || undefined,
+        spunDown: pd.spunDown === true,
+        errorCount,
+        ioLabel:
+          readCount > 0 || writeCount > 0
+            ? `R ${readCount.toLocaleString()} / W ${writeCount.toLocaleString()}`
+            : '',
+      };
+    })
     .sort((left, right) => {
       const roleDelta = diskRoleRank(left.role) - diskRoleRank(right.role);
       if (roleDelta !== 0) return roleDelta;

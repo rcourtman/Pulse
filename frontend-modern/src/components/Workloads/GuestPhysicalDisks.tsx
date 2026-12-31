@@ -24,10 +24,12 @@ import {
   getPhysicalDiskInlineStaleLabel,
   getPhysicalDiskStaleAge,
   getPhysicalDiskStaleDetail,
+  getPhysicalDiskTemperatureThresholds,
   isPhysicalDiskFreshnessVerdictLabel,
 } from '@/features/storageBackups/diskPresentation';
 import {
   PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS,
+  getPhysicalDiskOpenTemperatureAlertSeverity,
   getPhysicalDiskTemperaturePresentation,
 } from '@/features/storageBackups/diskTemperaturePresentation';
 import { formatStorageStaleLabel } from '@/features/storageBackups/storageStaleAge';
@@ -35,6 +37,7 @@ import { useAlertsActivation } from '@/stores/alertsActivation';
 import type { Resource } from '@/types/resource';
 import { formatBytes } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getTemperatureTextClass } from '@/utils/temperature';
 
 import { GUEST_DRAWER_HISTORY_DEFAULT_RANGE } from './guestDrawerModel';
 
@@ -129,7 +132,16 @@ const GuestPhysicalDiskRow: Component<{
         <Show when={temperature()}>
           {(reading) => (
             <span
-              class={reading().current ? 'text-muted' : PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS}
+              class={
+                reading().current
+                  ? getTemperatureTextClass(
+                      data().temperature,
+                      getPhysicalDiskTemperatureThresholds(data()),
+                      'diskTemperature',
+                      getPhysicalDiskOpenTemperatureAlertSeverity(alerts()),
+                    )
+                  : PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS
+              }
               title={reading().title}
               data-temperature-reading={reading().current ? 'current' : 'last-known'}
             >

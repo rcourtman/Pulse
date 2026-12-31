@@ -485,6 +485,44 @@ export const resolveDiskTemperatureDisplayThresholds = (
  * host overrides and the agent default's alert switch do not reach it; only
  * the agent Disk Temp value does, through the per-type tier.
  */
+export type TrueNASPhysicalDiskCandidate = {
+  id: string;
+  platformType?: string | null;
+  sources?: string[];
+  platformScopes?: string[];
+  sourceStatus?: Record<string, unknown>;
+  truenas?: unknown;
+  platformData?: Record<string, unknown>;
+  physicalDisk?: { diskType?: string | null };
+};
+
+const hasTrueNASSourceEntry = (value: unknown): boolean =>
+  Array.isArray(value)
+    ? value.some((item) => typeof item === 'string' && item.trim().toLowerCase() === 'truenas')
+    : Boolean(
+        value &&
+        typeof value === 'object' &&
+        Object.keys(value).some((key) => key.trim().toLowerCase() === 'truenas'),
+      );
+
+/** Mirrors backend `unifiedAlertResourceType` for `truenas-disk` resources. */
+export const isTrueNASPhysicalDiskResource = (disk: TrueNASPhysicalDiskCandidate): boolean => {
+  const platformData = disk.platformData as
+    | { truenas?: unknown; sources?: unknown; platformScopes?: unknown; sourceStatus?: unknown }
+    | undefined;
+  return (
+    disk.truenas != null ||
+    platformData?.truenas != null ||
+    (disk.platformType ?? '').trim().toLowerCase() === 'truenas' ||
+    hasTrueNASSourceEntry(disk.sources) ||
+    hasTrueNASSourceEntry(disk.sourceStatus) ||
+    hasTrueNASSourceEntry(disk.platformScopes) ||
+    hasTrueNASSourceEntry(platformData?.sources) ||
+    hasTrueNASSourceEntry(platformData?.platformScopes) ||
+    hasTrueNASSourceEntry(platformData?.sourceStatus)
+  );
+};
+
 export const resolveTrueNASDiskTemperatureDisplayThresholds = (
   config: AlertConfig | null,
   diskType: string | null | undefined,

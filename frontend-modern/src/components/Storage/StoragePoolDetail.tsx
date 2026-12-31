@@ -81,7 +81,11 @@ export const StoragePoolDetail: Component<StoragePoolDetailProps> = (props) => {
     });
 
   const diskThresholds = (disk: StoragePoolDetailLinkedDisk) =>
-    getDiskTemperatureThresholds(disk.diskType, disk.alertResourceIds);
+    getDiskTemperatureThresholds(
+      disk.diskType,
+      disk.alertResourceIds,
+      disk.isTrueNAS ? { id: disk.id, platformType: 'truenas' } : undefined,
+    );
 
   const staleNow = () => (props.record.freshness === 'stale' ? now() : undefined);
 

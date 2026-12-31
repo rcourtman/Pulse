@@ -263,6 +263,7 @@ describe('storagePoolDetailPresentation', () => {
         state: 'online',
         sizeLabel: '1000 B',
         diskType: '',
+        isTrueNAS: true,
         alertResourceIds: [],
         temperature: 44,
         hasIssue: true,

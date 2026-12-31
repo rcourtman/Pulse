@@ -13,9 +13,11 @@ beforeAll(() => {
 });
 
 import { AlertsAPI } from '@/api/alerts';
+import { WebSocketContext } from '@/contexts/appRuntime';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { eventBus } from '@/stores/events';
 import type { AlertConfig } from '@/types/alerts';
+import type { Alert } from '@/types/api';
 import { temperatureStore } from '@/utils/temperature';
 
 import {
@@ -1658,6 +1660,92 @@ describe('TrueNASStorageTopologyTable', () => {
     } finally {
       eventBus.emit('org_switched', 'reset');
       vi.restoreAllMocks();
+    }
+  });
+
+  it('holds warning or critical tone on cooling TrueNAS disks with an open unacknowledged temperature alert', async () => {
+    const getConfig = vi.spyOn(AlertsAPI, 'getConfig').mockResolvedValue({
+      enabled: true,
+      activationState: 'active',
+      truenasDiskDefaults: { temperature: { trigger: 62, clear: 57 } },
+      truenasDiskTemperatureByType: true,
+    } as unknown as AlertConfig);
+    await useAlertsActivation().refreshConfig();
+
+    const makeDisk = (id: string, temperature: number) =>
+      makeStorageResource({
+        id,
+        type: 'physical_disk',
+        name: id,
+        storage: undefined,
+        physicalDisk: {
+          devPath: `/dev/${id}`,
+          serial: `serial-${id}`,
+          diskType: 'sata',
+          temperature,
+        },
+      });
+    const resources = [makeDisk('disk-warn', 54), makeDisk('disk-ack', 54)];
+    const activeAlerts: Record<string, Alert> = {
+      'alert-warn': {
+        id: 'alert-warn',
+        type: 'temperature',
+        level: 'warning',
+        resourceId: 'disk-warn',
+        resourceName: 'disk-warn',
+        node: 'truenas-main',
+        instance: 'truenas-1',
+        message: 'Disk temperature at 54°C',
+        value: 54,
+        threshold: 62,
+        startTime: '2026-12-31T00:00:00Z',
+        acknowledged: false,
+      },
+      'alert-ack': {
+        id: 'alert-ack',
+        type: 'temperature',
+        level: 'critical',
+        resourceId: 'disk-ack',
+        resourceName: 'disk-ack',
+        node: 'truenas-main',
+        instance: 'truenas-1',
+        message: 'Disk temperature at 54°C',
+        value: 54,
+        threshold: 62,
+        startTime: '2026-12-31T00:00:00Z',
+        acknowledged: true,
+      },
+    };
+    try {
+      const { container } = render(() => (
+        <WebSocketContext.Provider value={{ activeAlerts } as never}>
+          <TrueNASStorageTopologyTable
+            resources={resources}
+            scope={resources}
+            emptyIcon={<span />}
+            emptyTitle="No storage"
+            emptyDescription="No storage"
+            showToolbar={false}
+            kindFilter="disks"
+          />
+        </WebSocketContext.Provider>
+      ));
+
+      const warnRow = container.querySelector<HTMLElement>(
+        '[data-truenas-storage-resource="disk-warn"]',
+      )!;
+      const ackRow = container.querySelector<HTMLElement>(
+        '[data-truenas-storage-resource="disk-ack"]',
+      )!;
+      expect(
+        [...warnRow.querySelectorAll('span')].find((el) => el.textContent === '54.0°C'),
+      ).toHaveClass('text-amber-700');
+      expect(
+        [...ackRow.querySelectorAll('span')].find((el) => el.textContent === '54.0°C'),
+      ).toHaveClass('text-green-700');
+    } finally {
+      getConfig.mockRestore();
+      eventBus.emit('org_switched', 'reset');
     }
   });
 });

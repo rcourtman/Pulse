@@ -1125,4 +1125,142 @@ describe('DiskList', () => {
     expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
     expect(screen.getByText('Physical disk monitoring requirements:')).toBeInTheDocument();
   });
+
+  it('judges TrueNAS disks by TrueNAS-wide and per-disk overrides even when agent alerts are disabled', async () => {
+    const getConfig = vi.spyOn(AlertsAPI, 'getConfig').mockResolvedValue({
+      enabled: true,
+      activationState: 'active',
+      agentDefaults: { disabled: true, diskTemperature: { trigger: 55, clear: 50 } },
+      diskTempByType: { nvme: { trigger: 70, clear: 65 }, sata: { trigger: 55, clear: 50 } },
+      truenasDiskDefaults: { temperature: { trigger: 62, clear: 57 } },
+      truenasDiskTemperatureByType: true,
+      overrides: { 'tn-nvme-override': { temperature: { trigger: 75, clear: 70 } } },
+    } as unknown as AlertConfig);
+    try {
+      const makeTrueNASDisk = (id: string, temperature: number): Resource => ({
+        ...buildDisk(id, 'truenas-01', { diskType: 'nvme', temperature }),
+        platformType: 'truenas',
+        sources: ['truenas'],
+      });
+      const view = render(() => (
+        <DiskList
+          disks={[makeTrueNASDisk('tn-nvme-wide', 64), makeTrueNASDisk('tn-nvme-override', 72)]}
+          nodes={[]}
+          selectedNode={null}
+          searchTerm=""
+          selectedDiskId={null}
+          onSelectedDiskChange={() => {}}
+        />
+      ));
+
+      await useAlertsActivation().refreshConfig();
+      const wideRow = view.container.querySelector<HTMLElement>('[data-row-id="tn-nvme-wide"]')!;
+      const overrideRow = view.container.querySelector<HTMLElement>(
+        '[data-row-id="tn-nvme-override"]',
+      )!;
+
+      await waitFor(() => expect(within(wideRow).getByText('Running Hot')).toBeInTheDocument());
+      expect(wideRow.querySelector('[data-temperature-reading]')).toHaveClass('text-red-700');
+      expect(within(overrideRow).getByText('Healthy')).toBeInTheDocument();
+      expect(overrideRow.querySelector('[data-temperature-reading]')).toHaveClass('text-amber-700');
+    } finally {
+      getConfig.mockRestore();
+      eventBus.emit('org_switched', 'default');
+    }
+  });
+
+  it('holds warning or critical temperature tone while an unacknowledged disk temperature alert stays open', () => {
+    const disks = [
+      buildDisk('sda', 'pve1', { diskType: 'sata', temperature: 48 }),
+      buildDisk('sdb', 'pve1', { diskType: 'sata', temperature: 48 }),
+      buildDisk('sdc', 'pve1', { diskType: 'sata', temperature: 48 }),
+    ];
+    const alertsByDisk: Record<
+      string,
+      Array<{
+        id: string;
+        type: string;
+        level: 'warning' | 'critical';
+        resourceId: string;
+        resourceName: string;
+        node: string;
+        instance: string;
+        message: string;
+        value: number;
+        threshold: number;
+        startTime: string;
+        acknowledged: boolean;
+      }>
+    > = {
+      sda: [
+        {
+          id: 'alert-warn',
+          type: 'diskTemperature',
+          level: 'warning',
+          resourceId: 'agent:pve1/disk_temp:sda',
+          resourceName: 'Disk sda',
+          node: 'pve1',
+          instance: 'cluster-main',
+          message: 'Disk temperature at 48°C',
+          value: 48,
+          threshold: 55,
+          startTime: '2026-12-31T00:00:00Z',
+          acknowledged: false,
+        },
+      ],
+      sdb: [
+        {
+          id: 'alert-ack',
+          type: 'diskTemperature',
+          level: 'critical',
+          resourceId: 'agent:pve1/disk_temp:sdb',
+          resourceName: 'Disk sdb',
+          node: 'pve1',
+          instance: 'cluster-main',
+          message: 'Disk temperature at 48°C',
+          value: 48,
+          threshold: 55,
+          startTime: '2026-12-31T00:00:00Z',
+          acknowledged: true,
+        },
+      ],
+      sdc: [
+        {
+          id: 'alert-health',
+          type: 'disk-health',
+          level: 'critical',
+          resourceId: 'sdc',
+          resourceName: 'Disk sdc',
+          node: 'pve1',
+          instance: 'cluster-main',
+          message: 'SMART error',
+          value: 1,
+          threshold: 0,
+          startTime: '2026-12-31T00:00:00Z',
+          acknowledged: false,
+        },
+      ],
+    };
+    const view = render(() => (
+      <DiskList
+        disks={disks}
+        getDiskAlerts={(disk) => alertsByDisk[disk.id] ?? []}
+        nodes={[]}
+        selectedNode={null}
+        searchTerm=""
+        selectedDiskId={null}
+        onSelectedDiskChange={() => {}}
+      />
+    ));
+
+    expect(
+      view.container.querySelector('[data-row-id="sda"] [data-temperature-reading]'),
+    ).toHaveClass('text-amber-700');
+    expect(
+      view.container.querySelector('[data-row-id="sdb"] [data-temperature-reading]'),
+    ).toHaveClass('text-green-700');
+    expect(
+      view.container.querySelector('[data-row-id="sdc"] [data-temperature-reading]'),
+    ).toHaveClass('text-green-700');
+  });
 });
