@@ -620,6 +620,35 @@ def warning(p):
     p.browser("warning-cleared")
 
 
+def check_warning_cycles(p, cycles):
+    """A repair or dismissal must close the warning at every receiver."""
+    system = "pulse-system-notification-delivery"
+    for phase in ("alert", "resolved"):
+        for ch, counts in occurrences(p, phase).items():
+            require(
+                counts[system] == cycles,
+                f"{ch} expected {cycles} delivery warning {phase} messages, got {counts[system]}",
+            )
+
+    # Both warnings reuse the same ID. Match each all-clear to its own
+    # occurrence at the destination tested between the warning and Retry.
+    events = []
+    for row in p.lab.records:
+        if row["channel"] != "generic" or not row["accepted"] or row.get("test"):
+            continue
+        body = json.loads(row["text"])
+        for alert in body.get("alerts", []):
+            if alert.get("id") == system:
+                require(alert.get("startTime"), "saved webhook warning missing its start time")
+                events.append((body.get("event"), alert["startTime"]))
+    starts = [start for event, start in events if event == "alert"]
+    expected = [(event, start) for start in starts for event in ("alert", "resolved")]
+    require(
+        len(starts) == len(set(starts)) == cycles and events == expected,
+        f"saved webhook warnings and recoveries must match by start time: {events}",
+    )
+
+
 def operator_actions(p):
     """Exercise the real retention controls against only the fake receivers."""
     p.destinations()
@@ -657,6 +686,7 @@ def operator_actions(p):
     quiet(p)
     recovered = p.snapshot("after-repair")
     require(not recovered["health"]["queue"]["attention_required"], "retry left a warning")
+    check_warning_cycles(p, 1)
     p.browser("repaired", detail=True)
     for member in members:
         exact(p, member, 1)
@@ -672,6 +702,7 @@ def operator_actions(p):
     p.report("new-after-dismiss")
     observed(p, "new-after-dismiss")
     quiet(p)
+    check_warning_cycles(p, 2)
     p.browser("dismissed")
     exact(p, "new-after-dismiss")
     exact(p, "dismissed-target", 0, ["generic"])

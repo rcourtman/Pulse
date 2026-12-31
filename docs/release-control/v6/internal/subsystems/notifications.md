@@ -964,6 +964,12 @@ An independent webhook checks progress while another destination is slow
 or refusing a message. The long outage uses elapsed time and checks both
 an open incident and one that clears before delivery.
 
+The `actions` case tests a saved webhook during a delivery failure.
+Check one warning and one all-clear per destination after Retry and again
+after Dismiss. Both warnings use the same ID. Pair each all-clear with its
+warning by start time in the saved webhook's requests. Matching totals in
+the queue and at the receiver alone cannot detect a missing recovery.
+
 The receiver browser checks compare each current failure with its action.
 Require one visible instruction for each distinct next step in the filtered
 list. Keep repeats in each row's details even across successful recoveries.

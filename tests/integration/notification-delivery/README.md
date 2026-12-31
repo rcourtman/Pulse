@@ -75,7 +75,7 @@ email cannot run scripts or make network requests.
 | `flap-restart` | A flapping alert persists through a restart. Check the original pause deadline, a healthy peer and recovery after the hold. |
 | `recovery-in-flight`, `graceful`, `kill` | A quick recovery, shutdown and abrupt restart while requests are in flight. |
 | `offline`, `outage`, `warning` | Connection loss, exhausted retries and the standing delivery warning. A fresh success releases the still-open alert. Only the working control should get the old outage warning and its recovery. |
-| `actions` | Loading, read failure, filtering, inspecting a group, going to settings, retrying and dismissing in the browser. |
+| `actions` | Load and filter the log, inspect a group and test a saved webhook. Check the warning and all-clear at each destination after Retry and again after Dismiss. |
 | `close-before-accept`, `lost-ack` | Identical disconnects before and after acceptance. Only the receiver knows which one happened. |
 | `kill-accepted`, `truncated` | A receiver accepts before Pulse stops or an incomplete HTTP response arrives. Inspect actual copies separately from the audit. |
 
