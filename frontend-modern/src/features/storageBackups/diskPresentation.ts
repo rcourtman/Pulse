@@ -14,7 +14,11 @@ import {
   resolvePlatformTypeFromSources,
 } from '@/utils/sourcePlatforms';
 import { getAllFilterOptionLabel } from '@/components/shared/filterOptionPresentation';
-import { getPhysicalDiskNodeIdentity } from '@/components/Storage/diskResourceUtils';
+import {
+  getPhysicalDiskNodeIdentity,
+  matchesPhysicalDiskNode,
+} from '@/components/Storage/diskResourceUtils';
+import { getProxmoxData } from '@/utils/resourcePlatformData';
 import { getInfrastructureSettingsLocationLabel } from '@/utils/infrastructureSettingsPresentation';
 import {
   resolveDiskTemperatureDisplayThresholds,
@@ -126,7 +130,7 @@ export const PHYSICAL_DISK_EMPTY_REQUIREMENTS_LIST_CLASS =
 export const PHYSICAL_DISK_EMPTY_REQUIREMENTS_NOTE_CLASS =
   'mt-3 text-xs italic text-blue-700 dark:text-blue-300';
 
-const PHYSICAL_DISK_TABLE_HEADER_CLASS =
+export const PHYSICAL_DISK_TABLE_HEADER_CLASS =
   'overflow-hidden text-ellipsis whitespace-nowrap px-1 sm:px-1.5 lg:px-2 py-0.5 text-left text-[10px] lg:text-xs font-medium uppercase tracking-wider';
 
 export const PHYSICAL_DISK_TABLE_CLASS = 'platform-table w-full table-fixed text-xs';
@@ -229,42 +233,14 @@ export const getPhysicalDiskHealthCompactLabel = (label: string): string => {
   return label;
 };
 
-export const PHYSICAL_DISK_COL_DISK_CLASS = '';
-export const PHYSICAL_DISK_COL_DEVICE_CLASS = '';
-export const PHYSICAL_DISK_COL_HOST_CLASS = '';
-export const PHYSICAL_DISK_COL_ROLE_CLASS = '';
-export const PHYSICAL_DISK_COL_PARENT_CLASS = '';
-export const PHYSICAL_DISK_COL_HEALTH_CLASS = '';
-export const PHYSICAL_DISK_COL_LIFE_CLASS = '';
-export const PHYSICAL_DISK_COL_TEMP_CLASS = '';
-export const PHYSICAL_DISK_COL_SIZE_CLASS = '';
-const PHYSICAL_DISK_CELL_DEVICE_RESPONSIVE_CLASS = '';
-const PHYSICAL_DISK_CELL_HOST_RESPONSIVE_CLASS = '';
-const PHYSICAL_DISK_CELL_ROLE_RESPONSIVE_CLASS = '';
-const PHYSICAL_DISK_CELL_PARENT_RESPONSIVE_CLASS = '';
-const PHYSICAL_DISK_CELL_LIFE_RESPONSIVE_CLASS = '';
-const PHYSICAL_DISK_CELL_TEMP_RESPONSIVE_CLASS = '';
-export const PHYSICAL_DISK_HEADER_DISK_CLASS = `${PHYSICAL_DISK_TABLE_HEADER_CLASS} ${PHYSICAL_DISK_COL_DISK_CLASS}`;
-export const PHYSICAL_DISK_HEADER_DEVICE_CLASS = `${PHYSICAL_DISK_TABLE_HEADER_CLASS} ${PHYSICAL_DISK_CELL_DEVICE_RESPONSIVE_CLASS}`;
 // Headers for responsively-hidden columns must use `table-cell` (not
-// `table-column`, which is for `<col>` and does not render `<th>`
-// content), otherwise the cells render but the column header is blank.
-export const PHYSICAL_DISK_HEADER_HOST_CLASS = `${PHYSICAL_DISK_TABLE_HEADER_CLASS} ${PHYSICAL_DISK_CELL_HOST_RESPONSIVE_CLASS}`;
-export const PHYSICAL_DISK_HEADER_ROLE_CLASS = `${PHYSICAL_DISK_TABLE_HEADER_CLASS} ${PHYSICAL_DISK_CELL_ROLE_RESPONSIVE_CLASS}`;
-export const PHYSICAL_DISK_HEADER_PARENT_CLASS = `${PHYSICAL_DISK_TABLE_HEADER_CLASS} ${PHYSICAL_DISK_CELL_PARENT_RESPONSIVE_CLASS}`;
-export const PHYSICAL_DISK_HEADER_HEALTH_CLASS = `${PHYSICAL_DISK_TABLE_HEADER_CLASS} ${PHYSICAL_DISK_COL_HEALTH_CLASS}`;
-export const PHYSICAL_DISK_HEADER_LIFE_CLASS = `${PHYSICAL_DISK_TABLE_HEADER_CLASS} ${PHYSICAL_DISK_CELL_LIFE_RESPONSIVE_CLASS}`;
-export const PHYSICAL_DISK_HEADER_TEMP_CLASS = `${PHYSICAL_DISK_TABLE_HEADER_CLASS} ${PHYSICAL_DISK_CELL_TEMP_RESPONSIVE_CLASS}`;
-export const PHYSICAL_DISK_HEADER_SIZE_CLASS = `${PHYSICAL_DISK_TABLE_HEADER_CLASS} ${PHYSICAL_DISK_COL_SIZE_CLASS}`;
-export const PHYSICAL_DISK_CELL_DISK_CLASS = `${PHYSICAL_DISK_COL_DISK_CLASS} overflow-hidden px-1 sm:px-1.5 lg:px-2 py-1 align-middle text-xs`;
-export const PHYSICAL_DISK_CELL_DEVICE_CLASS = `${PHYSICAL_DISK_CELL_DEVICE_RESPONSIVE_CLASS} overflow-hidden px-1 sm:px-1.5 lg:px-2 py-1 align-middle text-xs`;
-export const PHYSICAL_DISK_CELL_HOST_CLASS = `${PHYSICAL_DISK_CELL_HOST_RESPONSIVE_CLASS} overflow-hidden px-1 sm:px-1.5 lg:px-2 py-1 align-middle text-xs`;
-export const PHYSICAL_DISK_CELL_ROLE_CLASS = `${PHYSICAL_DISK_CELL_ROLE_RESPONSIVE_CLASS} overflow-hidden px-1 sm:px-1.5 lg:px-2 py-1 align-middle text-xs`;
-export const PHYSICAL_DISK_CELL_PARENT_CLASS = `${PHYSICAL_DISK_CELL_PARENT_RESPONSIVE_CLASS} overflow-hidden px-1 sm:px-1.5 lg:px-2 py-1 align-middle text-xs`;
-export const PHYSICAL_DISK_CELL_HEALTH_CLASS = `${PHYSICAL_DISK_COL_HEALTH_CLASS} overflow-hidden px-1 sm:px-1.5 lg:px-2 py-1 align-middle text-xs`;
-export const PHYSICAL_DISK_CELL_LIFE_CLASS = `${PHYSICAL_DISK_CELL_LIFE_RESPONSIVE_CLASS} overflow-hidden px-1 sm:px-1.5 lg:px-2 py-1 align-middle text-xs whitespace-nowrap`;
-export const PHYSICAL_DISK_CELL_TEMP_CLASS = `${PHYSICAL_DISK_CELL_TEMP_RESPONSIVE_CLASS} overflow-hidden px-1 sm:px-1.5 lg:px-2 py-1 align-middle text-xs whitespace-nowrap`;
-export const PHYSICAL_DISK_CELL_SIZE_CLASS = `${PHYSICAL_DISK_COL_SIZE_CLASS} overflow-hidden px-1 sm:px-1.5 lg:px-2 py-1 align-middle text-xs whitespace-nowrap`;
+// `table-column`, which is for `<col>` and does not render `<th>` content).
+export const PHYSICAL_DISK_HEADER_DISK_CLASS = PHYSICAL_DISK_TABLE_HEADER_CLASS;
+export const PHYSICAL_DISK_HEADER_DEVICE_CLASS = PHYSICAL_DISK_TABLE_HEADER_CLASS;
+export const PHYSICAL_DISK_HEADER_LIFE_CLASS = PHYSICAL_DISK_TABLE_HEADER_CLASS;
+export const PHYSICAL_DISK_CELL_CLASS =
+  'overflow-hidden px-1 sm:px-1.5 lg:px-2 py-1 align-middle text-xs';
+export const PHYSICAL_DISK_CELL_NOWRAP_CLASS = `${PHYSICAL_DISK_CELL_CLASS} whitespace-nowrap`;
 export const PHYSICAL_DISK_NAME_WRAP_CLASS = 'flex min-w-0 items-center gap-1.5 whitespace-nowrap';
 export const PHYSICAL_DISK_NAME_TEXT_CLASS =
   'block min-w-0 truncate text-[12px] font-semibold text-base-content';
@@ -420,15 +396,49 @@ export function getPhysicalDiskHostLabel(
   return (disk.node || resource.parentName || '').trim();
 }
 
+export function getPhysicalDiskNodeDisplayName(node: Resource | undefined): string {
+  if (!node) return '';
+  return node.proxmox?.nodeDisplayName?.trim() || (node.displayName || node.name || '').trim();
+}
+
+export function resolvePhysicalDiskHostLabel(
+  disk: Resource,
+  raw: PhysicalDiskPresentationData,
+  nodes: readonly Resource[],
+  nodeById?: ReadonlyMap<string, Resource>,
+): string {
+  const direct =
+    disk.proxmox?.nodeDisplayName?.trim() ||
+    (getProxmoxData(disk) as { nodeDisplayName?: string } | undefined)?.nodeDisplayName?.trim();
+  if (direct) return direct;
+  const parent = disk.parentId
+    ? (nodeById?.get(disk.parentId) ?? nodes.find((node) => node.id === disk.parentId))
+    : undefined;
+  const parentLabel = getPhysicalDiskNodeDisplayName(parent);
+  if (parentLabel) return parentLabel;
+  const matched = nodes.find((node) => {
+    const proxmox = getProxmoxData(node);
+    return matchesPhysicalDiskNode(disk, {
+      id: node.id,
+      name: proxmox?.nodeName || node.name,
+      instance: proxmox?.instance,
+    });
+  });
+  return (
+    getPhysicalDiskNodeDisplayName(matched) ||
+    disk.parentName?.trim() ||
+    getPhysicalDiskHostLabel(raw, disk)
+  );
+}
+
 /**
- * Resolves the alert disk temperature thresholds for a disk type, under the
- * alert override keys of the machine whose agent reports the disk. Callers
- * with the user's alert configuration pass `getDiskTemperatureThresholds` from
- * the alerts activation store; the default is the factory configuration.
+ * Resolves the alert disk temperature thresholds for a disk, passing its
+ * resource so TrueNAS disks use TrueNAS tiers and agent disks use host tiers.
  */
 type PhysicalDiskTemperatureThresholdResolver = (
   diskType: string,
   alertResourceIds?: string[],
+  disk?: Resource,
 ) => MetricDisplayThresholds | null;
 
 /**
@@ -671,7 +681,11 @@ export function extractPhysicalDiskPresentationData(
     health: pd.health || 'UNKNOWN',
     wearout: pd.wearout ?? -1,
     temperature: pd.temperature ?? 0,
-    temperatureThresholds: resolveTemperatureThresholds(pd.diskType || '', alertResourceIds),
+    temperatureThresholds: resolveTemperatureThresholds(
+      pd.diskType || '',
+      alertResourceIds,
+      resource,
+    ),
     rpm: pd.rpm ?? 0,
     used: pd.used || '',
     freshness: freshnessInfo.freshness,

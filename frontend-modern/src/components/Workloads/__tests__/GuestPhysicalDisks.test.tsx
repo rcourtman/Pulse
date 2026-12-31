@@ -575,4 +575,60 @@ describe('GuestPhysicalDisks', () => {
       vi.useRealTimers();
     }
   });
+
+  it('colours live guest physical disk temperatures by thresholds and open temperature alerts', () => {
+    activeAlertsMock['guest-cooling-temp'] = {
+      id: 'guest-cooling-temp',
+      type: 'diskTemperature',
+      level: 'warning',
+      resourceId: 'agent:vm101/disk_temp:sdb',
+      resourceName: 'Cooling SATA',
+      node: 'vm-101',
+      instance: 'cluster-a',
+      message: 'Disk temperature at 48°C',
+      value: 48,
+      threshold: 55,
+      startTime: '2026-12-31T00:00:00Z',
+      acknowledged: false,
+    };
+    queryState.resources = [
+      {
+        ...disk,
+        id: 'disk-hot',
+        physicalDisk: {
+          ...disk.physicalDisk!,
+          devPath: '/dev/sda',
+          model: 'Hot SATA',
+          temperature: 58,
+        },
+      },
+      {
+        ...disk,
+        id: 'disk-cooling',
+        physicalDisk: {
+          ...disk.physicalDisk!,
+          devPath: '/dev/sdb',
+          model: 'Cooling SATA',
+          temperature: 48,
+        },
+      },
+      {
+        ...disk,
+        id: 'disk-cool',
+        physicalDisk: {
+          ...disk.physicalDisk!,
+          devPath: '/dev/sdc',
+          model: 'Cool SATA',
+          temperature: 38,
+        },
+      },
+    ];
+    render(() => <GuestPhysicalDisks parentId="vm-resource-101" reportingAgentId="vm101" />);
+    const temps = screen
+      .getAllByTestId('guest-physical-disk')
+      .map((row) => row.querySelector('[data-temperature-reading]')!);
+    expect(temps[0]).toHaveClass('text-red-700');
+    expect(temps[1]).toHaveClass('text-amber-700');
+    expect(temps[2]).toHaveClass('text-green-700');
+  });
 });

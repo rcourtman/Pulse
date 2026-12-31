@@ -1,9 +1,13 @@
 import { createSignal } from 'solid-js';
-import { fireEvent, render, screen, within } from '@solidjs/testing-library';
+import { fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
+import { AlertsAPI } from '@/api/alerts';
 import { StoragePoolDetail } from '@/components/Storage/StoragePoolDetail';
 import { StoragePoolDrawer } from '@/components/Storage/StoragePoolDrawer';
 import type { StorageRecord } from '@/features/storageBackups/models';
+import { useAlertsActivation } from '@/stores/alertsActivation';
+import { eventBus } from '@/stores/events';
+import type { AlertConfig } from '@/types/alerts';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 
@@ -479,6 +483,80 @@ describe('StoragePoolDrawer', () => {
       );
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('judges linked TrueNAS pool disks under TrueNAS-wide and per-disk temperature thresholds', async () => {
+    const getConfig = vi.spyOn(AlertsAPI, 'getConfig').mockResolvedValue({
+      enabled: true,
+      activationState: 'active',
+      agentDefaults: { disabled: true, diskTemperature: { trigger: 55, clear: 50 } },
+      diskTempByType: { nvme: { trigger: 70, clear: 65 } },
+      truenasDiskDefaults: { temperature: { trigger: 62, clear: 57 } },
+      truenasDiskTemperatureByType: true,
+      overrides: { 'tn-disk-override': { temperature: { trigger: 75, clear: 70 } } },
+    } as unknown as AlertConfig);
+    try {
+      renderOverview(() => makeRecord(), {
+        physicalDisks: [
+          {
+            id: 'tn-disk-wide',
+            parentId: 'storage-1',
+            type: 'physical_disk',
+            name: 'nvme0n1',
+            displayName: 'nvme0n1',
+            platformId: 'truenas-1',
+            platformType: 'truenas',
+            sources: ['truenas'],
+            sourceType: 'api',
+            status: 'online',
+            lastSeen: Date.now(),
+            physicalDisk: {
+              devPath: '/dev/nvme0n1',
+              model: 'TrueNAS Hot NVMe',
+              diskType: 'nvme',
+              health: 'PASSED',
+              temperature: 64,
+            },
+          },
+          {
+            id: 'tn-disk-override',
+            parentId: 'storage-1',
+            type: 'physical_disk',
+            name: 'nvme1n1',
+            displayName: 'nvme1n1',
+            platformId: 'truenas-1',
+            platformType: 'truenas',
+            sources: ['truenas'],
+            sourceType: 'api',
+            status: 'online',
+            lastSeen: Date.now(),
+            physicalDisk: {
+              devPath: '/dev/nvme1n1',
+              model: 'TrueNAS Override NVMe',
+              diskType: 'nvme',
+              health: 'PASSED',
+              temperature: 72,
+            },
+          },
+        ] as unknown as Resource[],
+      });
+
+      await useAlertsActivation().refreshConfig();
+      await waitFor(() =>
+        expect(screen.getByTestId('storage-pool-drawer-exceptions')).toHaveTextContent(
+          '/dev/nvme0n1: 64°C',
+        ),
+      );
+      expect(screen.getByTestId('storage-pool-drawer-exceptions')).not.toHaveTextContent(
+        '/dev/nvme1n1',
+      );
+      const linkedDisks = screen.getByTestId('storage-pool-linked-disks');
+      expect(within(linkedDisks).getByText('64°C')).toHaveClass('text-red-700');
+      expect(within(linkedDisks).getByText('72°C')).toHaveClass('text-amber-700');
+    } finally {
+      getConfig.mockRestore();
+      eventBus.emit('org_switched', 'default');
     }
   });
 });

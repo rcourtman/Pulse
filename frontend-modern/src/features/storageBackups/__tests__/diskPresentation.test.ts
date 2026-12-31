@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { getPhysicalDiskOpenTemperatureAlertSeverity } from '@/features/storageBackups/diskTemperaturePresentation';
 import type { AlertConfig } from '@/types/alerts';
+import type { Alert } from '@/types/api';
+import { isTrueNASPhysicalDiskResource } from '@/utils/metricThresholds';
 import type { Resource } from '@/types/resource';
 import {
   buildPhysicalDiskPresentationDataMap,
@@ -1384,5 +1387,50 @@ describe('physical disk source freshness', () => {
     expect(matchesPhysicalDiskSearch(failedDisk, failedData, 'poll failed')).toBe(true);
     expect(matchesPhysicalDiskSearch(failedDisk, failedData, 'collection failed')).toBe(true);
     expect(matchesPhysicalDiskSearch(failedDisk, failedData, 'stale')).toBe(true);
+  });
+
+  it('detects TrueNAS physical disks across platformType, sources, sourceStatus, and truenas payload', () => {
+    expect(isTrueNASPhysicalDiskResource({ id: 'd1', platformType: 'truenas' })).toBe(true);
+    expect(isTrueNASPhysicalDiskResource({ id: 'd2', sources: ['agent', 'truenas'] })).toBe(true);
+    expect(
+      isTrueNASPhysicalDiskResource({
+        id: 'd3',
+        sourceStatus: { truenas: { status: 'online' }, agent: { status: 'online' } },
+      }),
+    ).toBe(true);
+    expect(isTrueNASPhysicalDiskResource({ id: 'd4', platformType: 'proxmox-pve' })).toBe(false);
+  });
+
+  it('resolves open unacknowledged physical-disk temperature alert severity across metric names', () => {
+    const mk = (type: string, level: Alert['level'], acknowledged = false): Alert => ({
+      id: `${type}-${level}-${acknowledged}`,
+      type,
+      level,
+      resourceId: 'disk-1',
+      resourceName: 'disk-1',
+      node: 'nas',
+      instance: 'nas',
+      message: 'hot',
+      value: 52,
+      threshold: 55,
+      startTime: '2026-12-31T00:00:00Z',
+      acknowledged,
+    });
+    expect(getPhysicalDiskOpenTemperatureAlertSeverity([mk('diskTemperature', 'warning')])).toBe(
+      'warning',
+    );
+    expect(
+      getPhysicalDiskOpenTemperatureAlertSeverity([
+        mk('temperature', 'warning'),
+        mk('disk_temperature', 'critical'),
+      ]),
+    ).toBe('critical');
+    expect(
+      getPhysicalDiskOpenTemperatureAlertSeverity([
+        mk('diskTemperature', 'critical', true),
+        mk('diskTemperature', 'info'),
+        mk('disk-health', 'critical'),
+      ]),
+    ).toBeNull();
   });
 });
