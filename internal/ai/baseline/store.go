@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 
@@ -213,6 +214,35 @@ func (s *Store) Learn(resourceID, resourceType, metric string, points []MetricPo
 		Msg("Baseline learned")
 
 	return nil
+}
+
+// HasBaseline reports whether the store holds at least one learned metric baseline for resourceID.
+func (s *Store) HasBaseline(resourceID string) bool {
+	if resourceID == "" {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rb, exists := s.baselines[resourceID]
+	return exists && rb != nil && len(rb.Metrics) > 0
+}
+
+// ResolveResourceID returns the first non-empty candidate ID that has a learned
+// baseline in the store, or empty string if none match.
+func (s *Store) ResolveResourceID(candidates ...string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	for _, id := range candidates {
+		if id == "" {
+			continue
+		}
+		if rb, exists := s.baselines[id]; exists && rb != nil && len(rb.Metrics) > 0 {
+			return id
+		}
+	}
+	return ""
 }
 
 // GetBaseline returns the baseline for a resource/metric
@@ -544,7 +574,7 @@ func formatRatio(ratio float64) string {
 	if ratio < 5 {
 		return "3x"
 	}
-	return "~" + string([]byte{byte('0' + int(ratio))}) + "x"
+	return "~" + strconv.Itoa(int(ratio)) + "x"
 }
 
 // GetAllAnomalies checks all resources with current metrics and returns all anomalies

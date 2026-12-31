@@ -882,6 +882,9 @@ func (r *Router) initializeAIIntelligenceServices(ctx context.Context, orgID, da
 			baselineStore.SetAnomalyCallback(func(resourceID, resourceType, metric string, severity baseline.AnomalySeverity, value, baselineValue float64) {
 				// Only trigger for significant anomalies (high or critical)
 				if severity == baseline.AnomalyHigh || severity == baseline.AnomalyCritical {
+					if resourceType == "container" {
+						resourceType = "system-container"
+					}
 					scope := ai.AnomalyTriggeredPatrolScope(
 						resourceID,
 						resourceType,
@@ -897,6 +900,7 @@ func (r *Router) initializeAIIntelligenceServices(ctx context.Context, orgID, da
 					}
 				}
 			})
+			go r.startBaselineAnomalyMonitor(ctx, orgID, baselineStore, triggerManager)
 			log.Info().Msg("AI Intelligence: Baseline anomaly callback wired to trigger manager")
 		}
 
@@ -1844,6 +1848,123 @@ func (r *Router) learnBaselines(store *ai.BaselineStore, monitor *monitoring.Mon
 		Int("baselines_updated", learned).
 		Int("resources", store.ResourceCount()).
 		Msg("Baseline learning complete")
+}
+
+const baselineAnomalyCheckInterval = 30 * time.Second
+
+func anomalySeverityRank(severity baseline.AnomalySeverity) int {
+	switch severity {
+	case baseline.AnomalyLow:
+		return 1
+	case baseline.AnomalyMedium:
+		return 2
+	case baseline.AnomalyHigh:
+		return 3
+	case baseline.AnomalyCritical:
+		return 4
+	default:
+		return 0
+	}
+}
+
+// startBaselineAnomalyMonitor periodically compares live resource metrics for
+// orgID against learned baselines so high/critical deviations fire the
+// baseline store's anomaly callback and queue scoped Patrol runs.
+func (r *Router) startBaselineAnomalyMonitor(ctx context.Context, orgID string, store *ai.BaselineStore, triggerManager *ai.TriggerManager) {
+	if store == nil || triggerManager == nil {
+		return
+	}
+
+	ticker := time.NewTicker(baselineAnomalyCheckInterval)
+	defer ticker.Stop()
+
+	active := make(map[string]baseline.AnomalySeverity)
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			r.checkBaselineAnomalies(store, r.resolveMonitorForOrg(orgID), triggerManager, active)
+		}
+	}
+}
+
+// checkBaselineAnomalies evaluates live metrics against learned baselines and
+// fires the baseline store's anomaly callback on new or escalated high/critical
+// anomalies while suppressing repeat triggers for an unchanged ongoing anomaly.
+func (r *Router) checkBaselineAnomalies(store *ai.BaselineStore, monitor *monitoring.Monitor, triggerManager *ai.TriggerManager, active map[string]baseline.AnomalySeverity) {
+	if store == nil || monitor == nil || triggerManager == nil || store.ResourceCount() == 0 {
+		return
+	}
+
+	status := triggerManager.GetStatus()
+	if !status.AnomalyTriggersEnabled || status.EventTriggersBlocked {
+		clear(active)
+		return
+	}
+
+	rs := monitor.GetUnifiedReadState()
+	if rs == nil {
+		return
+	}
+
+	seenActive := make(map[string]baseline.AnomalySeverity)
+	evaluate := func(sourceID, canonicalID string, metrics map[string]float64) {
+		baselineID := store.ResolveResourceID(sourceID, canonicalID)
+		if baselineID == "" {
+			return
+		}
+		anomalies := store.CheckResourceAnomaliesReadOnly(baselineID, metrics)
+		var toNotify map[string]float64
+		for _, anomaly := range anomalies {
+			if anomaly.Severity != baseline.AnomalyHigh && anomaly.Severity != baseline.AnomalyCritical {
+				continue
+			}
+			key := baselineID + "\x00" + anomaly.Metric
+			seenActive[key] = anomaly.Severity
+			if prev, ok := active[key]; !ok || anomalySeverityRank(anomaly.Severity) > anomalySeverityRank(prev) {
+				if toNotify == nil {
+					toNotify = make(map[string]float64)
+				}
+				toNotify[anomaly.Metric] = anomaly.CurrentValue
+			}
+		}
+		if len(toNotify) > 0 {
+			store.CheckResourceAnomalies(baselineID, toNotify)
+		}
+	}
+
+	for _, vm := range rs.VMs() {
+		if vm == nil || vm.Template() || vm.Status() != unifiedresources.StatusOnline {
+			continue
+		}
+		evaluate(vm.SourceID(), vm.ID(), proxmoxWorkloadAnomalyMetrics(vm))
+	}
+
+	for _, ct := range rs.Containers() {
+		if ct == nil || ct.Template() || ct.Status() != unifiedresources.StatusOnline {
+			continue
+		}
+		evaluate(ct.SourceID(), ct.ID(), proxmoxWorkloadAnomalyMetrics(ct))
+	}
+
+	for _, node := range rs.Nodes() {
+		if node == nil || node.Status() == unifiedresources.StatusOffline {
+			continue
+		}
+		evaluate(node.SourceID(), node.ID(), map[string]float64{
+			"cpu":    node.CPUPercent(),
+			"memory": node.MemoryPercent(),
+		})
+	}
+
+	if active != nil {
+		clear(active)
+		for key, severity := range seenActive {
+			active[key] = severity
+		}
+	}
 }
 
 func (r *Router) GetAlertTriggeredAnalyzer() aicontracts.AlertAnalyzer {

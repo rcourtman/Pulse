@@ -183,6 +183,78 @@ func TestSeedPrecomputeIntelligence_PopulatesSignals(t *testing.T) {
 	}
 }
 
+func TestSeedPrecomputeIntelligence_ResolvesSourceIDBaselinesAndCPUPercent(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	ps := NewPatrolService(nil, nil)
+
+	state := models.StateSnapshot{
+		Nodes: []models.Node{
+			{ID: "pve-lab-node1", Instance: "pve-lab", Name: "node1", Status: "online", CPU: 0.85, Memory: models.Memory{Usage: 30}},
+		},
+		Containers: []models.Container{
+			{
+				ID:       "pve-lab:node1:102",
+				Instance: "pve-lab",
+				Node:     "node1",
+				VMID:     102,
+				Name:     "app-ct",
+				Type:     "lxc",
+				Status:   "running",
+				CPU:      0.85,
+				Memory:   patrolMemoryFixture(68, "current", "cluster-resources", now.Add(-time.Minute)),
+				Disk:     models.Disk{Usage: 20},
+			},
+		},
+	}
+
+	reg := ur.NewRegistry(nil)
+	reg.IngestSnapshot(state)
+	nodes := reg.Nodes()
+	cts := reg.Containers()
+	if len(nodes) != 1 || len(cts) != 1 {
+		t.Fatalf("expected 1 node and 1 container in ReadState, got nodes=%d cts=%d", len(nodes), len(cts))
+	}
+	nodeID, nodeSourceID := nodes[0].ID(), nodes[0].SourceID()
+	ctID, ctSourceID := cts[0].ID(), cts[0].SourceID()
+	if nodeID == nodeSourceID || ctID == ctSourceID {
+		t.Fatalf("expected unified ID to differ from SourceID (node=%q/%q ct=%q/%q)", nodeID, nodeSourceID, ctID, ctSourceID)
+	}
+
+	// Baselines are learned under SourceID(), matching learnBaselines().
+	bs := baseline.NewStore(baseline.StoreConfig{MinSamples: 10})
+	cpuPoints := make([]baseline.MetricPoint, 20)
+	memPoints := make([]baseline.MetricPoint, 20)
+	for i := range cpuPoints {
+		ts := now.Add(-time.Duration(20-i) * time.Minute)
+		cpuPoints[i] = baseline.MetricPoint{Value: 10 + float64(i%3)*0.5, Timestamp: ts}
+		memPoints[i] = baseline.MetricPoint{Value: 13.8 + float64(i%3)*0.5, Timestamp: ts}
+	}
+	if err := bs.Learn(nodeSourceID, "node", "cpu", cpuPoints); err != nil {
+		t.Fatalf("learn node cpu: %v", err)
+	}
+	if err := bs.Learn(ctSourceID, "container", "cpu", cpuPoints); err != nil {
+		t.Fatalf("learn ct cpu: %v", err)
+	}
+	if err := bs.Learn(ctSourceID, "container", "memory", memPoints); err != nil {
+		t.Fatalf("learn ct memory: %v", err)
+	}
+	ps.SetBaselineStore(bs)
+
+	snap := patrolRuntimeState{readState: reg}
+	intel := ps.seedPrecomputeIntelligenceState(snap, nil)
+
+	found := map[string]bool{}
+	for _, a := range intel.anomalies {
+		found[a.ResourceID+":"+a.Metric] = true
+	}
+	for _, want := range []string{nodeID + ":cpu", ctID + ":cpu", ctID + ":memory"} {
+		if !found[want] {
+			t.Fatalf("expected anomaly %q in precomputed intelligence, got %+v", want, intel.anomalies)
+		}
+	}
+}
+
 func TestPatrolRunAIAnalysisForRecord_ReconcilesNoAcceptedActions(t *testing.T) {
 	t.Parallel()
 	result := &AIAnalysisResult{

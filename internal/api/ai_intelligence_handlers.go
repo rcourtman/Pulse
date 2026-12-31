@@ -19,6 +19,7 @@ import (
 
 type proxmoxWorkload interface {
 	ID() string
+	SourceID() string
 	Name() string
 	Status() unifiedresources.ResourceStatus
 	Template() bool
@@ -27,13 +28,31 @@ type proxmoxWorkload interface {
 	DiskPercent() float64
 }
 
+func anomalyResourceMatchesFilter(filterID, canonicalID, sourceID string) bool {
+	if filterID == "" {
+		return true
+	}
+	return filterID == canonicalID || (sourceID != "" && filterID == sourceID)
+}
+
+func proxmoxWorkloadAnomalyMetrics(workload proxmoxWorkload) map[string]float64 {
+	metrics := map[string]float64{
+		"memory": workload.MemoryPercent(),
+	}
+	if cpu := workload.CPUPercent(); cpu > 0 {
+		metrics["cpu"] = cpu
+	}
+	if disk := workload.DiskPercent(); disk > 0 {
+		metrics["disk"] = disk
+	}
+	return metrics
+}
+
 func checkWorkloadAnomalies(
 	workload proxmoxWorkload,
 	resourceID string,
-	resourceMetrics map[string]map[string]float64,
 	baselineStore *baseline.Store,
 	result *[]map[string]interface{},
-	resourceInfo map[string]struct{ name, rtype string },
 	resourceType string,
 ) {
 	if workload == nil {
@@ -46,29 +65,25 @@ func checkWorkloadAnomalies(
 		return
 	}
 
-	if _, ok := resourceMetrics[workload.ID()]; !ok {
-		if resourceID == "" {
-			return
-		}
-		if workload.ID() != resourceID {
-			return
-		}
+	canonicalID := workload.ID()
+	sourceID := workload.SourceID()
+	if !anomalyResourceMatchesFilter(resourceID, canonicalID, sourceID) {
+		return
 	}
 
-	metrics := map[string]float64{
-		"memory": workload.MemoryPercent(),
-	}
-	if cpu := workload.CPUPercent(); cpu > 0 {
-		metrics["cpu"] = cpu
-	}
-	if disk := workload.DiskPercent(); disk > 0 {
-		metrics["disk"] = disk
+	baselineID := baselineStore.ResolveResourceID(sourceID, canonicalID)
+	if baselineID == "" {
+		return
 	}
 
-	anomalies := baselineStore.CheckResourceAnomaliesReadOnly(workload.ID(), metrics)
+	anomalies := baselineStore.CheckResourceAnomaliesReadOnly(baselineID, proxmoxWorkloadAnomalyMetrics(workload))
 	for _, anomaly := range anomalies {
+		reportedID := canonicalID
+		if reportedID == "" {
+			reportedID = anomaly.ResourceID
+		}
 		*result = append(*result, map[string]interface{}{
-			"resource_id":      anomaly.ResourceID,
+			"resource_id":      reportedID,
 			"resource_name":    workload.Name(),
 			"resource_type":    resourceType,
 			"metric":           anomaly.Metric,
@@ -76,12 +91,10 @@ func checkWorkloadAnomalies(
 			"baseline_mean":    anomaly.BaselineMean,
 			"baseline_std_dev": anomaly.BaselineStdDev,
 			"z_score":          anomaly.ZScore,
-			"severity":         anomaly.Severity,
+			"severity":         string(anomaly.Severity),
 			"description":      anomaly.Description,
 		})
 	}
-
-	resourceInfo[workload.ID()] = struct{ name, rtype string }{workload.Name(), resourceType}
 }
 
 func aiIntelligenceUpgradeURL() string {
@@ -738,49 +751,32 @@ func (h *AISettingsHandler) HandleGetAnomalies(w http.ResponseWriter, r *http.Re
 	resourceID := r.URL.Query().Get("resource_id")
 
 	// Collect anomalies
-	var result []map[string]interface{}
-
-	// Get all baselines and check current metrics
-	allBaselines := baselineStore.GetAllBaselines()
-
-	// Group by resource ID
-	resourceMetrics := make(map[string]map[string]float64)
-	resourceInfo := make(map[string]struct{ name, rtype string })
-
-	for _, baseline := range allBaselines {
-		if resourceID != "" && baseline.ResourceID != resourceID {
-			continue
-		}
-		if _, ok := resourceMetrics[baseline.ResourceID]; !ok {
-			resourceMetrics[baseline.ResourceID] = make(map[string]float64)
-		}
-	}
+	result := make([]map[string]interface{}, 0)
 
 	// Check VMs
 	for _, vm := range rs.VMs() {
-		checkWorkloadAnomalies(vm, resourceID, resourceMetrics, baselineStore, &result, resourceInfo, "vm")
+		checkWorkloadAnomalies(vm, resourceID, baselineStore, &result, "vm")
 	}
 
 	// Check Containers
 	for _, ct := range rs.Containers() {
-		checkWorkloadAnomalies(ct, resourceID, resourceMetrics, baselineStore, &result, resourceInfo, "container")
+		checkWorkloadAnomalies(ct, resourceID, baselineStore, &result, "container")
 	}
 
 	// Check nodes
 	for _, node := range rs.Nodes() {
-		if node == nil {
+		if node == nil || node.Status() == unifiedresources.StatusOffline {
 			continue
 		}
 		nodeID := node.ID()
+		nodeSourceID := node.SourceID()
+		if !anomalyResourceMatchesFilter(resourceID, nodeID, nodeSourceID) {
+			continue
+		}
 
-		// Skip if we don't have baselines for this resource
-		if _, ok := resourceMetrics[nodeID]; !ok {
-			if resourceID == "" {
-				continue
-			}
-			if nodeID != resourceID {
-				continue
-			}
+		baselineID := baselineStore.ResolveResourceID(nodeSourceID, nodeID)
+		if baselineID == "" {
+			continue
 		}
 
 		metrics := map[string]float64{
@@ -788,10 +784,14 @@ func (h *AISettingsHandler) HandleGetAnomalies(w http.ResponseWriter, r *http.Re
 			"memory": node.MemoryPercent(),
 		}
 
-		anomalies := baselineStore.CheckResourceAnomaliesReadOnly(nodeID, metrics)
+		anomalies := baselineStore.CheckResourceAnomaliesReadOnly(baselineID, metrics)
 		for _, anomaly := range anomalies {
+			reportedID := nodeID
+			if reportedID == "" {
+				reportedID = anomaly.ResourceID
+			}
 			result = append(result, map[string]interface{}{
-				"resource_id":      anomaly.ResourceID,
+				"resource_id":      reportedID,
 				"resource_name":    node.Name(),
 				"resource_type":    "node",
 				"metric":           anomaly.Metric,
@@ -799,7 +799,7 @@ func (h *AISettingsHandler) HandleGetAnomalies(w http.ResponseWriter, r *http.Re
 				"baseline_mean":    anomaly.BaselineMean,
 				"baseline_std_dev": anomaly.BaselineStdDev,
 				"z_score":          anomaly.ZScore,
-				"severity":         anomaly.Severity,
+				"severity":         string(anomaly.Severity),
 				"description":      anomaly.Description,
 			})
 		}

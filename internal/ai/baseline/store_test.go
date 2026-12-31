@@ -505,6 +505,7 @@ func TestFormatRatio(t *testing.T) {
 		{2.5, "2x"},
 		{4.0, "3x"},
 		{6.0, "~6x"},
+		{16.0, "~16x"},
 	}
 
 	for _, tc := range testCases {
@@ -512,6 +513,33 @@ func TestFormatRatio(t *testing.T) {
 		if result != tc.expected {
 			t.Errorf("formatRatio(%f): expected %q, got %q", tc.ratio, tc.expected, result)
 		}
+	}
+}
+
+func TestResolveResourceIDAndHasBaseline(t *testing.T) {
+	store := NewStore(StoreConfig{MinSamples: 1})
+	now := time.Now()
+	if err := store.Learn("pve-lab:pve1:102", "container", "memory", []MetricPoint{{Value: 14, Timestamp: now}}); err != nil {
+		t.Fatalf("Learn failed: %v", err)
+	}
+	if err := store.Learn("canonical-only", "vm", "cpu", []MetricPoint{{Value: 10, Timestamp: now}}); err != nil {
+		t.Fatalf("Learn failed: %v", err)
+	}
+
+	if !store.HasBaseline("pve-lab:pve1:102") {
+		t.Fatal("expected HasBaseline to return true for learned source ID")
+	}
+	if store.HasBaseline("") || store.HasBaseline("missing") {
+		t.Fatal("expected HasBaseline to return false for empty/missing IDs")
+	}
+	if got := store.ResolveResourceID("pve-lab:pve1:102", "system-container-abc"); got != "pve-lab:pve1:102" {
+		t.Fatalf("ResolveResourceID(source, canonical) = %q, want source ID", got)
+	}
+	if got := store.ResolveResourceID("missing-source", "canonical-only"); got != "canonical-only" {
+		t.Fatalf("ResolveResourceID(missing, canonical) = %q, want canonical fallback", got)
+	}
+	if got := store.ResolveResourceID("", "missing"); got != "" {
+		t.Fatalf("ResolveResourceID(empty, missing) = %q, want empty", got)
 	}
 }
 
