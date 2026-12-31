@@ -1461,6 +1461,11 @@ That same delivery boundary also owns SMTP mailbox normalization. `From`,
 recipient, and `Reply-To` inputs must be parsed as canonical mailboxes before
 headers or SMTP envelope commands are constructed, so notification delivery
 cannot treat raw config strings as header fragments or `RCPT TO` input.
+Compare the parsed recipient addresses using the case rule for saved
+mail settings. Keep the first name and order in both the SMTP envelope
+and the To header. Distinct addresses with the same display name stay
+separate. See `TestEmailRecipientIdentityUsesTheParsedAddress` and
+`TestEmailRefusalListsEachMailboxOnce`.
 When the server permanently refuses some recipients, the message still goes to
 the ones it accepted. An alert or recovery then settles as delivered and the
 refusal is logged, while a Test send reports the refused address. A temporary

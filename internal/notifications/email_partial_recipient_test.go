@@ -200,6 +200,25 @@ func TestPartialEmailDoesNotMarkAnEarlierAttemptAsFullySent(t *testing.T) {
 	require.True(t, rows[0].Success)
 }
 
+func TestEmailRefusalListsEachMailboxOnce(t *testing.T) {
+	t.Parallel()
+	cfg, accepted := partialSMTPReceiver(t)
+	cfg.To = []string{
+		"gone@example.test", "Duty <ops@example.test>",
+		"Former <gone@example.test>", "ops@example.test",
+	}
+	err := newEmailDeliveryManager(cfg, cfg.To).sendEmailOnceWithOptions("test", "<p>test</p>", "test", nil, "")
+	var partial *EmailRecipientsRefusedError
+	require.ErrorAs(t, err, &partial)
+	require.Equal(t, []string{"gone@example.test"}, partial.Recipients)
+	select {
+	case recipients := <-accepted:
+		require.Equal(t, []string{"TO:<ops@example.test>"}, recipients)
+	case <-time.After(5 * time.Second):
+		t.Fatal("no delivery to the valid recipient")
+	}
+}
+
 func TestEmailTestReportsRefusedRecipient(t *testing.T) {
 	t.Parallel()
 	cfg, _ := partialSMTPReceiver(t)
