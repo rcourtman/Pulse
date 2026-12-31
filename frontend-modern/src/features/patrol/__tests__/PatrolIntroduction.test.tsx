@@ -17,6 +17,7 @@ const looked = {
   interval_seconds: 300,
   total: 47,
 };
+const introduction = 'Everyday checks flag issues. No AI or system changes.';
 const open = () =>
   render(() => (
     <Router>
@@ -35,9 +36,7 @@ describe('PatrolIntroduction', () => {
   it('says what Patrol does and offers a first instruction', () => {
     open();
     const panel = screen.getByRole('region', { name: 'Meet Patrol' });
-    expect(panel).toHaveTextContent(
-      "Patrol's everyday checks look for problems without AI and change nothing.",
-    );
+    expect(panel).toHaveTextContent(introduction);
     expect(screen.getByRole('link', { name: 'Give Patrol an instruction' })).toHaveAttribute(
       'href',
       '/patrol/protection',
@@ -67,10 +66,11 @@ describe('PatrolIntroduction', () => {
     }
   });
 
-  it('offers no instruction to someone who may not give one', () => {
+  it('keeps the explanation and dismissal for someone who cannot give instructions', () => {
     mocks.mayInstruct = false;
     open();
-    expect(screen.getByRole('region', { name: 'Meet Patrol' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Meet Patrol' })).toHaveTextContent(introduction);
+    expect(screen.getByRole('button', { name: 'Got it' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Give Patrol an instruction' })).toBeNull();
   });
 });
