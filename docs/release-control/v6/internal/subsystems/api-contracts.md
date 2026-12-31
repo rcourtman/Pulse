@@ -14557,6 +14557,9 @@ configuration, or rejection failures and preserves temporary-failure retries.
 Its returned failure retains the structured cause and actual attempt count.
 Queued alert email has its own retry schedule. Each entry in delivery
 activity represents one queue attempt with at most one SMTP transaction.
+Use the entry's `attempts` field for its position in the retry sequence.
+The diagnostic reports the mail server response or transport failure.
+It omits the per-connection attempt count.
 This limit belongs to the queued alert envelope. It does not change the
 retry settings of the shared sender used by reports and direct mail.
 SMTP acceptance proves only that the configured server accepted the message,

@@ -1722,6 +1722,12 @@ matching retained provider snapshot to recover the original identity before
 applying the usual diagnostic alias. An unavailable or unreadable snapshot
 leaves the identity blank. Current settings never fill it in.
 
+Delivery activity and rehearsals use the queue's attempt count. They keep
+the provider cause without repeating the queue ID and operation in the
+diagnostic. The mail client cannot supply the total because each queued
+attempt makes at most one SMTP transaction. Direct sends still report
+their own attempts. Earlier audit rows retain their original text.
+
 The log preserves each failed attempt even after a later success. Its optional
 `followUp` uses the same notification ID and a later audit sequence number.
 It says `sent` only for a successful send with the same alert identifiers.

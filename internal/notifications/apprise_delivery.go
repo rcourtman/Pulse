@@ -45,7 +45,7 @@ func (n *NotificationManager) deliverApprisePayload(cfg AppriseConfig, title, bo
 				Err(err).
 				Str("mode", string(cfg.Mode)).
 				Msg("failed to send " + kind + " notification via API")
-			return fmt.Errorf("apprise HTTP send failed: %w", err)
+			return err
 		}
 	default:
 		if err := n.sendAppriseViaCLI(cfg, title, body); err != nil {
@@ -54,7 +54,7 @@ func (n *NotificationManager) deliverApprisePayload(cfg AppriseConfig, title, bo
 				Str("mode", string(cfg.Mode)).
 				Int("targetCount", len(cfg.Targets)).
 				Msg("failed to send " + kind + " notification")
-			return fmt.Errorf("apprise CLI send failed: %w", err)
+			return err
 		}
 	}
 	return nil

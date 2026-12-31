@@ -90,6 +90,12 @@ func TestQueuedAppriseInterruptedResponseDoesNotInventReceipt(t *testing.T) {
 				require.Equal(t, 1, stats.Deliveries)
 				require.Zero(t, stats.Failures)
 			} else {
+				entries, err := reopened.GetDeliveryLog(time.Now().Add(-time.Hour), 10)
+				require.NoError(t, err)
+				require.Len(t, entries, 1)
+				require.Contains(t, entries[0].ErrorMessage, "read Apprise server response")
+				require.NotContains(t, entries[0].ErrorMessage, "send failed")
+				require.NotContains(t, entries[0].ErrorMessage, "provider-private-content")
 				require.Equal(t, string(QueueStatusDLQ), status)
 				require.Zero(t, success)
 				require.Equal(t, string(NotificationFailureConnectivity), class)
