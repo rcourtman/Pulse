@@ -419,7 +419,7 @@ func (m *Manager) carryRecreatedDockerUpdateAges(host models.DockerHost, seen ma
 		key := dockerUpdateTrackingKey(host, container)
 		m.dockerUpdateFirstSeenByIdentity[key] = alert.StartTime
 		m.dockerUpdateIdentityOwner[key] = host.ID
-		m.dockerUpdateLastObserved[key] = time.Now()
+		m.dockerUpdateLastObserved[key] = m.policyNow()
 	}
 }
 
@@ -683,10 +683,10 @@ func (m *Manager) evaluateDockerService(host models.DockerHost, service models.D
 	// The two conditions are separate alerts. Close whichever has passed, as
 	// the other can keep the service unhealthy for much longer.
 	if thresholdValue == 0 {
-		m.clearAlert(canonicalServiceGapStateID(resourceID))
+		m.clearDisabledSpecAlert(resourceID, canonicalServiceGapSpecID(resourceID), canonicalServiceGapStateID(resourceID), "docker service gap cleared")
 	}
 	if updateSeverity == "" {
-		m.clearAlert(canonicalDiscreteStateStateID(resourceID, "update-state"))
+		m.clearDisabledSpecAlert(resourceID, canonicalDiscreteStateSpecID(resourceID, "update-state"), canonicalDiscreteStateStateID(resourceID, "update-state"), "docker service update state cleared")
 	}
 
 	if thresholdValue == 0 && updateSeverity != "" {
@@ -716,7 +716,7 @@ func (m *Manager) evaluateDockerService(host models.DockerHost, service models.D
 
 		_, _ = m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
 			Spec:                         spec,
-			Evidence:                     alertspecs.AlertEvidence{ObservedAt: time.Now(), DiscreteState: &alertspecs.DiscreteStateEvidence{StateKey: "update-state", Observed: updateState}},
+			Evidence:                     alertspecs.AlertEvidence{ObservedAt: m.policyNow(), DiscreteState: &alertspecs.DiscreteStateEvidence{StateKey: "update-state", Observed: updateState}},
 			AlertID:                      alertID,
 			AlertType:                    "docker-service-health",
 			ResourceID:                   resourceID,
@@ -762,7 +762,7 @@ func (m *Manager) evaluateDockerService(host models.DockerHost, service models.D
 	_, _ = m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
 		Spec: spec,
 		Evidence: alertspecs.AlertEvidence{
-			ObservedAt: time.Now(),
+			ObservedAt: m.policyNow(),
 			ServiceGap: &alertspecs.ServiceGapEvidence{
 				Service: serviceName,
 				Desired: desired,
@@ -790,8 +790,8 @@ func (m *Manager) evaluateDockerService(host models.DockerHost, service models.D
 }
 
 func (m *Manager) clearDockerServiceAlert(resourceID string) {
-	m.clearAlert(canonicalServiceGapStateID(resourceID))
-	m.clearAlert(canonicalDiscreteStateStateID(resourceID, "update-state"))
+	m.clearDisabledSpecAlert(resourceID, canonicalServiceGapSpecID(resourceID), canonicalServiceGapStateID(resourceID), "docker service gap cleared")
+	m.clearDisabledSpecAlert(resourceID, canonicalDiscreteStateSpecID(resourceID, "update-state"), canonicalDiscreteStateStateID(resourceID, "update-state"), "docker service update state cleared")
 }
 
 // HandleDockerHostOnline clears offline tracking and alerts for a Docker host.
@@ -954,7 +954,7 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 
 	result, ok := m.evaluateCanonicalLifecycleAlert(canonicalLifecycleAlertParams{
 		Spec:         spec,
-		Evidence:     alertspecs.AlertEvidence{ObservedAt: time.Now(), Connectivity: &alertspecs.ConnectivityEvidence{Signal: "status", Connected: false}},
+		Evidence:     alertspecs.AlertEvidence{ObservedAt: m.policyNow(), Connectivity: &alertspecs.ConnectivityEvidence{Signal: "status", Connected: false}},
 		AlertID:      alertID,
 		AlertType:    "docker-host-offline",
 		ResourceID:   resourceID,
@@ -1121,7 +1121,7 @@ func (m *Manager) checkDockerContainerState(host models.DockerHost, container mo
 	_, _ = m.evaluateCanonicalLifecycleAlert(canonicalLifecycleAlertParams{
 		Spec: spec,
 		Evidence: alertspecs.AlertEvidence{
-			ObservedAt: time.Now(),
+			ObservedAt: m.policyNow(),
 			DiscreteState: &alertspecs.DiscreteStateEvidence{
 				StateKey: "runtime-state",
 				Observed: observedState,
@@ -1241,28 +1241,40 @@ func DockerRestartedMomentsAgo(restartCount int, startedAt *time.Time, uptimeSec
 		time.Duration(uptimeSeconds)*time.Second < dockerCrashLoopMinUptime
 }
 
+var dockerContainerStatefulSpecSuffixes = [...]string{
+	"-health", "-restart-loop", "-oom-kill", "-memory-limit", "-image-update",
+}
+
+func (m *Manager) clearDockerContainerSpecAlert(resourceID, suffix string, resolution *AlertResolution, saveReason string) {
+	specID := resourceID + suffix
+	m.clearDisabledSpecAlertWithResolution(resourceID, specID, buildCanonicalStateID(resourceID, specID), resolution, saveReason)
+}
+
 func (m *Manager) clearDockerContainerAlerts(resourceID, updateTrackingKey string, resolution *AlertResolution) {
-	for _, metric := range []string{"cpu", "memory", "disk"} {
+	for _, metric := range [...]string{"cpu", "memory", "disk"} {
 		m.clearAlertWithResolution(canonicalMetricStateID(resourceID, metric), resolution)
 	}
-	m.forgetDockerContainerMetricRuns(resourceID, "docker container metrics cleared")
 	stateID := canonicalDiscreteStateStateID(resourceID, "runtime-state")
-	for _, alertID := range []string{
-		stateID,
-		buildCanonicalStateID(resourceID, resourceID+"-health"),
-		fmt.Sprintf("docker-container-restart-loop-%s", resourceID),
-		buildCanonicalStateID(resourceID, resourceID+"-restart-loop"),
-		fmt.Sprintf("docker-container-oom-%s", resourceID),
-		buildCanonicalStateID(resourceID, resourceID+"-oom-kill"),
-		fmt.Sprintf("docker-container-memory-limit-%s", resourceID),
-		buildCanonicalStateID(resourceID, resourceID+"-memory-limit"),
-		fmt.Sprintf("docker-container-update-%s", resourceID),
-		buildCanonicalStateID(resourceID, resourceID+"-image-update"),
+	m.clearAlertWithResolution(stateID, resolution)
+	for _, suffix := range dockerContainerStatefulSpecSuffixes {
+		m.clearAlertWithResolution(buildCanonicalStateID(resourceID, resourceID+suffix), resolution)
+	}
+	for _, legacyPrefix := range [...]string{
+		"docker-container-restart-loop-", "docker-container-oom-",
+		"docker-container-memory-limit-", "docker-container-update-",
 	} {
-		m.clearAlertWithResolution(alertID, resolution)
+		m.clearAlertWithResolution(legacyPrefix+resourceID, resolution)
 	}
 	m.mu.Lock()
-	intentChanged := m.forgetSpecNoLock(resourceID, canonicalDiscreteStateSpecID(resourceID, "runtime-state"), stateID, m.policyNow())
+	now := m.policyNow()
+	intentChanged := m.forgetSpecNoLock(resourceID, canonicalDiscreteStateSpecID(resourceID, "runtime-state"), stateID, now)
+	for _, metric := range [...]string{"cpu", "memory", "disk"} {
+		intentChanged = m.forgetSpecNoLock(resourceID, canonicalMetricSpecID(resourceID, metric), canonicalMetricStateID(resourceID, metric), now) || intentChanged
+	}
+	for _, suffix := range dockerContainerStatefulSpecSuffixes {
+		specID := resourceID + suffix
+		intentChanged = m.forgetSpecNoLock(resourceID, specID, buildCanonicalStateID(resourceID, specID), now) || intentChanged
+	}
 	delete(m.dockerRestartTracking, resourceID)
 	delete(m.dockerUpdateFirstSeen, resourceID)
 	delete(m.dockerUpdateLastObserved, resourceID)
@@ -1339,7 +1351,7 @@ func (m *Manager) checkDockerContainerHealth(host models.DockerHost, container m
 		return
 	}
 	if state != "" && state != "running" {
-		m.clearAlertWithResolution(buildCanonicalStateID(resourceID, resourceID+"-health"), &AlertResolution{Reason: AlertResolutionContainerStopped})
+		m.clearDockerContainerSpecAlert(resourceID, "-health", &AlertResolution{Reason: AlertResolutionContainerStopped}, "docker container stopped")
 		return
 	}
 
@@ -1349,7 +1361,7 @@ func (m *Manager) checkDockerContainerHealth(host models.DockerHost, container m
 		return
 	}
 	if health == "" || health == "none" || health == "healthy" || health == "starting" {
-		m.clearDockerContainerHealthAlert(resourceID)
+		m.clearDockerContainerSpecAlert(resourceID, "-health", nil, "docker container health cleared")
 		return
 	}
 
@@ -1386,7 +1398,7 @@ func (m *Manager) checkDockerContainerHealth(host models.DockerHost, container m
 	_, _ = m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
 		Spec: spec,
 		Evidence: alertspecs.AlertEvidence{
-			ObservedAt: time.Now(),
+			ObservedAt: m.policyNow(),
 			HealthAssessment: &alertspecs.HealthAssessmentEvidence{
 				Signal:   "docker-container-health",
 				Severity: severity,
@@ -1432,14 +1444,10 @@ func (m *Manager) alertOpen(alertID string) bool {
 	return open
 }
 
-func (m *Manager) clearDockerContainerHealthAlert(resourceID string) {
-	m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-health"))
-}
-
 // checkDockerContainerRestartLoop detects containers stuck in a restart loop
 func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, container models.DockerContainer, resourceID, containerName, instanceName, nodeName string) {
 	alertID := fmt.Sprintf("docker-container-restart-loop-%s", resourceID)
-	now := time.Now()
+	now := m.policyNow()
 
 	m.mu.Lock()
 	if m.config.DockerMutedContainerHosts[host.ID] {
@@ -1454,7 +1462,7 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 	if restartThreshold <= 0 || timeWindow <= 0 {
 		delete(m.dockerRestartTracking, resourceID)
 		m.mu.Unlock()
-		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-restart-loop"))
+		m.clearDockerContainerSpecAlert(resourceID, "-restart-loop", nil, "docker restart loop disabled")
 		return
 	}
 
@@ -1569,7 +1577,7 @@ func (m *Manager) checkDockerContainerRestartLoop(host models.DockerHost, contai
 		// A count that dips to the limit is a slower loop, and one Pulse only
 		// just began to follow, after its own restart or the host's silence,
 		// says nothing yet.
-		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-restart-loop"))
+		m.clearDockerContainerSpecAlert(resourceID, "-restart-loop", nil, "docker restart loop cleared")
 	} else {
 		m.holdAlert(buildCanonicalStateID(resourceID, resourceID+"-restart-loop"))
 	}
@@ -1601,7 +1609,7 @@ func (m *Manager) checkDockerContainerOOMKill(host models.DockerHost, container 
 		_, _ = m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
 			Spec: spec,
 			Evidence: alertspecs.AlertEvidence{
-				ObservedAt: time.Now(),
+				ObservedAt: m.policyNow(),
 				HealthAssessment: &alertspecs.HealthAssessmentEvidence{
 					Signal:   "docker-container-exit",
 					Severity: alertspecs.AlertSeverityCritical,
@@ -1632,7 +1640,7 @@ func (m *Manager) checkDockerContainerOOMKill(host models.DockerHost, container 
 	} else {
 		// Unknown reports from older agents and explicit false reports both fail
 		// closed. Exit code 137 proves SIGKILL only; it is not OOM evidence.
-		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-oom-kill"))
+		m.clearDockerContainerSpecAlert(resourceID, "-oom-kill", nil, "docker oom kill cleared")
 	}
 }
 
@@ -1641,11 +1649,11 @@ func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, contai
 	// Only check if container is running and has a memory limit
 	state := strings.ToLower(strings.TrimSpace(container.State))
 	if state != "" && state != "running" {
-		m.clearAlertWithResolution(buildCanonicalStateID(resourceID, resourceID+"-memory-limit"), &AlertResolution{Reason: AlertResolutionContainerStopped})
+		m.clearDockerContainerSpecAlert(resourceID, "-memory-limit", &AlertResolution{Reason: AlertResolutionContainerStopped}, "docker container stopped")
 		return
 	}
 	if state != "running" || container.MemoryLimit <= 0 {
-		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-memory-limit"))
+		m.clearDockerContainerSpecAlert(resourceID, "-memory-limit", nil, "docker memory limit cleared")
 		return
 	}
 
@@ -1659,7 +1667,7 @@ func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, contai
 	// NormalizeDockerDefaults owns the factory values; 0 here is the
 	// operator's Off for that level.
 	if warnThreshold <= 0 && criticalThreshold <= 0 {
-		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-memory-limit"))
+		m.clearDockerContainerSpecAlert(resourceID, "-memory-limit", nil, "docker memory limit disabled")
 		return
 	}
 
@@ -1830,7 +1838,7 @@ func (m *Manager) clearDockerContainerUpdateAlertsLocked(cleared []string) []str
 			continue
 		}
 		m.clearDockerContainerUpdateStateLocked(alert)
-		toClear = append(toClear, alertID)
+		toClear = append(toClear, storageKey)
 	}
 	return m.resolveConfigClearsNoLock(cleared, toClear...)
 }
@@ -1885,7 +1893,7 @@ func (m *Manager) checkDockerContainerImageUpdate(host models.DockerHost, contai
 	supervisorAlias := host.Runtime == "docker" && !container.ComposeSourceRegistered &&
 		agentsdocker.UsesHomeAssistantSupervisorAlias(container.Name, container.Image, container.Labels)
 	if delayHours < 0 || supervisorAlias {
-		m.clearAlert(canonicalAlertID)
+		m.clearDockerContainerSpecAlert(resourceID, "-image-update", nil, "docker image update disabled")
 		m.clearDockerContainerUpdateTracking(resourceID, updateTrackingKey)
 		return
 	}
@@ -1919,7 +1927,7 @@ func (m *Manager) checkDockerContainerImageUpdate(host models.DockerHost, contai
 	// Check if an update is available
 	if !container.UpdateStatus.UpdateAvailable {
 		// No update available - clear tracking and alert
-		m.clearAlert(canonicalAlertID)
+		m.clearDockerContainerSpecAlert(resourceID, "-image-update", nil, "docker image update cleared")
 		m.clearDockerContainerUpdateTracking(resourceID, updateTrackingKey)
 		return
 	}
@@ -1959,7 +1967,7 @@ func (m *Manager) checkDockerContainerImageUpdate(host models.DockerHost, contai
 	if pendingDuration < threshold {
 		// Clear any alert that predates a higher UpdateAlertDelayHours while
 		// preserving first-seen tracking so it alerts once the new delay elapses.
-		m.clearAlert(canonicalAlertID)
+		m.clearDockerContainerSpecAlert(resourceID, "-image-update", nil, "docker image update below delay")
 		log.Debug().
 			Str("container", containerName).
 			Str("host", host.DisplayName).
