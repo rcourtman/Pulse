@@ -574,15 +574,18 @@ func (m *Manager) ResolveRemovedConnectionAlerts(configured map[string]struct{})
 	for key := range configured {
 		readsBackups = readsBackups || strings.HasPrefix(key, string(ConnectionTypePVE)+":") || strings.HasPrefix(key, string(ConnectionTypePBS)+":")
 	}
-	removedPendingResource := func(resourceID, resourceType string) bool {
-		if strings.HasPrefix(resourceID, string(ConnectionTypePVE)+":") ||
+	isProxmoxConnectionID := func(resourceID string) bool {
+		return strings.HasPrefix(resourceID, string(ConnectionTypePVE)+":") ||
 			strings.HasPrefix(resourceID, string(ConnectionTypePBS)+":") ||
-			strings.HasPrefix(resourceID, string(ConnectionTypePMG)+":") {
-			if resourceType == "" || resourceType == "connection" {
-				_, known := configured[resourceID]
-				return !known
+			strings.HasPrefix(resourceID, string(ConnectionTypePMG)+":")
+	}
+	removedPendingResource := func(resourceID, resourceType string, isConnDegraded bool) bool {
+		if isConnDegraded {
+			if !isProxmoxConnectionID(resourceID) {
+				return false
 			}
-			return false
+			_, known := configured[resourceID]
+			return !known
 		}
 		if (resourceType == "pbs" && strings.HasPrefix(resourceID, "pbs-")) ||
 			(resourceType == "pmg" && strings.HasPrefix(resourceID, "pmg-")) {
@@ -631,13 +634,13 @@ func (m *Manager) ResolveRemovedConnectionAlerts(configured map[string]struct{})
 				if strings.HasSuffix(incident.Key, "-backup-age") {
 					return !readsBackups
 				}
-				return removedPendingResource(incident.ResourceID, incident.ResourceType)
+				return removedPendingResource(incident.ResourceID, incident.ResourceType, isConnDegraded)
 			},
 			func(_ string, pending IntentPendingState) bool {
 				if pending.Signal == string(AlertIntentSignalAvailability) {
 					return false
 				}
-				return removedPendingResource(pending.ResourceID, pending.ResourceType)
+				return removedPendingResource(pending.ResourceID, pending.ResourceType, pending.ResourceType == "connection")
 			},
 		)
 		for pmgID := range m.pmgAnomalyTrackers {
