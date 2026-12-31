@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "a386dd7db5f3edda433f7ef5231ea7f90946eecd",
+  "verified_at": "2026-12-31T10:22:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolIntroduction.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolIntroduction.tsx": "fd47a9c800e7b18b1c712c3e24acefe0d2d75bf0820c88030b28d23389ac02cd"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/standalone/machines",
+    "/patrol?kiosk=1"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    },
+    {
+      "width": 375,
+      "height": 852
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "First visit with one failed backup, healthy checks, Summary enabled, or multiple problems and a pending approval.",
+    "No completed round, checks off, no systems, delayed first read, failed refresh with last known status, lost access and recovery.",
+    "Instruction permission, viewer without write access, read-only presentation and kiosk. Pending and dismissed introductions on return and reload.",
+    "In dark touch mode at 393px, the introduction fell from 136px to 116px and the first problem moved from y451 to y431. The text wraps at 375px and 320px. Both controls remain 44px tall on phones."
+  ],
+  "interactions": [
+    "Inspected Chromium pixels and accessibility trees with synthetic data in light and dark themes. Checked contrast, focus rings, wrapping, bottom navigation and keyboard focus during resize.",
+    "Expanded and closed the backup problem and healthy checks. Used pointer, touch, Tab, Shift+Tab and Enter to reach Your instructions and verified selected tab focus. Control-click and middle-click preserved the original page.",
+    "Opened Add instruction, checked the empty disabled state, scrolled to select a machine in an unsaved draft and returned focus to Add with Escape, outside click and Cancel. Returned to Overview with Home and browser Back.",
+    "Opened Patrol from What’s New and the Machines watch strip. Dismissing the strip left Meet Patrol available. Dismissing Meet Patrol hid both introductions without hiding the warning or its link. Checked the next Tab target, repeat visits and reload."
+  ]
+}
