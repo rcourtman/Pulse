@@ -591,7 +591,7 @@ func (n *NotificationManager) GetDeliveryRehearsal(id string) (*DeliveryRehearsa
 		q.mu.RUnlock()
 		return nil, err
 	}
-	rows, err := q.db.Query(`SELECT n.id,n.type,n.method,n.status,n.alerts,n.config,n.attempts,n.max_attempts,n.last_attempt,n.last_error,n.created_at,n.next_retry_at,n.completed_at,n.payload_bytes,n.operational_links,n.receipt_epoch
+	rows, err := q.db.Query(`SELECT n.id,n.type,n.method,n.status,n.alerts,n.config,n.attempts,n.max_attempts,n.last_attempt,n.last_error,n.created_at,n.next_retry_at,n.completed_at,n.payload_bytes,n.operational_links,n.receipt_epoch,n.email_recipients
  FROM notification_rehearsal_jobs j JOIN notification_queue n ON n.id=j.notification_id WHERE j.rehearsal_id=? ORDER BY n.created_at,n.id`, id)
 	if err != nil {
 		q.mu.RUnlock()

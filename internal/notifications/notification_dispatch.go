@@ -444,14 +444,15 @@ func (n *NotificationManager) recordSuccessfulDelivery(job notificationDeliveryJ
 				if !job.ReceiptEpochBound {
 					err = fmt.Errorf("notification delivery has no admitted destination generation")
 				} else {
-					err = queue.recordDeliveryReceipt(alert.ID, alert.StartTime, destinationKey, deliveredAt, notificationSeverityRank(alert.Level), job.ReceiptEpoch, job.QueueID)
+					err = queue.saveDeliveryReceipt(alert.ID, alert.StartTime, destinationKey, deliveredAt,
+						notificationSeverityRank(alert.Level), job.ReceiptEpoch, job.QueueID, job.emailRecipients)
 				}
 			}
 			if err != nil {
 				log.Error().Err(err).Str("alertID", alert.ID).Str("destination", queue.diagnosticDestinationID(notificationDestinationIDForJob(job))).Msg("Failed to update notification delivery receipt")
 				receiptErrors = append(receiptErrors, err)
 				if job.QueueID == "" && job.Event == eventAlert {
-					n.keepUnsavedReceipt(alert, destinationKey, job.ReceiptEpoch, deliveredAt)
+					n.keepUnsavedReceipt(alert, destinationKey, job.ReceiptEpoch, deliveredAt, job.emailRecipients)
 					recorded = append(recorded, alert)
 				}
 			} else {
@@ -467,19 +468,17 @@ func (n *NotificationManager) recordSuccessfulDelivery(job notificationDeliveryJ
 		}
 		n.mu.Lock()
 		if n.deliveryReceipts == nil {
-			n.deliveryReceipts = make(map[string]struct{})
-		}
-		if n.deliveryReceiptLevels == nil {
-			n.deliveryReceiptLevels = make(map[string]alerts.AlertLevel)
+			n.deliveryReceipts = make(map[string]notificationRecord)
 		}
 		if job.Event == eventResolved {
 			delete(n.deliveryReceipts, key)
-			delete(n.deliveryReceiptLevels, key)
 		} else {
-			n.deliveryReceipts[key] = struct{}{}
-			if notificationSeverityRank(alert.Level) > notificationSeverityRank(n.deliveryReceiptLevels[key]) {
-				n.deliveryReceiptLevels[key] = alerts.NormalizeAlertLevel(alert.Level)
+			record, found := n.deliveryReceipts[key]
+			record.recipients = job.emailRecipients.including(record.recipients, found)
+			if notificationSeverityRank(alert.Level) > notificationSeverityRank(record.level) {
+				record.level = alerts.NormalizeAlertLevel(alert.Level)
 			}
+			n.deliveryReceipts[key] = record
 		}
 		n.mu.Unlock()
 		n.cacheDeliveryReceipt(alert, destinationKey, deliveredAt, job.Event)
@@ -510,8 +509,14 @@ func (n *NotificationManager) filterResolvedJobsByDeliveryReceipt(jobs []notific
 		if key == "" {
 			continue
 		}
-		groups := make(map[string][]*alerts.Alert)
-		var order []string
+		// Two alerts accepted by different mailboxes must not share a
+		// recovery, even if they used the same saved email configuration.
+		type recoveryGroup struct {
+			epoch      string
+			recipients emailRecipientSet
+		}
+		groups := make(map[recoveryGroup][]*alerts.Alert)
+		var order []recoveryGroup
 		for _, alert := range job.Alerts {
 			if alert == nil || alert.StartTime.IsZero() {
 				continue
@@ -519,9 +524,12 @@ func (n *NotificationManager) filterResolvedJobsByDeliveryReceipt(jobs []notific
 			eligible := false
 			epoch := ""
 			var notifiedLevel alerts.AlertLevel
+			var recipients emailRecipientSet
 			if queue != nil {
 				var record notificationRecord
 				var err error
+				// A concurrent flush writes the database before dropping the in-memory copy.
+				unsaved, waiting := n.unsavedReceiptFor(alert, key)
 				record, epoch, eligible, err = queue.deliveryReceiptWithEpoch(alert, key)
 				if err != nil {
 					log.Error().Err(err).Msg("Failed to read notification delivery receipt; suppressing recovery")
@@ -529,7 +537,9 @@ func (n *NotificationManager) filterResolvedJobsByDeliveryReceipt(jobs []notific
 					continue
 				}
 				notifiedLevel = record.level
-				if unsaved, found := n.unsavedReceiptFor(alert, key); found {
+				recipients = record.recipients
+				if waiting && (!eligible || epoch == unsaved.epoch) {
+					recipients = unsaved.recipients.including(recipients, eligible)
 					if !eligible {
 						epoch, eligible = unsaved.epoch, true
 					}
@@ -546,10 +556,8 @@ func (n *NotificationManager) filterResolvedJobsByDeliveryReceipt(jobs []notific
 			} else {
 				receiptKey := notificationDeliveryReceiptKey(alert, key)
 				n.mu.RLock()
-				_, eligible = n.deliveryReceipts[receiptKey]
-				if eligible {
-					notifiedLevel = n.deliveryReceiptLevels[receiptKey]
-				}
+				record, found := n.deliveryReceipts[receiptKey]
+				eligible, notifiedLevel, recipients = found, record.level, record.recipients
 				n.mu.RUnlock()
 			}
 			if !eligible {
@@ -565,15 +573,17 @@ func (n *NotificationManager) filterResolvedJobsByDeliveryReceipt(jobs []notific
 					resolvedAlert = cloned
 				}
 			}
-			if _, found := groups[epoch]; !found {
-				order = append(order, epoch)
+			group := recoveryGroup{epoch, recipients}
+			if _, found := groups[group]; !found {
+				order = append(order, group)
 			}
-			groups[epoch] = append(groups[epoch], resolvedAlert)
+			groups[group] = append(groups[group], resolvedAlert)
 		}
-		for _, epoch := range order {
+		for _, group := range order {
 			copy := job
-			copy.Alerts = groups[epoch]
-			copy.ReceiptEpoch = epoch
+			copy.Alerts = groups[group]
+			copy.emailRecipients = group.recipients
+			copy.ReceiptEpoch = group.epoch
 			copy.ReceiptEpochBound = true
 			filtered = append(filtered, copy)
 		}
@@ -1129,12 +1139,13 @@ func (n *NotificationManager) enqueueNotificationJobs(queue *NotificationQueue, 
 
 		for _, bucket := range notificationQueueBucketsForJob(job, time.Now(), schedule.policy) {
 			notif := &QueuedNotification{
-				Type:          queueTypeForNotificationDeliveryJob(bucket.job),
-				DestinationID: notificationDestinationIDForJob(bucket.job),
-				Alerts:        bucket.job.Alerts,
-				Config:        configJSON,
-				NextRetryAt:   bucket.nextRetryAt,
-				ReceiptEpoch:  deliveryJobEpoch(job),
+				Type:               queueTypeForNotificationDeliveryJob(bucket.job),
+				DestinationID:      notificationDestinationIDForJob(bucket.job),
+				Alerts:             bucket.job.Alerts,
+				Config:             configJSON,
+				NextRetryAt:        bucket.nextRetryAt,
+				ReceiptEpoch:       deliveryJobEpoch(job),
+				recoveryRecipients: bucket.job.emailRecipients,
 			}
 			var enqueueErr error
 			if job.Event == eventResolved && groupWindow > 0 && !(job.WebhookConfig != nil && usesBuiltInPagerDutyBody(*job.WebhookConfig)) {
@@ -1195,7 +1206,6 @@ func (n *NotificationManager) dispatchNotificationJobsAsync(jobs []notificationD
 				Int("alertCount", len(job.Alerts)).
 				Str("smtpHost", job.EmailConfig.SMTPHost).
 				Int("smtpPort", job.EmailConfig.SMTPPort).
-				Strs("recipients", job.EmailConfig.To).
 				Msg("email notifications enabled - dispatching delivery job")
 		}
 		n.dispatchNotificationJobAsync(job, "failed to send notification")
@@ -1257,7 +1267,10 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 			}
 			batch := batches[i]
 			job.Alerts = batch
-			if err := n.deliverNotificationJob(job); err != nil && !someEmailRecipientsRefused(err) {
+			err := n.deliverNotificationJob(job)
+			if accepted, partial := partialEmailReceipt(err); partial {
+				job.emailRecipients = accepted
+			} else if err != nil {
 				if isolationSplits < maxGroupIsolationSplits && isGroupedPayloadRejection(job.Type, err) {
 					compacted := compactAlerts(batch)
 					if len(compacted) > 1 && !hasRehearsalAlert(compacted) {

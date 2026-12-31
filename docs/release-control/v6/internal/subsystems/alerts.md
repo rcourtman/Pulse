@@ -307,6 +307,10 @@ Treat an accepted email with a rejected recipient as a problem in
 activity, with an Open settings action when available. The saved
 rehearsal fails the check for that address without losing recovery.
 Only a direct test exposes the refused addresses in Technical details.
+Send recovery email only to addresses that accepted the alert or a
+reminder for it. A refusal on the alert and a successful recovery for
+the other addresses are separate outcomes. Verify both after restart in
+`TestRehearsalReportsRefusedAddressesAndKeepsRecoveryAfterRestart`.
 Notifications reads delivery health independently when destination settings cannot
 be loaded. The same health card supplies configuration-hold recovery guidance;
 saved destination details, editors and tests remain hidden until settings are readable.

@@ -84,7 +84,7 @@ func newQuietReplayNotifier(t *testing.T, q *NotificationQueue, policyOwner *ale
 	hook := WebhookConfig{ID: "admitted-ops", Enabled: true, Service: "generic", URL: server.URL}
 	n := &NotificationManager{enabled: true, queue: q, webhooks: []WebhookConfig{hook},
 		webhookClient: server.Client(), webhookRateLimits: make(map[string]*webhookRateLimit),
-		lastNotified: make(map[string]notificationRecord), deliveryReceipts: make(map[string]struct{})}
+		lastNotified: make(map[string]notificationRecord), deliveryReceipts: make(map[string]notificationRecord)}
 	if err := n.UpdateAllowedPrivateCIDRs("127.0.0.1/32"); err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func loadQuietReplay(t *testing.T, q *NotificationQueue, id string) *QueuedNotif
 	t.Helper()
 	n, err := q.scanNotification(q.db.QueryRow(`SELECT id, type, method, status, alerts, config,
   attempts, max_attempts, last_attempt, last_error, created_at, next_retry_at,
-  completed_at, payload_bytes, operational_links, receipt_epoch FROM notification_queue WHERE id = ?`, id))
+  completed_at, payload_bytes, operational_links, receipt_epoch, email_recipients FROM notification_queue WHERE id = ?`, id))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func quietReplayRows(t *testing.T, q *NotificationQueue) []*QueuedNotification {
 	t.Helper()
 	rows, err := q.db.Query(`SELECT id, type, method, status, alerts, config,
   attempts, max_attempts, last_attempt, last_error, created_at, next_retry_at,
-  completed_at, payload_bytes, operational_links, receipt_epoch FROM notification_queue ORDER BY id`)
+  completed_at, payload_bytes, operational_links, receipt_epoch, email_recipients FROM notification_queue ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}

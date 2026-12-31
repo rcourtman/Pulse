@@ -360,13 +360,15 @@ func TestRehearsalReportsRefusedAddressesAndKeepsRecoveryAfterRestart(t *testing
 	run, err := m.GetDeliveryRehearsal(input.ID)
 	require.NoError(t, err)
 	require.Len(t, run.Destinations, 1)
-	for _, outcome := range []RehearsalOutcome{run.Destinations[0].Firing, run.Destinations[0].Recovery} {
-		require.Equal(t, "failed", outcome.Status)
-		require.Equal(t, "some_recipients_refused", outcome.Reason)
-		require.Contains(t, outcome.Message, "Sent to some")
-		require.Equal(t, "rejected", outcome.FailureClass)
-		require.Equal(t, 1, outcome.Attempts)
-	}
+	firing, recovery := run.Destinations[0].Firing, run.Destinations[0].Recovery
+	require.Equal(t, "failed", firing.Status)
+	require.Equal(t, "some_recipients_refused", firing.Reason)
+	require.Contains(t, firing.Message, "Sent to some")
+	require.Equal(t, "rejected", firing.FailureClass)
+	require.Equal(t, 1, firing.Attempts)
+	require.Equal(t, "passed", recovery.Status)
+	require.Empty(t, recovery.FailureClass)
+	require.Equal(t, 1, recovery.Attempts)
 	report, err := json.Marshal(run)
 	require.NoError(t, err)
 	require.NotContains(t, string(report), "@example.test")

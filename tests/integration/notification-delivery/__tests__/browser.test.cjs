@@ -54,16 +54,33 @@ test('the activity list preserves each deferred event and explains its quiet per
   assert.throws(() => check(explained, explained, row, row), /explain the quiet period once/);
 });
 
+test('partial acceptance needs a recipient check, even after successful recoveries', () => {
+  const action = 'Send a test email to check for refused addresses.';
+  const row = 'Sent to some\nEmail\n';
+  const steps = [
+    { text: action, insideDetails: false },
+    { text: action, insideDetails: true },
+  ];
+  const rows = [row + action + '\nOpen settings', row + 'Technical details\nOpen settings'];
+  checkReadback('problems', rows, steps, 'partial', 'normal');
+  assert.throws(
+    () => verify(['Sent to some', certificate, false]),
+    /advice does not address the cause/,
+  );
+});
+
 test('only a repeated correction may move into the details of a later attempt', () => {
   const first = ['Authentication failure', login, false];
   const repeated = ['Authentication failure', login, true];
   verify(first, repeated, repeated, ['TLS failure', certificate, false]);
-  assert.throws(() => verify(repeated), /only identical adjacent advice/);
-  assert.throws(() => verify(first, first), /only identical adjacent advice/);
+  verify(first, ['TLS failure', certificate, false], repeated);
   assert.throws(
-    () => verify(first, ['TLS failure', certificate, true]),
-    /only identical adjacent advice/,
+    () => verify(first, ['TLS failure', certificate, false], first),
+    /only repeated advice/,
   );
+  assert.throws(() => verify(repeated), /only repeated advice/);
+  assert.throws(() => verify(first, first), /only repeated advice/);
+  assert.throws(() => verify(first, ['TLS failure', certificate, true]), /only repeated advice/);
   assert.throws(
     () => verify(first, ['TLS failure', login, true]),
     /advice does not address the cause/,

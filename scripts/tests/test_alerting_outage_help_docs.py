@@ -889,6 +889,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "**Delivery unconfirmed**",
             "**Earlier attempt unconfirmed**",
             "**Sent to some** means the mail server refused at least one address.",
+            "Pulse sends recoveries only to addresses the server accepted for the alert or a reminder.",
             "send a test and open **Technical details** if the server still refuses an address.",
             "Check the inbox before retrying.",
             "**Not retried** marks causes that need a fix before another attempt.",
@@ -1815,7 +1816,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         for phrase in (
             "[ntfy message size limit](WEBHOOKS.md#ntfy-message-size-limit)",
             "For **Failed**, read the cause next to the destination.",
-            "**Sent to some** counts as a partial send. Pulse can still send the recovery.",
+            "**Sent to some** counts as a partial send. Pulse skips refused addresses when it sends the recovery.",
             "A refused retry can follow a lost reply. Check for the message before trying again.",
             "**Not retried** means a permanent error stopped delivery on the first attempt.",
             "When Pulse can read your settings, it marks destinations that are **Disabled** or **Removed**.",

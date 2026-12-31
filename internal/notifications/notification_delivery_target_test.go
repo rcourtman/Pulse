@@ -117,7 +117,7 @@ func TestGroupedAlertsUseInitialNotifyTarget(t *testing.T) {
 			Targets: []string{"ntfy://example.test/pulse"},
 		},
 		lastNotified:     make(map[string]notificationRecord),
-		deliveryReceipts: make(map[string]struct{}),
+		deliveryReceipts: make(map[string]notificationRecord),
 		queue:            queue,
 	}
 	manager.pendingAlerts = []*alerts.Alert{{

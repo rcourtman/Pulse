@@ -26,8 +26,16 @@ const EmailRecipientsRefusedCode = "some_recipients_refused"
 // someEmailRecipientsRefused requires acceptance of the completed message.
 // A refused address alone does not establish delivery to anyone.
 func someEmailRecipientsRefused(err error) bool {
+	_, partial := partialEmailReceipt(err)
+	return partial
+}
+
+func partialEmailReceipt(err error) (emailRecipientSet, bool) {
 	var refused *EmailRecipientsRefusedError
-	return errors.As(err, &refused)
+	if errors.As(err, &refused) {
+		return refused.accepted, true
+	}
+	return "", false
 }
 
 func (n *NotificationManager) sendAlertEmail(job notificationDeliveryJob) error {
@@ -158,6 +166,9 @@ func (n *NotificationManager) sendHTMLEmailForJob(job notificationDeliveryJob, s
 	// The queue schedules retries for live alerts. A manual test returns
 	// the first verdict and waits for the user to try again. Neither can
 	// change the retry policy or rate window of another send.
+	if job.Event == eventResolved {
+		manager.recoveryRecipients = job.emailRecipients
+	}
 	manager.queued = job.QueueID != ""
 	if manager.queued || job.manualTest {
 		manager.config.MaxRetries = 0
@@ -166,7 +177,7 @@ func (n *NotificationManager) sendHTMLEmailForJob(job notificationDeliveryJob, s
 	log.Info().
 		Str("smtp", fmt.Sprintf("%s:%d", config.SMTPHost, config.SMTPPort)).
 		Str("from", config.From).
-		Strs("to", recipients).
+		Int("configuredRecipients", len(recipients)).
 		Bool("hasAuth", manager.config.AuthRequired).
 		Bool("startTLS", manager.config.StartTLS).
 		Msg("attempting to send email via SMTP with enhanced support")
@@ -184,14 +195,9 @@ func (n *NotificationManager) sendHTMLEmailForJob(job notificationDeliveryJob, s
 		log.Error().
 			Err(err).
 			Str("smtp", fmt.Sprintf("%s:%d", config.SMTPHost, config.SMTPPort)).
-			Strs("recipients", recipients).
 			Msg("failed to send email notification")
 		return fmt.Errorf("failed to send email: %w", err)
 	}
 
-	log.Info().
-		Strs("recipients", recipients).
-		Int("recipientCount", len(recipients)).
-		Msg("email notification sent successfully")
 	return nil
 }

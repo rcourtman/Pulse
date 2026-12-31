@@ -292,8 +292,10 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
     def test_webhook_delivery_contract_documents_resolved_severity_continuity(self):
         dispatch_src = (ROOT / "internal/notifications/notification_dispatch.go").read_text()
         for marker in (
-            "deliveryReceiptLevels",
-            "notificationSeverityRank(alert.Level) > notificationSeverityRank(n.deliveryReceiptLevels[key])",
+            "record, found := n.deliveryReceipts[key]",
+            "notificationSeverityRank(alert.Level) > notificationSeverityRank(record.level)",
+            "record.level = alerts.NormalizeAlertLevel(alert.Level)",
+            "n.deliveryReceipts[key] = record",
             "notifiedLevel = record.level",
             "cloned.Level = notifiedLevel",
         ):

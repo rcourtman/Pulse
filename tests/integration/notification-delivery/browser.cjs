@@ -636,6 +636,7 @@ function checkReadback(stage, rows, steps, label, scenario) {
     assert.equal(http.length, 8);
     for (const row of http) assert.match(row, /No complete reply/);
   }
+  const shown = new Set();
   for (const [index, row] of rows.entries()) {
     assert.match(row, /\n(Local \w+|Email|Apprise)\n/, 'unidentified destination');
     if (/^(Sent later|Cancelled later|Earlier attempt|Retry queued)\n/.test(row)) {
@@ -643,14 +644,11 @@ function checkReadback(stage, rows, steps, label, scenario) {
     } else {
       const step = steps[index];
       assert(step?.text, 'missing first step');
-      const repeats = steps[index - 1]?.text === step.text;
-      assert.equal(
-        step.insideDetails,
-        repeats,
-        'only identical adjacent advice belongs in details',
-      );
+      const repeats = shown.has(step.text);
+      shown.add(step.text);
+      assert.equal(step.insideDetails, repeats, 'only repeated advice belongs in details');
       if (!repeats) assert(row.includes(step.text), 'the first correction must be visible');
-      assert.match(step.text, /Check |Wait for /, 'missing first step');
+      assert.match(step.text, /Check |Wait for |Send a test email/, 'missing first step');
       assert.match(row, /Open settings/, 'missing settings link');
       const apprise = /\nApprise\n/.test(row);
       const guidance = [
@@ -678,6 +676,7 @@ function checkReadback(stage, rows, steps, label, scenario) {
             : /service is running/,
         ],
         ['Delivery unconfirmed', /before retrying/],
+        ['Sent to some', /Send a test email to check for refused addresses/],
       ];
       // The retry badge and cause can occupy the same line. Chromium
       // leaves out the CSS gap in innerText.

@@ -15907,6 +15907,11 @@ error `code` and failed rehearsal `reason` are `some_recipients_refused`.
 The test exposes the rejected addresses in `detail`. See
 `TestWriteTestNotificationError` and `email_partial_recipient_test.go`.
 
+A successful recovery after a partial email firing means every eligible
+address accepted the recovery. An address refused on every firing is
+ineligible. No recipient list is added to the activity or rehearsal API.
+See `TestRehearsalReportsRefusedAddressesAndKeepsRecoveryAfterRestart`.
+
 For email tests and live delivery, one parsed address produces one
 recipient even if several entries give it different names. Preserve
 the first spelling. This leaves the stored settings and the destination

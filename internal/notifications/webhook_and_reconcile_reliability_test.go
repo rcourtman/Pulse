@@ -208,17 +208,13 @@ func TestReconcileDeliveryDestinationsClearsInMemoryReceipts(t *testing.T) {
 		nm.deliveryCooldown = make(map[string]notificationRecord)
 	}
 	if nm.deliveryReceipts == nil {
-		nm.deliveryReceipts = make(map[string]struct{})
-	}
-	if nm.deliveryReceiptLevels == nil {
-		nm.deliveryReceiptLevels = make(map[string]alerts.AlertLevel)
+		nm.deliveryReceipts = make(map[string]notificationRecord)
 	}
 	nm.deliveryCooldown[receiptKey] = notificationRecord{lastSent: time.Now(), alertStart: alert.StartTime, level: alert.Level}
-	nm.deliveryReceipts[receiptKey] = struct{}{}
-	nm.deliveryReceiptLevels[receiptKey] = alert.Level
+	nm.deliveryReceipts[receiptKey] = notificationRecord{level: alert.Level}
 	nm.webhooks = nil
 	nm.mu.Unlock()
-	nm.keepUnsavedReceipt(alert, destKey, epoch, time.Now())
+	nm.keepUnsavedReceipt(alert, destKey, epoch, time.Now(), "")
 
 	if err := nm.reconcileDeliveryDestinations(); err != nil {
 		t.Fatalf("reconcileDeliveryDestinations: %v", err)
@@ -227,13 +223,12 @@ func TestReconcileDeliveryDestinationsClearsInMemoryReceipts(t *testing.T) {
 	nm.mu.RLock()
 	_, hasCooldown := nm.deliveryCooldown[receiptKey]
 	_, hasReceipt := nm.deliveryReceipts[receiptKey]
-	_, hasLevel := nm.deliveryReceiptLevels[receiptKey]
 	unsavedCount := len(nm.unsavedReceipts)
 	nm.mu.RUnlock()
 
-	if hasCooldown || hasReceipt || hasLevel || unsavedCount != 0 {
-		t.Fatalf("retired destination leaked in-memory state: cooldown=%v receipt=%v level=%v unsaved=%d",
-			hasCooldown, hasReceipt, hasLevel, unsavedCount)
+	if hasCooldown || hasReceipt || unsavedCount != 0 {
+		t.Fatalf("retired destination leaked in-memory state: cooldown=%v receipt=%v unsaved=%d",
+			hasCooldown, hasReceipt, unsavedCount)
 	}
 }
 

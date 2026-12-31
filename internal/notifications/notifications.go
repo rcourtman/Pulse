@@ -58,6 +58,7 @@ const (
 )
 
 type notificationDeliveryJob struct {
+	emailRecipients   emailRecipientSet // Accepted on a firing, eligible on a recovery.
 	manualTest        bool
 	QueueID           string
 	Type              string
@@ -220,8 +221,7 @@ type NotificationManager struct {
 	notifyOnResolve         bool
 	notifyOnResolveDisabled bool // Set only by SetNotifyOnResolve(false) so raw test literals keep default queued recovery delivery.
 	lastNotified            map[string]notificationRecord
-	deliveryReceipts        map[string]struct{}
-	deliveryReceiptLevels   map[string]alerts.AlertLevel
+	deliveryReceipts        map[string]notificationRecord
 	unsavedReceipts         map[string]unsavedReceipt
 	groupWindow             time.Duration
 	groupingEnabled         bool
@@ -317,14 +317,13 @@ func newNotificationManagerWithDataDir(publicURL string, dataDir string, deferQu
 	}
 
 	nm := &NotificationManager{
-		enabled:               true,
-		cooldown:              5 * time.Minute,
-		initialTarget:         notificationDeliveryTargetAll,
-		notifyOnResolve:       true,
-		lastNotified:          make(map[string]notificationRecord),
-		deliveryReceipts:      make(map[string]struct{}),
-		deliveryReceiptLevels: make(map[string]alerts.AlertLevel),
-		webhooks:              []WebhookConfig{},
+		enabled:          true,
+		cooldown:         5 * time.Minute,
+		initialTarget:    notificationDeliveryTargetAll,
+		notifyOnResolve:  true,
+		lastNotified:     make(map[string]notificationRecord),
+		deliveryReceipts: make(map[string]notificationRecord),
+		webhooks:         []WebhookConfig{},
 		appriseConfig: AppriseConfig{
 			Enabled:        false,
 			Mode:           AppriseModeCLI,
@@ -1296,6 +1295,7 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 		}
 	}
 	deliveredJob := notificationDeliveryJob{
+		emailRecipients:   notif.recoveryRecipients,
 		QueueID:           notif.ID,
 		Type:              baseType,
 		ReceiptEpoch:      queuedReceiptEpoch(notif),
@@ -1358,6 +1358,9 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 	deliveredJob, err := n.prepareQueuedReceiptEpoch(notif, deliveredJob)
 	if err == nil {
 		err = n.deliverQueuedNotificationJob(notif, deliveredJob)
+		if event == eventAlert {
+			deliveredJob.emailRecipients = notif.acceptedRecipients
+		}
 	}
 
 	var acknowledgementErr *notificationAcknowledgementError

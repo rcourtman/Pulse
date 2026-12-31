@@ -102,6 +102,7 @@ type acceptedDeliveryFact struct {
 	severity                  int
 	resolved                  int64
 	consumed                  bool
+	recipients                emailRecipientSet
 }
 
 type notificationSettlementStore interface {
@@ -166,11 +167,15 @@ func recordAcceptedDeliveryFacts(store notificationAuditExecutor, auditID int64,
 			return err
 		}
 		destination := notificationDeliveryDestinationKey(job)
+		var recipients emailRecipientSet
+		if job.Event == eventAlert {
+			recipients = row.acceptedRecipients
+		}
 		for _, alert := range row.Alerts {
 			if alert == nil || alert.ID == "" || alert.StartTime.IsZero() || destination == "" {
 				continue
 			}
-			if _, err := store.Exec(`INSERT INTO notification_delivery_facts(audit_id,alert_id,alert_start_nanos,destination_key,delivery_epoch,event,delivered_nanos,severity) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(audit_id,alert_id,alert_start_nanos) DO UPDATE SET severity=MAX(severity,excluded.severity)`, auditID, alert.ID, alert.StartTime.UnixNano(), destination, *row.ReceiptEpoch, string(job.Event), at.UnixNano(), notificationSeverityRank(alert.Level)); err != nil {
+			if _, err := store.Exec(`INSERT INTO notification_delivery_facts(audit_id,alert_id,alert_start_nanos,destination_key,delivery_epoch,event,delivered_nanos,severity,email_recipients) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(audit_id,alert_id,alert_start_nanos) DO UPDATE SET severity=MAX(severity,excluded.severity)`, auditID, alert.ID, alert.StartTime.UnixNano(), destination, *row.ReceiptEpoch, string(job.Event), at.UnixNano(), notificationSeverityRank(alert.Level), recipients); err != nil {
 				return err
 			}
 		}
@@ -198,6 +203,13 @@ func (q *NotificationQueue) migrateDeliveryFacts() error {
  CREATE INDEX IF NOT EXISTS idx_delivery_facts_disposition ON notification_delivery_facts(alert_id,alert_start_nanos);`)
 	if err != nil {
 		return err
+	}
+	// Existing jobs and receipts predate per-address acceptance evidence.
+	// Their empty default keeps the original destination intact.
+	for _, table := range []string{"notification_queue", "notification_delivery_receipts", "notification_delivery_facts"} {
+		if err := q.ensureTextColumn(table, "email_recipients"); err != nil {
+			return err
+		}
 	}
 	factColumns, err := q.tableColumns("notification_delivery_facts")
 	if err != nil {
@@ -281,7 +293,7 @@ func acceptedFacts(store notificationSettlementStore, queueID string) ([]accepte
 	if !complete {
 		return nil, true, fmt.Errorf("accepted notification occurrence facts are unavailable")
 	}
-	rows, err := store.Query(`SELECT audit_id,alert_id,alert_start_nanos,destination_key,delivery_epoch,event,delivered_nanos,severity,resolved_nanos,consumed FROM notification_delivery_facts WHERE audit_id=?`, auditID)
+	rows, err := store.Query(`SELECT audit_id,alert_id,alert_start_nanos,destination_key,delivery_epoch,event,delivered_nanos,severity,resolved_nanos,consumed,email_recipients FROM notification_delivery_facts WHERE audit_id=?`, auditID)
 	if err != nil {
 		return nil, true, err
 	}
@@ -289,7 +301,7 @@ func acceptedFacts(store notificationSettlementStore, queueID string) ([]accepte
 	var facts []acceptedDeliveryFact
 	for rows.Next() {
 		var f acceptedDeliveryFact
-		if err := rows.Scan(&f.auditID, &f.id, &f.start, &f.destination, &f.epoch, &f.event, &f.at, &f.severity, &f.resolved, &f.consumed); err != nil {
+		if err := rows.Scan(&f.auditID, &f.id, &f.start, &f.destination, &f.epoch, &f.event, &f.at, &f.severity, &f.resolved, &f.consumed, &f.recipients); err != nil {
 			return nil, true, err
 		}
 		facts = append(facts, f)
@@ -326,7 +338,7 @@ func (q *NotificationQueue) settleAcknowledgedNotification(id string) (bool, err
 		if fact.event == string(eventResolved) {
 			err = q.deleteDeliveryReceiptEpoch(fact.id, start, fact.destination, fact.epoch, id)
 		} else {
-			err = q.recordDeliveryReceipt(fact.id, start, fact.destination, time.Unix(0, fact.at), fact.severity, fact.epoch, id)
+			err = q.saveDeliveryReceipt(fact.id, start, fact.destination, time.Unix(0, fact.at), fact.severity, fact.epoch, id, fact.recipients)
 		}
 		if err != nil {
 			return true, err
@@ -416,7 +428,7 @@ func (q *NotificationQueue) acknowledgedReceiptLocked(alert *alerts.Alert, desti
 	if err != nil {
 		return notificationRecord{}, "", false, false, false, err
 	}
-	rows, err := q.db.Query(`SELECT f.audit_id,f.event,f.delivered_nanos,f.severity,f.resolved_nanos,f.consumed FROM notification_delivery_facts f JOIN notification_audit a ON a.id=f.audit_id AND a.success=1 JOIN notification_queue q ON q.id=a.notification_id WHERE f.destination_key=? AND f.delivery_epoch=? AND f.alert_id=? AND f.alert_start_nanos=? AND q.status IN ('pending','sending') ORDER BY f.audit_id`, destination, epoch, alert.ID, alert.StartTime.UnixNano())
+	rows, err := q.db.Query(`SELECT f.audit_id,f.event,f.delivered_nanos,f.severity,f.resolved_nanos,f.consumed,f.email_recipients FROM notification_delivery_facts f JOIN notification_audit a ON a.id=f.audit_id AND a.success=1 JOIN notification_queue q ON q.id=a.notification_id WHERE f.destination_key=? AND f.delivery_epoch=? AND f.alert_id=? AND f.alert_start_nanos=? AND q.status IN ('pending','sending') ORDER BY f.audit_id`, destination, epoch, alert.ID, alert.StartTime.UnixNano())
 	if err != nil {
 		return notificationRecord{}, epoch, false, false, false, err
 	}
@@ -430,7 +442,8 @@ func (q *NotificationQueue) acknowledgedReceiptLocked(alert *alerts.Alert, desti
 		var event string
 		var rank int
 		var consumed bool
-		if err := rows.Scan(&order, &event, &at, &rank, &resolved, &consumed); err != nil {
+		var recipients emailRecipientSet
+		if err := rows.Scan(&order, &event, &at, &rank, &resolved, &consumed, &recipients); err != nil {
 			return record, epoch, false, false, false, err
 		}
 		if event == string(eventResolved) {
@@ -442,6 +455,7 @@ func (q *NotificationQueue) acknowledgedReceiptLocked(alert *alerts.Alert, desti
 		if consumed {
 			continue
 		}
+		record.recipients = recipients.including(record.recipients, found)
 		found = true
 		future = future || at > time.Now().UnixNano()
 		completed := time.Unix(0, at)
@@ -597,12 +611,13 @@ func (n *NotificationManager) deliverQueuedNotificationJob(row *QueuedNotificati
 		return nil
 	}
 	if err := n.deliverNotificationJob(job); err != nil {
-		if !someEmailRecipientsRefused(err) {
+		accepted, partial := partialEmailReceipt(err)
+		if !partial {
 			return err
 		}
 		// Replaying the envelope would duplicate mail for accepted addresses.
 		// Retain the refusal on the acknowledgement, including its fallback.
-		row.someRecipientsRefused = true
+		row.acceptedRecipients = accepted
 	}
 	if q := n.GetQueue(); q != nil {
 		return q.acknowledgeProvider(row, time.Now())

@@ -365,6 +365,7 @@ func NormalizeAppriseConfig(cfg AppriseConfig) AppriseConfig {
 }
 
 type notificationRecord struct {
+	recipients   emailRecipientSet
 	successOrder int64
 	lastSent     time.Time
 	alertStart   time.Time

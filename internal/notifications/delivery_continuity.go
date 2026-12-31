@@ -121,7 +121,8 @@ func (q *NotificationQueue) deliveryReceiptWithEpoch(alert *alerts.Alert, destin
 	var at, nanos, resolved, successOrder int64
 	var rank int
 	var epoch string
-	err := q.db.QueryRow(`SELECT r.delivered_at,r.delivered_nanos,r.severity,r.delivery_epoch,r.resolved_at,r.success_order FROM notification_delivery_receipts r JOIN notification_destination_state s ON s.destination_key=r.destination_key AND s.epoch=r.delivery_epoch WHERE r.alert_id=? AND r.alert_start_nanos=? AND r.destination_key=? AND r.retired_at=0 LIMIT 1`, alert.ID, alert.StartTime.UnixNano(), destination).Scan(&at, &nanos, &rank, &epoch, &resolved, &successOrder)
+	var recipients emailRecipientSet
+	err := q.db.QueryRow(`SELECT r.delivered_at,r.delivered_nanos,r.severity,r.delivery_epoch,r.resolved_at,r.success_order,r.email_recipients FROM notification_delivery_receipts r JOIN notification_destination_state s ON s.destination_key=r.destination_key AND s.epoch=r.delivery_epoch WHERE r.alert_id=? AND r.alert_start_nanos=? AND r.destination_key=? AND r.retired_at=0 LIMIT 1`, alert.ID, alert.StartTime.UnixNano(), destination).Scan(&at, &nanos, &rank, &epoch, &resolved, &successOrder, &recipients)
 	found := err == nil
 	if err == sql.ErrNoRows {
 		err = nil
@@ -130,7 +131,7 @@ func (q *NotificationQueue) deliveryReceiptWithEpoch(alert *alerts.Alert, destin
 	future := found && (at > time.Now().Unix() || nanos > time.Now().UnixNano())
 	if found {
 		levels := map[int]alerts.AlertLevel{1: alerts.AlertLevelInfo, 2: alerts.AlertLevelWarning, 3: alerts.AlertLevelCritical}
-		record = notificationRecord{successOrder: successOrder, lastSent: cooldownReceiptTime(at), level: levels[rank], alertStart: alert.StartTime, resolved: resolved > 0}
+		record = notificationRecord{recipients: recipients, successOrder: successOrder, lastSent: cooldownReceiptTime(at), level: levels[rank], alertStart: alert.StartTime, resolved: resolved > 0}
 		if nanos > 0 && time.Unix(0, nanos).After(record.lastSent) {
 			record.lastSent = time.Unix(0, nanos)
 		}
@@ -143,6 +144,7 @@ func (q *NotificationQueue) deliveryReceiptWithEpoch(alert *alerts.Alert, destin
 			found = false
 			record = notificationRecord{}
 		} else if ackFound {
+			record.recipients = ack.recipients.including(record.recipients, found)
 			found = true
 			epoch = ackEpoch
 			if ack.lastSent.After(record.lastSent) {
@@ -368,7 +370,6 @@ func (n *NotificationManager) retireMemoryDestinationsLocked(keys []string) {
 		for key := range n.deliveryReceipts {
 			if strings.HasSuffix(key, "\x00"+old) {
 				delete(n.deliveryReceipts, key)
-				delete(n.deliveryReceiptLevels, key)
 			}
 		}
 	}
