@@ -1204,6 +1204,11 @@ source "$UPDATER_UNDER_TEST"
 verify_update_running_executable() { return 0; }
 INSTALL_DIR="$FIXTURE_DIR/install"
 CONFIG_DIR="$FIXTURE_DIR/config"
+# systemd-tmpfiles --clean briefly takes an exclusive lock on each directory it
+# visits under /tmp, which makes the updater's non-blocking lock report busy.
+# It skips a directory that is already locked, so hold this one shared.
+exec 8< "$FIXTURE_DIR"
+flock --shared 8
 mkdir -p "$INSTALL_DIR/bin" "$CONFIG_DIR" "$FIXTURE_DIR/tmp" "$FIXTURE_DIR/original"
 printf 'operator settings unchanged\n' > "$CONFIG_DIR/system.json"
 printf 'local identity unchanged\n' > "$CONFIG_DIR/agent-id"
