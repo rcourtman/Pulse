@@ -18,7 +18,7 @@ from apprise_receiver import parse_args
 from checks import channel, check_batch_visibility, check_delivery_records
 from pulse import Pulse, require_loopback
 from receivers import SMTP, URLS, WebServer, checked_text
-from scenarios import check_maintenance_recovery
+from scenarios import check_maintenance_recovery, check_warning_cycles
 
 JSON = {"Content-Type": "application/json"}
 
@@ -93,6 +93,41 @@ class ReceiverChecks(unittest.TestCase):
             check_delivery_records(
                 [entry, dict(entry, alertIds=["agent:two"])], [accepted, accepted]
             )
+
+    def test_saved_webhook_recoveries_match_each_warning(self):
+        warning = "pulse-system-notification-delivery"
+        entry = {
+            "destinationId": "webhook:local-generic",
+            "type": "webhook",
+            "success": True,
+            "alertIds": [warning],
+        }
+        recovery = dict(entry, type="webhook_resolved")
+
+        def wire(event, start):
+            body = {"event": event, "alerts": [{"id": warning, "startTime": start}]}
+            return {"channel": "generic", "accepted": True, "valid": True, "text": json.dumps(body)}
+
+        first, second = (wire("alert", n) for n in ("first", "second"))
+        cleared, dismissed = (wire("resolved", n) for n in ("first", "second"))
+        p = Mock(channels=["generic"])
+        # A missing recovery can leave the receiver and the audit in agreement.
+        p.audit.return_value = [entry, entry, recovery]
+        p.lab.records = [first, second, dismissed]
+        check_delivery_records(p.audit(), p.lab.records)
+        with self.assertRaisesRegex(AssertionError, "generic"):
+            check_warning_cycles(p, 2)
+
+        p.audit.return_value = [entry, recovery, entry, recovery]
+        p.lab.records = [first, cleared, second, cleared]
+        with self.assertRaisesRegex(AssertionError, "start time"):
+            check_warning_cycles(p, 2)
+        p.lab.records = [first, dict(first, test=True), cleared, second, dismissed]
+        check_warning_cycles(p, 2)
+
+        p.channels.append("email")
+        with self.assertRaisesRegex(AssertionError, "email"):
+            check_warning_cycles(p, 2)
 
     def test_host_network_and_external_dns_are_refused(self):
         with (
