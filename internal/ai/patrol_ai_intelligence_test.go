@@ -202,7 +202,7 @@ func TestSeedPrecomputeIntelligence_ResolvesSourceIDBaselinesAndCPUPercent(t *te
 				Type:     "lxc",
 				Status:   "running",
 				CPU:      0.85,
-				Memory:   models.Memory{Usage: 68, Total: 1024, Used: 696},
+				Memory:   patrolMemoryFixture(68, "current", "cluster-resources", now.Add(-time.Minute)),
 				Disk:     models.Disk{Usage: 20},
 			},
 		},
