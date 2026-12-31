@@ -215,11 +215,9 @@ describe('acknowledged webhook list mutations', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit First destination' }));
     expect(
       screen.getByText(
-        /Changing the URL, headers, custom fields, HTTP method, service or payload template/,
+        /Changing the URL, headers, custom fields, HTTP method, service or template/,
       ),
-    ).toHaveTextContent(
-      'It receives recovery messages only for alerts delivered after the change.',
-    );
+    ).toHaveTextContent('stops recovery messages for alerts already sent.');
     fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Unsaved destination' } });
     expectListLocked();
     fireEvent.click(screen.getByRole('button', { name: 'Enabled: First destination' }));

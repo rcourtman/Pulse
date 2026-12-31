@@ -7198,6 +7198,12 @@ otherwise trigger immediate non-retryable HTTP 400/404 `rejected` failures:
   and size-limit protections while still allowing intentional custom Generic
   templates. Gotify URLs omitting `/message` receive an advisory notice with
   one-click `Add /message`.
+- In `WebhookConfigForm`, keep Add header and Add custom field available
+  with the default JSON. Show URL examples when the address uses variables.
+  Keep the warning about recoveries visible while editing a destination.
+  If settings fail to load, name the settings once. Let the Retry button
+  speak for itself in `AlertDestinationsLoadErrorCard`. Keep
+  stale settings and test controls hidden while the delivery log can load.
 - `useWebhookConfigState.selectService` preserves operator-entered custom
   headers (such as `Authorization` or `X-API-Key`) when switching services
   while replacing previous template defaults (`Content-Type`, PagerDuty

@@ -3,10 +3,7 @@ import AlertTriangleIcon from 'lucide-solid/icons/alert-triangle';
 import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
 
 import { Card } from '@/components/shared/Card';
-import {
-  getAlertDestinationsLoadErrorBanner,
-  getAlertDestinationsRetryLabel,
-} from '@/utils/alertDestinationsPresentation';
+import { getAlertDestinationsRetryLabel } from '@/utils/alertDestinationsPresentation';
 
 interface AlertDestinationsLoadErrorCardProps {
   error: string;
@@ -20,9 +17,7 @@ export function AlertDestinationsLoadErrorCard(props: AlertDestinationsLoadError
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex min-w-0 items-start gap-2 text-red-800 sm:items-center dark:text-red-200">
           <AlertTriangleIcon class="mt-0.5 h-4 w-4 shrink-0 sm:mt-0" aria-hidden="true" />
-          <span class="min-w-0 text-sm font-medium">
-            {getAlertDestinationsLoadErrorBanner(props.error)}
-          </span>
+          <span class="min-w-0 text-sm font-medium">{props.error}</span>
         </div>
         <button
           type="button"

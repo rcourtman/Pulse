@@ -35,7 +35,6 @@ import {
   ALERT_DESTINATIONS_EMAIL_OFF_MESSAGE,
   ALERT_DESTINATIONS_EMAIL_PANEL_TITLE,
   ALERT_DESTINATIONS_EMAIL_TEST_FAILURE,
-  ALERT_DESTINATIONS_LOAD_ERROR_RISK_NOTICE,
   ALERT_DESTINATIONS_RETRYING_LABEL,
   ALERT_DESTINATIONS_RETRY_LABEL,
   ALERT_DESTINATIONS_WEBHOOK_LOAD_ERROR,
@@ -77,7 +76,6 @@ import {
   getAlertDestinationsDeliveryRetryLabel,
   getAlertDestinationsEmailTestFailure,
   getAlertDestinationSeverityLabel,
-  getAlertDestinationsLoadErrorBanner,
   getAlertDestinationsRetryLabel,
   getAlertDestinationsStatusLabel,
   getAlertDestinationsWebhookLoadError,
@@ -85,24 +83,11 @@ import {
 } from '@/utils/alertDestinationsPresentation';
 
 describe('alertDestinationsPresentation', () => {
-  it('returns canonical destinations load error copy', () => {
-    expect(ALERT_DESTINATIONS_CONFIG_LOAD_ERROR).toBe(
-      'Unable to load notification settings. Your existing configuration could not be retrieved.',
-    );
+  it('names the settings that failed to load and gives one next step', () => {
+    expect(ALERT_DESTINATIONS_CONFIG_LOAD_ERROR).toBe('Unable to load notification settings.');
     expect(ALERT_DESTINATIONS_WEBHOOK_LOAD_ERROR).toBe('Unable to load webhook settings.');
-    expect(getAlertDestinationsConfigLoadError()).toBe(
-      'Unable to load notification settings. Your existing configuration could not be retrieved.',
-    );
-    expect(getAlertDestinationsWebhookLoadError()).toBe('Unable to load webhook settings.');
-  });
-
-  it('returns canonical destinations retry and warning copy', () => {
-    expect(ALERT_DESTINATIONS_LOAD_ERROR_RISK_NOTICE).toBe(
-      'Destination details and controls stay hidden until saved settings can be read. Retry to check access.',
-    );
-    expect(getAlertDestinationsLoadErrorBanner('Unable to load webhook settings.')).toBe(
-      'Unable to load webhook settings. Destination details and controls stay hidden until saved settings can be read. Retry to check access.',
-    );
+    expect(getAlertDestinationsConfigLoadError()).toBe(ALERT_DESTINATIONS_CONFIG_LOAD_ERROR);
+    expect(getAlertDestinationsWebhookLoadError()).toBe(ALERT_DESTINATIONS_WEBHOOK_LOAD_ERROR);
     expect(ALERT_DESTINATIONS_RETRY_LABEL).toBe('Retry');
     expect(ALERT_DESTINATIONS_RETRYING_LABEL).toBe('Retrying…');
     expect(getAlertDestinationsRetryLabel(false)).toBe('Retry');

@@ -12618,6 +12618,11 @@ any technical detail. Restore focus after the busy state and on Dismiss.
 A late response must leave another focused control or a different scroll
 position alone.
 
+On Notifications, keep the custom JSON example and variables in the
+Message format disclosure. Open it for a saved template. Show an error
+even when the disclosure closes. Clearing the text must keep the field
+and keyboard focus until the user closes it.
+
 The alert settings Save bar measures its overlap with the app scroll area.
 The scroll area reserves the larger of that inset and the mobile navigation
 height. Remove the inset when the bar closes so subsequent focus and

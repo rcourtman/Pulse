@@ -709,9 +709,7 @@ describe('WebhookConfig', () => {
     const title = await screen.findByText('Setup Instructions');
     const service = screen.getByRole('button', { name: /Slack →/ });
     expect(service).toHaveFocus();
-    expect(service).toHaveAccessibleDescription(
-      /recovery messages only for alerts delivered after the change/,
-    );
+    expect(service).toHaveAccessibleDescription(/stops recovery messages for alerts already sent/);
     expect(title.closest('details')).not.toHaveAttribute('open');
     fireEvent.click(title);
     expect(title.closest('details')).toHaveAttribute('open');
@@ -1078,7 +1076,7 @@ describe('WebhookConfig', () => {
 
   // --- Custom payload template ---
 
-  it('shows payload template textarea for generic service', () => {
+  it('keeps optional JSON and header examples out of default webhook setup', () => {
     render(() => (
       <WebhookConfig
         webhooks={[]}
@@ -1091,8 +1089,46 @@ describe('WebhookConfig', () => {
 
     fireEvent.click(screen.getByText('+ Add Webhook'));
 
-    expect(screen.getByText(/Custom payload template/)).toBeInTheDocument();
-    expect(screen.getByText(/Put \| jsonString after every text variable/)).toBeInTheDocument();
+    const input = screen.getByLabelText(/Custom payload template/);
+    const format = screen.getByText('Message format');
+    expect(format).toHaveTextContent('Default JSON');
+    expect(input).not.toBeVisible();
+    expect(screen.getByText(/Put \| jsonString after every text variable/)).not.toBeVisible();
+    expect(screen.getByRole('button', { name: '+ Add header' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '+ Add custom field' })).toBeVisible();
+    expect(screen.queryByText(/X-Auth-Token/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '+ Add header' }));
+    expect(screen.getByText(/X-Auth-Token/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove custom header 2' }));
+    expect(screen.queryByText(/X-Auth-Token/)).toBeNull();
+
+    const url = screen.getByLabelText('Webhook URL');
+    expect(screen.queryByText(/urlquery/)).toBeNull();
+    fireEvent.input(url, { target: { value: 'https://test.invalid/?q={{urlquery .Message}}' } });
+    expect(screen.getByText(/urlquery/)).toBeVisible();
+    expect(url.getAttribute('aria-describedby')).toContain('alert-webhook-url-help');
+    fireEvent.input(url, { target: { value: 'https://test.invalid' } });
+    expect(screen.queryByText(/urlquery/)).toBeNull();
+    expect(url.getAttribute('aria-describedby') || '').not.toContain('alert-webhook-url-help');
+
+    expect(screen.queryByText(/CustomFields\.<name>/)).toBeNull();
+
+    fireEvent.click(format);
+    expect(input).toBeVisible();
+    expect(screen.getByText(/Put \| jsonString after every text variable/)).toBeVisible();
+    fireEvent.input(input, { target: { value: '{"broken":' } });
+    fireEvent.click(format);
+    expect(input).not.toBeVisible();
+    expect(screen.getByText(/Custom payload template must be valid JSON/)).toBeVisible();
+
+    fireEvent.click(format);
+    fireEvent.input(input, { target: { value: '{"text":"hello"}' } });
+    expect(format).toHaveTextContent('Custom JSON');
+    fireEvent.input(input, { target: { value: '' } });
+    expect(input).toBeVisible();
+    expect(format).toHaveTextContent('Default JSON');
+    fireEvent.click(screen.getByRole('button', { name: '+ Add custom field' }));
+    expect(screen.getByText(/CustomFields\.<name>/)).toBeVisible();
   });
 
   it('hides payload template when non-generic service is selected', async () => {
@@ -1574,7 +1610,7 @@ describe('WebhookConfig', () => {
     fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
     await waitFor(() => expect(screen.getByText('Pushover')).toBeInTheDocument());
 
-    // Generic starts with Custom fields visible so operators can add {{.CustomFields.<name>}} values.
+    // Generic offers custom fields before any have been added.
     expect(screen.getByRole('button', { name: '+ Add custom field' })).toBeInTheDocument();
     expect(screen.queryByText(/Need Pushover\?/)).not.toBeInTheDocument();
 
@@ -2248,6 +2284,8 @@ describe('WebhookConfig', () => {
     // Editing an existing saved webhook with compact nested JSON remains editable and testable
     fireEvent.click(screen.getByRole('button', { name: 'Edit Compact JSON Hook' }));
     const editPayloadInput = screen.getByLabelText(/Custom payload template/);
+    expect(editPayloadInput).toBeVisible();
+    expect(screen.getByText('Message format')).toHaveTextContent('Custom JSON');
     expect(editPayloadInput).toHaveValue(compactTemplated);
     expect(editPayloadInput).not.toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('button', { name: 'Update Webhook' })).toBeEnabled();
