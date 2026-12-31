@@ -36,10 +36,12 @@ func TestDropDisabledPendingRunsHandlesDockerServiceUpdateAndPMGDefaults(t *test
 	now := time.Date(2026, 12, 31, 15, 0, 0, 0, time.UTC)
 
 	serviceRes := DockerServiceResourceID("dh-pend-2", "svc-1", "api")
+	serviceRes2 := DockerServiceResourceID("dh-pend-2", "svc-2", "worker")
 	containerRes := DockerContainerResourceID("dh-pend-2", "cid-1", "web")
 	pmgID := "pmg-pend-1"
 
 	seedPendingDiscreteRun(m, serviceRes, "docker-service", canonicalServiceGapSpecID(serviceRes), now)
+	seedPendingDiscreteRun(m, serviceRes2, "docker-service", canonicalDiscreteStateSpecID(serviceRes2, "update-state"), now)
 	seedPendingDiscreteRun(m, containerRes, "app-container", containerRes+"-image-update", now)
 
 	pmgSpecs := []string{
@@ -59,12 +61,11 @@ func TestDropDisabledPendingRunsHandlesDockerServiceUpdateAndPMGDefaults(t *test
 		seedPendingDiscreteRun(m, pmgID, "pmg", specID, now)
 	}
 
-	// Turn off Docker service gap, Docker image update, and PMG queue/age/absolute
+	// Turn off Docker services, Docker image updates, and PMG queue/age/absolute
 	// quarantine defaults while keeping PMG quarantine growth enabled.
 	cfg := m.GetConfig()
 	cfg.Enabled = true
-	cfg.DockerDefaults.ServiceWarnGapPct = 0
-	cfg.DockerDefaults.ServiceCritGapPct = 0
+	cfg.DisableAllDockerServices = true
 	cfg.DockerDefaults.UpdateAlertDelayHours = -1
 	cfg.PMGDefaults.QueueTotalWarning = 0
 	cfg.PMGDefaults.QueueTotalCritical = 0
@@ -83,7 +84,10 @@ func TestDropDisabledPendingRunsHandlesDockerServiceUpdateAndPMGDefaults(t *test
 	m.UpdateConfig(cfg)
 
 	if hasReducerIncident(m, serviceRes, canonicalServiceGapSpecID(serviceRes)) {
-		t.Error("expected pending Docker service-gap run to be dropped when ServiceWarnGapPct and ServiceCritGapPct are 0")
+		t.Error("expected pending Docker service-gap run to be dropped when DisableAllDockerServices is true")
+	}
+	if hasReducerIncident(m, serviceRes2, canonicalDiscreteStateSpecID(serviceRes2, "update-state")) {
+		t.Error("expected pending Docker service update-state run to be dropped when DisableAllDockerServices is true")
 	}
 	if hasReducerIncident(m, containerRes, containerRes+"-image-update") {
 		t.Error("expected pending Docker image-update run to be dropped when UpdateAlertDelayHours < 0")
