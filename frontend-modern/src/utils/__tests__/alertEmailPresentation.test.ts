@@ -4,11 +4,8 @@ import {
   ALERT_EMAIL_FROM_MULTIPLE_ERROR,
   ALERT_EMAIL_FROM_REQUIRED_ERROR,
   ALERT_EMAIL_MANUAL_CONFIGURATION_LABEL,
-  ALERT_EMAIL_PASSWORD_HELP,
-  ALERT_EMAIL_PASSWORD_PLACEHOLDER,
   ALERT_EMAIL_PASSWORD_REENTRY_ERROR,
   ALERT_EMAIL_PASSWORD_REQUIRED_ERROR,
-  ALERT_EMAIL_PASSWORD_SAVED_PLACEHOLDER,
   ALERT_EMAIL_PROVIDER_API_KEY_REQUIRED_ERROR,
   ALERT_EMAIL_PROVIDER_LABEL,
   ALERT_EMAIL_PROVIDER_LOAD_ERROR,
@@ -30,8 +27,8 @@ import {
   getAlertEmailAdvancedToggleLabel,
   getAlertEmailBlockingIssue,
   getAlertEmailFromIssue,
+  getAlertEmailPasswordHint,
   getAlertEmailPasswordIssue,
-  getAlertEmailPasswordPlaceholder,
   getAlertEmailPortIssue,
   getAlertEmailProviderOptionLabel,
   getAlertEmailRecipientsIssue,
@@ -75,10 +72,6 @@ describe('alertEmailPresentation', () => {
     expect(ALERT_EMAIL_SMTP_SERVER_PLACEHOLDER).toBe('smtp.example.com');
     expect(ALERT_EMAIL_SMTP_PORT_PLACEHOLDER).toBe('587');
     expect(ALERT_EMAIL_REPLY_TO_PLACEHOLDER).toBe('admin@example.com');
-    expect(ALERT_EMAIL_PASSWORD_PLACEHOLDER).toBe('Enter password or API key');
-    expect(ALERT_EMAIL_PASSWORD_SAVED_PLACEHOLDER).toBe('Leave blank to keep saved password');
-    expect(getAlertEmailPasswordPlaceholder(false)).toBe(ALERT_EMAIL_PASSWORD_PLACEHOLDER);
-    expect(getAlertEmailPasswordPlaceholder(true)).toBe(ALERT_EMAIL_PASSWORD_SAVED_PLACEHOLDER);
     expect(ALERT_EMAIL_TEST_VALIDATION_BLOCKED_HINT).toBe(
       'Fix the highlighted email fields above to send a test.',
     );
@@ -221,11 +214,7 @@ describe('alertEmailPresentation', () => {
     });
   });
 
-  it('documents saved SMTP password retention and provider catalog retry wording', () => {
-    expect(ALERT_EMAIL_PASSWORD_HELP).toContain('Leave blank to keep a saved password');
-    expect(ALERT_EMAIL_PASSWORD_HELP).toContain(
-      'turning off encryption requires entering it again',
-    );
+  it('documents provider catalog retry wording', () => {
     expect(ALERT_EMAIL_PROVIDER_LOAD_ERROR).toContain('configure SMTP manually');
     expect(ALERT_EMAIL_PROVIDER_RETRY_LABEL).toBe('Retry');
   });
@@ -290,6 +279,12 @@ describe('alertEmailPresentation', () => {
 
     expect(emailConfigKeepsSavedSmtpServer(savedBase)).toBe(true);
     expect(getAlertEmailPasswordIssue(savedBase)).toBeNull();
+    expect(getAlertEmailPasswordHint(savedBase)).toBe('Leave blank to keep the saved password.');
+    expect(getAlertEmailPasswordHint({ ...savedBase, password: 'updated' })).toBeNull();
+    expect(getAlertEmailPasswordHint({ ...savedBase, hasPassword: false })).toBeNull();
+    expect(getAlertEmailPasswordHint({ ...savedBase, server: 'other.example.com' })).toBeNull();
+    expect(getAlertEmailPasswordHint({ ...savedBase, port: 25 })).toBeNull();
+    expect(getAlertEmailPasswordHint({ ...savedBase, startTLS: false })).toBeNull();
 
     // Case-insensitive host match and upgrading STARTTLS -> TLS keeps the saved password.
     expect(
@@ -306,11 +301,13 @@ describe('alertEmailPresentation', () => {
       ALERT_EMAIL_PASSWORD_REENTRY_ERROR,
     );
     expect(getAlertEmailPasswordIssue({ ...savedBase, port: 2525 })).toBe(
-      ALERT_EMAIL_PASSWORD_REENTRY_ERROR,
+      'SMTP port changed. Enter the password again.',
     );
     expect(getAlertEmailPasswordIssue({ ...savedBase, tls: false, startTLS: false })).toBe(
-      ALERT_EMAIL_PASSWORD_REENTRY_ERROR,
+      'Turn encryption back on to keep the saved password.',
     );
+    expect(emailConfigKeepsSavedSmtpServer({ ...savedBase, port: 2525 })).toBe(false);
+    expect(emailConfigKeepsSavedSmtpServer({ ...savedBase, startTLS: false })).toBe(false);
 
     // Re-entering a password or having no saved password clears the issue.
     expect(

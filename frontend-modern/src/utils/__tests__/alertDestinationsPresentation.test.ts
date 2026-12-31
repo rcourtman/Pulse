@@ -51,6 +51,7 @@ import {
   getAlertDestinationsHeldEventsLoading,
   getAlertDestinationsHeldEventsUnavailable,
   getAlertDestinationsAppriseApiKeyHeaderIssue,
+  getAlertDestinationsAppriseApiKeyHint,
   getAlertDestinationsAppriseApiKeyIssue,
   getAlertDestinationsAppriseBlockingIssue,
   getAlertDestinationsAppriseConfigKeyIssue,
@@ -913,6 +914,23 @@ describe('alert destinations delivery paused copy', () => {
       savedSkipTlsVerify: false,
     };
     expect(getAlertDestinationsAppriseApiKeyIssue(base)).toBeNull();
+    const hint = 'Leave blank to keep the saved API key.';
+    expect(getAlertDestinationsAppriseApiKeyHint(base)).toBe(hint);
+    expect(getAlertDestinationsAppriseApiKeyHint({ ...base, enabled: false })).toBe(hint);
+    const changed = { ...base, enabled: false, serverUrl: 'https://other.example.com' };
+    expect(getAlertDestinationsAppriseApiKeyIssue(changed)).toBeNull();
+    expect(getAlertDestinationsAppriseApiKeyHint(changed)).toBeNull();
+    for (const patch of [
+      { mode: 'cli' as const },
+      { serverUrl: '' },
+      { serverUrl: 'apprise.internal:8000' },
+      { apiKey: 'new' },
+      { apiKey: '\n' },
+      { hasApiKey: false },
+      { skipTlsVerify: true },
+    ]) {
+      expect(getAlertDestinationsAppriseApiKeyHint({ ...base, ...patch })).toBeNull();
+    }
     // Same origin path change keeps the saved API key.
     expect(
       getAlertDestinationsAppriseApiKeyIssue({
@@ -931,6 +949,13 @@ describe('alert destinations delivery paused copy', () => {
     expect(
       getAlertDestinationsAppriseApiKeyIssue({
         ...base,
+        skipTlsVerify: true,
+      }),
+    ).toBe('Turn off “Allow self-signed certificates” to keep the saved API key.');
+    expect(
+      getAlertDestinationsAppriseApiKeyIssue({
+        ...base,
+        serverUrl: 'https://apprise-other.internal:8000',
         skipTlsVerify: true,
       }),
     ).toBe(ALERT_DESTINATIONS_APPRISE_API_KEY_REENTRY_ERROR);

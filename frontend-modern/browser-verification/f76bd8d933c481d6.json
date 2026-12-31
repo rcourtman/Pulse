@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "base_sha": "415619b8604eac2dc846297d431942334f867134",
+  "verified_at": "2026-12-31T03:52:08Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/notificationSetup/EmailSetupFields.tsx",
+    "frontend-modern/src/features/alerts/notificationSetup/NotificationSetupDialog.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts",
+    "frontend-modern/src/utils/alertEmailPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "5b1d0e02e8aa5138b30e3afe80e9656bab54aad92094b081b9a4ebf6bcc2ffbd",
+    "frontend-modern/src/features/alerts/notificationSetup/EmailSetupFields.tsx": "6c57b7509f3e7b038f0450eaf852e81a52dd32441d0e5b4ede5bd0100fc66f29",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx": "17e89f708491a572f20fa6eb75538eedc01b8bb008df1d658b477a95bc517f8d",
+    "frontend-modern/src/utils/alertEmailPresentation.ts": "37540839d204bb84c350617e729960e4f11cb2b6949087babe4ae9feac222cc7",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "a10c7c8105b8f923a94223ddb3990e7765adfec0240ea1a25c5a0e8d8ec25da9",
+    "frontend-modern/src/features/alerts/notificationSetup/NotificationSetupDialog.tsx": "ec0a95bb94eb98ae3af979ac95161abbae8389f18a8c08770c12f202c56fd068"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/overview?setup=notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    },
+    {
+      "width": 740,
+      "height": 360
+    }
+  ],
+  "states": [
+    "Mail relay without authentication, saved login, changed port and server, encryption off and restored and reloaded settings. Apprise with and without a saved key, another server, disabled and enabled settings and relaxed certificate checks.",
+    "Email setup with saved and changed settings, a blocked test and skip, success and an empty ntfy topic. Read-only settings and test failures.",
+    "A failed read, rejected save, uncertain save and failed activation in setup. Also checked setup at 740 by 360 in landscape."
+  ],
+  "interactions": [
+    "Hovered and focused each password or key. Checked the description, edited and cleared a replacement value, restored the destination and tested it with Enter. Toggled Apprise and certificate verification with Space, then restored them. Opened advanced mail settings, changed Security and checked the blocked test. Restored STARTTLS and closed the settings.",
+    "Checked focused validation errors in setup after Send a test and Skip the test. Corrected the port, sent a test, then used Back and checked an empty topic. Closed setup and confirmed the saved values after reload.",
+    "Matched direct tests with local receivers. Checked that blocked actions made no requests and manual tests left delivery history unchanged.",
+    "Simulated the failed setup requests. Checked the pending buttons, focus, full error, Back, retry and Escape. Verified that the draft and stored settings stayed intact.",
+    "Used Space to change certificate verification with and without an existing unsaved edit. Checked that the checkbox and warning clear the Save bar. Entered a custom, empty and invalid header, restored the default, then reloaded."
+  ]
+}

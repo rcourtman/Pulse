@@ -1352,6 +1352,10 @@ well as the transport send itself. A test or ad hoc send whose SMTP host, port,
 username, password, TLS, STARTTLS, or provider differs from the shared manager
 must build an isolated delivery manager and leave the production manager
 untouched, so unsaved relay-mode tests cannot inherit stale saved SMTP auth.
+Check this in the forms with a local mail relay and Apprise server. Change
+the destination, check that the saved value hint disappears and restore
+the address. Each requested test should reach only its original receiver
+with the saved login or key. A blocked test must send nothing.
 When the transport identity matches, the shared manager may still update
 From/To and rate-limit presentation state so grouped and resolved sends keep
 their persistent limiter continuity.

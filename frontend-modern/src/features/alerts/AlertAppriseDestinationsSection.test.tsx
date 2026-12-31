@@ -73,26 +73,41 @@ describe('AlertAppriseDestinationsSection', () => {
     expect(tlsCheckbox.closest('label')?.className).toContain('min-h-11');
   });
 
-  // The API never returns the stored key, so the field renders empty; the
-  // placeholder and help copy explain that the key is kept unless origin/TLS changes.
-  it('tells the user a saved API key is kept and must be re-entered on server or TLS changes', () => {
-    renderSection(makeConfig({ mode: 'http', apiKey: '', hasApiKey: true }));
-
-    expect(screen.getByLabelText('API key')).toHaveAttribute(
-      'placeholder',
-      'Saved. Leave blank to keep the current key',
+  it('describes a reusable saved API key once', () => {
+    renderSection(
+      makeConfig({
+        mode: 'http',
+        serverUrl: 'https://apprise.example.com',
+        savedServerUrl: 'https://apprise.example.com',
+        hasApiKey: true,
+      }),
     );
-    expect(
-      screen.getByText(
-        'Saved. Changing the server URL or allowing self-signed certificates requires entering the API key again.',
-      ),
-    ).toBeInTheDocument();
+
+    const input = screen.getByLabelText('API key');
+    expect(input).not.toHaveAttribute('placeholder');
+    expect(input).toHaveAccessibleDescription('Leave blank to keep the saved API key.');
   });
 
   it('offers the optional-key placeholder when no key is saved', () => {
     renderSection(makeConfig({ mode: 'http', apiKey: '', hasApiKey: false }));
 
     expect(screen.getByLabelText('API key')).toHaveAttribute('placeholder', 'Optional API key');
+  });
+
+  it.each([
+    ['X-API-KEY', ''],
+    ['x-api-key', ''],
+    ['', 'Defaults to X-API-KEY.'],
+    ['Custom-Key', 'Defaults to X-API-KEY.'],
+    ['X-API-KEY: invalid', 'Enter only the header name, without a colon or value.'],
+  ])('describes the API key header %s once', (apiKeyHeader, expected) => {
+    renderSection(
+      makeConfig({ mode: 'http', serverUrl: 'https://apprise.internal', apiKeyHeader }),
+    );
+    const header = screen.getByRole('textbox', { name: 'API key header' });
+    expect(header).toHaveValue(apiKeyHeader);
+    expect(header).toHaveAccessibleDescription(expected);
+    expect(header).not.toHaveAttribute('placeholder');
   });
 
   it('warns, with the fix, while self-signed certificates are allowed', () => {
@@ -105,6 +120,10 @@ describe('AlertAppriseDestinationsSection', () => {
     );
 
     const warning = screen.getByRole('alert');
+    const checkbox = screen.getByRole('checkbox', { name: 'Allow self-signed certificates' });
+    expect(checkbox).toHaveAccessibleDescription(/TLS verification disabled/);
+    const position = checkbox.compareDocumentPosition(warning);
+    expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(warning).toHaveTextContent('TLS verification disabled.');
     expect(screen.queryByText(/This turns off certificate verification/)).toBeNull();
     expect(warning).toHaveTextContent('this Apprise API endpoint');
@@ -123,7 +142,9 @@ describe('AlertAppriseDestinationsSection', () => {
     );
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByText(/This turns off certificate verification/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('checkbox', { name: 'Allow self-signed certificates' }),
+    ).toHaveAccessibleDescription(/This turns off certificate verification/);
   });
 
   it('hides the Send test button while Apprise is disabled and collapsed, matching Email', () => {
@@ -333,6 +354,22 @@ describe('AlertAppriseDestinationsSection', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
+  it('does not promise a saved key on a changed server when Apprise is disabled', () => {
+    renderSection(
+      makeConfig({
+        enabled: false,
+        mode: 'http',
+        serverUrl: 'https://other.example.com',
+        savedServerUrl: 'https://apprise.example.com',
+        hasApiKey: true,
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
+    const input = screen.getByLabelText('API key');
+    expect(input).not.toHaveAttribute('aria-describedby');
+    expect(input).not.toHaveAttribute('placeholder');
+  });
+
   it('warns inline and disables Send test when a saved API key must be re-entered', () => {
     renderSection(
       makeConfig({
@@ -349,11 +386,11 @@ describe('AlertAppriseDestinationsSection', () => {
 
     const apiKeyInput = screen.getByLabelText('API key');
     expect(apiKeyInput).toHaveAttribute('aria-invalid', 'true');
-    expect(apiKeyInput).toHaveAccessibleDescription(
-      /Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again\./,
-    );
+    expect(apiKeyInput).not.toHaveAttribute('placeholder');
+    expect(apiKeyInput).toHaveAccessibleDescription(screen.getByRole('alert').textContent!);
+    expect(screen.queryByText(/leave blank to keep/i)).toBeNull();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
+      'Apprise server changed. Enter the API key again.',
     );
     expect(screen.getByRole('button', { name: /send test/i })).toBeDisabled();
   });

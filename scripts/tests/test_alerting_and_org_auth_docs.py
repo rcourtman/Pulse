@@ -510,7 +510,8 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
             "actionLabel: 'Use base URL'",
             "Pulse appends /notify/<config key> automatically. Use only the base Apprise server URL here and set Config key below.",
             "Using https:// with an IP address will fail TLS verification unless the server certificate includes that IP or self-signed certificates are allowed below.",
-            "Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.",
+            "Apprise server changed. Enter the API key again.",
+            "Turn off “Allow self-signed certificates” to keep the saved API key.",
         ):
             with self.subTest(ui_token=ui_token):
                 self.assertIn(ui_token, presentation)
@@ -542,7 +543,9 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
             "ALERT_EMAIL_FROM_MULTIPLE_ERROR =",
             "ALERT_EMAIL_SMTP_PORT_RANGE_ERROR =",
             "ALERT_EMAIL_RECIPIENTS_SPLIT_ACTION_LABEL = 'Split onto separate lines'",
-            "ALERT_EMAIL_PASSWORD_REENTRY_ERROR =",
+            "SMTP server changed. Enter the password again.",
+            "SMTP port changed. Enter the password again.",
+            "Turn encryption back on to keep the saved password.",
             "actionLabel: 'Switch to STARTTLS'",
             "actionLabel: 'Enable STARTTLS'",
             "actionLabel: 'Set security to TLS/SSL'",

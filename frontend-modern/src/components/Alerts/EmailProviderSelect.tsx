@@ -12,7 +12,6 @@ import {
   ALERT_EMAIL_FROM_ADDRESS_LABEL,
   ALERT_EMAIL_FROM_ADDRESS_PLACEHOLDER,
   ALERT_EMAIL_MANUAL_CONFIGURATION_LABEL,
-  ALERT_EMAIL_PASSWORD_HELP,
   ALERT_EMAIL_PASSWORD_LABEL,
   ALERT_EMAIL_PROVIDER_LABEL,
   ALERT_EMAIL_PROVIDER_LOAD_ERROR,
@@ -38,8 +37,8 @@ import {
   ALERT_EMAIL_USERNAME_LABEL,
   getAlertEmailAdvancedToggleLabel,
   getAlertEmailFromIssue,
+  getAlertEmailPasswordHint,
   getAlertEmailPasswordIssue,
-  getAlertEmailPasswordPlaceholder,
   getAlertEmailPortIssue,
   getAlertEmailProviderOptionLabel,
   getAlertEmailRecipientsIssue,
@@ -159,10 +158,11 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
     brandName: `${fieldIdPrefix}-brand-name`,
     footerNote: `${fieldIdPrefix}-footer-note`,
   };
-  const passwordDescribedBy = () =>
-    [fieldIds.passwordHelp, passwordIssue() ? fieldIds.passwordIssue : null]
-      .filter(Boolean)
-      .join(' ');
+  const passwordHint = () => getAlertEmailPasswordHint(props.config);
+  const passwordDescribedBy = () => {
+    if (passwordIssue()) return fieldIds.passwordIssue;
+    return passwordHint() ? fieldIds.passwordHelp : undefined;
+  };
 
   return (
     <div class="space-y-4 text-sm min-w-0">
@@ -398,7 +398,6 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             aria-invalid={Boolean(passwordIssue())}
             aria-describedby={passwordDescribedBy()}
             onInput={(e) => props.onChange({ ...props.config, password: e.currentTarget.value })}
-            placeholder={getAlertEmailPasswordPlaceholder(props.config.hasPassword)}
             class={EMAIL_CONTROL_CLASS}
             autocomplete="new-password"
           />
@@ -407,9 +406,11 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
               <EmailFieldIssue id={fieldIds.passwordIssue} class="mt-1.5" message={message()} />
             )}
           </Show>
-          <p id={fieldIds.passwordHelp} class={formHelpText + ' mt-1'}>
-            {ALERT_EMAIL_PASSWORD_HELP}
-          </p>
+          <Show when={passwordHint()}>
+            <p id={fieldIds.passwordHelp} class={formHelpText + ' mt-1'}>
+              {passwordHint()}
+            </p>
+          </Show>
         </div>
       </div>
 

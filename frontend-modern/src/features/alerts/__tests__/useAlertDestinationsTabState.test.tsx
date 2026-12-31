@@ -688,8 +688,7 @@ describe('useAlertDestinationsTabState', () => {
     expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
     expect(result.appriseTestResult()).toMatchObject({
       status: 'error',
-      message:
-        'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
+      message: 'Apprise server changed. Enter the API key again.',
     });
 
     setAppriseConfig({
@@ -790,8 +789,7 @@ describe('useAlertDestinationsTabState', () => {
     expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
     expect(result.emailTestResult()).toMatchObject({
       status: 'error',
-      message:
-        'Changing the SMTP server, port, or turning off encryption requires entering the password again.',
+      message: 'SMTP server changed. Enter the password again.',
     });
     expect(showErrorWithDetail).not.toHaveBeenCalled();
 

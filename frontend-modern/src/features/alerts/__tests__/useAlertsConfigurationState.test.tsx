@@ -153,8 +153,7 @@ describe('getDestinationSaveValidationIssue', () => {
         }),
       }),
     ).toEqual({
-      message:
-        'Changing the SMTP server, port, or turning off encryption requires entering the password again.',
+      message: 'SMTP server changed. Enter the password again.',
       locationLabel: 'Notifications → Email',
       path: '/alerts/notifications#email-notifications',
     });
@@ -223,8 +222,7 @@ describe('getDestinationSaveValidationIssue', () => {
         }),
       }),
     ).toEqual({
-      message:
-        'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
+      message: 'Apprise server changed. Enter the API key again.',
       locationLabel: 'Notifications → Apprise',
       path: '/alerts/notifications#apprise-notifications',
     });

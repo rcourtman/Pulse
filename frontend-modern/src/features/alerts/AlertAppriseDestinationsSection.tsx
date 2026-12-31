@@ -18,12 +18,9 @@ import { getAlertNumericClampNotice } from '@/utils/alertConfigPresentation';
 import {
   ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_HELP,
   ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_LABEL,
-  ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_PLACEHOLDER,
-  ALERT_DESTINATIONS_APPRISE_API_KEY_HELP,
+  ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_DEFAULT,
   ALERT_DESTINATIONS_APPRISE_API_KEY_LABEL,
   ALERT_DESTINATIONS_APPRISE_API_KEY_PLACEHOLDER,
-  ALERT_DESTINATIONS_APPRISE_API_KEY_SAVED_HELP,
-  ALERT_DESTINATIONS_APPRISE_API_KEY_SAVED_PLACEHOLDER,
   ALERT_DESTINATIONS_APPRISE_CLI_RUNTIME_HELP,
   ALERT_DESTINATIONS_APPRISE_CONFIG_KEY_HELP,
   ALERT_DESTINATIONS_APPRISE_CONFIG_KEY_LABEL,
@@ -47,6 +44,7 @@ import {
   APPRISE_TIMEOUT_MIN_SECONDS,
   clampAppriseTimeoutSeconds,
   getAlertDestinationsAppriseApiKeyHeaderIssue,
+  getAlertDestinationsAppriseApiKeyHint,
   getAlertDestinationsAppriseApiKeyIssue,
   getAlertDestinationsAppriseBlockingIssue,
   getAlertDestinationsAppriseConfigKeyIssue,
@@ -115,6 +113,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
   const testFocus = createDestinationTestFocus(() => props.testing);
   let settingsRegion: HTMLDivElement | undefined;
   let timeoutInputRef: HTMLInputElement | undefined;
+  let tlsField: HTMLDivElement | undefined;
   let applyingLocalTimeout = false;
 
   const commit = (partial: Partial<UIAppriseConfig>) => {
@@ -166,10 +165,15 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
       ? getAlertDestinationsAppriseConfigKeyIssue(props.config.configKey)
       : null;
   const apiKeyIssue = () => getAlertDestinationsAppriseApiKeyIssue(props.config);
+  const apiKeyHint = () => getAlertDestinationsAppriseApiKeyHint(props.config);
   const apiKeyHeaderIssue = () =>
     props.config.mode === 'http'
       ? getAlertDestinationsAppriseApiKeyHeaderIssue(props.config.apiKeyHeader)
       : null;
+  const showApiKeyHeaderHelp = () =>
+    !apiKeyHeaderIssue() &&
+    props.config.apiKeyHeader.trim().toUpperCase() !==
+      ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_DEFAULT;
   const targetsInvalid = () =>
     props.config.enabled &&
     props.config.mode === 'cli' &&
@@ -415,13 +419,13 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                   disabled={!canWrite()}
                   aria-invalid={apiKeyIssue() ? 'true' : undefined}
                   aria-describedby={describedBy(
-                    fieldId('api-key-help'),
+                    apiKeyHint() && fieldId('api-key-help'),
                     apiKeyIssue() && fieldId('api-key-issue'),
                   )}
                   class={formControl}
                   placeholder={
-                    props.config.hasApiKey
-                      ? ALERT_DESTINATIONS_APPRISE_API_KEY_SAVED_PLACEHOLDER
+                    props.config.hasApiKey || apiKeyIssue()
+                      ? undefined
                       : ALERT_DESTINATIONS_APPRISE_API_KEY_PLACEHOLDER
                   }
                   autocomplete="new-password"
@@ -436,11 +440,11 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                     />
                   )}
                 </Show>
-                <p id={fieldId('api-key-help')} class={formHelpText}>
-                  {props.config.hasApiKey
-                    ? ALERT_DESTINATIONS_APPRISE_API_KEY_SAVED_HELP
-                    : ALERT_DESTINATIONS_APPRISE_API_KEY_HELP}
-                </p>
+                <Show when={apiKeyHint()}>
+                  <p id={fieldId('api-key-help')} class={formHelpText}>
+                    {apiKeyHint()}
+                  </p>
+                </Show>
               </div>
               <div class={formField}>
                 <label for={fieldId('api-key-header')} class={FIELD_LABEL_CLASS}>
@@ -453,11 +457,10 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                   disabled={!canWrite()}
                   aria-invalid={apiKeyHeaderIssue() ? 'true' : undefined}
                   aria-describedby={describedBy(
-                    fieldId('api-key-header-help'),
+                    showApiKeyHeaderHelp() && fieldId('api-key-header-help'),
                     apiKeyHeaderIssue() && fieldId('api-key-header-issue'),
                   )}
                   class={formControl}
-                  placeholder={ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_PLACEHOLDER}
                   onInput={(event) => commit({ apiKeyHeader: event.currentTarget.value })}
                 />
                 <Show when={apiKeyHeaderIssue()}>
@@ -469,34 +472,48 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                     />
                   )}
                 </Show>
-                <p id={fieldId('api-key-header-help')} class={formHelpText}>
-                  {ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_HELP}
-                </p>
-              </div>
-              <div class={`${formField} sm:col-span-2`}>
-                <span class={FIELD_LABEL_CLASS}>{ALERT_DESTINATIONS_APPRISE_TLS_LABEL}</span>
-                <Show when={props.config.skipTlsVerify}>
-                  <TlsVerificationWarningBanner
-                    class="mb-3"
-                    subject="this Apprise API endpoint"
-                    remediation="Install a trusted certificate on the Apprise server before using this in production."
-                  />
+                <Show when={showApiKeyHeaderHelp()}>
+                  <p id={fieldId('api-key-header-help')} class={formHelpText}>
+                    {ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_HELP}
+                  </p>
                 </Show>
+              </div>
+              <div ref={tlsField} class={`${formField} scroll-my-2 sm:col-span-2`}>
+                <span class={FIELD_LABEL_CLASS}>{ALERT_DESTINATIONS_APPRISE_TLS_LABEL}</span>
                 <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 sm:min-h-0">
                   <input
                     id={fieldId('skip-tls-verify')}
                     type="checkbox"
                     class="h-4 w-4 rounded-sm border border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-surface"
                     checked={props.config.skipTlsVerify}
+                    aria-describedby={fieldId('tls-help')}
                     disabled={!canWrite()}
-                    onChange={(event) => commit({ skipTlsVerify: event.currentTarget.checked })}
+                    onChange={(event) => {
+                      const skipTlsVerify = event.currentTarget.checked;
+                      commit({ skipTlsVerify });
+                      // The save bar reserves scroll padding once the change is applied.
+                      if (skipTlsVerify) {
+                        queueMicrotask(() => tlsField?.scrollIntoView?.({ block: 'nearest' }));
+                      }
+                    }}
                   />
                   <span class="text-sm text-muted">
                     {ALERT_DESTINATIONS_APPRISE_TLS_CHECKBOX_LABEL}
                   </span>
                 </label>
-                <Show when={!props.config.skipTlsVerify}>
-                  <p class={formHelpText}>{ALERT_DESTINATIONS_APPRISE_TLS_HELP}</p>
+                <Show
+                  when={props.config.skipTlsVerify}
+                  fallback={
+                    <p id={fieldId('tls-help')} class={formHelpText}>
+                      {ALERT_DESTINATIONS_APPRISE_TLS_HELP}
+                    </p>
+                  }
+                >
+                  <TlsVerificationWarningBanner
+                    id={fieldId('tls-help')}
+                    subject="this Apprise API endpoint"
+                    remediation="Install a trusted certificate on the Apprise server before using this in production."
+                  />
                 </Show>
               </div>
             </div>

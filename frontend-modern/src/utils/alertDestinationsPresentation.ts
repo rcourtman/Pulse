@@ -49,14 +49,9 @@ export const ALERT_DESTINATIONS_APPRISE_CONFIG_KEY_PLACEHOLDER = 'default';
 export const ALERT_DESTINATIONS_APPRISE_CONFIG_KEY_HELP = 'Sends to /notify/<key>.';
 export const ALERT_DESTINATIONS_APPRISE_API_KEY_LABEL = 'API key';
 export const ALERT_DESTINATIONS_APPRISE_API_KEY_PLACEHOLDER = 'Optional API key';
-export const ALERT_DESTINATIONS_APPRISE_API_KEY_SAVED_PLACEHOLDER =
-  'Saved. Leave blank to keep the current key';
-export const ALERT_DESTINATIONS_APPRISE_API_KEY_HELP = 'Enter a key if your server requires one.';
-export const ALERT_DESTINATIONS_APPRISE_API_KEY_SAVED_HELP =
-  'Saved. Changing the server URL or allowing self-signed certificates requires entering the API key again.';
 export const ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_LABEL = 'API key header';
-export const ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_PLACEHOLDER = 'X-API-KEY';
-export const ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_HELP = 'Defaults to X-API-KEY.';
+export const ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_DEFAULT = 'X-API-KEY';
+export const ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_HELP = `Defaults to ${ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_DEFAULT}.`;
 export const ALERT_DESTINATIONS_APPRISE_TLS_LABEL = 'TLS verification';
 export const ALERT_DESTINATIONS_APPRISE_TLS_CHECKBOX_LABEL = 'Allow self-signed certificates';
 export const ALERT_DESTINATIONS_APPRISE_TLS_HELP =
@@ -75,7 +70,7 @@ export const ALERT_DESTINATIONS_APPRISE_MISSING_SERVER_URL_ERROR =
 export const ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR =
   'Apprise server URL must start with http:// or https://.';
 export const ALERT_DESTINATIONS_APPRISE_API_KEY_REENTRY_ERROR =
-  'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.';
+  'Apprise server changed. Enter the API key again.';
 const ALERT_DESTINATIONS_APPRISE_ONLY_DASH_TARGETS_ERROR =
   'Targets starting with "-" are discarded by Pulse for CLI security. Add a valid Apprise URL, or saving will disable Apprise.';
 const ALERT_DESTINATIONS_APPRISE_SOME_DASH_TARGETS_WARNING =
@@ -444,7 +439,7 @@ export function getAlertDestinationsAppriseApiKeyHeaderIssue(rawHeader: string):
   return null;
 }
 
-export function getAlertDestinationsAppriseApiKeyIssue(config: {
+interface AppriseApiKeyState {
   enabled?: boolean;
   mode: 'cli' | 'http';
   serverUrl: string;
@@ -453,22 +448,35 @@ export function getAlertDestinationsAppriseApiKeyIssue(config: {
   skipTlsVerify: boolean;
   savedServerUrl?: string;
   savedSkipTlsVerify?: boolean;
-}): string | null {
+}
+
+export function getAlertDestinationsAppriseApiKeyIssue(config: AppriseApiKeyState): string | null {
   if (config.mode !== 'http') return null;
   if (hasAppriseControlChar(config.apiKey)) {
     return 'Apprise API key cannot contain control characters or line breaks.';
   }
-  if (config.enabled === false || !config.hasApiKey || config.apiKey.trim() !== '') return null;
-  if (config.savedServerUrl === undefined) return null;
+  return config.enabled === false ? null : savedAppriseApiKeyIssue(config);
+}
 
-  const trimmedServerUrl = config.serverUrl.trim();
-  if (!trimmedServerUrl || getAlertDestinationsAppriseServerUrlIssue(trimmedServerUrl)) {
+export function getAlertDestinationsAppriseApiKeyHint(config: AppriseApiKeyState): string | null {
+  if (config.mode !== 'http' || !config.hasApiKey || config.apiKey) return null;
+  if (!isValidAppriseServerUrl(config.serverUrl) || savedAppriseApiKeyIssue(config)) return null;
+  return 'Leave blank to keep the saved API key.';
+}
+
+function savedAppriseApiKeyIssue(config: AppriseApiKeyState): string | null {
+  if (!config.hasApiKey || config.apiKey.trim() !== '' || config.savedServerUrl === undefined) {
     return null;
   }
+  const trimmedServerUrl = config.serverUrl.trim();
+  if (!isValidAppriseServerUrl(trimmedServerUrl)) return null;
 
-  const tlsRelaxed = config.skipTlsVerify && config.savedSkipTlsVerify === false;
-  const originChanged = !appriseServerUrlKeepsOrigin(config.savedServerUrl, trimmedServerUrl);
-  return tlsRelaxed || originChanged ? ALERT_DESTINATIONS_APPRISE_API_KEY_REENTRY_ERROR : null;
+  if (!appriseServerUrlKeepsOrigin(config.savedServerUrl, trimmedServerUrl)) {
+    return ALERT_DESTINATIONS_APPRISE_API_KEY_REENTRY_ERROR;
+  }
+  return config.skipTlsVerify && config.savedSkipTlsVerify === false
+    ? 'Turn off “Allow self-signed certificates” to keep the saved API key.'
+    : null;
 }
 
 export const isValidAppriseServerUrl = (serverUrl: string) =>
