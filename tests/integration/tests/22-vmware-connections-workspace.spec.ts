@@ -22,7 +22,7 @@ const test = base.extend<{}, WorkerFixtures>({
         "..",
         "tmp",
         "playwright-auth",
-        `vmware-connections-workspace-${workerInfo.project.name}.json`,
+        `vmware-connections-workspace-${workerInfo.project.name}-${workerInfo.parallelIndex}.json`,
       );
       fs.mkdirSync(path.dirname(storageStatePath), { recursive: true });
       await createAuthenticatedStorageState(browser, storageStatePath);

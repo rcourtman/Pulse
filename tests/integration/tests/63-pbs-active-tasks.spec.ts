@@ -71,7 +71,7 @@ const test = base.extend<{}, WorkerFixtures>({
         '..',
         'tmp',
         'playwright-auth',
-        `pbs-active-tasks-${workerInfo.project.name}.json`,
+        `pbs-active-tasks-${workerInfo.project.name}-${workerInfo.parallelIndex}.json`,
       );
       fs.mkdirSync(path.dirname(storageStatePath), { recursive: true });
       await createAuthenticatedStorageState(browser, storageStatePath);
