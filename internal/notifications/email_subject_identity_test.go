@@ -176,7 +176,7 @@ func TestEmailSubjectIdentityLiteralEncodedWord(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, attachments := range [][]EmailAttachment{nil, {{Filename: "report.txt", Data: []byte("safe")}}} {
-		raw, err := buildMultipartEmailMessageWithAttachments(addresses, subject, html, text, attachments, "", a.StartTime)
+		raw, err := buildMultipartEmailMessageWithAttachments(addresses, subject, html, text, attachments, emailMessageIdentity{}, a.StartTime)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -208,7 +208,7 @@ func TestEmailSubjectIdentityMIME(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			raw, err := buildMultipartEmailMessageWithAttachments(addresses, subject, html, text, attachments, alertListThreadID([]*alerts.Alert{a}), a.StartTime)
+			raw, err := buildMultipartEmailMessageWithAttachments(addresses, subject, html, text, attachments, emailMessageIdentity{threadID: alertListThreadID([]*alerts.Alert{a})}, a.StartTime)
 			if err != nil {
 				t.Fatal(err)
 			}

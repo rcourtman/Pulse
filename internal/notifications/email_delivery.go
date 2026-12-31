@@ -169,8 +169,8 @@ func (n *NotificationManager) sendHTMLEmailForJob(job notificationDeliveryJob, s
 	// A firing can also have a restricted envelope if the server hung
 	// up after refusing an address on an earlier attempt.
 	manager.recoveryRecipients = job.emailRecipients
-	manager.queued = job.QueueID != ""
-	if manager.queued || job.manualTest {
+	manager.queuedMessageKey = job.queuedMessageKey()
+	if manager.queued() || job.manualTest {
 		manager.config.MaxRetries = 0
 	}
 
@@ -196,7 +196,7 @@ func (n *NotificationManager) sendHTMLEmailForJob(job notificationDeliveryJob, s
 			Err(err).
 			Str("smtp", fmt.Sprintf("%s:%d", config.SMTPHost, config.SMTPPort)).
 			Msg("failed to send email notification")
-		if manager.queued {
+		if manager.queued() {
 			return err
 		}
 		return fmt.Errorf("failed to send email: %w", err)

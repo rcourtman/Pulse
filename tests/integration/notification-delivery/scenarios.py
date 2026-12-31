@@ -218,6 +218,21 @@ def confirmed(p, marker, phase="alert"):
     return all(items[key] == 1 for items in occurrences(p, phase).values())
 
 
+def check_email_retry(records, marker, peer, *, recovery=False):
+    # Use all SMTP submissions here, including a copy the server discarded.
+    # The separate arrival check still counts every physical acceptance.
+    def ids(name):
+        return [r["messageId"] for r in records if r["channel"] == "email" and name in r["text"]]
+
+    original = ids(marker)
+    require(len(original) == (3 if recovery else 2), f"unexpected SMTP attempts for {marker}")
+    require(original[0] and original[0] == original[1], "email retry changed Message-ID")
+    if recovery:
+        require(original[2] and original[2] != original[0], "recovery reused firing Message-ID")
+    other = ids(peer)
+    require(len(other) == 1 and other[0] and other[0] not in original, "independent email reused Message-ID")
+
+
 def restart(p, hard, accepted=False):
     p.destinations()
     interrupted = ALL
@@ -249,6 +264,8 @@ def restart(p, hard, accepted=False):
     p.browser("restarted")
     exact(p, "next-target")
     require(confirmed(p, "restart-target", "resolved"), "missing recovery after restart")
+    if hard:
+        check_email_retry(p.lab.records, "restart-target", "next-target", recovery=True)
     exact(p, "restart-target", 2)
 
 
@@ -349,6 +366,8 @@ def uncertain(p, mode="lost-ack"):
     p.browser("uncertain")
     exact(p, "still-works")
     require(confirmed(p, "reply-lost"), "missing recorded send after a lost reply")
+    if mode != "incomplete":
+        check_email_retry(p.lab.records, "reply-lost", "still-works")
     exact(p, "reply-lost")
 
 

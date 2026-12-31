@@ -14555,8 +14555,12 @@ shared SMTP client's valid-FQDN `EHLO` greeting (never `net/smtp`'s default
 That transport stops on authentication,
 configuration, or rejection failures and preserves temporary-failure retries.
 Its returned failure retains the structured cause and actual attempt count.
-Queued alert email has its own retry schedule. Each entry in delivery
-activity represents one queue attempt with at most one SMTP transaction.
+Queued alert email has its own retry schedule. Retransmitting the same
+queued message keeps the Message-ID across attempts and restarts. A new
+reminder, a recovery or a change in group membership gets a different ID.
+The ID cannot establish whether the server accepted the first copy.
+Each entry in delivery activity represents one queue attempt with at most
+one SMTP transaction.
 Use the entry's `attempts` field for its position in the retry sequence.
 The diagnostic reports the mail server response or transport failure.
 It omits the per-connection attempt count.

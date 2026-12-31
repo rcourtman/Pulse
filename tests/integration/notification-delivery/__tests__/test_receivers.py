@@ -18,12 +18,27 @@ from apprise_receiver import parse_args
 from checks import channel, check_batch_visibility, check_delivery_records
 from pulse import Pulse, require_loopback
 from receivers import SMTP, URLS, WebServer, checked_text
-from scenarios import check_maintenance_recovery, check_warning_cycles
+from scenarios import check_email_retry, check_maintenance_recovery, check_warning_cycles
 
 JSON = {"Content-Type": "application/json"}
 
 
 class ReceiverChecks(unittest.TestCase):
+    def test_email_retry_keeps_identity_but_recovery_and_new_alert_do_not(self):
+        rows = [
+            {"channel": "email", "text": "db", "messageId": "original", "accepted": False},
+            {"channel": "email", "text": "peer", "messageId": "other", "accepted": True},
+            {"channel": "email", "text": "db", "messageId": "original", "accepted": True},
+            {"channel": "email", "text": "db", "messageId": "recovery", "accepted": True},
+        ]
+        check_email_retry(rows, "db", "peer", recovery=True)
+        check_email_retry(rows[:3], "db", "peer")
+        for index, wrong in [(2, "changed"), (1, "original"), (3, "original")]:
+            with self.subTest(index=index), self.assertRaises(AssertionError):
+                broken = [dict(r) for r in rows]
+                broken[index]["messageId"] = wrong
+                check_email_retry(broken, "db", "peer", recovery=True)
+
     def test_apprise_command_accepts_only_its_local_target(self):
         target = "json://127.0.0.1:45123/notify"
         self.assertEqual(parse_args(["-t", "Ω", target]), ("Ω", 45123))
