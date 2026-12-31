@@ -378,6 +378,9 @@ func (m *Manager) evaluateCapacityForecast(input *UnifiedResourceInput, threshol
 	if len(input.StorageAliases) > 0 {
 		metadata[storagePolicyAliasesKey] = append([]string(nil), input.StorageAliases...)
 	}
+	if len(input.Tags) > 0 {
+		metadata["tags"] = append([]string(nil), input.Tags...)
+	}
 	if platformType := unifiedAlertPlatformType(input.Type); platformType != "" {
 		metadata[alertPlatformTypeKey] = platformType
 	}

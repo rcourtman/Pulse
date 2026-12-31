@@ -988,10 +988,7 @@ func (m *Manager) HandleHostTelemetryExpired(host models.Host) {
 		return
 	}
 	if disableAllAgents || thresholds.Disabled {
-		m.clearHostRAIDAlerts(host.ID)
-		m.clearHostUnraidAlerts(host.ID)
-		m.clearHostCustomSensorAlerts(host.ID)
-		m.clearHostNativeSensorAlerts(host.ID)
+		m.clearHostEvaluationAlerts(host.ID)
 		return
 	}
 	m.closeHostAlerts(host.ID, &AlertResolution{Reason: AlertResolutionAgentSilent}, isHostStorageOperationAlert)
@@ -1942,8 +1939,6 @@ func (m *Manager) clearHostRAIDAlerts(hostID string) {
 		return
 	}
 
-	resourcePrefix := hostResourceID(hostID) + "/raid:"
-
 	var clears alertClearDiagnostics
 	m.mu.Lock()
 	defer func() {
@@ -1953,10 +1948,7 @@ func (m *Manager) clearHostRAIDAlerts(hostID string) {
 	m.resetHostRAIDAbsencesNoLock(hostID)
 
 	for storageKey, alert := range m.activeAlerts {
-		if alert == nil || alert.Type != "raid" {
-			continue
-		}
-		if strings.HasPrefix(alert.ResourceID, resourcePrefix) || strings.HasPrefix(alert.CanonicalSpecID, resourcePrefix) {
+		if hostRAIDAlertArrayKey(alert, hostID) != "" {
 			clears.resolveNoLock(m, storageKey)
 		}
 	}
