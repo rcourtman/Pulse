@@ -801,10 +801,10 @@ func completedEmailError(err error) error {
 func (e *EnhancedEmailManager) sendEmailWithOptions(subject, htmlBody, textBody string, attachments []EmailAttachment, threadID string) error {
 	// Reject invalid envelope/server config before spending a rate-limit slot.
 	if _, err := e.resolveEmailAddresses(); err != nil {
-		return emailAttemptError(1, err)
+		return e.attemptError(1, err)
 	}
 	if _, err := e.smtpServerAddress(); err != nil {
-		return emailAttemptError(1, err)
+		return e.attemptError(1, err)
 	}
 
 	var lastErr error
@@ -859,14 +859,19 @@ func (e *EnhancedEmailManager) sendEmailWithOptions(subject, htmlBody, textBody 
 
 		var unconfirmed *EmailAcceptanceUnconfirmedError
 		if errors.As(err, &unconfirmed) || !ClassifyNotificationFailureError(err).Retryable() {
-			return emailAttemptError(attempt+1, err)
+			return e.attemptError(attempt+1, err)
 		}
 	}
 
-	return emailAttemptError(e.config.MaxRetries+1, lastErr)
+	return e.attemptError(e.config.MaxRetries+1, lastErr)
 }
 
-func emailAttemptError(attempts int, err error) error {
+// Direct callers need the local retry count. A single queued transaction
+// has no way to tell whether this is the first attempt or the eighth.
+func (e *EnhancedEmailManager) attemptError(attempts int, err error) error {
+	if e.queued {
+		return err
+	}
 	if attempts == 1 {
 		return fmt.Errorf("email failed after 1 attempt: %w", err)
 	}
@@ -1151,7 +1156,7 @@ func (e *EnhancedEmailManager) sendSMTPTransaction(conn net.Conn, startTLS bool,
 
 	err = w.Close()
 	if err != nil {
-		return fmt.Errorf("message close failed: %w", completedEmailError(err))
+		return completedEmailError(err)
 	}
 
 	accepted = true

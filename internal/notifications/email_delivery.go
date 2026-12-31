@@ -196,6 +196,9 @@ func (n *NotificationManager) sendHTMLEmailForJob(job notificationDeliveryJob, s
 			Err(err).
 			Str("smtp", fmt.Sprintf("%s:%d", config.SMTPHost, config.SMTPPort)).
 			Msg("failed to send email notification")
+		if manager.queued {
+			return err
+		}
 		return fmt.Errorf("failed to send email: %w", err)
 	}
 

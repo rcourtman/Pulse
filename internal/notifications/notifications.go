@@ -1401,10 +1401,9 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 		err = notificationSettlementError(n.recordSuccessfulDelivery(deliveredJob, at))
 	}
 
-	if err != nil {
-		return fmt.Errorf("process queued %s notification %q (%s): %w", baseType, notif.ID, event, err)
-	}
-	return nil
+	// The queue logs the ID, type and attempt separately. Keep the
+	// provider error intact for the audit and the next retry.
+	return err
 }
 
 func (n *NotificationManager) isQueuedWebhookStillEnabled(queuedWebhook WebhookConfig) bool {

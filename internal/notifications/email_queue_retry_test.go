@@ -47,7 +47,7 @@ func TestQueuedSMTPAttemptsMatchDeliveryLog(t *testing.T) {
 		require.Equal(t, kind, refused.Type)
 		require.Equal(t, refused.NotificationID, sent.NotificationID)
 		require.Equal(t, DeliveryOutcomeRetry, refused.Outcome)
-		require.Contains(t, refused.ErrorMessage, "email failed after 1 attempt:")
+		require.Equal(t, "mail server declined the message (SMTP 451)", refused.ErrorMessage)
 		require.Equal(t, string(NotificationFailureServerError), refused.FailureClass)
 		require.Equal(t, 1, refused.Attempts)
 		require.Equal(t, DeliveryOutcomeSent, sent.Outcome)
