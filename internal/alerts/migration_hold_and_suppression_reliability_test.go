@@ -77,8 +77,10 @@ func TestMigratedGuestAlertForgetsOldNodeReducerIncidentOnReturn(t *testing.T) {
 		t.Fatalf("expected old node1 reducer incident to be forgotten after migration")
 	}
 
-	// Recover on node2.
+	// Recover on node2 across the 60s CPU stability window.
 	now = now.Add(10 * time.Second)
+	m.CheckGuest(vmOnNode("node2", 0.20), "pve1")
+	now = now.Add(61 * time.Second)
 	m.CheckGuest(vmOnNode("node2", 0.20), "pve1")
 	if _, exists := testActiveAlertSnapshot(m, node2State); exists {
 		t.Fatalf("expected CPU alert on node2 to recover")
