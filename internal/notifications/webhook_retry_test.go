@@ -541,3 +541,40 @@ func TestWebhookHTTPRetryPolicyMatchesQueueClassification(t *testing.T) {
 		})
 	}
 }
+
+// The service has already confirmed a post. Closing short of Content-Length
+// must not turn this into a second post or a failed history entry.
+func TestWebhookRetryKeepsCompleteServiceReceipt(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		service string
+		body    string
+	}{
+		{"pushover", `{"status":1,"request":"request-id"}`},
+		{"telegram", `{"ok":true,"result":{"message_id":1,"text":"Webhook message delivery failed with error"}}`},
+		{"ntfy", `{"event":"message","id":"message-id","topic":"ops"}`},
+		{"gotify", `{"id":78,"message":"down"}`},
+		{"slack", "ok\n"},
+	} {
+		t.Run(tc.service, func(t *testing.T) {
+			var requests atomic.Int32
+			server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				w.Header().Set("Content-Length", fmt.Sprint(len(tc.body)+8))
+				fmt.Fprint(w, tc.body)
+			}))
+			defer server.Close()
+			nm := createTestNotificationManager(t)
+			nm.webhookClient = nm.createSecureWebhookClient(WebhookTimeout)
+			defer nm.webhookClient.CloseIdleConnections()
+			err := nm.sendWebhookWithRetry(EnhancedWebhookConfig{
+				WebhookConfig: WebhookConfig{URL: server.URL}, Service: tc.service, RetryCount: 1,
+			}, []byte(`{}`), "synthetic:alert")
+			history := nm.GetWebhookHistory()
+			if err != nil || requests.Load() != 1 || len(history) != 1 || !history[0].Success ||
+				history[0].StatusCode != http.StatusOK || history[0].RetryAttempts != 0 {
+				t.Fatalf("expected one confirmed send, got %d requests, history %+v, err %v", requests.Load(), history, err)
+			}
+		})
+	}
+}

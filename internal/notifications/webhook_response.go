@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	strictjson "sigs.k8s.io/json"
 )
 
 // maxNotificationRetryAfter bounds destination-supplied Retry-After and
@@ -68,6 +70,53 @@ var teamsConnectorFailure = []byte("Webhook message delivery failed with error")
 
 const webhookVerdictBytes = 4 << 10
 
+// A receiver can send the entire application receipt but close before the
+// advertised HTTP length. A 200 alone or an echoed request is not a receipt.
+func webhookReceiptService(service string) bool {
+	switch service {
+	case "pushover", "telegram", "ntfy", "gotify", "slack":
+		return true
+	}
+	return false
+}
+
+func confirmsWebhookSend(service string, body []byte) bool {
+	if service == "slack" {
+		return bytes.Equal(bytes.TrimSpace(body), []byte("ok"))
+	}
+	var reply struct {
+		Status int  `json:"status"`
+		OK     bool `json:"ok"`
+		Result struct {
+			MessageID int64 `json:"message_id"`
+		} `json:"result"`
+		Event     string          `json:"event"`
+		ID        json.RawMessage `json:"id"`
+		Error     json.RawMessage `json:"error"`
+		Errors    json.RawMessage `json:"errors"`
+		ErrorCode json.RawMessage `json:"error_code"`
+	}
+	// Permit service-specific metadata but never choose between two
+	// conflicting copies of a field. No part of the reply leaves this call.
+	problems, err := strictjson.UnmarshalStrict(body, &reply, strictjson.DisallowDuplicateFields)
+	if err != nil || len(problems) != 0 || reply.Error != nil || reply.Errors != nil || reply.ErrorCode != nil {
+		return false
+	}
+	switch service {
+	case "pushover":
+		return reply.Status == 1
+	case "telegram":
+		return reply.OK && reply.Result.MessageID > 0
+	case "ntfy":
+		var id string
+		return reply.Event == "message" && json.Unmarshal(reply.ID, &id) == nil && strings.TrimSpace(id) != ""
+	case "gotify":
+		var id int64
+		return json.Unmarshal(reply.ID, &id) == nil && id > 0
+	}
+	return false
+}
+
 // Receivers can echo credentials, alert content or arbitrary provider text.
 // Keep only bounded byte counts and structured delivery facts, not a copy of
 // the body that another caller could put in logs, history or a Test response.
@@ -80,7 +129,9 @@ func readWebhookResponse(resp *http.Response, service string) (*webhookHTTPResul
 	var start bytes.Buffer
 	teamsSuccess := (service == "teams" || service == "teams-adaptive") && resp.StatusCode >= 200 && resp.StatusCode < 300
 	telegramLimit := service == "telegram" && resp.StatusCode == http.StatusTooManyRequests
-	if teamsSuccess || telegramLimit {
+	canConfirm := resp.StatusCode == http.StatusOK && resp.ContentLength > 0 &&
+		!resp.Uncompressed && resp.Header.Get("Content-Encoding") == "" && webhookReceiptService(service)
+	if teamsSuccess || telegramLimit || canConfirm {
 		result.responseBytes, err = io.CopyN(&start, body, webhookVerdictBytes)
 	}
 	if errors.Is(err, io.EOF) {
@@ -92,6 +143,10 @@ func readWebhookResponse(resp *http.Response, service string) (*webhookHTTPResul
 	}
 	result.responseLimitReached = result.responseBytes == WebhookMaxResponseSize
 	result.responseIncomplete = err != nil
+	if canConfirm && errors.Is(err, io.ErrUnexpectedEOF) && result.responseBytes < resp.ContentLength &&
+		result.responseBytes == int64(start.Len()) && confirmsWebhookSend(service, start.Bytes()) {
+		return result, nil
+	}
 	retryAfter, _ := parseNotificationRetryAfter(result.headers, resp.StatusCode, time.Now())
 	// The Bot API can give the flood-control wait in seconds instead of a
 	// header. Only trust complete, bounded JSON and never shorten a header wait.
@@ -121,7 +176,7 @@ func readWebhookResponse(resp *http.Response, service string) (*webhookHTTPResul
 		return result, FailfWithClassAndHTTPStatus(ClassFromHTTPStatus(resp.StatusCode), resp.StatusCode, retryAfter,
 			"webhook returned HTTP %d: %s (response body withheld)", resp.StatusCode, http.StatusText(resp.StatusCode))
 	}
-	if bytes.Contains(start.Bytes(), teamsConnectorFailure) {
+	if teamsSuccess && bytes.Contains(start.Bytes(), teamsConnectorFailure) {
 		return result, FailfWithClass(NotificationFailureServerError, "Microsoft Teams reported that it did not post the message (response body withheld)")
 	}
 	return result, nil

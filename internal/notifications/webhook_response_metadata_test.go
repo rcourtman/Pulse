@@ -50,3 +50,89 @@ func TestWebhookResponseMetadataIncompleteSummary(t *testing.T) {
 		}
 	}
 }
+
+func TestWebhookShortResponseNeedsACompleteServiceReceipt(t *testing.T) {
+	t.Parallel()
+	receipt := `{"status":1}`
+	for _, tc := range []struct {
+		name, service, body string
+	}{
+		{"partial", "pushover", "{"},
+		{"unfinished", "telegram", `{"ok":true,"result":{"message_id":42}`},
+		{"no message", "telegram", `{"ok":true,"result":{}}`},
+		{"not posted", "telegram", `{"ok":false,"result":{"message_id":7}}`},
+		{"duplicate", "telegram", `{"ok":false,"\u006fk":true,"result":{"message_id":1}}`},
+		{"conflict", "telegram", `{"ok":true,"result":{"message_id":7},"error_code":400}`},
+		{"errors", "pushover", `{"status":1,"errors":["failed"]}`},
+		{"rejected", "pushover", `{"status":0}`},
+		{"second object", "pushover", receipt + receipt},
+		{"oversized prefix", "pushover", receipt + strings.Repeat(" ", webhookVerdictBytes)},
+		{"different service", "gotify", receipt},
+		{"missing ID", "gotify", `{"id":0}`},
+		{"error", "gotify", `{"id":1,"error":"failed"}`},
+		{"not a message", "ntfy", `{"event":"keepalive","id":"test"}`},
+		{"empty ID", "ntfy", `{"event":"message","id":" "}`},
+		{"echo", "slack", `{"text":"ok"}`},
+		{"prefix", "slack", "ok but failed"},
+		{"no body", "discord", ""},
+		{"no contract", "generic", "ok"},
+		{"other API", "apprise", `{"success":true}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := &trackedWebhookResponse{reader: strings.NewReader(tc.body), cause: io.ErrUnexpectedEOF}
+			result, err := readWebhookResponse(&http.Response{
+				StatusCode: http.StatusOK, ContentLength: int64(len(tc.body) + 8), Body: body,
+			}, tc.service)
+			if !errors.Is(err, io.ErrUnexpectedEOF) || !result.responseIncomplete ||
+				result.responseBytes != int64(len(tc.body)) || !isRetryableWebhookError(err) {
+				t.Fatalf("lost incomplete response: %+v, %v", result, err)
+			}
+		})
+	}
+}
+
+func TestWebhookReceiptKeepsStatusAndReadMetadata(t *testing.T) {
+	t.Parallel()
+	private := fmt.Sprintf(`{"status":1,"request":%q}`, webhookResponsePrivateText)
+	n := int64(len(private))
+	for _, tc := range []struct {
+		name                string
+		status              int
+		length              int64
+		cause               error
+		compressed, success bool
+	}{
+		{"confirmed", 200, n + 8, io.ErrUnexpectedEOF, false, true},
+		{"timeout", 200, n + 8, errors.New("timeout"), false, false},
+		{"unknown length", 200, -1, io.ErrUnexpectedEOF, false, false},
+		{"decompression", 200, n + 8, io.ErrUnexpectedEOF, true, false},
+		{"different status", 202, n + 8, io.ErrUnexpectedEOF, false, false},
+		{"unauthorized", 401, n + 8, io.ErrUnexpectedEOF, false, false},
+		{"rate limited", 429, n + 8, io.ErrUnexpectedEOF, false, false},
+		{"unavailable", 503, n + 8, io.ErrUnexpectedEOF, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := &trackedWebhookResponse{reader: strings.NewReader(private), cause: tc.cause}
+			result, err := readWebhookResponse(&http.Response{
+				StatusCode: tc.status, Header: http.Header{"Retry-After": {"27"}},
+				ContentLength: tc.length, Body: body, Uncompressed: tc.compressed,
+			}, "pushover")
+			want := fmt.Sprintf("Response body withheld (%d bytes read; read incomplete)", n)
+			if (err == nil) != tc.success || !result.responseIncomplete || result.responseBytes != n ||
+				result.statusCode != tc.status || result.responseSummary() != want {
+				t.Fatalf("receipt changed response status or metadata: %+v, %v", result, err)
+			}
+			if err != nil && (!errors.Is(err, tc.cause) || strings.Contains(err.Error(), webhookResponsePrivateText)) {
+				t.Fatalf("lost cause or exposed response: %v", err)
+			}
+			if tc.status >= 400 && ClassifyNotificationFailureError(err) != ClassFromHTTPStatus(tc.status) {
+				t.Fatalf("reclassified rejection: %v", err)
+			}
+			if tc.status == 429 || tc.status == 503 {
+				if delay, ok := RetryAfterFromError(err); !ok || delay.Seconds() != 27 {
+					t.Fatalf("lost retry hint: %v", delay)
+				}
+			}
+		})
+	}
+}
