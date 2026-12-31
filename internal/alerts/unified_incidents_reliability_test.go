@@ -1,7 +1,6 @@
 package alerts
 
 import (
-	"sync"
 	"testing"
 	"time"
 
@@ -138,6 +137,18 @@ func TestSyncUnifiedResourceIncidentsEscalationHoldRateLimitAndPersistence(t *te
 		}
 	}
 
+	waitDelivery := func(t *testing.T, ch <-chan AlertLevel, want AlertLevel) {
+		t.Helper()
+		select {
+		case got := <-ch:
+			if got != want {
+				t.Fatalf("delivered alert level = %q, want %q", got, want)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("timed out waiting for %q alert delivery", want)
+		}
+	}
+
 	t.Run("snoozed_escalation_returns_rate_limit_slot_and_delivers_on_resume", func(t *testing.T) {
 		t.Parallel()
 		m := newTestManager(t)
@@ -147,25 +158,16 @@ func TestSyncUnifiedResourceIncidentsEscalationHoldRateLimitAndPersistence(t *te
 		cfg.Schedule.MaxAlertsHour = 1
 		configureUnifiedEvalManager(t, m, cfg)
 
-		var mu sync.Mutex
-		var delivered []AlertLevel
+		delivered := make(chan AlertLevel, 4)
 		m.SetAlertCallback(func(a *Alert) {
-			mu.Lock()
-			delivered = append(delivered, a.Level)
-			mu.Unlock()
+			delivered <- a.Level
 		})
 
 		now := time.Now()
 		warnPool := makePool(storagehealth.RiskWarning, now)
 		alertID := unifiedIncidentAlertID(warnPool, warnPool.Incidents[0])
 		m.SyncUnifiedResourceIncidents([]unifiedresources.Resource{warnPool})
-
-		mu.Lock()
-		if len(delivered) != 1 || delivered[0] != AlertLevelWarning {
-			mu.Unlock()
-			t.Fatalf("initial deliveries = %v, want [warning]", delivered)
-		}
-		mu.Unlock()
+		waitDelivery(t, delivered, AlertLevelWarning)
 
 		// Snooze the warning alert, then escalate to critical.
 		if err := m.SnoozeAlert(alertID, "operator", now.Add(time.Hour)); err != nil {
@@ -186,19 +188,18 @@ func TestSyncUnifiedResourceIncidentsEscalationHoldRateLimitAndPersistence(t *te
 		if !held {
 			t.Fatal("expected critical escalation during snooze to retain NotificationHeld")
 		}
+		select {
+		case unexpected := <-delivered:
+			t.Fatalf("unexpected delivery while snoozed: %q", unexpected)
+		default:
+		}
 
 		// Unsnooze and run sendHeldNotifications: critical escalation is delivered immediately.
 		if err := m.UnsnoozeAlert(alertID, "operator"); err != nil {
 			t.Fatalf("UnsnoozeAlert: %v", err)
 		}
 		m.sendHeldNotifications()
-
-		mu.Lock()
-		got := append([]AlertLevel(nil), delivered...)
-		mu.Unlock()
-		if len(got) != 2 || got[1] != AlertLevelCritical {
-			t.Fatalf("deliveries after unsnooze = %v, want [warning critical]", got)
-		}
+		waitDelivery(t, delivered, AlertLevelCritical)
 	})
 
 	t.Run("acknowledged_critical_rise_held_and_cleared_if_eased", func(t *testing.T) {
@@ -209,18 +210,16 @@ func TestSyncUnifiedResourceIncidentsEscalationHoldRateLimitAndPersistence(t *te
 		cfg.ActivationState = ActivationActive
 		configureUnifiedEvalManager(t, m, cfg)
 
-		var mu sync.Mutex
-		var delivered []AlertLevel
+		delivered := make(chan AlertLevel, 4)
 		m.SetAlertCallback(func(a *Alert) {
-			mu.Lock()
-			delivered = append(delivered, a.Level)
-			mu.Unlock()
+			delivered <- a.Level
 		})
 
 		now := time.Now()
 		warnPool := makePool(storagehealth.RiskWarning, now)
 		alertID := unifiedIncidentAlertID(warnPool, warnPool.Incidents[0])
 		m.SyncUnifiedResourceIncidents([]unifiedresources.Resource{warnPool})
+		waitDelivery(t, delivered, AlertLevelWarning)
 
 		if err := m.AcknowledgeAlert(alertID, "operator"); err != nil {
 			t.Fatalf("AcknowledgeAlert: %v", err)
@@ -255,13 +254,7 @@ func TestSyncUnifiedResourceIncidentsEscalationHoldRateLimitAndPersistence(t *te
 			t.Fatalf("UnacknowledgeAlert: %v", err)
 		}
 		m.sendHeldNotifications()
-
-		mu.Lock()
-		got := append([]AlertLevel(nil), delivered...)
-		mu.Unlock()
-		if len(got) != 2 || got[1] != AlertLevelCritical {
-			t.Fatalf("deliveries after unack = %v, want [warning critical]", got)
-		}
+		waitDelivery(t, delivered, AlertLevelCritical)
 	})
 
 	t.Run("new_incident_persists_when_delivery_pending", func(t *testing.T) {
