@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "base_sha": "1f3301270ed5612e0cdba5ae7b76f8198b1ccae8",
+  "verified_at": "2026-12-31T00:57:24Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx": "4df23c64edd17eb2b8f46aefc35b5dde2a9c01fbea50000ded8174e88d33ce9a"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/activity",
+    "/patrol/protection",
+    "/patrol#connect-ai",
+    "/patrol#finding-disk-lab",
+    "/patrol?attention=attention-lab",
+    "/patrol/activity#patrol-suppression-rules",
+    "/actions"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Local Vite with synthetic reads in Chromium. Light desktop, light touch tablet and dark touch phone. Inspected viewport captures, focus, hit targets and accessibility trees.",
+    "Admin and viewer sessions, saved instructions and first visits with a healthy round, an issue or a pending approval.",
+    "Short, empty and expanded Activity logs, an update failure, partial weekly history, unknown cost, failed checks, pending actions and verified outcomes.",
+    "AI configured and AI off, with and without earlier checks. Setup both in view and above a long page.",
+    "Late log, digest and verified outcomes, interrupted navigation, unavailable reads, stale results and successful retries."
+  ],
+  "interactions": [
+    "Opened events and switched between Everything and Updates before and after Show all 48. Checked the newest event and the original log, digest, verified work and review order.",
+    "Used the shortcut by keyboard, mouse and touch. It focused Actions and approvals without navigation. Checked the direct controls on empty pages and focus after delayed responses and user input.",
+    "Opened Everything Patrol found, tabbed into History, showed older checks, inspected successful and failed runs, returned to open work, reversed through the controls and collapsed the records.",
+    "Followed both approvals links, used Back and reload and reached History again. Checked tab navigation and saved instructions in both roles.",
+    "Filtered findings, inspected a warning, safety details and an investigation thread. Followed a scoped alert, broadened the view and returned. Checked viewer restrictions.",
+    "Reloaded linked findings and rules. Inspected rule identity, opened removal confirmation and cancelled back to the same button.",
+    "Followed the first visit instruction link, returned and dismissed the introduction. Checked persistence and the approval link after reload.",
+    "Activated Connect AI on short and long pages, tabbed into provider choices and checked focus on refresh and passive setup. Tested previous history with AI off.",
+    "Retried failed reads and refreshed stale results. Checked that records remained reachable. No approval, removal, setup or other mutation was submitted."
+  ]
+}

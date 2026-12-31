@@ -57,7 +57,21 @@ export function PatrolIntelligenceSurface() {
   const [findingsOpen, setFindingsOpen] = createSignal(false);
   const [findingResourceScope, setFindingResourceScope] = createSignal<FindingResourceScope>();
   const workspaceTabs: Partial<Record<PatrolWorkspaceView, HTMLButtonElement>> = {};
-  let findingsPanel: HTMLDetailsElement | undefined;
+  let findingsPanel: HTMLElement | undefined;
+  let setupPanel: HTMLElement | undefined;
+  let reviewStart: HTMLAnchorElement | undefined;
+  const [longActivity, setLongActivity] = createSignal(true);
+  // Measure only the records above Review. Opening findings or scrolling the
+  // page must not cause the shortcut to appear or disappear.
+  const observeActivity = (records: HTMLDivElement) => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const measure = () => setLongActivity(records.clientHeight > window.innerHeight / 2);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(records);
+    observer.observe(document.documentElement);
+    onCleanup(() => observer.disconnect());
+  };
   // The Inbox holds Patrol's own findings. Alerts keep their page, and their
   // Patrol review opens here on request or from an `?attention=` link.
   const [alertReviewOpen, setAlertReviewOpen] = createSignal(false);
@@ -121,23 +135,26 @@ export function PatrolIntelligenceSurface() {
   // placeholders are much shorter than their contents, especially on phones.
   // This is one navigation, not scroll-following: subsequent user input or a
   // view change cancels it, and background refreshes cannot restart it.
-  const [pendingFindingsFocus, setPendingFindingsFocus] = createSignal(false);
+  const [pendingActivityFocus, setPendingActivityFocus] = createSignal<'review' | 'findings'>();
+  const activityFocusTarget = () =>
+    pendingActivityFocus() === 'review' ? reviewStart : findingsPanel;
   const [digestLoaded, setDigestLoaded] = createSignal(false);
   const [recentWorkLoaded, setRecentWorkLoaded] = createSignal(false);
   createEffect(() => {
     if (activeView() === 'activity') return;
-    setPendingFindingsFocus(false);
+    setPendingActivityFocus(undefined);
     setDigestLoaded(false);
     setRecentWorkLoaded(false);
   });
   createEffect(() => {
-    if (activeView() !== 'activity' || !pendingFindingsFocus()) return;
+    if (activeView() !== 'activity' || !pendingActivityFocus()) return;
     queueMicrotask(() => {
-      if (!pendingFindingsFocus()) return;
-      findingsPanel?.scrollIntoView?.({ block: 'start' });
-      findingsPanel?.focus?.({ preventScroll: true });
+      if (!pendingActivityFocus()) return;
+      const target = activityFocusTarget();
+      target?.scrollIntoView?.({ block: 'start' });
+      target?.focus({ preventScroll: true });
     });
-    const cancel = () => setPendingFindingsFocus(false);
+    const cancel = () => setPendingActivityFocus(undefined);
     const events = ['pointerdown', 'touchstart', 'wheel', 'keydown'] as const;
     for (const event of events)
       document.addEventListener(event, cancel, { capture: true, passive: true });
@@ -146,17 +163,17 @@ export function PatrolIntelligenceSurface() {
     });
   });
   createEffect(() => {
-    const digestReady = digestLoaded();
+    const digestReady = !showsAI() || digestLoaded();
     const recentWorkReady = recentWorkLoaded();
     if (
       activeView() !== 'activity' ||
-      !pendingFindingsFocus() ||
+      !pendingActivityFocus() ||
       (!digestReady && !recentWorkReady)
     )
       return;
     const frame = requestAnimationFrame(() => {
-      findingsPanel?.scrollIntoView?.({ block: 'start' });
-      if (digestReady && recentWorkReady) setPendingFindingsFocus(false);
+      activityFocusTarget()?.scrollIntoView?.({ block: 'start' });
+      if (digestReady && recentWorkReady) setPendingActivityFocus(undefined);
     });
     onCleanup(() => cancelAnimationFrame(frame));
   });
@@ -201,7 +218,7 @@ export function PatrolIntelligenceSurface() {
       name: item.subjectResourceName || item.subjectResourceId,
     });
     setFindingsOpen(true);
-    setPendingFindingsFocus(true);
+    setPendingActivityFocus('findings');
     activateView('activity');
   };
 
@@ -264,6 +281,8 @@ export function PatrolIntelligenceSurface() {
                 />
                 <Show when={showsSetup()}>
                   <section
+                    ref={setupPanel}
+                    tabindex="-1"
                     aria-label="Patrol setup"
                     class="space-y-3 rounded-lg border border-border bg-surface p-4 sm:space-y-4 sm:p-5"
                   >
@@ -282,7 +301,10 @@ export function PatrolIntelligenceSurface() {
                 <PatrolHandledPanel />
                 <PatrolMorePanel
                   offersAI={!showsAI() && canOfferAI()}
-                  onConnectAI={() => setConnectingAI(true)}
+                  onConnectAI={() => {
+                    setConnectingAI(true);
+                    queueMicrotask(() => setupPanel?.focus());
+                  }}
                   alerts={showsAI() ? (activeAlertCount() ?? 0) : 0}
                   onReviewAlerts={() => setAlertReviewOpen(true)}
                 />
@@ -324,20 +346,36 @@ export function PatrolIntelligenceSurface() {
           aria-labelledby="patrol-activity-tab"
           class="space-y-4 lg:space-y-5"
         >
-          <PatrolLogPanel />
-
-          <Show when={showsAI()}>
-            <PatrolWeeklyDigestCard
-              effectiveAutonomyMode={state.autoFixLocked?.() ? 'monitor' : state.autonomyLevel?.()}
-              onInitialLoad={() => setDigestLoaded(true)}
-            />
+          <Show when={longActivity()}>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="min-h-11 gap-1.5 sm:min-h-0"
+              onClick={() => setPendingActivityFocus('review')}
+            >
+              <ArrowRightIcon class="h-4 w-4 rotate-90" aria-hidden="true" />
+              <span class="sr-only">Jump to </span>Approvals, findings, history and rules
+            </Button>
           </Show>
 
-          <PatrolRecentWorkPanel onInitialLoad={() => setRecentWorkLoaded(true)} />
+          <div ref={observeActivity} class="space-y-4 empty:hidden lg:space-y-5">
+            <PatrolLogPanel />
+
+            <Show when={showsAI()}>
+              <PatrolWeeklyDigestCard
+                effectiveAutonomyMode={
+                  state.autoFixLocked?.() ? 'monitor' : state.autonomyLevel?.()
+                }
+                onInitialLoad={() => setDigestLoaded(true)}
+              />
+            </Show>
+
+            <PatrolRecentWorkPanel onInitialLoad={() => setRecentWorkLoaded(true)} />
+          </div>
 
           <PatrolCard id="patrol-continuity-title" title="Review and history">
             <div class="divide-y divide-border">
-              <A href="/actions" class={HISTORY_ROW}>
+              <A ref={reviewStart} href="/actions" class={`${HISTORY_ROW} scroll-mt-14`}>
                 Actions and approvals
                 <Show when={actionInboxStore.pendingActionCount > 0}>
                   <MetadataBadge
@@ -353,12 +391,14 @@ export function PatrolIntelligenceSurface() {
               </A>
               <button
                 type="button"
+                id="patrol-findings-toggle"
                 class={HISTORY_ROW}
                 aria-expanded={findingsOpen()}
                 aria-controls="patrol-operational-records"
                 onClick={() => {
                   setFindingResourceScope(undefined);
                   setFindingsOpen((open) => !open);
+                  setPendingActivityFocus(findingsOpen() ? 'findings' : undefined);
                 }}
               >
                 Everything Patrol found
@@ -373,15 +413,19 @@ export function PatrolIntelligenceSurface() {
           <PatrolSuppressionRules openForLink={location.hash === '#patrol-suppression-rules'} />
 
           <details
-            ref={findingsPanel}
-            id="patrol-operational-records"
-            tabindex="-1"
             class={`rounded-lg bg-surface ${findingsOpen() ? 'border border-border' : 'border-0'}`}
             open={findingsOpen()}
             onToggle={(event) => setFindingsOpen(event.currentTarget.open)}
           >
-            <summary class="sr-only">Everything Patrol found</summary>
-            <div class="space-y-3 border-t border-border p-4 sm:space-y-4 sm:p-5">
+            {/* A negative tabindex on details skips its contents in keyboard navigation. */}
+            <summary hidden>Everything Patrol found</summary>
+            <section
+              ref={findingsPanel}
+              id="patrol-operational-records"
+              aria-labelledby="patrol-findings-toggle"
+              tabindex="-1"
+              class="space-y-3 p-4 sm:space-y-4 sm:p-5"
+            >
               {/* The concrete approval handoff replaces repeated generic help. The
                   same outcome/history guidance stays in the opener above. Scoped
                   guidance has a distinct alert-lifecycle boundary and always stays. */}
@@ -426,7 +470,7 @@ export function PatrolIntelligenceSurface() {
                 findingResourceId={findingResourceScope()?.id}
                 findingResourceName={findingResourceScope()?.name}
               />
-            </div>
+            </section>
           </details>
         </div>
       </Show>

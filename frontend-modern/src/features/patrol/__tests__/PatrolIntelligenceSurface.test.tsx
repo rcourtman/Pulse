@@ -236,6 +236,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     patrolState.finishDigest = undefined;
     patrolState.finishRecentWork = undefined;
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('puts the one-time introduction above approvals and the finding review', () => {
@@ -517,13 +518,80 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     await vi.waitFor(() => expect(window.location.pathname).toBe('/patrol'));
   });
 
-  it('keeps manual-rule reversal reachable in Activity even with the findings panel closed', () => {
+  it('offers the shortcut only when activity grows long, without moving focus on load', () => {
+    let measure!: () => void;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          measure = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    patrolState.aiOn = false;
     window.history.replaceState(null, '', '/patrol/activity');
     renderSurface();
+    const activity = screen.getByRole('tab', { name: 'Activity' });
+    activity.focus();
+    const jump = () => screen.queryByRole('button', { name: /jump to approvals/i });
+    expect(jump()).toBeNull();
+    const records = screen.getByText('Patrol log').parentElement!;
+    const height = vi.spyOn(records, 'clientHeight', 'get').mockReturnValue(window.innerHeight);
+    measure();
+    expect(jump()).toBeVisible();
+    expect(activity).toHaveFocus();
+    height.mockReturnValue(0);
+    measure();
+    expect(jump()).toBeNull();
+    expect(activity).toHaveFocus();
+  });
+
+  it('jumps past the Activity log to the existing controls without navigating', async () => {
+    window.history.replaceState(null, '', '/patrol/activity');
+    renderSurface();
+    const actions = screen.getByRole('link', { name: 'Actions and approvals' });
+    const findings = screen.getByRole('button', { name: 'Everything Patrol found' });
     const rules = document.getElementById('patrol-suppression-rules');
+    const log = screen.getByText('Patrol log');
+    expect(actions).toHaveAttribute('href', '/actions');
+    const jump = screen.getByRole('button', {
+      name: /jump to approvals, findings, history and rules/i,
+    });
+    expect(jump).toAppearBefore(log);
+    expect(actions).toAppearBefore(findings);
     expect(rules?.querySelector('summary')).toHaveTextContent('What Patrol ignores for good');
     expect(rules).not.toHaveAttribute('open');
-    expect(document.getElementById('patrol-operational-records')).not.toHaveAttribute('open');
+    expect(log).toAppearBefore(screen.getByText('This week'));
+    expect(screen.getByText('This week')).toAppearBefore(screen.getByText('Recent work'));
+    expect(screen.getByText('Recent work')).toAppearBefore(actions);
+    fireEvent.click(jump);
+    await vi.waitFor(() => expect(actions).toHaveFocus());
+    expect(window.location.pathname + window.location.hash).toBe('/patrol/activity');
+    expect(findings).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      document.getElementById('patrol-operational-records')?.closest('details'),
+    ).not.toHaveAttribute('open');
+  });
+
+  it('focuses the opened records without taking their controls out of the tab order', async () => {
+    window.history.replaceState(null, '', '/patrol/activity');
+    renderSurface();
+    const findings = screen.getByRole('button', { name: 'Everything Patrol found' });
+    const panel = document.getElementById('patrol-operational-records');
+    expect(findings).toHaveAttribute('aria-controls', panel?.id);
+    fireEvent.click(findings);
+    await vi.waitFor(() => expect(panel).toHaveFocus());
+    expect(findings).toHaveAttribute('aria-expanded', 'true');
+    const disclosure = panel?.closest('details');
+    expect(disclosure).toHaveAttribute('open');
+    expect(disclosure).not.toHaveAttribute('tabindex', '-1');
+    expect(disclosure?.querySelector('summary')).not.toBeVisible();
+    expect(screen.getByRole('region', { name: 'Everything Patrol found' })).toBe(panel);
+    fireEvent.click(findings);
+    expect(findings).toHaveAttribute('aria-expanded', 'false');
+    expect(disclosure).not.toHaveAttribute('open');
   });
 
   it('lands the finding handoff on the findings panel without a scroll to the top', async () => {
@@ -540,7 +608,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     scrollTo.mockRestore();
   });
 
-  const deferHandoff = async () => {
+  const deferHandoff = async (target: 'findings' | 'review' = 'findings') => {
     patrolState.deferInitialLoads = true;
     const scrollIntoView = vi.fn();
     HTMLElement.prototype.scrollIntoView = scrollIntoView;
@@ -558,14 +626,38 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
       frames.clear();
       callbacks.forEach((callback) => callback(0));
     };
+    if (target === 'review') window.history.replaceState(null, '', '/patrol/activity');
     renderSurface();
-    openAlertReview();
-    fireEvent.click(screen.getByRole('button', { name: 'Open scoped finding options' }));
-    await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
-    expect(document.activeElement?.id).toBe('patrol-operational-records');
+    if (target === 'review') {
+      fireEvent.click(screen.getByRole('button', { name: /jump to approvals/i }));
+      await vi.waitFor(() =>
+        expect(screen.getByRole('link', { name: 'Actions and approvals' })).toHaveFocus(),
+      );
+    } else {
+      openAlertReview();
+      fireEvent.click(screen.getByRole('button', { name: 'Open scoped finding options' }));
+      await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+      expect(document.activeElement?.id).toBe('patrol-operational-records');
+    }
     scrollIntoView.mockClear();
     return { scrollIntoView, flushFrames };
   };
+
+  it('keeps the shortcut aligned through late reads until the user moves on', async () => {
+    const { scrollIntoView, flushFrames } = await deferHandoff('review');
+    patrolState.finishDigest?.();
+    flushFrames();
+    expect(scrollIntoView.mock.instances).toEqual([
+      screen.getByRole('link', { name: 'Actions and approvals' }),
+    ]);
+    const findings = screen.getByRole('button', { name: 'Everything Patrol found' });
+    fireEvent.keyDown(document, { key: 'Tab' });
+    findings.focus();
+    patrolState.finishRecentWork?.();
+    flushFrames();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(findings).toHaveFocus();
+  });
 
   it.each(['digest', 'recent work'])(
     'keeps the target aligned as each initial read settles, with %s first',
@@ -650,7 +742,7 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     expect(window.location.search).toBe('');
   });
 
-  it('works without AI, and shows AI only once somebody asks for it', () => {
+  it('works without AI and moves focus to setup only when asked to connect', async () => {
     patrolState.aiOn = false;
     renderSurface();
 
@@ -660,11 +752,27 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     expect(screen.queryByTestId('patrol-workspace')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Review alerts with Patrol' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Connect AI' }));
+    const connect = screen.getByRole('button', { name: 'Connect AI' });
+    connect.focus();
+    fireEvent.click(connect);
+    await vi.waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Patrol setup' })).toHaveFocus(),
+    );
     // Straight to choosing a model, whatever Patrol has found by then.
     expect(screen.getByTestId('patrol-workspace')).toBeInTheDocument();
     expect(screen.queryByText('Patrol header')).not.toBeInTheDocument();
     expect(screen.queryByTestId('patrol-ai-offer')).not.toBeInTheDocument();
+  });
+
+  it('does not move focus when setup is already requested by the address', async () => {
+    patrolState.aiOn = false;
+    window.history.replaceState(null, '', '/patrol#connect-ai');
+    renderSurface();
+    const overview = screen.getByRole('tab', { name: 'Overview' });
+    overview.focus();
+    await Promise.resolve();
+    expect(screen.getByRole('region', { name: 'Patrol setup' })).toBeVisible();
+    expect(overview).toHaveFocus();
   });
 
   it('opens on connecting AI in a build that shows Patrol only with AI on', () => {
