@@ -1165,6 +1165,80 @@ describe('buildSummaryModel', () => {
     expect(full('/data').hosts[0].alarms).toBeUndefined();
   });
 
+  it('marks Summary readings and own disks for container memory-limit and requested metric alerts', () => {
+    const dockerHost = resource({
+      id: 'docker:host-1',
+      type: 'docker-host',
+      name: 'docker-01',
+      platformType: 'docker',
+    });
+    const redis = resource({
+      id: 'docker:host-1/redis',
+      type: 'app-container',
+      name: 'redis',
+      parentId: 'docker:host-1',
+      platformType: 'docker',
+      cpu: { current: 12 },
+      memory: { current: 94 },
+    });
+    const worker = resource({
+      id: 'docker:host-1/worker',
+      type: 'app-container',
+      name: 'worker',
+      parentId: 'docker:host-1',
+      platformType: 'docker',
+      cpu: { current: 91 },
+      memory: { current: 35 },
+    });
+    const machine = resource({
+      id: 'agent:lab-1',
+      type: 'agent',
+      name: 'lab-1',
+      platformType: 'agent',
+      temperature: 76,
+      disk: { current: 88, total: 1000, used: 880 },
+      agent: {
+        agentId: 'lab-1',
+        disks: [{ mountpoint: '/', total: 1000, used: 880, usage: 88 }],
+      },
+    } as unknown as Named);
+    const model = build([dockerHost, redis, worker, machine], {
+      alerts: [
+        alert({
+          id: 'a-mem',
+          type: 'docker-container-memory-limit',
+          level: 'critical',
+          resourceId: 'docker:host-1/redis',
+        }),
+        alert({
+          id: 'a-cpu',
+          type: 'requested-cpu',
+          level: 'warning',
+          resourceId: 'docker:host-1/worker',
+        }),
+        alert({
+          id: 'a-temp',
+          type: 'requested-temperature',
+          level: 'critical',
+          resourceId: 'agent:lab-1',
+        }),
+        alert({
+          id: 'a-disk',
+          type: 'requested-disk',
+          level: 'warning',
+          resourceId: 'agent:lab-1',
+          metadata: { mountpoint: '/' },
+        }),
+      ],
+    });
+    const guests = model.hosts.flatMap((host) => host.guests);
+    expect(guests.find((guest) => guest.name === 'redis')?.alarms).toEqual({ memory: 'critical' });
+    expect(guests.find((guest) => guest.name === 'worker')?.alarms).toEqual({ cpu: 'warning' });
+    const labHost = model.hosts.find((host) => host.name === 'lab-1');
+    expect(labHost?.alarms).toEqual({ temperature: 'critical', disk: 'warning' });
+    expect(model.pools.find((pool) => pool.name === 'Root disk')?.alarm).toBe('warning');
+  });
+
   it('shows a disk as full as its alert and the tables do', () => {
     // 5% of an ext4 disk is held back, so df and the agent call it fuller.
     const disks = [{ mountpoint: '/', total: 1000, used: 910, usage: 92.84 }];

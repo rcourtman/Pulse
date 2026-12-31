@@ -546,4 +546,26 @@ describe('clock subscription for attention copy', () => {
     expect(copy.message).toBe('Last reading: Temperature 76°C, 11 mins ago');
     expect(now).toHaveBeenCalledOnce();
   });
+
+  it('names the mountpoint on requested-disk and disk-usage alerts', () => {
+    const observedAt = '2026-10-10T12:00:00Z';
+    const now = Date.parse(observedAt) + 30_000;
+    const requestedDisk = getMetricAlertPresentation(
+      {
+        type: 'requested-disk',
+        value: 88,
+        metadata: { label: '/var' },
+        metricStatus: {
+          phase: 'breaching',
+          value: 88,
+          unit: '%',
+          observedAt,
+          trigger: 85,
+          recovery: 80,
+        },
+      },
+      now,
+    );
+    expect(requestedDisk?.summary).toContain('(/var) 88%');
+  });
 });

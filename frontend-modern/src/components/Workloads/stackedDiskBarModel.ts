@@ -214,15 +214,9 @@ function getStackedDiskColor(
   index: number,
   thresholds?: MetricDisplayThresholds | null,
 ): string {
-  const critical = thresholds?.critical ?? 90;
-  const warning = thresholds?.warning ?? 80;
-  if (percent >= critical) {
-    return getMetricColorRgba(percent, 'disk', thresholds);
-  }
-  if (percent >= warning) {
-    return getMetricColorRgba(percent, 'disk', thresholds);
-  }
-  return SEGMENT_COLORS[index % SEGMENT_COLORS.length];
+  return getMetricSeverity(percent, 'disk', thresholds) !== 'normal'
+    ? getMetricColorRgba(percent, 'disk', thresholds)
+    : SEGMENT_COLORS[index % SEGMENT_COLORS.length];
 }
 
 function buildTooltipContent(

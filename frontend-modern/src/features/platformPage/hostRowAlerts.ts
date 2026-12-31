@@ -82,6 +82,18 @@ export const describeHostRowStatus = (
  * sensor alerts for CPU temperature), so a cooling reading holds its tone
  * until clear.
  */
+const matchesHostTemperatureAlertType = (
+  alertType: string,
+  metric: 'temperature' | 'diskTemperature',
+): boolean => {
+  const normalized = alertType.trim().toLowerCase();
+  return metric === 'temperature'
+    ? normalized === 'temperature' || normalized === 'requested-temperature'
+    : normalized === 'disktemperature' ||
+        normalized === 'disk_temperature' ||
+        normalized === 'disk-temperature';
+};
+
 export const getHostOpenTemperatureAlertSeverity = (
   host: Resource,
   alerts: readonly Alert[],
@@ -93,7 +105,7 @@ export const getHostOpenTemperatureAlertSeverity = (
     if (
       alert.acknowledged ||
       alert.level === 'info' ||
-      alert.type !== metric ||
+      !matchesHostTemperatureAlertType(alert.type, metric) ||
       (ownIds && !ownIds.includes(alert.resourceId))
     ) {
       continue;

@@ -81,7 +81,7 @@ import {
   type WorkloadTableMetricHistoryRange,
 } from '@/components/Workloads/workloadMetricHistoryModel';
 import { formatTemperature, getTemperatureTextClass } from '@/utils/temperature';
-import type { Disk, Node as LegacyNode } from '@/types/api';
+import type { Alert, Disk, Node as LegacyNode } from '@/types/api';
 import { getDiskPercent, type Resource } from '@/types/resource';
 import { hasCurrentProxmoxUpdateEvidence } from '@/utils/proxmoxUpdateEvidence';
 import { getProxmoxNodeProblemRank } from './proxmoxNodeProblemRank';
@@ -601,11 +601,27 @@ export const ProxmoxNodesTable: Component<{
                 // The node's own temperature alert holds after the reading dips
                 // under its trigger; the cell keeps the alert's tone and says why
                 // instead of reading green beside a warning row.
-                const temperatureAlert = createMemo(() =>
-                  getAlertsForResource(alertResourceIds(), activeAlerts, alertsEnabled()).find(
-                    (alert) => alert.type === 'temperature',
-                  ),
-                );
+                const temperatureAlert = createMemo(() => {
+                  let best: Alert | undefined;
+                  for (const alert of getAlertsForResource(
+                    alertResourceIds(),
+                    activeAlerts,
+                    alertsEnabled(),
+                  )) {
+                    const type = alert.type.trim().toLowerCase();
+                    if (type !== 'temperature' && type !== 'requested-temperature') continue;
+                    if (!best || (best.acknowledged && !alert.acknowledged)) {
+                      best = alert;
+                    } else if (
+                      !alert.acknowledged &&
+                      best.level !== 'critical' &&
+                      alert.level === 'critical'
+                    ) {
+                      best = alert;
+                    }
+                  }
+                  return best;
+                });
                 const temperatureAlertSeverity = () => {
                   const alert = temperatureAlert();
                   if (!alert || alert.acknowledged) return null;

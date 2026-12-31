@@ -960,4 +960,23 @@ describe('source-owned aggregate disk summary', () => {
     ));
     expect(getSingleBarFill(criticalAgg.container)?.getAttribute('fill')).toContain('239, 68, 68');
   });
+
+  it('keeps stacked segment palette colors when disk alerting is explicitly disabled', () => {
+    const disks = [
+      makeDisk({ mountpoint: '/', device: '/dev/sda1', total: 100, used: 92, usage: 92 }),
+      makeDisk({ mountpoint: '/data', device: '/dev/sdb1', total: 100, used: 85, usage: 85 }),
+    ];
+    const presentation = buildStackedDiskBarPresentation(
+      {
+        disks,
+        mode: 'stacked',
+        thresholds: { warning: Number.POSITIVE_INFINITY, critical: Number.POSITIVE_INFINITY },
+      },
+      240,
+    );
+    expect(presentation.segments).toHaveLength(2);
+    // Neither segment should be forced to alert red/amber when alerts are off.
+    expect(presentation.segments[0].color).toBe('rgba(34, 197, 94, 0.6)');
+    expect(presentation.segments[1].color).toBe('rgba(59, 130, 246, 0.6)');
+  });
 });

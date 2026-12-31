@@ -368,5 +368,19 @@ describe('EnhancedCPUBar', () => {
       expect(tooltipValue).not.toBeNull();
       expect(tooltipValue!).toHaveClass('text-red-700', 'dark:text-red-400');
     });
+
+    it('keeps tooltip usage neutral when CPU alerting is disabled and follows custom thresholds', async () => {
+      const { container } = render(() => (
+        <EnhancedCPUBar
+          usage={95}
+          thresholds={{ warning: Number.POSITIVE_INFINITY, critical: Number.POSITIVE_INFINITY }}
+        />
+      ));
+      await fireEvent.mouseEnter(getBarTrigger(container));
+      const tooltipValue = getTooltipUsageValue();
+      expect(tooltipValue).not.toBeNull();
+      expect(tooltipValue!).toHaveClass('text-base-content');
+      expect(tooltipValue!).not.toHaveClass('text-red-700');
+    });
   });
 });

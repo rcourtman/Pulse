@@ -1,7 +1,11 @@
 import type { AnomalyReport } from '@/types/aiIntelligence';
 import { ANOMALY_SEVERITY_CLASS, formatAnomalyRatio, formatPercent } from '@/utils/format';
-import { getMetricColorClass, getMetricColorRgba } from '@/utils/metricThresholds';
-import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
+import {
+  getMetricColorClass,
+  getMetricColorRgba,
+  getMetricSeverity,
+  type MetricDisplayThresholds,
+} from '@/utils/metricThresholds';
 
 export interface EnhancedCPUBarProps {
   usage: number;
@@ -44,7 +48,7 @@ export function buildEnhancedCPUBarPresentation(
     displayUsage: formatPercent(props.usage),
     hasAnomaly: Boolean(props.anomaly && anomalyRatio),
     tooltipUsageClass:
-      props.usage >= (props.thresholds?.critical ?? 90)
+      getMetricSeverity(props.usage, 'cpu', props.thresholds) === 'critical'
         ? 'text-red-700 dark:text-red-400'
         : 'text-base-content',
   };

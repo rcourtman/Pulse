@@ -76,27 +76,35 @@ interface DrawerMetricAlert {
 // the alert's own trigger. The most severe active alert wins.
 export const getDrawerMetricAlert = (
   alerts: readonly Alert[] | undefined,
-  metric: string,
+  metric: string | readonly string[],
   options?: { unacknowledgedOnly?: boolean },
 ): DrawerMetricAlert | undefined => {
+  const matches = (type: string) =>
+    typeof metric === 'string' ? type === metric : metric.includes(type);
   let result: DrawerMetricAlert | undefined;
   for (const alert of alerts ?? []) {
     if (
       (options?.unacknowledgedOnly && alert.acknowledged) ||
-      alert.type.trim().toLowerCase() !== metric ||
+      !matches(alert.type.trim().toLowerCase()) ||
       alert.level === 'info'
     ) {
       continue;
     }
     const severity = alert.level === 'critical' ? 'critical' : 'warning';
     if (result?.severity === 'critical' && severity === 'warning') continue;
-    result = {
-      severity,
-      threshold:
-        typeof alert.threshold === 'number' && Number.isFinite(alert.threshold)
-          ? alert.threshold
-          : undefined,
-    };
+    const threshold =
+      typeof alert.threshold === 'number' && Number.isFinite(alert.threshold)
+        ? alert.threshold
+        : undefined;
+    if (
+      result &&
+      result.severity === severity &&
+      result.threshold !== undefined &&
+      threshold === undefined
+    ) {
+      continue;
+    }
+    result = { severity, threshold };
   }
   return result;
 };
@@ -104,21 +112,38 @@ export const getDrawerMetricAlert = (
 // Alert types the Overview charts draw, keyed by chart metric. The alert engine
 // judges I/O rates in MiB/s while the charts plot bytes per second, so those
 // triggers are converted before they meet a chart scale.
-const DRAWER_CHART_ALERT_TYPES: ReadonlyArray<{ type: string; metric: string; scale: number }> = [
-  { type: 'cpu', metric: 'cpu', scale: 1 },
-  { type: 'memory', metric: 'memory', scale: 1 },
-  { type: 'disk', metric: 'disk', scale: 1 },
-  { type: 'temperature', metric: 'temperature', scale: 1 },
+const DRAWER_CHART_ALERT_TYPES: ReadonlyArray<{
+  types: readonly string[];
+  metric: string;
+  scale: number;
+}> = [
+  { types: ['cpu', 'requested-cpu'], metric: 'cpu', scale: 1 },
+  {
+    types: ['memory', 'requested-memory', 'docker-container-memory-limit'],
+    metric: 'memory',
+    scale: 1,
+  },
+  { types: ['disk', 'disk-usage', 'requested-disk'], metric: 'disk', scale: 1 },
+  { types: ['temperature', 'requested-temperature'], metric: 'temperature', scale: 1 },
   // A physical disk charts its temperature as smart_temp; Proxmox disks alert
-  // as temperature and agent disks as diskTemperature.
-  { type: 'temperature', metric: 'smart_temp', scale: 1 },
-  { type: 'disktemperature', metric: 'smart_temp', scale: 1 },
+  // as temperature and agent/TrueNAS disks as diskTemperature / disk_temperature.
+  {
+    types: [
+      'temperature',
+      'disktemperature',
+      'disk_temperature',
+      'disk-temperature',
+      'requested-temperature',
+    ],
+    metric: 'smart_temp',
+    scale: 1,
+  },
   // Storage pools chart their capacity as usage, the alert's own metric.
-  { type: 'usage', metric: 'usage', scale: 1 },
-  { type: 'diskread', metric: 'diskread', scale: 1024 * 1024 },
-  { type: 'diskwrite', metric: 'diskwrite', scale: 1024 * 1024 },
-  { type: 'networkin', metric: 'netin', scale: 1024 * 1024 },
-  { type: 'networkout', metric: 'netout', scale: 1024 * 1024 },
+  { types: ['usage', 'disk-usage', 'requested-disk'], metric: 'usage', scale: 1 },
+  { types: ['diskread'], metric: 'diskread', scale: 1024 * 1024 },
+  { types: ['diskwrite'], metric: 'diskwrite', scale: 1024 * 1024 },
+  { types: ['networkin'], metric: 'netin', scale: 1024 * 1024 },
+  { types: ['networkout'], metric: 'netout', scale: 1024 * 1024 },
 ];
 
 interface DrawerChartAlert {
@@ -134,9 +159,9 @@ export const getDrawerChartAlerts = (
   metrics: readonly string[],
 ): Record<string, DrawerChartAlert> => {
   const result: Record<string, DrawerChartAlert> = {};
-  for (const { type, metric, scale } of DRAWER_CHART_ALERT_TYPES) {
+  for (const { types, metric, scale } of DRAWER_CHART_ALERT_TYPES) {
     if (!metrics.includes(metric)) continue;
-    const alert = getDrawerMetricAlert(alerts, type);
+    const alert = getDrawerMetricAlert(alerts, types);
     if (!alert) continue;
     result[metric] = {
       severity: alert.severity,
@@ -193,6 +218,8 @@ const ALERT_STATED_ROW_LABELS: Record<string, string> = {
   temperature: 'Temperature',
   diskTemperature: 'Temperature',
   disk_temperature: 'Temperature',
+  'disk-temperature': 'Temperature',
+  'requested-temperature': 'Temperature',
 };
 
 export const getAlertStatedRowLabels = (alerts: readonly { type: string }[]): Set<string> =>

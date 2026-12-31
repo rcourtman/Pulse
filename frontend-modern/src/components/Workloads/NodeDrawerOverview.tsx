@@ -518,7 +518,7 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
                 primaryTemperature,
                 props.temperatureThresholds,
                 'temperature',
-                getDrawerMetricAlert(props.metricAlerts, 'temperature', {
+                getDrawerMetricAlert(props.metricAlerts, ['temperature', 'requested-temperature'], {
                   unacknowledgedOnly: true,
                 })?.severity,
               ),
