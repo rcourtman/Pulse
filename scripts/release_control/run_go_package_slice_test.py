@@ -347,10 +347,10 @@ sys.exit(2)
                 recorded_calls = [json.loads(line) for line in calls.read_text().splitlines()]
                 self.assertEqual(len(recorded_calls), 4)
                 compile_call, list_call = recorded_calls[:2]
-                self.assertEqual(compile_call[:4], ["test", "-race", "-json=false", "-c"])
-                self.assertEqual(compile_call[4], "-o")
-                binary = compile_call[5]
-                self.assertEqual(compile_call[6], "./" + package)
+                self.assertEqual(compile_call[:5], ["test", "-race", "-json=false", "-c", "-ldflags=-w"])
+                self.assertEqual(compile_call[5], "-o")
+                binary = compile_call[6]
+                self.assertEqual(compile_call[7], "./" + package)
                 self.assertFalse(Path(binary).exists(), "temporary compiled test binary was not cleaned up")
                 self.assertEqual(list_call, ["testbin", "./" + package, "-test.list=."])
                 run_calls = [c for c in recorded_calls[2:] if c[0] == "testbin"]
@@ -369,6 +369,24 @@ sys.exit(2)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         sidecar = json.loads((target / "timings.txt.failures.json").read_text())
         self.assertEqual(sidecar['skipped_top_level_tests']['names'], ['FuzzB', 'TestA', 'TestZ'])
+
+    def test_slice_compile_omits_dwarf_unless_goflags_sets_ldflags(self):
+        for case_id, (goflags, expected_linker) in enumerate((
+            ('-mod=readonly', ['-ldflags=-w']),
+            ("-mod=readonly '-ldflags=-w=false -v'", []),
+        )):
+            with self.subTest(goflags=goflags):
+                target = self.root / f"ldflags-{case_id}"
+                calls = self.root / f"ldflags-calls-{case_id}"
+                calls.write_text("")
+                result, _ = self.execute(target=target, calls=calls, GOFLAGS=goflags)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                recorded_calls = [json.loads(line) for line in calls.read_text().splitlines()]
+                compile_call = recorded_calls[0]
+                self.assertEqual(
+                    compile_call[:compile_call.index("-o")],
+                    ["test", "-race", "-json=false", "-c", *expected_linker],
+                )
 
     def test_slices_own_execution_modes_but_preserve_compiler_and_module_flags(self):
         overrides = ['-run=', '-skip=', '-list=', '-exec=', '-fuzz=',
@@ -408,8 +426,8 @@ sys.exit(2)
                 observed = [json.loads(line) for line in environments.read_text().splitlines()]
                 expected = inherited + ' ' + ' '.join(overrides)
                 self.assertEqual(observed, [expected, expected])
-                self.assertEqual(actual[0][:5], ['test', '-race', '-json=false', '-c', '-o'])
-                self.assertEqual(actual[0][6], './' + package)
+                self.assertEqual(actual[0][:6], ['test', '-race', '-json=false', '-c', '-ldflags=-w', '-o'])
+                self.assertEqual(actual[0][7], './' + package)
                 self.assertEqual(actual[1], ['testbin', './' + package, '-test.list=.'])
                 run_calls = [c for c in actual[2:] if c[0] == 'testbin']
                 json_calls = [c for c in actual[2:] if c[:2] == ['tool', 'test2json']]
@@ -932,8 +950,7 @@ class WorkflowTest(unittest.TestCase):
         calls = [json.loads(line) for line in (fixture.root / 'calls').read_text().splitlines()]
         for call in calls:
             if call[0] == 'test':
-                linker = ['-ldflags=-w'] if call[-1] in names else []
-                self.assertEqual(call[:call.index('-o')], ['test', '-race', '-json=false', '-c', *linker])
+                self.assertEqual(call[:call.index('-o')], ['test', '-race', '-json=false', '-c', '-ldflags=-w'])
         active = {}; peak = ordinary_peak = 0
         for event in map(json.loads,events.read_text().splitlines()):
             if event['ordinary']:

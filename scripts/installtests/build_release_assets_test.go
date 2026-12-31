@@ -4625,7 +4625,8 @@ func TestBackendAPIShardsKeepRequiredCheckExhaustive(t *testing.T) {
 		// missed, and contiguous slices of go test's own order put it in
 		// exactly one shard while keeping order-coupled neighbours together.
 		// The checked-in weights only choose where those slices are cut.
-		`go test -race -json=false -c -o "$api_bin" ./internal/api`,
+		`api_ldflags=(-ldflags=-w)`,
+		`go test -race -json=false -c "${api_ldflags[@]}" -o "$api_bin" ./internal/api`,
 		`"$api_bin" -test.list=.`,
 		"bash .github/scripts/select-internal-api-shard.sh \\\n              .github/scripts/internal-api-test-seconds.txt \"$API_SHARD_COUNT\" \"$API_SHARD_INDEX\")",
 		"resolved to an empty test list",
