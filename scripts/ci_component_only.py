@@ -52,6 +52,7 @@ APP_SHELL_TEST = re.compile(
     rb"frontend-modern/src/__tests__/(?:App|AppLayout|useAppRuntimeState)(?:\.[A-Za-z0-9_-]+)*\.(?:test|spec)\.tsx?"
 )
 COMPANION_RELEASE_NOTES = b"docs/releases/RELEASE_NOTES_UNRELEASED.md"
+COMPANION_BUNDLESIZE = b"frontend-modern/.bundlesize.json"
 EXCLUDED_UTIL_STEMS = frozenset(
     {
         b"agentInstallCommand",
@@ -261,6 +262,7 @@ def component_only_diff(base, head):
             has_component = True
         elif not (
             is_admitted_component_test(path)
+            or path == COMPANION_BUNDLESIZE
             or RECEIPT.fullmatch(path)
             or is_admitted_companion_doc(path)
             or is_admitted_companion_doc_test(
