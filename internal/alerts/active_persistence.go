@@ -786,7 +786,7 @@ func (m *Manager) restoreActiveAlertSnapshots(alerts []*Alert, source string, re
 		m.packageChecks = nil
 		m.resetActiveRecoveryState()
 		m.restoredBackupNotifications = nil
-		m.firingWaits = nil
+		m.closeAllFiringWaitsNoLock()
 		m.activeAlertAlias = make(map[string]string)
 		m.ackState = make(map[string]ackRecord)
 		m.ackStateByCanonical = make(map[string]ackRecord)

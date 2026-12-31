@@ -171,16 +171,16 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 	if status != "running" {
 		// Check for powered-off state and generate alert if configured
 		if status == "stopped" {
-			if disableAllGuestsOffline {
-				// Clear any pending powered-off tracking and alerts when globally disabled
+			if disableAllGuestsOffline || (snapshot.OnBoot != nil && !*snapshot.OnBoot) {
+				// Clear any pending powered-off tracking and alerts when globally
+				// disabled or when the guest is not configured to autostart (onboot=0).
+				reason := "guest offline intent disabled"
+				if !disableAllGuestsOffline {
+					reason = "guest onboot disabled"
+				}
 				migrationLog := m.rehomeStrandedGuestAlert(canonicalPoweredStateStateID(guestID), canonicalPoweredStateSpecID(guestID), string(alertspecs.AlertSpecKindPoweredState), guestID, name, node, instanceName, "guest")
-				m.clearDisabledSpecAlert(guestID, canonicalPoweredStateSpecID(guestID), canonicalPoweredStateStateID(guestID), "guest offline intent disabled")
+				m.clearDisabledSpecAlert(guestID, canonicalPoweredStateSpecID(guestID), canonicalPoweredStateStateID(guestID), reason)
 				migrationLog.emit()
-			} else if snapshot.OnBoot != nil && !*snapshot.OnBoot {
-				// Guest is explicitly not configured to autostart (onboot=0).
-				// Being stopped is the expected state — suppress the alert.
-				m.clearAlert(canonicalPoweredStateStateID(guestID))
-				m.clearGuestPoweredOffAlert(guestID, name)
 			} else {
 				m.mu.RLock()
 				thresholds := m.getGuestThresholds(guest, guestID)
@@ -677,18 +677,8 @@ func (m *Manager) resolveGuestPoweredOffAlert(guestID, name string) (time.Durati
 		}
 	}
 
-	// Remove from active alerts
-	m.removeActiveAlertNoLock(alertID)
-	m.saveActiveAlertsAsync("guest-powered-on")
-
-	downtime := time.Since(alert.StartTime)
-	resolvedAlert := m.newResolvedAlert(alert, time.Now(), nil)
-	m.addRecentlyResolvedUnlocked(resolvedAlert)
-
-	// Send recovery notification (async to avoid deadlock because callback acquires m.mu.RLock
-	// via ShouldSuppressResolvedNotification, and we currently hold m.mu.Lock)
-	m.safeCallResolvedAlertCallback(resolvedAlert, effectiveAlertID(alert, alertID), true)
-
+	downtime := m.policyNow().Sub(alert.StartTime)
+	m.resolveActiveAlertNoLock(alertID)
 	return downtime, true
 }
 

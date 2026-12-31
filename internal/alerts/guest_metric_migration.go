@@ -260,6 +260,7 @@ func (m *Manager) migrateGuestAlertNoLock(storageKey, specID, kind, resourceID, 
 
 	oldTrackingKey := canonicalTrackingKeyOrFallback(matchedAlert, matchedStorageKey)
 	previous := matchedAlert.Clone()
+	m.mirrorForgetAlertNoLock(previous)
 	delete(m.activeAlerts, matchedStorageKey)
 	m.unregisterActiveAlertAliasNoLock(matchedStorageKey, matchedAlert)
 	m.removeActiveRecoveryAlert(matchedAlert, matchedStorageKey)

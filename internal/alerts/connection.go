@@ -169,13 +169,12 @@ func connectionTypeFromAlert(alert *Alert) (ConnectionType, bool) {
 // any active alert when the connection or its availability policy is disabled.
 // Policy changes are authoritative and do not need healthy-poll confirmation.
 func (m *Manager) suppressConnectionDegradedAlert(snap ConnectionSnapshot) {
-	alertID := canonicalDiscreteStateStateID(snap.ID, connectionDegradedStateKey)
-
-	m.mu.Lock()
-	m.interruptConnectionDegradedRunNoLock(snap.ID)
-	m.mu.Unlock()
-
-	m.clearAlert(alertID)
+	m.clearDisabledSpecAlert(
+		snap.ID,
+		canonicalDiscreteStateSpecID(snap.ID, connectionDegradedStateKey),
+		canonicalDiscreteStateStateID(snap.ID, connectionDegradedStateKey),
+		"connection alert disabled",
+	)
 }
 
 // interruptConnectionDegradedRunNoLock ends confirmation and intent runs for
