@@ -65,6 +65,19 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
         self.assertIn("refreshAvailabilitySchedule(localTasks)", self.poller_go)
         self.assertIn("retires its pending local poll from the scheduler queue", self.guide)
 
+    def test_uptime_coverage_rule_matches_source(self) -> None:
+        fleet = (
+            ROOT / "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("MIN_UPTIME_COVERAGE_PERCENT = 90;", self.history)
+        self.assertIn("MIN_DETERMINATE_SHARE = 0.9;", self.history)
+        self.assertIn("at least 90% of the selected range", self.guide)
+        self.assertIn("more than 10% of the observed time", self.guide)
+        for label in ("Insufficient coverage", "Mostly inconclusive results"):
+            with self.subTest(label=label):
+                self.assertIn(label, fleet)
+                self.assertIn(label, self.guide)
+
     def test_dns_resolution_labels_match_ui_components(self) -> None:
         self.assertIn('<option value="dns">DNS resolution</option>', self.slot)
         self.assertIn("'DNS server address'", self.slot)
