@@ -13,7 +13,7 @@
  */
 
 import ArrowRightIcon from 'lucide-solid/icons/arrow-right';
-import { Component, For, Show, createMemo, createSignal } from 'solid-js';
+import { Component, For, Show, createMemo, createSignal, createUniqueId } from 'solid-js';
 import { AIAPI, type InvestigationSession } from '@/api/ai';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
@@ -122,7 +122,7 @@ function reviewButtonLabel(state: ActionAuditState, canAct: boolean): string {
 function waitingSentence(state: ActionAuditState): string {
   switch (state) {
     case 'pending_approval':
-      return 'Nothing has changed yet. It runs only after you approve it.';
+      return "Nothing has changed. Approval alone won't run this action.";
     case 'planned':
     case 'approved':
       return 'Nothing has changed yet. It is ready to run.';
@@ -139,6 +139,7 @@ function waitingSentence(state: ActionAuditState): string {
 }
 
 export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
+  const reviewHintId = createUniqueId();
   const canActOnActions = createMemo(() => sessionCanActOnPatrolActions());
   const shouldShow = createMemo(() =>
     Boolean(
@@ -337,10 +338,17 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
 
                   <div class="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-3">
                     <Show when={canReviewInPlace()}>
+                      <Show when={canActOnActions()}>
+                        <span id={reviewHintId} class="w-full text-xs text-muted">
+                          Opening this dialog won't approve or run anything.
+                        </span>
+                      </Show>
                       <Button
                         variant="primary"
                         size="sm"
                         class="min-h-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:min-h-0"
+                        aria-haspopup="dialog"
+                        aria-describedby={canActOnActions() ? reviewHintId : undefined}
                         aria-disabled={reviewBusy()}
                         aria-busy={reviewBusy()}
                         onClick={(event) => {
@@ -360,7 +368,9 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
                       size="sm"
                       class="min-h-11 gap-1.5 sm:min-h-0"
                     >
-                      {actionHubLabel(currentAction().state)}
+                      {canReviewInPlace()
+                        ? 'Open in Actions'
+                        : actionHubLabel(currentAction().state)}
                       <ArrowRightIcon class="h-3.5 w-3.5" aria-hidden="true" />
                     </ButtonLink>
                   </div>

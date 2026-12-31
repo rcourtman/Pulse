@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "1f3301270ed5612e0cdba5ae7b76f8198b1ccae8",
+  "verified_at": "2026-12-31T01:38:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/patrol/ApprovalSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/patrol/ApprovalSection.tsx": "9a857f8be0f328a757c469fe9a853747a2a356eba1a0b9b1864ba8a1255c4f7c"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol#finding-east",
+    "/patrol?attention=record-east",
+    "/patrol/activity",
+    "/actions",
+    "/actions?action=act-east",
+    "/actions?action=act-west"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "One or several approvals, distinct resources and action targets, resource-filtered Activity and simultaneous open findings.",
+    "Standalone, missing, off-screen and last-known banners. Legacy or absent proposal, missing plan identity, loading and failed reads.",
+    "Pending approval with separate decisions or an explicit Approve and run confirmation, ready, approved, executing, expired, rejected, failed and completed, including inconclusive verification.",
+    "Read-only session or detail, denied access, unavailable policy or readiness and retained findings with AI off."
+  ],
+  "interactions": [
+    "Used Chromium on loopback Vite with synthetic data, keyboard, mouse and dark phone touch. Inspected screenshots, accessible names, dialog announcements, descriptions and focus.",
+    "Opened and dismissed the local review, checked focus return and followed the exact Actions links and inbox fallback. Opening made no decision or write.",
+    "Checked the pending message for approvers and read-only viewers. Approval alone does not run an action.",
+    "Compared risk, recorded command counts, preflight, safety, policy evidence and available decisions. Checked busy repeat activation, retry, refresh and reload."
+  ]
+}
