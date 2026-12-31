@@ -39,6 +39,7 @@ type RehearsalOutcome struct {
 	Attempts        int        `json:"attempts"`
 	FailureClass    string     `json:"failureClass,omitempty"`
 	ConnectionIssue string     `json:"connectionIssue,omitempty"`
+	EmailRefusal    string     `json:"emailRefusal,omitempty"`
 	Diagnostic      string     `json:"diagnostic,omitempty"`
 }
 
@@ -616,15 +617,17 @@ func (n *NotificationManager) GetDeliveryRehearsal(id string) (*DeliveryRehearsa
 		success               bool
 		failureClass, message string
 		connectionIssue       string
+		emailRefusal          string
 	}
 	audits := make(map[string]auditEvidence, len(jobs))
 	if err == nil {
 		for _, row := range jobs {
 			var evidence auditEvidence
 			auditErr := q.db.QueryRow(`SELECT status, success, COALESCE(failure_class,''),
-				COALESCE(error_message,''), COALESCE(connection_issue,'')
+				COALESCE(error_message,''), COALESCE(connection_issue,''), COALESCE(email_refusal,'')
 				FROM notification_audit WHERE notification_id=? ORDER BY id DESC LIMIT 1`, row.ID).
-				Scan(&evidence.status, &evidence.success, &evidence.failureClass, &evidence.message, &evidence.connectionIssue)
+				Scan(&evidence.status, &evidence.success, &evidence.failureClass,
+					&evidence.message, &evidence.connectionIssue, &evidence.emailRefusal)
 			if auditErr != nil && !errors.Is(auditErr, sql.ErrNoRows) {
 				err = auditErr
 				break
@@ -724,6 +727,9 @@ func (n *NotificationManager) GetDeliveryRehearsal(id string) (*DeliveryRehearsa
 				out.Reason = EmailRecipientsRefusedCode
 				out.Message = "Sent to some recipients. Send a test email to check for refused addresses."
 			}
+			if !audit.success && job.Type == "email" && audit.failureClass == string(NotificationFailureRejected) {
+				out.EmailRefusal = audit.emailRefusal
+			}
 			if !audit.success && audit.failureClass == string(NotificationFailureConnectivity) {
 				out.ConnectionIssue = audit.connectionIssue
 			}
@@ -736,9 +742,9 @@ func (n *NotificationManager) GetDeliveryRehearsal(id string) (*DeliveryRehearsa
 				} else {
 					out.Message = "The rehearsal ended before the next retry."
 				}
-				if audit.message != "" {
-					out.Diagnostic = RedactWebhookDiagnosticForReader(audit.message)
-				}
+			}
+			if !audit.success && audit.message != "" && (row.Status == QueueStatusCancelled || out.EmailRefusal != "") {
+				out.Diagnostic = RedactWebhookDiagnosticForReader(audit.message)
 			}
 		}
 		// Base the advice on the final outcome, including failures retained
@@ -761,6 +767,11 @@ func (n *NotificationManager) GetDeliveryRehearsal(id string) (*DeliveryRehearsa
 		if run.Owner != q.rehearsalOwner && !firingEvidence[destination.ID] && (destination.Firing.Status == "pending" || destination.Firing.Status == "deferred") {
 			destination.Firing = rehearsalOutcome("unavailable", "interrupted", "The notification runtime restarted without retained queue admission for this destination. Its firing outcome is unknown.")
 			interrupted = true
+		}
+		// A single refused attempt is conclusive. A later refusal cannot
+		// establish whether a previous attempt reached the mailbox.
+		if destination.Recovery.Reason == "firing_not_delivered" && destination.Firing.Attempts == 1 && destination.Firing.EmailRefusal != "" {
+			destination.Recovery.Message = "No alert email was accepted."
 		}
 		if run.RecoveredAt != nil && destination.Recovery.Status == "not_started" {
 			destination.Recovery = rehearsalOutcome("pending", "recovery_admission", "The recovery request is recorded. Waiting for its admission evidence.")

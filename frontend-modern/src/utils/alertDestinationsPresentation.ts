@@ -4,6 +4,10 @@ import {
   notificationConnectionIssue,
   type NotificationConnectionIssue,
 } from '@/utils/notificationConnectionIssue';
+import {
+  notificationEmailRefusal,
+  type NotificationEmailRefusal,
+} from '@/utils/notificationEmailRefusal';
 import type { NotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
 export const ALERT_DESTINATIONS_CONFIG_LOAD_ERROR = 'Unable to load notification settings.';
 export const ALERT_DESTINATIONS_WEBHOOK_LOAD_ERROR = 'Unable to load webhook settings.';
@@ -973,7 +977,7 @@ const PARTIAL_EMAIL_CODE = 'some_recipients_refused';
 
 type DeliveryEvidence = Pick<
   NotificationDeliveryLogEntry,
-  'failureClass' | 'connectionIssue' | 'followUp'
+  'failureClass' | 'connectionIssue' | 'emailRefusal' | 'followUp'
 > & {
   type?: string;
   success?: boolean;
@@ -994,7 +998,7 @@ export function isPartialEmailDelivery(entry: DeliveryEvidence) {
 }
 
 // The filter still describes the whole class. Each attempt can narrow
-// that down using the connection problem recorded by the sender.
+// that down using the reply or connection problem the sender recorded.
 export function getAlertDeliveryLogDiagnosis(entry: DeliveryEvidence) {
   const { failureClass, followUp, connectionIssue, type } = entry;
   if (isPartialEmailDelivery(entry)) {
@@ -1002,6 +1006,25 @@ export function getAlertDeliveryLogDiagnosis(entry: DeliveryEvidence) {
       label: PARTIAL_EMAIL_LABEL,
       step: 'Send a test email to check for refused addresses.',
     };
+  }
+  if (failureClass === 'rejected' && (type === 'email' || type === 'email_resolved')) {
+    switch (entry.emailRefusal) {
+      case 'sender':
+        return {
+          label: 'Sender refused',
+          step: 'Use a From address this mail server allows.',
+        };
+      case 'recipient':
+        return {
+          label: 'Recipient refused',
+          step: 'Check the recipient addresses and sending permissions.',
+        };
+      case 'message':
+        return {
+          label: 'Message refused',
+          step: 'Check the mail server’s size limit and content rules.',
+        };
+    }
   }
   if (failureClass === 'connectivity') {
     switch (connectionIssue) {
@@ -1081,7 +1104,7 @@ export function getAlertDeliveryLogNextStep(failureClass: string, type: string) 
       return 'Check the address and required fields in the destination settings.';
     case 'rejected':
       return email
-        ? 'Check the recipient address and the mail server’s message size limit.'
+        ? 'Check the sender, recipients and message size limit.'
         : 'Check the destination URL, message format and size limit.';
     case 'server_error':
       if (apprise) {
@@ -1108,6 +1131,7 @@ export type AlertDestinationTestResult = {
   detail?: string;
   failureClass?: AlertDestinationTestFailureClass | null;
   connectionIssue?: NotificationConnectionIssue;
+  emailRefusal?: NotificationEmailRefusal;
   someRecipientsRefused?: boolean;
   staleAfterEdit?: boolean;
 } & ({ status: 'success' | 'paused'; message?: string } | { status: 'error'; message: string });
@@ -1147,12 +1171,14 @@ export function beginAlertDestinationTest(
       return createAlertDestinationTestSentResult(type, changed ? !enabled : paused);
     },
     failed(error: unknown, fallback: string) {
-      const { message, detail, failureClass, connectionIssue, code } = (error ?? {}) as {
+      const { message, detail, failureClass, connectionIssue, code, emailRefusal } = (error ??
+        {}) as {
         code?: unknown;
         message?: string;
         detail?: string;
         failureClass?: string;
         connectionIssue?: unknown;
+        emailRefusal?: unknown;
       };
       const result = createAlertDestinationTestErrorResult(
         message || fallback,
@@ -1162,6 +1188,8 @@ export function beginAlertDestinationTest(
       );
       if (type === 'email' && result.failureClass === 'rejected' && code === PARTIAL_EMAIL_CODE) {
         result.someRecipientsRefused = true;
+      } else if (type === 'email') {
+        result.emailRefusal = notificationEmailRefusal(result.failureClass, emailRefusal);
       }
       return edited ? markAlertDestinationTestResultEdited(result) : result;
     },

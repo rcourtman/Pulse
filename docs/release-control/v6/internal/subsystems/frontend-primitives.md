@@ -10429,6 +10429,10 @@ calls out possible delivery to some targets.
 For mixed mail acceptance use one amber Sent to some badge with a
 single next step. Keep the original attempt count and recovery label.
 Reserve green Sent for a transaction with no recorded refusal.
+For a rejected email, use the recorded refusal as the test heading and
+keep one instruction visible. Activity and rehearsals use the same
+diagnosis. See `AlertDestinationTestResultBanner.test.tsx` and
+`AlertDeliveryLogCard.test.tsx`.
 Show each distinct instruction on its first visible attempt. Later rows
 keep it in Technical details even when a success or a different problem
 intervenes. Recompute the first visible step after filtering. Keep the sent and test-message

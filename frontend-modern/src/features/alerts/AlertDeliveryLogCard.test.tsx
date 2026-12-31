@@ -1461,6 +1461,71 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.queryByText(/Check the address and port/)).toBeNull();
   });
 
+  it('names the rehearsal once and keeps ordinary resource names and types', () => {
+    const attempts = [
+      {
+        id: 'delivery-rehearsal:sample',
+        type: 'notification-rehearsal',
+        resourceName: '[Delivery rehearsal] Sample alert',
+      },
+      { id: 'cpu', type: 'cpu', resourceName: 'Sample alert' },
+    ].map((alert) => ({
+      ...log.entries[1],
+      notificationId: alert.id,
+      alertIds: [alert.id],
+      alerts: [alert],
+    }));
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{ ...log, entries: attempts }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+      />
+    ));
+    expect(screen.getByText('Delivery rehearsal')).toBeVisible();
+    expect(screen.queryByText(/Notification Rehearsal/)).toBeNull();
+    expect(screen.getByText('Sample alert (CPU)')).toBeVisible();
+  });
+
+  it('distinguishes the rejected parts of an email without repeating instructions', () => {
+    const base = {
+      ...log.entries[0],
+      type: 'email',
+      destinationId: 'email:outgoing',
+      failureClass: 'rejected' as const,
+      errorMessage: '550 Unrelated rejection text',
+    };
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{
+          ...log,
+          entries: [
+            { ...base, notificationId: 'one', emailRefusal: 'sender' },
+            { ...base, notificationId: 'two', emailRefusal: 'sender' },
+            { ...base, notificationId: 'three', emailRefusal: 'recipient' },
+            { ...base, notificationId: 'four', type: 'email_resolved', emailRefusal: 'message' },
+          ],
+        }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        selectedFailureClass="rejected"
+      />
+    ));
+    expect(screen.getAllByText('Sender refused')).toHaveLength(2);
+    const instructions = screen.getAllByText(/Use a From address/);
+    expect(instructions[0]).toBeVisible();
+    expect(instructions[1]).not.toBeVisible();
+    expect(screen.getByText('Recipient refused')).toBeVisible();
+    expect(screen.getByText(/Check the recipient addresses/)).toBeVisible();
+    expect(screen.getByText('Message refused')).toBeVisible();
+    expect(screen.getByText(/size limit and content rules/)).toBeVisible();
+    expect(screen.queryByText(/Check the sender, recipients/)).toBeNull();
+  });
+
   it('keeps different instructions visible for adjacent failures of the same class', () => {
     const web = { ...log.entries[0], failureClass: 'rejected' as const };
     const mail = { ...web, type: 'email', destinationId: 'email:other', notificationId: 'mail' };
@@ -1473,7 +1538,7 @@ describe('AlertDeliveryLogCard', () => {
         webhooks={webhooks}
       />
     ));
-    expect(screen.getByText(/Check the recipient address/)).toBeVisible();
+    expect(screen.getByText(/Check the sender, recipients/)).toBeVisible();
     expect(screen.getByText(/Check the destination URL/)).toBeVisible();
   });
 

@@ -12,8 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// partialSMTPReceiver refuses any recipient containing "gone" for good, any
-// containing "banned" while hanging up, and any containing "busy" for now, and reports the envelope of each accepted message.
+// partialSMTPReceiver rejects selected senders, recipients or messages.
+// Some replies deliberately mention the wrong step. Only the command that
+// received the reply tells us what failed.
 func partialSMTPReceiver(t *testing.T) (EmailConfig, <-chan []string) {
 	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -32,6 +33,15 @@ func partialSMTPReceiver(t *testing.T) (EmailConfig, <-chan []string) {
 			}
 			command, argument, _ := strings.Cut(line, " ")
 			switch command {
+			case "MAIL":
+				switch {
+				case strings.Contains(argument, "refused@"):
+					_ = conn.PrintfLine("550 5.7.1 RCPT TO failed")
+				case strings.Contains(argument, "login@"):
+					_ = conn.PrintfLine("530 5.7.0 Authentication required")
+				default:
+					_ = conn.PrintfLine("250 OK")
+				}
 			case "RCPT":
 				switch {
 				case strings.Contains(argument, "gone"):
@@ -46,9 +56,17 @@ func partialSMTPReceiver(t *testing.T) (EmailConfig, <-chan []string) {
 					_ = conn.PrintfLine("250 OK")
 				}
 			case "DATA":
+				if len(recipients) == 1 && strings.Contains(recipients[0], "nodata@") {
+					_ = conn.PrintfLine("550 5.7.1 MAIL FROM failed")
+					continue
+				}
 				_ = conn.PrintfLine("354 Send message")
 				if _, err := conn.ReadDotBytes(); err != nil {
 					return
+				}
+				if len(recipients) == 1 && strings.Contains(recipients[0], "oversize@") {
+					_ = conn.PrintfLine("552 5.3.4 Too large")
+					continue
 				}
 				// A completed send must already be observable by the test.
 				accepted <- recipients

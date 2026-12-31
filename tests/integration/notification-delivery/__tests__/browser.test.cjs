@@ -69,6 +69,19 @@ test('partial acceptance needs a recipient check, even after successful recoveri
   );
 });
 
+test('mail advice must match the part the server refused', () => {
+  const sender = 'Use a From address this mail server allows.';
+  const recipient = 'Check the recipient addresses and sending permissions.';
+  const message = 'Check the mail server’s size limit and content rules.';
+  verify(
+    ['Sender refused', sender, false],
+    ['Recipient refused', recipient, false],
+    ['Message refused', message, false],
+  );
+  assert.throws(() => verify(['Sender refused', recipient, false]), /advice does not address/);
+  assert.throws(() => verify(['Recipient refused', message, false]), /advice does not address/);
+});
+
 test('only a repeated correction may move into the details of a later attempt', () => {
   const first = ['Authentication failure', login, false];
   const repeated = ['Authentication failure', login, true];

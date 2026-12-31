@@ -1505,6 +1505,11 @@ recoveries with different accepted recipients. The destination key and
 admitted configuration still describe the whole saved list.
 See `TestEmailReceiptCombinesRemindersWithinOneOccurrence` and
 `TestEmailReceiptKeepsGroupedRecoveriesSeparateAfterRestart`.
+Attach the rejected step when a permanent SMTP refusal ends the send.
+MAIL, RCPT and DATA mean sender, recipient and message respectively.
+Only a refusal after the terminating dot warrants splitting a group.
+Check `TestGetDeliveryLogKeepsTheEmailRefusalAfterRestart` including
+conflicting response text, authentication and transient failures.
 
 Retire a direct firing's unsaved receipt when its recovery is accepted,
 including a recovery sent from the queue. Match the incident, destination

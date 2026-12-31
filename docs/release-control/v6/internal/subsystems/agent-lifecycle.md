@@ -13258,6 +13258,8 @@ A `connectivity` failure may also carry `connectionIssue` from the server's atte
 
 `some_recipients_refused` on an email test means that the mail server accepted the message for other recipients. This code belongs to destination testing only. The refused addresses are available in the direct response, never as evidence of agent identity or reporting state.
 
+The optional `emailRefusal` describes an SMTP reply to Pulse on the server. It carries no agent configuration or agent health information. See `TestWriteTestNotificationError`.
+
 ### Backup inventory collection metadata unchanged for agents (20 December 2026)
 
 Adding optional read-only `meta.collection` (`pollingEnabled`, `disabledConnections`) to `GET /api/backups/pve` (`internal/api/pve_backups.go`) and `GET /api/backups/pbs` (`internal/api/pbs_backups.go`) projects only Proxmox VE and PBS backup polling settings and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.

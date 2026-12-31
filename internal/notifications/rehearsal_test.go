@@ -337,6 +337,35 @@ func TestRehearsalKeepsTheInterruptedReplyAfterRecovery(t *testing.T) {
 	require.Equal(t, "No recovery sent. Pulse couldn't confirm the alert arrived.", run.Destinations[0].Recovery.Message)
 }
 
+func TestRehearsalKeepsTheRefusedSenderAfterFinish(t *testing.T) {
+	t.Parallel()
+	cfg, accepted := partialSMTPReceiver(t)
+	cfg.From = "refused@example.test"
+	cfg.To = []string{"ops@example.test"}
+	m := openRehearsalManager(t, t.TempDir(), "")
+	require.NoError(t, m.SetEmailConfig(cfg))
+	input := RehearsalRequest{ID: uuid.NewString(), Level: alerts.AlertLevelWarning}
+	_, err := m.StartDeliveryRehearsal(input)
+	require.NoError(t, err)
+	awaitQueueIdle(t, m.GetQueue())
+	run, err := m.RecoverDeliveryRehearsal(input.ID)
+	require.NoError(t, err)
+	require.Len(t, run.Destinations, 1)
+	dest := run.Destinations[0]
+	require.Equal(t, "failed", dest.Firing.Status)
+	require.Equal(t, "rejected", dest.Firing.FailureClass)
+	require.Equal(t, 1, dest.Firing.Attempts)
+	body, err := json.Marshal(dest.Firing)
+	require.NoError(t, err)
+	require.Contains(t, string(body), `"emailRefusal":"sender"`)
+	require.Contains(t, dest.Firing.Diagnostic, "MAIL FROM failed: 550")
+	require.NotContains(t, dest.Firing.Diagnostic, "process queued")
+	require.NotContains(t, dest.Firing.Diagnostic, "email failed after")
+	require.Equal(t, "suppressed", dest.Recovery.Status)
+	require.Equal(t, "No alert email was accepted.", dest.Recovery.Message)
+	require.Empty(t, accepted)
+}
+
 func TestRehearsalReportsRefusedAddressesAndKeepsRecoveryAfterRestart(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -372,6 +401,7 @@ func TestRehearsalReportsRefusedAddressesAndKeepsRecoveryAfterRestart(t *testing
 	report, err := json.Marshal(run)
 	require.NoError(t, err)
 	require.NotContains(t, string(report), "@example.test")
+	require.NotContains(t, string(report), "emailRefusal")
 }
 
 func TestDeliveryRehearsalFinishCancelsOnlyThePendingRetry(t *testing.T) {

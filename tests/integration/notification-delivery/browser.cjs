@@ -648,7 +648,11 @@ function checkReadback(stage, rows, steps, label, scenario) {
       shown.add(step.text);
       assert.equal(step.insideDetails, repeats, 'only repeated advice belongs in details');
       if (!repeats) assert(row.includes(step.text), 'the first correction must be visible');
-      assert.match(step.text, /Check |Wait for |Send a test email/, 'missing first step');
+      assert.match(
+        step.text,
+        /Check |Wait for |Send a test email|Use a From address/,
+        'missing first step',
+      );
       assert.match(row, /Open settings/, 'missing settings link');
       const apprise = /\nApprise\n/.test(row);
       const guidance = [
@@ -669,6 +673,9 @@ function checkReadback(stage, rows, steps, label, scenario) {
         ['TLS failure', /certificate/],
         ['Rate limited', /limit to reset/],
         ['Rejected by destination', /size limit/],
+        ['Sender refused', /Use a From address/],
+        ['Recipient refused', /recipient addresses and sending permissions/],
+        ['Message refused', /size limit and content rules/],
         [
           'Destination server error',
           apprise

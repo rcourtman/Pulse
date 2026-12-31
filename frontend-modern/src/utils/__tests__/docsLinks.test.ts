@@ -191,6 +191,8 @@ describe('docsLinks', () => {
         expect(shipped).toContain('Stops pending alerts and sends recovery only');
         expect(shipped).toContain('with `failureClass: rejected` mean that only some recipients');
         expect(shipped.match(/`some_recipients_refused`/g)).toHaveLength(2);
+        expect(shipped.match(/`emailRefusal`/g)).toHaveLength(3);
+        expect(shipped).toContain('`emailRefusal` is `sender`, `recipient` or `message`');
         // An agent must be able to tell "DNS is slow" from "not registered".
         expect(shipped.replace(/\s+/g, ' ')).toContain(
           'do not resolve within 10 seconds, the answer is HTTP `503` and nothing changes',

@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "base_sha": "835ff7fe373f9564796bf3c4e4f6bae98b4561c0",
+  "verified_at": "2026-12-31T09:43:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/notifications.ts",
+    "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts",
+    "frontend-modern/src/utils/apiClient.ts",
+    "frontend-modern/src/utils/notificationEmailRefusal.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/notifications.ts": "75f476b76a3417c481ada9b22099ac6927dea0a3084490ac1f8df959cdf17b68",
+    "frontend-modern/src/utils/apiClient.ts": "f5cf38f8e770f61f7f682b446ac1263df167f9636c0c2a0cabcc78ed3c034848",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "f8eaf2ff6e9f23807458ac9b98fbdc20f50a856b4ce40a1c4890a67e7489062a",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "a9680748529af68ceab7af6f09de23fbf1385a27c20c8120b2966fa083a5aef9",
+    "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx": "755919950888f2b6c9607013b0ca0fb625c1a011bbc07e81b8b90aff8885b85b",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx": "3e2348b334ff68524ac5c82504a4e0a93bc6d4ee96face00005e3ccae7691bf2",
+    "frontend-modern/src/utils/notificationEmailRefusal.ts": "4144d37f05fb51cbdeb17867fee29de2b4c885748c36f0899294087269e95f82"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/overview?setup=notifications",
+    "/docs/ALERTING#read-delivery-health-and-status-banners",
+    "/docs/API#send-test-notification",
+    "/docs/API#queue-and-dead-letter-tools",
+    "/docs/API#delivery-rehearsals"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Mail server refused the sender, every recipient or the message. Working destinations alongside each, active and finished rehearsals, fresh alert and recovery after restart.",
+    "First time setup, pending and cancelled attempts, read errors, editing a tested configuration, paused notifications, read-only session and a successful test."
+  ],
+  "interactions": [
+    "Compared the opening failure list, All and the Email filter with the relay transcript. Expanded the earlier error by keyboard. Checked Escape, outside click, focus and dismissal. Verified one rehearsal label, the recorded attempts and the same command and reply as the direct test.",
+    "Opened the rehearsal, compared both phases with the retained result, opened Delivery details, closed it and checked the finished state after restart.",
+    "Used Open settings to reach Email, sent the test with Enter, opened Technical details and dismissed the result. Verified that focus returned to the test button and that reloading triggered no send.",
+    "Compared the setup error with a rejection after submitting the message and read the matching guide sections."
+  ]
+}

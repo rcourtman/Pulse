@@ -569,6 +569,67 @@ describe('NotificationsAPI', () => {
     expect(log.entries[1].followUp).toBeUndefined();
   });
 
+  it('accepts a refusal only on a rejected email attempt', async () => {
+    const row = {
+      notificationId: 'first',
+      type: 'email',
+      outcome: 'dead_letter',
+      failureClass: 'rejected',
+      success: false,
+      emailRefusal: 'sender',
+      timestamp: '2026-08-20T12:00:00Z',
+    };
+    apiFetchJSONMock.mockResolvedValueOnce({
+      entries: [
+        row,
+        { ...row, type: 'email_resolved', emailRefusal: 'recipient' },
+        { ...row, type: 'webhook' },
+        { ...row, failureClass: 'authentication' },
+        { ...row, emailRefusal: 'private response' },
+        { ...row, emailRefusal: ['message'] },
+        { ...row, outcome: 'sent', success: true },
+      ],
+    });
+    const log = await NotificationsAPI.getDeliveryLog();
+    expect(log.entries.map((entry) => entry.emailRefusal)).toEqual([
+      'sender',
+      'recipient',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+
+    const outcome = {
+      status: 'failed',
+      reason: 'delivery_failed',
+      message: 'Refused',
+      attempts: 1,
+      failureClass: 'rejected',
+      emailRefusal: 'message',
+    };
+    apiFetchJSONMock.mockResolvedValueOnce({
+      id: 'run',
+      createdAt: row.timestamp,
+      level: 'warning',
+      tags: [],
+      policy: { ...outcome, status: 'passed' },
+      destinations: [
+        {
+          id: 'mail',
+          name: 'Email',
+          firing: outcome,
+          recovery: { ...outcome, reason: 'some_recipients_refused' },
+        },
+      ],
+    });
+    const run = await NotificationsAPI.getRehearsal('run');
+    expect(run.policy.emailRefusal).toBeUndefined();
+    expect(run.destinations[0].firing.emailRefusal).toBe('message');
+    expect(run.destinations[0].recovery.emailRefusal).toBeUndefined();
+  });
+
   it('keeps only known connection issues on failed connection attempts', async () => {
     const row = {
       notificationId: 'first',

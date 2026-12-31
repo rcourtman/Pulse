@@ -1429,6 +1429,7 @@ func TestWriteTestNotificationError(t *testing.T) {
 		var resp map[string]string
 		assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		assert.Equal(t, "some_recipients_refused", resp["code"])
+		assert.NotContains(t, resp, "emailRefusal")
 		assert.Equal(t, "rejected", resp["failureClass"])
 		assert.NotContains(t, resp["error"], "@")
 		assert.Equal(t, "gone@example.test\n"+reply.Error(), resp["detail"])
@@ -1493,6 +1494,11 @@ func TestWriteTestNotificationError(t *testing.T) {
 				wantClass: notifications.NotificationFailureConfiguration,
 			},
 			{
+				name:      "unattributed SMTP reply cannot identify a refused address",
+				err:       &textproto.Error{Code: 550, Msg: "MAIL FROM failed"},
+				wantClass: notifications.NotificationFailureRejected,
+			},
+			{
 				name:      "SMTP 535 authentication failed is authentication",
 				err:       &textproto.Error{Code: 535, Msg: "5.7.8 authentication failed"},
 				wantClass: notifications.NotificationFailureAuthentication,
@@ -1513,6 +1519,7 @@ func TestWriteTestNotificationError(t *testing.T) {
 				var resp map[string]string
 				assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 				assert.Equal(t, string(tc.wantClass), resp["failureClass"])
+				assert.NotContains(t, resp, "emailRefusal")
 				if tc.wantIssue == "" {
 					assert.NotContains(t, resp, "connectionIssue")
 				} else {
@@ -1583,6 +1590,7 @@ func TestTestWebhookReturnsAuthoritativeFailureClass(t *testing.T) {
 				var resp map[string]interface{}
 				assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 				assert.Equal(t, string(tc.wantClass), resp["failureClass"])
+				assert.NotContains(t, resp, "emailRefusal")
 				if tc.wantIssue == "" {
 					assert.NotContains(t, resp, "connectionIssue")
 				} else {

@@ -54,6 +54,7 @@ type DeliveryLogEntry struct {
 	ErrorMessage    string             `json:"errorMessage,omitempty"`
 	FailureClass    string             `json:"failureClass,omitempty"`
 	ConnectionIssue string             `json:"connectionIssue,omitempty"`
+	EmailRefusal    string             `json:"emailRefusal,omitempty"`
 	Timestamp       time.Time          `json:"timestamp"`
 }
 
@@ -112,7 +113,7 @@ func (nq *NotificationQueue) GetDeliveryLog(since time.Time, limit int) ([]Deliv
 	rows, err := nq.db.Query(`
 		SELECT a.notification_id, a.type, a.method, a.status, a.alert_identifiers,
 			a.alert_count, a.operational_links, a.attempts, a.success, a.error_message,
-			a.failure_class, a.connection_issue, a.destination_id, a.timestamp, q.alerts,
+			a.failure_class, a.connection_issue, a.email_refusal, a.destination_id, a.timestamp, q.alerts,
 			CASE WHEN TRIM(COALESCE(a.destination_id, '')) = '' AND q.type = a.type THEN q.config END,
 			CASE
 				WHEN a.success = 1 OR a.status = 'cancelled' THEN ''
@@ -169,6 +170,7 @@ func (nq *NotificationQueue) GetDeliveryLog(since time.Time, limit int) ([]Deliv
 			&errorMessage,
 			&failureClass,
 			&entry.ConnectionIssue,
+			&entry.EmailRefusal,
 			&destinationID,
 			&timestamp,
 			&queuedAlerts,

@@ -1010,6 +1010,12 @@ func writeTestNotificationError(w http.ResponseWriter, err error, statusCode int
 	if issue := failureClass.ConnectionIssue(err); issue != "" {
 		resp["connectionIssue"] = issue
 	}
+	if step, diagnostic := failureClass.EmailRefusal(err); step != "" {
+		resp["emailRefusal"] = step
+		// Keep the refused command and reply without the queue or test prefixes.
+		resp["error"] = diagnostic
+		detail = ""
+	}
 	var partial *notifications.EmailRecipientsRefusedError
 	if errors.As(err, &partial) {
 		resp["code"] = notifications.EmailRecipientsRefusedCode

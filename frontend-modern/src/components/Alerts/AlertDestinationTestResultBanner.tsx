@@ -95,6 +95,11 @@ export function AlertDestinationTestResultBanner(props: AlertDestinationTestResu
     props.destinationType === 'email' &&
     failureClass() === 'rejected' &&
     props.result.someRecipientsRefused;
+  const mailResult = () =>
+    partial() ||
+    (props.destinationType === 'email' &&
+      failureClass() === 'rejected' &&
+      props.result.emailRefusal);
   const tone = (): TestResultTone => {
     const status = props.result.status;
     return status === 'paused' || partial() ? 'warning' : status;
@@ -110,6 +115,7 @@ export function AlertDestinationTestResultBanner(props: AlertDestinationTestResu
       type: props.destinationType,
       failureClass: failureClass() ?? undefined,
       connectionIssue: props.result.connectionIssue,
+      emailRefusal: props.result.emailRefusal,
     });
   };
   // A classified failure has one cause and one next step. Preserve the
@@ -157,10 +163,10 @@ export function AlertDestinationTestResultBanner(props: AlertDestinationTestResu
               />
             </Show>
             <span class="font-semibold">
-              {partial() ? diagnosis().label : getAlertDestinationTestLabel(props.result.status)}
+              {mailResult() ? diagnosis().label : getAlertDestinationTestLabel(props.result.status)}
             </span>
           </span>
-          <Show when={failureClass() && !partial()}>
+          <Show when={failureClass() && !mailResult()}>
             <span class="rounded-sm border border-red-300 bg-surface px-1.5 py-0.5 text-[11px] font-medium text-red-800 dark:border-red-800 dark:text-red-200">
               {diagnosis().label}
             </span>
