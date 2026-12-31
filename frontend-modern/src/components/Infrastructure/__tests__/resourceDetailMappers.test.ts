@@ -11,6 +11,7 @@ import {
   toNodeFromProxmox,
 } from '@/components/Infrastructure/resourceDetailMappers';
 import type { PhysicalDiskCollectionStatus, Resource } from '@/types/resource';
+import { temperatureStore } from '@/utils/temperature';
 
 const createHybridHostResource = (): Resource =>
   ({
@@ -156,6 +157,29 @@ describe('resourceDetailMappers', () => {
           valueTitle: '41.0°C',
         },
       ]);
+
+      temperatureStore.setUnit('fahrenheit');
+      try {
+        expect(
+          buildTemperatureRows({
+            temperatureCelsius: { cpu_package: 41 },
+            additional: { vrm_temp: 55.6 },
+            smart: [
+              {
+                device: 'sdb',
+                temperature: 38,
+                collection: { temperature: { state: 'available', source: 'smartctl' } },
+              },
+            ],
+          }),
+        ).toEqual([
+          { label: 'Package', value: '106°F', valueTitle: '105.8°F' },
+          { label: 'VRM Temp', value: '132°F', valueTitle: '132.1°F' },
+          { label: 'Disk sdb', value: '100°F', valueTitle: '100.4°F' },
+        ]);
+      } finally {
+        temperatureStore.setUnit('celsius');
+      }
     });
 
     it('surfaces host power, fan, and additional sensor rows', () => {

@@ -1,5 +1,6 @@
 import type { AggregatedMetricPoint, HistoryTimeRange, ResourceType } from '@/api/charts';
 import { formatBytes } from '@/utils/format';
+import { formatTemperature } from '@/utils/temperature';
 
 export interface HistoryChartProps {
   resourceType: ResourceType;
@@ -89,7 +90,7 @@ export function formatHistoryChartTooltipValue(value: number, unit?: string): st
   if (unit === '%' && value > 0 && value < 0.1) return '<0.1%';
   if (unit === '%') return `${value.toFixed(1)}%`;
   if (unit === 'B/s') return `${formatBytes(value)}/s`;
-  if (unit === 'C') return `${Math.round(value)}°C`;
+  if (unit === 'C') return formatTemperature(value);
   if (!unit) return formatBytes(value);
   return `${Number.isInteger(value) ? value : value.toFixed(1)} ${unit}`;
 }
@@ -257,14 +258,11 @@ export function getHistoryChartYAxisLabels(
 ) {
   const ticks = [0, 0.5, 1].map((pct) => {
     const scaleValue = minValue + pct * (maxValue - minValue);
-    let label: string;
-    if (isPercentLike) {
-      label = `${Math.round(scaleValue)}%`;
-    } else if (isByteLike) {
-      label = formatHistoryChartTooltipValue(scaleValue, unit);
-    } else {
-      label = `${Math.round(scaleValue)}`;
-    }
+    const label = isPercentLike
+      ? `${Math.round(scaleValue)}%`
+      : isByteLike || unit === 'C'
+        ? formatHistoryChartTooltipValue(scaleValue, unit)
+        : `${Math.round(scaleValue)}`;
     return { pct, label };
   });
   const labels = withoutRepeatedHistoryAxisLabels(ticks.map((tick) => tick.label));

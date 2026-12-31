@@ -72,6 +72,7 @@ import {
   useServerClockOffsetMs,
 } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
+import { formatTemperature } from '@/utils/temperature';
 import { showError, showSuccess } from '@/utils/toast';
 import {
   MapInspectorBar,
@@ -367,7 +368,7 @@ const formatHitGpuSummary = (hit: MapHit): string => {
   return [
     `GPU: ${hit.gpuSummary}`,
     hit.gpuUtilPercent !== undefined ? `${Math.round(hit.gpuUtilPercent)}%` : '',
-    hit.gpuTempC !== undefined ? `${Math.round(hit.gpuTempC)}°C` : '',
+    hit.gpuTempC !== undefined ? formatTemperature(hit.gpuTempC) : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -498,10 +499,10 @@ const buildHitInspectorSummary = (
   if (
     hit.temperatureC !== undefined &&
     hit.temperatureC >= 75 &&
-    !hasAnomalyMatching(/temp|°c|thermal|hot|overheat/i)
+    !hasAnomalyMatching(/temp|°[cf]|thermal|hot|overheat/i)
   ) {
     pushAnomaly(
-      `Temperature ${Math.round(hit.temperatureC)}°C`,
+      `Temperature ${formatTemperature(hit.temperatureC)}`,
       hit.temperatureC >= 85 ? 'danger' : 'warning',
     );
   }
@@ -535,7 +536,7 @@ const buildHitInspectorSummary = (
     hit.spiking ? 'Peak activity' : '',
     hit.cpu !== undefined ? `CPU ${Math.round(hit.cpu)}%` : '',
     formatMapMemory('Memory', hit),
-    hit.temperatureC !== undefined ? `${Math.round(hit.temperatureC)}°C` : '',
+    hit.temperatureC !== undefined ? formatTemperature(hit.temperatureC) : '',
     formatNetTelemetry(hit.netRxBytes, hit.netTxBytes),
     formatDiskTelemetry(hit.diskReadBytes, hit.diskWriteBytes),
     formatHitStoragePool(hit),
@@ -559,7 +560,7 @@ const buildHitInspectorSummary = (
     hit.diskSummary
       ? [
           `Disks: ${hit.diskSummary}`,
-          hit.diskMaxTempC !== undefined ? `max ${Math.round(hit.diskMaxTempC)}°C` : '',
+          hit.diskMaxTempC !== undefined ? `max ${formatTemperature(hit.diskMaxTempC)}` : '',
         ]
           .filter(Boolean)
           .join(' · ')

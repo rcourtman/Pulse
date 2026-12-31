@@ -793,7 +793,7 @@ describe('AgentsMachinesTable', () => {
     expect(screen.getByText('8.00 KB/s')).toBeInTheDocument();
     expect(screen.getByTestId('agent-machine-gpu-bar')).toHaveAttribute('data-value', '67');
     expect(
-      screen.getByTitle('NVIDIA RTX A6000: 67% load, 12.0 GB / 48.0 GB VRAM, 71 °C'),
+      screen.getByTitle('NVIDIA RTX A6000: 67% load, 12.0 GB / 48.0 GB VRAM, 71°C'),
     ).toBeInTheDocument();
 
     expect(screen.queryByRole('button', { name: 'Sort by IP' })).not.toBeInTheDocument();

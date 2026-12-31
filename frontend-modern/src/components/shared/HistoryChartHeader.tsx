@@ -1,4 +1,5 @@
 import { Component, Show } from 'solid-js';
+import { getTemperatureSymbol } from '@/utils/temperature';
 import { formatHistoryChartTooltipValue, getHistorySourceNotice } from './historyChartModel';
 import type { HistoryChartState } from './useHistoryChartState';
 
@@ -18,7 +19,9 @@ export const HistoryChartHeader: Component<HistoryChartHeaderProps> = (props) =>
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-sm font-medium text-base-content">{props.label || 'History'}</span>
         <Show when={props.unit}>
-          <span class="text-xs text-slate-400">({props.unit})</span>
+          <span class="text-xs text-slate-400">
+            ({props.unit === 'C' ? getTemperatureSymbol() : props.unit})
+          </span>
         </Show>
         <Show when={getHistorySourceNotice(props.chart.source())}>
           {(notice) => (

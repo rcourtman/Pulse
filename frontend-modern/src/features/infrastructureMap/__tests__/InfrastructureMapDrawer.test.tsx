@@ -5,6 +5,7 @@ import { InfrastructureMapDrawer, formatBackupAge } from '../InfrastructureMapDr
 import { buildInfrastructureMapModel } from '../infrastructureMapModel';
 import { buildServiceDiagram, type ServiceDiagram } from '../infrastructureMapServices';
 import type { Resource } from '@/types/resource';
+import { temperatureStore } from '@/utils/temperature';
 
 const emptyDiagram = (): ServiceDiagram => ({
   gateways: [],
@@ -228,6 +229,14 @@ describe('InfrastructureMapDrawer', () => {
     expect(screen.getByTestId('infrastructure-map-drawer')).toHaveTextContent(
       'GPU RTX 4070 · 42% · 54°C',
     );
+    temperatureStore.setUnit('fahrenheit');
+    try {
+      expect(screen.getByTestId('infrastructure-map-drawer')).toHaveTextContent(
+        'GPU RTX 4070 · 42% · 129°F',
+      );
+    } finally {
+      temperatureStore.setUnit('celsius');
+    }
     cleanup();
 
     open('agent:meridian');

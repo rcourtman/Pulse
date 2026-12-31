@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import type { Resource } from '@/types/resource';
+import { temperatureStore } from '@/utils/temperature';
 import {
   type FitMemory,
   fitServiceDiagram,
@@ -3440,6 +3441,16 @@ describe('layoutServiceDiagram', () => {
       expect(drawn.some((text) => text.includes('1× NVMe · 1× HDD'))).toBe(true);
       expect(drawn.some((text) => text.includes('56°C'))).toBe(true);
       expect(drawn.some((text) => text.includes('1 WARN'))).toBe(true);
+
+      temperatureStore.setUnit('fahrenheit');
+      try {
+        const fDrawn = texts(layoutHostDiagram(diagram, { width: 1400, density: 'names' }));
+        expect(fDrawn.some((text) => text.includes('124°F'))).toBe(true);
+        expect(fDrawn.some((text) => text.includes('133°F'))).toBe(true);
+        expect(fDrawn.some((text) => text.includes('°C'))).toBe(false);
+      } finally {
+        temperatureStore.setUnit('celsius');
+      }
 
       // Equal-height sibling host frames inside cluster row (both share the same frame height)
       const hostFrameRects = ofKind(scene, 'rect').filter(

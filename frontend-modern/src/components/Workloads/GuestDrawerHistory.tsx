@@ -223,7 +223,7 @@ const getAxisLabel = (
 ): string => {
   const value = scale.maxValue - pct * (scale.maxValue - scale.minValue);
   if (unit === '%') return `${Math.round(value)}%`;
-  if (unit === 'C') return `${Math.round(value)}°C`;
+  if (unit === 'C') return formatHistoryChartTooltipValue(value, unit);
   if (unit === 'B/s') return value <= 0 ? '0' : `${formatCompactSpeed(value)}/s`;
   return `${Math.round(value)}`;
 };

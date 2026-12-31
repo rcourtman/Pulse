@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Resource } from '@/types/resource';
+import { temperatureStore } from '@/utils/temperature';
 import {
   getAgentMachineDiskPercent,
   getAgentMachineDiskIOTotal,
@@ -59,8 +60,31 @@ describe('agentMachineTableModel', () => {
     expect(getAgentMachineGPUUtilizationPercent(gpuMachine)).toBe(81);
     expect(getAgentMachineGPUUtilizationPercent(cpuOnlyMachine)).toBeUndefined();
     expect(getAgentMachineGPUTitle(gpuMachine)).toContain(
-      'NVIDIA RTX A6000: 7% load, 2.00 GB / 48.0 GB VRAM, 63 °C',
+      'NVIDIA RTX A6000: 7% load, 2.00 GB / 48.0 GB VRAM, 63°C',
     );
+    temperatureStore.setUnit('fahrenheit');
+    try {
+      expect(getAgentMachineGPUTitle(gpuMachine)).toContain(
+        'NVIDIA RTX A6000: 7% load, 2.00 GB / 48.0 GB VRAM, 145°F',
+      );
+      const tempSections = getAgentMachineTemperatureDetailSections(
+        resource({
+          id: 'therm-host',
+          agent: {
+            sensors: {
+              temperatureCelsius: { cpu_package: 72 },
+              smart: [{ device: '/dev/nvme0', temperature: 45 }],
+            },
+          },
+        }),
+      );
+      expect(tempSections).toEqual([
+        { heading: 'Temperatures', rows: [{ label: 'cpu_package', value: '162°F' }] },
+        { heading: 'Disk Temperatures', rows: [{ label: 'Disk /dev/nvme0', value: '113°F' }] },
+      ]);
+    } finally {
+      temperatureStore.setUnit('celsius');
+    }
     expect(
       sortAgentMachines(
         [cpuOnlyMachine, gpuMachine],

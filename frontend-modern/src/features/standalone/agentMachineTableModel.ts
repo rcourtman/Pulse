@@ -8,6 +8,7 @@ import { getFullestDiskPercent } from '@/utils/filesystemByteUsage';
 import { formatBytes, normalizeDiskArray } from '@/utils/format';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { compareNatural } from '@/utils/naturalCompare';
+import { formatTemperature } from '@/utils/temperature';
 import { getStandaloneMachineStaleness } from './standaloneStaleness';
 
 export type AgentMachineColumnId =
@@ -260,9 +261,6 @@ const byHighestTemperature = (left: TemperatureReading, right: TemperatureReadin
 const byLabel = (left: TemperatureReading, right: TemperatureReading): number =>
   compareNatural(left.label, right.label);
 
-const formatTemperatureValue = (reading: TemperatureReading): string =>
-  `${Math.round(reading.value)}°C`;
-
 const section = (
   heading: string,
   rows: AgentMachineTemperatureDetailRow[],
@@ -332,7 +330,7 @@ export const getAgentMachineGPUTitle = (machine: Resource): string => {
       details.push(`${formatBytes(memoryUsed)} / ${formatBytes(memoryTotal)} VRAM`);
     }
     if (temperature !== undefined && temperature > 0 && temperature <= 150) {
-      details.push(`${Math.round(temperature)} °C`);
+      details.push(formatTemperature(temperature));
     }
 
     return details.length > 0 ? [`${name}: ${details.join(', ')}`] : [];
@@ -576,19 +574,19 @@ export const getAgentMachineTemperatureDetailSections = (
     .sort(byHighestTemperature)
     .map((reading) => ({
       label: reading.label,
-      value: formatTemperatureValue(reading),
+      value: formatTemperature(reading.value),
     }));
   const activeSmartReadings = getActiveSmartTemperatureReadings(machine)
     .sort(byHighestTemperature)
     .map((reading) => ({
       label: `Disk ${reading.label}`,
-      value: formatTemperatureValue(reading),
+      value: formatTemperature(reading.value),
     }));
   const lastKnownSmartReadings = getLastKnownSmartTemperatureReadings(machine)
     .sort(byHighestTemperature)
     .map((reading) => ({
       label: `Disk ${reading.label}`,
-      value: `${formatTemperatureValue(reading)} (last known)`,
+      value: `${formatTemperature(reading.value)} (last known)`,
       muted: true,
     }));
   const standbySmartReadings = getSmartTemperatureReadings(machine)
@@ -609,7 +607,7 @@ export const getAgentMachineTemperatureDetailSections = (
     .sort(byHighestTemperature)
     .map((reading) => ({
       label: reading.label,
-      value: formatTemperatureValue(reading),
+      value: formatTemperature(reading.value),
     }));
   return [
     ...section('Temperatures', capTemperatureRows(sensorReadings)),
