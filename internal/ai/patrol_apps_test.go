@@ -440,6 +440,8 @@ func TestPatrolRefusesEndlessAppLists(t *testing.T) {
 		"health": {health: "[" + many(`{}`, patrolAppMaxListItems+1) + "]"},
 		"queue":  {health: `[]`, queue: many(`{}`, patrolAppMaxListItems+1)},
 		"bytes":  {health: `["` + strings.Repeat("a", patrolAppMaxListBytes) + `"]`},
+		"entry":  {health: `[]`, queue: `{"title":"` + strings.Repeat("a", patrolAppMaxListBytes) + `"}`},
+		"kept":   {health: `[]`, queue: many(`{"downloadId":"`+strings.Repeat("a", patrolAppMaxListBytes/100)+`"}`, 101)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			server := httptest.NewServer(fake)
@@ -598,5 +600,64 @@ func TestPatrolTakesAnyDNSAnswerFromPihole(t *testing.T) {
 	client.connection.OutboundPolicy = internalsecurity.ConnectionOutboundTenantLAN
 	if client.answersDNS(context.Background()) {
 		t.Error("asked an address the owner may not reach")
+	}
+}
+
+// Every episode of a season pack can repeat the messages about all of its files.
+func TestPatrolReadsAShortQueueWithLongMessages(t *testing.T) {
+	messages := strings.TrimSuffix(strings.Repeat(`{"title":"Show.S01E01.mkv","messages":["`+strings.Repeat("x", 300)+`"]},`, 200), ",")
+	entries := make([]string, patrolAppQueuePage)
+	for i := range entries {
+		entries[i] = fmt.Sprintf(`{"id":%d,"downloadId":"pack","status":"completed","trackedDownloadState":"importPending","sizeleft":0,"statusMessages":[%s]}`, i, messages)
+	}
+	entries[len(entries)-1] = `{"id":999,"downloadId":"last","status":"downloading","sizeleft":7}`
+	fake := &fakeArr{health: `[]`, queue: strings.Join(entries, ",")}
+	if len(fake.queue) <= patrolAppMaxListBytes {
+		t.Fatalf("the queue is only %d bytes", len(fake.queue))
+	}
+	server := httptest.NewServer(fake)
+	defer server.Close()
+	h := newWatchHarness(t)
+	if err := connectTestApp(t, h, PatrolAppSonarr, server.URL+"/radarr", "", "key"); err != nil {
+		t.Fatal(err)
+	}
+	if reading := h.check(h.watch("Tell me if downloads stop for 6 hours")); reading.State != PatrolWatchOK || reading.Summary != "2 downloads in progress." {
+		t.Fatalf("got %+v", reading)
+	}
+}
+
+func TestPatrolTellsACutOffQueueFromAStrangeOne(t *testing.T) {
+	for name, tc := range map[string]struct {
+		queue string
+		cut   bool
+		want  PatrolAppErrorCode
+	}{
+		"any order":  {queue: `{"records":[{"id":1}],"page":1,"totalRecords":1}`},
+		"no records": {queue: `{"totalRecords":0,"records":null}`},
+		"no total":   {queue: `{"records":[]}`, want: PatrolAppUnexpected},
+		"a list":     {queue: `[]`, want: PatrolAppUnexpected},
+		"a page":     {queue: `<html></html>`, want: PatrolAppUnexpected},
+		"repeated":   {queue: `{"totalRecords":1` + strings.Repeat(`,"records":[{},{}]`, patrolAppMaxListItems) + `}`, want: PatrolAppUnexpected},
+		"half":       {queue: `{"totalRecords":1,"records":[{"id":1}`, want: PatrolAppUnexpected},
+		"cut off":    {queue: `{"totalRecords":1,"records":[{"id":1}`, cut: true, want: PatrolAppUnreachable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/v3/health" {
+					_, _ = io.WriteString(w, `[]`)
+					return
+				}
+				if tc.cut {
+					w.Header().Set("Content-Length", "1000")
+				}
+				_, _ = io.WriteString(w, tc.queue)
+			}))
+			defer server.Close()
+			var appErr *PatrolAppError
+			err := connectTestApp(t, newWatchHarness(t), PatrolAppSonarr, server.URL, "", "key")
+			if tc.want == "" && err != nil || tc.want != "" && (!errors.As(err, &appErr) || appErr.Code != tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
 	}
 }

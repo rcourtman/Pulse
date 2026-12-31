@@ -119,7 +119,8 @@ func (e *PatrolAppError) Error() string { return e.Message }
 const (
 	patrolAppTimeout          = 10 * time.Second
 	patrolAppMaxResponseBytes = 16 << 20
-	// patrolAppMaxListBytes is for a page of a queue or a list of health problems.
+	// patrolAppMaxListBytes is for a list of health problems, or what is held at
+	// once of a queue.
 	patrolAppMaxListBytes = 8 << 20
 	patrolAppQueuePage    = 200
 	// Every item costs memory, however short it is in the answer.
@@ -219,21 +220,9 @@ func (c *patrolAppClient) do(ctx context.Context, method, endpoint string, heade
 }
 
 func (c *patrolAppClient) doLimited(ctx context.Context, method, endpoint string, header http.Header, body []byte, maxBytes int) (int, []byte, error) {
-	target, err := internalsecurity.ValidateOutboundFetchURL(ctx, c.connection.URL+endpoint, patrolAppOutbound(c.connection.OutboundPolicy))
+	response, err := c.send(ctx, method, endpoint, header, body)
 	if err != nil {
-		return 0, nil, c.connectionError(err)
-	}
-	request, err := http.NewRequestWithContext(ctx, method, target.String(), bytes.NewReader(body))
-	if err != nil {
-		return 0, nil, &PatrolAppError{Code: PatrolAppInvalid, Message: "Patrol can't use that address."}
-	}
-	for key, values := range header {
-		request.Header[key] = values
-	}
-	request.Header.Set("Accept", "application/json")
-	response, err := c.http.Do(request)
-	if err != nil {
-		return 0, nil, c.connectionError(err)
+		return 0, nil, err
 	}
 	defer response.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(response.Body, int64(maxBytes)+1))
@@ -241,15 +230,37 @@ func (c *patrolAppClient) doLimited(ctx context.Context, method, endpoint string
 		return 0, nil, c.connectionError(err)
 	}
 	if len(data) > maxBytes {
-		return 0, nil, &PatrolAppError{Code: PatrolAppUnexpected, Message: c.name() + " sent more than Patrol can read."}
+		return 0, nil, c.tooLong()
+	}
+	return response.StatusCode, data, nil
+}
+
+// send returns an answer that is still to be read. The caller closes its body.
+func (c *patrolAppClient) send(ctx context.Context, method, endpoint string, header http.Header, body []byte) (*http.Response, error) {
+	target, err := internalsecurity.ValidateOutboundFetchURL(ctx, c.connection.URL+endpoint, patrolAppOutbound(c.connection.OutboundPolicy))
+	if err != nil {
+		return nil, c.connectionError(err)
+	}
+	request, err := http.NewRequestWithContext(ctx, method, target.String(), bytes.NewReader(body))
+	if err != nil {
+		return nil, &PatrolAppError{Code: PatrolAppInvalid, Message: "Patrol can't use that address."}
+	}
+	for key, values := range header {
+		request.Header[key] = values
+	}
+	request.Header.Set("Accept", "application/json")
+	response, err := c.http.Do(request)
+	if err != nil {
+		return nil, c.connectionError(err)
 	}
 	switch response.StatusCode {
 	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
 		// A reverse proxy says this for an app that is gone, and an app itself
 		// only while it can't do its work.
-		return 0, nil, &PatrolAppError{Code: PatrolAppUnreachable, Message: "Pulse can't reach " + c.name() + ": the server at its address says it is not available."}
+		response.Body.Close()
+		return nil, &PatrolAppError{Code: PatrolAppUnreachable, Message: "Pulse can't reach " + c.name() + ": the server at its address says it is not available."}
 	}
-	return response.StatusCode, data, nil
+	return response, nil
 }
 
 func (c *patrolAppClient) connectionError(err error) error {
@@ -304,11 +315,26 @@ func (c *patrolAppClient) unexpected() error {
 	return &PatrolAppError{Code: PatrolAppUnexpected, Message: "That address answered, but not the way " + c.name() + " does."}
 }
 
-func (c *patrolAppClient) decode(status int, data []byte, into any) error {
-	if status == http.StatusUnauthorized || status == http.StatusForbidden {
+func (c *patrolAppClient) tooLong() error {
+	return &PatrolAppError{Code: PatrolAppUnexpected, Message: c.name() + " sent more than Patrol can read."}
+}
+
+func (c *patrolAppClient) checkStatus(status int) error {
+	switch status {
+	case http.StatusOK:
+		return nil
+	case http.StatusUnauthorized, http.StatusForbidden:
 		return c.rejected()
+	default:
+		return c.unexpected()
 	}
-	if status != http.StatusOK || json.Unmarshal(data, into) != nil {
+}
+
+func (c *patrolAppClient) decode(status int, data []byte, into any) error {
+	if err := c.checkStatus(status); err != nil {
+		return err
+	}
+	if json.Unmarshal(data, into) != nil {
 		return c.unexpected()
 	}
 	return nil
@@ -319,16 +345,17 @@ type patrolAppList[T any] []T
 
 func (l *patrolAppList[T]) UnmarshalJSON(data []byte) error {
 	*l = nil
-	return eachPatrolAppItem(data, patrolAppMaxListItems, func(item T) { *l = append(*l, item) })
+	return eachPatrolAppItem(json.NewDecoder(bytes.NewReader(data)), patrolAppMaxListItems, func(item T) { *l = append(*l, item) })
 }
 
 // eachPatrolAppItem reads a JSON list one item at a time.
-func eachPatrolAppItem[T any](data []byte, limit int, visit func(T)) error {
-	if string(bytes.TrimSpace(data)) == "null" {
+func eachPatrolAppItem[T any](decoder *json.Decoder, limit int, visit func(T)) error {
+	switch start, err := decoder.Token(); {
+	case err != nil:
+		return err
+	case start == nil:
 		return nil
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	if start, err := decoder.Token(); err != nil || start != json.Delim('[') {
+	case start != json.Delim('['):
 		return errors.New("not a list")
 	}
 	for count := 0; decoder.More(); count++ {
@@ -502,25 +529,9 @@ func (c *patrolAppClient) readArr(ctx context.Context) (patrolAppReport, error) 
 	if err := c.decode(status, data, &health); err != nil {
 		return patrolAppReport{}, err
 	}
-	status, data, err = c.doLimited(ctx, http.MethodGet, fmt.Sprintf("/api/v3/queue?page=1&pageSize=%d&sortKey=timeleft&sortDirection=ascending", patrolAppQueuePage), header, nil, patrolAppMaxListBytes)
+	queue, err := c.readArrQueue(ctx, header)
 	if err != nil {
 		return patrolAppReport{}, err
-	}
-	var queue struct {
-		TotalRecords *int `json:"totalRecords"`
-		Records      patrolAppList[struct {
-			ID         int     `json:"id"`
-			DownloadID string  `json:"downloadId"`
-			Status     string  `json:"status"`
-			State      string  `json:"trackedDownloadState"`
-			SizeLeft   float64 `json:"sizeleft"`
-		}] `json:"records"`
-	}
-	if err := c.decode(status, data, &queue); err != nil {
-		return patrolAppReport{}, err
-	}
-	if queue.TotalRecords == nil {
-		return patrolAppReport{}, c.unexpected()
 	}
 
 	report := patrolAppReport{waiting: make(map[string]float64)}
@@ -540,7 +551,7 @@ func (c *patrolAppClient) readArr(ctx context.Context) (patrolAppReport, error) 
 		}
 		break
 	}
-	for _, item := range queue.Records {
+	for _, item := range queue {
 		switch item.Status {
 		case "paused", "delay":
 			continue
@@ -563,6 +574,83 @@ func (c *patrolAppClient) readArr(ctx context.Context) (patrolAppReport, error) 
 		report.summary = fmt.Sprintf("%d downloads in progress.", count)
 	}
 	return report, nil
+}
+
+type patrolArrDownload struct {
+	ID         int     `json:"id"`
+	DownloadID string  `json:"downloadId"`
+	Status     string  `json:"status"`
+	State      string  `json:"trackedDownloadState"`
+	SizeLeft   float64 `json:"sizeleft"`
+}
+
+// readArrQueue reads the queue as it arrives and keeps only what Patrol needs.
+// Each entry can carry a long list of import messages, so a short queue can
+// still be a very long answer.
+func (c *patrolAppClient) readArrQueue(ctx context.Context, header http.Header) ([]patrolArrDownload, error) {
+	response, err := c.send(ctx, http.MethodGet, fmt.Sprintf("/api/v3/queue?page=1&pageSize=%d&sortKey=timeleft&sortDirection=ascending", patrolAppQueuePage), header, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if err := c.checkStatus(response.StatusCode); err != nil {
+		return nil, err
+	}
+	var (
+		downloads []patrolArrDownload
+		total     *int
+		left      = patrolAppMaxListBytes
+		body      = &io.LimitedReader{R: response.Body, N: patrolAppMaxListBytes}
+		network   = &patrolAppBody{from: body}
+		decoder   = json.NewDecoder(network)
+	)
+	_, err = decoder.Token()
+	for err == nil && decoder.More() {
+		var field json.Token
+		if field, err = decoder.Token(); err != nil {
+			break
+		}
+		switch field {
+		case "totalRecords":
+			err = decoder.Decode(&total)
+		case "records":
+			err = eachPatrolAppItem(decoder, patrolAppMaxListItems-len(downloads), func(item patrolArrDownload) {
+				downloads = append(downloads, item)
+				// The rest of the entry is gone, so its room is free again.
+				left -= len(item.DownloadID) + len(item.Status) + len(item.State)
+				body.N = int64(max(0, left))
+			})
+		default:
+			err = decoder.Decode(new(json.RawMessage))
+		}
+	}
+	if err == nil {
+		_, err = decoder.Token()
+	}
+	switch {
+	case network.err != nil:
+		return nil, c.connectionError(network.err)
+	case err != nil && body.N <= 0:
+		return nil, c.tooLong()
+	case err != nil || total == nil:
+		return nil, c.unexpected()
+	}
+	return downloads, nil
+}
+
+// patrolAppBody remembers a failed read, to tell an answer that was cut off from
+// one that makes no sense.
+type patrolAppBody struct {
+	from io.Reader
+	err  error
+}
+
+func (b *patrolAppBody) Read(into []byte) (int, error) {
+	n, err := b.from.Read(into)
+	if err != nil && err != io.EOF {
+		b.err = err
+	}
+	return n, err
 }
 
 func (c *patrolAppClient) loginQBittorrent(ctx context.Context) error {
@@ -596,7 +684,7 @@ func (t *patrolTorrentCount) UnmarshalJSON(data []byte) error {
 		State    string  `json:"state"`
 		Progress float64 `json:"progress"`
 	}
-	return eachPatrolAppItem(data, patrolAppMaxTorrents, func(item torrent) {
+	return eachPatrolAppItem(json.NewDecoder(bytes.NewReader(data)), patrolAppMaxTorrents, func(item torrent) {
 		switch item.State {
 		case "error", "missingFiles":
 			t.broken++

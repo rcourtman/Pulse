@@ -9291,8 +9291,11 @@ what to connect.
 - "Nothing has moved" compares the same downloads between reads. A new arrival in
   the queue is not progress.
 - The adapters only read. Signing in and out is the only write they send.
-- Answers are bounded: at most 8 reads at once, 8 MiB for health and queue answers,
-  1,000 queue items and 100,000 torrents. The torrent list is counted as it streams.
+- Answers are bounded: at most 8 reads at once, 8 MiB for a health answer, 1,000
+  queue items and 100,000 torrents. The torrent list is counted as it streams.
+- A queue is decoded as it arrives. The 8 MiB limit covers one entry plus the fields
+  kept from earlier ones, not the whole answer, because each entry can repeat a long
+  list of import messages (#8005). The 10-second request timeout bounds the rest.
   Anything over a limit is a failed read, never "nothing is wrong".
 
 Proof: `internal/ai/patrol_apps_test.go`.
