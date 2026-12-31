@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "a386dd7db5f3edda433f7ef5231ea7f90946eecd",
+  "verified_at": "2026-12-31T10:28:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx",
+    "frontend-modern/src/features/patrol/patrolWorkspaceRouting.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "2443034435935ae0974c67b2d3f644dd82e93af3ff3ba8d40ee3142e94528a7d",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "ae99c3bdaa153bf143eba8cdc3c7704e5345666623787f8b493db41c40ffa3a0",
+    "frontend-modern/src/features/patrol/patrolWorkspaceRouting.ts": "cc7790a6863aaca16f2fc03da8abab392a8a56434e404ea640520cbe89f961a1"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection#update-gaps",
+    "/patrol/protection",
+    "/patrol/protection?keep-updated=security_updates",
+    "/patrol/protection?keep-updated=security_updates#update-gaps",
+    "/patrol/protection#unrelated"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Headless Chromium with synthetic reads on local Vite. Inspected desktop, touch tablet and dark touch phone pixels and accessibility trees.",
+    "Overview with missing coverage alone, mixed coverage, waiting security updates or Summary owning the list. Ordinary, directly linked and reloaded instructions.",
+    "Shared reasons, more than six names, long names, different command hosts, missing host, no fix, mixed schedules and a gap only in a scheduled row below 18 other rows.",
+    "Read-only, restricted settings, no approval, denied read, empty response, cleared coverage, stale package lists and stopped changes.",
+    "Delayed read, failed first read, retry, unchanged and changed refreshes, warning with previous results, recovery and removal of the last gap."
+  ],
+  "interactions": [
+    "Followed See what each one needs. One activation revealed the system and a second opened its existing guidance. Checked scroll position, label, focus and Tab order.",
+    "Used touch, pointer, Enter and Space to open and close the list and reveal remaining names on ordinary visits. Checked target edges, wrapping and the bottom navigation.",
+    "Expanded the agent explanation and both update check guides. Checked dialog scrolling, keyboard containment, Escape, backdrop dismissal, close and focus return.",
+    "Checked each command dialog against its own host and the agent installer link against its existing destination. No changes were submitted.",
+    "Checked Back, Forward, reload, ordinary tab navigation and the separate security picker selection, warning and Cancel.",
+    "Checked delayed arrival while idle, focused elsewhere, scrolling, using the keyboard or leaving the page. Retried failed reads and verified refresh kept an open dialog or an intentionally closed list."
+  ]
+}

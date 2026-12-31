@@ -23,3 +23,6 @@ export function parsePatrolWorkspaceView(pathname: string): PatrolWorkspaceView 
 /** Opens the picker of what Patrol keeps updated with something chosen. */
 export const KEEP_UPDATED_QUERY = 'keep-updated';
 export const KEEP_UPDATED_SECURITY = 'security_updates';
+
+/** The affected systems, without starting the update picker. */
+export const UPDATE_GAPS_ID = 'update-gaps';
