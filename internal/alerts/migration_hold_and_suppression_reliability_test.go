@@ -22,8 +22,9 @@ func TestMigratedGuestAlertForgetsOldNodeReducerIncidentOnReturn(t *testing.T) {
 	cfg.Enabled = true
 	cfg.ActivationState = ActivationActive
 	cfg.GuestDefaults.CPU = &HysteresisThreshold{Trigger: 80, Clear: 70}
-	cfg.TimeThresholds = map[string]int{"guest": 60}
-	cfg.EvaluationWindowSeconds = 0
+	cfg.TimeThresholds = map[string]int{"all": 60, "guest": 60}
+	cfg.MetricTimeThresholds = map[string]map[string]int{"guest": {"cpu": 60}}
+	cfg.MetricEvaluationWindows = map[string]map[string]int{"all": {"cpu": 0}}
 	m.UpdateConfig(cfg)
 
 	node1ID := BuildGuestKey("pve1", "node1", 101)
