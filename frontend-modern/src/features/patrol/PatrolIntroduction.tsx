@@ -23,7 +23,7 @@ export const PatrolIntroduction: Component<{ onOpenInstructions?: () => void }> 
       <FeatureIntroduction
         feature="patrolWithoutAI"
         title="Meet Patrol"
-        lead="Patrol looks for problems so you don't have to. Its everyday checks use no AI and change nothing."
+        lead="Patrol's everyday checks look for problems without AI and change nothing."
         action={
           <Show when={sessionCanManagePatrolObjectives()}>
             <ButtonLink

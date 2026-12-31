@@ -56,14 +56,14 @@ export const PatrolMorePanel: Component<{
                 size="sm"
                 class={TOUCH}
               >
-                Choose what
+                Schedule updates
               </ButtonLink>
             </Row>
           </Show>
           <Show when={props.offersAI}>
             <Row
-              title="Explain problems with AI"
-              help="Optional. An AI model works out why something broke, and can follow instructions in any words. Use a ChatGPT plan, an API key, or a model on your own hardware."
+              title="AI explanations (optional)"
+              help="AI can suggest causes and follow instructions in your own words. Use an API key, a model on your own hardware, or a ChatGPT plan if available."
               testId="patrol-ai-offer"
             >
               <Button variant="secondary" size="sm" class={TOUCH} onClick={props.onConnectAI}>
