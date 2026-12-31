@@ -304,6 +304,86 @@ describe('NodeDrawer', () => {
     }
   });
 
+  it('lifts warning-band and open-alert temperatures into Worth checking, but withholds stale or offline readings', () => {
+    // Warning-band reading (77 C against 75/80) uses amber classes and must
+    // appear under Worth checking rather than being dropped.
+    render(() => (
+      <NodeDrawer
+        node={makeNode({ cpuTemperature: 77, temperature: undefined })}
+        temperatureThresholds={{ warning: 75, critical: 80 }}
+      />
+    ));
+    const warnCell = within(screen.getByTestId('node-drawer-exceptions'))
+      .getByText('77°C')
+      .closest('td');
+    expect(warnCell).toHaveClass('text-amber-700');
+    cleanup();
+
+    // Cooling reading (72 C) holds warning tone while an unacknowledged
+    // temperature alert remains open, and drops once acknowledged.
+    const tempAlert = makeAlert({
+      id: 'node-temp-open',
+      type: 'temperature',
+      level: 'warning',
+      resourceId: 'homelab-pve-node-1',
+      value: 72,
+      threshold: 80,
+      acknowledged: false,
+    });
+    render(() => (
+      <NodeDrawer
+        node={makeNode({ cpuTemperature: 72, temperature: undefined })}
+        temperatureThresholds={{ warning: 75, critical: 80 }}
+        alerts={[tempAlert]}
+        ownAlerts={[tempAlert]}
+      />
+    ));
+    expect(
+      within(screen.getByTestId('node-drawer-exceptions')).getByText('72°C').closest('td'),
+    ).toHaveClass('text-amber-700');
+    cleanup();
+
+    render(() => (
+      <NodeDrawer
+        node={makeNode({ cpuTemperature: 72, temperature: undefined })}
+        temperatureThresholds={{ warning: 75, critical: 80 }}
+        alerts={[{ ...tempAlert, acknowledged: true }]}
+        ownAlerts={[{ ...tempAlert, acknowledged: true }]}
+      />
+    ));
+    expect(screen.queryByTestId('node-drawer-exceptions')).toBeNull();
+    cleanup();
+
+    // Offline, last-known, and stale-sensor nodes must not lift old hot
+    // temperatures or CPU records as live Worth checking exceptions.
+    const hotTemperature = {
+      cpuPackage: 86,
+      cpuMax: 86,
+      cpuMin: 45,
+      cpuMaxRecord: 88,
+      available: true,
+      hasCPU: true,
+      lastUpdate: new Date().toISOString(),
+    };
+    for (const props of [
+      { node: makeNode({ status: 'offline', cpuTemperature: 86, temperature: hotTemperature }) },
+      {
+        node: makeNode({ cpuTemperature: 86, temperature: hotTemperature }),
+        readingState: { variant: 'warning' as const, label: 'Stale', lastKnown: true },
+      },
+      {
+        node: makeNode({ sensorsStale: true, cpuTemperature: 86, temperature: hotTemperature }),
+      },
+    ]) {
+      render(() => <NodeDrawer {...props} temperatureThresholds={{ warning: 75, critical: 80 }} />);
+      expect(screen.queryByTestId('node-drawer-exceptions')).toBeNull();
+      const recordCell = openTechnicalDetails().getByText('88°C').closest('td');
+      expect(recordCell).not.toHaveClass('text-rose-700');
+      expect(recordCell).not.toHaveClass('text-amber-700');
+      cleanup();
+    }
+  });
+
   it('shows typed NVIDIA telemetry reported by the linked PVE agent', () => {
     render(() => (
       <NodeDrawer

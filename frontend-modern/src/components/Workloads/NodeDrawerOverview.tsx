@@ -15,9 +15,7 @@ import {
   compactDetailRows,
   compactDetailSections,
   makeDetailRow,
-  type DetailRow,
   type DetailSection,
-  type DetailValueTone,
 } from '@/components/shared/DetailSectionTable';
 import type { Alert, Disk, HostGPUSensor, Node, Temperature } from '@/types/api';
 import {
@@ -30,7 +28,7 @@ import { InfoCardFrame } from '@/components/shared/InfoCardFrame';
 import { NativeSensorChipRows } from '@/components/shared/cards/TemperaturesCard';
 import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
-import { formatBytes, formatRelativeTime, normalizeDiskArray } from '@/utils/format';
+import { formatBytes, formatRelativeTime } from '@/utils/format';
 import type { DiskThresholdsResolver, MetricDisplayThresholds } from '@/utils/metricThresholds';
 import { getMemoryObservationPresentation } from '@/utils/memoryObservation';
 import { getProxmoxUpdateEvidencePresentation } from '@/utils/proxmoxUpdateEvidence';
@@ -38,11 +36,17 @@ import { formatTemperature, getTemperatureTextClass } from '@/utils/temperature'
 
 import { nodeHardwareModel } from '@/features/proxmox/nodeHardwareSummary';
 
-import { buildDrawerDiskListItems } from './DrawerDiskListCard';
 import {
+  cleanDrawerText as cleanText,
   collectDrawerExceptionRows,
+  getDetailTone,
   getDrawerChartAlerts,
+  getDrawerMetricAlert,
+  stripAgentPrefix,
+  toStorageDetailRows,
+  toWrappedDetailRows as toDetailRows,
   withoutDrawerExceptionRows,
+  type DrawerOverviewRow as NodeOverviewRow,
 } from './drawerOverviewModel';
 import {
   GUEST_DRAWER_HISTORY_DEFAULT_RANGE,
@@ -85,21 +89,6 @@ interface NodeDrawerOverviewProps {
   metricAlerts?: Alert[];
 }
 
-interface NodeOverviewRow {
-  label: string;
-  value: string;
-  valueClass?: string;
-  title?: string;
-}
-
-const cleanText = (value: string | null | undefined): string => {
-  const trimmed = (value || '').trim();
-  return trimmed && trimmed.toLowerCase() !== 'unknown' ? trimmed : '';
-};
-
-const stripAgentPrefix = (value: string): string =>
-  value.startsWith('agent:') ? value.slice('agent:'.length) : value;
-
 const getNodeVersionLabel = (node: Node): string => {
   const version = cleanText(node.pveVersion);
   if (!version) return '';
@@ -128,12 +117,13 @@ const pushTemperature = (
   label: string,
   value: number | null | undefined,
   thresholds: MetricDisplayThresholds | null | undefined,
+  colorReadings = true,
 ): void => {
   if (typeof value !== 'number' || !Number.isFinite(value)) return;
   rows.push({
     label,
     value: formatTemperature(value),
-    valueClass: getTemperatureTextClass(value, thresholds),
+    valueClass: colorReadings ? getTemperatureTextClass(value, thresholds) : undefined,
   });
 };
 
@@ -141,12 +131,13 @@ const getThermalRows = (
   temperature: Temperature | undefined,
   thresholds: MetricDisplayThresholds | null | undefined,
   typedGPUAvailable = false,
+  colorReadings = true,
 ): NodeOverviewRow[] => {
   if (!temperature?.available) return [];
 
   const rows: NodeOverviewRow[] = [];
-  pushTemperature(rows, 'CPU low', temperature.cpuMin, thresholds);
-  pushTemperature(rows, 'CPU record', temperature.cpuMaxRecord, thresholds);
+  pushTemperature(rows, 'CPU low', temperature.cpuMin, thresholds, colorReadings);
+  pushTemperature(rows, 'CPU record', temperature.cpuMaxRecord, thresholds, colorReadings);
 
   if (temperature.nvme?.length) {
     rows.push({
@@ -222,27 +213,6 @@ const getGPUTelemetryRows = (node: Node): NodeOverviewRow[] =>
     const id = cleanText(gpu.id);
     return [{ label: id ? `GPU ${id}` : `GPU ${index + 1}`, value, title: value }];
   });
-
-const getDetailTone = (valueClass: string | undefined): DetailValueTone => {
-  if (valueClass?.includes('red') || valueClass?.includes('rose')) return 'danger';
-  if (valueClass?.includes('yellow') || valueClass?.includes('amber')) return 'warning';
-  if (valueClass?.includes('green') || valueClass?.includes('emerald')) return 'success';
-  if (valueClass?.includes('blue') || valueClass?.includes('cyan')) return 'accent';
-  return 'default';
-};
-
-const toDetailRows = (rows: NodeOverviewRow[]): DetailRow[] =>
-  compactDetailRows(
-    rows.map((row) =>
-      // Details is where a reader goes for the full value; wrap rather than
-      // cut it off behind an ellipsis and a hover-only title.
-      makeDetailRow(row.label, row.value, {
-        title: row.title,
-        tone: getDetailTone(row.valueClass),
-        wrap: true,
-      }),
-    ),
-  );
 
 export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
   const now = useRelativeTimeNow();
@@ -419,17 +389,30 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
     },
   ];
 
-  const perDiskItems = () => {
-    const disks = normalizeDiskArray(props.disks) ?? [];
-    if (disks.length < 2) return [];
-    return buildDrawerDiskListItems(disks, props.diskThresholds);
+  // The table withholds readings from an offline or stale node; the charts and
+  // thermal exceptions do the same instead of presenting old numbers as live.
+  const liveReadingsWithheld = (): string | null => {
+    const health = (props.node.connectionHealth || '').trim().toLowerCase();
+    if (props.node.status === 'offline') return 'Node is offline. Showing its history only.';
+    if (
+      props.node.status === 'unknown' ||
+      health === 'error' ||
+      health === 'degraded' ||
+      health === 'stale'
+    ) {
+      return 'Proxmox readings for this node are stale. Showing its history only.';
+    }
+    return null;
   };
+  const temperatureReadingsWithheld = () =>
+    Boolean(liveReadingsWithheld() || props.lastKnown || props.node.sensorsStale);
 
   const thermalRows = () =>
     getThermalRows(
       props.node.temperature,
       props.temperatureThresholds,
       (props.node.sensors?.gpu?.length ?? 0) > 0,
+      !temperatureReadingsWithheld(),
     );
   const isSensorRow = (row: NodeOverviewRow): boolean =>
     row.label === 'NVMe' || row.label === 'GPU';
@@ -442,18 +425,7 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
       { label: 'Network', rows: toDetailRows(networkRows()) },
       {
         label: 'Storage',
-        rows:
-          perDiskItems().length > 0
-            ? compactDetailRows(
-                perDiskItems().map((disk) =>
-                  makeDetailRow(disk.label, disk.usageText, {
-                    title: disk.device ? `${disk.label} · ${disk.device}` : disk.label,
-                    tone: disk.percent === null ? 'muted' : getDetailTone(disk.textClass),
-                    wrap: true,
-                  }),
-                ),
-              )
-            : toDetailRows(storageRows()),
+        rows: toStorageDetailRows(props.disks, props.diskThresholds, storageRows()),
       },
       { label: 'Telemetry', rows: toDetailRows(telemetryRows()) },
       {
@@ -523,10 +495,19 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
     get rows() {
       const primaryTemperature = props.node.cpuTemperature;
       const updates = updateEvidence();
-      const temperatureClass =
-        typeof primaryTemperature === 'number'
-          ? getTemperatureTextClass(primaryTemperature, props.temperatureThresholds)
-          : '';
+      const temperatureTone =
+        !temperatureReadingsWithheld() && hasPositiveNumber(primaryTemperature)
+          ? getDetailTone(
+              getTemperatureTextClass(
+                primaryTemperature,
+                props.temperatureThresholds,
+                'temperature',
+                getDrawerMetricAlert(props.metricAlerts, 'temperature', {
+                  unacknowledgedOnly: true,
+                })?.severity,
+              ),
+            )
+          : 'default';
       return compactDetailRows([
         makeDetailRow('Platform', versionLabel() ? `PVE ${versionLabel()}` : null),
         makeDetailRow(
@@ -541,10 +522,9 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
               wrap: true,
             })
           : null,
-        typeof primaryTemperature === 'number' &&
-        (temperatureClass.includes('yellow') || temperatureClass.includes('red'))
-          ? makeDetailRow('Temperature', formatTemperature(primaryTemperature), {
-              tone: temperatureClass.includes('red') ? 'danger' : 'warning',
+        temperatureTone === 'warning' || temperatureTone === 'danger'
+          ? makeDetailRow('Temperature', formatTemperature(primaryTemperature!), {
+              tone: temperatureTone,
             })
           : null,
       ]);
@@ -556,22 +536,6 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
   const exceptionRows = createMemo(() =>
     collectDrawerExceptionRows([...overviewSections(), ...technicalSections()]),
   );
-
-  // The table withholds readings from an offline or stale node; the charts do
-  // the same instead of presenting the last numbers as live.
-  const liveReadingsWithheld = (): string | null => {
-    const health = (props.node.connectionHealth || '').trim().toLowerCase();
-    if (props.node.status === 'offline') return 'Node is offline. Showing its history only.';
-    if (
-      props.node.status === 'unknown' ||
-      health === 'error' ||
-      health === 'degraded' ||
-      health === 'stale'
-    ) {
-      return 'Proxmox readings for this node are stale. Showing its history only.';
-    }
-    return null;
-  };
 
   // The adapter fills missing usage with zero; a known total is the evidence
   // that a percentage was measured at all.
