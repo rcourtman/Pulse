@@ -371,7 +371,7 @@ function normalizeRehearsalOutcome(value: unknown): RehearsalOutcome {
         result.failureClass,
         row.connectionIssue,
       );
-      if (reason === 'delivery_failed') {
+      if (reason === 'delivery_failed' || result.failureClass === 'connectivity') {
         result.emailRefusal = notificationEmailRefusal(result.failureClass, row.emailRefusal);
       }
     }

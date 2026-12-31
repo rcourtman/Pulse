@@ -337,6 +337,32 @@ func TestRehearsalKeepsTheInterruptedReplyAfterRecovery(t *testing.T) {
 	require.Equal(t, "No recovery sent. Pulse couldn't confirm the alert arrived.", run.Destinations[0].Recovery.Message)
 }
 
+func TestEmailRefusalDisconnectFinishesRehearsalBeforeRetry(t *testing.T) {
+	t.Parallel()
+	cfg, accepted := partialSMTPReceiver(t)
+	cfg.To = []string{"banned@example.test", "ops@example.test"}
+	m := openRehearsalManager(t, t.TempDir(), "")
+	require.NoError(t, m.SetEmailConfig(cfg))
+	input := RehearsalRequest{ID: uuid.NewString(), Level: alerts.AlertLevelWarning}
+	_, err := m.StartDeliveryRehearsal(input)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		log, err := m.GetDeliveryLog(time.Time{}, 2)
+		return err == nil && len(log) == 1
+	}, 4*time.Second, 5*time.Millisecond)
+	run, err := m.RecoverDeliveryRehearsal(input.ID)
+	require.NoError(t, err)
+	require.Len(t, run.Destinations, 1)
+	dest := run.Destinations[0]
+	require.Equal(t, "recipient", dest.Firing.EmailRefusal)
+	require.Equal(t, "connectivity", dest.Firing.FailureClass)
+	require.Equal(t, "interrupted", dest.Firing.ConnectionIssue)
+	require.Equal(t, 1, dest.Firing.Attempts)
+	require.Equal(t, "suppressed", dest.Recovery.Status)
+	require.Equal(t, "No alert email was accepted.", dest.Recovery.Message)
+	require.Empty(t, accepted)
+}
+
 func TestRehearsalKeepsTheRefusedSenderAfterFinish(t *testing.T) {
 	t.Parallel()
 	cfg, accepted := partialSMTPReceiver(t)

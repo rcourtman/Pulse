@@ -314,6 +314,13 @@ the other addresses are separate outcomes. Verify both after restart in
 Use the recorded SMTP refusal for the next step on that attempt.
 Finishing a rehearsal retains the refused step on the failed phase.
 See `TestRehearsalKeepsTheRefusedSenderAfterFinish`.
+When an address refusal is followed by a lost connection before DATA,
+show the refusal in Recent delivery activity. Point to the recipient
+list once while Pulse retries. Reserve the inbox check for sends that
+could have arrived. See `alertDestinationsPresentation.test.ts`.
+Keep each keyboard focus ring inside the scrolling activity list,
+including Technical details, the grouped alert and Open settings.
+See `AlertDeliveryLogCard.test.tsx` and the delivery browser checks.
 Notifications reads delivery health independently when destination settings cannot
 be loaded. The same health card supplies configuration-hold recovery guidance;
 saved destination details, editors and tests remain hidden until settings are readable.

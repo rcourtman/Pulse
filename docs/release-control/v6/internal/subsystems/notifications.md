@@ -1499,6 +1499,17 @@ This is still one accepted send for receipts, retries and queue totals.
 An earlier attempt is retried, never marked fully sent by a partial one.
 The mail tests cover both address orders, acknowledgement write failure,
 restart and the resulting rehearsal recovery.
+
+Some mail servers refuse a recipient and immediately disconnect. If
+the next recipient command or the request to start the message finds
+the connection closed, no message body has gone out. Keep the remaining
+mailboxes with the scheduled retry, including those offered before the
+refusal. The next attempt opens one connection. Preserve partial delivery
+when it succeeds. Never treat a lost reply after the body this way.
+Manual tests still stop at the first refusal.
+See `TestEmailRefusalDisconnectKeepsRemainingRecipientsAcrossRestart`
+and `TestEmailRefusalDisconnectAfterBodyRemainsUnconfirmed`.
+
 Retain which mailboxes accepted each firing or reminder. Apply their
 union to both the recovery envelope and its To header. Never group
 recoveries with different accepted recipients. The destination key and

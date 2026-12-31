@@ -1554,6 +1554,9 @@ Common reporting error codes:
   - For a failed email with `failureClass: rejected`, the optional
     `emailRefusal` is `sender`, `recipient` or `message`. Older attempts
     may lack this field. The reply text alone cannot identify the step.
+    A recipient refusal followed by a disconnect before the message body
+    can include both `emailRefusal: recipient` and `failureClass: connectivity`.
+    The retry skips the refused addresses.
   - For `email` and `email_resolved`, `success: true` and `outcome: sent`
     with `failureClass: rejected` mean that only some recipients were
     accepted. Pulse keeps the delivery receipt and won’t retry that message.

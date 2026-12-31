@@ -193,7 +193,7 @@ type QueuedNotification struct {
 	CompletedAt        *time.Time                          `json:"completedAt,omitempty"`
 	PayloadBytes       *int                                `json:"payloadBytes,omitempty"`
 
-	recoveryRecipients emailRecipientSet // Admitted with a recovery, retained through retries.
+	recoveryRecipients emailRecipientSet // Who is still owed this alert or recovery.
 	acceptedRecipients emailRecipientSet // Offered recipients accepted by this SMTP transaction.
 }
 
@@ -1415,6 +1415,12 @@ func (nq *NotificationQueue) ScheduleRetry(id string, attempt int) error {
 // worker immediately. Already-acknowledged and active in-flight rows are kept
 // intact.
 func (nq *NotificationQueue) scheduleRetryAt(id string, attempt int, nextRetry time.Time, errorMsg string, notifyHealth bool) error {
+	return nq.scheduleRetryForRecipients(id, attempt, nextRetry, errorMsg, notifyHealth, "")
+}
+
+// Persist the outstanding recipients and deadline in one write. A restart
+// between attempts must not put the refused address back in front of the others.
+func (nq *NotificationQueue) scheduleRetryForRecipients(id string, attempt int, nextRetry time.Time, errorMsg string, notifyHealth bool, remaining emailRecipientSet) error {
 	nq.mu.Lock()
 
 	var (
@@ -1501,10 +1507,11 @@ func (nq *NotificationQueue) scheduleRetryAt(id string, attempt int, nextRetry t
 			UPDATE notification_queue
 			SET status = 'pending', next_retry_at = ?, last_attempt = ?,
 			    method = CASE WHEN method = ? THEN '' ELSE method END,
-			    operational_links = ?, completed_at = NULL, last_error = NULLIF(?, '')
+			    operational_links = ?, completed_at = NULL, last_error = NULLIF(?, ''),
+			    email_recipients = COALESCE(NULLIF(?, ''), email_recipients)
 			WHERE id = ? AND status IN ('pending', 'sending', 'failed', 'dlq')
 			  AND NOT EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id = notification_queue.id AND a.success = 1)
-		`, nextRetry.Unix(), now.Unix(), quietHoursReplayMethod, string(linksJSON), errorMsg, id)
+		`, nextRetry.Unix(), now.Unix(), quietHoursReplayMethod, string(linksJSON), errorMsg, remaining, id)
 		if execErr != nil {
 			nq.mu.Unlock()
 			return fmt.Errorf("failed to schedule retry: %w", execErr)
@@ -2062,7 +2069,13 @@ func (nq *NotificationQueue) RecordAuditError(notif *QueuedNotification, success
 		}
 		failure.class = ClassifyNotificationFailureError(sendErr)
 		failure.connectionIssue = failure.class.ConnectionIssue(sendErr)
-		if step, diagnostic := failure.class.EmailRefusal(sendErr); step != "" {
+		var interrupted *interruptedEmailEnvelope
+		if errors.As(sendErr, &interrupted) {
+			// No body went out. Keep the refused step alongside the retryable
+			// connection issue, without the wrapper's per-session attempt count.
+			failure.emailRefusal = "recipient"
+			failure.message = interrupted.Error()
+		} else if step, diagnostic := failure.class.EmailRefusal(sendErr); step != "" {
 			// Keep the command and reply. The queue already records the
 			// delivery ID and the actual number of attempts.
 			failure.emailRefusal = step
@@ -2721,7 +2734,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 					Msg("notification moved to DLQ")
 			}
 		} else {
-			if retryErr := nq.scheduleRetryAt(notif.ID, notif.Attempts, nextRetry, errorMsg, false); retryErr != nil {
+			if retryErr := nq.scheduleRetryForRecipients(notif.ID, notif.Attempts, nextRetry, errorMsg, false, remainingEmailRecipients(err)); retryErr != nil {
 				log.Error().
 					Err(retryErr).
 					Str("component", "notification_queue").

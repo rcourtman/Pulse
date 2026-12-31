@@ -659,6 +659,26 @@ describe('alert destinations delivery log copy', () => {
     }
   });
 
+  it('does not send people to their inbox for a failed recipient command', () => {
+    const attempt = {
+      failureClass: 'connectivity' as const,
+      connectionIssue: 'interrupted' as const,
+      emailRefusal: 'recipient' as const,
+    };
+    for (const type of ['email', 'email_resolved']) {
+      expect(getAlertDeliveryLogDiagnosis({ type, ...attempt })).toEqual({
+        label: 'Recipient refused',
+        step: 'Connection lost before delivery. Check the recipient list.',
+      });
+    }
+    for (const entry of [
+      { type: 'email', ...attempt, emailRefusal: undefined },
+      { type: 'webhook', ...attempt },
+    ]) {
+      expect(getAlertDeliveryLogDiagnosis(entry).step).toContain('Check for the message');
+    }
+  });
+
   it('uses only a structured refusal from the submitted email test', () => {
     const error = {
       failureClass: 'rejected',

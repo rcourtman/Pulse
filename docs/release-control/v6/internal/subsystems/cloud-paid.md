@@ -4728,6 +4728,11 @@ recognizes the step and failure class together. A rejected sender, recipient
 or message can guide the next test. The client never infers the step from
 error text or uses it for access or billing. See `apiClient.error.test.ts`.
 
+When a relay disconnects after refusing an address, only `recipient` can
+accompany a connectivity failure. This lets the delivery log and saved
+rehearsal explain the interrupted attempt without changing subscription or
+access checks. See `notifications.test.ts` and `apiClient.error.test.ts`.
+
 ### Catch-all trusted proxy ranges are ignored (24 December 2026)
 
 The control plane drops a trusted proxy range that covers every address, such as

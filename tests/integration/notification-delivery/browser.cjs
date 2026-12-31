@@ -150,6 +150,19 @@ async function main() {
     assert(!(await diagnostics.allInnerTexts()).join(' ').includes('fixture-only'));
     if (stage === 'overview') assert(!text.includes('fixture-only'));
   };
+  // The list clips ink beyond its scrollport, including keyboard focus rings.
+  async function focusInActivity(control, ring) {
+    await control.focus();
+    const space = await control.evaluate((el) => {
+      if (document.activeElement !== el) return -1;
+      const list = el.closest('ul');
+      const left = list.getBoundingClientRect().left + list.clientLeft;
+      const rect = el.getBoundingClientRect();
+      return Math.min(rect.left - left, left + list.clientWidth - rect.right);
+    });
+    assert(space >= ring, 'activity list clipped the focus ring');
+  }
+
   async function checkFirstFix(step) {
     const readable = await step.evaluate((el) => {
       const rect = el.getBoundingClientRect();
@@ -424,13 +437,15 @@ async function main() {
       }
       const batch = activity.locator('li button[aria-expanded]').first();
       if (await batch.count()) {
-        await batch.focus();
+        await focusInActivity(batch, 2);
         await batch.press('Enter');
         await record('group', batch);
         await batch.press('Space');
       }
       if (full) {
         if (label === 'causes') await checks.inspect();
+        const details = activity.locator('li summary').first();
+        if (await details.count()) await focusInActivity(details, 2);
         const jump = activity.getByTestId('delivery-log-jump-destination');
         for (const target of ['Local generic', 'Email', 'Apprise']) {
           const dest = jump
@@ -438,7 +453,7 @@ async function main() {
             .first();
           if (target === 'Apprise' && label === 'apprise-failure') await dest.waitFor();
           if (await dest.count()) {
-            await dest.focus();
+            await focusInActivity(dest, 3);
             await dest.press('Enter');
             if (target === 'Apprise') {
               await page.waitForFunction(
@@ -674,7 +689,10 @@ function checkReadback(stage, rows, steps, label, scenario) {
         ['Rate limited', /limit to reset/],
         ['Rejected by destination', /size limit/],
         ['Sender refused', /Use a From address/],
-        ['Recipient refused', /recipient addresses and sending permissions/],
+        [
+          'Recipient refused',
+          /Check the recipient addresses and sending permissions|Connection lost before delivery\. Check the recipient list\./,
+        ],
         ['Message refused', /size limit and content rules/],
         [
           'Destination server error',

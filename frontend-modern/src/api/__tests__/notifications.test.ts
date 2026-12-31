@@ -569,6 +569,35 @@ describe('NotificationsAPI', () => {
     expect(log.entries[1].followUp).toBeUndefined();
   });
 
+  it('keeps the refused recipient when a connection ends before the message', async () => {
+    const entry = {
+      notificationId: 'first',
+      type: 'email_resolved',
+      outcome: 'retry',
+      failureClass: 'connectivity',
+      connectionIssue: 'interrupted',
+      success: false,
+      emailRefusal: 'recipient',
+      timestamp: '2026-08-20T12:00:00Z',
+    };
+    apiFetchJSONMock.mockResolvedValueOnce({
+      entries: [
+        entry,
+        { ...entry, type: 'webhook' },
+        { ...entry, emailRefusal: 'message' },
+        { ...entry, emailRefusal: undefined },
+      ],
+    });
+    const log = await NotificationsAPI.getDeliveryLog();
+    expect(log.entries[0].connectionIssue).toBe('interrupted');
+    expect(log.entries.map((item) => item.emailRefusal)).toEqual([
+      'recipient',
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it('accepts a refusal only on a rejected email attempt', async () => {
     const row = {
       notificationId: 'first',

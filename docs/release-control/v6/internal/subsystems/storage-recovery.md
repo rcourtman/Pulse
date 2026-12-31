@@ -10786,6 +10786,13 @@ Store the rejected SMTP step per attempt in `notification_audit.email_refusal`. 
 
 A health check may snapshot a direct receipt before the queue sends its recovery. Check that the receipt is still current before writing it and serialize that write with retirement. A late health check cannot restore a consumed receipt. See `TestEmailReceiptClosesOnceAfterDirectDelivery` and `TestAlertSentWhileNothingCanBeSavedStillGetsItsRecovery`.
 
+After a refusal closes the connection before the message body, update
+`notification_queue.email_recipients` with the retry deadline. A waiting
+job uses `r` for a refused position, `0` for a mailbox that was never
+owed a recovery and `1` for an outstanding address. Only a successful
+send can establish a receipt, which still uses the original binary mask.
+See `TestEmailRefusalDisconnectKeepsRemainingRecipientsAcrossRestart`.
+
 A direct recovery has no queue row to finish its writes after a failure. Keep the receipt identity and success order in memory until removal succeeds. The limit prevents an old removal from consuming a newer firing. A restart while storage remains unwritable loses this record. See `TestDirectRecoveryPreservesLaterSuccessOnStorageRepair`.
 
 ### Proxmox Backups disabled collection truthfulness (20 December 2026)

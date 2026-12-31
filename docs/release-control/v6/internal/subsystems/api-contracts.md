@@ -15926,9 +15926,20 @@ used to match a later recovery unchanged. See
 
 On a rejected email with no acceptance, the test response, log entry
 and rehearsal outcome may carry `emailRefusal`. The only values are
-`sender`, `recipient` and `message`. Neither a partial delivery nor a
-network failure carries this field. See `TestWriteTestNotificationError`
+`sender`, `recipient` and `message`. A partial delivery or a connection
+failure alone carries no refused step. See `TestWriteTestNotificationError`
 and `TestGetDeliveryLogKeepsTheEmailRefusalAfterRestart`.
+
+If a mail server refuses a recipient and disconnects before accepting
+any message, the direct test returns `emailRefusal: recipient`. It does
+not open another session. A queued send can retry the other addresses.
+After acceptance the log records partial success. Recovery uses only
+the addresses that accepted the alert.
+See `TestEmailRefusalDisconnectAppliesOnlyToThisMessage` and
+`TestEmailRefusalDisconnectKeepsRemainingRecipientsAcrossRestart`.
+If the connection then fails before the body, the attempt and rehearsal
+can include both `failureClass: connectivity` and `emailRefusal: recipient`.
+See `TestEmailRefusalDisconnectFinishesRehearsalBeforeRetry`.
 
 ### Plain-text refusals keep their reason (24 December 2026)
 

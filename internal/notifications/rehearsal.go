@@ -727,7 +727,7 @@ func (n *NotificationManager) GetDeliveryRehearsal(id string) (*DeliveryRehearsa
 				out.Reason = EmailRecipientsRefusedCode
 				out.Message = "Sent to some recipients. Send a test email to check for refused addresses."
 			}
-			if !audit.success && job.Type == "email" && audit.failureClass == string(NotificationFailureRejected) {
+			if !audit.success && job.Type == "email" {
 				out.EmailRefusal = audit.emailRefusal
 			}
 			if !audit.success && audit.failureClass == string(NotificationFailureConnectivity) {

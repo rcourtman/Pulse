@@ -80,6 +80,15 @@ test('mail advice must match the part the server refused', () => {
   );
   assert.throws(() => verify(['Sender refused', recipient, false]), /advice does not address/);
   assert.throws(() => verify(['Recipient refused', message, false]), /advice does not address/);
+  verify([
+    'Recipient refused',
+    'Connection lost before delivery. Check the recipient list.',
+    false,
+  ]);
+  assert.throws(
+    () => verify(['Recipient refused', 'Check for the message before retrying.', false]),
+    /advice does not address/,
+  );
 });
 
 test('only a repeated correction may move into the details of a later attempt', () => {

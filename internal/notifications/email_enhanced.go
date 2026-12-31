@@ -144,6 +144,7 @@ type resolvedEmailAddresses struct {
 	from    *mail.Address
 	to      []*mail.Address
 	replyTo *mail.Address
+	refused []string
 }
 
 func resolveEmailAddress(fieldName, value string) (*mail.Address, error) {
@@ -189,7 +190,7 @@ func (e *EnhancedEmailManager) resolveEmailAddresses() (resolvedEmailAddresses, 
 		return resolvedEmailAddresses{}, err
 	}
 
-	to, err = e.recoveryRecipients.selectRecipients(to)
+	to, refused, err := e.recoveryRecipients.selectRecipients(to)
 	if err != nil {
 		return resolvedEmailAddresses{}, err
 	}
@@ -206,6 +207,7 @@ func (e *EnhancedEmailManager) resolveEmailAddresses() (resolvedEmailAddresses, 
 		from:    from,
 		to:      to,
 		replyTo: replyTo,
+		refused: refused,
 	}, nil
 }
 
@@ -769,8 +771,8 @@ func emailRefusalAt(step string, err error) error {
 	return err
 }
 
-// EmailRefusal reports the rejected step and its diagnostic for a direct
-// test. The audit needs only the step. Partial acceptance is a separate result.
+// EmailRefusal reports the refused command and reply for tests and queued
+// attempts. A partial delivery has its own result.
 func (class NotificationFailureClass) EmailRefusal(err error) (step, detail string) {
 	var refusal *emailRefusalError
 	if class == NotificationFailureRejected && errors.As(err, &refusal) {
@@ -806,7 +808,9 @@ func (e *EnhancedEmailManager) sendEmailWithOptions(subject, htmlBody, textBody 
 	}
 
 	var lastErr error
-
+	// Direct delivery shares the rate window, never the refused recipients
+	// of another message.
+	delivery := *e
 	for attempt := 0; attempt <= e.config.MaxRetries; attempt++ {
 		if attempt > 0 {
 			delay := time.Duration(e.config.RetryDelay) * time.Second
@@ -828,7 +832,7 @@ func (e *EnhancedEmailManager) sendEmailWithOptions(subject, htmlBody, textBody 
 		}
 
 		// Try to send
-		err := e.sendEmailOnceWithOptions(subject, htmlBody, textBody, attachments, threadID)
+		err := delivery.sendEmailOnceWithOptions(subject, htmlBody, textBody, attachments, threadID)
 		if err == nil {
 			if attempt > 0 {
 				log.Info().
@@ -842,6 +846,9 @@ func (e *EnhancedEmailManager) sendEmailWithOptions(subject, htmlBody, textBody 
 			// The accepted addresses have their copy. Report the refused subset
 			// without describing the whole transaction as failed.
 			return err
+		}
+		if remaining := remainingEmailRecipients(err); remaining != "" {
+			delivery.recoveryRecipients = remaining
 		}
 		lastErr = err
 		log.Warn().
@@ -963,14 +970,14 @@ func (e *EmailRecipientsRefusedError) Error() string {
 }
 func (e *EmailRecipientsRefusedError) Unwrap() error { return e.Err }
 
-// offerRecipients names the recipients to the server. One dead address must not
-// keep the message from everybody else, so permanent refusals are returned as
-// partial, for the caller to report once the message is sent. A temporary
-// refusal still ends the attempt before DATA, so the retry can reach every
-// recipient without duplicates.
-func offerRecipients(client *smtp.Client, recipients []string) (partial, err error) {
-	var refused []string
-	var refusal error
+// Collect only permanent RCPT refusals. No address has received a
+// message until the relay accepts the body.
+type smtpRefusals struct {
+	addresses []string
+	first     error
+}
+
+func (f *smtpRefusals) offer(client *smtp.Client, recipients []string) error {
 	for _, to := range recipients {
 		err := client.Rcpt(to)
 		if err == nil {
@@ -978,32 +985,50 @@ func offerRecipients(client *smtp.Client, recipients []string) (partial, err err
 		}
 		err = fmt.Errorf("RCPT TO failed for %s: %w", to, err)
 		var reply *textproto.Error
-		if !errors.As(err, &reply) {
-			if refusal != nil {
-				// Some servers hang up after a refusal. The refusal is the reason.
-				return nil, refusal
-			}
-			return nil, err
+		if !errors.As(err, &reply) || ClassFromSMTPCode(reply.Code) != NotificationFailureRejected {
+			return err
 		}
-		if reply.Code < 500 {
-			return nil, err
-		}
-		refused = append(refused, to)
-		if refusal == nil {
-			refusal = err
+		f.addresses = append(f.addresses, to)
+		if f.first == nil {
+			f.first = err
 		}
 	}
-	if len(refused) == 0 {
-		return nil, nil
+	if len(f.addresses) == len(recipients) {
+		return f.first
 	}
-	if len(refused) == len(recipients) {
-		return nil, refusal
+	return nil
+}
+
+// A relay can hang up immediately after refusing an address. The next
+// RCPT or DATA command discovers the disconnect. DATA has not begun, so
+// the ordinary retry can still reach everyone else without a duplicate.
+type interruptedEmailEnvelope struct {
+	cause     error
+	remaining emailRecipientSet
+}
+
+func (e *interruptedEmailEnvelope) Error() string {
+	return "The mail server disconnected after refusing an address, before Pulse sent the message."
+}
+func (e *interruptedEmailEnvelope) Unwrap() error { return e.cause }
+
+func remainingEmailRecipients(err error) emailRecipientSet {
+	var interrupted *interruptedEmailEnvelope
+	if errors.As(err, &interrupted) {
+		return interrupted.remaining
 	}
-	return FailWithClass(NotificationFailureRejected, &EmailRecipientsRefusedError{
-		Recipients: refused,
-		Err:        refusal,
-		accepted:   acceptedMailboxes(recipients, refused),
-	}), nil
+	return ""
+}
+
+func (e *EnhancedEmailManager) beforeEmailBody(recipients []string, refused smtpRefusals, err error) error {
+	if refused.first == nil || ClassifyNotificationFailureError(err) != NotificationFailureConnectivity {
+		return err
+	}
+	if !e.queued && e.config.MaxRetries == 0 {
+		// A manual test reports the refused address without a second connection.
+		return emailRefusalAt("recipient", refused.first)
+	}
+	return &interruptedEmailEnvelope{cause: err, remaining: e.recoveryRecipients.afterRefusals(recipients, refused.addresses)}
 }
 
 func (e *EnhancedEmailManager) dialSMTPTransport(addr string, implicitTLS bool) (net.Conn, error) {
@@ -1107,14 +1132,16 @@ func (e *EnhancedEmailManager) sendSMTPTransaction(conn net.Conn, startTLS bool,
 		return emailRefusalAt("sender", fmt.Errorf("MAIL FROM failed: %w", err))
 	}
 
-	partial, err := offerRecipients(client, envelopeRecipients(addresses.to))
-	if err != nil {
-		return emailRefusalAt("recipient", err)
+	recipients := envelopeRecipients(addresses.to)
+	var refused smtpRefusals
+	if err := refused.offer(client, recipients); err != nil {
+		return e.beforeEmailBody(recipients, refused, emailRefusalAt("recipient", err))
 	}
 
 	w, err := client.Data()
 	if err != nil {
-		return emailRefusalAt("message", fmt.Errorf("DATA command failed: %w", err))
+		failure := emailRefusalAt("message", fmt.Errorf("DATA command failed: %w", err))
+		return e.beforeEmailBody(recipients, refused, failure)
 	}
 
 	_, err = w.Write(msg)
@@ -1128,10 +1155,18 @@ func (e *EnhancedEmailManager) sendSMTPTransaction(conn net.Conn, startTLS bool,
 	}
 
 	accepted = true
-	if partial == nil {
+	if len(addresses.refused) == 0 && refused.first == nil {
 		log.Info().Int("recipientCount", len(addresses.to)).Msg("email notification sent successfully")
+		return nil
 	}
-	return partial
+	if refused.first == nil {
+		refused.first = errors.New("recipient refused on an earlier attempt")
+	}
+	return FailWithClass(NotificationFailureRejected, &EmailRecipientsRefusedError{
+		Recipients: append(addresses.refused, refused.addresses...),
+		Err:        refused.first,
+		accepted:   e.recoveryRecipients.afterRefusals(recipients, refused.addresses).asReceipt(),
+	})
 }
 
 // Limit both the number of sessions kept for a courtesy reply and their
