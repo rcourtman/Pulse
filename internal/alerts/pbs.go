@@ -5,7 +5,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -146,7 +145,7 @@ func (m *Manager) checkPBSOfflineWithThresholds(pbs models.PBSInstance, threshol
 
 	_, _ = m.evaluateCanonicalLifecycleAlert(canonicalLifecycleAlertParams{
 		Spec:         spec,
-		Evidence:     alertspecs.AlertEvidence{ObservedAt: time.Now(), Connectivity: &alertspecs.ConnectivityEvidence{Signal: "status", Connected: false}},
+		Evidence:     alertspecs.AlertEvidence{ObservedAt: m.policyNow(), Connectivity: &alertspecs.ConnectivityEvidence{Signal: "status", Connected: false}},
 		AlertID:      fmt.Sprintf("pbs-offline-%s", pbs.ID),
 		AlertType:    "offline",
 		ResourceID:   pbs.ID,

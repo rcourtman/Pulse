@@ -7,6 +7,7 @@ import (
 
 	alertconfig "github.com/rcourtman/pulse-go-rewrite/internal/alerts/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -393,16 +394,66 @@ func (m *Manager) CleanupAlertsForNodes(existingNodes map[string]bool) {
 	m.runNodeAlertCleanup(existingNodes, false)
 }
 
+func parseProxmoxDiskIdentity(resourceID string) (instance, node string, ok bool) {
+	prefix, diskKey, found := strings.Cut(strings.TrimSpace(resourceID), ":disk:")
+	if !found || diskKey == "" {
+		return "", "", false
+	}
+	sep := strings.LastIndexByte(prefix, ':')
+	if sep <= 0 || sep >= len(prefix)-1 {
+		return "", "", false
+	}
+	return strings.TrimSpace(prefix[:sep]), strings.TrimSpace(prefix[sep+1:]), true
+}
+
+func isGuestOperationalPendingSpec(resourceID, subKey string) bool {
+	return !isIndependentResourcePendingSpec(resourceID, subKey) &&
+		(strings.HasPrefix(subKey, "metric-threshold:") || subKey == canonicalPoweredStateSpecID(resourceID))
+}
+
 // CleanupAlertsForPolledNodes does the same after one PVE connection's node
 // inventory was read. Only that inventory says which of its nodes are gone, and
 // their alerts resolve for whoever was told. Another connection's alerts wait
 // for its own poll, which after a restart may not have happened yet.
 func (m *Manager) CleanupAlertsForPolledNodes(instance string, instanceNodes, existingNodes map[string]bool) {
-	m.resolveRemovedAlerts("node removed", &AlertResolution{Reason: AlertResolutionNoLongerMonitored}, func(alert *Alert) bool {
+	var dropPending func() bool
+	if len(instanceNodes) > 0 {
+		removedNodeResource := func(resourceID, resourceType string) bool {
+			if guest, ok := parseGuestAlertIdentity(resourceID); ok && guest.instance == instance &&
+				(guest.resourceSuffix == "" || strings.HasPrefix(guest.resourceSuffix, "-disk-")) &&
+				!instanceNodes[guest.node] && (resourceType == "" || isGuestAlertResourceType(resourceType)) {
+				return true
+			}
+			if inst, node, ok := parseProxmoxDiskIdentity(resourceID); ok && inst == instance &&
+				!instanceNodes[node] && (resourceType == "" || resourceType == proxmoxDiskResourceType) {
+				return true
+			}
+			return false
+		}
+		dropPending = func() bool {
+			_, intentChanged := m.dropPendingRunsNoLock(
+				func(incident reducer.Incident) bool {
+					if !removedNodeResource(incident.ResourceID, incident.ResourceType) {
+						return false
+					}
+					if _, _, isDisk := parseProxmoxDiskIdentity(incident.ResourceID); isDisk {
+						return !isIndependentResourcePendingSpec(incident.ResourceID, incident.Key)
+					}
+					return isGuestOperationalPendingSpec(incident.ResourceID, incident.Key)
+				},
+				func(_ string, pending IntentPendingState) bool {
+					return (pending.Signal == string(AlertIntentSignalOffline) || strings.HasPrefix(pending.Signal, "metric.")) &&
+						removedNodeResource(pending.ResourceID, pending.ResourceType)
+				},
+			)
+			return intentChanged
+		}
+	}
+	m.resolveRemovedAlertsWithPending("node removed", &AlertResolution{Reason: AlertResolutionNoLongerMonitored}, func(alert *Alert) bool {
 		return len(instanceNodes) > 0 && alert.Node != "" && !instanceNodes[alert.Node] &&
 			proxmoxConnectionOfAlert(alert) == PVEInstanceKey(instance) &&
 			!shouldPreserveAlertOutsideNodeCleanup(alert.ID, alert)
-	})
+	}, dropPending)
 	m.runNodeAlertCleanup(existingNodes, true)
 }
 
@@ -480,17 +531,34 @@ func (m *Manager) cleanupAlertsForNodes(existingNodes map[string]bool, keepPVE b
 // is unknown, not deleted. Backup and snapshot alerts have their own
 // inventories, which outlive the guest.
 func (m *Manager) ResolveRemovedGuestAlerts(instance string, presentVMIDs map[int]struct{}, onlineNodes map[string]struct{}) {
-	m.resolveRemovedAlerts("guest removed", nil, func(alert *Alert) bool {
-		if !isMetricThresholdAlertType(alert.Type) && alert.CanonicalKind != string(alertspecs.AlertSpecKindPoweredState) {
-			return false
-		}
-		guest, ok := parseGuestAlertIdentity(alert.ResourceID)
-		if !ok || guest.instance != instance || !isGuestAlertResourceType(alertMetadataResourceType(alert)) {
+	isRemovedGuest := func(resourceID string) bool {
+		guest, ok := parseGuestAlertIdentity(resourceID)
+		if !ok || guest.instance != instance || (guest.resourceSuffix != "" && !strings.HasPrefix(guest.resourceSuffix, "-disk-")) {
 			return false
 		}
 		_, present := presentVMIDs[guest.vmid]
 		_, online := onlineNodes[guest.node]
 		return online && !present
+	}
+	m.resolveRemovedAlertsWithPending("guest removed", nil, func(alert *Alert) bool {
+		if !isMetricThresholdAlertType(alert.Type) && alert.CanonicalKind != string(alertspecs.AlertSpecKindPoweredState) {
+			return false
+		}
+		return isGuestAlertResourceType(alertMetadataResourceType(alert)) && isRemovedGuest(alert.ResourceID)
+	}, func() bool {
+		_, intentChanged := m.dropPendingRunsNoLock(
+			func(incident reducer.Incident) bool {
+				return isGuestOperationalPendingSpec(incident.ResourceID, incident.Key) &&
+					(incident.ResourceType == "" || isGuestAlertResourceType(incident.ResourceType)) &&
+					isRemovedGuest(incident.ResourceID)
+			},
+			func(_ string, pending IntentPendingState) bool {
+				return (pending.Signal == string(AlertIntentSignalOffline) || strings.HasPrefix(pending.Signal, "metric.")) &&
+					(pending.ResourceType == "" || isGuestAlertResourceType(pending.ResourceType)) &&
+					isRemovedGuest(pending.ResourceID)
+			},
+		)
+		return intentChanged
 	})
 }
 
@@ -506,7 +574,35 @@ func (m *Manager) ResolveRemovedConnectionAlerts(configured map[string]struct{})
 	for key := range configured {
 		readsBackups = readsBackups || strings.HasPrefix(key, string(ConnectionTypePVE)+":") || strings.HasPrefix(key, string(ConnectionTypePBS)+":")
 	}
-	m.resolveRemovedAlerts("connection removed", &AlertResolution{Reason: AlertResolutionNoLongerMonitored}, func(alert *Alert) bool {
+	isProxmoxConnectionID := func(resourceID string) bool {
+		return strings.HasPrefix(resourceID, string(ConnectionTypePVE)+":") ||
+			strings.HasPrefix(resourceID, string(ConnectionTypePBS)+":") ||
+			strings.HasPrefix(resourceID, string(ConnectionTypePMG)+":")
+	}
+	removedPendingResource := func(resourceID, resourceType string, isConnDegraded bool) bool {
+		if isConnDegraded {
+			if !isProxmoxConnectionID(resourceID) {
+				return false
+			}
+			_, known := configured[resourceID]
+			return !known
+		}
+		if (resourceType == "pbs" && strings.HasPrefix(resourceID, "pbs-")) ||
+			(resourceType == "pmg" && strings.HasPrefix(resourceID, "pmg-")) {
+			_, known := configured[resourceID]
+			return !known
+		}
+		if guest, ok := parseGuestAlertIdentity(resourceID); ok && (resourceType == "" || isGuestAlertResourceType(resourceType)) {
+			_, known := configured[PVEInstanceKey(guest.instance)]
+			return !known
+		}
+		if inst, _, ok := parseProxmoxDiskIdentity(resourceID); ok && (resourceType == "" || resourceType == proxmoxDiskResourceType) {
+			_, known := configured[PVEInstanceKey(inst)]
+			return !known
+		}
+		return false
+	}
+	m.resolveRemovedAlertsWithPending("connection removed", &AlertResolution{Reason: AlertResolutionNoLongerMonitored}, func(alert *Alert) bool {
 		if alert.Type == "backup-age" {
 			// Only PVE and PBS polls check the age of backups. The instance is
 			// the guest's, so it names the connection only for a PVE backup. PBS
@@ -528,6 +624,40 @@ func (m *Manager) ResolveRemovedConnectionAlerts(configured map[string]struct{})
 			return !known
 		}
 		return true
+	}, func() bool {
+		_, intentChanged := m.dropPendingRunsNoLock(
+			func(incident reducer.Incident) bool {
+				isConnDegraded := incident.Key == canonicalDiscreteStateSpecID(incident.ResourceID, connectionDegradedStateKey)
+				if !isConnDegraded && isIndependentResourcePendingSpec(incident.ResourceID, incident.Key) {
+					return false
+				}
+				if strings.HasSuffix(incident.Key, "-backup-age") {
+					return !readsBackups
+				}
+				return removedPendingResource(incident.ResourceID, incident.ResourceType, isConnDegraded)
+			},
+			func(_ string, pending IntentPendingState) bool {
+				if pending.Signal == string(AlertIntentSignalAvailability) {
+					return false
+				}
+				return removedPendingResource(pending.ResourceID, pending.ResourceType, pending.ResourceType == "connection")
+			},
+		)
+		for pmgID := range m.pmgAnomalyTrackers {
+			if strings.HasPrefix(pmgID, "pmg-") {
+				if _, known := configured[pmgID]; !known {
+					delete(m.pmgAnomalyTrackers, pmgID)
+				}
+			}
+		}
+		for pmgID := range m.pmgQuarantineHistory {
+			if strings.HasPrefix(pmgID, "pmg-") {
+				if _, known := configured[pmgID]; !known {
+					delete(m.pmgQuarantineHistory, pmgID)
+				}
+			}
+		}
+		return intentChanged
 	})
 }
 
@@ -608,14 +738,55 @@ func platformAlertOwner(alert *Alert) PlatformAlertOwner {
 	return owner
 }
 
-// PlatformAlertOwners returns the distinct owners of the active alerts.
+func pendingPlatformAlertOwner(resourceID, resourceType string) (PlatformAlertOwner, bool) {
+	switch {
+	case strings.HasPrefix(resourceID, string(ConnectionTypeTrueNAS)+":"):
+		return PlatformAlertOwner{ResourceID: resourceID, Connection: resourceID, Platform: ConnectionTypeTrueNAS}, true
+	case strings.HasPrefix(resourceID, string(ConnectionTypeVMware)+":"):
+		return PlatformAlertOwner{ResourceID: resourceID, Connection: resourceID, Platform: ConnectionTypeVMware}, true
+	}
+	switch typeKey := alertPolicyFamilySwitchKey(resourceType); {
+	case isUnifiedTrueNASAlertType(typeKey):
+		return PlatformAlertOwner{ResourceID: resourceID, Platform: ConnectionTypeTrueNAS}, true
+	case isUnifiedVMwareAlertType(typeKey):
+		return PlatformAlertOwner{ResourceID: resourceID, Platform: ConnectionTypeVMware}, true
+	default:
+		return PlatformAlertOwner{}, false
+	}
+}
+
+// PlatformAlertOwners returns the distinct owners of active alerts and pending
+// TrueNAS/vSphere confirmation runs.
 func (m *Manager) PlatformAlertOwners() map[PlatformAlertOwner]struct{} {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	owners := make(map[PlatformAlertOwner]struct{})
+	activeResources := make(map[string]struct{}, len(m.activeAlerts))
 	for _, alert := range m.activeAlerts {
 		if alert != nil && !isKubernetesAlert(alert) {
 			owners[platformAlertOwner(alert)] = struct{}{}
+			activeResources[alert.ResourceID] = struct{}{}
+		}
+	}
+	addPending := func(resourceID, resourceType string) {
+		if _, hasActive := activeResources[resourceID]; hasActive {
+			return
+		}
+		if owner, ok := pendingPlatformAlertOwner(resourceID, resourceType); ok {
+			owners[owner] = struct{}{}
+		}
+	}
+	if m.core != nil {
+		m.core.VisitPending(func(incident reducer.Incident) {
+			if incident.Key == canonicalDiscreteStateSpecID(incident.ResourceID, connectionDegradedStateKey) ||
+				!isIndependentResourcePendingSpec(incident.ResourceID, incident.Key) {
+				addPending(incident.ResourceID, incident.ResourceType)
+			}
+		})
+	}
+	for _, pending := range m.intentPending {
+		if pending.Signal != string(AlertIntentSignalAvailability) {
+			addPending(pending.ResourceID, pending.ResourceType)
 		}
 	}
 	return owners
@@ -627,25 +798,51 @@ func (m *Manager) RecordAlertConnections(connections map[string]string) {
 	if len(connections) == 0 {
 		return
 	}
+	updated := false
 	m.mu.Lock()
 	for _, alert := range m.activeAlerts {
 		if alert == nil {
 			continue
 		}
-		if connection, ok := connections[alert.ResourceID]; ok {
+		if connection, ok := connections[alert.ResourceID]; ok && alert.Connection != connection {
 			alert.Connection = connection
+			updated = true
 		}
 	}
 	m.mu.Unlock()
-	m.saveActiveAlertsAsync("alert connection recorded")
+	if updated {
+		m.saveActiveAlertsAsync("alert connection recorded")
+	}
 }
 
 // ResolveRemovedPlatformAlerts resolves the alerts of the given owners, whose
 // TrueNAS or vSphere connection is no longer monitored.
 func (m *Manager) ResolveRemovedPlatformAlerts(removed map[PlatformAlertOwner]struct{}) {
-	m.resolveRemovedAlerts("platform connection removed", &AlertResolution{Reason: AlertResolutionNoLongerMonitored}, func(alert *Alert) bool {
+	removedIDs := make(map[string]struct{}, len(removed))
+	for owner := range removed {
+		if owner.ResourceID != "" {
+			removedIDs[owner.ResourceID] = struct{}{}
+		}
+	}
+	m.resolveRemovedAlertsWithPending("platform connection removed", &AlertResolution{Reason: AlertResolutionNoLongerMonitored}, func(alert *Alert) bool {
 		_, gone := removed[platformAlertOwner(alert)]
 		return gone
+	}, func() bool {
+		_, intentChanged := m.dropPendingRunsNoLock(
+			func(incident reducer.Incident) bool {
+				_, gone := removedIDs[incident.ResourceID]
+				if !gone {
+					return false
+				}
+				return incident.Key == canonicalDiscreteStateSpecID(incident.ResourceID, connectionDegradedStateKey) ||
+					!isIndependentResourcePendingSpec(incident.ResourceID, incident.Key)
+			},
+			func(_ string, pending IntentPendingState) bool {
+				_, gone := removedIDs[pending.ResourceID]
+				return gone && pending.Signal != string(AlertIntentSignalAvailability)
+			},
+		)
+		return intentChanged
 	})
 }
 
@@ -684,7 +881,12 @@ func availabilityCheckOfAlert(alert *Alert) string {
 // resolveRemovedAlerts resolves every active alert whose subject is gone, with
 // a recovery for whoever was told about it. A nil resolution is an ordinary one.
 func (m *Manager) resolveRemovedAlerts(saveReason string, resolution *AlertResolution, removed func(*Alert) bool) {
+	m.resolveRemovedAlertsWithPending(saveReason, resolution, removed, nil)
+}
+
+func (m *Manager) resolveRemovedAlertsWithPending(saveReason string, resolution *AlertResolution, removed func(*Alert) bool, dropPending func() bool) {
 	var clears alertClearDiagnostics
+	intentChanged := false
 	m.mu.Lock()
 	for storageKey, alert := range m.activeAlerts {
 		if alert != nil && removed(alert) {
@@ -692,9 +894,12 @@ func (m *Manager) resolveRemovedAlerts(saveReason string, resolution *AlertResol
 			clears.resolveNoLock(m, storageKey)
 		}
 	}
+	if dropPending != nil {
+		intentChanged = dropPending()
+	}
 	m.mu.Unlock()
 	clears.emit()
-	if len(clears) > 0 {
+	if len(clears) > 0 || intentChanged {
 		m.saveActiveAlertsAsync(saveReason)
 	}
 }

@@ -3,7 +3,6 @@ package alerts
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
@@ -105,7 +104,7 @@ func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
 			result, _ := m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
 				Spec: spec,
 				Evidence: alertspecs.AlertEvidence{
-					ObservedAt: time.Now(),
+					ObservedAt: m.policyNow(),
 					HealthAssessment: &alertspecs.HealthAssessmentEvidence{
 						Signal:   "proxmox-disk-health",
 						Severity: alertspecs.AlertSeverityCritical,
@@ -199,7 +198,7 @@ func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
 				// occurrence; a new low reading resets the recovery run (#2112).
 				RecoveryConfirmations: 3,
 				Evidence: alertspecs.AlertEvidence{
-					ObservedAt: time.Now(),
+					ObservedAt: m.policyNow(),
 					SeverityThreshold: &alertspecs.SeverityThresholdEvidence{
 						Metric:    "wearout-remaining",
 						Direction: alertspecs.ThresholdDirectionBelow,

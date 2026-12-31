@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -2080,15 +2079,7 @@ func (m *Manager) dropDockerContainerRunsNoLock(prefix string, seen map[string]s
 		_, exists := seen[resourceID]
 		return !exists && strings.HasPrefix(resourceID, prefix)
 	}
-	m.core.DropPendingMatching(func(incident reducer.Incident) bool {
-		return unseen(incident.ResourceID) && !isIndependentResourcePendingSpec(incident.ResourceID, incident.Key)
-	})
-	intentChanged := false
-	for key, pending := range m.intentPending {
-		if unseen(pending.ResourceID) && pending.Signal != string(AlertIntentSignalAvailability) {
-			intentChanged = m.clearIntentPendingNoLock(key) || intentChanged
-		}
-	}
+	_, intentChanged := m.dropOperationalPendingRunsNoLock(func(resourceID, _ string) bool { return unseen(resourceID) })
 	for resourceID := range m.dockerRestartTracking {
 		if unseen(resourceID) {
 			delete(m.dockerRestartTracking, resourceID)
