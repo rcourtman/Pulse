@@ -560,10 +560,10 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
       role="region"
       aria-labelledby={titleId}
       tabIndex={-1}
-      padding="sm"
-      class="scroll-mt-24 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:p-4"
+      padding="none"
+      class="scroll-mt-24 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
     >
-      <div class="flex flex-col gap-3">
+      <div class="flex flex-col gap-3 p-2 sm:p-4">
         <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <h3 id={titleId} class="text-sm font-semibold text-base-content">
             {getAlertDestinationsDeliveryLogTitle()}
@@ -732,7 +732,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
             <ul
               tabIndex={0}
               aria-labelledby={titleId}
-              class="max-h-96 divide-y divide-border overflow-y-auto rounded-sm focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+              class="-mx-1 max-h-96 scroll-py-1 divide-y divide-border overflow-y-auto rounded-sm px-1 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
             >
               <For each={visibleRows()}>
                 {(row, index) => {

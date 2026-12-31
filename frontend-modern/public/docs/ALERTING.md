@@ -536,8 +536,9 @@ before deciding whether to retry.
   its final `https://` URL instead of relying on a redirect.
 - **Rejected by destination:** for **Sender refused**, use a From address
   your mail server allows. For **Recipient refused**, check the addresses
-  and sending permissions. For **Message refused**, check size and content
-  limits. For HTTP 400 or 404, check the URL and any custom template.
+  and sending permissions. If the server disconnects after refusing an
+  address, Pulse retries the others. For **Message refused**, check size
+  and content limits. For HTTP 400 or 404, check the URL and any custom template.
   For Discord HTTP 400
   failures from empty embed fields (such as system alerts without a node) or
   oversized grouped messages, see

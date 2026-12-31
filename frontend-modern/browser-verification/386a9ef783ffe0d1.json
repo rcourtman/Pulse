@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "e255167bf15cc3b55de0dcfe68a78a48383fab2f",
+  "verified_at": "2026-12-31T11:19:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/notifications.ts",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts",
+    "frontend-modern/src/utils/notificationEmailRefusal.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/notificationEmailRefusal.ts": "263f11a525cfbbd8994705daef8ad333fa076b4ba971aa5b17fe54def97cd75c",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "a32b26a6275370403e5ab80dc15cc782259d07865f10b9fc55ea883e254c7298",
+    "frontend-modern/src/api/notifications.ts": "8f666afb1818d912a126d0fe7db45791e0d635190b274df8e00493afbbc35bbd",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "97f774f608568b4073ac7e11f9469aded1c78dbfd755ef06659b654ca10cd5cb"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/notifications#notification-delivery-activity",
+    "/docs/API",
+    "/docs/ALERTING"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "The mail server refused the first, middle or last address, then closed the connection before the message. Repeated with two refusals on separate attempts.",
+    "Checked the second interrupted attempt while the next retry waited. Restored the mail server and restarted Pulse before that retry.",
+    "Sent another alert while the earlier email was waiting. Both recovered. Also checked a temporary refusal, a partial send and a healthy control.",
+    "Ended a rehearsal before the mail retry. The nine other destinations accepted the alert and recovery. The mail server saw no body or recovery.",
+    "Checked an empty list, a long list with groups, a settings read failure, a refresh with health still pending, manual retry and dismissal."
+  ],
+  "interactions": [
+    "Filtered activity to Email, inspected all attempts before the retry and after both recoveries. Checked the instruction, partial delivery and earlier attempts, then reloaded and filtered again.",
+    "Used hover, keyboard focus, Space, Enter, Escape and outside click on the controls and disclosures. Checked wrapping and scrolling. Opened Technical details on the newest interruption, the partial send and the older attempts.",
+    "Compared a refused sender, recipient and message in direct tests, delivery rehearsal and restored activity. Opened the guide and API reference.",
+    "Opened the finished rehearsal after a hard restart and expanded the email result in both activity and the rehearsal. Tried a test email, read the server reply, dismissed it and checked focus return. Reloaded and filtered to Email again.",
+    "Checked the focus ring inside the scrolling list for Technical details, grouped alerts and Open settings. Verified keyboard focus on both sides at four widths."
+  ]
+}

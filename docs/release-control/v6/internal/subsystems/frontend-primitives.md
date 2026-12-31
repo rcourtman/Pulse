@@ -10433,6 +10433,12 @@ For a rejected email, use the recorded refusal as the test heading and
 keep one instruction visible. Activity and rehearsals use the same
 diagnosis. See `AlertDestinationTestResultBanner.test.tsx` and
 `AlertDeliveryLogCard.test.tsx`.
+For an interrupted email with a recorded refusal before the body, show
+the recipient check. Preserve the existing advice on interrupted replies
+without that evidence. See `alertDestinationsPresentation.test.ts`.
+The scrolling list reserves room at both edges for focus rings.
+The matching negative margins keep rows aligned with filters above.
+See `AlertDeliveryLogCard.test.tsx`.
 Show each distinct instruction on its first visible attempt. Later rows
 keep it in Technical details even when a success or a different problem
 intervenes. Recompute the first visible step after filtering. Keep the sent and test-message

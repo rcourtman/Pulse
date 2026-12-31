@@ -225,6 +225,8 @@ describe('AlertDeliveryLogCard', () => {
     const activity = screen.getByRole('list');
     expect(activity).toHaveAccessibleName('Recent delivery activity');
     expect(activity).toHaveAttribute('tabindex', '0');
+    // Keep the focus rings inside the scrolling area without indenting the rows.
+    expect(activity).toHaveClass('overflow-y-auto', 'px-1', '-mx-1', 'scroll-py-1');
     activity.focus();
     expect(activity).toHaveFocus();
   });

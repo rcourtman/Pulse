@@ -166,9 +166,9 @@ func (n *NotificationManager) sendHTMLEmailForJob(job notificationDeliveryJob, s
 	// The queue schedules retries for live alerts. A manual test returns
 	// the first verdict and waits for the user to try again. Neither can
 	// change the retry policy or rate window of another send.
-	if job.Event == eventResolved {
-		manager.recoveryRecipients = job.emailRecipients
-	}
+	// A firing can also have a restricted envelope if the server hung
+	// up after refusing an address on an earlier attempt.
+	manager.recoveryRecipients = job.emailRecipients
 	manager.queued = job.QueueID != ""
 	if manager.queued || job.manualTest {
 		manager.config.MaxRetries = 0

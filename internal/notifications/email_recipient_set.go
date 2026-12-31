@@ -62,16 +62,53 @@ func (set emailRecipientSet) valid() bool {
 	return strings.ContainsRune(string(set), '1') && strings.Trim(string(set), "01") == ""
 }
 
-// Apply once to the parsed list shared by the envelope and the To header.
-func (set emailRecipientSet) selectRecipients(recipients []*mail.Address) ([]*mail.Address, error) {
-	if set == "" {
-		return recipients, nil
+// An interrupted transaction can exclude an address before anyone
+// receives mail. Record it as 'r' on the waiting job. A zero still means
+// this address was never owed a recovery. Delivery receipts use only 0/1.
+func (set emailRecipientSet) afterRefusals(offered, refused []string) emailRecipientSet {
+	if len(refused) == 0 {
+		return set
 	}
-	if len(set) != len(recipients) || !set.valid() {
-		return nil, FailfWithClass(NotificationFailureConfiguration, "cannot match recovery recipients to the original email")
+	remaining := acceptedMailboxes(offered, refused)
+	if set == "" {
+		return emailRecipientSet(strings.ReplaceAll(string(remaining), "0", "r"))
+	}
+	// Both lists use sorted mailbox positions. Only addresses marked 1
+	// in this job took part in this attempt.
+	mask := []byte(set)
+	offeredIndex := 0
+	for i, slot := range mask {
+		if slot == '1' {
+			if remaining[offeredIndex] == '0' {
+				mask[i] = 'r'
+			}
+			offeredIndex++
+		}
+	}
+	return emailRecipientSet(mask)
+}
+
+func (set emailRecipientSet) asReceipt() emailRecipientSet {
+	return emailRecipientSet(strings.ReplaceAll(string(set), "r", "0"))
+}
+
+// Apply once to the parsed list shared by the envelope and the To header.
+// Return earlier refusals separately so a successful retry still reports them.
+func (set emailRecipientSet) selectRecipients(recipients []*mail.Address) ([]*mail.Address, []string, error) {
+	if set == "" {
+		return recipients, nil, nil
+	}
+	if len(set) != len(recipients) || !set.asReceipt().valid() {
+		return nil, nil, FailfWithClass(NotificationFailureConfiguration, "cannot match recipients to the original email")
 	}
 	positions := mailboxPositions(envelopeRecipients(recipients))
-	return slices.DeleteFunc(recipients, func(addr *mail.Address) bool {
-		return set[positions[strings.ToLower(addr.Address)]] != '1'
-	}), nil
+	var refused []string
+	selected := slices.DeleteFunc(recipients, func(addr *mail.Address) bool {
+		slot := set[positions[strings.ToLower(addr.Address)]]
+		if slot == 'r' {
+			refused = append(refused, addr.Address)
+		}
+		return slot != '1'
+	})
+	return selected, refused, nil
 }

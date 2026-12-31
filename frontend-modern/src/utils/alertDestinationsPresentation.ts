@@ -1027,6 +1027,12 @@ export function getAlertDeliveryLogDiagnosis(entry: DeliveryEvidence) {
     }
   }
   if (failureClass === 'connectivity') {
+    if ((type === 'email' || type === 'email_resolved') && entry.emailRefusal === 'recipient') {
+      return {
+        label: 'Recipient refused',
+        step: 'Connection lost before delivery. Check the recipient list.',
+      };
+    }
     switch (connectionIssue) {
       case 'dns':
         return {
