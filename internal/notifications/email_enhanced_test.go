@@ -13,11 +13,52 @@ import (
 	"net"
 	"net/mail"
 	"net/textproto"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 )
+
+func TestEmailRecipientIdentityUsesTheParsedAddress(t *testing.T) {
+	t.Parallel()
+	const bare = "ops@example.test"
+	const named = `"Duty, Ω" <ops@example.test>`
+	for _, tc := range []struct {
+		first, second, wantName string
+	}{
+		{bare, named, ""},
+		{named, bare, "Duty, Ω"},
+	} {
+		values := []string{
+			tc.first,
+			"Night <ops+backup@example.test>",
+			tc.second,
+			"Other <OPS@EXAMPLE.test>",
+			"Night <peer@example.test>",
+		}
+		to, err := resolveRecipientAddresses(values)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{bare, "ops+backup@example.test", "peer@example.test"}
+		if got := envelopeRecipients(to); !slices.Equal(got, want) {
+			t.Fatalf("envelope = %q, want %q", got, want)
+		}
+		header, err := mail.ParseAddressList(formatHeaderAddresses(to))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := envelopeRecipients(header); !slices.Equal(got, want) || header[0].Name != tc.wantName {
+			t.Fatalf("unexpected To header %q for first recipient %q", formatHeaderAddresses(to), tc.first)
+		}
+	}
+
+	_, err := resolveRecipientAddresses([]string{bare, named, "invalid"})
+	if err == nil || !strings.Contains(err.Error(), "recipient 3:") {
+		t.Fatalf("missing original recipient position in %v", err)
+	}
+}
 
 func TestNewEnhancedEmailManager(t *testing.T) {
 	t.Parallel()

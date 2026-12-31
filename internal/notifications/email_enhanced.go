@@ -160,11 +160,19 @@ func resolveRecipientAddresses(values []string) ([]*mail.Address, error) {
 	}
 
 	resolved := make([]*mail.Address, 0, len(values))
+	seen := make(map[string]struct{}, len(values))
 	for i, value := range values {
 		addr, err := resolveEmailAddress("recipient", value)
 		if err != nil {
 			return nil, fmt.Errorf("recipient %d: %w", i+1, err)
 		}
+		// Apply the same case rule as normalizeEmailConfig to the parsed
+		// mailbox. Keep the first name for both the To header and envelope.
+		key := strings.ToLower(addr.Address)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
 		resolved = append(resolved, addr)
 	}
 	return resolved, nil

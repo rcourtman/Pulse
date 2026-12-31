@@ -15907,6 +15907,12 @@ error `code` and failed rehearsal `reason` are `some_recipients_refused`.
 The test exposes the rejected addresses in `detail`. See
 `TestWriteTestNotificationError` and `email_partial_recipient_test.go`.
 
+For email tests and live delivery, one parsed address produces one
+recipient even if several entries give it different names. Preserve
+the first spelling. This leaves the stored settings and the destination
+used to match a later recovery unchanged. See
+`TestEmailRecipientIdentityUsesTheParsedAddress`.
+
 ### Plain-text refusals keep their reason (24 December 2026)
 
 `createAPIErrorFromResponse` keeps a plain-text error body of under 400
