@@ -1729,6 +1729,11 @@ sent (see the api-contracts webhook clause).
 `TestGenericWebhookBlankStoredHeaderKeepsDefaultContentType` pins the
 delivery side.
 
+The editor shows the format and offers Add header before displaying
+examples. Verify a draft and a saved webhook against a local receiver.
+After clearing the template, custom field and extra header, check the
+default JSON again after reload.
+
 ### Occurrence-bound delivery receipts
 
 An alert whose guest moved to another node is admitted and cancelled under the ID

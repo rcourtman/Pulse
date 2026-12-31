@@ -176,7 +176,7 @@ describe('DestinationsTab recovery while editing SMTP', () => {
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Retry$/ }));
     expect(retry).toHaveBeenCalledOnce();
-    expect(screen.getByText(/Destination details and controls stay hidden/)).toBeInTheDocument();
+    expect(screen.getByText('Unable to load notification settings.')).toBeInTheDocument();
     setEmailConfig({ ...emailConfig(), server: 'smtp.current.example.test' });
     setError(null);
     expect(await screen.findByRole('textbox', { name: 'SMTP server' })).toHaveValue(

@@ -373,12 +373,14 @@ class WebhookVerificationDocsTest(unittest.TestCase):
                 self.assertIn(marker, source)
 
         for phrase in (
-            "If built-in service presets fail to load from the server, Pulse shows an inline notice and still lets you configure a **Generic** webhook manually.",
-            "Enter a non-empty name, a non-empty URL, and any service-required custom fields (marked `(required)`, such as Pushover's `token` and `user`).",
-            "Inline guidance names any missing required field before saving or testing.",
+            "If the presets fail to load, you can still set up a **Generic** webhook.",
+            "Enter a name, the URL and any fields marked `(required)`. Pushover needs `token` and `user`.",
+            "Pulse flags missing fields before you test or save.",
             "Choose a service. Follow **Setup Instructions** if shown.",
-            "Enable a webhook to test it. **Test** is disabled while the destination is switched off.",
-            "**Delete** asks for inline confirmation (**Confirm delete** / **Cancel**) before removing it.",
+            "Enable the webhook to use **Test**.",
+            "open **Message format** to write a Go template for the JSON payload.",
+            "Clear the template to use **Default JSON** again.",
+            "select **Delete**, then **Confirm delete** or **Cancel**.",
             "**Failure causes** lists the most frequent cause first. Open **Delivery details** to see what to check.",
             "**Not retried** marks authentication, TLS, configuration and rejection errors. Fix the cause before retrying.",
         ):
@@ -618,10 +620,14 @@ class WebhookVerificationDocsTest(unittest.TestCase):
         self.assertIn("## Control reminders and handle an incident", alerting)
 
         for phrase in (
-            "Clicking **Test** on a webhook card or inside the webhook editor keeps the result in a persistent, dismissible inline banner (**Test passed**, **Test sent, delivery paused**, or **Test failed** with the server's failure category, **Not retried** badge, guidance, and expandable **Technical details**).",
+            "Test the draft in the editor or the saved webhook on its card.",
+            "Read the result beside the button. Select **Dismiss** to close it.",
+            "For a failure, open **Technical details** for the server response.",
+            "If you see **Not retried**, fix the cause first.",
             "[read inline destination test results](ALERTING.md#read-inline-destination-test-results)",
             "expand **Rehearse alert delivery** in **Alerts → Notifications**.",
-            "Failing rows show inline failure categories, **Not retried**, **Disabled**, and **Removed** badges, **Open settings** links, and a **Recovery delivery** summary once recovery starts.",
+            "Check each destination under **Delivery results**.",
+            "Open **Delivery details** for the cause or **Open settings** to fix it.",
             "[rehearse the saved delivery path](ALERTING.md#rehearse-the-saved-delivery-path)",
             "When you disable or delete a webhook that an escalation level still targets, open **Alerts → Schedule → Alert escalation** to repair the level with **Use enabled destinations**, **Remove unavailable**, or **Open Notifications**.",
             "[control reminders and handle an incident](ALERTING.md#control-reminders-and-handle-an-incident)",

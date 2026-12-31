@@ -5,11 +5,8 @@ import {
   type NotificationConnectionIssue,
 } from '@/utils/notificationConnectionIssue';
 import type { NotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
-export const ALERT_DESTINATIONS_CONFIG_LOAD_ERROR =
-  'Unable to load notification settings. Your existing configuration could not be retrieved.';
+export const ALERT_DESTINATIONS_CONFIG_LOAD_ERROR = 'Unable to load notification settings.';
 export const ALERT_DESTINATIONS_WEBHOOK_LOAD_ERROR = 'Unable to load webhook settings.';
-export const ALERT_DESTINATIONS_LOAD_ERROR_RISK_NOTICE =
-  'Destination details and controls stay hidden until saved settings can be read. Retry to check access.';
 export const ALERT_DESTINATIONS_RETRY_LABEL = 'Retry';
 export const ALERT_DESTINATIONS_RETRYING_LABEL = 'Retrying…';
 export const ALERT_DESTINATIONS_ENABLED_LABEL = 'Enabled';
@@ -105,8 +102,6 @@ const ALERT_DESTINATIONS_DELIVERY_REVIEW_LABEL = 'Review delivery activity';
 
 export const getAlertDestinationsConfigLoadError = () => ALERT_DESTINATIONS_CONFIG_LOAD_ERROR;
 export const getAlertDestinationsWebhookLoadError = () => ALERT_DESTINATIONS_WEBHOOK_LOAD_ERROR;
-export const getAlertDestinationsLoadErrorBanner = (message: string) =>
-  `${message} ${ALERT_DESTINATIONS_LOAD_ERROR_RISK_NOTICE}`;
 export const getAlertDestinationsRetryLabel = (isRetrying: boolean) =>
   isRetrying ? ALERT_DESTINATIONS_RETRYING_LABEL : ALERT_DESTINATIONS_RETRY_LABEL;
 export const getAlertDestinationsStatusLabel = (enabled: boolean) =>

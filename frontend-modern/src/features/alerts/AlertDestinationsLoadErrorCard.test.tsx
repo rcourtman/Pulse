@@ -17,7 +17,7 @@ describe('AlertDestinationsLoadErrorCard', () => {
     ));
 
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent(/HTTP 503 Service Unavailable/);
+    expect(alert).toHaveTextContent(/^HTTP 503 Service Unavailable\s*Retry$/);
     expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
 
     const retry = screen.getByRole('button', { name: 'Retry' });

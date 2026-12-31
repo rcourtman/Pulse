@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "06635aab7e6de2dfc48750bc2ee2ae14da6ff0f8",
+  "verified_at": "2026-12-31T02:40:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx",
+    "frontend-modern/src/features/alerts/AlertDestinationsLoadErrorCard.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx": "524951d79c589f2420737f4a254a6882a0d136ce3cd6e3f5b6675f8eaf9fd9d2",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "7f45121a572a6994b828357e2d40a9729b21ed8915dd1413959e2b1a70b8396f",
+    "frontend-modern/src/features/alerts/AlertDestinationsLoadErrorCard.tsx": "f7e07665a2042b69d1871549d1ef0fb9914c7449a2d314f04bd8aeb05b062cc7"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/docs/WEBHOOKS",
+    "/docs/WEBHOOKS#custom-templates"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "New and saved webhooks. Default and custom JSON, invalid syntax, headers, URL variables and custom fields. Loading, read failure, read-only, disabled, saving, server refusal, success and reset."
+  ],
+  "interactions": [
+    "Used Enter and Space to toggle Message format, checked focus and tried Escape and an outside click. Collapsed the editor with invalid JSON and verified the error and disabled Test and Update controls.",
+    "Added and removed headers and fields, checked URL help and the Quick Setup links and the custom template guide, switched services and cancelled. Tested the draft and saved version against a local receiver, then cleared the template, saved and reloaded.",
+    "Checked the settings error and delivery list together. Used Retry with the keyboard and checked that the saved controls returned without stale results."
+  ]
+}

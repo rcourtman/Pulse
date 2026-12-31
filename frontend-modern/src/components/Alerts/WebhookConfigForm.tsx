@@ -153,9 +153,10 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
   const headersNotice = () =>
     getAlertWebhookHeadersNotice(props.headerInputs(), props.formData().service);
   const hasValidationIssues = () => validation().hasValidationIssues;
+  const usesURLTemplate = () => props.formData().url.includes('{{');
   const urlDescribedBy = () =>
     [
-      'alert-webhook-url-help',
+      usesURLTemplate() ? 'alert-webhook-url-help' : null,
       urlIssue() ? 'alert-webhook-url-issue' : null,
       urlNotice() ? 'alert-webhook-url-notice' : null,
       maskedSecretOriginIssue() ? 'alert-webhook-origin-issue' : null,
@@ -177,9 +178,8 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
       <legend class="sr-only">Webhook configuration</legend>
       <Show when={props.editingId()}>
         <p id={receiverHelpId} class={formHelpText}>
-          Changing the URL, headers, custom fields, HTTP method, service or payload template starts
-          a new destination for active incidents. It receives recovery messages only for alerts
-          delivered after the change.
+          Changing the URL, headers, custom fields, HTTP method, service or template stops recovery
+          messages for alerts already sent.
         </p>
       </Show>
       <div>
@@ -371,13 +371,14 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
             </div>
           )}
         </Show>
-        <p id="alert-webhook-url-help" class={formHelpText + ' mt-1'}>
-          Supports template variables like{' '}
-          <code class="font-mono text-[11px] text-muted">{'{{.Message}}'}</code>. Use{' '}
-          <code class="font-mono text-[11px] text-muted">{'{{urlpath ...}}'}</code> or{' '}
-          <code class="font-mono text-[11px] text-muted">{'{{urlquery ...}}'}</code> to keep dynamic
-          values URL-safe.
-        </p>
+        <Show when={usesURLTemplate()}>
+          <p id="alert-webhook-url-help" class={formHelpText + ' mt-1'}>
+            Use <code class="font-mono text-[11px] text-muted">{'{{urlpath .Message}}'}</code> in
+            the path or{' '}
+            <code class="font-mono text-[11px] text-muted">{'{{urlquery .Message}}'}</code> in the
+            query.
+          </p>
+        </Show>
       </div>
 
       <div class="space-y-2 border-t border-border pt-3">
@@ -460,37 +461,39 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
 
       <Show when={props.formData().service === 'generic'}>
         <div>
-          <FormTextarea
-            id="alert-webhook-payload-template"
-            label={
-              <>
-                Custom payload template (JSON)
-                <span class="text-xs text-muted">Optional — leave empty to use default</span>
-              </>
-            }
-            labelClass="flex items-center gap-2"
-            value={props.formData().payloadTemplate || ''}
-            onInput={(e) =>
-              props.setFormData((prev) => ({
-                ...prev,
-                payloadTemplate: e.currentTarget.value,
-              }))
-            }
-            placeholder={ALERT_WEBHOOK_PAYLOAD_TEMPLATE_PLACEHOLDER}
-            rows={8}
-            aria-invalid={Boolean(payloadTemplateIssue()) || undefined}
-            aria-describedby={
-              payloadTemplateIssue() ? 'alert-webhook-payload-template-issue' : undefined
-            }
-            textareaBaseClass={controlClass('px-2 py-1.5 text-xs font-mono min-h-[160px]')}
-            help={
-              <>
-                Put | jsonString after every text variable, because alert text can contain quotes.
-                Available variables: {ALERT_WEBHOOK_PAYLOAD_VARIABLES}
-              </>
-            }
-            helpClass="mt-1"
-          />
+          <details open={untrack(() => Boolean(props.formData().payloadTemplate))}>
+            <summary class="min-h-11 w-fit cursor-pointer rounded-xs py-3 font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:py-1 dark:text-blue-300">
+              Message format
+              <span class="ml-2 text-xs font-normal text-muted">
+                {props.formData().payloadTemplate ? 'Custom JSON' : 'Default JSON'}
+              </span>
+            </summary>
+            <FormTextarea
+              id="alert-webhook-payload-template"
+              label="Custom payload template (JSON)"
+              value={props.formData().payloadTemplate || ''}
+              onInput={(e) =>
+                props.setFormData((prev) => ({
+                  ...prev,
+                  payloadTemplate: e.currentTarget.value,
+                }))
+              }
+              placeholder={ALERT_WEBHOOK_PAYLOAD_TEMPLATE_PLACEHOLDER}
+              rows={8}
+              aria-invalid={Boolean(payloadTemplateIssue()) || undefined}
+              aria-describedby={
+                payloadTemplateIssue() ? 'alert-webhook-payload-template-issue' : undefined
+              }
+              textareaBaseClass={controlClass('px-2 py-1.5 text-xs font-mono min-h-[160px]')}
+              help={
+                <>
+                  Put | jsonString after every text variable, because alert text can contain quotes.
+                  Available variables: {ALERT_WEBHOOK_PAYLOAD_VARIABLES}
+                </>
+              }
+              helpClass="mt-1"
+            />
+          </details>
           <Show when={payloadTemplateIssue()}>
             {(issue) => (
               <div
@@ -512,14 +515,12 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
         )}
       >
         <div class={formField}>
-          <span class={labelClass('flex items-center gap-2')}>
-            Custom fields
-            <span class="text-xs text-muted">
-              Available as{' '}
-              <code class="font-mono text-[11px] text-muted">{'{{.CustomFields.<name>}}'}</code> in
-              templates
+          <Show when={props.customFieldInputs().length > 0}>
+            <span class={labelClass('flex flex-wrap items-center gap-x-2')}>
+              Custom fields
+              <code class="font-mono text-[11px] text-muted">{'{{.CustomFields.<name>}}'}</code>
             </span>
-          </span>
+          </Show>
           <div class="space-y-2 text-xs">
             <Index each={props.customFieldInputs()}>
               {(field, index) => (
@@ -593,9 +594,9 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
       </Show>
 
       <div class={formField}>
-        <span class={labelClass('flex items-center gap-2')}>
+        <span class={labelClass('flex flex-wrap items-center gap-x-2')}>
           Custom headers
-          <span class="text-xs text-muted">Add authentication tokens or custom headers</span>
+          <span class="text-xs text-muted">For tokens and API keys</span>
         </span>
         <div class="space-y-2 text-xs">
           <Index each={props.headerInputs()}>
@@ -654,9 +655,11 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
             </div>
           )}
         </Show>
-        <p class="mt-2 text-xs text-muted">
-          Common headers: Authorization (Bearer token), X-API-Key, X-Auth-Token
-        </p>
+        <Show when={props.headerInputs().some(({ key }) => key.toLowerCase() !== 'content-type')}>
+          <p class="mt-2 text-xs text-muted">
+            Authorization (Bearer token), X-API-Key, X-Auth-Token
+          </p>
+        </Show>
         <Show when={hasMaskedSecrets()}>
           <p class="mt-1 text-xs text-muted">
             Saved values shown as ***REDACTED*** stay unchanged for the same host and port. Changing
