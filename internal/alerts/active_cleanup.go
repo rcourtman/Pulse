@@ -624,7 +624,8 @@ func (m *Manager) ResolveRemovedConnectionAlerts(configured map[string]struct{})
 	}, func() bool {
 		_, intentChanged := m.dropPendingRunsNoLock(
 			func(incident reducer.Incident) bool {
-				if isIndependentResourcePendingSpec(incident.ResourceID, incident.Key) {
+				isConnDegraded := incident.Key == canonicalDiscreteStateSpecID(incident.ResourceID, connectionDegradedStateKey)
+				if !isConnDegraded && isIndependentResourcePendingSpec(incident.ResourceID, incident.Key) {
 					return false
 				}
 				if strings.HasSuffix(incident.Key, "-backup-age") {
@@ -774,7 +775,8 @@ func (m *Manager) PlatformAlertOwners() map[PlatformAlertOwner]struct{} {
 	}
 	if m.core != nil {
 		m.core.VisitPending(func(incident reducer.Incident) {
-			if !isIndependentResourcePendingSpec(incident.ResourceID, incident.Key) {
+			if incident.Key == canonicalDiscreteStateSpecID(incident.ResourceID, connectionDegradedStateKey) ||
+				!isIndependentResourcePendingSpec(incident.ResourceID, incident.Key) {
 				addPending(incident.ResourceID, incident.ResourceType)
 			}
 		})
@@ -823,10 +825,20 @@ func (m *Manager) ResolveRemovedPlatformAlerts(removed map[PlatformAlertOwner]st
 		_, gone := removed[platformAlertOwner(alert)]
 		return gone
 	}, func() bool {
-		_, intentChanged := m.dropOperationalPendingRunsNoLock(func(resourceID, _ string) bool {
-			_, gone := removedIDs[resourceID]
-			return gone
-		})
+		_, intentChanged := m.dropPendingRunsNoLock(
+			func(incident reducer.Incident) bool {
+				_, gone := removedIDs[incident.ResourceID]
+				if !gone {
+					return false
+				}
+				return incident.Key == canonicalDiscreteStateSpecID(incident.ResourceID, connectionDegradedStateKey) ||
+					!isIndependentResourcePendingSpec(incident.ResourceID, incident.Key)
+			},
+			func(_ string, pending IntentPendingState) bool {
+				_, gone := removedIDs[pending.ResourceID]
+				return gone && pending.Signal != string(AlertIntentSignalAvailability)
+			},
+		)
 		return intentChanged
 	})
 }
