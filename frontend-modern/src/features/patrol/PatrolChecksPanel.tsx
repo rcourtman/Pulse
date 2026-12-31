@@ -1,4 +1,12 @@
-import { For, Show, createMemo, createSignal, createUniqueId, type Component } from 'solid-js';
+import {
+  For,
+  Show,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  onCleanup,
+  type Component,
+} from 'solid-js';
 import CheckIcon from 'lucide-solid/icons/check';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import type { PatrolRoundReason } from '@/api/patrol';
@@ -13,6 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/shared/Table';
+import { aiIntelligenceStore } from '@/stores/aiIntelligence';
 import { summaryListsNeeds } from '@/stores/patrolAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import type { StatusIndicatorVariant } from '@/utils/status';
@@ -167,7 +176,7 @@ const Count: Component<{ value: number; class?: string; last?: boolean }> = (pro
 const columns = () => (summaryListsNeeds() ? 7 : 6);
 const ROW = 'h-11 sm:h-9';
 const DISCLOSURE =
-  'flex min-h-11 w-full min-w-0 items-center gap-2 text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 sm:min-h-9';
+  'flex min-h-11 w-full min-w-0 items-center gap-2 text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 sm:min-h-9 @max-3xs:gap-0.5';
 
 const Chevron: Component<{ open: boolean }> = (props) => (
   <ChevronRightIcon
@@ -184,13 +193,57 @@ export const PatrolChecksPanel: Component = () => {
   const rounds = patrolRoundsStore.rounds;
   const { Name } = usePatrolResources();
   const detailId = createUniqueId();
+  const routineId = `${detailId}-toggle`;
   const checks = createMemo(() =>
     sortPatrolRoundChecks(patrolCheckTotals(rounds(), activePatrolFindings())),
   );
-  // Lines stay open, and keep the keyboard, while the round behind them is read again.
-  const ids = createMemo(() => checks().map((check) => check.id), [], {
-    equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]),
+  // Don't offer an all-clear before the first read. During a background
+  // refresh keep the current rows and the focused disclosure in place.
+  const canGroup = createMemo<boolean>((ready) => {
+    if (
+      !rounds()?.completed_at ||
+      patrolRoundsStore.unavailable() ||
+      aiIntelligenceStore.patrolFindingsError
+    )
+      return false;
+    return ready || !aiIntelligenceStore.patrolFindingsLoading;
+  }, false);
+  const groups = createMemo(() => {
+    const visible: string[] = [];
+    const routine: string[] = [];
+    for (const check of checks()) {
+      if (check.ok > 0 && check.attention === 0 && check.notes === 0 && check.unknown === 0) {
+        routine.push(check.id);
+      } else {
+        visible.push(check.id);
+      }
+    }
+    // One row takes no more room than its disclosure. Keep exceptions first
+    // even when a failed read leaves the last known rows on display.
+    if (routine.length < 2 || !canGroup())
+      return { visible: [...visible, ...routine], routine: [] };
+    return { visible, routine };
   });
+  const [showRoutine, setShowRoutine] = createSignal(false);
+
+  // A refresh can resolve a focused exception or remove the routine group.
+  const keepFocus = (button: HTMLButtonElement) => {
+    onCleanup(() => {
+      const active = document.activeElement;
+      const detail = button.getAttribute('aria-controls');
+      if (active !== button && !(detail && document.getElementById(detail)?.contains(active)))
+        return;
+      const panel = button.closest('section');
+      queueMicrotask(() => {
+        if (!panel?.isConnected || document.activeElement !== document.body) return;
+        const next =
+          document.getElementById(routineId) ??
+          panel.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+        next?.focus({ preventScroll: true });
+      });
+    });
+  };
+
   const byId = createMemo(() => new Map(checks().map((check) => [check.id, check] as const)));
   const [openIds, setOpenIds] = createSignal<ReadonlySet<string>>(new Set<string>());
   const toggle = (id: string) =>
@@ -203,16 +256,17 @@ export const PatrolChecksPanel: Component = () => {
     summaryListsNeeds() ? acceptedPatrolRoundIssues(rounds()) : [],
   );
 
-  const CheckRow: Component<{ check: Check }> = (props) => {
-    const id = () => props.check.id;
+  // The row key outlives the data when an open detail is being removed.
+  const CheckRow: Component<{ id: string; check: Check }> = (props) => {
+    const cellId = () => `${detailId}-${props.id}`;
     const results = createMemo(() => shortResults(props.check));
     const fine = () => props.check.ok > 0 && results().length === 0;
-    const found = createMemo(() => patrolCheckFound(rounds(), activePatrolFindings(), id()));
+    const found = createMemo(() => patrolCheckFound(rounds(), activePatrolFindings(), props.id));
     const hasDetail = () =>
       (props.check.attention > 0 && found().length > 0) ||
       (props.check.notes > 0 && Boolean(props.check.noted?.length)) ||
       (props.check.unknown > 0 && Boolean(props.check.gaps?.length));
-    const open = () => hasDetail() && openIds().has(id());
+    const open = () => hasDetail() && openIds().has(props.id);
     const label = () => (
       <>
         <StatusDot
@@ -220,7 +274,7 @@ export const PatrolChecksPanel: Component = () => {
           class={fine() ? '@max-2xl:invisible' : undefined}
         />
         <span class="min-w-0 font-medium leading-tight whitespace-normal wrap-anywhere text-base-content">
-          {patrolRoundCheckLabel(id())}
+          {patrolRoundCheckLabel(props.id)}
         </span>
       </>
     );
@@ -228,22 +282,27 @@ export const PatrolChecksPanel: Component = () => {
       <>
         <TableRow
           class={`${ROW} ${hasDetail() ? 'cursor-pointer' : ''} ${open() ? 'bg-surface-hover' : ''}`}
-          data-check={id()}
-          onClick={() => hasDetail() && toggle(id())}
+          data-check={props.id}
+          onClick={() => hasDetail() && toggle(props.id)}
         >
-          <TableCell class="py-0 pl-3 pr-2 sm:pl-4">
+          <TableCell class="py-0 pl-3 pr-2 sm:pl-4 @max-3xs:p-1">
             <Show
               when={hasDetail()}
-              fallback={<span class="flex min-w-0 items-center gap-2 pl-6">{label()}</span>}
+              fallback={
+                <span class="flex min-w-0 items-center gap-0.5 @3xs:gap-2 @3xs:pl-6">
+                  {label()}
+                </span>
+              }
             >
               <button
                 type="button"
+                ref={keepFocus}
                 class={DISCLOSURE}
                 aria-expanded={open()}
-                aria-controls={open() ? `${detailId}-${id()}` : undefined}
+                aria-controls={open() ? cellId() : undefined}
                 onClick={(event) => {
                   event.stopPropagation();
-                  toggle(id());
+                  toggle(props.id);
                 }}
               >
                 <Chevron open={open()} />
@@ -251,7 +310,7 @@ export const PatrolChecksPanel: Component = () => {
               </button>
             </Show>
           </TableCell>
-          <TableCell class="py-0 pl-1 pr-3 text-right text-xs tabular-nums @2xl:hidden">
+          <TableCell class="py-0 pl-1 pr-3 text-right text-xs tabular-nums @max-3xs:pl-0 @max-3xs:pr-1 @2xl:hidden">
             <Show when={fine()}>
               <CheckIcon
                 class="ml-auto h-4 w-4 text-emerald-600 dark:text-emerald-400"
@@ -261,7 +320,9 @@ export const PatrolChecksPanel: Component = () => {
             </Show>
             <For each={results()}>
               {(result) => (
-                <span class={`block whitespace-normal ${result.class}`}>{result.text}</span>
+                <span class={`block whitespace-normal wrap-anywhere ${result.class}`}>
+                  {result.text}
+                </span>
               )}
             </For>
           </TableCell>
@@ -274,7 +335,7 @@ export const PatrolChecksPanel: Component = () => {
           <Count value={props.check.ok} class="text-muted" last />
         </TableRow>
         <Show when={open()}>
-          <InlineDetailTableRow cellId={`${detailId}-${id()}`} colspan={columns()}>
+          <InlineDetailTableRow cellId={cellId()} colspan={columns()}>
             <div class="divide-y divide-border px-1 text-sm sm:pl-6 sm:pr-0">
               <Reasons
                 title={summaryListsNeeds() ? 'To fix' : 'Needs you'}
@@ -310,30 +371,20 @@ export const PatrolChecksPanel: Component = () => {
     );
   };
 
-  return (
-    <Show when={rounds()?.enabled && rounds()?.completed_at && rounds()!.total > 0}>
-      <PatrolCard
-        id="patrol-checks"
-        title="What Patrol checks"
-        testId="patrol-checks"
-        help={
-          <HelpIcon
-            size="xs"
-            class="-my-2"
-            inline={{
-              title: 'What Patrol checks',
-              description:
-                'Patrol uses what Pulse already collects. These checks use no AI and change nothing. You can turn them off in Patrol settings.',
-            }}
-          />
-        }
-        aside={describePatrolRoundInterval(rounds()?.interval_seconds)}
-      >
-        <Table class="table-fixed text-sm" aria-labelledby="patrol-checks">
+  const CheckTable: Component<{ routine?: boolean }> = (props) => {
+    const rows = () => (props.routine ? groups().routine : groups().visible);
+    const showAccepted = () => !props.routine && accepted().length > 0;
+    return (
+      <Show when={rows().length > 0 || showAccepted()}>
+        <Table
+          class="table-fixed text-sm"
+          id={props.routine ? `${detailId}-routine` : undefined}
+          aria-labelledby={props.routine ? routineId : 'patrol-checks'}
+        >
           <TableHeader>
             <tr>
               <TableHead class="pl-3 pr-2 text-muted sm:pl-4">Check</TableHead>
-              <TableHead class="w-1/3 pl-2 pr-3 text-right text-muted @xs:w-32 @2xl:hidden">
+              <TableHead class="w-1/3 pl-2 pr-3 text-right text-muted @max-3xs:w-[36%] @max-3xs:pr-1 @xs:w-32 @2xl:hidden">
                 Result
               </TableHead>
               <TableHead class="w-24 pl-1 text-right text-muted @max-2xl:hidden @4xl:w-[14%]">
@@ -356,14 +407,17 @@ export const PatrolChecksPanel: Component = () => {
             </tr>
           </TableHeader>
           <TableBody>
-            <For each={ids()}>
-              {(id) => <Show when={byId().get(id)}>{(check) => <CheckRow check={check()} />}</Show>}
+            <For each={rows()}>
+              {(id) => (
+                <Show when={byId().get(id)}>{(check) => <CheckRow id={id} check={check()} />}</Show>
+              )}
             </For>
-            <Show when={accepted().length > 0}>
+            <Show when={showAccepted()}>
               <TableRow class={`${ROW} cursor-pointer`} onClick={() => toggle(ACCEPTED)}>
                 <TableCell class="py-0 pl-3 pr-2 sm:pl-4">
                   <button
                     type="button"
+                    ref={keepFocus}
                     class={DISCLOSURE}
                     aria-expanded={openIds().has(ACCEPTED)}
                     aria-controls={openIds().has(ACCEPTED) ? `${detailId}-${ACCEPTED}` : undefined}
@@ -410,6 +464,49 @@ export const PatrolChecksPanel: Component = () => {
             </Show>
           </TableBody>
         </Table>
+      </Show>
+    );
+  };
+
+  return (
+    <Show when={rounds()?.enabled && rounds()?.completed_at && rounds()!.total > 0}>
+      <PatrolCard
+        id="patrol-checks"
+        title="What Patrol checks"
+        testId="patrol-checks"
+        help={
+          <HelpIcon
+            size="xs"
+            class="-my-2"
+            inline={{
+              title: 'What Patrol checks',
+              description:
+                'Patrol uses what Pulse already collects. These checks use no AI and change nothing. You can turn them off in Patrol settings.',
+            }}
+          />
+        }
+        aside={describePatrolRoundInterval(rounds()?.interval_seconds)}
+      >
+        <div class="divide-y divide-border">
+          <CheckTable />
+          <Show when={groups().routine.length > 0}>
+            <button
+              type="button"
+              ref={keepFocus}
+              id={routineId}
+              class={`${DISCLOSURE} px-3 text-sm whitespace-normal text-base-content hover:bg-surface-hover sm:px-4`}
+              aria-expanded={showRoutine()}
+              aria-controls={showRoutine() ? `${detailId}-routine` : undefined}
+              onClick={() => setShowRoutine((open) => !open)}
+            >
+              <Chevron open={showRoutine()} />
+              {groups().routine.length} checks with no issues
+            </button>
+            <Show when={showRoutine()}>
+              <CheckTable routine />
+            </Show>
+          </Show>
+        </div>
       </PatrolCard>
     </Show>
   );
