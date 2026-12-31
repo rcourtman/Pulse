@@ -566,11 +566,24 @@ func isPMGAlert(alert *Alert, alertID, resourceTypeMeta string) bool {
 	return strings.HasPrefix(alert.Type, "quarantine-") || strings.HasPrefix(alert.Type, "anomaly-")
 }
 
-func dockerSeverityThresholdResolved(alert *Alert, warn, crit int) bool {
+func dockerAlertNumericValue(alert *Alert, metadataKey string) float64 {
+	if alert.Value > 0 {
+		return alert.Value
+	}
+	if metadataKey != "" {
+		if value, ok := metadataFloatValue(alert.Metadata, metadataKey); ok && value > 0 {
+			return value
+		}
+	}
+	return 0
+}
+
+func dockerSeverityThresholdResolved(alert *Alert, warn, crit int, metadataKey string) bool {
 	if warn <= 0 && crit <= 0 {
 		return true
 	}
-	return alert.Value > 0 && (warn <= 0 || alert.Value < float64(warn)) && (crit <= 0 || alert.Value < float64(crit))
+	value := dockerAlertNumericValue(alert, metadataKey)
+	return value > 0 && (warn <= 0 || value < float64(warn)) && (crit <= 0 || value < float64(crit))
 }
 
 func isDockerContainerSpecialAlertType(alertType string) bool {
@@ -789,7 +802,7 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 			override, hasOverride := m.thresholdOverrideForResourceNoLock(resourceID)
 			isUpdateState := alert.CanonicalSpecID == canonicalDiscreteStateSpecID(resourceID, "update-state")
 			if allDisabled || (hasOverride && override.Disabled) ||
-				(!isUpdateState && dockerSeverityThresholdResolved(alert, m.config.DockerDefaults.ServiceWarnGapPct, m.config.DockerDefaults.ServiceCritGapPct)) {
+				(!isUpdateState && dockerSeverityThresholdResolved(alert, m.config.DockerDefaults.ServiceWarnGapPct, m.config.DockerDefaults.ServiceCritGapPct, "percentMissing")) {
 				resolve(storageKey)
 			}
 			continue
@@ -825,13 +838,14 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 				}
 				continue
 			case "docker-container-restart-loop":
+				restarts := dockerAlertNumericValue(alert, "recentRestarts")
 				if m.config.DockerDefaults.RestartCount <= 0 || m.config.DockerDefaults.RestartWindow <= 0 ||
-					(alert.Value > 0 && alert.Value <= float64(m.config.DockerDefaults.RestartCount)) {
+					(restarts > 0 && restarts <= float64(m.config.DockerDefaults.RestartCount)) {
 					resolve(storageKey)
 				}
 				continue
 			case "docker-container-memory-limit":
-				if dockerSeverityThresholdResolved(alert, m.config.DockerDefaults.MemoryWarnPct, m.config.DockerDefaults.MemoryCriticalPct) {
+				if dockerSeverityThresholdResolved(alert, m.config.DockerDefaults.MemoryWarnPct, m.config.DockerDefaults.MemoryCriticalPct, "limitPercent") {
 					resolve(storageKey)
 				}
 				continue

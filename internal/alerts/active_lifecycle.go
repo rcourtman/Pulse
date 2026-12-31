@@ -720,6 +720,27 @@ func (m *Manager) removeActiveAlertNoLock(alertID string) {
 	}
 }
 
+// clearOnlineConnectivityAlert clears pending offline confirmation/intent
+// tracking and resolves any open connectivity alert when an agent or Docker
+// host reports online again.
+func (m *Manager) clearOnlineConnectivityAlert(resourceID, saveReason string) {
+	alertID := canonicalConnectivityStateID(resourceID)
+
+	m.mu.Lock()
+	exists := m.hasActiveAlertNoLock(alertID)
+	// The resource was observed online: a healthy observation ends any
+	// in-flight offline confirmation run and pending intent grace.
+	m.core.ApplyDiscrete(reducer.DiscreteSignal{ResourceID: resourceID, Key: canonicalConnectivitySpecID(resourceID), Matched: false, ObservedAt: m.policyNow()}, reducer.DiscreteRule{})
+	intentChanged := m.clearIntentPendingNoLock(alertID)
+	m.mu.Unlock()
+
+	if exists {
+		m.clearAlert(alertID)
+	} else if intentChanged {
+		m.saveActiveAlertsAsync(saveReason)
+	}
+}
+
 // clearResourceOfflineAlert removes an offline alert when a poll-driven resource
 // stays healthy for enough consecutive polls to confirm recovery. The
 // reducer core owns the recovery gate.
@@ -728,12 +749,17 @@ func (m *Manager) clearResourceOfflineAlert(resourceID, resourceName, host, reso
 	specKey := canonicalConnectivitySpecID(resourceID)
 
 	var diagnostic discreteRecoveryDiagnostic
+	intentChanged := false
 	m.mu.Lock()
 	defer func() {
 		m.mu.Unlock()
+		if intentChanged && diagnostic.outcome != discreteRecoveryConfirmed {
+			m.saveActiveAlertsAsync("offline intent cleared")
+		}
 		diagnostic.emit(resourceKind, resourceName, host, requiredRecoveryCount)
 	}()
 
+	intentChanged = m.clearIntentPendingNoLock(alertID)
 	diagnostic = m.resolveDiscreteRecoveryNoLock(resourceID, specKey, alertID, requiredRecoveryCount)
 }
 
