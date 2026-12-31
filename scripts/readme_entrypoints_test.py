@@ -181,14 +181,21 @@ class ReadmeEntrypointsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="pulse-stamp-") as directory:
             root = self.stamped_copy(directory)
             before = stamp_install_version.current_version(root)
-            placeholders = (root / "docs/DOCKER.md").read_text(encoding="utf-8").count("vX.Y.Z")
+            docker_before = (root / "docs/DOCKER.md").read_text(encoding="utf-8")
+            placeholders = docker_before.count("vX.Y.Z")
+            non_pin_mentions = stamp_install_version.PIN.sub("", docker_before).count(before)
             changed = stamp_install_version.stamp("v99.0.0", root)
             self.assertEqual(stamp_install_version.current_version(root), "v99.0.0")
             self.assertIn("README.md", changed)
             self.assertIn("frontend-modern/public/docs/INSTALL.md", changed)
             docker = (root / "docs/DOCKER.md").read_text(encoding="utf-8")
             self.assertEqual(docker.count("vX.Y.Z"), placeholders)
-            self.assertNotIn(before, docker)
+            self.assertNotIn(f"rcourtman/pulse:{before}", docker)
+            self.assertNotIn(f"export PULSE_VERSION={before}", docker)
+            self.assertEqual(
+                stamp_install_version.PIN.sub("", docker).count(before),
+                non_pin_mentions,
+            )
             for page in stamp_install_version.PAGES:
                 if page.startswith("docs/"):
                     shipped = f"{stamp_install_version.SHIPPED_DOCS}/{page.removeprefix('docs/')}"
