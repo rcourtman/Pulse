@@ -23,6 +23,7 @@ const pendingPerDestination = 20
 type deliveryFlight struct {
 	id          string // Row ID, or a private ID for a direct send.
 	destination string
+	epoch       string
 	event       notificationEvent
 	alerts      []*alerts.Alert
 	done        chan struct{}
@@ -75,7 +76,7 @@ func destinationWorkerKey(notif *QueuedNotification) string {
 func (nq *NotificationQueue) beginDelivery(notif *QueuedNotification) *deliveryFlight {
 	_, event := normalizeQueueType(notif.Type)
 	flight := &deliveryFlight{id: notif.ID, destination: flightDestination(notif.Type, notif.Config),
-		event: event, alerts: notif.Alerts, done: make(chan struct{})}
+		epoch: queuedReceiptEpoch(notif), event: event, alerts: notif.Alerts, done: make(chan struct{})}
 	nq.mu.Lock()
 	defer nq.mu.Unlock()
 	if _, owned := nq.processingNotifications[notif.ID]; owned {
@@ -88,7 +89,7 @@ func (nq *NotificationQueue) beginDelivery(notif *QueuedNotification) *deliveryF
 // beginDirectDelivery registers a send that has no queue row.
 func (nq *NotificationQueue) beginDirectDelivery(job notificationDeliveryJob) *deliveryFlight {
 	flight := &deliveryFlight{id: "direct:" + uuid.NewString(), destination: notificationDeliveryDestinationKey(job),
-		event: job.Event, alerts: job.Alerts, done: make(chan struct{})}
+		epoch: job.ReceiptEpoch, event: job.Event, alerts: job.Alerts, done: make(chan struct{})}
 	nq.mu.Lock()
 	nq.registerFlightLocked(flight)
 	nq.mu.Unlock()
@@ -187,6 +188,39 @@ func (nq *NotificationQueue) firingsInFlight(job notificationDeliveryJob) []<-ch
 		}
 	}
 	return waiting
+}
+
+// A receipt remains live until the destination accepts its recovery.
+// A second clear cannot bypass a retry or a send awaiting a reply.
+// Take this snapshot before reading receipts. If delivery finishes in
+// between, the next read sees the settled receipt or this ownership.
+func (nq *NotificationQueue) recoveriesInProgress(jobs []notificationDeliveryJob) (map[notificationReceiptPin]bool, error) {
+	seen := make(map[string]bool)
+	ids := make([]string, 0)
+	for _, job := range jobs {
+		for _, alert := range job.Alerts {
+			if alert != nil && !seen[alert.ID] {
+				ids = append(ids, alert.ID)
+				seen[alert.ID] = true
+			}
+		}
+	}
+	nq.mu.RLock()
+	defer nq.mu.RUnlock()
+	// Only exact matches can suppress a send. A damaged queue row must
+	// never block unrelated alerts to the same receiver.
+	pins, _, err := nq.recoveryPinsLocked(ids)
+	for _, f := range nq.processingNotifications {
+		if f == nil || f.event != eventResolved {
+			continue
+		}
+		for _, a := range f.alerts {
+			if a != nil {
+				pins.exact[notificationReceiptPin{a.ID, a.StartTime.UnixNano(), f.destination, f.epoch}] = true
+			}
+		}
+	}
+	return pins.exact, err
 }
 
 // startDeliveries hands due rows to one worker per destination and returns

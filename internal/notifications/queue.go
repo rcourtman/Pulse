@@ -201,6 +201,7 @@ type NotificationQueue struct {
 	saveFailed              atomic.Bool  // a message could not be queued, see canSave
 	pendingFiringSeq        atomic.Int64 // numbers copies of grouped alerts, see pending_firing_store.go
 	mu                      sync.RWMutex
+	recoveryAdmissionMu     sync.Mutex // Keeps receipt lookup and admission together across concurrent clears.
 	rehearsalAdmissionMu    sync.Mutex // Serializes producer creation/finish without holding the queue policy lock.
 	stopOnce                sync.Once
 	stopProcessingOnce      sync.Once

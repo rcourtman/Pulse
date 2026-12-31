@@ -501,7 +501,7 @@ func (q *NotificationQueue) cleanupDeliveryReceipts() {
 			logDiagnostic()
 		}
 	}()
-	pins, pinDiagnostics, err := q.recoveryPinsLocked()
+	pins, pinDiagnostics, err := q.recoveryPinsLocked(nil)
 	diagnostics = append(diagnostics, pinDiagnostics...)
 	if err != nil {
 		inspectErr := err
@@ -584,10 +584,30 @@ type notificationRecoveryPins struct {
 // Build once per pass. Unreadable rows conservatively pin their identifiable
 // destination or provider type, rather than poisoning unrelated providers or
 // pretending corrupt pending recovery data contains no obligations.
-func (q *NotificationQueue) recoveryPinsLocked() (notificationRecoveryPins, []func(), error) {
+// With no admission in progress, retain stopped rows a user can still
+// retry. For admission, read only scheduled or active work that could
+// contain one of these alerts. Always match occurrence and destination
+// from the decoded row.
+func (q *NotificationQueue) recoveryPinsLocked(alertIDs []string) (notificationRecoveryPins, []func(), error) {
 	pins := notificationRecoveryPins{make(map[notificationReceiptPin]bool), make(map[notificationReceiptPin]bool), make(map[string]bool)}
 	var diagnostics []func()
-	rows, err := q.db.Query(`SELECT type,alerts,config,receipt_epoch FROM notification_queue WHERE type LIKE '%_resolved' AND status IN ('pending','sending','dlq','failed')`)
+	const recoveries = `SELECT type,alerts,config,receipt_epoch FROM notification_queue WHERE type LIKE '%_resolved' AND `
+	query := recoveries + `status IN ('pending','sending')`
+	var args []any
+	if alertIDs == nil {
+		query = recoveries + `status IN ('pending','sending','dlq','failed')`
+	} else if len(alertIDs) == 1 {
+		// A live clear normally concerns one alert. Use the same JSON
+		// encoding as enqueue to skip unrelated rows before decoding them.
+		// A matching string alone never suppresses a recovery.
+		id, err := json.Marshal(alertIDs[0])
+		if err != nil {
+			return pins, diagnostics, err
+		}
+		query += ` AND instr(alerts, ?) > 0`
+		args = append(args, string(id))
+	}
+	rows, err := q.db.Query(query, args...)
 	if err != nil {
 		return pins, diagnostics, err
 	}
