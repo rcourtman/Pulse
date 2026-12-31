@@ -90,6 +90,31 @@ reports it unreachable.
 
 See [Add your router, switch or access point](MAP.md#add-your-router-switch-or-access-point).
 
+## Read uptime over longer ranges
+
+Pulse shows an uptime percentage once it has observed at least 90% of the
+selected range. Until then, **Fleet** and the check's detail drawer show
+**Insufficient coverage** with the time observed so far, and the **Table** view
+shows a dash. A new check needs roughly this long:
+
+| Range | Observed time needed |
+| --- | --- |
+| **24h** | About 22 hours |
+| **7d** | Just over 6 days |
+| **30d** | 27 days |
+| **1y** | About 11 months |
+
+Switch to a shorter range to see a percentage sooner. Time when the check was
+paused or Pulse was not running counts as unobserved, not as an outage, so a
+long gap can bring **Insufficient coverage** back.
+
+**Mostly inconclusive results** means that more than 10% of the observed time
+had no clear answer, such as a UDP check that got no reply. The percentage
+compares reachable time with unreachable time and leaves unclear results out.
+
+Editing a check keeps its history. Deleting it removes the history for good, so
+pause a check you may want again.
+
 ## Read stale and non-fresh check states
 
 When any enabled check currently matching your search and status filters has stopped receiving fresh observations or has a silent remote probe agent, **Availability** shows a warning banner above both the **Table** and **Fleet** views: **Some availability check readings are stale.** It notes that affected checks show the last result received before polling stopped and that newer outages or recoveries may be missing. The banner names up to three stale checks, longest silence first (ranking checks that have never delivered a reading since startup first), with each check's own last reading age (ignoring linked host-agent heartbeats), and ends with a count such as **and 2 more checks** when additional checks are stale. Where needed, each named check includes its remote probe host (`via <host>`), partial multi-location reporting (`X/Y locations`), or endpoint address when two stale checks share a name. Paused or disabled checks are excluded from the banner.
