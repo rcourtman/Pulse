@@ -198,8 +198,11 @@ export const PatrolUpdateFields: Component<{
         )}
       </Show>
       <p class="text-xs text-muted">
-        Times are in {props.schedule.timezone.replace(/_/g, ' ')}. Services can restart briefly
-        while an update installs. If one fails, Patrol stops and tells you.
+        {props.schedule.timezone?.trim()
+          ? `Times are in ${props.schedule.timezone.trim()}.`
+          : 'Time zone unavailable.'}{' '}
+        Services can restart briefly while an update installs. If one fails, Patrol stops and tells
+        you.
       </p>
     </>
   );

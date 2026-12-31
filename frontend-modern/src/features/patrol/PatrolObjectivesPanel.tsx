@@ -54,6 +54,7 @@ const STARTER_OBJECTIVES = [
 ] as const;
 
 const MAX_NAMED_RESOURCES = 4;
+const WATCH_ONLY = 'Watching does not authorize changes.';
 
 /** Where an instruction applies, as links to those resources. */
 const ObjectiveScope: Component<{
@@ -61,37 +62,43 @@ const ObjectiveScope: Component<{
   resourceById: ReadonlyMap<string, Resource>;
 }> = (props) => {
   const ids = () => props.objective.scope.resource_ids;
+  const names = (start: number, end?: number) => (
+    <For each={ids().slice(start, end)}>
+      {(id, index) => (
+        <>
+          {index() > 0 ? ', ' : ''}
+          <Show when={props.resourceById.get(id)} fallback="Something Pulse no longer sees">
+            {(resource) => {
+              const name = () => getPreferredInfrastructureDisplayName(resource());
+              return (
+                <Show when={buildResourcePagePath({ id, resource: resource() })} fallback={name()}>
+                  {(href) => (
+                    <A
+                      href={href()}
+                      class="text-blue-600 underline-offset-2 hover:underline dark:text-blue-400"
+                    >
+                      {name()}
+                    </A>
+                  )}
+                </Show>
+              );
+            }}
+          </Show>
+        </>
+      )}
+    </For>
+  );
+  const remaining = () => ids().length - MAX_NAMED_RESOURCES;
   return (
     <Show when={ids().length > 0} fallback="Everything">
-      <For each={ids().slice(0, MAX_NAMED_RESOURCES)}>
-        {(id, index) => (
-          <>
-            {index() > 0 ? ', ' : ''}
-            <Show when={props.resourceById.get(id)} fallback="Something Pulse no longer sees">
-              {(resource) => {
-                const name = () => getPreferredInfrastructureDisplayName(resource());
-                return (
-                  <Show
-                    when={buildResourcePagePath({ id, resource: resource() })}
-                    fallback={name()}
-                  >
-                    {(href) => (
-                      <A
-                        href={href()}
-                        class="text-blue-600 underline-offset-2 hover:underline dark:text-blue-400"
-                      >
-                        {name()}
-                      </A>
-                    )}
-                  </Show>
-                );
-              }}
-            </Show>
-          </>
-        )}
-      </For>
-      <Show when={ids().length > MAX_NAMED_RESOURCES}>
-        {` and ${ids().length - MAX_NAMED_RESOURCES} more`}
+      {names(0, MAX_NAMED_RESOURCES)}
+      <Show when={remaining() > 0}>
+        <details>
+          <summary class="w-fit cursor-pointer rounded-xs py-3.5 font-medium text-blue-700 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:py-1 dark:text-blue-300">
+            {remaining()} more {remaining() === 1 ? 'resource' : 'resources'}
+          </summary>
+          {names(MAX_NAMED_RESOURCES)}
+        </details>
       </Show>
     </Show>
   );
@@ -300,15 +307,18 @@ export const PatrolObjectivesPanel: Component = () => {
             variant="primary"
             size="sm"
             class="min-h-11 sm:min-h-0"
+            aria-label="Add instruction"
             onClick={(event) => openCreate(event.currentTarget)}
           >
             <PlusIcon class="mr-2 h-4 w-4" aria-hidden="true" />
-            Add instruction
+            <span>
+              Add<span class="hidden sm:inline"> instruction</span>
+            </span>
           </Button>
         </Show>
       }
     >
-      <div class="p-3 sm:px-4">
+      <div class="px-3 py-2 sm:px-4 sm:py-3">
         <Show
           when={!loading()}
           fallback={
@@ -355,9 +365,8 @@ export const PatrolObjectivesPanel: Component = () => {
                   >
                     <p class="text-sm font-semibold text-base-content">Nothing yet</p>
                     <p class="mt-1 max-w-2xl text-xs leading-5 text-muted">
-                      Pick one below and choose where it applies. These work without an AI model.
+                      Choose a check and where it applies. These work without AI.
                     </p>
-                    <p class="mt-3 text-xs font-medium text-base-content">Start with</p>
                     <div class="mt-2 flex flex-wrap gap-2" aria-label="Example instructions">
                       <For each={STARTER_OBJECTIVES}>
                         {(starter) => (
@@ -377,7 +386,7 @@ export const PatrolObjectivesPanel: Component = () => {
               }
             >
               <>
-                <p class="mb-3 text-sm text-muted" aria-live="polite">
+                <p class="mb-2 text-sm text-muted sm:mb-3" aria-live="polite">
                   <Show when={count().active > 0} fallback="Everything here is paused.">
                     <span class="text-base-content">{describePatrolWatchCount(count())}.</span>
                   </Show>
@@ -386,14 +395,15 @@ export const PatrolObjectivesPanel: Component = () => {
                     <span class="font-medium text-amber-700 dark:text-amber-300">
                       {count().attention} {count().attention === 1 ? 'needs' : 'need'} attention.
                     </span>
-                  </Show>
+                  </Show>{' '}
+                  {WATCH_ONLY}
                 </p>
                 <div class="divide-y divide-border rounded-lg border border-border">
                   <For each={orderedObjectives()}>
                     {(objective) => {
                       const presentation = () => presentPatrolWatch(objective);
                       return (
-                        <article class="flex flex-col gap-3 p-4 lg:flex-row lg:items-start lg:justify-between">
+                        <article class="flex flex-col gap-3 p-3 sm:p-4 lg:flex-row lg:items-start lg:justify-between">
                           <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-2">
                               <h3 class="wrap-break-word text-sm font-semibold text-base-content">
@@ -414,9 +424,9 @@ export const PatrolObjectivesPanel: Component = () => {
                                 )}
                               </Show>
                             </p>
-                            <p class="mt-2 text-xs text-muted">
+                            <div class="mt-2 wrap-anywhere text-xs text-muted">
                               <ObjectiveScope objective={objective} resourceById={resourceById()} />
-                            </p>
+                            </div>
                           </div>
                           <Show when={canManageObjectives()}>
                             <div class="flex flex-wrap items-center gap-2">
@@ -522,8 +532,8 @@ export const PatrolObjectivesPanel: Component = () => {
                 {editing() ? 'Edit instruction' : 'Tell Patrol what to look after'}
               </h2>
               <p id="patrol-objective-dialog-description" class="mt-1 text-sm text-muted">
-                Patrol can watch whether something is running, and its disk, processor, memory and
-                temperature, by itself. For anything else it needs an AI model.
+                {WATCH_ONLY} Simple checks for running status, disk, CPU, memory and temperature
+                work without AI. Other checks may need a model.
               </p>
             </div>
             <Button
@@ -557,7 +567,7 @@ export const PatrolObjectivesPanel: Component = () => {
               textareaClass="mt-2"
               value={context()}
               onInput={(event) => setContext(event.currentTarget.value)}
-              placeholder="Anything your AI model should know"
+              help="Adding context requires an AI model."
             />
             <div class="rounded-lg border border-border">
               <button
@@ -576,6 +586,9 @@ export const PatrolObjectivesPanel: Component = () => {
               </button>
               <Show when={scopeOpen()}>
                 <div id={scopePanelId} class="border-t border-border p-4">
+                  <Show when={selectedResources().length === 0}>
+                    <p class="mb-2 text-xs text-muted">No selection means everything.</p>
+                  </Show>
                   <ResourcePicker
                     maxSelection={64}
                     selected={selectedResources}
