@@ -1465,6 +1465,12 @@ When the server permanently refuses some recipients, the message still goes to
 the ones it accepted. An alert or recovery then settles as delivered and the
 refusal is logged, while a Test send reports the refused address. A temporary
 refusal ends the attempt before `DATA`, so its retry cannot duplicate mail.
+Keep the typed `EmailRecipientsRefusedError` through dispatch. Persist
+the rejection on the successful audit without response text or addresses.
+This is still one accepted send for receipts, retries and queue totals.
+An earlier attempt is retried, never marked fully sent by a partial one.
+The mail tests cover both address orders, acknowledgement write failure,
+restart and the resulting rehearsal recovery.
 That same SMTP boundary also owns MIME-safe body construction. Text and HTML
 payloads must be emitted through canonical multipart writers with encoded body
 parts instead of being concatenated directly into handcrafted message bodies.

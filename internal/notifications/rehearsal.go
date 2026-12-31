@@ -717,6 +717,13 @@ func (n *NotificationManager) GetDeliveryRehearsal(id string) (*DeliveryRehearsa
 		}
 		if audit, found := audits[row.ID]; found {
 			out.FailureClass = audit.failureClass
+			if audit.success && job.Type == "email" && audit.failureClass == string(NotificationFailureRejected) {
+				// The check failed for at least one recipient. The delivery receipt
+				// still authorizes recovery for the accepted message.
+				out.Status = "failed"
+				out.Reason = EmailRecipientsRefusedCode
+				out.Message = "Sent to some recipients. Send a test email to check for refused addresses."
+			}
 			if !audit.success && audit.failureClass == string(NotificationFailureConnectivity) {
 				out.ConnectionIssue = audit.connectionIssue
 			}
@@ -736,7 +743,7 @@ func (n *NotificationManager) GetDeliveryRehearsal(id string) (*DeliveryRehearsa
 		}
 		// Base the advice on the final outcome, including failures retained
 		// after recovery. A refusal cannot rule out an earlier lost reply.
-		if out.Status == "failed" {
+		if out.Status == "failed" && out.Reason != EmailRecipientsRefusedCode {
 			out.Message = "Check for the message before retrying."
 			if out.Attempts == 1 && !NotificationFailureClass(out.FailureClass).Retryable() {
 				out.Message = "Check the error in Recent delivery activity."

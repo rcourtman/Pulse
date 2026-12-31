@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/textproto"
 	"slices"
 	"strconv"
 	"strings"
@@ -1008,6 +1009,18 @@ func writeTestNotificationError(w http.ResponseWriter, err error, statusCode int
 	}
 	if issue := failureClass.ConnectionIssue(err); issue != "" {
 		resp["connectionIssue"] = issue
+	}
+	var partial *notifications.EmailRecipientsRefusedError
+	if errors.As(err, &partial) {
+		resp["code"] = notifications.EmailRecipientsRefusedCode
+		resp["error"] = "The mail server accepted the test for only some recipients."
+		// Show the refused addresses once, without a stack of failure
+		// prefixes suggesting that the whole transaction failed.
+		detail = strings.Join(partial.Recipients, ", ")
+		var reply *textproto.Error
+		if errors.As(partial.Err, &reply) {
+			detail += "\n" + reply.Error()
+		}
 	}
 	if detail != "" {
 		resp["detail"] = detail

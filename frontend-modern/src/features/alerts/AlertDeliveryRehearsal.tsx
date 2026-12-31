@@ -28,7 +28,9 @@ import { formControl, formField, formLabel } from '@/components/shared/Form';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import {
   getAlertDeliveryLogDiagnosis,
+  isPartialEmailDelivery,
   isUnretriedDeliveryFailure,
+  PARTIAL_EMAIL_LABEL,
 } from '@/utils/alertDestinationsPresentation';
 import {
   formatAlertSeverityLabel,
@@ -67,10 +69,12 @@ const outcomeVariants: Record<RehearsalStatus, StatusIndicatorVariant> = {
 };
 
 function OutcomeBadge(props: { outcome: RehearsalOutcome }) {
+  // One refused address fails the check even when the relay accepted mail for others.
+  const partial = () => isPartialEmailDelivery(props.outcome);
   return (
     <StatusIndicatorBadge
-      variant={outcomeVariants[props.outcome.status]}
-      label={outcomeLabels[props.outcome.status]}
+      variant={partial() ? 'warning' : outcomeVariants[props.outcome.status]}
+      label={partial() ? PARTIAL_EMAIL_LABEL : outcomeLabels[props.outcome.status]}
       title={props.outcome.message}
       dot
     />
@@ -143,12 +147,21 @@ const isFailedOutcome = (status: RehearsalStatus): boolean =>
   status === 'failed' || status === 'unavailable';
 const isAttentionOutcome = (status: RehearsalStatus): boolean =>
   isFailedOutcome(status) || status === 'suppressed';
-const countRehearsalFailures = (run: DeliveryRehearsal): number =>
-  run.destinations.filter(
-    (d) => isFailedOutcome(d.firing.status) || isFailedOutcome(d.recovery.status),
-  ).length;
-const hasRehearsalFailure = (run: DeliveryRehearsal): boolean =>
-  isFailedOutcome(run.policy.status) || countRehearsalFailures(run) > 0;
+// The collapsed result counts each destination once. A complete failure
+// takes precedence over a partial send on the other phase.
+function failureSummary(checks: RehearsalOutcome[][]) {
+  let failed = 0;
+  let partial = 0;
+  for (const outcomes of checks) {
+    const errors = outcomes.filter((outcome) => isFailedOutcome(outcome.status));
+    if (!errors.length) continue;
+    if (errors.every(isPartialEmailDelivery)) partial++;
+    else failed++;
+  }
+  return [failed && `${failed} failed`, partial && `${partial} partial`]
+    .filter(Boolean)
+    .join(' · ');
+}
 
 const DEFINITE_REJECTION_FALLBACKS: Record<number, string> = {
   400: 'Choose a valid rehearsal level and tags.',
@@ -189,10 +202,11 @@ function OutcomeDetails(props: {
   hideFailureClass?: boolean;
   guidance?: string;
 }) {
+  const partial = () => isPartialEmailDelivery(props.outcome);
   return (
     <div class="min-w-0 space-y-2">
       <h5 class="text-sm font-medium text-base-content">{props.title}</h5>
-      <Show when={!props.hideMessage}>
+      <Show when={!props.hideMessage && !partial()}>
         <p class="break-words text-sm text-muted">{props.outcome.message}</p>
       </Show>
       <dl class="space-y-1 text-xs text-muted">
@@ -212,7 +226,7 @@ function OutcomeDetails(props: {
             </div>
           )}
         </Show>
-        <Show when={!props.hideFailureClass && rehearsalDiagnosis(props.outcome)}>
+        <Show when={!partial() && !props.hideFailureClass && rehearsalDiagnosis(props.outcome)}>
           {(diagnosis) => (
             <div class="flex flex-wrap items-center gap-1.5">
               <dt class="inline">Failure category:</dt>
@@ -267,6 +281,7 @@ function destinationNote({ firing, recovery }: RehearsalDestination, policy: Reh
 // A refusal on a later attempt does not rule out an earlier copy.
 // Show the check for that refusal in the details, below the warning.
 function immediateFix(outcome?: RehearsalOutcome, type?: string) {
+  if (outcome && isPartialEmailDelivery(outcome)) return rehearsalDiagnosis(outcome, type)?.step;
   return outcome?.reason === 'delivery_failed' && wasNotRetried(outcome)
     ? rehearsalDiagnosis(outcome, type)?.step
     : undefined;
@@ -304,6 +319,10 @@ function DestinationResult(props: {
     }
     return current;
   };
+  const partialNote = () => {
+    const current = note();
+    return current && isPartialEmailDelivery(current.outcome);
+  };
   const noteDiagnosis = () => rehearsalDiagnosis(note()?.outcome, props.resolved.type);
   const guidance = (outcome: RehearsalOutcome) =>
     rehearsalDiagnosis(outcome, props.resolved.type)?.step;
@@ -320,10 +339,12 @@ function DestinationResult(props: {
       immediateFix(prior?.outcome, rehearsalDestinationType(previous)) === fix
     );
   });
-  const detailGuidance = (phase: 'firing' | 'recovery') =>
-    note()?.phase === phase && inlineFix() && !repeated()
-      ? undefined
-      : guidance(props.destination[phase]);
+  const detailGuidance = (phase: 'firing' | 'recovery') => {
+    const outcome = props.destination[phase];
+    const shared = partialNote() && isPartialEmailDelivery(outcome);
+    if ((shared || note()?.phase === phase) && inlineFix() && !repeated()) return undefined;
+    return guidance(outcome);
+  };
 
   return (
     <li class="min-w-0 py-4" aria-labelledby={props.id}>
@@ -351,7 +372,7 @@ function DestinationResult(props: {
                   </span>
                 </Show>
               </div>
-              <Show when={noteDiagnosis()}>
+              <Show when={!partialNote() && noteDiagnosis()}>
                 {(diagnosis) => (
                   <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
                     <Show when={!repeated() && wasNotRetried(note()?.outcome)}>
@@ -386,7 +407,9 @@ function DestinationResult(props: {
           <Show when={repeated() ? undefined : inlineNote()}>
             {(reason) => (
               <p class="mt-1 break-words text-xs leading-relaxed text-muted">
-                <span class="font-medium">{reason().label}: </span>
+                <Show when={!partialNote()}>
+                  <span class="font-medium">{reason().label}: </span>
+                </Show>
                 {inlineFix() ?? reason().outcome.message}
               </p>
             )}
@@ -456,6 +479,10 @@ function outcomeSummary(run: DeliveryRehearsal | null, phase: 'firing' | 'recove
   for (const status of order) {
     const group = outcomes.filter((outcome) => outcome.status === status);
     if (!group.length) continue;
+    if (status === 'failed') {
+      totals.push(failureSummary(group.map((outcome) => [outcome])));
+      continue;
+    }
     // A deferred destination might be waiting for quiet hours or grouping.
     // Move a retry notice to the total only when it applies to the entire group.
     const retry = group.length > 1 && retryDescription(group[0]);
@@ -480,7 +507,9 @@ function finishAdvice(run: DeliveryRehearsal): string {
   ) {
     return 'Finishing cancels pending alerts.';
   }
-  return run.destinations.some(({ firing }) => firing.status === 'passed')
+  return run.destinations.some(
+    ({ firing }) => firing.status === 'passed' || isPartialEmailDelivery(firing),
+  )
     ? 'Check your inbox or service before sending recovery.'
     : 'Only destinations that accepted the alert can receive recovery.';
 }
@@ -744,10 +773,11 @@ export function AlertDeliveryRehearsal(props: {
   const summaryFailureLabel = createMemo(() => {
     const activeRun = active();
     const target = activeRun ?? history()[0];
-    if (!target || !hasRehearsalFailure(target)) return null;
-    const failedCount = countRehearsalFailures(target);
-    if (activeRun) return failedCount > 0 ? `${failedCount} failed` : 'Failed';
-    return failedCount > 0 ? `Last rehearsal: ${failedCount} failed` : 'Last rehearsal failed';
+    if (!target) return null;
+    const summary = failureSummary(target.destinations.map((d) => [d.firing, d.recovery]));
+    if (summary) return activeRun ? summary : `Last rehearsal: ${summary}`;
+    if (!isFailedOutcome(target.policy.status)) return null;
+    return activeRun ? 'Failed' : 'Last rehearsal failed';
   });
 
   return (

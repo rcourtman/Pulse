@@ -943,14 +943,41 @@ export function getAlertDeliveryLogOutcomeLabel(
   }
 }
 
+export const PARTIAL_EMAIL_LABEL = 'Sent to some';
+const PARTIAL_EMAIL_CODE = 'some_recipients_refused';
+
+type DeliveryEvidence = Pick<
+  NotificationDeliveryLogEntry,
+  'failureClass' | 'connectionIssue' | 'followUp'
+> & {
+  type?: string;
+  success?: boolean;
+  outcome?: string;
+  reason?: string;
+};
+
+// A successful SMTP transaction can still have a rejected recipient.
+// A rejection alone, or the text of a server response, cannot establish that.
+export function isPartialEmailDelivery(entry: DeliveryEvidence) {
+  if (entry.failureClass !== 'rejected') return false;
+  if (entry.reason === PARTIAL_EMAIL_CODE) return !entry.type || entry.type === 'email';
+  return (
+    entry.success === true &&
+    entry.outcome === 'sent' &&
+    (entry.type === 'email' || entry.type === 'email_resolved')
+  );
+}
+
 // The filter still describes the whole class. Each attempt can narrow
 // that down using the connection problem recorded by the sender.
-export function getAlertDeliveryLogDiagnosis(
-  entry: Pick<NotificationDeliveryLogEntry, 'failureClass' | 'connectionIssue' | 'followUp'> & {
-    type?: string;
-  },
-) {
+export function getAlertDeliveryLogDiagnosis(entry: DeliveryEvidence) {
   const { failureClass, followUp, connectionIssue, type } = entry;
+  if (isPartialEmailDelivery(entry)) {
+    return {
+      label: PARTIAL_EMAIL_LABEL,
+      step: 'Send a test email to check for refused addresses.',
+    };
+  }
   if (failureClass === 'connectivity') {
     switch (connectionIssue) {
       case 'dns':
@@ -1056,6 +1083,7 @@ export type AlertDestinationTestResult = {
   detail?: string;
   failureClass?: AlertDestinationTestFailureClass | null;
   connectionIssue?: NotificationConnectionIssue;
+  someRecipientsRefused?: boolean;
   staleAfterEdit?: boolean;
 } & ({ status: 'success' | 'paused'; message?: string } | { status: 'error'; message: string });
 
@@ -1094,7 +1122,8 @@ export function beginAlertDestinationTest(
       return createAlertDestinationTestSentResult(type, changed ? !enabled : paused);
     },
     failed(error: unknown, fallback: string) {
-      const { message, detail, failureClass, connectionIssue } = (error ?? {}) as {
+      const { message, detail, failureClass, connectionIssue, code } = (error ?? {}) as {
+        code?: unknown;
         message?: string;
         detail?: string;
         failureClass?: string;
@@ -1106,6 +1135,9 @@ export function beginAlertDestinationTest(
         failureClass,
         connectionIssue,
       );
+      if (type === 'email' && result.failureClass === 'rejected' && code === PARTIAL_EMAIL_CODE) {
+        result.someRecipientsRefused = true;
+      }
       return edited ? markAlertDestinationTestResultEdited(result) : result;
     },
   };
@@ -1124,7 +1156,7 @@ export function getAlertEmailTestGuidance(
   result: AlertDestinationTestResult,
   surface: AlertEmailTestGuidanceSurface = 'advanced',
 ): string | undefined {
-  if (result.status !== 'error') return undefined;
+  if (result.status !== 'error' || result.someRecipientsRefused) return undefined;
   if (!EMAIL_STARTTLS_REFUSED.test(`${result.message} ${result.detail ?? ''}`)) return undefined;
   const securityStep =
     surface === 'inline'

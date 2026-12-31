@@ -303,6 +303,10 @@ Keep the attempt count visible on a successful retry. On restart that
 row can be the only visible evidence of the earlier attempt. A first
 send and a recovery each keep their own count. See
 `AlertDeliveryLogCard.test.tsx` and the receiver restart cases.
+Treat an accepted email with a rejected recipient as a problem in
+activity, with an Open settings action when available. The saved
+rehearsal fails the check for that address without losing recovery.
+Only a direct test exposes the refused addresses in Technical details.
 Notifications reads delivery health independently when destination settings cannot
 be loaded. The same health card supplies configuration-hold recovery guidance;
 saved destination details, editors and tests remain hidden until settings are readable.
@@ -6559,7 +6563,9 @@ triage contracts:
   has been requested or started, and the collapsed `Rehearse alert delivery`
   summary gains a `44px` phone touch target (`py-3 sm:py-0`) plus a failure
   badge (`Last rehearsal: N failed` or `N failed` beside `In progress`) when the
-  active or latest rehearsal failed.
+  active or latest rehearsal failed. Count a partially accepted message as
+  partial. If a different phase failed outright, count the destination once
+  as failed. Show Sent to some on each affected phase and the advice once.
 - Verified by `AlertDeliveryRehearsal.test.tsx`,
   `DestinationsTab.recoveryediting.test.tsx`, and comparable before/after
   desktop and phone browser captures on `/alerts/notifications`.

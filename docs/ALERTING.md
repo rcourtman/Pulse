@@ -406,6 +406,10 @@ takes you to the affected destinations in **Alerts → Notifications**.
   records. **Sent** means Pulse sent the message. Only the destination can
   confirm arrival. Test messages skip this log.
 
+  **Sent to some** means the mail server refused at least one address.
+  Pulse won’t resend the message. Under **Email**, send a test and open
+  **Technical details** if the server still refuses an address.
+
   If you edit a destination, save it, send one **Test**, and check that it
   arrives at the intended destination. The test uses your current settings.
   Retained deliveries still use the settings saved when they were queued.
@@ -573,6 +577,8 @@ stays beside the destination until you dismiss it or test again.
 
 - **Test passed** means the destination accepted the test. For email, check
   your inbox.
+- **Sent to some** means the server accepted only part of the list. Open
+  **Technical details** to find the refused addresses.
 - **Test sent, delivery paused** means only tests can go out. Select **Turn on
   delivery** at the top of the page or ask an administrator. The warning
   clears when delivery resumes.
@@ -602,9 +608,11 @@ Apprise settings.
 2. Check each destination under **Delivery results**.
 
    - **Passed** means the destination accepted the alert.
-   - **Failed** means Pulse stopped without confirmation. Read the cause
-     next to the destination. A refused retry can follow a lost reply.
+   - For **Failed**, read the cause next to the destination.
+     A refused retry can follow a lost reply.
      Check for the message before trying again.
+   - **Sent to some** counts as a partial send. Pulse can still send
+     the recovery.
    - **Not retried** means a permanent error stopped delivery on the first attempt.
    - **Suppressed** means a rule blocked delivery or the rehearsal ended
      before a retry. Open **Delivery details** for the cause.
@@ -620,24 +628,21 @@ Apprise settings.
    can receive a recovery, subject to your recovery settings. The report
    adds a **Recovery delivery** summary line.
 
-Rehearsals use the ordinary routing, grouping, persistent queue, transports,
-retry budgets and recovery receipts. They create no infrastructure incident and
-do not test metric detection, resource acknowledgement/maintenance, push delivery,
-or the independent external watchdog. Failed queue admission never falls back
-to a direct rehearsal send. Recent delivery activity retains actual attempts.
-Failed rehearsals affect ordinary delivery health, and the collapsed **Rehearse
-alert delivery** header shows the failure count (for example **Last rehearsal:
-N failed** or **N failed** beside **In progress**). Expand **Delivery details**
-for `Attempts`, `Next eligible check`, redacted transport diagnostics, failure
-categories, and recovery guidance.
-The sample uses the performance-alert quiet-hours category, including the saved
-setting for suppressing critical performance alerts.
+Rehearsals follow your routing, grouping and quiet hours for performance
+alerts, including critical alerts. They share rate limits and retries with
+real alerts. Retries and stopped deliveries affect delivery health.
+**Rehearse alert delivery** shows failures and partial sends even when closed.
+Check **Recent delivery activity** for each attempt. Expand **Delivery
+details** for the error and next eligible check.
 
-Results survive reloads and restarts. The latest 20 rehearsals are shown from a
-seven-day history. Finish the current rehearsal before starting another. An
-unconfirmed request must be refreshed or retried with its original ID, never
-assumed failed and resent as a new rehearsal. Expiration cancels remaining
-rehearsal work without inventing delivery or recovery.
+The sample creates no incident. It skips detection, acknowledgement,
+maintenance, push notifications and the external watchdog. If Pulse cannot
+queue a message, it skips that delivery.
+
+Finish the current rehearsal before starting another. If a request times
+out, refresh or retry the same request. Starting over can send a second
+alert. Pulse shows up to 20 results from the past seven days, including
+after a restart. After seven days, any remaining deliveries stop.
 
 If the Test succeeds but the incident does not arrive, follow
 [missing alert notifications](TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing)

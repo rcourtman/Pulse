@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "da5979427326619ec5a7af710b11a88ed6aef7ad",
+  "verified_at": "2026-12-31T04:38:32Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "b8de835f0df67449ef8a13281f6b2bf613e5ad6029a95f8a6720c3a145bcda6f",
+    "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx": "590a8e2502dec16bd94966e74bdd5f8855f4dc14c700cec07349f90d5d2a77ce",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "9d38c439c4699fcbfe132e2f60cc21aabee5d22229fbe5bb7c2840d7b492965e",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx": "952eef7d4ffbc25be0241662acbc445d472261a4e15838bf9b2afbb376b8b5c2"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/overview?setup=notifications",
+    "/docs/ALERTING#read-delivery-health-and-status-banners",
+    "/docs/ALERTING#read-inline-destination-test-results",
+    "/docs/ALERTING#rehearse-the-saved-delivery-path",
+    "/docs/API#send-test-notification",
+    "/docs/API#queue-and-dead-letter-tools",
+    "/docs/API#delivery-rehearsals"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Alerts and recoveries with the first or last address refused. Earlier attempts after both addresses work. Saved rehearsal with the server restarted before recovery.",
+    "Email test with a refused address and a fully accepted test, adjacent deliveries, settings loading and read failures, paused delivery and a read-only session."
+  ],
+  "interactions": [
+    "Filtered by Email and Failures, opened the repeated explanation, checked outside click, Escape and keyboard focus, then opened the saved email settings. Switched to Sent after repair and reloaded.",
+    "Sent a test with Enter, opened Technical details for the refused address, dismissed the test and checked focus return. Compared each action with the captured mail. Repeated the partial send in setup and checked that editing the recipients cleared the result.",
+    "Opened and closed the retained rehearsal report, examined both phases in Delivery details and checked the settings jump. Read the matching sections of the shipped guides.",
+    "With email as the only destination, opened the active report before recovery and checked the inbox reminder next to Finish. Focused the button, opened the details, then compared duplicate recovery requests with the two captured messages.",
+    "Restored both addresses for a new email alert. After a restart, refused one only during recovery. Checked the closed count, phase badges, instructions, attempt counts and focus after closing the report at all four widths."
+  ]
+}

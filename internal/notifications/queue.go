@@ -191,6 +191,8 @@ type QueuedNotification struct {
 	NextRetryAt        *time.Time                          `json:"nextRetryAt,omitempty"`
 	CompletedAt        *time.Time                          `json:"completedAt,omitempty"`
 	PayloadBytes       *int                                `json:"payloadBytes,omitempty"`
+
+	someRecipientsRefused bool // Only for the audit of this accepted SMTP transaction.
 }
 
 // NotificationQueue manages persistent notification delivery with retries and DLQ
@@ -2073,6 +2075,15 @@ func (nq *NotificationQueue) recordAuditWithExecutor(executor notificationAuditE
 	linksJSON, err := json.Marshal(notif.Links)
 	if err != nil {
 		return fmt.Errorf("failed to marshal notification links for audit: %w", err)
+	}
+
+	if success && notif.someRecipientsRefused {
+		// Preserve the successful receipt without retaining recipient addresses
+		// or the mail server's response in the shared delivery log.
+		failure = notificationAuditFailure{
+			class:   NotificationFailureRejected,
+			message: "The mail server permanently refused some addresses. Retrying would send another copy to the others.",
+		}
 	}
 
 	query := `

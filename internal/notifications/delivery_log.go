@@ -116,7 +116,8 @@ func (nq *NotificationQueue) GetDeliveryLog(since time.Time, limit int) ([]Deliv
 			CASE WHEN TRIM(COALESCE(a.destination_id, '')) = '' AND q.type = a.type THEN q.config END,
 			CASE
 				WHEN a.success = 1 OR a.status = 'cancelled' THEN ''
-				WHEN later.success = 1 AND later.alert_identifiers = a.alert_identifiers THEN 'sent'
+				WHEN later.success = 1 AND COALESCE(later.failure_class, '') = ''
+					AND later.alert_identifiers = a.alert_identifiers THEN 'sent'
 				WHEN q.status = 'cancelled' OR later.status = 'cancelled' THEN 'cancelled'
 				WHEN later.id IS NOT NULL THEN 'retried'
 				WHEN q.status IN ('pending', 'sending') AND a.status IN ('failed', 'dlq') THEN 'requeued'

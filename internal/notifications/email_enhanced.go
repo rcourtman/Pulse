@@ -796,6 +796,11 @@ func (e *EnhancedEmailManager) sendEmailWithOptions(subject, htmlBody, textBody 
 			return nil
 		}
 
+		if someEmailRecipientsRefused(err) {
+			// The accepted addresses have their copy. Report the refused subset
+			// without describing the whole transaction as failed.
+			return err
+		}
 		lastErr = err
 		log.Warn().
 			Err(err).

@@ -23,7 +23,9 @@ import {
   getAlertDestinationsHeldEventsLoading,
   getAlertDestinationsHeldEventsUnavailable,
   getAlertDestinationsDeliveryRefreshLabel,
+  isPartialEmailDelivery,
   isUnretriedDeliveryFailure,
+  PARTIAL_EMAIL_LABEL,
 } from '@/utils/alertDestinationsPresentation';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -90,13 +92,16 @@ const DELIVERY_LOG_FILTER_LABELS: Record<DeliveryLogFilter, string> = {
 
 const classifyDeliveryLogRow = (row: DeliveryLogRow): Exclude<DeliveryLogFilter, 'all'> => {
   if (row.kind === 'held') return 'held';
+  if (isPartialEmailDelivery(row.entry)) return 'problems';
   if (row.entry.outcome === 'sent') return 'sent';
   if (row.entry.outcome === 'cancelled') return 'cancelled';
   return 'problems';
 };
 
 const isCurrentFailure = (entry: NotificationDeliveryLogEntry) =>
-  !entry.success && entry.outcome !== 'cancelled' && !entry.followUp;
+  (!entry.success || isPartialEmailDelivery(entry)) &&
+  entry.outcome !== 'cancelled' &&
+  !entry.followUp;
 
 const isValidDeliveryTimestamp = (value?: string): boolean => {
   if (!value || value.trim().startsWith('0001-')) return false;
@@ -510,6 +515,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
         row.kind === 'attempt' &&
         isCurrentFailure(row.entry) &&
         !row.entry.connectionIssue &&
+        !isPartialEmailDelivery(row.entry) &&
         resolveDestination(row.entry).status !== 'removed',
     )
       ? cause
@@ -749,12 +755,13 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                   const [expanded, setExpanded] = createSignal(false);
                   const { followUp, outcome, failureClass, errorMessage } = row.entry;
                   const activeFailure = isCurrentFailure(row.entry);
+                  const partial = isPartialEmailDelivery(row.entry);
                   const notRetried =
                     activeFailure &&
                     (outcome === 'failed' || outcome === 'dead_letter') &&
                     isUnretriedDeliveryFailure(row.entry);
                   const badge =
-                    followUp === 'requeued'
+                    partial || followUp === 'requeued'
                       ? 'retry'
                       : followUp === 'sent'
                         ? 'sent'
@@ -776,7 +783,11 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                         >
                           <Show
                             when={notRetried}
-                            fallback={getAlertDeliveryLogOutcomeLabel(outcome, followUp)}
+                            fallback={
+                              partial
+                                ? PARTIAL_EMAIL_LABEL
+                                : getAlertDeliveryLogOutcomeLabel(outcome, followUp)
+                            }
                           >
                             <span data-testid="delivery-log-not-retried">Not retried</span>
                           </Show>
@@ -849,9 +860,11 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                       </Show>
                       <Show when={failureClass || errorMessage || jumpTarget()}>
                         <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                          <Show when={!row.entry.success && (failureClass || errorMessage)}>
+                          <Show
+                            when={partial || (!row.entry.success && (failureClass || errorMessage))}
+                          >
                             <div class="min-w-0 flex-[1_1_18rem] text-xs leading-5 text-muted">
-                              <Show when={failureClass}>
+                              <Show when={!partial && failureClass}>
                                 <span
                                   class={
                                     activeFailure

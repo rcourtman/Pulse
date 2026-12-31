@@ -627,6 +627,26 @@ describe('alert destinations delivery log copy', () => {
     }
   });
 
+  it('ignores recipient claims in the response text', () => {
+    const test = beginAlertDestinationTest('email');
+    const error = {
+      message: 'Other recipients were sent the message.',
+      failureClass: 'rejected',
+    };
+    expect(test.failed(error, 'Failed')?.someRecipientsRefused).toBeUndefined();
+    const partial = { ...error, code: 'some_recipients_refused' };
+    test.edit();
+    expect(test.failed(partial, 'Failed')).toMatchObject({
+      someRecipientsRefused: true,
+      staleAfterEdit: true,
+    });
+    expect(
+      test.failed({ ...partial, failureClass: 'unknown' }, 'Failed')?.someRecipientsRefused,
+    ).toBeUndefined();
+    const hook = beginAlertDestinationTest('webhook');
+    expect(hook.failed(partial, 'Failed')?.someRecipientsRefused).toBeUndefined();
+  });
+
   it('keeps a recorded connection issue with the original test after an edit', () => {
     const test = beginAlertDestinationTest('email');
     const error = {

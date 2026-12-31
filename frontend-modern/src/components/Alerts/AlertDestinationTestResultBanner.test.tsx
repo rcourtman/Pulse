@@ -146,6 +146,31 @@ describe('AlertDestinationTestResultBanner', () => {
     expect(banner.querySelectorAll('p')).toHaveLength(1);
   });
 
+  it('points to refused addresses without claiming the whole test failed', () => {
+    render(() => (
+      <AlertDestinationTestResultBanner
+        destinationType="email"
+        result={{
+          status: 'error',
+          message: 'The mail server accepted the test for only some recipients.',
+          detail: '550 gone@example.test',
+          failureClass: 'rejected',
+          someRecipientsRefused: true,
+        }}
+      />
+    ));
+    expect(screen.getByText('Sent to some')).toBeVisible();
+    expect(screen.queryByText('Test failed')).toBeNull();
+    expect(screen.queryByText(/size limit/)).toBeNull();
+    expect(screen.queryByText(/accepted the test for only some recipients/)).toBeNull();
+    expect(screen.getByText('Check the refused addresses in Technical details.')).toBeVisible();
+    const addresses = screen.getByText(/550 gone@example.test/);
+    expect(addresses).not.toBeVisible();
+    const details = addresses.closest('details')!;
+    details.open = true;
+    expect(addresses).toBeVisible();
+  });
+
   it('gives one concrete check when the mail service refused the connection', () => {
     render(() => (
       <AlertDestinationTestResultBanner

@@ -1387,6 +1387,8 @@ Sends one test notification through a single channel per request, not all config
 For a connection problem, the test may also return `connectionIssue`
 with `failureClass` set to `connectivity`. See
 [delivery activity](#queue-and-dead-letter-tools) for the values.
+When only some email addresses are accepted, the test returns `400`
+with `code` set to `some_recipients_refused`. Check `detail` for the addresses.
 
 ### Email, Apprise, and Webhooks
 - `GET /api/notifications/email` (admin, `settings:read`; `settings:write` also accepted)
@@ -1548,6 +1550,9 @@ Common reporting error codes:
   - For a failed attempt with `failureClass` set to `connectivity`, the optional
     `connectionIssue` identifies a name lookup (`dns`), refused connection
     (`refused`), timeout (`timeout`) or interrupted connection (`interrupted`).
+  - For `email` and `email_resolved`, `success: true` and `outcome: sent`
+    with `failureClass: rejected` mean that only some recipients were
+    accepted. Pulse keeps the delivery receipt and won’t retry that message.
   - `limit` defaults to 50 and is capped at 200.
 - `GET /api/notifications/queue/stats` (admin, `settings:read` and `monitoring:read`)
   - Returns counts for all rows still retained by the queue. Status counts have
@@ -1579,6 +1584,8 @@ Common reporting error codes:
 - `GET /api/notifications/rehearsals/{id}` (org manager or admin, `settings:read` or `settings:write`)
   - Returns one delivery rehearsal and its per-destination outcomes.
     A failed attempt can include `connectionIssue` even after a retry is cancelled.
+    An email check that fails with `reason` set to `some_recipients_refused`
+    still allows recovery for the accepted delivery.
 - `POST /api/notifications/rehearsals/{id}/recover` (org manager or admin, `settings:write`)
   - Stops pending alerts and sends recovery only to destinations that accepted the alert.
 
