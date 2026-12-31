@@ -1,7 +1,5 @@
 package alerts
 
-import "time"
-
 func activeAlertStorageKey(alert *Alert, fallback string) string {
 	if fallback == "" && alert == nil {
 		return ""
@@ -105,10 +103,11 @@ func (m *Manager) setActiveAlertNoLock(storageKey string, alert *Alert) bool {
 		return false
 	}
 	backfillCanonicalIdentity(alert)
-	if suppressed, _ := m.operatorSuppressionForAlertNoLock(alert, time.Now().UTC()); suppressed {
+	now := m.policyNow().UTC()
+	if suppressed, _ := m.operatorSuppressionForAlertNoLock(alert, now); suppressed {
 		return false
 	}
-	ensureOperationalContract(alert, time.Now())
+	ensureOperationalContract(alert, now)
 	requestedKey := storageKey
 	storageKey = activeAlertStorageKey(alert, storageKey)
 	for _, staleKey := range []string{requestedKey, alert.ID, alert.CanonicalState} {

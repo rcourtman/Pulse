@@ -122,6 +122,7 @@ func (m *Manager) judgeSilentHostAgentAlerts(usage proxmoxUsage) {
 		m.mu.RUnlock()
 		return
 	}
+	allAgentsDisabled, _ := m.alertPolicyTypeSwitchesNoLock("agent")
 	for agentID, agent := range m.silentHostAgents {
 		if !agent.confirmed || agent.linkedID != usage.resourceID && !guestAlertBelongsToGuest(agent.linkedID, usage.resourceID) {
 			continue
@@ -133,12 +134,13 @@ func (m *Manager) judgeSilentHostAgentAlerts(usage proxmoxUsage) {
 			}
 			next := judgement{alert: alert.Clone()}
 			thresholds := m.resolveHostAlertThresholdsNoLock(alert, alert.ResourceID)
+			policyDisabled := allAgentsDisabled || thresholds.Disabled
 			switch {
 			case alert.Type == "cpu":
 				next.threshold, next.value = thresholds.CPU, usage.cpu
 			case alert.Type == "memory":
 				next.threshold, next.value = thresholds.Memory, usage.memory
-				if usage.memoryCountsCache && next.value != nil && next.threshold != nil && *next.value >= next.threshold.Trigger {
+				if !policyDisabled && usage.memoryCountsCache && next.value != nil && next.threshold != nil && *next.value >= next.threshold.Trigger {
 					continue
 				}
 			case alert.Type == "disk":
@@ -148,6 +150,9 @@ func (m *Manager) judgeSilentHostAgentAlerts(usage proxmoxUsage) {
 				}
 			default:
 				continue
+			}
+			if policyDisabled {
+				next.threshold = nil
 			}
 			judgements = append(judgements, next)
 		}
@@ -168,12 +173,16 @@ func (m *Manager) judgeSilentHostAgentAlerts(usage proxmoxUsage) {
 // because the agent's own stopped with its reports.
 func (m *Manager) judgeSilentHostAgentAlert(alert *Alert, threshold *HysteresisThreshold, value *float64, historyID, historyType string) {
 	resourceType := "agent"
-	if alert.Type == "disk" {
+	if alert.Type == "disk" || alert.Type == "diskTemperature" {
 		resourceType = hostDiskAlertResourceType
 	}
 	spec, err := buildCanonicalMetricSpec(alert.ResourceID, alert.ResourceName, unifiedresources.ResourceType(resourceType), alert.Type, threshold)
 	if err != nil {
 		log.Warn().Err(err).Str("resourceID", alert.ResourceID).Msg("Skipping invalid metric spec of a silent host agent")
+		return
+	}
+	if spec.Disabled {
+		m.releaseCanonicalMetricAlert(spec, alert.ResourceName, alert.Node, alert.Instance, resourceType, 0, nil)
 		return
 	}
 	if value == nil {
@@ -250,6 +259,7 @@ func (m *Manager) judgeSilentHostAgentDiskTemperature(instance, node, device, re
 	var threshold *HysteresisThreshold
 	confirmed := false
 	m.mu.RLock()
+	allAgentsDisabled, _ := m.alertPolicyTypeSwitchesNoLock("agent")
 	for agentID, agent := range m.silentHostAgents {
 		if agent.instance != instance || agent.node != node {
 			continue
@@ -257,7 +267,10 @@ func (m *Manager) judgeSilentHostAgentDiskTemperature(instance, node, device, re
 		tempResourceID := hostDiskTemperatureResourceID(agentID, device)
 		if open, ok := m.getActiveAlertNoLock(canonicalMetricStateID(tempResourceID, proxmoxDiskTemperatureMetric)); ok {
 			alert, confirmed = open.Clone(), agent.confirmed
-			threshold = m.resolveHostAlertThresholdsNoLock(open, tempResourceID).DiskTemperature
+			thresholds := m.resolveHostAlertThresholdsNoLock(open, tempResourceID)
+			if !allAgentsDisabled && !thresholds.Disabled {
+				threshold = thresholds.DiskTemperature
+			}
 			break
 		}
 	}

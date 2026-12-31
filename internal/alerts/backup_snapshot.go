@@ -727,6 +727,7 @@ func (m *Manager) evaluateSnapshots(instanceName string, snapshots []models.Gues
 			"guestInstance":     snapshot.Instance,
 			"guestNode":         snapshot.Node,
 			"guestVmid":         snapshot.VMID,
+			"tags":              append([]string(nil), guestContext.Tags...),
 			"triggeredMetrics":  triggeredStats,
 			"primaryMetric":     "age",
 		}
@@ -1252,8 +1253,7 @@ func (m *Manager) evaluateBackups(
 			thresholdTime = now
 		}
 
-		var sourceLabel string
-		sourceLabel = record.source
+		sourceLabel := record.source
 		if len(record.providers) > 0 {
 			parts := make([]string, 0, len(record.providers))
 			for _, p := range record.providers {
@@ -1287,6 +1287,9 @@ func (m *Manager) evaluateBackups(
 			"guestNode":      node,
 			"guestVmid":      metadataIntValue(record.vmID),
 			"orphaned":       record.vmID != "" && guestResourceID == "",
+		}
+		if guestResourceID != "" {
+			metadata["tags"] = append([]string(nil), guestContext.Tags...)
 		}
 		specResourceID := canonicalBackupSubjectResourceID(alertKey, *record)
 		specResourceType := canonicalBackupSubjectResourceType(*record)
